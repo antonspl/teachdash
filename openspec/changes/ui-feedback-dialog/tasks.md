@@ -24,7 +24,7 @@ Frontend-only change. Each scenario has a Vitest or Playwright test whose title 
 
 ## 5. Design sources
 
-- [ ] 5.1 Update the description of `StatusMessage` roles in the two accessibility guides and add the Dialog header icon exception to the design code's Button roles paragraph as described in design decision 5.
+- [x] 5.1 Update the description of `StatusMessage` roles in the two accessibility guides and add the Dialog header icon exception to the design code's Button roles paragraph as described in design decision 5.
 
 ## 6. After screenshots and verification
 

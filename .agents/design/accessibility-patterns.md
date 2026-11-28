@@ -109,7 +109,7 @@ Arrow keys should move focus between tabs; the active tab receives `tabindex="0"
 
 ## Live regions and notifications
 
-Use `aria-live` to announce dynamic content changes to screen readers without moving focus. `src/ui/StatusMessage` renders `role="status"`.
+Use live regions to announce dynamic content changes to screen readers without moving focus. `src/ui/StatusMessage` renders error banners with `role="alert"` and success or neutral banners with `role="status"`.
 
 ```html
 <!-- Status updates (polite: waits for pause in speech) -->
