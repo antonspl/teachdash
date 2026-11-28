@@ -363,7 +363,7 @@ class SortPayloadTest extends ItemApiTest {
 	}
 
 	@Test
-	@DisplayName("[item-sort/R2-S12] The count limits are checked first, the structure rules after, and all structure errors come together")
+	@DisplayName("[item-sort/R2-S12] The column count and the per-column word-list limits are checked first, the structure rules after, and all structure errors come together (the 50-word total is reported with them)")
 	void theCountLimitsAreCheckedFirst() {
 		// given a logged-in teacher A with a part
 		var setup = teacherWithPart();
