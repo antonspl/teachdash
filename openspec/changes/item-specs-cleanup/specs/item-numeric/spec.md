@@ -44,6 +44,6 @@ The type `numeric` SHALL have the payload `{questions: [{text, answer, tolerance
 - **THEN** the JSON of each view is an object with the property `questions`, each question has the key `text` and, only when it had a unit, the key `unit` after it, the JSON contains no `answer` or `tolerance` property name and none of the strings "100", "0.125", "343.5", "1.25" and "8" as values, and every text and unit appears exactly
 
 #### Scenario: item-numeric/R1-S9 The student view of corrupt data throws
-- **GIVEN** the `numeric` type and payload records built directly (not validated): (a) a `null` `questions` list; (b) a `null` question; (c) a question with a `null` `text`
+- **GIVEN** the `numeric` type and payload records built directly (not validated): (a) a `null` `questions` list; (b) a `null` question; (c) a question with a `null` `text`; (d) a `null` payload (a stored JSON `null`)
 - **WHEN** `studentView` is called with each payload
 - **THEN** each call throws `IllegalStateException` and returns no view, and no message contains a stored text, number or unit

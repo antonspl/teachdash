@@ -94,7 +94,7 @@
 - **THEN** both responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "title", code: "INVALID_FORMAT"}]` (rejected at JSON parsing by the existing NUL/surrogate rule, Clarification 12), no body has a `rejectedValue`, and the part has no item
 
 ### Requirement: R2 An item payload follows the generic rules and its type's rules
-`type` SHALL be a registered code and `payload` a JSON object, else 400 `VALIDATION_FAILED` with `REQUIRED`, `UNKNOWN_TYPE` or `INVALID_TYPE`. A NUL or lone surrogate in a payload string gives `payload` `INVALID_FORMAT`, an unknown property `payload` `UNKNOWN_FIELD`. Other errors keep the path `payload.<path>`, sorted by field, list indexes as numbers. A JSON integer out of an `Integer` range gives `INVALID_TYPE`, never 500. The rules of each other type are in its `item-<type>` capability.
+`type` SHALL be a registered code and `payload` a JSON object, else 400 `VALIDATION_FAILED` with `REQUIRED`, `UNKNOWN_TYPE` or `INVALID_TYPE`. A NUL or lone surrogate in a payload string gives `payload` `INVALID_FORMAT`, an unknown property `payload` `UNKNOWN_FIELD`. Other errors keep the path `payload.<path>`, sorted by field, indexes as numbers. A JSON integer out of `Integer` range, also in the body, gives `INVALID_TYPE`. The rules of each other type are in its `item-<type>` capability.
 
 #### Scenario: items/R2-S1 A missing, null, blank, wrongly typed or unknown type is rejected
 - **GIVEN** a logged-in teacher A with a part, and the item type `test-note` (no type `poll` is registered)

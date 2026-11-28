@@ -44,12 +44,12 @@ The type `true-false` SHALL have the payload `{allowNotStated?, statements}` of 
 - **THEN** the JSON of each view is an object with exactly the properties `allowNotStated` and `statements`, `allowNotStated` is a JSON boolean, every statement is an object with exactly the property `text`, no JSON string value equals "true", "false" or "not-stated", the JSON contains no property named `answer`, and every text appears exactly
 
 #### Scenario: item-true-false/R1-S9 The student view of corrupt data fails without echoing stored values
-- **GIVEN** the `true-false` type and three payloads built in memory, not validated: `statements` null; `statements` with the statements "Berlin is in Germany." and a `null` element; and `statements` with "Berlin is in Germany." and a statement whose `text` is null
+- **GIVEN** the `true-false` type and four payloads built in memory, not validated: a null payload (a stored JSON `null`); `statements` null; `statements` with the statements "Berlin is in Germany." and a `null` element; and `statements` with "Berlin is in Germany." and a statement whose `text` is null
 - **WHEN** `studentView` is called with each payload
 - **THEN** each call throws `IllegalStateException`, and no message contains "Berlin is in Germany."
 
 ### Requirement: R2 A true / false payload follows the limits and validation rules
-A `true-false` payload SHALL follow items R2: 1 to 25 statements (`REQUIRED` if missing, null, empty or a null one; `TOO_LONG` over 25); `text` non-blank (`REQUIRED`), at most 500 UTF-16 characters (`TOO_LONG`), not repeated (`INVALID_FORMAT`); `answer` non-blank (`REQUIRED`), `true`, `false` or `not-stated` only, case-sensitive; `not-stated` only if `allowNotStated` is true (`INVALID_FORMAT`). A repeat is an exact match with an earlier value and is reported at the later one.
+A `true-false` payload SHALL follow items R2: 1 to 25 statements (`REQUIRED` if missing, null, empty or a null one; `TOO_LONG` over 25); `text` non-blank (`REQUIRED`), at most 500 UTF-16 characters (`TOO_LONG`), not repeated (`INVALID_FORMAT`); `answer` non-blank (`REQUIRED`), `true`, `false` or `not-stated` only, case-sensitive (`INVALID_FORMAT`); `not-stated` only if `allowNotStated` is true (`INVALID_FORMAT`). A repeat is an exact match with an earlier value and is reported at the later one.
 
 #### Scenario: item-true-false/R2-S1 A payload at every limit is accepted in both languages
 - **GIVEN** a logged-in teacher A with a part

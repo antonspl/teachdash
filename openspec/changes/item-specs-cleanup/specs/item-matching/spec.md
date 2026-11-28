@@ -54,9 +54,9 @@ The type `matching` SHALL have the payload `{pairs: [{left, right}]}`, as items 
 - **THEN** the JSON of each view is an object with exactly the properties `left` and `right`, each an array of the same length as the number of pairs, and it contains no property name `pairs`, no index and no other property, and every left and every right appears exactly once as an array element
 
 #### Scenario: item-matching/R1-S11 The student view of corrupt data fails without echoing the stored values
-- **GIVEN** the `matching` type and corrupt payloads built in the test: `pairs` `null`, a `null` pair, a pair with a `null` left and a pair with a `null` right, each (except the first) next to a valid pair with the text "secret-pair"; the surviving right of the pair with the `null` left is "secret-right" and the surviving left of the pair with the `null` right is "secret-left" (unit level)
+- **GIVEN** the `matching` type and corrupt payloads built in the test: a `null` payload (a stored JSON `null`), `pairs` `null`, a `null` pair, a pair with a `null` left and a pair with a `null` right, each (except the first two) next to a valid pair with the text "secret-pair"; the surviving right of the pair with the `null` left is "secret-right" and the surviving left of the pair with the `null` right is "secret-left" (unit level)
 - **WHEN** `studentView` is called with each payload
-- **THEN** each of the four calls throws `IllegalStateException`, and no message contains "secret-pair", "secret-right", "secret-left" or any other stored value
+- **THEN** each of the five calls throws `IllegalStateException`, and no message contains "secret-pair", "secret-right", "secret-left" or any other stored value
 
 ### Requirement: R2 A matching payload follows the limits and structure rules
 A `matching` payload SHALL follow items R2. `pairs`: missing, `null` or empty is `REQUIRED`, 1 is `TOO_SHORT`, over 25 is `TOO_LONG` (checked first); a `null` pair is `REQUIRED`. `left` and `right`: missing, `null` or blank is `REQUIRED`, over 100 UTF-16 code units `TOO_LONG`, a repeat on the same side `INVALID_FORMAT`; a value with its own error is not compared; a left may equal a right. A repeat is an exact match with an earlier value and is reported at the later one.

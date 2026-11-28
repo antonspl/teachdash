@@ -49,9 +49,9 @@ The type `gap-fill` SHALL have the payload `{segments}` of `{type: "text", text}
 - **THEN** the JSON of each view is an object with the property `segments`, and it contains no accepted answer string as a substring, nor the property name `answers`, and every text segment appears exactly
 
 #### Scenario: item-gap-fill/R1-S10 The student view of corrupt data throws without echoing stored values
-- **GIVEN** the `gap-fill` type and payload records built directly (not validated, unit level): (a) a `null` payload (a stored JSON `null`); (b) `segments` `null`; (c) a `null` segment; (d) a segment of the unknown type "secret-type"
+- **GIVEN** the `gap-fill` type and payload records built directly (not validated, unit level): (a) a `null` payload (a stored JSON `null`); (b) `segments` `null`; (c) a `null` segment; (d) a segment of the unknown type "secret-type"; (e) a text segment with a `null` `text`; (f) an empty `segments` list
 - **WHEN** `studentView` is called with each payload
-- **THEN** each call throws `IllegalStateException` (not a `NullPointerException`) and returns no view, and no message contains "secret-type" or any other stored value
+- **THEN** each call throws `IllegalStateException` with a fixed message (not a `NullPointerException`) and returns no view, and no message contains "secret-type" or any other stored value
 
 ### Requirement: R2 A gap-fill payload follows the limits and structure rules
 A `gap-fill` payload SHALL follow items R2. Limits (`TOO_LONG`): 51 segments, 25 gaps, 500 characters per text, 5 answers per gap, 100 per answer (UTF-16). A repeated answer is `INVALID_FORMAT`. A repeat is an exact match with an earlier value and is reported at the later one. A gap with no or empty `answers` still counts as a gap; a null, typeless or unknown-type segment does not. A known property in the wrong segment type is reported at its path (`UNKNOWN_FIELD`), an unknown one as `payload`.

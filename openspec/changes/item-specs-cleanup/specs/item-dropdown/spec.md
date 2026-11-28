@@ -49,7 +49,7 @@ The type `dropdown` SHALL have the payload `{segments}` of `{type: "text", text}
 - **THEN** the JSON of each view is an object with the property `segments`, it contains no `correct` property name, each gap's `options` appear exactly and in stored order, and every text segment appears exactly
 
 #### Scenario: item-dropdown/R1-S10 The student view throws IllegalStateException on corrupt stored data
-- **GIVEN** the `dropdown` type and corrupt stored payloads (unit level; validation never lets them in): (a) `segments` null; (b) `segments` empty; (c) a null segment; (d) a segment of the type `image`; (e) a segment with a null `type`; (f) a text with a null `text`; (g) a gap with null `options`; (h) a gap with empty `options`; (i) a gap with one option; (j) a gap whose options contain a null; (k) a gap with a null `correct`; (l) a gap with `correct` -1; (m) a gap `["a", "b"]` with `correct` 2 (out of range)
+- **GIVEN** the `dropdown` type and corrupt stored payloads (unit level; validation never lets them in): (a) `segments` null; (b) `segments` empty; (c) a null segment; (d) a segment of the type `image`; (e) a segment with a null `type`; (f) a text with a null `text`; (g) a gap with null `options`; (h) a gap with empty `options`; (i) a gap with one option; (j) a gap whose options contain a null; (k) a gap with a null `correct`; (l) a gap with `correct` -1; (m) a gap `["a", "b"]` with `correct` 2 (out of range); (n) a null payload (a stored JSON `null`)
 - **WHEN** `studentView` is called with each payload
 - **THEN** every call throws `IllegalStateException` (not a `NullPointerException`, not a partial view), and the message contains no stored text, option or type value
 

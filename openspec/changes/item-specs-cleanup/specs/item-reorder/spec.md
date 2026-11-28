@@ -24,6 +24,6 @@
 - **THEN** the JSON of each view is an object with exactly the properties `mode` and `entries`; each entry is an object with exactly the property `units` and, only when the stored entry has a non-null hint, `hint` (the second English entry has a `null` hint and no `hint` key); each `units` array has the same elements as the stored units (each stored unit appears as often as it is stored) and there is no property name other than these
 
 #### Scenario: item-reorder/R3-S5 The student view of corrupt data fails without echoing the stored values
-- **GIVEN** the `reorder` type and corrupt payloads built in the test, each next to a valid entry with the unit "secret-unit": `mode` `null`, an unknown `mode` "secret-mode", `entries` `null`, a `null` entry, an entry with `units` `null`, an entry with a `null` unit, an entry with `units` `[]`, an entry with the units `["x", "x"]` (unit level)
+- **GIVEN** the `reorder` type and corrupt payloads built in the test, each (except the first) next to a valid entry with the unit "secret-unit": a `null` payload (a stored JSON `null`), `mode` `null`, an unknown `mode` "secret-mode", `entries` `null`, a `null` entry, an entry with `units` `null`, an entry with a `null` unit, an entry with `units` `[]`, an entry with the units `["x", "x"]` (unit level)
 - **WHEN** `studentView` is called with each payload
-- **THEN** each of the eight calls throws `IllegalStateException`, and no message contains "secret-unit", "secret-mode" or any stored value
+- **THEN** each of the nine calls throws `IllegalStateException`, and no message contains "secret-unit", "secret-mode" or any stored value
