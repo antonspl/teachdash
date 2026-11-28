@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R1 A teacher adds and edits a link item, and the student view shows the url, the title and the note
-The type `link` SHALL have the payload `{url, title, note?}` (the payload's own `title`, not the item's), added and edited as items R1 and R4 and stored as sent (a `null` note is dropped). `studentView` SHALL return the allowlist `{url, title, note?}`, no `note` key when absent. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S10). The backend never fetches or logs the URL. No student endpoint yet (#125): unit scenarios only.
+The type `link` SHALL have the payload `{url, title, note?}` (the payload's own `title`, not the item's), added and edited as items R1 and R4 and stored as sent (a `null` note is dropped). `studentView` SHALL return the allowlist `{url, title, note?}`, no `note` key when absent. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S10). No student endpoint yet (#125): unit scenarios only.
 
 #### Scenario: item-link/R1-S1 Add an English link item with a note, it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") with a part
@@ -30,18 +30,18 @@ The type `link` SHALL have the payload `{url, title, note?}` (the payload's own 
 
 #### Scenario: item-link/R1-S6 Editing a link item follows the link rules and a bad edit changes nothing
 - **GIVEN** a logged-in teacher A with an item of the type `link` with a valid payload and `version` 1
-- **WHEN** teacher A edits it with `version` 1 and the payloads `{"url": "javascript:alert(1)", "title": "Ok"}` and `{"url": "https://example.com", "title": "Ok", "answer": "x"}` (`answer` is a property of no link payload)
-- **THEN** both responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload.url", code: "INVALID_FORMAT"}]` and `[{field: "payload", code: "UNKNOWN_FIELD"}]`, neither body contains "javascript", and the item keeps its payload and `version` 1
+- **WHEN** teacher A edits it with `version` 1 and the payload `{"url": "javascript:alert(1)", "title": "Ok"}`, and then, as a separate request, with `version` 1 and the payload `{"url": "https://example.com", "title": "Ok", "answer": "x"}` (`answer` is a property of no link payload)
+- **THEN** each of the two responses is asserted on its own: 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload.url", code: "INVALID_FORMAT"}]` for the first and `[{field: "payload", code: "UNKNOWN_FIELD"}]` for the second, neither body contains "javascript", and after each the item keeps its payload and `version` 1
 
 #### Scenario: item-link/R1-S7 Another teacher cannot add or edit a link item
 - **GIVEN** a logged-in teacher B, and teacher A with a part and a link item in it
 - **WHEN** teacher B adds a link item to teacher A's part and edits teacher A's item with a valid payload
-- **THEN** both responses are 404, and teacher A's part still has exactly the one item with its payload and `version` unchanged
+- **THEN** both responses are 404, and teacher A's part still has exactly the one item with its payload and `version` unchanged (the course, lesson and part levels are items R1-S6 and R1-S7)
 
 #### Scenario: item-link/R1-S8 The student view keeps the url, the title and the note and shows no note that is absent
 - **GIVEN** the `link` type and three payloads (unit level: there is no student endpoint yet): `{url: "https://example.com/a", title: "Dictionary", note: "Use it daily."}`, `{url: "https://пример.рф", title: "Словарь", note: null}` and `{url: "http://example.com", title: "Reading", note: null}`
 - **WHEN** `studentView` is called with each payload
-- **THEN** each view is an instance of the allowlist record `LinkStudentView` with exactly the fields `url`, `title` and `note` (a field added to the payload and not to the view is not in it), holding the url and the title exactly as stored, and the note "Use it daily.", no note and no note, in this order
+- **THEN** each view is an instance of the allowlist record `LinkStudentView` whose record components are exactly `[url, title, note]` in this order (a field added to the payload and not to the view is not in it), holding the url and the title exactly as stored, and the note "Use it daily.", no note and no note, in this order
 
 #### Scenario: item-link/R1-S9 The serialised student view has exactly the allowed keys, in English and Russian
 - **GIVEN** the `link` type and two payloads: an English one `{url: "https://example.com/a?b=1", title: "Dictionary", note: "Use it daily."}` and a Russian one `{url: "https://пример.рф/ёлка", title: "Словарь «ё»", note: null}`
@@ -54,7 +54,7 @@ The type `link` SHALL have the payload `{url, title, note?}` (the payload's own 
 - **THEN** each call throws `IllegalStateException` (not a `NullPointerException`) and returns no view, and no message contains a stored value, such as "777" or "888"
 
 ### Requirement: R2 A link payload follows the limits and validation rules
-A `link` payload SHALL follow items R2 (also for NUL or a lone surrogate). `url`: required, not blank (`REQUIRED`), at most 2000 UTF-16 units (`TOO_LONG`), else `INVALID_FORMAT` unless it has no whitespace, control or format character, starts with `http://` or `https://` (any case), a non-empty host, no `@` before the path, an optional port 1-65535, then any path, query or fragment. `title`: required, not blank, at most 200. `note`: optional, when present not blank (`REQUIRED`), at most 1000.
+A `link` payload SHALL follow items R2 (also for NUL or a lone surrogate). `url`: required, at most 2000 UTF-16 units (`TOO_LONG`), else `INVALID_FORMAT` unless it has no whitespace, control, format character or `\`, starts with `http://` or `https://` (ASCII case-insensitive), a non-empty host, no `@` in the authority, an optional ASCII port 1-65535, no leading zero. `title`: required, at most 200. `note`: optional, at most 1000. Blank is `REQUIRED`, checked before length.
 
 #### Scenario: item-link/R2-S1 A payload at every limit is accepted in both languages
 - **GIVEN** a logged-in teacher A with a part
@@ -63,8 +63,8 @@ A `link` payload SHALL follow items R2 (also for NUL or a lone surrogate). `url`
 
 #### Scenario: item-link/R2-S2 A missing or blank url is required
 - **GIVEN** a logged-in teacher A with a part
-- **WHEN** teacher A adds items of the type `link` with the title "Ok" and the `url` missing, `null`, `""`, `"   "` and `"\n\t  "`
-- **THEN** all five responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload.url", code: "REQUIRED"}]` (not also `INVALID_FORMAT`), and the part has no item
+- **WHEN** teacher A adds items of the type `link` with the title "Ok" and the `url` missing, `null`, `""`, `"   "`, `"\n\t  "` and 2001 spaces (blank before length)
+- **THEN** all six responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload.url", code: "REQUIRED"}]` (not also `INVALID_FORMAT`), and the part has no item
 
 #### Scenario: item-link/R2-S3 A url over 2000 characters is too long
 - **GIVEN** a logged-in teacher A with a part
@@ -73,18 +73,18 @@ A `link` payload SHALL follow items R2 (also for NUL or a lone surrogate). `url`
 
 #### Scenario: item-link/R2-S4 http and https urls are accepted, in any case, with any port, path, query or fragment
 - **GIVEN** a logged-in teacher A with a part
-- **WHEN** teacher A adds items of the type `link` with the title "Ok" and the `url` "http://example.com", "https://example.com", "HTTP://EXAMPLE.COM", "HtTpS://example.com/a", "https://example.com?q=1", "https://example.com#top", "https://a_b.com", "https://localhost", "https://192.168.0.1:8080/x", "https://a.com:1", "https://a.com:65535/", "https://example.com/@user" and "https://example.com/?email=a@b.com"
-- **THEN** all thirteen responses are 201 with the `url` exactly as sent (no change of case, no added slash), and the part has exactly thirteen items
+- **WHEN** teacher A adds items of the type `link` with the title "Ok" and the `url` "http://example.com", "https://example.com", "HTTP://EXAMPLE.COM", "HtTpS://example.com/a", "https://example.com?q=1", "https://example.com#top", "https://a_b.com", "https://localhost", "https://192.168.0.1:8080/x", "https://a.com:1", "https://a.com:65535/", "https://example.com/@user" and "https://example.com/?email=a@b.com", "https://a.com?e=a@b.com" and "https://a.com#x@y"
+- **THEN** all fifteen responses are 201 with the `url` exactly as sent (no change of case, no added slash), and the part has exactly fifteen items
 
 #### Scenario: item-link/R2-S5 Another scheme, or a url without "//", is an invalid format
 - **GIVEN** a logged-in teacher A with a part
-- **WHEN** teacher A adds items of the type `link` with the title "Ok" and the `url` "javascript:alert(1)", "JAVASCRIPT:alert(1)", "data:text/html,hi", "ftp://example.com", "mailto:a@b.com", "file:///etc/passwd", "//example.com", "example.com", "www.example.com/a", "https:/example.com", "https:example.com", "httpx://example.com" and "http//example.com"
-- **THEN** all thirteen responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload.url", code: "INVALID_FORMAT"}]`, no body contains the sent url, and the part has no item
+- **WHEN** teacher A adds items of the type `link` with the title "Ok" and the `url` "javascript:alert(1)", "JAVASCRIPT:alert(1)", "data:text/html,hi", "ftp://example.com", "mailto:a@b.com", "file:///etc/passwd", "//example.com", "example.com", "www.example.com/a", "https:/example.com", "https:example.com", "httpx://example.com", "http//example.com", "https://evil.com\\.example.com" (a backslash) and "httpſ://example.com" (U+017F, a long s that is not an ASCII "s")
+- **THEN** all fifteen responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload.url", code: "INVALID_FORMAT"}]`, no body contains the sent url, and the part has no item
 
-#### Scenario: item-link/R2-S6 A missing host, or a port outside 1 to 65535, is an invalid format
+#### Scenario: item-link/R2-S6 A missing host, an IPv6 literal, or a port that is not 1 to 65535 in ASCII digits without a leading zero, is an invalid format
 - **GIVEN** a logged-in teacher A with a part
-- **WHEN** teacher A adds items of the type `link` with the title "Ok" and the `url` "https://", "https:///p", "https://:80", "https://?q=1", "https://#top", "https://a.com:0", "https://a.com:70000", "https://a.com:65536", "https://a.com:", "https://a.com:80a" and "https://a.com:-1"
-- **THEN** all eleven responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload.url", code: "INVALID_FORMAT"}]`, and the part has no item
+- **WHEN** teacher A adds items of the type `link` with the title "Ok" and the `url` "https://", "https:///p", "https://:80", "https://?q=1", "https://#top", "https://a.com:0", "https://a.com:70000", "https://a.com:65536", "https://a.com:", "https://a.com:80a", "https://a.com:-1", "https://a.com:00080", "https://a.com:000000", "https://a.com:٨٠" (Arabic-Indic digits), "https://a.com:80:90", "https://[::1]/" and "https://[2001:db8::1]:80"
+- **THEN** all nineteen responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload.url", code: "INVALID_FORMAT"}]`, and the part has no item
 
 #### Scenario: item-link/R2-S7 A url with userinfo is an invalid format
 - **GIVEN** a logged-in teacher A with a part
@@ -93,18 +93,18 @@ A `link` payload SHALL follow items R2 (also for NUL or a lone surrogate). `url`
 
 #### Scenario: item-link/R2-S8 A url with whitespace, a control or a format character is an invalid format and is never trimmed
 - **GIVEN** a logged-in teacher A with a part
-- **WHEN** teacher A adds items of the type `link` with the title "Ok" and the `url` " https://example.com" (leading space), "https://example.com " (trailing space), "https://exa mple.com", "https://example.com/a b", "https://example.com\n", "https://example.com/\t", "https://example.com/\u0007" (a control character), "https://example.com\u200b" (a zero-width space, a format character), "https://exam\u200bple.com" and "https://example.com/\u00a0" (a no-break space)
-- **THEN** all ten responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload.url", code: "INVALID_FORMAT"}]`, and the part has no item
+- **WHEN** teacher A adds items of the type `link` with the title "Ok" and the `url` " https://example.com" (leading space), "https://example.com " (trailing space), "https://exa mple.com", "https://example.com/a b", "https://example.com\n", "https://example.com/\t", "https://example.com/\u0007" (a control character), "https://example.com\u200b" (a zero-width space, a format character), "https://exam\u200bple.com" "https://example.com/\u00a0" (a no-break space), "https://example.com/\u3000", "https://example.com/\u2028", "https://example.com/\ufeff", "https://example.com/\u0085" and "https://example.com/\udb40\udc01" (U+E0001, a format character outside the BMP), and, as an accepted case that proves the check walks code points, a `url` of "https://example.com/" followed by "😀"
+- **THEN** the first fifteen responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload.url", code: "INVALID_FORMAT"}]`, the emoji url is 201 exactly as sent, and the part has exactly one item
 
 #### Scenario: item-link/R2-S9 A missing or blank title is required, over 200 characters is too long
 - **GIVEN** a logged-in teacher A with a part
-- **WHEN** teacher A adds items of the type `link` with the `url` "https://example.com" and the `title` missing, `null`, `""`, `"   "`, `"\t"`, 201 Cyrillic letters ("Я") and 101 emoji "😀" (202 UTF-16 code units)
-- **THEN** the first five responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload.title", code: "REQUIRED"}]`, the last two are 400 with `errors` exactly `[{field: "payload.title", code: "TOO_LONG"}]`, no body contains a `rejectedValue` or the sent text, and the part has no item
+- **WHEN** teacher A adds items of the type `link` with the `url` "https://example.com" and the `title` missing, `null`, `""`, `"   "`, `"\t"`, 201 spaces, 201 Cyrillic letters ("Я") and 101 emoji "😀" (202 UTF-16 code units)
+- **THEN** the first six responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload.title", code: "REQUIRED"}]`, the last two are 400 with `errors` exactly `[{field: "payload.title", code: "TOO_LONG"}]` (201 spaces are blank, not too long), no body contains a `rejectedValue` or the sent text, and the part has no item
 
-#### Scenario: item-link/R2-S10 A present blank note is required, a note over 1000 characters is too long
+#### Scenario: item-link/R2-S10 A present blank note is required before the length is checked, a note over 1000 characters is too long
 - **GIVEN** a logged-in teacher A with a part
-- **WHEN** teacher A adds items of the type `link` with a valid `url` and `title` and the `note` `""`, `"   "`, `"\n\t"`, 1001 Cyrillic letters ("Я"), 501 emoji "😀" (1002 UTF-16 code units), 1001 spaces and a no-break space U+00A0 only (not blank: `Character.isWhitespace` is false for it), and with the `note` "   " together with the `url` "ftp://x"
-- **THEN** the first three responses are 400 with `errors` exactly `[{field: "payload.note", code: "REQUIRED"}]`, the next three are 400 with `errors` exactly `[{field: "payload.note", code: "TOO_LONG"}]` (1001 spaces are too long, not blank), the no-break space is 201 with the note exactly as sent, the last response is 400 with `errors` exactly `[{field: "payload.url", code: "INVALID_FORMAT"}]` (the blank note is reported after the other errors are fixed), and the part has exactly one item
+- **WHEN** teacher A adds items of the type `link` with a valid `url` and `title` and the `note` `""`, `"   "`, `"\n\t"`, 1001 spaces, 1001 Cyrillic letters ("Я"), 501 emoji "😀" (1002 UTF-16 code units) and a no-break space U+00A0 only (not blank: `Character.isWhitespace` is false for it), and with the `note` "   " together with the `url` "ftp://x"
+- **THEN** the first four responses are 400 with `errors` exactly `[{field: "payload.note", code: "REQUIRED"}]` (1001 spaces are blank, checked before the length), the next two are 400 with `errors` exactly `[{field: "payload.note", code: "TOO_LONG"}]`, the no-break space is 201 with the note exactly as sent, the last response is 400 with `errors` exactly `[{field: "payload.note", code: "REQUIRED"}, {field: "payload.url", code: "INVALID_FORMAT"}]` (all errors come together), and the part has exactly one item
 
 #### Scenario: item-link/R2-S11 A wrong JSON type is an invalid type
 - **GIVEN** a logged-in teacher A with a part

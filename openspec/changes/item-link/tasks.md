@@ -15,8 +15,8 @@
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 The URL constraint and validator in `common/validation/` (design D3: a string scan, no `java.net.URI`); `LinkPayload` with `@NotBlank @Size(max = 2000)` and the URL constraint on `url`, `@NotBlank @Size(max = 200)` on `title`, `@Size(max = 1000)` on `note`; verify that the scenarios whose errors come only from Bean Validation or JSON reading pass
-- [ ] 3.2 `LinkItemType.extraChecks`: a present blank `note` is `REQUIRED` (design D2); verify R2-S10 passes
+- [ ] 3.1 The URL constraint and validator in `common/validation/` (design D3: a string scan over code points, no `java.net.URI`) and the blank-when-present constraint for `note` (design D2, reported as `REQUIRED`); `LinkPayload` with `@NotBlank @Size(max = 2000)` and the URL constraint on `url`, `@NotBlank @Size(max = 200)` on `title`, the blank constraint and `@Size(max = 1000)` on `note`; verify that the scenarios whose errors come only from Bean Validation or JSON reading pass
+- [ ] 3.2 Verify the blank-before-length order (R2-S2, R2-S9, R2-S10) and the combined errors of R2-S13 pass; `LinkItemType` has no `extraChecks` rule
 - [ ] 3.3 `LinkStudentView` (`@JsonInclude(NON_NULL)`, key order `url`, `title`, `note`) and `LinkItemType.studentView` as an allowlist throwing `IllegalStateException` on corrupt data; verify R1-S8 to R1-S10 pass
 - [ ] 3.4 Verify add, edit, list and scoping work with no other change (R1-S1 to R1-S7); check that no URL, title or note is logged or fetched (constitution section 5) and that no `rejectedValue` carries the URL
 - [ ] 3.5 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
