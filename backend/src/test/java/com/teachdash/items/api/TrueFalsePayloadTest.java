@@ -272,6 +272,10 @@ class TrueFalsePayloadTest extends ItemApiTest {
 		String cat = "[" + CAT + "]";
 		var allowString = addRaw(setup, "{\"allowNotStated\": \"yes\", \"statements\": " + cat + "}");
 		var allowArray = addRaw(setup, "{\"allowNotStated\": [true], \"statements\": " + cat + "}");
+		var allowStringTrue = addRaw(setup, "{\"allowNotStated\": \"true\", \"statements\": " + cat + "}");
+		var allowOne = addRaw(setup, "{\"allowNotStated\": 1, \"statements\": " + cat + "}");
+		var allowZero = addRaw(setup, "{\"allowNotStated\": 0, \"statements\": " + cat + "}");
+		var allowEmpty = addRaw(setup, "{\"allowNotStated\": \"\", \"statements\": " + cat + "}");
 		var statementsString = addRaw(setup, "{\"statements\": \"text\"}");
 		var statementsObject = addRaw(setup, "{\"statements\": {}}");
 		var statementString = addRaw(setup, "{\"statements\": [\"text\"]}");
@@ -284,6 +288,9 @@ class TrueFalsePayloadTest extends ItemApiTest {
 		// then every response is 400 VALIDATION_FAILED with INVALID_TYPE at its own path
 		expectValidation(allowString, error("payload.allowNotStated", "INVALID_TYPE"));
 		expectValidation(allowArray, error("payload.allowNotStated", "INVALID_TYPE"));
+		for (Response response : List.of(allowStringTrue, allowOne, allowZero, allowEmpty)) {
+			expectValidation(response, error("payload.allowNotStated", "INVALID_TYPE"));
+		}
 		expectValidation(statementsString, error("payload.statements", "INVALID_TYPE"));
 		expectValidation(statementsObject, error("payload.statements", "INVALID_TYPE"));
 		expectValidation(statementString, error("payload.statements[0]", "INVALID_TYPE"));
@@ -307,17 +314,17 @@ class TrueFalsePayloadTest extends ItemApiTest {
 		var inPayload = addRaw(setup, "{\"statements\": [" + CAT + "], \"caption\": \"Intro\"}");
 		var explanation = addRaw(setup, "{\"statements\": [{\"text\": \"A cat is an animal.\", "
 				+ "\"answer\": \"true\", \"explanation\": \"Cats are mammals\"}]}");
-		var withId = addRaw(setup, "{\"statements\": [{\"text\": \"A cat is an animal.\", "
-				+ "\"answer\": \"true\", \"id\": \"st-7731\"}]}");
+		var withUnknown = addRaw(setup, "{\"statements\": [{\"text\": \"A cat is an animal.\", "
+				+ "\"answer\": \"true\", \"zq7RevisionTag\": \"st-7731\"}]}");
 
 		// then all responses are 400 VALIDATION_FAILED with payload UNKNOWN_FIELD
-		for (Response response : List.of(inPayload, explanation, withId)) {
+		for (Response response : List.of(inPayload, explanation, withUnknown)) {
 			expectValidation(response, error("payload", "UNKNOWN_FIELD"));
 		}
 		// and no body contains the property names or values
 		assertNoEcho(inPayload, "caption", "Intro");
 		assertNoEcho(explanation, "explanation", "Cats are mammals");
-		assertNoEcho(withId, "st-7731");
+		assertNoEcho(withUnknown, "zq7RevisionTag", "st-7731");
 		// and the part has no item
 		assertEquals(0, countItems(setup.part()));
 	}
