@@ -7,7 +7,9 @@ public class YoutubeVideoUrlValidator implements ConstraintValidator<YoutubeVide
 
 	@Override
 	public boolean isValid(String url, ConstraintValidatorContext context) {
-		// STUB: accepts everything, replaced in pass 2
-		return true;
+		if (url == null || url.isBlank()) {
+			return true;
+		}
+		return YoutubeUrlParser.parse(url).isPresent();
 	}
 }

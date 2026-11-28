@@ -19,7 +19,11 @@ public class VideoItemType implements ItemType<VideoPayload> {
 
 	@Override
 	public Object studentView(VideoPayload payload) {
-		// STUB: placeholder view, replaced in pass 2
-		return new VideoStudentView(null, null, null, null);
+		if (payload == null || payload.url() == null) {
+			throw new IllegalStateException("Corrupt video payload");
+		}
+		YoutubeUrlParser.Match match = YoutubeUrlParser.parse(payload.url())
+				.orElseThrow(() -> new IllegalStateException("Corrupt video payload"));
+		return new VideoStudentView("youtube", match.videoId(), match.startSeconds(), payload.title());
 	}
 }
