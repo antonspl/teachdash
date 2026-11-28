@@ -11,15 +11,15 @@
 
 ## 2. Test review
 
-- [ ] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
+- [x] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 `EmbedUrlParser` in `items/domain/embed/` (design D3: a string scan, no `java.net.URI`; the shared `HttpUrlValidator.hasForbiddenCharacter`; host, path, id and query rules per provider; self-contained) and the embed url constraint with its validator, reported as `INVALID_FORMAT`; no change to any shared class; verify that R2-S4 to R2-S8 pass
-- [ ] 3.2 `EmbedPayload` with `@NotBlank @Size(max = 2000) @HttpUrl` and the embed constraint on `url`, `@NotBlank @Size(max = 200)` on `title`; verify the blank-before-length order (R2-S2, R2-S9), the combined errors of R2-S12 and R2-S1 to R2-S3, R2-S10, R2-S11, R2-S13 and R1-S11 pass; `EmbedItemType` has no `extraChecks` rule
-- [ ] 3.3 `EmbedStudentView` (components `provider`, `embedId`, `title`) and `EmbedItemType.studentView` as an allowlist using the same parser and throwing `IllegalStateException` on corrupt data; verify R1-S8 to R1-S10 pass (one fixed message in R1-S10)
-- [ ] 3.4 Verify add, edit, list and scoping work with no other change (R1-S1 to R1-S7); check that no url or title is logged or fetched (constitution section 5) and that no `rejectedValue` carries the url
-- [ ] 3.5 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
+- [x] 3.1 `EmbedUrlParser` in `items/domain/embed/` (design D3: a string scan, no `java.net.URI`; the shared `HttpUrlValidator.hasForbiddenCharacter`; host, path, id and query rules per provider; self-contained) and the embed url constraint with its validator, reported as `INVALID_FORMAT`; no change to any shared class; verify that R2-S4 to R2-S8 pass
+- [x] 3.2 `EmbedPayload` with `@NotBlank @Size(max = 2000) @HttpUrl` and the embed constraint on `url`, `@NotBlank @Size(max = 200)` on `title`; verify the blank-before-length order (R2-S2, R2-S9), the combined errors of R2-S12 and R2-S1 to R2-S3, R2-S10, R2-S11, R2-S13 and R1-S11 pass; `EmbedItemType` has no `extraChecks` rule
+- [x] 3.3 `EmbedStudentView` (components `provider`, `embedId`, `title`) and `EmbedItemType.studentView` as an allowlist using the same parser and throwing `IllegalStateException` on corrupt data; verify R1-S8 to R1-S10 pass (one fixed message in R1-S10)
+- [x] 3.4 Verify add, edit, list and scoping work with no other change (R1-S1 to R1-S7); check that no url or title is logged or fetched (constitution section 5) and that no `rejectedValue` carries the url
+- [x] 3.5 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## 4. Access check (constitution section 10), before the final review
 

@@ -7,6 +7,8 @@ import com.teachdash.items.domain.ItemType;
 @Component
 public class EmbedItemType implements ItemType<EmbedPayload> {
 
+	private static final String CORRUPT = "Corrupt embed payload";
+
 	@Override
 	public String code() {
 		return "embed";
@@ -17,9 +19,13 @@ public class EmbedItemType implements ItemType<EmbedPayload> {
 		return EmbedPayload.class;
 	}
 
-	// STUB: an all-null view (tasks 3.3)
 	@Override
 	public Object studentView(EmbedPayload payload) {
-		return new EmbedStudentView(null, null, null);
+		if (payload == null || payload.title() == null) {
+			throw new IllegalStateException(CORRUPT);
+		}
+		EmbedUrlParser.Match match = EmbedUrlParser.parse(payload.url())
+				.orElseThrow(() -> new IllegalStateException(CORRUPT));
+		return new EmbedStudentView(match.provider(), match.embedId(), payload.title());
 	}
 }
