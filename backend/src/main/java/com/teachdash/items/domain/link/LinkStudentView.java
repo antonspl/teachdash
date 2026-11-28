@@ -1,6 +1,8 @@
 package com.teachdash.items.domain.link;
 
-// STUB: pass 2 adds @JsonInclude(NON_NULL) (design D4).
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public record LinkStudentView(
 		String url,
 		String title,

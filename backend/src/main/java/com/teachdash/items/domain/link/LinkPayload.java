@@ -1,8 +1,13 @@
 package com.teachdash.items.domain.link;
 
-// STUB: no constraints yet; pass 2 adds them (design D2).
+import com.teachdash.common.validation.HttpUrl;
+import com.teachdash.common.validation.NotBlankIfPresent;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
 public record LinkPayload(
-		String url,
-		String title,
-		String note) {
+		@NotBlank @Size(max = 2000) @HttpUrl String url,
+		@NotBlank @Size(max = 200) String title,
+		@NotBlankIfPresent @Size(max = 1000) String note) {
 }

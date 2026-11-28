@@ -17,9 +17,11 @@ public class LinkItemType implements ItemType<LinkPayload> {
 		return LinkPayload.class;
 	}
 
-	// STUB: returns a placeholder; pass 2 builds the allowlist view (design D4).
 	@Override
 	public Object studentView(LinkPayload payload) {
-		return null;
+		if (payload == null || payload.url() == null || payload.title() == null) {
+			throw new IllegalStateException("Corrupt link payload");
+		}
+		return new LinkStudentView(payload.url(), payload.title(), payload.note());
 	}
 }

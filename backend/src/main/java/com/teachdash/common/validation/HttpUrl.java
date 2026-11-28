@@ -12,7 +12,7 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 import jakarta.validation.Constraint;
 import jakarta.validation.Payload;
 
-/** STUB: an http or https URL (design D3); the validator accepts everything until pass 2. */
+/** An http or https URL (design D3). Null and blank are valid; the other constraints report them. */
 @Documented
 @Constraint(validatedBy = HttpUrlValidator.class)
 @Target({ FIELD, PARAMETER, RECORD_COMPONENT })
