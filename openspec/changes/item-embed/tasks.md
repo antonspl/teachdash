@@ -2,12 +2,12 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Add stubs so the tests compile and fail at their THEN step: `EmbedPayload`, `EmbedStudentView` and `EmbedItemType` (code `embed`; `studentView` returns a placeholder marked STUB), `EmbedUrlParser` and the embed url constraint with a validator that accepts everything (STUB) in `items/domain/embed/`; no migration; verify with `./gradlew compileTestJava`. List the stubs (temporary) in the PR description
-- [ ] 1.2 Add the test helper `items/support/EmbedPayloads` (payload builders, the 2000-character urls, the 200-letter and emoji titles)
-- [ ] 1.3 Write tests for item-embed R1-S1 to R1-S7 and R1-S11 in `items/api/EmbedItemTest` (helpers of `ItemApiTest`, as in `VideoItemTest`) with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; verify each fails at its THEN step
-- [ ] 1.4 Write tests for item-embed R1-S8 to R1-S10 in `items/domain/embed/EmbedItemTypeTest` (unit level; the application JSON mapper for R1-S9); verify each fails at its THEN step
-- [ ] 1.5 Write tests for item-embed R2-S1 to R2-S13 in `items/api/EmbedPayloadTest` (as `VideoPayloadTest`); verify each fails at its THEN step
-- [ ] 1.6 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test whose behaviour is missing fails at its THEN step, not in setup (tests whose behaviour the generic code already provides are expected green on the stubs), and every scenario ID has a test
+- [x] 1.1 Add stubs so the tests compile and fail at their THEN step: `EmbedPayload`, `EmbedStudentView` and `EmbedItemType` (code `embed`; `studentView` returns a placeholder marked STUB), `EmbedUrlParser` and the embed url constraint with a validator that accepts everything (STUB) in `items/domain/embed/`; no migration; verify with `./gradlew compileTestJava`. List the stubs (temporary) in the PR description
+- [x] 1.2 Add the test helper `items/support/EmbedPayloads` (payload builders, the 2000-character urls, the 200-letter and emoji titles)
+- [x] 1.3 Write tests for item-embed R1-S1 to R1-S7 and R1-S11 in `items/api/EmbedItemTest` (helpers of `ItemApiTest`, as in `VideoItemTest`) with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; verify each fails at its THEN step
+- [x] 1.4 Write tests for item-embed R1-S8 to R1-S10 in `items/domain/embed/EmbedItemTypeTest` (unit level; the application JSON mapper for R1-S9); verify each fails at its THEN step
+- [x] 1.5 Write tests for item-embed R2-S1 to R2-S13 in `items/api/EmbedPayloadTest` (as `VideoPayloadTest`); verify each fails at its THEN step
+- [x] 1.6 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test whose behaviour is missing fails at its THEN step, not in setup (tests whose behaviour the generic code already provides are expected green on the stubs), and every scenario ID has a test
 
 ## 2. Test review
 
