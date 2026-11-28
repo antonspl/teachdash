@@ -6,7 +6,7 @@ A teacher adds and edits items of the type `numeric`: questions with a numeric a
 ## Requirements
 
 ### Requirement: R1 A teacher adds and edits a numeric item, and the student view hides the number and the tolerance
-The type `numeric` SHALL have the payload `{questions: [{text, answer, tolerance, unit?}]}`, added with items R1 and edited with items R4 (rules in R2). Stored as sent, numbers with "." in every course language. Another teacher's add and edit give 404. `studentView` SHALL return `{"questions": [{"text", "unit"?}]}` in stored order, no `unit` key when absent, no `answer` or `tolerance`; corrupt data throws `IllegalStateException`. Unit scenarios only (#125).
+The type `numeric` SHALL have the payload `{questions: [{text, answer, tolerance, unit?}]}`, added with items R1 and edited with items R4 (rules in R2). Stored as sent, numbers with "." in every course language. Other teachers get 404. `studentView` SHALL return `{"questions": [{"text", "unit"?}]}` in stored order, no `unit` key when absent, no `answer` or `tolerance`; a `null` question list, a `null` question or a `null` text throws `IllegalStateException`. Unit scenarios only (#125).
 
 #### Scenario: item-numeric/R1-S1 Add an English numeric item, it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "Physics B1" (instruction "en", target "en") with a part
