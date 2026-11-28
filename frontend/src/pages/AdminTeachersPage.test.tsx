@@ -236,8 +236,11 @@ test('[web-admin-teachers/R1-S3] List fails to load', async () => {
   open()
 
   // then
-  expect(await screen.findByText(en.errors.INTERNAL_ERROR)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
+  const alert = await screen.findByRole('alert')
+  const retry = screen.getByRole('button', { name: en.ui.tryAgain })
+  expect(alert.textContent).toBe(en.errors.INTERNAL_ERROR)
+  expect(alert.contains(retry)).toBe(false)
+  fireEvent.click(retry)
   expect(await screen.findByText('Anna Smith')).toBeTruthy()
   expect(screen.queryByText(en.errors.INTERNAL_ERROR)).toBeNull()
 })
@@ -371,10 +374,13 @@ test('[web-admin-teachers/R2-S6] Network failure on create', async () => {
   await fillForm('Anna Smith', 'anna@example.com')
 
   // when
+  const form = submitButton().closest('form')!
   fireEvent.click(submitButton())
 
   // then
-  expect(await screen.findByText(en.errors.generic)).toBeTruthy()
+  expect((await within(form).findByRole('alert')).textContent).toBe(
+    en.errors.generic,
+  )
   expect(
     screen.getByLabelText<HTMLInputElement>(en.adminTeachers.create.name).value,
   ).toBe('Anna Smith')
@@ -722,7 +728,8 @@ test('[web-admin-teachers/R4-S6] A failed deactivation is reported', async () =>
   )
 
   // then
-  expect(await screen.findByText(en.errors.NOT_FOUND)).toBeTruthy()
+  const alert = await within(screen.getByRole('main')).findByRole('alert')
+  expect(alert.textContent).toBe(en.errors.NOT_FOUND)
   expect(screen.queryByRole('dialog')).toBeNull()
   await waitFor(() => expect(listCalls()).toBe(before + 1))
 })
@@ -823,7 +830,9 @@ test('[web-admin-teachers/R1-S5] Session ends during an action', async () => {
   )
 
   // then
-  expect(await screen.findByText(en.login.sessionEnded)).toBeTruthy()
+  expect((await screen.findByRole('status')).textContent).toBe(
+    en.login.sessionEnded,
+  )
   fireEvent.change(screen.getByLabelText(en.login.email), {
     target: { value: 'admin@example.com' },
   })
@@ -1277,7 +1286,9 @@ test('[web-client/R17-S1] Errors are shown under their fields in the Add teacher
   expect(
     screen.queryByText(en.adminTeachers.create.validationFailed),
   ).toBeNull()
-  expect(nameInput.closest('form')?.querySelector('[role="status"]')).toBeNull()
+  expect(
+    nameInput.closest('form')?.querySelector('[role="status"], [role="alert"]'),
+  ).toBeNull()
   expect(screen.getByRole('dialog')).toBeTruthy()
   expect(nameInput.value).toBe('Anna Smith')
   expect(emailInput.value).toBe('anna@example.com')
@@ -1518,10 +1529,14 @@ test('[web-admin-teachers/R2-S13] The language list does not load', async () => 
 
   // when
   await fillForm('Anna Smith', 'anna@example.com', '')
-  expect(await screen.findByText(en.languages.loadFailed)).toBeTruthy()
+  const dialog = within(screen.getByRole('dialog'))
+  const alert = await dialog.findByRole('alert')
+  const retry = dialog.getByRole('button', { name: en.ui.tryAgain })
+  expect(alert.textContent).toBe(en.languages.loadFailed)
+  expect(alert.contains(retry)).toBe(false)
   fireEvent.click(submitButton())
   await screen.findByText(en.languages.required)
-  fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
+  fireEvent.click(retry)
 
   // then
   expect(calls('POST')).toHaveLength(0)

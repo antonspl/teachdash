@@ -2,6 +2,6 @@
   margin: 0 0 var(--space-block);
 }
 
-.form > [role='status'] {
+.form > :is([role='status'], [role='alert']) {
   margin-bottom: var(--space-block);
 }

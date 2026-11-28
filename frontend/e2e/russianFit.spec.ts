@@ -76,9 +76,46 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: login, set-password,
       : route.abort(),
   )
   await page.goto('/login')
-  await expect(page.getByText(ru.login.unreachable)).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveText(ru.login.unreachable)
   await expectFits(page, 'login, unreachable banner')
   await page.unroute('**/api/me')
+})
+
+test('Russian startup alert wraps alongside the icon at 360 px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'ru'),
+    STORAGE_KEY,
+  )
+  await page.route('**/api/me', (route) =>
+    route.fulfill(problem(500, 'INTERNAL_ERROR')),
+  )
+  await page.goto('/teacher')
+
+  const alert = page.getByRole('main').getByRole('alert')
+  await expect(alert).toHaveText(ru.startup.error)
+  await expectFits(page, 'guarded startup alert')
+  const layout = await alert.evaluate((banner) => {
+    const icon = banner.querySelector('svg')!.getBoundingClientRect()
+    const message = banner.querySelector('span')!
+    const text = message.getBoundingClientRect()
+    const lineHeight = Number.parseFloat(getComputedStyle(message).lineHeight)
+    const range = document.createRange()
+    range.selectNodeContents(message)
+    return {
+      firstLineCenter: text.top + lineHeight / 2,
+      iconCenter: icon.top + icon.height / 2,
+      iconToTextGap: text.left - icon.right,
+      lineCount: range.getClientRects().length,
+      textFits: message.scrollWidth <= message.clientWidth,
+    }
+  })
+  expect(layout.lineCount).toBeGreaterThan(1)
+  expect(layout.textFits).toBe(true)
+  expect(layout.iconToTextGap).toBeGreaterThan(0)
+  expect(Math.abs(layout.iconCenter - layout.firstLineCenter)).toBeLessThan(1)
 })
 
 test('[web-client/R15-S6] Russian pages fit a phone screen: the teacher cabinet and Profile', async ({

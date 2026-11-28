@@ -1,7 +1,16 @@
 .status {
+  display: grid;
+  grid-template-columns: var(--icon-size) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-inline);
   margin: 0;
   padding: var(--space-group);
   border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+
+.status > svg {
+  margin-block-start: calc((1lh - var(--icon-size)) / 2);
 }
 
 .neutral {
