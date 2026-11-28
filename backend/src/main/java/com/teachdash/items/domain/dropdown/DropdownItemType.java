@@ -44,10 +44,7 @@ public class DropdownItemType implements ItemType<DropdownPayload> {
 
 	@Override
 	public Object studentView(DropdownPayload payload) {
-		if (payload == null) {
-			throw new IllegalStateException("Cannot build a student view for a corrupt dropdown payload");
-		}
-		if (payload.segments() == null || payload.segments().isEmpty()) {
+		if (payload == null || payload.segments() == null || payload.segments().isEmpty()) {
 			throw corrupt();
 		}
 		List<StudentSegment> segments = payload.segments().stream()
