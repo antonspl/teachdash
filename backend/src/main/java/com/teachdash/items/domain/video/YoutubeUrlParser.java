@@ -5,7 +5,6 @@ import java.util.Set;
 
 import com.teachdash.common.validation.HttpUrlValidator;
 
-/** Reads the video id and start time of one YouTube video url (design D3 and D4). A string scan, no network. */
 public final class YoutubeUrlParser {
 
 	public record Match(String videoId, Integer startSeconds) {
@@ -41,7 +40,7 @@ public final class YoutubeUrlParser {
 			authorityEnd++;
 		}
 		String host = asciiLower(url.substring(authorityStart, authorityEnd));
-		if (host == null || host.indexOf('@') >= 0 || host.indexOf(':') >= 0) {
+		if (host.indexOf('@') >= 0 || host.indexOf(':') >= 0) {
 			return Optional.empty();
 		}
 		String rest = url.substring(authorityEnd);
@@ -159,8 +158,6 @@ public final class YoutubeUrlParser {
 		if (value == null || value.isEmpty()) {
 			return null;
 		}
-		long total = 0;
-		int index = 0;
 		boolean plain = true;
 		for (int i = 0; i < value.length(); i++) {
 			if (!isAsciiDigit(value.charAt(i))) {
@@ -172,6 +169,8 @@ public final class YoutubeUrlParser {
 			Long seconds = group(value, 0, value.length());
 			return seconds == null ? null : inRange(seconds);
 		}
+		long total = 0;
+		int index = 0;
 		int[] multipliers = { 3600, 60, 1 };
 		char[] units = { 'h', 'm', 's' };
 		for (int u = 0; u < units.length; u++) {

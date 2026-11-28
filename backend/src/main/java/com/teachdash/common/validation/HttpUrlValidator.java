@@ -41,7 +41,6 @@ public class HttpUrlValidator implements ConstraintValidator<HttpUrl, String> {
 		return colon < 0 || isValidPort(authority.substring(colon + 1));
 	}
 
-	/** Whitespace, control, format or backslash character anywhere in the url. */
 	public static boolean hasForbiddenCharacter(String url) {
 		return url.codePoints().anyMatch(HttpUrlValidator::isForbidden);
 	}
