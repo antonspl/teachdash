@@ -59,14 +59,6 @@ export function Dialog({
     }
   }, [initialFocus, returnFocusTo])
 
-  useEffect(() => {
-    const dialog = ref.current
-    // Disabling the focused submit button can move focus to the body.
-    if (!busy && dialog?.open && !dialog.contains(document.activeElement)) {
-      initialFocus.current?.focus()
-    }
-  }, [busy, initialFocus])
-
   return (
     <dialog
       ref={ref}

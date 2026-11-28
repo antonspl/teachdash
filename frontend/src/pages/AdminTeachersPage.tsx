@@ -193,6 +193,21 @@ function CreateDialog({
   const { errors } = fieldErrors
 
   useEffect(() => {
+    // Field errors own their focus. After a form-level error, put focus
+    // back inside only if disabling the submit button moved it out.
+    const nameInput = nameRef.current
+    const dialog = nameInput?.closest('dialog')
+    if (
+      error &&
+      !submitting &&
+      dialog?.open &&
+      !dialog.contains(document.activeElement)
+    ) {
+      nameInput?.focus()
+    }
+  }, [error, submitting])
+
+  useEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
