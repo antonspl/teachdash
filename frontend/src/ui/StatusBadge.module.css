@@ -1,9 +1,13 @@
 .badge {
-  display: inline-block;
-  padding: 0 var(--space-inline);
-  font-size: var(--text-base);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-adjacent);
+  padding: var(--space-adjacent) var(--space-inline);
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
   font-weight: var(--weight-strong);
   border-radius: var(--radius);
+  white-space: nowrap;
 }
 
 .neutral {

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
+import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { loginAsAdminInUi } from './accounts'
 
 test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
@@ -8,24 +9,24 @@ test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
   // given a teacher with a long email, created in the UI so a link is shown
   const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   const email = `e2e-long-${unique}-${'x'.repeat(30)}@a-rather-long-domain-name.example.com`
+  const name = 'Мария Александровна Иванова-Ковалёва-Смирнова'
   await page.setViewportSize({ width: 360, height: 800 })
   await loginAsAdminInUi(page)
-  await page.getByRole('button', { name: en.adminTeachers.add }).click()
-  await page.getByLabel(en.adminTeachers.create.name).fill('Long Email Teacher')
-  await page.getByLabel(en.adminTeachers.create.email).fill(email)
+  await page.getByLabel(en.uiLanguage.label).selectOption('ru')
+  await page.getByRole('button', { name: ru.adminTeachers.add }).click()
+  await page.getByLabel(ru.adminTeachers.create.name).fill(name)
+  await page.getByLabel(ru.adminTeachers.create.email).fill(email)
   await page
-    .getByLabel(en.adminTeachers.create.nativeLanguage)
+    .getByLabel(ru.adminTeachers.create.nativeLanguage)
     .selectOption('de')
 
   // when the link is shown
   await page
-    .getByRole('button', { name: en.adminTeachers.create.submit })
+    .getByRole('button', { name: ru.adminTeachers.create.submit })
     .click()
   const row = page.getByRole('listitem').filter({ hasText: email })
   await expect(
-    row.getByLabel(
-      en.issuedLink.label.replace('{{name}}', 'Long Email Teacher'),
-    ),
+    row.getByLabel(ru.issuedLink.label.replace('{{name}}', name)),
   ).toBeVisible()
 
   // then nothing scrolls sideways and the row's buttons are visible
@@ -43,8 +44,24 @@ test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
     expect(box!.x + box!.width).toBeLessThanOrEqual(widths.viewport)
   }
 
+  // Both unbroken badges fit beneath the long teacher name.
+  const nameBox = await row.getByText(name, { exact: true }).boundingBox()
+  for (const text of [
+    ru.adminTeachers.status.WAITING,
+    ru.adminTeachers.justAdded,
+  ]) {
+    const badge = row.getByText(text, { exact: true })
+    await expect(badge).toBeVisible()
+    await expect(badge.locator('svg')).toBeVisible()
+    await expect(badge).toHaveCSS('white-space', 'nowrap')
+    const box = await badge.boundingBox()
+    expect(box!.y).toBeGreaterThanOrEqual(nameBox!.y + nameBox!.height)
+    expect(box!.x).toBeGreaterThanOrEqual(0)
+    expect(box!.x + box!.width).toBeLessThanOrEqual(widths.viewport)
+  }
+
   // and the "Add teacher" dialog fits too
-  await page.getByRole('button', { name: en.adminTeachers.add }).click()
+  await page.getByRole('button', { name: ru.adminTeachers.add }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
   const after = await page.evaluate(() => ({

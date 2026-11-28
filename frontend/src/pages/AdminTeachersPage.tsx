@@ -35,14 +35,20 @@ import { Text } from '../ui/Text'
 import { TextInput } from '../ui/TextInput'
 import { Toolbar } from '../ui/Toolbar'
 import { useFieldErrors } from '../ui/useFieldErrors'
+import type { IconName } from '../ui/icons'
 
-const statusTone: Record<TeacherStatus, StatusTone> = {
-  ACTIVE: 'success',
-  WAITING: 'neutral',
-  DEACTIVATED: 'danger',
+const badges: Record<TeacherStatus, { tone: StatusTone; icon: IconName }> = {
+  ACTIVE: { tone: 'success', icon: 'right' },
+  WAITING: { tone: 'neutral', icon: 'clock' },
+  DEACTIVATED: { tone: 'neutral', icon: 'ban' },
 }
 
-type ShownLink = { id: string; name: string; link: string }
+type ShownLink = {
+  id: string
+  name: string
+  link: string
+  issuer: HTMLButtonElement
+}
 
 // The action a row's request runs, so only the pressed button shows its busy label.
 type RowAction = 'invite' | 'reset' | 'reactivate' | 'deactivate'
@@ -66,12 +72,13 @@ function TeacherRow({
   refocus: boolean
   onRefocused: () => void
   onDeactivate: (opener: HTMLElement) => void
-  onReactivate: () => void
-  onLink: () => void
+  onReactivate: (issuer: HTMLButtonElement) => void
+  onLink: (issuer: HTMLButtonElement) => void
 }) {
   const { t } = useTranslation()
   const status = teacherStatus(teacher)
   const busy = busyAction !== undefined
+  // An issuing button's identity is tied to its action across list reloads.
   const linkAction = teacher.hasPassword ? 'reset' : 'invite'
   const reactivate = useRef<HTMLButtonElement>(null)
 
@@ -90,11 +97,11 @@ function TeacherRow({
       title={teacher.name}
       badge={
         <>
-          <StatusBadge tone={statusTone[status]}>
+          <StatusBadge {...badges[status]}>
             {t(`adminTeachers.status.${status}`)}
           </StatusBadge>
           {justAdded ? (
-            <StatusBadge tone="success">
+            <StatusBadge tone="neutral" icon="check">
               {t('adminTeachers.justAdded')}
             </StatusBadge>
           ) : null}
@@ -111,11 +118,12 @@ function TeacherRow({
         teacher.active ? (
           <ButtonRow>
             <Button
+              key={linkAction}
               variant="secondary"
               disabled={busy}
               busy={busyAction === linkAction}
               busyLabel={t(`adminTeachers.busy.${linkAction}Link`)}
-              onClick={onLink}
+              onClick={(event) => onLink(event.currentTarget)}
             >
               {teacher.hasPassword
                 ? t('adminTeachers.actions.resetLink')
@@ -132,12 +140,13 @@ function TeacherRow({
         ) : (
           <ButtonRow>
             <Button
+              key="reactivate"
               ref={reactivate}
               variant="secondary"
               disabled={busy}
               busy={busyAction === 'reactivate'}
               busyLabel={t('adminTeachers.busy.reactivate')}
-              onClick={onReactivate}
+              onClick={(event) => onReactivate(event.currentTarget)}
             >
               {t('adminTeachers.actions.reactivate')}
             </Button>
@@ -327,7 +336,7 @@ export function AdminTeachersPage() {
   const [teachers, setTeachers] = useState<Teacher[]>()
   const [loadError, setLoadError] = useState<string>()
   const [shownLink, setShownLink] = useState<ShownLink>()
-  const [creating, setCreating] = useState<{ opener: HTMLElement }>()
+  const [creating, setCreating] = useState<{ opener: HTMLButtonElement }>()
   const [pinnedId, setPinnedId] = useState<string>()
   const [busyActions, setBusyActions] = useState<Record<string, RowAction>>({})
   const [confirming, setConfirming] = useState<{
@@ -338,6 +347,7 @@ export function AdminTeachersPage() {
   const [actionError, setActionError] = useState<string>()
   const [refocusId, setRefocusId] = useState<string>()
   const [linkCopy, setLinkCopy] = useState<CopyStatus>('idle')
+  const addTeacher = useRef<HTMLButtonElement>(null)
   const linkFocus = useRef<number | null>(null)
   const busyRef = useRef(new Map<string, RowAction>())
   const mounted = useRef(false)
@@ -386,6 +396,7 @@ export function AdminTeachersPage() {
     teacher: { id: string; name: string },
     pressed: RowAction,
     action: () => Promise<string | null | void>,
+    issuer?: HTMLButtonElement,
   ): Promise<boolean> {
     if (busyRef.current.has(teacher.id)) {
       return false
@@ -398,8 +409,8 @@ export function AdminTeachersPage() {
     try {
       const link = await action()
       succeeded = true
-      if (mounted.current && link) {
-        showLink({ id: teacher.id, name: teacher.name, link })
+      if (mounted.current && link && issuer) {
+        showLink({ id: teacher.id, name: teacher.name, link, issuer })
       }
     } catch (failure) {
       if (mounted.current) {
@@ -434,18 +445,26 @@ export function AdminTeachersPage() {
     }
   }
 
-  function onCreated(created: { id: string; name: string; link: string }) {
+  function onCreated(
+    created: { id: string; name: string; link: string },
+    issuer: HTMLButtonElement,
+  ) {
     if (!mounted.current) {
       return
     }
-    showLink({
-      id: created.id,
-      name: created.name,
-      link: created.link,
-    })
+    showLink({ ...created, issuer })
     setPinnedId(created.id)
     setCreating(undefined)
     void load()
+  }
+
+  function closeLink(issuer: HTMLButtonElement) {
+    setShownLink(undefined)
+    if (issuer.isConnected && !issuer.disabled) {
+      issuer.focus()
+    } else {
+      addTeacher.current?.focus()
+    }
   }
 
   // The new teacher's row goes first until the page is reloaded.
@@ -468,7 +487,7 @@ export function AdminTeachersPage() {
         copy={linkCopy}
         onCopyChange={setLinkCopy}
         focusMemoryRef={linkFocus}
-        onClose={() => setShownLink(undefined)}
+        onClose={() => closeLink(shownLink.issuer)}
       />
     ) : null
 
@@ -478,6 +497,7 @@ export function AdminTeachersPage() {
       toolbar={
         <Toolbar>
           <Button
+            ref={addTeacher}
             icon="plus"
             onClick={(event) => setCreating({ opener: event.currentTarget })}
           >
@@ -515,16 +535,20 @@ export function AdminTeachersPage() {
               onDeactivate={(opener) =>
                 setConfirming({ id: teacher.id, name: teacher.name, opener })
               }
-              onReactivate={() =>
-                void runRowAction(teacher, 'reactivate', () =>
-                  reactivateTeacher(teacher.id),
+              onReactivate={(issuer) =>
+                void runRowAction(
+                  teacher,
+                  'reactivate',
+                  () => reactivateTeacher(teacher.id),
+                  issuer,
                 )
               }
-              onLink={() =>
+              onLink={(issuer) =>
                 void runRowAction(
                   teacher,
                   teacher.hasPassword ? 'reset' : 'invite',
                   () => issueResetLink(teacher.id),
+                  issuer,
                 )
               }
             />
@@ -571,7 +595,7 @@ export function AdminTeachersPage() {
         <CreateDialog
           opener={creating.opener}
           onCancel={() => setCreating(undefined)}
-          onCreated={onCreated}
+          onCreated={(created) => onCreated(created, creating.opener)}
         />
       ) : null}
     </CabinetPage>

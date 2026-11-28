@@ -14,8 +14,8 @@ Frontend-only change. Each scenario has a Vitest or Playwright test whose title 
 
 ## 3. Admin badges, list and IssuedLink
 
-- [ ] 3.1 Apply the shared badge icons, tones and padding to the existing teacher statuses and Just added. Verify list loading, empty and retry states and the localized status badges. Update the 360 px admin e2e check to cover badge and action fit, and exercise the group with two badges and a long Russian label (web-admin-teachers/R1-S1 through R1-S4, R1-S6 and R1-S7). Keep the session-ended behavior covered by R1-S5.
-- [ ] 3.2 Cover the link's readonly field, note, action hierarchy, successful copy and neutral manual-copy fallback. Preserve its current row or standalone placement and internal focus during remount. Connect Close to the saved issuing action, with Add teacher when needed. Verify the still-available row action, the replaced Reactivate action and dismissal after a second teacher's link replaces the first. Keep the failed reload case covered (web-admin-teachers/R3-S1 through R3-S7).
+- [x] 3.1 Apply the shared badge icons, tones and padding to the existing teacher statuses and Just added. Verify list loading, empty and retry states and the localized status badges. Update the 360 px admin e2e check to cover badge and action fit, and exercise the group with two badges and a long Russian label (web-admin-teachers/R1-S1 through R1-S4, R1-S6 and R1-S7). Keep the session-ended behavior covered by R1-S5.
+- [x] 3.2 Cover the link's readonly field, note, action hierarchy, successful copy and neutral manual-copy fallback. Preserve its current row or standalone placement and internal focus during remount. Connect Close to the saved issuing action, with Add teacher when needed. Verify the still-available row action, the replaced Reactivate action and dismissal after a second teacher's link replaces the first. Keep the failed reload case covered (web-admin-teachers/R3-S1 through R3-S7).
 
 ## 4. Admin modal dialogs
 
