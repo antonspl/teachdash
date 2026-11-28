@@ -269,9 +269,14 @@ class ReorderPayloadTest extends ItemApiTest {
 		expectValidation(threeEqual, error("payload.entries[0].units", "INVALID_FORMAT"));
 		assertEquals(0, countItems(setup.part()));
 
-		// when teacher A adds a letters item with "a", "b", "a" and a words item differing only in case, spaces and normalisation
+		// when teacher A adds a letters item with "a", "b", "a" and a words item whose entries each differ only in case, surrounding space or normalisation
 		var repeatedLetter = payload("letters", entry("a", "b", "a"));
-		var differentForms = payload("words", entry("Go", "go", " go", "go ", "e\u0301", "\u00e9"));
+		var differentForms = payload(
+				"words",
+				entry("Go", "go"),
+				entry("go", " go"),
+				entry("go", "go "),
+				entry("e\u0301", "\u00e9"));
 		var accepted = add(setup, repeatedLetter);
 		var acceptedForms = add(setup, differentForms);
 
@@ -339,7 +344,7 @@ class ReorderPayloadTest extends ItemApiTest {
 						"letters",
 						entries(
 								entryWithHint(" ", "a", "b"),
-								entry("c", ""),
+								entry("", ""),
 								null,
 								entry("d", "d"))));
 
@@ -350,6 +355,7 @@ class ReorderPayloadTest extends ItemApiTest {
 		expectValidation(
 				together,
 				error("payload.entries[0].hint", "REQUIRED"),
+				error("payload.entries[1].units[0]", "REQUIRED"),
 				error("payload.entries[1].units[1]", "REQUIRED"),
 				error("payload.entries[2]", "REQUIRED"),
 				error("payload.entries[3].units", "INVALID_FORMAT"));
