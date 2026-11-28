@@ -54,7 +54,7 @@ The type `link` SHALL have the payload `{url, title, note?}` (the payload's own 
 - **THEN** each call throws `IllegalStateException` (not a `NullPointerException`) and returns no view, and no message contains a stored value, such as "777" or "888"
 
 ### Requirement: R2 A link payload follows the limits and validation rules
-A `link` payload SHALL follow items R2 (also for NUL or a lone surrogate). `url`: required, at most 2000 UTF-16 units (`TOO_LONG`), else `INVALID_FORMAT` unless it has no whitespace, control, format character or `\`, starts with `http://` or `https://` (ASCII case-insensitive), a non-empty host, no `@` in the authority, an optional ASCII port 1-65535, no leading zero. `title`: required, at most 200. `note`: optional, at most 1000. Blank is `REQUIRED`, checked before length.
+A `link` payload SHALL follow items R2 (also for NUL or a lone surrogate). `url`: required, at most 2000 UTF-16 units (`TOO_LONG`), else `INVALID_FORMAT` unless it has no whitespace or space separator, control, format character or `\`, starts with `http://` or `https://` (ASCII case-insensitive), a non-empty host, no `@` in the authority, an optional ASCII port 1-65535, no leading zero. `title`: required, at most 200. `note`: optional, at most 1000. Blank is `REQUIRED`, checked before length.
 
 #### Scenario: item-link/R2-S1 A payload at every limit is accepted in both languages
 - **GIVEN** a logged-in teacher A with a part
@@ -83,8 +83,8 @@ A `link` payload SHALL follow items R2 (also for NUL or a lone surrogate). `url`
 
 #### Scenario: item-link/R2-S6 A missing host, an IPv6 literal, or a port that is not 1 to 65535 in ASCII digits without a leading zero, is an invalid format
 - **GIVEN** a logged-in teacher A with a part
-- **WHEN** teacher A adds items of the type `link` with the title "Ok" and the `url` "https://", "https:///p", "https://:80", "https://?q=1", "https://#top", "https://a.com:0", "https://a.com:70000", "https://a.com:65536", "https://a.com:", "https://a.com:80a", "https://a.com:-1", "https://a.com:00080", "https://a.com:000000", "https://a.com:٨٠" (Arabic-Indic digits), "https://a.com:80:90", "https://[::1]/" and "https://[2001:db8::1]:80"
-- **THEN** all nineteen responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload.url", code: "INVALID_FORMAT"}]`, and the part has no item
+- **WHEN** teacher A adds items of the type `link` with the title "Ok" and the `url` "https://", "https:///p", "https://:80", "https://?q=1", "https://#top", "https://a.com:0", "https://a.com:70000", "https://a.com:65536", "https://a.com:", "https://a.com:80a", "https://a.com:-1", "https://a.com:00080", "https://a.com:000000", "https://a.com:٨٠" (Arabic-Indic digits), "https://a.com:80:90", "https://a.com:99999999999999999999" (an overflowing port), "https://[::1]/" and "https://[2001:db8::1]:80"
+- **THEN** all eighteen responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload.url", code: "INVALID_FORMAT"}]`, and the part has no item
 
 #### Scenario: item-link/R2-S7 A url with userinfo is an invalid format
 - **GIVEN** a logged-in teacher A with a part
@@ -93,7 +93,7 @@ A `link` payload SHALL follow items R2 (also for NUL or a lone surrogate). `url`
 
 #### Scenario: item-link/R2-S8 A url with whitespace, a control or a format character is an invalid format and is never trimmed
 - **GIVEN** a logged-in teacher A with a part
-- **WHEN** teacher A adds items of the type `link` with the title "Ok" and the `url` " https://example.com" (leading space), "https://example.com " (trailing space), "https://exa mple.com", "https://example.com/a b", "https://example.com\n", "https://example.com/\t", "https://example.com/\u0007" (a control character), "https://example.com\u200b" (a zero-width space, a format character), "https://exam\u200bple.com" "https://example.com/\u00a0" (a no-break space), "https://example.com/\u3000", "https://example.com/\u2028", "https://example.com/\ufeff", "https://example.com/\u0085" and "https://example.com/\udb40\udc01" (U+E0001, a format character outside the BMP), and, as an accepted case that proves the check walks code points, a `url` of "https://example.com/" followed by "😀"
+- **WHEN** teacher A adds items of the type `link` with the title "Ok" and the `url` " https://example.com" (leading space), "https://example.com " (trailing space), "https://exa mple.com", "https://example.com/a b", "https://example.com\n", "https://example.com/\t", "https://example.com/\u0007" (a control character), "https://example.com\u200b" (a zero-width space, a format character), "https://exam\u200bple.com", "https://example.com/\u00a0" (a no-break space), "https://example.com/\u3000", "https://example.com/\u2028", "https://example.com/\ufeff", "https://example.com/\u0085" and "https://example.com/\udb40\udc01" (U+E0001, a format character outside the BMP), and, as an accepted case that proves the check walks code points, a `url` of "https://example.com/" followed by "😀"
 - **THEN** the first fifteen responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload.url", code: "INVALID_FORMAT"}]`, the emoji url is 201 exactly as sent, and the part has exactly one item
 
 #### Scenario: item-link/R2-S9 A missing or blank title is required, over 200 characters is too long

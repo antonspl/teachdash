@@ -39,13 +39,14 @@ Consequence: an IPv6 literal such as `https://[::1]/` is rejected (its host ends
 - No new count limit: the limit of 50 items per part (items R1) applies. No payload byte limit: the limits of 2000, 200 and 1000 code units bound a payload to 3200 UTF-16 units, at most about 20 KB fully escaped as `\uXXXX`, far under the 1 MB `request_body max_size` of Caddy on `/api/*` (infra/Caddyfile) (Clarification 5).
 - The backend never fetches the URL: no preview, no outgoing request to a teacher-given URL, no DNS lookup (the check of D3 parses nothing through the network classes). It never logs the URL, the title or the note (constitution section 5) (Clarification 9).
 
-**D6. Teacher scoping and languages.** Unchanged: every query on items is scoped by the current teacher (constitution section 8). R1-S6 checks link add and edit with another teacher; the course, lesson and part levels are covered by items R1-S6 and R1-S7 (Clarification 7). Content is plain Unicode text; scenarios use English and Russian, including a Cyrillic host (constitution section 9), and no language is hard-coded.
+**D6. Teacher scoping and languages.** Unchanged: every query on items is scoped by the current teacher (constitution section 8). R1-S7 checks link add and edit with another teacher; the course, lesson and part levels are covered by items R1-S6 and R1-S7 (Clarification 7). Content is plain Unicode text; scenarios use English and Russian, including a Cyrillic host (constitution section 9), and no language is hard-coded.
 
 ## Risks / Trade-offs
 
 - [A stored URL is opened by the client: it must be a safe scheme] -> The check admits only `http` and `https`, so `javascript:` and `data:` can never be stored; the client still opens the link with `rel="noopener noreferrer"` (client concern, not in this change).
 - [Hosts are only checked for being non-empty and free of the characters of step 1: `https://a..b`, `https://-.com` and a host with other odd characters (for example `%`, `!`, `<`) pass] -> Accepted (Clarification 2: no dependence on host parsing); the link may not work, which is the teacher's to fix.
 - [A Cyrillic host is stored as sent, not as punycode] -> Accepted (Clarification 2); browsers convert it.
+- [Rejecting every format character also rejects ZWJ and ZWNJ (Persian and Indic IRIs, emoji ZWJ sequences); unassigned and private-use code points are accepted] -> Accepted for the en and ru scope.
 - [IPv6 literal hosts are rejected] -> Accepted (pinned in R2-S6).
 - [The 2000-unit limit counts UTF-16 units, so a long percent-encoded or Cyrillic URL has less room] -> Accepted.
 - [A rollback after use leaves `link` rows with an unknown type] -> Accepted; the rows stay inert.
