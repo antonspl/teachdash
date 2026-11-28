@@ -532,7 +532,7 @@ export function AdminTeachersPage() {
         <ErrorWithRetry
           message={loadError}
           onRetry={() => void load()}
-          spaceAfter={Boolean(shown?.length)}
+          spaceAfter={shown !== undefined}
         />
       ) : null}
       {shown === undefined ? (
