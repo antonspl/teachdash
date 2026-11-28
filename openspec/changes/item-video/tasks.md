@@ -15,7 +15,7 @@
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 `YoutubeUrlParser` in `items/domain/video/` (design D3 and D4: a string scan, no `java.net.URI`; host, path, `v`, id and start time rules; self-contained) and the YouTube url constraint with its validator, reported as `INVALID_FORMAT`; verify that R2-S4 to R2-S8 pass
+- [ ] 3.1 Extract the forbidden-character check of `HttpUrlValidator` into a public static helper (no behaviour change; the item-link tests stay green), then `YoutubeUrlParser` in `items/domain/video/` (design D3 and D4: a string scan, no `java.net.URI`; host, path, `v`, id and start time rules; self-contained) and the YouTube url constraint with its validator, reported as `INVALID_FORMAT`; verify that R2-S4 to R2-S8 pass
 - [ ] 3.2 `VideoPayload` with `@NotBlank @Size(max = 2000) @HttpUrl` and the YouTube constraint on `url`, `@NotBlankIfPresent @Size(max = 200)` on `title`; verify the blank-before-length order (R2-S2, R2-S9), the combined errors of R2-S12 and R2-S1 to R2-S3, R2-S10, R2-S11 and R2-S13 pass; `VideoItemType` has no `extraChecks` rule
 - [ ] 3.3 `VideoStudentView` (`@JsonInclude(NON_NULL)`, components `provider`, `videoId`, `startSeconds`, `title`) and `VideoItemType.studentView` as an allowlist using the same parser and throwing `IllegalStateException` on corrupt data; verify R1-S8 to R1-S11 pass
 - [ ] 3.4 Verify add, edit, list and scoping work with no other change (R1-S1 to R1-S7); check that no URL or title is logged or fetched (constitution section 5) and that no `rejectedValue` carries the URL
