@@ -4,3 +4,7 @@
   align-items: flex-start;
   gap: var(--space-block);
 }
+
+.spaceAfter {
+  margin-bottom: var(--space-block);
+}

@@ -47,7 +47,8 @@ type ShownLink = {
   id: string
   name: string
   link: string
-  issuer: HTMLButtonElement
+  // A successful reactivation replaces its issuing control even while the list is stale.
+  issuer?: HTMLButtonElement
 }
 
 // The action a row's request runs, so only the pressed button shows its busy label.
@@ -72,7 +73,7 @@ function TeacherRow({
   refocus: boolean
   onRefocused: () => void
   onDeactivate: (opener: HTMLElement) => void
-  onReactivate: (issuer: HTMLButtonElement) => void
+  onReactivate: () => void
   onLink: (issuer: HTMLButtonElement) => void
 }) {
   const { t } = useTranslation()
@@ -146,7 +147,7 @@ function TeacherRow({
               disabled={busy}
               busy={busyAction === 'reactivate'}
               busyLabel={t('adminTeachers.busy.reactivate')}
-              onClick={(event) => onReactivate(event.currentTarget)}
+              onClick={onReactivate}
             >
               {t('adminTeachers.actions.reactivate')}
             </Button>
@@ -426,7 +427,7 @@ export function AdminTeachersPage() {
     try {
       const link = await action()
       succeeded = true
-      if (mounted.current && link && issuer) {
+      if (mounted.current && link) {
         showLink({ id: teacher.id, name: teacher.name, link, issuer })
       }
     } catch (failure) {
@@ -475,9 +476,9 @@ export function AdminTeachersPage() {
     void load()
   }
 
-  function closeLink(issuer: HTMLButtonElement) {
+  function closeLink(issuer?: HTMLButtonElement) {
     setShownLink(undefined)
-    if (issuer.isConnected && !issuer.disabled) {
+    if (issuer?.isConnected && !issuer.disabled) {
       issuer.focus()
     } else {
       addTeacher.current?.focus()
@@ -528,7 +529,11 @@ export function AdminTeachersPage() {
         <StatusMessage tone="danger">{actionError}</StatusMessage>
       ) : null}
       {loadError ? (
-        <ErrorWithRetry message={loadError} onRetry={() => void load()} />
+        <ErrorWithRetry
+          message={loadError}
+          onRetry={() => void load()}
+          spaceAfter={Boolean(shown?.length)}
+        />
       ) : null}
       {shown === undefined ? (
         loadError ? null : (
@@ -552,12 +557,9 @@ export function AdminTeachersPage() {
               onDeactivate={(opener) =>
                 setConfirming({ id: teacher.id, name: teacher.name, opener })
               }
-              onReactivate={(issuer) =>
-                void runRowAction(
-                  teacher,
-                  'reactivate',
-                  () => reactivateTeacher(teacher.id),
-                  issuer,
+              onReactivate={() =>
+                void runRowAction(teacher, 'reactivate', () =>
+                  reactivateTeacher(teacher.id),
                 )
               }
               onLink={(issuer) =>

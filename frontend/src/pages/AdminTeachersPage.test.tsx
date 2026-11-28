@@ -630,11 +630,14 @@ function world(initial: unknown[], actions: Actions) {
     if (path === 'me') {
       return Promise.resolve(json(admin))
     }
+    const handler = actions[`${method} ${path}`]
+    if (handler) {
+      return Promise.resolve(handler())
+    }
     if (path === 'admin/teachers' && method === 'GET') {
       return Promise.resolve(json(state.teachers))
     }
-    const handler = actions[`${method} ${path}`]
-    return Promise.resolve(handler ? handler() : problem(404, 'NOT_FOUND'))
+    return Promise.resolve(problem(404, 'NOT_FOUND'))
   })
   return state
 }
@@ -1045,6 +1048,42 @@ test('[web-admin-teachers/R3-S7] Closing the link falls back to Add teacher', as
   // then the link is removed and focus returns to Add teacher
   expect(row.queryByRole('textbox')).toBeNull()
   expect(document.activeElement).toBe(await addButton())
+})
+
+test('[web-admin-teachers/R3-S7] Closing before the reactivated row refresh keeps focus on Add teacher', async () => {
+  let refresh!: (response: Response) => void
+  const freshList = new Promise<Response>((resolve) => {
+    refresh = resolve
+  })
+  const inactive = teacher({ active: false, hasPassword: false })
+  let reactivated = false
+  world([inactive], {
+    'GET admin/teachers': () => (reactivated ? freshList : json([inactive])),
+    [REACTIVATE]: () => {
+      reactivated = true
+      return json({ setPasswordLink: 'https://x.test/set#token=r' })
+    },
+  })
+  open()
+  const row = await rowOf('Anna Smith')
+  const reactivation = row.getByRole<HTMLButtonElement>('button', {
+    name: en.adminTeachers.actions.reactivate,
+  })
+  fireEvent.click(reactivation)
+  const close = await row.findByRole('button', { name: en.issuedLink.close })
+  await waitFor(() => expect(reactivation.disabled).toBe(false))
+  close.focus()
+
+  // Close while the obsolete Reactivate button is still in the row.
+  const add = await addButton()
+  fireEvent.click(close)
+  expect(row.queryByRole('textbox')).toBeNull()
+  expect(document.activeElement).toBe(add)
+
+  refresh(json([teacher({ hasPassword: false })]))
+  await row.findByRole('button', { name: en.adminTeachers.actions.inviteLink })
+  expect(reactivation.isConnected).toBe(false)
+  expect(document.activeElement).toBe(add)
 })
 
 test('[web-admin-teachers/R3-S2] A new link clears the Copied message', async () => {
