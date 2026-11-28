@@ -201,7 +201,7 @@ class EmbedPayloadTest extends ItemApiTest {
 				"https://disk.yandex.ru/i/AbCdEfGhIj",
 				"https://quizlet.com/123456/cards",
 				"https://view.genial.ly/1AbCdEfGhIj",
-				"https://wordwаll.net/embed/0123456789abcdef0123456789abcdef",
+				"https://wordw\u0430ll.net/embed/0123456789abcdef0123456789abcdef",
 				"https://wordwall.net./embed/0123456789abcdef0123456789abcdef",
 				"https://learningapps.org./watch?app=1234",
 				"https:///embed/0123456789abcdef0123456789abcdef" };
@@ -239,8 +239,8 @@ class EmbedPayloadTest extends ItemApiTest {
 				"https://learningapps.org/watch?app=1234 ",
 				"https://learningapps.org/watch?app=1234\n",
 				"https://wordwall.net\\embed/0123456789abcdef0123456789abcdef",
-				"https://learningapps.org/watch?app=1234&x=a​",
-				"httſs://learningapps.org/watch?app=1234" };
+				"https://learningapps.org/watch?app=1234&x=a\u200b",
+				"htt\u017fs://learningapps.org/watch?app=1234" };
 		assertEquals(13, urls.length);
 		var responses = addUrls(setup, urls);
 
@@ -346,7 +346,7 @@ class EmbedPayloadTest extends ItemApiTest {
 		List<Response> tooLong = List.of(
 				add(setup, withTitle("Я".repeat(201))),
 				add(setup, withTitle(EMOJI.repeat(101))));
-		var noBreak = add(setup, withTitle(" "));
+		var noBreak = add(setup, withTitle("\u00a0"));
 		// and with the title "   " together with the url "https://miro.com/1"
 		var combined = add(setup, payload("https://miro.com/1", "   "));
 
@@ -361,9 +361,10 @@ class EmbedPayloadTest extends ItemApiTest {
 			response.then().body(not(containsString("ЯЯЯЯЯЯЯЯЯЯ"))).body(not(containsString(EMOJI.repeat(5))));
 		}
 		// and the no-break space is 201 with the title exactly as sent
-		assertCreated(noBreak, withTitle(" "));
+		assertCreated(noBreak, withTitle("\u00a0"));
 		// and the last response has the errors payload.title REQUIRED and payload.url INVALID_FORMAT
 		expectValidation(combined, error("payload.title", "REQUIRED"), error("payload.url", "INVALID_FORMAT"));
+		combined.then().body(not(containsString("miro")));
 		// and the part has exactly one item
 		assertEquals(1, countItems(setup.part()));
 	}

@@ -160,6 +160,7 @@ class EmbedItemTest extends ItemApiTest {
 		// when teacher A edits it with a Miro url, and then, separately, with a property of no embed payload
 		var miro = setup.client().patch(path, edit(1, payload("https://miro.com/app/embed/uXjVabc=/", "Board")));
 		var miroStored = readItem(item);
+		assertStoredPayload(item, json(original));
 		Map<String, Object> withProgress = new LinkedHashMap<>(payload(WORDWALL_URL, "Ok"));
 		withProgress.put("progress", 0);
 		var progress = setup.client().patch(path, edit(1, withProgress));
@@ -168,7 +169,6 @@ class EmbedItemTest extends ItemApiTest {
 		expectValidation(miro, error("payload.url", "INVALID_FORMAT"));
 		miro.then().body(not(containsString("miro")));
 		// and the item keeps its payload and version 1 after the first
-		assertStoredPayload(item, json(original));
 		assertEquals(1, miroStored.version());
 		// and the second response is 400 with payload UNKNOWN_FIELD
 		expectValidation(progress, error("payload", "UNKNOWN_FIELD"));
