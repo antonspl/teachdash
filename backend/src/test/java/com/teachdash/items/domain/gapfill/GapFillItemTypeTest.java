@@ -3,7 +3,10 @@ package com.teachdash.items.domain.gapfill;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -103,5 +106,40 @@ class GapFillItemTypeTest {
 		var payload = new GapFillPayload(List.of(new GapFillSegment("text", null, null)));
 
 		assertThatThrownBy(() -> type.studentView(payload)).isInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
+	@DisplayName("[item-gap-fill/R1-S10] The student view of corrupt data throws without echoing stored values")
+	void theStudentViewOfCorruptDataThrowsWithoutEchoingStoredValues() {
+		// given the corrupt payloads (a) to (f), built directly
+		Map<String, GapFillPayload> corrupt = new LinkedHashMap<>();
+		corrupt.put("a null payload", null);
+		corrupt.put("b segments null", new GapFillPayload(null));
+		corrupt.put("c null segment", new GapFillPayload(Arrays.asList((GapFillSegment) null)));
+		corrupt.put("d unknown type", new GapFillPayload(List.of(new GapFillSegment("secret-type", null, null))));
+		corrupt.put("e text null", new GapFillPayload(List.of(new GapFillSegment("text", null, null))));
+		corrupt.put("f empty segments", new GapFillPayload(List.of()));
+
+		// when studentView is called with each payload
+		// then each call throws IllegalStateException, not a NullPointerException, and no message contains "secret-type"
+		corrupt.forEach((name, payload) -> assertThatThrownBy(() -> type.studentView(payload))
+				.as(name)
+				.isExactlyInstanceOf(IllegalStateException.class)
+				.message().doesNotContain("secret-type"));
+		// and the messages of (c), (d), (e) and (f) are identical
+		String fixedMessage = thrownMessage(corrupt.get("c null segment"));
+		for (String name : List.of("d unknown type", "e text null", "f empty segments")) {
+			assertThat(thrownMessage(corrupt.get(name))).as(name).isEqualTo(fixedMessage);
+		}
+	}
+
+	private String thrownMessage(GapFillPayload payload) {
+		try {
+			type.studentView(payload);
+		}
+		catch (RuntimeException e) {
+			return e.getMessage();
+		}
+		return null;
 	}
 }

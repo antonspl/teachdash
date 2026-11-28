@@ -142,7 +142,7 @@ class WordBoxItemTypeTest {
 	@Test
 	@DisplayName("[item-gap-fill-word-box/R1-S11] The student view of corrupt data throws")
 	void theStudentViewOfCorruptDataThrows() {
-		// given payload records built directly: an unknown segment type, a text without text, a null segment, a gap without an answer, a null extra word, null segments and empty segments
+		// given payload records built directly: an unknown segment type, a text without text, a null segment, a gap without an answer, a null extra word, null segments, empty segments and a null payload
 		var unknownType = new WordBoxPayload(List.of(new WordBoxSegment("image", null, null), gap("go")), null);
 		var otherUnknownType = new WordBoxPayload(List.of(new WordBoxSegment("video", null, null), gap("go")), null);
 		var nullText = new WordBoxPayload(List.of(new WordBoxSegment("text", null, null), gap("go")), null);
@@ -154,7 +154,7 @@ class WordBoxItemTypeTest {
 
 		// when studentView is called with each payload
 		// then each call throws IllegalStateException with a message that does not hold the stored value
-		for (WordBoxPayload payload : List.of(unknownType, nullText, nullSegment, nullAnswer, nullExtraWord, nullSegments, emptySegments)) {
+		for (WordBoxPayload payload : Arrays.asList(unknownType, nullText, nullSegment, nullAnswer, nullExtraWord, nullSegments, emptySegments, null)) {
 			assertThatThrownBy(() -> type.studentView(payload))
 					.isInstanceOf(IllegalStateException.class)
 					.message().isNotBlank();

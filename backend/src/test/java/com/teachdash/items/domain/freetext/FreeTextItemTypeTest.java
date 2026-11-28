@@ -1,6 +1,7 @@
 package com.teachdash.items.domain.freetext;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Arrays;
 
@@ -78,5 +79,24 @@ class FreeTextItemTypeTest {
 		assertThat(russianTree.get("prompt").asString()).isEqualTo("Опишите «ёлку».");
 		assertThat(russianTree.get("maxLength").asInt()).isEqualTo(300);
 		assertThat(russianJson).doesNotContain("null");
+	}
+
+	@Test
+	@DisplayName("[item-free-text/R1-S9] The student view of corrupt data throws without echoing stored values")
+	void theStudentViewOfCorruptDataThrowsWithoutEchoingStoredValues() {
+		// given a null payload and a payload with a null prompt and the limits 7 and 777
+		FreeTextPayload nullPayload = null;
+		var nullPrompt = new FreeTextPayload(null, 7, 777);
+
+		// when studentView is called with each payload
+		// then each call throws IllegalStateException, not a NullPointerException, and no message contains "777"
+		assertThatThrownBy(() -> type.studentView(nullPayload))
+				.as("null payload")
+				.isExactlyInstanceOf(IllegalStateException.class)
+				.message().doesNotContain("777");
+		assertThatThrownBy(() -> type.studentView(nullPrompt))
+				.as("null prompt")
+				.isExactlyInstanceOf(IllegalStateException.class)
+				.message().doesNotContain("777");
 	}
 }

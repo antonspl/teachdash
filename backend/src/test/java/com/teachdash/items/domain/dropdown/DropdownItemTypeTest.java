@@ -104,7 +104,7 @@ class DropdownItemTypeTest {
 	@Test
 	@DisplayName("[item-dropdown/R1-S10] The student view throws IllegalStateException on corrupt stored data, with no stored value in the message")
 	void theStudentViewThrowsIllegalStateExceptionOnCorruptStoredData() {
-		// given the thirteen corrupt payloads (a) to (m) of the scenario, built with marker values
+		// given the fourteen corrupt payloads (a) to (n) of the scenario, built with marker values
 		Map<String, DropdownPayload> corrupt = new LinkedHashMap<>();
 		corrupt.put("a segments null", new DropdownPayload(null));
 		corrupt.put("b segments empty", new DropdownPayload(List.of()));
@@ -119,6 +119,7 @@ class DropdownItemTypeTest {
 		corrupt.put("k correct null", payloadOf(new DropdownSegment("gap", null, List.of("SECRET-A", "SECRET-B"), null)));
 		corrupt.put("l correct -1", payloadOf(new DropdownSegment("gap", null, List.of("SECRET-A", "SECRET-B"), -1)));
 		corrupt.put("m correct out of range", payloadOf(new DropdownSegment("gap", null, List.of("SECRET-A", "SECRET-B"), 2)));
+		corrupt.put("n null payload", null);
 
 		// when studentView is called with each payload, then every call throws IllegalStateException
 		// and the message contains no stored text, option or type value
