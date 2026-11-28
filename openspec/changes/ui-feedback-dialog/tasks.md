@@ -4,7 +4,7 @@ Frontend-only change. Each scenario has a Vitest or Playwright test whose title 
 
 ## 1. Before screenshots
 
-- [ ] 1.1 Capture the baseline at `d598859` in `frontend/screenshots/ui-feedback-dialog/before/`. Use the screens and states in the visual plan at desktop and 360 CSS pixels, with Russian at 360. Keep test data and response fixtures suitable for the after set. List unreachable states by name.
+- [x] 1.1 Capture the baseline at `d598859` in `frontend/screenshots/ui-feedback-dialog/before/`. Use the screens and states in the visual plan at desktop and 360 CSS pixels, with Russian at 360. Keep test data and response fixtures suitable for the after set. List unreachable states by name.
 
 ## 2. Shared banners and loading
 
