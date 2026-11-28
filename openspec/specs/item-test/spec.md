@@ -6,7 +6,7 @@ A teacher adds and edits items of the type `test` (multiple choice): questions w
 ## Requirements
 
 ### Requirement: R1 A teacher adds and edits a test item
-The type `test` SHALL have the payload `{questions: [{text, multiple, options: [{text, correct}]}]}` (`multiple` is optional), added with items R1 and edited with items R4. Texts are plain text, `correct` and `multiple` are booleans; everything is stored as sent (no trim, case change or normalisation; `false` is kept; no property is added, a `null` `multiple` is dropped). Another teacher's add and edit give 404. The payload rules are in R2, the student view in R3.
+The type `test` SHALL have the payload `{questions: [{text, multiple, options: [{text, correct}]}]}` (`multiple` is optional), added with items R1 and edited with items R4. `correct` and `multiple` are booleans; everything is stored as sent (no trim, case change or normalisation; `false` is kept; no property is added, a `null` `multiple` is dropped). Another teacher's add and edit give 404. The payload rules are in R2, the student view in R3.
 
 #### Scenario: item-test/R1-S1 Add an English test item, it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") with a part
@@ -34,7 +34,7 @@ The type `test` SHALL have the payload `{questions: [{text, multiple, options: [
 - **THEN** both responses are 404, and teacher A's part still has exactly the one item with its payload and `version` unchanged
 
 ### Requirement: R2 A test payload follows the limits and structure rules
-A `test` payload SHALL follow items R2. Questions 1 to 25 (text up to 500), options 2 to 10 (up to 100), optional `multiple` (`null` is dropped). Missing or empty lists, blank texts, null elements or `correct`: `REQUIRED`; 1 option `TOO_SHORT`; over a maximum `TOO_LONG`; wrong type `INVALID_TYPE`; repeated option text `INVALID_FORMAT`. Structure rule, after Bean Validation: `multiple` not `true` with several correct options is `INVALID_FORMAT` at `questions[i].options`. Zero correct is allowed.
+A `test` payload SHALL follow items R2. Questions 1 to 25 (text up to 500), options 2 to 10 (up to 100), optional `multiple`. Missing or empty lists, blank texts, null elements or `correct`: `REQUIRED`; 1 option `TOO_SHORT`; over a maximum `TOO_LONG`; wrong type `INVALID_TYPE`; a repeated option text `INVALID_FORMAT`. A repeat is an exact match with an earlier value and is reported at the later one. `multiple` not `true` with several correct options is `INVALID_FORMAT` at `questions[i].options`.
 
 #### Scenario: item-test/R2-S1 A payload at every limit is accepted in both languages
 - **GIVEN** a logged-in teacher A with a part
@@ -107,7 +107,7 @@ A `test` payload SHALL follow items R2. Questions 1 to 25 (text up to 500), opti
 - **THEN** (a), (b) and (c) are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload.questions[0].options", code: "INVALID_FORMAT"}]`, (d) is 400 with `errors` exactly `[{field: "payload.questions[0].options", code: "INVALID_FORMAT"}, {field: "payload.questions[0].options[1].text", code: "INVALID_FORMAT"}]` (sorted by field, both are structure rules), (e) and (f) are 201 with the payload as sent, and the part has exactly five items, those of (e) and (f)
 
 ### Requirement: R3 The student view hides the correct options, and a question may have none
-`studentView` SHALL return `{"questions": [{"text", "multiple", "options": [{"text"}]}]}` as an allowlist in this key order, with options in stored order (not shuffled) and no `correct` key or index; `multiple` is the stored setting (false when absent) and is never computed from `correct`. A question with no correct option, or with `multiple` true and all options correct, SHALL be accepted (#126). No student endpoint yet (#125): unit scenarios only.
+`studentView` SHALL return `{"questions": [{"text", "multiple", "options": [{"text"}]}]}` as an allowlist in key order, options in stored order, no `correct` key or index; `multiple` is the stored setting (false when absent), never from `correct`. A question with no correct option, or with `multiple` true and all options correct, SHALL be accepted. Corrupt data throws `IllegalStateException`, no stored value in its message (R3-S5). No student endpoint yet (#125): unit scenarios only.
 
 #### Scenario: item-test/R3-S1 A question with no correct option and one with all options correct are accepted, `multiple` is kept only where sent
 - **GIVEN** a logged-in teacher A with a part

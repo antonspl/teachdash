@@ -6,7 +6,7 @@ A teacher adds and edits items of the type `numeric`: questions with a numeric a
 ## Requirements
 
 ### Requirement: R1 A teacher adds and edits a numeric item, and the student view hides the number and the tolerance
-The type `numeric` SHALL have the payload `{questions: [{text, answer, tolerance, unit?}]}`, added with items R1 and edited with items R4 (rules in R2). Stored as sent, numbers with "." in every course language. Other teachers get 404. `studentView` SHALL return `{"questions": [{"text", "unit"?}]}` in stored order, no `unit` key when absent, no `answer` or `tolerance`; a `null` question list, a `null` question or a `null` text throws `IllegalStateException`. Unit scenarios only (#125).
+The type `numeric` SHALL have the payload `{questions: [{text, answer, tolerance, unit?}]}`, added and edited as items R1 and R4. Stored as sent, numbers with "." in every course language. `studentView` SHALL return `{"questions": [{"text", "unit"?}]}` in stored order, no `unit` key when absent, no `answer` or `tolerance`; a `null` payload, question list, question or text throws `IllegalStateException`, no stored value in its message (R1-S9). No student endpoint yet (#125): unit scenarios only.
 
 #### Scenario: item-numeric/R1-S1 Add an English numeric item, it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "Physics B1" (instruction "en", target "en") with a part
@@ -49,7 +49,7 @@ The type `numeric` SHALL have the payload `{questions: [{text, answer, tolerance
 - **THEN** the JSON of each view is an object with the property `questions`, each question has the key `text` and, only when it had a unit, the key `unit` after it, the JSON contains no `answer` or `tolerance` property name and none of the strings "100", "0.125", "343.5", "1.25" and "8" as values, and every text and unit appears exactly
 
 #### Scenario: item-numeric/R1-S9 The student view of corrupt data throws
-- **GIVEN** the `numeric` type and payload records built directly (not validated): (a) a `null` `questions` list; (b) a `null` question; (c) a question with a `null` `text`
+- **GIVEN** the `numeric` type and payload records built directly (not validated): (a) a `null` `questions` list; (b) a `null` question; (c) a question with a `null` `text`; (d) a `null` payload (a stored JSON `null`)
 - **WHEN** `studentView` is called with each payload
 - **THEN** each call throws `IllegalStateException` and returns no view, and no message contains a stored text, number or unit
 
