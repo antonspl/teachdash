@@ -1,21 +1,24 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { StrictMode } from 'react'
+import { createRef, StrictMode } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { Dialog } from './Dialog'
+import '../i18n'
 
 afterEach(cleanup)
 
 // Regression tests for review findings, not spec scenarios. jsdom has no real modal
 // dialog: the "close" the browser sends after an Escape it could not cancel is simulated by hand.
 function dialogWith(onClose: () => void, busy = false) {
+  const initialFocus = createRef<HTMLButtonElement>()
   return (
     <Dialog
       title="Title"
       onCancel={() => undefined}
       onClose={onClose}
       busy={busy}
+      initialFocus={initialFocus}
     >
-      <button>Ok</button>
+      <button ref={initialFocus}>Ok</button>
     </Dialog>
   )
 }

@@ -1745,22 +1745,39 @@ test('[web-client/R23-S1] The plus of Add teacher uses the set plus', async () =
 })
 
 test('[web-client/R23-S2] Create teacher and the other dialog buttons have no icon', async () => {
-  // given the Add teacher dialog is open
-  backend({ list: () => json([]) })
+  // given a teacher is available and Add teacher is open
+  backend({ list: () => json([teacher()]) })
   open()
   const dialog = await openDialog()
 
-  // when the dialog's buttons are read by role and name
-  const buttons = within(dialog).getAllByRole('button')
-
-  // then none of them contains an svg, and Create teacher is among them
-  expect(buttons.map((button) => button.textContent)).toContain(
-    en.adminTeachers.create.submit,
-  )
-  expect(submitButton().querySelector('svg')).toBeNull()
-  for (const button of buttons) {
-    expect(button.querySelector('svg')).toBeNull()
+  // when the dialog's buttons are read by role and name,
+  // then the header Close has the shared icon and the footer buttons have none
+  function expectOnlyCloseIcon(modal: HTMLElement, labels: string[]) {
+    const buttons = within(modal)
+    const close = buttons.getByRole('button', { name: en.ui.closeDialog })
+    const icon = close.querySelector('svg')
+    expect(icon?.querySelector('path')?.getAttribute('d')).toBe(
+      'M5 5l10 10M15 5L5 15',
+    )
+    expect(icon?.getAttribute('aria-hidden')).toBe('true')
+    expect(icon?.getAttribute('focusable')).toBe('false')
+    for (const name of labels) {
+      expect(
+        buttons.getByRole('button', { name }).querySelector('svg'),
+      ).toBeNull()
+    }
   }
+  expectOnlyCloseIcon(dialog, [
+    en.adminTeachers.create.cancel,
+    en.adminTeachers.create.submit,
+  ])
+  const close = within(dialog).getByRole('button', { name: en.ui.closeDialog })
+  fireEvent.click(close)
+  fireEvent.click(deactivateButton(await rowOf('Anna Smith')))
+  expectOnlyCloseIcon(await screen.findByRole('dialog'), [
+    en.adminTeachers.deactivate.cancel,
+    en.adminTeachers.deactivate.confirm,
+  ])
 })
 
 test('[web-client/R27-S1] Add teacher and Create teacher are the accent primary', async () => {

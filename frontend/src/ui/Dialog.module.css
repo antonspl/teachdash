@@ -1,16 +1,78 @@
 .dialog {
-  width: calc(100% - 2 * var(--space-group));
-  max-width: var(--content-width);
+  width: min(var(--dialog-width), calc(100% - 2 * var(--space-group)));
+  max-width: none;
+  max-height: calc(100% - 2 * var(--space-group));
   padding: var(--space-block);
   color: var(--color-text);
   background: var(--color-surface);
-  border: var(--border-width) solid var(--color-divider);
+  border: 0;
   border-radius: var(--radius);
+  box-shadow: var(--shadow-overlay);
+  overflow: auto;
+}
+
+.dialog::backdrop {
+  background: var(--color-backdrop);
+}
+
+.dialog > form {
+  margin-bottom: 0;
+}
+
+.header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--control-height);
+  align-items: start;
+  gap: var(--space-inline);
+  margin-inline-end: calc(-1 * var(--space-inline));
+  margin-bottom: var(--space-group);
 }
 
 .title {
-  margin: 0 0 var(--space-group);
+  align-self: center;
+  margin: 0;
   font-size: var(--text-large);
   font-weight: var(--weight-strong);
   line-height: var(--line-height-large);
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  color: var(--color-text);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .close:hover:not(:disabled) {
+    background: var(--color-surface-sunken);
+  }
+}
+
+.close:active:not(:disabled) {
+  background: var(--color-neutral-background);
+}
+
+.close:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-button-gap);
+  margin-top: var(--space-block);
+}
+
+@media (max-width: 63.999rem) {
+  .actions {
+    flex-direction: column;
+  }
 }

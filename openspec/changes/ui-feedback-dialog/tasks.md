@@ -19,8 +19,8 @@ Frontend-only change. Each scenario has a Vitest or Playwright test whose title 
 
 ## 4. Admin modal dialogs
 
-- [ ] 4.1 Restyle the native Dialog and its footer for desktop and narrow screens. Add the localized header button and explicit initial focus targets. Keep existing opener restoration, busy dismissal rules and native-close recovery. Update the dialog icon assertions in `AdminTeachersPage.test.tsx` and the dialog border assertion in `cssRules.test.ts` (web-client/R23-S2 and R26-S2). Keep R23-S1, R26-S1 and R26-S3 green.
-- [ ] 4.2 Cover opening focus and accessible names, header Close, footer Cancel, Escape, busy dismissal and native-close recovery in Playwright. Cover replacement focus when the opener was focused or focus was lost, and preserve focus when the admin moved it elsewhere. Verify that ordinary create errors keep values and keyboard flow in the dialog and deactivation errors close it, show a list alert and return focus to its opener (web-client/R32-S1 through R32-S6). Check the long dialog title, Close target and footer at 360.
+- [x] 4.1 Restyle the native Dialog and its footer for desktop and narrow screens. Add the localized header button and explicit initial focus targets. Keep existing opener restoration, busy dismissal rules and native-close recovery. Update the dialog icon assertions in `AdminTeachersPage.test.tsx` and the dialog border assertion in `cssRules.test.ts` (web-client/R23-S2 and R26-S2). Keep R23-S1, R26-S1 and R26-S3 green.
+- [x] 4.2 Cover opening focus and accessible names, header Close, footer Cancel, Escape, busy dismissal and native-close recovery in Playwright. Cover replacement focus when the opener was focused or focus was lost, and preserve focus when the admin moved it elsewhere. Verify that ordinary create errors keep values and keyboard flow in the dialog and deactivation errors close it, show a list alert and return focus to its opener (web-client/R32-S1 through R32-S6). Check the long dialog title, Close target and footer at 360.
 
 ## 5. Design sources
 

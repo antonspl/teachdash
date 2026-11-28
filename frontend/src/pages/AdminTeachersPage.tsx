@@ -22,7 +22,7 @@ import { timeZoneOptions, defaultTimeZone } from '../timeZones'
 import { Button } from '../ui/Button'
 import { ButtonRow } from '../ui/ButtonRow'
 import { CabinetPage } from './CabinetPage'
-import { Dialog } from '../ui/Dialog'
+import { Dialog, DialogActions } from '../ui/Dialog'
 import { ErrorWithRetry } from '../ui/ErrorWithRetry'
 import { Form } from '../ui/Form'
 import { LanguageSelect } from '../ui/LanguageSelect'
@@ -257,6 +257,7 @@ function CreateDialog({
     <Dialog
       title={t('adminTeachers.create.title')}
       returnFocusTo={opener}
+      initialFocus={nameRef}
       onCancel={() => {
         if (!inFlight.current) {
           onCancel()
@@ -314,7 +315,7 @@ function CreateDialog({
           inputRef={nativeLanguageRef}
         />
         {error ? <StatusMessage tone="danger">{error}</StatusMessage> : null}
-        <ButtonRow>
+        <DialogActions>
           <Button variant="secondary" disabled={submitting} onClick={onCancel}>
             {t('adminTeachers.create.cancel')}
           </Button>
@@ -325,7 +326,7 @@ function CreateDialog({
           >
             {t('adminTeachers.create.submit')}
           </Button>
-        </ButtonRow>
+        </DialogActions>
       </Form>
     </Dialog>
   )
@@ -348,6 +349,7 @@ export function AdminTeachersPage() {
   const [refocusId, setRefocusId] = useState<string>()
   const [linkCopy, setLinkCopy] = useState<CopyStatus>('idle')
   const addTeacher = useRef<HTMLButtonElement>(null)
+  const cancelDeactivate = useRef<HTMLButtonElement>(null)
   const linkFocus = useRef<number | null>(null)
   const busyRef = useRef(new Map<string, RowAction>())
   const mounted = useRef(false)
@@ -559,6 +561,7 @@ export function AdminTeachersPage() {
         <Dialog
           title={t('adminTeachers.deactivate.title', { name: confirming.name })}
           returnFocusTo={confirming.opener}
+          initialFocus={cancelDeactivate}
           onCancel={() => {
             if (!(confirming.id in busyActions)) {
               setConfirming(undefined)
@@ -571,8 +574,9 @@ export function AdminTeachersPage() {
           <Text>
             {t('adminTeachers.deactivate.body', { name: confirming.name })}
           </Text>
-          <ButtonRow>
+          <DialogActions>
             <Button
+              ref={cancelDeactivate}
               variant="secondary"
               disabled={confirming.id in busyActions}
               onClick={() => setConfirming(undefined)}
@@ -588,7 +592,7 @@ export function AdminTeachersPage() {
             >
               {t('adminTeachers.deactivate.confirm')}
             </Button>
-          </ButtonRow>
+          </DialogActions>
         </Dialog>
       ) : null}
       {creating ? (
