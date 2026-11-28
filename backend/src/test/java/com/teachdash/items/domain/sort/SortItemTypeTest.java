@@ -128,20 +128,21 @@ class SortItemTypeTest {
 	@DisplayName("[item-sort/R1-S10] The student view of corrupt data fails without echoing the stored values")
 	void theStudentViewOfCorruptDataFailsWithoutEchoingValues() {
 		// given corrupt payloads: null columns, a null column, a null title, null words and a null word,
-		// each (except the first) next to a valid column with "secret-title" and "secret-word"
+		// each (except the first) next to a valid column with "secret-title" and "secret-word";
+		// the malformed columns carry "broken-title-*" and "broken-word-*" values
 		var secret = column("secret-title", "secret-word");
 		var nullColumns = new SortPayload(null);
 		var nullColumn = new SortPayload(Arrays.asList(secret, null));
-		var nullTitle = new SortPayload(List.of(secret, new SortColumn(null, List.of("a"))));
-		var nullWords = new SortPayload(List.of(secret, new SortColumn("b", null)));
-		var nullWord = new SortPayload(List.of(secret, new SortColumn("c", Arrays.asList("d", null))));
+		var nullTitle = new SortPayload(List.of(secret, new SortColumn(null, List.of("broken-word-a"))));
+		var nullWords = new SortPayload(List.of(secret, new SortColumn("broken-title-b", null)));
+		var nullWord = new SortPayload(List.of(secret, new SortColumn("broken-title-c", Arrays.asList("broken-word-d", null))));
 
 		// when studentView is called with each payload
 		// then each call throws IllegalStateException and no message contains a stored value
 		for (SortPayload payload : List.of(nullColumns, nullColumn, nullTitle, nullWords, nullWord)) {
 			assertThatThrownBy(() -> type.studentView(payload))
 					.isInstanceOf(IllegalStateException.class)
-					.message().isNotNull().doesNotContain("secret-title", "secret-word");
+					.message().isNotNull().doesNotContain("secret-title", "secret-word", "broken-title", "broken-word");
 		}
 	}
 }
