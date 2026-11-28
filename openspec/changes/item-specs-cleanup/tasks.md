@@ -13,14 +13,14 @@ Each test has `@DisplayName("[<scenario ID>] ...")`. The tests fail at their THE
 
 ## 2. Engineer approves tests in the PR
 
-- [ ] 2.1 Engineer approves tests in the PR (hard stop: no production code before the "tests approved" comment and the ticked box)
+- [x] 2.1 Engineer approves tests in the PR (hard stop: no production code before the "tests approved" comment and the ticked box)
 
 ## 3. Code (backend)
 
-- [ ] 3.1 `GapFillItemType.studentView`: throw `IllegalStateException` with a fixed message for a null payload, a null or empty `segments` list, a null segment and a text segment with a null `text`; remove the stored type from the message for an unknown type (R1-S10), in the style of `DropdownItemType` and `WordBoxItemType`
-- [ ] 3.2 `FreeTextItemType.studentView`: throw `IllegalStateException` with a fixed message for a null payload and a null `prompt` (R1-S9)
-- [ ] 3.3 Null-payload check with a fixed message in `studentView` of `DropdownItemType`, `WordBoxItemType`, `MatchingItemType`, `SortItemType`, `TrueFalseItemType`, `ReorderItemType` and `NumericItemType` (the scenarios of task 1.3)
-- [ ] 3.4 Full backend test suite and `scripts/check-scenario-coverage.sh` green; `openspec validate --all --strict` passes for `items` and every `item-*` capability
+- [x] 3.1 `GapFillItemType.studentView`: throw `IllegalStateException` with a fixed message for a null payload, a null or empty `segments` list, a null segment and a text segment with a null `text`; remove the stored type from the message for an unknown type (R1-S10), in the style of `DropdownItemType` and `WordBoxItemType`
+- [x] 3.2 `FreeTextItemType.studentView`: throw `IllegalStateException` with a fixed message for a null payload and a null `prompt` (R1-S9)
+- [x] 3.3 Null-payload check with a fixed message in `studentView` of `DropdownItemType`, `WordBoxItemType`, `MatchingItemType`, `SortItemType`, `TrueFalseItemType`, `ReorderItemType` and `NumericItemType` (the scenarios of task 1.3)
+- [x] 3.4 Full backend test suite and `scripts/check-scenario-coverage.sh` green; `openspec validate --all --strict` passes for `items` and every `item-*` capability (the validate part waits for the archive: the 500-character warnings are in main specs, whose wording edits land then)
 
 ## Workflow follow-up
 

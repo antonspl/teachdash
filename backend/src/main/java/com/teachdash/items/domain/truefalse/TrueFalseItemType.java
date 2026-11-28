@@ -33,6 +33,9 @@ public class TrueFalseItemType implements ItemType<TrueFalsePayload> {
 	/** Built field by field, so that a field added to the stored record never reaches a student by default. */
 	@Override
 	public Object studentView(TrueFalsePayload payload) {
+		if (payload == null) {
+			throw new IllegalStateException("Cannot build a student view of a corrupt true-false payload");
+		}
 		if (payload.statements() == null) {
 			throw new IllegalStateException("Cannot build a student view of a true-false item without statements");
 		}

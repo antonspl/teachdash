@@ -39,6 +39,9 @@ public class ReorderItemType implements ItemType<ReorderPayload> {
 
 	@Override
 	public Object studentView(ReorderPayload payload) {
+		if (payload == null) {
+			throw new IllegalStateException("Cannot build a student view for a corrupt reorder payload");
+		}
 		if (!isKnownMode(payload.mode())) {
 			throw new IllegalStateException("Cannot build a student view for a reorder payload with an invalid mode");
 		}

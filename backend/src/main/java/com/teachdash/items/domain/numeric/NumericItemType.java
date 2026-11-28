@@ -26,6 +26,9 @@ public class NumericItemType implements ItemType<NumericPayload> {
 
 	@Override
 	public Object studentView(NumericPayload payload) {
+		if (payload == null) {
+			throw new IllegalStateException("Cannot build a student view for a corrupt numeric payload");
+		}
 		if (payload.questions() == null) {
 			throw corrupt("question list");
 		}

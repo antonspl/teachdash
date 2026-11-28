@@ -35,6 +35,9 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 
 	@Override
 	public Object studentView(GapFillPayload payload) {
+		if (payload == null || payload.segments() == null || payload.segments().isEmpty()) {
+			throw corrupt();
+		}
 		List<StudentSegment> segments = payload.segments().stream()
 				.map(this::studentSegment)
 				.toList();
@@ -42,6 +45,9 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 	}
 
 	private StudentSegment studentSegment(GapFillSegment segment) {
+		if (segment == null) {
+			throw corrupt();
+		}
 		String type = segment.type();
 		if (TEXT.equals(type) && segment.text() != null) {
 			return new TextView(segment.text());
@@ -49,7 +55,11 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 		if (GAP.equals(type)) {
 			return new GapView();
 		}
-		throw new IllegalStateException("Cannot build a student view for a gap-fill segment of type " + type);
+		throw corrupt();
+	}
+
+	private IllegalStateException corrupt() {
+		return new IllegalStateException("Cannot build a student view for a corrupt gap-fill payload");
 	}
 
 	record StudentView(
