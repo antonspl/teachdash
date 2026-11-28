@@ -156,8 +156,12 @@ test('[web-client/R31-S5] Each startup guard shows localized plain loading text'
         const main = screen.getByRole('main')
 
         // then
-        expect(main.textContent, path).toBe(copy.ui.loading)
-        expect(main.firstElementChild?.tagName, path).toBe('P')
+        const paragraph = main.firstElementChild
+        expect(main.childNodes, path).toHaveLength(1)
+        expect(paragraph?.tagName, path).toBe('P')
+        expect(paragraph?.childNodes, path).toHaveLength(1)
+        expect(paragraph?.firstChild?.nodeType, path).toBe(Node.TEXT_NODE)
+        expect(paragraph?.textContent, path).toBe(copy.ui.loading)
         expect(within(main).queryByRole('status'), path).toBeNull()
         expect(within(main).queryByRole('alert'), path).toBeNull()
         view.unmount()

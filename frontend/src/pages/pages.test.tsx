@@ -1,5 +1,12 @@
 import { StrictMode } from 'react'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
@@ -76,8 +83,14 @@ test('[web-client/R12-S2] Backend cannot be reached', async () => {
     )
 
     // then
-    const alert = await screen.findByRole('alert')
+    const main = within(screen.getByRole('main'))
+    const heading = main.getByRole('heading', { name: en.login.title })
+    const alert = await main.findByRole('alert')
     expect(alert.textContent, name).toBe(en.login.unreachable)
+    expect(
+      heading.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING,
+      name,
+    ).toBeTruthy()
     view.unmount()
   }
 })
