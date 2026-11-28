@@ -59,7 +59,7 @@ None.
 
 ## Out of scope
 
-- Google Drive and Google Docs and Slides (section 10: no direct links to third-party storage; PDFs come with own-domain upload, #55), and other providers (Miro, Google Docs and Slides, Yandex Disk, Padlet, Canva, Quizlet, Genially): each needs a section 10 access check first. They are `link` items.
+- Google Drive (section 10: no direct links to third-party storage; PDFs come with own-domain upload, #55), and other providers (Miro, Google Docs and Slides, Yandex Disk, Padlet, Canva, Quizlet, Genially): each needs a section 10 access check first. They are `link` items.
 - The iframe, its `sandbox` and `allow` attributes and the teacher-facing warnings (frontend; its own issue, which also confirms the per-provider templates). Follow-up for that frontend issue: configure the CSP `frame-src` for the allowlisted hosts (none is configured under `infra/` today).
 - Fetching metadata, checking that the embed exists or is shared, any outgoing request to a teacher-given url.
 - Changing the constitution, checking a student's answer (there is none), progress, the student read endpoint (#125).
