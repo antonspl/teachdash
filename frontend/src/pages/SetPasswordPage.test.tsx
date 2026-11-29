@@ -5,7 +5,6 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -161,31 +160,11 @@ test('[web-auth/R5-S6] A link without a token', async () => {
   open('')
 
   // then
-  const alert = await screen.findByRole('alert')
-  expect(alert.textContent).toBe(en.setPassword.incompleteLink)
-  const heading = screen.getByRole('heading', { name: en.setPassword.title })
-  expect(
-    heading.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy()
+  expect(await screen.findByText(en.setPassword.incompleteLink)).toBeTruthy()
   expect(screen.queryByLabelText(en.setPassword.password)).toBeNull()
   expect(
     screen.queryByRole('button', { name: en.setPassword.submit }),
   ).toBeNull()
-})
-
-test('[web-client/R31-S3] A rejected password link shows an alert in its form', async () => {
-  // given
-  backend(() => problem(400, 'LINK_INVALID'))
-  open('#token=abc')
-
-  // when
-  await submit('long-enough-1')
-
-  // then
-  const form = screen.getByLabelText(en.setPassword.password).closest('form')!
-  expect((await within(form).findByRole('alert')).textContent).toBe(
-    en.errors.LINK_INVALID,
-  )
 })
 
 test('[web-auth/R5-S7] Link for a deactivated account', async () => {
@@ -259,9 +238,7 @@ test('[web-client/R17-S2] The set-password page places a password error under th
     screen.getByLabelText(en.setPassword.confirm).getAttribute('aria-invalid'),
   ).not.toBe('true')
   await waitFor(() => expect(document.activeElement).toBe(field))
-  expect(
-    field.closest('form')?.querySelector('[role="status"], [role="alert"]'),
-  ).toBeNull()
+  expect(field.closest('form')?.querySelector('[role="status"]')).toBeNull()
 })
 
 test('[web-client/R17-S4] The set-password page keeps its form-level message when the token has an error', async () => {

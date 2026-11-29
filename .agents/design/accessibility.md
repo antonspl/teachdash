@@ -264,7 +264,7 @@ Allow paste in password fields and give them their autocomplete tokens (C8): `au
 
 ### Live regions (4.1.3)
 
-Use live regions to announce dynamic content changes without moving focus. `src/ui/StatusMessage` renders error banners with `role="alert"` and success or neutral banners with `role="status"`. See the [live regions pattern](accessibility-patterns.md#live-regions-and-notifications).
+Use `aria-live` regions to announce dynamic content changes without moving focus; `src/ui/StatusMessage` renders `role="status"`. See the [live regions pattern](accessibility-patterns.md#live-regions-and-notifications).
 
 ## Testing checklist
 

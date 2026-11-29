@@ -37,7 +37,6 @@
     "showPassword": "Показать: {{label}}",
     "hidePassword": "Скрыть: {{label}}",
     "tryAgain": "Повторить попытку",
-    "closeDialog": "Закрыть диалог",
     "loading": "Загрузка…"
   },
   "languages": {

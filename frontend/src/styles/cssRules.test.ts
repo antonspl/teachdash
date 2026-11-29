@@ -163,10 +163,10 @@ test('[web-client/R26-S2] Control edges and decorative edges use their own token
   expect(rule(ui('Button'), '.secondary')).toContain(control)
   expect(rule(ui('IssuedLink'), '.input')).toContain(control)
 
-  // and the decorative edges use the divider while the dialog has no border
+  // and the decorative edges use the divider
   expect(rule(ui('List'), '.item')).toContain(divider)
   expect(rule(ui('IssuedLink'), '.box')).toContain(divider)
-  expect(rule(ui('Dialog'), '.dialog')).toContain('border: 0;')
+  expect(rule(ui('Dialog'), '.dialog')).toContain(divider)
   expect(rule(ui('AppHeader'), '.header')).toContain(
     'border-bottom: var(--border-width) solid var(--color-divider);',
   )

@@ -4,14 +4,12 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from '@testing-library/react'
 import { BrowserRouter, MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
 import { App } from '../App'
 import en from '../i18n/en.json'
-import buttonStyles from '../ui/Button.module.css'
 
 const fetchMock = vi.fn()
 
@@ -339,12 +337,8 @@ test('[web-profile/R2-S6] Save that fails for another reason', async () => {
     pressSave()
 
     // then
-    const profileForm = field(en.profile.name).closest('form')!
-    const passwordForm = field(en.profile.currentPassword).closest('form')!
-    expect((await within(profileForm).findByRole('alert')).textContent).toBe(
-      message,
-    )
-    expect(within(passwordForm).queryByRole('alert')).toBeNull()
+    const status = await screen.findByRole('status')
+    expect(status.textContent).toBe(message)
     expect(screen.queryByRole('heading', { name: en.login.title })).toBeNull()
     expect(headerHas('Anna Smith')).toBe(true)
     expect(
@@ -585,17 +579,10 @@ test('[web-profile/R2-S13] Try again loads the list', async () => {
     return Promise.resolve(userResponse('TEACHER'))
   })
   open()
-  const form = (await screen.findByLabelText(en.profile.name)).closest('form')!
-  const alert = await within(form).findByRole('alert')
-  const retry = within(form).getByRole('button', { name: en.ui.tryAgain })
-  const save = within(form).getByRole('button', { name: en.profile.save })
-  expect(alert.textContent).toBe(en.languages.loadFailed)
-  expect(alert.contains(retry)).toBe(false)
-  expect(retry.classList.contains(buttonStyles.secondary)).toBe(true)
-  expect(save.classList.contains(buttonStyles.primary)).toBe(true)
+  await screen.findByText(en.languages.loadFailed)
 
   // when
-  fireEvent.click(retry)
+  fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
 
   // then
   await screen.findByRole('option', { name: 'German' })
@@ -1002,12 +989,8 @@ test('[web-profile/R3-S8] Password change that fails for another reason', async 
     pressChange()
 
     // then
-    const profileForm = field(en.profile.name).closest('form')!
-    const passwordForm = field(en.profile.currentPassword).closest('form')!
-    expect((await within(passwordForm).findByRole('alert')).textContent).toBe(
-      message,
-    )
-    expect(within(profileForm).queryByRole('alert')).toBeNull()
+    const status = await screen.findByRole('status')
+    expect(status.textContent).toBe(message)
     expect(screen.queryByRole('heading', { name: en.login.title })).toBeNull()
     expect(field(en.profile.currentPassword).value).toBe('old-password')
     expect(field(en.profile.newPassword).value).toBe('new-password-1')
@@ -1015,48 +998,6 @@ test('[web-profile/R3-S8] Password change that fails for another reason', async 
     expect(button(en.profile.changePassword).disabled).toBe(false)
     view.unmount()
   }
-})
-
-test('[web-client/R31-S6] Profile and password report success in their own forms', async () => {
-  // given
-  fetchMock.mockImplementation((url: string, init?: RequestInit) => {
-    switch (url) {
-      case '/api/languages':
-        return languagesResponse()
-      case '/api/me/password':
-        return noContent()
-      default:
-        return Promise.resolve(
-          userResponse(
-            'TEACHER',
-            init?.method === 'PATCH' ? 'Anna S.' : 'Anna Smith',
-          ),
-        )
-    }
-  })
-  await openForm()
-  const details = within(field(en.profile.name).closest('form')!)
-  const password = within(field(en.profile.currentPassword).closest('form')!)
-
-  // when
-  typeName('Anna S.')
-  pressSave()
-
-  // then
-  expect((await details.findByRole('status')).textContent).toBe(
-    en.profile.saved,
-  )
-  expect(password.queryByRole('status')).toBeNull()
-
-  // when
-  typePasswords('old-password', 'new-password-1')
-  pressChange()
-
-  // then
-  expect((await password.findByRole('status')).textContent).toBe(
-    en.profile.passwordChanged,
-  )
-  expect(details.getByRole('status').textContent).toBe(en.profile.saved)
 })
 
 test('[web-profile/R3-S9] A second press while changing sends nothing', async () => {
@@ -1227,9 +1168,7 @@ test('[web-client/R17-S2] The profile form places a time zone error under the se
   expect(select.getAttribute('aria-invalid')).toBe('true')
   expect(describedBy(en.profile.timeZone)).toBe(en.fieldErrors.INVALID_FORMAT)
   expect(screen.queryByText(en.profile.validationFailed)).toBeNull()
-  expect(
-    select.closest('form')?.querySelector('[role="status"], [role="alert"]'),
-  ).toBeNull()
+  expect(select.closest('form')?.querySelector('[role="status"]')).toBeNull()
   expect(field(en.profile.name).value).toBe('Anna Typed')
   expect(headerHas('Anna Smith')).toBe(true)
   await waitFor(() => expect(document.activeElement).toBe(select))
@@ -1260,7 +1199,7 @@ test('[web-client/R17-S2] The password form places a current password error', as
   expect(
     field(en.profile.currentPassword)
       .closest('form')
-      ?.querySelector('[role="status"], [role="alert"]'),
+      ?.querySelector('[role="status"]'),
   ).toBeNull()
 })
 
@@ -1289,7 +1228,7 @@ test('[web-client/R17-S2] The password form places a new password error', async 
   expect(
     field(en.profile.newPassword)
       .closest('form')
-      ?.querySelector('[role="status"], [role="alert"]'),
+      ?.querySelector('[role="status"]'),
   ).toBeNull()
 })
 

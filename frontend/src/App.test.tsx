@@ -4,14 +4,12 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { setUiLanguage } from './i18n'
+import './i18n'
 import { App } from './App'
 import en from './i18n/en.json'
-import ru from './i18n/ru.json'
 
 const fetchMock = vi.fn()
 
@@ -140,59 +138,6 @@ test('[web-auth/R2-S6] Nothing is shown before the user is known', async () => {
   expect(screen.queryByRole('heading', { name: en.login.title })).toBeNull()
 })
 
-test('[web-client/R31-S5] Each startup guard shows localized plain loading text', async () => {
-  // given
-  fetchMock.mockReturnValue(new Promise(() => undefined))
-
-  try {
-    for (const [language, copy] of [
-      ['en', en],
-      ['ru', ru],
-    ] as const) {
-      await setUiLanguage(language)
-      for (const path of ['/teacher', '/profile', '/login', '/']) {
-        // when
-        const view = open(path)
-        const main = screen.getByRole('main')
-
-        // then
-        const paragraph = main.firstElementChild
-        expect(main.childNodes, path).toHaveLength(1)
-        expect(paragraph?.tagName, path).toBe('P')
-        expect(paragraph?.childNodes, path).toHaveLength(1)
-        expect(paragraph?.firstChild?.nodeType, path).toBe(Node.TEXT_NODE)
-        expect(paragraph?.textContent, path).toBe(copy.ui.loading)
-        expect(within(main).queryByRole('status'), path).toBeNull()
-        expect(within(main).queryByRole('alert'), path).toBeNull()
-        view.unmount()
-      }
-    }
-  } finally {
-    cleanup()
-    await setUiLanguage('en')
-  }
-})
-
-test('[web-client/R31-S4] A startup retry stays outside its alert and repeats the check', async () => {
-  // given
-  fetchMock
-    .mockResolvedValueOnce(problem(500, 'INTERNAL_ERROR'))
-    .mockResolvedValueOnce(userResponse('TEACHER'))
-
-  // when
-  open('/teacher')
-  const alert = await screen.findByRole('alert')
-  const retry = screen.getByRole('button', { name: en.ui.tryAgain })
-
-  // then
-  expect(alert.textContent).toBe(en.startup.error)
-  expect(alert.contains(retry)).toBe(false)
-  fireEvent.click(retry)
-  expect(await screen.findByText(en.cabinet.teacher)).toBeTruthy()
-  expect(screen.queryByRole('alert')).toBeNull()
-  expect(fetchMock).toHaveBeenCalledTimes(2)
-})
-
 test('[web-auth/R2-S7] Failure to load the user is not a logout', async () => {
   const failures: Array<[string, () => Promise<Response>]> = [
     ['network error', () => Promise.reject(new TypeError('Failed to fetch'))],
@@ -293,21 +238,6 @@ test('[web-auth/R1-S2] Wrong credentials show the translated message', async () 
   // then
   expect(await screen.findByText(en.errors.INVALID_CREDENTIALS)).toBeTruthy()
   expectFormReset()
-})
-
-test('[web-client/R31-S3] A login error appears as an alert in the login form', async () => {
-  // given
-  backend({ 'auth/login': () => problem(401, 'INVALID_CREDENTIALS') })
-  open('/login')
-
-  // when
-  await submitLogin()
-
-  // then
-  const form = screen.getByLabelText(en.login.email).closest('form')!
-  expect((await within(form).findByRole('alert')).textContent).toBe(
-    en.errors.INVALID_CREDENTIALS,
-  )
 })
 
 test('[web-auth/R1-S3] Deactivated account shows its own message', async () => {
@@ -430,35 +360,6 @@ test('[web-auth/R4-S3] Logout that fails for another reason', async () => {
   }
 })
 
-test('[web-client/R31-S2] Logout failures are page alerts', async () => {
-  for (const [path, title] of [
-    ['/student', en.cabinet.student],
-    ['/profile', en.profile.title],
-  ]) {
-    // given
-    backend({
-      me: () => userResponse('STUDENT'),
-      'auth/logout': () => problem(500, 'INTERNAL_ERROR'),
-      languages: () => Response.json([{ code: 'en', content: false }]),
-    })
-    const view = open(path)
-
-    // when
-    const logout = await screen.findByRole('button', { name: en.header.logout })
-    fireEvent.click(logout)
-
-    // then
-    const main = screen.getByRole('main')
-    const heading = within(main).getByRole('heading', { name: title })
-    const alert = await within(main).findByRole('alert')
-    expect(alert.textContent).toBe(en.header.logoutError)
-    expect(
-      heading.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    view.unmount()
-  }
-})
-
 test('[web-client/R17-S2] The login form places an email error under the email field', async () => {
   // given
   backend({
@@ -478,9 +379,7 @@ test('[web-client/R17-S2] The login form places an email error under the email f
     document.getElementById(email.getAttribute('aria-describedby') ?? '')
       ?.textContent,
   ).toBe(en.fieldErrors.TOO_LONG)
-  expect(
-    email.closest('form')?.querySelector('[role="status"], [role="alert"]'),
-  ).toBeNull()
+  expect(email.closest('form')?.querySelector('[role="status"]')).toBeNull()
 })
 
 test('[web-client/R17-S2] The login form places a password error under the emptied password field', async () => {
@@ -502,9 +401,7 @@ test('[web-client/R17-S2] The login form places a password error under the empti
   expect(password.getAttribute('aria-invalid')).toBe('true')
   expect((password as HTMLInputElement).value).toBe('')
   await waitFor(() => expect(document.activeElement).toBe(password))
-  expect(
-    password.closest('form')?.querySelector('[role="status"], [role="alert"]'),
-  ).toBeNull()
+  expect(password.closest('form')?.querySelector('[role="status"]')).toBeNull()
 })
 
 test('[web-client/R29-S3] The login button shows its busy label while the request runs and its idle label after a failure', async () => {
