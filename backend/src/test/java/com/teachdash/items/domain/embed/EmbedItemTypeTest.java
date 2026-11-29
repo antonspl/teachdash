@@ -36,16 +36,17 @@ class EmbedItemTypeTest {
 	@Test
 	@DisplayName("[item-embed/R1-S8] The student view carries the provider and the embed id for every provider and url form, never the url")
 	void theStudentViewCarriesTheProviderAndTheEmbedId() {
-		// given the embed type and the five payloads of the scenario
+		// given the embed type and the six payloads of the scenario
 		String[] urls = {
 				"https://wordwall.net/embed/" + HEX + "?themeId=1",
 				"https://www.wordwall.net/embed/" + HEX,
 				"HTTPS://WORDWALL.NET/embed/" + HEX + "#x",
 				"https://learningapps.org/watch?app=pn9r7abc5",
-				"https://www.learningapps.org/watch?x=1&app=pn9r7abc5#v=2" };
-		String[] titles = { "Board", "Board", "Board", "Board", "  Урок «Ё»  " };
-		String[] providers = { "wordwall", "wordwall", "wordwall", "learningapps", "learningapps" };
-		String[] ids = { HEX, HEX, HEX, "pn9r7abc5", "pn9r7abc5" };
+				"https://www.learningapps.org/watch?x=1&app=pn9r7abc5#v=2",
+				"https://wordwall.net/ru/embed/" + HEX + "?themeId=1" };
+		String[] titles = { "Board", "Board", "Board", "Board", "  Урок «Ё»  ", "Board" };
+		String[] providers = { "wordwall", "wordwall", "wordwall", "learningapps", "learningapps", "wordwall" };
+		String[] ids = { HEX, HEX, HEX, "pn9r7abc5", "pn9r7abc5", HEX };
 
 		// when studentView is called with each payload
 		List<EmbedStudentView> views = new ArrayList<>();

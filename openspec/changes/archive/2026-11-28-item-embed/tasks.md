@@ -29,7 +29,7 @@
 
 Findings: Wordwall urls may carry a language segment (`/ru/embed/<id>`); the URL scanning shared by `YoutubeUrlParser` and `EmbedUrlParser` is extracted; `NotBlankIfPresent` text in the proposal fixed (the title is `@NotBlank`).
 
-- [ ] 5.1 Tests: add the Wordwall language-segment cases (R1-S8 sixth payload, R2-S4 `/ru/` and `/pt-br/`, R2-S7 `/RU/`, `/rus/`, `/ru/en/`, `//embed/`); verify they fail first
+- [x] 5.1 Tests: add the Wordwall language-segment cases (R1-S8 sixth payload, R2-S4 `/ru/` and `/pt-br/`, R2-S7 `/RU/`, `/rus/`, `/ru/en/`, `//embed/`); verify they fail first
 - [ ] 5.2 Code: accept one optional language segment (`[a-z]{2}` or `[a-z]{2}-[a-z]{2}`) before `/embed/` in `EmbedUrlParser`; verify the new tests pass
 - [ ] 5.3 Code: extract the URL scanning shared by `YoutubeUrlParser` and `EmbedUrlParser` into one helper in `common/validation`; verify the YouTube and embed tests stay green and unchanged
 

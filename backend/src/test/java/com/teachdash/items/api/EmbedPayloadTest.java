@@ -147,11 +147,13 @@ class EmbedPayloadTest extends ItemApiTest {
 		// given a logged-in teacher A with a part
 		var setup = teacherWithPart();
 
-		// when teacher A adds items with the fourteen urls of the scenario
+		// when teacher A adds items with the sixteen urls of the scenario
 		String[] urls = {
 				"https://wordwall.net/embed/0123456789abcdef0123456789abcdef",
 				"https://www.wordwall.net/embed/0123456789abcdef0123456789abcdef",
 				"https://wordwall.net/embed/0123456789abcdef0123456789abcdef?themeId=1&templateId=5",
+				"https://wordwall.net/ru/embed/0123456789abcdef0123456789abcdef",
+				"https://www.wordwall.net/pt-br/embed/0123456789abcdef0123456789abcdef",
 				"HTTPS://WWW.WORDWALL.NET/embed/0123456789abcdef0123456789abcdef#top",
 				"https://learningapps.org/watch?app=pn9r7abc5",
 				"https://www.learningapps.org/watch?app=12345",
@@ -163,15 +165,15 @@ class EmbedPayloadTest extends ItemApiTest {
 				"https://learningapps.org/watch?&app=1234",
 				"https://learningapps.org/watch?app=1234&v=2",
 				"https://learningapps.org/watch?x=1&app=1234" };
-		assertEquals(14, urls.length);
+		assertEquals(16, urls.length);
 		var responses = addUrls(setup, urls);
 
-		// then all fourteen responses are 201 with the url exactly as sent
+		// then all sixteen responses are 201 with the url exactly as sent
 		for (int i = 0; i < urls.length; i++) {
 			assertCreated(responses.get(i), withUrl(urls[i]));
 		}
-		// and the part has exactly fourteen items
-		assertEquals(14, countItems(setup.part()));
+		// and the part has exactly sixteen items
+		assertEquals(16, countItems(setup.part()));
 	}
 
 	@Test
@@ -257,12 +259,12 @@ class EmbedPayloadTest extends ItemApiTest {
 	}
 
 	@Test
-	@DisplayName("[item-embed/R2-S7] A Wordwall url with a wrong path or id is an invalid format, the share link included")
+	@DisplayName("[item-embed/R2-S7] A Wordwall url with a wrong path, language segment or id is an invalid format, the share link included")
 	void aBadWordwallUrlIsAnInvalidFormat() {
 		// given a logged-in teacher A with a part
 		var setup = teacherWithPart();
 
-		// when teacher A adds items with the fifteen urls of the scenario
+		// when teacher A adds items with the nineteen urls of the scenario
 		String[] urls = {
 				"https://wordwall.net/",
 				"https://wordwall.net/embed",
@@ -278,10 +280,14 @@ class EmbedPayloadTest extends ItemApiTest {
 				"https://wordwall.net/embed/0123456789abcdef0123456789abcdef/",
 				"https://wordwall.net/embed/0123456789abcdef0123456789abcdef/extra",
 				"https://wordwall.net/Embed/0123456789abcdef0123456789abcdef",
-				"https://wordwall.net/EMBED/0123456789abcdef0123456789abcdef" };
-		assertEquals(15, urls.length);
+				"https://wordwall.net/EMBED/0123456789abcdef0123456789abcdef",
+				"https://wordwall.net/RU/embed/0123456789abcdef0123456789abcdef",
+				"https://wordwall.net/rus/embed/0123456789abcdef0123456789abcdef",
+				"https://wordwall.net/ru/en/embed/0123456789abcdef0123456789abcdef",
+				"https://wordwall.net//embed/0123456789abcdef0123456789abcdef" };
+		assertEquals(19, urls.length);
 
-		// then all fifteen responses are 400 with payload.url INVALID_FORMAT and the part has no item
+		// then all nineteen responses are 400 with payload.url INVALID_FORMAT and the part has no item
 		assertAllRejectedAsInvalidUrl(setup, urls);
 	}
 
