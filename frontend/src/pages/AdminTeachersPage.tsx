@@ -22,12 +22,12 @@ import { timeZoneOptions, defaultTimeZone } from '../timeZones'
 import { Button } from '../ui/Button'
 import { ButtonRow } from '../ui/ButtonRow'
 import { CabinetPage } from './CabinetPage'
-import { Dialog } from '../ui/Dialog'
+import { Dialog, DialogActions } from '../ui/Dialog'
 import { ErrorWithRetry } from '../ui/ErrorWithRetry'
 import { Form } from '../ui/Form'
 import { LanguageSelect } from '../ui/LanguageSelect'
 import { IssuedLink, type CopyStatus } from '../ui/IssuedLink'
-import { List, ListItem } from '../ui/List'
+import { List, ListArea, ListItem } from '../ui/List'
 import { Select } from '../ui/Select'
 import { StatusBadge } from '../ui/StatusBadge'
 import { StatusMessage, type StatusTone } from '../ui/StatusMessage'
@@ -35,14 +35,21 @@ import { Text } from '../ui/Text'
 import { TextInput } from '../ui/TextInput'
 import { Toolbar } from '../ui/Toolbar'
 import { useFieldErrors } from '../ui/useFieldErrors'
+import type { IconName } from '../ui/icons'
 
-const statusTone: Record<TeacherStatus, StatusTone> = {
-  ACTIVE: 'success',
-  WAITING: 'neutral',
-  DEACTIVATED: 'danger',
+const badges: Record<TeacherStatus, { tone: StatusTone; icon: IconName }> = {
+  ACTIVE: { tone: 'success', icon: 'right' },
+  WAITING: { tone: 'neutral', icon: 'clock' },
+  DEACTIVATED: { tone: 'neutral', icon: 'ban' },
 }
 
-type ShownLink = { id: string; name: string; link: string }
+type ShownLink = {
+  id: string
+  name: string
+  link: string
+  // A successful reactivation replaces its issuing control even while the list is stale.
+  issuer?: HTMLButtonElement
+}
 
 // The action a row's request runs, so only the pressed button shows its busy label.
 type RowAction = 'invite' | 'reset' | 'reactivate' | 'deactivate'
@@ -67,11 +74,12 @@ function TeacherRow({
   onRefocused: () => void
   onDeactivate: (opener: HTMLElement) => void
   onReactivate: () => void
-  onLink: () => void
+  onLink: (issuer: HTMLButtonElement) => void
 }) {
   const { t } = useTranslation()
   const status = teacherStatus(teacher)
   const busy = busyAction !== undefined
+  // An issuing button's identity is tied to its action across list reloads.
   const linkAction = teacher.hasPassword ? 'reset' : 'invite'
   const reactivate = useRef<HTMLButtonElement>(null)
 
@@ -90,11 +98,11 @@ function TeacherRow({
       title={teacher.name}
       badge={
         <>
-          <StatusBadge tone={statusTone[status]}>
+          <StatusBadge {...badges[status]}>
             {t(`adminTeachers.status.${status}`)}
           </StatusBadge>
           {justAdded ? (
-            <StatusBadge tone="success">
+            <StatusBadge tone="neutral" icon="check">
               {t('adminTeachers.justAdded')}
             </StatusBadge>
           ) : null}
@@ -111,11 +119,12 @@ function TeacherRow({
         teacher.active ? (
           <ButtonRow>
             <Button
+              key={linkAction}
               variant="secondary"
               disabled={busy}
               busy={busyAction === linkAction}
               busyLabel={t(`adminTeachers.busy.${linkAction}Link`)}
-              onClick={onLink}
+              onClick={(event) => onLink(event.currentTarget)}
             >
               {teacher.hasPassword
                 ? t('adminTeachers.actions.resetLink')
@@ -132,6 +141,7 @@ function TeacherRow({
         ) : (
           <ButtonRow>
             <Button
+              key="reactivate"
               ref={reactivate}
               variant="secondary"
               disabled={busy}
@@ -182,6 +192,21 @@ function CreateDialog({
     },
   ])
   const { errors } = fieldErrors
+
+  useEffect(() => {
+    // Field errors own their focus. After a form-level error, put focus
+    // back inside only if disabling the submit button moved it out.
+    const nameInput = nameRef.current
+    const dialog = nameInput?.closest('dialog')
+    if (
+      error &&
+      !submitting &&
+      dialog?.open &&
+      !dialog.contains(document.activeElement)
+    ) {
+      nameInput?.focus()
+    }
+  }, [error, submitting])
 
   useEffect(() => {
     mounted.current = true
@@ -248,6 +273,7 @@ function CreateDialog({
     <Dialog
       title={t('adminTeachers.create.title')}
       returnFocusTo={opener}
+      initialFocus={nameRef}
       onCancel={() => {
         if (!inFlight.current) {
           onCancel()
@@ -305,7 +331,7 @@ function CreateDialog({
           inputRef={nativeLanguageRef}
         />
         {error ? <StatusMessage tone="danger">{error}</StatusMessage> : null}
-        <ButtonRow>
+        <DialogActions>
           <Button variant="secondary" disabled={submitting} onClick={onCancel}>
             {t('adminTeachers.create.cancel')}
           </Button>
@@ -316,7 +342,7 @@ function CreateDialog({
           >
             {t('adminTeachers.create.submit')}
           </Button>
-        </ButtonRow>
+        </DialogActions>
       </Form>
     </Dialog>
   )
@@ -327,7 +353,7 @@ export function AdminTeachersPage() {
   const [teachers, setTeachers] = useState<Teacher[]>()
   const [loadError, setLoadError] = useState<string>()
   const [shownLink, setShownLink] = useState<ShownLink>()
-  const [creating, setCreating] = useState<{ opener: HTMLElement }>()
+  const [creating, setCreating] = useState<{ opener: HTMLButtonElement }>()
   const [pinnedId, setPinnedId] = useState<string>()
   const [busyActions, setBusyActions] = useState<Record<string, RowAction>>({})
   const [confirming, setConfirming] = useState<{
@@ -338,6 +364,8 @@ export function AdminTeachersPage() {
   const [actionError, setActionError] = useState<string>()
   const [refocusId, setRefocusId] = useState<string>()
   const [linkCopy, setLinkCopy] = useState<CopyStatus>('idle')
+  const addTeacher = useRef<HTMLButtonElement>(null)
+  const cancelDeactivate = useRef<HTMLButtonElement>(null)
   const linkFocus = useRef<number | null>(null)
   const busyRef = useRef(new Map<string, RowAction>())
   const mounted = useRef(false)
@@ -386,6 +414,7 @@ export function AdminTeachersPage() {
     teacher: { id: string; name: string },
     pressed: RowAction,
     action: () => Promise<string | null | void>,
+    issuer?: HTMLButtonElement,
   ): Promise<boolean> {
     if (busyRef.current.has(teacher.id)) {
       return false
@@ -399,7 +428,7 @@ export function AdminTeachersPage() {
       const link = await action()
       succeeded = true
       if (mounted.current && link) {
-        showLink({ id: teacher.id, name: teacher.name, link })
+        showLink({ id: teacher.id, name: teacher.name, link, issuer })
       }
     } catch (failure) {
       if (mounted.current) {
@@ -434,18 +463,26 @@ export function AdminTeachersPage() {
     }
   }
 
-  function onCreated(created: { id: string; name: string; link: string }) {
+  function onCreated(
+    created: { id: string; name: string; link: string },
+    issuer: HTMLButtonElement,
+  ) {
     if (!mounted.current) {
       return
     }
-    showLink({
-      id: created.id,
-      name: created.name,
-      link: created.link,
-    })
+    showLink({ ...created, issuer })
     setPinnedId(created.id)
     setCreating(undefined)
     void load()
+  }
+
+  function closeLink(issuer?: HTMLButtonElement) {
+    setShownLink(undefined)
+    if (issuer?.isConnected && !issuer.disabled) {
+      issuer.focus()
+    } else {
+      addTeacher.current?.focus()
+    }
   }
 
   // The new teacher's row goes first until the page is reloaded.
@@ -468,7 +505,7 @@ export function AdminTeachersPage() {
         copy={linkCopy}
         onCopyChange={setLinkCopy}
         focusMemoryRef={linkFocus}
-        onClose={() => setShownLink(undefined)}
+        onClose={() => closeLink(shownLink.issuer)}
       />
     ) : null
 
@@ -478,6 +515,7 @@ export function AdminTeachersPage() {
       toolbar={
         <Toolbar>
           <Button
+            ref={addTeacher}
             icon="plus"
             onClick={(event) => setCreating({ opener: event.currentTarget })}
           >
@@ -490,51 +528,55 @@ export function AdminTeachersPage() {
       {actionError ? (
         <StatusMessage tone="danger">{actionError}</StatusMessage>
       ) : null}
-      {loadError ? (
-        <ErrorWithRetry message={loadError} onRetry={() => void load()} />
-      ) : null}
-      {shown === undefined ? (
-        loadError ? null : (
-          <Text>{t('ui.loading')}</Text>
-        )
-      ) : shown.length === 0 ? (
-        <Text>{t('adminTeachers.empty')}</Text>
-      ) : (
-        <List>
-          {shown.map((teacher) => (
-            <TeacherRow
-              key={teacher.id}
-              teacher={teacher}
-              busyAction={busyActions[teacher.id]}
-              justAdded={teacher.id === pinnedId}
-              linkBox={
-                shownLink?.id === teacher.id ? linkBox(false) : undefined
-              }
-              refocus={teacher.id === refocusId && !confirming}
-              onRefocused={clearRefocus}
-              onDeactivate={(opener) =>
-                setConfirming({ id: teacher.id, name: teacher.name, opener })
-              }
-              onReactivate={() =>
-                void runRowAction(teacher, 'reactivate', () =>
-                  reactivateTeacher(teacher.id),
-                )
-              }
-              onLink={() =>
-                void runRowAction(
-                  teacher,
-                  teacher.hasPassword ? 'reset' : 'invite',
-                  () => issueResetLink(teacher.id),
-                )
-              }
-            />
-          ))}
-        </List>
-      )}
+      <ListArea>
+        {loadError ? (
+          <ErrorWithRetry message={loadError} onRetry={() => void load()} />
+        ) : null}
+        {shown === undefined ? (
+          loadError ? null : (
+            <Text>{t('ui.loading')}</Text>
+          )
+        ) : shown.length === 0 ? (
+          <Text>{t('adminTeachers.empty')}</Text>
+        ) : (
+          <List>
+            {shown.map((teacher) => (
+              <TeacherRow
+                key={teacher.id}
+                teacher={teacher}
+                busyAction={busyActions[teacher.id]}
+                justAdded={teacher.id === pinnedId}
+                linkBox={
+                  shownLink?.id === teacher.id ? linkBox(false) : undefined
+                }
+                refocus={teacher.id === refocusId && !confirming}
+                onRefocused={clearRefocus}
+                onDeactivate={(opener) =>
+                  setConfirming({ id: teacher.id, name: teacher.name, opener })
+                }
+                onReactivate={() =>
+                  void runRowAction(teacher, 'reactivate', () =>
+                    reactivateTeacher(teacher.id),
+                  )
+                }
+                onLink={(issuer) =>
+                  void runRowAction(
+                    teacher,
+                    teacher.hasPassword ? 'reset' : 'invite',
+                    () => issueResetLink(teacher.id),
+                    issuer,
+                  )
+                }
+              />
+            ))}
+          </List>
+        )}
+      </ListArea>
       {confirming ? (
         <Dialog
           title={t('adminTeachers.deactivate.title', { name: confirming.name })}
           returnFocusTo={confirming.opener}
+          initialFocus={cancelDeactivate}
           onCancel={() => {
             if (!(confirming.id in busyActions)) {
               setConfirming(undefined)
@@ -547,8 +589,9 @@ export function AdminTeachersPage() {
           <Text>
             {t('adminTeachers.deactivate.body', { name: confirming.name })}
           </Text>
-          <ButtonRow>
+          <DialogActions>
             <Button
+              ref={cancelDeactivate}
               variant="secondary"
               disabled={confirming.id in busyActions}
               onClick={() => setConfirming(undefined)}
@@ -564,14 +607,14 @@ export function AdminTeachersPage() {
             >
               {t('adminTeachers.deactivate.confirm')}
             </Button>
-          </ButtonRow>
+          </DialogActions>
         </Dialog>
       ) : null}
       {creating ? (
         <CreateDialog
           opener={creating.opener}
           onCancel={() => setCreating(undefined)}
-          onCreated={onCreated}
+          onCreated={(created) => onCreated(created, creating.opener)}
         />
       ) : null}
     </CabinetPage>

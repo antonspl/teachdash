@@ -128,6 +128,7 @@ test('[web-client/R12-S1] Reachable backend shows no warning', async ({
   ).toBeVisible()
 
   await expect(page.getByText(en.login.unreachable)).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test('[web-client/R12-S3] Status check does not send the session cookie', async ({

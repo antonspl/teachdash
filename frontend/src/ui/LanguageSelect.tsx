@@ -50,7 +50,11 @@ export function LanguageSelect({
         inputRef={inputRef}
       />
       {failed ? (
-        <ErrorWithRetry message={t('languages.loadFailed')} onRetry={retry} />
+        <ErrorWithRetry
+          message={t('languages.loadFailed')}
+          onRetry={retry}
+          retryVariant="secondary"
+        />
       ) : null}
     </>
   )

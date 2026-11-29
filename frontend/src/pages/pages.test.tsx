@@ -1,5 +1,12 @@
 import { StrictMode } from 'react'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
@@ -76,8 +83,14 @@ test('[web-client/R12-S2] Backend cannot be reached', async () => {
     )
 
     // then
-    const status = await screen.findByText(en.login.unreachable)
-    expect(status.getAttribute('role'), name).toBe('status')
+    const main = within(screen.getByRole('main'))
+    const heading = main.getByRole('heading', { name: en.login.title })
+    const alert = await main.findByRole('alert')
+    expect(alert.textContent, name).toBe(en.login.unreachable)
+    expect(
+      heading.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING,
+      name,
+    ).toBeTruthy()
     view.unmount()
   }
 })
@@ -93,8 +106,8 @@ test('A problem response whose body read fails counts as unreachable', async () 
     </MemoryRouter>,
   )
 
-  const status = await screen.findByText(en.login.unreachable)
-  expect(status.getAttribute('role')).toBe('status')
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe(en.login.unreachable)
 })
 
 test('Any response with a problem body or a 2xx status means the backend is reachable', async () => {
@@ -133,7 +146,7 @@ test('Status is "checking" until the request finishes', async () => {
     </MemoryRouter>,
   )
 
-  expect(screen.queryByRole('status')).toBeNull()
+  expect(screen.queryByRole('alert')).toBeNull()
 })
 
 test('A request that never answers counts as unreachable after 10 seconds', async () => {
@@ -155,10 +168,10 @@ test('A request that never answers counts as unreachable after 10 seconds', asyn
     )
 
     await act(() => vi.advanceTimersByTimeAsync(9_999))
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
 
     await act(() => vi.advanceTimersByTimeAsync(1))
-    expect(screen.getByRole('status').textContent).toBe(en.login.unreachable)
+    expect(screen.getByRole('alert').textContent).toBe(en.login.unreachable)
   } finally {
     vi.useRealTimers()
   }
@@ -229,10 +242,10 @@ test('A JSON 200 whose body hangs is unreachable after 10 seconds', async () => 
     )
 
     await act(() => vi.advanceTimersByTimeAsync(9_999))
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
 
     await act(() => vi.advanceTimersByTimeAsync(1))
-    expect(screen.getByRole('status').textContent).toBe(en.login.unreachable)
+    expect(screen.getByRole('alert').textContent).toBe(en.login.unreachable)
   } finally {
     vi.useRealTimers()
   }
@@ -276,7 +289,7 @@ test('[web-client/R12-S4] Page checks again when the tab is shown, and not on a 
       </MemoryRouter>,
     )
     await act(() => vi.advanceTimersByTimeAsync(0))
-    expect(screen.getByRole('status').textContent).toBe(en.login.unreachable)
+    expect(screen.getByRole('alert').textContent).toBe(en.login.unreachable)
     stubHidden(true)
 
     // when
@@ -287,7 +300,7 @@ test('[web-client/R12-S4] Page checks again when the tab is shown, and not on a 
 
     // then
     expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
   } finally {
     vi.useRealTimers()
   }
@@ -428,7 +441,7 @@ test('The request timer is cleared when the check ends', async () => {
 
     await act(() => vi.advanceTimersByTimeAsync(0))
 
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
     expect(vi.getTimerCount()).toBe(0)
   } finally {
     vi.useRealTimers()

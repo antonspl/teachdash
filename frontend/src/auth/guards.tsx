@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Navigate } from 'react-router'
 import { ErrorWithRetry } from '../ui/ErrorWithRetry'
 import { Page } from '../ui/Page'
-import { StatusMessage } from '../ui/StatusMessage'
+import { Text } from '../ui/Text'
 import { useAuth, type Role } from './AuthProvider'
 
 export const cabinetPath: Record<Role, string> = {
@@ -16,7 +16,7 @@ function Loading() {
   const { t } = useTranslation()
   return (
     <Page>
-      <StatusMessage tone="neutral">{t('ui.loading')}</StatusMessage>
+      <Text>{t('ui.loading')}</Text>
     </Page>
   )
 }

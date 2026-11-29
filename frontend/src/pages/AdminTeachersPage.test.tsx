@@ -13,6 +13,7 @@ import { App } from '../App'
 import en from '../i18n/en.json'
 import buttonStyles from '../ui/Button.module.css'
 import iconStyles from '../ui/icons.module.css'
+import badgeStyles from '../ui/StatusBadge.module.css'
 import { readFileSync } from 'node:fs'
 
 const fetchMock = vi.fn()
@@ -170,6 +171,15 @@ function busySubmitButton() {
   })
 }
 
+function expectBadge(badge: HTMLElement, tone: string, iconPath: string) {
+  expect(badge.classList.contains(tone)).toBe(true)
+  const icon = badge.querySelector('svg')
+  expect(icon?.getAttribute('aria-hidden')).toBe('true')
+  expect(icon?.getAttribute('focusable')).toBe('false')
+  expect(icon?.classList.contains(iconStyles.small)).toBe(true)
+  expect(icon?.querySelector('path')?.getAttribute('d')).toBe(iconPath)
+}
+
 test('[web-admin-teachers/R1-S1] Each teacher is shown with their status', async () => {
   // given
   backend({
@@ -200,14 +210,31 @@ test('[web-admin-teachers/R1-S1] Each teacher is shown with their status', async
   const rows = await screen.findAllByRole('listitem')
   expect(rows).toHaveLength(3)
   const expected = [
-    ['Anna Smith', 'anna@example.com', 'Europe/Berlin', 'Active'],
-    ['Boris Brown', 'boris@example.com', 'UTC', 'Waiting for password'],
-    ['Clara Cole', 'clara@example.com', 'Asia/Tokyo', 'Deactivated'],
+    {
+      details: ['Anna Smith', 'anna@example.com', 'Europe/Berlin'],
+      label: en.adminTeachers.status.ACTIVE,
+      tone: badgeStyles.success,
+      path: 'M7 10.2l2 2 4-4.4',
+    },
+    {
+      details: ['Boris Brown', 'boris@example.com', 'UTC'],
+      label: en.adminTeachers.status.WAITING,
+      tone: badgeStyles.neutral,
+      path: 'M10 6v4l2.5 2',
+    },
+    {
+      details: ['Clara Cole', 'clara@example.com', 'Asia/Tokyo'],
+      label: en.adminTeachers.status.DEACTIVATED,
+      tone: badgeStyles.neutral,
+      path: 'M5 15L15 5',
+    },
   ]
-  expected.forEach((parts, index) => {
-    parts.forEach((part) => {
-      expect(within(rows[index]).getByText(part)).toBeTruthy()
+  expected.forEach(({ details, label, tone, path }, index) => {
+    const row = within(rows[index])
+    details.forEach((part) => {
+      expect(row.getByText(part)).toBeTruthy()
     })
+    expectBadge(row.getByText(label), tone, path)
   })
 })
 
@@ -220,7 +247,8 @@ test('[web-admin-teachers/R1-S2] No teachers yet', async () => {
 
   // then
   expect(await screen.findByText(en.adminTeachers.empty)).toBeTruthy()
-  expect(await addButton()).toBeTruthy()
+  const add = await addButton()
+  expect(add.classList.contains(buttonStyles.primary)).toBe(true)
   expect(screen.queryByRole('listitem')).toBeNull()
 })
 
@@ -236,10 +264,72 @@ test('[web-admin-teachers/R1-S3] List fails to load', async () => {
   open()
 
   // then
-  expect(await screen.findByText(en.errors.INTERNAL_ERROR)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
+  const alert = await screen.findByRole('alert')
+  const retry = screen.getByRole('button', { name: en.ui.tryAgain })
+  expect(alert.textContent).toBe(en.errors.INTERNAL_ERROR)
+  expect(alert.contains(retry)).toBe(false)
+  expect(retry.classList.contains(buttonStyles.primary)).toBe(true)
+  fireEvent.click(retry)
   expect(await screen.findByText('Anna Smith')).toBeTruthy()
   expect(screen.queryByText(en.errors.INTERNAL_ERROR)).toBeNull()
+})
+
+test.each([true, false])(
+  '[web-admin-teachers/R1-S6] Loading the teacher list before an empty response (%s)',
+  async (empty) => {
+    // given a held teacher response
+    let resolveList!: (response: Response) => void
+    backend({
+      list: () =>
+        new Promise<Response>((resolve) => {
+          resolveList = resolve
+        }),
+    })
+
+    // when the admin opens the page
+    open()
+
+    // then plain loading text appears alongside the available Add teacher action
+    const add = await addButton()
+    const main = within(screen.getByRole('main'))
+    const loading = main.getByText(en.ui.loading)
+    expect(loading.tagName).toBe('P')
+    expect(loading.closest('[role="status"], [role="alert"]')).toBeNull()
+    expect(add.disabled).toBe(false)
+    expect(main.queryByText(en.adminTeachers.empty)).toBeNull()
+    resolveList(json(empty ? [] : [teacher()]))
+    if (empty) {
+      expect(await main.findByText(en.adminTeachers.empty)).toBeTruthy()
+    } else {
+      expect(await main.findByText('Anna Smith')).toBeTruthy()
+      expect(main.queryByText(en.adminTeachers.empty)).toBeNull()
+    }
+    expect(main.queryByText(en.ui.loading)).toBeNull()
+  },
+)
+
+test('[web-admin-teachers/R1-S7] The new teacher has a neutral badge', async () => {
+  // given a teacher will appear in the list after creation
+  let created = false
+  backend({
+    list: () => json(created ? [teacher({ hasPassword: false })] : []),
+    create: () => {
+      created = true
+      return json({ id: '10', setPasswordLink: 'https://x.test/s#t=1' }, 201)
+    },
+  })
+  open()
+  await fillForm('Anna Smith', 'anna@example.com')
+
+  // when the admin submits the form
+  fireEvent.click(submitButton())
+  const row = await rowOf('Anna Smith')
+
+  // then Just added uses the neutral check badge in the same group as Waiting
+  const justAdded = row.getByText(en.adminTeachers.justAdded)
+  const waiting = row.getByText(en.adminTeachers.status.WAITING)
+  expectBadge(justAdded, badgeStyles.neutral, 'M4.5 10.5l3.5 3.5 7.5-8')
+  expect(justAdded.parentElement).toBe(waiting.parentElement)
 })
 
 test('[web-admin-teachers/R2-S2] The time zone of the browser is preselected', async () => {
@@ -371,10 +461,13 @@ test('[web-admin-teachers/R2-S6] Network failure on create', async () => {
   await fillForm('Anna Smith', 'anna@example.com')
 
   // when
+  const form = submitButton().closest('form')!
   fireEvent.click(submitButton())
 
   // then
-  expect(await screen.findByText(en.errors.generic)).toBeTruthy()
+  expect((await within(form).findByRole('alert')).textContent).toBe(
+    en.errors.generic,
+  )
   expect(
     screen.getByLabelText<HTMLInputElement>(en.adminTeachers.create.name).value,
   ).toBe('Anna Smith')
@@ -409,7 +502,10 @@ test('[web-admin-teachers/R3-S5] Link stays when the list fails to reload', asyn
   )
   expect(linkField.value).toBe('https://x.test/set-password#t=1')
   expect(linkField.closest('li')).toBeNull()
-  expect(await screen.findByText(en.errors.INTERNAL_ERROR)).toBeTruthy()
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe(en.errors.INTERNAL_ERROR)
+  const position = linkField.compareDocumentPosition(alert)
+  expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.getByRole('button', { name: en.ui.tryAgain })).toBeTruthy()
   // the dialog closed and the success path reloaded the list
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -535,11 +631,14 @@ function world(initial: unknown[], actions: Actions) {
     if (path === 'me') {
       return Promise.resolve(json(admin))
     }
+    const handler = actions[`${method} ${path}`]
+    if (handler) {
+      return Promise.resolve(handler())
+    }
     if (path === 'admin/teachers' && method === 'GET') {
       return Promise.resolve(json(state.teachers))
     }
-    const handler = actions[`${method} ${path}`]
-    return Promise.resolve(handler ? handler() : problem(404, 'NOT_FOUND'))
+    return Promise.resolve(problem(404, 'NOT_FOUND'))
   })
   return state
 }
@@ -722,7 +821,8 @@ test('[web-admin-teachers/R4-S6] A failed deactivation is reported', async () =>
   )
 
   // then
-  expect(await screen.findByText(en.errors.NOT_FOUND)).toBeTruthy()
+  const alert = await within(screen.getByRole('main')).findByRole('alert')
+  expect(alert.textContent).toBe(en.errors.NOT_FOUND)
   expect(screen.queryByRole('dialog')).toBeNull()
   await waitFor(() => expect(listCalls()).toBe(before + 1))
 })
@@ -823,7 +923,9 @@ test('[web-admin-teachers/R1-S5] Session ends during an action', async () => {
   )
 
   // then
-  expect(await screen.findByText(en.login.sessionEnded)).toBeTruthy()
+  expect((await screen.findByRole('status')).textContent).toBe(
+    en.login.sessionEnded,
+  )
   fireEvent.change(screen.getByLabelText(en.login.email), {
     target: { value: 'admin@example.com' },
   })
@@ -886,9 +988,10 @@ test("[web-admin-teachers/R3-S6] A new link moves to its teacher's row", async (
   expect(anna.getByLabelText(annaLabel)).toBeTruthy()
 
   // when the admin gets a link for Bob
-  fireEvent.click(
-    bob.getByRole('button', { name: en.adminTeachers.actions.resetLink }),
-  )
+  const bobIssuer = bob.getByRole('button', {
+    name: en.adminTeachers.actions.resetLink,
+  })
+  fireEvent.click(bobIssuer)
 
   // then it is shown in Bob's row and Anna's row has no box
   await screen.findByDisplayValue('https://x.test/set#token=bob')
@@ -896,6 +999,92 @@ test("[web-admin-teachers/R3-S6] A new link moves to its teacher's row", async (
   expect(anna.queryByLabelText(annaLabel)).toBeNull()
   expect(screen.queryByDisplayValue('https://x.test/set#token=anna')).toBeNull()
   expect(screen.getAllByRole('textbox')).toHaveLength(1)
+  fireEvent.click(bob.getByRole('button', { name: en.issuedLink.close }))
+  expect(bob.queryByLabelText(bobLabel)).toBeNull()
+  expect(document.activeElement).toBe(bobIssuer)
+})
+
+test('[web-admin-teachers/R3-S4] Closing the link focuses the issuing row action', async () => {
+  // given an issued link and the still-available action that produced it
+  world([teacher()], {
+    [RESET]: () => json({ link: 'https://x.test/set#token=anna' }, 201),
+  })
+  open()
+  const row = await rowOf('Anna Smith')
+  const issuer = row.getByRole('button', {
+    name: en.adminTeachers.actions.resetLink,
+  })
+  fireEvent.click(issuer)
+  const close = await row.findByRole('button', { name: en.issuedLink.close })
+  close.focus()
+
+  // when the link is closed
+  fireEvent.click(close)
+
+  // then the link is removed and focus returns to the issuing action
+  expect(row.queryByRole('textbox')).toBeNull()
+  expect(document.activeElement).toBe(issuer)
+})
+
+test('[web-admin-teachers/R3-S7] Closing the link falls back to Add teacher', async () => {
+  // given reactivation gives a link and the list refresh removes Reactivate
+  const state = world([teacher({ active: false, hasPassword: false })], {
+    [REACTIVATE]: () => {
+      state.teachers = [teacher({ hasPassword: false })]
+      return json({ setPasswordLink: 'https://x.test/set#token=r' })
+    },
+  })
+  open()
+  const row = await rowOf('Anna Smith')
+  fireEvent.click(
+    row.getByRole('button', { name: en.adminTeachers.actions.reactivate }),
+  )
+  await row.findByRole('button', { name: en.adminTeachers.actions.inviteLink })
+  const close = await row.findByRole('button', { name: en.issuedLink.close })
+  close.focus()
+
+  // when the link is closed
+  fireEvent.click(close)
+
+  // then the link is removed and focus returns to Add teacher
+  expect(row.queryByRole('textbox')).toBeNull()
+  expect(document.activeElement).toBe(await addButton())
+})
+
+test('[web-admin-teachers/R3-S7] Closing before the reactivated row refresh keeps focus on Add teacher', async () => {
+  let refresh!: (response: Response) => void
+  const freshList = new Promise<Response>((resolve) => {
+    refresh = resolve
+  })
+  const inactive = teacher({ active: false, hasPassword: false })
+  let reactivated = false
+  world([inactive], {
+    'GET admin/teachers': () => (reactivated ? freshList : json([inactive])),
+    [REACTIVATE]: () => {
+      reactivated = true
+      return json({ setPasswordLink: 'https://x.test/set#token=r' })
+    },
+  })
+  open()
+  const row = await rowOf('Anna Smith')
+  const reactivation = row.getByRole<HTMLButtonElement>('button', {
+    name: en.adminTeachers.actions.reactivate,
+  })
+  fireEvent.click(reactivation)
+  const close = await row.findByRole('button', { name: en.issuedLink.close })
+  await waitFor(() => expect(reactivation.disabled).toBe(false))
+  close.focus()
+
+  // Close while the obsolete Reactivate button is still in the row.
+  const add = await addButton()
+  fireEvent.click(close)
+  expect(row.queryByRole('textbox')).toBeNull()
+  expect(document.activeElement).toBe(add)
+
+  refresh(json([teacher({ hasPassword: false })]))
+  await row.findByRole('button', { name: en.adminTeachers.actions.inviteLink })
+  expect(reactivation.isConnected).toBe(false)
+  expect(document.activeElement).toBe(add)
 })
 
 test('[web-admin-teachers/R3-S2] A new link clears the Copied message', async () => {
@@ -1277,7 +1466,9 @@ test('[web-client/R17-S1] Errors are shown under their fields in the Add teacher
   expect(
     screen.queryByText(en.adminTeachers.create.validationFailed),
   ).toBeNull()
-  expect(nameInput.closest('form')?.querySelector('[role="status"]')).toBeNull()
+  expect(
+    nameInput.closest('form')?.querySelector('[role="status"], [role="alert"]'),
+  ).toBeNull()
   expect(screen.getByRole('dialog')).toBeTruthy()
   expect(nameInput.value).toBe('Anna Smith')
   expect(emailInput.value).toBe('anna@example.com')
@@ -1518,10 +1709,16 @@ test('[web-admin-teachers/R2-S13] The language list does not load', async () => 
 
   // when
   await fillForm('Anna Smith', 'anna@example.com', '')
-  expect(await screen.findByText(en.languages.loadFailed)).toBeTruthy()
+  const dialog = within(screen.getByRole('dialog'))
+  const alert = await dialog.findByRole('alert')
+  const retry = dialog.getByRole('button', { name: en.ui.tryAgain })
+  expect(alert.textContent).toBe(en.languages.loadFailed)
+  expect(alert.contains(retry)).toBe(false)
+  expect(retry.classList.contains(buttonStyles.secondary)).toBe(true)
+  expect(submitButton().classList.contains(buttonStyles.primary)).toBe(true)
   fireEvent.click(submitButton())
   await screen.findByText(en.languages.required)
-  fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
+  fireEvent.click(retry)
 
   // then
   expect(calls('POST')).toHaveLength(0)
@@ -1590,22 +1787,39 @@ test('[web-client/R23-S1] The plus of Add teacher uses the set plus', async () =
 })
 
 test('[web-client/R23-S2] Create teacher and the other dialog buttons have no icon', async () => {
-  // given the Add teacher dialog is open
-  backend({ list: () => json([]) })
+  // given a teacher is available and Add teacher is open
+  backend({ list: () => json([teacher()]) })
   open()
   const dialog = await openDialog()
 
-  // when the dialog's buttons are read by role and name
-  const buttons = within(dialog).getAllByRole('button')
-
-  // then none of them contains an svg, and Create teacher is among them
-  expect(buttons.map((button) => button.textContent)).toContain(
-    en.adminTeachers.create.submit,
-  )
-  expect(submitButton().querySelector('svg')).toBeNull()
-  for (const button of buttons) {
-    expect(button.querySelector('svg')).toBeNull()
+  // when the dialog's buttons are read by role and name,
+  // then the header Close has the shared icon and the footer buttons have none
+  function expectOnlyCloseIcon(modal: HTMLElement, labels: string[]) {
+    const buttons = within(modal)
+    const close = buttons.getByRole('button', { name: en.ui.closeDialog })
+    const icon = close.querySelector('svg')
+    expect(icon?.querySelector('path')?.getAttribute('d')).toBe(
+      'M5 5l10 10M15 5L5 15',
+    )
+    expect(icon?.getAttribute('aria-hidden')).toBe('true')
+    expect(icon?.getAttribute('focusable')).toBe('false')
+    for (const name of labels) {
+      expect(
+        buttons.getByRole('button', { name }).querySelector('svg'),
+      ).toBeNull()
+    }
   }
+  expectOnlyCloseIcon(dialog, [
+    en.adminTeachers.create.cancel,
+    en.adminTeachers.create.submit,
+  ])
+  const close = within(dialog).getByRole('button', { name: en.ui.closeDialog })
+  fireEvent.click(close)
+  fireEvent.click(deactivateButton(await rowOf('Anna Smith')))
+  expectOnlyCloseIcon(await screen.findByRole('dialog'), [
+    en.adminTeachers.deactivate.cancel,
+    en.adminTeachers.deactivate.confirm,
+  ])
 })
 
 test('[web-client/R27-S1] Add teacher and Create teacher are the accent primary', async () => {
