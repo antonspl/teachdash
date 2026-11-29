@@ -1,0 +1,71 @@
+.menu {
+  position: fixed;
+  z-index: 1;
+  inset: 0 auto auto 0;
+  width: min(var(--menu-width), calc(100vw - 2 * var(--space-inline)));
+  max-height: calc(100dvh - 2 * var(--space-inline));
+  overflow: auto;
+  padding: var(--space-adjacent);
+  border: var(--border-width) solid var(--color-control-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-overlay);
+  visibility: hidden;
+}
+
+.menu[data-side] {
+  visibility: visible;
+}
+
+.heading {
+  padding: var(--space-adjacent) var(--space-inline);
+}
+
+.name {
+  font-weight: var(--weight-strong);
+}
+
+.role {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+}
+
+.divider {
+  margin-block: var(--space-adjacent);
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.action {
+  display: grid;
+  grid-template-columns: var(--icon-size) minmax(0, 1fr);
+  gap: var(--space-inline);
+  align-items: center;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-adjacent) var(--space-inline);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: var(--line-height-small);
+  text-align: start;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.action:hover,
+.action:focus {
+  background: var(--color-surface-sunken);
+}
+
+.action:active {
+  background: var(--color-neutral-background);
+}
+
+.action:focus-visible {
+  outline-offset: calc(-1 * var(--border-width-strong));
+}

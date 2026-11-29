@@ -1,0 +1,234 @@
+import { expect, test } from '@playwright/test'
+import { mountMenu } from './fixtures/mountMenu'
+
+test.describe('Menu fixture', () => {
+  test.beforeEach(async ({ page }) => {
+    await mountMenu(page)
+  })
+
+  test('[web-client/R35-S1] The native opener names and opens the menu by click, Enter or Space', async ({
+    page,
+  }) => {
+    const opener = page.getByRole('button', { name: 'Menu', exact: true })
+    const menu = page.getByRole('menu', { name: 'Anna Petrova Teacher' })
+    const first = menu.getByRole('menuitem', { name: 'Keep this view' })
+
+    expect(await opener.evaluate((node) => node.tagName)).toBe('BUTTON')
+    await expect(opener).toHaveAttribute('aria-haspopup', 'menu')
+
+    for (const activation of ['click', 'Enter', 'Space']) {
+      await expect(opener).toHaveAttribute('aria-expanded', 'false')
+      if (activation === 'click') await opener.click()
+      else await opener.press(activation)
+
+      await expect(menu).toBeVisible()
+      await expect(opener).toHaveAttribute('aria-expanded', 'true')
+      await expect(opener).toHaveAttribute(
+        'aria-controls',
+        (await menu.getAttribute('id'))!,
+      )
+      const headingId = await menu.getAttribute('aria-labelledby')
+      expect(headingId).toBeTruthy()
+      const heading = page.locator(`[id="${headingId}"]`)
+      await expect(heading).toHaveText(/Anna Petrova.*Teacher/)
+      expect(
+        await heading.evaluate((node) => (node as HTMLElement).tabIndex),
+      ).toBe(-1)
+      await expect(first).toBeFocused()
+      await page.keyboard.press('Escape')
+    }
+  })
+
+  test('[web-client/R35-S2] Arrow navigation wraps and Home and End reach the first and last actions', async ({
+    page,
+  }) => {
+    await page.getByRole('button', { name: 'Menu', exact: true }).click()
+    const actions = page.getByRole('menuitem')
+    const first = actions.first()
+    const middle = actions.nth(1)
+    const last = actions.last()
+
+    await expect(first).toBeFocused()
+    await page.keyboard.press('ArrowUp')
+    await expect(last).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(first).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(middle).toBeFocused()
+    await page.keyboard.press('End')
+    await expect(last).toBeFocused()
+    await page.keyboard.press('Home')
+    await expect(first).toBeFocused()
+    for (const divider of await page.getByRole('separator').all()) {
+      expect(
+        await divider.evaluate((node) => (node as HTMLElement).tabIndex),
+      ).toBe(-1)
+    }
+  })
+
+  test('[web-client/R35-S3] Tab and Shift+Tab leave a middle action for the next and previous page control', async ({
+    page,
+  }) => {
+    const opener = page.getByRole('button', { name: 'Menu', exact: true })
+    const menu = page.getByRole('menu')
+    const middle = menu.getByRole('menuitem').nth(1)
+
+    for (const [key, destination] of [
+      ['Tab', 'After menu'],
+      ['Shift+Tab', 'Before menu'],
+    ]) {
+      await opener.click()
+      await page.keyboard.press('ArrowDown')
+      await expect(middle).toBeFocused()
+      await page.keyboard.press(key)
+
+      await expect(menu).toBeHidden()
+      await expect(opener).toHaveAttribute('aria-expanded', 'false')
+      await expect(
+        page.getByRole('textbox', { name: destination }),
+      ).toBeFocused()
+    }
+  })
+
+  test('[web-client/R35-S4] Escape restores focus to the opener', async ({
+    page,
+  }) => {
+    const opener = page.getByRole('button', { name: 'Menu', exact: true })
+    const menu = page.getByRole('menu')
+    await opener.click()
+    await expect(menu.getByRole('menuitem').first()).toBeFocused()
+    await page.keyboard.press('Escape')
+
+    await expect(menu).toBeHidden()
+    await expect(opener).toHaveAttribute('aria-expanded', 'false')
+    await expect(opener).toBeFocused()
+  })
+
+  test('[web-client/R35-S5] An outside click preserves resulting focus', async ({
+    page,
+  }) => {
+    const opener = page.getByRole('button', { name: 'Menu', exact: true })
+    const menu = page.getByRole('menu')
+    const outside = page.getByRole('textbox', { name: 'Before menu' })
+    await opener.click()
+    await expect(menu).toBeVisible()
+    await outside.click()
+
+    await expect(menu).toBeHidden()
+    await expect(opener).toHaveAttribute('aria-expanded', 'false')
+    await expect(outside).toBeFocused()
+  })
+
+  test('[web-client/R35-S6] Pointer and keyboard selections invoke actions once and follow caller focus', async ({
+    page,
+  }) => {
+    const opener = page.getByRole('button', { name: 'Menu', exact: true })
+    const menu = page.getByRole('menu')
+    const sameView = menu.getByRole('menuitem', { name: 'Keep this view' })
+    const nextView = menu.getByRole('menuitem', { name: 'Go to the next view' })
+    const fixture = page.getByRole('main')
+
+    for (const [index, activation] of ['click', 'Enter', 'Space'].entries()) {
+      await opener.click()
+      if (activation === 'click') await sameView.click()
+      else await sameView.press(activation)
+
+      await expect(fixture).toHaveAttribute(
+        'data-same-view-selections',
+        String(index + 1),
+      )
+      await expect(menu).toBeHidden()
+      await expect(opener).toBeFocused()
+    }
+
+    for (const [index, activation] of ['click', 'Enter'].entries()) {
+      await opener.click()
+      if (activation === 'click') await nextView.click()
+      else await nextView.press(activation)
+
+      await expect(fixture).toHaveAttribute(
+        'data-destination-selections',
+        String(index + 1),
+      )
+      await expect(menu).toBeHidden()
+      await expect(
+        page.getByRole('heading', { name: 'Next view' }),
+      ).toBeFocused()
+    }
+  })
+
+  test('[web-client/R34-S5] The opener tooltip stays hidden while the menu is open', async ({
+    page,
+  }) => {
+    test.skip(
+      !(await page.evaluate(() => matchMedia('(hover: hover)').matches)),
+      'Requires mouse hover',
+    )
+    const opener = page.getByRole('button', { name: 'Menu', exact: true })
+    const tooltip = page.getByText('Menu actions', { exact: true })
+    await page.clock.install()
+    await opener.hover()
+    await page.clock.runFor(401)
+    await expect(tooltip).toBeVisible()
+
+    await opener.click()
+    await expect(page.getByRole('menu')).toBeVisible()
+    await expect(tooltip).toBeHidden()
+    await page.getByRole('menuitem').first().hover()
+    await opener.hover()
+
+    await page.clock.runFor(401)
+    await expect(tooltip).toBeHidden()
+  })
+})
+
+for (const width of [1280, 360]) {
+  test(`Menu fits the viewport and wraps localized labels at ${width} CSS px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await mountMenu(page, 'ru')
+    const opener = page.getByRole('button', { name: 'Меню', exact: true })
+    const menu = page.getByRole('menu')
+    const label = menu.getByText(
+      'Посмотреть дополнительные настройки языка интерфейса',
+      { exact: true },
+    )
+    await opener.click()
+    await expect(menu).toBeVisible()
+
+    const menuBox = (await menu.boundingBox())!
+    const openerBox = (await opener.boundingBox())!
+    expect(menuBox.x).toBeGreaterThanOrEqual(0)
+    expect(menuBox.y).toBeGreaterThanOrEqual(0)
+    expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(width)
+    expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(800)
+    if (width === 360) {
+      expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(openerBox.y)
+      expect(
+        Math.abs(menuBox.x + menuBox.width - openerBox.x - openerBox.width),
+      ).toBeLessThanOrEqual(1)
+    } else {
+      expect(menuBox.x).toBeGreaterThanOrEqual(openerBox.x + openerBox.width)
+    }
+
+    const layout = await label.evaluate((node) => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const box = node.getBoundingClientRect()
+      const lines = Array.from(range.getClientRects())
+      return {
+        lineCount: lines.length,
+        textFits: lines.every(
+          (line) => line.left >= box.left && line.right <= box.right,
+        ),
+        pageFits:
+          document.documentElement.scrollWidth ===
+          document.documentElement.clientWidth,
+      }
+    })
+    expect(layout.lineCount).toBeGreaterThan(1)
+    expect(layout.textFits).toBe(true)
+    expect(layout.pageFits).toBe(true)
+  })
+}
