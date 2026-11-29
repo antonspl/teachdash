@@ -1,0 +1,58 @@
+.tooltip {
+  position: fixed;
+  z-index: 1;
+  inset: 0 auto auto 0;
+  width: max-content;
+  max-width: min(
+    var(--tooltip-max-width),
+    calc(100vw - 2 * var(--space-inline))
+  );
+  padding: var(--space-adjacent) var(--space-inline);
+  color: var(--color-surface);
+  background: var(--color-text);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-overlay);
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+  visibility: hidden;
+}
+
+@media (hover: hover) {
+  .tooltip[data-side] {
+    visibility: visible;
+  }
+}
+
+/* Keep a continuous pointer target across the gap reserved for the focus ring. */
+.tooltip::before {
+  position: absolute;
+  content: '';
+}
+
+.tooltip[data-side='above']::before,
+.tooltip[data-side='below']::before {
+  inset-inline: 0;
+  height: calc(var(--focus-offset) + var(--border-width-strong));
+}
+
+.tooltip[data-side='right']::before,
+.tooltip[data-side='left']::before {
+  inset-block: 0;
+  width: calc(var(--focus-offset) + var(--border-width-strong));
+}
+
+.tooltip[data-side='above']::before {
+  top: 100%;
+}
+
+.tooltip[data-side='below']::before {
+  bottom: 100%;
+}
+
+.tooltip[data-side='right']::before {
+  right: 100%;
+}
+
+.tooltip[data-side='left']::before {
+  left: 100%;
+}

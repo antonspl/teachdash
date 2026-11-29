@@ -1,0 +1,45 @@
+#middle {
+  position: fixed;
+  inset: 9rem auto auto 10rem;
+}
+
+#top {
+  position: fixed;
+  inset: 0 0 auto auto;
+}
+
+#scroll {
+  position: fixed;
+  inset: 0 auto auto 24rem;
+  height: 6rem;
+  overflow: auto;
+}
+
+#compact {
+  display: flex;
+  align-items: flex-start;
+  border: 1px solid currentColor;
+}
+
+#lower {
+  width: 12rem;
+  height: 16rem;
+}
+
+@media (max-width: 150px) {
+  #scroll {
+    inset-inline: 0;
+  }
+
+  #compact {
+    justify-content: center;
+  }
+
+  #compact > span:first-child {
+    display: none;
+  }
+
+  #lower {
+    width: 100%;
+  }
+}

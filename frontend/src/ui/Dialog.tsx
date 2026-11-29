@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
-import { useTranslation } from 'react-i18next'
 import styles from './Dialog.module.css'
-import { CloseIcon } from './icons'
+import { IconButton } from './IconButton'
 
 function openModal(dialog: HTMLDialogElement, target?: HTMLElement | null) {
   // Set the native autofocus target before entering the top layer, so the
@@ -41,7 +40,6 @@ export function Dialog({
   returnFocusTo?: HTMLElement | null
   initialFocus: RefObject<HTMLElement | null>
 }) {
-  const { t } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const lastFocused = useRef<HTMLElement | null>(null)
@@ -96,15 +94,12 @@ export function Dialog({
         <h2 id={titleId} className={styles.title}>
           {title}
         </h2>
-        <button
-          type="button"
-          className={styles.close}
-          aria-label={t('ui.closeDialog')}
+        <IconButton
+          icon="close"
+          labelKey="ui.closeDialog"
           disabled={busy}
           onClick={onCancel}
-        >
-          <CloseIcon />
-        </button>
+        />
       </div>
       {children}
     </dialog>
