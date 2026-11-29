@@ -33,13 +33,17 @@ async function buildMenu() {
   return { css: styles.source.toString(), script: script.code }
 }
 
-export async function mountMenu(page: Page, lang: 'en' | 'ru' = 'en') {
+export async function mountMenu(
+  page: Page,
+  lang: 'en' | 'ru' = 'en',
+  { competingTooltip = false } = {},
+) {
   bundle ??= buildMenu()
   const { css, script } = await bundle
   await page.setContent(`<!doctype html>
     <html lang="${lang}">
       <head><meta name="viewport" content="width=device-width, initial-scale=1" /></head>
-      <body><div id="fixture"></div></body>
+      <body><div id="fixture" data-competing-tooltip="${competingTooltip}"></div></body>
     </html>`)
   await page.addStyleTag({ content: css })
   await page.addScriptTag({ content: script })

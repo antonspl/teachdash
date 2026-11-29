@@ -80,6 +80,14 @@ export function Menu({
           ),
         }
       },
+      undefined,
+      () => {
+        if (popup.current?.contains(document.activeElement)) {
+          // Return focus to its page-order origin without undoing the scroll.
+          opener.current?.focus({ preventScroll: true })
+        }
+        setExpanded(false)
+      },
     )
   }, [expanded, placement])
 

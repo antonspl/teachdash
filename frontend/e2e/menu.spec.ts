@@ -232,3 +232,52 @@ for (const width of [1280, 360]) {
     expect(layout.pageFits).toBe(true)
   })
 }
+
+test('Escape closes the focused menu while an unrelated hovered tooltip is visible', async ({
+  page,
+  hasTouch,
+}) => {
+  test.skip(hasTouch, 'Requires a hover-capable primary input')
+  await mountMenu(page, 'en', { competingTooltip: true })
+  const opener = page.getByRole('button', { name: 'Menu', exact: true })
+  const menu = page.getByRole('menu')
+  const first = menu.getByRole('menuitem').first()
+  const other = page.getByRole('button', { name: 'Close dialog', exact: true })
+  const tip = page.getByText('Close dialog', { exact: true })
+
+  await opener.click()
+  await other.hover()
+  await expect(tip).toBeVisible()
+  await expect(first).toBeFocused()
+  await page.keyboard.press('Escape')
+
+  await expect(menu).toBeHidden()
+  await expect(opener).toHaveAttribute('aria-expanded', 'false')
+  await expect(opener).toBeFocused()
+  await expect(tip).toBeVisible()
+})
+
+test('A menu closes when its opener scrolls out of view and reopens on return', async ({
+  page,
+}) => {
+  await mountMenu(page)
+  await page.addStyleTag({ content: 'main { min-height: 200vh; }' })
+  const opener = page.getByRole('button', { name: 'Menu', exact: true })
+  const menu = page.getByRole('menu')
+  const first = menu.getByRole('menuitem').first()
+
+  await opener.click()
+  await expect(first).toBeFocused()
+  await page.evaluate(() => window.scrollTo(0, window.innerHeight))
+
+  await expect(menu).toBeHidden()
+  await expect(opener).toHaveAttribute('aria-expanded', 'false')
+  await expect(opener).toBeFocused()
+  await expect(opener).not.toBeInViewport()
+
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await expect(opener).toBeInViewport()
+  await opener.press('Enter')
+  await expect(menu).toBeVisible()
+  await expect(first).toBeFocused()
+})

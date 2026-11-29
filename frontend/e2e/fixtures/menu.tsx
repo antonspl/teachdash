@@ -1,7 +1,11 @@
+import i18next from 'i18next'
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
+import { I18nextProvider } from 'react-i18next'
+import en from '../../src/i18n/en.json'
 import '../../src/styles/base.css'
 import '../../src/styles/tokens.css'
+import { IconButton } from '../../src/ui/IconButton'
 import { Menu } from '../../src/ui/Menu'
 import styles from './menuFixture.module.css'
 
@@ -38,7 +42,10 @@ function subscribe(listener: () => void) {
   return () => wideLayout.removeEventListener('change', listener)
 }
 
-function MenuFixture() {
+const i18n = i18next.createInstance()
+void i18n.init({ lng: 'en', resources: { en: { translation: en } } })
+
+function MenuFixture({ competingTooltip }: { competingTooltip: boolean }) {
   const wide = useSyncExternalStore(subscribe, () => wideLayout.matches)
   const [sameViewSelections, setSameViewSelections] = useState(0)
   const [destinationSelections, setDestinationSelections] = useState(0)
@@ -102,6 +109,11 @@ function MenuFixture() {
         />
         <input type="text" aria-label={copy.after} />
       </div>
+      {competingTooltip && (
+        <I18nextProvider i18n={i18n}>
+          <IconButton icon="close" labelKey="ui.closeDialog" />
+        </I18nextProvider>
+      )}
       {destinationSelections > 0 && (
         <h1 id="destination" ref={destination} tabIndex={-1}>
           {copy.destination}
@@ -111,4 +123,9 @@ function MenuFixture() {
   )
 }
 
-createRoot(document.getElementById('fixture')!).render(<MenuFixture />)
+const container = document.getElementById('fixture')!
+createRoot(container).render(
+  <MenuFixture
+    competingTooltip={container.dataset.competingTooltip === 'true'}
+  />,
+)
