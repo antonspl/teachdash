@@ -28,8 +28,8 @@ Frontend-only change. Each scenario has a Vitest or Playwright test whose title 
 
 ## 6. After screenshots and verification
 
-- [ ] 6.1 Capture the final set in `frontend/screenshots/ui-feedback-dialog/` with the same desktop and 360 CSS px Russian states as the baseline. Compare banner alignment, spacing and wraps, dialog focus and action order, badge grouping and the link box. Report any unreachable states.
-- [ ] 6.2 Run frontend lint, format check, unit tests, build and Playwright tests, along with `scripts/check-scenario-coverage.sh --strict`. Check the focused Playwright cases in the desktop and phone projects.
+- [x] 6.1 Capture the final set in `frontend/screenshots/ui-feedback-dialog/` with the same desktop and 360 CSS px Russian states as the baseline. Compare banner alignment, spacing and wraps, dialog focus and action order, badge grouping and the link box. Report any unreachable states.
+- [x] 6.2 Run frontend lint, format check, unit tests, build and Playwright tests, along with `scripts/check-scenario-coverage.sh --strict`. Check the focused Playwright cases in the desktop and phone projects.
 
 ## Workflow follow-up
 
