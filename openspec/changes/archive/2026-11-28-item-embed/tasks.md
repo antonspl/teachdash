@@ -23,7 +23,15 @@
 
 ## 4. Access check (constitution section 10), before the final review
 
-- [ ] 4.1 HARD STEP, manual, by the engineer (constitution section 10: Wordwall and LearningApps are other external services the browser must reach): for each provider, open a sample embed in an iframe from a Russian fixed-line connection and from the EU, and record the result per provider and place in the PR description. The same step confirms the real id formats (Wordwall 32 lowercase hex, LearningApps 4-32 letters and digits) and the iframe templates (design D5); a wrong bound is corrected in the spec, parser and tests. A provider that fails in either place is removed from the allowlist before the final review, with its host entry in the parser, its scenarios in the spec and its tests, and the PR says so. No final review before this step is recorded
+- [ ] 4.1 HARD STEP, manual, by the engineer (constitution section 10: Wordwall and LearningApps are other external services the browser must reach): for each provider, open a sample embed in an iframe from a Russian fixed-line connection and from the EU, and record the result per provider and place in the PR description. The same step confirms the real id formats (Wordwall 32 lowercase hex, LearningApps 4-32 letters and digits) and the Wordwall language-segment format (`/<lang>/embed/<id>`) and the iframe templates (design D5); a wrong bound is corrected in the spec, parser and tests. A provider that fails in either place is removed from the allowlist before the final review, with its host entry in the parser, its scenarios in the spec and its tests, and the PR says so. No final review before this step is recorded
+
+## 5. Review fixes (PR #258)
+
+Findings: Wordwall urls may carry a language segment (`/ru/embed/<id>`); the URL scanning shared by `YoutubeUrlParser` and `EmbedUrlParser` is extracted; `NotBlankIfPresent` text in the proposal fixed (the title is `@NotBlank`).
+
+- [ ] 5.1 Tests: add the Wordwall language-segment cases (R1-S8 sixth payload, R2-S4 `/ru/` and `/pt-br/`, R2-S7 `/RU/`, `/rus/`, `/ru/en/`, `//embed/`); verify they fail first
+- [ ] 5.2 Code: accept one optional language segment (`[a-z]{2}` or `[a-z]{2}-[a-z]{2}`) before `/embed/` in `EmbedUrlParser`; verify the new tests pass
+- [ ] 5.3 Code: extract the URL scanning shared by `YoutubeUrlParser` and `EmbedUrlParser` into one helper in `common/validation`; verify the YouTube and embed tests stay green and unchanged
 
 ## Workflow follow-up
 
