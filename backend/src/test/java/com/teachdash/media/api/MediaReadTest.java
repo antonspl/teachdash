@@ -251,7 +251,7 @@ class MediaReadTest extends MediaApiTest {
 	@Test
 	@DisplayName("[media-files/R3-S9] The stored type is served, not the client's header")
 	void storedTypeIsServed() {
-		// given a logged-in teacher A with a stored PNG (uploaded as text/html named page.html, so stored as image/png) and a stored M4A
+		// given a logged-in teacher A with a stored PNG and a stored M4A (created directly; the client-header half is covered by R1-S3)
 		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
 		TestClient teacher = loggedInAs("a@example.com");
 		MediaRow png = createImageFile(teacherA, MediaFixtures.png(), "image/png");

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -128,6 +129,7 @@ class MediaUploadTest extends MediaApiTest {
 		// then the PNG is accepted as an image, the HTML is 415 without errors, and only the PNG is stored
 		assertKind(png, "image", "image/png");
 		assertUnsupported(html);
+		assertEquals("image/png", mediaRows().get(0).contentType());
 		assertEquals(1, countRows("media_files"));
 		assertEquals(1, storedKeys().size());
 	}
@@ -138,7 +140,7 @@ class MediaUploadTest extends MediaApiTest {
 		// given a logged-in teacher A and non-empty files that are not allowed, each declared as image/png
 		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
 		TestClient teacher = loggedInAs("a@example.com");
-		Map<String, byte[]> files = new java.util.LinkedHashMap<>();
+		Map<String, byte[]> files = new LinkedHashMap<>();
 		files.put("a.svg", MediaFixtures.svg());
 		files.put("a.pdf", MediaFixtures.pdf());
 		files.put("a.mov", MediaFixtures.qtVideo());

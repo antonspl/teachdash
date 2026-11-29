@@ -16,6 +16,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Value;
 
 import com.teachdash.support.ApiTest;
 
@@ -28,22 +29,15 @@ public abstract class MediaApiTest extends ApiTest {
 	/** A stored file under a key of the form ab/cd/uuid, as the storage writes it. */
 	private static final Pattern STORED_KEY = Pattern.compile("[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
-	/** Set as teachdash.media.dir in application-test.properties, so the media tests share the common context. */
-	private static final Path ROOT = createRoot();
-
-	private static Path createRoot() {
-		try {
-			return Files.createDirectories(Path.of(System.getProperty("java.io.tmpdir"), "teachdash-media-test"));
-		} catch (IOException e) {
-			throw new UncheckedIOException(e);
-		}
-	}
+	@Value("${teachdash.media.dir}")
+	private String mediaDir;
 
 	@BeforeEach
 	void emptyStorageRoot() throws IOException {
-		try (Stream<Path> paths = Files.walk(ROOT)) {
+		Path root = Files.createDirectories(storageRoot());
+		try (Stream<Path> paths = Files.walk(root)) {
 			for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
-				if (!path.equals(ROOT)) {
+				if (!path.equals(root)) {
 					Files.delete(path);
 				}
 			}
@@ -51,7 +45,7 @@ public abstract class MediaApiTest extends ApiTest {
 	}
 
 	protected Path storageRoot() {
-		return ROOT;
+		return Path.of(mediaDir);
 	}
 
 	/** The keys of the stored files (ab/cd/uuid), sorted. */
@@ -67,7 +61,7 @@ public abstract class MediaApiTest extends ApiTest {
 	/** The bytes stored under the key. */
 	protected byte[] storedBytes(String key) {
 		try {
-			return Files.readAllBytes(ROOT.resolve(key));
+			return Files.readAllBytes(storageRoot().resolve(key));
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
@@ -127,7 +121,7 @@ public abstract class MediaApiTest extends ApiTest {
 		UUID name = UUID.randomUUID();
 		String hex = name.toString().replace("-", "");
 		String key = hex.substring(0, 2) + "/" + hex.substring(2, 4) + "/" + name;
-		Path target = ROOT.resolve(key);
+		Path target = storageRoot().resolve(key);
 		try {
 			Files.createDirectories(target.getParent());
 			Files.write(target, content);
@@ -161,9 +155,9 @@ public abstract class MediaApiTest extends ApiTest {
 	}
 
 	private Stream<String> regularFiles() {
-		try (Stream<Path> paths = Files.walk(ROOT)) {
+		try (Stream<Path> paths = Files.walk(storageRoot())) {
 			return paths.filter(Files::isRegularFile)
-					.map(path -> ROOT.relativize(path).toString())
+					.map(path -> storageRoot().relativize(path).toString())
 					.sorted()
 					.toList()
 					.stream();
