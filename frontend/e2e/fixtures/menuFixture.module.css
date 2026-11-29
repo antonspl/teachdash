@@ -1,0 +1,28 @@
+.fixture {
+  padding: min(50vh, var(--dialog-width)) var(--space-group)
+    var(--space-section);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-button-gap);
+}
+
+.controls input {
+  width: var(--rail-width);
+  min-height: var(--control-height);
+  padding: var(--space-inline);
+  border: var(--border-width) solid var(--color-control-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+}
+
+@media (width < 64rem) {
+  .controls {
+    justify-content: flex-end;
+  }
+}

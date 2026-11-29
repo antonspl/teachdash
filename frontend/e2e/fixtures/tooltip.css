@@ -1,0 +1,53 @@
+#middle {
+  position: fixed;
+  inset: 9rem auto auto 10rem;
+}
+
+#top {
+  position: fixed;
+  inset: calc(var(--focus-offset) + var(--border-width-strong))
+    calc(var(--focus-offset) + var(--border-width-strong)) auto auto;
+}
+
+#scroll {
+  position: fixed;
+  inset: 0 auto auto 24rem;
+  height: 6rem;
+  overflow: auto;
+}
+
+#compact {
+  display: flex;
+  align-items: center;
+  min-height: calc(
+    var(--row-action-size) + var(--border-width-strong) + var(--space-adjacent)
+  );
+  border: 1px solid currentColor;
+}
+
+#compact button {
+  vertical-align: middle;
+}
+
+#lower {
+  width: 12rem;
+  height: 16rem;
+}
+
+@media (max-width: 150px) {
+  #scroll {
+    inset-inline: 0;
+  }
+
+  #compact {
+    justify-content: center;
+  }
+
+  #lesson-label {
+    display: none;
+  }
+
+  #lower {
+    width: 100%;
+  }
+}
