@@ -5,7 +5,8 @@
 
 #top {
   position: fixed;
-  inset: 0 0 auto auto;
+  inset: calc(var(--focus-offset) + var(--border-width-strong))
+    calc(var(--focus-offset) + var(--border-width-strong)) auto auto;
 }
 
 #scroll {
@@ -17,8 +18,15 @@
 
 #compact {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  min-height: calc(
+    var(--row-action-size) + var(--border-width-strong) + var(--space-adjacent)
+  );
   border: 1px solid currentColor;
+}
+
+#compact button {
+  vertical-align: middle;
 }
 
 #lower {
@@ -35,7 +43,7 @@
     justify-content: center;
   }
 
-  #compact > span:first-child {
+  #lesson-label {
     display: none;
   }
 

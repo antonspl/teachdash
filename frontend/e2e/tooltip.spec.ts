@@ -7,6 +7,16 @@ function tooltip(trigger: Locator) {
   return trigger.locator('xpath=following-sibling::*[1]')
 }
 
+async function expectAlignedPunctuation(page: Page) {
+  const label = (await page.locator('#lesson-label').boundingBox())!
+  const button = (await page.locator('#compact button').boundingBox())!
+  const punctuation = page.locator('#lesson-punctuation')
+  await expect(punctuation).toHaveText('.')
+  const dot = (await punctuation.boundingBox())!
+  expect(dot.y).toBeCloseTo(label.y, 0)
+  expect(dot.x).toBeCloseTo(button.x + button.width, 0)
+}
+
 async function mountFixture(page: Page) {
   const bundle = await build({
     configFile: false,
@@ -176,6 +186,7 @@ test('[web-client/R34-S3] A touch-only primary input suppresses keyboard and tap
   const { trigger, tip, count } = await mountFixture(page)
   for (const [index, width] of [360, 1100].entries()) {
     await page.setViewportSize({ width, height: 800 })
+    await expectAlignedPunctuation(page)
     expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(
       true,
     )
@@ -213,7 +224,18 @@ test('[web-client/R34-S4] Tooltip placement handles edges, row clearance, scroll
   expect(overlay.y + overlay.height).toBeLessThanOrEqual(anchor.y - 4)
   const edge = page.locator('#top button')
   const edgeTip = tooltip(edge)
-  await edge.hover()
+  await page.keyboard.press('Tab')
+  await edge.focus()
+  await expect(edge).toHaveCSS('outline-style', 'solid')
+  const edgeAnchor = (await edge.boundingBox())!
+  const focusExtent = await edge.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
+  })
+  expect(edgeAnchor.y).toBeGreaterThanOrEqual(focusExtent)
+  expect(edgeAnchor.x + edgeAnchor.width + focusExtent).toBeLessThanOrEqual(
+    page.viewportSize()!.width,
+  )
   await expect(edgeTip).toHaveAttribute('data-side', 'below')
   const edgeBox = (await edgeTip.boundingBox())!
   expect(edgeBox.x + edgeBox.width).toBeLessThanOrEqual(
@@ -234,11 +256,7 @@ test('[web-client/R34-S4] Tooltip placement handles edges, row clearance, scroll
       sideBox.x >= row.x + row.width ||
       sideBox.y + sideBox.height <= row.y,
   ).toBe(true)
-  expect(
-    await compact.evaluate(
-      (element) => element.nextSibling?.nextSibling?.textContent,
-    ),
-  ).toBe('.')
+  await expectAlignedPunctuation(page)
   await page.keyboard.press('Tab')
   await compact.focus()
   await expect(compact).toHaveCSS('outline-offset', '-2px')
@@ -246,7 +264,10 @@ test('[web-client/R34-S4] Tooltip placement handles edges, row clearance, scroll
   await page.setViewportSize({ width: 550, height: 600 })
   await expect(compactTip).toHaveAttribute('data-side', 'left')
   await expect(compact).toBeFocused()
-  await page.setViewportSize({ width: 445, height: 600 })
+  await page.setViewportSize({
+    width: Math.ceil(compactBox.x + compactBox.width / 2),
+    height: 600,
+  })
   await expect(compactTip).toHaveAttribute('data-side', 'left')
   await page.locator('#scroll').evaluate((element) => {
     element.scrollTop = 100

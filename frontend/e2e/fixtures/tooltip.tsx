@@ -53,15 +53,15 @@ function Fixture() {
       </div>
       <div id="scroll">
         <div id="compact">
-          <span>Lesson</span>
           <span>
+            <span id="lesson-label">Lesson </span>
             <IconButton
               compact
               icon="close"
               labelKey="ui.closeDialog"
               avoidBelow={lowerRow}
             />
-            .
+            <span id="lesson-punctuation">.</span>
           </span>
         </div>
         <div id="lower" ref={lowerRow}>
