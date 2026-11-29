@@ -1,120 +1,160 @@
 ## ADDED Requirements
 
 ### Requirement: R1 A teacher uploads an image or audio file to their library
-`POST /api/teacher/media` (multipart part `file`, CSRF header) SHALL store the file in the caller's library and return 201 `{id, kind, contentType, sizeBytes}`. The type comes only from the bytes (JPEG, PNG, WebP, GIF as `image`; MP3, M4A as `audio`); anything else gives 415 `UNSUPPORTED_FILE_TYPE`. The upload name is never stored or logged, the key is opaque, bytes are written before the row, and only a teacher may upload. A binary file has no `en` or `ru` text.
+`POST /api/teacher/media` (multipart part `file`, CSRF header) SHALL store the file in the caller's library and return 201 `{id, kind, contentType, sizeBytes}`. Only the bytes decide the type (JPEG, PNG, WebP, GIF; MP3, M4A), else 415 `UNSUPPORTED_FILE_TYPE`; a missing or empty `file` is 400 (field `file`, `REQUIRED`). Bytes are stored first; then a short transaction locks the user row, checks the quota and inserts the row. Only a teacher may upload. A file has no `en` or `ru` text.
 
 #### Scenario: media-files/R1-S1 A teacher uploads a JPEG and gets its id
-- **GIVEN** a logged-in teacher A and a valid JPEG of 2000 bytes
+- **GIVEN** a logged-in teacher A and a valid JPEG of 800 bytes
 - **WHEN** teacher A uploads it as the part `file`
-- **THEN** the response is 201 with exactly the properties `id`, `kind` "image", `contentType` "image/jpeg" and `sizeBytes` 2000, and there is one `media_files` row with that id, `teacher_id` of teacher A, the same kind, content type and size, the sha256 of the bytes, and a `storage_key` for which the storage holds exactly the uploaded bytes
+- **THEN** the response is 201 with exactly the properties `id`, `kind` "image", `contentType` "image/jpeg" and `sizeBytes` 800, and there is one `media_files` row with that id, `teacher_id` of teacher A, the same kind, content type and size, the sha256 of the bytes, and a `storage_key` for which the storage holds exactly the uploaded bytes
 
 #### Scenario: media-files/R1-S2 Each allowed type is accepted with its kind
-- **GIVEN** a logged-in teacher A and small valid files of the types PNG, WebP, GIF, MP3 with an ID3 tag, MP3 with only a frame sync and M4A
+- **GIVEN** a logged-in teacher A and small valid files of the types PNG, WebP, GIF, MP3 with an ID3 tag, MP3 with only a valid frame sync, and M4A with each of the brands `M4A `, `M4B `, `mp42` and `isom`
 - **WHEN** teacher A uploads each of them
-- **THEN** each response is 201 with the kind and content type "image" "image/png", "image" "image/webp", "image" "image/gif", "audio" "audio/mpeg", "audio" "audio/mpeg" and "audio" "audio/mp4" in that order
+- **THEN** each response is 201 with the kind and content type "image" "image/png", "image" "image/webp", "image" "image/gif", "audio" "audio/mpeg", "audio" "audio/mpeg", and "audio" "audio/mp4" for the four M4A files
 
 #### Scenario: media-files/R1-S3 The type comes from the bytes, not from the name or the header
 - **GIVEN** a logged-in teacher A, a valid PNG, and an HTML page
 - **WHEN** teacher A uploads the PNG with the file name "song.mp3" and the part header `Content-Type: audio/mpeg`, and the HTML page with the file name "photo.png" and the part header `Content-Type: image/png`
-- **THEN** the first response is 201 with kind "image" and content type "image/png", and the second is 415 with code `UNSUPPORTED_FILE_TYPE` and no `errors` property, and only the PNG is stored
+- **THEN** the first response is 201 with kind "image" and content type "image/png", the second is 415 with code `UNSUPPORTED_FILE_TYPE` and no `errors` property, and only the PNG is stored
 
-#### Scenario: media-files/R1-S4 Other types and empty files are rejected and nothing is stored
-- **GIVEN** a logged-in teacher A and these files, each declared as `image/png`: an SVG, a PDF, a MP4 video, a text file with a JPEG file name, a file of zero bytes, and a file with only the first 3 bytes of a PNG signature
+#### Scenario: media-files/R1-S4 Other types and near misses are rejected and nothing is stored
+- **GIVEN** a logged-in teacher A and these non-empty files, each declared as `image/png`: an SVG, a PDF, a video with the `ftyp` brand `qt  `, a text file with a JPEG file name, the first 3 bytes of a PNG signature, an AAC stream starting with the ADTS header `FF F1`, bytes starting with `FF FF`, a RIFF file of the form `WAVE`, and a file starting with `GIF88a`
 - **WHEN** teacher A uploads each of them
-- **THEN** each response is 415 with code `UNSUPPORTED_FILE_TYPE` and no `errors` property, and the library has no row and the storage has no stored file and no temp file
+- **THEN** each response is 415 with code `UNSUPPORTED_FILE_TYPE` and no `errors` property, and the library has no row, the storage has no stored file and no temp file, and teacher A's `usedBytes` is 0
 
-#### Scenario: media-files/R1-S5 The key and the row hold no upload name, teacher id or item data
+#### Scenario: media-files/R1-S5 A missing or empty file part is a validation error
+- **GIVEN** a logged-in teacher A
+- **WHEN** teacher A sends a multipart upload with no part `file`, and one with the part `file` of zero bytes
+- **THEN** both responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "file", code: "REQUIRED"}]`, and nothing is stored
+
+#### Scenario: media-files/R1-S6 The key and the row hold no upload name, teacher id or item data
 - **GIVEN** a logged-in teacher A and a valid GIF
 - **WHEN** teacher A uploads it with the file name "Секретный план урока.gif"
-- **THEN** the response is 201 and does not contain "Секретный" or "gif" as a name, the `storage_key` matches `^[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f-]{36}$` with its first two directories equal to the first four characters of the uuid, it does not contain the id of teacher A, and no `media_files` column holds the upload name
-
-#### Scenario: media-files/R1-S6 The same bytes uploaded twice are two files of the library
-- **GIVEN** a logged-in teacher A and teacher B, and one valid PNG
-- **WHEN** teacher A uploads the PNG twice and teacher B uploads it once
-- **THEN** all three responses are 201 with three different ids, three rows with three different `storage_key` values, the same sha256, and the `teacher_id` of A, A and B
+- **THEN** the response is 201 with exactly the properties `id`, `kind`, `contentType` and `sizeBytes` and does not contain "Секретный", the `storage_key` matches `^[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f-]{36}$` with its first two directories equal to the first four characters of the uuid after them, it contains neither the id of teacher A nor the returned `id`, and no text column of the `media_files` row holds the upload name
 
 #### Scenario: media-files/R1-S7 Only a teacher with the CSRF header can upload
 - **GIVEN** a valid PNG, a logged-in admin, a logged-in student, a logged-in teacher A, and a client with no session
 - **WHEN** the client with no session, the admin and the student upload it, and teacher A uploads it without the CSRF header
 - **THEN** the responses are 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`, 403 `FORBIDDEN` and 403 `FORBIDDEN`, and nothing is stored
 
-#### Scenario: media-files/R1-S8 The FileStorage contract holds, a failed write leaves nothing, and deleting a teacher removes the rows
+#### Scenario: media-files/R1-S8 A deactivated teacher can neither upload, read limits nor read a file
+- **GIVEN** a teacher A with a stored file, who logged in and is then deactivated, and a valid PNG
+- **WHEN** teacher A uploads the PNG, requests `GET /api/teacher/media/limits` and requests `GET /api/media/{id}` of the stored file
+- **THEN** all three responses are 401 with code `UNAUTHENTICATED`, and nothing is stored
+
+#### Scenario: media-files/R1-S9 The FileStorage contract holds
 - **GIVEN** the `FileStorage` contract run against the disk implementation on a temp directory
-- **WHEN** a stream is put under a key and then opened whole, opened from an offset with a length, checked with exists, deleted and checked again, and a put is made with a stream that throws after some bytes
-- **THEN** the opened bytes equal the put bytes (whole and in the range), exists is true then false, the failed put throws, leaves no file under the key and no temp file in the directory, and the put returns the sha256 and the size computed while streaming; and deleting a teacher in the database removes the rows of their files by cascade while the bytes stay in the storage (removed later by #265)
+- **WHEN** a stream is put under a key, opened whole, opened from an offset with a length, checked with exists, deleted and checked again, and a put is made with a stream that throws after some bytes
+- **THEN** the put returns the size and sha256 computed while streaming, the opened bytes equal the put bytes (whole and in the range), exists is true then false, and the failed put throws and leaves no file under the key and no temp file in the directory
+
+#### Scenario: media-files/R1-S10 A failed storage write leaves no row and no usage
+- **GIVEN** a logged-in teacher A and a storage whose put throws after some bytes
+- **WHEN** teacher A uploads a valid PNG
+- **THEN** the response is 500 and contains none of the uploaded bytes, no `media_files` row exists, no stored file and no temp file remains, and `usedBytes` of teacher A is unchanged
+
+#### Scenario: media-files/R1-S11 A failed row insert leaves bytes at most, never a row without bytes
+- **GIVEN** a logged-in teacher A and a repository whose insert throws
+- **WHEN** teacher A uploads a valid PNG
+- **THEN** the response is 500, no `media_files` row exists and `usedBytes` of teacher A is unchanged, and the storage may still hold the bytes (removed later by #265)
+
+#### Scenario: media-files/R1-S12 Deleting a teacher removes the rows of their files
+- **GIVEN** teacher A with two files and teacher B with one file, all stored
+- **WHEN** teacher A is deleted in the database
+- **THEN** the two rows of teacher A are gone by cascade, the row of teacher B stays, and the bytes of all three files stay in the storage (removed later by #265)
 
 ### Requirement: R2 Uploads are limited by size per kind and by a library quota, and the teacher can read the limits
-Limits are properties: image 10 MB, audio 30 MB, quota 1 GB per teacher. A file over its kind's limit, or a request over the multipart limit, gives 413 `FILE_TOO_LARGE` (`limitBytes`); an upload over the quota gives 409 `MEDIA_QUOTA_EXCEEDED` (`limitBytes`), checked under the user row lock on the caller's own files; exactly at a limit is accepted. `GET /api/teacher/media/limits` SHALL return the max sizes, allowed types, `usedBytes` and `quotaBytes`.
+Limits are properties: image 10 MB, audio 30 MB, quota 1 GB per teacher. Checks run in the order type, size, quota. Over its kind's limit, or over the multipart limit (largest limit), gives 413 `FILE_TOO_LARGE` with `limitBytes`; over the quota gives 409 `MEDIA_QUOTA_EXCEEDED` with `limitBytes`, under the user row lock, on the caller's own files; its bytes are deleted. Exactly at a limit is accepted. `GET /api/teacher/media/limits` SHALL return the max sizes, types, `usedBytes` and `quotaBytes`.
 
 #### Scenario: media-files/R2-S1 A file exactly at the limit of its kind is accepted
-- **GIVEN** a logged-in teacher A, an image limit of L1 bytes and an audio limit of L2 bytes (small values set in the test profile), a valid PNG of exactly L1 bytes and a valid MP3 of exactly L2 bytes
+- **GIVEN** the test profile limits of design D7 (image 1000 bytes, audio 2000, multipart 2500, quota 5000), a logged-in teacher A, a valid PNG of exactly 1000 bytes and a valid MP3 of exactly 2000 bytes
 - **WHEN** teacher A uploads each of them
-- **THEN** both responses are 201 with `sizeBytes` L1 and L2, and both files are stored
+- **THEN** both responses are 201 with `sizeBytes` 1000 and 2000, and both files are stored
 
 #### Scenario: media-files/R2-S2 A file one byte over the limit of its kind is rejected with that limit
-- **GIVEN** a logged-in teacher A, the limits L1 for images and L2 for audio (L2 greater than L1), a valid PNG of L1 plus 1 bytes, and a valid MP3 of L2 plus 1 bytes
+- **GIVEN** a logged-in teacher A, a valid PNG of 1001 bytes and a valid MP3 of 2001 bytes
 - **WHEN** teacher A uploads each of them
-- **THEN** the first response is 413 with code `FILE_TOO_LARGE`, `limitBytes` L1 and no `errors` property, the second is 413 with code `FILE_TOO_LARGE`, `limitBytes` L2 and no `errors` property, and no row, stored file or temp file exists
+- **THEN** the first response is 413 with code `FILE_TOO_LARGE`, `limitBytes` 1000 and no `errors` property, the second is 413 with code `FILE_TOO_LARGE`, `limitBytes` 2000 and no `errors` property, no row, stored file or temp file exists, and `usedBytes` is unchanged
 
-#### Scenario: media-files/R2-S3 A request over the multipart limit is 413 on the real server
-- **GIVEN** a logged-in teacher A and the multipart limit of the test profile, and a file of more than that limit
+#### Scenario: media-files/R2-S3 A request over the multipart limit is 413 with the largest limit, on the real server
+- **GIVEN** a logged-in teacher A and a valid PNG padded to 2600 bytes
 - **WHEN** teacher A uploads the file to the running server
-- **THEN** the response is 413 with code `FILE_TOO_LARGE` and no `errors` property, and no row, stored file or temp file exists
+- **THEN** the response is 413 with code `FILE_TOO_LARGE`, `limitBytes` 2000 and no `errors` property, and no row, stored file or temp file exists
 
 #### Scenario: media-files/R2-S4 An upload over the quota is a conflict, reaching it exactly is accepted
-- **GIVEN** a logged-in teacher A, a quota of Q bytes (a small value set in the test profile), and teacher A's library holding Q minus 100 bytes in valid PNG files
+- **GIVEN** a logged-in teacher A whose library holds 4900 bytes
 - **WHEN** teacher A uploads a valid PNG of 101 bytes, and then a valid PNG of 100 bytes
-- **THEN** the first response is 409 with code `MEDIA_QUOTA_EXCEEDED`, `limitBytes` Q and no `errors` property, nothing is stored for it, and the second is 201, after which the library holds exactly Q bytes
+- **THEN** the first response is 409 with code `MEDIA_QUOTA_EXCEEDED`, `limitBytes` 5000 and no `errors` property, with no row for it, its bytes deleted from the storage and `usedBytes` still 4900, and the second is 201, after which `usedBytes` is exactly 5000
 
 #### Scenario: media-files/R2-S5 The quota counts only the caller's own files
-- **GIVEN** a quota of Q bytes, teacher B whose library holds Q bytes, and a logged-in teacher A with an empty library
+- **GIVEN** teacher B whose library holds 5000 bytes, and a logged-in teacher A with an empty library
 - **WHEN** teacher A uploads a valid PNG of 100 bytes
-- **THEN** the response is 201, and teacher B's usage is still Q bytes and teacher A's is 100
+- **THEN** the response is 201, teacher B's usage is still 5000 and teacher A's is 100
 
 #### Scenario: media-files/R2-S6 Parallel uploads cannot exceed the quota
-- **GIVEN** a logged-in teacher A, a quota of Q bytes and a library holding Q minus 250 bytes, and 6 valid PNG files of 100 bytes
+- **GIVEN** a logged-in teacher A whose library holds 4750 bytes, and 6 valid PNG files of 100 bytes
 - **WHEN** teacher A uploads the 6 files in parallel (`support/Parallel`)
-- **THEN** exactly 2 responses are 201, the other 4 are 409 `MEDIA_QUOTA_EXCEEDED`, none is 500, the library holds Q minus 50 bytes, and exactly 2 files were added to the storage
+- **THEN** exactly 2 responses are 201, the other 4 are 409 `MEDIA_QUOTA_EXCEEDED`, none is 500, `usedBytes` is 4950, and the storage holds exactly 2 new files
 
 #### Scenario: media-files/R2-S7 A teacher reads the limits and the usage
-- **GIVEN** a logged-in teacher A with one PNG of 1000 bytes and one MP3 of 2000 bytes, teacher B with one PNG of 500 bytes, and the default limits
+- **GIVEN** a logged-in teacher A with one PNG of 1000 bytes and one MP3 of 2000 bytes, and teacher B with one PNG of 500 bytes
 - **WHEN** teacher A requests `GET /api/teacher/media/limits`
-- **THEN** the response is 200 with the max size 10485760 for images and 31457280 for audio, the allowed types `image/jpeg`, `image/png`, `image/webp`, `image/gif` for images and `audio/mpeg`, `audio/mp4` for audio, `usedBytes` 3000 (teacher B's file is not counted) and `quotaBytes` 1073741824; after a rejected upload (415, 413 or 409) `usedBytes` is unchanged
+- **THEN** the response is 200 with exactly `{"image": {"maxBytes": 1000, "types": ["image/jpeg", "image/png", "image/webp", "image/gif"]}, "audio": {"maxBytes": 2000, "types": ["audio/mpeg", "audio/mp4"]}, "usedBytes": 3000, "quotaBytes": 5000}` (teacher B's file is not counted); the values of the production properties are 10485760, 31457280 and 1073741824
 
 #### Scenario: media-files/R2-S8 Only a teacher can read the limits
 - **GIVEN** a client with no session, a logged-in admin and a logged-in student
 - **WHEN** each of them requests `GET /api/teacher/media/limits`
 - **THEN** the responses are 401 `UNAUTHENTICATED`, 403 `FORBIDDEN` and 403 `FORBIDDEN`
 
+#### Scenario: media-files/R2-S9 The checks run in the order type, size, quota
+- **GIVEN** a logged-in teacher A whose library holds 4950 bytes
+- **WHEN** teacher A uploads an HTML page of 1500 bytes, and then a valid PNG of 1001 bytes
+- **THEN** the first response is 415 `UNSUPPORTED_FILE_TYPE` (not 413) and the second is 413 `FILE_TOO_LARGE` (not 409), and nothing is stored
+
 ### Requirement: R3 The owner teacher reads a file, with Range
-`GET /api/media/{id}` SHALL return the bytes to the owner teacher only; another user, an unknown or a malformed id gives 404 `NOT_FOUND`, no session 401. No `Range` gives 200 with `Accept-Ranges: bytes`; `bytes=a-b` or `bytes=-n` gives 206 with `Content-Range`; an unsatisfiable range gives 416. Every response SHALL carry the stored `Content-Type`, `nosniff`, a `sandbox` CSP, `Cache-Control: private` and `Content-Disposition: inline`, and is not compressed.
+`GET /api/media/{id}` SHALL serve the owner teacher only; any other user, unknown or malformed id gives 404 `NOT_FOUND`, no session 401. No `Range`: 200; one valid range: 206; unsatisfiable: 416 with `Content-Range: bytes */size`; multi-range or bad `Range`: ignored (200). Every response has the stored `Content-Type`, `nosniff`, a `sandbox` CSP, `Cache-Control: private, no-cache`, a strong `ETag` (sha256) and `inline`; a matching `If-None-Match` gives 304. Not compressed; no `If-Range`.
 
 #### Scenario: media-files/R3-S1 The owner reads the whole file with the safe headers
-- **GIVEN** a logged-in teacher A who uploaded a valid MP3 of 5000 bytes
+- **GIVEN** a logged-in teacher A who owns a stored MP3 of 5000 bytes
 - **WHEN** teacher A requests `GET /api/media/{id}` with `Accept-Encoding: gzip`
-- **THEN** the response is 200 with a body equal to the uploaded bytes, `Content-Length` 5000, `Accept-Ranges` "bytes", `Content-Type` "audio/mpeg", `X-Content-Type-Options` "nosniff", `Content-Security-Policy` "sandbox; default-src 'none'", `Cache-Control` "private", `Content-Disposition` "inline" with no file name, and no `Content-Encoding`
+- **THEN** the response is 200 with a body equal to the stored bytes, `Content-Length` 5000, `Accept-Ranges` "bytes", `Content-Type` "audio/mpeg", `X-Content-Type-Options` "nosniff", `Content-Security-Policy` "sandbox; default-src 'none'", `Cache-Control` exactly "private, no-cache" (Spring Security's default no-store headers do not replace it, and there is no `Pragma` or `Expires`), `ETag` equal to the quoted sha256 of the bytes, `Content-Disposition` "inline" with no file name, and no `Content-Encoding`
 
 #### Scenario: media-files/R3-S2 A byte range and a suffix range give 206
-- **GIVEN** a logged-in teacher A who uploaded a valid MP3 of 5000 bytes
+- **GIVEN** a logged-in teacher A who owns a stored MP3 of 5000 bytes
 - **WHEN** teacher A requests the file with `Range: bytes=100-199`, with `Range: bytes=-500` and with `Range: bytes=4999-4999`
 - **THEN** the responses are 206 with the bytes 100 to 199, the last 500 bytes and the last byte, `Content-Range` "bytes 100-199/5000", "bytes 4500-4999/5000" and "bytes 4999-4999/5000", and each carries `Accept-Ranges`, `Content-Type` "audio/mpeg" and the safe headers of R3-S1
 
-#### Scenario: media-files/R3-S3 An unsatisfiable range gives 416
-- **GIVEN** a logged-in teacher A who uploaded a valid MP3 of 5000 bytes
+#### Scenario: media-files/R3-S3 An open end and an end beyond the size are clamped
+- **GIVEN** a logged-in teacher A who owns a stored MP3 of 5000 bytes
+- **WHEN** teacher A requests the file with `Range: bytes=0-` and with `Range: bytes=4000-9999`
+- **THEN** the responses are 206 with the whole file and the bytes 4000 to 4999, `Content-Range` "bytes 0-4999/5000" and "bytes 4000-4999/5000", and the safe headers of R3-S1
+
+#### Scenario: media-files/R3-S4 A range that cannot be satisfied gives 416
+- **GIVEN** a logged-in teacher A who owns a stored MP3 of 5000 bytes
 - **WHEN** teacher A requests the file with `Range: bytes=5000-5100` and with `Range: bytes=9000-`
 - **THEN** both responses are 416 with `Content-Range` "bytes */5000" and the safe headers of R3-S1, and have no file bytes in the body
 
-#### Scenario: media-files/R3-S4 Another teacher, an admin and a student get 404, a stranger gets 401
-- **GIVEN** a file of teacher A, a logged-in teacher B, a logged-in admin, a logged-in student of teacher A, and a client with no session
-- **WHEN** teacher B, the admin and the student request `GET /api/media/{id}` of that file, and the client with no session requests it
-- **THEN** the first three responses are 404 with code `NOT_FOUND` and no `errors` property and contain none of the file's bytes or its content type, and the last is 401 `UNAUTHENTICATED`
+#### Scenario: media-files/R3-S5 A multi-range or malformed Range is ignored
+- **GIVEN** a logged-in teacher A who owns a stored MP3 of 5000 bytes
+- **WHEN** teacher A requests the file with `Range: bytes=0-9,20-29`, `Range: bytes=abc`, `Range: bytes=5-2` and `Range: items=0-9`
+- **THEN** each response is 200 with the full body, `Content-Length` 5000 and the safe headers of R3-S1, and none is 500
 
-#### Scenario: media-files/R3-S5 An unknown or malformed id is 404
+#### Scenario: media-files/R3-S6 A matching If-None-Match gives 304
+- **GIVEN** a logged-in teacher A who owns a stored MP3 and the `ETag` of its first response
+- **WHEN** teacher A requests the file with `If-None-Match` equal to that `ETag`, and with `If-None-Match` of another value
+- **THEN** the first response is 304 with an empty body and the same `ETag` and `Cache-Control` "private, no-cache", and the second is 200 with the full body
+
+#### Scenario: media-files/R3-S7 Another teacher, an admin and a student get 404, a stranger gets 401
+- **GIVEN** a file of teacher A, a logged-in teacher B, a logged-in admin, a logged-in student of teacher A, and a client with no session
+- **WHEN** teacher B, the admin and the student request `GET /api/media/{id}` of that file (also with `If-None-Match` of its `ETag`), and the client with no session requests it
+- **THEN** the first three responses are 404 with code `NOT_FOUND` and no `errors` property, carry no `ETag` and contain none of the file's bytes or its content type, and the last is 401 `UNAUTHENTICATED`
+
+#### Scenario: media-files/R3-S8 An unknown or malformed id is 404
 - **GIVEN** a logged-in teacher A who owns a file
-- **WHEN** teacher A requests `GET /api/media/` with a random unknown uuid, with "not-a-uuid" and with the id of a file deleted from the database
+- **WHEN** teacher A requests `GET /api/media/` with a random unknown uuid, with "not-a-uuid" and with the id of a file whose row was deleted
 - **THEN** each response is 404 with code `NOT_FOUND` and no `errors` property
 
-#### Scenario: media-files/R3-S6 The stored type is served, not the client's header
+#### Scenario: media-files/R3-S9 The stored type is served, not the client's header
 - **GIVEN** a logged-in teacher A who uploaded a valid PNG with the part header `Content-Type: text/html` and the file name "page.html", and a valid M4A
 - **WHEN** teacher A requests both files
 - **THEN** the first response has `Content-Type` "image/png" and the second "audio/mp4", both with `X-Content-Type-Options` "nosniff" and no file name in any header
