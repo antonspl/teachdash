@@ -29,7 +29,8 @@ Issue #233 (epic #55 holds the agreed media decisions). The engineer's decisions
 | 21 | Multipart-limit 413, missing or empty file, check order? | Multipart-limit 413: `FILE_TOO_LARGE` with `limitBytes` = the largest per-kind limit (audio, 30 MB), since the kind is unknown there. A missing `file` part and an empty (0-byte) file: 400 `VALIDATION_FAILED` with `errors:[{field:"file",code:"REQUIRED"}]`. The check order is fixed in the spec: type, then per-kind size, then quota. |
 | 22 | Property names? | `teachdash.media.image-max-bytes`, `audio-max-bytes`, `quota-bytes`, `dir`. |
 | 23 | How is the Caddy limit proven? | Through Caddy, a 31 MB upload gives the backend's JSON 413 `FILE_TOO_LARGE` (not a bare Caddy 413); a 33 MB upload gives Caddy's bare 413. Recorded in the PR. |
-| 24 | Range edge cases? | Multi-range and malformed `Range` (`bytes=abc`, `bytes=5-2`) are ignored (200 full body, as RFC 9110 allows), never 500; `If-Range` is out of scope. |
+| 24 | Range edge cases? | Multi-range and malformed `Range` (`bytes=abc`, `bytes=5-2`) are ignored (200 full body, as RFC 9110 allows), never 500; `If-Range` equal to the current ETag applies the Range; any other value gives 200 with the whole file. |
+| 25 | (engineer, spec critique) Quota before writing? | A pre-check before writing bytes: if `usedBytes + size > quota`, return 409 `MEDIA_QUOTA_EXCEEDED` with `limitBytes` at once, with no write to storage. The locked check after the write stays the authority. The size is known from the multipart part. |
 
 ## Research angles
 
@@ -76,4 +77,4 @@ None. `api-errors` R2 says responses with a code other than the listed ones carr
 - A library list endpoint, deleting a file by its owner, video files (embedded by link, #228).
 - Disk-usage alerting at 80% (no alerting config in `infra/` yet): #9 production deployment.
 - An S3 implementation of `FileStorage`.
-- `If-Range`, deduplication of equal bytes, a track parser to tell audio from video in M4A/MP4.
+- Deduplication of equal bytes, a track parser to tell audio from video in M4A/MP4.

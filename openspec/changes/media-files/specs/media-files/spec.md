@@ -51,12 +51,12 @@
 #### Scenario: media-files/R1-S10 A failed storage write leaves no row and no usage
 - **GIVEN** a logged-in teacher A and a storage whose put throws after some bytes
 - **WHEN** teacher A uploads a valid PNG
-- **THEN** the response is 500 and contains none of the uploaded bytes, no `media_files` row exists, no stored file and no temp file remains, and `usedBytes` of teacher A is unchanged
+- **THEN** the response is 500 with code `INTERNAL_ERROR` and no stack trace, no `media_files` row exists, no stored file and no temp file remains, and `usedBytes` of teacher A is unchanged
 
 #### Scenario: media-files/R1-S11 A failed row insert leaves bytes at most, never a row without bytes
 - **GIVEN** a logged-in teacher A and a repository whose insert throws
 - **WHEN** teacher A uploads a valid PNG
-- **THEN** the response is 500, no `media_files` row exists and `usedBytes` of teacher A is unchanged, and the storage may still hold the bytes (removed later by #265)
+- **THEN** the response is 500 with code `INTERNAL_ERROR` and no stack trace, no `media_files` row exists and `usedBytes` of teacher A is unchanged, and the storage may still hold the bytes (removed later by #265)
 
 #### Scenario: media-files/R1-S12 Deleting a teacher removes the rows of their files
 - **GIVEN** teacher A with two files and teacher B with one file, all stored
@@ -64,7 +64,7 @@
 - **THEN** the two rows of teacher A are gone by cascade, the row of teacher B stays, and the bytes of all three files stay in the storage (removed later by #265)
 
 ### Requirement: R2 Uploads are limited by size per kind and by a library quota, and the teacher can read the limits
-Limits are properties: image 10 MB, audio 30 MB, quota 1 GB per teacher. Checks run in the order type, size, quota. Over its kind's limit, or over the multipart limit (largest limit), gives 413 `FILE_TOO_LARGE` with `limitBytes`; over the quota gives 409 `MEDIA_QUOTA_EXCEEDED` with `limitBytes`, under the user row lock, on the caller's own files; its bytes are deleted. Exactly at a limit is accepted. `GET /api/teacher/media/limits` SHALL return the max sizes, types, `usedBytes` and `quotaBytes`.
+Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quota. Over a kind's limit or the multipart limit (largest) gives 413 `FILE_TOO_LARGE`; over the quota gives 409 `MEDIA_QUOTA_EXCEEDED`, both with `limitBytes`: a pre-check with no write, then the check under the user row lock after the write, whose bytes are deleted before the 409. Exactly at a limit is accepted. `GET /api/teacher/media/limits` SHALL return limits, types and usage.
 
 #### Scenario: media-files/R2-S1 A file exactly at the limit of its kind is accepted
 - **GIVEN** the test profile limits of design D7 (image 1000 bytes, audio 2000, multipart 2500, quota 5000), a logged-in teacher A, a valid PNG of exactly 1000 bytes and a valid MP3 of exactly 2000 bytes
@@ -84,7 +84,7 @@ Limits are properties: image 10 MB, audio 30 MB, quota 1 GB per teacher. Checks 
 #### Scenario: media-files/R2-S4 An upload over the quota is a conflict, reaching it exactly is accepted
 - **GIVEN** a logged-in teacher A whose library holds 4900 bytes
 - **WHEN** teacher A uploads a valid PNG of 101 bytes, and then a valid PNG of 100 bytes
-- **THEN** the first response is 409 with code `MEDIA_QUOTA_EXCEEDED`, `limitBytes` 5000 and no `errors` property, with no row for it, its bytes deleted from the storage and `usedBytes` still 4900, and the second is 201, after which `usedBytes` is exactly 5000
+- **THEN** the first response is 409 with code `MEDIA_QUOTA_EXCEEDED`, `limitBytes` 5000 and no `errors` property, with no row for it, nothing stored and `usedBytes` still 4900, and the second is 201, after which `usedBytes` is exactly 5000
 
 #### Scenario: media-files/R2-S5 The quota counts only the caller's own files
 - **GIVEN** teacher B whose library holds 5000 bytes, and a logged-in teacher A with an empty library
@@ -94,7 +94,7 @@ Limits are properties: image 10 MB, audio 30 MB, quota 1 GB per teacher. Checks 
 #### Scenario: media-files/R2-S6 Parallel uploads cannot exceed the quota
 - **GIVEN** a logged-in teacher A whose library holds 4750 bytes, and 6 valid PNG files of 100 bytes
 - **WHEN** teacher A uploads the 6 files in parallel (`support/Parallel`)
-- **THEN** exactly 2 responses are 201, the other 4 are 409 `MEDIA_QUOTA_EXCEEDED`, none is 500, `usedBytes` is 4950, and the storage holds exactly 2 new files
+- **THEN** exactly 2 responses are 201, the other 4 are 409 `MEDIA_QUOTA_EXCEEDED`, none is 500, `usedBytes` is 4950, the bytes of every rejected upload are deleted before its 409 is sent, and the storage holds exactly 2 new files
 
 #### Scenario: media-files/R2-S7 A teacher reads the limits and the usage
 - **GIVEN** a logged-in teacher A with one PNG of 1000 bytes and one MP3 of 2000 bytes, and teacher B with one PNG of 500 bytes
@@ -106,13 +106,18 @@ Limits are properties: image 10 MB, audio 30 MB, quota 1 GB per teacher. Checks 
 - **WHEN** each of them requests `GET /api/teacher/media/limits`
 - **THEN** the responses are 401 `UNAUTHENTICATED`, 403 `FORBIDDEN` and 403 `FORBIDDEN`
 
+#### Scenario: media-files/R2-S10 An upload over the quota is rejected before any write
+- **GIVEN** a logged-in teacher A whose library holds 4900 bytes, and a storage that records every write
+- **WHEN** teacher A uploads a valid PNG of 101 bytes
+- **THEN** the response is 409 with code `MEDIA_QUOTA_EXCEEDED` and `limitBytes` 5000, and the storage received no write and holds no temp file
+
 #### Scenario: media-files/R2-S9 The checks run in the order type, size, quota
 - **GIVEN** a logged-in teacher A whose library holds 4950 bytes
 - **WHEN** teacher A uploads an HTML page of 1500 bytes, and then a valid PNG of 1001 bytes
 - **THEN** the first response is 415 `UNSUPPORTED_FILE_TYPE` (not 413) and the second is 413 `FILE_TOO_LARGE` (not 409), and nothing is stored
 
 ### Requirement: R3 The owner teacher reads a file, with Range
-`GET /api/media/{id}` SHALL serve the owner teacher only; any other user, unknown or malformed id gives 404 `NOT_FOUND`, no session 401. No `Range`: 200; one valid range: 206; unsatisfiable: 416 with `Content-Range: bytes */size`; multi-range or bad `Range`: ignored (200). Every response has the stored `Content-Type`, `nosniff`, a `sandbox` CSP, `Cache-Control: private, no-cache`, a strong `ETag` (sha256) and `inline`; a matching `If-None-Match` gives 304. Not compressed; no `If-Range`.
+`GET /api/media/{id}` SHALL serve the owner teacher only; another user or a bad id gives 404 `NOT_FOUND`, no session 401. No `Range`: 200; one range: 206; unsatisfiable: 416 with `Content-Range: bytes */size`; multi-range or bad `Range`: ignored (200). Every response has the stored `Content-Type`, `nosniff`, a `sandbox` CSP, `private, no-cache`, an `ETag` (sha256), `inline`; a matching `If-None-Match`: 304. `If-Range` equal to the ETag applies the Range, else 200. Not compressed.
 
 #### Scenario: media-files/R3-S1 The owner reads the whole file with the safe headers
 - **GIVEN** a logged-in teacher A who owns a stored MP3 of 5000 bytes
@@ -138,6 +143,11 @@ Limits are properties: image 10 MB, audio 30 MB, quota 1 GB per teacher. Checks 
 - **GIVEN** a logged-in teacher A who owns a stored MP3 of 5000 bytes
 - **WHEN** teacher A requests the file with `Range: bytes=0-9,20-29`, `Range: bytes=abc`, `Range: bytes=5-2` and `Range: items=0-9`
 - **THEN** each response is 200 with the full body, `Content-Length` 5000 and the safe headers of R3-S1, and none is 500
+
+#### Scenario: media-files/R3-S10 If-Range applies the Range only for the current ETag
+- **GIVEN** a logged-in teacher A who owns a stored MP3 of 5000 bytes and the `ETag` of its first response
+- **WHEN** teacher A requests the file with `Range: bytes=0-99` and `If-Range` equal to that `ETag`, and with `Range: bytes=0-99` and `If-Range` of another value
+- **THEN** the first response is 206 with the first 100 bytes and `Content-Range` "bytes 0-99/5000", and the second is 200 with the full body
 
 #### Scenario: media-files/R3-S6 A matching If-None-Match gives 304
 - **GIVEN** a logged-in teacher A who owns a stored MP3 and the `ETag` of its first response
