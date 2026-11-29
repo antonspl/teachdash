@@ -41,7 +41,7 @@ public class HttpUrlValidator implements ConstraintValidator<HttpUrl, String> {
 		return colon < 0 || isValidPort(authority.substring(colon + 1));
 	}
 
-	private static boolean hasForbiddenCharacter(String url) {
+	public static boolean hasForbiddenCharacter(String url) {
 		return url.codePoints().anyMatch(HttpUrlValidator::isForbidden);
 	}
 
