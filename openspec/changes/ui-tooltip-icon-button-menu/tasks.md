@@ -9,17 +9,17 @@ Frontend-only change. Land a Vitest or Playwright test for each scenario with `[
 
 ## 2. Menu primitive and fixture
 
-- [ ] 2.1 Build `Menu` with the shared positioning helper. Cover its native opener and ARIA, first item focus, wrapping arrow navigation, Home and End, both directions of Tab, Escape, outside click and tooltip suppression while the popup is open. Select both fixture actions by pointer and native keyboard activation (Enter, plus Space for buttons). Assert exactly one invocation and the respective caller-defined focus target. Cover web-client/R34-S5 and R35-S1 through R35-S6.
-- [ ] 2.2 Add browser geometry assertions for the menu in the fixture. Check the right-of-trigger placement at desktop and the above-trigger placement with aligned end edges at 360 CSS px. Assert full viewport containment at both sizes and verify long localized labels wrap without clipping or horizontal overflow.
+- [x] 2.1 Build `Menu` with the shared positioning helper. Cover its native opener and ARIA, first item focus, wrapping arrow navigation, Home and End, both directions of Tab, Escape, outside click and tooltip suppression while the popup is open. Select both fixture actions by pointer and native keyboard activation (Enter, plus Space for buttons). Assert exactly one invocation and the respective caller-defined focus target. Cover web-client/R34-S5 and R35-S1 through R35-S6.
+- [x] 2.2 Add browser geometry assertions for the menu in the fixture. Check the right-of-trigger placement at desktop and the above-trigger placement with aligned end edges at 360 CSS px. Assert full viewport containment at both sizes and verify long localized labels wrap without clipping or horizontal overflow.
 
 ## 3. Design code
 
-- [ ] 3.1 Record the settled tooltip timing and dismissal, viewport positioning and fallback, suppression on wide touch devices, and Escape order inside a modal in `.agents/design/design-code.md`.
+- [x] 3.1 Record the settled tooltip timing and dismissal, viewport positioning and fallback, suppression on wide touch devices, and Escape order inside a modal in `.agents/design/design-code.md`.
 
 ## 4. Screenshots and verification
 
-- [ ] 4.1 Capture the final desktop and 360 CSS px screenshot set described in the visual plan in `frontend/screenshots/ui-tooltip-icon-button-menu/`. Include the Russian tooltip and list any unreachable states.
-- [ ] 4.2 Run frontend lint, format check, unit tests, build and Playwright tests, plus `scripts/check-scenario-coverage.sh --strict`.
+- [x] 4.1 Capture the final desktop and 360 CSS px screenshot set described in the visual plan in `frontend/screenshots/ui-tooltip-icon-button-menu/`. Include the Russian tooltip and list any unreachable states.
+- [x] 4.2 Run frontend lint, format check, unit tests, build and Playwright tests, plus `scripts/check-scenario-coverage.sh --strict`.
 
 ## Workflow follow-up
 
