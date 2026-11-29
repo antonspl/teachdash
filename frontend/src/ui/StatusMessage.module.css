@@ -13,6 +13,10 @@
   margin-block-start: calc((1lh - var(--icon-size)) / 2);
 }
 
+.status > span {
+  text-wrap: pretty;
+}
+
 .neutral {
   background: var(--color-neutral-background);
   color: var(--color-neutral-text);

@@ -27,7 +27,7 @@ import { ErrorWithRetry } from '../ui/ErrorWithRetry'
 import { Form } from '../ui/Form'
 import { LanguageSelect } from '../ui/LanguageSelect'
 import { IssuedLink, type CopyStatus } from '../ui/IssuedLink'
-import { List, ListItem } from '../ui/List'
+import { List, ListArea, ListItem } from '../ui/List'
 import { Select } from '../ui/Select'
 import { StatusBadge } from '../ui/StatusBadge'
 import { StatusMessage, type StatusTone } from '../ui/StatusMessage'
@@ -528,52 +528,50 @@ export function AdminTeachersPage() {
       {actionError ? (
         <StatusMessage tone="danger">{actionError}</StatusMessage>
       ) : null}
-      {loadError ? (
-        <ErrorWithRetry
-          message={loadError}
-          onRetry={() => void load()}
-          spaceAfter={shown !== undefined}
-        />
-      ) : null}
-      {shown === undefined ? (
-        loadError ? null : (
-          <Text>{t('ui.loading')}</Text>
-        )
-      ) : shown.length === 0 ? (
-        <Text>{t('adminTeachers.empty')}</Text>
-      ) : (
-        <List>
-          {shown.map((teacher) => (
-            <TeacherRow
-              key={teacher.id}
-              teacher={teacher}
-              busyAction={busyActions[teacher.id]}
-              justAdded={teacher.id === pinnedId}
-              linkBox={
-                shownLink?.id === teacher.id ? linkBox(false) : undefined
-              }
-              refocus={teacher.id === refocusId && !confirming}
-              onRefocused={clearRefocus}
-              onDeactivate={(opener) =>
-                setConfirming({ id: teacher.id, name: teacher.name, opener })
-              }
-              onReactivate={() =>
-                void runRowAction(teacher, 'reactivate', () =>
-                  reactivateTeacher(teacher.id),
-                )
-              }
-              onLink={(issuer) =>
-                void runRowAction(
-                  teacher,
-                  teacher.hasPassword ? 'reset' : 'invite',
-                  () => issueResetLink(teacher.id),
-                  issuer,
-                )
-              }
-            />
-          ))}
-        </List>
-      )}
+      <ListArea>
+        {loadError ? (
+          <ErrorWithRetry message={loadError} onRetry={() => void load()} />
+        ) : null}
+        {shown === undefined ? (
+          loadError ? null : (
+            <Text>{t('ui.loading')}</Text>
+          )
+        ) : shown.length === 0 ? (
+          <Text>{t('adminTeachers.empty')}</Text>
+        ) : (
+          <List>
+            {shown.map((teacher) => (
+              <TeacherRow
+                key={teacher.id}
+                teacher={teacher}
+                busyAction={busyActions[teacher.id]}
+                justAdded={teacher.id === pinnedId}
+                linkBox={
+                  shownLink?.id === teacher.id ? linkBox(false) : undefined
+                }
+                refocus={teacher.id === refocusId && !confirming}
+                onRefocused={clearRefocus}
+                onDeactivate={(opener) =>
+                  setConfirming({ id: teacher.id, name: teacher.name, opener })
+                }
+                onReactivate={() =>
+                  void runRowAction(teacher, 'reactivate', () =>
+                    reactivateTeacher(teacher.id),
+                  )
+                }
+                onLink={(issuer) =>
+                  void runRowAction(
+                    teacher,
+                    teacher.hasPassword ? 'reset' : 'invite',
+                    () => issueResetLink(teacher.id),
+                    issuer,
+                  )
+                }
+              />
+            ))}
+          </List>
+        )}
+      </ListArea>
       {confirming ? (
         <Dialog
           title={t('adminTeachers.deactivate.title', { name: confirming.name })}

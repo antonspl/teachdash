@@ -6,19 +6,19 @@ import { StatusMessage } from './StatusMessage'
 export function ErrorWithRetry({
   message,
   onRetry,
-  spaceAfter,
+  retryVariant = 'primary',
 }: {
   message: string
   onRetry: () => void
-  spaceAfter?: boolean
+  retryVariant?: 'primary' | 'secondary'
 }) {
   const { t } = useTranslation()
   return (
-    <div
-      className={spaceAfter ? `${styles.box} ${styles.spaceAfter}` : styles.box}
-    >
+    <div className={styles.box}>
       <StatusMessage tone="danger">{message}</StatusMessage>
-      <Button onClick={onRetry}>{t('ui.tryAgain')}</Button>
+      <Button variant={retryVariant} onClick={onRetry}>
+        {t('ui.tryAgain')}
+      </Button>
     </div>
   )
 }

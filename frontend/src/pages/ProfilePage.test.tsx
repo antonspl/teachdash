@@ -11,6 +11,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
 import { App } from '../App'
 import en from '../i18n/en.json'
+import buttonStyles from '../ui/Button.module.css'
 
 const fetchMock = vi.fn()
 
@@ -587,8 +588,11 @@ test('[web-profile/R2-S13] Try again loads the list', async () => {
   const form = (await screen.findByLabelText(en.profile.name)).closest('form')!
   const alert = await within(form).findByRole('alert')
   const retry = within(form).getByRole('button', { name: en.ui.tryAgain })
+  const save = within(form).getByRole('button', { name: en.profile.save })
   expect(alert.textContent).toBe(en.languages.loadFailed)
   expect(alert.contains(retry)).toBe(false)
+  expect(retry.classList.contains(buttonStyles.secondary)).toBe(true)
+  expect(save.classList.contains(buttonStyles.primary)).toBe(true)
 
   // when
   fireEvent.click(retry)
