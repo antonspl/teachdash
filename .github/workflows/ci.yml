@@ -116,7 +116,6 @@ jobs:
     timeout-minutes: 20
     env:
       # Pull requests run one desktop project; main and manual runs run all three.
-      BROWSERS: ${{ github.event_name == 'pull_request' && 'chromium' || 'chromium webkit' }}
       PROJECT_ARGS: ${{ github.event_name == 'pull_request' && '--project=desktop-chromium' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -134,7 +133,8 @@ jobs:
         run: npm ci
       - name: Install browsers
         working-directory: frontend
-        run: npx --no-install playwright install --with-deps $BROWSERS
+        # The desktop project also launches WebKit for the native dialog check.
+        run: npx --no-install playwright install --with-deps chromium webkit
       - name: Run Playwright
         timeout-minutes: 10
         working-directory: frontend
