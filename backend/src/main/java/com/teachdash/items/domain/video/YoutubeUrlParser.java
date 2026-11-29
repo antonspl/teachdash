@@ -3,7 +3,7 @@ package com.teachdash.items.domain.video;
 import java.util.Optional;
 import java.util.Set;
 
-import com.teachdash.common.validation.HttpUrlValidator;
+import com.teachdash.common.validation.UrlScan;
 
 public final class YoutubeUrlParser {
 
@@ -22,39 +22,17 @@ public final class YoutubeUrlParser {
 	}
 
 	public static Optional<Match> parse(String url) {
-		if (url == null || HttpUrlValidator.hasForbiddenCharacter(url)) {
+		Optional<UrlScan> scanned = UrlScan.scan(url);
+		if (scanned.isEmpty()) {
 			return Optional.empty();
 		}
-		int authorityStart;
-		if (startsWithAsciiIgnoreCase(url, "https://")) {
-			authorityStart = "https://".length();
-		}
-		else if (startsWithAsciiIgnoreCase(url, "http://")) {
-			authorityStart = "http://".length();
-		}
-		else {
-			return Optional.empty();
-		}
-		int authorityEnd = authorityStart;
-		while (authorityEnd < url.length() && "/?#".indexOf(url.charAt(authorityEnd)) < 0) {
-			authorityEnd++;
-		}
-		String host = asciiLower(url.substring(authorityStart, authorityEnd));
-		if (host.indexOf('@') >= 0 || host.indexOf(':') >= 0) {
-			return Optional.empty();
-		}
-		String rest = url.substring(authorityEnd);
-		int hash = rest.indexOf('#');
-		if (hash >= 0) {
-			rest = rest.substring(0, hash);
-		}
-		int questionMark = rest.indexOf('?');
-		String path = questionMark < 0 ? rest : rest.substring(0, questionMark);
-		String query = questionMark < 0 ? null : rest.substring(questionMark + 1);
+		UrlScan scan = scanned.get();
+		String host = scan.host();
+		String path = scan.path();
 
 		String id;
 		if (WATCH_HOSTS.contains(host)) {
-			id = watchHostId(path, query);
+			id = watchHostId(scan);
 		}
 		else if (NOCOOKIE_HOSTS.contains(host)) {
 			id = idAfterPrefix(path, "/embed/");
@@ -68,12 +46,13 @@ public final class YoutubeUrlParser {
 		if (!isValidId(id)) {
 			return Optional.empty();
 		}
-		return Optional.of(new Match(id, startSeconds(query)));
+		return Optional.of(new Match(id, startSeconds(scan)));
 	}
 
-	private static String watchHostId(String path, String query) {
+	private static String watchHostId(UrlScan scan) {
+		String path = scan.path();
 		if (path.equals("/watch")) {
-			return singleParameter(query, "v");
+			return scan.singleParameter("v");
 		}
 		for (String prefix : new String[] { "/shorts/", "/embed/", "/live/" }) {
 			if (path.startsWith(prefix)) {
@@ -105,50 +84,10 @@ public final class YoutubeUrlParser {
 		return true;
 	}
 
-	/** The value of the parameter if it occurs exactly once, else null. */
-	private static String singleParameter(String query, String name) {
-		if (query == null) {
-			return null;
-		}
-		String found = null;
-		for (String pair : query.split("&", -1)) {
-			if (nameOf(pair).equals(name)) {
-				if (found != null) {
-					return null;
-				}
-				found = valueOf(pair);
-			}
-		}
-		return found;
-	}
-
-	/** The value of the first occurrence of the parameter, else null. */
-	private static String firstParameter(String query, String name) {
-		if (query == null) {
-			return null;
-		}
-		for (String pair : query.split("&", -1)) {
-			if (nameOf(pair).equals(name)) {
-				return valueOf(pair);
-			}
-		}
-		return null;
-	}
-
-	private static String nameOf(String pair) {
-		int eq = pair.indexOf('=');
-		return eq < 0 ? pair : pair.substring(0, eq);
-	}
-
-	private static String valueOf(String pair) {
-		int eq = pair.indexOf('=');
-		return eq < 0 ? "" : pair.substring(eq + 1);
-	}
-
-	private static Integer startSeconds(String query) {
-		Long start = parseStart(firstParameter(query, "start"));
+	private static Integer startSeconds(UrlScan scan) {
+		Long start = parseStart(scan.firstParameter("start"));
 		if (start == null) {
-			start = parseStart(firstParameter(query, "t"));
+			start = parseStart(scan.firstParameter("t"));
 		}
 		return start == null ? null : Integer.valueOf(start.intValue());
 	}
@@ -210,22 +149,5 @@ public final class YoutubeUrlParser {
 
 	private static boolean isAsciiDigit(char c) {
 		return c >= '0' && c <= '9';
-	}
-
-	private static boolean startsWithAsciiIgnoreCase(String text, String prefix) {
-		if (text.length() < prefix.length()) {
-			return false;
-		}
-		return prefix.equals(asciiLower(text.substring(0, prefix.length())));
-	}
-
-	/** Lower-cases ASCII letters only; non-ASCII characters are kept so they never match a host letter. */
-	private static String asciiLower(String text) {
-		StringBuilder lower = new StringBuilder(text.length());
-		for (int i = 0; i < text.length(); i++) {
-			char c = text.charAt(i);
-			lower.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c);
-		}
-		return lower.toString();
 	}
 }
