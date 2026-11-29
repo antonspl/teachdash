@@ -75,6 +75,7 @@ A tooltip SHALL be available on hover and keyboard-visible focus when the primar
 - **THEN** the tooltip stays hidden during the first 400 ms and appears when the delay elapses
 - **AND** moving onto the tooltip keeps it visible, and leaving both trigger and tooltip hides it
 - **AND** leaving the trigger before the delay elapses cancels the pending tooltip
+- **AND** pressing Escape while hovering hides the tooltip without moving focus, it stays hidden with the pointer stationary beyond another 400 ms, and leaving and hovering the trigger again allows it to show after the delay
 
 #### Scenario: web-client/R34-S2 Keyboard focus shows the tooltip immediately and Escape dismisses it
 - **GIVEN** an enabled trigger with hover support
@@ -88,11 +89,12 @@ A tooltip SHALL be available on hover and keyboard-visible focus when the primar
 - **THEN** the tooltip stays hidden, the accessible name remains available and the tap activates the button directly
 
 #### Scenario: web-client/R34-S4 Tooltip placement keeps the viewport and nearby controls clear
-- **GIVEN** triggers with room above, near the top or side viewport edge, and in bordered compact rows with another row below, in separate fixture runs
+- **GIVEN** fixture triggers with room above, near the top or side viewport edge, or in bordered compact rows with another row below, and the Close trigger in a scrollable admin modal, in separate runs
 - **WHEN** a person reveals the tooltip
 - **THEN** it centres above the trigger when possible and shifts within a `0.5rem` viewport inset when needed
 - **AND** with insufficient room above it tries below if the lower row stays clear, then to the side, and stays hidden if no safe position fits
 - **AND** a displayed tooltip leaves the trigger and its focus ring unobscured, remains reachable from the trigger by pointer, and never covers the row below
+- **AND** when fixture scrolling or viewport resizing moves the trigger after reveal, or when the real admin modal scrolls with its Close tooltip visible, the tooltip moves to a valid placement beside the trigger or hides if the trigger is no longer visible or no safe position fits, without moving keyboard focus
 
 #### Scenario: web-client/R34-S5 Opening the trigger's menu hides its tooltip
 - **GIVEN** a menu button with a visible tooltip
@@ -132,5 +134,5 @@ A shared menu SHALL have a native opener and an accessible name from its noninte
 
 #### Scenario: web-client/R35-S6 Selecting an action follows its focus destination
 - **GIVEN** the open menu contains a same-view action targeting the opener and a view-changing action targeting the destination heading
-- **WHEN** a person selects each action in separate runs
-- **THEN** the menu closes and focus follows the selected action to its designated target
+- **WHEN** a person selects each action by pointer or by its native keyboard activation keys, in separate runs using Enter and also Space where the action is a native button
+- **THEN** the selected action runs once, the menu closes and focus goes to the destination designated by the caller for that action
