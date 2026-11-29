@@ -3,7 +3,7 @@ package com.teachdash.items.domain.embed;
 import java.util.Optional;
 import java.util.Set;
 
-import com.teachdash.common.validation.HttpUrlValidator;
+import com.teachdash.common.validation.UrlScan;
 
 public final class EmbedUrlParser {
 
@@ -24,43 +24,22 @@ public final class EmbedUrlParser {
 	}
 
 	public static Optional<Match> parse(String url) {
-		if (url == null || HttpUrlValidator.hasForbiddenCharacter(url)) {
+		Optional<UrlScan> scanned = UrlScan.scan(url);
+		if (scanned.isEmpty()) {
 			return Optional.empty();
 		}
-		int authorityStart;
-		if (startsWithAsciiIgnoreCase(url, "https://")) {
-			authorityStart = "https://".length();
-		}
-		else if (startsWithAsciiIgnoreCase(url, "http://")) {
-			authorityStart = "http://".length();
-		}
-		else {
-			return Optional.empty();
-		}
-		int authorityEnd = authorityStart;
-		while (authorityEnd < url.length() && "/?#".indexOf(url.charAt(authorityEnd)) < 0) {
-			authorityEnd++;
-		}
-		String host = asciiLower(url.substring(authorityStart, authorityEnd));
-		if (host.indexOf('@') >= 0 || host.indexOf(':') >= 0) {
-			return Optional.empty();
-		}
-		String rest = url.substring(authorityEnd);
-		int hash = rest.indexOf('#');
-		if (hash >= 0) {
-			rest = rest.substring(0, hash);
-		}
-		int questionMark = rest.indexOf('?');
-		String path = questionMark < 0 ? rest : rest.substring(0, questionMark);
-		String query = questionMark < 0 ? null : rest.substring(questionMark + 1);
+		UrlScan scan = scanned.get();
+		String host = scan.host();
+		String path = scan.path();
 
 		if (WORDWALL_HOSTS.contains(host)) {
-			if (path.startsWith(WORDWALL_PREFIX) && isWordwallId(path.substring(WORDWALL_PREFIX.length()))) {
-				return Optional.of(new Match(WORDWALL, path.substring(WORDWALL_PREFIX.length())));
+			String id = idAfterLanguage(path);
+			if (id != null && isWordwallId(id)) {
+				return Optional.of(new Match(WORDWALL, id));
 			}
 		}
 		else if (LEARNINGAPPS_HOSTS.contains(host) && path.equals("/watch")) {
-			String id = singleApp(query);
+			String id = scan.singleParameter("app");
 			if (isLearningAppsId(id)) {
 				return Optional.of(new Match(LEARNINGAPPS, id));
 			}
@@ -68,26 +47,35 @@ public final class EmbedUrlParser {
 		return Optional.empty();
 	}
 
-	/** The value of the parameter "app" if it occurs exactly once, else null. */
-	private static String singleApp(String query) {
-		if (query == null) {
+	/** The text after "/embed/", with at most one lower-case language segment such as "/ru" or "/pt-br" before it. */
+	private static String idAfterLanguage(String path) {
+		if (path.startsWith(WORDWALL_PREFIX)) {
+			return path.substring(WORDWALL_PREFIX.length());
+		}
+		int slash = path.indexOf('/', 1);
+		if (slash < 0 || !path.startsWith("/") || !isLanguage(path.substring(1, slash))) {
 			return null;
 		}
-		String found = null;
-		for (String pair : query.split("&", -1)) {
-			if (pair.isEmpty()) {
-				continue;
-			}
-			int eq = pair.indexOf('=');
-			String name = eq < 0 ? pair : pair.substring(0, eq);
-			if (name.equals("app")) {
-				if (found != null) {
-					return null;
-				}
-				found = eq < 0 ? "" : pair.substring(eq + 1);
+		String rest = path.substring(slash);
+		return rest.startsWith(WORDWALL_PREFIX) ? rest.substring(WORDWALL_PREFIX.length()) : null;
+	}
+
+	private static boolean isLanguage(String segment) {
+		if (segment.length() == 2) {
+			return isLowerLetters(segment);
+		}
+		return segment.length() == 5 && segment.charAt(2) == '-' && isLowerLetters(segment.substring(0, 2))
+				&& isLowerLetters(segment.substring(3));
+	}
+
+	private static boolean isLowerLetters(String text) {
+		for (int i = 0; i < text.length(); i++) {
+			char c = text.charAt(i);
+			if (c < 'a' || c > 'z') {
+				return false;
 			}
 		}
-		return found;
+		return true;
 	}
 
 	private static boolean isWordwallId(String id) {
@@ -114,22 +102,5 @@ public final class EmbedUrlParser {
 			}
 		}
 		return true;
-	}
-
-	private static boolean startsWithAsciiIgnoreCase(String text, String prefix) {
-		if (text.length() < prefix.length()) {
-			return false;
-		}
-		return prefix.equals(asciiLower(text.substring(0, prefix.length())));
-	}
-
-	/** Lower-cases ASCII letters only; non-ASCII characters are kept so they never match a host letter. */
-	private static String asciiLower(String text) {
-		StringBuilder lower = new StringBuilder(text.length());
-		for (int i = 0; i < text.length(); i++) {
-			char c = text.charAt(i);
-			lower.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c);
-		}
-		return lower.toString();
 	}
 }
