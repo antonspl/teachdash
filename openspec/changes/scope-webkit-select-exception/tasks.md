@@ -2,8 +2,8 @@
 
 ## 1. Scope the Playwright exception
 
-- [ ] 1.1 Apply the existing WebKit native-select exception only to problems collected before the not-found navigation in `frontend/e2e/skeleton.spec.ts`. Preserve the scenario ID, listeners, allowlist, and assertions. With the stack running, run `npm run test:e2e -- e2e/skeleton.spec.ts -g 'web-client/R8-S1' --project=phone-safari --project=desktop-chromium` from `frontend/`.
-- [ ] 1.2 Temporarily emit one exact allowlisted message as a console error on the not-found page and wait for the listener to receive it. In `phone-safari`, verify that the original filter passes with the probe and the updated filter fails at the final problem assertion. Remove the probe, rerun the targeted scenario on both projects, and record the results in the PR. Run the standard Playwright suite and scenario coverage check for the code gate.
+- [x] 1.1 Apply the existing WebKit native-select exception only to problems collected before the not-found navigation in `frontend/e2e/skeleton.spec.ts`. Preserve the scenario ID, listeners, allowlist, and assertions. With the stack running, run `npm run test:e2e -- e2e/skeleton.spec.ts -g 'web-client/R8-S1' --project=phone-safari --project=desktop-chromium` from `frontend/`.
+- [x] 1.2 Temporarily emit one exact allowlisted message as a console error on the not-found page and wait for the listener to receive it. In `phone-safari`, verify that the original filter passes with the probe and the updated filter fails at the final problem assertion. Remove the probe, rerun the targeted scenario on both projects, and record the results in the PR. Run the standard Playwright suite and scenario coverage check for the code gate.
 
 ## Workflow follow-up
 
