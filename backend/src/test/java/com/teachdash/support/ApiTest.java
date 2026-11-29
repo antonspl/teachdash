@@ -30,15 +30,13 @@ import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** Real app on a random port, shared Postgres container, tables emptied before each test. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(TestClockConfig.class)
-@TestPropertySource(properties = {
-		"teachdash.rate-limit.join.max=1000000",
-		"teachdash.rate-limit.preview.max=1000000" })
+@ActiveProfiles("test")
 public abstract class ApiTest {
 
 	protected static final String APP_BASE_URL = "http://localhost:5173";

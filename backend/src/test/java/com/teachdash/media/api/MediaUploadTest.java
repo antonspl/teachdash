@@ -231,7 +231,6 @@ class MediaUploadTest extends MediaApiTest {
 		assertEquals(403, asStudent.statusCode());
 		assertEquals("FORBIDDEN", asStudent.jsonPath().getString("code"));
 		assertEquals(403, noCsrf.statusCode());
-		// the spec says FORBIDDEN, but a missing CSRF header gives CSRF_INVALID in the whole app
 		assertEquals("CSRF_INVALID", noCsrf.jsonPath().getString("code"));
 		assertNothingStored();
 	}

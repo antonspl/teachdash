@@ -16,42 +16,27 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.TestPropertySource;
 
 import com.teachdash.support.ApiTest;
 
 /**
- * Base of the media tests: a temp storage root, the test-profile limits (image 1000, audio 2000, multipart 2500,
- * quota 5000 bytes) and direct creation of stored files, because the upload endpoint is not available to setup.
+ * Base of the media tests: a temp storage root, the test-profile limits (application-test.properties: image 1000, audio 2000,
+ * multipart 2500, quota 5000 bytes) and direct creation of stored files, because the upload endpoint is not available to setup.
  */
-@TestPropertySource(properties = {
-		"teachdash.media.image-max-bytes=1000",
-		"teachdash.media.audio-max-bytes=2000",
-		"teachdash.media.quota-bytes=5000",
-		"spring.servlet.multipart.max-file-size=2500",
-		"spring.servlet.multipart.max-request-size=2500" })
 public abstract class MediaApiTest extends ApiTest {
 
 	/** A stored file under a key of the form ab/cd/uuid, as the storage writes it. */
 	private static final Pattern STORED_KEY = Pattern.compile("[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
+	/** Set as teachdash.media.dir in application-test.properties, so the media tests share the common context. */
 	private static final Path ROOT = createRoot();
 
 	private static Path createRoot() {
 		try {
-			Path root = Files.createTempDirectory("teachdash-media-test");
-			root.toFile().deleteOnExit();
-			return root;
+			return Files.createDirectories(Path.of(System.getProperty("java.io.tmpdir"), "teachdash-media-test"));
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
-	}
-
-	@DynamicPropertySource
-	static void mediaDir(DynamicPropertyRegistry registry) {
-		registry.add("teachdash.media.dir", () -> ROOT.toString());
 	}
 
 	@BeforeEach
