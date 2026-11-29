@@ -9,6 +9,7 @@ import org.apache.http.impl.client.BasicCookieStore;
 import org.apache.http.impl.cookie.BasicClientCookie;
 
 import io.restassured.RestAssured;
+import io.restassured.builder.MultiPartSpecBuilder;
 import io.restassured.filter.cookie.CookieFilter;
 import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
@@ -110,6 +111,36 @@ public class TestClient {
 
 	public Response delete(String path) {
 		return spec().delete(path);
+	}
+
+	/** Multipart upload of one file part; a null file name sends a part without one. */
+	public Response postMultipart(
+			String path,
+			String partName,
+			String fileName,
+			String partContentType,
+			byte[] content) {
+		return spec()
+				.contentType("multipart/form-data")
+				.multiPart(new MultiPartSpecBuilder(content)
+						.controlName(partName)
+						.fileName(fileName)
+						.mimeType(partContentType)
+						.build())
+				.post(path);
+	}
+
+	/** Multipart request with no file part, only a text field, like a form without the file. */
+	public Response postMultipartWithoutFile(String path) {
+		return spec()
+				.contentType("multipart/form-data")
+				.multiPart("note", "no file here")
+				.post(path);
+	}
+
+	/** GET with extra headers for this request only, such as Range, If-Range or If-None-Match. */
+	public Response get(String path, Map<String, String> requestHeaders) {
+		return spec().headers(requestHeaders).get(path);
 	}
 
 	public Response login(String email, String password) {
