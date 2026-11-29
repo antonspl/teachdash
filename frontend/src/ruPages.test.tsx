@@ -398,14 +398,23 @@ test('[web-client/R15-S3] Russian pages show Russian text: login messages', asyn
   open('/login')
   await heading(ru.login.title)
   for (const code of Object.keys(en.errors)) {
-    fetchMock.mockImplementationOnce(() =>
-      Promise.resolve(
+    backend(undefined, {
+      'POST auth/login': () =>
         problem(
           code === 'generic' ? 500 : 400,
           code === 'generic' ? 'UNKNOWN' : code,
         ),
-      ),
-    )
+    })
+    if (code === 'generic') {
+      const callsBeforeOnline = fetchMock.mock.calls.length
+      fireEvent(window, new Event('online'))
+      await waitFor(() => {
+        expect(fetchMock.mock.calls.slice(callsBeforeOnline)).toContainEqual([
+          '/api/me',
+          expect.objectContaining({ method: 'GET', credentials: 'omit' }),
+        ])
+      })
+    }
     type(ru.login.email, 'a@example.com')
     type(ru.login.password, 'secret-pass')
     fireEvent.click(screen.getByRole('button', { name: ru.login.submit }))
