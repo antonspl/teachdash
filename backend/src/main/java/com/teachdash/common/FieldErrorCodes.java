@@ -8,6 +8,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.teachdash.common.validation.MaxUtf8Bytes;
+import com.teachdash.common.validation.NotBlankIfPresent;
 import com.teachdash.languages.api.validation.ContentLanguage;
 import com.teachdash.languages.api.validation.NativeLanguage;
 
@@ -35,7 +36,8 @@ public final class FieldErrorCodes {
 
 	static String codeOf(ConstraintViolation<?> violation) {
 		Class<?> constraint = violation.getConstraintDescriptor().getAnnotation().annotationType();
-		if (constraint == NotBlank.class || constraint == NotNull.class || constraint == NotEmpty.class) {
+		if (constraint == NotBlank.class || constraint == NotNull.class || constraint == NotEmpty.class
+				|| constraint == NotBlankIfPresent.class) {
 			return REQUIRED;
 		}
 		if (constraint == Size.class) {
