@@ -15,7 +15,7 @@
   background: var(--color-backdrop);
 }
 
-.dialog > form {
+.content > form {
   margin-bottom: 0;
 }
 

@@ -70,6 +70,7 @@ export function watchOverlayPosition(
   overlay: HTMLElement,
   choosePlacement: (input: PlacementInput) => OverlayPlacement | undefined,
   alsoObserve?: HTMLElement | null,
+  onHidden?: () => void,
 ) {
   const root = document.documentElement
 
@@ -94,6 +95,7 @@ export function watchOverlayPosition(
         })
       : undefined
     if (!placement) {
+      onHidden?.()
       delete overlay.dataset.side
       return
     }

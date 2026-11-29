@@ -41,6 +41,7 @@ export function Dialog({
   initialFocus: RefObject<HTMLElement | null>
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const lastFocused = useRef<HTMLElement | null>(null)
 
@@ -99,9 +100,12 @@ export function Dialog({
           labelKey="ui.closeDialog"
           disabled={busy}
           onClick={onCancel}
+          avoidBelow={contentRef}
         />
       </div>
-      {children}
+      <div ref={contentRef} className={styles.content}>
+        {children}
+      </div>
     </dialog>
   )
 }

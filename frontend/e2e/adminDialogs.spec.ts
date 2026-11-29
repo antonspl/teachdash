@@ -402,6 +402,27 @@ test('[web-client/R34-S4] A scrollable admin modal repositions or conceals its t
   await expect(close).toBeFocused()
   await expect(tip).toBeVisible()
   const initial = (await close.boundingBox())!
+  const modal = (await dialog.boundingBox())!
+  const tipHeight = (await tip.boundingBox())!.height
+  const form = dialog.locator('form')
+  const scrollToHeader = Math.floor(initial.y - modal.y - 1)
+  await dialog.evaluate((element, offset) => {
+    element.scrollTop = offset
+  }, scrollToHeader)
+  await expect
+    .poll(async () => (await close.boundingBox())!.y)
+    .toBeLessThan(initial.y)
+  const scrolledClose = (await close.boundingBox())!
+  const content = (await form.boundingBox())!
+  const below = scrolledClose.y + scrolledClose.height + 4
+  expect(scrolledClose.y - tipHeight - 4).toBeLessThan(8)
+  expect(below + tipHeight).toBeGreaterThan(content.y)
+  await expect(tip).toBeVisible()
+  await expect(tip).toHaveAttribute('data-side', /^(left|right)$/)
+  const side = (await tip.boundingBox())!
+  expect(side.y + side.height).toBeLessThanOrEqual(content.y)
+  await expect(close).toBeFocused()
+
   await dialog.evaluate((element) => {
     element.scrollTop = element.scrollHeight
   })
@@ -409,7 +430,6 @@ test('[web-client/R34-S4] A scrollable admin modal repositions or conceals its t
     .poll(async () => (await close.boundingBox())!.y)
     .toBeLessThan(initial.y)
   const anchor = (await close.boundingBox())!
-  const modal = (await dialog.boundingBox())!
   if (anchor.y + anchor.height <= modal.y) {
     await expect(tip).toBeHidden()
   } else {

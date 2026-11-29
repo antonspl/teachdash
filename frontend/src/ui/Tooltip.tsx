@@ -152,8 +152,14 @@ export function Tooltip({
     }
 
     function dismiss(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || !tooltip?.dataset.side) return
-      focusDismissed = anchor?.matches(':focus-visible') ?? false
+      if (event.key !== 'Escape' || !tooltip?.dataset.side || !anchor) return
+      const focusedOverlay =
+        event.target instanceof Element
+          ? event.target.closest('[role="menu"], dialog:modal')
+          : null
+      // An unrelated tooltip must leave Escape to the focused overlay.
+      if (focusedOverlay && !focusedOverlay.contains(anchor)) return
+      focusDismissed = anchor.matches(':focus-visible')
       pointerDismissed = pointerReady || timer !== undefined
       window.clearTimeout(timer)
       timer = undefined
