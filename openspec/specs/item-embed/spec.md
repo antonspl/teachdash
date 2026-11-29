@@ -64,7 +64,7 @@ The type `embed` SHALL have the payload `{url, title}`, added and edited as item
 - **THEN** all three responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload", code: "UNKNOWN_FIELD"}]` (the property name is not echoed), and the part has no item
 
 ### Requirement: R2 An embed payload follows the limits and validation rules
-An `embed` payload SHALL follow items R2 (NUL, lone surrogate too). `url`: required, at most 2000 UTF-16 units (`TOO_LONG`), else `INVALID_FORMAT` unless it passes the `link` url rules and is one allowed embed, with an exact host, an exact path and no trailing slash: Wordwall `/embed/<32 hex>` (one optional language segment before `/embed/`, such as `/ru/`) or LearningApps `/watch` with one `app` (4-32 letters or digits). `title`: required, at most 200. Blank is `REQUIRED`, before length.
+An `embed` payload SHALL follow items R2 (also NUL). `url`: required, at most 2000 UTF-16 units (`TOO_LONG`), else `INVALID_FORMAT` unless it passes the `link` url rules and is one allowed embed, with an exact host and path: Wordwall `/embed/<32 hex>` with an optional `[a-z]{2}` or `[a-z]{2}-[a-z]{2}` segment before `/embed/`, or LearningApps `/watch` with exactly one `app` (4-32 letters or digits). `title`: required, at most 200. Blank is `REQUIRED`, before length.
 
 #### Scenario: item-embed/R2-S1 A payload at every limit is accepted in both languages
 - **GIVEN** a logged-in teacher A with a part
