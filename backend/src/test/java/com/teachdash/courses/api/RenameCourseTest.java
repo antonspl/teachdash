@@ -1,5 +1,6 @@
 package com.teachdash.courses.api;
 
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
@@ -354,9 +355,10 @@ class RenameCourseTest extends ApiTest {
 	@Test
 	@DisplayName("[courses/R5-S11] A number or a boolean is not a title")
 	void aNumberOrABooleanIsNotATitle() {
-		// given a logged-in teacher A with the course "Grammar"
+		// given a logged-in teacher A with the course "Grammar" whose UUID contains 123
 		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
-		UUID course = createCourse(teacherA, "Grammar", "en", "en");
+		UUID course = createCourse(UUID.fromString("00000000-0000-4000-8000-000000000123"),
+				teacherA, "Grammar", "en", "en", Instant.now(clock));
 		TestClient teacher = loggedInAs("a@example.com");
 		String path = COURSES + "/" + course;
 
@@ -371,9 +373,13 @@ class RenameCourseTest extends ApiTest {
 			response.then().statusCode(400)
 					.body("code", equalTo("VALIDATION_FAILED"))
 					.body("errors", equalTo(List.of(error("title", "INVALID_TYPE"))))
-					.body(not(containsString("123")))
 					.body(not(containsString("true")));
+			String requestPath = response == renameNumber || response == renameBoolean ? path : COURSES;
+			Map<String, Object> errorBody = new HashMap<>(response.jsonPath().getMap("$"));
+			errorBody.remove("instance", requestPath);
+			assertThat("Rejected numeric title in error response", errorBody.toString(), not(containsString("123")));
 		}
+		renameNumber.then().body("instance", equalTo(path));
 		// and the title is still "Grammar" and teacher A has one course
 		assertEquals("Grammar", readCourse(course).title());
 		assertEquals(1, countCourses(teacherA));
