@@ -174,10 +174,11 @@ class ReorderItemTypeTest {
 		corrupt.put("null unit", new ReorderPayload("words", List.of(valid, new ReorderEntry(Arrays.asList("a", null), null))));
 		corrupt.put("empty units", new ReorderPayload("words", List.of(valid, entry())));
 		corrupt.put("one distinct unit", new ReorderPayload("words", List.of(valid, entry("x", "x"))));
+		corrupt.put("null payload", null);
 
 		// when studentView is called with each payload
-		// then each of the eight calls throws IllegalStateException and no message contains a stored value
-		assertThat(corrupt).hasSize(8);
+		// then each of the nine calls throws IllegalStateException and no message contains a stored value
+		assertThat(corrupt).hasSize(9);
 		corrupt.forEach((name, payload) -> assertThatThrownBy(() -> type.studentView(payload))
 				.as(name)
 				.isInstanceOf(IllegalStateException.class)

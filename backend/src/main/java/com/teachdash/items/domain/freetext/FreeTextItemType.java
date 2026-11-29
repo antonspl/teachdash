@@ -23,6 +23,9 @@ public class FreeTextItemType implements ItemType<FreeTextPayload> {
 
 	@Override
 	public Object studentView(FreeTextPayload payload) {
+		if (payload == null || payload.prompt() == null) {
+			throw new IllegalStateException("Cannot build a student view for a corrupt free-text payload");
+		}
 		return new FreeTextStudentView(payload.prompt(), payload.minLength(), payload.maxLength());
 	}
 

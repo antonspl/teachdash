@@ -97,7 +97,7 @@ A `reorder` payload SHALL follow items R2. `mode` missing, `null` or blank `REQU
 - **THEN** all responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload", code: "INVALID_FORMAT"}]` (no nested path, not 500), no body contains the rejected value, and the part has no item
 
 ### Requirement: R3 The student view shuffles the units and does not depend on the stored order
-`studentView` SHALL return `{"mode", "entries": [{"units", "hint"?}]}`: per entry the units sorted by `String.compareTo`, then `Collections.shuffle(list, new Random(seed))`, seed = `String.join("\u0000", sorted units).hashCode()`; no rotate. The view is the same for every stored order of the same units, so it does not depend on the correct order; a chance match of the correct order is accepted. No student endpoint yet (#125): unit scenarios only.
+`studentView` SHALL return `{"mode", "entries": [{"units", "hint"?}]}`: per entry the units sorted by `String.compareTo`, then `Collections.shuffle(list, new Random(seed))`, seed = `String.join("\u0000", sorted units).hashCode()`; no rotate. The view is the same for every stored order of the same units; a chance match of the correct order is accepted. Corrupt data throws `IllegalStateException`, no stored value in its message (R3-S5). No student endpoint yet (#125): unit scenarios only.
 
 #### Scenario: item-reorder/R3-S1 The student view shuffles each entry's units with the seeded algorithm, in English and Russian
 - **GIVEN** the `reorder` type and a payload `{"mode": "words", "entries": [{"units": ["I", "like", "green", "apples"], "hint": "Я люблю зелёные яблоки"}, {"units": ["Я", "люблю", "читать", "книги"]}]}` (unit level: there is no student endpoint yet)
@@ -120,6 +120,6 @@ A `reorder` payload SHALL follow items R2. `mode` missing, `null` or blank `REQU
 - **THEN** the JSON of each view is an object with exactly the properties `mode` and `entries`; each entry is an object with exactly the property `units` and, only when the stored entry has a non-null hint, `hint` (the second English entry has a `null` hint and no `hint` key); each `units` array has the same elements as the stored units (each stored unit appears as often as it is stored) and there is no property name other than these
 
 #### Scenario: item-reorder/R3-S5 The student view of corrupt data fails without echoing the stored values
-- **GIVEN** the `reorder` type and corrupt payloads built in the test, each next to a valid entry with the unit "secret-unit": `mode` `null`, an unknown `mode` "secret-mode", `entries` `null`, a `null` entry, an entry with `units` `null`, an entry with a `null` unit, an entry with `units` `[]`, an entry with the units `["x", "x"]` (unit level)
+- **GIVEN** the `reorder` type and corrupt payloads built in the test, each (except the first) next to a valid entry with the unit "secret-unit": a `null` payload (a stored JSON `null`), `mode` `null`, an unknown `mode` "secret-mode", `entries` `null`, a `null` entry, an entry with `units` `null`, an entry with a `null` unit, an entry with `units` `[]`, an entry with the units `["x", "x"]` (unit level)
 - **WHEN** `studentView` is called with each payload
-- **THEN** each of the eight calls throws `IllegalStateException`, and no message contains "secret-unit", "secret-mode" or any stored value
+- **THEN** each of the nine calls throws `IllegalStateException`, and no message contains "secret-unit", "secret-mode" or any stored value

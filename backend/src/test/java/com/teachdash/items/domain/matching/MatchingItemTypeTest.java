@@ -142,7 +142,7 @@ class MatchingItemTypeTest {
 
 		// when studentView is called with each payload
 		// then each call throws IllegalStateException and no message contains "secret-pair", "secret-right" or "secret-left"
-		for (MatchingPayload payload : List.of(nullPairs, nullPair, nullLeft, nullRight)) {
+		for (MatchingPayload payload : Arrays.asList(nullPairs, nullPair, nullLeft, nullRight, null)) {
 			assertThatThrownBy(() -> type.studentView(payload))
 					.isInstanceOf(IllegalStateException.class)
 					.message().isNotNull().doesNotContain("secret-pair", "secret-right", "secret-left");

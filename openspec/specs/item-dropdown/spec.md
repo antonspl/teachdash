@@ -6,11 +6,11 @@ A teacher adds and edits items of the type `dropdown`: a text with gaps, each ga
 ## Requirements
 
 ### Requirement: R1 A teacher adds and edits a dropdown item, and the student view hides the correct mark
-The type `dropdown` SHALL have the payload `{segments}` of `{type: "text", text}` and `{type: "gap", options: [string], correct: int}` (0-based index), added with items R1 and edited with items R4, stored as sent. `studentView` SHALL return `{"segments": [...]}` as an allowlist: gaps as `{type: "gap", options}`, never `correct`; on corrupt data it throws `IllegalStateException` (R1-S10). Unit scenarios only (#125). `gap ["a", "b"] -> 1` is a gap with `correct` 1.
+The type `dropdown` SHALL have the payload `{segments}` of `{type: "text", text}` and `{type: "gap", options: [string], correct: int}` (0-based index), added with items R1 and edited with items R4, stored as sent. `studentView` SHALL return `{"segments": [...]}` as an allowlist: gaps as `{type: "gap", options}`, never `correct`. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S10). No student endpoint yet (#125): unit scenarios only.
 
 #### Scenario: item-dropdown/R1-S1 Add an English dropdown item, it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") with a part
-- **WHEN** teacher A adds an item of the type `dropdown` with the segments `[text "She ", gap ["is", "was", "are"] -> 1, text " a teacher yesterday."]` and then lists the items of the part
+- **WHEN** teacher A adds an item of the type `dropdown` with the segments `[text "She ", gap ["is", "was", "are"] -> 1, text " a teacher yesterday."]` (a gap is written `gap [options] -> correct`) and then lists the items of the part
 - **THEN** the add response is 201 with the type `dropdown`, `position` 1, `version` 1 and exactly the payload that was sent (the options in the same order, `correct` 1), no segment has a property it was not sent with (no `null` field), and the stored payload and the listed payload equal the sent one
 
 #### Scenario: item-dropdown/R1-S2 Add a Russian dropdown item, Cyrillic is kept exactly, "ё" and "е" stay distinct
@@ -54,12 +54,12 @@ The type `dropdown` SHALL have the payload `{segments}` of `{type: "text", text}
 - **THEN** the JSON of each view is an object with the property `segments`, it contains no `correct` property name, each gap's `options` appear exactly and in stored order, and every text segment appears exactly
 
 #### Scenario: item-dropdown/R1-S10 The student view throws IllegalStateException on corrupt stored data
-- **GIVEN** the `dropdown` type and corrupt stored payloads (unit level; validation never lets them in): (a) `segments` null; (b) `segments` empty; (c) a null segment; (d) a segment of the type `image`; (e) a segment with a null `type`; (f) a text with a null `text`; (g) a gap with null `options`; (h) a gap with empty `options`; (i) a gap with one option; (j) a gap whose options contain a null; (k) a gap with a null `correct`; (l) a gap with `correct` -1; (m) a gap `["a", "b"]` with `correct` 2 (out of range)
+- **GIVEN** the `dropdown` type and corrupt stored payloads (unit level; validation never lets them in): (a) `segments` null; (b) `segments` empty; (c) a null segment; (d) a segment of the type `image`; (e) a segment with a null `type`; (f) a text with a null `text`; (g) a gap with null `options`; (h) a gap with empty `options`; (i) a gap with one option; (j) a gap whose options contain a null; (k) a gap with a null `correct`; (l) a gap with `correct` -1; (m) a gap `["a", "b"]` with `correct` 2 (out of range); (n) a null payload (a stored JSON `null`)
 - **WHEN** `studentView` is called with each payload
 - **THEN** every call throws `IllegalStateException` (not a `NullPointerException`, not a partial view), and the message contains no stored text, option or type value
 
 ### Requirement: R2 A dropdown payload follows the limits and structure rules
-It SHALL follow items R2. Limits (UTF-16): 51 segments, 25 gaps (`TOO_LONG` at `segments`), text 500, 2 to 5 options (`TOO_SHORT`, `TOO_LONG`), option 100. A gap SHALL have `options` and `correct` (`REQUIRED`), blank options (`Character.isWhitespace` only, as items R5) `REQUIRED`, duplicates and `correct` out of `0..size-1` `INVALID_FORMAT` (range skipped if `options` has an error). Text is `REQUIRED` only if missing, `null` or "". Bean Validation, then `extraChecks` (limits first).
+It SHALL follow items R2. Limits (UTF-16): 51 segments, 25 gaps (`TOO_LONG` at `segments`), text 500, 2 to 5 options (`TOO_SHORT`, `TOO_LONG`), option 100. A gap SHALL have `options` and `correct` (`REQUIRED`), blank options (as items R5) `REQUIRED`, a repeated option and `correct` out of `0..size-1` `INVALID_FORMAT` (range skipped if `options` has an error). A repeat is an exact match with an earlier value and is reported at the later one. Text is `REQUIRED` only if missing, `null` or "".
 
 #### Scenario: item-dropdown/R2-S1 A payload at every limit is accepted in both languages
 - **GIVEN** a logged-in teacher A with a part

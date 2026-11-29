@@ -33,6 +33,9 @@ public class SortItemType implements ItemType<SortPayload> {
 
 	@Override
 	public Object studentView(SortPayload payload) {
+		if (payload == null) {
+			throw new IllegalStateException("Cannot build a student view for a corrupt sort payload");
+		}
 		if (payload.columns() == null) {
 			throw new IllegalStateException("Cannot build a student view for a sort payload without columns");
 		}

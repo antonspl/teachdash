@@ -144,7 +144,7 @@ class TrueFalseItemTypeTest {
 	@Test
 	@DisplayName("[item-true-false/R1-S9] The student view of corrupt data fails without echoing stored values")
 	void theStudentViewOfCorruptDataFails() {
-		// given three payloads built in memory, not validated
+		// given three payloads and a null payload built in memory, not validated
 		var nullStatements = new TrueFalsePayload(null, null);
 		var nullElement = new TrueFalsePayload(null, listOf(statement("Berlin is in Germany.", "true"), null));
 		var nullText = new TrueFalsePayload(null, listOf(
@@ -153,7 +153,7 @@ class TrueFalseItemTypeTest {
 
 		// when studentView is called with each payload
 		// then each call throws IllegalStateException and no message contains the stored text
-		for (TrueFalsePayload payload : List.of(nullStatements, nullElement, nullText)) {
+		for (TrueFalsePayload payload : Arrays.asList(nullStatements, nullElement, nullText, null)) {
 			assertThatThrownBy(() -> type.studentView(payload))
 					.isInstanceOf(IllegalStateException.class)
 					.satisfies(thrown -> assertThat(String.valueOf(thrown.getMessage()))

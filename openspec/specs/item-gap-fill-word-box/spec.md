@@ -6,11 +6,11 @@ A teacher adds and edits items of the type `gap-fill-word-box` ("fill in the bla
 ## Requirements
 
 ### Requirement: R1 A teacher adds and edits a word-box item, and the student view hides which word goes where
-The type `gap-fill-word-box` SHALL have the payload `{segments, extraWords}` of `{type: "text", text}` and `{type: "gap", answer}`, plus `extraWords`, added (items R1), edited (items R4), stored as sent. `studentView` SHALL return `{"segments": [...], "wordBox": [...]}`: gaps as `{type: "gap"}`, `wordBox` the shuffled answers and extras, never `answer` or `extraWords`; corrupt data throws `IllegalStateException`, no stored value in its message (R1-S11). Unit only (#125). `gap "go"`: answer "go".
+The type `gap-fill-word-box` SHALL have the payload `{segments, extraWords}` of `{type: "text", text}` and `{type: "gap", answer}`. `studentView` SHALL return `{"segments": [...], "wordBox": [...]}`: gaps as `{type: "gap"}`, `wordBox` the answers and extras, shuffled with seed `String.join("\u0000", sorted words).hashCode()`, never `answer` or `extraWords`. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S11). No student endpoint yet (#125): unit scenarios only.
 
 #### Scenario: item-gap-fill-word-box/R1-S1 Add an English word-box item, it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") with a part
-- **WHEN** teacher A adds an item of the type `gap-fill-word-box` with the segments `[text "She ", gap "is", text " a teacher and they ", gap "are", text " doctors."]` and `extraWords` `["was", "be"]`, and then lists the items of the part
+- **WHEN** teacher A adds an item of the type `gap-fill-word-box` with the segments `[text "She ", gap "is", text " a teacher and they ", gap "are", text " doctors."]` (a gap is written `gap "answer"`) and `extraWords` `["was", "be"]`, and then lists the items of the part
 - **THEN** the add response is 201 with the type `gap-fill-word-box`, `position` 1, `version` 1 and exactly the payload that was sent (the segments and the extra words in the same order), no segment has a property it was not sent with (no `null` field), and the stored payload and the listed payload equal the sent one
 
 #### Scenario: item-gap-fill-word-box/R1-S2 Add a Russian item without extra words, Cyrillic is kept exactly, "ё" and "е" stay distinct
@@ -59,12 +59,12 @@ The type `gap-fill-word-box` SHALL have the payload `{segments, extraWords}` of 
 - **THEN** the `wordBox` of all three views is exactly `["c", "e", "b", "d", "a"]` (the words sorted by `String.compareTo` give `["a", "b", "c", "d", "e"]`; `Collections.shuffle(list, new Random(seed))` with the seed `String.join("\u0000", sortedWords).hashCode()` gives this order, which differs from the sorted one)
 
 #### Scenario: item-gap-fill-word-box/R1-S11 The student view of corrupt data throws
-- **GIVEN** the `gap-fill-word-box` type and payload records built directly (not validated): (a) a segment of an unknown type `image`; (b) a text segment with a `null` `text`; (c) a `null` segment; (d) a gap segment with a `null` `answer`; (e) a valid gap with `extraWords` `["x", null]`; (f) `segments` `null`; (g) `segments` an empty list
+- **GIVEN** the `gap-fill-word-box` type and payload records built directly (not validated): (a) a segment of an unknown type `image`; (b) a text segment with a `null` `text`; (c) a `null` segment; (d) a gap segment with a `null` `answer`; (e) a valid gap with `extraWords` `["x", null]`; (f) `segments` `null`; (g) `segments` an empty list; (h) a `null` payload (a stored JSON `null`)
 - **WHEN** `studentView` is called with each payload
 - **THEN** each call throws `IllegalStateException` and returns no view, and the message of each is a fixed text that does not contain the stored value (for case (a), not the word `image`)
 
 ### Requirement: R2 A word-box payload follows the limits and structure rules
-A `gap-fill-word-box` payload SHALL follow items R2. Limits (UTF-16): 51 segments, 25 gaps (`TOO_LONG` at `segments`), 500 per text, 100 per `answer` (`TOO_LONG`), 10 `extraWords` (`TOO_LONG`), 100 per extra word. A gap SHALL have a non-blank `answer`, extra words non-blank (`REQUIRED`). A repeated extra word, or one equal to an answer, is `INVALID_FORMAT` (exact match). Text is `REQUIRED` only if missing, `null` or "". Bean Validation runs first, then `extraChecks`, whose errors come together.
+A `gap-fill-word-box` payload SHALL follow items R2. Limits (UTF-16): 51 segments, 25 gaps (`TOO_LONG` at `segments`), 500 per text, 100 per `answer` (`TOO_LONG`), 10 `extraWords` (`TOO_LONG`), 100 per extra word. A gap SHALL have a non-blank `answer`, extra words non-blank (`REQUIRED`). A repeated extra word, or one equal to an answer, is `INVALID_FORMAT`. A repeat is an exact match with an earlier value and is reported at the later one. Text is `REQUIRED` only if missing, `null` or "".
 
 #### Scenario: item-gap-fill-word-box/R2-S1 A payload at every limit is accepted in both languages
 - **GIVEN** a logged-in teacher A with a part

@@ -6,7 +6,7 @@ A teacher adds and edits items of the type `gap-fill` ("fill in the blanks"): a 
 ## Requirements
 
 ### Requirement: R1 A teacher adds and edits a gap-fill item, and the student view hides the answers
-The type `gap-fill` SHALL have the payload `{segments}` of `{type: "text", text}` and `{type: "gap", answers: [string]}`, added with items R1 and edited with items R4; a gap is its 0-based position among the gaps; text and answers are stored as sent. `studentView` SHALL return `{"segments": [...]}`, the stored envelope, as an allowlist: texts with `text`, gaps as `{type: "gap"}` only. No student endpoint exists yet (#125): only unit scenarios cover it.
+The type `gap-fill` SHALL have the payload `{segments}` of `{type: "text", text}` and `{type: "gap", answers: [string]}`, added and edited as items R1 and R4; a gap is its 0-based position among the gaps; text and answers are stored as sent. `studentView` SHALL return `{"segments": [...]}` as an allowlist: texts with `text`, gaps as `{type: "gap"}` only. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S10). No student endpoint yet (#125): unit scenarios only.
 
 #### Scenario: item-gap-fill/R1-S1 Add an English gap-fill item, it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") with a part
@@ -53,8 +53,13 @@ The type `gap-fill` SHALL have the payload `{segments}` of `{type: "text", text}
 - **WHEN** each payload's student view is serialised to JSON with the application's JSON mapper
 - **THEN** the JSON of each view is an object with the property `segments`, and it contains no accepted answer string as a substring, nor the property name `answers`, and every text segment appears exactly
 
+#### Scenario: item-gap-fill/R1-S10 The student view of corrupt data throws without echoing stored values
+- **GIVEN** the `gap-fill` type and payload records built directly (not validated, unit level): (a) a `null` payload (a stored JSON `null`); (b) `segments` `null`; (c) a `null` segment; (d) a segment of the unknown type "secret-type"; (e) a text segment with a `null` `text`; (f) an empty `segments` list
+- **WHEN** `studentView` is called with each payload
+- **THEN** each call throws `IllegalStateException` with a fixed message (not a `NullPointerException`) and returns no view, the messages of (c), (d), (e) and (f) are identical, and no message contains "secret-type" or any other stored value
+
 ### Requirement: R2 A gap-fill payload follows the limits and structure rules
-A `gap-fill` payload SHALL follow items R2. Limits (`TOO_LONG`): 51 segments, 25 gaps, 500 characters per text, 5 answers per gap, 100 per answer (UTF-16). Bean Validation runs first, then `extraChecks`. Text is `REQUIRED` only if missing, `null` or ""; whitespace is allowed. A gap with no or empty `answers` still counts as a gap; a null, typeless or unknown-type segment does not. A known property in the wrong segment type is reported at its path (`UNKNOWN_FIELD`), an unknown one as `payload`.
+A `gap-fill` payload SHALL follow items R2. Limits (`TOO_LONG`): 51 segments, 25 gaps, 500 characters per text, 5 answers per gap, 100 per answer (UTF-16). A repeated answer is `INVALID_FORMAT`. A repeat is an exact match with an earlier value and is reported at the later one. A gap with no or empty `answers` still counts as a gap; a null, typeless or unknown-type segment does not. A known property in the wrong segment type is reported at its path (`UNKNOWN_FIELD`), an unknown one as `payload`.
 
 #### Scenario: item-gap-fill/R2-S1 A payload at every limit is accepted in both languages
 - **GIVEN** a logged-in teacher A with a part

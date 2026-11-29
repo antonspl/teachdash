@@ -6,7 +6,7 @@ A teacher adds and edits items of the type `free-text`: a Markdown prompt with o
 ## Requirements
 
 ### Requirement: R1 A teacher adds and edits a free-text item, and the student view shows the prompt and the limits
-The type `free-text` SHALL have the payload `{prompt, minLength, maxLength}` (the limits optional), added with items R1, edited with items R4, listed with items R3 and stored as sent (a `null` limit is dropped). The answer is checked by the teacher, so no accepted answer is stored. `studentView` SHALL return the allowlist `{prompt, minLength, maxLength}`, a limit that is absent staying absent from the JSON. Unit only (#125).
+The type `free-text` SHALL have the payload `{prompt, minLength, maxLength}` (the limits optional), added with items R1, edited with items R4, listed with items R3 and stored as sent (a `null` limit is dropped). `studentView` SHALL return the allowlist `{prompt, minLength, maxLength}`, a limit that is absent staying absent from the JSON. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S9). No student endpoint yet (#125): unit scenarios only.
 
 #### Scenario: item-free-text/R1-S1 Add an English free-text item with both limits, it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") with a part
@@ -47,6 +47,11 @@ The type `free-text` SHALL have the payload `{prompt, minLength, maxLength}` (th
 - **GIVEN** the `free-text` type and two payloads: an English one `{prompt: "Describe your day.", minLength: 50, maxLength: 500}` and a Russian one `{prompt: "Опишите «ёлку».", minLength: null, maxLength: 300}`
 - **WHEN** each payload's student view is serialised to JSON with the application's JSON mapper
 - **THEN** the English JSON is an object whose keys are exactly `prompt`, `minLength` and `maxLength`, in this order, with the sent values; the Russian JSON is an object whose keys are exactly `prompt` and `maxLength`, with no `minLength` key and no `null` value anywhere
+
+#### Scenario: item-free-text/R1-S9 The student view of corrupt data throws without echoing stored values
+- **GIVEN** the `free-text` type and payload records built directly (not validated, unit level): (a) a `null` payload (a stored JSON `null`); (b) a payload with a `null` `prompt` and the limits `minLength` 7 and `maxLength` 777
+- **WHEN** `studentView` is called with each payload
+- **THEN** each call throws `IllegalStateException` (not a `NullPointerException`) and returns no view, and no message contains a stored value, such as "777"
 
 ### Requirement: R2 A free-text payload follows the limits and validation rules
 A `free-text` payload SHALL follow items R2 (also for NUL or a lone surrogate in `prompt`). `prompt` is required, not blank (`REQUIRED`), at most 20000 characters (`TOO_LONG`, UTF-16). `minLength` and `maxLength` are optional integers 1 to 10000 (outside the range but fits an `int`: `INVALID_FORMAT`; a non-integer or an `int` overflow: `INVALID_TYPE`, as items R2). `minLength` above `maxLength` is `INVALID_FORMAT` at `maxLength`, checked after Bean Validation; equal is allowed.

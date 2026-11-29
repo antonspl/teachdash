@@ -37,6 +37,9 @@ public class WordBoxItemType implements ItemType<WordBoxPayload> {
 
 	@Override
 	public Object studentView(WordBoxPayload payload) {
+		if (payload == null) {
+			throw new IllegalStateException("Cannot build a student view for a corrupt word-box payload");
+		}
 		if (payload.segments() == null || payload.segments().isEmpty()) {
 			throw new IllegalStateException("Cannot build a student view for a word-box item without segments");
 		}

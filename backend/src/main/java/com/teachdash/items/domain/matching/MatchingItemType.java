@@ -30,6 +30,9 @@ public class MatchingItemType implements ItemType<MatchingPayload> {
 
 	@Override
 	public Object studentView(MatchingPayload payload) {
+		if (payload == null) {
+			throw new IllegalStateException("Cannot build a student view for a corrupt matching payload");
+		}
 		if (payload.pairs() == null) {
 			throw new IllegalStateException("Cannot build a student view for a matching payload without pairs");
 		}

@@ -144,6 +144,8 @@ class NumericItemTypeTest {
 		// (the null list holds no values, so only its exception type is checked)
 		assertThatThrownBy(() -> type.studentView(nullList))
 				.isInstanceOf(IllegalStateException.class);
+		assertThatThrownBy(() -> type.studentView(null))
+				.isInstanceOf(IllegalStateException.class);
 		assertThatThrownBy(() -> type.studentView(nullQuestion))
 				.isInstanceOf(IllegalStateException.class)
 				.message()

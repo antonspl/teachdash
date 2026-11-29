@@ -6,7 +6,7 @@ A teacher adds and edits items of the type `matching` ("match the pairs"): pairs
 ## Requirements
 
 ### Requirement: R1 A teacher adds and edits a matching item, and the student view hides the pairing
-The type `matching` SHALL have the payload `{pairs: [{left, right}]}`, as items R1 and R4, stored as sent. `studentView` SHALL return `{"left": [...], "right": [...]}`: `left` in stored order, `right` the sorted rights shuffled with `new Random(seed)`, seed = `String.join("\u0000", sortedLefts + sortedRights).hashCode()` (so it does not depend on the pairing); no pair index. No endpoint yet (#125).
+The type `matching` SHALL have the payload `{pairs: [{left, right}]}`, as items R1 and R4, stored as sent. `studentView` SHALL return `{"left": [...], "right": [...]}`: `left` in stored order, `right` the sorted rights shuffled with `new Random(seed)`, seed = `String.join("\u0000", sortedLefts + sortedRights).hashCode()` (independent of pairs); no pair index. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S11). No student endpoint yet (#125): unit scenarios only.
 
 #### Scenario: item-matching/R1-S1 Add an English matching item, it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") with a part
@@ -59,12 +59,12 @@ The type `matching` SHALL have the payload `{pairs: [{left, right}]}`, as items 
 - **THEN** the JSON of each view is an object with exactly the properties `left` and `right`, each an array of the same length as the number of pairs, and it contains no property name `pairs`, no index and no other property, and every left and every right appears exactly once as an array element
 
 #### Scenario: item-matching/R1-S11 The student view of corrupt data fails without echoing the stored values
-- **GIVEN** the `matching` type and corrupt payloads built in the test: `pairs` `null`, a `null` pair, a pair with a `null` left and a pair with a `null` right, each (except the first) next to a valid pair with the text "secret-pair"; the surviving right of the pair with the `null` left is "secret-right" and the surviving left of the pair with the `null` right is "secret-left" (unit level)
+- **GIVEN** the `matching` type and corrupt payloads built in the test: a `null` payload (a stored JSON `null`), `pairs` `null`, a `null` pair, a pair with a `null` left and a pair with a `null` right, each (except the first two) next to a valid pair with the text "secret-pair"; the surviving right of the pair with the `null` left is "secret-right" and the surviving left of the pair with the `null` right is "secret-left" (unit level)
 - **WHEN** `studentView` is called with each payload
-- **THEN** each of the four calls throws `IllegalStateException`, and no message contains "secret-pair", "secret-right", "secret-left" or any other stored value
+- **THEN** each of the five calls throws `IllegalStateException`, and no message contains "secret-pair", "secret-right", "secret-left" or any other stored value
 
 ### Requirement: R2 A matching payload follows the limits and structure rules
-A `matching` payload SHALL follow items R2. `pairs`: missing, `null` or empty is `REQUIRED`, 1 is `TOO_SHORT`, over 25 is `TOO_LONG` (checked first); a `null` pair is `REQUIRED`. `left` and `right`: missing, `null` or blank is `REQUIRED`, over 100 UTF-16 code units `TOO_LONG`, an exact repeat on the same side `INVALID_FORMAT` at the later one; a value with its own error is not compared; a left may equal a right.
+A `matching` payload SHALL follow items R2. `pairs`: missing, `null` or empty is `REQUIRED`, 1 is `TOO_SHORT`, over 25 is `TOO_LONG` (checked first); a `null` pair is `REQUIRED`. `left` and `right`: missing, `null` or blank is `REQUIRED`, over 100 UTF-16 code units `TOO_LONG`, a repeat on the same side `INVALID_FORMAT`; a value with its own error is not compared; a left may equal a right. A repeat is an exact match with an earlier value and is reported at the later one.
 
 #### Scenario: item-matching/R2-S1 A payload at every limit is accepted in both languages
 - **GIVEN** a logged-in teacher A with a part

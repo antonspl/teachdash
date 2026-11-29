@@ -139,7 +139,7 @@ class SortItemTypeTest {
 
 		// when studentView is called with each payload
 		// then each call throws IllegalStateException and no message contains a stored value
-		for (SortPayload payload : List.of(nullColumns, nullColumn, nullTitle, nullWords, nullWord)) {
+		for (SortPayload payload : Arrays.asList(nullColumns, nullColumn, nullTitle, nullWords, nullWord, null)) {
 			assertThatThrownBy(() -> type.studentView(payload))
 					.isInstanceOf(IllegalStateException.class)
 					.message().isNotNull().doesNotContain("secret-title", "secret-word", "broken-title", "broken-word");

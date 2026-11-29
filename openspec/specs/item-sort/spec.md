@@ -6,7 +6,7 @@ A teacher adds and edits items of the type `sort`: columns with titles and the w
 ## Requirements
 
 ### Requirement: R1 A teacher adds and edits a sort item, and the student view does not show which word is in which column
-The type `sort` SHALL have the payload `{columns: [{title, words: [...]}]}`, added with items R1 and edited with items R4, values stored as sent. `studentView` SHALL return `{"titles": [...], "words": [...]}`: `titles` in stored order, `words` all words sorted by `String.compareTo`, then `Collections.shuffle(list, new Random(seed))` with seed = `String.join("\u0000", sorted words).hashCode()` (independent of the columns); no column per word. No student endpoint yet (#125): unit scenarios only.
+The type `sort` SHALL have the payload `{columns: [{title, words: [...]}]}`, as items R1 and R4, stored as sent. `studentView` SHALL return `{"titles": [...], "words": [...]}`: `titles` in stored order, `words` all words sorted by `String.compareTo`, then `Collections.shuffle(list, new Random(seed))`, seed = `String.join("\u0000", sorted words).hashCode()`. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S10). No student endpoint yet (#125): unit scenarios only.
 
 #### Scenario: item-sort/R1-S1 Add an English sort item, it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") with a part
@@ -54,12 +54,12 @@ The type `sort` SHALL have the payload `{columns: [{title, words: [...]}]}`, add
 - **THEN** the JSON of each view is an object with exactly the properties `titles` and `words`, both arrays of strings, `titles` with the 2 titles and `words` with the 4 words, and it contains no property name `columns`, no nested array, no index and no other property, and every title and every word appears exactly once as an array element
 
 #### Scenario: item-sort/R1-S10 The student view of corrupt data fails without echoing the stored values
-- **GIVEN** the `sort` type and corrupt payloads built in the test: `columns` `null`, a `null` column, a column with a `null` title, a column with `words` `null` and a column with a `null` word, each (except the first) next to a valid column with the title "secret-title" and the word "secret-word" (unit level)
+- **GIVEN** the `sort` type and corrupt payloads built in the test: a `null` payload (a stored JSON `null`), `columns` `null`, a `null` column, a column with a `null` title, a column with `words` `null` and a column with a `null` word, each (except the first two) next to a valid column with the title "secret-title" and the word "secret-word" (unit level)
 - **WHEN** `studentView` is called with each payload
-- **THEN** each of the five calls throws `IllegalStateException`, and no message contains "secret-title", "secret-word" or any stored value
+- **THEN** each of the six calls throws `IllegalStateException`, and no message contains "secret-title", "secret-word" or any stored value
 
 ### Requirement: R2 A sort payload follows the limits and structure rules
-A `sort` payload SHALL follow items R2. `columns`: missing, `null` or empty is `REQUIRED`, 1 is `TOO_SHORT`, over 10 `TOO_LONG`; a `null` column is `REQUIRED`. `words`: missing, `null` or empty `REQUIRED`, over 25 `TOO_LONG` (both checked first). `title` and each word: blank `REQUIRED`, over 100 UTF-16 code units `TOO_LONG`; a repeated title, and a repeated word in any column, `INVALID_FORMAT` at the later one; over 50 words in all `TOO_LONG` at `columns`.
+A `sort` payload SHALL follow items R2. `columns`: missing, `null` or empty is `REQUIRED`, 1 is `TOO_SHORT`, over 10 `TOO_LONG`; a `null` column is `REQUIRED`. `words`: missing, `null` or empty `REQUIRED`, over 25 `TOO_LONG`. `title` and each word: blank `REQUIRED`, over 100 UTF-16 units `TOO_LONG`; a repeated title, and a repeated word in any column, `INVALID_FORMAT`; over 50 words in all `TOO_LONG` at `columns`. A repeat is an exact match with an earlier value and is reported at the later one.
 
 #### Scenario: item-sort/R2-S1 A payload at every limit is accepted in both languages
 - **GIVEN** a logged-in teacher A with a part
