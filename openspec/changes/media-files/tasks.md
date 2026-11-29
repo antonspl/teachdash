@@ -8,6 +8,7 @@
 - [x] 1.4 Write tests for media-files R1-S9 to R1-S12: the `FileStorageContract` abstract test with `DiskFileStorageTest` on a temp dir (R1-S9), the failed put and failed insert tests in `MediaUploadTest` (R1-S10, R1-S11) and the owner FK cascade test (R1-S12, a DB-constraint test, separate from the contract tests); no test that only proves the migration ran
 - [ ] 1.5 Write tests for media-files R2-S1 to R2-S10 in `media/api/MediaLimitsTest` (the boundary and 413 tests with the test-profile limits, R2-S3 on the real server, R2-S6 with `support/Parallel`, another teacher's usage in R2-S5 and R2-S7, the check order of R2-S9, the pre-check without a write of R2-S10); verify each fails at its THEN step
 - [ ] 1.6 Write tests for media-files R3-S1 to R3-S10 in `media/api/MediaReadTest` (headers, 200, 206, 416, ignored Range forms, 304, `If-Range`, other teacher, admin, student and no session, unknown and malformed id); verify each fails at its THEN step
+- [ ] 1.8 Move the test property overrides (the `ApiTest` rate limits and the `MediaApiTest` media values) into `src/test/resources/application-test.properties`, activated by `@ActiveProfiles("test")` on `ApiTest`, so media tests share the common Spring context
 - [ ] 1.7 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test fails at its THEN step, not in setup, and every scenario ID has a test
 
 ## 2. Test review

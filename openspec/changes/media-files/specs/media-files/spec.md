@@ -36,7 +36,7 @@
 #### Scenario: media-files/R1-S7 Only a teacher with the CSRF header can upload
 - **GIVEN** a valid PNG, a logged-in admin, a logged-in student, a logged-in teacher A, and a client with no session
 - **WHEN** the client with no session, the admin and the student upload it, and teacher A uploads it without the CSRF header
-- **THEN** the responses are 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`, 403 `FORBIDDEN` and 403 `FORBIDDEN`, and nothing is stored
+- **THEN** the responses are 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`, 403 `FORBIDDEN` and 403 `CSRF_INVALID`, and nothing is stored
 
 #### Scenario: media-files/R1-S8 A deactivated teacher can neither upload, read limits nor read a file
 - **GIVEN** a teacher A with a stored file, who logged in and is then deactivated, and a valid PNG
