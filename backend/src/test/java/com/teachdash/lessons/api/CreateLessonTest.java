@@ -1,5 +1,6 @@
 package com.teachdash.lessons.api;
 
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
@@ -223,15 +224,17 @@ class CreateLessonTest extends ApiTest {
 	@Test
 	@DisplayName("[lessons/R1-S6] Wrong JSON types and a number or a boolean are rejected")
 	void wrongJsonTypesAndANumberOrABooleanAreRejected() {
-		// given a logged-in teacher A with a course
+		// given a logged-in teacher A with a course whose UUID contains 123
 		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
-		UUID course = createCourse(teacherA, "English B1", "en", "en");
+		UUID course = createCourse(UUID.fromString("00000000-0000-4000-8000-000000000123"),
+				teacherA, "English B1", "en", "en", Instant.now(clock));
 		TestClient teacher = loggedInAs("a@example.com");
+		String path = lessons(course);
 
 		// when teacher A creates a lesson with the title ["Grammar"], then 123, then true
-		var list = teacher.post(lessons(course), title(List.of("Grammar")));
-		var number = teacher.post(lessons(course), title(123));
-		var bool = teacher.post(lessons(course), title(true));
+		var list = teacher.post(path, title(List.of("Grammar")));
+		var number = teacher.post(path, title(123));
+		var bool = teacher.post(path, title(true));
 
 		// then every response is 400 with INVALID_TYPE for the title
 		for (Response response : List.of(list, number, bool)) {
@@ -239,9 +242,12 @@ class CreateLessonTest extends ApiTest {
 					.body("code", equalTo("VALIDATION_FAILED"))
 					.body("errors", equalTo(List.of(error("title", "INVALID_TYPE"))));
 		}
-		// and no body contains "Grammar", "123" or "true"
+		// and no body echoes the rejected title
 		list.then().body(not(containsString("Grammar")));
-		number.then().body(not(containsString("123")));
+		number.then().body("instance", equalTo(path));
+		Map<String, Object> errorBody = new HashMap<>(number.jsonPath().getMap("$"));
+		errorBody.remove("instance", path);
+		assertThat("Rejected numeric title in error response", errorBody.toString(), not(containsString("123")));
 		bool.then().body(not(containsString("true")));
 		// and the course has no lesson
 		assertEquals(0, countLessons(course));
