@@ -64,12 +64,24 @@ public final class MediaFixtures {
 		return ftyp("M4B ");
 	}
 
-	public static byte[] mp42() {
-		return ftyp("mp42");
+	/** A phone video: the major brand mp42 with M4A among the compatible brands, which does not make it audio. */
+	public static byte[] mp42WithM4aCompatible() {
+		return ftypWithCompatible("mp42", "M4A ");
 	}
 
-	public static byte[] isom() {
-		return ftyp("isom");
+	/** The major brand isom with M4A among the compatible brands. */
+	public static byte[] isomWithM4aCompatible() {
+		return ftypWithCompatible("isom", "M4A ");
+	}
+
+	/** An ftyp box cut after the major brand's first bytes: 10 bytes, fewer than the 12 a brand check needs. */
+	public static byte[] truncatedFtyp() {
+		return concat(new byte[] { 0, 0, 0, 0x18 }, ascii("ftyp"), ascii("M4"));
+	}
+
+	private static byte[] ftypWithCompatible(String major, String compatible) {
+		return padded(concat(new byte[] { 0, 0, 0, 0x1C }, ascii("ftyp"), ascii(major),
+				new byte[] { 0, 0, 0, 0 }, ascii("isom"), ascii(compatible), ascii("mp42")), 64);
 	}
 
 	/** A QuickTime video: an ftyp box with the brand "qt  ", which is not accepted. */

@@ -138,6 +138,14 @@ public class TestClient {
 				.post(path);
 	}
 
+	/** A multipart request whose Content-Type has no boundary parameter. */
+	public Response postMultipartWithoutBoundary(String path) {
+		return spec()
+				.contentType("multipart/form-data")
+				.body("no boundary here".getBytes())
+				.post(path);
+	}
+
 	/** GET with extra headers for this request only, such as Range, If-Range or If-None-Match. */
 	public Response get(String path, Map<String, String> requestHeaders) {
 		return spec().headers(requestHeaders).get(path);

@@ -95,8 +95,6 @@ class MediaUploadTest extends MediaApiTest {
 		Response mp3Sync = upload(teacher, "b.mp3", "audio/mpeg", MediaFixtures.mp3FrameSyncOnly());
 		Response m4a = upload(teacher, "a.m4a", "audio/mp4", MediaFixtures.m4a());
 		Response m4b = upload(teacher, "b.m4b", "audio/mp4", MediaFixtures.m4b());
-		Response mp42 = upload(teacher, "c.m4a", "audio/mp4", MediaFixtures.mp42());
-		Response isom = upload(teacher, "d.m4a", "audio/mp4", MediaFixtures.isom());
 
 		// then each response is 201 with the kind and content type of its type
 		assertKind(png, "image", "image/png");
@@ -106,8 +104,6 @@ class MediaUploadTest extends MediaApiTest {
 		assertKind(mp3Sync, "audio", "audio/mpeg");
 		assertKind(m4a, "audio", "audio/mp4");
 		assertKind(m4b, "audio", "audio/mp4");
-		assertKind(mp42, "audio", "audio/mp4");
-		assertKind(isom, "audio", "audio/mp4");
 	}
 
 	private static void assertKind(Response response, String kind, String contentType) {
@@ -144,6 +140,9 @@ class MediaUploadTest extends MediaApiTest {
 		files.put("a.svg", MediaFixtures.svg());
 		files.put("a.pdf", MediaFixtures.pdf());
 		files.put("a.mov", MediaFixtures.qtVideo());
+		files.put("phone.mp4", MediaFixtures.isomWithM4aCompatible());
+		files.put("phone.m4a", MediaFixtures.mp42WithM4aCompatible());
+		files.put("cut.m4a", MediaFixtures.truncatedFtyp());
 		files.put("photo.jpg", "just some text".getBytes(StandardCharsets.UTF_8));
 		files.put("short.png", new byte[] { (byte) 0x89, 0x50, 0x4E });
 		files.put("a.aac", MediaFixtures.aacAdts());
@@ -160,6 +159,22 @@ class MediaUploadTest extends MediaApiTest {
 		responses.forEach(MediaUploadTest::assertUnsupported);
 		assertNothingStored();
 		assertEquals(0, usedBytes(teacherA));
+	}
+
+	@Test
+	@DisplayName("[media-files/R1-S13] A multipart request without a boundary is a bad request and nothing is stored")
+	void multipartWithoutBoundaryIsBadRequest() {
+		// given a logged-in teacher A
+		TestClient teacher = loggedInTeacher("a@example.com");
+
+		// when teacher A sends a multipart upload with no boundary in the Content-Type
+		Response response = teacher.postMultipartWithoutBoundary(UPLOAD);
+
+		// then the response is 400 MALFORMED_REQUEST without errors, and nothing is stored
+		assertEquals(400, response.statusCode());
+		assertEquals("MALFORMED_REQUEST", response.jsonPath().getString("code"));
+		assertFalse(response.jsonPath().getMap("$").containsKey("errors"));
+		assertNothingStored();
 	}
 
 	@Test

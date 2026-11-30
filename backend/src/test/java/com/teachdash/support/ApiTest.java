@@ -1,6 +1,10 @@
 package com.teachdash.support;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -46,6 +50,19 @@ public abstract class ApiTest {
 	private static final PostgreSQLContainer POSTGRES =
 			new PostgreSQLContainer("postgres:17-alpine");
 
+	/** One media directory per JVM; the media tests empty it before each test and touch nothing else. */
+	private static final String MEDIA_DIR = createMediaDir();
+
+	private static String createMediaDir() {
+		try {
+			Path dir = Files.createTempDirectory("teachdash-media-test-");
+			dir.toFile().deleteOnExit();
+			return dir.toString();
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
 	static {
 		POSTGRES.start(); // stopped by Testcontainers' Ryuk when the JVM exits
 	}
@@ -55,6 +72,7 @@ public abstract class ApiTest {
 		registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
 		registry.add("spring.datasource.username", POSTGRES::getUsername);
 		registry.add("spring.datasource.password", POSTGRES::getPassword);
+		registry.add("teachdash.media.dir", () -> MEDIA_DIR);
 		registry.add("APP_BASE_URL", () -> APP_BASE_URL);
 	}
 

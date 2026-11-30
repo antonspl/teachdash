@@ -295,23 +295,33 @@ class MediaReadTest extends MediaApiTest {
 	}
 
 	@Test
-	@DisplayName("A failing If-Match is 412 with an empty body, before If-None-Match is considered")
-	void failingIfMatchGives412() {
-		// given a logged-in teacher A who owns a stored MP3
+	@DisplayName("[media-files/R3-S11] If-Match is checked before If-None-Match and Range")
+	void ifMatchIsCheckedFirst() {
+		// given a logged-in teacher A who owns a stored MP3 of 5000 bytes and the quoted ETag of its first response
 		TestClient teacher = loggedInTeacher("a@example.com");
-		MediaRow file = mp3Of("a@example.com", randomBytes(5000));
-		String etag = "\"" + file.sha256() + "\"";
+		byte[] bytes = randomBytes(5000);
+		MediaRow file = mp3Of("a@example.com", bytes);
+		String etag = get(teacher, file, "Accept-Encoding", "gzip").header("ETag");
 
-		// when teacher A requests it with a non-matching and with a matching If-Match
+		// when teacher A requests the file with each of the six If-Match forms
 		Response other = get(teacher, file, "If-Match", "\"other\"");
+		Response weak = get(teacher, file, "If-Match", "W/" + etag);
+		Response star = get(teacher, file, "If-Match", "*");
 		Response matching = get(teacher, file, "If-Match", etag);
-		Response bothHeaders = teacher.get(MEDIA + file.id(), Map.of("If-Match", "\"other\"", "If-None-Match", etag));
+		Response withIfNoneMatch = teacher.get(MEDIA + file.id(), Map.of("If-Match", "\"other\"", "If-None-Match", etag));
+		Response withRange = teacher.get(MEDIA + file.id(), Map.of("If-Match", "\"other\"", "Range", "bytes=0-99"));
 
-		// then the first is 412 without a body, also when If-None-Match matches, and the second is 200 with the full body
-		assertEquals(412, other.statusCode());
-		assertEquals(0, other.asByteArray().length);
-		assertEquals(412, bothHeaders.statusCode());
-		assertEquals(200, matching.statusCode());
-		assertEquals(5000, matching.asByteArray().length);
+		// then the non-matching and weak ones are 412 with an empty body and no Content-Range,
+		// the star and the matching ones are 200 with the full body and the safe headers, and the last two are 412
+		for (Response response : List.of(other, weak, withIfNoneMatch, withRange)) {
+			assertEquals(412, response.statusCode());
+			assertEquals(0, response.asByteArray().length);
+			assertNull(response.header("Content-Range"));
+		}
+		for (Response response : List.of(star, matching)) {
+			assertEquals(200, response.statusCode());
+			assertArrayEquals(bytes, response.asByteArray());
+			assertSafeHeaders(response, file);
+		}
 	}
 }
