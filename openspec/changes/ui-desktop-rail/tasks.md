@@ -37,7 +37,7 @@ Frontend-only change. Land a Vitest or Playwright test for each scenario with `[
 
 ## 5. Screenshots and verification
 
-- [ ] 5.1 Capture the final screenshot set, English and Russian, in `frontend/screenshots/ui-desktop-rail/`: admin, teacher and student cabinets at 1280, 1024 and 1920 CSS px; the Profile page with the rail; the menu open in both languages; keyboard focus on a rail item and a menu item; the failed Log out banner; and 360 CSS px shots showing no change. List any unreachable states.
+- [x] 5.1 Capture the final screenshot set, English and Russian, in `frontend/screenshots/ui-desktop-rail/`: admin, teacher and student cabinets at 1280, 1024 and 1920 CSS px; the Profile page with the rail; the menu open in both languages; keyboard focus on a rail item and a menu item; the failed Log out banner; and 360 CSS px shots showing no change. List any unreachable states.
 - [ ] 5.2 Do a screen-reader pass (VoiceOver) over the rail and the menu, including how `aria-current="page"` on the Profile button, which also has `aria-haspopup`, is announced; record the result in the PR. Run frontend lint, format check, unit tests, build and Playwright tests, plus `scripts/check-scenario-coverage.sh --strict`.
 
 ## Workflow follow-up
