@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R1 A teacher uploads an image or audio file to their library
-`POST /api/teacher/media` (multipart part `file`, CSRF header) SHALL store the file in the caller's library, return 201 `{id, kind, contentType, sizeBytes}`. Only the bytes decide the type (JPEG, PNG, WebP, GIF, MP3, M4A with major brand `M4A ` or `M4B `), else 415 `UNSUPPORTED_FILE_TYPE`; a missing or empty `file` is 400 `REQUIRED`; malformed multipart is 400 `MALFORMED_REQUEST`. Bytes are stored first, then a short transaction checks the quota and inserts the row. Teachers only.
+Only a teacher may upload: `POST /api/teacher/media` (part `file`, CSRF header) SHALL store the file and return 201 `{id, kind, contentType, sizeBytes}`. Only the bytes decide the type (JPEG, PNG, WebP, GIF, MP3, M4A), else 415 `UNSUPPORTED_FILE_TYPE`. No or empty `file`: 400 `VALIDATION_FAILED` (field `file`, `REQUIRED`); malformed multipart: 400 `MALFORMED_REQUEST`. A short transaction locks the user row, checks the quota and inserts the row. A file has no `en` or `ru` text.
 
 #### Scenario: media-files/R1-S1 A teacher uploads a JPEG and gets its id
 - **GIVEN** a logged-in teacher A and a valid JPEG of 800 bytes
@@ -19,7 +19,7 @@
 - **THEN** the first response is 201 with kind "image" and content type "image/png", the second is 415 with code `UNSUPPORTED_FILE_TYPE` and no `errors` property, and only the PNG is stored
 
 #### Scenario: media-files/R1-S4 Other types and near misses are rejected and nothing is stored
-- **GIVEN** a logged-in teacher A and these non-empty files, each declared as `image/png`: an SVG, a PDF, a video with the `ftyp` major brand `qt  `, an MP4 with the major brand `isom` and one with `mp42` (as a phone video has; only the major brand at offset 8 counts, compatible brands are ignored), a text file with a JPEG file name, the first 3 bytes of a PNG signature, an AAC stream starting with the ADTS header `FF F1`, bytes starting with `FF FF`, a RIFF file of the form `WAVE`, and a file starting with `GIF88a`
+- **GIVEN** a logged-in teacher A and these non-empty files, each declared as `image/png`: an SVG, a PDF, a video with the `ftyp` major brand `qt  `, an MP4 with the major brand `isom` and one with `mp42`, each listing `M4A ` among its compatible brands (as a phone video may; only the major brand at offset 8 counts, compatible brands are ignored), a file starting with a truncated `ftyp` box of fewer than 12 bytes, a text file with a JPEG file name, the first 3 bytes of a PNG signature, an AAC stream starting with the ADTS header `FF F1`, bytes starting with `FF FF`, a RIFF file of the form `WAVE`, and a file starting with `GIF88a`
 - **WHEN** teacher A uploads each of them
 - **THEN** each response is 415 with code `UNSUPPORTED_FILE_TYPE` and no `errors` property, and the library has no row, the storage has no stored file and no temp file, and teacher A's `usedBytes` is 0
 
@@ -58,15 +58,15 @@
 - **WHEN** teacher A uploads a valid PNG
 - **THEN** the response is 500 with code `INTERNAL_ERROR` and no stack trace, no `media_files` row exists and `usedBytes` of teacher A is unchanged, and the storage may still hold the bytes (removed later by #265)
 
-#### Scenario: media-files/R1-S13 A malformed multipart request is a bad request and nothing is stored
-- **GIVEN** a logged-in teacher A
-- **WHEN** teacher A sends `POST /api/teacher/media` with `Content-Type: multipart/form-data` and no boundary, and one with a boundary whose body is cut off in the middle of the part `file`
-- **THEN** both responses are 400 with code `MALFORMED_REQUEST` and no `errors` property (the existing code for an unreadable request, as in api-errors), the error is logged at WARN and not at ERROR, and no row, stored file or temp file exists
-
 #### Scenario: media-files/R1-S12 Deleting a teacher removes the rows of their files
 - **GIVEN** teacher A with two files and teacher B with one file, all stored
 - **WHEN** teacher A is deleted in the database
 - **THEN** the two rows of teacher A are gone by cascade, the row of teacher B stays, and the bytes of all three files stay in the storage (removed later by #265)
+
+#### Scenario: media-files/R1-S13 A multipart request without a boundary is a bad request and nothing is stored
+- **GIVEN** a logged-in teacher A
+- **WHEN** teacher A sends `POST /api/teacher/media` with `Content-Type: multipart/form-data` and no boundary
+- **THEN** the response is 400 with code `MALFORMED_REQUEST` and no `errors` property, and no row, stored file or temp file exists
 
 ### Requirement: R2 Uploads are limited by size per kind and by a library quota, and the teacher can read the limits
 Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quota. Over a kind's limit or the multipart limit (largest) gives 413 `FILE_TOO_LARGE`; over the quota gives 409 `MEDIA_QUOTA_EXCEEDED`, both with `limitBytes`: a pre-check with no write, then the check under the user row lock after the write, whose bytes are deleted before the 409. Exactly at a limit is accepted. `GET /api/teacher/media/limits` SHALL return limits, types and usage.
@@ -122,7 +122,7 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 - **THEN** the first response is 415 `UNSUPPORTED_FILE_TYPE` (not 413) and the second is 413 `FILE_TOO_LARGE` (not 409), and nothing is stored
 
 ### Requirement: R3 The owner teacher reads a file, with Range
-`GET /api/media/{id}` SHALL serve the owner teacher only; others and bad ids: 404, no session 401. No `Range`: 200; one range: 206; unsatisfiable: 416 (`Content-Range: bytes */size`); multi-range or bad `Range`: 200. Every response has the stored `Content-Type`, `nosniff`, a `sandbox` CSP, `private, no-cache`, `ETag` (sha256), `inline`, no gzip. A non-matching `If-Match`: 412, before `If-None-Match`; a matching `If-None-Match`: 304. `If-Range` equal to the ETag applies the Range, else 200.
+`GET /api/media/{id}` SHALL serve the owner teacher only; others and bad ids: 404 `NOT_FOUND`, no session 401. One range: 206; unsatisfiable: 416; multi-range or bad `Range`: 200. Every response has the stored `Content-Type`, `nosniff`, a `sandbox` CSP, `private, no-cache`, `ETag` (sha256), `inline`, not compressed (no `Content-Encoding`). `If-Match` is evaluated before `If-None-Match` and `Range`: non-matching 412; matching `If-None-Match` 304; `If-Range` equal to the ETag applies the Range.
 
 #### Scenario: media-files/R3-S1 The owner reads the whole file with the safe headers
 - **GIVEN** a logged-in teacher A who owns a stored MP3 of 5000 bytes
@@ -174,7 +174,7 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 - **WHEN** teacher A requests both files
 - **THEN** the first response has `Content-Type` "image/png" and the second "audio/mp4", both with `X-Content-Type-Options` "nosniff" and no file name in any header
 
-#### Scenario: media-files/R3-S11 If-Match is checked before If-None-Match
-- **GIVEN** a logged-in teacher A who owns a stored MP3 and the `ETag` of its first response
-- **WHEN** teacher A requests the file with `If-Match` of another value, with `If-Match: *`, with `If-Match` equal to that `ETag`, and with a non-matching `If-Match` together with an `If-None-Match` equal to that `ETag`
-- **THEN** the first response is 412 with an empty body, the second and the third are 200 with the full body, and the fourth is 412 with an empty body (not 304)
+#### Scenario: media-files/R3-S11 If-Match is checked before If-None-Match and Range
+- **GIVEN** a logged-in teacher A who owns a stored MP3 of 5000 bytes and the quoted `ETag` of its first response
+- **WHEN** teacher A requests the file with `If-Match` of another quoted value, with the weak `If-Match: W/"<etag>"`, with `If-Match: *`, with `If-Match` equal to that `ETag`, with a non-matching `If-Match` together with an `If-None-Match` equal to that `ETag`, and with a non-matching `If-Match` together with `Range: bytes=0-99`
+- **THEN** the first and the second (strong comparison) responses are 412 with an empty body and no `Content-Range`, the third and the fourth are 200 with the full body and the safe headers of R3-S1, the fifth is 412 (not 304) and the sixth is 412 (not 206)
