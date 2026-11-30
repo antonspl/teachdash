@@ -484,7 +484,8 @@ class MediaReadTest extends MediaApiTest {
 		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
 		TestClient teacher = loggedInAs("a@example.com");
 		MediaRow f1 = createImageFile(teacherA, randomBytes(3000), "image/png");
-		MediaRow f2 = createImageFile(teacherA, randomBytes(3000), "image/png");
+		byte[] f2Bytes = randomBytes(3000);
+		MediaRow f2 = createImageFile(teacherA, f2Bytes, "image/png");
 		UUID course = createCourse(teacherA, "English B1", "en", "en");
 		UUID lesson = createLesson(teacherA, course, "Pictures", 1);
 		UUID part = createPart(teacherA, lesson, "Part", 1);
@@ -501,6 +502,7 @@ class MediaReadTest extends MediaApiTest {
 
 		// when Anna requests the file, then after teacher A closes the lesson for her, after the reopen and after the edit to F2, with If-None-Match
 		Response first = annaClient.get(MEDIA + f1.id());
+		Response secondBefore = annaClient.get(MEDIA + f2.id());
 		List<Response> boris404 = new java.util.ArrayList<>();
 		boris404.add(borisClient.get(MEDIA + f1.id()));
 		teacher.delete(access).then().statusCode(204);
@@ -515,7 +517,7 @@ class MediaReadTest extends MediaApiTest {
 		teacher.patch("/api/teacher/courses/" + course + "/lessons/" + lesson + "/parts/" + part + "/items/" + item, edit)
 				.then().statusCode(200);
 		Response edited = get(annaClient, f1, "If-None-Match", etag);
-		Response second = annaClient.get(MEDIA + f2.id());
+		Response secondAfter = annaClient.get(MEDIA + f2.id());
 		boris404.add(get(borisClient, f1, "If-None-Match", etag));
 
 		// then Anna's first request was 200 with the ETag
@@ -530,7 +532,9 @@ class MediaReadTest extends MediaApiTest {
 		// and after the edit it is 404 again, and F2 is not readable by Anna until a lesson open for her uses it
 		assertEquals(404, edited.statusCode());
 		assertNull(edited.header("ETag"));
-		assertEquals(404, second.statusCode());
+		assertEquals(404, secondBefore.statusCode());
+		assertEquals(200, secondAfter.statusCode());
+		assertArrayEquals(f2Bytes, secondAfter.asByteArray());
 		// and every response to Boris is 404
 		for (Response response : boris404) {
 			assertEquals(404, response.statusCode());
