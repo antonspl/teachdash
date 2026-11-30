@@ -14,7 +14,8 @@ public class MediaSniffer {
 	public static final String AUDIO = "audio";
 
 	private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
-	private static final Set<String> M4A_BRANDS = Set.of("M4A ", "M4B ", "mp42", "isom");
+	/** Only the major brand at offset 8 counts; compatible brands are ignored. */
+	private static final Set<String> M4A_BRANDS = Set.of("M4A ", "M4B ");
 
 	public record Match(String contentType, String kind) {
 	}
