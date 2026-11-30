@@ -120,8 +120,13 @@ public class MediaService {
 				quotaBytes);
 	}
 
-	public void read(UUID teacherId, UUID id) {
-		throw new ApiException(HttpStatus.NOT_IMPLEMENTED, "NOT_IMPLEMENTED");
+	/** A file of another teacher looks like an unknown one. */
+	public MediaFile find(UUID teacherId, UUID id) {
+		return files.findByIdAndTeacher(id, teacherId).orElseThrow(ApiException::notFound);
+	}
+
+	public InputStream open(MediaFile file, long offset, long length) throws IOException {
+		return storage.open(file.storageKey(), offset, length);
 	}
 
 	private void insertWithinQuota(MediaFile media) {

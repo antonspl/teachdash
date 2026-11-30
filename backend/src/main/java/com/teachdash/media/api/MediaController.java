@@ -50,7 +50,83 @@ class MediaController {
 	}
 
 	@GetMapping("/api/media/{id}")
-	void read(@PathVariable UUID id, Principal principal) {
-		media.read(UUID.fromString(principal.getName()), id);
+	ResponseEntity<Resource> read(
+			@PathVariable String id,
+			@RequestHeader(value = HttpHeaders.RANGE, required = false) String rangeHeader,
+			@RequestHeader(value = HttpHeaders.IF_RANGE, required = false) String ifRange,
+			@RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch,
+			Principal principal) throws IOException {
+		MediaFile file = media.find(UUID.fromString(principal.getName()), parseId(id));
+		String etag = "\"" + file.sha256() + "\"";
+		HttpHeaders headers = new HttpHeaders();
+		headers.set(HttpHeaders.ACCEPT_RANGES, "bytes");
+		headers.set("X-Content-Type-Options", "nosniff");
+		headers.set("Content-Security-Policy", "sandbox; default-src 'none'");
+		headers.set(HttpHeaders.CACHE_CONTROL, "private, no-cache");
+		headers.set(HttpHeaders.CONTENT_DISPOSITION, "inline");
+		headers.setETag(etag);
+
+		if (matches(ifNoneMatch, etag)) {
+			return ResponseEntity.status(HttpStatus.NOT_MODIFIED).headers(headers).build();
+		}
+		headers.setContentType(MediaType.parseMediaType(file.contentType()));
+
+		long size = file.sizeBytes();
+		HttpRange range = ifRange == null || ifRange.equals(etag) ? singleRange(rangeHeader) : null;
+		if (range == null) {
+			headers.setContentLength(size);
+			return ResponseEntity.ok().headers(headers).body(new InputStreamResource(media.open(file, 0, size)));
+		}
+		long start = range.getRangeStart(size);
+		if (start >= size) {
+			headers.set(HttpHeaders.CONTENT_RANGE, "bytes */" + size);
+			return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE).headers(headers).build();
+		}
+		long end = range.getRangeEnd(size);
+		long length = end - start + 1;
+		headers.set(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + end + "/" + size);
+		headers.setContentLength(length);
+		return ResponseEntity.status(HttpStatus.PARTIAL_CONTENT)
+				.headers(headers)
+				.body(new InputStreamResource(media.open(file, start, length)));
+	}
+
+	/** An unknown, malformed, multi-range or unparsable Range is ignored. */
+	private static HttpRange singleRange(String header) {
+		if (header == null) {
+			return null;
+		}
+		try {
+			List<HttpRange> ranges = HttpRange.parseRanges(header);
+			return ranges.size() == 1 ? ranges.get(0) : null;
+		}
+		catch (IllegalArgumentException e) {
+			return null;
+		}
+	}
+
+	private static boolean matches(String ifNoneMatch, String etag) {
+		if (ifNoneMatch == null) {
+			return false;
+		}
+		for (String candidate : ifNoneMatch.split(",")) {
+			String value = candidate.strip();
+			if (value.startsWith("W/")) {
+				value = value.substring(2);
+			}
+			if (value.equals("*") || value.equals(etag)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static UUID parseId(String id) {
+		try {
+			return UUID.fromString(id);
+		}
+		catch (IllegalArgumentException e) {
+			throw ApiException.notFound();
+		}
 	}
 }
