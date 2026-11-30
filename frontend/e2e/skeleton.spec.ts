@@ -259,19 +259,27 @@ test('[web-client/R8-S1] Page is served with security headers and works under th
   expectSecurityHeaders(headers)
   await expectIconLoads(page)
   const hasNativeSelect = (await page.locator('select').count()) > 0
+  const loginProblemCount = problems.length
 
   await page.goto('/no-such-page')
   await expect(page.getByText(en.notFound.message)).toBeVisible()
   await expectIconLoads(page)
   // WebKit adds an internal inline style for a native <select>, which the CSP refuses
-  // (design D8). Ignore exactly these two messages there, nothing else.
+  // (design D8). Ignore these two messages only on the login page.
   const webkitSelectNoise = new Set([
     "Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' appears in neither the style-src directive nor the default-src directive of the Content Security Policy.",
     'CSP violation: style-src-attr inline',
   ])
-  const ignoreNoise = browserName === 'webkit' && hasNativeSelect
+  const ignoreLoginNoise = browserName === 'webkit' && hasNativeSelect
   expect(
-    problems.filter((text) => !(ignoreNoise && webkitSelectNoise.has(text))),
+    problems.filter(
+      (text, index) =>
+        !(
+          ignoreLoginNoise &&
+          index < loginProblemCount &&
+          webkitSelectNoise.has(text)
+        ),
+    ),
   ).toEqual([])
 })
 
