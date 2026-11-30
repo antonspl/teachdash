@@ -1,0 +1,200 @@
+package com.teachdash.media.domain;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.NoSuchFileException;
+import java.time.Clock;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.multipart.MultipartFile;
+
+import com.teachdash.accounts.persistence.UserRepository;
+import com.teachdash.common.ApiException;
+import com.teachdash.common.UploadLimit;
+import com.teachdash.media.persistence.MediaFileRepository;
+
+@Service
+public class MediaService implements UploadLimit {
+
+	private static final Logger log = LoggerFactory.getLogger(MediaService.class);
+
+	/** Enough for every signature, the longest being the M4A brand at bytes 8 to 11. */
+	private static final int HEAD_BYTES = 32;
+
+	private final MediaFileRepository files;
+	private final UserRepository users;
+	private final MediaSniffer sniffer;
+	private final FileStorage storage;
+	private final Clock clock;
+	private final TransactionTemplate transaction;
+	private final long imageMaxBytes;
+	private final long audioMaxBytes;
+	private final long quotaBytes;
+
+	MediaService(
+			MediaFileRepository files,
+			UserRepository users,
+			MediaSniffer sniffer,
+			FileStorage storage,
+			Clock clock,
+			PlatformTransactionManager transactionManager,
+			@Value("${teachdash.media.image-max-bytes}") long imageMaxBytes,
+			@Value("${teachdash.media.audio-max-bytes}") long audioMaxBytes,
+			@Value("${teachdash.media.quota-bytes}") long quotaBytes) {
+		this.files = files;
+		this.users = users;
+		this.sniffer = sniffer;
+		this.storage = storage;
+		this.clock = clock;
+		this.transaction = new TransactionTemplate(transactionManager);
+		this.imageMaxBytes = imageMaxBytes;
+		this.audioMaxBytes = audioMaxBytes;
+		this.quotaBytes = quotaBytes;
+	}
+
+	/** The largest per-kind size limit, reported when a request exceeds the multipart limit. */
+	@Override
+	public long largestMaxBytes() {
+		return Math.max(imageMaxBytes, audioMaxBytes);
+	}
+
+	public MediaFile upload(UUID teacherId, MultipartFile file) {
+		if (file == null || file.isEmpty()) {
+			throw ApiException.required("file");
+		}
+		long size = file.getSize();
+		MediaSniffer.Match match = sniffer.sniff(readHead(file))
+				.orElseThrow(ApiException::unsupportedFileType);
+		long maxBytes = MediaSniffer.IMAGE.equals(match.kind()) ? imageMaxBytes : audioMaxBytes;
+		if (size > maxBytes) {
+			throw ApiException.fileTooLarge(maxBytes);
+		}
+		// Not locked: only rejects early, with no write; the locked check below is the authority.
+		if (files.usedBytes(teacherId) + size > quotaBytes) {
+			throw ApiException.mediaQuotaExceeded(quotaBytes);
+		}
+
+		UUID id = UUID.randomUUID();
+		// The key is unrelated to the row id, so it does not reveal it.
+		String key = storageKey(UUID.randomUUID());
+		FileStorage.Stored stored;
+		try (InputStream in = file.getInputStream()) {
+			stored = storage.put(key, in);
+		}
+		catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+
+		MediaFile media = new MediaFile(
+				id,
+				teacherId,
+				match.kind(),
+				match.contentType(),
+				stored.sizeBytes(),
+				stored.sha256(),
+				key,
+				clock.instant().truncatedTo(ChronoUnit.MILLIS));
+		AtomicBoolean callbackDone = new AtomicBoolean();
+		try {
+			transaction.executeWithoutResult(status -> {
+				insertWithinQuota(media);
+				callbackDone.set(true);
+			});
+		}
+		catch (RuntimeException e) {
+			if (callbackDone.get()) {
+				// The commit itself failed: it may have gone through, so the bytes stay.
+				log.warn("The commit of the upload failed, keeping the media bytes {}", key);
+			}
+			else {
+				deleteQuietly(key);
+			}
+			throw e;
+		}
+		return media;
+	}
+
+	public record KindLimit(long maxBytes, List<String> types) {
+	}
+
+	public record Limits(KindLimit image, KindLimit audio, long usedBytes, long quotaBytes) {
+	}
+
+	public Limits limits(UUID teacherId) {
+		return new Limits(
+				new KindLimit(imageMaxBytes, List.of("image/jpeg", "image/png", "image/webp", "image/gif")),
+				new KindLimit(audioMaxBytes, List.of("audio/mpeg", "audio/mp4")),
+				files.usedBytes(teacherId),
+				quotaBytes);
+	}
+
+	/** A file of another teacher looks like an unknown one. */
+	public MediaFile find(UUID teacherId, UUID id) {
+		return files.findByIdAndTeacher(id, teacherId).orElseThrow(ApiException::notFound);
+	}
+
+	/** A row without bytes (for example after a restore without the media volume) looks like an unknown id. */
+	public void requireBytes(MediaFile file) {
+		if (!storage.exists(file.storageKey())) {
+			throw missingBytes(file);
+		}
+	}
+
+	public InputStream open(MediaFile file, long offset, long length) throws IOException {
+		try {
+			return storage.open(file.storageKey(), offset, length);
+		}
+		catch (NoSuchFileException e) {
+			throw missingBytes(file);
+		}
+	}
+
+	private static ApiException missingBytes(MediaFile file) {
+		log.warn("The bytes of media file {} are missing from the storage", file.id());
+		return ApiException.notFound();
+	}
+
+	private void insertWithinQuota(MediaFile media) {
+		// The row lock serialises the quota check and the insert of one teacher's parallel uploads.
+		users.findActiveByIdForUpdate(media.teacherId())
+				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
+		if (files.usedBytes(media.teacherId()) + media.sizeBytes() > quotaBytes) {
+			throw ApiException.mediaQuotaExceeded(quotaBytes);
+		}
+		files.insert(media);
+	}
+
+	private void deleteQuietly(String key) {
+		try {
+			storage.delete(key);
+		}
+		catch (IOException e) {
+			log.warn("Could not delete media bytes {} after a failed upload", key, e);
+		}
+	}
+
+	private static byte[] readHead(MultipartFile file) {
+		try (InputStream in = file.getInputStream()) {
+			return in.readNBytes(HEAD_BYTES);
+		}
+		catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	private static String storageKey(UUID id) {
+		String text = id.toString();
+		return text.substring(0, 2) + "/" + text.substring(2, 4) + "/" + text;
+	}
+}

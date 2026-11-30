@@ -13,16 +13,22 @@ public class ApiException extends RuntimeException {
 	private final HttpStatus status;
 	private final String code;
 	private final List<FieldErrorDetail> errors;
+	private final Long limitBytes;
 
 	public ApiException(HttpStatus status, String code) {
-		this(status, code, List.of());
+		this(status, code, List.of(), null);
 	}
 
 	private ApiException(HttpStatus status, String code, List<FieldErrorDetail> errors) {
+		this(status, code, errors, null);
+	}
+
+	private ApiException(HttpStatus status, String code, List<FieldErrorDetail> errors, Long limitBytes) {
 		super(code);
 		this.status = status;
 		this.code = code;
 		this.errors = errors;
+		this.limitBytes = limitBytes;
 	}
 
 	public static ApiException notFound() {
@@ -60,6 +66,22 @@ public class ApiException extends RuntimeException {
 				List.of(new FieldErrorDetail(field, code)));
 	}
 
+	public static ApiException required(String field) {
+		return fields(List.of(new FieldErrorDetail(field, FieldErrorCodes.REQUIRED)));
+	}
+
+	public static ApiException fileTooLarge(long limitBytes) {
+		return new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE", List.of(), limitBytes);
+	}
+
+	public static ApiException unsupportedFileType() {
+		return new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_FILE_TYPE");
+	}
+
+	public static ApiException mediaQuotaExceeded(long limitBytes) {
+		return new ApiException(HttpStatus.CONFLICT, "MEDIA_QUOTA_EXCEEDED", List.of(), limitBytes);
+	}
+
 	public static ApiException fields(List<FieldErrorDetail> details) {
 		return new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", FieldErrorCodes.reduce(details));
 	}
@@ -78,5 +100,10 @@ public class ApiException extends RuntimeException {
 
 	public List<FieldErrorDetail> errors() {
 		return errors;
+	}
+
+	/** The limit that was exceeded, or null for errors that have none. */
+	public Long limitBytes() {
+		return limitBytes;
 	}
 }

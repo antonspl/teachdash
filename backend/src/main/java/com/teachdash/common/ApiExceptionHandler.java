@@ -26,6 +26,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import jakarta.validation.ConstraintViolation;
@@ -39,13 +41,40 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
+	private final UploadLimit uploadLimit;
+
+	ApiExceptionHandler(UploadLimit uploadLimit) {
+		this.uploadLimit = uploadLimit;
+	}
+
 	@ExceptionHandler(ApiException.class)
 	ResponseEntity<ProblemDetail> handle(ApiException e) {
 		ProblemDetail problem = problem(e.status(), e.code());
 		if (!e.errors().isEmpty()) {
 			problem.setProperty("errors", e.errors());
 		}
+		if (e.limitBytes() != null) {
+			problem.setProperty("limitBytes", e.limitBytes());
+		}
 		return ResponseEntity.status(e.status()).body(problem);
+	}
+
+	/** An unreadable multipart body, such as a missing boundary; the size limit has its own handler. */
+	@ExceptionHandler(MultipartException.class)
+	ResponseEntity<ProblemDetail> handleMalformedMultipart(MultipartException e) {
+		log.warn("Malformed multipart request: {}", e.getClass().getSimpleName());
+		return ResponseEntity.badRequest().body(problem(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST"));
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
+			MaxUploadSizeExceededException ex,
+			HttpHeaders headers,
+			HttpStatusCode status,
+			WebRequest request) {
+		ProblemDetail problem = problem(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE");
+		problem.setProperty("limitBytes", uploadLimit.largestMaxBytes());
+		return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(problem);
 	}
 
 	@Override

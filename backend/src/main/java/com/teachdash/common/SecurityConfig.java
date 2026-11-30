@@ -13,12 +13,15 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 
 import com.teachdash.accounts.api.SessionRevocationFilter;
 import com.teachdash.accounts.persistence.UserRepository;
 
+import jakarta.servlet.http.HttpServletRequest;
 
 @Configuration(proxyBeanMethods = false)
 class SecurityConfig {
@@ -59,7 +62,7 @@ class SecurityConfig {
 						.requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
 						.anyRequest().authenticated())
 				.csrf(csrf -> csrf
-						.spa()
+						.csrfTokenRequestHandler(new HeaderOnlyCsrfTokenRequestHandler())
 						.csrfTokenRepository(csrfRepository))
 				.addFilterAfter(new SessionRevocationFilter(users), SecurityContextHolderFilter.class)
 				.requestCache(cache -> cache.requestCache(new NullRequestCache()))
@@ -70,6 +73,22 @@ class SecurityConfig {
 						.accessDeniedHandler((request, response, exception) ->
 								ProblemJson.write(response, 403, "Forbidden", deniedCode(exception))))
 				.build();
+	}
+
+	/**
+	 * Like the SPA handler but reads the token only from the header. The default falls back to
+	 * request.getParameter, which makes Tomcat parse a whole multipart body before the 403.
+	 */
+	private static final class HeaderOnlyCsrfTokenRequestHandler extends CsrfTokenRequestAttributeHandler {
+
+		HeaderOnlyCsrfTokenRequestHandler() {
+			setCsrfRequestAttributeName(null);
+		}
+
+		@Override
+		public String resolveCsrfTokenValue(HttpServletRequest request, CsrfToken csrfToken) {
+			return request.getHeader(csrfToken.getHeaderName());
+		}
 	}
 
 	private static String deniedCode(Exception exception) {

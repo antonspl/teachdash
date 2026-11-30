@@ -10,7 +10,10 @@ FROM eclipse-temurin:25-jre
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl \
  && rm -rf /var/lib/apt/lists/*
-RUN useradd --system --no-create-home teachdash
+RUN groupadd --system --gid 10001 teachdash \
+ && useradd --system --no-create-home --uid 10001 --gid 10001 teachdash \
+ && mkdir -p /data/media \
+ && chown teachdash:teachdash /data/media
 WORKDIR /app
 COPY --from=build /app/build/libs/*.jar app.jar
 USER teachdash

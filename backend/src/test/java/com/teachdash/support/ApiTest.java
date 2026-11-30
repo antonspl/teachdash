@@ -1,6 +1,10 @@
 package com.teachdash.support;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -30,15 +34,13 @@ import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** Real app on a random port, shared Postgres container, tables emptied before each test. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(TestClockConfig.class)
-@TestPropertySource(properties = {
-		"teachdash.rate-limit.join.max=1000000",
-		"teachdash.rate-limit.preview.max=1000000" })
+@ActiveProfiles("test")
 public abstract class ApiTest {
 
 	protected static final String APP_BASE_URL = "http://localhost:5173";
@@ -47,6 +49,27 @@ public abstract class ApiTest {
 
 	private static final PostgreSQLContainer POSTGRES =
 			new PostgreSQLContainer("postgres:17-alpine");
+
+	/** One media directory per JVM; the media tests empty it before each test and touch nothing else. */
+	private static final String MEDIA_DIR = createMediaDir();
+
+	private static String createMediaDir() {
+		try {
+			Path dir = Files.createTempDirectory("teachdash-media-test-");
+			Runtime.getRuntime().addShutdownHook(new Thread(() -> deleteRecursively(dir)));
+			return dir.toString();
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	private static void deleteRecursively(Path dir) {
+		try (var paths = Files.walk(dir)) {
+			paths.sorted(java.util.Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
+		} catch (IOException e) {
+			// best effort at JVM exit
+		}
+	}
 
 	static {
 		POSTGRES.start(); // stopped by Testcontainers' Ryuk when the JVM exits
@@ -57,6 +80,7 @@ public abstract class ApiTest {
 		registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
 		registry.add("spring.datasource.username", POSTGRES::getUsername);
 		registry.add("spring.datasource.password", POSTGRES::getPassword);
+		registry.add("teachdash.media.dir", () -> MEDIA_DIR);
 		registry.add("APP_BASE_URL", () -> APP_BASE_URL);
 	}
 
