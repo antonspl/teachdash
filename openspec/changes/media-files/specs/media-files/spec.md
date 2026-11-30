@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R1 A teacher uploads an image or audio file to their library
-`POST /api/teacher/media` (multipart part `file`, CSRF header) SHALL store the file in the caller's library and return 201 `{id, kind, contentType, sizeBytes}`. Only the bytes decide the type (JPEG, PNG, WebP, GIF; MP3; M4A with the `ftyp` major brand `M4A ` or `M4B `), else 415 `UNSUPPORTED_FILE_TYPE`; a missing or empty `file` is 400 (field `file`, `REQUIRED`); a malformed multipart request is 400 `MALFORMED_REQUEST`. Bytes are stored first; then a short transaction locks the user row, checks the quota and inserts the row. Only a teacher may upload. A file has no `en` or `ru` text.
+`POST /api/teacher/media` (multipart part `file`, CSRF header) SHALL store the file in the caller's library, return 201 `{id, kind, contentType, sizeBytes}`. Only the bytes decide the type (JPEG, PNG, WebP, GIF, MP3, M4A with major brand `M4A ` or `M4B `), else 415 `UNSUPPORTED_FILE_TYPE`; a missing or empty `file` is 400 `REQUIRED`; malformed multipart is 400 `MALFORMED_REQUEST`. Bytes are stored first, then a short transaction checks the quota and inserts the row. Teachers only.
 
 #### Scenario: media-files/R1-S1 A teacher uploads a JPEG and gets its id
 - **GIVEN** a logged-in teacher A and a valid JPEG of 800 bytes
@@ -122,7 +122,7 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 - **THEN** the first response is 415 `UNSUPPORTED_FILE_TYPE` (not 413) and the second is 413 `FILE_TOO_LARGE` (not 409), and nothing is stored
 
 ### Requirement: R3 The owner teacher reads a file, with Range
-`GET /api/media/{id}` SHALL serve the owner teacher only; another user or a bad id gives 404 `NOT_FOUND`, no session 401. No `Range`: 200; one range: 206; unsatisfiable: 416 with `Content-Range: bytes */size`; multi-range or bad `Range`: ignored (200). Every response has the stored `Content-Type`, `nosniff`, a `sandbox` CSP, `private, no-cache`, an `ETag` (sha256), `inline`; a non-matching `If-Match`: 412, evaluated before `If-None-Match`; a matching `If-None-Match`: 304. `If-Range` equal to the ETag applies the Range, else 200. Not compressed.
+`GET /api/media/{id}` SHALL serve the owner teacher only; others and bad ids: 404, no session 401. No `Range`: 200; one range: 206; unsatisfiable: 416 (`Content-Range: bytes */size`); multi-range or bad `Range`: 200. Every response has the stored `Content-Type`, `nosniff`, a `sandbox` CSP, `private, no-cache`, an `ETag` (sha256), `inline`, not compressed. A non-matching `If-Match`: 412, before `If-None-Match`; a matching `If-None-Match`: 304. `If-Range` equal to the ETag applies the Range, else 200.
 
 #### Scenario: media-files/R3-S1 The owner reads the whole file with the safe headers
 - **GIVEN** a logged-in teacher A who owns a stored MP3 of 5000 bytes
