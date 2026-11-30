@@ -157,6 +157,121 @@ test.describe('Menu fixture', () => {
     }
   })
 
+  test('[web-client/R36-S5] Arrow keys, Home, End and Escape work across the radios', async ({
+    page,
+  }) => {
+    const opener = page.getByRole('button', { name: 'Menu', exact: true })
+    const menu = page.getByRole('menu')
+    const group = menu.getByRole('group', { name: 'Interface language' })
+    const radios = group.getByRole('menuitemradio')
+    const english = radios.nth(0)
+    const russian = radios.nth(1)
+    const first = menu.getByRole('menuitem', { name: 'See additional' })
+    const last = menu.getByRole('menuitem', { name: 'Go to the next view' })
+
+    await opener.click()
+    await first.focus()
+    await page.keyboard.press('ArrowDown')
+    await expect(english).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(russian).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(last).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowUp')
+    await expect(last).toBeFocused()
+    await page.keyboard.press('Home')
+    await expect(menu.getByRole('menuitem').first()).toBeFocused()
+    await page.keyboard.press('End')
+    await expect(last).toBeFocused()
+    await page.keyboard.press('ArrowUp')
+    await expect(russian).toBeFocused()
+
+    await page.keyboard.press('Escape')
+    await expect(menu).toBeHidden()
+    await expect(opener).toHaveAttribute('aria-expanded', 'false')
+    await expect(opener).toBeFocused()
+  })
+
+  test('Radios expose aria-checked, a visible group label and their own lang', async ({
+    page,
+  }) => {
+    await page.getByRole('button', { name: 'Menu', exact: true }).click()
+    const menu = page.getByRole('menu')
+    const group = menu.getByRole('group', { name: 'Interface language' })
+    const labelId = await group.getAttribute('aria-labelledby')
+    const label = page.locator(`[id="${labelId}"]`)
+    await expect(label).toBeVisible()
+    await expect(label).toHaveText('Interface language')
+    expect(await label.evaluate((node) => node.tabIndex)).toBe(-1)
+    expect(await label.getAttribute('aria-hidden')).toBeNull()
+
+    const english = group.getByRole('menuitemradio', { name: 'English' })
+    const russian = group.getByRole('menuitemradio', { name: 'Русский' })
+    await expect(english).toHaveAttribute('aria-checked', 'true')
+    await expect(russian).toHaveAttribute('aria-checked', 'false')
+    await expect(english).toHaveAttribute('lang', 'en')
+    await expect(russian).toHaveAttribute('lang', 'ru')
+  })
+
+  test('Enter, Space and click on a radio choose it, close the menu and focus the opener', async ({
+    page,
+  }) => {
+    const opener = page.getByRole('button', { name: 'Menu', exact: true })
+    const menu = page.getByRole('menu')
+    const fixture = page.getByRole('main')
+    const russian = menu.getByRole('menuitemradio', { name: 'Русский' })
+
+    for (const [index, activation] of ['click', 'Enter', 'Space'].entries()) {
+      await opener.click()
+      if (activation === 'click') await russian.click()
+      else {
+        await russian.focus()
+        await russian.press(activation)
+      }
+      await expect(fixture).toHaveAttribute(
+        'data-language-selections',
+        String(index + 1),
+      )
+      await expect(fixture).toHaveAttribute('data-language', 'ru')
+      await expect(menu).toBeHidden()
+      await expect(opener).toBeFocused()
+    }
+    await opener.click()
+    await expect(russian).toHaveAttribute('aria-checked', 'true')
+  })
+
+  test('A modified or non-primary click on a link item skips the handler, a plain click runs it', async ({
+    page,
+  }) => {
+    const opener = page.getByRole('button', { name: 'Menu', exact: true })
+    const menu = page.getByRole('menu')
+    const link = menu.getByRole('menuitem', { name: 'Go to the next view' })
+    const fixture = page.getByRole('main')
+    for (const options of [
+      { modifiers: ['Shift' as const] },
+      { modifiers: ['Alt' as const] },
+      { modifiers: ['ControlOrMeta' as const] },
+    ]) {
+      await opener.click()
+      // Keep the browser from leaving the page for a new window or download.
+      await link.evaluate((node) =>
+        node.addEventListener('click', (e) => e.preventDefault(), {
+          once: true,
+        }),
+      )
+      await link.click(options)
+      await expect(menu).toBeHidden()
+      await expect(fixture).toHaveAttribute('data-link-selections', '0')
+    }
+    // A middle click fires no click event, so the handler does not run either.
+    await opener.click()
+    await link.click({ button: 'middle' })
+    await expect(fixture).toHaveAttribute('data-link-selections', '0')
+    await link.click()
+    await expect(fixture).toHaveAttribute('data-link-selections', '1')
+  })
+
   test('[web-client/R34-S5] The opener tooltip stays hidden while the menu is open', async ({
     page,
   }) => {
@@ -280,4 +395,26 @@ test('A menu closes when its opener scrolls out of view and reopens on return', 
   await opener.press('Enter')
   await expect(menu).toBeVisible()
   await expect(first).toBeFocused()
+})
+
+test('A custom trigger stays a native button and keeps the menu attributes', async ({
+  page,
+}) => {
+  await mountMenu(page, 'en', { customTrigger: true })
+  const opener = page.getByRole('button', { name: 'Menu', exact: true })
+  const menu = page.getByRole('menu', { name: 'Anna Petrova Teacher' })
+
+  expect(await opener.evaluate((node) => node.tagName)).toBe('BUTTON')
+  await expect(opener).toHaveAttribute('aria-haspopup', 'menu')
+  await expect(opener).toHaveAttribute('aria-expanded', 'false')
+  await opener.press('Enter')
+  await expect(menu).toBeVisible()
+  await expect(opener).toHaveAttribute('aria-expanded', 'true')
+  await expect(opener).toHaveAttribute(
+    'aria-controls',
+    (await menu.getAttribute('id'))!,
+  )
+  await expect(menu.getByRole('menuitem').first()).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(opener).toBeFocused()
 })

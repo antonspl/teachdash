@@ -4,7 +4,7 @@ Frontend-only change. Land a Vitest or Playwright test for each scenario with `[
 
 ## 1. Menu extensions
 
-- [ ] 1.1 Extend `frontend/src/ui/Menu.tsx` as in design decision 7: `menuitemradio` items with `aria-checked`, a visible group label that names a `role="group"` through `aria-labelledby`, a custom trigger prop (the opener stays a native `<button>` as web-client R35 requires, and the shared button stays the default), a per-item `lang`, a link item that passes Cmd, Ctrl, Shift, Alt and non-primary clicks through, and the head outside `role="menu"` if the accessibility check flags it. Keep the `e2e/fixtures/menu.tsx` fixture working. Add fixture cases in `menu.spec.ts` for radios, the group label and the arrow, Home, End and Escape order across the radios, and Enter and Space on a radio. Cover web-client/R36-S5 in the fixture and keep web-client/R35-S1 through R35-S6 green.
+- [x] 1.1 Extend `frontend/src/ui/Menu.tsx` as in design decision 7: `menuitemradio` items with `aria-checked`, a visible group label that names a `role="group"` through `aria-labelledby`, a custom trigger prop (the opener stays a native `<button>` as web-client R35 requires, and the shared button stays the default), a per-item `lang`, a link item that passes Cmd, Ctrl, Shift, Alt and non-primary clicks through, and the head outside `role="menu"` if the accessibility check flags it. Keep the `e2e/fixtures/menu.tsx` fixture working. Add fixture cases in `menu.spec.ts` for radios, the group label and the arrow, Home, End and Escape order across the radios, and Enter and Space on a radio. Cover web-client/R36-S5 in the fixture and keep web-client/R35-S1 through R35-S6 green.
 
 ## 2. Frame, rail and focus
 

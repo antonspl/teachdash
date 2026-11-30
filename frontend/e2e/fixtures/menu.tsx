@@ -6,7 +6,7 @@ import en from '../../src/i18n/en.json'
 import '../../src/styles/base.css'
 import '../../src/styles/tokens.css'
 import { IconButton } from '../../src/ui/IconButton'
-import { Menu } from '../../src/ui/Menu'
+import { Menu, type MenuTriggerProps } from '../../src/ui/Menu'
 import styles from './menuFixture.module.css'
 
 const wideLayout = window.matchMedia('(min-width: 64rem)')
@@ -23,6 +23,7 @@ const copy =
         language: 'Посмотреть дополнительные настройки языка интерфейса',
         go: 'Перейти к следующему разделу',
         destination: 'Следующий раздел',
+        languageLabel: 'Язык интерфейса',
       }
     : {
         before: 'Before menu',
@@ -35,6 +36,7 @@ const copy =
         language: 'See additional interface language settings',
         go: 'Go to the next view',
         destination: 'Next view',
+        languageLabel: 'Interface language',
       }
 
 function subscribe(listener: () => void) {
@@ -45,10 +47,32 @@ function subscribe(listener: () => void) {
 const i18n = i18next.createInstance()
 void i18n.init({ lng: 'en', resources: { en: { translation: en } } })
 
-function MenuFixture({ competingTooltip }: { competingTooltip: boolean }) {
+const languages = [
+  { code: 'en', name: 'English' },
+  { code: 'ru', name: 'Русский' },
+]
+
+function CustomTrigger(props: MenuTriggerProps) {
+  return (
+    <button {...props} type="button" className={styles.customTrigger}>
+      {copy.label}
+    </button>
+  )
+}
+
+function MenuFixture({
+  competingTooltip,
+  customTrigger,
+}: {
+  competingTooltip: boolean
+  customTrigger: boolean
+}) {
   const wide = useSyncExternalStore(subscribe, () => wideLayout.matches)
   const [sameViewSelections, setSameViewSelections] = useState(0)
   const [destinationSelections, setDestinationSelections] = useState(0)
+  const [language, setLanguage] = useState('en')
+  const [languageSelections, setLanguageSelections] = useState(0)
+  const [linkSelections, setLinkSelections] = useState(0)
   const destination = useRef<HTMLHeadingElement>(null)
 
   useLayoutEffect(() => {
@@ -60,11 +84,15 @@ function MenuFixture({ competingTooltip }: { competingTooltip: boolean }) {
       className={styles.fixture}
       data-same-view-selections={sameViewSelections}
       data-destination-selections={destinationSelections}
+      data-language={language}
+      data-language-selections={languageSelections}
+      data-link-selections={linkSelections}
     >
       <div className={styles.controls}>
         <input type="text" aria-label={copy.before} />
         <Menu
-          label={copy.label}
+          label={customTrigger ? undefined : copy.label}
+          trigger={customTrigger ? CustomTrigger : undefined}
           tooltip={copy.tooltip}
           name={copy.name}
           roleLabel={copy.role}
@@ -91,6 +119,22 @@ function MenuFixture({ competingTooltip }: { competingTooltip: boolean }) {
               ],
             },
             {
+              id: 'languages',
+              label: copy.languageLabel,
+              actions: languages.map(({ code, name }) => ({
+                id: code,
+                kind: 'radio' as const,
+                label: name,
+                lang: code,
+                checked: language === code,
+                onSelect: (opener: HTMLButtonElement) => {
+                  setLanguage(code)
+                  setLanguageSelections((count) => count + 1)
+                  opener.focus()
+                },
+              })),
+            },
+            {
               id: 'navigation',
               actions: [
                 {
@@ -100,6 +144,7 @@ function MenuFixture({ competingTooltip }: { competingTooltip: boolean }) {
                   href: '#destination',
                   onSelect: (_, event) => {
                     event.preventDefault()
+                    setLinkSelections((count) => count + 1)
                     setDestinationSelections((count) => count + 1)
                   },
                 },
@@ -127,5 +172,6 @@ const container = document.getElementById('fixture')!
 createRoot(container).render(
   <MenuFixture
     competingTooltip={container.dataset.competingTooltip === 'true'}
+    customTrigger={container.dataset.customTrigger === 'true'}
   />,
 )
