@@ -2,14 +2,14 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Add the schema migration (V21, next free version at the time, renumbered at merge: the unique on `lessons (id, course_id)` and the table `lesson_access` with its foreign keys and the index) and stubs so the tests compile and fail at their THEN step: `LessonAccessController` with the three endpoints returning 501 (STUB), `LessonAccessService` and `LessonAccessRepository` as empty stubs (STUB). Verify with `./gradlew compileTestJava`. List the stubs (temporary) and the migration (permanent) in the PR description
-- [ ] 1.2 Add test helpers: direct setup of courses, lessons, assigned students and access rows (through repositories or SQL, not the endpoints under test), and a `TestClient` call for each of the three endpoints (with and without CSRF)
-- [ ] 1.3 Write tests for lesson-access R1-S1 to R1-S4 (open in English and Russian, repeat and new time after close, close, independence) with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; verify each fails at its THEN step
-- [ ] 1.4 Write tests for lesson-access R1-S5 to R1-S8 (the not-found cases on open and on close, including an unassigned student and a student of another course, roles and CSRF, a role or session error before a malformed id, another teacher's access at course, student and lesson level); verify each fails at its THEN step
-- [ ] 1.5 Write the test for lesson-access R1-S9 (open in parallel with unassign and with student removal, using `support/Parallel`); verify it fails at its THEN step
-- [ ] 1.6 Write tests for lesson-access R2-S1 to R2-S5 (order, the exact five properties and the empty list, one student and one course only, not-found cases, roles and a role or session error before a malformed id); verify each fails at its THEN step
-- [ ] 1.7 Write tests for lesson-access R3-S1 to R3-S5 through the real endpoints and services (unassign and assign again, student removal, teacher deactivation, lesson delete, course delete); no test that only proves the migration ran; verify each fails at its THEN step
-- [ ] 1.8 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test fails at its THEN step, not in setup, and every scenario ID has a test
+- [x] 1.1 Add the schema migration (V21, next free version at the time, renumbered at merge: the unique on `lessons (id, course_id)` and the table `lesson_access` with its foreign keys and the index) and stubs so the tests compile and fail at their THEN step: `LessonAccessController` with the three endpoints returning 501 (STUB), `LessonAccessService` and `LessonAccessRepository` as empty stubs (STUB). Verify with `./gradlew compileTestJava`. List the stubs (temporary) and the migration (permanent) in the PR description
+- [x] 1.2 Add test helpers: direct setup of courses, lessons, assigned students and access rows (through repositories or SQL, not the endpoints under test), and a `TestClient` call for each of the three endpoints (with and without CSRF)
+- [x] 1.3 Write tests for lesson-access R1-S1 to R1-S4 (open in English and Russian, repeat and new time after close, close, independence) with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; verify each fails at its THEN step
+- [x] 1.4 Write tests for lesson-access R1-S5 to R1-S8 (the not-found cases on open and on close, including an unassigned student and a student of another course, roles and CSRF, a role or session error before a malformed id, another teacher's access at course, student and lesson level); verify each fails at its THEN step
+- [x] 1.5 Write the test for lesson-access R1-S9 (open in parallel with unassign and with student removal, using `support/Parallel`); verify it fails at its THEN step
+- [x] 1.6 Write tests for lesson-access R2-S1 to R2-S5 (order, the exact five properties and the empty list, one student and one course only, not-found cases, roles and a role or session error before a malformed id); verify each fails at its THEN step
+- [x] 1.7 Write tests for lesson-access R3-S1 to R3-S5 through the real endpoints and services (unassign and assign again, student removal, teacher deactivation, lesson delete, course delete); no test that only proves the migration ran; verify each fails at its THEN step (R3-S5 deletes the course row directly: no course delete endpoint or service exists yet)
+- [x] 1.8 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test fails at its THEN step, not in setup, and every scenario ID has a test
 
 ## 2. Test review
 
