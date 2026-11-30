@@ -33,6 +33,11 @@ public class ImageItemType implements ItemType<ImagePayload> {
 		return List.of(parsedMediaId(payload));
 	}
 
+	@Override
+	public String mediaKind() {
+		return "image";
+	}
+
 	private static UUID parsedMediaId(ImagePayload payload) {
 		if (payload == null || payload.mediaId() == null) {
 			throw new IllegalStateException(CORRUPT);

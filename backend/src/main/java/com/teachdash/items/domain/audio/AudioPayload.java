@@ -1,8 +1,13 @@
 package com.teachdash.items.domain.audio;
 
-// STUB: no validation yet; pass 2 adds the constraints.
+import com.teachdash.common.validation.NotBlankIfPresent;
+import com.teachdash.items.domain.image.CanonicalUuid;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
 public record AudioPayload(
-		String mediaId,
-		String script,
+		@NotBlank @CanonicalUuid String mediaId,
+		@NotBlankIfPresent @Size(max = 20000) String script,
 		Boolean scriptHidden) {
 }
