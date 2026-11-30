@@ -31,12 +31,14 @@ class MediaUploadInsertFailureTest extends MediaApiTest {
 		Response response = teacher.postMultipart(
 				"/api/teacher/media", "file", "a.png", "image/png", MediaFixtures.png());
 
-		// then the response is 500 INTERNAL_ERROR without a stack trace, and there is no row and no usage
+		// then the response is 500 INTERNAL_ERROR without a stack trace, and there is no row, no usage and no bytes
 		assertEquals(500, response.statusCode());
 		assertEquals("INTERNAL_ERROR", response.jsonPath().getString("code"));
 		assertFalse(response.asString().contains("Exception"));
 		assertFalse(response.asString().contains("at com.teachdash"));
 		assertEquals(0, countRows("media_files"));
 		assertEquals(0, usedBytes(teacherA));
+		assertEquals(java.util.List.of(), storedKeys());
+		assertEquals(java.util.List.of(), tempFiles());
 	}
 }
