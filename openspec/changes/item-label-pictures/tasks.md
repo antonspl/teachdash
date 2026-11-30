@@ -17,7 +17,7 @@
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 Replace `ItemType.mediaIds` with `mediaRefs` (new record `MediaRef(path, id)`), adapt `ImageItemType`, `AudioItemType`, `ItemPayloadValidator.Validated` and `ItemService` (create and edit), and make `requireOwnMedia` report one `INVALID_FORMAT` per failing reference at `payload.<path>` (design D3); verify the item-image and item-audio tests stay green unchanged
+- [ ] 3.1 Replace `ItemType.mediaIds` with `mediaRefs` (new record `MediaRef(path, id)`), adapt `ImageItemType`, `AudioItemType`, `ItemPayloadValidator.Validated` (`mediaIds` becomes `mediaRefs`), `ItemController` (create passes the references), `ItemService.create` (signature) and `edit`, `ItemRepository.replaceMedia` (distinct ids), and make `requireOwnMedia` report one `INVALID_FORMAT` per failing reference at `payload.<path>` (design D3); verify the item-image and item-audio tests stay green unchanged
 - [ ] 3.2 `LabelPicturesPayload` and `LabelPicture` with their constraints, `LabelPicturesItemType.extraChecks` and `mediaRefs` (design D1, D2, D3); verify R2-S1 to R2-S8 pass
 - [ ] 3.3 `LabelPicturesItemType.studentView` and the student records (design D4); verify R1-S6 to R1-S9 pass
 - [ ] 3.4 Links and file check for `label-pictures` through the existing `ItemService` path; verify R1-S1 to R1-S5, R1-S10, R3-S1, R3-S2 and student-content R3-S4 pass

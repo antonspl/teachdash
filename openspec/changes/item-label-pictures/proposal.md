@@ -16,7 +16,18 @@ Issue #231. This PR is stacked on branch `media-cleanup` (PR #272), which is sta
 | 8 | Languages? | `en` and `ru` (Cyrillic) labels. |
 | 9 | Size? | About 18-20 new scenarios (20: R1 10, R2 8, R3 2) plus the MODIFIED `student-content` R3 (R3-S4 covers all 17 types including `label-pictures`; its other four scenarios copied verbatim). |
 
-Details the writer fixed from the decisions, for the engineer to confirm at the spec gate: the shuffle starts from the list of labels and extra labels sorted together by `String.compareTo`, and the seed is `String.join("\u0000", sortedLabels + sortedExtraLabels).hashCode()` (as matching); `mode` missing or `null` is `REQUIRED`, every other string, blank ones included, is `INVALID_FORMAT`; `extraLabels` `[]` is accepted in every mode; the limits (Bean Validation style) are checked first, then the structure rules (extra labels in the mode "type", repeats), then the files, as in word-box and matching.
+Fix round after the spec critique (draft PR #273), the engineer's decisions:
+
+| # | Question | Engineer's answer |
+|---|---|---|
+| 10 | Count and entry errors? | Keep Bean Validation for counts and entries; errors on different fields are reported together. So 13 pictures with the first label "" give `[pictures TOO_LONG, pictures[0].label REQUIRED]` and a single picture with the label "" gives `[pictures TOO_SHORT, pictures[0].label REQUIRED]`. R2, R2-S3 and design D2 agree. |
+| 11 | Order of checks? | Payload rules, then the version of an edit, then the files (design D3, R3). R3-S2 adds a bad payload with a stale version: 400, the payload rules first. |
+| 12 | Seed? | From the combined sorted list of labels and extra labels only: `String.join("\u0000", sorted(labels and extraLabels)).hashCode()`, so the split between labels and distractors cannot be recovered from the order. R1-S6, R1-S7, R1 and D4 are updated. |
+| 13 | Impact and task 3.1? | Name `ItemController` (create passes the references), `Validated.mediaIds` becoming `mediaRefs`, the `ItemService.create` signature and `ItemRepository.replaceMedia` with distinct ids. |
+| 14 | More cases? | `extraLabels: []` in the mode "type" is accepted (R2-S5); a 12-picture case with failing indexes 2 and 10 proves numeric error sorting (R2-S8 (e)); the student negative case (no access to an unlinked file) is `media-files` R3-S7 and R3-S14, no new scenario (design D5). |
+| 15 | Alt reveals the label? | A teacher-written alt can reveal the label; the UI should warn the teacher; there is no validation (design Risks). |
+
+Details the writer fixed from the decisions, for the engineer to confirm at the spec gate: the shuffle starts from the list of labels and extra labels sorted together by `String.compareTo` (see decision 12 for the seed); `mode` missing or `null` is `REQUIRED`, every other string, blank ones included, is `INVALID_FORMAT`; `extraLabels` `[]` is accepted in every mode; the limits (Bean Validation) are reported together, then the structure rules (extra labels in the mode "type", repeats), then the files (decisions 10 and 11).
 
 ## Research angles
 
@@ -44,7 +55,7 @@ A teacher wants a "label the pictures" exercise: two or more uploaded pictures, 
 
 ## Impact
 
-- Backend: new `items/domain/labelpictures/` (`LabelPicturesItemType`, `LabelPicturesPayload`, `LabelPicture`, `LabelPicturesStudentView`, `LabelPicturesStudentPicture`); `ItemType.mediaIds` becomes `mediaRefs` (a new record `MediaRef(path, id)`), with `ImageItemType` and `AudioItemType` adapted; `ItemPayloadValidator.Validated` and `ItemService` carry the references; `requireOwnMedia` reports one error per failing reference. No migration, no new dependency, no new error code.
+- Backend: new `items/domain/labelpictures/` (`LabelPicturesItemType`, `LabelPicturesPayload`, `LabelPicture`, `LabelPicturesStudentView`, `LabelPicturesStudentPicture`); `ItemType.mediaIds` becomes `mediaRefs` (a new record `MediaRef(path, id)`), with `ImageItemType` and `AudioItemType` adapted; `ItemPayloadValidator.Validated.mediaIds` becomes `mediaRefs`; `ItemController` passes the references to `ItemService.create` (whose signature changes from ids to references); `requireOwnMedia` reports one error per failing reference; `ItemRepository.replaceMedia` writes the distinct ids. No migration, no new dependency, no new error code.
 - Tests: `items/api/LabelPicturesItemTest`, `items/api/LabelPicturesPayloadTest`, `items/domain/labelpictures/LabelPicturesItemTypeTest`, and the extended student-content R3-S4 test; the item-image and item-audio tests stay green unchanged.
 - Depends on PRs #272, #271, #270 and #269.
 
