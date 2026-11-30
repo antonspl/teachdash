@@ -14,14 +14,33 @@
 }
 
 :8081 {
-	encode zstd gzip
 	header -Server
 
 	handle /healthz {
 		respond 200
 	}
 
+	# Media is already compressed and is read with Range; encode would break both.
+	handle /api/media/* {
+		reverse_proxy {$BACKEND_UPSTREAM:backend:8080}
+	}
+
+	# The only route that takes large bodies. 32MB (decimal) is above the backend's
+	# multipart limit, so the backend answers a too-large file in JSON.
+	@upload {
+		method POST
+		path /api/teacher/media
+	}
+	handle @upload {
+		encode zstd gzip
+		request_body {
+			max_size 32MB
+		}
+		reverse_proxy {$BACKEND_UPSTREAM:backend:8080}
+	}
+
 	handle /api/* {
+		encode zstd gzip
 		request_body {
 			max_size 1MB
 		}
@@ -35,6 +54,7 @@
 	}
 
 	handle /assets/* {
+		encode zstd gzip
 		import static
 		header {
 			defer
@@ -44,6 +64,7 @@
 	}
 
 	handle {
+		encode zstd gzip
 		import static
 		header Cache-Control no-cache
 		try_files {path} /index.html
