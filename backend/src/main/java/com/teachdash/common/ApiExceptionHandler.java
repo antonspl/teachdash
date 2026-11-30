@@ -6,7 +6,6 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -30,6 +29,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import com.teachdash.media.domain.MediaService;
+
 import jakarta.validation.ConstraintViolation;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.exc.InputCoercionException;
@@ -41,14 +42,10 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
-	private final long imageMaxBytes;
-	private final long audioMaxBytes;
+	private final MediaService media;
 
-	ApiExceptionHandler(
-			@Value("${teachdash.media.image-max-bytes}") long imageMaxBytes,
-			@Value("${teachdash.media.audio-max-bytes}") long audioMaxBytes) {
-		this.imageMaxBytes = imageMaxBytes;
-		this.audioMaxBytes = audioMaxBytes;
+	ApiExceptionHandler(MediaService media) {
+		this.media = media;
 	}
 
 	@ExceptionHandler(ApiException.class)
@@ -70,7 +67,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 			HttpStatusCode status,
 			WebRequest request) {
 		ProblemDetail problem = problem(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE");
-		problem.setProperty("limitBytes", Math.max(imageMaxBytes, audioMaxBytes));
+		problem.setProperty("limitBytes", media.largestMaxBytes());
 		return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(problem);
 	}
 

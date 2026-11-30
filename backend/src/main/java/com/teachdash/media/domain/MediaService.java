@@ -60,6 +60,11 @@ public class MediaService {
 		this.quotaBytes = quotaBytes;
 	}
 
+	/** The largest per-kind size limit, reported when a request exceeds the multipart limit. */
+	public long largestMaxBytes() {
+		return Math.max(imageMaxBytes, audioMaxBytes);
+	}
+
 	public MediaFile upload(UUID teacherId, MultipartFile file) {
 		if (file == null || file.isEmpty()) {
 			throw ApiException.required("file");
