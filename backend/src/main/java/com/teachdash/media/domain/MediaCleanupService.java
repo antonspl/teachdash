@@ -85,8 +85,20 @@ public class MediaCleanupService {
 			try {
 				sweep();
 			}
-			finally {
+			catch (RuntimeException | Error e) {
+				try {
+					unlock(lockConnection);
+				}
+				catch (SQLException unlockFailure) {
+					e.addSuppressed(unlockFailure);
+				}
+				throw e;
+			}
+			try {
 				unlock(lockConnection);
+			}
+			catch (SQLException e) {
+				log.warn("Media cleanup could not release its lock: {}", e.getClass().getSimpleName());
 			}
 		}
 		catch (SQLException e) {
@@ -166,6 +178,7 @@ public class MediaCleanupService {
 			}
 		}
 		catch (IOException e) {
+			log.warn("Media cleanup could not delete a file: {}", e.getClass().getSimpleName());
 			counts.failedDeletes++;
 		}
 	}

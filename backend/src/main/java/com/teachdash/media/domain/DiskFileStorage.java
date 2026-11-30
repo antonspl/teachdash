@@ -7,6 +7,8 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -18,7 +20,13 @@ import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import java.util.Optional;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Iterator;
+import java.util.NoSuchElementException;
+import java.util.Spliterator;
+import java.util.Spliterators;
+import java.util.stream.StreamSupport;
 import java.util.stream.Stream;
 
 import org.slf4j.Logger;
@@ -106,26 +114,90 @@ public class DiskFileStorage implements FileStorage {
 		if (!Files.isDirectory(root)) {
 			return Stream.empty();
 		}
-		return Files.walk(root)
-				.map(this::describe)
-				.flatMap(Optional::stream);
+		Walk walk = new Walk();
+		return StreamSupport.stream(Spliterators.spliteratorUnknownSize(walk, Spliterator.ORDERED), false)
+				.onClose(walk::close);
 	}
 
-	/** The object at the path, or nothing for a directory, a link or a file that vanished during the walk. */
-	private Optional<StoredObject> describe(Path path) {
-		try {
-			BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-			if (!attributes.isRegularFile()) {
-				return Optional.empty();
+	/** A lazy walk over the root; a file or directory that vanishes meanwhile is skipped. */
+	private final class Walk implements Iterator<StoredObject> {
+
+		private final Deque<DirectoryStream<Path>> streams = new ArrayDeque<>();
+		private final Deque<Iterator<Path>> iterators = new ArrayDeque<>();
+		private StoredObject next;
+
+		Walk() throws IOException {
+			push(root);
+		}
+
+		private void push(Path directory) throws IOException {
+			DirectoryStream<Path> stream = Files.newDirectoryStream(directory);
+			streams.push(stream);
+			iterators.push(stream.iterator());
+		}
+
+		private void pop() {
+			iterators.pop();
+			try {
+				streams.pop().close();
 			}
-			String key = root.relativize(path).toString().replace(File.separatorChar, '/');
-			return Optional.of(new StoredObject(key, attributes.size(), attributes.lastModifiedTime().toInstant()));
+			catch (IOException e) {
+				log.debug("Closing a directory stream failed", e);
+			}
 		}
-		catch (NoSuchFileException e) {
-			return Optional.empty();
+
+		@Override
+		public boolean hasNext() {
+			while (next == null && !iterators.isEmpty()) {
+				Path path;
+				try {
+					if (!iterators.peek().hasNext()) {
+						pop();
+						continue;
+					}
+					path = iterators.peek().next();
+				}
+				catch (DirectoryIteratorException e) {
+					if (e.getCause() instanceof NoSuchFileException) {
+						pop();
+						continue;
+					}
+					throw new UncheckedIOException(e.getCause());
+				}
+				try {
+					BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+					if (attributes.isDirectory()) {
+						push(path);
+					}
+					else if (attributes.isRegularFile()) {
+						String key = root.relativize(path).toString().replace(File.separatorChar, '/');
+						next = new StoredObject(key, attributes.size(), attributes.lastModifiedTime().toInstant());
+					}
+				}
+				catch (NoSuchFileException e) {
+					// vanished between the listing and the read
+				}
+				catch (IOException e) {
+					throw new UncheckedIOException(e);
+				}
+			}
+			return next != null;
 		}
-		catch (IOException e) {
-			throw new UncheckedIOException(e);
+
+		@Override
+		public StoredObject next() {
+			if (!hasNext()) {
+				throw new NoSuchElementException();
+			}
+			StoredObject result = next;
+			next = null;
+			return result;
+		}
+
+		void close() {
+			while (!iterators.isEmpty()) {
+				pop();
+			}
 		}
 	}
 

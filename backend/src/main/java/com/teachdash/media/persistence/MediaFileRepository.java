@@ -121,8 +121,8 @@ public class MediaFileRepository {
 	}
 
 	public void deleteByIds(Collection<UUID> ids) {
-		jdbc.sql("delete from media_files where id in (:ids)")
-				.param("ids", ids)
+		jdbc.sql("delete from media_files where id = any(:ids)")
+				.param("ids", ids.toArray(UUID[]::new))
 				.update();
 	}
 
