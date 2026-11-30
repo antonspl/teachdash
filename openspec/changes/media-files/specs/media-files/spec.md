@@ -53,10 +53,10 @@ Only a teacher may upload: `POST /api/teacher/media` (part `file`, CSRF header) 
 - **WHEN** teacher A uploads a valid PNG
 - **THEN** the response is 500 with code `INTERNAL_ERROR` and no stack trace, no `media_files` row exists, no stored file and no temp file remains, and `usedBytes` of teacher A is unchanged
 
-#### Scenario: media-files/R1-S11 A failed row insert leaves bytes at most, never a row without bytes
+#### Scenario: media-files/R1-S11 A failed row insert leaves no row and no bytes
 - **GIVEN** a logged-in teacher A and a repository whose insert throws
 - **WHEN** teacher A uploads a valid PNG
-- **THEN** the response is 500 with code `INTERNAL_ERROR` and no stack trace, no `media_files` row exists and `usedBytes` of teacher A is unchanged, and the storage may still hold the bytes (removed later by #265)
+- **THEN** the response is 500 with code `INTERNAL_ERROR` and no stack trace, no `media_files` row exists and `usedBytes` of teacher A is unchanged, and the storage holds no bytes for the upload
 
 #### Scenario: media-files/R1-S12 Deleting a teacher removes the rows of their files
 - **GIVEN** teacher A with two files and teacher B with one file, all stored
