@@ -193,7 +193,11 @@ public abstract class MediaCleanupTestBase extends MediaApiTest {
 	}
 
 	protected long advisoryLocks() {
-		return jdbc.sql("select count(*) from pg_locks where locktype = 'advisory'").query(Long.class).single();
+		return jdbc.sql("""
+				select count(*) from pg_locks
+				where locktype = 'advisory'
+				  and database = (select oid from pg_database where datname = current_database())
+				""").query(Long.class).single();
 	}
 
 	/**

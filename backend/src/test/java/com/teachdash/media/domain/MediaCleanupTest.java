@@ -317,6 +317,10 @@ class MediaCleanupTest extends MediaCleanupTestBase {
 			storage.reset();
 			cleanup.run();
 			assertFalse(rowExists(h.id()));
+			MediaRow h2 = storedFile(teacher, 100, OLD);
+			cleanup.run();
+			assertFalse(rowExists(h2.id()));
+			assertFalse(bytesExist(h2.storageKey()));
 		}
 		finally {
 			blocking.release();

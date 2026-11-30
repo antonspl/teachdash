@@ -26,7 +26,7 @@ import com.teachdash.support.TestClient;
 
 import io.restassured.response.Response;
 
-/** media-cleanup R1-S7 on the full server in its own context, with a second connection holding the teacher's row lock. */
+/** media-cleanup R1-S7 on the full server (it shares the cleanup context), with a second connection holding the teacher's row lock. */
 class MediaCleanupRaceTest extends MediaCleanupTestBase {
 
 	private static final Duration OLD = Duration.ofDays(8);
@@ -34,22 +34,31 @@ class MediaCleanupRaceTest extends MediaCleanupTestBase {
 	@Autowired
 	private DataSource dataSource;
 
-	/** The sessions waiting for a row lock on users, other than this one. */
-	private long waiters() {
+	/** The sessions waiting for a lock, directly or through another waiter, behind the session with the given pid. */
+	private long waiters(int holderPid) {
 		return jdbc.sql("""
-				select count(*) from pg_stat_activity
-				where wait_event_type = 'Lock'
-				  and datname = current_database()
-				  and pid <> pg_backend_pid()
-				  and query ilike '%users%for update%'
-				""").query(Long.class).single();
+				with recursive waiting(pid) as (
+				    select a.pid from pg_stat_activity a
+				    where cast(pg_blocking_pids(a.pid) as int[]) @> cast(array[:holder] as int[])
+				  union
+				    select a.pid from pg_stat_activity a join waiting w
+				      on cast(pg_blocking_pids(a.pid) as int[]) @> cast(array[w.pid] as int[])
+				)
+				select count(*) from waiting
+				""").param("holder", holderPid).query(Long.class).single();
 	}
 
-	private boolean awaitWaiters(long expected) throws InterruptedException {
-		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+	/** Waits until the expected number of sessions queue behind the holder; false on timeout or when a future ended early. */
+	private boolean awaitWaiters(int holderPid, long expected, Future<?>... futures) throws InterruptedException {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
 		while (System.nanoTime() < deadline) {
-			if (waiters() >= expected) {
+			if (waiters(holderPid) >= expected) {
 				return true;
+			}
+			for (Future<?> future : futures) {
+				if (future.isDone()) {
+					return false;
+				}
 			}
 			Thread.sleep(20);
 		}
@@ -68,21 +77,26 @@ class MediaCleanupRaceTest extends MediaCleanupTestBase {
 				statement.setObject(1, teacher);
 				statement.executeQuery();
 			}
+			int holderPid;
+			try (var statement = holder.createStatement(); var rs = statement.executeQuery("select pg_backend_pid()")) {
+				rs.next();
+				holderPid = rs.getInt(1);
+			}
 			Future<Throwable> run = null;
 			Future<Response> attach = null;
 			boolean firstWaited;
 			boolean secondWaited;
 			if (runFirst) {
 				run = pool.submit(this::runCatching);
-				firstWaited = awaitWaiters(1);
+				firstWaited = awaitWaiters(holderPid, 1, run);
 				attach = pool.submit(() -> client.post(itemsUrl, imageBody(mediaId)));
-				secondWaited = awaitWaiters(2);
+				secondWaited = awaitWaiters(holderPid, 2, run, attach);
 			}
 			else {
 				attach = pool.submit(() -> client.post(itemsUrl, imageBody(mediaId)));
-				firstWaited = awaitWaiters(1);
+				firstWaited = awaitWaiters(holderPid, 1, attach);
 				run = pool.submit(this::runCatching);
-				secondWaited = awaitWaiters(2);
+				secondWaited = awaitWaiters(holderPid, 2, run, attach);
 			}
 			holder.rollback();
 			return new Outcome(firstWaited, secondWaited, attach.get(30, TimeUnit.SECONDS), run.get(30, TimeUnit.SECONDS));
@@ -120,6 +134,8 @@ class MediaCleanupRaceTest extends MediaCleanupTestBase {
 
 		// when (case a) a second connection holds the teacher's row lock, the run starts and waits, the add request starts and also waits, and the lock is released
 		Outcome runFirst = race(teacher, true, client, items, forRunFirst.id());
+		long linksAfterA = links(forRunFirst.id());
+		long itemsAfterA = countItems(place.part());
 		// and (case b) the same with the add request first and the run second
 		Outcome attachFirst = race(teacher, false, client, items, forAttachFirst.id());
 
@@ -131,6 +147,8 @@ class MediaCleanupRaceTest extends MediaCleanupTestBase {
 				.body("errors", equalTo(List.of(Map.of("field", "payload.mediaId", "code", "INVALID_FORMAT"))));
 		assertFalse(rowExists(forRunFirst.id()));
 		assertFalse(bytesExist(forRunFirst.storageKey()));
+		assertEquals(0, linksAfterA);
+		assertEquals(0, itemsAfterA);
 		// and in case b the add request went first: 201 with the link and the file keeps its row, its bytes and its link
 		assertTrue(attachFirst.firstWaited() && attachFirst.secondWaited(), "both waited for the lock in case b");
 		assertEquals(null, attachFirst.runFailure());
