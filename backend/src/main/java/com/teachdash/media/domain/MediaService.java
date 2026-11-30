@@ -3,6 +3,7 @@ package com.teachdash.media.domain;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.file.NoSuchFileException;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -143,8 +144,25 @@ public class MediaService implements UploadLimit {
 		return files.findByIdAndTeacher(id, teacherId).orElseThrow(ApiException::notFound);
 	}
 
+	/** A row without bytes (for example after a restore without the media volume) looks like an unknown id. */
+	public void requireBytes(MediaFile file) {
+		if (!storage.exists(file.storageKey())) {
+			throw missingBytes(file);
+		}
+	}
+
 	public InputStream open(MediaFile file, long offset, long length) throws IOException {
-		return storage.open(file.storageKey(), offset, length);
+		try {
+			return storage.open(file.storageKey(), offset, length);
+		}
+		catch (NoSuchFileException e) {
+			throw missingBytes(file);
+		}
+	}
+
+	private static ApiException missingBytes(MediaFile file) {
+		log.warn("The bytes of media file {} are missing from the storage", file.id());
+		return ApiException.notFound();
 	}
 
 	private void insertWithinQuota(MediaFile media) {
