@@ -22,6 +22,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.teachdash.common.ApiException;
+import com.teachdash.media.api.dto.KindLimitResponse;
+import com.teachdash.media.api.dto.LimitsResponse;
+import com.teachdash.media.api.dto.UploadResponse;
 import com.teachdash.media.domain.MediaFile;
 import com.teachdash.media.domain.MediaService;
 
@@ -34,9 +37,6 @@ class MediaController {
 		this.media = media;
 	}
 
-	record UploadResponse(UUID id, String kind, String contentType, long sizeBytes) {
-	}
-
 	@PostMapping("/api/teacher/media")
 	@ResponseStatus(HttpStatus.CREATED)
 	UploadResponse upload(@RequestParam(value = "file", required = false) MultipartFile file, Principal principal) {
@@ -45,8 +45,17 @@ class MediaController {
 	}
 
 	@GetMapping("/api/teacher/media/limits")
-	MediaService.Limits limits(Principal principal) {
-		return media.limits(UUID.fromString(principal.getName()));
+	LimitsResponse limits(Principal principal) {
+		MediaService.Limits limits = media.limits(UUID.fromString(principal.getName()));
+		return new LimitsResponse(
+				kindLimit(limits.image()),
+				kindLimit(limits.audio()),
+				limits.usedBytes(),
+				limits.quotaBytes());
+	}
+
+	private static KindLimitResponse kindLimit(MediaService.KindLimit limit) {
+		return new KindLimitResponse(limit.maxBytes(), limit.types());
 	}
 
 	@GetMapping("/api/media/{id}")
