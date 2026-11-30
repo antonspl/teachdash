@@ -6,7 +6,6 @@ import java.io.InputStream;
 import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -42,7 +41,12 @@ public class DiskFileStorage implements FileStorage {
 			return new Stored(size, HexFormat.of().formatHex(digest.digest()));
 		}
 		catch (IOException | RuntimeException e) {
-			Files.deleteIfExists(temp);
+			try {
+				Files.deleteIfExists(temp);
+			}
+			catch (IOException cleanup) {
+				e.addSuppressed(cleanup);
+			}
 			throw e;
 		}
 	}
@@ -118,6 +122,23 @@ public class DiskFileStorage implements FileStorage {
 				remaining -= read;
 			}
 			return read;
+		}
+
+		@Override
+		public long skip(long n) throws IOException {
+			if (remaining <= 0) {
+				return 0;
+			}
+			long skipped = in.skip(Math.min(n, remaining));
+			if (skipped > 0) {
+				remaining -= skipped;
+			}
+			return skipped;
+		}
+
+		@Override
+		public int available() throws IOException {
+			return (int) Math.min(in.available(), Math.max(remaining, 0));
 		}
 	}
 }

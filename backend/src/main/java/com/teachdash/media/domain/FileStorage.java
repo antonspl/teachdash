@@ -10,6 +10,7 @@ public interface FileStorage {
 	record Stored(long sizeBytes, String sha256) {
 	}
 
+	/** Reads {@code content} to its end and closes it. */
 	Stored put(String key, InputStream content) throws IOException;
 
 	/** An input stream over {@code length} bytes starting at {@code offset}. */
