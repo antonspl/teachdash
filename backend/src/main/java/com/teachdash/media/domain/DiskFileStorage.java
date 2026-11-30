@@ -14,11 +14,15 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
 public class DiskFileStorage implements FileStorage {
+
+	private static final Logger log = LoggerFactory.getLogger(DiskFileStorage.class);
 
 	private final Path root;
 
@@ -37,7 +41,11 @@ public class DiskFileStorage implements FileStorage {
 			try (DigestInputStream in = new DigestInputStream(content, digest)) {
 				size = Files.copy(in, temp, StandardCopyOption.REPLACE_EXISTING);
 			}
+			try (FileChannel channel = FileChannel.open(temp, StandardOpenOption.WRITE)) {
+				channel.force(true);
+			}
 			Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
+			syncDirectory(target.getParent());
 			return new Stored(size, HexFormat.of().formatHex(digest.digest()));
 		}
 		catch (IOException | RuntimeException e) {
@@ -48,6 +56,16 @@ public class DiskFileStorage implements FileStorage {
 				e.addSuppressed(cleanup);
 			}
 			throw e;
+		}
+	}
+
+	/** Makes the move durable; some platforms cannot fsync a directory, which is tolerated. */
+	private static void syncDirectory(Path directory) {
+		try (FileChannel channel = FileChannel.open(directory, StandardOpenOption.READ)) {
+			channel.force(true);
+		}
+		catch (IOException | RuntimeException e) {
+			log.debug("Directory fsync is not supported here", e);
 		}
 	}
 
