@@ -122,7 +122,7 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 - **THEN** the first response is 415 `UNSUPPORTED_FILE_TYPE` (not 413) and the second is 413 `FILE_TOO_LARGE` (not 409), and nothing is stored
 
 ### Requirement: R3 The owner teacher reads a file, with Range
-`GET /api/media/{id}` SHALL serve the owner teacher only; others and bad ids: 404, no session 401. No `Range`: 200; one range: 206; unsatisfiable: 416 (`Content-Range: bytes */size`); multi-range or bad `Range`: 200. Every response has the stored `Content-Type`, `nosniff`, a `sandbox` CSP, `private, no-cache`, an `ETag` (sha256), `inline`, not compressed. A non-matching `If-Match`: 412, before `If-None-Match`; a matching `If-None-Match`: 304. `If-Range` equal to the ETag applies the Range, else 200.
+`GET /api/media/{id}` SHALL serve the owner teacher only; others and bad ids: 404, no session 401. No `Range`: 200; one range: 206; unsatisfiable: 416 (`Content-Range: bytes */size`); multi-range or bad `Range`: 200. Every response has the stored `Content-Type`, `nosniff`, a `sandbox` CSP, `private, no-cache`, `ETag` (sha256), `inline`, no gzip. A non-matching `If-Match`: 412, before `If-None-Match`; a matching `If-None-Match`: 304. `If-Range` equal to the ETag applies the Range, else 200.
 
 #### Scenario: media-files/R3-S1 The owner reads the whole file with the safe headers
 - **GIVEN** a logged-in teacher A who owns a stored MP3 of 5000 bytes
