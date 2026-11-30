@@ -17,6 +17,17 @@ Issue #230. This PR is stacked on branch `item-image` (PR #270, not merged), whi
 | 9 | Languages? | `en` and `ru` (Cyrillic) script scenarios. |
 | 10 | Size? | About 15 scenarios: 14 in `item-audio` (R1 8, R2 6) plus the MODIFIED `student-content` R3 (R3-S4 covers all 16 types including `audio`; its other four scenarios copied verbatim). |
 
+Fix round after the spec critique (draft PR #271), the engineer's decisions:
+
+| # | Question | Engineer's answer |
+|---|---|---|
+| 11 | Error mixing? | Jackson type errors are thrown before bean validation and come alone. R2-S6 (a) is `mediaId` "bad" plus `script` "  " giving `[mediaId INVALID_FORMAT, script REQUIRED]`; a new case (e) mixes a type error with constraint errors and only the type error comes back. "One error per field" holds among constraint errors. |
+| 12 | Hidden script in R3-S4, no-script case? | The R3-S4 audio item has `scriptHidden` true and a distinctive script string, which must appear nowhere in the body. R1-S7 adds case (e): `{mediaId, scriptHidden: true}` with no script gives exactly `{url}`. |
+| 13 | Mechanism named? | `ItemType` gets a default method `mediaKind()`; `ItemService.requireOwnImages` becomes a kind-aware check (kind from the type registry in create, from the locked item's type in edit); the item-image tests stay green. |
+| 14 | R1-S4? | A fourth request: `version` 7 with a foreign file G gives 409 `VERSION_CONFLICT`. |
+| 15 | Cross-reference? | The design says: an audio file in an image item is item-image R2-S3, the reverse is item-audio R2-S3. |
+| 16 | Out of scope? | Blocking the deletion of a linked file is item-image R1-S6 (`RESTRICT`); file deletion is #265. |
+
 ## Research angles
 
 From the code and the specs (no separate researcher run in this brief): the plug-in point (`ItemType`, `mediaIds` hook, `ItemService` check and link) and the media lookup (`MediaLookup.findImage`) are in place from item-image; `theory` is the model for the raw Markdown text and its 20000 limit; `image` is the model for everything else.
@@ -42,11 +53,11 @@ A teacher wants a listening exercise: an uploaded recording with an optional scr
 
 ## Impact
 
-- Backend: new `items/domain/audio/` (`AudioItemType`, `AudioPayload`, `AudioStudentView`); the media lookup in `media/domain` gets a kind parameter; `ItemService` uses it per type. No migration, no new dependency, no new error code.
+- Backend: new `items/domain/audio/` (`AudioItemType`, `AudioPayload`, `AudioStudentView`); the media lookup in `media/domain` gets a kind parameter; `ItemType` gets the default method `mediaKind()`; `ItemService.requireOwnImages` becomes a kind-aware check (kind from the registry in create, from the locked item's type in edit); the item-image tests stay green. No migration, no new dependency, no new error code.
 - Tests: `items/api/AudioItemTest`, `items/api/AudioPayloadTest`, `items/domain/audio/AudioItemTypeTest`, and the extended student-content R3-S4 test.
 - Depends on PR #270 (`item-image`) and #269 (`student-lesson-view`).
 
 ## Out of scope
 
 - Playback speed, the player and the editor (frontend).
-- Upload format, size and length limits (`media-files`), transcripts generated from audio, more than one file per item, deleting unreferenced files (#265).
+- Blocking the deletion of a linked file is item-image R1-S6 (`RESTRICT`) and deleting files is #265. Upload format, size and length limits (`media-files`), transcripts generated from audio, more than one file per item, deleting unreferenced files (#265).

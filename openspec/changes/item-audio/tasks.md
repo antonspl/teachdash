@@ -2,7 +2,7 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Add stubs so the tests compile and fail at their THEN step: `AudioPayload`, `AudioStudentView` and `AudioItemType` (code `audio`; `studentView` returns a placeholder marked STUB), and the kind parameter of the media lookup; verify with `./gradlew compileTestJava`. List the stubs (temporary) in the PR description. No migration
+- [ ] 1.1 Add stubs so the tests compile and fail at their THEN step: `AudioPayload`, `AudioStudentView` and `AudioItemType` (code `audio`; `studentView` returns a placeholder marked STUB), the default `ItemType.mediaKind()` and the kind parameter of the media lookup; verify with `./gradlew compileTestJava`. List the stubs (temporary) in the PR description. No migration
 - [ ] 1.2 Add the test helper `items/support/AudioPayloads` (payload builders, the 20000-character script, an uploaded MP3 and M4A helper using the media upload)
 - [ ] 1.3 Write tests for item-audio R1-S1 to R1-S6 and R1-S8 in `items/api/AudioItemTest` (helpers of `ItemApiTest`, as in `ImageItemTest`), with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; verify each fails at its THEN step
 - [ ] 1.4 Write tests for item-audio R1-S7 in `items/domain/audio/AudioItemTypeTest` (unit level; the application JSON mapper); verify each fails at its THEN step
@@ -16,7 +16,7 @@
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 Generalise the media lookup to a kind and let each item type declare its file kind (design D3); verify the item-image tests stay green
+- [ ] 3.1 Generalise the media lookup to a kind, add `ItemType.mediaKind()` (image: "image") and rename `ItemService.requireOwnImages` to a kind-aware check, kind from the registry in create and from the locked item's type in edit (design D3); verify the item-image tests stay green
 - [ ] 3.2 `AudioPayload` with its constraints, `AudioItemType` and `AudioStudentView` (design D1, D2, D4); verify R1-S7 and R2-S1, R2-S2, R2-S4 to R2-S6 pass
 - [ ] 3.3 Link and file check for `audio` through the existing `ItemService` path (design D3); verify R1-S1 to R1-S6, R1-S8, R2-S3 and student-content R3-S4 pass
 - [ ] 3.4 Check that no script or file id is logged (constitution section 5; a review task), that no `rejectedValue` carries them, and that every query is scoped by teacher or by `lesson_access`
