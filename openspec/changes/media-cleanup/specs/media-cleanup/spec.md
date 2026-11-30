@@ -59,9 +59,9 @@ A run SHALL delete each `media_files` row with no `item_media` row and a `create
 - **THEN** the older file is deleted and the younger stays; with no grace property the grace is 7 days (a file 6 days old stays, one 7 days and 1 minute old is deleted)
 
 #### Scenario: media-cleanup/R1-S12 A grace below one day stops the application at startup
-- **GIVEN** `teachdash.media.cleanup.grace` set to "23h", and then to "1d"
+- **GIVEN** `teachdash.media.cleanup.grace` set to "23h", and then to "1d", each with the job enabled and with `enabled=false`
 - **WHEN** the application starts
-- **THEN** with "23h" the start fails with a message naming the property and the minimum of 1 day; with "1d" it starts
+- **THEN** (with `enabled` true and with `enabled=false` alike) with "23h" the start fails with a message naming the property and the minimum of 1 day; with "1d" it starts
 
 #### Scenario: media-cleanup/R1-S13 A run writes one log line with counts and freed bytes and no key, name or id
 - **GIVEN** teacher A with two unreferenced files of 100 and 200 bytes older than the grace, stored bytes of 50 bytes with no row older than the grace, an empty storage otherwise, and the log output being captured

@@ -31,6 +31,16 @@ Fix round after the spec critique (draft PR #272), the engineer's decisions:
 | 18 | R1-S10? | Split: registration (cron, UTC, disabled) in R1-S10, the configured grace in R1-S11. |
 | 19 | Teacher gone when locked? | The teacher is skipped (folded into R2-S5 and design D2). |
 
+Second fix round after the re-critique, the engineer's decisions:
+
+| # | Question | Engineer's answer |
+|---|---|---|
+| 20 | R1-S9 failing run? | Task 1.2 adds a storage named `ListFailingFileStorage` whose `list()` throws, so `run()` throws. |
+| 21 | Freed bytes? | The sum of `size_bytes` of deleted rows whose byte delete succeeded (including when the file was already absent, since `deleteIfExists` succeeds) plus the sizes of deleted orphan files. |
+| 22 | Test directory? | The cleanup test classes register their own `teachdash.media.dir` with `@DynamicPropertySource` (their own cached context) and empty only that directory before each test. R1-S1 to R1-S6, R1-S8, R1-S9, R1-S11, R1-S13 and R2-S1 to R2-S6 run in one such context; R1-S7 runs on the full server in its own; R1-S10 and R1-S12 start their own contexts. |
+| 23 | Grace floor? | It applies always, also when `enabled=false`. |
+| 24 | Waiters in R1-S7? | Detected through `pg_stat_activity` (`wait_event_type = 'Lock'`), told apart by `application_name` or query text: wait for one waiter, then two. |
+
 ## Research angles
 
 From the code (no separate researcher run in this brief). No scheduler exists yet. The `Clock` bean is in `common/ClockConfig`. Properties are named `teachdash.<area>.<name>`. `FileStorage` (`media/domain`) has `put`, `open`, `delete` and `exists`; `DiskFileStorage` keys are `ab/cd/<uuid>` under `teachdash.media.dir`, and `put` writes `upload-*.tmp` and then an atomic move. `media_files` (V20) has `id`, `teacher_id` (cascade from `users`), `kind`, `content_type`, `size_bytes`, `sha256`, `storage_key` (unique) and `created_at`; `item_media` (V22) references `media_id` with `RESTRICT` and has an index. `MediaService.upload` puts the bytes and then inserts the row. `ItemService` locks `users` (`findActiveByIdForUpdate`), checks the file, then inserts `item_media`. `MediaFileRepository.usedBytes` sums `size_bytes`. Test helpers exist: `MediaApiTest.createStoredFile`, `storedKeys()`, `testClock().advance()`; `MediaOwnerCascadeTest` shows that a `users` delete cascades the rows but leaves the bytes.
