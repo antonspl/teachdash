@@ -39,6 +39,12 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 			"dropdown", "{\"segments\":[{\"type\":\"text\",\"text\":\"He \"},"
 					+ "{\"type\":\"gap\",\"options\":[\"go\",\"goes\"]},{\"type\":\"text\",\"text\":\" home.\"}]}");
 
+	private static List<String> names(JsonNode node) {
+		List<String> names = new java.util.ArrayList<>();
+		node.propertyNames().forEach(names::add);
+		return names;
+	}
+
 	@Test
 	@DisplayName("[student-content/R3-S1] An English lesson is returned in position order with the exact properties")
 	void anEnglishLessonIsReturnedInPositionOrderWithTheExactProperties() {
@@ -171,7 +177,7 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 		UUID teacherA = createTeacher("a@example.com", TEACHER_PASSWORD);
 		UUID course = createCourse(teacherA, "English B1", "en", "en");
 		UUID anna = assignedStudent(teacherA, course, "Anna", "anna@example.com");
-		// with a lesson open for them that holds one item of each of the 16 item types, with distinctive answer strings
+		// with a lesson open for them that holds one item of each of the 17 item types, with distinctive answer strings
 		UUID lesson = createLesson(teacherA, course, "All types", 1);
 		UUID part = createPart(teacherA, lesson, "Everything", 1);
 		createAllTypeItems(teacherA, part);
@@ -186,7 +192,7 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 		// and the content of each item equals that item type's student view of its stored payload
 		JsonNode items = tree(response).get("parts").get(0).get("items");
 		List<Map.Entry<String, String>> expected = List.copyOf(allTypePayloads().entrySet());
-		assertEquals(16, items.size());
+		assertEquals(17, items.size());
 		for (int i = 0; i < expected.size(); i++) {
 			String code = expected.get(i).getKey();
 			assertEquals(code, response.jsonPath().getString("parts[0].items[" + i + "].type"));
@@ -196,6 +202,27 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 				assertEquals(JsonMapper.builder().build().readTree(HAND_WRITTEN_VIEWS.get(code)), items.get(i).get("content"),
 						"hand-written " + code);
 			}
+		}
+		// and the label-pictures content has exactly mode, pictures (each exactly url, and alt when stored) and labels
+		JsonNode labelPictures = items.get(16).get("content");
+		assertEquals(List.of("mode", "pictures", "labels"), names(labelPictures));
+		assertEquals("pick", labelPictures.get("mode").asString());
+		assertEquals(3, labelPictures.get("pictures").size());
+		for (int i = 0; i < 3; i++) {
+			JsonNode picture = labelPictures.get("pictures").get(i);
+			assertEquals(i == 1 ? List.of("url", "alt") : List.of("url"), names(picture));
+			assertEquals("/api/media/" + LABEL_PICTURE_IDS.get(i), picture.get("url").asString());
+		}
+		// and the labels array holds the three labels and the extra label once each
+		List<String> labels = new java.util.ArrayList<>();
+		labelPictures.get("labels").forEach(label -> labels.add(label.asString()));
+		List<String> everyLabel = new java.util.ArrayList<>(LABEL_PICTURE_LABELS);
+		everyLabel.add(LABEL_PICTURE_EXTRA);
+		assertEquals(everyLabel.stream().sorted().toList(), labels.stream().sorted().toList());
+		// and the labels appear only in the labels array, not next to any picture
+		assertEquals(everyLabel.size(), labels.size());
+		for (String label : everyLabel) {
+			assertEquals(1, response.asString().split(java.util.regex.Pattern.quote(label), -1).length - 1, label);
 		}
 		// and none of the distinctive answer strings and not the hidden audio script appears anywhere in the body
 		for (String secret : List.of(GAP_ANSWER_1, GAP_ANSWER_2, NUMERIC_ANSWER, NUMERIC_TOLERANCE, AUDIO_SECRET_SCRIPT)) {
