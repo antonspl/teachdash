@@ -122,7 +122,7 @@ the arrow SHALL reach the field, as a click on its text does.
 
 ### Requirement: R36 Desktop rail and Profile menu
 
-At 64rem and wider a logged-in page SHALL show a sticky rail (nav, Profile button, `aria-current` on the current one), no header, a `main` size container. The Profile menu SHALL hold name and role, a Profile link (Space, modifier clicks), a labelled language group and Log out. A view change SHALL focus the h1; Log out SHALL focus the Profile button, then the login h1 or an alert under the h1. Below 64rem the header SHALL stay. "Header" with no width means the menu at 64rem and wider.
+At 64rem and wider a logged-in page SHALL show a sticky rail and no header, in a `main` size container. The Profile menu SHALL hold name and role (on two lines), a Profile link (Space, modifier clicks), a labelled language group and Log out. At any width a view change SHALL focus the h1, except on first load, a redirect and signing in; Log out SHALL focus the Profile button at once, then the login h1, or an alert under the h1. Below 64rem the header SHALL stay.
 
 #### Scenario: web-client/R36-S1 The rail shows the wordmark, the role's item and the Profile button
 - **GIVEN** a logged-in admin, teacher and student, one at a time, at 64rem and wider
@@ -180,12 +180,13 @@ At 64rem and wider a logged-in page SHALL show a sticky rail (nav, Profile butto
 - **THEN** `/profile` is shown with no page reload and without restarting the startup check (no second `/api/me` request), the menu is closed and focus is on the Profile page's h1
 - **AND** the item is a link with `href="/profile"`, and a click with Cmd, Ctrl or the middle button is not intercepted, so the browser opens the link itself and the current page stays unchanged
 
-#### Scenario: web-client/R36-S9 A rail item moves focus to the new page's h1
+#### Scenario: web-client/R36-S9 A view change moves focus to the new page's h1
 - **GIVEN** a logged-in student on `/profile` at 64rem and wider
-- **WHEN** the student activates the rail item "Student cabinet"
-- **THEN** `/student` is shown and focus is on its h1
+- **WHEN** the student activates the rail item "Student cabinet", then presses the browser's Back button, then Forward
+- **THEN** after each step the new page's h1 is focused (`/student`, then `/profile`, then `/student`)
 - **AND** a first load of any logged-in page does not move focus to the h1
 - **AND** the h1 has `tabindex="-1"` and is not in the tab order
+- **AND** at any width the same holds below 64rem: the header's "Back to cabinet" and "Profile" buttons also move focus to the new page's h1, and the page looks the same as before
 
 #### Scenario: web-client/R36-S10 Log out from the menu ends the session
 - **GIVEN** a logged-in student at 64rem and wider with the Profile menu open and the logout request held
@@ -194,6 +195,7 @@ At 64rem and wider a logged-in page SHALL show a sticky rail (nav, Profile butto
 - **AND** when the request succeeds, and also when it returns 401 `UNAUTHENTICATED`, the login page is shown with focus on its h1, and the menu and the rail are gone
 - **AND** a login page opened for any other reason, such as a session that ended elsewhere, does not move focus to the h1
 - **AND** after the h1 was focused, returning to `/login` later in the same session does not focus it again
+- **AND** below 64rem the header's "Log out" button also focuses the login page's h1 after success and after 401, with no other visible change
 
 #### Scenario: web-client/R36-S11 A failed Log out shows an error and keeps the person in place
 - **GIVEN** a logged-in teacher at 64rem and wider whose logout request fails with a network error or a 500
@@ -232,11 +234,22 @@ At 64rem and wider a logged-in page SHALL show a sticky rail (nav, Profile butto
 - **THEN** `/profile` shows no logout banner
 - **AND** after the resize the banner is gone as well
 
-#### Scenario: web-client/R36-S17 Redirects, first load and signing in do not move focus
+#### Scenario: web-client/R36-S17 Redirects and first load do not move focus
 - **GIVEN** a logged-in student at 64rem and wider
-- **WHEN** the student opens `/admin` and is redirected to `/student`, opens `/teacher` and is redirected, loads any framed page for the first time, or signs in at the login page
-- **THEN** the page is shown with its h1 not focused by the app, and focus is not moved
+- **WHEN** the student opens `/admin` and is redirected to `/student`, opens `/teacher` and is redirected, or loads any framed page for the first time
+- **THEN** the page is shown and focus is not moved by the app
 - **AND** the page is mounted once and sends each of its requests once, even though the rail appears after the startup check
+
+#### Scenario: web-client/R36-S20 Signing in does not move focus
+- **GIVEN** an anonymous person on the login page, at 64rem and wider and in a separate run below 64rem
+- **WHEN** the person signs in and the cabinet is shown
+- **THEN** focus is not moved to the cabinet's h1 by the app
+
+#### Scenario: web-client/R36-S21 The header's readings are checked below 64rem
+- **GIVEN** the UI language is `ru` and a logged-in teacher named "Анна"
+- **WHEN** the page is rendered below 64rem, and in a separate run at 64rem and wider with the Profile menu open
+- **THEN** below 64rem the header reads «Анна (учитель)», as web-client R15-S4 says, and the header scenarios of web-profile R2 read the name from it
+- **AND** at 64rem and wider the head of the open menu shows the name and the role «учитель» in lowercase on separate lines, where the header showed them
 
 #### Scenario: web-client/R36-S18 Resizing across 64rem closes an open menu
 - **GIVEN** a logged-in teacher with the Profile menu open at 64rem and wider
