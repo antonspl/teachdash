@@ -6,6 +6,7 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import jakarta.validation.ConstraintViolation;
@@ -39,13 +41,37 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
+	private final long imageMaxBytes;
+	private final long audioMaxBytes;
+
+	ApiExceptionHandler(
+			@Value("${teachdash.media.image-max-bytes}") long imageMaxBytes,
+			@Value("${teachdash.media.audio-max-bytes}") long audioMaxBytes) {
+		this.imageMaxBytes = imageMaxBytes;
+		this.audioMaxBytes = audioMaxBytes;
+	}
+
 	@ExceptionHandler(ApiException.class)
 	ResponseEntity<ProblemDetail> handle(ApiException e) {
 		ProblemDetail problem = problem(e.status(), e.code());
 		if (!e.errors().isEmpty()) {
 			problem.setProperty("errors", e.errors());
 		}
+		if (e.limitBytes() != null) {
+			problem.setProperty("limitBytes", e.limitBytes());
+		}
 		return ResponseEntity.status(e.status()).body(problem);
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
+			MaxUploadSizeExceededException ex,
+			HttpHeaders headers,
+			HttpStatusCode status,
+			WebRequest request) {
+		ProblemDetail problem = problem(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE");
+		problem.setProperty("limitBytes", Math.max(imageMaxBytes, audioMaxBytes));
+		return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(problem);
 	}
 
 	@Override

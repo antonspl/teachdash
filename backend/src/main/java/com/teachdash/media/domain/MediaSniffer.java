@@ -1,17 +1,85 @@
 package com.teachdash.media.domain;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
-// STUB: pass 1 only; replaced by the real sniffer in task 3.1.
+/** Decides the real type of an upload from its first bytes; the client's name and content type are never trusted. */
 @Component
 public class MediaSniffer {
+
+	public static final String IMAGE = "image";
+	public static final String AUDIO = "audio";
+
+	private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+	private static final Set<String> M4A_BRANDS = Set.of("M4A ", "M4B ", "mp42", "isom");
 
 	public record Match(String contentType, String kind) {
 	}
 
 	public Optional<Match> sniff(byte[] head) {
-		throw new UnsupportedOperationException("STUB");
+		if (startsWith(head, 0, (byte) 0xFF, (byte) 0xD8, (byte) 0xFF)) {
+			return image("image/jpeg");
+		}
+		if (startsWith(head, 0, PNG)) {
+			return image("image/png");
+		}
+		if (hasText(head, 0, "GIF87a") || hasText(head, 0, "GIF89a")) {
+			return image("image/gif");
+		}
+		if (hasText(head, 0, "RIFF") && hasText(head, 8, "WEBP")) {
+			return image("image/webp");
+		}
+		if (hasText(head, 4, "ftyp") && head.length >= 12 && M4A_BRANDS.contains(text(head, 8, 4))) {
+			return audio("audio/mp4");
+		}
+		if (hasText(head, 0, "ID3") || isMpegLayer3Frame(head)) {
+			return audio("audio/mpeg");
+		}
+		return Optional.empty();
+	}
+
+	private static boolean isMpegLayer3Frame(byte[] head) {
+		if (head.length < 3) {
+			return false;
+		}
+		int second = head[1] & 0xFF;
+		int third = head[2] & 0xFF;
+		boolean sync = (head[0] & 0xFF) == 0xFF && (second & 0xE0) == 0xE0;
+		boolean validVersion = ((second >> 3) & 0b11) != 0b01;
+		boolean layer3 = ((second >> 1) & 0b11) == 0b01;
+		boolean validBitrate = ((third >> 4) & 0b1111) != 0b1111;
+		boolean validSampleRate = ((third >> 2) & 0b11) != 0b11;
+		return sync && validVersion && layer3 && validBitrate && validSampleRate;
+	}
+
+	private static Optional<Match> image(String contentType) {
+		return Optional.of(new Match(contentType, IMAGE));
+	}
+
+	private static Optional<Match> audio(String contentType) {
+		return Optional.of(new Match(contentType, AUDIO));
+	}
+
+	private static boolean hasText(byte[] head, int offset, String expected) {
+		return startsWith(head, offset, expected.getBytes(StandardCharsets.US_ASCII));
+	}
+
+	private static String text(byte[] head, int offset, int length) {
+		return new String(head, offset, length, StandardCharsets.ISO_8859_1);
+	}
+
+	private static boolean startsWith(byte[] head, int offset, byte... expected) {
+		if (head.length < offset + expected.length) {
+			return false;
+		}
+		for (int i = 0; i < expected.length; i++) {
+			if (head[offset + i] != expected[i]) {
+				return false;
+			}
+		}
+		return true;
 	}
 }

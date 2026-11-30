@@ -1,37 +1,123 @@
 package com.teachdash.media.domain;
 
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.channels.Channels;
+import java.nio.channels.FileChannel;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-// STUB: pass 1 only; replaced by the real implementation in task 3.1.
 @Component
 public class DiskFileStorage implements FileStorage {
 
-	private final String root;
+	private final Path root;
 
 	public DiskFileStorage(@Value("${teachdash.media.dir}") String root) {
-		this.root = root;
+		this.root = Path.of(root).toAbsolutePath().normalize();
 	}
 
 	@Override
 	public Stored put(String key, InputStream content) throws IOException {
-		return new Stored(0, "");
+		Path target = resolve(key);
+		Files.createDirectories(target.getParent());
+		Path temp = Files.createTempFile(target.getParent(), "upload-", ".tmp");
+		try {
+			MessageDigest digest = newDigest();
+			long size;
+			try (DigestInputStream in = new DigestInputStream(content, digest)) {
+				size = Files.copy(in, temp, StandardCopyOption.REPLACE_EXISTING);
+			}
+			Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
+			return new Stored(size, HexFormat.of().formatHex(digest.digest()));
+		}
+		catch (IOException | RuntimeException e) {
+			Files.deleteIfExists(temp);
+			throw e;
+		}
 	}
 
 	@Override
 	public InputStream open(String key, long offset, long length) throws IOException {
-		return InputStream.nullInputStream();
+		FileChannel channel = FileChannel.open(resolve(key), StandardOpenOption.READ);
+		try {
+			channel.position(offset);
+		}
+		catch (IOException | RuntimeException e) {
+			channel.close();
+			throw e;
+		}
+		return new LimitedInputStream(Channels.newInputStream(channel), length);
 	}
 
 	@Override
 	public void delete(String key) throws IOException {
+		Files.deleteIfExists(resolve(key));
 	}
 
 	@Override
 	public boolean exists(String key) {
-		return false;
+		return Files.isRegularFile(resolve(key));
+	}
+
+	private Path resolve(String key) {
+		Path path = root.resolve(key).normalize();
+		if (!path.startsWith(root) || path.equals(root)) {
+			throw new IllegalArgumentException("Storage key leaves the media root");
+		}
+		return path;
+	}
+
+	private static MessageDigest newDigest() {
+		try {
+			return MessageDigest.getInstance("SHA-256");
+		}
+		catch (NoSuchAlgorithmException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	private static final class LimitedInputStream extends FilterInputStream {
+
+		private long remaining;
+
+		LimitedInputStream(InputStream in, long limit) {
+			super(in);
+			this.remaining = limit;
+		}
+
+		@Override
+		public int read() throws IOException {
+			if (remaining <= 0) {
+				return -1;
+			}
+			int value = in.read();
+			if (value >= 0) {
+				remaining--;
+			}
+			return value;
+		}
+
+		@Override
+		public int read(byte[] buffer, int off, int len) throws IOException {
+			if (remaining <= 0) {
+				return -1;
+			}
+			int read = in.read(buffer, off, (int) Math.min(len, remaining));
+			if (read > 0) {
+				remaining -= read;
+			}
+			return read;
+		}
 	}
 }
