@@ -22,7 +22,7 @@
 - [x] 3.3 `MediaFileRepository` (JdbcClient, every query scoped by `teacher_id`), the media properties and explicit multipart properties, `MediaService.upload` in the order of design D3 (sniff, size per kind, quota pre-check with no write, bytes to storage, then a short transaction with the user row lock, the quota check and the insert, deleting the bytes when that check fails) and the controller method `POST /api/teacher/media`; verify R1-S1 to R1-S7, R1-S10 to R1-S12 and R2-S1 to R2-S6, R2-S9, R2-S10 pass
 - [x] 3.4 `GET /api/teacher/media/limits` with the usage query; verify R2-S7 and R2-S8 pass
 - [x] 3.5 `GET /api/media/{id}` for the owner only: the controller parses `Range` itself with `HttpRange.parseRanges` (ignored forms give 200, one range 206, an unsatisfiable range 416 with `Content-Range: bytes */size`), builds the body from `FileStorage.open(key, offset, length)`, sets the fixed headers and the `ETag` on every response, answers `If-None-Match` with 304 and applies `If-Range` (equal to the ETag: the Range; any other value: 200), and makes sure Spring Security's default cache headers do not replace `Cache-Control: private, no-cache` on media reads (disable the cache-control header writer for `/api/media/**` if needed); verify R3-S1 to R3-S10 pass, and R1-S8 (the deactivated teacher on all three endpoints, which exist only now)
-- [ ] 3.6 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
+- [x] 3.6 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## 4. Infra (config files, no backend code)
 
