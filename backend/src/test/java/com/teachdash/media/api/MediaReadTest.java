@@ -293,4 +293,23 @@ class MediaReadTest extends MediaApiTest {
 		assertEquals(200, stale.statusCode());
 		assertArrayEquals(bytes, stale.asByteArray());
 	}
+
+	@Test
+	@DisplayName("A failing If-Match is 412 with no body and no hanging stream")
+	void failingIfMatchGives412() {
+		// given a logged-in teacher A who owns a stored MP3
+		TestClient teacher = loggedInTeacher("a@example.com");
+		MediaRow file = mp3Of("a@example.com", randomBytes(5000));
+		String etag = "\"" + file.sha256() + "\"";
+
+		// when teacher A requests it with a non-matching and with a matching If-Match
+		Response other = get(teacher, file, "If-Match", "\"other\"");
+		Response matching = get(teacher, file, "If-Match", etag);
+
+		// then the first is 412 without a body and the second is 200 with the full body
+		assertEquals(412, other.statusCode());
+		assertEquals(0, other.asByteArray().length);
+		assertEquals(200, matching.statusCode());
+		assertEquals(5000, matching.asByteArray().length);
+	}
 }

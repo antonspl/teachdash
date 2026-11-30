@@ -55,6 +55,7 @@ class MediaController {
 			@RequestHeader(value = HttpHeaders.RANGE, required = false) String rangeHeader,
 			@RequestHeader(value = HttpHeaders.IF_RANGE, required = false) String ifRange,
 			@RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch,
+			@RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
 			Principal principal) throws IOException {
 		MediaFile file = media.find(UUID.fromString(principal.getName()), parseId(id));
 		String etag = "\"" + file.sha256() + "\"";
@@ -70,6 +71,11 @@ class MediaController {
 			return ResponseEntity.status(HttpStatus.NOT_MODIFIED).headers(headers).build();
 		}
 		headers.setContentType(MediaType.parseMediaType(file.contentType()));
+		// Answered here: Spring would otherwise evaluate If-Match after the stream is opened and
+		// send a 412 with our Content-Length and no body.
+		if (ifMatch != null && !matchesStrong(ifMatch, etag)) {
+			return ResponseEntity.status(HttpStatus.PRECONDITION_FAILED).headers(headers).build();
+		}
 
 		long size = file.sizeBytes();
 		HttpRange range = ifRange == null || ifRange.equals(etag) ? singleRange(rangeHeader) : null;
@@ -114,6 +120,16 @@ class MediaController {
 			if (value.startsWith("W/")) {
 				value = value.substring(2);
 			}
+			if (value.equals("*") || value.equals(etag)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean matchesStrong(String ifMatch, String etag) {
+		for (String candidate : ifMatch.split(",")) {
+			String value = candidate.strip();
 			if (value.equals("*") || value.equals(etag)) {
 				return true;
 			}
