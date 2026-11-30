@@ -190,7 +190,7 @@ class AudioPayloadTest extends ItemApiTest {
 				add(setup, withScript(a1, "я".repeat(20001))),
 				add(setup, withScript(a1, EMOJI.repeat(10001))),
 				add(setup, withScript(a1, "a".repeat(20001))),
-				add(setup, withScript(a1, " ")));
+				add(setup, withScript(a1, "\u00A0")));
 
 		// then the first three responses are 400 REQUIRED
 		for (int i = 0; i < 3; i++) {
@@ -201,7 +201,7 @@ class AudioPayloadTest extends ItemApiTest {
 			assertSingleError(responses.get(i), "payload.script", "TOO_LONG");
 		}
 		// and the no-break space is 201 with the script exactly as sent
-		assertCreated(responses.get(6), withScript(a1, " "));
+		assertCreated(responses.get(6), withScript(a1, "\u00A0"));
 		// and no body contains the sent text, and the part has exactly one item
 		for (Response response : responses.subList(0, 6)) {
 			response.then().body(not(containsString("яяяя"))).body(not(containsString("aaaa")))

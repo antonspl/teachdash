@@ -313,26 +313,30 @@ class AudioItemTest extends ItemApiTest {
 	@DisplayName("[item-audio/R1-S8] A student reads an open lesson with audio items and then the audio with a Range request")
 	void aStudentReadsAnOpenLessonWithAudioItemsAndTheAudio() {
 		// given a logged-in student "Anna Smith" assigned to the course "English B1" of teacher A, with the lesson "Listening" open
-		var setup = teacherWithPart();
-		UUID a1 = uploadMp3(setup.client(), 500);
-		UUID a2 = uploadMp3(setup.client());
+		UUID teacher = createTeacher("a@example.com", "teacher-pass-1");
+		UUID course = createCourse(teacher, "English B1", "en", "en");
+		UUID lesson = createLesson(teacher, course, "Listening", 1);
+		UUID part = createPart(teacher, lesson, "Dialogues", 1);
+		TestClient teacherClient = loggedInAs("a@example.com");
+		UUID a1 = uploadMp3(teacherClient, 500);
+		UUID a2 = uploadMp3(teacherClient);
 		UUID anna = createUser("STUDENT", "Anna Smith", "anna@example.com", "student-pass-1", true);
-		assignStudent(setup.teacher(), anna);
-		assignCourse(setup.course(), anna);
+		assignStudent(teacher, anna);
+		assignCourse(course, anna);
 		jdbc.sql("insert into lesson_access (course_id, student_id, lesson_id, opened_at) values (:c, :s, :l, :t)")
-				.param("c", setup.course()).param("s", anna).param("l", setup.lesson())
+				.param("c", course).param("s", anna).param("l", lesson)
 				.param("t", Timestamp.from(Instant.now(clock))).update();
 		// with a part holding an audio item "Dialogue" for A1 and a second audio item with a hidden script for A2
-		UUID first = createItem(setup.teacher(), setup.part(), "audio", "Dialogue",
+		UUID first = createItem(teacher, part, "audio", "Dialogue",
 				json(payload(a1, "Tom: Hello", false)), 1, 1);
 		link(first, a1);
-		UUID second = createItem(setup.teacher(), setup.part(), "audio",
+		UUID second = createItem(teacher, part, "audio",
 				json(payload(a2, "Hidden text", true)), 2);
 		link(second, a2);
 		TestClient student = loggedInAs("anna@example.com");
 
 		// when Anna reads the lesson, and then requests the url of the first item with the header Range: bytes=0-99
-		var response = student.get("/api/student/courses/" + setup.course() + "/lessons/" + setup.lesson());
+		var response = student.get("/api/student/courses/" + course + "/lessons/" + lesson);
 		var audioResponse = student.get("/api/media/" + a1, Map.of("Range", "bytes=0-99"));
 
 		// then the lesson response is 200 and the first item has exactly id, type, title and the content with url and script
