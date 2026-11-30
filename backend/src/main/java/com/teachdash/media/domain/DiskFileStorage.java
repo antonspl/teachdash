@@ -13,6 +13,7 @@ import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -92,6 +93,12 @@ public class DiskFileStorage implements FileStorage {
 	@Override
 	public boolean exists(String key) {
 		return Files.isRegularFile(resolve(key));
+	}
+
+	@Override
+	public Stream<StoredObject> list() throws IOException {
+		// STUB: replaced in pass 2 (media-cleanup task 3.1)
+		throw new UnsupportedOperationException("STUB");
 	}
 
 	private Path resolve(String key) {
