@@ -60,7 +60,7 @@ public class LessonAccessService {
 	}
 
 	private void lockAndCheck(UUID teacherId, UUID courseId, UUID studentId, UUID lessonId) {
-		// Teacher row first, then course row, as in CourseAssignmentService, so lock orders cannot form a cycle.
+		// Teacher row before course row, so lock orders cannot cycle.
 		users.findActiveByIdForUpdate(teacherId)
 				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
 		if (!courses.lockCourse(courseId, teacherId)) {
