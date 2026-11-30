@@ -171,6 +171,9 @@ public class ItemService {
 
 	/** Unknown, foreign and files of another kind give one response, so nothing leaks about other teachers' files. */
 	private void requireOwnMedia(UUID teacherId, String kind, List<UUID> mediaIds) {
+		if (kind == null && !mediaIds.isEmpty()) {
+			throw new IllegalStateException("Item type has media but no media kind");
+		}
 		for (UUID mediaId : mediaIds) {
 			if (media.find(teacherId, mediaId, kind).isEmpty()) {
 				throw ApiException.fields(List.of(new FieldErrorDetail("payload.mediaId", FieldErrorCodes.INVALID_FORMAT)));

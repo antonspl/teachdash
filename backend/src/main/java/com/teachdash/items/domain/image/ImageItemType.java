@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 
 import com.teachdash.common.validation.CanonicalUuidValidator;
 import com.teachdash.items.domain.ItemType;
+import com.teachdash.media.domain.MediaSniffer;
 
 @Component
 public class ImageItemType implements ItemType<ImagePayload> {
@@ -15,7 +16,7 @@ public class ImageItemType implements ItemType<ImagePayload> {
 
 	@Override
 	public String code() {
-		return "image";
+		return MediaSniffer.IMAGE;
 	}
 
 	@Override

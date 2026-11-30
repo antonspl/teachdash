@@ -12,15 +12,15 @@
 
 ## 2. Test review
 
-- [ ] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
+- [x] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 Generalise the media lookup to a kind, add `ItemType.mediaKind()` (image: "image") and rename `ItemService.requireOwnImages` to a kind-aware check, kind from the registry in create and from the locked item's type in edit (design D3); verify the item-image tests stay green
-- [ ] 3.2 `AudioPayload` with its constraints, `AudioItemType` and `AudioStudentView` (design D1, D2, D4); verify R1-S7 and R2-S1, R2-S2, R2-S4 to R2-S6 pass
-- [ ] 3.3 Link and file check for `audio` through the existing `ItemService` path (design D3); verify R1-S1 to R1-S6, R1-S8, R2-S3 and student-content R3-S4 pass
-- [ ] 3.4 Check that no script or file id is logged (constitution section 5; a review task), that no `rejectedValue` carries them, and that every query is scoped by teacher or by `lesson_access`
-- [ ] 3.5 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
+- [x] 3.1 Generalise the media lookup to a kind, add `ItemType.mediaKind()` (image: "image") and rename `ItemService.requireOwnImages` to a kind-aware check, kind from the registry in create and from the locked item's type in edit (design D3); verify the item-image tests stay green
+- [x] 3.2 `AudioPayload` with its constraints, `AudioItemType` and `AudioStudentView` (design D1, D2, D4); verify R1-S7 and R2-S1, R2-S2, R2-S4 to R2-S6 pass
+- [x] 3.3 Link and file check for `audio` through the existing `ItemService` path (design D3); verify R1-S1 to R1-S6, R1-S8, R2-S3 and student-content R3-S4 pass
+- [x] 3.4 Check that no script or file id is logged (constitution section 5; a review task), that no `rejectedValue` carries them, and that every query is scoped by teacher or by `lesson_access`
+- [x] 3.5 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## Workflow follow-up
 
