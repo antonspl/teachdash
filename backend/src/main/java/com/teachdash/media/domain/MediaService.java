@@ -19,10 +19,11 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.teachdash.accounts.persistence.UserRepository;
 import com.teachdash.common.ApiException;
+import com.teachdash.common.UploadLimit;
 import com.teachdash.media.persistence.MediaFileRepository;
 
 @Service
-public class MediaService {
+public class MediaService implements UploadLimit {
 
 	private static final Logger log = LoggerFactory.getLogger(MediaService.class);
 
@@ -61,6 +62,7 @@ public class MediaService {
 	}
 
 	/** The largest per-kind size limit, reported when a request exceeds the multipart limit. */
+	@Override
 	public long largestMaxBytes() {
 		return Math.max(imageMaxBytes, audioMaxBytes);
 	}

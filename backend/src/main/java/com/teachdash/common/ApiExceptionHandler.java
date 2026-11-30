@@ -29,8 +29,6 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-import com.teachdash.media.domain.MediaService;
-
 import jakarta.validation.ConstraintViolation;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.exc.InputCoercionException;
@@ -42,10 +40,10 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
-	private final MediaService media;
+	private final UploadLimit uploadLimit;
 
-	ApiExceptionHandler(MediaService media) {
-		this.media = media;
+	ApiExceptionHandler(UploadLimit uploadLimit) {
+		this.uploadLimit = uploadLimit;
 	}
 
 	@ExceptionHandler(ApiException.class)
@@ -67,7 +65,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 			HttpStatusCode status,
 			WebRequest request) {
 		ProblemDetail problem = problem(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE");
-		problem.setProperty("limitBytes", media.largestMaxBytes());
+		problem.setProperty("limitBytes", uploadLimit.largestMaxBytes());
 		return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(problem);
 	}
 
