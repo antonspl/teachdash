@@ -1,0 +1,70 @@
+# Proposal
+
+## Clarifications
+
+Decisions of the engineer (Andrei), recorded as given.
+
+1. **Language choice in the Profile menu.** A group with a visible label and two `menuitemradio` items, "English" and "Русский" (each in its own `lang`), with `aria-checked`, a `check` icon and weight 600 on the chosen one and an empty icon-width slot on the other so the text aligns. The group label is visible (not `aria-hidden`) and names the group through `aria-labelledby`. Enter and Space both choose, close the menu and return focus to the Profile trigger (a departure from the APG's optional "Space keeps the menu open", per design-code "Focus after actions"). Rejected: a native select inside the menu (an invalid child of `role=menu`, an arrow-key clash, and it repeats the #208 "English" problem), a submenu, a single toggle item.
+2. **Group label wording.** A new menu-only key `uiLanguage.menuLabel`: "Interface language" / «Язык интерфейса». This answers the #208 comment (it cannot be mistaken for "Native language"). The hidden-label header select below 64rem stays unchanged until #202.
+3. **Rail items.** Teacher and student reuse `cabinet.teacher` / `cabinet.student` ("Кабинет учителя" / "Кабинет ученика" wrap onto two lines; repeating the h1 is accepted), icon `home`. Admin has a new key `rail.teachers` "Teachers" / «Учителя», icon `people`, linking to `/admin`.
+4. **Profile trigger placement.** It sits directly under the rail item (not pinned to the bottom). On `/profile` it gets the current-item look and `aria-current="page"`, so the rail still shows where the person is.
+5. **Wordmark.** "teachdash" is plain text (`app.name`, `<p translate="no">`, `--text-small` 600, centred), not a link. The r3 mockup's link is a departure we do not take.
+6. **Profile menu item.** A real link `<a href="/profile">`. A plain click navigates client-side (no reload, no auth restart). Cmd, Ctrl and middle click pass through to the browser.
+7. **Focus after a rail item.** Activating a rail item (for example from Profile back to the cabinet) also moves focus to the new page's h1, not only the menu items the issue names: design-code "Focus after actions" applies to every view change.
+8. **Log out failure.** The error banner (danger, `role="alert"`, existing `header.logoutError`) shows in the page and focus returns to the Profile trigger. On success the login page opens with focus on its h1. The logout-failure state moves into the shared frame instead of being repeated in each page.
+9. **The 64rem split is done in JavaScript.** `matchMedia('(min-width: 64rem)')` through `useSyncExternalStore` (the pattern of `frontend/e2e/fixtures/menu.tsx`), guarded where `matchMedia` is missing (as `Tooltip.tsx`). Only one of rail and header is mounted, so there are no duplicate controls in the accessibility tree or in unit tests. Unit tests pick the layout by stubbing `matchMedia`. CSS media queries still style each branch.
+10. **One shared frame.** A layout route (for example `AppFrame`) wraps all logged-in routes: the rail at 64rem and wider, the current `AppHeader` below 64rem, and the main area with `container: main / inline-size` (set at every width; inert below the 59rem queries). Pages stop rendering their own header.
+11. **No skip link.** Landmarks only: `<nav aria-label>` (new key `rail.label` "Main" / «Главное меню») and `<main>`.
+12. **Spec layout, 5 requirements.** One ADDED `web-client` requirement (R36) for the rail and the Profile menu. It also states that at 64rem and wider the Profile menu takes over the header's name, Profile, Log out and language select, so other scenarios that say "header" read through it. MODIFIED: only `web-auth` R3 and R4, `web-profile` R1 and `web-client` R20. The other scenarios that mention the header (`web-auth` R5-S10, `web-profile` R2, `web-client` R17-S7, R13-S5, R15-S4, R31-S2) keep their text; their tests are still updated (tasks). No REMOVED requirements: phone behaviour stays until #202.
+
+Also confirmed by the engineer (decided by the design sources):
+
+- Menu order: head (name 600, role muted; non-clickable; the Russian role is lowercase from `roles.*`, already lowercase in `ru.json`, so only a test) | divider | Profile | divider | language group | divider | Log out last.
+- The menu opens to the right of the trigger, top aligned, clamped to the viewport. The opener has `aria-haspopup`, `aria-expanded` and `aria-controls`. The first item is focused on open, arrows, Home and End move, Tab closes, Escape returns focus to the opener.
+- A rail item with a visible word has no tooltip. The current item has a white surface, a 3px accent bar, weight 600, an accent icon and `aria-current="page"`. The inset focus ring is `calc(-1 * var(--border-width-strong) - var(--focus-offset))`.
+- No new icons (`profile`, `log-out`, `globe`, `check`, `people` and `home` exist) and no new tokens.
+- Below 64rem nothing changes: "Back to cabinet", the header Log out and the hidden-label select stay until #202.
+
+## Why
+
+Redesign step 5a ([#201](https://github.com/antonspl/teachdash/issues/201)). At 64rem and wider the app gets the rail and the Profile menu from the design code and has no top bar. The change also settles the two things the issue owns: the language choice in the Profile menu, and `container: main` on the app main area. The visual review of #208 found two selects that both read "English" on the Profile page (the hidden-label interface select in the header and the "Native language" field); moving the interface language into a labelled menu group removes the confusion at 64rem and wider.
+
+## Research
+
+Agreed angles and their conclusions:
+
+- **Frame and routing.** There is no shared shell: `CabinetPage` and `ProfilePage` each render `AppHeader` and then `Page`; `<main>` comes from `ui/Page.tsx`; the logout-failure state is duplicated in both pages. A layout route in `App.tsx` can own the frame, the logout failure and the focus rule.
+- **Shared Menu (#199, not yet used in the app).** It has the head feeding `aria-labelledby`, separators, close on select, Escape and Tab focus return, outside-pointer close, arrow, Home and End wrap, first-item focus and right or above placement clamped to the viewport. It lacks `menuitemradio` with `aria-checked`, a visible group label line, a custom rail-item trigger and a per-item `lang`.
+- **Focus after view changes.** `Title` has no ref or `tabindex`; the login page is reached by a redirect from the guard, so router state is not available from `logout()`.
+- **Language wiring.** `UiLanguageSelect` and `setUiLanguage` already list the languages and store the choice; the menu radios reuse them.
+- **Tests.** The e2e and unit tests that press the header's Profile or Log out, read the name in the header or use `headerHas` break at 64rem and wider and are updated; jsdom has no `matchMedia`.
+- **Design (frontend-researcher).** The visual plan below, with the decisions above.
+
+## What Changes
+
+- Add `AppFrame`, a layout route with the rail at 64rem and wider, the existing header below, and the main area container `main`.
+- Add the rail (wordmark, one item per role, Profile trigger) and the Profile menu (head, Profile link, language radios, Log out).
+- Extend `Menu` with `menuitemradio`, a visible group label, a custom trigger and a per-item `lang`.
+- Move the logout-failure state into the frame. After a view change focus goes to the new page's h1; after Log out it goes to the login page's h1.
+- Remove the header from the cabinet and Profile pages; at 64rem and wider "Back to cabinet" is gone.
+- Update the e2e and unit tests that depend on the header, and add tests for every scenario.
+
+## Capabilities
+
+### New Capabilities
+
+None.
+
+### Modified Capabilities
+
+- `web-client`: new R36 (desktop rail and Profile menu); R20 (the language switch is in the Profile menu at 64rem and wider).
+- `web-auth`: R3 (cabinet name, Profile and Log out entries) and R4 (Log out), at both layouts.
+- `web-profile`: R1 (no cabinet header and no "Back to cabinet" at 64rem and wider; the rail's first item replaces it).
+
+## Impact
+
+Frontend only: `frontend/src` (App, pages, `ui/Menu`, `ui/Title`, auth provider, styles, i18n bundles) and the e2e and unit tests. No backend change (name and role already come from `/api/me`), no new dependency, no new token, no Flyway migration.
+
+## Scope
+
+Out of scope: the phone tab bar, the title bar and removing the header below 64rem (#202); other rail tabs (Courses, Students, Home), which arrive with their features; the admin page header and the removal of "Admin cabinet" (plan step 6a); the hidden-label language select below 64rem; changing `scripts/flow/`, `.agents/roles/` or the permission files.
