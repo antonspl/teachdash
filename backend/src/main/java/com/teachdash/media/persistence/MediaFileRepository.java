@@ -1,13 +1,13 @@
 package com.teachdash.media.persistence;
 
 import java.sql.Timestamp;
+import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import com.teachdash.media.domain.MediaFile;
 
-// STUB: pass 1 only has insert, so a test double can fail it; the scoped queries come in task 3.3.
 @Repository
 public class MediaFileRepository {
 
@@ -31,5 +31,12 @@ public class MediaFileRepository {
 				.param("key", file.storageKey())
 				.param("createdAt", Timestamp.from(file.createdAt()))
 				.update();
+	}
+
+	public long usedBytes(UUID teacherId) {
+		return jdbc.sql("select coalesce(sum(size_bytes), 0) from media_files where teacher_id = :teacher")
+				.param("teacher", teacherId)
+				.query(Long.class)
+				.single();
 	}
 }
