@@ -17,7 +17,6 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.scheduling.config.CronTask;
 import org.springframework.scheduling.config.ScheduledTask;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
-import org.springframework.scheduling.support.ScheduledMethodRunnable;
 import org.springframework.scheduling.support.SimpleTriggerContext;
 
 import com.teachdash.media.support.MediaCleanupTestBase;
@@ -43,8 +42,7 @@ class MediaCleanupScheduleTest extends MediaCleanupTestBase {
 					.map(ScheduledTask::getTask)
 					.filter(task -> task instanceof CronTask)
 					.map(task -> (CronTask) task)
-					.filter(task -> task.getRunnable() instanceof ScheduledMethodRunnable runnable
-							&& runnable.getMethod().getDeclaringClass().getSimpleName().equals("MediaCleanupJob"))
+					.filter(task -> task.getRunnable().toString().endsWith("MediaCleanupJob.run"))
 					.map(task -> new Registered(
 							task.getExpression(),
 							task.getTrigger().nextExecution(new SimpleTriggerContext(midnightUtcInTokyo))))

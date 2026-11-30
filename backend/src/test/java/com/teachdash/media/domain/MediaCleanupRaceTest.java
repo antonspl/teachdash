@@ -130,13 +130,13 @@ class MediaCleanupRaceTest extends MediaCleanupTestBase {
 				+ "/parts/" + place.part() + "/items";
 		TestClient client = loggedInAs("a@example.com");
 		MediaRow forRunFirst = storedFile(teacher, 100, OLD);
-		MediaRow forAttachFirst = storedFile(teacher, 100, OLD);
 
 		// when (case a) a second connection holds the teacher's row lock, the run starts and waits, the add request starts and also waits, and the lock is released
 		Outcome runFirst = race(teacher, true, client, items, forRunFirst.id());
 		long linksAfterA = links(forRunFirst.id());
 		long itemsAfterA = countItems(place.part());
-		// and (case b) the same with the add request first and the run second
+		// and (case b) the same with the add request first and the run second, on a file created after case a
+		MediaRow forAttachFirst = storedFile(teacher, 100, OLD);
 		Outcome attachFirst = race(teacher, false, client, items, forAttachFirst.id());
 
 		// then in case a the run went first: 400 VALIDATION_FAILED on payload.mediaId INVALID_FORMAT and the file is gone (row and bytes)
