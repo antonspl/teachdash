@@ -1,18 +1,24 @@
 package com.teachdash.media.domain;
 
+import java.io.File;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import org.slf4j.Logger;
@@ -27,7 +33,7 @@ public class DiskFileStorage implements FileStorage {
 
 	private final Path root;
 
-	public DiskFileStorage(@Value("${teachdash.media.dir}") String root) {
+	public DiskFileStorage(@Value("${teachdash.media.dir:/data/media}") String root) {
 		this.root = Path.of(root).toAbsolutePath().normalize();
 	}
 
@@ -97,8 +103,30 @@ public class DiskFileStorage implements FileStorage {
 
 	@Override
 	public Stream<StoredObject> list() throws IOException {
-		// STUB: replaced in pass 2 (media-cleanup task 3.1)
-		throw new UnsupportedOperationException("STUB");
+		if (!Files.isDirectory(root)) {
+			return Stream.empty();
+		}
+		return Files.walk(root)
+				.map(this::describe)
+				.flatMap(Optional::stream);
+	}
+
+	/** The object at the path, or nothing for a directory, a link or a file that vanished during the walk. */
+	private Optional<StoredObject> describe(Path path) {
+		try {
+			BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+			if (!attributes.isRegularFile()) {
+				return Optional.empty();
+			}
+			String key = root.relativize(path).toString().replace(File.separatorChar, '/');
+			return Optional.of(new StoredObject(key, attributes.size(), attributes.lastModifiedTime().toInstant()));
+		}
+		catch (NoSuchFileException e) {
+			return Optional.empty();
+		}
+		catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
 	}
 
 	private Path resolve(String key) {

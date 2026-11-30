@@ -11,15 +11,15 @@
 
 ## 2. Test review
 
-- [ ] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
+- [x] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 Implement `DiskFileStorage.list()` (a closeable stream; walk the root, keys relative with `/`, size and last-modified, temp files included, vanished files skipped); verify R2-S7 passes
-- [ ] 3.2 Add the repository queries (distinct teachers with candidates, candidates of a teacher under the lock, delete rows, row by key) and the advisory lock (design D2); verify the repository paths through R1-S1 to R1-S6
+- [x] 3.1 Implement `DiskFileStorage.list()` (a closeable stream; walk the root, keys relative with `/`, size and last-modified, temp files included, vanished files skipped); verify R2-S7 passes
+- [x] 3.2 Add the repository queries (distinct teachers with candidates, candidates of a teacher under the lock, delete rows, row by key) and the advisory lock (design D2); verify the repository paths through R1-S1 to R1-S6
 - [ ] 3.3 Implement `MediaCleanupService.run()` (R1 order D2, R2 sweep D5, log line D7) and `MediaCleanupJob` with `@EnableScheduling` the properties (D1) and the grace floor check (D7b); verify R1-S1 to R1-S13 and R2-S1 to R2-S6 pass
-- [ ] 3.4 Set `teachdash.media.cleanup.enabled=false` in the test profile and document the properties in the main `application.properties`; verify the full suite starts without the job
-- [ ] 3.5 Check that no key, file name, file id or teacher id is logged (constitution section 5), that the teacher lock is the one the item path takes, and that no `java.nio` file call is made outside `DiskFileStorage` (review task)
+- [x] 3.4 Set `teachdash.media.cleanup.enabled=false` in the test profile and document the properties in the main `application.properties`; verify the full suite starts without the job
+- [x] 3.5 Check that no key, file name, file id or teacher id is logged (constitution section 5), that the teacher lock is the one the item path takes, and that no `java.nio` file call is made outside `DiskFileStorage` (review task)
 - [ ] 3.6 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## Workflow follow-up

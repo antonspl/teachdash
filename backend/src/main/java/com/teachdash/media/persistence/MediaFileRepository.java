@@ -1,7 +1,12 @@
 package com.teachdash.media.persistence;
 
 import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.RowMapper;
@@ -86,5 +91,46 @@ public class MediaFileRepository {
 				.param("teacher", teacherId)
 				.query(MEDIA_FILE)
 				.optional();
+	}
+
+	/** The teachers with at least one unreferenced file created before the cutoff. */
+	public List<UUID> teachersWithCandidates(Instant cutoff) {
+		return jdbc.sql("""
+				select distinct m.teacher_id from media_files m
+				where m.created_at < :cutoff
+				  and not exists (select 1 from item_media im where im.media_id = m.id)
+				""")
+				.param("cutoff", Timestamp.from(cutoff))
+				.query(UUID.class)
+				.list();
+	}
+
+	/** The teacher's unreferenced files created before the cutoff; called under the teacher row lock. */
+	public List<MediaFile> findCandidates(UUID teacherId, Instant cutoff) {
+		return jdbc.sql("""
+				select m.id, m.teacher_id, m.kind, m.content_type, m.size_bytes, m.sha256, m.storage_key, m.created_at
+				from media_files m
+				where m.teacher_id = :teacher
+				  and m.created_at < :cutoff
+				  and not exists (select 1 from item_media im where im.media_id = m.id)
+				""")
+				.param("teacher", teacherId)
+				.param("cutoff", Timestamp.from(cutoff))
+				.query(MEDIA_FILE)
+				.list();
+	}
+
+	public void deleteByIds(Collection<UUID> ids) {
+		jdbc.sql("delete from media_files where id in (:ids)")
+				.param("ids", ids)
+				.update();
+	}
+
+	/** The keys among the given ones that have a row. */
+	public Set<String> existingKeys(Collection<String> keys) {
+		return new HashSet<>(jdbc.sql("select storage_key from media_files where storage_key in (:keys)")
+				.param("keys", keys)
+				.query(String.class)
+				.list());
 	}
 }
