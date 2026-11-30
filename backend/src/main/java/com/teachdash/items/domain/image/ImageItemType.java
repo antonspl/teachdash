@@ -16,7 +16,7 @@ public class ImageItemType implements ItemType<ImagePayload> {
 
 	@Override
 	public String code() {
-		return MediaSniffer.IMAGE;
+		return "image";
 	}
 
 	@Override
@@ -37,7 +37,7 @@ public class ImageItemType implements ItemType<ImagePayload> {
 
 	@Override
 	public String mediaKind() {
-		return "image";
+		return MediaSniffer.IMAGE;
 	}
 
 	private static UUID parsedMediaId(ImagePayload payload) {
