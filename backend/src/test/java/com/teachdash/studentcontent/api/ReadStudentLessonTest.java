@@ -7,10 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,7 +42,7 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 					+ "{\"type\":\"gap\",\"options\":[\"go\",\"goes\"]},{\"type\":\"text\",\"text\":\" home.\"}]}");
 
 	private static List<String> names(JsonNode node) {
-		List<String> names = new java.util.ArrayList<>();
+		List<String> names = new ArrayList<>();
 		node.propertyNames().forEach(names::add);
 		return names;
 	}
@@ -214,15 +216,15 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 			assertEquals("/api/media/" + LABEL_PICTURE_IDS.get(i), picture.get("url").asString());
 		}
 		// and the labels array holds the three labels and the extra label once each
-		List<String> labels = new java.util.ArrayList<>();
+		List<String> labels = new ArrayList<>();
 		labelPictures.get("labels").forEach(label -> labels.add(label.asString()));
-		List<String> everyLabel = new java.util.ArrayList<>(LABEL_PICTURE_LABELS);
+		List<String> everyLabel = new ArrayList<>(LABEL_PICTURE_LABELS);
 		everyLabel.add(LABEL_PICTURE_EXTRA);
 		assertEquals(everyLabel.stream().sorted().toList(), labels.stream().sorted().toList());
 		// and the labels appear only in the labels array, not next to any picture
 		assertEquals(everyLabel.size(), labels.size());
 		for (String label : everyLabel) {
-			assertEquals(1, response.asString().split(java.util.regex.Pattern.quote(label), -1).length - 1, label);
+			assertEquals(1, response.asString().split(Pattern.quote(label), -1).length - 1, label);
 		}
 		// and none of the distinctive answer strings and not the hidden audio script appears anywhere in the body
 		for (String secret : List.of(GAP_ANSWER_1, GAP_ANSWER_2, NUMERIC_ANSWER, NUMERIC_TOLERANCE, AUDIO_SECRET_SCRIPT)) {

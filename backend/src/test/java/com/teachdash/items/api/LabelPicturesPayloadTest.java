@@ -126,11 +126,9 @@ class LabelPicturesPayloadTest extends ItemApiTest {
 		for (Response response : invalid) {
 			expectValidation(response, error("payload.mode", "INVALID_FORMAT"));
 		}
-		// and no body contains the sent value
+		// and no body contains the sent value; "" and "  " are skipped: they are substrings of any body
 		for (int i = 2; i < bad.length; i++) {
-			if (i != 4) {
-				invalid.get(i).then().body(not(containsString(bad[i])));
-			}
+			invalid.get(i).then().body(not(containsString(bad[i])));
 		}
 		// and the part has no item and no link
 		assertEquals(0, countItems(setup.part()));
@@ -369,7 +367,10 @@ class LabelPicturesPayloadTest extends ItemApiTest {
 		}
 		// and no body contains "Привет" or the rejected value, and the part has no item
 		typeErrors.get(5).then().body(not(containsString("Привет")));
-		assertNoEcho(nul, "a\\u0000b");
+		// (the "x" of the extraLabels type error and the number 5 are substrings of fixed text, so they are not checked)
+		assertNoEcho(nul, "a\u0000b", "a\\u0000b", "u0000");
+		assertNoEcho(surrogate, "a\ud800b", "ud800");
+		assertNoEcho(nulExtra, "c\u0000", "c\\u0000", "u0000");
 		assertEquals(0, countItems(setup.part()));
 	}
 

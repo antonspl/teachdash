@@ -41,10 +41,16 @@ class LabelPicturesMediaTest extends ItemApiTest {
 		return request;
 	}
 
-	private static Map<String, Object> withoutInstanceAndErrors(Response response) {
+	private static Map<String, Object> withoutInstanceAndField(Response response) {
 		Map<String, Object> body = new HashMap<>(response.jsonPath().getMap("$"));
 		body.remove("instance");
-		body.remove("errors");
+		List<Map<String, Object>> errors = new ArrayList<>();
+		for (Map<String, Object> error : response.<List<Map<String, Object>>>path("errors")) {
+			Map<String, Object> withoutField = new HashMap<>(error);
+			withoutField.remove("field");
+			errors.add(withoutField);
+		}
+		body.put("errors", errors);
 		return body;
 	}
 
@@ -90,7 +96,7 @@ class LabelPicturesMediaTest extends ItemApiTest {
 		expectValidation(fResponse, error("payload.pictures[2].mediaId", "INVALID_FORMAT"),
 				error("payload.pictures[10].mediaId", "INVALID_FORMAT"));
 		// and the bodies of (a) and (b) are the same apart from the path and instance
-		assertEquals(withoutInstanceAndErrors(a), withoutInstanceAndErrors(b));
+		assertEquals(withoutInstanceAndField(a), withoutInstanceAndField(b));
 		// and no body contains the sent ids
 		for (Response response : List.of(a, b, c, d, e, fResponse)) {
 			for (UUID id : List.of(g, u, a1)) {

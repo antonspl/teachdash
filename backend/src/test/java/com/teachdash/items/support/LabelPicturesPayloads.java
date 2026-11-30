@@ -19,7 +19,7 @@ public final class LabelPicturesPayloads {
 	public static final String EMOJI_2 = "😂";
 
 	/** U+00A0. */
-	public static final String NO_BREAK_SPACE = " ";
+	public static final String NO_BREAK_SPACE = "\u00A0";
 
 	public static final String LABEL_100 = "a".repeat(100);
 
