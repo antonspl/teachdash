@@ -25,7 +25,6 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD is required}
       ADMIN_NAME: ${ADMIN_NAME:?ADMIN_NAME is required}
       APP_BASE_URL: ${APP_BASE_URL:?APP_BASE_URL is required}
-      MEDIA_DIR: ${MEDIA_DIR:-/data/media}
     volumes:
       - media:/data/media
     depends_on:
