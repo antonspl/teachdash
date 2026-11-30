@@ -166,7 +166,12 @@
     "wrongPassword": "The current password is incorrect. Please try again.",
     "passwordValidationFailed": "The passwords were not accepted. Please check them and try again."
   },
+  "rail": {
+    "label": "Main",
+    "teachers": "Teachers"
+  },
   "uiLanguage": {
+    "menuLabel": "Interface language",
     "label": "Language",
     "name": {
       "en": "English",

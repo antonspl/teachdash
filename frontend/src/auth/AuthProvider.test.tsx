@@ -147,7 +147,7 @@ test('logout success gives anonymous without a reason', async () => {
   await act(async () => {
     await auth.logout()
   })
-  expect(auth.state).toEqual({ status: 'anonymous' })
+  expect(auth.state).toEqual({ status: 'anonymous', loggedOut: true })
 })
 
 test('logout answered 401 also gives anonymous without a reason', async () => {
@@ -159,7 +159,7 @@ test('logout answered 401 also gives anonymous without a reason', async () => {
   await act(async () => {
     await auth.logout()
   })
-  expect(auth.state).toEqual({ status: 'anonymous' })
+  expect(auth.state).toEqual({ status: 'anonymous', loggedOut: true })
 })
 
 test('logout failing otherwise keeps the user and returns the error', async () => {
@@ -256,11 +256,11 @@ test('a late updateProfile answer does not undo a logout', async () => {
   await act(async () => {
     await auth.logout()
   })
-  expect(auth.state).toEqual({ status: 'anonymous' })
+  expect(auth.state).toEqual({ status: 'anonymous', loggedOut: true })
 
   await act(async () => {
     finishSave(json({ ...user, name: 'Anna' }))
     await saving
   })
-  expect(auth.state).toEqual({ status: 'anonymous' })
+  expect(auth.state).toEqual({ status: 'anonymous', loggedOut: true })
 })

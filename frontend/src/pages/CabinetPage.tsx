@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth, type Role } from '../auth/AuthProvider'
-import { AppHeader } from '../ui/AppHeader'
+import { FrameBanner } from '../ui/AppFrame'
 import { Page } from '../ui/Page'
-import { StatusMessage } from '../ui/StatusMessage'
 import { Title } from '../ui/Title'
+import { Toolbar } from '../ui/Toolbar'
+import { useIsWide } from '../ui/useIsWide'
 
 const titleKey = {
   ADMIN: 'cabinet.admin',
@@ -12,6 +13,9 @@ const titleKey = {
   STUDENT: 'cabinet.student',
 } as const
 
+// The header, the rail and the logout banner's state belong to the app frame.
+// `toolbar` is the content of the admin's action bar: under the header below 64rem,
+// inside `<main>` above the page at 64rem and wider.
 export function CabinetPage({
   role,
   children,
@@ -22,29 +26,19 @@ export function CabinetPage({
   toolbar?: ReactNode
 }) {
   const { t } = useTranslation()
-  const { state, logout } = useAuth()
-  const [logoutFailed, setLogoutFailed] = useState(false)
+  const { state } = useAuth()
+  const wide = useIsWide()
   if (state.status !== 'user') {
     return null
   }
+  const bar = toolbar ? <Toolbar inMain={wide}>{toolbar}</Toolbar> : null
   return (
     <>
-      <AppHeader
-        userName={state.user.name}
-        roleLabel={t(`roles.${state.user.role}`)}
-        navLabel={t('header.profile')}
-        navTo="/profile"
-        onLogout={() => {
-          setLogoutFailed(false)
-          logout().catch(() => setLogoutFailed(true))
-        }}
-      />
-      {toolbar}
+      {wide ? null : bar}
       <Page>
-        <Title>{t(titleKey[role])}</Title>
-        {logoutFailed ? (
-          <StatusMessage tone="danger">{t('header.logoutError')}</StatusMessage>
-        ) : null}
+        {wide ? bar : null}
+        <Title tabIndex={-1}>{t(titleKey[role])}</Title>
+        <FrameBanner />
         {children}
       </Page>
     </>

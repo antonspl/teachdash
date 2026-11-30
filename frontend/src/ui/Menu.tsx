@@ -162,6 +162,20 @@ export function Menu({
       return
     }
 
+    // A link item (role "menuitem") does not answer Space natively, a button does.
+    if (
+      event.key === ' ' &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      !event.altKey &&
+      event.target instanceof HTMLAnchorElement
+    ) {
+      event.preventDefault()
+      event.target.click()
+      return
+    }
+
     const items = menuItems(event.currentTarget)
     const current = items.findIndex((item) => item === document.activeElement)
     let next: number

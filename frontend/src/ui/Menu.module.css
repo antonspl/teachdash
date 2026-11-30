@@ -65,6 +65,10 @@
   cursor: pointer;
 }
 
+.action[aria-checked='true'] {
+  font-weight: var(--weight-strong);
+}
+
 .action:hover,
 .action:focus {
   background: var(--color-surface-sunken);

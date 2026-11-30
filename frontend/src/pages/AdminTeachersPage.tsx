@@ -33,7 +33,6 @@ import { StatusBadge } from '../ui/StatusBadge'
 import { StatusMessage, type StatusTone } from '../ui/StatusMessage'
 import { Text } from '../ui/Text'
 import { TextInput } from '../ui/TextInput'
-import { Toolbar } from '../ui/Toolbar'
 import { useFieldErrors } from '../ui/useFieldErrors'
 import type { IconName } from '../ui/icons'
 
@@ -513,15 +512,13 @@ export function AdminTeachersPage() {
     <CabinetPage
       role="ADMIN"
       toolbar={
-        <Toolbar>
-          <Button
-            ref={addTeacher}
-            icon="plus"
-            onClick={(event) => setCreating({ opener: event.currentTarget })}
-          >
-            {t('adminTeachers.add')}
-          </Button>
-        </Toolbar>
+        <Button
+          ref={addTeacher}
+          icon="plus"
+          onClick={(event) => setCreating({ opener: event.currentTarget })}
+        >
+          {t('adminTeachers.add')}
+        </Button>
       }
     >
       {shownLink && !linkRowShown ? linkBox(true) : null}

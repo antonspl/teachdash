@@ -1,3 +1,6 @@
+import { afterEach } from 'vitest'
+import { installViewportStub, resetViewport } from './test-viewport'
+
 // jsdom does not implement the modal methods of <dialog>; this stub is enough for the
 // components: showModal opens it, close closes it and fires "close" like a browser.
 if (typeof HTMLDialogElement !== 'undefined') {
@@ -13,3 +16,8 @@ if (typeof HTMLDialogElement !== 'undefined') {
     }
   }
 }
+
+// `matchMedia` answers only the 64rem query: narrow (the header) unless a test calls
+// `setWide(true)` from `./test-viewport`.
+installViewportStub()
+afterEach(resetViewport)
