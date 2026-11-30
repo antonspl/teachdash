@@ -27,6 +27,7 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import jakarta.validation.ConstraintViolation;
@@ -56,6 +57,13 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 			problem.setProperty("limitBytes", e.limitBytes());
 		}
 		return ResponseEntity.status(e.status()).body(problem);
+	}
+
+	/** An unreadable multipart body, such as a missing boundary; the size limit has its own handler. */
+	@ExceptionHandler(MultipartException.class)
+	ResponseEntity<ProblemDetail> handleMalformedMultipart(MultipartException e) {
+		log.warn("Malformed multipart request: {}", e.getClass().getSimpleName());
+		return ResponseEntity.badRequest().body(problem(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST"));
 	}
 
 	@Override
