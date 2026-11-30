@@ -1,7 +1,12 @@
+## RENAMED Requirements
+
+- FROM: `### Requirement: R3 The owner teacher reads a file, with Range`
+- TO: `### Requirement: R3 The owner teacher or an entitled student reads a file, with Range`
+
 ## MODIFIED Requirements
 
-### Requirement: R3 The owner teacher reads a file, with Range
-`GET /api/media/{id}` SHALL serve the owner teacher, and a student for whom an item in a lesson open to that student (a `lesson_access` row for the student and the lesson, joined `item_media` to `items`, `parts` and `lessons`) references the file (others, admins, bad ids and missing bytes: 404 `NOT_FOUND` with one identical body; no session: 401), with Range (206, 416; multi-range or bad `Range`: 200). A 200 and a 206 have the stored `Content-Type`; a 304 has the `ETag` and `Cache-Control` but no `Content-Type` (RFC 9110 section 15.4.5). Every response, for the student too, has `nosniff`, a `sandbox` CSP, the sha256 `ETag` and no compression. The access check comes first, then `If-Match`, so a student whose lesson is closed gets 404 even with a matching `If-None-Match`.
+### Requirement: R3 The owner teacher or an entitled student reads a file, with Range
+`GET /api/media/{id}` SHALL serve the owner teacher, and a student for whom an item in a lesson open to that student (a `lesson_access` row for the student and the lesson, joined `item_media` to `items`, `parts` and `lessons`) references the file, when the file also belongs to the teacher of that course (others, admins, bad ids and missing bytes: 404 `NOT_FOUND` with one identical body; no session: 401), with Range (206, 416; multi-range or bad `Range`: 200). A 200 and a 206 have the stored `Content-Type`; a 304 has the `ETag` and `Cache-Control` but no `Content-Type` (RFC 9110 section 15.4.5). Every response, for the student too, has `nosniff`, a `sandbox` CSP, the sha256 `ETag` and no compression. The access check comes first, then `If-Match`, so a student whose lesson is closed gets 404 even with a matching `If-None-Match`.
 
 #### Scenario: media-files/R3-S1 The owner reads the whole file with the safe headers
 - **GIVEN** a logged-in teacher A who owns a stored MP3 of 5000 bytes
@@ -39,7 +44,7 @@
 - **THEN** the first response is 304 with an empty body and the same `ETag` and `Cache-Control` "private, no-cache" and no `Content-Type`, and the second is 200 with the full body
 
 #### Scenario: media-files/R3-S7 Another teacher, an admin and a student get 404, a stranger gets 401
-- **GIVEN** a file F of teacher A, a logged-in teacher B, a logged-in admin, a logged-in student of teacher A with no open lesson using F (F unreferenced; F referenced only by an item of a closed lesson; and a student whose assignment and lesson access were removed), a logged-in student of teacher B, a file G of teacher B that an item of a lesson open to the student of teacher A references (written directly to the database, since item-image R2 refuses it), and a client with no session
+- **GIVEN** a file F of teacher A, a logged-in teacher B, a logged-in admin, a logged-in student of teacher A with no open lesson using F (F unreferenced; F referenced only by an item of a closed lesson; and a student whose assignment and lesson access were removed, and a student of a deactivated teacher, whose assignments the deactivation removed), a logged-in student of teacher B, a file G of teacher B that an item of a lesson open to the student of teacher A references (written directly to the database, since item-image R2 refuses it), and a client with no session
 - **WHEN** teacher B, the admin and each of those students request `GET /api/media/{id}` of F (also with `If-None-Match` of its `ETag`), the student of teacher A requests G, and the client with no session requests F
 - **THEN** every response from the logged-in clients is 404 with code `NOT_FOUND` and no `errors` property, carries no `ETag` and contains none of the file's bytes or its content type, all those bodies are equal apart from `instance`, and the last is 401 `UNAUTHENTICATED`
 
