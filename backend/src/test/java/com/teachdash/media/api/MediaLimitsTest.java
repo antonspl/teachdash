@@ -4,9 +4,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.io.Reader;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 
@@ -203,6 +209,21 @@ class MediaLimitsTest extends MediaApiTest {
 				"usedBytes", 3000,
 				"quotaBytes", 5000),
 				response.jsonPath().getMap("$"));
+		Properties production = productionProperties();
+		assertEquals("10485760", production.getProperty("teachdash.media.image-max-bytes"));
+		assertEquals("31457280", production.getProperty("teachdash.media.audio-max-bytes"));
+		assertEquals("1073741824", production.getProperty("teachdash.media.quota-bytes"));
+	}
+
+	/** The main application.properties, not the test profile's. */
+	private static Properties productionProperties() {
+		Properties properties = new Properties();
+		try (Reader reader = Files.newBufferedReader(Path.of("src/main/resources/application.properties"))) {
+			properties.load(reader);
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+		return properties;
 	}
 
 	@Test

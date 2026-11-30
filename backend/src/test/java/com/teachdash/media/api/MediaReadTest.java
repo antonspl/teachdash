@@ -21,7 +21,7 @@ import com.teachdash.support.TestClient;
 
 import io.restassured.response.Response;
 
-/** media-files R3: the owner reads a file, with Range (R3-S1 to R3-S10). */
+/** media-files R3: the owner reads a file, with Range (R3-S1 to R3-S12). */
 class MediaReadTest extends MediaApiTest {
 
 	private static final String MEDIA = "/api/media/";
@@ -177,11 +177,12 @@ class MediaReadTest extends MediaApiTest {
 		Response matching = get(teacher, file, "If-None-Match", String.valueOf(etag));
 		Response other = get(teacher, file, "If-None-Match", "\"other\"");
 
-		// then the first is 304 with an empty body, the same ETag and Cache-Control, and the second is 200 with the full body
+		// then the first is 304 with an empty body, the same ETag and Cache-Control and no Content-Type, and the second is 200 with the full body
 		assertEquals(304, matching.statusCode());
 		assertEquals(0, matching.asByteArray().length);
 		assertEquals("\"" + file.sha256() + "\"", matching.header("ETag"));
 		assertEquals("private, no-cache", matching.header("Cache-Control"));
+		assertNull(matching.header("Content-Type"));
 		assertEquals(200, other.statusCode());
 		assertArrayEquals(bytes, other.asByteArray());
 	}
@@ -251,15 +252,16 @@ class MediaReadTest extends MediaApiTest {
 	@Test
 	@DisplayName("[media-files/R3-S9] The stored type is served, not the client's header")
 	void storedTypeIsServed() {
-		// given a logged-in teacher A with a stored PNG and a stored M4A (created directly; the client-header half is covered by R1-S3)
-		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
-		TestClient teacher = loggedInAs("a@example.com");
-		MediaRow png = createImageFile(teacherA, MediaFixtures.png(), "image/png");
-		MediaRow m4a = createAudioFile(teacherA, MediaFixtures.m4a(), "audio/mp4");
+		// given a logged-in teacher A who uploaded a PNG sent as text/html named page.html, and a valid M4A
+		TestClient teacher = loggedInTeacher("a@example.com");
+		Response pngUpload = teacher.postMultipart("/api/teacher/media", "file", "page.html", "text/html", MediaFixtures.png());
+		Response m4aUpload = teacher.postMultipart("/api/teacher/media", "file", "a.m4a", "audio/mp4", MediaFixtures.m4a());
+		assertEquals(201, pngUpload.statusCode());
+		assertEquals(201, m4aUpload.statusCode());
 
 		// when teacher A requests both files
-		Response pngResponse = teacher.get(MEDIA + png.id());
-		Response m4aResponse = teacher.get(MEDIA + m4a.id());
+		Response pngResponse = teacher.get(MEDIA + pngUpload.jsonPath().getString("id"));
+		Response m4aResponse = teacher.get(MEDIA + m4aUpload.jsonPath().getString("id"));
 
 		// then they have Content-Type image/png and audio/mp4, nosniff, and no file name in any header
 		assertEquals(200, pngResponse.statusCode());
@@ -323,5 +325,31 @@ class MediaReadTest extends MediaApiTest {
 			assertArrayEquals(bytes, response.asByteArray());
 			assertSafeHeaders(response, file);
 		}
+	}
+
+	@Test
+	@DisplayName("[media-files/R3-S12] A row whose bytes are missing from the storage is a 404")
+	void missingBytesIs404() {
+		// given a logged-in teacher A who owns a row whose bytes are missing from the storage
+		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
+		TestClient teacher = loggedInAs("a@example.com");
+		MediaRow file = createAudioFile(teacherA, randomBytes(100), "audio/mpeg");
+		try {
+			java.nio.file.Files.delete(storageRoot().resolve(file.storageKey()));
+		} catch (java.io.IOException e) {
+			throw new java.io.UncheckedIOException(e);
+		}
+
+		// when teacher A requests it, and requests an unknown id
+		Response missing = teacher.get(MEDIA + file.id());
+		Response unknown = teacher.get(MEDIA + UUID.randomUUID());
+
+		// then the first is 404 NOT_FOUND without errors, ETag or metadata, with the same body as the unknown id
+		assertEquals(404, missing.statusCode());
+		assertEquals("NOT_FOUND", missing.jsonPath().getString("code"));
+		assertFalse(missing.jsonPath().getMap("$").containsKey("errors"));
+		assertNull(missing.header("ETag"));
+		assertFalse(missing.asString().contains("audio/mpeg"));
+		assertEquals(unknown.asString(), missing.asString());
 	}
 }
