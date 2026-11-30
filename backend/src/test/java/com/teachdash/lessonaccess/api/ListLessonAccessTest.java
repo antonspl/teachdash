@@ -29,18 +29,20 @@ class ListLessonAccessTest extends LessonAccessApiTest {
 	@Test
 	@DisplayName("[lesson-access/R2-S1] Lessons are listed in position order with the student's access")
 	void lessonsAreListedInPositionOrderWithTheStudentsAccess() {
-		// given a logged-in teacher A with the course "English B1" with the lessons "Greetings" (position 1), "Travel" (position 2) and "Food" (position 3), and the student "Anna" assigned to it
+		// given a logged-in teacher A with the course "English B1" with the lessons created in the order "Greetings", "Food", "Travel" and then "Travel" moved to position 2, and the student "Anna" assigned to it
 		UUID teacherA = createTeacher("a@example.com", PASSWORD);
 		UUID course = createCourse(teacherA, "English B1", "en", "en");
 		UUID greetings = createLesson(teacherA, course, "Greetings", 1);
-		UUID travel = createLesson(teacherA, course, "Travel", 2);
-		UUID food = createLesson(teacherA, course, "Food", 3);
+		UUID food = createLesson(teacherA, course, "Food", 2);
+		UUID travel = createLesson(teacherA, course, "Travel", 3);
 		UUID anna = teacherStudent(teacherA, "Anna", "anna@example.com");
 		assignCourse(course, anna);
 		// with "Food" open for "Anna" since a time T
 		Instant opened = Instant.now(clock);
 		createAccess(course, anna, food, opened);
 		TestClient teacher = loggedInAs("a@example.com");
+		teacher.patch("/api/teacher/courses/" + course + "/lessons/" + travel + "/position", Map.of("position", 2))
+				.then().statusCode(200);
 
 		// when teacher A lists the lessons of the course for "Anna"
 		var response = list(teacher, course, anna);
