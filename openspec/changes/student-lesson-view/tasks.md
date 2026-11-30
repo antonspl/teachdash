@@ -13,13 +13,13 @@
 
 ## 2. Test review
 
-- [ ] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
+- [x] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 `StudentContentRepository` (JdbcClient: the access query over `lesson_access` joined to `lessons`, parts by lesson in position order, items by parts in position order) and `StudentLessonService.read` in one `@Transactional(readOnly = true, isolation = REPEATABLE_READ)` with the projection through `ItemTypeRegistry` and the `Corrupt item <id> of type <code>` rethrow without a cause (D3 to D5); verify R3-S3, R3-S4, R3-S5 and R4-S1 to R4-S6 pass
-- [ ] 3.2 `StudentLessonController` with the `GET`, the response records in `api/dto`, and path parameters typed `UUID`, with no `Cache-Control` of its own (D1, D6); verify R3-S1, R3-S2, R4-S2, R4-S7 and R4-S8 pass
-- [ ] 3.3 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
+- [x] 3.1 `StudentContentRepository` (JdbcClient: the access query over `lesson_access` joined to `lessons`, parts by lesson in position order, items by parts in position order) and `StudentLessonService.read` in one `@Transactional(readOnly = true, isolation = REPEATABLE_READ)` with the projection through `ItemTypeRegistry` and the `Corrupt item <id> of type <code>` rethrow without a cause (D3 to D5); verify R3-S3, R3-S4, R3-S5 and R4-S1 to R4-S6 pass
+- [x] 3.2 `StudentLessonController` with the `GET`, the response records in `api/dto`, and path parameters typed `UUID`, with no `Cache-Control` of its own (D1, D6); verify R3-S1, R3-S2, R4-S2, R4-S7 and R4-S8 pass
+- [x] 3.3 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## Workflow follow-up
 
