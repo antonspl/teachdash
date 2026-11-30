@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -103,11 +104,21 @@ public class MediaService implements UploadLimit {
 				stored.sha256(),
 				key,
 				clock.instant().truncatedTo(ChronoUnit.MILLIS));
+		AtomicBoolean callbackDone = new AtomicBoolean();
 		try {
-			transaction.executeWithoutResult(status -> insertWithinQuota(media));
+			transaction.executeWithoutResult(status -> {
+				insertWithinQuota(media);
+				callbackDone.set(true);
+			});
 		}
 		catch (RuntimeException e) {
-			deleteQuietly(key);
+			if (callbackDone.get()) {
+				// The commit itself failed: it may have gone through, so the bytes stay.
+				log.warn("The commit of the upload failed, keeping the media bytes {}", key);
+			}
+			else {
+				deleteQuietly(key);
+			}
 			throw e;
 		}
 		return media;
