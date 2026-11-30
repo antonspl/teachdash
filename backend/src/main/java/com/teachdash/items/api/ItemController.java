@@ -59,7 +59,7 @@ class ItemController {
 		UUID teacherId = UUID.fromString(principal.getName());
 		String title = titles.normalise(request.title());
 		ItemType<?> type = validateEnvelope(request, title);
-		String payloadJson = validator.toStoredJson(validator.validate(type, request.payload()));
+		ItemPayloadValidator.Validated payload = validator.validated(type, request.payload());
 		return ItemResponse.from(items.create(
 				teacherId,
 				courseId,
@@ -67,7 +67,8 @@ class ItemController {
 				partId,
 				type.code(),
 				title,
-				payloadJson));
+				payload.json(),
+				payload.mediaIds()));
 	}
 
 	@PatchMapping("/api/teacher/courses/{courseId}/lessons/{lessonId}/parts/{partId}/items/{itemId}/position")

@@ -3,6 +3,7 @@ package com.teachdash.items.domain;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 
@@ -37,6 +38,16 @@ public class ItemPayloadValidator {
 				.changeDefaultPropertyInclusion(value -> value.withValueInclusion(JsonInclude.Include.NON_NULL))
 				.build();
 		this.validator = validator;
+	}
+
+	public record Validated(
+			String json,
+			List<UUID> mediaIds) {
+	}
+
+	public <P> Validated validated(ItemType<P> type, Map<String, Object> payload) {
+		P record = validate(type, payload);
+		return new Validated(toStoredJson(record), type.mediaIds(record));
 	}
 
 	public <P> P validate(ItemType<P> type, Map<String, Object> payload) {

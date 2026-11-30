@@ -1,11 +1,16 @@
 package com.teachdash.items.domain.image;
 
+import java.util.List;
+import java.util.UUID;
+
 import org.springframework.stereotype.Component;
 
 import com.teachdash.items.domain.ItemType;
 
 @Component
 public class ImageItemType implements ItemType<ImagePayload> {
+
+	private static final String CORRUPT = "Corrupt image payload";
 
 	@Override
 	public String code() {
@@ -17,9 +22,22 @@ public class ImageItemType implements ItemType<ImagePayload> {
 		return ImagePayload.class;
 	}
 
-	// STUB: returns a placeholder; pass 2 builds the real view.
 	@Override
 	public Object studentView(ImagePayload payload) {
-		return new ImageStudentView("STUB", null, null);
+		UUID mediaId = parsedMediaId(payload);
+		return new ImageStudentView("/api/media/" + mediaId, payload.caption(), payload.alt());
+	}
+
+	@Override
+	public List<UUID> mediaIds(ImagePayload payload) {
+		return List.of(parsedMediaId(payload));
+	}
+
+	private static UUID parsedMediaId(ImagePayload payload) {
+		if (payload == null || payload.mediaId() == null) {
+			throw new IllegalStateException(CORRUPT);
+		}
+		return CanonicalUuidValidator.parse(payload.mediaId())
+				.orElseThrow(() -> new IllegalStateException(CORRUPT));
 	}
 }

@@ -1,8 +1,12 @@
 package com.teachdash.items.domain.image;
 
-// STUB: no constraints yet; pass 2 adds them.
+import com.teachdash.common.validation.NotBlankIfPresent;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
 public record ImagePayload(
-		String mediaId,
-		String caption,
-		String alt) {
+		@NotBlank @CanonicalUuid String mediaId,
+		@NotBlankIfPresent @Size(max = 1000) String caption,
+		@NotBlankIfPresent @Size(max = 300) String alt) {
 }

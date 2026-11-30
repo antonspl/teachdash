@@ -12,13 +12,13 @@
 
 ## 2. Test review
 
-- [ ] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
+- [x] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 Migration V22: `item_media` with the keys, the cascade, `ON DELETE RESTRICT` on `media_id` and the index on `media_id` (design D4); verify R1-S6 pass
-- [ ] 3.2 Public media lookup (own teacher, kind image) in the media package; `ItemType.mediaIds` default hook; `ImagePayload` with its constraints, `ImageItemType` and `ImageStudentView` (design D1, D2, D5); verify R2-S1, R2-S2, R2-S4 to R2-S6 and R1-S7 pass
-- [ ] 3.3 `ItemService.create` and `edit`: check each referenced id, write and replace the `item_media` rows in the same transaction, one error response for unknown, foreign and audio files (design D3); verify R1-S1 to R1-S5, R1-S8 and R2-S3 pass and the existing item tests stay green
+- [x] 3.1 Migration V22: `item_media` with the keys, the cascade, `ON DELETE RESTRICT` on `media_id` and the index on `media_id` (design D4); verify R1-S6 pass
+- [x] 3.2 Public media lookup (own teacher, kind image) in the media package; `ItemType.mediaIds` default hook; `ImagePayload` with its constraints, `ImageItemType` and `ImageStudentView` (design D1, D2, D5); verify R2-S1, R2-S2, R2-S4 to R2-S6 and R1-S7 pass
+- [x] 3.3 `ItemService.create` and `edit`: check each referenced id, write and replace the `item_media` rows in the same transaction, one error response for unknown, foreign and audio files (design D3); verify R1-S1 to R1-S5, R1-S8 and R2-S3 pass and the existing item tests stay green
 - [ ] 3.4 Student read rule in `MediaController` and the media service: owner or student of an open lesson that uses the file, the file also belonging to the course's teacher, access check before every precondition (design D6); verify R3-S7, R3-S13, R3-S14 and student-content R3-S4 pass and the other media-files R3 tests are unchanged and green
 - [ ] 3.5 Check that no caption, alt or file id is logged (constitution section 5; a review task), that no `rejectedValue` carries them, and that every query is scoped by teacher or by `lesson_access`
 - [ ] 3.6 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
