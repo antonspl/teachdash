@@ -67,15 +67,16 @@ class MediaController {
 		headers.set(HttpHeaders.CONTENT_DISPOSITION, "inline");
 		headers.setETag(etag);
 
+		// Answered here: Spring would otherwise evaluate If-Match after the stream is opened and
+		// send a 412 with our Content-Length and no body. If-Match goes before If-None-Match (RFC 9110 13.2.2).
+		if (ifMatch != null && !matchesStrong(ifMatch, etag)) {
+			headers.setContentType(MediaType.parseMediaType(file.contentType()));
+			return ResponseEntity.status(HttpStatus.PRECONDITION_FAILED).headers(headers).build();
+		}
 		if (matches(ifNoneMatch, etag)) {
 			return ResponseEntity.status(HttpStatus.NOT_MODIFIED).headers(headers).build();
 		}
 		headers.setContentType(MediaType.parseMediaType(file.contentType()));
-		// Answered here: Spring would otherwise evaluate If-Match after the stream is opened and
-		// send a 412 with our Content-Length and no body.
-		if (ifMatch != null && !matchesStrong(ifMatch, etag)) {
-			return ResponseEntity.status(HttpStatus.PRECONDITION_FAILED).headers(headers).build();
-		}
 
 		long size = file.sizeBytes();
 		HttpRange range = ifRange == null || ifRange.equals(etag) ? singleRange(rangeHeader) : null;

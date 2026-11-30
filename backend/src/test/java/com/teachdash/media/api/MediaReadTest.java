@@ -295,7 +295,7 @@ class MediaReadTest extends MediaApiTest {
 	}
 
 	@Test
-	@DisplayName("A failing If-Match is 412 with no body and no hanging stream")
+	@DisplayName("A failing If-Match is 412 with an empty body, before If-None-Match is considered")
 	void failingIfMatchGives412() {
 		// given a logged-in teacher A who owns a stored MP3
 		TestClient teacher = loggedInTeacher("a@example.com");
@@ -305,10 +305,12 @@ class MediaReadTest extends MediaApiTest {
 		// when teacher A requests it with a non-matching and with a matching If-Match
 		Response other = get(teacher, file, "If-Match", "\"other\"");
 		Response matching = get(teacher, file, "If-Match", etag);
+		Response bothHeaders = teacher.get(MEDIA + file.id(), Map.of("If-Match", "\"other\"", "If-None-Match", etag));
 
-		// then the first is 412 without a body and the second is 200 with the full body
+		// then the first is 412 without a body, also when If-None-Match matches, and the second is 200 with the full body
 		assertEquals(412, other.statusCode());
 		assertEquals(0, other.asByteArray().length);
+		assertEquals(412, bothHeaders.statusCode());
 		assertEquals(200, matching.statusCode());
 		assertEquals(5000, matching.asByteArray().length);
 	}
