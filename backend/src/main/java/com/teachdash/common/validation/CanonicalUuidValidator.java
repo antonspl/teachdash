@@ -1,4 +1,4 @@
-package com.teachdash.items.domain.image;
+package com.teachdash.common.validation;
 
 import java.util.Optional;
 import java.util.UUID;

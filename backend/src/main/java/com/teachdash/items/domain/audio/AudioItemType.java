@@ -5,8 +5,8 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 
+import com.teachdash.common.validation.CanonicalUuidValidator;
 import com.teachdash.items.domain.ItemType;
-import com.teachdash.items.domain.image.CanonicalUuidValidator;
 
 @Component
 public class AudioItemType implements ItemType<AudioPayload> {

@@ -1,7 +1,7 @@
 package com.teachdash.items.domain.audio;
 
+import com.teachdash.common.validation.CanonicalUuid;
 import com.teachdash.common.validation.NotBlankIfPresent;
-import com.teachdash.items.domain.image.CanonicalUuid;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
