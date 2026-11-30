@@ -68,16 +68,16 @@ public class ItemService {
 			ItemType<?> type,
 			String title,
 			String payloadJson,
-			List<UUID> mediaIds) {
+			List<MediaRef> mediaRefs) {
 		lockForWrite(teacherId, courseId, lessonId, partId);
 		if (items.countInPart(partId, teacherId) >= maxPerPart) {
 			throw new ApiException(HttpStatus.CONFLICT, "ITEM_LIMIT_REACHED");
 		}
-		requireOwnMedia(teacherId, type.mediaKind(), mediaIds);
+		requireOwnMedia(teacherId, type.mediaKind(), mediaRefs);
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
 		UUID id = UUID.randomUUID();
 		ItemRepository.Stored stored = items.insertAtEnd(id, teacherId, partId, type.code(), title, payloadJson, now);
-		items.replaceMedia(id, mediaIds);
+		items.replaceMedia(id, mediaIds(mediaRefs));
 		return new Item(id, type.code(), stored.title(), stored.payload(), stored.position(), 1, now, now);
 	}
 
@@ -162,22 +162,28 @@ public class ItemService {
 		if (locked.version() != version) {
 			throw new ApiException(HttpStatus.CONFLICT, "VERSION_CONFLICT");
 		}
-		requireOwnMedia(teacherId, type.mediaKind(), validated.mediaIds());
+		requireOwnMedia(teacherId, type.mediaKind(), validated.mediaRefs());
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
 		Item updated = items.updatePayload(itemId, partId, teacherId, title, validated.json(), now);
-		items.replaceMedia(itemId, validated.mediaIds());
+		items.replaceMedia(itemId, mediaIds(validated.mediaRefs()));
 		return updated;
 	}
 
 	/** Unknown, foreign and files of another kind give one response, so nothing leaks about other teachers' files. */
-	private void requireOwnMedia(UUID teacherId, String kind, List<UUID> mediaIds) {
-		if (kind == null && !mediaIds.isEmpty()) {
+	private void requireOwnMedia(UUID teacherId, String kind, List<MediaRef> refs) {
+		if (kind == null && !refs.isEmpty()) {
 			throw new IllegalStateException("Item type has media but no media kind");
 		}
-		for (UUID mediaId : mediaIds) {
-			if (media.find(teacherId, mediaId, kind).isEmpty()) {
-				throw ApiException.fields(List.of(new FieldErrorDetail("payload.mediaId", FieldErrorCodes.INVALID_FORMAT)));
-			}
+		List<FieldErrorDetail> errors = refs.stream()
+				.filter(ref -> media.find(teacherId, ref.id(), kind).isEmpty())
+				.map(ref -> new FieldErrorDetail("payload." + ref.path(), FieldErrorCodes.INVALID_FORMAT))
+				.toList();
+		if (!errors.isEmpty()) {
+			throw ApiException.fields(errors);
 		}
+	}
+
+	private static List<UUID> mediaIds(List<MediaRef> refs) {
+		return refs.stream().map(MediaRef::id).distinct().toList();
 	}
 }

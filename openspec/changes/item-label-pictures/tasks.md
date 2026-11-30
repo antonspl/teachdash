@@ -13,16 +13,16 @@
 
 ## 2. Test review
 
-- [ ] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
+- [x] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 Replace `ItemType.mediaIds` with `mediaRefs` (new record `MediaRef(path, id)`), adapt `ImageItemType`, `AudioItemType`, `ItemPayloadValidator.Validated` (`mediaIds` becomes `mediaRefs`), `ItemController` (create passes the references), `ItemService.create` (signature) and `edit`, `ItemRepository.replaceMedia` (distinct ids), and make `requireOwnMedia` report one `INVALID_FORMAT` per failing reference at `payload.<path>` (design D3); verify the item-image and item-audio tests stay green unchanged
-- [ ] 3.2 `LabelPicturesPayload` and `LabelPicture` with their constraints, `LabelPicturesItemType.extraChecks` and `mediaRefs` (design D1, D2, D3); verify R2-S1 to R2-S8 pass
-- [ ] 3.3 `LabelPicturesItemType.studentView` and the student records (design D4); verify R1-S6 to R1-S9 pass
-- [ ] 3.4 Links and file check for `label-pictures` through the existing `ItemService` path; verify R1-S1 to R1-S5, R1-S10, R3-S1, R3-S2 and student-content R3-S4 pass
-- [ ] 3.5 Check that no label, alt or file id is logged (constitution section 5; a review task), that no `rejectedValue` carries them, and that every query is scoped by teacher or by `lesson_access`
-- [ ] 3.6 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
+- [x] 3.1 Replace `ItemType.mediaIds` with `mediaRefs` (new record `MediaRef(path, id)`), adapt `ImageItemType`, `AudioItemType`, `ItemPayloadValidator.Validated` (`mediaIds` becomes `mediaRefs`), `ItemController` (create passes the references), `ItemService.create` (signature) and `edit`, `ItemRepository.replaceMedia` (distinct ids), and make `requireOwnMedia` report one `INVALID_FORMAT` per failing reference at `payload.<path>` (design D3); verify the item-image and item-audio tests stay green unchanged
+- [x] 3.2 `LabelPicturesPayload` and `LabelPicture` with their constraints, `LabelPicturesItemType.extraChecks` and `mediaRefs` (design D1, D2, D3); verify R2-S1 to R2-S8 pass
+- [x] 3.3 `LabelPicturesItemType.studentView` and the student records (design D4); verify R1-S6 to R1-S9 pass
+- [x] 3.4 Links and file check for `label-pictures` through the existing `ItemService` path; verify R1-S1 to R1-S5, R1-S10, R3-S1, R3-S2 and student-content R3-S4 pass
+- [x] 3.5 Check that no label, alt or file id is logged (constitution section 5; a review task), that no `rejectedValue` carries them, and that every query is scoped by teacher or by `lesson_access`
+- [x] 3.6 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## Workflow follow-up
 

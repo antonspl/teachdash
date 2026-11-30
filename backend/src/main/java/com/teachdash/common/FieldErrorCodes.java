@@ -62,9 +62,14 @@ public final class FieldErrorCodes {
 	static List<FieldErrorDetail> fromViolations(Collection<? extends ConstraintViolation<?>> violations, String prefix) {
 		return reduce(violations.stream()
 				.map(violation -> new FieldErrorDetail(
-						withPrefix(prefix, violation.getPropertyPath().toString()),
+						withPrefix(prefix, pathOf(violation)),
 						codeOf(violation)))
 				.toList());
+	}
+
+	/** A container element violation (a null list entry) is reported at the entry itself, without the element node. */
+	private static String pathOf(ConstraintViolation<?> violation) {
+		return violation.getPropertyPath().toString().replace(".<list element>", "");
 	}
 
 	public static String withPrefix(String prefix, String path) {

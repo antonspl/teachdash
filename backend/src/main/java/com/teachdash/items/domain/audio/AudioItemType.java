@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 
 import com.teachdash.common.validation.CanonicalUuidValidator;
 import com.teachdash.items.domain.ItemType;
+import com.teachdash.items.domain.MediaRef;
 import com.teachdash.media.domain.MediaSniffer;
 
 @Component
@@ -32,8 +33,8 @@ public class AudioItemType implements ItemType<AudioPayload> {
 	}
 
 	@Override
-	public List<UUID> mediaIds(AudioPayload payload) {
-		return List.of(parsedMediaId(payload));
+	public List<MediaRef> mediaRefs(AudioPayload payload) {
+		return List.of(new MediaRef("mediaId", parsedMediaId(payload)));
 	}
 
 	@Override
