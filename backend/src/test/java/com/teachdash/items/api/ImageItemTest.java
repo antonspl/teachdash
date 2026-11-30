@@ -257,9 +257,13 @@ class ImageItemTest extends ItemApiTest {
 		UUID f1 = uploadPng(setup.client());
 		UUID f2 = uploadJpeg(setup.client());
 		UUID f3 = uploadWebp(setup.client());
+		UUID f4 = uploadPng(setup.client());
 		UUID firstItem = imageItem(setup.teacher(), setup.part(), f1, 1);
 		// a second item of the first lesson's part for F2
 		UUID f2Item = imageItem(setup.teacher(), setup.part(), f2, 2);
+		// a further part of the first lesson holding an image item for F4
+		UUID furtherPart = createPart(setup.teacher(), setup.lesson(), "Further", 2);
+		UUID f4Item = imageItem(setup.teacher(), furtherPart, f4, 1);
 		UUID secondLesson = createLesson(setup.teacher(), setup.course(), "Past Simple", 2);
 		UUID secondPart = createPart(setup.teacher(), secondLesson, "Practice", 1);
 		UUID secondItem = imageItem(setup.teacher(), secondPart, f1, 1);
@@ -268,11 +272,21 @@ class ImageItemTest extends ItemApiTest {
 		UUID lesson2 = createLesson(setup.teacher(), course2, "Bonjour", 1);
 		UUID part2 = createPart(setup.teacher(), lesson2, "Intro", 1);
 		UUID thirdItem = imageItem(setup.teacher(), part2, f3, 1);
-		assertEquals(4, countLinks());
+		assertEquals(5, countLinks());
 
 		// when teacher A deletes the item for F2
 		setup.client().delete(item(setup.course(), setup.lesson(), setup.part(), f2Item)).then().statusCode(204);
 		// then its link is gone and the others are unchanged
+		assertEquals(4, countLinks());
+		assertEquals(List.of(f1), links(firstItem));
+		assertEquals(List.of(f4), links(f4Item));
+		assertEquals(List.of(f1), links(secondItem));
+		assertEquals(List.of(f3), links(thirdItem));
+
+		// when teacher A deletes the further part
+		setup.client().delete("/api/teacher/courses/" + setup.course() + "/lessons/" + setup.lesson()
+				+ "/parts/" + furtherPart).then().statusCode(204);
+		// then the link of its item is gone and the others are unchanged
 		assertEquals(3, countLinks());
 		assertEquals(List.of(f1), links(firstItem));
 		assertEquals(List.of(f1), links(secondItem));
@@ -291,8 +305,8 @@ class ImageItemTest extends ItemApiTest {
 		// then only the link of the second lesson's item remains
 		assertEquals(List.of(secondItem), jdbc.sql("select item_id from item_media").query(UUID.class).list());
 
-		// and F1, F2 and F3 are still in teacher A's library, stored and served to teacher A
-		for (UUID file : List.of(f1, f2, f3)) {
+		// and F1 to F4 are still in teacher A's library, stored and served to teacher A
+		for (UUID file : List.of(f1, f2, f3, f4)) {
 			assertTrue(libraryHas(setup.teacher(), file));
 			assertEquals(200, setup.client().get("/api/media/" + file).statusCode());
 		}
