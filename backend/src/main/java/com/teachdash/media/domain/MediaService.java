@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -105,12 +106,22 @@ public class MediaService {
 		return media;
 	}
 
-	public void limits(UUID teacherId) {
-		throw notImplemented();
+	public record KindLimit(long maxBytes, List<String> types) {
+	}
+
+	public record Limits(KindLimit image, KindLimit audio, long usedBytes, long quotaBytes) {
+	}
+
+	public Limits limits(UUID teacherId) {
+		return new Limits(
+				new KindLimit(imageMaxBytes, List.of("image/jpeg", "image/png", "image/webp", "image/gif")),
+				new KindLimit(audioMaxBytes, List.of("audio/mpeg", "audio/mp4")),
+				files.usedBytes(teacherId),
+				quotaBytes);
 	}
 
 	public void read(UUID teacherId, UUID id) {
-		throw notImplemented();
+		throw new ApiException(HttpStatus.NOT_IMPLEMENTED, "NOT_IMPLEMENTED");
 	}
 
 	private void insertWithinQuota(MediaFile media) {
@@ -144,9 +155,5 @@ public class MediaService {
 	private static String storageKey(UUID id) {
 		String text = id.toString();
 		return text.substring(0, 2) + "/" + text.substring(2, 4) + "/" + text;
-	}
-
-	private static ApiException notImplemented() {
-		return new ApiException(HttpStatus.NOT_IMPLEMENTED, "NOT_IMPLEMENTED");
 	}
 }
