@@ -34,11 +34,17 @@ Issue #233 (epic #55 holds the agreed media decisions). The engineer's decisions
 | 26 | (engineer, final review) MP4 brands? | Supersedes 17. Only the `ftyp` major brand at offset 8 counts, compatible brands are ignored. Accepted: `M4A ` and `M4B ` only. `isom`, `mp42` and `qt  ` give 415 `UNSUPPORTED_FILE_TYPE`, so a phone MP4 video is rejected. The video-bypass risk of 17 goes away. |
 | 27 | (engineer, final review) If-Match? | `GET /api/media/{id}`: a non-matching `If-Match` gives 412 with an empty body; `*` or the current ETag passes; `If-Match` is evaluated before `If-None-Match`. New scenario R3-S11. |
 | 28 | (engineer, final review) Malformed multipart? | A malformed multipart request (no boundary, or a body cut off mid-upload) gives 400 `MALFORMED_REQUEST` (no `errors` property), logged at WARN (design D1), nothing stored. The code `MALFORMED_REQUEST` exists for unreadable bodies and type mismatches; the mapping of multipart errors to it is new (D1). New scenario R1-S13 covers the missing boundary. |
-| 29 | (engineer, final review) Durability? | `DiskFileStorage.put` calls `FileChannel.force(true)` on the temp file before the atomic move and fsyncs the leaf directory after it and, after creating missing shard directories, the parent of each newly created directory, so a committed row never points at missing or empty bytes after a power loss (R1-S11). |
+| 29 | (engineer, final review; fsync part superseded by 38) Durability? | `DiskFileStorage.put` calls `FileChannel.force(true)` on the temp file before the atomic move and fsyncs the leaf directory after it and, after creating missing shard directories, the parent of each newly created directory, so a committed row never points at missing or empty bytes after a power loss (R1-S11). |
 | 30 | (engineer, final review) Cleanup after a failure? | The stored bytes are deleted on any failure inside the transaction before the commit is attempted (lock timeout, lost connection, insert failure, quota 409, inactive 401). If the commit itself fails, the outcome is unknown (the row may be committed), so the bytes are kept; an orphan file is cleaned by #265, while a row without bytes must never happen. If a delete fails, #265 cleans up. |
-| 31 | (engineer, final review) `MEDIA_DIR` in compose? | `infra/docker-compose.yml` uses `${MEDIA_DIR:-/data/media}` (a default, not required), so a server `.env` without `MEDIA_DIR` still deploys. |
+| 31 | (engineer, final review; superseded by 37) `MEDIA_DIR` in compose? | `infra/docker-compose.yml` uses `${MEDIA_DIR:-/data/media}` (a default, not required), so a server `.env` without `MEDIA_DIR` still deploys. |
 | 32 | (engineer, final review) Code layout? | Media response records live in `media/api/dto/` (constitution section 3): `UploadResponse` and API DTOs for the limits, not domain records returned from the controller. |
 | 33 | (engineer, final review) Test media dir? | The test profile's media dir is a unique temp dir per JVM, not one fixed shared path, so parallel runs in two worktrees do not wipe each other. |
+| 34 | (engineer, final review) 304 wording? | Per RFC 9110 section 15.4.5 a 304 carries `ETag` and `Cache-Control` but not `Content-Type`. R3 says every 200 and 206 response has the stored `Content-Type`; the 304 has the `ETag` and the fixed cache headers, no body and no `Content-Type` (R3-S6, design D6). |
+| 35 | (engineer, final review) Missing bytes? | New scenario R3-S12: a `media_files` row exists for the owner but its bytes are missing from the storage: `GET /api/media/{id}` gives 404 `NOT_FOUND` (same body as an unknown id), logged at WARN with the media id only (the level stays in design D6, not asserted). Supersedes the earlier choice to leave this as 500. |
+| 36 | (engineer, final review) Test decisions (tasks only, no spec change)? | R2-S7 also checks the production values 10485760 / 31457280 / 1073741824 read from the main `application.properties`; R3-S9 uploads a PNG sent as `text/html` named `page.html` through the upload endpoint, then reads it (no direct setup). |
+| 37 | (engineer, final review) `MEDIA_DIR` not configurable? | Supersedes 31. `infra/docker-compose.yml` does not pass `MEDIA_DIR`; the app default `/data/media` is used (the volume is mounted there and the Dockerfile creates and chowns only that path). `MEDIA_DIR` is removed from `.env.example` and `infra/dev.env`. The `teachdash.media.dir` property stays (tests override it). Design D8. |
+| 38 | (engineer, final review) fsync of directories? | Supersedes the fsync part of 29. `DiskFileStorage.put` always fsyncs the directories on the key's path after the move (the leaf `ab/cd`, `ab` and the root), not only newly created ones, so two parallel uploads into a new shard cannot commit before the directory entries are durable (D2). |
+| 39 | (engineer, final review) Risks and follow-ups? | Design Risks, no spec change: the media volume is not backed up (constitution section 6 covers only pg_dump), so after a restore rows can point at missing bytes (R3-S12 makes that a 404), a follow-up for #9; admin gets 404 on media while section 8 says admin can read all data, a follow-up when admin views exist. |
 
 ## Research angles
 
@@ -59,7 +65,7 @@ Items need images and audio (epic #55), and the platform has nowhere to store a 
 - Three new error codes: 413 `FILE_TOO_LARGE`, 415 `UNSUPPORTED_FILE_TYPE`, 409 `MEDIA_QUOTA_EXCEEDED`.
 - `GET /api/media/{id}` serves the file to its owner teacher, with Range support and fixed safe headers; everyone else gets 404.
 - Storage behind `FileStorage` with a disk implementation; metadata in the new table `media_files` (Flyway migration, number assigned at merge).
-- Infra: a Caddy upload body limit of 32 MB, a `media` volume, a media directory owned by the non-root backend user, a `MEDIA_DIR` variable.
+- Infra: a Caddy upload body limit of 32 MB, a `media` volume, a media directory owned by the non-root backend user, a media directory fixed at `/data/media` (no `MEDIA_DIR` variable, decision 31 superseded by 37).
 
 ## Capabilities
 
@@ -72,7 +78,7 @@ None. `api-errors` R2 says responses with a code other than the listed ones carr
 ## Impact
 
 - Backend: new feature package `com.teachdash.media` (`api`, `api/dto`, `domain` including the sniffer and the `FileStorage` interface with the disk implementation, `persistence`), one Flyway migration for `media_files`, the three error codes and the `MaxUploadSizeExceededException` mapping in `common`, properties in `application.properties`.
-- Infra: `infra/Caddyfile`, `infra/docker-compose.yml`, `infra/dev.env`, `.env.example`, `backend/Dockerfile`.
+- Infra: `infra/Caddyfile`, `infra/docker-compose.yml`, `infra/dev.env` and `.env.example` (`MEDIA_DIR` removed), `backend/Dockerfile`.
 - Tests: `MediaApiTest` base, `FileStorage` contract test, sniffer unit test, `TestClient` additions.
 - No new dependency.
 

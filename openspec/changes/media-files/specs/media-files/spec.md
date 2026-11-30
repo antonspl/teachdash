@@ -122,7 +122,7 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 - **THEN** the first response is 415 `UNSUPPORTED_FILE_TYPE` (not 413) and the second is 413 `FILE_TOO_LARGE` (not 409), and nothing is stored
 
 ### Requirement: R3 The owner teacher reads a file, with Range
-`GET /api/media/{id}` SHALL serve the owner teacher only; others and bad ids: 404 `NOT_FOUND`, no session 401. One range: 206; unsatisfiable: 416; multi-range or bad `Range`: 200. Every response has the stored `Content-Type`, `nosniff`, a `sandbox` CSP, `private, no-cache`, `ETag` (sha256), `inline`, not compressed (no `Content-Encoding`). `If-Match` is evaluated before `If-None-Match` and `Range`: non-matching 412; matching `If-None-Match` 304; `If-Range` equal to the ETag applies the Range.
+`GET /api/media/{id}` SHALL serve the owner teacher only (others, bad ids and missing bytes: 404 `NOT_FOUND`; no session: 401), with Range (206, 416; multi-range or bad `Range`: 200). A 200 and a 206 have the stored `Content-Type`; a 304 has the `ETag` and `Cache-Control` but no `Content-Type` (RFC 9110 section 15.4.5). Every response has `nosniff`, a `sandbox` CSP, the sha256 `ETag` and no compression. `If-Match` is checked first.
 
 #### Scenario: media-files/R3-S1 The owner reads the whole file with the safe headers
 - **GIVEN** a logged-in teacher A who owns a stored MP3 of 5000 bytes
@@ -157,7 +157,7 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 #### Scenario: media-files/R3-S6 A matching If-None-Match gives 304
 - **GIVEN** a logged-in teacher A who owns a stored MP3 and the `ETag` of its first response
 - **WHEN** teacher A requests the file with `If-None-Match` equal to that `ETag`, and with `If-None-Match` of another value
-- **THEN** the first response is 304 with an empty body and the same `ETag` and `Cache-Control` "private, no-cache", and the second is 200 with the full body
+- **THEN** the first response is 304 with an empty body and the same `ETag` and `Cache-Control` "private, no-cache" and no `Content-Type`, and the second is 200 with the full body
 
 #### Scenario: media-files/R3-S7 Another teacher, an admin and a student get 404, a stranger gets 401
 - **GIVEN** a file of teacher A, a logged-in teacher B, a logged-in admin, a logged-in student of teacher A, and a client with no session
@@ -178,3 +178,8 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 - **GIVEN** a logged-in teacher A who owns a stored MP3 of 5000 bytes and the quoted `ETag` of its first response
 - **WHEN** teacher A requests the file with `If-Match` of another quoted value, with the weak `If-Match: W/"<etag>"`, with `If-Match: *`, with `If-Match` equal to that `ETag`, with a non-matching `If-Match` together with an `If-None-Match` equal to that `ETag`, and with a non-matching `If-Match` together with `Range: bytes=0-99`
 - **THEN** the first and the second (strong comparison) responses are 412 with an empty body and no `Content-Range`, the third and the fourth are 200 with the full body and the safe headers of R3-S1, the fifth is 412 (not 304) and the sixth is 412 (not 206)
+
+#### Scenario: media-files/R3-S12 A row whose bytes are missing from the storage is a 404
+- **GIVEN** a logged-in teacher A who owns a `media_files` row whose bytes are missing from the storage (for example after a restore of the database without the media volume)
+- **WHEN** teacher A requests `GET /api/media/{id}` of that row, and requests an unknown id
+- **THEN** the first response is 404 with code `NOT_FOUND`, no `errors` property and the same body as the second response (the unknown id), with no `ETag` and none of the row's metadata
