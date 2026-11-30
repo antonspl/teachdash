@@ -106,7 +106,7 @@ public class MediaService implements UploadLimit {
 		try {
 			transaction.executeWithoutResult(status -> insertWithinQuota(media));
 		}
-		catch (ApiException e) {
+		catch (RuntimeException e) {
 			deleteQuietly(key);
 			throw e;
 		}
@@ -151,7 +151,7 @@ public class MediaService implements UploadLimit {
 			storage.delete(key);
 		}
 		catch (IOException e) {
-			log.warn("Could not delete media bytes {} after a rejected upload", key, e);
+			log.warn("Could not delete media bytes {} after a failed upload", key, e);
 		}
 	}
 
