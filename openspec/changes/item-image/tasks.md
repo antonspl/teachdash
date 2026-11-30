@@ -2,13 +2,13 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Add stubs so the tests compile and fail at their THEN step: `ImagePayload`, `ImageStudentView` and `ImageItemType` (code `image`; `studentView` returns a placeholder marked STUB; the `mediaIds` hook on `ItemType` returns empty), the migration V22 `item_media` table, the public media lookup returning nothing (STUB), and the student read rule in `MediaController` denying every student (STUB); verify with `./gradlew compileTestJava`. List the stubs (temporary) in the PR description
-- [ ] 1.2 Add the test helper `items/support/ImagePayloads` (payload builders, the 1000-character caption and 300-character alt, uploaded image and audio helpers using the media upload)
-- [ ] 1.3 Write tests for item-image R1-S1 to R1-S6 and R1-S8 in `items/api/ImageItemTest` (helpers of `ItemApiTest`, as in `VideoItemTest`), with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; R1-S6 touches the database directly; verify each fails at its THEN step
-- [ ] 1.4 Write tests for item-image R1-S7 in `items/domain/image/ImageItemTypeTest` (unit level; the application JSON mapper for R1-S7); verify each fails at its THEN step
-- [ ] 1.5 Write tests for item-image R2-S1 to R2-S6 in `items/api/ImagePayloadTest` (as `VideoPayloadTest`); verify each fails at its THEN step
-- [ ] 1.6 Write tests for media-files R3-S7, R3-S13 and R3-S14 next to the existing media read tests (the other R3 tests stay unchanged), and extend the student-content R3-S4 test to the 15th type `image`; verify each fails at its THEN step
-- [ ] 1.7 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test whose behaviour is missing fails at its THEN step, not in setup, and every scenario ID has a test
+- [x] 1.1 Add stubs so the tests compile and fail at their THEN step: `ImagePayload`, `ImageStudentView` and `ImageItemType` (code `image`; `studentView` returns a placeholder marked STUB; the `mediaIds` hook on `ItemType` returns empty), the migration V22 `item_media` table, the public media lookup returning nothing (STUB), and the student read rule in `MediaController` denying every student (not needed: `MediaController` already denies every student, so no code was added); verify with `./gradlew compileTestJava`. List the stubs (temporary) in the PR description
+- [x] 1.2 Add the test helper `items/support/ImagePayloads` (payload builders, the 1000-character caption and 300-character alt, uploaded image and audio helpers using the media upload)
+- [x] 1.3 Write tests for item-image R1-S1 to R1-S6 and R1-S8 in `items/api/ImageItemTest` (helpers of `ItemApiTest`, as in `VideoItemTest`), with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; R1-S6 touches the database directly; verify each fails at its THEN step
+- [x] 1.4 Write tests for item-image R1-S7 in `items/domain/image/ImageItemTypeTest` (unit level; the application JSON mapper for R1-S7); verify each fails at its THEN step
+- [x] 1.5 Write tests for item-image R2-S1 to R2-S6 in `items/api/ImagePayloadTest` (as `VideoPayloadTest`); verify each fails at its THEN step
+- [x] 1.6 Write tests for media-files R3-S7, R3-S13 and R3-S14 next to the existing media read tests (the other R3 tests stay unchanged), and extend the student-content R3-S4 test to the 15th type `image`; verify each fails at its THEN step
+- [x] 1.7 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test whose behaviour is missing fails at its THEN step, not in setup, and every scenario ID has a test
 
 ## 2. Test review
 

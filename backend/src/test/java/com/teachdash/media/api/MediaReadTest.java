@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +23,7 @@ import com.teachdash.support.TestClient;
 
 import io.restassured.response.Response;
 
-/** media-files R3: the owner reads a file, with Range (R3-S1 to R3-S12). */
+/** media-files R3: the owner or an entitled student reads a file, with Range (R3-S1 to R3-S14). */
 class MediaReadTest extends MediaApiTest {
 
 	private static final String MEDIA = "/api/media/";
@@ -187,40 +189,122 @@ class MediaReadTest extends MediaApiTest {
 		assertArrayEquals(bytes, other.asByteArray());
 	}
 
+	private static final String PASSWORD = "student-pass-1";
+
+	/** A student of the teacher, assigned to the course. */
+	private UUID courseStudent(UUID teacher, UUID course, String name, String email) {
+		UUID student = createUser("STUDENT", name, email, PASSWORD, true);
+		assignStudent(teacher, student);
+		assignCourse(course, student);
+		return student;
+	}
+
+	private void openLesson(UUID course, UUID student, UUID lesson) {
+		jdbc.sql("insert into lesson_access (course_id, student_id, lesson_id, opened_at) values (:c, :s, :l, :t)")
+				.param("c", course).param("s", student).param("l", lesson)
+				.param("t", Timestamp.from(Instant.now(clock))).update();
+	}
+
+	/** A lesson with a part holding an image item for the file, written directly with its item_media row. */
+	private UUID lessonWithImage(UUID teacher, UUID course, String title, int position, MediaRow file) {
+		UUID lesson = createLesson(teacher, course, title, position);
+		UUID part = createPart(teacher, lesson, "Part", 1);
+		UUID item = createItem(teacher, part, "image", "{\"mediaId\":\"" + file.id() + "\"}", 1);
+		jdbc.sql("insert into item_media (item_id, media_id) values (:item, :media)")
+				.param("item", item).param("media", file.id()).update();
+		return lesson;
+	}
+
+	private static Map<String, Object> withoutInstance(Response response) {
+		Map<String, Object> body = new java.util.HashMap<>(response.jsonPath().getMap("$"));
+		body.remove("instance");
+		return body;
+	}
+
 	@Test
 	@DisplayName("[media-files/R3-S7] Another teacher, an admin and a student get 404, a stranger gets 401")
 	void nonOwnersGet404() {
-		// given a file of teacher A, a logged-in teacher B, a logged-in admin, a student of teacher A, and a client with no session
+		// given a file F of teacher A, a logged-in teacher B, a logged-in admin
 		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
 		byte[] bytes = randomBytes(5000);
-		MediaRow file = createAudioFile(teacherA, bytes, "audio/mpeg");
-		TestClient teacherB = loggedInTeacher("b@example.com");
+		MediaRow file = createImageFile(teacherA, bytes, "image/png");
+		UUID teacherB = createTeacher("b@example.com", "teacher-pass-1");
+		TestClient teacherBClient = loggedInAs("b@example.com");
 		TestClient admin = loggedInAdmin();
-		UUID studentId = createStudent("s@example.com", "student-pass-1");
-		assignStudent(teacherA, studentId);
-		TestClient student = loggedInAs("s@example.com");
+		// and a student of teacher A with no open lesson using F: F unreferenced
+		UUID courseFree = createCourse(teacherA, "Free", "en", "en");
+		UUID lessonFree = createLesson(teacherA, courseFree, "Free lesson", 1);
+		UUID free = courseStudent(teacherA, courseFree, "Free", "free@example.com");
+		openLesson(courseFree, free, lessonFree);
+		// F referenced only by an item of a closed lesson
+		UUID courseClosed = createCourse(teacherA, "Closed", "en", "en");
+		lessonWithImage(teacherA, courseClosed, "Closed lesson", 1, file);
+		courseStudent(teacherA, courseClosed, "Closed", "closed@example.com");
+		// a student whose assignment and lesson access were removed
+		UUID courseRemoved = createCourse(teacherA, "Removed", "en", "en");
+		UUID lessonRemoved = lessonWithImage(teacherA, courseRemoved, "Removed lesson", 1, file);
+		UUID removed = courseStudent(teacherA, courseRemoved, "Removed", "removed@example.com");
+		openLesson(courseRemoved, removed, lessonRemoved);
+		jdbc.sql("delete from course_assignments where student_id = :s").param("s", removed).update();
+		// and a student of a deactivated teacher, whose assignments the deactivation removed
+		UUID teacherD = createTeacher("d@example.com", "teacher-pass-1");
+		MediaRow fileD = createImageFile(teacherD, randomBytes(100), "image/png");
+		UUID courseD = createCourse(teacherD, "Deactivated", "en", "en");
+		UUID lessonD = lessonWithImage(teacherD, courseD, "D lesson", 1, fileD);
+		UUID ofD = courseStudent(teacherD, courseD, "OfD", "ofd@example.com");
+		openLesson(courseD, ofD, lessonD);
+		jdbc.sql("delete from course_assignments where student_id = :s").param("s", ofD).update();
+		jdbc.sql("update users set active = false where id = :id").param("id", teacherD).update();
+		// and a student of teacher B
+		UUID courseB = createCourse(teacherB, "B course", "en", "en");
+		UUID ofB = courseStudent(teacherB, courseB, "OfB", "ofb@example.com");
+		// and a file G of teacher B that an item of a lesson open to the student of teacher A references, written directly
+		MediaRow fileG = createImageFile(teacherB, randomBytes(100), "image/png");
+		UUID lessonG = lessonWithImage(teacherA, courseFree, "G lesson", 2, fileG);
+		openLesson(courseFree, free, lessonG);
+		// and a client with no session
 		TestClient anonymous = newClient();
 		String etag = "\"" + file.sha256() + "\"";
 
-		// when teacher B, the admin and the student request it, also with If-None-Match of its ETag, and the client with no session requests it
-		List<Response> denied = List.of(
-				teacherB.get(MEDIA + file.id()),
-				get(teacherB, file, "If-None-Match", etag),
-				admin.get(MEDIA + file.id()),
-				get(admin, file, "If-None-Match", etag),
-				student.get(MEDIA + file.id()),
-				get(student, file, "If-None-Match", etag));
+		// when each of them requests F (or G, or the file of the deactivated teacher), as its own request, also with If-None-Match
+		Map<String, Response> denied = new java.util.LinkedHashMap<>();
+		Map<String, TestClient> clients = new java.util.LinkedHashMap<>();
+		clients.put("teacher B", teacherBClient);
+		clients.put("admin", admin);
+		clients.put("unreferenced", loggedInAs("free@example.com"));
+		clients.put("closed lesson", loggedInAs("closed@example.com"));
+		clients.put("removed", loggedInAs("removed@example.com"));
+		clients.put("student of B", loggedInAs("ofb@example.com"));
+		for (Map.Entry<String, TestClient> entry : clients.entrySet()) {
+			denied.put(entry.getKey(), entry.getValue().get(MEDIA + file.id()));
+			denied.put(entry.getKey() + " with If-None-Match", get(entry.getValue(), file, "If-None-Match", etag));
+		}
+		TestClient free2 = clients.get("unreferenced");
+		denied.put("file G of teacher B", free2.get(MEDIA + fileG.id()));
+		denied.put("file G with If-None-Match", get(free2, fileG, "If-None-Match", "\"" + fileG.sha256() + "\""));
+		TestClient ofDClient = loggedInAs("ofd@example.com");
+		denied.put("deactivated teacher", ofDClient.get(MEDIA + fileD.id()));
+		denied.put("deactivated teacher with If-None-Match",
+				get(ofDClient, fileD, "If-None-Match", "\"" + fileD.sha256() + "\""));
 		Response noSession = anonymous.get(MEDIA + file.id());
 
-		// then the first six are 404 NOT_FOUND without errors, ETag, bytes or content type, and the last is 401 UNAUTHENTICATED
-		for (Response response : denied) {
-			assertEquals(404, response.statusCode());
-			assertEquals("NOT_FOUND", response.jsonPath().getString("code"));
-			assertFalse(response.jsonPath().getMap("$").containsKey("errors"));
-			assertNull(response.header("ETag"));
-			assertFalse(response.asString().contains("audio/mpeg"));
-			assertFalse(response.asString().contains(new String(bytes, 0, 50, java.nio.charset.StandardCharsets.ISO_8859_1)));
+		// then every response from the logged-in clients is 404 NOT_FOUND without errors, ETag, bytes or content type
+		for (Map.Entry<String, Response> entry : denied.entrySet()) {
+			Response response = entry.getValue();
+			String name = entry.getKey();
+			assertEquals(404, response.statusCode(), name);
+			assertEquals("NOT_FOUND", response.jsonPath().getString("code"), name);
+			assertFalse(response.jsonPath().getMap("$").containsKey("errors"), name);
+			assertNull(response.header("ETag"), name);
+			assertFalse(response.asString().contains("image/png"), name);
+			assertFalse(response.asString().contains(new String(bytes, 0, 50, java.nio.charset.StandardCharsets.ISO_8859_1)), name);
 		}
+		// and all those bodies are equal apart from instance
+		Map<String, Object> first = withoutInstance(denied.values().iterator().next());
+		for (Map.Entry<String, Response> entry : denied.entrySet()) {
+			assertEquals(first, withoutInstance(entry.getValue()), entry.getKey());
+		}
+		// and the client with no session gets 401 UNAUTHENTICATED
 		assertEquals(401, noSession.statusCode());
 		assertEquals("UNAUTHENTICATED", noSession.jsonPath().getString("code"));
 	}
@@ -355,5 +439,102 @@ class MediaReadTest extends MediaApiTest {
 		missingBody.remove("instance");
 		unknownBody.remove("instance");
 		assertEquals(unknownBody, missingBody);
+	}
+
+	@Test
+	@DisplayName("[media-files/R3-S13] A student of an open lesson that uses the file reads it")
+	void aStudentOfAnOpenLessonReadsTheFile() {
+		// given an image F1 of 3000 bytes of teacher A, an image item for F1 in a lesson open for the logged-in student Anna
+		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
+		byte[] bytes = randomBytes(3000);
+		MediaRow file = createImageFile(teacherA, bytes, "image/png");
+		UUID course = createCourse(teacherA, "English B1", "en", "en");
+		UUID lesson = lessonWithImage(teacherA, course, "Pictures", 1, file);
+		UUID anna = courseStudent(teacherA, course, "Anna", "anna@example.com");
+		openLesson(course, anna, lesson);
+		TestClient student = loggedInAs("anna@example.com");
+		String etag = "\"" + file.sha256() + "\"";
+
+		// when Anna requests the file with Accept-Encoding gzip, with a Range, with If-None-Match of its ETag, and with a non-matching If-Match
+		Response whole = get(student, file, "Accept-Encoding", "gzip");
+		Response range = get(student, file, "Range", "bytes=100-199");
+		Response notModified = get(student, file, "If-None-Match", etag);
+		Response preconditionFailed = get(student, file, "If-Match", "\"other\"");
+
+		// then the first is 200 with the stored bytes and the headers of R3-S1
+		assertEquals(200, whole.statusCode());
+		assertArrayEquals(bytes, whole.asByteArray());
+		assertEquals("3000", whole.header("Content-Length"));
+		assertSafeHeaders(whole, file);
+		// and the second is 206 with the bytes 100 to 199 and Content-Range
+		assertPartial(range, file, Arrays.copyOfRange(bytes, 100, 200), "bytes 100-199/3000");
+		// and the third is 304 with an empty body and the same ETag
+		assertEquals(304, notModified.statusCode());
+		assertEquals(0, notModified.asByteArray().length);
+		assertEquals(etag, notModified.header("ETag"));
+		// and the fourth is 412 with an empty body
+		assertEquals(412, preconditionFailed.statusCode());
+		assertEquals(0, preconditionFailed.asByteArray().length);
+	}
+
+	@Test
+	@DisplayName("[media-files/R3-S14] The student loses access when the lesson is closed or the item no longer uses the file")
+	void theStudentLosesAccess() {
+		// given an image F1 of teacher A used by an image item in a lesson open for the logged-in student Anna
+		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
+		TestClient teacher = loggedInAs("a@example.com");
+		MediaRow f1 = createImageFile(teacherA, randomBytes(3000), "image/png");
+		MediaRow f2 = createImageFile(teacherA, randomBytes(3000), "image/png");
+		UUID course = createCourse(teacherA, "English B1", "en", "en");
+		UUID lesson = createLesson(teacherA, course, "Pictures", 1);
+		UUID part = createPart(teacherA, lesson, "Part", 1);
+		UUID item = createItem(teacherA, part, "image", "{\"mediaId\":\"" + f1.id() + "\"}", 1);
+		jdbc.sql("insert into item_media (item_id, media_id) values (:item, :media)")
+				.param("item", item).param("media", f1.id()).update();
+		UUID anna = courseStudent(teacherA, course, "Anna", "anna@example.com");
+		UUID boris = courseStudent(teacherA, course, "Boris", "boris@example.com");
+		openLesson(course, anna, lesson);
+		TestClient annaClient = loggedInAs("anna@example.com");
+		TestClient borisClient = loggedInAs("boris@example.com");
+		String etag = "\"" + f1.sha256() + "\"";
+		String access = "/api/teacher/courses/" + course + "/students/" + anna + "/lessons/" + lesson + "/access";
+
+		// when Anna requests the file, then after teacher A closes the lesson for her, after the reopen and after the edit to F2, with If-None-Match
+		Response first = annaClient.get(MEDIA + f1.id());
+		List<Response> boris404 = new java.util.ArrayList<>();
+		boris404.add(borisClient.get(MEDIA + f1.id()));
+		teacher.delete(access).then().statusCode(204);
+		Response closed = get(annaClient, f1, "If-None-Match", etag);
+		boris404.add(get(borisClient, f1, "If-None-Match", etag));
+		teacher.put(access).then().statusCode(204);
+		Response reopened = get(annaClient, f1, "If-None-Match", etag);
+		boris404.add(get(borisClient, f1, "If-None-Match", etag));
+		Map<String, Object> edit = new java.util.HashMap<>();
+		edit.put("version", 1);
+		edit.put("payload", Map.of("mediaId", f2.id().toString()));
+		teacher.patch("/api/teacher/courses/" + course + "/lessons/" + lesson + "/parts/" + part + "/items/" + item, edit)
+				.then().statusCode(200);
+		Response edited = get(annaClient, f1, "If-None-Match", etag);
+		Response second = annaClient.get(MEDIA + f2.id());
+		boris404.add(get(borisClient, f1, "If-None-Match", etag));
+
+		// then Anna's first request was 200 with the ETag
+		assertEquals(200, first.statusCode());
+		assertEquals(etag, first.header("ETag"));
+		// and after the close her response is 404 NOT_FOUND with no ETag, not 304
+		assertEquals(404, closed.statusCode());
+		assertEquals("NOT_FOUND", closed.jsonPath().getString("code"));
+		assertNull(closed.header("ETag"));
+		// and after the reopen it is 304
+		assertEquals(304, reopened.statusCode());
+		// and after the edit it is 404 again, and F2 is not readable by Anna until a lesson open for her uses it
+		assertEquals(404, edited.statusCode());
+		assertNull(edited.header("ETag"));
+		assertEquals(404, second.statusCode());
+		// and every response to Boris is 404
+		for (Response response : boris404) {
+			assertEquals(404, response.statusCode());
+			assertEquals("NOT_FOUND", response.jsonPath().getString("code"));
+		}
 	}
 }

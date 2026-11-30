@@ -25,8 +25,10 @@ import com.teachdash.support.TestClient;
 /** student-content R3. */
 class ReadStudentLessonTest extends StudentContentApiTest {
 
-	/** Written from the item specs, not from studentView: statements, options and segments only. */
+	/** Written from the item specs, not from studentView: statements, options and segments only; the image url and texts. */
 	private static final Map<String, String> HAND_WRITTEN_VIEWS = Map.of(
+			"image", "{\"url\":\"/api/media/" + IMAGE_MEDIA_ID + "\",\"caption\":\"Image caption\","
+					+ "\"alt\":\"Image alt\"}",
 			"gap-fill", "{\"segments\":[{\"type\":\"text\",\"text\":\"I \"},{\"type\":\"gap\"},"
 					+ "{\"type\":\"text\",\"text\":\" home.\"}]}",
 			"test", "{\"questions\":[{\"text\":\"Capital of France?\",\"multiple\":false,"
@@ -168,7 +170,7 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 		UUID teacherA = createTeacher("a@example.com", TEACHER_PASSWORD);
 		UUID course = createCourse(teacherA, "English B1", "en", "en");
 		UUID anna = assignedStudent(teacherA, course, "Anna", "anna@example.com");
-		// with a lesson open for them that holds one item of each of the 14 item types, with distinctive answer strings
+		// with a lesson open for them that holds one item of each of the 15 item types, with distinctive answer strings
 		UUID lesson = createLesson(teacherA, course, "All types", 1);
 		UUID part = createPart(teacherA, lesson, "Everything", 1);
 		createAllTypeItems(teacherA, part);
@@ -183,7 +185,7 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 		// and the content of each item equals that item type's student view of its stored payload
 		JsonNode items = tree(response).get("parts").get(0).get("items");
 		List<Map.Entry<String, String>> expected = List.copyOf(allTypePayloads().entrySet());
-		assertEquals(14, items.size());
+		assertEquals(15, items.size());
 		for (int i = 0; i < expected.size(); i++) {
 			String code = expected.get(i).getKey();
 			assertEquals(code, response.jsonPath().getString("parts[0].items[" + i + "].type"));
