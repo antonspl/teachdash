@@ -1,0 +1,55 @@
+# Proposal
+
+## Clarifications
+
+Issue #125. This change is stacked on `lesson-access` (#123, PR #268, not merged yet) and needs its `lesson_access` table. The engineer's decisions, as given:
+
+| # | Question | Engineer's answer |
+|---|---|---|
+| 1 | Endpoint? | `GET /api/student/courses/{courseId}/lessons/{lessonId}` returns 200. It uses the existing `/api/student/**` STUDENT guard (`SecurityConfig`); no security change. The student id comes only from the session principal. |
+| 2 | Response shape? | Exactly `{id, title, parts}`; each part exactly `{id, title, items}`; each item exactly `{id, type, title, content}`. Arrays are in position order. There is no `position`, `createdAt`, `updatedAt`, `version`, `teacherId`, `courseId` or `payload`. Item `title` is always present, null when the item has none. `content` is the item type's `studentView` of the stored payload (`ItemTypeRegistry`). A lesson with no parts gives `parts: []`; a part with no items gives `items: []`. Course languages are not included (#124 may carry them). |
+| 3 | R3 scope? | R3 is a student reads an open lesson: shape, order, `en` and `ru` content, empty lesson and part, answers never sent. For answers: one scenario with a lesson holding one item of every type that has answers (gap-fill, gap-fill-word-box, dropdown, test, numeric, true-false, matching, sort, reorder), asserting each `content` equals that type's student view and no answer key appears (for example no `correct`, no gap answers). Shuffle stability is owned by the item specs, not here. A corrupt stored item (a payload its type cannot project) makes the whole request a 500 whose body holds no stored value; nothing is skipped. |
+| 4 | R4 scope? | R4 is access: 404 `NOT_FOUND` with no `errors` property for a closed lesson, a lesson of a course the student is not assigned to, another teacher's course or lesson, a lesson of another course, unknown and malformed ids, a student removed by the teacher and a student of a deactivated teacher (their access rows are gone through lesson-access R3). The body never contains names or titles of the hidden content. Teacher and admin get 403 `FORBIDDEN`; no session gets 401. Only the observable check order is claimed: role 403, session 401, then 404. Closing the lesson makes the next read 404. Teacher scoping is tested at each level the change touches (course, lesson, part, item) with teacher B's data. |
+| 5 | Access check and consistency? | The access check is one query over `lesson_access` (course_id, student_id, lesson_id) joined to `lessons`; the foreign keys already guarantee the assignment and that the lesson is in the course. Content is loaded lessons, then parts, then items, in one `@Transactional(readOnly = true)`, so a close during the read cannot mix states. No locks. |
+| 6 | Caching? | The response carries `Cache-Control: no-store` (a scenario asserts it), so a closed lesson is never served from a cache. |
+| 7 | Media? | Files are not readable by students in this change. The student media read rule comes with #229 item-image. Out of scope. |
+| 8 | Limits? | No new limits. Size is bounded by the existing limits: 20 parts per lesson, 50 items per part and the per-type payload limits. |
+| 9 | Languages (constitution section 9)? | An English lesson scenario and a Russian (Cyrillic) lesson scenario; no hard-coded languages. |
+| 10 | Size? | About 20 scenarios as the target; the issue's size line allows at most 3 requirements and this change has 2 (R3 and R4, as reserved). |
+
+## Research angles
+
+One researcher run on the codebase, agreed with the engineer. Conclusions: `ItemType.studentView` exists for all 14 item types and is not called anywhere yet (`items/domain/ItemType.java`, `ItemTypeRegistry`); each implementation throws `IllegalStateException` on corrupt data with no stored value in the message. The teacher read DTOs are `LessonResponse`, `PartResponse` and `ItemResponse`; they carry `payload`, positions, versions and timestamps, so the student side needs its own records. `ItemRepository.findByPart` orders by position; parts and items have unique positions per parent. `SessionRevocationFilter` gives 401 for inactive accounts. Student removal and teacher deactivation keep the student account but delete the assignments, which cascade to `lesson_access`.
+
+## Why
+
+A student can have lessons opened by the teacher (#123) but cannot read them. This change lets a student read an open lesson through the item projections, so answers are never sent, and keeps everything else, closed, unassigned or foreign, hidden as 404.
+
+## What Changes
+
+- `GET /api/student/courses/{courseId}/lessons/{lessonId}` returns the lesson with its parts and items in position order, each item as `{id, type, title, content}` where `content` is the item type's student view.
+- The response has `Cache-Control: no-store`.
+- A new feature package `com.teachdash.studentcontent` holds the endpoint, the access check and the student-side response records.
+- No database migration and no new dependency.
+
+## Capabilities
+
+### New Capabilities
+- `student-content`: R3 (a student reads an open lesson) and R4 (a student reads only what is open for them). R1 and R2 are reserved by the issue for #124 and stay unused here.
+
+### Modified Capabilities
+None.
+
+## Impact
+
+- Backend: new package `com.teachdash.studentcontent` (`api`, `api/dto`, `domain`, `persistence`); reads from `lessons`, `parts`, `items` and `lesson_access` and calls `ItemTypeRegistry`. No change to existing services.
+- Tests: new API tests for R3 and R4 using the existing `ApiTest` base and `support/Parallel`.
+- Frontend: none.
+
+## Out of scope
+
+- Reading files and media as a student (#229 item-image brings the student media read rule).
+- Listing courses or lessons for a student, and course languages in the response (#124).
+- Answers: submitting, storing and checking them (#126 and later).
+- Any frontend or UI.
+- New limits on parts, items or payload size.
