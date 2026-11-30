@@ -56,10 +56,18 @@ public abstract class ApiTest {
 	private static String createMediaDir() {
 		try {
 			Path dir = Files.createTempDirectory("teachdash-media-test-");
-			dir.toFile().deleteOnExit();
+			Runtime.getRuntime().addShutdownHook(new Thread(() -> deleteRecursively(dir)));
 			return dir.toString();
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
+		}
+	}
+
+	private static void deleteRecursively(Path dir) {
+		try (var paths = Files.walk(dir)) {
+			paths.sorted(java.util.Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
+		} catch (IOException e) {
+			// best effort at JVM exit
 		}
 	}
 
