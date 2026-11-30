@@ -3,11 +3,11 @@
 ## 1. Failing tests
 
 - [ ] 1.1 Add stubs so the tests compile and fail at their THEN step: `StudentLessonController` with the endpoint returning 501 (STUB), `StudentLessonService` and `StudentContentRepository` as empty stubs (STUB), and the three response records; verify the project compiles
-- [ ] 1.2 Add test helpers: direct setup (repositories or SQL, not the endpoints under test) of courses, lessons, parts, items of the nine answer types and the theory and link types, assigned students and `lesson_access` rows, a corrupt item written directly, and a `TestClient` call for the endpoint
-- [ ] 1.3 Write tests for student-content R3-S1 to R3-S3 (English lesson with exact properties, order and `no-store`; Cyrillic lesson; empty lesson and empty part) with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; verify each fails at its THEN step
-- [ ] 1.4 Write tests for student-content R3-S4 and R3-S5 (answers never sent for the nine types; corrupt item gives 500 with no stored value); verify each fails at its THEN step
+- [ ] 1.2 Add test helpers: direct setup (repositories or SQL, not the endpoints under test) of courses, lessons, parts, items of all 14 types with distinctive answer strings, a log-output capture, assigned students and `lesson_access` rows, a corrupt item written directly, and a `TestClient` call for the endpoint
+- [ ] 1.3 Write tests for student-content R3-S1 to R3-S3 (English lesson with exact properties, order and `no-store` in `Cache-Control`; Cyrillic lesson; empty lesson and empty part) with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; verify each fails at its THEN step
+- [ ] 1.4 Write tests for student-content R3-S4 and R3-S5 (all 14 types with no stored answer in the body; corrupt item gives 500 with no stored value in the body or the log); verify each fails at its THEN step
 - [ ] 1.5 Write tests for student-content R4-S1 to R4-S3 (closed by default, close then read, not assigned and another course); verify each fails at its THEN step
-- [ ] 1.6 Write tests for student-content R4-S4 to R4-S7 (teacher B's data at course, lesson, part and item level; unknown and malformed ids; removed student and deactivated teacher; roles, session and check order); verify each fails at its THEN step
+- [ ] 1.6 Write tests for student-content R4-S4 to R4-S7 (teacher B's data at course, lesson, part and item level; unknown and malformed ids; removed student and deactivated teacher; roles, session, an account deactivated mid-session and check order); verify each fails at its THEN step
 - [ ] 1.7 Write the test for student-content R4-S8 (reads in parallel with a close, using `support/Parallel`); verify it fails at its THEN step
 - [ ] 1.8 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test fails at its THEN step, not in setup, and every scenario ID has a test
 
@@ -17,8 +17,8 @@
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 `StudentContentRepository` (JdbcClient: the access query over `lesson_access` joined to `lessons`, parts by lesson in position order, items by parts in position order) and `StudentLessonService.read` in one `@Transactional(readOnly = true)` with the projection through `ItemTypeRegistry` (D3 to D5); verify R3-S3, R3-S4, R3-S5 and R4-S1 to R4-S6 pass
-- [ ] 3.2 `StudentLessonController` with the `GET`, the response records in `api/dto`, and `Cache-Control: no-store` on 200 and 404 (D6); verify R3-S1, R3-S2, R4-S2, R4-S7 and R4-S8 pass
+- [ ] 3.1 `StudentContentRepository` (JdbcClient: the access query over `lesson_access` joined to `lessons`, parts by lesson in position order, items by parts in position order) and `StudentLessonService.read` in one `@Transactional(readOnly = true, isolation = REPEATABLE_READ)` with the projection through `ItemTypeRegistry` and the `Corrupt item <id> of type <code>` rethrow without a cause (D3 to D5); verify R3-S3, R3-S4, R3-S5 and R4-S1 to R4-S6 pass
+- [ ] 3.2 `StudentLessonController` with the `GET`, the response records in `api/dto`, and path parameters typed `UUID`, with no `Cache-Control` of its own (D1, D6); verify R3-S1, R3-S2, R4-S2, R4-S7 and R4-S8 pass
 - [ ] 3.3 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## Workflow follow-up
