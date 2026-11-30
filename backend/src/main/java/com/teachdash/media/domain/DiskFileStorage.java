@@ -12,7 +12,10 @@ import java.nio.file.StandardOpenOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HexFormat;
+import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,6 +36,7 @@ public class DiskFileStorage implements FileStorage {
 	@Override
 	public Stored put(String key, InputStream content) throws IOException {
 		Path target = resolve(key);
+		List<Path> created = missingDirectories(target.getParent());
 		Files.createDirectories(target.getParent());
 		Path temp = Files.createTempFile(target.getParent(), "upload-", ".tmp");
 		try {
@@ -46,6 +50,9 @@ public class DiskFileStorage implements FileStorage {
 			}
 			Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
 			syncDirectory(target.getParent());
+			for (Path directory : created) {
+				syncDirectory(directory.getParent());
+			}
 			return new Stored(size, HexFormat.of().formatHex(digest.digest()));
 		}
 		catch (IOException | RuntimeException e) {
@@ -57,6 +64,15 @@ public class DiskFileStorage implements FileStorage {
 			}
 			throw e;
 		}
+	}
+
+	/** The directories from the root down that do not exist yet, outermost first. */
+	private List<Path> missingDirectories(Path leaf) {
+		Deque<Path> missing = new ArrayDeque<>();
+		for (Path directory = leaf; !directory.equals(root) && !Files.exists(directory); directory = directory.getParent()) {
+			missing.addFirst(directory);
+		}
+		return List.copyOf(missing);
 	}
 
 	/** Makes the move durable; some platforms cannot fsync a directory, which is tolerated. */
