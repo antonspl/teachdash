@@ -139,11 +139,6 @@ public class MediaService implements UploadLimit {
 				quotaBytes);
 	}
 
-	/** A file of another teacher looks like an unknown one. */
-	public MediaFile find(UUID teacherId, UUID id) {
-		return files.findByIdAndTeacher(id, teacherId).orElseThrow(ApiException::notFound);
-	}
-
 	/** The file for its owner teacher or an entitled student; any other user gets the same 404 as for an unknown id. */
 	public MediaFile findReadable(UUID userId, UUID id) {
 		return files.findReadable(id, userId).orElseThrow(ApiException::notFound);
