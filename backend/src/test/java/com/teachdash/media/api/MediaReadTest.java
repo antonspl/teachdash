@@ -344,12 +344,16 @@ class MediaReadTest extends MediaApiTest {
 		Response missing = teacher.get(MEDIA + file.id());
 		Response unknown = teacher.get(MEDIA + UUID.randomUUID());
 
-		// then the first is 404 NOT_FOUND without errors, ETag or metadata, with the same body as the unknown id
+		// then the first is 404 NOT_FOUND without errors, ETag or metadata, with the same body as the unknown id, apart from the request path in `instance`
 		assertEquals(404, missing.statusCode());
 		assertEquals("NOT_FOUND", missing.jsonPath().getString("code"));
 		assertFalse(missing.jsonPath().getMap("$").containsKey("errors"));
 		assertNull(missing.header("ETag"));
 		assertFalse(missing.asString().contains("audio/mpeg"));
-		assertEquals(unknown.asString(), missing.asString());
+		Map<String, Object> missingBody = new java.util.HashMap<>(missing.jsonPath().getMap("$"));
+		Map<String, Object> unknownBody = new java.util.HashMap<>(unknown.jsonPath().getMap("$"));
+		missingBody.remove("instance");
+		unknownBody.remove("instance");
+		assertEquals(unknownBody, missingBody);
 	}
 }
