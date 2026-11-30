@@ -17,12 +17,24 @@ import org.junit.jupiter.api.Test;
 
 import io.restassured.response.Response;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import com.teachdash.studentcontent.support.StudentContentApiTest;
 import com.teachdash.support.TestClient;
 
 /** student-content R3. */
 class ReadStudentLessonTest extends StudentContentApiTest {
+
+	/** Written from the item specs, not from studentView: statements, options and segments only. */
+	private static final Map<String, String> HAND_WRITTEN_VIEWS = Map.of(
+			"gap-fill", "{\"segments\":[{\"type\":\"text\",\"text\":\"I \"},{\"type\":\"gap\"},"
+					+ "{\"type\":\"text\",\"text\":\" home.\"}]}",
+			"test", "{\"questions\":[{\"text\":\"Capital of France?\",\"multiple\":false,"
+					+ "\"options\":[{\"text\":\"Paris\"},{\"text\":\"Rome\"}]}]}",
+			"true-false", "{\"allowNotStated\":true,\"statements\":[{\"text\":\"The sky is green\"},"
+					+ "{\"text\":\"Water is wet\"}]}",
+			"dropdown", "{\"segments\":[{\"type\":\"text\",\"text\":\"He \"},"
+					+ "{\"type\":\"gap\",\"options\":[\"go\",\"goes\"]},{\"type\":\"text\",\"text\":\" home.\"}]}");
 
 	@Test
 	@DisplayName("[student-content/R3-S1] An English lesson is returned in position order with the exact properties")
@@ -176,6 +188,11 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 			String code = expected.get(i).getKey();
 			assertEquals(code, response.jsonPath().getString("parts[0].items[" + i + "].type"));
 			assertEquals(expectedContent(code, expected.get(i).getValue()), items.get(i).get("content"), code);
+			// and, for the types with answer flags, the content equals a hand-written view with no answer
+			if (HAND_WRITTEN_VIEWS.containsKey(code)) {
+				assertEquals(JsonMapper.builder().build().readTree(HAND_WRITTEN_VIEWS.get(code)), items.get(i).get("content"),
+						"hand-written " + code);
+			}
 		}
 		// and none of the distinctive answer strings appears anywhere in the body
 		for (String secret : List.of(GAP_ANSWER_1, GAP_ANSWER_2, NUMERIC_ANSWER, NUMERIC_TOLERANCE)) {
@@ -219,6 +236,7 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 				response.then().body(not(containsString(text)));
 			}
 			// and the captured log output contains none of the stored payload text
+			assertTrue(log.size() > 0, "the 500 produced no log event");
 			assertFalse(log.text().contains(CORRUPT_TEXT), "log holds the stored text");
 			// and the valid item is not returned alone
 			assertFalse(response.asString().contains("\"items\""));
