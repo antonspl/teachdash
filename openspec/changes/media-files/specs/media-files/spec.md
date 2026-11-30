@@ -182,4 +182,4 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 #### Scenario: media-files/R3-S12 A row whose bytes are missing from the storage is a 404
 - **GIVEN** a logged-in teacher A who owns a `media_files` row whose bytes are missing from the storage (for example after a restore of the database without the media volume)
 - **WHEN** teacher A requests `GET /api/media/{id}` of that row, and requests an unknown id
-- **THEN** the first response is 404 with code `NOT_FOUND`, no `errors` property and the same body as the second response (the unknown id), with no `ETag` and none of the row's metadata
+- **THEN** the first response is 404 with code `NOT_FOUND`, no `errors` property and the same body as the second response (the unknown id) apart from `instance`, with no `ETag` and none of the row's metadata
