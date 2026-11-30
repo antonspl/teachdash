@@ -1,8 +1,73 @@
 package com.teachdash.lessonaccess.domain;
 
-import org.springframework.stereotype.Service;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.UUID;
 
-/** STUB (change lesson-access, task 1.1): empty until pass 2. */
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.teachdash.accounts.persistence.UserRepository;
+import com.teachdash.common.ApiException;
+import com.teachdash.courses.persistence.CourseRepository;
+import com.teachdash.lessonaccess.persistence.LessonAccessRepository;
+
 @Service
 public class LessonAccessService {
+
+	private final UserRepository users;
+
+	private final CourseRepository courses;
+
+	private final LessonAccessRepository access;
+
+	private final Clock clock;
+
+	LessonAccessService(
+			UserRepository users,
+			CourseRepository courses,
+			LessonAccessRepository access,
+			Clock clock) {
+		this.users = users;
+		this.courses = courses;
+		this.access = access;
+		this.clock = clock;
+	}
+
+	@Transactional
+	public void open(UUID teacherId, UUID courseId, UUID studentId, UUID lessonId) {
+		lockAndCheck(teacherId, courseId, studentId, lessonId);
+		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+		access.insertIfAbsent(courseId, studentId, lessonId, now);
+	}
+
+	@Transactional
+	public void close(UUID teacherId, UUID courseId, UUID studentId, UUID lessonId) {
+		lockAndCheck(teacherId, courseId, studentId, lessonId);
+		access.delete(courseId, studentId, lessonId);
+	}
+
+	@Transactional(readOnly = true)
+	public List<LessonAccessItem> list(UUID teacherId, UUID courseId, UUID studentId) {
+		courses.findByIdAndTeacher(courseId, teacherId).orElseThrow(ApiException::notFound);
+		if (!access.assignedToCourse(courseId, studentId)) {
+			throw ApiException.notFound();
+		}
+		return access.findLessonsWithAccess(courseId, studentId);
+	}
+
+	private void lockAndCheck(UUID teacherId, UUID courseId, UUID studentId, UUID lessonId) {
+		// Teacher row first, then course row, as in CourseAssignmentService, so lock orders cannot form a cycle.
+		users.findActiveByIdForUpdate(teacherId)
+				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
+		if (!courses.lockCourse(courseId, teacherId)) {
+			throw ApiException.notFound();
+		}
+		if (!access.assignedToCourse(courseId, studentId) || !access.lessonInCourse(courseId, lessonId)) {
+			throw ApiException.notFound();
+		}
+	}
 }

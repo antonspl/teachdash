@@ -13,13 +13,13 @@
 
 ## 2. Test review
 
-- [ ] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
+- [x] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 `LessonAccessRepository` (JdbcClient: insert on conflict do nothing, delete, the new `assignedToCourse(courseId, studentId)` query on `course_assignments`, lesson-in-course check, the list query with the left join) and `LessonAccessService` (`open`, `close`, `list`; lock order teacher row, course row, then the checks, D3 and D4); verify R1-S1 to R1-S9 pass
-- [ ] 3.2 `LessonAccessController` with `PUT`, `DELETE` and `GET`, and the list item record in `api/dto`; verify R2-S1 to R2-S5 pass
-- [ ] 3.3 Verify R3-S1 to R3-S5 pass through the cascades (no cleanup code is expected); run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
+- [x] 3.1 `LessonAccessRepository` (JdbcClient: insert on conflict do nothing, delete, the new `assignedToCourse(courseId, studentId)` query on `course_assignments`, lesson-in-course check, the list query with the left join) and `LessonAccessService` (`open`, `close`, `list`; lock order teacher row, course row, then the checks, D3 and D4); verify R1-S1 to R1-S9 pass
+- [x] 3.2 `LessonAccessController` with `PUT`, `DELETE` and `GET`, and the list item record in `api/dto`; verify R2-S1 to R2-S5 pass
+- [x] 3.3 Verify R3-S1 to R3-S5 pass through the cascades (no cleanup code is expected); run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## Workflow follow-up
 
