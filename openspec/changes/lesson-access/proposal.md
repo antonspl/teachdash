@@ -16,6 +16,13 @@ Issue #123. The engineer's decisions, as given:
 | 8 | Languages (constitution section 9)? | The lesson title is one free-text string. Scenarios use an English course and lesson and a Russian course with a Cyrillic lesson title. Code does not hard-code languages. |
 | 9 | Answers? | The issue says answers are deleted with access, but answers do not exist yet; #126 answers-submit adds its own cleanup. Stated in Out of scope. |
 | 10 | Context for later? | #125 student-lesson-view will use this table to decide what a student may read. |
+| 11 | (spec critique) "Not assigned"? | Вера is explicitly teacher A's own student with no assignment to the course; a second case is teacher A's own student assigned to another course of teacher A but not this one (404, nothing stored). Design D3 and D4 state that a new query `assignedToCourse(courseId, studentId)` on `course_assignments` is needed, because `studentOfTeacherExists` is not enough. |
+| 12 | (spec critique) FK-violation safety net? | Dropped from the design: it is unreachable, since the teacher and course locks serialise all writers and a teacher deactivation waits on the user row lock. R1-S9 claims only what it shows: an open racing with an unassign or a student removal gives 204 or 404, never 500, and leaves no orphan row. |
+| 13 | (spec critique) Check order? | The spec states only the observable order: CSRF and role 403, then 401, then 404. The order among course, student and lesson is not claimed. R1-S8 is reduced to "403 or 401 before a malformed-id 404", as R2-S5. |
+| 14 | (spec critique) Deactivation scenario? | R3-S3 drops the reactivation and password part and keeps only "after deactivation the access rows are gone" (other teacher's stay). |
+| 15 | (spec critique) Scenario count? | At most 20: R1-S2 merged into R1-S1 and R2-S3 into R2-S2 (19 scenarios). Decision 1 stands: the read endpoint stays in this change. |
+| 16 | (spec critique) Repeat and R3 wording? | R1-S2 also covers close then open giving a new `openedAt`. "In the same transaction, for good" is dropped from R3. |
+| 17 | (spec critique) Cross-reference notes? | No notes are added to the course-assignment or student-enrolment specs. |
 
 ## Research angles
 
