@@ -144,6 +144,11 @@ public class MediaService implements UploadLimit {
 		return files.findByIdAndTeacher(id, teacherId).orElseThrow(ApiException::notFound);
 	}
 
+	/** The file for its owner teacher or an entitled student; any other user gets the same 404 as for an unknown id. */
+	public MediaFile findReadable(UUID userId, UUID id) {
+		return files.findReadable(id, userId).orElseThrow(ApiException::notFound);
+	}
+
 	/** A row without bytes (for example after a restore without the media volume) looks like an unknown id. */
 	public void requireBytes(MediaFile file) {
 		if (!storage.exists(file.storageKey())) {
