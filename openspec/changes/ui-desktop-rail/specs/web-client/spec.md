@@ -69,11 +69,60 @@ SHALL NOT change language by itself (R20-S7). The select SHALL fit a 360-pixel s
 - **WHEN** a user opens the login page, and a logged-in user opens a page with the header
 - **THEN** the language select is fully visible, inside the viewport, and the page has no horizontal scrolling
 
+### Requirement: R13 Select arrow
+
+Every select field of the web client SHALL show the app's own dropdown arrow in place of
+the browser's. The gap between the arrow and the inner edge of the field's right border
+SHALL equal the gap between the text and the inner edge of the left border, and the
+selected text SHALL be cut off before the arrow when it does not fit. A select that
+leads with an icon (the UI language select, with the globe) SHALL instead put the arrow
+and the icon at the same gap, `--space-group`, from the inner edges of the right and
+left borders, and its text SHALL start after the icon, so the selected language name
+fits with room to spare. A click or tap on
+the arrow SHALL reach the field, as a click on its text does.
+
+#### Scenario: web-client/R13-S1 Arrow is inset like the text
+- **GIVEN** a logged-in admin, on `/profile` and then in the "Add teacher" dialog
+- **WHEN** the time zone select is shown
+- **THEN** each time the browser's own arrow is switched off and the app's arrow is visible inside the field
+- **AND** the distance from the arrow's right edge to the inner edge of the right border equals the select's left padding, within 1 pixel
+
+#### Scenario: web-client/R13-S2 Long option does not run under the arrow
+- **GIVEN** a logged-in teacher with time zone "America/Argentina/ComodRivadavia" and a 360-pixel-wide screen
+- **WHEN** `/profile` is opened
+- **THEN** the select is as wide as the name field, its text area ends before the arrow's left edge, and text that does not fit is cut off with an ellipsis
+- **AND** the page has no horizontal scroll
+
+#### Scenario: web-client/R13-S3 Click on the arrow reaches the select
+- **GIVEN** a logged-in teacher on `/profile`
+- **WHEN** the teacher clicks in the middle of the arrow
+- **THEN** the click lands on the time zone select, not on the arrow, and the select has the focus
+
+#### Scenario: web-client/R13-S4 Disabled select keeps the arrow
+- **GIVEN** a logged-in teacher on `/profile`, and the arrow's position is noted
+- **WHEN** a profile save is still running, so the time zone select is disabled
+- **THEN** the arrow is visible at the same position
+
+#### Scenario: web-client/R13-S5 The icon-led select has equal gaps for the icon and the arrow
+- **GIVEN** the UI language select on the login page (in `<main>`, above the title) on the desktop and the 360-pixel phone projects, and in the header of a logged-in teacher, which exists only below 64rem, on the 360-pixel phone project and on the desktop project set to a 1000-pixel-wide viewport, in `en` and in `ru`
+- **WHEN** the select is shown
+- **THEN** it has a globe icon that is `aria-hidden="true"`, is not inside the `[data-select-arrow]` element, and is muted like the arrow; the `[data-select-arrow]` element still holds only the chevron
+- **AND** the distance from the icon's left edge to the inner edge of the left border equals the distance from the arrow's right edge to the inner edge of the right border, within 1 pixel, and both are `--space-group`
+- **AND** the select's left padding equals `--space-group` plus `--icon-size` plus `--space-inline`, and the selected language name is not cut off (its text width, measured with `canvas.measureText` using the select's computed font, is at most the width of the text area)
+- **AND** with the select disabled, and in a run where it has an error (the test passes one), the icon is dimmed with the select, and the icon and the text start do not move by more than 1 pixel
+
+#### Scenario: web-client/R13-S6 Only a select with an icon gets the icon rules
+- **GIVEN** `Select.tsx` and `Field.module.css`, read as text, and rendered selects with and without the `icon` prop
+- **WHEN** the select, icon and arrow rules are read, and the markup is read
+- **THEN** a select given an icon renders the icon with its own data attribute, `aria-hidden="true"`, outside `[data-select-arrow]`, at `left: calc(var(--border-width) + var(--space-group))`, and a select class with `padding-inline-start: calc(var(--space-group) + var(--icon-size) + var(--space-inline))`
+- **AND** the arrow stays the element right after the select (`.select:disabled + .arrow` still matches) and a disabled icon-led select dims the icon too, and an invalid one has a rule that keeps the icon-led start padding minus one `--border-width`
+- **AND** a select without the prop renders no icon and gets none of those rules, and the arrow and select rules of web-client R28-S2 are unchanged
+
 ## ADDED Requirements
 
 ### Requirement: R36 Desktop rail and Profile menu
 
-At 64rem and wider every logged-in page SHALL have a rail (wordmark, a "Main" nav with one item per role, a Profile menu button) and no header. The Profile menu SHALL take over the header's name, Profile, Log out and language select. After a view change focus SHALL go to the new page's h1. Below 64rem the header SHALL stay and the rail SHALL NOT be shown. The main area SHALL be a size container named `main`.
+At 64rem and wider a logged-in page SHALL show a sticky rail (nav, Profile button, `aria-current` on the current one), no header, a `main` size container. The Profile menu SHALL hold name and role, a Profile link (Space, modifier clicks), a labelled language group and Log out. A view change SHALL focus the h1; Log out SHALL focus the Profile button, then the login h1 or an alert under the h1. Below 64rem the header SHALL stay. "Header" with no width means the menu at 64rem and wider.
 
 #### Scenario: web-client/R36-S1 The rail shows the wordmark, the role's item and the Profile button
 - **GIVEN** a logged-in admin, teacher and student, one at a time, at 64rem and wider
@@ -95,6 +144,7 @@ At 64rem and wider every logged-in page SHALL have a rail (wordmark, a "Main" na
 - **WHEN** `/teacher` is shown, and then `/profile`
 - **THEN** on `/teacher` the cabinet item has `aria-current="page"` and the Profile button has none
 - **AND** on `/profile` the Profile button has `aria-current="page"` and the cabinet item has none
+- **AND** with the menu open on `/profile` the Profile button keeps its 3px accent bar and shows the sunken "menu open" fill
 
 #### Scenario: web-client/R36-S4 The open menu has its head, items and a labelled language group
 - **GIVEN** a logged-in teacher named "Anna Smith" at 64rem and wider, in a run for `en` and for `ru`
@@ -138,15 +188,18 @@ At 64rem and wider every logged-in page SHALL have a rail (wordmark, a "Main" na
 - **AND** the h1 has `tabindex="-1"` and is not in the tab order
 
 #### Scenario: web-client/R36-S10 Log out from the menu ends the session
-- **GIVEN** a logged-in student at 64rem and wider with the Profile menu open
+- **GIVEN** a logged-in student at 64rem and wider with the Profile menu open and the logout request held
 - **WHEN** the student chooses "Log out"
-- **THEN** the login page is shown with focus on its h1, and the menu and the rail are gone
-- **AND** after the login page was opened for any other reason, such as a session that ended elsewhere, focus is not moved to the h1 by this rule
+- **THEN** the menu closes and focus is on the Profile button while the request runs, not on `<body>`
+- **AND** when the request succeeds, and also when it returns 401 `UNAUTHENTICATED`, the login page is shown with focus on its h1, and the menu and the rail are gone
+- **AND** a login page opened for any other reason, such as a session that ended elsewhere, does not move focus to the h1
+- **AND** after the h1 was focused, returning to `/login` later in the same session does not focus it again
 
 #### Scenario: web-client/R36-S11 A failed Log out shows an error and keeps the person in place
 - **GIVEN** a logged-in teacher at 64rem and wider whose logout request fails with a network error or a 500
 - **WHEN** the teacher chooses "Log out" in the Profile menu
-- **THEN** the menu is closed, the page stays, a danger banner with `role="alert"` and the translated text "Could not log out. Please try again." (Russian from `header.logoutError`) is shown in the page, and focus is on the Profile button
+- **THEN** the menu is closed, the page stays, and a danger banner with `role="alert"` and the translated text "Could not log out. Please try again." (Russian from `header.logoutError`) is shown inside the page's `<main>`, under the h1
+- **AND** focus is on the Profile button
 - **AND** the banner is the same on the cabinet, Teachers and Profile pages, and a second attempt hides it first and, if it succeeds, shows the login page
 
 #### Scenario: web-client/R36-S12 Rail labels wrap and the rail stays in view
@@ -161,3 +214,37 @@ At 64rem and wider every logged-in page SHALL have a rail (wordmark, a "Main" na
 - **WHEN** a framed page is rendered
 - **THEN** the app main area has `container-name: main` and `container-type: inline-size`
 - **AND** the page content keeps its width and left alignment, and the Menu and the tooltips still appear at their viewport coordinates
+
+#### Scenario: web-client/R36-S14 The rail replaces the header exactly at 64rem
+- **GIVEN** a logged-in teacher on `/teacher`
+- **WHEN** the viewport is 1023 CSS px wide, and then 1024 CSS px wide
+- **THEN** at 1023 px the header is shown and there is no rail
+- **AND** at 1024 px the rail is shown and there is no header
+
+#### Scenario: web-client/R36-S15 Space opens the Profile link
+- **GIVEN** a logged-in teacher on `/teacher` at 64rem and wider with the Profile menu open and focus on "Profile"
+- **WHEN** the person presses Space
+- **THEN** `/profile` is shown with no reload, the menu is closed and focus is on the Profile page's h1
+
+#### Scenario: web-client/R36-S16 A failed Log out banner does not outlive its view
+- **GIVEN** a logged-in teacher at 64rem and wider on `/teacher` after a failed Log out, so the banner is shown
+- **WHEN** the teacher opens Profile from the menu, and in a separate run the viewport is resized across 64rem
+- **THEN** `/profile` shows no logout banner
+- **AND** after the resize the banner is gone as well
+
+#### Scenario: web-client/R36-S17 Redirects, first load and signing in do not move focus
+- **GIVEN** a logged-in student at 64rem and wider
+- **WHEN** the student opens `/admin` and is redirected to `/student`, opens `/teacher` and is redirected, loads any framed page for the first time, or signs in at the login page
+- **THEN** the page is shown with its h1 not focused by the app, and focus is not moved
+- **AND** the page is mounted once and sends each of its requests once, even though the rail appears after the startup check
+
+#### Scenario: web-client/R36-S18 Resizing across 64rem closes an open menu
+- **GIVEN** a logged-in teacher with the Profile menu open at 64rem and wider
+- **WHEN** the viewport becomes narrower than 64rem, and in a separate run the menu is opened from the header's layout and the viewport widens to 64rem
+- **THEN** the menu is closed and focus is on the Profile button of the layout now shown: the header's "Profile" button below 64rem, the rail's Profile button at 64rem and wider
+
+#### Scenario: web-client/R36-S19 The Create teacher action stays in the admin page
+- **GIVEN** a logged-in admin on `/admin`
+- **WHEN** the page is rendered at 64rem and wider, and in a separate run below 64rem
+- **THEN** at 64rem and wider "Create teacher" is inside the page's `<main>`, above the list, right-aligned, with no bar background or border of its own
+- **AND** below 64rem the toolbar looks and sits as before

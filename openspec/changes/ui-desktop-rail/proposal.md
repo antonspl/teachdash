@@ -15,7 +15,15 @@ Decisions of the engineer (Andrei), recorded as given.
 9. **The 64rem split is done in JavaScript.** `matchMedia('(min-width: 64rem)')` through `useSyncExternalStore` (the pattern of `frontend/e2e/fixtures/menu.tsx`), guarded where `matchMedia` is missing (as `Tooltip.tsx`). Only one of rail and header is mounted, so there are no duplicate controls in the accessibility tree or in unit tests. Unit tests pick the layout by stubbing `matchMedia`. CSS media queries still style each branch.
 10. **One shared frame.** A layout route (for example `AppFrame`) wraps all logged-in routes: the rail at 64rem and wider, the current `AppHeader` below 64rem, and the main area with `container: main / inline-size` (set at every width; inert below the 59rem queries). Pages stop rendering their own header.
 11. **No skip link.** Landmarks only: `<nav aria-label>` (new key `rail.label` "Main" / «Главное меню») and `<main>`.
-12. **Spec layout, 5 requirements.** One ADDED `web-client` requirement (R36) for the rail and the Profile menu. It also states that at 64rem and wider the Profile menu takes over the header's name, Profile, Log out and language select, so other scenarios that say "header" read through it. MODIFIED: only `web-auth` R3 and R4, `web-profile` R1 and `web-client` R20. The other scenarios that mention the header (`web-auth` R5-S10, `web-profile` R2, `web-client` R17-S7, R13-S5, R15-S4, R31-S2) keep their text; their tests are still updated (tasks). No REMOVED requirements: phone behaviour stays until #202.
+12. **Spec layout, 6 requirements.** One ADDED `web-client` requirement (R36) for the rail and the Profile menu. It also states that at 64rem and wider the Profile menu takes over the header's name, Profile, Log out and language select, so other scenarios that say "header" read through it (a scenario that says "header" and no width reads below 64rem as the header and at 64rem and wider as the opened menu; its test states its viewport). MODIFIED: `web-auth` R3 and R4, `web-profile` R1, `web-client` R20, and `web-client` R13 (spec-critique fix: R13-S5 names the layout of the header select; R13 is the sixth requirement, at the limit). The other scenarios that mention the header (`web-auth` R5-S10, `web-profile` R2, `web-client` R17-S6, R17-S7, R15-S4, R31-S2) keep their text; their tests are still updated (tasks). No REMOVED requirements: phone behaviour stays until #202.
+13. **Logout-failure banner position.** It sits inside the page's `<main>`, under the h1, as `web-client` R31-S2 already says (R31 unchanged). The frame supplies it to `Page` through a slot or context.
+14. **Focus after Log out on the 401 path.** Focus goes to the login page's h1 after Log out also when the logout request returns 401 "session already ended" (web-auth R4-S2), because the person pressed Log out. A session that ended elsewhere (`sessionEnded`, not through Log out) does not move focus.
+15. **Admin "Create teacher" toolbar at 64rem and wider.** Inside the page's `<main>`, above the content, right-aligned, without the old bar styling (the page header comes in #200). Below 64rem it is unchanged.
+16. **Signing in does not focus the cabinet h1.** Signing in counts as a first load.
+17. **Design code edits.** Task 4.1 may edit `.agents/design/design-code.md`: the language choice, the temporary "until #201" notes (lines 303 and 356), the plan step 5a wording, the banner position and the Profile trigger's place. This issue owns these decisions.
+18. **Profile trigger on `/profile` with the menu open.** The 3px accent bar stays, and the background shows the "menu open" sunken fill while the menu is open.
+19. **Resizing across 64rem with the menu open.** The menu closes and focus moves to the Profile button of the layout now shown (the header's Profile button below 64rem, the rail trigger at 64rem and wider).
+20. **Log out focus (a pre-existing #199 issue, fixed here).** When Log out is chosen, focus moves to the Profile trigger at once, not to `<body>` while the request runs. On success it then goes to the login h1; on failure it stays on the trigger.
 
 Also confirmed by the engineer (decided by the design sources):
 
@@ -47,7 +55,7 @@ Agreed angles and their conclusions:
 - Extend `Menu` with `menuitemradio`, a visible group label, a custom trigger and a per-item `lang`.
 - Move the logout-failure state into the frame. After a view change focus goes to the new page's h1; after Log out it goes to the login page's h1.
 - Remove the header from the cabinet and Profile pages; at 64rem and wider "Back to cabinet" is gone.
-- Update the e2e and unit tests that depend on the header, and add tests for every scenario.
+- Update the e2e and unit tests that depend on the header (each states its viewport), and add tests for every scenario.
 
 ## Capabilities
 
@@ -57,7 +65,7 @@ None.
 
 ### Modified Capabilities
 
-- `web-client`: new R36 (desktop rail and Profile menu); R20 (the language switch is in the Profile menu at 64rem and wider).
+- `web-client`: new R36 (desktop rail and Profile menu); R20 (the language switch is in the Profile menu at 64rem and wider); R13 (R13-S5 names the layout of the header select).
 - `web-auth`: R3 (cabinet name, Profile and Log out entries) and R4 (Log out), at both layouts.
 - `web-profile`: R1 (no cabinet header and no "Back to cabinet" at 64rem and wider; the rail's first item replaces it).
 

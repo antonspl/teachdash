@@ -41,6 +41,7 @@ another reason, the page SHALL stay and show a translated error.
 - **GIVEN** the logout request returns 401 with code `UNAUTHENTICATED`
 - **WHEN** the user presses "Log out" in the header below 64rem, and in a separate run chooses "Log out" in the Profile menu at 64rem and wider
 - **THEN** the login page is shown without an error message
+- **AND** at 64rem and wider focus is on the login page's h1, because the person pressed Log out
 
 #### Scenario: web-auth/R4-S3 Logout that fails for another reason
 - **GIVEN** the logout request fails with a network error or a 500
