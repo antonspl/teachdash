@@ -24,9 +24,9 @@ Lets a student read the content of the lessons open for them, in position order,
 - **THEN** both responses are 200; "Empty" has `parts` equal to an empty array; in "Half" the part "Nothing here" has `items` equal to an empty array and "Something" has its one item
 
 #### Scenario: student-content/R3-S4 Every item type returns its student view and no stored answer
-- **GIVEN** a logged-in student assigned to a course of teacher A, with a lesson open for them that holds one item of each of the 14 item types (theory, link, video, embed, free-text, gap-fill, gap-fill-word-box, dropdown, test, numeric, true-false, matching, sort, reorder), where in each type that has answers the stored answer values are distinctive strings that appear nowhere else
+- **GIVEN** a logged-in student assigned to a course of teacher A, with a lesson open for them that holds one item of each of the 15 item types (theory, link, video, image, embed, free-text, gap-fill, gap-fill-word-box, dropdown, test, numeric, true-false, matching, sort, reorder), where in each type that has answers the stored answer values are distinctive strings that appear nowhere else
 - **WHEN** the student reads the lesson
-- **THEN** the response is 200, the `content` of each item equals that item type's student view of its stored payload, and none of the distinctive answer strings appears anywhere in the body, and no answer key such as `correct` appears
+- **THEN** the response is 200, the `content` of each item equals that item type's student view of its stored payload (for `image`: exactly `url` "/api/media/{mediaId}", with `caption` and `alt` when stored), and none of the distinctive answer strings appears anywhere in the body, and no answer key such as `correct` appears
 
 #### Scenario: student-content/R3-S5 A corrupt stored item makes the whole request fail
 - **GIVEN** a logged-in student assigned to a course of teacher A, with a lesson open for them with two parts, a valid item in the first and, in the second, an item whose stored payload its type cannot project, written directly to the database, with a distinctive text in that payload, and the log output being captured
