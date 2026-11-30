@@ -16,6 +16,21 @@ Issue #265. This PR is stacked on branch `item-audio` (PR #271, not merged), whi
 | 8 | Batch limit and migration? | No batch limit (small scale). No migration expected unless an index is clearly needed (decided in design: none; no index on `created_at` at this size). |
 | 9 | Size? | About 15-20 scenarios. |
 
+Fix round after the spec critique (draft PR #272), the engineer's decisions:
+
+| # | Question | Engineer's answer |
+|---|---|---|
+| 10 | Counts? | R2 skips keys whose byte delete R1 attempted in the same run. Run 1 of R1-S8: 3 rows deleted, 0 orphans deleted, 1 failed byte delete; the next run deletes X as an orphan. The log line has rows deleted, orphan files deleted, failed byte deletes and freed bytes; freed bytes count only successful deletes. |
+| 11 | R1-S7 mechanism? | The test holds the teacher row lock on a second connection, starts the run, waits until `pg_locks` shows it waiting, starts the attach, waits until it also waits, then releases; Postgres grants the row lock in queue order, so the run goes first and the attach gets 400 `INVALID_FORMAT` (file gone). Case b: the attach queued first, then the run: 201 with the link, file kept. No sequential case, no production test hook. |
+| 12 | Advisory lock? | A dedicated connection taken explicitly from the DataSource, `pg_try_advisory_lock` on it, `pg_advisory_unlock` in `finally` on the same connection; per-teacher work uses other pooled connections (Hikari default 10 is enough). R1-S9 adds: after a run that fails with an exception the lock is released and the next run proceeds. |
+| 13 | Scale? | `FileStorage.list()` returns a closeable `Stream`; keys are checked against `media_files` in batches (`storage_key = any(:keys)`, 500); `DiskFileStorage.list` skips files that vanish during the walk (contract scenario R2-S7). |
+| 14 | Test isolation? | The helper writes stored bytes with a given age by setting `lastModified` relative to the test clock; the cleanup tests use an isolated, emptied storage directory; R2 scenarios assert on specific keys; R1-S13 counts hold because the storage starts empty. |
+| 15 | Grace floor? | Startup fails if `teachdash.media.cleanup.grace` is below 1 day, with a clear message (R1-S12). |
+| 16 | DB restore risk? | Accepted; recorded in design Risks with the runbook note: disable the cleanup job (`teachdash.media.cleanup.enabled=false`) before restoring the database from a backup older than the media volume. No restore runbook exists in the repository, so there is no docs task. |
+| 17 | R2-S6? | Drop `exists` and "no path touched"; assert on the in-memory store contents only. |
+| 18 | R1-S10? | Split: registration (cron, UTC, disabled) in R1-S10, the configured grace in R1-S11. |
+| 19 | Teacher gone when locked? | The teacher is skipped (folded into R2-S5 and design D2). |
+
 ## Research angles
 
 From the code (no separate researcher run in this brief). No scheduler exists yet. The `Clock` bean is in `common/ClockConfig`. Properties are named `teachdash.<area>.<name>`. `FileStorage` (`media/domain`) has `put`, `open`, `delete` and `exists`; `DiskFileStorage` keys are `ab/cd/<uuid>` under `teachdash.media.dir`, and `put` writes `upload-*.tmp` and then an atomic move. `media_files` (V20) has `id`, `teacher_id` (cascade from `users`), `kind`, `content_type`, `size_bytes`, `sha256`, `storage_key` (unique) and `created_at`; `item_media` (V22) references `media_id` with `RESTRICT` and has an index. `MediaService.upload` puts the bytes and then inserts the row. `ItemService` locks `users` (`findActiveByIdForUpdate`), checks the file, then inserts `item_media`. `MediaFileRepository.usedBytes` sums `size_bytes`. Test helpers exist: `MediaApiTest.createStoredFile`, `storedKeys()`, `testClock().advance()`; `MediaOwnerCascadeTest` shows that a `users` delete cascades the rows but leaves the bytes.

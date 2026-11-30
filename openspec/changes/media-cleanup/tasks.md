@@ -2,10 +2,10 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Add stubs so the tests compile and fail at their THEN step: `FileStorage.list()` with the record `StoredObject(key, sizeBytes, lastModified)` (the `DiskFileStorage` implementation throws `UnsupportedOperationException`, marked STUB), `MediaCleanupService.run()` (STUB, does nothing) and the cleanup properties with their defaults; verify with `./gradlew compileTestJava`. List the stubs (temporary) in the PR description. No migration
-- [ ] 1.2 Add `list()` to the in-test `RecordingFileStorage` and an in-memory `FileStorage` for R2-S6, a failing-delete wrapper for R1-S8, and test helpers (stored file with a row and a given age, stored bytes without a row, the test clock advance, captured log output); verify `./gradlew compileTestJava`
-- [ ] 1.3 Write the tests for media-cleanup R1-S1 to R1-S9 and R1-S11 in `media/domain/MediaCleanupTest` (service level, the test clock, the helpers of `MediaApiTest`; R1-S7 with a second connection holding the teacher lock), with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; verify each fails at its THEN step
-- [ ] 1.4 Write the test for media-cleanup R1-S10 in `media/domain/MediaCleanupScheduleTest` (application contexts with other properties); verify it fails at its THEN step
+- [ ] 1.1 Add stubs so the tests compile and fail at their THEN step: `FileStorage.list()` (a closeable `Stream`) with the record `StoredObject(key, sizeBytes, lastModified)` (the `DiskFileStorage` implementation throws `UnsupportedOperationException`, marked STUB), `MediaCleanupService.run()` (STUB, does nothing) and the cleanup properties with their defaults; verify with `./gradlew compileTestJava`. List the stubs (temporary) in the PR description. No migration
+- [ ] 1.2 Add `list()` to the in-test `RecordingFileStorage` and an in-memory `FileStorage` for R2-S6, a failing-delete wrapper for R1-S8, an isolated, emptied storage directory for the cleanup tests, and test helpers (stored file with a row and a given age, and stored bytes without a row whose `lastModified` is set relative to the test clock, the test clock advance, captured log output); verify `./gradlew compileTestJava`
+- [ ] 1.3 Write the tests for media-cleanup R1-S1 to R1-S9, R1-S11 and R1-S13 in `media/domain/MediaCleanupTest` (service level, the test clock, the helpers of `MediaApiTest`; R1-S7 with a second connection holding the teacher lock and `pg_locks` to see who waits), with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; verify each fails at its THEN step
+- [ ] 1.4 Write the tests for media-cleanup R1-S10 and R1-S12 in `media/domain/MediaCleanupScheduleTest` (application contexts with other properties, the registered tasks read through `ScheduledTaskHolder`); verify it fails at its THEN step
 - [ ] 1.5 Write the tests for R2-S1 to R2-S6 in `media/domain/MediaCleanupTest` and R2-S7 in `FileStorageContract` (run for every implementation); verify each fails at its THEN step
 - [ ] 1.6 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test fails at its THEN step, not in setup, and every scenario ID has a test
 
@@ -15,9 +15,9 @@
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 Implement `DiskFileStorage.list()` (walk the root, keys relative with `/`, size and last-modified, temp files included); verify R2-S7 passes
+- [ ] 3.1 Implement `DiskFileStorage.list()` (a closeable stream; walk the root, keys relative with `/`, size and last-modified, temp files included, vanished files skipped); verify R2-S7 passes
 - [ ] 3.2 Add the repository queries (distinct teachers with candidates, candidates of a teacher under the lock, delete rows, row by key) and the advisory lock (design D2); verify the repository paths through R1-S1 to R1-S6
-- [ ] 3.3 Implement `MediaCleanupService.run()` (R1 order D2, R2 sweep D5, log line D7) and `MediaCleanupJob` with `@EnableScheduling` and the properties (D1); verify R1-S1 to R1-S11 and R2-S1 to R2-S6 pass
+- [ ] 3.3 Implement `MediaCleanupService.run()` (R1 order D2, R2 sweep D5, log line D7) and `MediaCleanupJob` with `@EnableScheduling` the properties (D1) and the grace floor check (D7b); verify R1-S1 to R1-S13 and R2-S1 to R2-S6 pass
 - [ ] 3.4 Set `teachdash.media.cleanup.enabled=false` in the test profile and document the properties in the main `application.properties`; verify the full suite starts without the job
 - [ ] 3.5 Check that no key, file name, file id or teacher id is logged (constitution section 5), that the teacher lock is the one the item path takes, and that no `java.nio` file call is made outside `DiskFileStorage` (review task)
 - [ ] 3.6 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
