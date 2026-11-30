@@ -12,6 +12,7 @@ import './i18n'
 import { App } from './App'
 import en from './i18n/en.json'
 import ru from './i18n/ru.json'
+import { setWide } from './test-viewport'
 
 const fetchMock = vi.fn()
 const realRu = structuredClone(ru)
@@ -77,7 +78,9 @@ function backend(role?: string, routes: Record<string, () => Response> = {}) {
   })
 }
 
-function open(path: string) {
+// `wide` is the layout: false below 64rem (the header), true at 64rem and wider (the rail).
+function open(path: string, wide = false) {
+  setWide(wide)
   window.history.replaceState(null, '', path)
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -105,6 +108,34 @@ test('[web-client/R20-S1] The switch is on the pages that should have it', async
     expect(
       await screen.findByRole('combobox', { name: selectName }),
       `${role} ${path}`,
+    ).toBeTruthy()
+    view.unmount()
+  }
+})
+
+test('[web-client/R20-S1] At 64rem and wider the logged-in pages have no select, only the login pages do', async () => {
+  const cases: Array<[string | undefined, string]> = [
+    ['ADMIN', '/admin'],
+    ['TEACHER', '/teacher'],
+    ['STUDENT', '/student'],
+    ['TEACHER', '/profile'],
+  ]
+  for (const [role, path] of cases) {
+    backend(role)
+    const view = open(path, true)
+    await screen.findByRole('navigation')
+    expect(
+      screen.queryByRole('combobox', { name: selectName }),
+      `${role} ${path}`,
+    ).toBeNull()
+    view.unmount()
+  }
+  for (const path of ['/login', '/set-password']) {
+    backend()
+    const view = open(path, true)
+    expect(
+      await screen.findByRole('combobox', { name: selectName }),
+      path,
     ).toBeTruthy()
     view.unmount()
   }

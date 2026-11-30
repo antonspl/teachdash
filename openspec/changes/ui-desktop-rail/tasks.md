@@ -14,7 +14,7 @@ Frontend-only change. Land a Vitest or Playwright test for each scenario with `[
 
 ## 3. Existing tests and the narrow path
 
-- [ ] 3.1 Update every test that depends on the header, so that each one states its viewport (below 64rem, or the menu opened at 64rem and wider). Unit tests default to narrow through the `matchMedia` stub and pick wide by stubbing. Scenario texts that say "header" keep their text and read through web-client R36. The tests that change:
+- [x] 3.1 Update every test that depends on the header, so that each one states its viewport (below 64rem, or the menu opened at 64rem and wider). Unit tests default to narrow through the `matchMedia` stub and pick wide by stubbing. Scenario texts that say "header" keep their text and read through web-client R36. The tests that change:
   - web-auth/R4-S1: `auth.spec.ts:82-93`, runs at 64rem and wider through the menu and also below 64rem through the header (phone project).
   - web-auth/R5-S10: `auth.spec.ts:106-125`, the `getByText` of the name reads the opened menu's head at desktop (menu closed there today).
   - web-auth/R3-S1, R3-S2, R4-S2, R4-S3: `App.test.tsx:222-250` and `:394-455`, narrow (header) and wide (menu) runs; the `headerHas` helper at `:186` (used at `:224`, `:303`, `:349`, `:1234`, and `:651-653`) gets a layout argument.
@@ -29,7 +29,7 @@ Frontend-only change. Land a Vitest or Playwright test for each scenario with `[
   - web-client/R13-S5: `selectArrow.spec.ts:269` and `:304` (header select below 64rem, per its reworded text; the login page runs stay on both projects), and the helper lines `:57`, `:119` and `:151` that click the header's Profile or Log out.
   - web-client/R15-S4 and R36-S21: `ruPages.test.tsx:593` («Анна (учитель)» in the header, tested narrow only; the wide twin reads the open menu's head, name and role on separate lines), and the header uses at `:218` and `:475`.
   - web-client/R20-S1, R20-S3, R20-S5, R20-S7: `languageSwitch.test.tsx:91`, `:141`, `:183`, `:199` (narrow header select, plus the wide "no select" clause of R20-S1); R20-S9 (`uiLanguage.spec.ts:37`, the 360 px header) is unchanged.
-- [ ] 3.2 Check in the browser that `container-type: inline-size` on the main column does not break `Menu` and `Tooltip` viewport coordinates (design Risks), and that a Playwright desktop-chromium run and the phone projects pass.
+- [x] 3.2 Check in the browser that `container-type: inline-size` on the main column does not break `Menu` and `Tooltip` viewport coordinates (design Risks), and that a Playwright desktop-chromium run and the phone projects pass. Result: at 1280 px (desktop-chromium) the Profile menu opens beside its trigger, top aligned (y within 1 px), also with the page scrolled 300 px; the close-button tooltip in the admin dialog sits 4 px above its anchor and is centred on it; the full Playwright suite passes on desktop-chromium, phone-chrome and phone-safari.
 
 ## 4. Design code
 

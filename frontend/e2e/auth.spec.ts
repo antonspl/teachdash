@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
-import { createTeacher, linkPath } from './accounts'
+import { createTeacher, expectUserName, linkPath, logOut } from './accounts'
 
 const TEACHER_PASSWORD = 'teacher-pass-1'
 
@@ -90,7 +90,7 @@ test.describe('with a teacher created by the admin', () => {
     await setPasswordOnLinkPage(page, teacher.setPasswordLink)
     await expect(page).toHaveURL(/\/teacher$/)
 
-    await page.getByRole('button', { name: en.header.logout }).click()
+    await logOut(page)
 
     await expect(page).toHaveURL(/\/login$/)
     await expect(
@@ -101,6 +101,48 @@ test.describe('with a teacher created by the admin', () => {
     await expect(
       page.getByRole('heading', { name: en.login.title }),
     ).toBeVisible()
+  })
+
+  test('[web-client/R36-S10] Below 64rem the header Log out focuses the login h1', async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    const admin = await playwright.request.newContext({ baseURL })
+    const teacher = await createTeacher(admin, 'Focus Teacher')
+    await admin.dispose()
+    await setPasswordOnLinkPage(page, teacher.setPasswordLink)
+    await expect(page).toHaveURL(/\/teacher$/)
+
+    await page.getByRole('button', { name: en.header.logout }).click()
+
+    await expect(
+      page.getByRole('heading', { name: en.login.title }),
+    ).toBeFocused()
+  })
+
+  test('[web-client/R36-S9] Below 64rem the header Profile and Back to cabinet focus the new h1', async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    const admin = await playwright.request.newContext({ baseURL })
+    const teacher = await createTeacher(admin, 'Focus Teacher')
+    await admin.dispose()
+    await setPasswordOnLinkPage(page, teacher.setPasswordLink)
+    await expect(page).toHaveURL(/\/teacher$/)
+
+    await page.getByRole('button', { name: en.header.profile }).click()
+    await expect(
+      page.getByRole('heading', { name: en.profile.title }),
+    ).toBeFocused()
+
+    await page.getByRole('button', { name: en.header.backToCabinet }).click()
+    await expect(
+      page.getByRole('heading', { name: en.cabinet.teacher }),
+    ).toBeFocused()
   })
 
   test('[web-auth/R5-S10] A logged-in admin uses a teacher link', async ({
@@ -119,7 +161,7 @@ test.describe('with a teacher created by the admin', () => {
     await expect(
       page.getByRole('heading', { name: en.cabinet.teacher }),
     ).toBeVisible()
-    await expect(page.getByText(teacher.name)).toBeVisible()
+    await expectUserName(page, teacher.name)
     // The admin's session has ended: the admin cabinet is not available.
     await page.goto('/admin')
     await expect(page).toHaveURL(/\/teacher$/)

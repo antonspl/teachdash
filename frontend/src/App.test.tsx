@@ -12,6 +12,14 @@ import { setUiLanguage } from './i18n'
 import { App } from './App'
 import en from './i18n/en.json'
 import ru from './i18n/ru.json'
+import { setWide } from './test-viewport'
+
+// jsdom has no layout: the menu's placement would find its opener off screen. Placement
+// is checked in the browser (e2e/rail.spec.ts).
+vi.mock('./ui/overlayPosition', async (importActual) => ({
+  ...(await importActual<typeof import('./ui/overlayPosition')>()),
+  watchOverlayPosition: () => () => {},
+}))
 
 const fetchMock = vi.fn()
 
@@ -49,7 +57,9 @@ function problem(
   })
 }
 
-function open(path: string) {
+// `wide` is the layout: false below 64rem (the header), true at 64rem and wider (the rail).
+function open(path: string, wide = false) {
+  setWide(wide)
   return render(
     <MemoryRouter initialEntries={[path]}>
       <App />
@@ -431,31 +441,44 @@ test('[web-auth/R4-S3] Logout that fails for another reason', async () => {
 })
 
 test('[web-client/R31-S2] Logout failures are page alerts', async () => {
-  for (const [path, title] of [
-    ['/student', en.cabinet.student],
-    ['/profile', en.profile.title],
-  ]) {
-    // given
-    backend({
-      me: () => userResponse('STUDENT'),
-      'auth/logout': () => problem(500, 'INTERNAL_ERROR'),
-      languages: () => Response.json([{ code: 'en', content: false }]),
-    })
-    const view = open(path)
+  for (const wide of [false, true]) {
+    for (const [path, title] of [
+      ['/student', en.cabinet.student],
+      ['/profile', en.profile.title],
+    ]) {
+      // given
+      backend({
+        me: () => userResponse('STUDENT'),
+        'auth/logout': () => problem(500, 'INTERNAL_ERROR'),
+        languages: () => Response.json([{ code: 'en', content: false }]),
+      })
+      const view = open(path, wide)
 
-    // when
-    const logout = await screen.findByRole('button', { name: en.header.logout })
-    fireEvent.click(logout)
+      // when Log out is pressed: the header's button, or the Profile menu's item
+      if (wide) {
+        fireEvent.click(
+          await screen.findByRole('button', { name: en.header.profile }),
+        )
+        fireEvent.click(
+          screen.getByRole('menuitem', { name: en.header.logout }),
+        )
+      } else {
+        fireEvent.click(
+          await screen.findByRole('button', { name: en.header.logout }),
+        )
+      }
 
-    // then
-    const main = screen.getByRole('main')
-    const heading = within(main).getByRole('heading', { name: title })
-    const alert = await within(main).findByRole('alert')
-    expect(alert.textContent).toBe(en.header.logoutError)
-    expect(
-      heading.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    view.unmount()
+      // then the alert is inside <main>, under the h1
+      const main = screen.getByRole('main')
+      const heading = within(main).getByRole('heading', { name: title })
+      const alert = await within(main).findByRole('alert')
+      expect(alert.textContent).toBe(en.header.logoutError)
+      expect(
+        heading.compareDocumentPosition(alert) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+      view.unmount()
+    }
   }
 })
 

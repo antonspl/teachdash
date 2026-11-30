@@ -2,7 +2,11 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { build } from 'vite'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { createTeacherAndLoginInUi, loginAsAdminInUi } from './accounts'
+import {
+  createTeacherAndLoginInUi,
+  goToProfile,
+  loginAsAdminInUi,
+} from './accounts'
 
 const LONG_ZONE = 'America/Argentina/ComodRivadavia'
 
@@ -54,7 +58,7 @@ async function checkInset(page: Page, label: string) {
 test('[web-client/R13-S1] Arrow is inset like the text', async ({ page }) => {
   // given a logged-in admin, on /profile
   await loginAsAdminInUi(page)
-  await page.getByRole('button', { name: en.header.profile }).click()
+  await goToProfile(page)
   await expect(page).toHaveURL(/\/profile$/)
 
   // when the time zone select is shown, then the arrow is inset
@@ -84,7 +88,7 @@ test('[web-client/R13-S2] Long option does not run under the arrow', async ({
   )
 
   // when /profile is opened
-  await page.getByRole('button', { name: en.header.profile }).click()
+  await goToProfile(page)
   await expect(page).toHaveURL(/\/profile$/)
   const select = page.getByLabel(en.profile.timeZone, { exact: true })
   await expect(select).toHaveValue(LONG_ZONE)
@@ -116,7 +120,7 @@ test('[web-client/R13-S3] Click on the arrow reaches the select', async ({
 }) => {
   // given a logged-in teacher on /profile
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
-  await page.getByRole('button', { name: en.header.profile }).click()
+  await goToProfile(page)
   await expect(page).toHaveURL(/\/profile$/)
   const arrow = arrowOf(page, en.profile.timeZone)
   await expect(arrow).toBeVisible()
@@ -148,7 +152,7 @@ test('[web-client/R13-S4] Disabled select keeps the arrow', async ({
 }) => {
   // given a logged-in teacher on /profile, and the arrow's position
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
-  await page.getByRole('button', { name: en.header.profile }).click()
+  await goToProfile(page)
   await expect(page).toHaveURL(/\/profile$/)
   const arrow = arrowOf(page, en.profile.timeZone)
   await expect(arrow).toBeVisible()
@@ -272,9 +276,10 @@ test('[web-client/R13-S5] The icon-led language select has equal gaps for the gl
   baseURL,
   isMobile,
 }) => {
-  if (isMobile) {
-    await page.setViewportSize({ width: 360, height: 800 })
-  }
+  // the header select exists below 64rem only: 360 px on a phone, 1000 px on desktop
+  await page.setViewportSize(
+    isMobile ? { width: 360, height: 800 } : { width: 1000, height: 800 },
+  )
 
   // given the login page, in English and in Russian
   await page.goto('/login')
