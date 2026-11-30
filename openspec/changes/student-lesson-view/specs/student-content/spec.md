@@ -62,9 +62,9 @@ The same endpoint SHALL return 404 `NOT_FOUND` with no `errors` property and a `
 - **THEN** the responses for "Борис" and "Вера" are 404 `NOT_FOUND` with no `errors` property and contain no title of the lesson or the course, and the response for "Anna" is 200
 
 #### Scenario: student-content/R4-S7 Only active students read, and a role or session error comes before a malformed id
-- **GIVEN** a course with an open lesson for an assigned student, a logged-in teacher A, a logged-in admin, a client with no session, and a second logged-in student of the same course with the lesson open who is then deactivated by the admin
-- **WHEN** teacher A, the admin and the client each read the lesson, then each reads the lesson "not-a-uuid" in the course "not-a-uuid", and the deactivated student reads the still-open lesson with the old session
-- **THEN** the teacher's and the admin's responses are 403 `FORBIDDEN`, the client's responses are 401 `UNAUTHENTICATED`, in both calls, none is a 404, and the deactivated student's response is 401 `UNAUTHENTICATED`
+- **GIVEN** a course with an open lesson for an assigned student, a logged-in teacher A, a logged-in admin, a client with no session, and a second logged-in student of the same course with the lesson open whose account is then set inactive directly in the database
+- **WHEN** teacher A, the admin and the client each read the lesson, then each reads the lesson "not-a-uuid" in the course "not-a-uuid", and that second student reads the still-open lesson with the old session
+- **THEN** the teacher's and the admin's responses are 403 `FORBIDDEN`, the client's responses are 401 `UNAUTHENTICATED`, in both calls, none is a 404, and the second student's response is 401 `UNAUTHENTICATED`
 
 #### Scenario: student-content/R4-S8 A read in parallel with a close gives the whole lesson or not found
 - **GIVEN** a logged-in student with a lesson open for them with 3 parts of 5 items each, and the teacher logged in
