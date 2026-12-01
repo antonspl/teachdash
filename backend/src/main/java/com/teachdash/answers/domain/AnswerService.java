@@ -18,7 +18,6 @@ import com.teachdash.items.domain.AnswerValidation;
 import com.teachdash.items.domain.ItemType;
 import com.teachdash.items.domain.ItemTypeRegistry;
 import com.teachdash.media.domain.AnswerMediaService;
-import com.teachdash.media.domain.MediaLookup;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
@@ -45,25 +44,23 @@ public class AnswerService {
 
 	private final AnswerMediaService answerMedia;
 
-	private final MediaLookup mediaLookup;
-
 	AnswerService(
 			AnswerRepository answers,
 			ItemTypeRegistry registry,
 			ObjectMapper mapper,
 			Clock clock,
-			AnswerMediaService answerMedia,
-			MediaLookup mediaLookup) {
-		this.mediaLookup = mediaLookup;
-		this.answerMedia = answerMedia;
+			AnswerMediaService answerMedia) {
 		this.answers = answers;
 		this.registry = registry;
 		this.mapper = mapper;
 		this.clock = clock;
+		this.answerMedia = answerMedia;
 	}
 
 	@Transactional
 	public Submitted submit(UUID studentId, UUID courseId, UUID lessonId, UUID itemId, String body) {
+		// First, in the order of the teacher paths and the cleanup: the teacher's row, then the student's.
+		answerMedia.lockTeacherAndStudent(studentId);
 		if (!answers.lockOpenLesson(studentId, courseId, lessonId)) {
 			throw ApiException.notFound();
 		}
@@ -75,11 +72,7 @@ public class AnswerService {
 	private <P> Submitted submit(UUID studentId, UUID courseId, AnswerableItem item, ItemType<P> type, JsonNode body) {
 		JsonNode storedPayload = mapper.readTree(item.payload());
 		P payload = mapper.convertValue(storedPayload, type.payloadClass());
-		AnswerContext context = new AnswerContext(studentId, courseId, item.id(), mediaLookup);
-		List<UUID> requested = type.answerMediaIds(body);
-		if (!requested.isEmpty()) {
-			answerMedia.lockForLinking(studentId, requested);
-		}
+		AnswerContext context = new AnswerContext(studentId, courseId, item.id(), answerMedia);
 		AnswerValidation validation = type.validateAnswer(payload, body, context);
 		if (!validation.errors().isEmpty()) {
 			throw ApiException.fields(validation.errors());
@@ -93,7 +86,7 @@ public class AnswerService {
 		answers.upsert(studentId, courseId, item, result.code(), validation.value().toString(),
 				snapshot.toString(), submittedAt);
 		List<UUID> linked = type.answerMediaIds(validation.value());
-		if (!linked.isEmpty() || !requested.isEmpty()) {
+		if (!linked.isEmpty()) {
 			answerMedia.replaceLinks(studentId, item.id(), linked);
 		}
 		return new Submitted(item.id(), result.code(), submittedAt);

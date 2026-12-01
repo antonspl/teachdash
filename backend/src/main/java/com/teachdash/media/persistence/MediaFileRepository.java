@@ -70,26 +70,32 @@ public class MediaFileRepository {
 	/** A library file for its owner teacher or a student of an open lesson that uses it; an answer file for its student and that student's teacher. */
 	public Optional<MediaFile> findReadable(UUID id, UUID userId) {
 		return jdbc.sql("""
-				select m.id, m.teacher_id, m.student_id, m.kind, m.content_type, m.size_bytes, m.sha256, m.storage_key, m.created_at
+				select m.id, m.teacher_id, m.student_id, m.kind, m.content_type, m.size_bytes, m.sha256, m.storage_key,
+				       m.created_at
 				from media_files m
 				where m.id = :id
-				  and ((m.student_id is null and (m.teacher_id = :user
-				       or exists (
-				           select 1
-				           from item_media im
-				           join items i on i.id = im.item_id
-				           join parts p on p.id = i.part_id
-				           join lessons l on l.id = p.lesson_id
-				           join courses c on c.id = l.course_id
-				           join lesson_access la on la.lesson_id = l.id and la.course_id = l.course_id
-				           where im.media_id = m.id
-				             and la.student_id = :user
-				             and c.teacher_id = m.teacher_id)))
-				       or (m.student_id is not null
-				           and (m.student_id = :user
-				                or exists (
-				                    select 1 from teacher_students ts
-				                    where ts.teacher_id = :user and ts.student_id = m.student_id))))
+				  and (
+				    -- a library file: its teacher, or a student of an open lesson with an item that uses it
+				    (m.student_id is null
+				      and (m.teacher_id = :user
+				        or exists (
+				          select 1
+				          from item_media im
+				          join items i on i.id = im.item_id
+				          join parts p on p.id = i.part_id
+				          join lessons l on l.id = p.lesson_id
+				          join courses c on c.id = l.course_id
+				          join lesson_access la on la.lesson_id = l.id and la.course_id = l.course_id
+				          where im.media_id = m.id
+				            and la.student_id = :user
+				            and c.teacher_id = m.teacher_id)))
+				    -- an answer file: its student, or that student's teacher while the student is theirs
+				    or (m.student_id is not null
+				      and (m.student_id = :user
+				        or exists (
+				          select 1 from teacher_students ts
+				          where ts.teacher_id = :user and ts.student_id = m.student_id)))
+				  )
 				""")
 				.param("id", id)
 				.param("user", userId)
@@ -152,18 +158,15 @@ public class MediaFileRepository {
 				.optional();
 	}
 
-	public Optional<UUID> teacherIdOfFile(UUID id) {
-		return jdbc.sql("select teacher_id from media_files where id = :id")
-				.param("id", id)
-				.query(UUID.class)
-				.optional();
-	}
-
-	/** An answer file of the student that no answer other than the student's answer to the item links. */
+	/**
+	 * An answer file of the student, uploaded for the student's current teacher, that no answer other than the
+	 * student's answer to the item links.
+	 */
 	public boolean isFreeAnswerFile(UUID studentId, UUID itemId, UUID mediaId) {
 		return jdbc.sql("""
 				select count(*) from media_files m
 				where m.id = :media and m.student_id = :student
+				  and m.teacher_id = (select ts.teacher_id from teacher_students ts where ts.student_id = :student)
 				  and not exists (
 				      select 1 from answer_media am
 				      where am.media_id = m.id and not (am.student_id = :student and am.item_id = :item))

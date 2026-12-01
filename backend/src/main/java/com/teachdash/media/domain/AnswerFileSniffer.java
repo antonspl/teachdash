@@ -18,23 +18,26 @@ public class AnswerFileSniffer {
 	/** Brands of video and image files; other major brands are taken as a recording. */
 	private static final Set<String> DENIED_BRANDS = Set.of("qt  ", "heic", "heix", "avif", "mif1", "msf1");
 
+	private record Vint(long value, int length) {
+	}
+
 	/** The head is at most the first 64 bytes of the file, whose whole size is given. */
 	public Optional<MediaSniffer.Match> sniff(byte[] head, long fileSize) {
 		if (isWebm(head, fileSize)) {
 			return Optional.of(new MediaSniffer.Match("audio/webm", MediaSniffer.AUDIO));
 		}
-		if (isMp4(head)) {
+		if (isMp4(head, fileSize)) {
 			return Optional.of(new MediaSniffer.Match("audio/mp4", MediaSniffer.AUDIO));
 		}
 		return Optional.empty();
 	}
 
-	private static boolean isMp4(byte[] head) {
+	private static boolean isMp4(byte[] head, long fileSize) {
 		if (head.length < 12 || !hasText(head, 4, "ftyp")) {
 			return false;
 		}
 		long boxSize = ((head[0] & 0xFFL) << 24) | ((head[1] & 0xFF) << 16) | ((head[2] & 0xFF) << 8) | (head[3] & 0xFF);
-		if (boxSize < 12) {
+		if (boxSize < 12 || boxSize > fileSize) {
 			return false;
 		}
 		String brand = new String(head, 8, 4, StandardCharsets.ISO_8859_1);
@@ -48,32 +51,32 @@ public class AnswerFileSniffer {
 				return false;
 			}
 		}
-		long[] size = readSize(head, EBML_MAGIC.length);
+		Vint size = readSize(head, EBML_MAGIC.length);
 		if (size == null) {
 			return false;
 		}
-		long headerEnd = EBML_MAGIC.length + size[1] + size[0];
+		long headerEnd = EBML_MAGIC.length + size.length() + size.value();
 		if (headerEnd > fileSize) {
 			return false;
 		}
-		int position = (int) (EBML_MAGIC.length + size[1]);
+		int position = (int) (EBML_MAGIC.length + size.length());
 		while (position < headerEnd && position < head.length) {
-			long[] id = readId(head, position);
+			Vint id = readId(head, position);
 			if (id == null) {
 				return false;
 			}
-			position += (int) id[1];
-			long[] length = readSize(head, position);
+			position += id.length();
+			Vint length = readSize(head, position);
 			if (length == null) {
 				return false;
 			}
-			position += (int) length[1];
-			long end = position + length[0];
+			position += length.length();
+			long end = position + length.value();
 			if (end > head.length || end > headerEnd) {
 				return false;
 			}
-			if (id[0] == DOC_TYPE_ID) {
-				return length[0] == 4 && hasText(head, position, "webm");
+			if (id.value() == DOC_TYPE_ID) {
+				return length.value() == 4 && hasText(head, position, "webm");
 			}
 			position = (int) end;
 		}
@@ -81,7 +84,7 @@ public class AnswerFileSniffer {
 	}
 
 	/** The element id with its length marker kept, and its length in bytes. */
-	private static long[] readId(byte[] head, int position) {
+	private static Vint readId(byte[] head, int position) {
 		if (position >= head.length) {
 			return null;
 		}
@@ -94,11 +97,11 @@ public class AnswerFileSniffer {
 		for (int i = 0; i < length; i++) {
 			value = (value << 8) | (head[position + i] & 0xFF);
 		}
-		return new long[] {value, length};
+		return new Vint(value, length);
 	}
 
 	/** The value of a data size, and its length in bytes. */
-	private static long[] readSize(byte[] head, int position) {
+	private static Vint readSize(byte[] head, int position) {
 		if (position >= head.length) {
 			return null;
 		}
@@ -111,7 +114,7 @@ public class AnswerFileSniffer {
 		for (int i = 1; i < length; i++) {
 			value = (value << 8) | (head[position + i] & 0xFF);
 		}
-		return new long[] {value, length};
+		return new Vint(value, length);
 	}
 
 	private static boolean hasText(byte[] head, int offset, String expected) {

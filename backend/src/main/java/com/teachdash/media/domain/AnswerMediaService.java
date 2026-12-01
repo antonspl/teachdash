@@ -12,11 +12,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import com.teachdash.common.ApiException;
+import com.teachdash.items.domain.AnswerFileLookup;
 import com.teachdash.media.persistence.MediaFileRepository;
 
 /** The part of the media package that links answer files to answers; used inside the answers transaction. */
 @Service
-public class AnswerMediaService {
+public class AnswerMediaService implements AnswerFileLookup {
 
 	private static final Logger log = LoggerFactory.getLogger(AnswerMediaService.class);
 
@@ -29,14 +31,19 @@ public class AnswerMediaService {
 	}
 
 	/**
-	 * Serialises the student's linking submits and keeps a cleanup run away from the files: the user row of the
-	 * file's teacher FOR SHARE (the cleanup takes it FOR UPDATE), then the student's row FOR UPDATE.
+	 * Locks the user row of the student's current teacher FOR SHARE (the cleanup and the teacher paths take it FOR
+	 * UPDATE), then the student's row FOR UPDATE, so a student's submits are serialised. A student with no teacher
+	 * gets the uniform 404.
 	 */
-	public void lockForLinking(UUID studentId, List<UUID> mediaIds) {
-		for (UUID mediaId : mediaIds) {
-			files.teacherIdOfFile(mediaId).ifPresent(files::lockUserShared);
-		}
+	public void lockTeacherAndStudent(UUID studentId) {
+		UUID teacherId = files.teacherOfStudent(studentId).orElseThrow(ApiException::notFound);
+		files.lockUserShared(teacherId);
 		files.lockUserForUpdate(studentId);
+	}
+
+	@Override
+	public boolean isFreeAnswerFile(UUID studentId, UUID itemId, UUID mediaId) {
+		return files.isFreeAnswerFile(studentId, itemId, mediaId);
 	}
 
 	/**

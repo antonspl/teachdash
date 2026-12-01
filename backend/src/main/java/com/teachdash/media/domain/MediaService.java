@@ -78,7 +78,7 @@ public class MediaService implements UploadLimit {
 	/** The limit reported when a request exceeds the multipart limit: the answer limit on the student path, else the largest library one. */
 	@Override
 	public long limitFor(String path) {
-		if (path != null && path.startsWith(STUDENT_UPLOAD_PATH)) {
+		if (STUDENT_UPLOAD_PATH.equals(path)) {
 			return answerMaxBytes;
 		}
 		return Math.max(imageMaxBytes, audioMaxBytes);
@@ -87,7 +87,7 @@ public class MediaService implements UploadLimit {
 	/** A student with no teacher gets the 404 of the upload also when the request is over the multipart limit. */
 	@Override
 	public ApiException rejectionBeforeLimit(String path, String userName) {
-		if (path == null || userName == null || !path.startsWith(STUDENT_UPLOAD_PATH)) {
+		if (path == null || userName == null || !STUDENT_UPLOAD_PATH.equals(path)) {
 			return null;
 		}
 		try {
