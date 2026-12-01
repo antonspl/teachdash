@@ -1,7 +1,3 @@
-.frame {
-  min-height: 100vh;
-}
-
 .withRail {
   display: grid;
   grid-template-columns: var(--rail-width) minmax(0, 1fr);

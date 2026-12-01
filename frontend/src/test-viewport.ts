@@ -1,6 +1,6 @@
 // A `matchMedia` stub for unit tests. It answers only the `(min-width: 64rem)` query,
-// narrow by default; any other query reports no match and never changes, which is what
-// the code sees where `matchMedia` is missing (jsdom has none).
+// narrow by default; any other query reports no match and never changes. With the stub
+// `matchMedia` exists, so `Tooltip`'s hover logic runs and sees `(hover: hover)` as false.
 const WIDE_QUERY = '(min-width: 64rem)'
 
 let wide = false

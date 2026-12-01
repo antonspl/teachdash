@@ -18,6 +18,7 @@ if (typeof HTMLDialogElement !== 'undefined') {
 }
 
 // `matchMedia` answers only the 64rem query: narrow (the header) unless a test calls
-// `setWide(true)` from `./test-viewport`.
+// `setWide(true)` from `./test-viewport`. Every other query reports no match, so
+// `Tooltip`'s hover logic runs and sees `(hover: hover)` as false.
 installViewportStub()
 afterEach(resetViewport)

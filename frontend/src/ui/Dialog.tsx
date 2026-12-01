@@ -29,6 +29,7 @@ export function Dialog({
   onClose,
   busy = false,
   returnFocusTo,
+  fallbackFocus,
   initialFocus,
 }: {
   title: string
@@ -38,6 +39,9 @@ export function Dialog({
   // A request is running: the dialog must stay visible, even if the browser closes it.
   busy?: boolean
   returnFocusTo?: HTMLElement | null
+  // Gets focus instead when `returnFocusTo` is no longer in the document (its screen was
+  // rebuilt while the dialog was open, as on a layout switch). Must keep its identity.
+  fallbackFocus?: RefObject<HTMLElement | null>
   initialFocus: RefObject<HTMLElement | null>
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -54,9 +58,12 @@ export function Dialog({
       }
       if (returnFocusTo?.isConnected) {
         returnFocusTo.focus()
+      } else {
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- read when the dialog closes: the screen may have been rebuilt since it opened
+        fallbackFocus?.current?.focus()
       }
     }
-  }, [initialFocus, returnFocusTo])
+  }, [initialFocus, returnFocusTo, fallbackFocus])
 
   return (
     <dialog

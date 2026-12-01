@@ -286,6 +286,95 @@ test.describe('Desktop rail', () => {
     expect(Math.abs(menu.y - anchor.y)).toBeLessThanOrEqual(1)
   })
 
+  test('[web-client/R36-S13] The tooltip of a dialog keeps its viewport position inside the container', async ({
+    page,
+    hasTouch,
+  }) => {
+    test.skip(hasTouch, 'The primary input must support hover')
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await loginAsAdminInUi(page)
+    await page.getByRole('button', { name: en.adminTeachers.add }).click()
+    const dialog = page.getByRole('dialog')
+    const close = dialog.getByRole('button', { name: en.ui.closeDialog })
+    await page.keyboard.press('Shift+Tab')
+    await expect(close).toBeFocused()
+    const tip = close.locator('xpath=following-sibling::*[1]')
+    await expect(tip).toBeVisible()
+
+    // the tooltip sits next to its button, in viewport coordinates, and inside the window
+    const anchor = (await close.boundingBox())!
+    const label = (await tip.boundingBox())!
+    const viewport = page.viewportSize()!
+    expect(label.x).toBeGreaterThanOrEqual(0)
+    expect(label.y).toBeGreaterThanOrEqual(0)
+    expect(label.x + label.width).toBeLessThanOrEqual(viewport.width)
+    expect(label.y + label.height).toBeLessThanOrEqual(viewport.height)
+    const gapX = Math.max(
+      anchor.x - (label.x + label.width),
+      label.x - (anchor.x + anchor.width),
+      0,
+    )
+    const gapY = Math.max(
+      anchor.y - (label.y + label.height),
+      label.y - (anchor.y + anchor.height),
+      0,
+    )
+    expect(Math.max(gapX, gapY)).toBeLessThanOrEqual(16)
+    expect(gapX === 0 && gapY === 0).toBe(false)
+  })
+
+  test('[web-client/R36-S8] Enter on the Profile link opens the page without a second startup check', async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    await loginWide(page, playwright, baseURL)
+    const startupChecks: string[] = []
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/api/me') {
+        startupChecks.push(request.url())
+      }
+    })
+    await page.goto('/teacher')
+    await expect(
+      page.getByRole('heading', { name: en.cabinet.teacher }),
+    ).toBeVisible()
+    await page.getByRole('button', { name: en.header.profile }).click()
+    const link = page.getByRole('menuitem', { name: en.header.profile })
+    await expect(link).toBeFocused()
+
+    await page.keyboard.press('Enter')
+
+    await expect(page).toHaveURL(/\/profile$/)
+    const title = page.getByRole('heading', { name: en.profile.title })
+    await expect(title).toBeFocused()
+    await expect(page.getByRole('menu')).toBeHidden()
+    expect(startupChecks).toHaveLength(1)
+  })
+
+  test('[web-client/R36-S6] Every menu item icon is muted, the check included', async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    await loginWide(page, playwright, baseURL)
+    await page.getByRole('button', { name: en.header.profile }).click()
+    const muted = await tokenOf(page, 'color', '--color-text-muted')
+    const text = await tokenOf(page, 'color', '--color-text')
+    expect(muted).not.toBe(text)
+    const items = page.getByRole('menu').locator('[role^="menuitem"]')
+    expect(await items.count()).toBe(4)
+    const colors = await items.evaluateAll((nodes) =>
+      nodes.flatMap((node) =>
+        [...node.querySelectorAll('svg')].map(
+          (icon) => getComputedStyle(icon).color,
+        ),
+      ),
+    )
+    expect(colors).toHaveLength(3)
+    expect(new Set(colors)).toEqual(new Set([muted]))
+  })
+
   test('[web-client/R36-S14] The rail replaces the header exactly at 64rem', async ({
     page,
     playwright,
@@ -379,6 +468,34 @@ test('[web-client/R36-S2] At 360 px the header stays, and widening swaps it for 
   await expect(
     page.getByRole('button', { name: en.header.profile }),
   ).toHaveCount(1)
+})
+
+test('[web-client/R36-S13] At 360 px the main area is a size container named main', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
+  const column = page.getByRole('main').locator('..')
+  expect(
+    await column.evaluate((node) => {
+      const style = getComputedStyle(node)
+      return { name: style.containerName, type: style.containerType }
+    }),
+  ).toEqual({ name: 'main', type: 'inline-size' })
+
+  // the content keeps its width and its place at the left of the screen
+  const main = (await page.getByRole('main').boundingBox())!
+  expect(main.x).toBe(0)
+  expect(main.width).toBeLessThanOrEqual(360)
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth,
+    ),
+  ).toBe(true)
 })
 
 test('[web-client/R36-S19] Below 64rem Create teacher sits under the header as before', async ({

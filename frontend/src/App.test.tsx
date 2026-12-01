@@ -411,9 +411,8 @@ test('[web-auth/R4-S2] Logout with an already ended session', async () => {
   fireEvent.click(await screen.findByRole('button', { name: en.header.logout }))
 
   // then
-  expect(
-    await screen.findByRole('heading', { name: en.login.title }),
-  ).toBeTruthy()
+  const login = await screen.findByRole('heading', { name: en.login.title })
+  await waitFor(() => expect(document.activeElement).toBe(login))
   expect(screen.queryByText(en.login.sessionEnded)).toBeNull()
   expect(screen.queryByText(en.header.logoutError)).toBeNull()
 })

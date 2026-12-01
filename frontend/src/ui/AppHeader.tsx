@@ -24,7 +24,7 @@ export function AppHeader({
   const { t } = useTranslation()
   const navigate = useNavigate()
   return (
-    <header className={styles.header}>
+    <header className={styles.header} data-frame-layout>
       <p className={styles.name}>{t('app.name')}</p>
       <div className={styles.user}>
         <p className={styles.who}>

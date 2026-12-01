@@ -760,6 +760,170 @@ test('[web-client/R36-S18] Resizing across 64rem closes an open menu and keeps f
   expect(screen.getByRole('menu', { hidden: true }).hidden).toBe(true)
 })
 
+const railProfile = () =>
+  within(
+    screen.getByRole('navigation', { name: en.rail.label }).parentElement!,
+  ).getByRole('button', { name: en.header.profile })
+
+test('[web-client/R36-S18] Focus on another frame control moves to the Profile button of the new layout', async () => {
+  // narrow to wide: the header's Log out, language select and Back to cabinet
+  for (const [path, title, control] of [
+    [
+      '/teacher',
+      en.cabinet.teacher,
+      () => screen.getByRole('button', { name: en.header.logout }),
+    ],
+    [
+      '/teacher',
+      en.cabinet.teacher,
+      () => screen.getByRole('combobox', { name: 'Language' }),
+    ],
+    [
+      '/profile',
+      en.profile.title,
+      () => screen.getByRole('button', { name: en.header.backToCabinet }),
+    ],
+  ] as const) {
+    // given
+    backend('TEACHER')
+    const view = open(path)
+    await heading(title)
+    control().focus()
+    expect(document.activeElement).toBe(control())
+
+    // when
+    act(() => setWide(true))
+
+    // then
+    expect(document.activeElement).toBe(railProfile())
+    act(() => setWide(false))
+    view.unmount()
+  }
+
+  // wide to narrow: the rail item link, with the menu closed
+  for (const [path, title, label] of [
+    ['/teacher', en.cabinet.teacher, en.header.profile],
+    ['/profile', en.profile.title, en.header.backToCabinet],
+  ] as const) {
+    // given
+    backend('TEACHER')
+    const view = open(path, true)
+    await heading(title)
+    const link = screen.getByRole('link', { name: en.cabinet.teacher })
+    link.focus()
+    expect(document.activeElement).toBe(link)
+
+    // when
+    act(() => setWide(false))
+
+    // then
+    expect(document.activeElement).toBe(
+      within(await screen.findByRole('banner')).getByRole('button', {
+        name: label,
+      }),
+    )
+    view.unmount()
+  }
+
+  // wide to narrow: the rail's Profile button without the menu
+  backend('TEACHER')
+  open('/teacher', true)
+  await heading(en.cabinet.teacher)
+  railProfile().focus()
+  act(() => setWide(false))
+  expect(document.activeElement).toBe(
+    within(await screen.findByRole('banner')).getByRole('button', {
+      name: en.header.profile,
+    }),
+  )
+})
+
+test('[web-client/R36-S18] Closing the Add teacher dialog after a layout switch focuses the new Add teacher button', async () => {
+  for (const [from, closeDialog] of [
+    [
+      false,
+      (dialog: HTMLElement) =>
+        fireEvent.click(
+          within(dialog).getByRole('button', {
+            name: en.adminTeachers.create.cancel,
+          }),
+        ),
+    ],
+    [
+      true,
+      (dialog: HTMLElement) =>
+        fireEvent(dialog, new Event('cancel', { cancelable: true })),
+    ],
+  ] as const) {
+    // given: the dialog is open
+    backend('ADMIN')
+    const view = open('/admin', from)
+    const opener = await screen.findByRole('button', {
+      name: en.adminTeachers.add,
+    })
+    fireEvent.click(opener)
+    const dialog = await screen.findByRole('dialog')
+
+    // when the layout switches, and the dialog is closed
+    act(() => setWide(!from))
+    const added = screen.getByRole('button', {
+      name: en.adminTeachers.add,
+      hidden: true,
+    })
+    expect(added).not.toBe(opener)
+    expect(opener.isConnected).toBe(false)
+    closeDialog(dialog)
+
+    // then
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: en.adminTeachers.add }),
+    )
+    view.unmount()
+  }
+})
+
+test('[web-client/R36-S1] The Profile button has a muted chevron after its word, hidden from assistive technology', async () => {
+  // given
+  backend('TEACHER')
+  open('/teacher', true)
+
+  // then
+  const trigger = await profileButton()
+  const chevron = trigger.querySelector('span > svg')!
+  expect(chevron.getAttribute('aria-hidden')).toBe('true')
+  expect(trigger.querySelectorAll('svg')).toHaveLength(2)
+  expect(trigger.textContent).toBe(en.header.profile)
+  const label = chevron.parentElement!
+  expect(label.lastElementChild).toBe(chevron)
+  expect(screen.getByRole('button', { name: en.header.profile })).toBe(trigger)
+})
+
+test('[web-client/R20-S7] A failed Log out banner keeps its language when the language changes', async () => {
+  for (const wide of [true, false]) {
+    // given: the banner is on screen in English
+    backend('TEACHER', { 'auth/logout': () => problem(500, 'INTERNAL_ERROR') })
+    const view = open('/teacher', wide)
+    if (wide) fireEvent.click(await openMenuItem(en.header.logout))
+    else
+      fireEvent.click(
+        await screen.findByRole('button', { name: en.header.logout }),
+      )
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      en.header.logoutError,
+    )
+
+    // when the language changes
+    await act(() => setUiLanguage('ru'))
+    await heading(ru.cabinet.teacher)
+
+    // then the banner is unchanged
+    expect(screen.getByRole('alert').textContent).toBe(en.header.logoutError)
+    view.unmount()
+    await setUiLanguage('en')
+  }
+})
+
 test('[web-client/R36-S19] The Create teacher action stays in the admin page', async () => {
   // given
   backend('ADMIN')

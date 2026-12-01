@@ -44,15 +44,15 @@ Frontend-only change. Land a Vitest or Playwright test for each scenario with `[
 
 From the code-gate and visual reviews (Clarifications 22 to 30). Each is one frontend slice.
 
-- [ ] 6.1 (F1) `FrameBanner` stores the translated string at failure time, so a language switch does not change the banner by itself (web-client R20: an error already on screen SHALL NOT change language by itself), at both widths. Add the test.
-- [ ] 6.2 (F2) web-client/R36-S13: add a 360 CSS px run of the container check, and an automated check that the dialog's tooltip keeps its viewport position inside the container.
-- [ ] 6.3 (F3) The narrow web-auth/R4-S2 unit test asserts focus on the login page's h1.
-- [ ] 6.4 (F4) An app e2e for web-client/R36-S8 with Enter on the Profile link: `/profile` opens, its h1 is focused and `/api/me` is called once.
-- [ ] 6.5 (F5) Drop `min-height: 100vh` from `.frame` and keep it on `.withRail` only, so the layout below 64rem does not change.
-- [ ] 6.6 (F6) Mute every menu item icon, the `check` included (`--color-text-muted`, Clarification 23); cover web-client/R36-S6.
-- [ ] 6.7 (F7) Add the chevron to the Profile trigger as in design decision 9 (Clarification 22); cover web-client/R36-S1.
-- [ ] 6.8 (F8) Focus handover on a layout switch and the "Add teacher" dialog fallback as in design decision 11 (Clarifications 26 and 29); cover web-client/R36-S18 for each listed focus start.
-- [ ] 6.9 (F9) Fix the test-viewport comment in `src/test-viewport.ts` and `src/test-setup.ts` (Clarification 28): with the stub `matchMedia` exists, so `Tooltip`'s hover logic runs and sees `(hover: hover)` as false.
+- [x] 6.1 (F1) `FrameBanner` stores the translated string at failure time, so a language switch does not change the banner by itself (web-client R20: an error already on screen SHALL NOT change language by itself), at both widths. Add the test.
+- [x] 6.2 (F2) web-client/R36-S13: add a 360 CSS px run of the container check, and an automated check that the dialog's tooltip keeps its viewport position inside the container.
+- [x] 6.3 (F3) The narrow web-auth/R4-S2 unit test asserts focus on the login page's h1.
+- [x] 6.4 (F4) An app e2e for web-client/R36-S8 with Enter on the Profile link: `/profile` opens, its h1 is focused and `/api/me` is called once.
+- [x] 6.5 (F5) Drop `min-height: 100vh` from `.frame` and keep it on `.withRail` only, so the layout below 64rem does not change.
+- [x] 6.6 (F6) Mute every menu item icon, the `check` included (`--color-text-muted`, Clarification 23); cover web-client/R36-S6.
+- [x] 6.7 (F7) Add the chevron to the Profile trigger as in design decision 9 (Clarification 22); cover web-client/R36-S1.
+- [x] 6.8 (F8) Focus handover on a layout switch and the "Add teacher" dialog fallback as in design decision 11 (Clarifications 26 and 29); cover web-client/R36-S18 for each listed focus start.
+- [x] 6.9 (F9) Fix the test-viewport comment in `src/test-viewport.ts` and `src/test-setup.ts` (Clarification 28): with the stub `matchMedia` exists, so `Tooltip`'s hover logic runs and sees `(hover: hover)` as false.
 - [ ] 6.10 Retake the final screenshot set (5.1) and run the accessibility-tree check (5.2).
 
 ## Workflow follow-up

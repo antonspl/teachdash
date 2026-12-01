@@ -35,6 +35,7 @@ function ProfileTrigger({ ref, ...props }: MenuTriggerProps) {
   const { pathname } = useLocation()
   const frameRef = useContext(ProfileButtonRef)
   const Icon = icons.profile
+  const Chevron = icons.chevRight
   return (
     <button
       {...props}
@@ -47,7 +48,10 @@ function ProfileTrigger({ ref, ...props }: MenuTriggerProps) {
       aria-current={isProfilePath(pathname) ? 'page' : undefined}
     >
       <Icon size="rail" />
-      <span>{t('header.profile')}</span>
+      <span className={styles.label}>
+        {t('header.profile')}
+        <Chevron size="small" />
+      </span>
     </button>
   )
 }
@@ -68,7 +72,7 @@ export function Rail({
   const Icon = icons[cabinetIcon[user.role]]
   return (
     <ProfileButtonRef value={profileButton}>
-      <div className={styles.rail}>
+      <div className={styles.rail} data-frame-layout>
         <p className={styles.wordmark} translate="no">
           {t('app.name')}
         </p>

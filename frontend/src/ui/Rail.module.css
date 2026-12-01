@@ -54,6 +54,12 @@
     color var(--duration-fast);
 }
 
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-adjacent);
+}
+
 .item svg {
   color: var(--color-text-muted);
   transition: color var(--duration-fast);
@@ -78,7 +84,7 @@
   background: var(--color-surface-sunken);
 }
 
-.item[aria-current='page'] svg {
+.item[aria-current='page'] > svg {
   color: var(--color-accent);
 }
 

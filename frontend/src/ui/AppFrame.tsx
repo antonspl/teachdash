@@ -19,15 +19,16 @@ import { isProfilePath, Rail } from './Rail'
 import { StatusMessage } from './StatusMessage'
 import { useIsWide } from './useIsWide'
 
-const LogoutFailed = createContext(false)
+// The banner text, translated when the failure happened: an error already on screen
+// does not change language by itself (web-client R20).
+const LogoutFailed = createContext<string | undefined>(undefined)
 
 /** The failed Log out banner; pages render it under their h1, inside `<main>`. */
 export function FrameBanner() {
-  const { t } = useTranslation()
-  const failed = useContext(LogoutFailed)
-  return failed ? (
-    <StatusMessage tone="danger">{t('header.logoutError')}</StatusMessage>
-  ) : null
+  const message = useContext(LogoutFailed)
+  return message === undefined ? null : (
+    <StatusMessage tone="danger">{message}</StatusMessage>
+  )
 }
 
 // After a view change the new page's h1 gets focus. Not on the first render, and not on
@@ -47,8 +48,9 @@ function useFocusHeadingOnNavigation(column: RefObject<HTMLElement | null>) {
 
 type Departure = { wide: boolean; hadFocus: boolean }
 
-// Wraps the rail or the header; keyed by layout, so a layout switch unmounts it and its
-// cleanup sees where focus was while the old DOM is still in place.
+// Wraps the rail or the header (both carry `data-frame-layout`); keyed by layout, so a
+// layout switch unmounts it and its cleanup sees where focus was while the old DOM is
+// still in place.
 function LayoutSlot({
   wide,
   departure,
@@ -68,7 +70,8 @@ function LayoutSlot({
         wide,
         hadFocus:
           active instanceof HTMLElement &&
-          (active === read() || active.closest('[role="menu"]') !== null),
+          (active === read() ||
+            active.closest('[data-frame-layout], [role="menu"]') !== null),
       }
     }
   }, [wide, departure, profileButton])
@@ -83,21 +86,20 @@ export function AppFrame() {
   // view drops it for good, so coming back to the first view does not bring it back.
   const view = `${location.key}:${wide}`
   const [shownView, setShownView] = useState(view)
-  const [failedView, setFailedView] = useState<string>()
+  const [failed, setFailed] = useState<{ view: string; message: string }>()
   if (shownView !== view) {
     setShownView(view)
-    setFailedView(undefined)
+    setFailed(undefined)
   }
-  const logoutFailed = failedView === view
+  const logoutMessage = failed?.view === view ? failed.message : undefined
   const column = useRef<HTMLDivElement>(null)
   const profileButton = useRef<HTMLButtonElement>(null)
   const departure = useRef<Departure>(undefined)
   const { t } = useTranslation()
-
   useFocusHeadingOnNavigation(column)
 
-  // The layout switched: if focus was on the Profile button or in its menu, it goes to
-  // the Profile button of the layout now shown, never to <body>.
+  // The layout switched: if focus was on a frame control (the rail, the header or the
+  // menu), it goes to the Profile button of the layout now shown, never to <body>.
   useLayoutEffect(() => {
     const left = departure.current
     if (!left || left.wide === wide) return
@@ -106,16 +108,16 @@ export function AppFrame() {
   }, [wide])
 
   const onLogout = useCallback(() => {
-    setFailedView(undefined)
-    logout().catch(() => setFailedView(view))
-  }, [logout, view])
+    setFailed(undefined)
+    logout().catch(() => setFailed({ view, message: t('header.logoutError') }))
+  }, [logout, view, t])
 
   const user = state.status === 'user' ? state.user : undefined
   const onProfile = isProfilePath(location.pathname)
 
   return (
-    <LogoutFailed value={logoutFailed}>
-      <div className={user && wide ? styles.withRail : styles.frame}>
+    <LogoutFailed value={logoutMessage}>
+      <div className={user && wide ? styles.withRail : undefined}>
         {user ? (
           <LayoutSlot
             key={wide ? 'rail' : 'header'}

@@ -5,6 +5,7 @@ import {
   useState,
   type FormEvent,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -159,10 +160,12 @@ function TeacherRow({
 
 function CreateDialog({
   opener,
+  fallbackFocus,
   onCancel,
   onCreated,
 }: {
   opener: HTMLElement
+  fallbackFocus: RefObject<HTMLElement | null>
   onCancel: () => void
   onCreated: (created: { id: string; name: string; link: string }) => void
 }) {
@@ -272,6 +275,7 @@ function CreateDialog({
     <Dialog
       title={t('adminTeachers.create.title')}
       returnFocusTo={opener}
+      fallbackFocus={fallbackFocus}
       initialFocus={nameRef}
       onCancel={() => {
         if (!inFlight.current) {
@@ -610,6 +614,7 @@ export function AdminTeachersPage() {
       {creating ? (
         <CreateDialog
           opener={creating.opener}
+          fallbackFocus={addTeacher}
           onCancel={() => setCreating(undefined)}
           onCreated={(created) => onCreated(created, creating.opener)}
         />
