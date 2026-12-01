@@ -24,4 +24,9 @@ public interface ItemType<P> {
 	default String mediaKind() {
 		return null;
 	}
+
+	// STUB: pass 2 replaces this with the answer class and check
+	default boolean answerable() {
+		return false;
+	}
 }

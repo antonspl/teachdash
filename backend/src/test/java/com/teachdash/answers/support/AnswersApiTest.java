@@ -1,0 +1,264 @@
+package com.teachdash.answers.support;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.not;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import io.restassured.response.Response;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+import com.teachdash.items.support.GapFillPayloads;
+import com.teachdash.studentcontent.support.StudentContentApiTest;
+import com.teachdash.support.TestClient;
+
+/**
+ * Base of the answers tests. Courses, lessons, items, assignments, access rows and answers are created
+ * directly, so setup never depends on the endpoint under test.
+ */
+public abstract class AnswersApiTest extends StudentContentApiTest {
+
+	private static final JsonMapper MAPPER = JsonMapper.builder().build();
+
+	/** An answer row as stored, read by direct SQL; answer, snapshot are the jsonb text. */
+	public record AnswerRow(
+			UUID studentId,
+			UUID itemId,
+			UUID courseId,
+			String itemType,
+			String result,
+			String answer,
+			long itemVersion,
+			String snapshot,
+			Instant submittedAt) {
+	}
+
+	/** Teacher A with a course, a lesson, a part, a gap-fill item and a student with the lesson open. */
+	public record Open(
+			UUID teacher,
+			UUID course,
+			UUID lesson,
+			UUID part,
+			UUID item,
+			UUID student) {
+	}
+
+	protected static String answerPath(Object courseId, Object lessonId, Object itemId) {
+		return "/api/student/courses/" + courseId + "/lessons/" + lessonId + "/items/" + itemId + "/answer";
+	}
+
+	/** The answers of the gap in order, as the answers builder takes them. */
+	protected static String[] gap(String... accepted) {
+		return accepted;
+	}
+
+	/** The JSON body {"answer": [...]} with the given strings. */
+	protected static String answerBody(String... answers) {
+		return MAPPER.writeValueAsString(Map.of("answer", List.of(answers)));
+	}
+
+	/** Submits the strings as the answer. */
+	protected static Response submit(TestClient client, Object courseId, Object lessonId, Object itemId, String... answers) {
+		return submitRaw(client, courseId, lessonId, itemId, answerBody(answers));
+	}
+
+	/** Submits the body text as is, with the content type application/json. */
+	protected static Response submitRaw(TestClient client, Object courseId, Object lessonId, Object itemId, String body) {
+		return client.put(answerPath(courseId, lessonId, itemId), body);
+	}
+
+	protected static Response submitRaw(
+			TestClient client,
+			Object courseId,
+			Object lessonId,
+			Object itemId,
+			String contentType,
+			String body) {
+		return client.put(answerPath(courseId, lessonId, itemId), contentType, body);
+	}
+
+	protected static Instant timeOf(Response response) {
+		return OffsetDateTime.parse(response.jsonPath().getString("submittedAt")).toInstant();
+	}
+
+	/** A 404 NOT_FOUND with no errors property. */
+	protected static void assertNotFoundResponse(Response response) {
+		response.then().statusCode(404)
+				.body("code", equalTo("NOT_FOUND"))
+				.body("$", not(hasKey("errors")));
+	}
+
+	/** A 400 VALIDATION_FAILED with exactly the given errors, in order, and no echo of the given values. */
+	protected static void assertErrors(Response response, List<Map<String, String>> expected, String... absent) {
+		response.then().statusCode(400)
+				.body("code", equalTo("VALIDATION_FAILED"))
+				.body("errors", equalTo(expected))
+				.body(not(containsString("rejectedValue")));
+		for (String value : absent) {
+			response.then().body(not(containsString(value)));
+		}
+	}
+
+	protected static Map<String, String> error(String field, String code) {
+		return Map.of("field", field, "code", code);
+	}
+
+	/** The body without the instance property, which is the request path. */
+	protected static JsonNode bodyOf(Response response) {
+		ObjectNode node = (ObjectNode) tree(response);
+		node.remove("instance");
+		return node;
+	}
+
+	protected static JsonNode json(String text) {
+		return MAPPER.readTree(text);
+	}
+
+	/** The payload of a gap-fill item: one text, then each gap followed by a text. */
+	protected static Map<String, Object> gapFillPayload(String[]... gaps) {
+		List<Object> segments = new ArrayList<>();
+		segments.add(GapFillPayloads.text("Fill: "));
+		for (int i = 0; i < gaps.length; i++) {
+			segments.add(GapFillPayloads.gap(gaps[i]));
+			segments.add(GapFillPayloads.text(" /" + (i + 1) + "/ "));
+		}
+		return GapFillPayloads.payload(segments);
+	}
+
+	/** Inserts a gap-fill item with the given title and version directly. */
+	protected UUID createGapFillItem(UUID teacher, UUID part, String title, int position, long version, String[]... gaps) {
+		return createItem(teacher, part, "gap-fill", title, GapFillPayloads.json(gapFillPayload(gaps)), position, version);
+	}
+
+	/** Teacher A (a@example.com), the course "English B1" (en, en), the lesson "Greetings" with the item "Cats". */
+	protected Open openGapFill(String studentName, String studentEmail, String[]... gaps) {
+		UUID teacher = createTeacher("a@example.com", TEACHER_PASSWORD);
+		return openGapFillFor(teacher, "English B1", "en", "en", studentName, studentEmail, "Cats", gaps);
+	}
+
+	/** A course of the teacher with a lesson open for a new student of the teacher, holding one gap-fill item. */
+	protected Open openGapFillFor(
+			UUID teacher,
+			String courseTitle,
+			String instruction,
+			String target,
+			String studentName,
+			String studentEmail,
+			String itemTitle,
+			String[]... gaps) {
+		UUID course = createCourse(teacher, courseTitle, instruction, target);
+		UUID lesson = createLesson(teacher, course, "Greetings", 1);
+		UUID part = createPart(teacher, lesson, "Hello", 1);
+		UUID item = createGapFillItem(teacher, part, itemTitle, 1, 1, gaps);
+		UUID student = assignedStudent(teacher, course, studentName, studentEmail);
+		createAccess(course, student, lesson);
+		return new Open(teacher, course, lesson, part, item, student);
+	}
+
+	/** A second student of the teacher with the lesson of the fixture open. */
+	protected UUID anotherOpenStudent(Open open, String name, String email) {
+		UUID student = assignedStudent(open.teacher(), open.course(), name, email);
+		createAccess(open.course(), student, open.lesson());
+		return student;
+	}
+
+	/** The teacher's edit endpoint: replaces the payload of the item, which has the given version. */
+	protected static Response editGapFill(
+			TestClient teacher,
+			Open open,
+			long version,
+			String[]... gaps) {
+		return teacher.patch(
+				"/api/teacher/courses/" + open.course() + "/lessons/" + open.lesson() + "/parts/" + open.part()
+						+ "/items/" + open.item(),
+				Map.of("version", version, "payload", gapFillPayload(gaps)));
+	}
+
+	protected static String itemUrl(UUID course, UUID lesson, UUID part, UUID item) {
+		return "/api/teacher/courses/" + course + "/lessons/" + lesson + "/parts/" + part + "/items/" + item;
+	}
+
+	/** Stores an answer directly for an item, with its course, type, version, title and payload as now stored. */
+	protected void createAnswer(UUID student, UUID item, String result, String answerJson) {
+		jdbc.sql("""
+				insert into answers (student_id, item_id, course_id, item_type, result, answer, item_version,
+				                     item_snapshot, submitted_at)
+				select :student, i.id, l.course_id, i.type, :result, cast(:answer as jsonb), i.version,
+				       jsonb_build_object('type', i.type, 'title', i.title, 'payload', i.payload), :now
+				from items i
+				join parts p on p.id = i.part_id
+				join lessons l on l.id = p.lesson_id
+				where i.id = :item
+				""")
+				.param("student", student)
+				.param("item", item)
+				.param("result", result)
+				.param("answer", answerJson)
+				.param("now", Timestamp.from(Instant.now(clock)))
+				.update();
+	}
+
+	protected List<AnswerRow> readAnswers() {
+		return jdbc.sql("""
+				select student_id, item_id, course_id, item_type, result, answer::text as answer, item_version,
+				       item_snapshot::text as snapshot, submitted_at
+				from answers order by submitted_at, student_id, item_id
+				""")
+				.query((rs, i) -> new AnswerRow(
+						rs.getObject("student_id", UUID.class),
+						rs.getObject("item_id", UUID.class),
+						rs.getObject("course_id", UUID.class),
+						rs.getString("item_type"),
+						rs.getString("result"),
+						rs.getString("answer"),
+						rs.getLong("item_version"),
+						rs.getString("snapshot"),
+						rs.getTimestamp("submitted_at").toInstant()))
+				.list();
+	}
+
+	/** The answer of the student to the item, or null. */
+	protected AnswerRow readAnswer(UUID student, UUID item) {
+		return readAnswers().stream()
+				.filter(row -> row.studentId().equals(student) && row.itemId().equals(item))
+				.findFirst()
+				.orElse(null);
+	}
+
+	/** The stored answers as "student|item" strings, for comparing sets. */
+	protected Set<String> answerKeys() {
+		return readAnswers().stream()
+				.map(row -> row.studentId() + "|" + row.itemId())
+				.collect(Collectors.toSet());
+	}
+
+	protected static String answerKey(UUID student, UUID item) {
+		return student + "|" + item;
+	}
+
+	protected long countAnswers() {
+		return countRows("answers");
+	}
+
+	/** The stored text of an answer as a JSON tree. */
+	protected static JsonNode answerOf(AnswerRow row) {
+		return json(row.answer());
+	}
+
+	/** The item as stored, as a JSON tree of the payload. */
+	protected JsonNode storedPayload(UUID item) {
+		return json(readItem(item).payload());
+	}
+}

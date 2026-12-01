@@ -109,6 +109,20 @@ public class TestClient {
 		return spec().put(path);
 	}
 
+	/** PUT with a JSON body sent as UTF-8 bytes exactly as given (a String is not re-encoded). */
+	public Response put(String path, Object body) {
+		return put(path, "application/json", body);
+	}
+
+	/** PUT with the given content type and the body sent as UTF-8 bytes; a String body is sent as is. */
+	public Response put(String path, String contentType, Object body) {
+		String type = contentType.contains("charset") ? contentType : contentType + "; charset=UTF-8";
+		if (body instanceof String text) {
+			return spec().contentType(type).body(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)).put(path);
+		}
+		return spec().contentType(type).body(body).put(path);
+	}
+
 	public Response delete(String path) {
 		return spec().delete(path);
 	}
