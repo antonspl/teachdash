@@ -17,7 +17,7 @@
 
 ## 3. Implementation (backend)
 
-- [x] 3.1 `StudentContentRepository` (JdbcClient: the access query over `lesson_access` joined to `lessons`, parts by lesson in position order, items by parts in position order) and `StudentLessonService.read` in one `@Transactional(readOnly = true, isolation = REPEATABLE_READ)` with the projection through `ItemTypeRegistry` and the `Corrupt item <id> of type <code>` rethrow without a cause (D3 to D5); verify R3-S3, R3-S4, R3-S5 and R4-S1 to R4-S6 pass
+- [x] 3.1 `StudentContentRepository` (JdbcClient: one statement over `lesson_access` joined to `lessons`, left joined to `parts` and `items`, ordered by part and item position, payload read as text) and `StudentLessonService.read` with no transaction, grouping the flat rows into lesson, parts and items, deserialising the payload string once to the type's payload class, and with the projection through `ItemTypeRegistry` and the `Corrupt item <id> of type <code>` rethrow without a cause (D3 to D5); verify R3-S3, R3-S4, R3-S5 and R4-S1 to R4-S6 pass
 - [x] 3.2 `StudentLessonController` with the `GET`, the response records in `api/dto`, and path parameters typed `UUID`, with no `Cache-Control` of its own (D1, D6); verify R3-S1, R3-S2, R4-S2, R4-S7 and R4-S8 pass
 - [x] 3.3 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
