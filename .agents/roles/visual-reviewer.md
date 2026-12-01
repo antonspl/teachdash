@@ -16,7 +16,8 @@ screen's shots and crops when it was page-local.
 
 The main agent gives you, in your brief, the folder path of the final set
 (`frontend/screenshots/<change-name>/`, files `<screen>-<state>.png`) and the list of
-unreachable states from the `frontend-implementer`'s report. Read the code of the PR and the
+unreachable states from the `frontend-implementer`'s report. You do not read
+`frontend/screenshots/<change-name>/working/` (the engineer's working shots). Read the code of the PR and the
 "UI design" plan first, then read the PNGs in that folder once, in one fresh pass, and check
 them against the screens and states of "UI design". Other widths and locales are not shot:
 phone Playwright assertions and the live check cover them, and the `code-gate-reviewer`

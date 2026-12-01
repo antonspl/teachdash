@@ -41,7 +41,8 @@ Check:
   checks the agreed desktop shots. For the components the diff touches, you check the CSS and
   markup for the widths (360, 768) and the locales that are not shot, against "UI design" and
   the sources, and that the PR description has a "Live check" block when `design.md` lists
-  live-check items.
+  live-check items. The main agent quotes that block verbatim in your brief; check it from the brief, not from
+  the PR page.
 - A leftover `frontend/e2e/zshots.spec.ts` in the diff is a finding.
 - No unrequested changes to `scripts/flow/`, `scripts/setup-agents`, `.agents/roles/`, `.agents/design/` or the
   permission files (`.claude/settings.json`, `opencode.json`, `.codex/rules/`).

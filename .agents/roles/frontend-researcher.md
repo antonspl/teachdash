@@ -67,7 +67,7 @@ Always return, on the screens the change touches:
 - **Live-check items** (with the visual plan, outside the 40-line cap): the states and widths
   the shots do not cover (other widths and locales, plus any overflow beyond the agreed shot
   list), each with route and account (URL, role, locale), the state, and the reason it is not
-  a shot. They go into "UI design" and feed the PR "Live check" block.
+  a shot. They go into "UI design" (returned in "UI design" as "Live-check items") and feed the PR "Live check" block.
 - **Shot list**: the agreed screenshots for the final set, desktop only, 1280x800: 3-5 full
   screens for the main screens the change modifies, plus element crops for the states of the
   changed components, each with a reason. More shots only with a written reason. A "before"
@@ -78,20 +78,20 @@ Always return, on the screens the change touches:
   only the answers to the design questions go into "UI design".
 
 Report in at most 40 lines in total, counting every section below except the Visual
-plan and the "Design rules in play" excerpt (Design questions and Other open questions included).
+plan, the Live-check items, the Shot list and the "Design rules in play" excerpt (Design questions and Other open questions included).
 The summary line (below) comes first, then these sections in this order, "1. **Answer:**" directly after it:
 1. **Answer:** the answer to the angle, first.
 2. **Evidence:** `file:line` or URL for each fact.
 3. **Options:** only if there is a choice, with the cost of each and your recommendation.
 4. **Risks:** what could go wrong, with a concrete failure scenario.
-5. **Design questions**, **Shot list**, **Other open questions** as above.
+5. **Design questions**, **Other open questions** as above.
 6. **Not checked:** what you did not read or run.
 7. **Sources used:** the files and sections you read.
 
 The report stays in the message: you write no file. Open with the summary line, give each
 finding in at most 4 lines, and put the visual plan and the excerpt in their own sections.
 
-The **Visual plan**, the **Live-check items** and the **Design rules in play** excerpt are their own sections,
+The **Visual plan**, the **Live-check items**, the **Shot list** and the **Design rules in play** excerpt are their own sections,
 outside the 40-line limit. The plan is about 6 lines per
 screen and state, at most 60 lines in total; the excerpt is at most about 60 lines. The main agent passes it to the
 spec-writer word for word for the "UI design" section, so write it ready to be pasted.

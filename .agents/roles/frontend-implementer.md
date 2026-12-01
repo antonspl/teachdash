@@ -69,7 +69,10 @@ Steps:
    reporting; fix what fails, and say in the report what you checked. Look only at your
    own shots, and at crops where a crop is enough.
 
-Screenshots: you take none per slice, except a before set (below). When the main
+Screenshots: you take none per slice, except a before set (below) and, in the slice the brief
+names (the main UI slice), working shots: shots of the agreed shot list by the same method,
+saved in `frontend/screenshots/<change-name>/working/` (gitignored with the folder); give the
+folder path in your report. When the main
 agent asks for the final set, check `design.md` first. If it says
 `UI design: none, <reason>`, reply with `no screenshots: <reason>` using the stated
 reason, and stop before starting Docker,
@@ -94,7 +97,9 @@ your first slice changes production code under `frontend/src`, so the build stil
    and never depend on data from earlier tests or runs. You may add a helper to
    `e2e/accounts.ts` for a state the existing ones cannot build.
 4. File name `<screen>-<state>.png`, taken at 1280x800 under `desktop-chromium`. Full
-   screens use `page.screenshot`, crops of a changed component's states use
+   screens: call `page.setViewportSize({ width: 1280, height: 800 })` before navigation (the
+   `desktop-chromium` default is 1280x720), then `page.screenshot` of the viewport only, never
+   `fullPage`; crops of a changed component's states use
    `locator.screenshot()`; both with `scale: 'css'` (device scale factor 1, never 2x). One
    method for all shots.
 5. Run `npm --prefix frontend run test:e2e -- zshots --project=desktop-chromium`.
@@ -104,9 +109,9 @@ your first slice changes production code under `frontend/src`, so the build stil
    fails, before you stop. It is never committed.
 8. After a UI fix made from visual findings, retake by what the fix touched: shared CSS, a
    token or a `src/ui` component retakes every shot of the (small) agreed set; a page-local
-   fix retakes only that screen's shots and crops.
-If the changes do not fit the agreed shot list, tell the engineer and give a live-check
-plan for what is not shot. In "UI design", report per state how it is covered (a shot, a
+   fix retakes only that screen's shots and crops. On a retake the report lists the retaken file names.
+If the changes do not fit the agreed shot list, say so in the report and give a live-check
+plan for what is not shot. You do not edit `design.md`: report, per state in "UI design", how it is covered (a shot, a
 Playwright assertion or a live-check item), and update the live-check content for the PR
 description "Live check" block (about 15 lines).
 On this final run, report in a block outside the 12 lines: the folder path

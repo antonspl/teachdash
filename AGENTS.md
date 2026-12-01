@@ -73,7 +73,8 @@ too).
   records decisions as given and does not take new ones. The main agent may make a
   one- or two-line edit in one file itself.
   The main agent passes the `frontend-researcher`'s visual plan (its own report
-  section, outside the 40 lines) to the spec-writer word for word for "UI design".
+  section, outside the 40 lines), its shot list and its live-check items, with the "Design rules
+  in play" excerpt, to the spec-writer word for word for "UI design".
   On a change touching `frontend/` the spec-writer's detailed report goes to
   `.agents/reports/<change-name>/spec-writer-<n>.md`; see "Fresh agents" under Review.
   The spec-writer, not the main agent, follows the OpenSpec propose and update skills
@@ -110,9 +111,9 @@ too).
   (or its "no screenshots: <reason>" line, which skips it). At the code gate of such a
   PR the main agent gives the engineer the final screenshot folder path
   (`frontend/screenshots/<change-name>/`) and the live-check plan (the "Live check"
-  block of the PR description, written by the main agent from the live-check items in
-  `design.md` and updated from the `frontend-implementer`'s report); the engineer looks and decides whether to attach
-  anything. Fix findings as the Code review step in constitution §1 says. After a fix
+  block of the PR description, already written before the PR-level reviews from the
+  live-check items in `design.md` and the `frontend-implementer`'s report); the engineer
+  looks and decides whether to attach anything. Fix findings as the Code review step in constitution §1 says. After a fix
   from the final review's findings, run again the reviewer(s) whose findings were
   fixed: the `code-gate-reviewer` after a code fix, the `visual-reviewer` after a UI
   fix. The fix retakes by what it touched, by the retake rule in `frontend-implementer.md` and
@@ -142,21 +143,30 @@ too).
   the brief says so.
 
   Frontend flow only (a change touching `frontend/`):
-  - Briefs pass paths and decisions, not pasted text. Findings, the visual plan and
-    the "Design rules in play" excerpt are quoted verbatim; the CI result and the
+  - Briefs pass paths and decisions, not pasted text. Findings, the visual plan, the
+    shot list, the live-check items, the "Design rules in play" excerpt and (in the
+    `code-gate-reviewer`'s brief) the PR "Live check" block are quoted verbatim; the CI result and the
     research conclusions (a short summary) are the other exceptions. The main agent does not echo reports, never reads PNGs (it gives the
     engineer the folder path), does not `cat` large files and does not print full
     outputs.
   - Writing roles (`frontend-implementer`, `spec-writer`) write the detailed report to
     `.agents/reports/<change-name>/<role>-<n>.md` (gitignored) and return a summary of
-    at most about 12 lines.
+    at most about 12 lines. Every brief to a writing role gives its `<n>` (first and slice
+    briefs too, not only fix rounds).
+  - Every `frontend-researcher` brief says whether it is the first researcher of the change
+    (it reads all sources in full and writes the excerpt; with parallel researchers at Clarify
+    the brief names exactly one as first) or a later one (the brief gives the existing excerpt
+    or its `design.md` path).
   - Slices aim for an agent context under about 150k. Per slice the
     `frontend-implementer` runs targeted Playwright; in its last slice it runs the full
     suite on all 3 projects. It builds the stack from current code with
     `docker compose up --build --wait` before the first targeted run and after
     production changes.
   - After the main UI slice, before the PR-level reviews, the main agent gives the
-    engineer the path of the working screenshots.
+    engineer the folder path of the working shots
+    (`frontend/screenshots/<change-name>/working/`, from the `frontend-implementer`'s report),
+    and writes the PR "Live check" block from the live-check items in `design.md`, updated
+    from the report. It quotes the block verbatim in the `code-gate-reviewer`'s brief.
 
 Agents' reports are not shown to the engineer: relay what matters in a few lines.
 

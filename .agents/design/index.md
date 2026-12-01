@@ -1,6 +1,6 @@
 # Design source index
 
-One table from topic or component to the section to read. It is the single statement of the always-read rule; `README.md` and the role files point here and do not restate it. A heading renamed in a source updates this file in the same change.
+One table from topic or component to the section to read. The always-read rule is stated here; `README.md` and `visual-reviewer.md` repeat only the `visual-reviewer`'s part, and the other role files point here. A heading renamed in a source updates this file in the same change.
 
 ## Reference form
 
@@ -21,7 +21,7 @@ A doubt trigger (see `README.md`) sends a role to any other row.
 | Topic or component | Section |
 |---|---|
 | Direction, look and feel | `design-code.md#Direction` |
-| Tokens (all subsections below) | `design-code.md#Tokens` |
+| Tokens (all subsections below except the Rename map, which is reference, read when a change renames tokens) | `design-code.md#Tokens` |
 | Colour tokens | `design-code.md#Tokens/Colour` |
 | Type tokens | `design-code.md#Tokens/Type` |
 | Space tokens (named by role) | `design-code.md#Tokens/Space (named by role)` |
