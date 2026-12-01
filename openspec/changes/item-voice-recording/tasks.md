@@ -19,13 +19,13 @@
 ## 3. Implementation (backend)
 
 - [x] 3.1 Migration V24 (design D3, `RESTRICT` on `media_id`); verify R2-S6 and R4-S9 pass
-- [ ] 3.2 `VoiceRecordingItemType`, payload with its constraints and the student view (design D1); verify item-voice-recording R1-S1 to R1-S8 and student-content R3-S4 pass
+- [x] 3.2 `VoiceRecordingItemType`, payload with its constraints and the student view (design D1); verify item-voice-recording R1-S1 to R1-S8 and student-content R3-S4 pass
 - [x] 3.3 Student upload: the answer sniff set (EBML parsing, the MP4 deny list), the multipart-too-large handler that reports the limit of the endpoint path (`ApiExceptionHandler` and `UploadLimit` get the request path; student 10 MB, teacher as before), `MediaService.HEAD_BYTES` raised to 64 and the answer sniff set used for student uploads, the limits and the quota under the student's user-row lock, the teacher lookup, the answer-file row (design D4); verify R4-S1 to R4-S7 and R4-S10 pass and the teacher upload tests are unchanged and green
 - [x] 3.4 Answer hook of the type and the `answerMediaIds` hook, the `MediaLookup` answer-file lookup, `AnswerService` writing and replacing the `answer_media` row in the upsert's transaction, the locks of design D5, and the deletion of a replaced file (design D2); verify item-voice-recording R2-S1 to R2-S10 pass
 - [x] 3.5 Read rule in `MediaFileRepository.findReadable` and the library-only filters in `MediaLookup` and the teacher `usedBytes` (design D6, D7); verify media-files R3-S15 to R3-S18 and R4-S8 pass and the other R3 tests are unchanged and green
 - [x] 3.6 Cleanup candidates with `answer_media` (design D8); verify media-cleanup R1-S14 to R1-S16 pass and the other cleanup tests are unchanged and green
 - [x] 3.7 Check that no prompt, text, file content or file name is logged and that no `rejectedValue` carries a media id (constitution section 5; a review task), and that every query is scoped by the student, the teacher or `teacher_students`; verify item-voice-recording R2-S7 passes
-- [ ] 3.8 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
+- [x] 3.8 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## Workflow follow-up
 

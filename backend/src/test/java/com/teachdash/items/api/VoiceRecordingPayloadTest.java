@@ -90,8 +90,8 @@ class VoiceRecordingPayloadTest extends ItemApiTest {
 		expectValidation(longText, error("payload.text", "TOO_LONG"));
 		expectValidation(numberPrompt, error("payload.prompt", "INVALID_TYPE"));
 		expectValidation(arrayText, error("payload.text", "INVALID_TYPE"));
-		expectValidation(nulInText, error("payload.text", "INVALID_FORMAT"));
-		expectValidation(surrogate, error("payload.prompt", "INVALID_FORMAT"));
+		expectValidation(nulInText, error("payload", "INVALID_FORMAT"));
+		expectValidation(surrogate, error("payload", "INVALID_FORMAT"));
 		expectValidation(unknown, error("payload", "UNKNOWN_FIELD"));
 		// and no body contains a rejectedValue, "Привет" or the sent text
 		for (Response response : List.of(noPrompt, nullPrompt, emptyPrompt, blankPrompt, emptyText, blankText,

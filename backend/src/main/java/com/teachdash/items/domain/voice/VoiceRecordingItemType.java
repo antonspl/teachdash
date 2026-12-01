@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.teachdash.common.FieldErrorCodes;
@@ -14,7 +13,6 @@ import com.teachdash.items.domain.AnswerContext;
 import com.teachdash.items.domain.AnswerResult;
 import com.teachdash.items.domain.AnswerValidation;
 import com.teachdash.items.domain.ItemType;
-import com.teachdash.media.domain.MediaLookup;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -23,10 +21,6 @@ import tools.jackson.databind.node.JsonNodeFactory;
 public class VoiceRecordingItemType implements ItemType<VoiceRecordingPayload> {
 
 	private static final String MEDIA_ID = "mediaId";
-
-	// A field, so that the student view can be tested with no application context.
-	@Autowired
-	private MediaLookup media;
 
 	@Override
 	public String code() {
@@ -61,7 +55,7 @@ public class VoiceRecordingItemType implements ItemType<VoiceRecordingPayload> {
 			return invalid(FieldErrorCodes.INVALID_TYPE);
 		}
 		UUID mediaId = CanonicalUuidValidator.parse(id.asString()).orElse(null);
-		if (mediaId == null || !media.isFreeAnswerFile(context.studentId(), context.itemId(), mediaId)) {
+		if (mediaId == null || !context.media().isFreeAnswerFile(context.studentId(), context.itemId(), mediaId)) {
 			return invalid(FieldErrorCodes.INVALID_FORMAT);
 		}
 		return new AnswerValidation(JsonNodeFactory.instance.objectNode().put(MEDIA_ID, mediaId.toString()), List.of());

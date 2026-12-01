@@ -18,6 +18,7 @@ import com.teachdash.items.domain.AnswerValidation;
 import com.teachdash.items.domain.ItemType;
 import com.teachdash.items.domain.ItemTypeRegistry;
 import com.teachdash.media.domain.AnswerMediaService;
+import com.teachdash.media.domain.MediaLookup;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
@@ -44,12 +45,16 @@ public class AnswerService {
 
 	private final AnswerMediaService answerMedia;
 
+	private final MediaLookup mediaLookup;
+
 	AnswerService(
 			AnswerRepository answers,
 			ItemTypeRegistry registry,
 			ObjectMapper mapper,
 			Clock clock,
-			AnswerMediaService answerMedia) {
+			AnswerMediaService answerMedia,
+			MediaLookup mediaLookup) {
+		this.mediaLookup = mediaLookup;
 		this.answerMedia = answerMedia;
 		this.answers = answers;
 		this.registry = registry;
@@ -70,7 +75,7 @@ public class AnswerService {
 	private <P> Submitted submit(UUID studentId, UUID courseId, AnswerableItem item, ItemType<P> type, JsonNode body) {
 		JsonNode storedPayload = mapper.readTree(item.payload());
 		P payload = mapper.convertValue(storedPayload, type.payloadClass());
-		AnswerContext context = new AnswerContext(studentId, courseId, item.id());
+		AnswerContext context = new AnswerContext(studentId, courseId, item.id(), mediaLookup);
 		List<UUID> requested = type.answerMediaIds(body);
 		if (!requested.isEmpty()) {
 			answerMedia.lockForLinking(studentId, requested);
