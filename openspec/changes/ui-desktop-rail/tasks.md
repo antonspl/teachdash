@@ -53,7 +53,8 @@ From the code-gate and visual reviews (Clarifications 22 to 30). Each is one fro
 - [x] 6.7 (F7) Add the chevron to the Profile trigger as in design decision 9 (Clarification 22); cover web-client/R36-S1. Redone per Clarification 31: the chevron goes to the right of the `profile` icon in the icon row, not after the word; the word stays centred under the icon.
 - [x] 6.8 (F8) Focus handover on a layout switch and the "Add teacher" dialog fallback as in design decision 11 (Clarifications 26 and 29); cover web-client/R36-S18 for each listed focus start.
 - [x] 6.9 (F9) Fix the test-viewport comment in `src/test-viewport.ts` and `src/test-setup.ts` (Clarification 28): with the stub `matchMedia` exists, so `Tooltip`'s hover logic runs and sees `(hover: hover)` as false.
-- [x] 6.10 Retake the final screenshot set (5.1) and run the accessibility-tree check (5.2).
+- [x] 6.10 Retake the final screenshot set (5.1) and run the accessibility-tree check (5.2). Retaken again after the second review round (6.11) with fixed shot users and a `before/` set from the same data, both with desktop Chromium at every width.
+- [x] 6.11 Second review round (Clarifications 32 to 37): the current rail item's icon and the current Profile trigger's icon are accent again (the chevron stays muted); the pressed fill shows on a non-current rail item and the closed Profile trigger; focus on "Add teacher" moves to the new layout's button when the layout switches; the focusable page h1 hugs its text so its ring wraps the heading only; `design-code.md` Rail section names the Profile chevron. Each has a test (rail e2e, `frame.test.tsx`).
 
 ## Workflow follow-up
 
