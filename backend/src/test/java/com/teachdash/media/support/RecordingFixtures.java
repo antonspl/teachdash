@@ -3,6 +3,7 @@ package com.teachdash.media.support;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import com.teachdash.support.MediaFixtures;
 
 /** WebM and MP4 recordings as browsers write them: an EBML header with a DocType, or an ftyp box with a brand. */
 public final class RecordingFixtures {
