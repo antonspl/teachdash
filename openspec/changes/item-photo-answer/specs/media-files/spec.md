@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: R4 A student uploads an answer file, within a size limit and a quota of their own
-`POST /api/student/media` (part `file`, CSRF header) SHALL store an answer file and return 201 `{id, kind, contentType, sizeBytes}`. The bytes decide the type: WebM (EBML, DocType `webm`) or MP4 (`ftyp`, brand not on the deny list), kind `audio`; JPEG, PNG or WebP by the library rules, kind `image`; any other type is 415. Files are stored as uploaded, EXIF included. No teacher: 404. At most 10 MB (413 `FILE_TOO_LARGE`) and 200 MB per student (409 `MEDIA_QUOTA_EXCEEDED`), with `limitBytes`; the quota is checked under the user-row lock.
+`POST /api/student/media` (part `file`, CSRF header) SHALL store an answer file, 201 `{id, kind, contentType, sizeBytes}`. The bytes decide the type: WebM (EBML, DocType `webm`) or MP4 (`ftyp`, brand not on the deny list), kind `audio`; JPEG, PNG or WebP by the library rules, kind `image`; else 415. Files are kept as uploaded, EXIF included. No teacher: 404. At most 10 MB (413 `FILE_TOO_LARGE`) and 200 MB per student (409 `MEDIA_QUOTA_EXCEEDED`), with `limitBytes`, under the user-row lock.
 
 #### Scenario: media-files/R4-S1 A student uploads a WebM and an MP4 recording and gets their ids
 - **GIVEN** a logged-in student Anna of teacher A, a valid WebM of 800 bytes (the EBML header with DocType "webm", as Chrome records Opus) and small valid MP4 files with the major brands `M4A `, `isom`, `mp42` and `dash`
