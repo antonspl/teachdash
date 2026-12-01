@@ -27,7 +27,7 @@ import com.teachdash.media.support.InMemoryFileStorage;
 import com.teachdash.media.support.ListFailingFileStorage;
 import com.teachdash.media.support.LogCapture;
 import com.teachdash.media.support.MediaCleanupTestBase;
-import com.teachdash.media.support.MediaFixtures;
+import com.teachdash.support.MediaFixtures;
 import com.teachdash.support.TestClient;
 
 /** media-cleanup R1 (except the schedule, the grace floor and the race) and R2, at service level on the test clock. */
