@@ -102,9 +102,9 @@ A student SHALL submit `{"mediaId": "<canonical uuid>"}` through the answers sub
 - **THEN** in each round both responses are 200 or 201 (the upload 201, the submit 200 `unchecked`), none is 500, the new file has its row, `answer_media` has exactly one row for F1, and Anna's answer files hold the sizes of the files that exist
 
 #### Scenario: item-voice-recording/R2-S11 A submit to an item of another type takes no teacher or student row lock
-- **GIVEN** a logged-in student Anna of teacher A with a `voice-recording` item (with a free answer file F1 of hers) and a `free-text` item in an open lesson, and a test transaction holding Anna's user row `FOR UPDATE`
-- **WHEN** Anna submits a text answer to the free-text item and waits for the response, and then submits `{"mediaId": "<F1>"}` to the voice item and waits (no sleep) until a `pg_locks` or `pg_stat_activity` query shows that submit waiting, and the test transaction then commits
-- **THEN** the free-text submit is 200 while the lock is held, and no `pg_stat_activity` row of it waits on a lock; the voice submit was seen waiting and is then 200 `unchecked`; neither is 500
+- **GIVEN** a logged-in student Anna of teacher A with a `voice-recording` item (with a free answer file F1 of hers) and a `gap-fill` item in an open lesson, and a test transaction holding Anna's user row `FOR UPDATE`
+- **WHEN** Anna submits an answer to the gap-fill item and waits for the response, and then submits `{"mediaId": "<F1>"}` to the voice item and waits (no sleep) until a `pg_locks` or `pg_stat_activity` query shows that submit waiting, and the test transaction then commits
+- **THEN** the gap-fill submit is 200 while the lock is held, and no `pg_stat_activity` row of it waits on a lock; the voice submit was seen waiting and is then 200 `unchecked`; neither is 500
 
 #### Scenario: item-voice-recording/R2-S12 A file of a previous teacher cannot be submitted after the student changes teachers
 - **GIVEN** a student Anna with an answer file F (a WebM, `teacher_id` of teacher A, not linked), teacher B with a `voice-recording` item of a lesson open to Anna, and a clock that has not passed the cleanup grace
