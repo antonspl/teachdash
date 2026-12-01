@@ -61,6 +61,11 @@ An `image` payload SHALL follow items R2. `mediaId`: required, the canonical low
 - **WHEN** teacher A adds items of the type `image` with the `mediaId` of the unknown UUID, of G and of A1, and then edits an existing image item for F1 with each of the three
 - **THEN** all six responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload.mediaId", code: "INVALID_FORMAT"}]`, the responses for the unknown UUID and for G have the same body apart from `instance`, no body contains the sent id, the part has no new item, the edited item keeps its payload, `version` and its link to F1, and `item_media` has no row for any of the three
 
+#### Scenario: item-image/R2-S7 An image whose stored file is missing is an invalid format and nothing is saved
+- **GIVEN** a logged-in teacher A with a part, an image item linked to an uploaded image F1, and an own image F2 whose media row exists but whose stored file is missing
+- **WHEN** teacher A adds an item of the type `image` with the `mediaId` of F2, and then edits the existing item for F1 with the `mediaId` of F2
+- **THEN** both responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "payload.mediaId", code: "INVALID_FORMAT"}]`, no body contains the sent id, the part has no new item, the edited item keeps its payload, `version` and its link to F1, and `item_media` has no row for F2
+
 #### Scenario: item-image/R2-S4 A present blank caption or alt is required, a longer one is too long
 - **GIVEN** a logged-in teacher A with a part and an uploaded image F1
 - **WHEN** teacher A adds items of the type `image` for F1 with: the `caption` `""`, `"   "` and 1001 spaces; the `alt` `""` and 301 spaces; a `caption` of 1001 "Я"; an `alt` of 301 "я"; a `caption` of 501 emoji "😀" (1002 UTF-16 code units); and a `caption` of a no-break space U+00A0 only (not blank)
