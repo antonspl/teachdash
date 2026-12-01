@@ -67,6 +67,14 @@ public class MediaFileRepository {
 				.single();
 	}
 
+	/** The sum of the sizes of the answer files of all the students of the teacher, removed students included. */
+	public long usedBytesOfTeacherAnswers(UUID teacherId) {
+		return jdbc.sql("select coalesce(sum(size_bytes), 0) from media_files where teacher_id = :teacher and student_id is not null")
+				.param("teacher", teacherId)
+				.query(Long.class)
+				.single();
+	}
+
 	/** A library file for its owner teacher or a student of an open lesson that uses it; an answer file for its student and that student's teacher. */
 	public Optional<MediaFile> findReadable(UUID id, UUID userId) {
 		return jdbc.sql("""

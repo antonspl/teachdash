@@ -82,6 +82,10 @@ public class ApiException extends RuntimeException {
 		return new ApiException(HttpStatus.CONFLICT, "MEDIA_QUOTA_EXCEEDED", List.of(), limitBytes);
 	}
 
+	public static ApiException mediaQuotaExceededWithoutLimit() {
+		return new ApiException(HttpStatus.CONFLICT, "MEDIA_QUOTA_EXCEEDED", List.of(), null);
+	}
+
 	public static ApiException fields(List<FieldErrorDetail> details) {
 		return new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", FieldErrorCodes.reduce(details));
 	}

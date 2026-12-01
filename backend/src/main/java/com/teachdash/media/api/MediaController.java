@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.MultipartHttpServletRequest;
 
 import com.teachdash.common.ApiException;
 import com.teachdash.media.api.dto.KindLimitResponse;
@@ -46,8 +47,10 @@ class MediaController {
 
 	@PostMapping("/api/student/media")
 	@ResponseStatus(HttpStatus.CREATED)
-	UploadResponse uploadAnswerFile(@RequestParam(value = "file", required = false) MultipartFile file, Principal principal) {
-		MediaFile saved = media.uploadAnswerFile(UUID.fromString(principal.getName()), file);
+	UploadResponse uploadAnswerFile(MultipartHttpServletRequest request, Principal principal) {
+		UUID studentId = UUID.fromString(principal.getName());
+		media.rejectOversizedAnswerUpload(studentId, request.getContentLengthLong());
+		MediaFile saved = media.uploadAnswerFile(studentId, request.getFile("file"));
 		return new UploadResponse(saved.id(), saved.kind(), saved.contentType(), saved.sizeBytes());
 	}
 
