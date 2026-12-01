@@ -15,11 +15,11 @@
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 Answer hook on `ItemType` (answer class, `check`), implemented by `GapFillItemType` (design D3, D6); verify R3-S1 to R3-S4 pass
-- [ ] 3.2 `answers` package: request and response records, repository (upsert, `FOR SHARE` on the `lesson_access` row, item in the lesson), service and `PUT` controller (design D4, D5); verify R2-S1 to R2-S12 and R1-S1 to R1-S4, R1-S8 and R1-S9 pass
-- [ ] 3.3 Check the deletion rules and the table constraints; verify R1-S5 to R1-S7 and R1-S10 pass
-- [ ] 3.4 Check that no answer text, accepted answer or snapshot is logged or put in an error `rejectedValue` (constitution section 5), and that every query starts from the student's own assignment; verify R2-S9 and R2-S13 pass
-- [ ] 3.5 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
+- [x] 3.1 Answer hook on `ItemType` (answer class, `check`), implemented by `GapFillItemType` (design D3, D6); verify R3-S1 to R3-S4 pass
+- [x] 3.2 `answers` package: request and response records, repository (upsert, `FOR SHARE` on the `lesson_access` row, item in the lesson), service and `PUT` controller (design D4, D5); verify R2-S1 to R2-S12 and R1-S1 to R1-S4, R1-S8 and R1-S9 pass
+- [x] 3.3 Check the deletion rules and the table constraints; verify R1-S5 to R1-S7 and R1-S10 pass
+- [x] 3.4 Check that no answer text, accepted answer or snapshot is logged or put in an error `rejectedValue` (constitution section 5), and that every query starts from the student's own assignment; verify R2-S9 and R2-S13 pass
+- [x] 3.5 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## Workflow follow-up
 

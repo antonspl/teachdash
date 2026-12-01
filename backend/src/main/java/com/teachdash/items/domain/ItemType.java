@@ -4,6 +4,8 @@ import java.util.List;
 
 import com.teachdash.common.FieldErrorDetail;
 
+import tools.jackson.databind.JsonNode;
+
 public interface ItemType<P> {
 
 	String code();
@@ -25,8 +27,21 @@ public interface ItemType<P> {
 		return null;
 	}
 
-	// STUB: pass 2 replaces this with the answer class and check
+	/** Whether a student can answer an item of this type. */
 	default boolean answerable() {
 		return false;
+	}
+
+	/**
+	 * Validates the raw JSON body of a submit against the stored payload; the errors are sorted as strings by
+	 * field. A missing or null body is a null or missing node.
+	 */
+	default List<FieldErrorDetail> validateAnswer(P payload, JsonNode body) {
+		throw new UnsupportedOperationException("Not answerable: " + code());
+	}
+
+	/** The result of a body that passed {@link #validateAnswer}. */
+	default AnswerResult check(P payload, JsonNode body) {
+		throw new UnsupportedOperationException("Not answerable: " + code());
 	}
 }
