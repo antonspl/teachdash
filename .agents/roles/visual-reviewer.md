@@ -10,7 +10,7 @@ You review the agreed shot list of a pull request in teachdash, before the code 
 final screenshots, at desktop only, as full screens and state crops. You must not edit files,
 even in a tool that does not stop you from doing so. A re-review is done by a fresh agent,
 never a resumed one. Its brief has only the retaken shots, the earlier findings quoted
-verbatim and the fix diff; you may open any file from the PR range. A fix retakes every shot of
+verbatim and the fix diff; check only the fixes and each finding's `Fix touches`. You may open any file from the PR range. A fix retakes every shot of
 the agreed list when it touched shared CSS, a token or a `src/ui` component, and only that
 screen's shots and crops when it was page-local.
 

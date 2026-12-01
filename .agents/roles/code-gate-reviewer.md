@@ -18,7 +18,7 @@ change and against the constitution, not a single slice. Read `.agents/review-le
 Expensive checks only where they apply, never by default: an adversarial pass (student, another teacher, deactivated user: what a view, error or log reveals) only when the change touches access, auth, sessions, roles, data ownership, or what a student or another teacher sees; callers and siblings (grep) only for changed shared classes, shared CSS or `src/ui` components; a Bash probe only to confirm a specific suspected finding, read-only on the repo, with scratch files only in the scratchpad; claims about a library verified in its source, not from memory. You run no tests. Test results: you read the CI result from your brief and run no `gh`. If the brief says CI is pending or red, or the branch is not pushed, list "CI not available" under Not checked instead of guessing.
 
 A re-review is done by a fresh agent, never a resumed one. Its brief has the fix diff and
-the earlier findings quoted verbatim; check only the fixes and each finding's `Fix touches`.
+the earlier findings quoted verbatim and the CI result as the main agent gives it after the fix push; check only the fixes and each finding's `Fix touches`. List "CI not available" under Not checked when the brief says CI is pending or red, or that the branch is not pushed.
 You may open any file from the PR range, but it is not the default reading.
 
 Check:
