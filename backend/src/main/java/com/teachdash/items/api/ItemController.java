@@ -68,7 +68,7 @@ class ItemController {
 				type,
 				title,
 				payload.json(),
-				payload.mediaIds()));
+				payload.mediaRefs()));
 	}
 
 	@PatchMapping("/api/teacher/courses/{courseId}/lessons/{lessonId}/parts/{partId}/items/{itemId}/position")

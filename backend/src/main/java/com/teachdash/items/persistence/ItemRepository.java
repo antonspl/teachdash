@@ -230,7 +230,7 @@ public class ItemRepository {
 		jdbc.sql("delete from item_media where item_id = :itemId")
 				.param("itemId", itemId)
 				.update();
-		for (UUID mediaId : mediaIds) {
+		for (UUID mediaId : mediaIds.stream().distinct().toList()) {
 			jdbc.sql("insert into item_media (item_id, media_id) values (:itemId, :mediaId)")
 					.param("itemId", itemId)
 					.param("mediaId", mediaId)

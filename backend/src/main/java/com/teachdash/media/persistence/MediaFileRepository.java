@@ -82,15 +82,17 @@ public class MediaFileRepository {
 				.optional();
 	}
 
-	public Optional<MediaFile> findByIdAndTeacher(UUID id, UUID teacherId) {
+	/** The teacher's files of the given kind among the given ids. */
+	public List<MediaFile> findOwnOfKind(Collection<UUID> ids, UUID teacherId, String kind) {
 		return jdbc.sql("""
 				select id, teacher_id, kind, content_type, size_bytes, sha256, storage_key, created_at
-				from media_files where id = :id and teacher_id = :teacher
+				from media_files where id = any(:ids) and teacher_id = :teacher and kind = :kind
 				""")
-				.param("id", id)
+				.param("ids", ids.toArray(UUID[]::new))
 				.param("teacher", teacherId)
+				.param("kind", kind)
 				.query(MEDIA_FILE)
-				.optional();
+				.list();
 	}
 
 	/** The teachers with at least one unreferenced file created before the cutoff. */

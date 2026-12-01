@@ -2,9 +2,15 @@ package com.teachdash.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import jakarta.validation.Validation;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import org.junit.jupiter.api.DisplayName;
@@ -89,5 +95,31 @@ class FieldErrorCodesTest {
 
 		assertThat(tooShort).containsExactly(new FieldErrorDetail("options", "TOO_SHORT"));
 		assertThat(tooLong).containsExactly(new FieldErrorDetail("options", "TOO_LONG"));
+	}
+
+	private record Containers(
+			List<@NotNull String> list,
+			Set<@NotNull String> set,
+			Map<String, @NotNull String> values,
+			Map<@NotNull String, String> keys) {
+	}
+
+	@Test
+	@DisplayName("Container element nodes of lists, sets and maps are dropped from the reported path")
+	void containerElementNodesAreDropped() {
+		var validator = Validation.buildDefaultValidatorFactory().getValidator();
+		var keys = new HashMap<String, String>();
+		keys.put(null, "v");
+		var values = new HashMap<String, String>();
+		values.put("k", null);
+
+		var details = FieldErrorCodes.fromViolations(validator.validate(new Containers(
+				Arrays.asList("a", null),
+				new HashSet<>(Arrays.asList((String) null)),
+				values,
+				keys)));
+
+		assertThat(details).extracting(FieldErrorDetail::field)
+				.containsExactlyInAnyOrder("list[1]", "set[]", "values[k]", "keys");
 	}
 }

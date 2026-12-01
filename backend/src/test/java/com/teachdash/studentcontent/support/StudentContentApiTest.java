@@ -98,7 +98,19 @@ public abstract class StudentContentApiTest extends LessonAccessApiTest {
 	/** The file of the all-types lesson's audio item. */
 	protected static final String AUDIO_MEDIA_ID = "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d";
 
-	/** The 16 item types with a valid stored payload, in a fixed order; secrets are the values named above. */
+	/** The files of the all-types lesson's label-pictures item, in the stored order. */
+	protected static final List<String> LABEL_PICTURE_IDS = List.of(
+			"1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+			"2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f",
+			"4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a");
+
+	/** The labels and the extra label of the all-types lesson's label-pictures item; they appear nowhere else. */
+	protected static final List<String> LABEL_PICTURE_LABELS = List.of(
+			"zq-label-picture-1", "zq-label-picture-2", "zq-label-picture-3");
+
+	protected static final String LABEL_PICTURE_EXTRA = "zq-label-picture-extra";
+
+	/** The 17 item types with a valid stored payload, in a fixed order; secrets are the values named above. */
 	protected static Map<String, String> allTypePayloads() {
 		Map<String, String> payloads = new LinkedHashMap<>();
 		payloads.put("theory", "{\"text\":\"Theory text\"}");
@@ -128,6 +140,12 @@ public abstract class StudentContentApiTest extends LessonAccessApiTest {
 				+ "{\"title\":\"Colour\",\"words\":[\"red\",\"blue\"]}]}");
 		payloads.put("reorder", "{\"mode\":\"words\",\"entries\":[{\"units\":[\"one\",\"two\",\"three\"],"
 				+ "\"hint\":\"count\"}]}");
+		payloads.put("label-pictures", "{\"mode\":\"pick\",\"pictures\":["
+				+ "{\"mediaId\":\"" + LABEL_PICTURE_IDS.get(0) + "\",\"label\":\"" + LABEL_PICTURE_LABELS.get(0) + "\"},"
+				+ "{\"mediaId\":\"" + LABEL_PICTURE_IDS.get(1) + "\",\"label\":\"" + LABEL_PICTURE_LABELS.get(1)
+				+ "\",\"alt\":\"Second alt\"},"
+				+ "{\"mediaId\":\"" + LABEL_PICTURE_IDS.get(2) + "\",\"label\":\"" + LABEL_PICTURE_LABELS.get(2) + "\"}],"
+				+ "\"extraLabels\":[\"" + LABEL_PICTURE_EXTRA + "\"]}");
 		return payloads;
 	}
 

@@ -1,7 +1,6 @@
 package com.teachdash.items.domain;
 
 import java.util.List;
-import java.util.UUID;
 
 import com.teachdash.common.FieldErrorDetail;
 
@@ -17,11 +16,11 @@ public interface ItemType<P> {
 		return List.of();
 	}
 
-	default List<UUID> mediaIds(P payload) {
+	default List<MediaRef> mediaRefs(P payload) {
 		return List.of();
 	}
 
-	/** The kind of media file the item references; used only when mediaIds is not empty. */
+	/** The kind of media file the item references; used only when mediaRefs is not empty. */
 	default String mediaKind() {
 		return null;
 	}
