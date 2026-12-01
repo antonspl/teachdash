@@ -94,7 +94,7 @@ public class MediaFileRepository {
 				      and (m.student_id = :user
 				        or exists (
 				          select 1 from teacher_students ts
-				          where ts.teacher_id = :user and ts.student_id = m.student_id)))
+				          where ts.teacher_id = :user and ts.student_id = m.student_id and m.teacher_id = :user)))
 				  )
 				""")
 				.param("id", id)
