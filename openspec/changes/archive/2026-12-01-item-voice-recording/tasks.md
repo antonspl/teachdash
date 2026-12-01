@@ -35,7 +35,7 @@
 - [x] 4.4 Student upload order: quota checks before the storage write, under the teacher row `FOR SHARE` and the student row `FOR UPDATE` (the sniff and the body read before the locks; student quota first, then the teacher cap); remove the "write, check, delete" step for the student upload only; add `teachdash.media.teacher-answer-quota-bytes` (production 5368709120, test 4000), the teacher answer-files sum query and the 409 without `limitBytes`; verify R4-S6, R4-S7, R4-S12, R4-S14, R4-S15 and item-voice-recording R2-S10 pass and the teacher upload tests are unchanged
 - [x] 4.5 `ItemType.linksFiles()` (default false, true for `voice-recording`); `AnswerService.submit` reads the item's type unlocked and takes the teacher and student row locks only when it is true, then reads the item again under the item lock (design D5); verify R2-S5, R2-S10, R2-S11, R2-S12 and media-cleanup R1-S15 pass and the answers tests of other types are unchanged
 - [x] 4.6 Fix the import order in `ApiExceptionHandler` (no spec change)
-- [ ] 4.7 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the suite is green
+- [x] 4.7 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the suite is green
 
 ## Workflow follow-up
 
