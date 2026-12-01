@@ -2,7 +2,7 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Add the migration `V23__answers.sql` (design D1) and stubs so the tests compile and fail at their THEN step: the `answers` package with the controller for the submit endpoint returning 501 (marked STUB) and the answer hook on `ItemType` with its default, and a test hook that pauses a submit after the lock (R2-S12)
+- [ ] 1.1 Add the migration `V23__answers.sql` (design D1) and stubs so the tests compile and fail at their THEN step: the `answers` package with the controller for the submit endpoint returning 501 (marked STUB) and the answer hook on `ItemType` with its default
 - [ ] 1.2 Add the test helpers: an answer builder, a direct `answers` reader and writer for test data, and a gap-fill item helper with accepted answers
 - [ ] 1.3 Write tests for answers R1-S1 to R1-S10 in `answers/persistence` and `answers/api` (data created directly; the teacher, student and admin endpoints that already exist are used for edit, delete, unassign, removal and deactivation), with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; verify each fails at its THEN step (R1-S5 to R1-S10 may pass in Red: the cascades come with the migration)
 - [ ] 1.4 Write tests for answers R2-S1 to R2-S13 in `answers/api/SubmitAnswerTest`; verify each fails at its THEN step (R2-S5 may pass in Red: the security config already refuses a teacher and an admin)

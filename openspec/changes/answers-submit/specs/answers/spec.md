@@ -54,7 +54,7 @@ The system SHALL keep at most one answer per student and item, with the course, 
 - **THEN** all four inserts are refused by the database and the table still has exactly the one row with the result `unchecked` (that a row for an item of another course than its `course_id` is never written is proven through the endpoint in R2-S4)
 
 ### Requirement: R2 A student submits an answer to an answerable item of an open lesson
-`PUT /api/student/courses/{courseId}/lessons/{lessonId}/items/{itemId}/answer` SHALL, for a student, look the item up in a lesson open for them before the body is read, return one identical 404 `NOT_FOUND` for every miss or non-answerable type, then validate the body by the item's type (400 `VALIDATION_FAILED`) and return 200 `{itemId, result, submittedAt}` and nothing else. A teacher or admin gets 403. The lookup locks the access row `FOR SHARE`.
+`PUT /api/student/courses/{courseId}/lessons/{lessonId}/items/{itemId}/answer` SHALL, for a student, look the item up in a lesson open for them before the body is parsed (read as text, any content type), return one identical 404 `NOT_FOUND` for every miss or non-answerable type, then validate the body by the item's type (400 `VALIDATION_FAILED`) and return 200 `{itemId, result, submittedAt}` and nothing else. A teacher or admin gets 403. The lookup locks the access row `FOR SHARE`.
 
 #### Scenario: answers/R2-S1 A correct submit returns only the item, the result and the time
 - **GIVEN** a logged-in student "Анна Иванова" assigned to the course "Литература 9 класс" (instruction "ru", no target) of teacher A, with a lesson open for her holding a gap-fill item with the gaps ("кот") and ("сидит", "лежит"), and the injected clock fixed
@@ -72,9 +72,9 @@ The system SHALL keep at most one answer per student and item, with the course, 
 - **THEN** all five responses are 404 `NOT_FOUND` with no `errors` property and equal bodies, and `answers` has no row
 
 #### Scenario: answers/R2-S4 Another teacher's student, course, lesson and item are not found
-- **GIVEN** teacher A with the student "Anna" assigned to the course "English B1" with the lesson "Greetings" open and a gap-fill item, and teacher B with a student "Борис" assigned to the course "Грамматика" with the lesson "Глагол" open and a gap-fill item
-- **WHEN** "Anna" submits to B's item with B's course and lesson ids, with B's lesson and item ids in A's course, with A's lesson and B's course and item ids, and with A's course and B's lesson and item ids; "Борис" submits to A's item with A's ids; and "Anna" submits to A's item
-- **THEN** the first five responses are 404 `NOT_FOUND` with no `errors` property, `answers` has only Anna's row for A's item after the last request, and the last response is 200
+- **GIVEN** teacher A with the student "Anna" assigned to the course "English B1" with the lesson "Greetings" open and a gap-fill item and a second course "English B2" with an open lesson and a gap-fill item, and teacher B with a student "Борис" assigned to the course "Грамматика" with the lesson "Глагол" open and a gap-fill item
+- **WHEN** "Anna" submits to B's item with B's course and lesson ids, with B's lesson and item ids in A's course, with A's lesson and B's course and item ids, with A's course and B's lesson and item ids, and with A's course and lesson ids and the item of A's other course (assigned to Anna, its lesson open); "Борис" submits to A's item with A's ids; and "Anna" submits to A's item
+- **THEN** the first six responses are 404 `NOT_FOUND` with no `errors` property, `answers` has only Anna's row for A's item after the last request, and the last response is 200
 
 #### Scenario: answers/R2-S5 A teacher, an admin and a visitor are refused before the lookup
 - **GIVEN** teacher A with a student assigned to a course with an open lesson and a gap-fill item, an admin, and a client with no session
@@ -96,30 +96,30 @@ The system SHALL keep at most one answer per student and item, with the course, 
 - **WHEN** the student submits one string of 200 Latin letters "a", one of 200 Cyrillic letters "я", one of 100 emoji "😀" (200 UTF-16 code units), one of 201 Latin letters, one of 201 Cyrillic letters, one of 100 emoji followed by "a" (201 code units), and then a blank string "   "
 - **THEN** the first three and the last responses are 200 with the result `wrong`, the fourth to sixth are 400 with `errors` exactly `[{field: "answer[0]", code: "TOO_LONG"}]` and no change to the row, and the stored answer is the blank string "   " exactly
 
-#### Scenario: answers/R2-S9 A NUL or a lone surrogate is refused without echoing the value
+#### Scenario: answers/R2-S9 A NUL or a lone surrogate is refused without echoing the value, and all errors come together
 - **GIVEN** a logged-in student with an open lesson holding a gap-fill item with two gaps, and the log output being captured
-- **WHEN** the student submits `{"answer": ["a\u0000", "b"]}`, `{"answer": ["a", "b\ud800"]}` and `{"answer": ["a\u0000", "b\ud800"]}`
-- **THEN** the responses are 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "answer[0]", code: "INVALID_FORMAT"}]`, `[{field: "answer[1]", code: "INVALID_FORMAT"}]` and both entries in index order, no body contains the sent characters or `rejectedValue`, and `answers` has no row
+- **WHEN** the student submits `{"answer": ["a\u0000", "b"]}`, `{"answer": ["a", "b\ud800"]}`, `{"answer": ["a\u0000", "b\ud800"]}` and `{"answer": ["a\u0000", "b", "c"]}`
+- **THEN** the responses are 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "answer[0]", code: "INVALID_FORMAT"}]`, `[{field: "answer[1]", code: "INVALID_FORMAT"}]`, both entries sorted as strings by field, and `[{field: "answer", code: "TOO_LONG"}, {field: "answer[0]", code: "INVALID_FORMAT"}]` (the count error and the entry errors are reported together; with 12 gaps and 12 bad entries `answer[10]` and `answer[11]` come before `answer[2]`), no body contains the sent characters or `rejectedValue`, and `answers` has no row
 
-#### Scenario: answers/R2-S10 The lookup comes before the body check
+#### Scenario: answers/R2-S10 The lookup comes before the body is parsed
 - **GIVEN** a logged-in student with a lesson "Open" open for them holding a theory item and a gap-fill item, and a lesson "Shut" closed for them holding a gap-fill item
-- **WHEN** the student submits the valid body ["cat"], the body `{"answer": 5}`, `{"answer": ["a\u0000"]}`, an empty body and the JSON `null`, each to the theory item, to an unknown item id and to the item of "Shut"
-- **THEN** all fifteen responses are 404 `NOT_FOUND` with no `errors` property and bodies equal to each other, and `answers` has no row
+- **WHEN** the student submits the valid body ["cat"], the body `{"answer": 5}`, `{"answer": ["a\u0000"]}`, an empty body, the JSON `null`, the broken JSON `{"answer":` and the text "hello" with the content type `text/plain`, each to the theory item, to an unknown item id and to the item of "Shut"; and, to the gap-fill item of "Open", the broken JSON `{"answer":` and the text `{"answer": ["cat"]}` with the content type `text/plain`
+- **THEN** the twenty-one responses to the theory item, the unknown id and "Shut" are 404 `NOT_FOUND` with no `errors` property and bodies equal to each other; the broken JSON to the gap-fill item of "Open" is 400 `MALFORMED_REQUEST` with no `errors` property (as api-errors R1-S8); the `text/plain` body with valid JSON text is 200 (the content type is ignored); and `answers` has only the row of the last submit
 
 #### Scenario: answers/R2-S11 After the lesson is closed the submit is not found
 - **GIVEN** a logged-in student with a lesson open for them holding a gap-fill item, a stored answer ["cat"], and the teacher's lesson-access endpoints
 - **WHEN** the teacher closes the lesson and the student submits ["dog"]
 - **THEN** the response is 404 `NOT_FOUND` with no `errors` property and the row is unchanged
 
-#### Scenario: answers/R2-S12 A submit holding the lock delays a close, and a close in progress makes the submit not found
-- **GIVEN** a logged-in student with a lesson open for them holding a gap-fill item, and a test hook that pauses a submit after the lock is taken and before it commits
-- **WHEN** a submit is paused with the lock, the teacher closes the lesson, and after the close is seen waiting the submit is released; then a second student's lesson is closed first and held before its commit, and that student submits
-- **THEN** the close of the first lesson completes only after the submit has committed, the submit is 200 and its row exists, and in the second case the submit is 404 `NOT_FOUND` and no row exists for the closed lesson (answers submitted before a close stay; none is written after the close commits)
+#### Scenario: answers/R2-S12 A close waits for a submit in progress, and a submit waits for a close in progress
+- **GIVEN** a logged-in student with a lesson open for them holding a gap-fill item, and a second student with another lesson open for them holding a gap-fill item (no production hook: the test holds its own database transactions)
+- **WHEN** in the first case the test holds an uncommitted lock on the `lesson_access` row that conflicts with `FOR SHARE`, sends the submit, waits until a `pg_locks` or `pg_stat_activity` query shows the submit waiting (no sleep), then lets it go and sends the close; in the second case the test holds an uncommitted DELETE of the second student's `lesson_access` row (the close), sends the submit, waits until the query shows the submit waiting, commits the delete, and waits for the submit to complete
+- **THEN** in the first case the submit is 200 and its row exists; in the second case, only after the submit has completed, it is 404 `NOT_FOUND` and no row exists for the closed lesson (answers submitted before a close stay; none is written after the close commits)
 
 #### Scenario: answers/R2-S13 No answer text reaches the log
 - **GIVEN** a logged-in student with an open lesson holding a gap-fill item, and the log output being captured
-- **WHEN** the student submits the distinctive answer ["секретныйответ"], a string "badsecret" repeated 201 times, `{"answer": 5}` and, after the teacher closes the lesson, ["secretanswer3"]
-- **THEN** the responses are 200, 400, 400 and 404, and the captured log output contains none of "секретныйответ", "secretanswer3", "badsecret" and no item payload text, and it may contain the ids, the result and the sizes
+- **WHEN** the student submits the distinctive answer ["секретныйответ"], a string "badsecret" repeated 201 times, `{"answer": 5}`, the broken JSON `{"answer": ["brokensecret"` and, after the teacher closes the lesson, ["secretanswer3"]
+- **THEN** the responses are 200, 400, 400, 400 and 404, and the captured log output contains none of "секретныйответ", "secretanswer3", "badsecret", "brokensecret" and no item payload text, and it may contain the ids, the result and the sizes
 
 ### Requirement: R3 A gap-fill answer is correct only if every gap matches exactly
 The system SHALL check a gap-fill answer automatically into `correct` or `wrong`: correct iff the answer has one string per gap and each string is exactly equal, character by character, to one of that gap's accepted answers. There is no trimming, case folding or Unicode normalisation (per-language normalisation is #127). A blank string equals no accepted answer.

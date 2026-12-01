@@ -29,6 +29,8 @@ Fix round after the spec critique, decisions as given:
 | 16 | Precision: `submittedAt` compared at millisecond precision with the injected clock; the 200-character limit counts UTF-16 code units (as the gap-fill 100 rule), with an emoji case at the boundary; after an edit a resubmit is validated against the current payload (also when the gap count changes). |
 | 17 | The row has an `item_type` column. The snapshot holds the item type, title and payload (plus the `item_version` column). `check` may return `unchecked`; the resubmit rule after a teacher verdict is left to #232 and #237. A dangling media id in a snapshot is #129's concern. |
 | 18 | More scenarios: removed student and student of a deactivated teacher get 404; close then reopen keeps the old answer and a resubmit works; two students get separate rows. |
+| 20 | The endpoint reads the raw body as a String, any content type (ignored), and parses JSON only after the lookup. Broken JSON on an answerable item is 400 `MALFORMED_REQUEST` with no `errors` (the code `api-errors` R1-S8 uses). |
+| 21 | No production test hook: the concurrency scenario uses test-held database transactions and a `pg_locks` wait query. All errors are reported together (the count at `answer`, the entries at `answer[i]`), sorted as strings by field. |
 | 19 | One list of what is not in the change: the proposal's Out of scope; the design has none. |
 
 Spec-writer notes (no decision taken): the error codes of the 400 are the ones of `api-errors` R1: a missing `answer` or a null entry `REQUIRED`, a wrong JSON type `INVALID_TYPE`, a wrong count `TOO_SHORT` or `TOO_LONG` at `answer`, a string over 200 `TOO_LONG` at `answer[i]`.
