@@ -1,0 +1,178 @@
+package com.teachdash.studentcontent.support;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.not;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Autowired;
+
+import io.restassured.response.Response;
+
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxyUtil;
+import ch.qos.logback.core.read.ListAppender;
+import org.slf4j.LoggerFactory;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import com.teachdash.items.domain.ItemType;
+import com.teachdash.items.domain.ItemTypeRegistry;
+import com.teachdash.lessonaccess.support.LessonAccessApiTest;
+import com.teachdash.support.TestClient;
+
+/**
+ * Base of the student-content tests. Courses, lessons, parts, items, assignments and access rows are created
+ * directly, so setup never depends on the endpoint under test.
+ */
+public abstract class StudentContentApiTest extends LessonAccessApiTest {
+
+	protected static final String TEACHER_PASSWORD = "teacher-pass-1";
+
+	/** Answer values that appear in no other stored text of the all-types lesson. */
+	protected static final String GAP_ANSWER_1 = "zq-gap-answer-1";
+
+	protected static final String GAP_ANSWER_2 = "zq-gap-answer-2";
+
+	protected static final String NUMERIC_ANSWER = "7345.1234";
+
+	protected static final String NUMERIC_TOLERANCE = "0.0777";
+
+	protected static final String CORRUPT_TEXT = "CORRUPT-STORED-TEXT-91b7";
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	@Autowired
+	private ItemTypeRegistry registry;
+
+	protected static String lessonPath(Object courseId, Object lessonId) {
+		return "/api/student/courses/" + courseId + "/lessons/" + lessonId;
+	}
+
+	protected static Response read(TestClient client, Object courseId, Object lessonId) {
+		return client.get(lessonPath(courseId, lessonId));
+	}
+
+	/** 404 NOT_FOUND with no errors property and no-store. */
+	protected static void assertHidden(Response response) {
+		response.then().statusCode(404)
+				.body("code", equalTo("NOT_FOUND"))
+				.body("$", not(hasKey("errors")))
+				.header("Cache-Control", containsString("no-store"));
+	}
+
+	/** A student of the teacher assigned to the course. */
+	protected UUID assignedStudent(UUID teacherId, UUID courseId, String name, String email) {
+		UUID id = teacherStudent(teacherId, name, email);
+		assignCourse(courseId, id);
+		return id;
+	}
+
+	/** Result of {@link #simpleLesson}. */
+	protected record SimpleLesson(UUID courseId, UUID lessonId, UUID studentId) {
+	}
+
+	/** A course with one lesson, one part and one theory item, and a student with the lesson open. */
+	protected SimpleLesson simpleLesson(UUID teacherId, String studentName, String studentEmail) {
+		UUID course = createCourse(teacherId, "English B1", "en", "en");
+		UUID lesson = createLesson(teacherId, course, "Greetings", 1);
+		UUID part = createPart(teacherId, lesson, "Hello", 1);
+		createItem(teacherId, part, "theory", "{\"text\":\"Rule text\"}", 1, "Rule");
+		UUID student = assignedStudent(teacherId, course, studentName, studentEmail);
+		createAccess(course, student, lesson);
+		return new SimpleLesson(course, lesson, student);
+	}
+
+	/** The 14 item types with a valid stored payload, in a fixed order; secrets are the values named above. */
+	protected static Map<String, String> allTypePayloads() {
+		Map<String, String> payloads = new LinkedHashMap<>();
+		payloads.put("theory", "{\"text\":\"Theory text\"}");
+		payloads.put("link", "{\"url\":\"https://example.com/page\",\"title\":\"Link title\",\"note\":\"Link note\"}");
+		payloads.put("video", "{\"url\":\"https://youtu.be/dQw4w9WgXcQ\",\"title\":\"Video title\"}");
+		payloads.put("embed", "{\"url\":\"https://learningapps.org/watch?app=pn9r7abc5\",\"title\":\"Embed title\"}");
+		payloads.put("free-text", "{\"prompt\":\"Write about your day\",\"minLength\":10,\"maxLength\":100}");
+		payloads.put("gap-fill", "{\"segments\":[{\"type\":\"text\",\"text\":\"I \"},{\"type\":\"gap\",\"answers\":[\""
+				+ GAP_ANSWER_1 + "\",\"" + GAP_ANSWER_2 + "\"]},{\"type\":\"text\",\"text\":\" home.\"}]}");
+		payloads.put("gap-fill-word-box", "{\"segments\":[{\"type\":\"text\",\"text\":\"She \"},"
+				+ "{\"type\":\"gap\",\"answer\":\"walks\"},{\"type\":\"text\",\"text\":\" fast.\"}],"
+				+ "\"extraWords\":[\"runs\"]}");
+		payloads.put("dropdown", "{\"segments\":[{\"type\":\"text\",\"text\":\"He \"},"
+				+ "{\"type\":\"gap\",\"options\":[\"go\",\"goes\"],\"correct\":1},{\"type\":\"text\",\"text\":\" home.\"}]}");
+		payloads.put("test", "{\"questions\":[{\"text\":\"Capital of France?\",\"options\":"
+				+ "[{\"text\":\"Paris\",\"correct\":true},{\"text\":\"Rome\",\"correct\":false}]}]}");
+		payloads.put("numeric", "{\"questions\":[{\"text\":\"How far?\",\"answer\":\"" + NUMERIC_ANSWER
+				+ "\",\"tolerance\":\"" + NUMERIC_TOLERANCE + "\",\"unit\":\"km\"}]}");
+		payloads.put("true-false", "{\"allowNotStated\":true,\"statements\":[{\"text\":\"The sky is green\","
+				+ "\"answer\":\"false\"},{\"text\":\"Water is wet\",\"answer\":\"true\"}]}");
+		payloads.put("matching", "{\"pairs\":[{\"left\":\"cat\",\"right\":\"kitten\"},"
+				+ "{\"left\":\"dog\",\"right\":\"puppy\"}]}");
+		payloads.put("sort", "{\"columns\":[{\"title\":\"Fruit\",\"words\":[\"apple\",\"pear\"]},"
+				+ "{\"title\":\"Colour\",\"words\":[\"red\",\"blue\"]}]}");
+		payloads.put("reorder", "{\"mode\":\"words\",\"entries\":[{\"units\":[\"one\",\"two\",\"three\"],"
+				+ "\"hint\":\"count\"}]}");
+		return payloads;
+	}
+
+	/** Creates one item per type in the part, in the order of {@link #allTypePayloads}; returns the item ids. */
+	protected List<UUID> createAllTypeItems(UUID teacherId, UUID partId) {
+		List<UUID> ids = new java.util.ArrayList<>();
+		int position = 1;
+		for (Map.Entry<String, String> entry : allTypePayloads().entrySet()) {
+			ids.add(createItem(teacherId, partId, entry.getKey(), entry.getValue(), position++, "Item " + entry.getKey()));
+		}
+		return ids;
+	}
+
+	/** The student view of the stored payload as the item type builds it, as a JSON tree. */
+	@SuppressWarnings("unchecked")
+	protected JsonNode expectedContent(String code, String payloadJson) {
+		ItemType<Object> type = (ItemType<Object>) registry.find(code).orElseThrow();
+		Object payload = JSON.readValue(payloadJson, type.payloadClass());
+		return JSON.readTree(JSON.writeValueAsString(type.studentView(payload)));
+	}
+
+	protected static JsonNode tree(Response response) {
+		return JSON.readTree(response.asString());
+	}
+
+	/** Captures the log events of the whole application while open. */
+	public static final class LogCapture implements AutoCloseable {
+
+		private final Logger root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+
+		private final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+
+		public LogCapture() {
+			appender.start();
+			root.addAppender(appender);
+		}
+
+		/** Messages and stack traces of all captured events. */
+		public String text() {
+			StringBuilder text = new StringBuilder();
+			for (ILoggingEvent event : List.copyOf(appender.list)) {
+				text.append(event.getFormattedMessage()).append('\n');
+				if (event.getThrowableProxy() != null) {
+					text.append(ThrowableProxyUtil.asString(event.getThrowableProxy())).append('\n');
+				}
+			}
+			return text.toString();
+		}
+
+		public int size() {
+			return appender.list.size();
+		}
+
+		@Override
+		public void close() {
+			root.detachAppender(appender);
+			appender.stop();
+		}
+	}
+}
