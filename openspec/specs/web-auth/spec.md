@@ -95,10 +95,9 @@ and from another role's cabinet to their own.
 Each role SHALL have a cabinet page: `/admin`, `/teacher` and `/student`. The teacher
 and student cabinets are empty; the admin cabinet shows the teachers page
 (web-admin-teachers). Every cabinet page SHALL give the user's name, a "Profile" entry
-that opens the profile page (web-profile) and a "Log out" entry. Below 64rem these are
-in a header, as a name, a "Profile" button and a "Log out" button. At 64rem and wider
-they are in the Profile menu of the rail (web-client R36). All text SHALL come from the
-translation resources.
+that opens the profile page (web-profile) and a "Log out" entry, in the header below
+64rem and in the Profile menu at 64rem and wider (web-client R36). All text SHALL come
+from the translation resources.
 
 #### Scenario: web-auth/R3-S1 Cabinet shows the role and the user's name
 - **GIVEN** the current user is a teacher named "Anna Smith"
