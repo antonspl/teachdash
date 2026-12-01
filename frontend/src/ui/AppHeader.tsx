@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import styles from './AppHeader.module.css'
@@ -10,24 +11,30 @@ export function AppHeader({
   roleLabel,
   navLabel,
   navTo,
+  navRef,
   onLogout,
 }: {
   userName: string
   roleLabel: string
   navLabel: string
   navTo: string
+  navRef?: Ref<HTMLButtonElement>
   onLogout: () => void
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   return (
-    <header className={styles.header}>
+    <header className={styles.header} data-frame-layout>
       <p className={styles.name}>{t('app.name')}</p>
       <div className={styles.user}>
         <p className={styles.who}>
           {userName} ({roleLabel})
         </p>
-        <Button variant="secondary" onClick={() => void navigate(navTo)}>
+        <Button
+          ref={navRef}
+          variant="secondary"
+          onClick={() => void navigate(navTo)}
+        >
           {navLabel}
         </Button>
         <Button variant="secondary" onClick={onLogout}>

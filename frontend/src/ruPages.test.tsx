@@ -14,9 +14,17 @@ import { App } from './App'
 import { leaves } from './i18n/bundleTools'
 import en from './i18n/en.json'
 import ru from './i18n/ru.json'
+import { setWide } from './test-viewport'
 
 // Pages, dialogs and message states with the UI language Russian: no text on them
 // is an `en` leaf value (R15-S3), and the names and roles keep their case (R15-S4).
+
+// jsdom has no layout: the menu's placement would find its opener off screen. Placement
+// is checked in the browser (e2e/rail.spec.ts).
+vi.mock('./ui/overlayPosition', async (importActual) => ({
+  ...(await importActual<typeof import('./ui/overlayPosition')>()),
+  watchOverlayPosition: () => () => {},
+}))
 
 const fetchMock = vi.fn()
 
@@ -147,7 +155,9 @@ function backend(role?: string, routes: Record<string, Route> = {}) {
   })
 }
 
-function open(path: string) {
+// `wide` is the layout: false below 64rem (the header), true at 64rem and wider (the rail).
+function open(path: string, wide = false) {
+  setWide(wide)
   window.history.replaceState(null, '', path)
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -590,9 +600,25 @@ test('[web-client/R15-S3] Russian pages show Russian text: the set-password mess
   expectNoEnglish('set-password link invalid')
 })
 
+test('[web-client/R15-S4] At 64rem and wider the menu head shows the name and the role on separate lines', async () => {
+  backend('TEACHER')
+  open('/teacher', true)
+  await heading(ru.cabinet.teacher)
+  fireEvent.click(
+    await screen.findByRole('button', { name: ru.header.profile }),
+  )
+  const menu = screen.getByRole('menu')
+  const head = document.getElementById(menu.getAttribute('aria-labelledby')!)!
+  expect(Array.from(head.children).map((part) => part.textContent)).toEqual([
+    'Анна',
+    ru.roles.TEACHER,
+  ])
+})
+
 test('[web-client/R15-S4] Names and roles keep their case', async () => {
   backend('TEACHER')
-  const teacher = open('/teacher')
+  // below 64rem: the header reads name and role on one line
+  const teacher = open('/teacher', false)
   await heading(ru.cabinet.teacher)
   expect(await screen.findByText('Анна (учитель)')).toBeTruthy()
   teacher.unmount()
@@ -603,7 +629,7 @@ test('[web-client/R15-S4] Names and roles keep their case', async () => {
     'GET admin/teachers': () => json([withoutPassword, withPassword]),
     'POST admin/users/2/reset-link': () => json({ link: 'http://x/#token=t' }),
   })
-  open('/admin')
+  open('/admin', false)
   const [invited, reset] = await within(
     await screen.findByRole('list'),
   ).findAllByRole('listitem')

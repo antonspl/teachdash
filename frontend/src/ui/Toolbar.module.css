@@ -3,3 +3,8 @@
   justify-content: flex-end;
   padding: var(--space-group) var(--space-group) 0;
 }
+
+.inMain {
+  padding: 0;
+  margin-bottom: var(--space-block);
+}

@@ -166,7 +166,12 @@
     "wrongPassword": "Текущий пароль неверный. Попробуйте ещё раз.",
     "passwordValidationFailed": "Пароли не приняты. Проверьте их и попробуйте ещё раз."
   },
+  "rail": {
+    "label": "Главное меню",
+    "teachers": "Учителя"
+  },
   "uiLanguage": {
+    "menuLabel": "Язык интерфейса",
     "label": "Язык",
     "name": {
       "en": "English",

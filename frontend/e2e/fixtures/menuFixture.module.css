@@ -26,3 +26,14 @@
     justify-content: flex-end;
   }
 }
+
+.customTrigger {
+  min-height: var(--control-height);
+  padding: 0 var(--space-group);
+  border: var(--border-width) solid var(--color-control-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+}

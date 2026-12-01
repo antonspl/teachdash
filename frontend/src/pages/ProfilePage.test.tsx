@@ -12,6 +12,14 @@ import '../i18n'
 import { App } from '../App'
 import en from '../i18n/en.json'
 import buttonStyles from '../ui/Button.module.css'
+import { setWide } from '../test-viewport'
+
+// jsdom has no layout: the menu's placement would find its opener off screen. Placement
+// is checked in the browser (e2e/rail.spec.ts).
+vi.mock('../ui/overlayPosition', async (importActual) => ({
+  ...(await importActual<typeof import('../ui/overlayPosition')>()),
+  watchOverlayPosition: () => () => {},
+}))
 
 const fetchMock = vi.fn()
 
@@ -64,7 +72,9 @@ function languagesResponse(codes = ['de', 'en', 'ru']) {
   )
 }
 
-function open(path = '/profile') {
+// `wide` is the layout: false below 64rem (the header), true at 64rem and wider (the rail).
+function open(path = '/profile', wide = false) {
+  setWide(wide)
   return render(
     <MemoryRouter initialEntries={[path]}>
       <App />
@@ -73,25 +83,29 @@ function open(path = '/profile') {
 }
 
 test('[web-profile/R1-S1] Each role opens the profile', async () => {
-  for (const [role, cabinet] of [
-    ['ADMIN', en.cabinet.admin],
-    ['TEACHER', en.cabinet.teacher],
-    ['STUDENT', en.cabinet.student],
-  ]) {
-    // given
-    fetchMock.mockResolvedValue(userResponse(role, `Name of ${role}`))
+  for (const wide of [false, true]) {
+    fetchMock.mockReset()
+    for (const [role, cabinet] of [
+      ['ADMIN', en.cabinet.admin],
+      ['TEACHER', en.cabinet.teacher],
+      ['STUDENT', en.cabinet.student],
+    ]) {
+      // given
+      fetchMock.mockResolvedValue(userResponse(role, `Name of ${role}`))
 
-    // when
-    const view = open()
+      // when
+      const view = open('/profile', wide)
 
-    // then
-    expect(
-      await screen.findByRole('heading', { name: en.profile.title }),
-      role,
-    ).toBeTruthy()
-    expect(screen.getByText(new RegExp(`Name of ${role}`)), role).toBeTruthy()
-    expect(screen.queryByText(cabinet), role).toBeNull()
-    view.unmount()
+      // then
+      expect(
+        await screen.findByRole('heading', { name: en.profile.title }),
+        role,
+      ).toBeTruthy()
+      expect(headerHas(`Name of ${role}`, wide), role).toBe(true)
+      // at 64rem and wider the rail item carries the cabinet's name; the page does not
+      expect(screen.queryByRole('heading', { name: cabinet }), role).toBeNull()
+      view.unmount()
+    }
   }
 })
 
@@ -183,12 +197,20 @@ function sentBody(call: unknown[]): unknown {
   return JSON.parse((call[1] as RequestInit).body as string)
 }
 
-function headerHas(text: string) {
-  return screen.getAllByText(new RegExp(text)).length > 0
+// The signed-in name: the header below 64rem; the opened menu's head at 64rem and wider.
+function headerHas(text: string, wide = false) {
+  if (!wide) return screen.getAllByText(new RegExp(text)).length > 0
+  const trigger = screen.getByRole('button', { name: en.header.profile })
+  fireEvent.click(trigger)
+  const menu = screen.getByRole('menu')
+  const head = document.getElementById(menu.getAttribute('aria-labelledby')!)!
+  const shown = new RegExp(text.replace(' \\(', '')).test(head.textContent!)
+  fireEvent.keyDown(menu, { key: 'Escape' })
+  return shown
 }
 
-async function openForm() {
-  open()
+async function openForm(wide = false) {
+  open('/profile', wide)
   return screen.findByLabelText(en.profile.name)
 }
 
@@ -203,32 +225,36 @@ function typeName(value: string) {
 }
 
 test('[web-profile/R2-S2] Form and header show what the backend returned', async () => {
-  // given
-  teacherWithSave(() =>
-    Promise.resolve(userResponse('TEACHER', 'Anna S.', 'Asia/Dubai')),
-  )
-  await openForm()
+  for (const wide of [false, true]) {
+    cleanup()
+    fetchMock.mockReset()
+    // given
+    teacherWithSave(() =>
+      Promise.resolve(userResponse('TEACHER', 'Anna S.', 'Asia/Dubai')),
+    )
+    await openForm(wide)
 
-  // when
-  typeName('  Anna S.  ')
-  pressSave()
+    // when
+    typeName('  Anna S.  ')
+    pressSave()
 
-  // then
-  expect(await screen.findByText(en.profile.saved)).toBeTruthy()
-  expect(
-    (screen.getByLabelText(en.profile.name) as HTMLInputElement).value,
-  ).toBe('Anna S.')
-  expect(
-    (screen.getByLabelText(en.profile.timeZone) as HTMLSelectElement).value,
-  ).toBe('Asia/Dubai')
-  expect(headerHas('Anna S\\. \\(')).toBe(true)
-  expect(screen.queryByText(/Anna Smith/)).toBeNull()
-  expect(saves()).toHaveLength(1)
-  expect(sentBody(saves()[0])).toEqual({
-    name: '  Anna S.  ',
-    timeZone: 'UTC',
-    nativeLanguage: 'ru',
-  })
+    // then
+    expect(await screen.findByText(en.profile.saved)).toBeTruthy()
+    expect(
+      (screen.getByLabelText(en.profile.name) as HTMLInputElement).value,
+    ).toBe('Anna S.')
+    expect(
+      (screen.getByLabelText(en.profile.timeZone) as HTMLSelectElement).value,
+    ).toBe('Asia/Dubai')
+    expect(headerHas('Anna S\\. \\(', wide)).toBe(true)
+    expect(screen.queryByText(/Anna Smith/)).toBeNull()
+    expect(saves()).toHaveLength(1)
+    expect(sentBody(saves()[0])).toEqual({
+      name: '  Anna S.  ',
+      timeZone: 'UTC',
+      nativeLanguage: 'ru',
+    })
+  }
 })
 
 test('[web-profile/R2-S3] Success message goes away on the next edit', async () => {
@@ -269,23 +295,79 @@ test('[web-profile/R2-S4] An empty name is not sent', async () => {
 })
 
 test('[web-profile/R2-S5] Values the backend rejects', async () => {
-  for (const [role, message] of [
-    ['TEACHER', en.profile.validationFailedTeacher],
-    ['STUDENT', en.profile.validationFailed],
-  ] as const) {
-    // given
+  for (const wide of [false, true]) {
+    cleanup()
     fetchMock.mockReset()
-    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
-      if (url === '/api/me' && init?.method === 'PATCH') {
-        return Promise.resolve(problem(400, 'VALIDATION_FAILED'))
+    for (const [role, message] of [
+      ['TEACHER', en.profile.validationFailedTeacher],
+      ['STUDENT', en.profile.validationFailed],
+    ] as const) {
+      // given
+      fetchMock.mockReset()
+      fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+        if (url === '/api/me' && init?.method === 'PATCH') {
+          return Promise.resolve(problem(400, 'VALIDATION_FAILED'))
+        }
+        if (url === '/api/languages') {
+          return languagesResponse()
+        }
+        return Promise.resolve(userResponse(role))
+      })
+      const view = open('/profile', wide)
+      try {
+        await screen.findByLabelText(en.profile.name)
+        typeName('Anna Typed')
+
+        // when
+        pressSave()
+
+        // then
+        expect(await screen.findByText(message), role).toBeTruthy()
+        expect(message).toMatch(/name/)
+        expect(message).toMatch(/time zone/)
+        expect(/native language/.test(message), role).toBe(role === 'TEACHER')
+        expect(
+          (screen.getByLabelText(en.profile.name) as HTMLInputElement).value,
+        ).toBe('Anna Typed')
+        expect(headerHas('Anna Smith', wide)).toBe(true)
+        expect(
+          (
+            screen.getByRole('button', {
+              name: en.profile.save,
+            }) as HTMLButtonElement
+          ).disabled,
+        ).toBe(false)
+        pressSave()
+        await waitFor(() => expect(saves()).toHaveLength(2))
+      } finally {
+        view.unmount()
       }
-      if (url === '/api/languages') {
-        return languagesResponse()
-      }
-      return Promise.resolve(userResponse(role))
-    })
-    const view = open()
-    try {
+    }
+  }
+})
+
+test('[web-profile/R2-S6] Save that fails for another reason', async () => {
+  for (const wide of [false, true]) {
+    cleanup()
+    fetchMock.mockReset()
+    for (const [failure, message] of [
+      [
+        () => Promise.reject(new TypeError('Failed to fetch')),
+        en.errors.generic,
+      ],
+      [
+        () => Promise.resolve(problem(500, 'INTERNAL_ERROR')),
+        en.errors.INTERNAL_ERROR,
+      ],
+      [
+        () => Promise.resolve(problem(403, 'CSRF_INVALID')),
+        en.errors.CSRF_INVALID,
+      ],
+    ] as const) {
+      // given
+      fetchMock.mockReset()
+      teacherWithSave(failure)
+      const view = open('/profile', wide)
       await screen.findByLabelText(en.profile.name)
       typeName('Anna Typed')
 
@@ -293,14 +375,14 @@ test('[web-profile/R2-S5] Values the backend rejects', async () => {
       pressSave()
 
       // then
-      expect(await screen.findByText(message), role).toBeTruthy()
-      expect(message).toMatch(/name/)
-      expect(message).toMatch(/time zone/)
-      expect(/native language/.test(message), role).toBe(role === 'TEACHER')
-      expect(
-        (screen.getByLabelText(en.profile.name) as HTMLInputElement).value,
-      ).toBe('Anna Typed')
-      expect(headerHas('Anna Smith')).toBe(true)
+      const profileForm = field(en.profile.name).closest('form')!
+      const passwordForm = field(en.profile.currentPassword).closest('form')!
+      expect((await within(profileForm).findByRole('alert')).textContent).toBe(
+        message,
+      )
+      expect(within(passwordForm).queryByRole('alert')).toBeNull()
+      expect(screen.queryByRole('heading', { name: en.login.title })).toBeNull()
+      expect(headerHas('Anna Smith', wide)).toBe(true)
       expect(
         (
           screen.getByRole('button', {
@@ -308,53 +390,8 @@ test('[web-profile/R2-S5] Values the backend rejects', async () => {
           }) as HTMLButtonElement
         ).disabled,
       ).toBe(false)
-      pressSave()
-      await waitFor(() => expect(saves()).toHaveLength(2))
-    } finally {
       view.unmount()
     }
-  }
-})
-
-test('[web-profile/R2-S6] Save that fails for another reason', async () => {
-  for (const [failure, message] of [
-    [() => Promise.reject(new TypeError('Failed to fetch')), en.errors.generic],
-    [
-      () => Promise.resolve(problem(500, 'INTERNAL_ERROR')),
-      en.errors.INTERNAL_ERROR,
-    ],
-    [
-      () => Promise.resolve(problem(403, 'CSRF_INVALID')),
-      en.errors.CSRF_INVALID,
-    ],
-  ] as const) {
-    // given
-    fetchMock.mockReset()
-    teacherWithSave(failure)
-    const view = open()
-    await screen.findByLabelText(en.profile.name)
-    typeName('Anna Typed')
-
-    // when
-    pressSave()
-
-    // then
-    const profileForm = field(en.profile.name).closest('form')!
-    const passwordForm = field(en.profile.currentPassword).closest('form')!
-    expect((await within(profileForm).findByRole('alert')).textContent).toBe(
-      message,
-    )
-    expect(within(passwordForm).queryByRole('alert')).toBeNull()
-    expect(screen.queryByRole('heading', { name: en.login.title })).toBeNull()
-    expect(headerHas('Anna Smith')).toBe(true)
-    expect(
-      (
-        screen.getByRole('button', {
-          name: en.profile.save,
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(false)
-    view.unmount()
   }
 })
 

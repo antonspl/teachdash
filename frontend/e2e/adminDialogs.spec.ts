@@ -8,7 +8,7 @@ import {
 } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { createTeacher, loginAsAdminInUi } from './accounts'
+import { chooseLanguage, createTeacher, loginAsAdminInUi } from './accounts'
 import { holdRequest } from './hold'
 
 const TEACHERS = '**/api/admin/teachers'
@@ -105,7 +105,7 @@ test('[web-client/R32-S2] Header Close, Cancel and Escape restore the actual ope
     }
   })
   for (const t of [en, ru]) {
-    if (t === ru) await page.getByLabel(en.uiLanguage.label).selectOption('ru')
+    if (t === ru) await chooseLanguage(page, 'ru')
     for (const [opener, cancel] of [
       [button(page, t.adminTeachers.add), t.adminTeachers.create.cancel],
       [

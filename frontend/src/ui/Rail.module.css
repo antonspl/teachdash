@@ -1,0 +1,127 @@
+.rail {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-adjacent);
+  height: 100vh;
+  padding-block: var(--space-group);
+  background: var(--color-rail);
+  border-inline-end: var(--border-width) solid var(--color-divider);
+}
+
+.wordmark {
+  margin: 0 0 var(--space-group);
+  padding-inline: var(--space-adjacent);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-height-tight);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-adjacent);
+}
+
+.item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-adjacent);
+  width: 100%;
+  min-height: var(--rail-item-height);
+  padding: var(--space-inline) var(--space-adjacent);
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  line-height: var(--line-height-tight);
+  text-align: center;
+  text-decoration: none;
+  hyphens: auto;
+  overflow-wrap: break-word;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast),
+    color var(--duration-fast);
+}
+
+.iconRow {
+  position: relative;
+  display: flex;
+}
+
+/* The chevron sits to the right of the icon without moving it, so the icon and the word
+   below stay centred like the other items. */
+.iconRow > svg:last-child {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: calc(100% + var(--space-adjacent));
+  translate: 0 -50%;
+}
+
+.item svg {
+  color: var(--color-text-muted);
+  transition: color var(--duration-fast);
+}
+
+@media (hover: hover) {
+  .item:not([aria-current='page']):hover {
+    background: var(--color-surface-sunken);
+  }
+}
+
+.item[aria-expanded='true'] {
+  background: var(--color-surface-sunken);
+}
+
+.item[aria-current='page'] {
+  background: var(--color-surface);
+  font-weight: var(--weight-strong);
+}
+
+.item[aria-current='page'][aria-expanded='true'] {
+  background: var(--color-surface-sunken);
+}
+
+.item[aria-current='page'] > svg,
+.item[aria-current='page'] .iconRow > svg:first-child {
+  color: var(--color-accent);
+}
+
+.item[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--selection-bar-width);
+  background: var(--color-accent);
+}
+
+.item:active {
+  background: var(--color-neutral-background);
+}
+
+/* After the hover block, which would otherwise win on specificity. */
+.item:not([aria-current='page']):active {
+  background: var(--color-neutral-background);
+}
+
+.item:focus-visible {
+  outline-offset: calc(-1 * var(--border-width-strong) - var(--focus-offset));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item,
+  .item svg {
+    transition: none;
+  }
+}

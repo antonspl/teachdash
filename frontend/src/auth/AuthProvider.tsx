@@ -28,13 +28,15 @@ export type SessionEnded = { path: string }
 export type AuthState =
   | { status: 'loading' }
   | { status: 'error' }
-  | { status: 'anonymous'; sessionEnded?: SessionEnded }
+  // `loggedOut`: the person pressed Log out; the login page consumes it once.
+  | { status: 'anonymous'; sessionEnded?: SessionEnded; loggedOut?: boolean }
   | { status: 'user'; user: User }
 
 export type AuthContextValue = {
   state: AuthState
   login: (email: string, password: string) => Promise<User>
   logout: () => Promise<void>
+  clearLoggedOut: () => void
   setPasswordWithLink: (token: string, password: string) => Promise<User>
   updateProfile: (
     name: string,
@@ -136,7 +138,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw error
       }
     }
-    setState({ status: 'anonymous' })
+    setState({ status: 'anonymous', loggedOut: true })
+  }, [])
+
+  const clearLoggedOut = useCallback(() => {
+    setState((prev) =>
+      prev.status === 'anonymous' && prev.loggedOut
+        ? { status: 'anonymous', sessionEnded: prev.sessionEnded }
+        : prev,
+    )
   }, [])
 
   const retry = useCallback(() => {
@@ -149,11 +159,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       state,
       login,
       logout,
+      clearLoggedOut,
       setPasswordWithLink,
       updateProfile,
       retry,
     }),
-    [state, login, logout, setPasswordWithLink, updateProfile, retry],
+    [
+      state,
+      login,
+      logout,
+      clearLoggedOut,
+      setPasswordWithLink,
+      updateProfile,
+      retry,
+    ],
   )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

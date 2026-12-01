@@ -512,3 +512,13 @@ test('[web-client/R13-S6] The icon-led select rules', () => {
   // and the arrow stays right after the select, so the disabled rule still matches it
   expect(squash(css)).toContain('.select:disabled + .arrow')
 })
+
+test('[web-client/R36-S2] Only the rail layout takes the full viewport height', () => {
+  // given the CSS of the app frame
+  const css = ui('AppFrame')
+
+  // then the layout below 64rem has no frame rule of its own, so it stays as before
+  expect(squash(css)).not.toContain('.frame')
+  expect(rule(css, '.withRail')).toContain('min-height: 100vh;')
+  expect(squash(css).match(/min-height/g)).toHaveLength(1)
+})

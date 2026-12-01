@@ -10,14 +10,16 @@ own name, time zone and password, and a teacher also changes their native langua
 
 The web client SHALL show a profile page at `/profile` to a logged-in user of any role;
 an anonymous visitor gets the login page. The page SHALL show the user's email as plain
-text, a profile form and a password form, and the cabinet header with a "Back to
-cabinet" button, which opens the user's own cabinet, in place of "Profile". All text
-SHALL come from the translation resources.
+text, a profile form and a password form. Below 64rem it SHALL also show the cabinet
+header with a "Back to cabinet" button, which opens the user's own cabinet, in place of
+"Profile". At 64rem and wider it SHALL have no header and no "Back to cabinet": the
+rail's first item opens the user's own cabinet and the Profile menu shows the user's
+name (web-client R36). All text SHALL come from the translation resources.
 
 #### Scenario: web-profile/R1-S1 Each role opens the profile
 - **GIVEN** a logged-in admin, a logged-in teacher and a logged-in student, one at a time
 - **WHEN** each opens `/profile`
-- **THEN** each sees the profile page with their own name in the header, and nobody is sent to a cabinet
+- **THEN** each sees the profile page with their own name in the header below 64rem, or in the head of the opened Profile menu at 64rem and wider, and nobody is sent to a cabinet
 
 #### Scenario: web-profile/R1-S2 Anonymous visitor gets the login page
 - **GIVEN** nobody is logged in
@@ -31,7 +33,7 @@ SHALL come from the translation resources.
 - **AND** the name field holds "Anna Smith", the time zone select has "Europe/Moscow" selected, and the three password fields are empty
 
 #### Scenario: web-profile/R1-S4 Back to cabinet opens the user's own cabinet
-- **GIVEN** a logged-in student on `/profile`
+- **GIVEN** a logged-in student on `/profile` below 64rem
 - **WHEN** the student presses "Back to cabinet"
 - **THEN** `/student` is shown
 
@@ -49,6 +51,12 @@ SHALL come from the translation resources.
 - **GIVEN** the request for the current user fails with a network error
 - **WHEN** `/profile` is opened
 - **THEN** the translated startup error with a "Try again" button is shown, as on a cabinet page
+
+#### Scenario: web-profile/R1-S8 The rail's first item replaces Back to cabinet at 64rem and wider
+- **GIVEN** a logged-in student on `/profile` at 64rem and wider, and in a separate run a logged-in admin
+- **WHEN** the person opens the page and then activates the rail's first item
+- **THEN** the page has no header and no "Back to cabinet" button
+- **AND** the student's rail item opens `/student` and the admin's rail item "Teachers" opens `/admin`
 
 ### Requirement: R2 Change name and time zone
 

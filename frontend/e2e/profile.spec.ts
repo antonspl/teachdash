@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
-import { createTeacherAndLoginInUi } from './accounts'
+import {
+  createTeacherAndLoginInUi,
+  expectUserName,
+  goToProfile,
+  logOut,
+} from './accounts'
 
 test('[web-profile/R2-S1] Saved profile survives a reload', async ({
   page,
@@ -8,7 +13,7 @@ test('[web-profile/R2-S1] Saved profile survives a reload', async ({
   baseURL,
 }) => {
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
-  await page.getByRole('button', { name: en.header.profile }).click()
+  await goToProfile(page)
   await expect(page).toHaveURL(/\/profile$/)
 
   await page.getByLabel(en.profile.name).fill('Anna S.')
@@ -17,7 +22,7 @@ test('[web-profile/R2-S1] Saved profile survives a reload', async ({
   await expect(page.getByText(en.profile.saved)).toBeVisible()
   await page.reload()
 
-  await expect(page.getByText(/^Anna S\./)).toBeVisible()
+  await expectUserName(page, /^Anna S\./)
   await expect(page.getByLabel(en.profile.name)).toHaveValue('Anna S.')
   await expect(page.getByLabel(en.profile.timeZone)).toHaveValue('Asia/Dubai')
 })
@@ -33,7 +38,7 @@ test('[web-profile/R3-S1] Password change keeps the user logged in', async ({
     baseURL,
     'Anna',
   )
-  await page.getByRole('button', { name: en.header.profile }).click()
+  await goToProfile(page)
   await expect(page).toHaveURL(/\/profile$/)
 
   await page
@@ -54,7 +59,7 @@ test('[web-profile/R3-S1] Password change keeps the user logged in', async ({
   await page.getByRole('button', { name: en.profile.save }).click()
   await expect(page.getByText(en.profile.saved)).toBeVisible()
 
-  await page.getByRole('button', { name: en.header.logout }).click()
+  await logOut(page)
   await expect(page).toHaveURL(/\/login$/)
 
   await page.getByLabel(en.login.email).fill(email)
@@ -82,7 +87,7 @@ test('[web-profile/R1-S5] Page fits a phone', async ({
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'W'.repeat(200))
 
   // when /profile is opened, and then /teacher
-  await page.getByRole('button', { name: en.header.profile }).click()
+  await goToProfile(page)
   await expect(page).toHaveURL(/\/profile$/)
   await expect(
     page.getByRole('heading', { name: en.profile.title }),

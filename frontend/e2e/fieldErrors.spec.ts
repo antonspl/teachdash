@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
-import { createTeacherAndLoginInUi, loginAsAdminInUi } from './accounts'
+import {
+  createTeacherAndLoginInUi,
+  expectUserName,
+  goToProfile,
+  loginAsAdminInUi,
+} from './accounts'
 
 test('[web-client/R17-S5] Taken email against the real backend', async ({
   page,
@@ -55,7 +60,7 @@ test('[web-client/R17-S6] Wrong current password against the real backend', asyn
 }) => {
   // given a logged-in teacher with a known password on /profile
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
-  await page.getByRole('button', { name: en.header.profile }).click()
+  await goToProfile(page)
   await expect(page).toHaveURL(/\/profile$/)
 
   // when a wrong current password and a valid new one are submitted
@@ -87,7 +92,7 @@ test('[web-client/R17-S7] Too-long name against the real backend', async ({
 }) => {
   // given a logged-in teacher on /profile
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
-  await page.getByRole('button', { name: en.header.profile }).click()
+  await goToProfile(page)
   await expect(page).toHaveURL(/\/profile$/)
 
   // when a name of 201 "Я" is saved
@@ -105,6 +110,6 @@ test('[web-client/R17-S7] Too-long name against the real backend', async ({
     form.getByRole('status').or(form.getByRole('alert')),
   ).toHaveCount(0)
   await expect(name).toHaveValue(longName)
-  await expect(page.getByText(/^Anna/).first()).toBeVisible()
+  await expectUserName(page, /^Anna/)
   await expect(page.getByText(longName)).toHaveCount(0)
 })

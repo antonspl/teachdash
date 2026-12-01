@@ -1,7 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { createTeacherAndLoginInUi, loginAsAdminInUi } from './accounts'
+import {
+  createTeacherAndLoginInUi,
+  goToProfile,
+  loginAsAdminInUi,
+} from './accounts'
 
 const STORAGE_KEY = 'teachdash.lang'
 
@@ -72,7 +76,7 @@ test('[web-client/R30-S2] The profile form keeps the border and the ring on a wr
 }) => {
   // given a teacher whose wrong current password was just refused
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
-  await page.getByRole('button', { name: en.header.profile }).click()
+  await goToProfile(page)
   const current = page.getByLabel(en.profile.currentPassword, { exact: true })
   await current.fill('wrong-pass-1')
   await page
@@ -130,7 +134,7 @@ test('[web-client/R30-S6] The profile password form hints look like errors', asy
 }) => {
   // given a teacher on /profile
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
-  await page.getByRole('button', { name: en.header.profile }).click()
+  await goToProfile(page)
   const next = page.getByLabel(en.profile.newPassword, { exact: true })
   const repeat = page.getByLabel(en.profile.repeatPassword, { exact: true })
 

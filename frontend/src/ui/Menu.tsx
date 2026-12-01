@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { KeyboardEvent, MouseEvent } from 'react'
+import type { KeyboardEvent, MouseEvent, ComponentType, RefObject } from 'react'
 import buttonStyles from './Button.module.css'
 import { icons, type IconName } from './icons'
 import styles from './Menu.module.css'
@@ -21,27 +21,63 @@ type ActionHandler = (
 type MenuAction = {
   id: string
   label: string
-  icon: IconName
+  /** Language of the label, when it differs from the page's. */
+  lang?: string
 } & (
-  | { href: string; onSelect?: ActionHandler }
-  | { href?: never; onSelect: ActionHandler }
-)
+  | {
+      kind?: 'item'
+      icon: IconName
+    }
+  | { kind: 'radio'; checked: boolean; icon?: never; href?: never }
+) &
+  (
+    | { href: string; onSelect?: ActionHandler }
+    | { href?: never; onSelect: ActionHandler }
+  )
 
-type MenuGroup = { id: string; actions: MenuAction[] }
+/** A group with a `label` is a `role="group"` named by that visible label. */
+type MenuGroup = { id: string; label?: string; actions: MenuAction[] }
+
+/** What a custom trigger must spread onto its native `<button>`. */
+export type MenuTriggerProps = {
+  ref: RefObject<HTMLButtonElement | null>
+  'aria-haspopup': 'menu'
+  'aria-expanded': boolean
+  'aria-controls': string
+  onClick: () => void
+}
+
+function isModifiedClick(event: MouseEvent<HTMLElement>) {
+  return (
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey ||
+    event.button !== 0
+  )
+}
 
 function menuItems(menu: HTMLElement) {
-  return Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+  return Array.from(
+    menu.querySelectorAll<HTMLElement>(
+      '[role="menuitem"], [role="menuitemradio"]',
+    ),
+  )
 }
 
 export function Menu({
   label,
+  trigger: Trigger,
   tooltip,
   name,
   roleLabel,
   groups,
   placement,
 }: {
-  label: string
+  /** Text of the default trigger; unused when `trigger` is given. */
+  label?: string
+  /** A custom opener component: it must render a native `<button>` with these props. */
+  trigger?: ComponentType<MenuTriggerProps>
   tooltip?: string
   name: string
   roleLabel: string
@@ -126,6 +162,20 @@ export function Menu({
       return
     }
 
+    // A link item (role "menuitem") does not answer Space natively, a button does.
+    if (
+      event.key === ' ' &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      !event.altKey &&
+      event.target instanceof HTMLAnchorElement
+    ) {
+      event.preventDefault()
+      event.target.click()
+      return
+    }
+
     const items = menuItems(event.currentTarget)
     const current = items.findIndex((item) => item === document.activeElement)
     let next: number
@@ -150,20 +200,28 @@ export function Menu({
   }
 
   function renderAction(action: MenuAction) {
-    const Icon = icons[action.icon]
+    const radio = action.kind === 'radio'
+    const Icon = radio ? icons.check : icons[action.icon]
     const children = (
       <>
-        <Icon />
+        {radio && !action.checked ? <span aria-hidden="true" /> : <Icon />}
         <span>{action.label}</span>
       </>
     )
     function select(event: MouseEvent<HTMLElement>) {
       setExpanded(false)
+      if (action.href !== undefined && isModifiedClick(event)) {
+        // The browser handles it (new tab or window); the caller's handler is skipped.
+        opener.current?.focus({ preventScroll: true })
+        return
+      }
       if (opener.current) action.onSelect?.(opener.current, event)
     }
 
     const actionProps = {
-      role: 'menuitem',
+      role: radio ? 'menuitemradio' : 'menuitem',
+      'aria-checked': radio ? action.checked : undefined,
+      lang: action.lang,
       tabIndex: -1,
       className: styles.action,
       onClick: select,
@@ -179,22 +237,30 @@ export function Menu({
     )
   }
 
+  const triggerProps: MenuTriggerProps = {
+    ref: opener,
+    'aria-haspopup': 'menu',
+    'aria-expanded': expanded,
+    'aria-controls': id,
+    onClick: () => {
+      if (expanded) opener.current?.focus({ preventScroll: true })
+      setExpanded(!expanded)
+    },
+  }
+
   return (
     <>
-      <button
-        ref={opener}
-        type="button"
-        className={`${buttonStyles.button} ${buttonStyles.quiet}`}
-        aria-haspopup="menu"
-        aria-expanded={expanded}
-        aria-controls={id}
-        onClick={() => {
-          if (expanded) opener.current?.focus({ preventScroll: true })
-          setExpanded(!expanded)
-        }}
-      >
-        {label}
-      </button>
+      {Trigger ? (
+        <Trigger {...triggerProps} />
+      ) : (
+        <button
+          {...triggerProps}
+          type="button"
+          className={`${buttonStyles.button} ${buttonStyles.quiet}`}
+        >
+          {label}
+        </button>
+      )}
       {tooltip && (
         <Tooltip triggerRef={opener} text={tooltip} disabled={expanded} />
       )}
@@ -214,7 +280,19 @@ export function Menu({
         {groups.map((group) => (
           <Fragment key={group.id}>
             <div className={styles.divider} role="separator" />
-            {group.actions.map(renderAction)}
+            {group.label === undefined ? (
+              group.actions.map(renderAction)
+            ) : (
+              <div role="group" aria-labelledby={`${id}-${group.id}-label`}>
+                <div
+                  className={styles.groupLabel}
+                  id={`${id}-${group.id}-label`}
+                >
+                  {group.label}
+                </div>
+                {group.actions.map(renderAction)}
+              </div>
+            )}
           </Fragment>
         ))}
       </div>

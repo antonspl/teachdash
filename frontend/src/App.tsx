@@ -8,6 +8,7 @@ import {
   RequireRole,
   RequireUser,
 } from './auth/guards'
+import { AppFrame } from './ui/AppFrame'
 import { AdminTeachersPage } from './pages/AdminTeachersPage'
 import { CabinetPage } from './pages/CabinetPage'
 import { LoginPage } from './pages/LoginPage'
@@ -35,38 +36,40 @@ export function App() {
           }
         />
         <Route path="/set-password" element={<SetPasswordPage />} />
-        <Route
-          path="/admin"
-          element={
-            <RequireRole role="ADMIN">
-              <AdminTeachersPage />
-            </RequireRole>
-          }
-        />
-        <Route
-          path="/teacher"
-          element={
-            <RequireRole role="TEACHER">
-              <CabinetPage role="TEACHER" />
-            </RequireRole>
-          }
-        />
-        <Route
-          path="/student"
-          element={
-            <RequireRole role="STUDENT">
-              <CabinetPage role="STUDENT" />
-            </RequireRole>
-          }
-        />
-        <Route
-          path="/profile"
-          element={
-            <RequireUser>
-              <ProfilePage />
-            </RequireUser>
-          }
-        />
+        <Route element={<AppFrame />}>
+          <Route
+            path="/admin"
+            element={
+              <RequireRole role="ADMIN">
+                <AdminTeachersPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/teacher"
+            element={
+              <RequireRole role="TEACHER">
+                <CabinetPage role="TEACHER" />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/student"
+            element={
+              <RequireRole role="STUDENT">
+                <CabinetPage role="STUDENT" />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <RequireUser>
+                <ProfilePage />
+              </RequireUser>
+            }
+          />
+        </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </AuthProvider>

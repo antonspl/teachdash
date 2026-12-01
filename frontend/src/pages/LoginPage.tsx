@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { ApiError } from '../api/client'
@@ -30,7 +30,7 @@ function belongsTo(path: string, cabinet: string): boolean {
 export function LoginPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { state, login } = useAuth()
+  const { state, login, clearLoggedOut } = useAuth()
   const reachability = useReachability()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -44,6 +44,15 @@ export function LoginPage() {
     { key: 'password', backend: 'password', ref: passwordRef },
   ])
   const { errors } = fieldErrors
+
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const loggedOut = state.status === 'anonymous' && state.loggedOut === true
+  // Log out was pressed: focus the heading once, then drop the flag.
+  useEffect(() => {
+    if (!loggedOut) return
+    titleRef.current?.focus()
+    clearLoggedOut()
+  }, [loggedOut, clearLoggedOut])
 
   const remembered =
     state.status === 'anonymous' ? state.sessionEnded?.path : undefined
@@ -81,7 +90,9 @@ export function LoginPage() {
   return (
     <Page>
       <LanguageRow />
-      <Title>{t('login.title')}</Title>
+      <Title ref={titleRef} tabIndex={-1}>
+        {t('login.title')}
+      </Title>
       {reachability === 'unreachable' ? (
         <StatusMessage tone="danger">{t('login.unreachable')}</StatusMessage>
       ) : null}

@@ -5,6 +5,7 @@ import {
   useState,
   type FormEvent,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -33,7 +34,6 @@ import { StatusBadge } from '../ui/StatusBadge'
 import { StatusMessage, type StatusTone } from '../ui/StatusMessage'
 import { Text } from '../ui/Text'
 import { TextInput } from '../ui/TextInput'
-import { Toolbar } from '../ui/Toolbar'
 import { useFieldErrors } from '../ui/useFieldErrors'
 import type { IconName } from '../ui/icons'
 
@@ -160,10 +160,12 @@ function TeacherRow({
 
 function CreateDialog({
   opener,
+  fallbackFocus,
   onCancel,
   onCreated,
 }: {
   opener: HTMLElement
+  fallbackFocus: RefObject<HTMLElement | null>
   onCancel: () => void
   onCreated: (created: { id: string; name: string; link: string }) => void
 }) {
@@ -273,6 +275,7 @@ function CreateDialog({
     <Dialog
       title={t('adminTeachers.create.title')}
       returnFocusTo={opener}
+      fallbackFocus={fallbackFocus}
       initialFocus={nameRef}
       onCancel={() => {
         if (!inFlight.current) {
@@ -513,15 +516,13 @@ export function AdminTeachersPage() {
     <CabinetPage
       role="ADMIN"
       toolbar={
-        <Toolbar>
-          <Button
-            ref={addTeacher}
-            icon="plus"
-            onClick={(event) => setCreating({ opener: event.currentTarget })}
-          >
-            {t('adminTeachers.add')}
-          </Button>
-        </Toolbar>
+        <Button
+          ref={addTeacher}
+          icon="plus"
+          onClick={(event) => setCreating({ opener: event.currentTarget })}
+        >
+          {t('adminTeachers.add')}
+        </Button>
       }
     >
       {shownLink && !linkRowShown ? linkBox(true) : null}
@@ -613,6 +614,7 @@ export function AdminTeachersPage() {
       {creating ? (
         <CreateDialog
           opener={creating.opener}
+          fallbackFocus={addTeacher}
           onCancel={() => setCreating(undefined)}
           onCreated={(created) => onCreated(created, creating.opener)}
         />

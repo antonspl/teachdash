@@ -36,6 +36,14 @@
   border-top: var(--border-width) solid var(--color-divider);
 }
 
+.groupLabel {
+  padding: 0 var(--space-inline) var(--space-adjacent);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+  overflow-wrap: break-word;
+}
+
 .action {
   display: grid;
   grid-template-columns: var(--icon-size) minmax(0, 1fr);
@@ -55,6 +63,14 @@
   text-decoration: none;
   overflow-wrap: anywhere;
   cursor: pointer;
+}
+
+.action svg {
+  color: var(--color-text-muted);
+}
+
+.action[aria-checked='true'] {
+  font-weight: var(--weight-strong);
 }
 
 .action:hover,

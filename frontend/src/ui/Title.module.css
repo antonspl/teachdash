@@ -1,4 +1,7 @@
 .title {
+  /* The focus ring of the focusable heading wraps its text, not the whole column. */
+  inline-size: fit-content;
+  max-inline-size: 100%;
   margin: 0 0 var(--space-block);
   font-size: var(--text-title);
   font-weight: var(--weight-strong);
