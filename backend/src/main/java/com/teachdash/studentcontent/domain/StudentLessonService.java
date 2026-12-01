@@ -55,19 +55,22 @@ public class StudentLessonService {
 		if (rows.isEmpty()) {
 			throw ApiException.notFound();
 		}
-		Map<UUID, StudentPart> parts = new LinkedHashMap<>();
+		Map<UUID, List<StudentItem>> itemsByPart = new LinkedHashMap<>();
+		Map<UUID, String> partTitles = new LinkedHashMap<>();
 		for (LessonRow row : rows) {
 			if (row.partId() == null) {
 				continue;
 			}
-			StudentPart part = parts.computeIfAbsent(row.partId(),
-					id -> new StudentPart(id, row.partTitle(), new ArrayList<>()));
+			partTitles.putIfAbsent(row.partId(), row.partTitle());
+			List<StudentItem> items = itemsByPart.computeIfAbsent(row.partId(), id -> new ArrayList<>());
 			if (row.itemId() != null) {
-				part.items().add(project(row));
+				items.add(project(row));
 			}
 		}
+		List<StudentPart> parts = new ArrayList<>();
+		itemsByPart.forEach((id, items) -> parts.add(new StudentPart(id, partTitles.get(id), List.copyOf(items))));
 		LessonRow first = rows.get(0);
-		return new StudentLesson(first.lessonId(), first.lessonTitle(), List.copyOf(parts.values()));
+		return new StudentLesson(first.lessonId(), first.lessonTitle(), List.copyOf(parts));
 	}
 
 	private StudentItem project(LessonRow row) {
