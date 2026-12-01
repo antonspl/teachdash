@@ -7,7 +7,6 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
-import java.nio.file.AccessDeniedException;
 import java.nio.file.DirectoryIteratorException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -143,7 +142,10 @@ public class DiskFileStorage implements FileStorage {
 			try {
 				stream = Files.newDirectoryStream(directory);
 			}
-			catch (AccessDeniedException e) {
+			catch (NoSuchFileException e) {
+				return;
+			}
+			catch (IOException e) {
 				log.warn("Media listing skips a directory it cannot read: {}", root.relativize(directory));
 				return;
 			}

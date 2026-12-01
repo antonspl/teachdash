@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -43,19 +44,37 @@ class DiskFileStorageTest extends FileStorageContract {
 	}
 
 	@Test
-	@DisplayName("[media-cleanup/R2-S7] list ignores directories outside the key layout and skips a directory it cannot read")
-	void listIgnoresForeignDirectoriesAndSkipsUnreadableOnes() throws IOException {
-		// given a stored file, a foreign directory with a file, a too deep directory, and an unreadable key directory
+	@DisplayName("[media-cleanup/R2-S7] list ignores directories outside the key layout")
+	void listIgnoresForeignDirectories() throws IOException {
+		// given a stored file, a foreign directory with a file, and a too deep directory
 		String key = "ab/cd/00000000-0000-0000-0000-000000000001";
 		storage().put(key, new ByteArrayInputStream(new byte[3]));
 		Files.createDirectories(root.resolve("lost+found"));
 		Files.write(root.resolve("lost+found/file"), new byte[1]);
 		Files.createDirectories(root.resolve("ab/cd/ef"));
 		Files.write(root.resolve("ab/cd/ef/file"), new byte[1]);
+
+		// when list() is called
+		List<String> keys;
+		try (Stream<FileStorage.StoredObject> stream = storage().list()) {
+			keys = stream.map(FileStorage.StoredObject::key).toList();
+		}
+
+		// then only the stored file is returned
+		assertEquals(List.of(key), keys);
+	}
+
+	@Test
+	@DisplayName("[media-cleanup/R2-S7] list skips a key directory it cannot read")
+	void listSkipsUnreadableDirectory() throws IOException {
+		// given a stored file and an unreadable key directory
+		String key = "ab/cd/00000000-0000-0000-0000-000000000001";
+		storage().put(key, new ByteArrayInputStream(new byte[3]));
 		Path unreadable = Files.createDirectories(root.resolve("ee"));
 		boolean restricted = unreadable.toFile().setReadable(false) && !Files.isReadable(unreadable);
-
 		try {
+			assumeTrue(restricted, "directory permissions are not enforced here (running as root)");
+
 			// when list() is called
 			List<String> keys;
 			try (Stream<FileStorage.StoredObject> stream = storage().list()) {
@@ -67,9 +86,6 @@ class DiskFileStorageTest extends FileStorageContract {
 		}
 		finally {
 			unreadable.toFile().setReadable(true);
-		}
-		if (!restricted) {
-			System.out.println("Directory permissions are not enforced here; the unreadable case was not exercised");
 		}
 	}
 }
