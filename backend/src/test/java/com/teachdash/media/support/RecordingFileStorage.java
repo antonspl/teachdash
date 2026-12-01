@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Stream;
 
 import com.teachdash.media.domain.FileStorage;
 
@@ -51,5 +52,10 @@ public class RecordingFileStorage implements FileStorage {
 	@Override
 	public boolean exists(String key) {
 		return delegate.exists(key);
+	}
+
+	@Override
+	public Stream<StoredObject> list() throws IOException {
+		return delegate.list();
 	}
 }

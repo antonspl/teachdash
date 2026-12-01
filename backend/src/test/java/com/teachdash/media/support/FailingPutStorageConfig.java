@@ -3,6 +3,7 @@ package com.teachdash.media.support;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.stream.Stream;
 
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -40,6 +41,11 @@ public class FailingPutStorageConfig {
 			@Override
 			public boolean exists(String key) {
 				return real.exists(key);
+			}
+
+			@Override
+			public Stream<StoredObject> list() throws IOException {
+				return real.list();
 			}
 		};
 	}

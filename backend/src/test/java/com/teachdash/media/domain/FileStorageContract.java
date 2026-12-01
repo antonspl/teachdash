@@ -10,8 +10,16 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -56,6 +64,79 @@ abstract class FileStorageContract {
 		// then the failed put left no file under the key and no temp file
 		assertFalse(storage().exists(KEY));
 		assertEquals(0, fileCount());
+	}
+
+	/** A leftover temporary file of a crashed put, created behind the storage's back; empty when the implementation has none. */
+	protected Optional<String> createLeftoverTemp() throws IOException {
+		return Optional.empty();
+	}
+
+	@Test
+	@DisplayName("[media-cleanup/R2-S7] FileStorage.list returns key, size and last-modified time, and tolerates a file that vanishes")
+	void listReturnsKeysSizesAndTimesAndToleratesVanishingFiles() throws Exception {
+		// given a storage with files put at three keys of different sizes, one of them deleted afterwards
+		String first = "ab/cd/00000000-0000-0000-0000-000000000001";
+		String second = "ab/ce/00000000-0000-0000-0000-000000000002";
+		String third = "cd/ef/00000000-0000-0000-0000-000000000003";
+		Instant before = Instant.now().minusSeconds(5);
+		storage().put(first, new ByteArrayInputStream(new byte[10]));
+		storage().put(second, new ByteArrayInputStream(new byte[20]));
+		storage().put(third, new ByteArrayInputStream(new byte[30]));
+		Instant after = Instant.now().plusSeconds(5);
+		storage().delete(third);
+
+		// when list() is called and the stream is closed
+		List<FileStorage.StoredObject> listed;
+		try (Stream<FileStorage.StoredObject> stream = storage().list()) {
+			listed = stream.toList();
+		}
+
+		// then exactly the two remaining keys come back with their sizes and a last-modified time of the put
+		assertEquals(Set.of(first, second), listed.stream().map(FileStorage.StoredObject::key).collect(Collectors.toSet()));
+		assertEquals(2, listed.size());
+		for (FileStorage.StoredObject object : listed) {
+			assertEquals(object.key().equals(first) ? 10 : 20, object.sizeBytes());
+			assertFalse(object.lastModified().isBefore(before), object.key());
+			assertFalse(object.lastModified().isAfter(after), object.key());
+		}
+
+		// when a file is deleted by another thread while the listing is being read
+		List<String> seen = new ArrayList<>();
+		try (Stream<FileStorage.StoredObject> stream = storage().list()) {
+			Iterator<FileStorage.StoredObject> iterator = stream.iterator();
+			seen.add(iterator.next().key());
+			String other = seen.get(0).equals(first) ? second : first;
+			Thread thread = Thread.ofPlatform().start(() -> {
+				try {
+					storage().delete(other);
+				}
+				catch (IOException e) {
+					throw new IllegalStateException(e);
+				}
+			});
+			thread.join();
+			while (iterator.hasNext()) {
+				seen.add(iterator.next().key());
+			}
+		}
+
+		// then the listing did not fail and returned only keys that were put
+		assertTrue(Set.of(first, second).containsAll(seen));
+
+		// given an empty storage, when list() is called, then it returns no element
+		storage().delete(first);
+		storage().delete(second);
+		try (Stream<FileStorage.StoredObject> stream = storage().list()) {
+			assertEquals(0, stream.count());
+		}
+
+		// given a leftover temporary file of a crashed put (where the implementation has them)
+		Optional<String> temp = createLeftoverTemp();
+		// when list() is called, then the temp file is listed with its key
+		try (Stream<FileStorage.StoredObject> stream = storage().list()) {
+			assertEquals(temp.map(Set::of).orElse(Set.of()),
+					stream.map(FileStorage.StoredObject::key).collect(Collectors.toSet()));
+		}
 	}
 
 	private static final class ThrowingAfter extends InputStream {
