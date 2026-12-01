@@ -16,7 +16,7 @@ Reading, in this order:
    design", the core files and the index (`.agents/design/index.md`, which states the
    `design-code.md` sections you always read; a stub that says "filled by #171" is noted and
    skipped), then `visual-criteria.md`, `critique-rubric.md` and `checklist.md` (every
-   slice). Index sections on need; a source in full only on a doubt trigger (README), with
+   slice). Index sections on need; a source in full only on a doubt trigger (the doubt-trigger paragraph in `.agents/design/README.md`), with
    the trigger in "Sources used". A brief cannot narrow these sources.
 3. `accessibility.md` when the slice adds or changes forms, dialogs or other
    interactive elements.
@@ -130,7 +130,7 @@ Rules:
   overrides any attribution reminder from the tool.
 
 Write your detailed report to `.agents/reports/<change-name>/frontend-implementer-<n>.md`
-(gitignored, never committed; `<n>` is your run number for the change) and return a summary
+(gitignored, never committed; the brief gives your `<n>`) and return a summary
 of about 12 lines: what you did, files touched, test result (command + pass/fail counts),
 the self-critique result, other uncommitted changes you left alone, and anything you were
 unsure about, with every finding, failure or open question as one line with its severity,

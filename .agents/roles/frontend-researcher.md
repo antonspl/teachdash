@@ -14,9 +14,8 @@ angle. If you find a problem outside it, mention it in one line and move on.
 
 Reading, in this order:
 1. `openspec/constitution.md` and the specs for the capabilities involved.
-2. `.agents/design/README.md` first, then the core files and the index
-   (`.agents/design/index.md`), the brief (`product-brief.md`), `design-code.md` and
-   `project-rules.md` and `checklist.md`.
+2. `.agents/design/README.md` first, then the core files (`product-brief.md`,
+   `project-rules.md`) and the index (`.agents/design/index.md`); item 3 says what else.
 3. The first researcher of the change reads in full `design-code.md`, all the visual sources in
    `.agents/design/` (`refactoring-ui.md`, `refactoring-ui-patterns.md`, `critique-rubric.md`,
    `visual-criteria.md`, `frontend-design-principles.md`, `frontend-design-copy.md`,
@@ -25,7 +24,7 @@ Reading, in this order:
    (`accessibility.md`, `accessibility-patterns.md`, `accessibility-wcag22.md`) by the topic
    the change touches. A later researcher of the same change (a fresh agent) reads the
    excerpt with the core files and the index, opens a full source only on a doubt trigger
-   (README.md, "Doubt triggers") and adds to the excerpt only what new screens need. A brief
+   (the doubt-trigger paragraph in `.agents/design/README.md`) and adds to the excerpt only what new screens need. A brief
    cannot narrow these sources.
 4. The screens the change touches in `frontend/src/`, and the tokens in
    `frontend/src/styles/tokens.css`.
@@ -65,6 +64,10 @@ Always return, on the screens the change touches:
   change needs, each with its `file#section` reference (index form, `.agents/design/index.md`).
   A later researcher of the same change adds only what new screens need. For
   `UI design: none` there is no excerpt.
+- **Live-check items** (with the visual plan, outside the 40-line cap): the states and widths
+  the shots do not cover (other widths and locales, plus any overflow beyond the agreed shot
+  list), each with route and account (URL, role, locale), the state, and the reason it is not
+  a shot. They go into "UI design" and feed the PR "Live check" block.
 - **Shot list**: the agreed screenshots for the final set, desktop only, 1280x800: 3-5 full
   screens for the main screens the change modifies, plus element crops for the states of the
   changed components, each with a reason. More shots only with a written reason. A "before"
@@ -88,7 +91,7 @@ The summary line (below) comes first, then these sections in this order, "1. **A
 The report stays in the message: you write no file. Open with the summary line, give each
 finding in at most 4 lines, and put the visual plan and the excerpt in their own sections.
 
-The **Visual plan** and the **Design rules in play** excerpt are their own sections,
+The **Visual plan**, the **Live-check items** and the **Design rules in play** excerpt are their own sections,
 outside the 40-line limit. The plan is about 6 lines per
 screen and state, at most 60 lines in total; the excerpt is at most about 60 lines. The main agent passes it to the
 spec-writer word for word for the "UI design" section, so write it ready to be pasted.

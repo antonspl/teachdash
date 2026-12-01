@@ -46,7 +46,7 @@ Check:
 - No unrequested changes to `scripts/flow/`, `scripts/setup-agents`, `.agents/roles/`, `.agents/design/` or the
   permission files (`.claude/settings.json`, `opencode.json`, `.codex/rules/`).
 
-Report every finding in one pass, most severe first, with no cap on the number of
+Open the report with a summary line. Report every finding in one pass, most severe first, with no cap on the number of
 findings. Each finding is at most 4 lines: file:line, the problem, a concrete failure scenario, then
 `Fix touches:` (other files, specs, tests, shared CSS or components the fix affects, and
 what to re-check) and `Same class elsewhere:` (where the same problem occurs, from a grep).

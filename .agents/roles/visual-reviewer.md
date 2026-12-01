@@ -53,7 +53,7 @@ for changed shared classes, shared CSS or `src/ui` components; a Bash probe only
 specific suspected finding, read-only on the repo, with scratch files only in the
 scratchpad. You run no tests.
 
-Report organised per criterion. Report every finding in one pass, most severe first, with no
+Report organised per criterion; open it with a summary line. Report every finding in one pass, most severe first, with no
 cap on the number of findings. Each finding is at most 4 lines: the screenshot file, the
 problem, the source (file and section) it breaks, then `Fix touches:` (other files, specs,
 tests, shared CSS or components the fix affects, and what to re-check) and

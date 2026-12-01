@@ -110,11 +110,12 @@ too).
   (or its "no screenshots: <reason>" line, which skips it). At the code gate of such a
   PR the main agent gives the engineer the final screenshot folder path
   (`frontend/screenshots/<change-name>/`) and the live-check plan (the "Live check"
-  block of the PR description); the engineer looks and decides whether to attach
+  block of the PR description, written by the main agent from the live-check items in
+  `design.md` and updated from the `frontend-implementer`'s report); the engineer looks and decides whether to attach
   anything. Fix findings as the Code review step in constitution §1 says. After a fix
   from the final review's findings, run again the reviewer(s) whose findings were
   fixed: the `code-gate-reviewer` after a code fix, the `visual-reviewer` after a UI
-  fix. The fix retakes by what it touched, as in `frontend-implementer.md` step 8 and
+  fix. The fix retakes by what it touched, by the retake rule in `frontend-implementer.md` and
   `visual-reviewer.md`: a change to shared CSS, a token or a `src/ui` component retakes
   the whole small set of the agreed shot list; a page-local fix retakes only that
   screen's shots and crops. The `visual-reviewer` re-review gets only the retaken
@@ -124,14 +125,14 @@ too).
   the `frontend-implementer` or the `spec-writer`, and a second research question each
   go to a fresh agent with a focused brief: the fix diff, the earlier findings quoted
   verbatim, the areas to check and permission to open any file from the PR range. For
-  the writing roles on a change touching `frontend/` the brief also gives the earlier
-  report file path, `.agents/reports/<change-name>/<role>-<n>.md`. A re-review checks
+  the writing roles on a change touching `frontend/` the brief also gives the
+  earlier report file path and the new `<n>`, `.agents/reports/<change-name>/<role>-<n>.md`. A re-review checks
   only the fixes and each finding's `Fix touches`. A brief cannot narrow a role's
   sources.
 
   Review reports: every review role reports findings of at most 4 lines each, with
-  `Fix touches` and `Same class elsewhere`, then the Checked block, one `Future:` line
-  and `.agents/review-lessons.md` (the role files give the exact form).
+  `Fix touches` and `Same class elsewhere`, then the Checked block and one `Future:` line;
+  each review role reads `.agents/review-lessons.md` (the role files give the exact form).
 
   Test results for reviews: the backend slice `reviewer` reads the test command and
   counts from the `implementer`'s report. The `code-gate-reviewer` reads the CI result

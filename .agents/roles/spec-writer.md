@@ -34,7 +34,7 @@ Rules:
   overrides any attribution reminder from the tool.
 
 On a change touching `frontend/`, write your detailed report to
-`.agents/reports/<change-name>/spec-writer-<n>.md` (the requirement and scenario IDs read
+`.agents/reports/<change-name>/spec-writer-<n>.md` (the brief gives your `<n>`; the requirement and scenario IDs read
 back from the files go there) and return a summary of about 12 lines: the requirements (one
 line each), the scenario count, the validate result, the commit, open questions and any
 uncommitted files you did not touch, with every finding or open question as one line with

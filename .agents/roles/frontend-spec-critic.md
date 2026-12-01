@@ -60,10 +60,11 @@ against the design sources and the `rules.design` format in `openspec/config.yam
   component missing from the list is a finding, or the `visual-reviewer` will report a
   "list gap"); and the `file#section` references of the "Design rules in play" excerpt,
   which must exist in the sources;
+- the live-check items in "UI design": present, and covering what the shot list leaves out (other widths and locales, any overflow beyond the shot list), each with route, account and state;
 - unanswered design questions: report them as questions for the engineer. The main
   agent asks them, and the spec-writer records the answers in the fix round.
 
-Report every finding in one pass, most severe first, with no cap on the number of
+Open the report with a summary line. Report every finding in one pass, most severe first, with no cap on the number of
 findings, as one report. Each spec finding is at most 4 lines: the spec reference, the
 problem, a concrete failure scenario, whether the problem already exists in `main` or comes
 from this change, then `Fix touches:` (other files, specs, tests, shared CSS or components the

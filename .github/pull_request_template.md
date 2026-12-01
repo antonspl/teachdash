@@ -20,8 +20,8 @@ Closes #
      15 lines at most. Delete the block otherwise. -->
 
 - Route and account (URL, role, locale):
-- Setup:
-- Per item: what to look at, the expected result, the "UI design" reference:
+- Setup steps and test data:
+- Per item: the state, what to look at, the expected result, the "UI design" reference:
 - Widths and locales not shot:
 - Why not a shot:
 
