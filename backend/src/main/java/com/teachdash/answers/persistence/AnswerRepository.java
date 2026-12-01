@@ -1,0 +1,97 @@
+package com.teachdash.answers.persistence;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class AnswerRepository {
+
+	public record AnswerableItem(
+			UUID id,
+			String type,
+			String title,
+			long version,
+			String payload) {
+	}
+
+	private final JdbcClient jdbc;
+
+	AnswerRepository(JdbcClient jdbc) {
+		this.jdbc = jdbc;
+	}
+
+	/** True when the lesson is open for the student; the access row stays locked FOR SHARE until the commit. */
+	public boolean lockOpenLesson(UUID studentId, UUID courseId, UUID lessonId) {
+		return jdbc.sql("""
+				select a.lesson_id
+				from lesson_access a
+				join lessons l on l.id = a.lesson_id and l.course_id = a.course_id
+				where a.course_id = :courseId and a.student_id = :studentId and a.lesson_id = :lessonId
+				for share of a
+				""")
+				.param("courseId", courseId)
+				.param("studentId", studentId)
+				.param("lessonId", lessonId)
+				.query(UUID.class)
+				.optional()
+				.isPresent();
+	}
+
+	public Optional<AnswerableItem> findItemInLesson(UUID lessonId, UUID itemId) {
+		return jdbc.sql("""
+				select i.id, i.type, i.title, i.version, i.payload::text as payload
+				from items i
+				join parts p on p.id = i.part_id
+				where i.id = :itemId and p.lesson_id = :lessonId
+				for key share of i
+				""")
+				.param("itemId", itemId)
+				.param("lessonId", lessonId)
+				.query((rs, rowNum) -> new AnswerableItem(
+						rs.getObject("id", UUID.class),
+						rs.getString("type"),
+						rs.getString("title"),
+						rs.getLong("version"),
+						rs.getString("payload")))
+				.optional();
+	}
+
+	public void upsert(
+			UUID studentId,
+			UUID courseId,
+			AnswerableItem item,
+			String result,
+			String answerJson,
+			String snapshotJson,
+			Instant submittedAt) {
+		jdbc.sql("""
+				insert into answers (student_id, item_id, course_id, item_type, result, answer, item_version,
+				                     item_snapshot, submitted_at)
+				values (:studentId, :itemId, :courseId, :type, :result, cast(:answer as jsonb), :version,
+				        cast(:snapshot as jsonb), :submittedAt)
+				on conflict (student_id, item_id) do update
+				set course_id = excluded.course_id,
+				    item_type = excluded.item_type,
+				    result = excluded.result,
+				    answer = excluded.answer,
+				    item_version = excluded.item_version,
+				    item_snapshot = excluded.item_snapshot,
+				    submitted_at = excluded.submitted_at
+				""")
+				.param("studentId", studentId)
+				.param("itemId", item.id())
+				.param("courseId", courseId)
+				.param("type", item.type())
+				.param("result", result)
+				.param("answer", answerJson)
+				.param("version", item.version())
+				.param("snapshot", snapshotJson)
+				.param("submittedAt", Timestamp.from(submittedAt))
+				.update();
+	}
+}

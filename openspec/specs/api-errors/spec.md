@@ -8,7 +8,7 @@ show each error next to the field it belongs to, and how a malformed path id is 
 
 ### Requirement: R1 Validation errors name each failing field
 A 400 `VALIDATION_FAILED` response SHALL carry `errors`: one `{field, code}` per failing
-field, sorted as strings by field, then code. `field` is the dotted body path (`[i]` for
+field, sorted by field (list indexes compared as numbers), then code. `field` is the dotted body path (`[i]` for
 list items) or the query parameter name. Several broken rules give the first of
 `REQUIRED`, `TOO_SHORT`/`TOO_LONG`, `INVALID_FORMAT`/`UNSUPPORTED_COURSE_LANGUAGE`/`UNKNOWN_TYPE`/`UNKNOWN_FIELD`.
 NUL and a lone surrogate are `INVALID_FORMAT`, a wrong type `INVALID_TYPE` (a string, a fraction or `1e400` for an `Integer` or `Long` too; scenario items R2-S12 exercises the strict `Integer`), a Jackson path is cut at the first `Map` key, so a key is never echoed in `field` (a NUL or a lone surrogate in any string value of an item payload, a known field or not, is found at body binding and gives the field `payload`; scenarios items R2-S5 and R2-S13), an unknown item payload property `UNKNOWN_FIELD` with the field `payload` (the property name is never echoed); in a body these (`INVALID_FORMAT`, `INVALID_TYPE` and `UNKNOWN_FIELD`) stop reading, so

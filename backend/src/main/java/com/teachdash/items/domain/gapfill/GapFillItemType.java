@@ -10,7 +10,12 @@ import org.springframework.stereotype.Component;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.teachdash.common.FieldErrorCodes;
 import com.teachdash.common.FieldErrorDetail;
+import com.teachdash.items.domain.AnswerContext;
+import com.teachdash.items.domain.AnswerResult;
+import com.teachdash.items.domain.AnswerValidation;
 import com.teachdash.items.domain.ItemType;
+
+import tools.jackson.databind.JsonNode;
 
 @Component
 public class GapFillItemType implements ItemType<GapFillPayload> {
@@ -22,6 +27,8 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 	private static final int MAX_GAPS = 25;
 
 	private static final int MAX_ANSWER_LENGTH = 100;
+
+	private static final int MAX_ANSWER_STRING_LENGTH = 200;
 
 	@Override
 	public String code() {
@@ -84,6 +91,87 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 		public String type() {
 			return GAP;
 		}
+	}
+
+	@Override
+	public boolean answerable() {
+		return true;
+	}
+
+	@Override
+	public AnswerValidation validateAnswer(GapFillPayload payload, JsonNode body, AnswerContext context) {
+		List<FieldErrorDetail> errors = new ArrayList<>();
+		JsonNode answer = body == null || !body.isObject() ? null : body.get("answer");
+		if (answer == null || answer.isNull()) {
+			errors.add(new FieldErrorDetail("answer", FieldErrorCodes.REQUIRED));
+			return new AnswerValidation(null, errors);
+		}
+		if (!answer.isArray()) {
+			errors.add(new FieldErrorDetail("answer", FieldErrorCodes.INVALID_TYPE));
+			return new AnswerValidation(null, errors);
+		}
+		int gaps = gaps(payload).size();
+		if (answer.size() < gaps) {
+			errors.add(new FieldErrorDetail("answer", FieldErrorCodes.TOO_SHORT));
+		}
+		else if (answer.size() > gaps) {
+			errors.add(new FieldErrorDetail("answer", FieldErrorCodes.TOO_LONG));
+		}
+		for (int i = 0; i < answer.size(); i++) {
+			String code = entryError(answer.get(i));
+			if (code != null) {
+				errors.add(new FieldErrorDetail("answer[" + i + "]", code));
+			}
+		}
+		return new AnswerValidation(answer, errors);
+	}
+
+	private static String entryError(JsonNode entry) {
+		if (entry == null || entry.isNull()) {
+			return FieldErrorCodes.REQUIRED;
+		}
+		if (!entry.isString()) {
+			return FieldErrorCodes.INVALID_TYPE;
+		}
+		String text = entry.asString();
+		if (text.length() > MAX_ANSWER_STRING_LENGTH) {
+			return FieldErrorCodes.TOO_LONG;
+		}
+		return hasForbiddenCharacter(text) ? FieldErrorCodes.INVALID_FORMAT : null;
+	}
+
+	private static boolean hasForbiddenCharacter(String text) {
+		for (int i = 0; i < text.length(); i++) {
+			char c = text.charAt(i);
+			if (c == 0) {
+				return true;
+			}
+			if (Character.isHighSurrogate(c) && i + 1 < text.length() && Character.isLowSurrogate(text.charAt(i + 1))) {
+				i++;
+			}
+			else if (Character.isSurrogate(c)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	@Override
+	public AnswerResult check(GapFillPayload payload, JsonNode answer, AnswerContext context) {
+		List<GapFillSegment> gaps = gaps(payload);
+		if (answer.size() != gaps.size()) {
+			return AnswerResult.WRONG;
+		}
+		for (int i = 0; i < gaps.size(); i++) {
+			if (!gaps.get(i).answers().contains(answer.get(i).asString())) {
+				return AnswerResult.WRONG;
+			}
+		}
+		return AnswerResult.CORRECT;
+	}
+
+	private static List<GapFillSegment> gaps(GapFillPayload payload) {
+		return payload.segments().stream().filter(segment -> GAP.equals(segment.type())).toList();
 	}
 
 	@Override

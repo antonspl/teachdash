@@ -4,6 +4,8 @@ import java.util.List;
 
 import com.teachdash.common.FieldErrorDetail;
 
+import tools.jackson.databind.JsonNode;
+
 public interface ItemType<P> {
 
 	String code();
@@ -23,5 +25,24 @@ public interface ItemType<P> {
 	/** The kind of media file the item references; used only when mediaRefs is not empty. */
 	default String mediaKind() {
 		return null;
+	}
+
+	/** Whether a student can answer an item of this type. */
+	default boolean answerable() {
+		return false;
+	}
+
+	/**
+	 * Validates the raw JSON body of a submit against the stored payload and returns the answer value to store
+	 * together with the errors, in any order: the service sorts them. A missing or null body is a null or missing
+	 * node. The value is used only when there are no errors.
+	 */
+	default AnswerValidation validateAnswer(P payload, JsonNode body, AnswerContext context) {
+		throw new UnsupportedOperationException("Not answerable: " + code());
+	}
+
+	/** The result for a value returned by {@link #validateAnswer} without errors. */
+	default AnswerResult check(P payload, JsonNode answer, AnswerContext context) {
+		throw new UnsupportedOperationException("Not answerable: " + code());
 	}
 }
