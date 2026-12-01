@@ -34,4 +34,9 @@ public class MediaLookup {
 				.map(MediaFile::id)
 				.collect(Collectors.toSet());
 	}
+
+	/** True when the student owns the answer file and no answer other than their answer to the item links it. */
+	public boolean isFreeAnswerFile(UUID studentId, UUID itemId, UUID mediaId) {
+		return files.isFreeAnswerFile(studentId, itemId, mediaId);
+	}
 }

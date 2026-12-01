@@ -44,10 +44,11 @@ class MediaController {
 		return new UploadResponse(saved.id(), saved.kind(), saved.contentType(), saved.sizeBytes());
 	}
 
-	// STUB (pass 1): pass 2 stores the answer file.
 	@PostMapping("/api/student/media")
+	@ResponseStatus(HttpStatus.CREATED)
 	UploadResponse uploadAnswerFile(@RequestParam(value = "file", required = false) MultipartFile file, Principal principal) {
-		throw new ApiException(HttpStatus.NOT_IMPLEMENTED, "NOT_IMPLEMENTED");
+		MediaFile saved = media.uploadAnswerFile(UUID.fromString(principal.getName()), file);
+		return new UploadResponse(saved.id(), saved.kind(), saved.contentType(), saved.sizeBytes());
 	}
 
 	@GetMapping("/api/teacher/media/limits")

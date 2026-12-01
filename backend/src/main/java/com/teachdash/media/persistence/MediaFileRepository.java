@@ -21,6 +21,7 @@ public class MediaFileRepository {
 	private static final RowMapper<MediaFile> MEDIA_FILE = (rs, row) -> new MediaFile(
 				rs.getObject("id", UUID.class),
 				rs.getObject("teacher_id", UUID.class),
+				rs.getObject("student_id", UUID.class),
 				rs.getString("kind"),
 				rs.getString("content_type"),
 				rs.getLong("size_bytes"),
@@ -36,11 +37,12 @@ public class MediaFileRepository {
 
 	public void insert(MediaFile file) {
 		jdbc.sql("""
-				insert into media_files (id, teacher_id, kind, content_type, size_bytes, sha256, storage_key, created_at)
-				values (:id, :teacher, :kind, :contentType, :size, :sha256, :key, :createdAt)
+				insert into media_files (id, teacher_id, student_id, kind, content_type, size_bytes, sha256, storage_key, created_at)
+				values (:id, :teacher, :student, :kind, :contentType, :size, :sha256, :key, :createdAt)
 				""")
 				.param("id", file.id())
 				.param("teacher", file.teacherId())
+				.param("student", file.studentId())
 				.param("kind", file.kind())
 				.param("contentType", file.contentType())
 				.param("size", file.sizeBytes())
@@ -51,19 +53,27 @@ public class MediaFileRepository {
 	}
 
 	public long usedBytes(UUID teacherId) {
-		return jdbc.sql("select coalesce(sum(size_bytes), 0) from media_files where teacher_id = :teacher")
+		return jdbc.sql("select coalesce(sum(size_bytes), 0) from media_files where teacher_id = :teacher and student_id is null")
 				.param("teacher", teacherId)
 				.query(Long.class)
 				.single();
 	}
 
-	/** The file for its owner teacher, or for a student with access to a lesson whose item uses it. */
+	/** The sum of the sizes of the student's answer files. */
+	public long usedBytesOfStudent(UUID studentId) {
+		return jdbc.sql("select coalesce(sum(size_bytes), 0) from media_files where student_id = :student")
+				.param("student", studentId)
+				.query(Long.class)
+				.single();
+	}
+
+	/** A library file for its owner teacher or a student of an open lesson that uses it; an answer file for its student and that student's teacher. */
 	public Optional<MediaFile> findReadable(UUID id, UUID userId) {
 		return jdbc.sql("""
-				select m.id, m.teacher_id, m.kind, m.content_type, m.size_bytes, m.sha256, m.storage_key, m.created_at
+				select m.id, m.teacher_id, m.student_id, m.kind, m.content_type, m.size_bytes, m.sha256, m.storage_key, m.created_at
 				from media_files m
 				where m.id = :id
-				  and (m.teacher_id = :user
+				  and ((m.student_id is null and (m.teacher_id = :user
 				       or exists (
 				           select 1
 				           from item_media im
@@ -74,7 +84,12 @@ public class MediaFileRepository {
 				           join lesson_access la on la.lesson_id = l.id and la.course_id = l.course_id
 				           where im.media_id = m.id
 				             and la.student_id = :user
-				             and c.teacher_id = m.teacher_id))
+				             and c.teacher_id = m.teacher_id)))
+				       or (m.student_id is not null
+				           and (m.student_id = :user
+				                or exists (
+				                    select 1 from teacher_students ts
+				                    where ts.teacher_id = :user and ts.student_id = m.student_id))))
 				""")
 				.param("id", id)
 				.param("user", userId)
@@ -85,8 +100,8 @@ public class MediaFileRepository {
 	/** The teacher's files of the given kind among the given ids. */
 	public List<MediaFile> findOwnOfKind(Collection<UUID> ids, UUID teacherId, String kind) {
 		return jdbc.sql("""
-				select id, teacher_id, kind, content_type, size_bytes, sha256, storage_key, created_at
-				from media_files where id = any(:ids) and teacher_id = :teacher and kind = :kind
+				select id, teacher_id, student_id, kind, content_type, size_bytes, sha256, storage_key, created_at
+				from media_files where id = any(:ids) and teacher_id = :teacher and kind = :kind and student_id is null
 				""")
 				.param("ids", ids.toArray(UUID[]::new))
 				.param("teacher", teacherId)
@@ -101,6 +116,7 @@ public class MediaFileRepository {
 				select distinct m.teacher_id from media_files m
 				where m.created_at < :cutoff
 				  and not exists (select 1 from item_media im where im.media_id = m.id)
+				  and not exists (select 1 from answer_media am where am.media_id = m.id)
 				""")
 				.param("cutoff", Timestamp.from(cutoff))
 				.query(UUID.class)
@@ -110,11 +126,12 @@ public class MediaFileRepository {
 	/** The teacher's unreferenced files created before the cutoff; called under the teacher row lock. */
 	public List<MediaFile> findCandidates(UUID teacherId, Instant cutoff) {
 		return jdbc.sql("""
-				select m.id, m.teacher_id, m.kind, m.content_type, m.size_bytes, m.sha256, m.storage_key, m.created_at
+				select m.id, m.teacher_id, m.student_id, m.kind, m.content_type, m.size_bytes, m.sha256, m.storage_key, m.created_at
 				from media_files m
 				where m.teacher_id = :teacher
 				  and m.created_at < :cutoff
 				  and not exists (select 1 from item_media im where im.media_id = m.id)
+				  and not exists (select 1 from answer_media am where am.media_id = m.id)
 				""")
 				.param("teacher", teacherId)
 				.param("cutoff", Timestamp.from(cutoff))
@@ -126,6 +143,76 @@ public class MediaFileRepository {
 		jdbc.sql("delete from media_files where id = any(:ids)")
 				.param("ids", ids.toArray(UUID[]::new))
 				.update();
+	}
+
+	public Optional<UUID> teacherOfStudent(UUID studentId) {
+		return jdbc.sql("select teacher_id from teacher_students where student_id = :student")
+				.param("student", studentId)
+				.query(UUID.class)
+				.optional();
+	}
+
+	public Optional<UUID> teacherIdOfFile(UUID id) {
+		return jdbc.sql("select teacher_id from media_files where id = :id")
+				.param("id", id)
+				.query(UUID.class)
+				.optional();
+	}
+
+	/** An answer file of the student that no answer other than the student's answer to the item links. */
+	public boolean isFreeAnswerFile(UUID studentId, UUID itemId, UUID mediaId) {
+		return jdbc.sql("""
+				select count(*) from media_files m
+				where m.id = :media and m.student_id = :student
+				  and not exists (
+				      select 1 from answer_media am
+				      where am.media_id = m.id and not (am.student_id = :student and am.item_id = :item))
+				""")
+				.param("media", mediaId)
+				.param("student", studentId)
+				.param("item", itemId)
+				.query(Long.class)
+				.single() == 1;
+	}
+
+	public void lockUserShared(UUID userId) {
+		jdbc.sql("select id from users where id = :id for share").param("id", userId).query(UUID.class).optional();
+	}
+
+	public void lockUserForUpdate(UUID userId) {
+		jdbc.sql("select id from users where id = :id for update").param("id", userId).query(UUID.class).optional();
+	}
+
+	public List<UUID> linkedMediaIds(UUID studentId, UUID itemId) {
+		return jdbc.sql("select media_id from answer_media where student_id = :student and item_id = :item")
+				.param("student", studentId)
+				.param("item", itemId)
+				.query(UUID.class)
+				.list();
+	}
+
+	public void deleteLinks(UUID studentId, UUID itemId) {
+		jdbc.sql("delete from answer_media where student_id = :student and item_id = :item")
+				.param("student", studentId)
+				.param("item", itemId)
+				.update();
+	}
+
+	public void insertLink(UUID studentId, UUID itemId, UUID mediaId) {
+		jdbc.sql("insert into answer_media (student_id, item_id, media_id) values (:student, :item, :media)")
+				.param("student", studentId)
+				.param("item", itemId)
+				.param("media", mediaId)
+				.update();
+	}
+
+	/** Deletes the student's own answer files with the ids and returns their storage keys. */
+	public List<String> deleteAnswerFiles(UUID studentId, Collection<UUID> ids) {
+		return jdbc.sql("delete from media_files where student_id = :student and id = any(:ids) returning storage_key")
+				.param("student", studentId)
+				.param("ids", ids.toArray(UUID[]::new))
+				.query(String.class)
+				.list();
 	}
 
 	/** The keys among the given ones that have a row. */

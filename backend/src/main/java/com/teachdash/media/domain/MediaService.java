@@ -9,6 +9,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,44 +30,72 @@ public class MediaService implements UploadLimit {
 
 	private static final Logger log = LoggerFactory.getLogger(MediaService.class);
 
-	/** Enough for every signature, the longest being the M4A brand at bytes 8 to 11. */
-	private static final int HEAD_BYTES = 32;
+	/** Enough for every signature, and for the EBML header elements of a WebM up to its DocType. */
+	private static final int HEAD_BYTES = 64;
+
+	private static final String STUDENT_UPLOAD_PATH = "/api/student/media";
 
 	private final MediaFileRepository files;
 	private final UserRepository users;
 	private final MediaSniffer sniffer;
+	private final AnswerFileSniffer answerSniffer;
 	private final FileStorage storage;
 	private final Clock clock;
 	private final TransactionTemplate transaction;
 	private final long imageMaxBytes;
 	private final long audioMaxBytes;
 	private final long quotaBytes;
+	private final long answerMaxBytes;
+	private final long studentQuotaBytes;
 
 	MediaService(
 			MediaFileRepository files,
 			UserRepository users,
 			MediaSniffer sniffer,
+			AnswerFileSniffer answerSniffer,
 			FileStorage storage,
 			Clock clock,
 			PlatformTransactionManager transactionManager,
 			@Value("${teachdash.media.image-max-bytes}") long imageMaxBytes,
 			@Value("${teachdash.media.audio-max-bytes}") long audioMaxBytes,
-			@Value("${teachdash.media.quota-bytes}") long quotaBytes) {
+			@Value("${teachdash.media.quota-bytes}") long quotaBytes,
+			@Value("${teachdash.media.answer-max-bytes}") long answerMaxBytes,
+			@Value("${teachdash.media.student-quota-bytes}") long studentQuotaBytes) {
 		this.files = files;
 		this.users = users;
 		this.sniffer = sniffer;
+		this.answerSniffer = answerSniffer;
 		this.storage = storage;
 		this.clock = clock;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.imageMaxBytes = imageMaxBytes;
 		this.audioMaxBytes = audioMaxBytes;
 		this.quotaBytes = quotaBytes;
+		this.answerMaxBytes = answerMaxBytes;
+		this.studentQuotaBytes = studentQuotaBytes;
 	}
 
-	/** The largest per-kind size limit, reported when a request exceeds the multipart limit. */
+	/** The limit reported when a request exceeds the multipart limit: the answer limit on the student path, else the largest library one. */
 	@Override
-	public long largestMaxBytes() {
+	public long limitFor(String path) {
+		if (path != null && path.startsWith(STUDENT_UPLOAD_PATH)) {
+			return answerMaxBytes;
+		}
 		return Math.max(imageMaxBytes, audioMaxBytes);
+	}
+
+	/** A student with no teacher gets the 404 of the upload also when the request is over the multipart limit. */
+	@Override
+	public ApiException rejectionBeforeLimit(String path, String userName) {
+		if (path == null || userName == null || !path.startsWith(STUDENT_UPLOAD_PATH)) {
+			return null;
+		}
+		try {
+			return files.teacherOfStudent(UUID.fromString(userName)).isPresent() ? null : ApiException.notFound();
+		}
+		catch (IllegalArgumentException e) {
+			return null;
+		}
 	}
 
 	public MediaFile upload(UUID teacherId, MultipartFile file) {
@@ -85,6 +114,15 @@ public class MediaService implements UploadLimit {
 			throw ApiException.mediaQuotaExceeded(quotaBytes);
 		}
 
+		return store(file, teacherId, null, match, this::insertWithinQuota);
+	}
+
+	private MediaFile store(
+			MultipartFile file,
+			UUID teacherId,
+			UUID studentId,
+			MediaSniffer.Match match,
+			Consumer<MediaFile> insert) {
 		UUID id = UUID.randomUUID();
 		// The key is unrelated to the row id, so it does not reveal it.
 		String key = storageKey(UUID.randomUUID());
@@ -99,6 +137,7 @@ public class MediaService implements UploadLimit {
 		MediaFile media = new MediaFile(
 				id,
 				teacherId,
+				studentId,
 				match.kind(),
 				match.contentType(),
 				stored.sizeBytes(),
@@ -108,7 +147,7 @@ public class MediaService implements UploadLimit {
 		AtomicBoolean callbackDone = new AtomicBoolean();
 		try {
 			transaction.executeWithoutResult(status -> {
-				insertWithinQuota(media);
+				insert.accept(media);
 				callbackDone.set(true);
 			});
 		}
@@ -123,6 +162,32 @@ public class MediaService implements UploadLimit {
 			throw e;
 		}
 		return media;
+	}
+
+	/** Stores a student's recording as an answer file of the student's teacher; the order is teacher, type, size, quota. */
+	public MediaFile uploadAnswerFile(UUID studentId, MultipartFile file) {
+		UUID teacherId = files.teacherOfStudent(studentId).orElseThrow(ApiException::notFound);
+		if (file == null || file.isEmpty()) {
+			throw ApiException.required("file");
+		}
+		long size = file.getSize();
+		MediaSniffer.Match match = answerSniffer.sniff(readHead(file), size)
+				.orElseThrow(ApiException::unsupportedFileType);
+		if (size > answerMaxBytes) {
+			throw ApiException.fileTooLarge(answerMaxBytes);
+		}
+		// Not locked: only rejects early, with no write; the locked check below is the authority.
+		if (files.usedBytesOfStudent(studentId) + size > studentQuotaBytes) {
+			throw ApiException.mediaQuotaExceeded(studentQuotaBytes);
+		}
+		return store(file, teacherId, studentId, match, media -> {
+			users.findActiveByIdForUpdate(studentId)
+					.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
+			if (files.usedBytesOfStudent(studentId) + media.sizeBytes() > studentQuotaBytes) {
+				throw ApiException.mediaQuotaExceeded(studentQuotaBytes);
+			}
+			files.insert(media);
+		});
 	}
 
 	public record KindLimit(long maxBytes, List<String> types) {
