@@ -253,8 +253,7 @@ class MediaReadTest extends MediaApiTest {
 		UUID lessonD = lessonWithImage(teacherD, courseD, "D lesson", 1, fileD);
 		UUID ofD = courseStudent(teacherD, courseD, "OfD", "ofd@example.com");
 		openLesson(courseD, ofD, lessonD);
-		jdbc.sql("delete from course_assignments where student_id = :s").param("s", ofD).update();
-		jdbc.sql("update users set active = false where id = :id").param("id", teacherD).update();
+		admin.post("/api/admin/teachers/" + teacherD + "/deactivate").then().statusCode(204);
 		// and a student of teacher B
 		UUID courseB = createCourse(teacherB, "B course", "en", "en");
 		UUID ofB = courseStudent(teacherB, courseB, "OfB", "ofb@example.com");
