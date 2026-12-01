@@ -26,7 +26,7 @@ The type `photo-answer` SHALL have the payload `{prompt, maxPhotos}`, added with
 #### Scenario: item-photo-answer/R1-S5 Edit a photo-answer item: the payload is replaced, and a bad edit changes nothing
 - **GIVEN** a logged-in teacher A with an item of the type `photo-answer` with the payload `{"prompt": "Photograph it.", "maxPhotos": 3}` and `version` 1
 - **WHEN** teacher A edits it with `version` 1 and the payload `{"prompt": "Сфотографируйте.", "maxPhotos": 5}`, and then with `version` 2 and the payloads `{"prompt": "  "}` and `{"prompt": "Ok", "maxPhotos": 6}`
-- **THEN** the first response is 200 with the new payload exactly as sent, `version` 2 and the same `position`; the other two are 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "payload.prompt", code: "REQUIRED"}, {field: "payload.maxPhotos", code: "REQUIRED"}]` and `[{field: "payload.maxPhotos", code: "INVALID_FORMAT"}]`, and the item keeps its payload and `version` 2
+- **THEN** the first response is 200 with the new payload exactly as sent, `version` 2 and the same `position`; the other two are 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "payload.maxPhotos", code: "REQUIRED"}, {field: "payload.prompt", code: "REQUIRED"}]` (sorted by field, as api-errors) and `[{field: "payload.maxPhotos", code: "INVALID_FORMAT"}]`, and the item keeps its payload and `version` 2
 
 #### Scenario: item-photo-answer/R1-S6 Another teacher cannot add or edit a photo-answer item at any level
 - **GIVEN** a logged-in teacher B with a course, a lesson and a part, and teacher A with a course, a lesson, a part and a `photo-answer` item in it
