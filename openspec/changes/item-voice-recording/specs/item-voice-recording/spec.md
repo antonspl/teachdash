@@ -44,17 +44,17 @@ The type `voice-recording` SHALL have the payload `{prompt, text, timeLimitSecon
 - **THEN** each call throws `IllegalStateException` (not a `NullPointerException`) and returns no view, and no message contains a stored value, such as "secrettext" or "777"
 
 ### Requirement: R2 A student answers a voice-recording item with their own answer file, the result is unchecked
-A student SHALL submit `{"mediaId": "<canonical uuid>"}` through the answers submit endpoint; the result is always `unchecked`. The file must be an answer file of this student that no other answer links; any other id gives 400 `VALIDATION_FAILED` at `mediaId` with `INVALID_FORMAT`, one identical body, nothing echoed. The same file for the same item is allowed; a new file replaces the link, and the old file is unlinked. The link is written in the answer's transaction.
+A student SHALL submit `{"mediaId": "<canonical uuid>"}` through the answers submit endpoint; the result is always `unchecked`, extra keys are ignored. The file must be an answer file of this student that no other answer links; any other id gives 400 `VALIDATION_FAILED` at `mediaId` with `INVALID_FORMAT`, one identical body, nothing echoed. The same file again is allowed; a new file replaces the link and the replaced file is deleted. A student's linking submits are serialised.
 
 #### Scenario: item-voice-recording/R2-S1 A first submit stores the answer unchecked and links the file, in English and Russian
 - **GIVEN** the logged-in students "Anna Smith" (course "English B1", instruction "en", target "en") and "Борис Петров" (course "Литература 9 класс", instruction "ru"), each of teacher A, each with a lesson open for them holding a `voice-recording` item and with an answer file (F1 for Anna, F2 for Борис) uploaded through media-files R4, and the injected clock fixed
 - **WHEN** Anna submits `{"mediaId": "<F1>"}` to her item and Борис submits `{"mediaId": "<F2>"}` to his
 - **THEN** both responses are 200 with exactly the properties `itemId`, `result` and `submittedAt`, `result` "unchecked" and `submittedAt` equal to the fixed clock at millisecond precision; `answers` has one row for each, with the item type "voice-recording", the result `unchecked`, the answer `{"mediaId": "<F1>"}` (and `<F2>`), the item version and a snapshot with the item's prompt, text and time limit; `answer_media` has exactly two rows (Anna, her item, F1) and (Борис, his item, F2); the files keep their rows and bytes; and the bodies contain no prompt or text
 
-#### Scenario: item-voice-recording/R2-S2 A re-submit with the same file keeps the link, with a new file replaces it and leaves the old file unlinked
-- **GIVEN** a logged-in student Anna with a `voice-recording` item of an open lesson, two answer files F1 and F2 of hers, and the injected clock fixed
+#### Scenario: item-voice-recording/R2-S2 A re-submit with the same file keeps the link, with a new file replaces it and deletes the old file, so a retake does not burn quota
+- **GIVEN** the test limits of media-files R4-S5 (student quota 3000), a logged-in student Anna with a `voice-recording` item of an open lesson, two answer files F1 of 1000 bytes and F2 of 1000 bytes of hers, a third file F3 of 500 bytes uploaded and never submitted, and the injected clock fixed
 - **WHEN** Anna submits F1, advances the clock by one minute and submits F1 again, then submits F2
-- **THEN** the first two responses are 200 `unchecked` with `submittedAt` one minute apart and one `answer_media` row for F1 after the second; the third is 200 `unchecked`, `answers` still has exactly one row for Anna and the item with the answer `{"mediaId": "<F2>"}`, `answer_media` has exactly one row, for F2, F1 has no link but keeps its `media_files` row and bytes (media-cleanup deletes it after the grace), and Anna can read both files (media-files R3)
+- **THEN** the first two responses are 200 `unchecked` with `submittedAt` one minute apart and one `answer_media` row for F1 after the second; the third is 200 `unchecked`, `answers` still has exactly one row for Anna and the item with the answer `{"mediaId": "<F2>"}`, `answer_media` has exactly one row, for F2, the `media_files` row of F1 is gone in the same transaction and its bytes are gone after the commit (a failed byte delete is left to media-cleanup R2), reading F1 gives 404, and Anna's answer files hold 1500 bytes (F2 and F3): the replaced file frees its quota at once, the never-submitted F3 counts until media-cleanup deletes it, the grace counted from its upload
 
 #### Scenario: item-voice-recording/R2-S3 An unknown, foreign, library, linked or malformed file id is one identical 400, and nothing changes
 - **GIVEN** teacher A with the students Anna and Борис and teacher B with a student Вера, a lesson open for Anna and Борис holding the `voice-recording` items I1 and I2, Anna's answer files F1 (free), F2 (linked by her answer to I2) and F3 (linked by her answer to I1), Борис's answer file G1, Вера's answer file H1, a library audio file L1 of teacher A, and a log capture
@@ -66,10 +66,10 @@ A student SHALL submit `{"mediaId": "<canonical uuid>"}` through the answers sub
 - **WHEN** the student submits to the voice item `{}`, `{"mediaId": null}`, an empty body, the JSON `null`, `{"mediaId": 5}`, `{"mediaId": ["<F1>"]}`, `{"mediaId": "<F1>"} xyz` and the broken JSON `{"mediaId": "<F1>"`, and submits `{"mediaId": "<F1>"}` to the theory item and to an unknown item id
 - **THEN** the responses are 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "mediaId", code: "REQUIRED"}]` for the first four and `[{field: "mediaId", code: "INVALID_TYPE"}]` for the next two, 400 `MALFORMED_REQUEST` with no `errors` property for the last two of the bodies, and 404 `NOT_FOUND` for the theory item and the unknown item, and `answers` and `answer_media` have no row
 
-#### Scenario: item-voice-recording/R2-S5 Two parallel submits of one file for two items give exactly one link
-- **GIVEN** a logged-in student Anna with two `voice-recording` items I1 and I2 of an open lesson and one free answer file F1 of hers
-- **WHEN** Anna submits F1 to I1 and to I2 in parallel (`support/Parallel`), several times with fresh items and files
-- **THEN** in each round exactly one response is 200 and the other is 400 `VALIDATION_FAILED` at `mediaId` `INVALID_FORMAT`, none is 500, `answer_media` has exactly one row for F1, and the answer of the item that was refused has no row or keeps its earlier file
+#### Scenario: item-voice-recording/R2-S5 Parallel submits of one file: for two items exactly one link, for one item both succeed
+- **GIVEN** a logged-in student Anna with two `voice-recording` items I1 and I2 of an open lesson and, in each round, a fresh free answer file F1 of hers
+- **WHEN** in several rounds Anna submits F1 to I1 and to I2 in parallel (`support/Parallel`), and in several other rounds submits F1 to I1 twice in parallel
+- **THEN** in each round of the first kind exactly one response is 200 and the other is 400 `VALIDATION_FAILED` at `mediaId` `INVALID_FORMAT`, none is 500, `answer_media` has exactly one row for F1 and the answer of the refused item has no row or keeps its earlier file; in each round of the second kind both responses are 200, `answers` has one row for I1 and `answer_media` has exactly one row for F1
 
 #### Scenario: item-voice-recording/R2-S6 Deleting the answer removes the link and keeps the file, and a linked file cannot be deleted directly
 - **GIVEN** teacher A with the students Anna and Борис, each with an answer to a `voice-recording` item and the answer file linked, and a student Вера of teacher B with a linked answer
@@ -80,3 +80,14 @@ A student SHALL submit `{"mediaId": "<canonical uuid>"}` through the answers sub
 - **GIVEN** a logged-in student with a `voice-recording` item with the prompt "geheimeraufgabe" and the text "secretreadtext", a free answer file whose bytes contain "secretaudiobytes", and the log output being captured
 - **WHEN** the teacher adds and edits the item, and the student uploads the file, submits it, submits an unknown id and reads the file
 - **THEN** the captured log output contains none of "geheimeraufgabe", "secretreadtext" and "secretaudiobytes", and it may contain the ids, the sizes and the outcomes
+
+
+#### Scenario: item-voice-recording/R2-S8 An extra key in the answer body is ignored
+- **GIVEN** a logged-in student Anna with a `voice-recording` item of an open lesson and a free answer file F1 of hers
+- **WHEN** Anna submits `{"mediaId": "<F1>", "x": "Привет", "result": "correct", "nested": {"a": 1}}`
+- **THEN** the response is 200 with the result `unchecked`, the stored answer is exactly `{"mediaId": "<F1>"}` (none of the extra keys is stored or echoed), and `answer_media` has the one row for F1
+
+#### Scenario: item-voice-recording/R2-S9 Deactivating the teacher deletes the answers and links, the files are cleaned after the grace and the teacher can no longer read them
+- **GIVEN** teacher A with the students Anna and Борис, each with an answer to a `voice-recording` item with a linked answer file, and teacher B's student Вера with a linked answer
+- **WHEN** the admin deactivates teacher A (all the teacher's students are removed), then teacher A requests `GET /api/media/{F}` of Anna's file, then the clock passes the grace and a cleanup run happens
+- **THEN** after the deactivation the answers and the `answer_media` rows of Anna and Борис are gone, their `media_files` rows and bytes stay, teacher A's request is 401 `UNAUTHENTICATED`, Вера's answer, link and file are unchanged, and after the run the files of Anna and Борис are gone (rows and bytes) and Вера's file stays

@@ -6,7 +6,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: R1 A scheduled run deletes files that no item and no answer references once the grace has passed
-A run SHALL delete each `media_files` row with no `item_media` and no `answer_media` row and a `created_at` older than the grace (exactly as old stays), library and answer files alike, then its bytes, for every teacher; a linked file is never deleted. Rows go first, per teacher under the user-row lock the item and answer paths also take; bytes go after the commit and a failed byte delete does not stop the run. A racing attach or submit never gets 500. A cron job (grace at least 1 day) skips if another run holds the lock and logs one line of counts and bytes.
+A run SHALL delete each `media_files` row with no `item_media` row and no `answer_media` row and a `created_at` older than the grace (exactly as old stays), then its bytes, for every teacher alike; a file any item or answer references is never deleted. Rows go first, per teacher under the item path's row lock; bytes go after the commit and a failed byte delete does not stop the run. A racing attach or answer submit never gets 500. A cron job (grace at least 1 day) skips if another run holds the lock and logs one line of counts and bytes.
 
 #### Scenario: media-cleanup/R1-S1 After a lesson is deleted its files are deleted once the grace has passed, and a file used in another lesson stays
 - **GIVEN** teacher A with two lessons, lesson 1 with an image item for file F1 and an audio item for file F2, lesson 2 with an image item for F2 and a theory item, all files uploaded now, the grace of 7 days and lesson 1 then deleted
