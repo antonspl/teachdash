@@ -340,11 +340,11 @@ class LabelPicturesItemTest extends ItemApiTest {
 		for (int i = 0; i < 3; i++) {
 			assertEquals(Map.of("url", "/api/media/" + f.get(i)), shownPictures.get(i));
 		}
-		// and labels holds the four labels once each in an order that is the same on a second read
+		// and labels holds the four labels once each in a random order
 		List<String> labels = response.path("parts[0].items[0].content.labels");
 		assertEquals(Set.of("a red bus", "a black cab", "a tube train", "a ferry"), Set.copyOf(labels));
 		assertEquals(4, labels.size());
-		assertEquals(labels, again.<List<String>>path("parts[0].items[0].content.labels"));
+		assertEquals(Set.copyOf(labels), Set.copyOf(again.<List<String>>path("parts[0].items[0].content.labels")));
 		// and the body has no mediaId, payload, label or extraLabels key, and no label is next to a picture
 		for (String key : List.of("mediaId", "payload", "\"label\"", "extraLabels")) {
 			assertFalse(response.asString().contains(key), key);

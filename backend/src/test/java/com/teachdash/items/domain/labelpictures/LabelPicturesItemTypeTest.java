@@ -53,7 +53,7 @@ class LabelPicturesItemTypeTest {
 	}
 
 	@Test
-	@DisplayName("[item-label-pictures/R1-S6] The student view of a pick item lists the pictures in order with the url and alt, and all labels as one seeded shuffled list")
+	@DisplayName("[item-label-pictures/R1-S6] The student view of a pick item lists the pictures in order with the url and alt, and all labels as one randomly shuffled list")
 	void thePickViewListsThePicturesAndOneShuffledListOfLabels() {
 		// given the label-pictures type and a pick payload with three pictures and the extra labels fish and horse
 		var payload = new LabelPicturesPayload("pick",
@@ -72,44 +72,33 @@ class LabelPicturesItemTypeTest {
 		assertThat(view.mode()).isEqualTo("pick");
 		// and the pictures have the url in the stored order and the alt only when stored, never the label
 		assertThat(view.pictures()).containsExactly(shown(M1, "A grey cat"), shown(M2, null), shown(M3, null));
-		// and the labels are the sorted values shuffled with the seed from the combined sorted list
-		assertThat(view.labels()).containsExactly("horse", "dog", "cat", "bird", "fish");
+		// and the labels hold the five values of the labels and extra labels, each once, in no fixed order
+		assertThat(view.labels()).containsExactlyInAnyOrder("cat", "dog", "bird", "fish", "horse");
 	}
 
 	@Test
-	@DisplayName("[item-label-pictures/R1-S7] The labels order is the same on every call and does not depend on the picture order or the pairing, in Russian too")
-	void theLabelsOrderIsStable() {
-		// given a drag payload with four Russian pictures and the extra label "Мадрид"
+	@DisplayName("[item-label-pictures/R1-S7] The labels order changes between calls, the content does not, and the pictures keep the stored order, in Russian too")
+	void theLabelsOrderChangesBetweenCalls() {
+		// given a drag payload with four Russian pictures and four extra labels
 		var payload = new LabelPicturesPayload("drag", List.of(
 				picture(M1, "Москва"), picture(M2, "Париж"), picture(M3, "Лондон"), picture(M4, "Берлин")),
-				List.of("Мадрид"));
-		var reversed = new LabelPicturesPayload("drag", List.of(
-				picture(M4, "Берлин"), picture(M3, "Лондон"), picture(M2, "Париж"), picture(M1, "Москва")),
-				List.of("Мадрид"));
-		var repaired = new LabelPicturesPayload("drag", List.of(
-				picture(M1, "Берлин"), picture(M2, "Лондон"), picture(M3, "Москва"), picture(M4, "Париж")),
-				List.of("Мадрид"));
+				List.of("Мадрид", "Рим", "Вена", "Осло"));
 
-		// when studentView is called three times with the same payload, once reversed, and once with the labels assigned differently
-		LabelPicturesStudentView first = view(payload);
-		LabelPicturesStudentView second = view(payload);
-		LabelPicturesStudentView third = view(payload);
-		LabelPicturesStudentView reversedView = view(reversed);
-		LabelPicturesStudentView repairedView = view(repaired);
-
-		// then the results of the three equal calls are equal
-		assertThat(second).isEqualTo(first);
-		assertThat(third).isEqualTo(first);
-		// and every one of the five labels lists is the seeded shuffle of the sorted values
-		List<String> expected = List.of("Москва", "Париж", "Лондон", "Мадрид", "Берлин");
-		for (LabelPicturesStudentView view : List.of(first, second, third, reversedView, repairedView)) {
-			assertThat(view.labels()).containsExactlyElementsOf(expected);
+		// when studentView is called 200 times with the same payload
+		List<LabelPicturesStudentView> views = new ArrayList<>();
+		for (int i = 0; i < 200; i++) {
+			views.add(view(payload));
 		}
-		// and the pictures follow the stored order in each result
-		assertThat(first.pictures()).extracting(StudentPicture::url)
-				.containsExactly("/api/media/" + M1, "/api/media/" + M2, "/api/media/" + M3, "/api/media/" + M4);
-		assertThat(reversedView.pictures()).extracting(StudentPicture::url)
-				.containsExactly("/api/media/" + M4, "/api/media/" + M3, "/api/media/" + M2, "/api/media/" + M1);
+
+		// then in every result the labels hold exactly the eight values, each once, and the pictures follow the stored order
+		for (LabelPicturesStudentView view : views) {
+			assertThat(view.labels()).containsExactlyInAnyOrder(
+					"Москва", "Париж", "Лондон", "Берлин", "Мадрид", "Рим", "Вена", "Осло");
+			assertThat(view.pictures()).extracting(StudentPicture::url)
+					.containsExactly("/api/media/" + M1, "/api/media/" + M2, "/api/media/" + M3, "/api/media/" + M4);
+		}
+		// and at least two different labels orders appear over the 200 calls
+		assertThat(views.stream().map(LabelPicturesStudentView::labels).distinct().count()).isGreaterThanOrEqualTo(2);
 	}
 
 	private JsonNode json(LabelPicturesPayload payload) {
