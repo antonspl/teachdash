@@ -59,8 +59,14 @@ public class AnswerService {
 
 	@Transactional
 	public Submitted submit(UUID studentId, UUID courseId, UUID lessonId, UUID itemId, String body) {
-		// First, in the order of the teacher paths and the cleanup: the teacher's row, then the student's.
-		answerMedia.lockTeacherAndStudent(studentId);
+		boolean linksFiles = answers.findItemTypeUnlocked(lessonId, itemId)
+				.flatMap(registry::find)
+				.filter(ItemType::linksFiles)
+				.isPresent();
+		if (linksFiles) {
+			// In the order of the teacher paths and the cleanup: the teacher's row, then the student's.
+			answerMedia.lockTeacherAndStudent(studentId);
+		}
 		if (!answers.lockOpenLesson(studentId, courseId, lessonId)) {
 			throw ApiException.notFound();
 		}

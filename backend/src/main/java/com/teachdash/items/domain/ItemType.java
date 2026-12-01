@@ -33,6 +33,11 @@ public interface ItemType<P> {
 		return false;
 	}
 
+	/** Whether an answer of this type links answer files, so the submit takes the teacher and student row locks. */
+	default boolean linksFiles() {
+		return false;
+	}
+
 	/**
 	 * Validates the raw JSON body of a submit against the stored payload and returns the answer value to store
 	 * together with the errors, in any order: the service sorts them. A missing or null body is a null or missing

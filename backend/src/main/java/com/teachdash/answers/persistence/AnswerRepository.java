@@ -42,6 +42,19 @@ public class AnswerRepository {
 				.isPresent();
 	}
 
+	public Optional<String> findItemTypeUnlocked(UUID lessonId, UUID itemId) {
+		return jdbc.sql("""
+				select i.type
+				from items i
+				join parts p on p.id = i.part_id
+				where i.id = :itemId and p.lesson_id = :lessonId
+				""")
+				.param("itemId", itemId)
+				.param("lessonId", lessonId)
+				.query(String.class)
+				.optional();
+	}
+
 	public Optional<AnswerableItem> findItemInLesson(UUID lessonId, UUID itemId) {
 		return jdbc.sql("""
 				select i.id, i.type, i.title, i.version, i.payload::text as payload

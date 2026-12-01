@@ -67,6 +67,11 @@ public class VoiceRecordingItemType implements ItemType<VoiceRecordingPayload> {
 	}
 
 	@Override
+	public boolean linksFiles() {
+		return true;
+	}
+
+	@Override
 	public List<UUID> answerMediaIds(JsonNode answer) {
 		JsonNode id = answer == null || !answer.isObject() ? null : answer.get(MEDIA_ID);
 		if (id == null || !id.isString()) {

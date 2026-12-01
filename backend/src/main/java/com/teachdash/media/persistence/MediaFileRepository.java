@@ -75,7 +75,7 @@ public class MediaFileRepository {
 				.single();
 	}
 
-	/** A library file for its owner teacher or a student of an open lesson that uses it; an answer file for its student and that student's teacher. */
+	/** A library file for its owner teacher or a student of an open lesson that uses it; an answer file for its student and the teacher who owns it. */
 	public Optional<MediaFile> findReadable(UUID id, UUID userId) {
 		return jdbc.sql("""
 				select m.id, m.teacher_id, m.student_id, m.kind, m.content_type, m.size_bytes, m.sha256, m.storage_key,
@@ -97,12 +97,12 @@ public class MediaFileRepository {
 				          where im.media_id = m.id
 				            and la.student_id = :user
 				            and c.teacher_id = m.teacher_id)))
-				    -- an answer file: its student, or that student's teacher while the student is theirs
+				    -- an answer file: its student, or the teacher who owns the file while the student is theirs
 				    or (m.student_id is not null
 				      and (m.student_id = :user
-				        or exists (
+				        or (m.teacher_id = :user and exists (
 				          select 1 from teacher_students ts
-				          where ts.teacher_id = :user and ts.student_id = m.student_id and m.teacher_id = :user)))
+				          where ts.teacher_id = :user and ts.student_id = m.student_id))))
 				  )
 				""")
 				.param("id", id)
