@@ -100,7 +100,7 @@ class PhotoAnswerItemTest extends ItemApiTest {
 				.body("position", equalTo(1));
 		assertEquals(Set.of("prompt", "maxPhotos"), keys(response));
 		// and the other two are 400 VALIDATION_FAILED with the errors of the scenario
-		expectValidation(blank, error("payload.prompt", "REQUIRED"), error("payload.maxPhotos", "REQUIRED"));
+		expectValidation(blank, error("payload.maxPhotos", "REQUIRED"), error("payload.prompt", "REQUIRED"));
 		expectValidation(tooMany, error("payload.maxPhotos", "INVALID_FORMAT"));
 		// and the item keeps its payload and version 2
 		assertStoredPayload(item, json(replaced));

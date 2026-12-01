@@ -17,12 +17,12 @@
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 `PhotoAnswerItemType`, payload with its constraints and the student view (design D1); verify item-photo-answer R1-S1 to R1-S8 and student-content R3-S4 pass
+- [x] 3.1 `PhotoAnswerItemType`, payload with its constraints and the student view (design D1); verify item-photo-answer R1-S1 to R1-S8 and student-content R3-S4 pass
 - [x] 3.2 The kind in `AnswerFileLookup` and `MediaFileRepository.isFreeAnswerFile`, the voice hook passing `audio` (design D3); verify item-voice-recording R2-S11 passes and R2-S1 to R2-S10 stay green
 - [x] 3.3 Image formats in `AnswerFileSniffer` (design D5); verify media-files R4-S11 and R4-S12 pass, R4-S1 to R4-S10 stay green and the library upload tests are unchanged
 - [x] 3.4 The answer hook of the photo type (design D2, D4); verify item-photo-answer R2-S1 to R2-S13 pass
 - [x] 3.5 Check that no prompt or file content is logged and that no `rejectedValue` carries a media id (constitution section 5; a review task), and that every query is scoped by the student, the teacher or `teacher_students`
-- [ ] 3.6 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
+- [x] 3.6 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## Workflow follow-up
 
