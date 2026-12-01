@@ -37,11 +37,28 @@ Frontend-only change. Land a Vitest or Playwright test for each scenario with `[
 
 ## 5. Screenshots and verification
 
-- [x] 5.1 Capture the final screenshot set, English and Russian, in `frontend/screenshots/ui-desktop-rail/`: admin, teacher and student cabinets at 1280, 1024 and 1920 CSS px; the Profile page with the rail; the menu open in both languages; keyboard focus on a rail item and a menu item; the failed Log out banner; and 360 CSS px shots showing no change. List any unreachable states.
-- [ ] 5.2 Do a screen-reader pass (VoiceOver) over the rail and the menu, including how `aria-current="page"` on the Profile button, which also has `aria-haspopup`, is announced; record the result in the PR. Run frontend lint, format check, unit tests, build and Playwright tests, plus `scripts/check-scenario-coverage.sh --strict`.
+- [ ] 5.1 Capture the final screenshot set, English and Russian, in `frontend/screenshots/ui-desktop-rail/`: admin, teacher and student cabinets at 1280, 1024 and 1920 CSS px; the Profile page with the rail; the menu open in both languages; keyboard focus on a rail item and a menu item; the failed Log out banner; and 360 CSS px shots showing no change. Add (Clarification 24): a failed Log out chosen by keyboard (focus ring on the Profile trigger), focus on the page h1 after a keyboard view change (a rail item), the login h1 focused after Log out, and hover and pressed on a rail item, the Profile trigger and a menu item. Loading and startup error at 64rem and wider are accepted without screenshots. List any other unreachable states. Retake the set after the review fixes in section 6.
+- [ ] 5.2 Check the accessibility tree in Playwright (`ariaSnapshot` of the rail and the open menu): the menu named by its head, the radios with their checked state, the group label, and `aria-current="page"` on the Profile trigger on `/profile`, which also has `aria-haspopup`. Record the result in the PR. A manual VoiceOver pass by the engineer is optional. Run frontend lint, format check, unit tests, build and Playwright tests, plus `scripts/check-scenario-coverage.sh --strict`.
+
+## 6. Review fixes
+
+From the code-gate and visual reviews (Clarifications 22 to 30). Each is one frontend slice.
+
+- [ ] 6.1 (F1) `FrameBanner` stores the translated string at failure time, so a language switch does not change the banner by itself (web-client R20: an error already on screen SHALL NOT change language by itself), at both widths. Add the test.
+- [ ] 6.2 (F2) web-client/R36-S13: add a 360 CSS px run of the container check, and an automated check that the dialog's tooltip keeps its viewport position inside the container.
+- [ ] 6.3 (F3) The narrow web-auth/R4-S2 unit test asserts focus on the login page's h1.
+- [ ] 6.4 (F4) An app e2e for web-client/R36-S8 with Enter on the Profile link: `/profile` opens, its h1 is focused and `/api/me` is called once.
+- [ ] 6.5 (F5) Drop `min-height: 100vh` from `.frame` and keep it on `.withRail` only, so the layout below 64rem does not change.
+- [ ] 6.6 (F6) Mute every menu item icon, the `check` included (`--color-text-muted`, Clarification 23); cover web-client/R36-S6.
+- [ ] 6.7 (F7) Add the chevron to the Profile trigger as in design decision 9 (Clarification 22); cover web-client/R36-S1.
+- [ ] 6.8 (F8) Focus handover on a layout switch and the "Add teacher" dialog fallback as in design decision 11 (Clarifications 26 and 29); cover web-client/R36-S18 for each listed focus start.
+- [ ] 6.9 (F9) Fix the test-viewport comment in `src/test-viewport.ts` and `src/test-setup.ts` (Clarification 28): with the stub `matchMedia` exists, so `Tooltip`'s hover logic runs and sees `(hover: hover)` as false.
+- [ ] 6.10 Retake the final screenshot set (5.1) and run the accessibility-tree check (5.2).
 
 ## Workflow follow-up
 
+- Comment on #202: the focus ring merges with the current rail item's accent bar and reads three-sided (a rail item and the Profile trigger on `/profile`); design the tab bar's current marker and focus ring so they do not merge (Clarification 25).
+- File an issue: a Log out that fails after the person changed view while the request ran shows no banner anywhere (Clarification 27).
 - Run the PR-level code and visual reviews. Request the code gate with its commit range and the final screenshot folder.
 - Archive the change in the same PR after the code gate approval. Sync `web-client`, `web-auth` and `web-profile` and verify their scenario coverage.
 - Mark the PR ready for final review by a code owner other than the engineer.

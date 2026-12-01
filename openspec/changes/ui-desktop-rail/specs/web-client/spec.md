@@ -130,7 +130,7 @@ At 64rem and wider a logged-in page SHALL show a sticky rail and no header, in a
 - **THEN** the page has no header and no "Back to cabinet" button
 - **AND** the rail holds the plain-text wordmark "teachdash" with `translate="no"` that is not a link, then a `<nav>` named "Main" (Russian «Главное меню»)
 - **AND** the nav has one link: "Teachers" to `/admin` for the admin, "Teacher cabinet" to `/teacher` for the teacher and "Student cabinet" to `/student` for the student, each with its icon and visible word
-- **AND** a "Profile" menu button directly below the nav item is the only other rail control, and the page has one `<main>`
+- **AND** a "Profile" menu button directly below the nav item is the only other rail control, with a muted small chevron after its word that marks it as a menu, and the page has one `<main>`
 
 #### Scenario: web-client/R36-S2 Below 64rem the header stays and the rail is absent
 - **GIVEN** a logged-in teacher below 64rem, in a run per tested width such as 360 CSS px
@@ -165,7 +165,7 @@ At 64rem and wider a logged-in page SHALL show a sticky rail and no header, in a
 - **GIVEN** the UI language is `en` and the Profile menu is open, in separate runs choosing with a click, with Enter and with Space
 - **WHEN** the person chooses "Русский"
 - **THEN** the menu closes, the page re-renders in Russian at once, focus is on the Profile button, `teachdash.lang` holds `ru` and `document.documentElement.lang` is `ru`
-- **AND** the opened menu shows `aria-checked="true"` with a `check` icon and weight 600 on "Русский" only, and the texts of the two radios align
+- **AND** the opened menu shows `aria-checked="true"` with a `check` icon and weight 600 on "Русский" only, the check is muted like every menu item icon, and the texts of the two radios align
 - **AND** choosing "English" in a Russian page does the reverse
 
 #### Scenario: web-client/R36-S7 The interface language cannot be mistaken for the native language
@@ -251,13 +251,16 @@ At 64rem and wider a logged-in page SHALL show a sticky rail and no header, in a
 - **THEN** below 64rem the header reads «Анна (учитель)», as web-client R15-S4 says, and the header scenarios of web-profile R2 read the name from it
 - **AND** at 64rem and wider the head of the open menu shows the name and the role «учитель» in lowercase on separate lines, where the header showed them
 
-#### Scenario: web-client/R36-S18 Resizing across 64rem closes an open menu
-- **GIVEN** a logged-in teacher with the Profile menu open at 64rem and wider
-- **WHEN** the viewport becomes narrower than 64rem, and in a separate run the menu is opened from the header's layout and the viewport widens to 64rem
-- **THEN** the menu is closed and focus is on the Profile button of the layout now shown: the header's "Profile" button below 64rem, the rail's Profile button at 64rem and wider
+#### Scenario: web-client/R36-S18 Focus never falls to the body when the layout switches
+- **GIVEN** a logged-in teacher, in separate runs: the viewport is narrower than 64rem with focus on the header's "Profile" button (or on "Back to cabinet" on `/profile`), the header's "Log out", or the header's language select; the viewport is 64rem or wider with the Profile menu open, with focus on the rail's item link, or on the rail's Profile button
+- **WHEN** the viewport crosses 64rem
+- **THEN** narrow to wide: focus is on the rail's Profile button
+- **AND** wide to narrow with the menu open: the menu closes and focus is on the header's "Profile" button (or "Back to cabinet" on `/profile`)
+- **AND** focus on any other frame control moves to the Profile button of the layout now shown, and focus is never on `<body>`
+- **AND** with the admin's "Add teacher" dialog open during the switch, closing it with Cancel or Escape returns focus to the "Add teacher" button of the new layout
 
-#### Scenario: web-client/R36-S19 The Create teacher action stays in the admin page
+#### Scenario: web-client/R36-S19 The Add teacher action stays in the admin page
 - **GIVEN** a logged-in admin on `/admin`
 - **WHEN** the page is rendered at 64rem and wider, and in a separate run below 64rem
-- **THEN** at 64rem and wider "Create teacher" is inside the page's `<main>`, above the list, right-aligned, with no bar background or border of its own
+- **THEN** at 64rem and wider "Add teacher" is inside the page's `<main>`, above the list, right-aligned, with no bar background or border of its own
 - **AND** below 64rem the toolbar looks and sits as before
