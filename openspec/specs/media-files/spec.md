@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets a teacher upload image and audio files to their own library, within per-kind size limits and a quota. The teacher reads them back as the owner, with Range and ETag support. A student entitled through a lesson open to them also reads a file used in that lesson.
+Lets a teacher upload image and audio files to their own library, within per-kind size limits and a quota. The teacher reads them back as the owner, with Range and ETag support. A student entitled through a lesson open to them also reads a file used in that lesson. A student uploads recordings as answer files (WebM, MP4) with a size limit and a quota of their own; only the student and their teacher read them.
 
 ## Requirements
 
@@ -128,7 +128,7 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 - **THEN** the first response is 415 `UNSUPPORTED_FILE_TYPE` (not 413) and the second is 413 `FILE_TOO_LARGE` (not 409), and nothing is stored
 
 ### Requirement: R3 The owner teacher or an entitled student reads a file, with Range
-`GET /api/media/{id}` SHALL serve the owner teacher, and a student when an item in a lesson open to them references the file and the file belongs to that course's teacher; anyone else, bad ids and missing bytes get one identical 404 `NOT_FOUND`, no session 401. It supports Range (206, 416) and sends the stored `Content-Type`, `nosniff`, a `sandbox` CSP, the sha256 `ETag` and no compression. The access check comes before `If-Match` and `If-None-Match`. The scenarios give the details.
+`GET /api/media/{id}` SHALL serve a library file to its teacher, and to a student when an item in a lesson open to them references it and it belongs to that course's teacher; an answer file only to its student and, while still theirs, that student's teacher. Anyone else, bad ids and missing bytes get one identical 404 `NOT_FOUND`, no session 401. Range, headers, `ETag` and the access check before `If-Match` and `If-None-Match` are in the scenarios.
 
 #### Scenario: media-files/R3-S1 The owner reads the whole file with the safe headers
 - **GIVEN** a logged-in teacher A who owns a stored MP3 of 5000 bytes
@@ -199,3 +199,76 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 - **GIVEN** an image F1 of teacher A used by an image item in a lesson open for the logged-in student Anna, whose first request returned 200 and the `ETag`, and a second student Boris of teacher A to whom the lesson is closed
 - **WHEN** Anna requests the file with `If-None-Match` equal to that `ETag` after teacher A closes the lesson for her, then again after teacher A opens it, and then after teacher A edits the item to use another file F2; Boris requests the file throughout
 - **THEN** after the close Anna's response is 404 `NOT_FOUND` with no `ETag` (not 304), after the reopen it is 304, after the edit it is 404 again, F2 gives Anna 404 before the edit and 200 after it (a lesson open for her now uses it), and every response to Boris is 404
+
+#### Scenario: media-files/R3-S15 A student reads their own answer file with the safe headers, Range and ETag
+- **GIVEN** a logged-in student Anna of teacher A with an answer file F of 3000 bytes (WebM, uploaded through R4) linked to her answer or not linked yet
+- **WHEN** Anna requests `GET /api/media/{F}` with `Accept-Encoding: gzip`, with `Range: bytes=100-199`, with `If-None-Match` equal to its `ETag`, and with a non-matching `If-Match`
+- **THEN** the first response is 200 with a body equal to the stored bytes and the same headers as R3-S1 (`Content-Type` "audio/webm", `nosniff`, the sandbox CSP, `Cache-Control` "private, no-cache", the quoted sha256 `ETag`, `Accept-Ranges`, no `Content-Encoding`, no file name), the second is 206 with the bytes 100 to 199 and `Content-Range` "bytes 100-199/3000", the third is 304 with an empty body and the same `ETag`, and the fourth is 412 with an empty body
+
+#### Scenario: media-files/R3-S16 The teacher of the student listens, and loses access when the student is no longer theirs
+- **GIVEN** a logged-in teacher A with the students Anna and Борис, an answer file F of Anna (WebM) and a second answer file G of Борис (MP4), the `ETag` of F from Anna's first response
+- **WHEN** teacher A requests F and G, with `Range: bytes=0-99` and with `If-None-Match` equal to the `ETag`, and then teacher A removes Anna from their students and requests F again, also with the `If-None-Match`
+- **THEN** the first requests are 200 (the whole file, `Content-Type` "audio/webm" and "audio/mp4"), 206 and 304 as for the student, and after the removal the response for F is 404 `NOT_FOUND` with no `ETag` (not 304), although `media_files.teacher_id` is still teacher A's, while G is still 200
+
+#### Scenario: media-files/R3-S17 Nobody else reads an answer file, and no item link opens it
+- **GIVEN** an answer file F of Anna (a student of teacher A, with a lesson open for her), another student Борис of teacher A and a student Вера of teacher B with lessons open for them, teacher B, an admin, a student of teacher A whose assignment was removed, a client with no session, and an `item_media` row linking F to an image item in the lesson open for Anna and Борис (written directly to the database, since items refuse it)
+- **WHEN** Борис, Вера, teacher B, the admin and the removed student each request `GET /api/media/{F}` (also with `If-None-Match` of its `ETag`) and the client with no session requests it; and Anna requests a library file L of teacher A that no item references
+- **THEN** every response from a logged-in client is 404 `NOT_FOUND` with no `errors` property, no `ETag`, none of the file's bytes or content type, and bodies equal apart from `instance` (also to the 404 of an unknown id), the one without a session is 401 `UNAUTHENTICATED`, and Anna's request for L is 404 too
+
+#### Scenario: media-files/R3-S18 A removed student still reads their own answer file, their former teacher no longer does
+- **GIVEN** a teacher A with a student Anna and her answer file F (WebM) that teacher A read once with a 200
+- **WHEN** teacher A removes Anna from their students, and then Anna and teacher A each request `GET /api/media/{F}`
+- **THEN** Anna's response is 200 with the whole file (she owns it until media-cleanup deletes it) and teacher A's is 404 `NOT_FOUND`, although `media_files.teacher_id` is still teacher A's
+
+### Requirement: R4 A student uploads an answer file, within a size limit and a quota of their own
+`POST /api/student/media` (part `file`, CSRF header) SHALL store a recording as an answer file and return 201 `{id, kind, contentType, sizeBytes}`. The bytes decide the type: WebM (EBML header, DocType `webm`) or MP4 (`ftyp`, brand not in the deny list of the scenarios), kept as they are, kind `audio`, else 415. No teacher: 404. At most 10 MB (413 `FILE_TOO_LARGE`) and 200 MB per student (409 `MEDIA_QUOTA_EXCEEDED`), with `limitBytes`, under the student's user-row lock.
+
+#### Scenario: media-files/R4-S1 A student uploads a WebM and an MP4 recording and gets their ids
+- **GIVEN** a logged-in student Anna of teacher A, a valid WebM of 800 bytes (the EBML header with DocType "webm", as Chrome records Opus) and small valid MP4 files with the major brands `M4A `, `isom`, `mp42` and `dash`
+- **WHEN** Anna uploads each of them as the part `file`
+- **THEN** every response is 201 with exactly the properties `id`, `kind` "audio", `contentType` and `sizeBytes`, the content type "audio/webm" for the WebM and "audio/mp4" for the MP4 files; there is one `media_files` row per upload with `student_id` of Anna, `teacher_id` of teacher A, the same kind, content type and size, the sha256 of the bytes, a `storage_key` for which the storage holds exactly the uploaded bytes (no conversion), and no `item_media` or `answer_media` row
+
+#### Scenario: media-files/R4-S10 The WebM header is parsed element by element, not at a fixed offset
+- **GIVEN** a logged-in student Anna of teacher A and four WebM files: one whose EBML header holds extra elements (EBMLVersion, EBMLReadVersion, EBMLMaxIDLength, EBMLMaxSizeLength) before the DocType so that the DocType "webm" starts at byte 40, one with the elements in another order, one with the DocType "webm" starting after the first 64 bytes, and one whose header length claims more bytes than the file holds
+- **WHEN** Anna uploads each of them
+- **THEN** the first two are 201 with `contentType` "audio/webm", the third and the fourth are 415 `UNSUPPORTED_FILE_TYPE` and nothing is stored for them
+
+#### Scenario: media-files/R4-S2 Other types are refused, and the teacher upload rules stay as they are
+- **GIVEN** a logged-in student Anna of teacher A, a logged-in teacher A, and these files: a JPEG, a PNG, an MP3, a WAV, an Ogg file, an HTML page declared as `audio/webm`, an EBML file with DocType "matroska", a WebM cut inside the header, a file starting with a truncated `ftyp` box of fewer than 12 bytes, a text file named "voice.webm", an MP4 file with the major brand `qt  `, one with `heic`, one with `avif` and one with `mif1`, plus a valid WebM and a valid MP4 with the brand `mp42`
+- **WHEN** Anna uploads the first fourteen of them to `POST /api/student/media`, and teacher A uploads the valid WebM and the `mp42` MP4 to `POST /api/teacher/media`
+- **THEN** each of Anna's responses is 415 `UNSUPPORTED_FILE_TYPE` with no `errors` property and nothing is stored, and each of teacher A's responses is 415 too (media-files R1 and R1-S4 are unchanged: an answer file type is not a library type)
+
+#### Scenario: media-files/R4-S3 A missing file, a malformed request, a wrong role, a deactivated student and a missing CSRF header are refused
+- **GIVEN** a valid WebM, a logged-in student Anna of teacher A, a logged-in teacher A, a logged-in admin, a student who logged in and is then deactivated, and a client with no session
+- **WHEN** Anna sends a multipart upload with no part `file`, one with the part `file` of zero bytes, one with `Content-Type: multipart/form-data` and no boundary, and one without the CSRF header, the client with no session, teacher A, the admin and the deactivated student upload the WebM to `POST /api/student/media`, and Anna uploads the WebM to `POST /api/teacher/media`
+- **THEN** the responses are 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "file", code: "REQUIRED"}]` (twice), 400 `MALFORMED_REQUEST` with no `errors` property, 403 `CSRF_INVALID`, 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`, 403 `FORBIDDEN`, 401 `UNAUTHENTICATED` and, for Anna on the teacher endpoint, 403 `FORBIDDEN`, and nothing is stored
+
+#### Scenario: media-files/R4-S4 A student with no teacher gets 404 before anything is read or stored
+- **GIVEN** the test limits of R4-S5, a logged-in student Вера with no `teacher_students` row (removed by her teacher), a valid WebM, an HTML page, a valid WebM of 1500 bytes (above the answer limit of 1000, below the multipart limit of 2500) and a valid WebM of 2600 bytes (above the multipart limit)
+- **WHEN** Вера uploads each of them
+- **THEN** every response is 404 `NOT_FOUND` with no `errors` property (not 415 and not 413), and no row, stored file or temp file exists
+
+#### Scenario: media-files/R4-S5 An answer file at the limit is accepted, one byte over is rejected with the limit, also over the multipart limit, where the path decides the limit reported
+- **GIVEN** the test profile limits of design D7 (answer file 1000 bytes, student quota 3000, multipart 2500, library audio limit 2000, teacher quota 5000), a logged-in student Anna of teacher A, a logged-in teacher A, and valid WebM files of 1000, 1001 and 2600 bytes and a valid PNG padded to 2600 bytes
+- **WHEN** Anna uploads each WebM to the running server, and teacher A uploads the padded PNG to `POST /api/teacher/media`
+- **THEN** the first response is 201 with `sizeBytes` 1000, the second and the third are 413 `FILE_TOO_LARGE` with `limitBytes` 1000 (the third is over the multipart limit, and still reports the answer limit of the student path) and no `errors` property, only the first file is stored, the teacher's response is 413 with `limitBytes` 2000 as in R2-S3, and the production values of the properties are 10485760 and 209715200
+
+#### Scenario: media-files/R4-S6 The quota counts the student's own answer files only, and reaching it exactly is accepted
+- **GIVEN** the test limits of R4-S5, a logged-in student Anna whose answer files hold 2900 bytes (one of 500 bytes uploaded and never submitted among them), a student Борис of the same teacher with 3000 bytes, and teacher A whose library holds 4900 bytes
+- **WHEN** Anna uploads a valid WebM of 101 bytes and then one of 100 bytes, and then Борис uploads a valid WebM of 100 bytes
+- **THEN** the first response is 409 `MEDIA_QUOTA_EXCEEDED` with `limitBytes` 3000 and no `errors` property, with no row and nothing stored, the second is 201 and Anna's answer files then hold exactly 3000 bytes (the never-submitted file counts until media-cleanup deletes it), the third is 409; teacher A's library usage stays 4900 (limits `usedBytes` 4900) and a later library upload of a valid PNG of 100 bytes by teacher A is 201, so the answer files count neither in the teacher's quota nor in each other's
+
+#### Scenario: media-files/R4-S7 Parallel uploads of one student cannot exceed the quota
+- **GIVEN** the test limits of R4-S5, a logged-in student Anna whose answer files hold 2750 bytes, and 6 valid WebM files of 100 bytes
+- **WHEN** Anna uploads the 6 files in parallel (`support/Parallel`)
+- **THEN** exactly 2 responses are 201, the other 4 are 409 `MEDIA_QUOTA_EXCEEDED`, none is 500, Anna's answer files hold 2950 bytes, the bytes of every rejected upload are deleted before its 409 is sent, and the storage holds exactly 2 new files
+
+#### Scenario: media-files/R4-S8 An answer file belongs to the student's teacher and is invisible to the teacher's library and to items
+- **GIVEN** a student Anna of teacher A and a student Вера of teacher B, each with an uploaded answer file (F and H), teacher A with a library audio file L and the `item-audio` and `item-image` types
+- **WHEN** teacher A adds an audio item with the `mediaId` F, an audio item with H, and an image item with F, and teacher A requests `GET /api/teacher/media/limits`
+- **THEN** the item responses are 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "payload.mediaId", code: "INVALID_FORMAT"}]` (as for an unknown file), no `item_media` row exists, `F` has `teacher_id` of teacher A and `H` of teacher B, and the limits show `usedBytes` of the library only (L)
+
+#### Scenario: media-files/R4-S9 Deleting a student's user row removes the rows of their answer files after the assignment has ended
+- **GIVEN** a student Anna of teacher A with two answer files, one linked by her answer to a voice-recording item, and a student Борис with one linked answer file
+- **WHEN** teacher A removes Anna from their students (which ends her assignments and deletes her answers and links), and then Anna's user row is deleted in the database
+- **THEN** after the first step Anna's answers and `answer_media` row are gone and her two `media_files` rows stay; the delete of the user row succeeds, Anna's `media_files` rows are gone by cascade, Борис's rows and link stay, and the bytes of Anna's files stay in the storage (removed later by media-cleanup R2)

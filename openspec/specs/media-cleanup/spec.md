@@ -1,14 +1,14 @@
 # media-cleanup Specification
 
 ## Purpose
-Keeps the media library from growing without bound. A scheduled job deletes library files that no
-item references once a grace period has passed, and removes stored bytes that have no library row
+Keeps the media library from growing without bound. A scheduled job deletes library and answer files that no
+item or answer references once a grace period has passed, and removes stored bytes that have no library row
 (left by a failed byte delete or an interrupted upload).
 
 ## Requirements
 
-### Requirement: R1 A scheduled run deletes library files that no item references once the grace has passed
-A run SHALL delete each `media_files` row with no `item_media` row and a `created_at` older than the grace (exactly as old stays), then its bytes, for every teacher alike; a file any item references is never deleted. Rows go first, per teacher under the item path's row lock; bytes go after the commit and a failed byte delete does not stop the run. A racing attach never gets 500. A cron job (grace at least 1 day) skips if another run holds the lock and logs one line of counts and bytes.
+### Requirement: R1 A scheduled run deletes files that no item and no answer references once the grace has passed
+A run SHALL delete each `media_files` row with no `item_media` or `answer_media` row and a `created_at` older than the grace (exactly as old stays), then its bytes, for every teacher; a referenced file stays. Rows go first, per teacher under the item and answer paths' row lock; bytes after the commit, a failed byte delete does not stop it. A racing attach or submit never gets 500. A cron job (grace at least 1 day) skips if another run holds the lock, and logs counts and bytes.
 
 #### Scenario: media-cleanup/R1-S1 After a lesson is deleted its files are deleted once the grace has passed, and a file used in another lesson stays
 - **GIVEN** teacher A with two lessons, lesson 1 with an image item for file F1 and an audio item for file F2, lesson 2 with an image item for F2 and a theory item, all files uploaded now, the grace of 7 days and lesson 1 then deleted
@@ -74,6 +74,21 @@ A run SHALL delete each `media_files` row with no `item_media` row and a `create
 - **GIVEN** teacher A with two unreferenced files of 100 and 200 bytes older than the grace, stored bytes of 50 bytes with no row older than the grace, an empty storage otherwise, and the log output being captured
 - **WHEN** a run happens
 - **THEN** exactly one info line is logged for the run, stating 2 rows deleted, 1 orphan file deleted, 0 failed byte deletes and 350 freed bytes (successful deletes only); the captured log contains none of the three storage keys, their uuids, the original file names, the ids of the rows and the id of teacher A
+
+#### Scenario: media-cleanup/R1-S14 An answer file is kept while an answer links it and goes once it is unlinked and the grace has passed
+- **GIVEN** the students Anna, Борис and Вера of teacher A, Anna's answer files F1 (linked by her answer to a voice-recording item), F2 (replaced by a re-submit, so unlinked), F3 (uploaded, never submitted), Борис's file G1 (linked) and Вера's file H1 (linked, then Вера removed from the teacher's students), a library file L of teacher A with no item, all older than the grace of 7 days, and a file U of Anna uploaded now
+- **WHEN** a run happens
+- **THEN** F1 and G1 keep their rows, bytes and links; F2, F3, H1 and L are deleted (rows and bytes), U stays until the grace has passed, and when the clock has passed 7 days and 1 minute a second run deletes U; no exception is thrown
+
+#### Scenario: media-cleanup/R1-S15 A student submitting an answer while a run deletes the file gets the link or a validation error, never 500
+- **GIVEN** an answer file F of Anna (a student of teacher A) older than the grace and unlinked, a voice-recording item in a lesson open for Anna, and a second database connection holding the teacher's row lock
+- **WHEN** (case a) the run is started and waits for the lock, then Anna's submit of F is started and also waits, then the lock is released; (case b) the same, but the submit is started first and the run second
+- **THEN** in case a the run goes first and the response is 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "mediaId", code: "INVALID_FORMAT"}]` and F is gone (row and bytes); in case b the response is 200 `unchecked` with the link and F keeps its row, its bytes and its link; in neither case is there a 500, a link without a row or a row without its bytes
+
+#### Scenario: media-cleanup/R1-S16 Deleting an answer file frees the student's quota
+- **GIVEN** the test limits (student quota 3000 bytes), a student Anna whose answer files hold 3000 bytes, all unlinked and older than the grace, so that a new upload gets 409 `MEDIA_QUOTA_EXCEEDED`
+- **WHEN** a run happens and Anna then uploads a valid WebM of 100 bytes
+- **THEN** the upload is 201 and her answer files hold 100 bytes
 
 ### Requirement: R2 A run deletes stored bytes that have no row and leftover temporary uploads once the grace has passed
 `FileStorage.list()` SHALL return each stored object as (key, size, last-modified time). A run SHALL delete each listed key matching `[0-9a-f]{2}/[0-9a-f]{2}/<uuid>` with no `media_files` row, and each leftover `upload-*.tmp` file, when older than the grace by the injected clock, so an in-flight upload survives. It SHALL never delete a row for missing bytes, leave other files alone and use only `FileStorage`. Bytes of a teacher removed by a `users` cascade are deleted by this rule.
