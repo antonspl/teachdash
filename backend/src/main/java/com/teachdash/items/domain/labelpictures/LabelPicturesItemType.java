@@ -5,7 +5,6 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 
@@ -46,16 +45,13 @@ public class LabelPicturesItemType implements ItemType<LabelPicturesPayload> {
 		return new LabelPicturesStudentView(payload.mode(), pictures, labels);
 	}
 
-	/** The seed depends only on the sorted combined labels, so it reveals neither the pairing nor the extras. */
 	private List<String> shuffledLabels(LabelPicturesPayload payload) {
 		List<String> labels = new ArrayList<>();
 		payload.pictures().forEach(picture -> labels.add(picture.label()));
 		if (payload.extraLabels() != null) {
 			labels.addAll(payload.extraLabels());
 		}
-		Collections.sort(labels);
-		long seed = String.join("\u0000", labels).hashCode();
-		Collections.shuffle(labels, new Random(seed));
+		Collections.shuffle(labels);
 		return labels;
 	}
 

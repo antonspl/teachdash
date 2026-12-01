@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -174,8 +175,12 @@ public class ItemService {
 		if (kind == null && !refs.isEmpty()) {
 			throw new IllegalStateException("Item type has media but no media kind");
 		}
+		if (refs.isEmpty()) {
+			return;
+		}
+		Set<UUID> own = media.findOwn(teacherId, mediaIds(refs), kind);
 		List<FieldErrorDetail> errors = refs.stream()
-				.filter(ref -> media.find(teacherId, ref.id(), kind).isEmpty())
+				.filter(ref -> !own.contains(ref.id()))
 				.map(ref -> new FieldErrorDetail("payload." + ref.path(), FieldErrorCodes.INVALID_FORMAT))
 				.toList();
 		if (!errors.isEmpty()) {

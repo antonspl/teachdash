@@ -1,8 +1,10 @@
 package com.teachdash.media.domain;
 
+import java.util.Collection;
 import java.util.Objects;
-import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
@@ -21,11 +23,15 @@ public class MediaLookup {
 		this.media = media;
 	}
 
-	/** A file of the teacher, of the given kind, whose row and stored bytes both exist. */
-	public Optional<MediaFile> find(UUID teacherId, UUID id, String kind) {
+	/** The ids among the given ones that are files of the teacher, of the given kind, whose row and stored bytes both exist. */
+	public Set<UUID> findOwn(UUID teacherId, Collection<UUID> ids, String kind) {
 		Objects.requireNonNull(kind);
-		return files.findByIdAndTeacher(id, teacherId)
-				.filter(file -> kind.equals(file.kind()))
-				.filter(media::hasBytes);
+		if (ids.isEmpty()) {
+			return Set.of();
+		}
+		return files.findOwnOfKind(ids, teacherId, kind).stream()
+				.filter(media::hasBytes)
+				.map(MediaFile::id)
+				.collect(Collectors.toSet());
 	}
 }

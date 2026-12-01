@@ -29,6 +29,8 @@ public final class FieldErrorCodes {
 	public static final String UNKNOWN_TYPE = "UNKNOWN_TYPE";
 	public static final String UNKNOWN_FIELD = "UNKNOWN_FIELD";
 
+	private static final Pattern CONTAINER_ELEMENT_NODE = Pattern.compile("\\.<(?:list element|iterable element|map value|map key)>");
+
 	private static final Pattern PATH_PART = Pattern.compile("\\[(\\d+)]|([^.\\[\\]]+)");
 
 	private FieldErrorCodes() {
@@ -69,7 +71,7 @@ public final class FieldErrorCodes {
 
 	/** A container element violation (a null list entry) is reported at the entry itself, without the element node. */
 	private static String pathOf(ConstraintViolation<?> violation) {
-		return violation.getPropertyPath().toString().replace(".<list element>", "");
+		return CONTAINER_ELEMENT_NODE.matcher(violation.getPropertyPath().toString()).replaceAll("");
 	}
 
 	public static String withPrefix(String prefix, String path) {

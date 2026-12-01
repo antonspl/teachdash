@@ -93,6 +93,19 @@ public class MediaFileRepository {
 				.optional();
 	}
 
+	/** The teacher's files of the given kind among the given ids. */
+	public List<MediaFile> findOwnOfKind(Collection<UUID> ids, UUID teacherId, String kind) {
+		return jdbc.sql("""
+				select id, teacher_id, kind, content_type, size_bytes, sha256, storage_key, created_at
+				from media_files where id = any(:ids) and teacher_id = :teacher and kind = :kind
+				""")
+				.param("ids", ids.toArray(UUID[]::new))
+				.param("teacher", teacherId)
+				.param("kind", kind)
+				.query(MEDIA_FILE)
+				.list();
+	}
+
 	/** The teachers with at least one unreferenced file created before the cutoff. */
 	public List<UUID> teachersWithCandidates(Instant cutoff) {
 		return jdbc.sql("""
