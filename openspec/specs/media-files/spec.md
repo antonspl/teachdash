@@ -226,7 +226,7 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 - **THEN** teacher B's response is 404 `NOT_FOUND` with no `errors` property, no `ETag`, none of the file's bytes or content type, and a body equal apart from `instance` to the 404 of an unknown id (not 304); teacher A's response is 404 too, Anna's is 200 with the whole file, and `media_files.teacher_id` is still teacher A's
 
 ### Requirement: R4 A student uploads an answer file, within a size limit and a quota of their own
-`POST /api/student/media` (part `file`) SHALL store a recording as an answer file, 201 `{id, kind, contentType, sizeBytes}`. Only the container is checked (not tracks or duration): WebM (EBML, DocType `webm`) or MP4 (`ftyp`, brand not on the deny list), else 415. No teacher: 404. Over 10 MB, or a `Content-Length` over 10 MB plus 64 KiB: 413 `FILE_TOO_LARGE`. Over 200 MB a student: 409 `MEDIA_QUOTA_EXCEEDED` with `limitBytes`; over the teacher's answer cap: same code without `limitBytes`.
+`POST /api/student/media` (part `file`) SHALL store a recording as an answer file, 201 `{id, kind, contentType, sizeBytes}`. Checks in order: authentication, role, CSRF, the student's teacher (none: 404), a `Content-Length` over the limit plus the allowance (413 before the body is parsed), the container (WebM or MP4 only, else 415), size over 10 MB (413 `FILE_TOO_LARGE`), the student quota (409 `MEDIA_QUOTA_EXCEEDED` with `limitBytes`), the teacher answer cap (409, no `limitBytes`).
 
 #### Scenario: media-files/R4-S1 A student uploads a WebM and an MP4 recording and gets their ids
 - **GIVEN** a logged-in student Anna of teacher A, a valid WebM of 800 bytes (the EBML header with DocType "webm", as Chrome records Opus) and small valid MP4 files with the major brands `M4A `, `isom`, `mp42` and `dash`
@@ -239,14 +239,29 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 - **THEN** the first two are 201 with `contentType` "audio/webm", the third and the fourth are 415 `UNSUPPORTED_FILE_TYPE` and nothing is stored for them
 
 #### Scenario: media-files/R4-S11 A request announced as too large by its Content-Length is refused before its body is read
-- **GIVEN** the test limits of R4-S5 (answer file 1000 bytes, so the Content-Length threshold is 1000 plus the allowance of 65536 bytes, 66536), a logged-in student Anna of teacher A, a multipart upload announcing `Content-Length: 66537` whose body is not sent beyond the first bytes, a chunked upload (no `Content-Length`) of a valid WebM of 1001 bytes, and a spy on the temp-file and storage writes
-- **WHEN** Anna sends each of them to the running server
-- **THEN** the first response is 413 `FILE_TOO_LARGE` with `limitBytes` 1000 and no `errors` property, sent without the body being read, and no temp file and no storage write happen; the second is 413 `FILE_TOO_LARGE` with `limitBytes` 1000 from the existing size check, and nothing is stored for either
+- **GIVEN** the test limits of R4-S5 (answer file 1000 bytes, allowance `teachdash.media.answer-upload-allowance-bytes` 100 in the test profile, so the threshold is 1100, below the multipart limit 2500; production allowance 65536), a logged-in student Anna of teacher A, and a chunked upload (no `Content-Length`) of a valid WebM of 1001 bytes
+- **WHEN** a raw socket test sends the headers of a multipart upload by Anna with `Content-Length: 1101`, then another with `Content-Length: 2400`, then one with `Content-Length: 2400` and a partial body, each with no further bytes, and reads the response within a timeout; and Anna sends the chunked upload
+- **THEN** each of the three raw responses is 413 `FILE_TOO_LARGE` with `limitBytes` 1000 and no `errors` property, received within the timeout while the body is still unsent; the chunked upload is 413 `FILE_TOO_LARGE` with `limitBytes` 1000 from the existing size check; nothing is stored in the storage or in `media_files` for any of them
 
 #### Scenario: media-files/R4-S12 The teacher's answer cap counts the answer files of all their students, also removed ones, and not the library
 - **GIVEN** the test limits of R4-S5 and a teacher answer cap of 4000 bytes (`teachdash.media.teacher-answer-quota-bytes`, production 5368709120), teacher A with the students Борис (answer files of 900 bytes) and Вера (none) and a removed student Anna whose answer files of 3000 bytes are not yet cleaned, a library of teacher A holding 4900 bytes, and a student Глеб of teacher B with answer files of 3000 bytes
 - **WHEN** Вера uploads a valid WebM of 101 bytes and then one of 100 bytes, and then Борис uploads one of 100 bytes
 - **THEN** the first response is 409 `MEDIA_QUOTA_EXCEEDED` with no `limitBytes` and no `errors` property and no number from the other students' usage, with no row and nothing stored; the second is 201 (the answer files of teacher A then hold exactly 4000 bytes: Anna's 3000, Борис's 900 and Вера's 100); the third is 409 of the same shape; the library files of teacher A and the files of teacher B's student do not count, and a student's own 409 at the student quota (R4-S6) still carries `limitBytes` 3000
+
+#### Scenario: media-files/R4-S13 A Content-Length over the threshold is checked only after authentication, role, CSRF and the teacher lookup
+- **GIVEN** the test limits of R4-S11, a logged-in student Anna of teacher A, a logged-in student Вера with no teacher, a logged-in teacher A, and a client with no session
+- **WHEN** each of them sends the headers of a multipart upload to `POST /api/student/media` with `Content-Length: 2400` and no body (Anna also once without the CSRF header, the others with it), and a raw socket test reads each response within a timeout
+- **THEN** the responses are 401 `UNAUTHENTICATED` for the client with no session, 403 `FORBIDDEN` for teacher A, 404 `NOT_FOUND` for Вера, 403 `CSRF_INVALID` for Anna without the header, and 413 `FILE_TOO_LARGE` with `limitBytes` 1000 only for Anna with the header; the first four are never 413; nothing is stored
+
+#### Scenario: media-files/R4-S14 When the student quota and the teacher cap are both exceeded, the student quota answer is returned
+- **GIVEN** the test limits of R4-S12, a logged-in student Anna of teacher A whose answer files hold 2950 bytes (student quota 3000), a student Борис of teacher A whose answer files hold 1000 bytes (so the answer files of teacher A hold 3950 bytes, cap 4000), and a valid WebM of 101 bytes
+- **WHEN** Anna uploads the WebM
+- **THEN** the response is 409 `MEDIA_QUOTA_EXCEEDED` with `limitBytes` 3000 and no `errors` property (not the cap's answer without `limitBytes`), and nothing is stored
+
+#### Scenario: media-files/R4-S15 An upload that brings the teacher's answer total to exactly the cap succeeds, one byte over is refused
+- **GIVEN** the test limits of R4-S12, teacher A whose answer files hold 3899 bytes (a removed student Anna's 3000 and Борис's 899, not yet cleaned) and a student Вера of teacher A with no earlier files, and valid WebM files of 102, 101 and 100 bytes
+- **WHEN** Вера uploads the file of 102 bytes, then the one of 101 bytes, then the one of 100 bytes
+- **THEN** the first response is 409 `MEDIA_QUOTA_EXCEEDED` (the total would be 4001) with no `limitBytes` and no `errors` property and nothing stored; the second is 201 and the answer files of teacher A then hold exactly 4000 bytes; the third is 409 of the same shape as the first; the bounded overshoot under parallel uploads of different students is not tested (design Risks)
 
 #### Scenario: media-files/R4-S2 Other types are refused, and the teacher upload rules stay as they are
 - **GIVEN** a logged-in student Anna of teacher A, a logged-in teacher A, and these files: a JPEG, a PNG, an MP3, a WAV, an Ogg file, an HTML page declared as `audio/webm`, an EBML file with DocType "matroska", a WebM cut inside the header, a file starting with a truncated `ftyp` box of fewer than 12 bytes, a text file named "voice.webm", an MP4 file with the major brand `qt  `, one with `heic`, one with `avif` and one with `mif1`, plus a valid WebM and a valid MP4 with the brand `mp42`
@@ -276,7 +291,7 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 #### Scenario: media-files/R4-S7 Parallel uploads of one student cannot exceed the quota
 - **GIVEN** the test limits of R4-S5, a logged-in student Anna whose answer files hold 2750 bytes, and 6 valid WebM files of 100 bytes
 - **WHEN** Anna uploads the 6 files in parallel (`support/Parallel`)
-- **THEN** exactly 2 responses are 201, the other 4 are 409 `MEDIA_QUOTA_EXCEEDED`, none is 500, Anna's answer files hold 2950 bytes, the bytes of every rejected upload are deleted before its 409 is sent, and the storage holds exactly 2 new files
+- **THEN** exactly 2 responses are 201, the other 4 are 409 `MEDIA_QUOTA_EXCEEDED`, none is 500, Anna's answer files hold 2950 bytes, nothing is written to storage or `media_files` for a rejected upload, and the storage holds exactly 2 new files
 
 #### Scenario: media-files/R4-S8 An answer file belongs to the student's teacher and is invisible to the teacher's library and to items
 - **GIVEN** a student Anna of teacher A and a student Вера of teacher B, each with an uploaded answer file (F and H), teacher A with a library audio file L and the `item-audio` and `item-image` types
