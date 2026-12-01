@@ -144,7 +144,7 @@ A custom property whose value uses `cqi` is not resolved where it is defined (in
 
 ### Rename map from today's tokens
 
-Done across all `src/ui` CSS in one PR with before and after screenshots; no alias period (the lint would break mid-way otherwise). When a step's `design.md` asks for a before set, the frontend-implementer takes it from `main` before the first slice, the same states by the same method as the after set, into `frontend/screenshots/<change-name>/before/` (an exception in its role, `.agents/roles/frontend-implementer.md`). Map each use by its role, not by its value: some names keep their name and change meaning.
+Done across all `src/ui` CSS in one PR with before and after screenshots; no alias period (the lint would break mid-way otherwise). When a step's `design.md` asks for a before set, the frontend-implementer takes it from `main` before the first slice, by the same method as the after set, desktop only, as few shots as needed, into `frontend/screenshots/<change-name>/before/` (an exception in its role, `.agents/roles/frontend-implementer.md`). Map each use by its role, not by its value: some names keep their name and change meaning.
 
 - `--color-border` splits: `--color-control-border` for fields, selects, secondary buttons, the password toggle, the issued-link input, menu and picker edges; `--color-divider` for rows, panes, bars and card edges. This folds #168.
 - `--color-action-success-*` are removed, and with them the Button `success` variant (green): "Add teacher" and "Create teacher" become the accent primary. The tokens issue (plan step 2) makes this change, because the rename is done in one PR with no aliases.

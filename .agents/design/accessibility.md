@@ -10,7 +10,7 @@ When the slice changes a rendered page:
 
 1. Run the Playwright suite: `npm run test:e2e` in `frontend/`, against the built app on port 8081 (`docker compose up --build --wait` first). Locate elements in tests by role and name (`getByRole`, `getByLabel`): a test that finds a button by its name proves the button has that accessible name.
 2. Do a keyboard pass over the changed flow: Tab and Shift+Tab reach every control in a logical order, focus is always visible, Enter and Space activate, Escape closes a dialog and focus goes back to the control that opened it.
-3. Take Playwright screenshots of each page the slice touches and each state it changes, at desktop and 360 px, as the frontend-implementer role says. Check them for contrast, visible focus, target size, reflow and states shown by more than colour.
+3. Take Playwright screenshots of each page the slice touches and each state it changes, as the frontend-implementer role says (desktop screenshots; phone width is proven by the phone Playwright assertions and the live check). Check them for contrast, visible focus, target size, reflow and states shown by more than colour.
 4. Fix the source, then run the same tests and the keyboard pass again.
 
 Automated checks find only a subset of accessibility barriers: passing tests are not WCAG conformance. No new tools or dependencies are added for this (project rules).
@@ -273,7 +273,7 @@ Automated: `npm run test:e2e` (Playwright) with role and label locators, plus th
 - [ ] **Keyboard navigation:** Tab through the changed flow, use Enter/Space to activate
 - [ ] **Screen reader:** Test with VoiceOver (Mac), NVDA (Windows), or TalkBack (Android)
 - [ ] **Zoom:** Content usable at 200% zoom
-- [ ] **Reflow:** No horizontal scroll at 360 px (the narrow screenshot); WCAG 1.4.10 sets the threshold at 320 CSS px
+- [ ] **Reflow:** No horizontal scroll at 360 px (the phone Playwright assertions and the live check, not a screenshot); WCAG 1.4.10 sets the threshold at 320 CSS px
 - [ ] **High contrast:** Test with Windows High Contrast Mode
 - [ ] **Reduced motion:** Test with `prefers-reduced-motion: reduce`; state changes still show
 - [ ] **Focus order:** Logical and follows visual order

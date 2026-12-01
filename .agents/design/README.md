@@ -4,13 +4,15 @@ Frontend design guidance. Its readers are the `frontend-researcher`, the `fronte
 
 ## Reading order
 
-Every frontend role reads `README.md` first, then `product-brief.md` and `design-code.md` (stubs that say "filled by #171" are noted and skipped). Then, per role:
+Every frontend role reads `README.md` first, then `product-brief.md`, `project-rules.md` and `index.md` (stubs that say "filled by #171" are noted and skipped). `design-code.md` is read by section, not whole: `index.md` states which sections each role always reads and which on need; this file does not restate it. Then, per role:
 
-- `frontend-researcher`: all the visual sources in full (`refactoring-ui.md`, `refactoring-ui-patterns.md`, `critique-rubric.md`, `visual-criteria.md`, `frontend-design-principles.md`, `frontend-design-copy.md`, `visual-colour.md`, `visual-type.md`, `visual-layout.md`, `visual-passes.md`), then `project-rules.md` and `checklist.md`; the accessibility files as its role file says.
-- `frontend-spec-critic`: `project-rules.md`, `visual-criteria.md`, `frontend-design-principles.md`, `accessibility.md`.
-- `frontend-implementer` (per slice): the change's "UI design", `project-rules.md`, `visual-criteria.md`, `critique-rubric.md`, `checklist.md` (every slice), `accessibility.md` (forms, dialogs, interactive elements); one pass of `visual-passes.md` only when its self-critique or a `visual-reviewer` finding names it.
-- `visual-reviewer`: the change's "UI design", `project-rules.md`, `visual-criteria.md`, `critique-rubric.md`, `refactoring-ui.md`, `refactoring-ui-patterns.md`, `frontend-design-principles.md`, `visual-colour.md`, `visual-type.md`, `visual-layout.md`, `visual-passes.md`. It may also run read-only `ui-ux-pro-max/scripts/search.py` queries.
-- `code-gate-reviewer`: `product-brief.md`, `design-code.md`, `project-rules.md`, `checklist.md`, `accessibility.md` for forms, dialogs and interactive elements; no screenshots.
+- `frontend-researcher`: the first researcher of the change reads all sources in full once (`design-code.md`, the visual sources `refactoring-ui.md`, `refactoring-ui-patterns.md`, `critique-rubric.md`, `visual-criteria.md`, `frontend-design-principles.md`, `frontend-design-copy.md`, `visual-colour.md`, `visual-type.md`, `visual-layout.md`, `visual-passes.md`, then `checklist.md`; the accessibility files as its role file says) and writes the "Design rules in play" excerpt of the change's "UI design": quotes with `file#section` references, at most about 60 lines. A later researcher adds to it only for new screens.
+- `frontend-spec-critic`, `frontend-implementer` (per slice) and `code-gate-reviewer`: the excerpt, the core files (`README.md`, `product-brief.md`, `project-rules.md`), the `design-code.md` sections the index assigns, and their own criteria files (`visual-criteria.md`, `critique-rubric.md`, `checklist.md`, `accessibility.md` as the role file says). A source is read in full only on a doubt trigger.
+- `visual-reviewer`: in full `visual-criteria.md`, `critique-rubric.md`, the `design-code.md` Tokens and States sections (plus "Buttons, icons and tooltips" when the change has buttons, icons or tooltips) and the excerpt; the other visual sources only on a doubt trigger. It may also run read-only `ui-ux-pro-max/scripts/search.py` queries.
+
+Doubt triggers, the only reasons for a later role to read a full source or a section the index does not assign it: a rule needed for the work is not in the excerpt; the excerpt conflicts with a screenshot, the code or the visual plan; a component or screen is not covered by the excerpt; the role's checklist points to a source section. The role gives the trigger in "Sources used".
+
+For a change with `UI design: none` there is no excerpt and roles read the core files only. A brief from the main agent cannot narrow the sources. A change that renames a heading in a source updates `index.md` in the same PR.
 
 `ui-ux-pro-max/` is query-only for every role: `search.py` queries or grep, never the data files read whole. The rest of the files are read on demand.
 
