@@ -65,7 +65,7 @@ public class ItemService {
 			UUID courseId,
 			UUID lessonId,
 			UUID partId,
-			String type,
+			ItemType<?> type,
 			String title,
 			String payloadJson,
 			List<UUID> mediaIds) {
@@ -73,12 +73,12 @@ public class ItemService {
 		if (items.countInPart(partId, teacherId) >= maxPerPart) {
 			throw new ApiException(HttpStatus.CONFLICT, "ITEM_LIMIT_REACHED");
 		}
-		requireOwnMedia(teacherId, registry.find(type).map(ItemType::mediaKind).orElse(null), mediaIds);
+		requireOwnMedia(teacherId, type.mediaKind(), mediaIds);
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
 		UUID id = UUID.randomUUID();
-		ItemRepository.Stored stored = items.insertAtEnd(id, teacherId, partId, type, title, payloadJson, now);
+		ItemRepository.Stored stored = items.insertAtEnd(id, teacherId, partId, type.code(), title, payloadJson, now);
 		items.replaceMedia(id, mediaIds);
-		return new Item(id, type, stored.title(), stored.payload(), stored.position(), 1, now, now);
+		return new Item(id, type.code(), stored.title(), stored.payload(), stored.position(), 1, now, now);
 	}
 
 	@Transactional

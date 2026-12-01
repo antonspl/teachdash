@@ -65,7 +65,7 @@ class ItemController {
 				courseId,
 				lessonId,
 				partId,
-				type.code(),
+				type,
 				title,
 				payload.json(),
 				payload.mediaIds()));
