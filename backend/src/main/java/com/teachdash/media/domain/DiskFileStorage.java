@@ -7,6 +7,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.DirectoryIteratorException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -26,6 +27,7 @@ import java.util.Iterator;
 import java.util.NoSuchElementException;
 import java.util.Spliterator;
 import java.util.Spliterators;
+import java.util.regex.Pattern;
 import java.util.stream.StreamSupport;
 import java.util.stream.Stream;
 
@@ -38,6 +40,10 @@ import org.springframework.stereotype.Component;
 public class DiskFileStorage implements FileStorage {
 
 	private static final Logger log = LoggerFactory.getLogger(DiskFileStorage.class);
+
+	private static final Pattern KEY_DIRECTORY = Pattern.compile("[0-9a-f]{2}");
+
+	private static final int KEY_DIRECTORY_DEPTH = 2;
 
 	private final Path root;
 
@@ -127,13 +133,29 @@ public class DiskFileStorage implements FileStorage {
 		private StoredObject next;
 
 		Walk() throws IOException {
-			push(root);
+			DirectoryStream<Path> stream = Files.newDirectoryStream(root);
+			streams.push(stream);
+			iterators.push(stream.iterator());
 		}
 
 		private void push(Path directory) throws IOException {
-			DirectoryStream<Path> stream = Files.newDirectoryStream(directory);
+			DirectoryStream<Path> stream;
+			try {
+				stream = Files.newDirectoryStream(directory);
+			}
+			catch (AccessDeniedException e) {
+				log.warn("Media listing skips a directory it cannot read: {}", root.relativize(directory));
+				return;
+			}
 			streams.push(stream);
 			iterators.push(stream.iterator());
+		}
+
+		private boolean isKeyDirectory(Path directory) {
+			Path relative = root.relativize(directory);
+			return relative.getNameCount() <= KEY_DIRECTORY_DEPTH
+					&& StreamSupport.stream(relative.spliterator(), false)
+							.allMatch(name -> KEY_DIRECTORY.matcher(name.toString()).matches());
 		}
 
 		private void pop() {
@@ -158,16 +180,18 @@ public class DiskFileStorage implements FileStorage {
 					path = iterators.peek().next();
 				}
 				catch (DirectoryIteratorException e) {
-					if (e.getCause() instanceof NoSuchFileException) {
-						pop();
-						continue;
+					if (!(e.getCause() instanceof NoSuchFileException)) {
+						log.warn("Media listing stops reading a directory: {}", e.getCause().getClass().getSimpleName());
 					}
-					throw new UncheckedIOException(e.getCause());
+					pop();
+					continue;
 				}
 				try {
 					BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
 					if (attributes.isDirectory()) {
-						push(path);
+						if (isKeyDirectory(path)) {
+							push(path);
+						}
 					}
 					else if (attributes.isRegularFile()) {
 						String key = root.relativize(path).toString().replace(File.separatorChar, '/');

@@ -1,12 +1,18 @@
 package com.teachdash.media.domain;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** The disk implementation on a temp directory. */
@@ -33,6 +39,37 @@ class DiskFileStorageTest extends FileStorageContract {
 			return paths.filter(Files::isRegularFile).count();
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
+		}
+	}
+
+	@Test
+	@DisplayName("[media-cleanup/R2-S7] list ignores directories outside the key layout and skips a directory it cannot read")
+	void listIgnoresForeignDirectoriesAndSkipsUnreadableOnes() throws IOException {
+		// given a stored file, a foreign directory with a file, a too deep directory, and an unreadable key directory
+		String key = "ab/cd/00000000-0000-0000-0000-000000000001";
+		storage().put(key, new ByteArrayInputStream(new byte[3]));
+		Files.createDirectories(root.resolve("lost+found"));
+		Files.write(root.resolve("lost+found/file"), new byte[1]);
+		Files.createDirectories(root.resolve("ab/cd/ef"));
+		Files.write(root.resolve("ab/cd/ef/file"), new byte[1]);
+		Path unreadable = Files.createDirectories(root.resolve("ee"));
+		boolean restricted = unreadable.toFile().setReadable(false) && !Files.isReadable(unreadable);
+
+		try {
+			// when list() is called
+			List<String> keys;
+			try (Stream<FileStorage.StoredObject> stream = storage().list()) {
+				keys = stream.map(FileStorage.StoredObject::key).toList();
+			}
+
+			// then only the stored file is returned and the walk did not fail
+			assertEquals(List.of(key), keys);
+		}
+		finally {
+			unreadable.toFile().setReadable(true);
+		}
+		if (!restricted) {
+			System.out.println("Directory permissions are not enforced here; the unreadable case was not exercised");
 		}
 	}
 }

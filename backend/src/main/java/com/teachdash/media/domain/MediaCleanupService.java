@@ -1,6 +1,7 @@
 package com.teachdash.media.domain;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -85,20 +86,8 @@ public class MediaCleanupService {
 			try {
 				sweep();
 			}
-			catch (RuntimeException | Error e) {
-				try {
-					unlock(lockConnection);
-				}
-				catch (SQLException unlockFailure) {
-					e.addSuppressed(unlockFailure);
-				}
-				throw e;
-			}
-			try {
-				unlock(lockConnection);
-			}
-			catch (SQLException e) {
-				log.warn("Media cleanup could not release its lock: {}", e.getClass().getSimpleName());
+			finally {
+				releaseLock(lockConnection);
 			}
 		}
 		catch (SQLException e) {
@@ -152,7 +141,7 @@ public class MediaCleanupService {
 			}
 			deleteOrphans(batch, counts);
 		}
-		catch (IOException e) {
+		catch (IOException | UncheckedIOException e) {
 			throw new IllegalStateException("Media cleanup could not list the storage", e);
 		}
 	}
@@ -200,10 +189,31 @@ public class MediaCleanupService {
 		}
 	}
 
-	private static void unlock(Connection connection) throws SQLException {
+	/** A lock that cannot be released ends with its session, or the pooled connection would keep it. */
+	private static void releaseLock(Connection connection) {
+		try {
+			if (unlock(connection)) {
+				return;
+			}
+			log.warn("Media cleanup found its lock already released, closing the connection");
+		}
+		catch (SQLException e) {
+			log.warn("Media cleanup could not release its lock, closing the connection: {}", e.getClass().getSimpleName());
+		}
+		try {
+			connection.abort(Runnable::run);
+		}
+		catch (SQLException e) {
+			log.warn("Media cleanup could not close the connection that holds its lock: {}", e.getClass().getSimpleName());
+		}
+	}
+
+	private static boolean unlock(Connection connection) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement("select pg_advisory_unlock(?)")) {
 			statement.setLong(1, ADVISORY_LOCK_KEY);
-			statement.execute();
+			try (ResultSet result = statement.executeQuery()) {
+				return result.next() && result.getBoolean(1);
+			}
 		}
 	}
 }

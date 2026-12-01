@@ -329,6 +329,21 @@ class MediaCleanupTest extends MediaCleanupTestBase {
 	}
 
 	@Test
+	@DisplayName("[media-cleanup/R2-S7] A storage listing that fails while it is read fails the run like one that fails to start, and releases the lock")
+	void aListingThatFailsWhileReadFailsTheRunAndReleasesTheLock() {
+		// given a storage whose listing throws an unchecked exception when read
+		storage.use(new ListFailingFileStorage(storage.disk(), true));
+
+		// when a run happens
+		Throwable failure = runCatching();
+
+		// then the run fails with the could-not-list error and no lock is left
+		assertNotNull(failure);
+		assertTrue(failure instanceof IllegalStateException, failure.toString());
+		assertEquals(0, advisoryLocks());
+	}
+
+	@Test
 	@DisplayName("[media-cleanup/R1-S11] The configured grace decides which files are deleted")
 	void theConfiguredGraceDecidesWhichFilesAreDeleted() {
 		// given the grace "2d" and unreferenced files 2 days and 1 minute old and 1 day old

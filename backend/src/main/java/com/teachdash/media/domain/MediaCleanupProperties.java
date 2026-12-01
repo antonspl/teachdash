@@ -13,7 +13,7 @@ public record MediaCleanupProperties(
 	private static final Duration MINIMUM_GRACE = Duration.ofDays(1);
 
 	public MediaCleanupProperties {
-		if (grace.compareTo(MINIMUM_GRACE) < 0) {
+		if (grace == null || grace.compareTo(MINIMUM_GRACE) < 0) {
 			throw new IllegalArgumentException("teachdash.media.cleanup.grace must be at least 1 day, got " + grace);
 		}
 	}

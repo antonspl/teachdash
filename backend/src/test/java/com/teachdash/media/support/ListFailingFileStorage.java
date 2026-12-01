@@ -2,6 +2,7 @@ package com.teachdash.media.support;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.stream.Stream;
 
 import com.teachdash.media.domain.FileStorage;
@@ -10,9 +11,16 @@ import com.teachdash.media.domain.FileStorage;
 public class ListFailingFileStorage implements FileStorage {
 
 	private final FileStorage delegate;
+	private final boolean failWhileReading;
 
 	public ListFailingFileStorage(FileStorage delegate) {
+		this(delegate, false);
+	}
+
+	/** With failWhileReading, list() returns a stream that fails when read, like a walk that hits an unreadable directory. */
+	public ListFailingFileStorage(FileStorage delegate, boolean failWhileReading) {
 		this.delegate = delegate;
+		this.failWhileReading = failWhileReading;
 	}
 
 	@Override
@@ -37,6 +45,11 @@ public class ListFailingFileStorage implements FileStorage {
 
 	@Override
 	public Stream<StoredObject> list() throws IOException {
+		if (failWhileReading) {
+			return Stream.generate(() -> {
+				throw new UncheckedIOException(new IOException("Simulated list failure"));
+			});
+		}
 		throw new IOException("Simulated list failure");
 	}
 }
