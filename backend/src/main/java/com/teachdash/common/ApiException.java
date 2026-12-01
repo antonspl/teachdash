@@ -86,11 +86,6 @@ public class ApiException extends RuntimeException {
 		return new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", FieldErrorCodes.reduce(details));
 	}
 
-	/** The errors exactly as given, in the given order, without merging or sorting by path. */
-	public static ApiException validationFailed(List<FieldErrorDetail> details) {
-		return new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", List.copyOf(details));
-	}
-
 	public static ApiException malformed() {
 		return new ApiException(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST");
 	}

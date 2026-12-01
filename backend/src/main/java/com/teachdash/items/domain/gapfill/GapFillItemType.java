@@ -1,7 +1,6 @@
 package com.teachdash.items.domain.gapfill;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -9,11 +8,14 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import tools.jackson.databind.JsonNode;
 import com.teachdash.common.FieldErrorCodes;
 import com.teachdash.common.FieldErrorDetail;
+import com.teachdash.items.domain.AnswerContext;
 import com.teachdash.items.domain.AnswerResult;
+import com.teachdash.items.domain.AnswerValidation;
 import com.teachdash.items.domain.ItemType;
+
+import tools.jackson.databind.JsonNode;
 
 @Component
 public class GapFillItemType implements ItemType<GapFillPayload> {
@@ -97,16 +99,16 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 	}
 
 	@Override
-	public List<FieldErrorDetail> validateAnswer(GapFillPayload payload, JsonNode body) {
+	public AnswerValidation validateAnswer(GapFillPayload payload, JsonNode body, AnswerContext context) {
 		List<FieldErrorDetail> errors = new ArrayList<>();
 		JsonNode answer = body == null || !body.isObject() ? null : body.get("answer");
 		if (answer == null || answer.isNull()) {
 			errors.add(new FieldErrorDetail("answer", FieldErrorCodes.REQUIRED));
-			return errors;
+			return new AnswerValidation(null, errors);
 		}
 		if (!answer.isArray()) {
 			errors.add(new FieldErrorDetail("answer", FieldErrorCodes.INVALID_TYPE));
-			return errors;
+			return new AnswerValidation(null, errors);
 		}
 		int gaps = gaps(payload).size();
 		if (answer.size() < gaps) {
@@ -121,9 +123,7 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 				errors.add(new FieldErrorDetail("answer[" + i + "]", code));
 			}
 		}
-		// the index is compared as text without the closing bracket: answer[1] < answer[10] < answer[11] < answer[2]
-		errors.sort(Comparator.comparing(error -> error.field().replace("]", "")));
-		return errors;
+		return new AnswerValidation(answer, errors);
 	}
 
 	private static String entryError(JsonNode entry) {
@@ -157,9 +157,8 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 	}
 
 	@Override
-	public AnswerResult check(GapFillPayload payload, JsonNode body) {
+	public AnswerResult check(GapFillPayload payload, JsonNode answer, AnswerContext context) {
 		List<GapFillSegment> gaps = gaps(payload);
-		JsonNode answer = body.get("answer");
 		if (answer.size() != gaps.size()) {
 			return AnswerResult.WRONG;
 		}

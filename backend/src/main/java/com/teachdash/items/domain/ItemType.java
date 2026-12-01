@@ -33,15 +33,16 @@ public interface ItemType<P> {
 	}
 
 	/**
-	 * Validates the raw JSON body of a submit against the stored payload; the errors are sorted as strings by
-	 * field. A missing or null body is a null or missing node.
+	 * Validates the raw JSON body of a submit against the stored payload and returns the answer value to store
+	 * together with the errors, in any order: the service sorts them. A missing or null body is a null or missing
+	 * node. The value is used only when there are no errors.
 	 */
-	default List<FieldErrorDetail> validateAnswer(P payload, JsonNode body) {
+	default AnswerValidation validateAnswer(P payload, JsonNode body, AnswerContext context) {
 		throw new UnsupportedOperationException("Not answerable: " + code());
 	}
 
-	/** The result of a body that passed {@link #validateAnswer}. */
-	default AnswerResult check(P payload, JsonNode body) {
+	/** The result for a value returned by {@link #validateAnswer} without errors. */
+	default AnswerResult check(P payload, JsonNode answer, AnswerContext context) {
 		throw new UnsupportedOperationException("Not answerable: " + code());
 	}
 }

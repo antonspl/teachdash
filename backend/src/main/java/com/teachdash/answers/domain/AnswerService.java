@@ -3,7 +3,6 @@ package com.teachdash.answers.domain;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -12,12 +11,14 @@ import org.springframework.transaction.annotation.Transactional;
 import com.teachdash.answers.persistence.AnswerRepository;
 import com.teachdash.answers.persistence.AnswerRepository.AnswerableItem;
 import com.teachdash.common.ApiException;
-import com.teachdash.common.FieldErrorDetail;
+import com.teachdash.items.domain.AnswerContext;
 import com.teachdash.items.domain.AnswerResult;
+import com.teachdash.items.domain.AnswerValidation;
 import com.teachdash.items.domain.ItemType;
 import com.teachdash.items.domain.ItemTypeRegistry;
 
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -59,17 +60,18 @@ public class AnswerService {
 	private <P> Submitted submit(UUID studentId, UUID courseId, AnswerableItem item, ItemType<P> type, JsonNode body) {
 		JsonNode storedPayload = mapper.readTree(item.payload());
 		P payload = mapper.convertValue(storedPayload, type.payloadClass());
-		List<FieldErrorDetail> errors = type.validateAnswer(payload, body);
-		if (!errors.isEmpty()) {
-			throw ApiException.validationFailed(errors);
+		AnswerContext context = new AnswerContext(studentId, courseId);
+		AnswerValidation validation = type.validateAnswer(payload, body, context);
+		if (!validation.errors().isEmpty()) {
+			throw ApiException.fields(validation.errors());
 		}
-		AnswerResult result = type.check(payload, body);
+		AnswerResult result = type.check(payload, validation.value(), context);
 		ObjectNode snapshot = mapper.createObjectNode();
 		snapshot.put("type", item.type());
 		snapshot.put("title", item.title());
 		snapshot.set("payload", storedPayload);
 		Instant submittedAt = Instant.now(clock).truncatedTo(ChronoUnit.MILLIS);
-		answers.upsert(studentId, courseId, item, result.code(), body.get("answer").toString(),
+		answers.upsert(studentId, courseId, item, result.code(), validation.value().toString(),
 				snapshot.toString(), submittedAt);
 		return new Submitted(item.id(), result.code(), submittedAt);
 	}
@@ -79,7 +81,9 @@ public class AnswerService {
 			return mapper.nullNode();
 		}
 		try {
-			return mapper.readTree(body);
+			return mapper.readerFor(JsonNode.class)
+					.with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+					.readTree(body);
 		}
 		catch (JacksonException e) {
 			throw ApiException.malformed();

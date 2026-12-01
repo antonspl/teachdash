@@ -48,6 +48,7 @@ public class AnswerRepository {
 				from items i
 				join parts p on p.id = i.part_id
 				where i.id = :itemId and p.lesson_id = :lessonId
+				for key share of i
 				""")
 				.param("itemId", itemId)
 				.param("lessonId", lessonId)

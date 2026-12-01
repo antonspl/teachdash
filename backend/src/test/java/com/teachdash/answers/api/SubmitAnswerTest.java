@@ -367,10 +367,10 @@ class SubmitAnswerTest extends AnswersApiTest {
 				assertErrors(responses.get(i), expected.get(i));
 				responses.get(i).then().body(not(containsString(NUL))).body(not(containsString(LONE_SURROGATE)));
 			}
-			// and with 12 gaps and 12 bad entries answer[10] and answer[11] come before answer[2]
+			// and with 12 gaps and 12 bad entries answer[2] comes before answer[10]
 			List<Map<String, String>> sorted = new ArrayList<>();
-			for (String field : List.of("answer[0]", "answer[1]", "answer[10]", "answer[11]", "answer[2]", "answer[3]",
-					"answer[4]", "answer[5]", "answer[6]", "answer[7]", "answer[8]", "answer[9]")) {
+			for (String field : List.of("answer[0]", "answer[1]", "answer[2]", "answer[3]", "answer[4]",
+					"answer[5]", "answer[6]", "answer[7]", "answer[8]", "answer[9]", "answer[10]", "answer[11]")) {
 				sorted.add(error(field, "INVALID_FORMAT"));
 			}
 			assertErrors(many, sorted);
@@ -394,7 +394,7 @@ class SubmitAnswerTest extends AnswersApiTest {
 		TestClient student = loggedInAs("anna@example.com");
 		UUID unknown = UUID.randomUUID();
 
-		// when the student submits the valid body ["cat"], the body {"answer": 5}, {"answer": ["a\u0000"]}, an empty body, the JSON null, the broken JSON {"answer": and the text "hello" with the content type text/plain, each to the theory item, to an unknown item id and to the item of "Shut"
+		// when the student submits the valid body ["cat"], the body {"answer": 5}, {"answer": ["a\u0000"]}, an empty body, the JSON null, the broken JSON {"answer":, the JSON with trailing tokens {"answer":["a"]} xyz and the text "hello" with the content type text/plain, each to the theory item, to an unknown item id and to the item of "Shut"
 		List<String[]> bodies = List.of(
 				new String[] { "application/json", "{\"answer\": [\"cat\"]}" },
 				new String[] { "application/json", "{\"answer\": 5}" },
@@ -402,6 +402,7 @@ class SubmitAnswerTest extends AnswersApiTest {
 				new String[] { "application/json", "" },
 				new String[] { "application/json", "null" },
 				new String[] { "application/json", "{\"answer\":" },
+				new String[] { "application/json", "{\"answer\":[\"a\"]} xyz" },
 				new String[] { "text/plain", "hello" });
 		List<Response> hidden = new ArrayList<>();
 		for (String[] body : bodies) {
@@ -409,17 +410,21 @@ class SubmitAnswerTest extends AnswersApiTest {
 			hidden.add(submitRaw(student, open.course(), open.lesson(), unknown, body[0], body[1]));
 			hidden.add(submitRaw(student, open.course(), shutLesson, shutItem, body[0], body[1]));
 		}
-		// and, to the gap-fill item of "Open", the broken JSON {"answer": and the text {"answer": ["cat"]} with the content type text/plain
+		// and, to the gap-fill item of "Open", the broken JSON {"answer":, the JSON with trailing tokens {"answer":["cat"]} xyz and the text {"answer": ["cat"]} with the content type text/plain
 		Response broken = submitRaw(student, open.course(), open.lesson(), open.item(), "{\"answer\":");
+		Response trailing = submitRaw(student, open.course(), open.lesson(), open.item(),
+				"{\"answer\":[\"cat\"]} xyz");
 		Response plain = submitRaw(student, open.course(), open.lesson(), open.item(), "text/plain", "{\"answer\": [\"cat\"]}");
 
-		// then the twenty-one responses to the theory item, the unknown id and "Shut" are 404 NOT_FOUND with no errors property and bodies equal to each other
-		assertEquals(21, hidden.size());
+		// then the twenty-four responses to the theory item, the unknown id and "Shut" are 404 NOT_FOUND with no errors property and bodies equal to each other
+		assertEquals(24, hidden.size());
 		assertAllTheSameNotFound(hidden);
-		// and the broken JSON to the gap-fill item of "Open" is 400 MALFORMED_REQUEST with no errors property
-		broken.then().statusCode(400)
-				.body("code", equalTo("MALFORMED_REQUEST"))
-				.body("$", not(hasKey("errors")));
+		// and the broken JSON and the JSON with trailing tokens to the gap-fill item of "Open" are 400 MALFORMED_REQUEST with no errors property
+		for (Response response : List.of(broken, trailing)) {
+			response.then().statusCode(400)
+					.body("code", equalTo("MALFORMED_REQUEST"))
+					.body("$", not(hasKey("errors")));
+		}
 		// and the text/plain body with valid JSON text is 200 (the content type is ignored)
 		plain.then().statusCode(200);
 		// and answers has only the row of the last submit
@@ -522,7 +527,46 @@ class SubmitAnswerTest extends AnswersApiTest {
 	}
 
 	@Test
-	@DisplayName("[answers/R2-S13] No answer text reaches the log")
+	@DisplayName("[answers/R2-S13] A body over 64 KiB is refused before the lookup")
+	void aBodyOver64KibIsRefusedBeforeTheLookup() {
+		// given a logged-in student with a lesson "Open" open for them holding a gap-fill item and a theory item, and a lesson "Shut" closed for them holding a gap-fill item
+		Open open = openGapFill("Anna", "anna@example.com", gap("cat"));
+		UUID theory = createItem(open.teacher(), open.part(), "theory", allTypePayloads().get("theory"), 2, "Rule");
+		UUID shutLesson = createLesson(open.teacher(), open.course(), "Shut", 2);
+		UUID shutItem = createGapFillItem(open.teacher(), createPart(open.teacher(), shutLesson, "Part", 1), "Dogs", 1, 1,
+				gap("dog"));
+		TestClient student = loggedInAs("anna@example.com");
+		String valid = "{\"answer\": [\"cat\"]}";
+
+		// when the student submits a body of exactly 65536 bytes (the valid JSON padded with spaces) to the gap-fill item of "Open", and a body of 65537 bytes to that item, to the theory item, to an unknown item id and to the item of "Shut"
+		String exact = valid + " ".repeat(65536 - valid.length());
+		String over = valid + " ".repeat(65537 - valid.length());
+		Response accepted = submitRaw(student, open.course(), open.lesson(), open.item(), exact);
+		List<Response> refused = List.of(
+				submitRaw(student, open.course(), open.lesson(), open.item(), over),
+				submitRaw(student, open.course(), open.lesson(), theory, over),
+				submitRaw(student, open.course(), open.lesson(), UUID.randomUUID(), over),
+				submitRaw(student, open.course(), shutLesson, shutItem, over));
+
+		// then the first response is 200
+		accepted.then().statusCode(200);
+		// and the other four are 413 FILE_TOO_LARGE with limitBytes 65536, no errors property and equal bodies
+		for (Response response : refused) {
+			response.then().statusCode(413)
+					.body("code", equalTo("FILE_TOO_LARGE"))
+					.body("limitBytes", equalTo(65536))
+					.body("$", not(hasKey("errors")));
+		}
+		JsonNode first = bodyOf(refused.get(0));
+		for (Response response : refused) {
+			assertEquals(first, bodyOf(response));
+		}
+		// and answers has only the row of the first submit
+		assertEquals(Set.of(answerKey(open.student(), open.item())), answerKeys());
+	}
+
+	@Test
+	@DisplayName("[answers/R2-S14] No answer text reaches the log")
 	void noAnswerTextReachesTheLog() {
 		// given a logged-in student with an open lesson holding a gap-fill item
 		Open open = openGapFillFor(createTeacher("a@example.com", TEACHER_PASSWORD), "English B1", "en", "en",
