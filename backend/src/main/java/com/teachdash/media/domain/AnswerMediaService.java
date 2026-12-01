@@ -33,12 +33,13 @@ public class AnswerMediaService implements AnswerFileLookup {
 	/**
 	 * Locks the user row of the student's current teacher FOR SHARE (the cleanup and the teacher paths take it FOR
 	 * UPDATE), then the student's row FOR UPDATE, so a student's submits are serialised. A student with no teacher
-	 * gets the uniform 404.
+	 * gets the uniform 404. Returns the teacher.
 	 */
-	public void lockTeacherAndStudent(UUID studentId) {
+	public UUID lockTeacherAndStudent(UUID studentId) {
 		UUID teacherId = files.teacherOfStudent(studentId).orElseThrow(ApiException::notFound);
 		files.lockUserShared(teacherId);
 		files.lockUserForUpdate(studentId);
+		return teacherId;
 	}
 
 	@Override

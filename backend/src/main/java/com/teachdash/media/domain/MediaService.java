@@ -39,6 +39,7 @@ public class MediaService implements UploadLimit {
 	private final UserRepository users;
 	private final MediaSniffer sniffer;
 	private final AnswerFileSniffer answerSniffer;
+	private final AnswerMediaService answerMedia;
 	private final FileStorage storage;
 	private final Clock clock;
 	private final TransactionTemplate transaction;
@@ -53,6 +54,7 @@ public class MediaService implements UploadLimit {
 			UserRepository users,
 			MediaSniffer sniffer,
 			AnswerFileSniffer answerSniffer,
+			AnswerMediaService answerMedia,
 			FileStorage storage,
 			Clock clock,
 			PlatformTransactionManager transactionManager,
@@ -65,6 +67,7 @@ public class MediaService implements UploadLimit {
 		this.users = users;
 		this.sniffer = sniffer;
 		this.answerSniffer = answerSniffer;
+		this.answerMedia = answerMedia;
 		this.storage = storage;
 		this.clock = clock;
 		this.transaction = new TransactionTemplate(transactionManager);
@@ -181,6 +184,10 @@ public class MediaService implements UploadLimit {
 			throw ApiException.mediaQuotaExceeded(studentQuotaBytes);
 		}
 		return store(file, teacherId, studentId, match, media -> {
+			// The teacher's row first, then the student's, as the teacher paths and the cleanup do.
+			if (!teacherId.equals(answerMedia.lockTeacherAndStudent(studentId))) {
+				throw ApiException.notFound();
+			}
 			users.findActiveByIdForUpdate(studentId)
 					.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
 			if (files.usedBytesOfStudent(studentId) + media.sizeBytes() > studentQuotaBytes) {
