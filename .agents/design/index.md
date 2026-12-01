@@ -12,8 +12,7 @@ The `frontend-implementer`, the `frontend-spec-critic`, the `code-gate-reviewer`
 
 - always: Tokens (with all its subsections) and States;
 - when the change has buttons, icons or tooltips: "Buttons, icons and tooltips";
-- per touched component: Components, the rows of the components the change touches; per touched screen: "Layout and screens";
-- Copy and languages and Accessibility when the change touches copy, languages, forms, dialogs or interactive elements.
+- per touched component: Components, the rows of the components the change touches; per touched screen: "Layout and screens".
 
 A doubt trigger (see `README.md`) sends a role to any other row.
 
