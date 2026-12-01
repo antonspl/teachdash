@@ -5,7 +5,9 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 
+import com.teachdash.common.validation.CanonicalUuidValidator;
 import com.teachdash.items.domain.ItemType;
+import com.teachdash.media.domain.MediaSniffer;
 
 @Component
 public class ImageItemType implements ItemType<ImagePayload> {
@@ -31,6 +33,11 @@ public class ImageItemType implements ItemType<ImagePayload> {
 	@Override
 	public List<UUID> mediaIds(ImagePayload payload) {
 		return List.of(parsedMediaId(payload));
+	}
+
+	@Override
+	public String mediaKind() {
+		return MediaSniffer.IMAGE;
 	}
 
 	private static UUID parsedMediaId(ImagePayload payload) {

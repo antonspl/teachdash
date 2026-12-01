@@ -1,5 +1,6 @@
 package com.teachdash.items.domain.image;
 
+import com.teachdash.common.validation.CanonicalUuid;
 import com.teachdash.common.validation.NotBlankIfPresent;
 
 import jakarta.validation.constraints.NotBlank;

@@ -65,7 +65,7 @@ public class ItemService {
 			UUID courseId,
 			UUID lessonId,
 			UUID partId,
-			String type,
+			ItemType<?> type,
 			String title,
 			String payloadJson,
 			List<UUID> mediaIds) {
@@ -73,12 +73,12 @@ public class ItemService {
 		if (items.countInPart(partId, teacherId) >= maxPerPart) {
 			throw new ApiException(HttpStatus.CONFLICT, "ITEM_LIMIT_REACHED");
 		}
-		requireOwnImages(teacherId, mediaIds);
+		requireOwnMedia(teacherId, type.mediaKind(), mediaIds);
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
 		UUID id = UUID.randomUUID();
-		ItemRepository.Stored stored = items.insertAtEnd(id, teacherId, partId, type, title, payloadJson, now);
+		ItemRepository.Stored stored = items.insertAtEnd(id, teacherId, partId, type.code(), title, payloadJson, now);
 		items.replaceMedia(id, mediaIds);
-		return new Item(id, type, stored.title(), stored.payload(), stored.position(), 1, now, now);
+		return new Item(id, type.code(), stored.title(), stored.payload(), stored.position(), 1, now, now);
 	}
 
 	@Transactional
@@ -162,17 +162,20 @@ public class ItemService {
 		if (locked.version() != version) {
 			throw new ApiException(HttpStatus.CONFLICT, "VERSION_CONFLICT");
 		}
-		requireOwnImages(teacherId, validated.mediaIds());
+		requireOwnMedia(teacherId, type.mediaKind(), validated.mediaIds());
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
 		Item updated = items.updatePayload(itemId, partId, teacherId, title, validated.json(), now);
 		items.replaceMedia(itemId, validated.mediaIds());
 		return updated;
 	}
 
-	/** Unknown, foreign and non-image files give one response, so nothing leaks about other teachers' files. */
-	private void requireOwnImages(UUID teacherId, List<UUID> mediaIds) {
+	/** Unknown, foreign and files of another kind give one response, so nothing leaks about other teachers' files. */
+	private void requireOwnMedia(UUID teacherId, String kind, List<UUID> mediaIds) {
+		if (kind == null && !mediaIds.isEmpty()) {
+			throw new IllegalStateException("Item type has media but no media kind");
+		}
 		for (UUID mediaId : mediaIds) {
-			if (media.findImage(teacherId, mediaId).isEmpty()) {
+			if (media.find(teacherId, mediaId, kind).isEmpty()) {
 				throw ApiException.fields(List.of(new FieldErrorDetail("payload.mediaId", FieldErrorCodes.INVALID_FORMAT)));
 			}
 		}

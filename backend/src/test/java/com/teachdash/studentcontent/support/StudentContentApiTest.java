@@ -44,6 +44,9 @@ public abstract class StudentContentApiTest extends LessonAccessApiTest {
 
 	protected static final String NUMERIC_TOLERANCE = "0.0777";
 
+	/** The hidden script of the all-types lesson's audio item; it appears nowhere else. */
+	protected static final String AUDIO_SECRET_SCRIPT = "zq-hidden-audio-script-5521";
+
 	protected static final String CORRUPT_TEXT = "CORRUPT-STORED-TEXT-91b7";
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -92,13 +95,18 @@ public abstract class StudentContentApiTest extends LessonAccessApiTest {
 	/** The file of the all-types lesson's image item. */
 	protected static final String IMAGE_MEDIA_ID = "3f2b8c1e-5d4a-4e7b-9c0d-1a2b3c4d5e6f";
 
-	/** The 15 item types with a valid stored payload, in a fixed order; secrets are the values named above. */
+	/** The file of the all-types lesson's audio item. */
+	protected static final String AUDIO_MEDIA_ID = "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d";
+
+	/** The 16 item types with a valid stored payload, in a fixed order; secrets are the values named above. */
 	protected static Map<String, String> allTypePayloads() {
 		Map<String, String> payloads = new LinkedHashMap<>();
 		payloads.put("theory", "{\"text\":\"Theory text\"}");
 		payloads.put("link", "{\"url\":\"https://example.com/page\",\"title\":\"Link title\",\"note\":\"Link note\"}");
 		payloads.put("video", "{\"url\":\"https://youtu.be/dQw4w9WgXcQ\",\"title\":\"Video title\"}");
 		payloads.put("image", "{\"mediaId\":\"" + IMAGE_MEDIA_ID + "\",\"caption\":\"Image caption\",\"alt\":\"Image alt\"}");
+		payloads.put("audio", "{\"mediaId\":\"" + AUDIO_MEDIA_ID + "\",\"script\":\"" + AUDIO_SECRET_SCRIPT
+				+ "\",\"scriptHidden\":true}");
 		payloads.put("embed", "{\"url\":\"https://learningapps.org/watch?app=pn9r7abc5\",\"title\":\"Embed title\"}");
 		payloads.put("free-text", "{\"prompt\":\"Write about your day\",\"minLength\":10,\"maxLength\":100}");
 		payloads.put("gap-fill", "{\"segments\":[{\"type\":\"text\",\"text\":\"I \"},{\"type\":\"gap\",\"answers\":[\""

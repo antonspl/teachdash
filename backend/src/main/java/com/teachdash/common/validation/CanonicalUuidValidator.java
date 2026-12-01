@@ -1,4 +1,4 @@
-package com.teachdash.items.domain.image;
+package com.teachdash.common.validation;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -17,7 +17,7 @@ public class CanonicalUuidValidator implements ConstraintValidator<CanonicalUuid
 	}
 
 	/** UUID.fromString accepts short forms such as "1-1-1-1-1"; comparing with the parsed text rejects them. */
-	static Optional<UUID> parse(String value) {
+	public static Optional<UUID> parse(String value) {
 		try {
 			UUID parsed = UUID.fromString(value);
 			return parsed.toString().equals(value) ? Optional.of(parsed) : Optional.empty();

@@ -1,5 +1,6 @@
 package com.teachdash.media.domain;
 
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -11,8 +12,6 @@ import com.teachdash.media.persistence.MediaFileRepository;
 @Service
 public class MediaLookup {
 
-	private static final String IMAGE = "image";
-
 	private final MediaFileRepository files;
 
 	private final MediaService media;
@@ -22,10 +21,11 @@ public class MediaLookup {
 		this.media = media;
 	}
 
-	/** An image of the teacher whose row and stored bytes both exist. */
-	public Optional<MediaFile> findImage(UUID teacherId, UUID id) {
+	/** A file of the teacher, of the given kind, whose row and stored bytes both exist. */
+	public Optional<MediaFile> find(UUID teacherId, UUID id, String kind) {
+		Objects.requireNonNull(kind);
 		return files.findByIdAndTeacher(id, teacherId)
-				.filter(file -> IMAGE.equals(file.kind()))
+				.filter(file -> kind.equals(file.kind()))
 				.filter(media::hasBytes);
 	}
 }

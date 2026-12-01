@@ -25,8 +25,9 @@ import com.teachdash.support.TestClient;
 /** student-content R3. */
 class ReadStudentLessonTest extends StudentContentApiTest {
 
-	/** Written from the item specs, not from studentView: statements, options and segments only; the image url and texts. */
+	/** Written from the item specs, not from studentView: statements, options and segments only; the image and audio urls and texts. */
 	private static final Map<String, String> HAND_WRITTEN_VIEWS = Map.of(
+			"audio", "{\"url\":\"/api/media/" + AUDIO_MEDIA_ID + "\"}",
 			"image", "{\"url\":\"/api/media/" + IMAGE_MEDIA_ID + "\",\"caption\":\"Image caption\","
 					+ "\"alt\":\"Image alt\"}",
 			"gap-fill", "{\"segments\":[{\"type\":\"text\",\"text\":\"I \"},{\"type\":\"gap\"},"
@@ -170,7 +171,7 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 		UUID teacherA = createTeacher("a@example.com", TEACHER_PASSWORD);
 		UUID course = createCourse(teacherA, "English B1", "en", "en");
 		UUID anna = assignedStudent(teacherA, course, "Anna", "anna@example.com");
-		// with a lesson open for them that holds one item of each of the 15 item types, with distinctive answer strings
+		// with a lesson open for them that holds one item of each of the 16 item types, with distinctive answer strings
 		UUID lesson = createLesson(teacherA, course, "All types", 1);
 		UUID part = createPart(teacherA, lesson, "Everything", 1);
 		createAllTypeItems(teacherA, part);
@@ -185,7 +186,7 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 		// and the content of each item equals that item type's student view of its stored payload
 		JsonNode items = tree(response).get("parts").get(0).get("items");
 		List<Map.Entry<String, String>> expected = List.copyOf(allTypePayloads().entrySet());
-		assertEquals(15, items.size());
+		assertEquals(16, items.size());
 		for (int i = 0; i < expected.size(); i++) {
 			String code = expected.get(i).getKey();
 			assertEquals(code, response.jsonPath().getString("parts[0].items[" + i + "].type"));
@@ -196,8 +197,8 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 						"hand-written " + code);
 			}
 		}
-		// and none of the distinctive answer strings appears anywhere in the body
-		for (String secret : List.of(GAP_ANSWER_1, GAP_ANSWER_2, NUMERIC_ANSWER, NUMERIC_TOLERANCE)) {
+		// and none of the distinctive answer strings and not the hidden audio script appears anywhere in the body
+		for (String secret : List.of(GAP_ANSWER_1, GAP_ANSWER_2, NUMERIC_ANSWER, NUMERIC_TOLERANCE, AUDIO_SECRET_SCRIPT)) {
 			response.then().body(not(containsString(secret)));
 		}
 		// and no answer key such as correct appears

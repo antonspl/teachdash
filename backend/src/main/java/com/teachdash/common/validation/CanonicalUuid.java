@@ -1,4 +1,4 @@
-package com.teachdash.items.domain.image;
+package com.teachdash.common.validation;
 
 import java.lang.annotation.Documented;
 import java.lang.annotation.Retention;
