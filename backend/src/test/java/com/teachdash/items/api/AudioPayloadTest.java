@@ -13,6 +13,9 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -22,11 +25,15 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Value;
 
 import io.restassured.response.Response;
 
 /** item-audio R2. */
 class AudioPayloadTest extends ItemApiTest {
+
+	@Value("${teachdash.media.dir}")
+	private String mediaDir;
 
 	private Response add(Setup setup, Object payload) {
 		return setup.client().post(setup.items(), body("audio", payload));
@@ -280,5 +287,42 @@ class AudioPayloadTest extends ItemApiTest {
 			response.then().body(not(containsString("rejectedValue"))).body(not(containsString("aaaa")));
 		}
 		assertEquals(0, countItems(setup.part()));
+	}
+
+	@Test
+	@DisplayName("[item-audio/R2-S7] An audio whose row exists but whose stored file is missing is an invalid format and nothing is saved")
+	void anAudioWithoutItsStoredFileIsInvalidFormat() throws IOException {
+		// given teacher A with a part, an audio item for A1 and an uploaded audio A2 whose stored file is then deleted
+		var setup = teacherWithPart();
+		UUID a1 = uploadMp3(setup.client());
+		UUID a2 = uploadMp3(setup.client());
+		UUID existing = createItem(setup.teacher(), setup.part(), "audio", json(payload(a1)), 1);
+		jdbc.sql("insert into item_media (item_id, media_id) values (:item, :media)")
+				.param("item", existing).param("media", a1).update();
+		String key = jdbc.sql("select storage_key from media_files where id = :id")
+				.param("id", a2).query(String.class).single();
+		Files.delete(Path.of(mediaDir).resolve(key));
+		String before = readItem(existing).payload();
+
+		// when teacher A adds an item with A2 and edits the existing item with A2
+		Response add = add(setup, payload(a2));
+		Map<String, Object> request = new HashMap<>();
+		request.put("version", 1);
+		request.put("payload", payload(a2));
+		Response edit = setup.client().patch(item(setup.course(), setup.lesson(), setup.part(), existing), request);
+
+		// then both responses are 400 with payload.mediaId INVALID_FORMAT only
+		assertSingleError(add, "payload.mediaId", "INVALID_FORMAT");
+		assertSingleError(edit, "payload.mediaId", "INVALID_FORMAT");
+		// and no body contains the sent id
+		add.then().body(not(containsString(a2.toString())));
+		edit.then().body(not(containsString(a2.toString())));
+		// and nothing is saved
+		assertEquals(1, countItems(setup.part()));
+		assertEquals(before, readItem(existing).payload());
+		assertEquals(1, readItem(existing).version());
+		assertEquals(1, countLinks());
+		assertEquals(0, jdbc.sql("select count(*) from item_media where media_id = :id")
+				.param("id", a2).query(Long.class).single());
 	}
 }
