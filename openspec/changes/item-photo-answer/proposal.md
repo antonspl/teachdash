@@ -16,11 +16,21 @@ Issue #237. This PR is stacked on branch `item-voice-recording` (archived, #232)
 | 8 | Logging: ids, counts and sizes only; never the prompt or file content. |
 | 9 | Teacher scoping at every level: another teacher's student's file, another student's file, another teacher's item. |
 
+Fix round after the spec critique, decisions as given:
+
+| # | Decision |
+|---|---|
+| 10 | R2-S2 is rewritten so that every step is possible: I1 and I5 get their own free files, and the last step uses files that still exist; a file left out of a re-submit is deleted. |
+| 11 | Error rule: if `mediaIds` has more than `maxPhotos` entries, only `TOO_LONG` at `mediaIds` is reported and no entry is checked (at most 5 lookups; the 64 KiB body cap bounds parsing). Otherwise every bad entry is reported at `mediaIds[i]`: `INVALID_FORMAT`, at most one error per entry; a repeat of an earlier entry is `INVALID_FORMAT` at the later index whatever the id is; non-string entries are `INVALID_FORMAT`; sorted as api-errors says. Scenarios R2-S12 and R2-S13 added. |
+| 12 | R4-S12 keeps the R4-S5 test limits and proves library independence with a 1000-byte library PNG (201, not counted in the student quota). |
+| 13 | The R4 text no longer says "EXIF too, else 415"; R4-S2 is counted again after the GIF and SVG swap (fourteen files). |
+| 14 | R2-S4 compares bodies per error and adds that a file linked to this same answer and listed again passes (`[F3]` to I1 passes, `[F3, F2]` fails at `mediaIds[1]`). |
+| 15 | media-cleanup R1-S14 to R1-S16 cover answer files of any kind; R2-S9 uses exact answers and `answer_media` counts. |
+
 Spec-writer notes (no decision taken; each is open to the engineer's change):
 
 - Decision 5 checked in the code: `VoiceRecordingItemType.validateAnswer` asks `AnswerFileLookup.isFreeAnswerFile(studentId, itemId, mediaId)`, whose query (`MediaFileRepository.isFreeAnswerFile`) has no `kind` condition. Today a voice-recording answer would accept an image file. So item-voice-recording R2 is MODIFIED and R2-S11 is added; the lookup gets the required kind (design D3).
 - Decision 4 changes the existing scenario media-files R4-S2, which lists a JPEG and a PNG as refused on the student path; the MODIFIED R4 replaces them in that list with a GIF and an SVG. GIF stays refused (the decision names JPEG, PNG and WebP only).
-- The scenarios keep the count errors (`TOO_SHORT`, `TOO_LONG`) apart from the entry errors: no scenario mixes a wrong count with a bad entry, because no decision says which comes first.
 - R numbers: the issue reserves `item-photo-answer` R1-R2; media-files R4, item-voice-recording R2 and student-content R3 are MODIFIED, so the change has five requirements.
 - The MODIFIED requirement texts are copies of the main ones plus only the intended clause (voice R2 and media-files R4 are kept within 500 characters).
 
