@@ -31,6 +31,9 @@ Fix round after the spec critique, decisions as given:
 | 18 | More scenarios: removed student and student of a deactivated teacher get 404; close then reopen keeps the old answer and a resubmit works; two students get separate rows. |
 | 20 | The endpoint reads the raw body as a String, any content type (ignored), and parses JSON only after the lookup. Broken JSON on an answerable item is 400 `MALFORMED_REQUEST` with no `errors` (the code `api-errors` R1-S8 uses). |
 | 21 | No production test hook: the concurrency scenario uses test-held database transactions and a `pg_locks` wait query. All errors are reported together (the count at `answer`, the entries at `answer[i]`), sorted as strings by field. |
+| 22 | One error order for every body: sorted by field with list indexes compared as numbers, then code (what `FieldErrorCodes` does and what item-label-pictures R2-S8 and R2-S10 pin). `api-errors` R1 is MODIFIED to say so: "sorted as strings" becomes "sorted by field (list indexes compared as numbers), then code". Decision 21's "sorted as strings" is replaced by this. |
+| 23 | The submit endpoint reads at most 64 KiB; a larger body gets 413 before any lookup, with the existing code `FILE_TOO_LARGE` and `limitBytes` 65536 (media-files shape; the name says file, but it is the only too-large code). Trailing tokens after the JSON value (`{"answer":["a"]} xyz`) are broken JSON: 400 `MALFORMED_REQUEST`. |
+| 24 | The hook `validateAnswer` gets a context (student id, course id) and returns the answer value to store; `check` gets the same context. The service sorts the errors, not the types. The item row is read `FOR KEY SHARE` in the submit transaction (no scenario: a race; code review). |
 | 19 | One list of what is not in the change: the proposal's Out of scope; the design has none. |
 
 Spec-writer notes (no decision taken): the error codes of the 400 are the ones of `api-errors` R1: a missing `answer` or a null entry `REQUIRED`, a wrong JSON type `INVALID_TYPE`, a wrong count `TOO_SHORT` or `TOO_LONG` at `answer`, a string over 200 `TOO_LONG` at `answer[i]`.
@@ -55,7 +58,7 @@ Students read an open lesson but cannot answer. The first answerable type, gap-f
 - `answers`: R1 (stored answer and its deletion), R2 (the submit endpoint) and R3 (the gap-fill check).
 
 ### Modified Capabilities
-- None. `student-enrolment` R4 and R7 are not modified: what happens to the answers on student removal and teacher deactivation is stated as ADDED requirements in `answers`.
+- `api-errors`: R1 only, the sort order of `errors` (decision 22). `student-enrolment` R4 and R7 are not modified: what happens to the answers on student removal and teacher deactivation is stated as ADDED requirements in `answers`.
 
 ## Impact
 
