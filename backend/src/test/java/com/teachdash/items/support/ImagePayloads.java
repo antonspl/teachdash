@@ -4,7 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
-import com.teachdash.media.support.MediaFixtures;
+import com.teachdash.support.MediaFixtures;
 import com.teachdash.support.TestClient;
 
 import io.restassured.response.Response;

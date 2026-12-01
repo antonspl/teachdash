@@ -9,7 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.teachdash.media.support.MediaApiTest;
-import com.teachdash.media.support.MediaFixtures;
+import com.teachdash.support.MediaFixtures;
 
 /** media-files R1-S12, a database constraint check. */
 class MediaOwnerCascadeTest extends MediaApiTest {

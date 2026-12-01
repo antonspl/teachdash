@@ -1,4 +1,4 @@
-package com.teachdash.media.support;
+package com.teachdash.support;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
