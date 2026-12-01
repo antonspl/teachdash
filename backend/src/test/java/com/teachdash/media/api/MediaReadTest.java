@@ -253,6 +253,7 @@ class MediaReadTest extends MediaApiTest {
 		UUID lessonD = lessonWithImage(teacherD, courseD, "D lesson", 1, fileD);
 		UUID ofD = courseStudent(teacherD, courseD, "OfD", "ofd@example.com");
 		openLesson(courseD, ofD, lessonD);
+		assertEquals(200, loggedInAs("ofd@example.com").get(MEDIA + fileD.id()).statusCode());
 		admin.post("/api/admin/teachers/" + teacherD + "/deactivate").then().statusCode(204);
 		// and a student of teacher B
 		UUID courseB = createCourse(teacherB, "B course", "en", "en");

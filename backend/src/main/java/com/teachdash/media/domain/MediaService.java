@@ -156,7 +156,7 @@ public class MediaService implements UploadLimit {
 		if (storage.exists(file.storageKey())) {
 			return true;
 		}
-		log.warn("The bytes of media file {} are missing from the storage", file.id());
+		logMissingBytes(file);
 		return false;
 	}
 
@@ -170,8 +170,12 @@ public class MediaService implements UploadLimit {
 	}
 
 	private static ApiException missingBytes(MediaFile file) {
-		log.warn("The bytes of media file {} are missing from the storage", file.id());
+		logMissingBytes(file);
 		return ApiException.notFound();
+	}
+
+	private static void logMissingBytes(MediaFile file) {
+		log.warn("The bytes of media file {} are missing from the storage", file.id());
 	}
 
 	private void insertWithinQuota(MediaFile media) {

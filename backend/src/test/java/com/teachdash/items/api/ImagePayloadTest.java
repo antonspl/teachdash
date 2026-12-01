@@ -14,6 +14,9 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -176,7 +179,7 @@ class ImagePayloadTest extends ItemApiTest {
 
 	@Test
 	@DisplayName("[item-image/R2-S7] An image whose row exists but whose stored file is missing is an invalid format and nothing is saved")
-	void anImageWithoutItsStoredFileIsInvalidFormat() throws java.io.IOException {
+	void anImageWithoutItsStoredFileIsInvalidFormat() throws IOException {
 		// given teacher A with a part, an image item for F1 and an uploaded image F2 whose stored file is then deleted
 		var setup = teacherWithPart();
 		UUID f1 = uploadPng(setup.client());
@@ -186,7 +189,7 @@ class ImagePayloadTest extends ItemApiTest {
 				.param("item", existing).param("media", f1).update();
 		String key = jdbc.sql("select storage_key from media_files where id = :id")
 				.param("id", f2).query(String.class).single();
-		java.nio.file.Files.delete(java.nio.file.Path.of(mediaDir).resolve(key));
+		Files.delete(Path.of(mediaDir).resolve(key));
 		String before = readItem(existing).payload();
 
 		// when teacher A adds an item with F2 and edits the existing item with F2
@@ -199,6 +202,9 @@ class ImagePayloadTest extends ItemApiTest {
 		// then both responses are 400 with payload.mediaId INVALID_FORMAT only
 		assertSingleError(add, "payload.mediaId", "INVALID_FORMAT");
 		assertSingleError(edit, "payload.mediaId", "INVALID_FORMAT");
+		// and no body contains the sent id
+		add.then().body(not(containsString(f2.toString())));
+		edit.then().body(not(containsString(f2.toString())));
 		// and nothing is saved
 		assertEquals(1, countItems(setup.part()));
 		assertEquals(before, readItem(existing).payload());
