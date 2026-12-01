@@ -39,6 +39,15 @@ Fix round after the spec critique, decisions as given:
 | 20 | WebM: the EBML header elements are parsed (no fixed offset) within the first 64 bytes, DocType "webm" (R4-S10). MP4: any `ftyp` major brand except the deny list `qt  `, `heic`, `heix`, `avif`, `mif1`, `msf1`; the video-only risk stays in design Risks. |
 | 21 | More scenarios: teacher deactivation with answer files (R2-S9); a removed student still reads their own answer file and the former teacher no longer does (R3-S18, R3-S17 split); a deactivated student's upload is 401 and a student on `POST /api/teacher/media` is 403 (R4-S3). The lock query is the one the cleanup uses, not the active-only one (design D5). |
 
+Fix round after the code review (code in 3945c0f2), decisions as given:
+
+| # | Decision |
+|---|---|
+| 22 | Every answer submit starts by locking the user row of the student's current teacher (from `teacher_students`; none gives the uniform 404) `FOR SHARE`, then the student's row `FOR UPDATE`, before the `lesson_access` and item locks: the order of the teacher paths and of the cleanup, so no deadlock with item edit or delete, student removal or teacher deactivation. |
+| 23 | An own free answer file also needs the file's `teacher_id` to equal the student's current teacher; a file from a previous teacher is refused like any other (`INVALID_FORMAT`). |
+| 24 | `AnswerContext` carries the item id, and an `AnswerFileLookup` interface (`items.domain`, implemented in media) serves the answer hook. |
+| 25 | An MP4 `ftyp` box size must be at most the file size. |
+
 ## Research angles
 
 From the code and the specs, no separate researcher run in this brief: `media_files` (V20: `teacher_id` not null, kind image or audio), `MediaSniffer`, the quota and the user-row lock in `MediaService`, the read query and the cleanup candidate queries in `MediaFileRepository`, `MediaLookup`, `item_media` (V22, `ON DELETE RESTRICT`), `answers` (V23, primary key (student_id, item_id)) and the answer hooks of `ItemType` (`validateAnswer`, `check`, `AnswerContext`).
