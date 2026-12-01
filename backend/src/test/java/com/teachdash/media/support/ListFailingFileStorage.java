@@ -17,7 +17,7 @@ public class ListFailingFileStorage implements FileStorage {
 		this(delegate, false);
 	}
 
-	/** With failWhileReading, list() returns a stream that fails when read, like a walk that hits an unreadable directory. */
+	/** With failWhileReading, list() returns a stream that fails when read, like a read that breaks partway through a directory. */
 	public ListFailingFileStorage(FileStorage delegate, boolean failWhileReading) {
 		this.delegate = delegate;
 		this.failWhileReading = failWhileReading;

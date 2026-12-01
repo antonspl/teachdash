@@ -10,11 +10,16 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import com.teachdash.media.support.LogCapture;
 
 /** The disk implementation on a temp directory. */
 class DiskFileStorageTest extends FileStorageContract {
@@ -77,15 +82,38 @@ class DiskFileStorageTest extends FileStorageContract {
 
 			// when list() is called
 			List<String> keys;
-			try (Stream<FileStorage.StoredObject> stream = storage().list()) {
+			List<String> warnings;
+			try (LogCapture log = new LogCapture();
+					Stream<FileStorage.StoredObject> stream = storage().list()) {
 				keys = stream.map(FileStorage.StoredObject::key).toList();
+				warnings = log.warnMessages("DiskFileStorage");
 			}
 
-			// then only the stored file is returned and the walk did not fail
+			// then only the stored file is returned, the walk did not fail, and one warning names the directory but no key
 			assertEquals(List.of(key), keys);
+			assertEquals(1, warnings.size());
+			assertTrue(warnings.get(0).contains("ee"));
+			assertFalse(warnings.get(0).contains("00000000"));
 		}
 		finally {
 			unreadable.toFile().setReadable(true);
+		}
+	}
+
+	@Test
+	@DisplayName("[media-cleanup/R2-S7] list fails when the media root itself cannot be read")
+	void listFailsOnUnreadableRoot() throws IOException {
+		// given an unreadable media root
+		Path unreadableRoot = Files.createDirectories(root.resolve("media"));
+		boolean restricted = unreadableRoot.toFile().setReadable(false) && !Files.isReadable(unreadableRoot);
+		try {
+			assumeTrue(restricted, "directory permissions are not enforced here (running as root)");
+
+			// when list() is called, then it throws
+			assertThrows(IOException.class, () -> new DiskFileStorage(unreadableRoot.toString()).list());
+		}
+		finally {
+			unreadableRoot.toFile().setReadable(true);
 		}
 	}
 }
