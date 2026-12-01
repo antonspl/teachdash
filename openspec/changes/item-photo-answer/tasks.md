@@ -2,14 +2,14 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Add stubs so the tests compile and fail at their THEN step: `PhotoAnswerPayload`, `PhotoAnswerStudentView` and `PhotoAnswerItemType` (code `photo-answer`, `studentView` placeholder marked STUB, `answerable` false); no migration; verify with `./gradlew compileTestJava`. List the stubs (temporary) in the PR description
-- [ ] 1.2 Add the test helpers: `items/support/PhotoAnswerPayloads` (payload builders, the 20000-character strings), small valid JPEG (with an EXIF block), PNG and WebP builders, and a helper that uploads image answer files as a student, next to the voice helpers
-- [ ] 1.3 Write tests for item-photo-answer R1-S1 to R1-S6 in `items/api` (helpers of `ItemApiTest`), R1-S7 and R1-S8 in `items/domain/photo` (unit level, the application JSON mapper; the lesson read of R1-S7 in `items/api`), with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; verify each fails at its THEN step
-- [ ] 1.4 Write tests for item-photo-answer R2-S1 to R2-S13 in `answers/api` and `answers/persistence`; R2-S8 uses `support/Parallel`; R2-S6 on the media read endpoint; verify each fails at its THEN step
-- [ ] 1.5 Write tests for media-files R4-S11 and R4-S12 in `media/api`, change the media-files R4-S2 test to the new file list (GIF and SVG instead of JPEG and PNG); verify each fails at its THEN step
-- [ ] 1.6 Write the test for item-voice-recording R2-S11 next to the voice answer tests; verify it fails at its THEN step
-- [ ] 1.7 Extend the student-content R3-S4 test to the 19th type `photo-answer` (the other R3 tests unchanged); verify it fails at its THEN step
-- [ ] 1.8 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test whose behaviour is missing fails at its THEN step, not in setup, and every scenario ID has a test
+- [x] 1.1 Add stubs so the tests compile and fail at their THEN step: `PhotoAnswerPayload`, `PhotoAnswerStudentView` and `PhotoAnswerItemType` (code `photo-answer`, `studentView` placeholder marked STUB, `answerable` false); no migration; verify with `./gradlew compileTestJava`. List the stubs (temporary) in the PR description
+- [x] 1.2 Add the test helpers: `items/support/PhotoAnswerPayloads` (payload builders, the 20000-character strings), small valid JPEG (with an EXIF block), PNG and WebP builders, and a helper that uploads image answer files as a student, next to the voice helpers
+- [x] 1.3 Write tests for item-photo-answer R1-S1 to R1-S6 in `items/api` (helpers of `ItemApiTest`), R1-S7 and R1-S8 in `items/domain/photo` (unit level, the application JSON mapper; the lesson read of R1-S7 in `items/api`), with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; verify each fails at its THEN step
+- [x] 1.4 Write tests for item-photo-answer R2-S1 to R2-S13 in `answers/api` and `answers/persistence`; R2-S8 uses `support/Parallel`; R2-S6 on the media read endpoint; verify each fails at its THEN step
+- [x] 1.5 Write tests for media-files R4-S11 and R4-S12 in `media/api`, change the media-files R4-S2 test to the new file list (GIF and SVG instead of JPEG and PNG); verify each fails at its THEN step
+- [x] 1.6 Write the test for item-voice-recording R2-S11 next to the voice answer tests; verify it fails at its THEN step
+- [x] 1.7 Extend the student-content R3-S4 test to the 19th type `photo-answer` (the other R3 tests unchanged); verify it fails at its THEN step
+- [x] 1.8 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test whose behaviour is missing fails at its THEN step, not in setup, and every scenario ID has a test
 
 ## 2. Test review
 

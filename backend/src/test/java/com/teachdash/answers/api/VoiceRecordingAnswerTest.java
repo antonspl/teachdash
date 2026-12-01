@@ -23,13 +23,14 @@ import org.junit.jupiter.api.Test;
 import com.teachdash.answers.support.VoiceAnswersApiTest;
 import com.teachdash.media.support.AnswerFiles;
 import com.teachdash.media.support.AnswerFiles.Row;
+import com.teachdash.media.support.PhotoFixtures;
 import com.teachdash.media.support.RecordingFixtures;
 import com.teachdash.support.TestClient;
 
 import io.restassured.response.Response;
 import tools.jackson.databind.JsonNode;
 
-/** item-voice-recording R2: answering with an answer file (R2-S1 to R2-S4, R2-S7, R2-S8, R2-S12). */
+/** item-voice-recording R2: answering with an answer file (R2-S1 to R2-S4, R2-S7, R2-S8, R2-S11, R2-S12). */
 class VoiceRecordingAnswerTest extends VoiceAnswersApiTest {
 
 	private static void assertInvalidFormat(Response response) {
@@ -361,5 +362,40 @@ class VoiceRecordingAnswerTest extends VoiceAnswersApiTest {
 		assertEquals(0, countAnswers());
 		assertEquals(0, files().linkCount(f.id()));
 		assertEquals(List.of(), files().links());
+	}
+
+	@Test
+	@DisplayName("[item-voice-recording/R2-S11] An image answer file is refused by a voice-recording item, an audio file is still accepted")
+	void anImageAnswerFileIsRefusedByAVoiceRecordingItem() {
+		// given a logged-in student Anna with a voice-recording item I1 of an open lesson
+		UUID teacher = createTeacher("a@example.com", TEACHER_PASSWORD);
+		VoiceOpen open = openVoiceLesson(teacher, "English B1", "en", "en", "Anna", "anna@example.com");
+		UUID i1 = voiceItem(teacher, open.part(), 1);
+		// and a free image answer file P1 (a JPEG) and a free audio answer file F1 (a WebM)
+		Row p1 = files().createImage(open.student(), teacher, PhotoFixtures.jpeg(300), "image/jpeg");
+		Row f1 = files().create(open.student(), teacher, RecordingFixtures.webm(300));
+		TestClient anna = loggedInAs("anna@example.com");
+
+		// when Anna submits {"mediaId": "<P1>"} to I1
+		Response image = submitRaw(anna, open.course(), open.lesson(), i1, mediaBody(p1.id()));
+		Response unknown = submitRaw(anna, open.course(), open.lesson(), i1, mediaBody(UUID.randomUUID()));
+		long answersAfterImage = countAnswers();
+		List<AnswerFiles.Link> linksAfterImage = files().links();
+		long p1LinksAfterImage = files().linkCount(p1.id());
+		// and then {"mediaId": "<F1>"}
+		Response audio = submitRaw(anna, open.course(), open.lesson(), i1, mediaBody(f1.id()));
+
+		// then the first response is 400 VALIDATION_FAILED with errors exactly mediaId INVALID_FORMAT
+		assertInvalidFormat(image);
+		// and a body equal to the 400 of an unknown file apart from instance, with no rejectedValue and no file id
+		assertEquals(bodyOf(unknown), bodyOf(image));
+		image.then().body(not(containsString(p1.id().toString())));
+		// and answers and answer_media have no row for Anna and P1 is still free
+		assertEquals(0, answersAfterImage);
+		assertEquals(List.of(), linksAfterImage);
+		assertEquals(0, p1LinksAfterImage);
+		// and the second is 200 unchecked with the one link for F1
+		audio.then().statusCode(200).body("result", equalTo("unchecked"));
+		assertEquals(List.of(new AnswerFiles.Link(open.student(), i1, f1.id())), files().links());
 	}
 }

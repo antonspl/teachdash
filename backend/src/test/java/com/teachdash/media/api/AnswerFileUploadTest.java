@@ -22,16 +22,17 @@ import org.springframework.context.annotation.Import;
 import com.teachdash.media.support.AnswerFiles;
 import com.teachdash.media.support.AnswerFiles.Row;
 import com.teachdash.media.support.MediaApiTest;
-import com.teachdash.support.MediaFixtures;
+import com.teachdash.media.support.PhotoFixtures;
 import com.teachdash.media.support.RecordingFileStorage;
 import com.teachdash.media.support.RecordingFixtures;
 import com.teachdash.media.support.RecordingStorageConfig;
+import com.teachdash.support.MediaFixtures;
 import com.teachdash.support.Parallel;
 import com.teachdash.support.TestClient;
 
 import io.restassured.response.Response;
 
-/** media-files R4: a student uploads an answer file (R4-S1 to R4-S8, R4-S10). */
+/** media-files R4: a student uploads an answer file (R4-S1 to R4-S8, R4-S10 to R4-S12). */
 @Import(RecordingStorageConfig.class)
 class AnswerFileUploadTest extends MediaApiTest {
 
@@ -150,8 +151,8 @@ class AnswerFileUploadTest extends MediaApiTest {
 		TestClient anna = loggedInAs("anna@example.com");
 		TestClient teacher = loggedInAs("a@example.com");
 		Map<String, byte[]> refused = new LinkedHashMap<>();
-		refused.put("jpeg", MediaFixtures.jpeg());
-		refused.put("png", MediaFixtures.png());
+		refused.put("gif", MediaFixtures.gif());
+		refused.put("svg", MediaFixtures.svg());
 		refused.put("mp3", MediaFixtures.mp3WithId3());
 		refused.put("wav", MediaFixtures.wave());
 		refused.put("ogg", RecordingFixtures.ogg());
@@ -184,6 +185,111 @@ class AnswerFileUploadTest extends MediaApiTest {
 		// and each of teacher A's responses is 415 too
 		assertError(teacherWebm, 415, "UNSUPPORTED_FILE_TYPE");
 		assertError(teacherMp4, 415, "UNSUPPORTED_FILE_TYPE");
+	}
+
+	@Test
+	@DisplayName("[media-files/R4-S11] A student uploads a JPEG, a PNG and a WebP photo and gets their ids, the bytes are kept as uploaded")
+	void aStudentUploadsAJpegAPngAndAWebpPhoto() {
+		// given a logged-in student Anna of teacher A, a JPEG of 900 bytes with an EXIF block (a GPS tag) in its first bytes, a PNG of 700 bytes and a WebP of 600 bytes, and the test limits
+		UUID teacherA = teacher("a@example.com");
+		UUID anna = studentOf(teacherA, "Anna", "anna@example.com");
+		TestClient client = loggedInAs("anna@example.com");
+		List<byte[]> photos = List.of(PhotoFixtures.jpegWithExif(900), PhotoFixtures.png(700), PhotoFixtures.webp(600));
+		List<String> types = List.of("image/jpeg", "image/png", "image/webp");
+		List<String> names = List.of("photo.jpg", "photo.png", "photo.webp");
+
+		// when Anna uploads each of them as the part file to POST /api/student/media
+		List<Response> responses = new ArrayList<>();
+		for (int i = 0; i < photos.size(); i++) {
+			responses.add(AnswerFiles.uploadImage(client, photos.get(i), names.get(i), types.get(i)));
+		}
+
+		// then every response is 201 with exactly the properties id, kind "image", contentType and sizeBytes
+		for (int i = 0; i < responses.size(); i++) {
+			Response response = responses.get(i);
+			response.then().statusCode(201);
+			assertEquals(Set.of("id", "kind", "contentType", "sizeBytes"), response.jsonPath().getMap("$").keySet());
+			assertEquals("image", response.jsonPath().getString("kind"));
+			assertEquals(types.get(i), response.jsonPath().getString("contentType"));
+			assertEquals(photos.get(i).length, response.jsonPath().getLong("sizeBytes"));
+			// and there is one media_files row per upload with the student, the teacher, the sha256 and a storage key holding exactly the uploaded bytes
+			Row row = answerFiles().find(UUID.fromString(response.jsonPath().getString("id"))).orElseThrow();
+			assertEquals(anna, row.studentId());
+			assertEquals(teacherA, row.teacherId());
+			assertEquals("image", row.kind());
+			assertEquals(types.get(i), row.contentType());
+			assertEquals(sha256Hex(photos.get(i)), row.sha256());
+			assertArrayEquals(photos.get(i), storedBytes(row.storageKey()));
+		}
+		assertEquals(3, countRows("media_files"));
+		// and the EXIF block is still in the JPEG
+		Row jpeg = answerFiles().find(UUID.fromString(responses.get(0).jsonPath().getString("id"))).orElseThrow();
+		assertTrue(new String(storedBytes(jpeg.storageKey()), java.nio.charset.StandardCharsets.ISO_8859_1)
+				.contains(PhotoFixtures.GPS_MARKER));
+		// and no item_media or answer_media row, and Anna's answer files hold 2200 bytes
+		assertEquals(0, countRows("item_media"));
+		assertEquals(0, countRows("answer_media"));
+		assertEquals(2200, answerFiles().usedBytes(anna));
+	}
+
+	@Test
+	@DisplayName("[media-files/R4-S12] A photo follows the answer limit and the quota, a near miss is refused, and the library keeps its own limits")
+	void aPhotoFollowsTheAnswerLimitAndTheQuotaAndALibraryKeepsItsOwnLimits() {
+		// given the test limits (answer file 1000, student quota 3000), a logged-in student Anna whose answer files hold 1900 bytes, a logged-in teacher A
+		UUID teacherA = teacher("a@example.com");
+		UUID anna = studentOf(teacherA, "Anna", "anna@example.com");
+		AnswerFiles files = answerFiles();
+		files.create(anna, teacherA, RecordingFixtures.webm(1000));
+		files.create(anna, teacherA, RecordingFixtures.webm(900));
+		TestClient annaClient = loggedInAs("anna@example.com");
+		TestClient teacherClient = loggedInAs("a@example.com");
+		long rowsBefore = countRows("media_files");
+
+		// when Anna uploads the PNG of 1000 bytes, the PNG of 1001 bytes, the JPEG of 600 bytes, the JPEG of 100 bytes
+		Response png = AnswerFiles.uploadImage(annaClient, PhotoFixtures.png(1000), "a.png", "image/png");
+		long usedAfterPng = files.usedBytes(anna);
+		Response pngOver = AnswerFiles.uploadImage(annaClient, PhotoFixtures.png(1001), "b.png", "image/png");
+		Response jpegOverQuota = AnswerFiles.uploadImage(annaClient, PhotoFixtures.jpeg(600), "c.jpg", "image/jpeg");
+		Response jpegExact = AnswerFiles.uploadImage(annaClient, PhotoFixtures.jpeg(100), "d.jpg", "image/jpeg");
+		long usedAfterExact = files.usedBytes(anna);
+		// and the GIF, the HTML page, the text file and the cut JPEG
+		Response gif = AnswerFiles.uploadImage(annaClient, MediaFixtures.gif(), "e.gif", "image/gif");
+		Response html = AnswerFiles.uploadImage(annaClient, MediaFixtures.html(), "f.jpg", "image/jpeg");
+		Response text = AnswerFiles.uploadImage(annaClient, RecordingFixtures.text(), "photo.jpg", "image/jpeg");
+		Response cut = AnswerFiles.uploadImage(annaClient, PhotoFixtures.jpegCutAfterTwoBytes(), "g.jpg", "image/jpeg");
+		// and teacher A uploads the library PNG of 1000 bytes to POST /api/teacher/media
+		Response library = teacherClient.postMultipart(TEACHER_UPLOAD, "file", "lib.png", "image/png", PhotoFixtures.png(1000));
+
+		// then the responses for Anna are 201 image (the PNG of 1000 bytes, Anna now holds 2900)
+		png.then().statusCode(201);
+		assertEquals("image", png.jsonPath().getString("kind"));
+		assertEquals(2900, usedAfterPng);
+		// and 413 FILE_TOO_LARGE with limitBytes 1000 and no errors property
+		assertError(pngOver, 413, "FILE_TOO_LARGE");
+		assertEquals(1000, pngOver.jsonPath().getInt("limitBytes"));
+		// and 409 MEDIA_QUOTA_EXCEEDED with limitBytes 3000
+		assertError(jpegOverQuota, 409, "MEDIA_QUOTA_EXCEEDED");
+		assertEquals(3000, jpegOverQuota.jsonPath().getInt("limitBytes"));
+		// and 201 image (Anna now holds exactly 3000)
+		jpegExact.then().statusCode(201);
+		assertEquals("image", jpegExact.jsonPath().getString("kind"));
+		assertEquals(3000, usedAfterExact);
+		// and 415 UNSUPPORTED_FILE_TYPE for the GIF, the HTML page, the text file and the cut JPEG
+		for (Response refused : List.of(gif, html, text, cut)) {
+			assertError(refused, 415, "UNSUPPORTED_FILE_TYPE");
+		}
+		// and only the two accepted files are stored for Anna
+		assertEquals(rowsBefore + 2 + 1, countRows("media_files"));
+		assertEquals(4, answerFiles().rows().stream().filter(row -> anna.equals(row.studentId())).count());
+		assertEquals(List.of(), answerFiles().tempFiles());
+		// and teacher A's response is 201, its row has no student_id, the limits show usedBytes 1000 for the library
+		library.then().statusCode(201);
+		Row libraryRow = answerFiles().find(UUID.fromString(library.jsonPath().getString("id"))).orElseThrow();
+		assertEquals(null, libraryRow.studentId());
+		teacherClient.get("/api/teacher/media/limits").then().statusCode(200)
+				.body("usedBytes", org.hamcrest.Matchers.equalTo(1000));
+		// and Anna's answer files still hold 3000 bytes
+		assertEquals(3000, answerFiles().usedBytes(anna));
 	}
 
 	@Test
