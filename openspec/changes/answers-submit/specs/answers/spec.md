@@ -1,50 +1,65 @@
 ## ADDED Requirements
 
 ### Requirement: R1 An answer is stored once per student and item and goes with its data
-The system SHALL keep at most one answer per student and item, with the course, the result (`correct`, `wrong` or `unchecked`), the answer, the item version and a copy of the item payload at submit time, and the submit time. A new submit SHALL overwrite the row. An edit of the item SHALL keep earlier answers and results. An answer SHALL be deleted with its item, part, lesson or course, with the student's assignment, on student removal and on teacher deactivation.
+The system SHALL keep at most one answer per student and item, with the course, the item type, the result (`correct`, `wrong` or `unchecked`), the answer, the item version, a snapshot of the item (type, title, payload) and the submit time. It SHALL write a row only for an item of a lesson of that course open to the student. A new submit overwrites the row; an item edit keeps earlier answers. An answer is deleted with its item, part, lesson, course, assignment, student and teacher.
 
 #### Scenario: answers/R1-S1 A first submit stores the answer, the result and a snapshot of the item
-- **GIVEN** a logged-in student "Anna Smith" assigned to the course "English B1" (instruction "en", target "en") of teacher A, with the lesson "Greetings" open for her, holding a gap-fill item at version 1 with the gaps ("cat", "kitty") and ("sat")
+- **GIVEN** a logged-in student "Anna Smith" assigned to the course "English B1" (instruction "en", target "en") of teacher A, with the lesson "Greetings" open for her, holding the gap-fill item "Cats" at version 1 with the gaps ("cat", "kitty") and ("sat"), and the injected clock fixed
 - **WHEN** Anna submits the answer ["kitty", "sat"] to the item
-- **THEN** the response is 200 and `answers` has exactly one row, for Anna and the item, with the course id, the result `correct`, the answer ["kitty", "sat"], the item version 1, an item snapshot equal to the item payload including its accepted answers, and a submit time equal to the `submittedAt` of the response
+- **THEN** the response is 200 and `answers` has exactly one row, for Anna and the item, with the course id, the item type "gap-fill", the result `correct`, the answer ["kitty", "sat"], the item version 1, an item snapshot with the type, the title "Cats" and a payload equal to the item payload including its accepted answers, and a submit time equal to the `submittedAt` of the response and to the fixed clock at millisecond precision
 
 #### Scenario: answers/R1-S2 A second submit overwrites the row and recomputes the result
-- **GIVEN** a logged-in student with a gap-fill item of an open lesson that has one gap with the accepted answer "cat", and the stored answer ["dog"] with the result `wrong`
-- **WHEN** the student submits ["cat"] and then submits ["bird"]
-- **THEN** both responses are 200 with the results `correct` and `wrong`, `answers` still has exactly one row for the student and the item, holding the answer ["bird"], the result `wrong` and the submit time of the last response, which is not earlier than the first, and no row keeps ["dog"] or ["cat"]
+- **GIVEN** a logged-in student with a gap-fill item of an open lesson that has one gap with the accepted answer "cat", the stored answer ["dog"] with the result `wrong`, and the injected clock fixed
+- **WHEN** the student submits ["cat"], the clock is advanced by one minute, and the student submits ["bird"]
+- **THEN** both responses are 200 with the results `correct` and `wrong`, `answers` still has exactly one row for the student and the item, holding the answer ["bird"], the result `wrong` and a submit time equal to the second `submittedAt` at millisecond precision, which is one minute later than the first, and no row keeps ["dog"] or ["cat"]
 
-#### Scenario: answers/R1-S3 Editing the item keeps the old answer, the result and the snapshot
-- **GIVEN** a logged-in student with the stored answer ["cat"], the result `correct`, the item version 1 and a snapshot of the item, for a gap-fill item whose gap accepts "cat", and the item of teacher A is then edited to version 2 with the gap accepting only "dog"
-- **WHEN** teacher A edits the item, and then the student submits ["cat"] again
-- **THEN** after the edit and before the submit the row is unchanged (answer ["cat"], result `correct`, version 1, the old snapshot); after the submit the response is 200 with the result `wrong`, and the row has the item version 2, the new payload as the snapshot and the result `wrong`
+#### Scenario: answers/R1-S3 Editing the item keeps the stored answer, the result and the snapshot
+- **GIVEN** a logged-in student with the stored answer ["cat"], the result `correct`, the item version 1 and a snapshot, for a gap-fill item whose gap accepts "cat"
+- **WHEN** teacher A edits the item to version 2 so that the gap accepts only "dog"
+- **THEN** the row is unchanged: the answer ["cat"], the result `correct`, the item version 1 and the old snapshot
 
-#### Scenario: answers/R1-S4 Deleting an item, a part, a lesson or a course deletes its answers only
+#### Scenario: answers/R1-S4 A resubmit after an edit is checked and validated against the current item
+- **GIVEN** a logged-in student with the stored answer ["cat"], the result `correct` and the item version 1 for a gap-fill item with one gap accepting "cat", and teacher A then edits the item to version 2 with one gap accepting only "dog"
+- **WHEN** the student submits ["cat"], then teacher A edits the item to version 3 with two gaps ("dog") and ("fox"), and the student submits ["dog"] and then ["dog", "fox"]
+- **THEN** the first response is 200 with the result `wrong` and the row has the item version 2 and the version 2 payload as the snapshot; the second is 400 with `errors` exactly `[{field: "answer", code: "TOO_SHORT"}]` and the row is unchanged; the third is 200 with the result `correct` and the row has the answer ["dog", "fox"], the item version 3 and the version 3 payload as the snapshot
+
+#### Scenario: answers/R1-S5 Deleting an item, a part, a lesson or a course deletes its answers only
 - **GIVEN** teacher A with a course with two lessons, each with a part holding two gap-fill items, and students "Anna" and "Борис" assigned to it, each with an answer to every item, and a second course of teacher A with one answered item
 - **WHEN** teacher A deletes one item, then one part, then one lesson, then the first course
 - **THEN** after each step the rows of the deleted item, part, lesson and course are gone for both students and the rows of every other item are still there, unchanged, and after the last step only the answer in the second course is left
 
-#### Scenario: answers/R1-S5 Ending an assignment deletes that student's answers in the course only
+#### Scenario: answers/R1-S6 Ending an assignment deletes that student's answers in the course only
 - **GIVEN** teacher A with two courses and the students "Anna" and "Борис", both assigned to both courses, each with an answer to an item in each course
 - **WHEN** teacher A removes Anna's assignment to the first course
 - **THEN** Anna's answer in the first course is gone, and Anna's answer in the second course and both answers of Борис are still there
 
-#### Scenario: answers/R1-S6 Removing a student or deactivating the teacher deletes the answers
+#### Scenario: answers/R1-S7 Removing a student or deactivating the teacher deletes the answers
 - **GIVEN** teacher A with the students "Anna" and "Борис", both assigned to a course, each with an answer, and teacher B with a student "Вера" with an answer
 - **WHEN** teacher A removes Anna from their students, and then the admin deactivates teacher A
 - **THEN** after the first step Anna's answers are gone and the answers of Борис and Вера are still there, after the second step the answers of Борис are gone too, and Вера's answer is still there
 
-#### Scenario: answers/R1-S7 The table allows one row per student and item and the three results only
-- **GIVEN** a student assigned to a course with a gap-fill item, an item of another course the student is not assigned to, and a row stored by the test directly with the result `unchecked`
-- **WHEN** the test inserts a second row for the same student and item, a row for the item of the other course with the student, a row for an unknown item, and a row with the result "maybe"
-- **THEN** all four inserts are refused by the database and the table still has exactly the one row with the result `unchecked`
+#### Scenario: answers/R1-S8 Closing and reopening a lesson keeps the old answer and a resubmit works
+- **GIVEN** a logged-in student with a lesson open for them holding a gap-fill item, with the stored answer ["cat"] and the result `correct`, and the teacher's lesson-access endpoints
+- **WHEN** the teacher closes the lesson, the student submits ["dog"], the teacher opens the lesson again, and the student submits ["dog"]
+- **THEN** the first submit is 404 `NOT_FOUND` and after it the row still has the answer ["cat"] and the result `correct`; the second submit is 200 and the row has the answer ["dog"]
+
+#### Scenario: answers/R1-S9 Two students answering the same item get separate rows
+- **GIVEN** the students "Anna" and "Борис" assigned to the same course, with a lesson open for both holding a gap-fill item whose gap accepts "cat"
+- **WHEN** Anna submits ["cat"] and "Борис" submits ["dog"]
+- **THEN** `answers` has exactly two rows for the item, Anna's with the answer ["cat"] and the result `correct`, Борис's with ["dog"] and `wrong`
+
+#### Scenario: answers/R1-S10 The table refuses a duplicate, an unassigned pair, an unknown item and an unknown result
+- **GIVEN** the student "Anna" assigned to the course C1 only, a gap-fill item I1 of C1, an item I2 of the course C2, and a row (Anna, I1, C1) stored by the test directly with the result `unchecked`
+- **WHEN** the test inserts, directly into the database, a second row (Anna, I1, C1), a row (Anna, I2, C2), a row (Anna, an unknown item id, C1) and a row (Anna, I1, C1) with the result "maybe"
+- **THEN** all four inserts are refused by the database and the table still has exactly the one row with the result `unchecked` (that a row for an item of another course than its `course_id` is never written is proven through the endpoint in R2-S4)
 
 ### Requirement: R2 A student submits an answer to an answerable item of an open lesson
-`PUT /api/student/courses/{courseId}/lessons/{lessonId}/items/{itemId}/answer` SHALL be open to a student for an item of a lesson open for them and answerable by its type, and return 200 `{itemId, result, submittedAt}` and nothing else. Any other case, unknown, malformed, closed, unassigned, foreign, or an item of another lesson or not answerable, SHALL be one identical 404 `NOT_FOUND`. A teacher or admin SHALL get 403. An invalid body SHALL be a 400 `VALIDATION_FAILED`.
+`PUT /api/student/courses/{courseId}/lessons/{lessonId}/items/{itemId}/answer` SHALL, for a student, look the item up in a lesson open for them before the body is read, return one identical 404 `NOT_FOUND` for every miss or non-answerable type, then validate the body by the item's type (400 `VALIDATION_FAILED`) and return 200 `{itemId, result, submittedAt}` and nothing else. A teacher or admin gets 403. The lookup locks the access row `FOR SHARE`.
 
 #### Scenario: answers/R2-S1 A correct submit returns only the item, the result and the time
-- **GIVEN** a logged-in student "Анна Иванова" assigned to the course "Литература 9 класс" (instruction "ru", no target) of teacher A, with a lesson open for her holding a gap-fill item with the gaps ("кот") and ("сидит", "лежит")
+- **GIVEN** a logged-in student "Анна Иванова" assigned to the course "Литература 9 класс" (instruction "ru", no target) of teacher A, with a lesson open for her holding a gap-fill item with the gaps ("кот") and ("сидит", "лежит"), and the injected clock fixed
 - **WHEN** "Анна Иванова" submits ["кот", "лежит"] to the item
-- **THEN** the response is 200 with exactly the properties `itemId`, `result` and `submittedAt`, `itemId` is the item, `result` is "correct", `submittedAt` is a timestamp, and the body contains none of "кот", "сидит", "лежит", `answer`, `snapshot`, `version` or `courseId`
+- **THEN** the response is 200 with exactly the properties `itemId`, `result` and `submittedAt`, `itemId` is the item, `result` is "correct", `submittedAt` equals the fixed clock at millisecond precision, and the body contains none of "кот", "сидит", "лежит", `answer`, `snapshot`, `version` or `courseId`
 
 #### Scenario: answers/R2-S2 A closed, unassigned or unknown lesson, course or item is one 404
 - **GIVEN** a logged-in student assigned to a course of teacher A with a lesson "Greetings" open for them and a lesson "Food" closed for them, each with a gap-fill item, a student "Вера" assigned to no course, and an item in a course the student is not assigned to
@@ -58,28 +73,53 @@ The system SHALL keep at most one answer per student and item, with the course, 
 
 #### Scenario: answers/R2-S4 Another teacher's student, course, lesson and item are not found
 - **GIVEN** teacher A with the student "Anna" assigned to the course "English B1" with the lesson "Greetings" open and a gap-fill item, and teacher B with a student "Борис" assigned to the course "Грамматика" with the lesson "Глагол" open and a gap-fill item
-- **WHEN** "Anna" submits to B's item with B's course and lesson ids, with B's lesson and item ids in A's course, with A's lesson and B's course and item ids; "Борис" submits to A's item with A's ids; and "Anna" submits to A's item
-- **THEN** the first four responses are 404 `NOT_FOUND` with no `errors` property, `answers` has only Anna's row for A's item after the last request, and the last response is 200
+- **WHEN** "Anna" submits to B's item with B's course and lesson ids, with B's lesson and item ids in A's course, with A's lesson and B's course and item ids, and with A's course and B's lesson and item ids; "Борис" submits to A's item with A's ids; and "Anna" submits to A's item
+- **THEN** the first five responses are 404 `NOT_FOUND` with no `errors` property, `answers` has only Anna's row for A's item after the last request, and the last response is 200
 
 #### Scenario: answers/R2-S5 A teacher, an admin and a visitor are refused before the lookup
 - **GIVEN** teacher A with a student assigned to a course with an open lesson and a gap-fill item, an admin, and a client with no session
 - **WHEN** teacher A, the admin and the client submit an answer to the item, and teacher A submits to an unknown item id
 - **THEN** the responses of teacher A and the admin are 403 `FORBIDDEN`, the response of the client is 401 `UNAUTHENTICATED`, and `answers` has no row
 
-#### Scenario: answers/R2-S6 A wrong count, a null, a missing or a mistyped answer is a validation error
+#### Scenario: answers/R2-S6 A removed student and the student of a deactivated teacher are not found
+- **GIVEN** the students "Anna" of teacher A and "Вера" of teacher B, each assigned to a course with a lesson open for them holding a gap-fill item, and each with a valid session
+- **WHEN** teacher A removes Anna from their students and the admin deactivates teacher B, and then each student submits ["cat"] to their item
+- **THEN** both responses are 404 `NOT_FOUND` with no `errors` property (as in student-content R4), and `answers` has no row
+
+#### Scenario: answers/R2-S7 A wrong count, a null, a missing or a mistyped answer is a validation error
 - **GIVEN** a logged-in student with an open lesson holding a gap-fill item with two gaps
-- **WHEN** the student submits `{"answer": ["a"]}`, `{"answer": ["a", "b", "c"]}`, `{"answer": []}`, `{"answer": ["a", null]}`, `{"answer": ["a", 5]}`, `{"answer": "ab"}`, `{"answer": null}` and `{}`
-- **THEN** every response is 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "answer", code: "TOO_SHORT"}]`, `[{field: "answer", code: "TOO_LONG"}]`, `[{field: "answer", code: "TOO_SHORT"}]`, `[{field: "answer[1]", code: "REQUIRED"}]`, `[{field: "answer[1]", code: "INVALID_TYPE"}]`, `[{field: "answer", code: "INVALID_TYPE"}]`, `[{field: "answer", code: "REQUIRED"}]` and `[{field: "answer", code: "REQUIRED"}]`, the bodies contain none of the sent values, and `answers` has no row
+- **WHEN** the student submits `{"answer": ["a"]}`, `{"answer": ["a", "b", "c"]}`, `{"answer": []}`, `{"answer": ["a", null]}`, `{"answer": ["a", 5]}`, `{"answer": "ab"}`, `{"answer": null}`, `{}`, an empty body and the JSON `null`
+- **THEN** every response is 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "answer", code: "TOO_SHORT"}]`, `[{field: "answer", code: "TOO_LONG"}]`, `[{field: "answer", code: "TOO_SHORT"}]`, `[{field: "answer[1]", code: "REQUIRED"}]`, `[{field: "answer[1]", code: "INVALID_TYPE"}]`, `[{field: "answer", code: "INVALID_TYPE"}]`, and `[{field: "answer", code: "REQUIRED"}]` for each of the last four, the bodies contain none of the sent values, and `answers` has no row
 
-#### Scenario: answers/R2-S7 A string of 200 characters is accepted and 201 is refused, in English and in Russian
+#### Scenario: answers/R2-S8 A string of 200 UTF-16 code units is accepted and 201 is refused, in English, Russian and emoji
 - **GIVEN** a logged-in student with an open lesson holding a gap-fill item with one gap
-- **WHEN** the student submits one string of 200 Latin letters "a", one of 200 Cyrillic letters "я", one of 201 Latin letters and one of 201 Cyrillic letters, and then a blank string "   "
-- **THEN** the first, second and last responses are 200 with the result `wrong`, the third and fourth are 400 with `errors` exactly `[{field: "answer[0]", code: "TOO_LONG"}]` and no change to the row, and the stored answer is the blank string "   " exactly
+- **WHEN** the student submits one string of 200 Latin letters "a", one of 200 Cyrillic letters "я", one of 100 emoji "😀" (200 UTF-16 code units), one of 201 Latin letters, one of 201 Cyrillic letters, one of 100 emoji followed by "a" (201 code units), and then a blank string "   "
+- **THEN** the first three and the last responses are 200 with the result `wrong`, the fourth to sixth are 400 with `errors` exactly `[{field: "answer[0]", code: "TOO_LONG"}]` and no change to the row, and the stored answer is the blank string "   " exactly
 
-#### Scenario: answers/R2-S8 Closing the lesson stops the submit, and no answer text reaches the log
-- **GIVEN** a logged-in student with a lesson "Open" open for them and a lesson "Shut" closed for them, each holding a gap-fill item, the teacher's lesson-access endpoints, and the log output being captured
-- **WHEN** the student submits the distinctive answer ["секретныйответ"] to the item of "Open", submits ["secretanswer2"] to the item of "Shut", submits a string "badsecret" repeated 201 times to the item of "Open", the teacher closes "Open", and the student submits ["secretanswer3"] to the item of "Open"
-- **THEN** the responses are 200, 404, 400, and 404 for the last, `answers` has the one row of the first submit and no row for "Shut", and the captured log output contains none of "секретныйответ", "secretanswer2", "secretanswer3", "badsecret" and no item payload text, and it may contain the ids, the result and the sizes
+#### Scenario: answers/R2-S9 A NUL or a lone surrogate is refused without echoing the value
+- **GIVEN** a logged-in student with an open lesson holding a gap-fill item with two gaps, and the log output being captured
+- **WHEN** the student submits `{"answer": ["a\u0000", "b"]}`, `{"answer": ["a", "b\ud800"]}` and `{"answer": ["a\u0000", "b\ud800"]}`
+- **THEN** the responses are 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "answer[0]", code: "INVALID_FORMAT"}]`, `[{field: "answer[1]", code: "INVALID_FORMAT"}]` and both entries in index order, no body contains the sent characters or `rejectedValue`, and `answers` has no row
+
+#### Scenario: answers/R2-S10 The lookup comes before the body check
+- **GIVEN** a logged-in student with a lesson "Open" open for them holding a theory item and a gap-fill item, and a lesson "Shut" closed for them holding a gap-fill item
+- **WHEN** the student submits the valid body ["cat"], the body `{"answer": 5}`, `{"answer": ["a\u0000"]}`, an empty body and the JSON `null`, each to the theory item, to an unknown item id and to the item of "Shut"
+- **THEN** all fifteen responses are 404 `NOT_FOUND` with no `errors` property and bodies equal to each other, and `answers` has no row
+
+#### Scenario: answers/R2-S11 After the lesson is closed the submit is not found
+- **GIVEN** a logged-in student with a lesson open for them holding a gap-fill item, a stored answer ["cat"], and the teacher's lesson-access endpoints
+- **WHEN** the teacher closes the lesson and the student submits ["dog"]
+- **THEN** the response is 404 `NOT_FOUND` with no `errors` property and the row is unchanged
+
+#### Scenario: answers/R2-S12 A submit holding the lock delays a close, and a close in progress makes the submit not found
+- **GIVEN** a logged-in student with a lesson open for them holding a gap-fill item, and a test hook that pauses a submit after the lock is taken and before it commits
+- **WHEN** a submit is paused with the lock, the teacher closes the lesson, and after the close is seen waiting the submit is released; then a second student's lesson is closed first and held before its commit, and that student submits
+- **THEN** the close of the first lesson completes only after the submit has committed, the submit is 200 and its row exists, and in the second case the submit is 404 `NOT_FOUND` and no row exists for the closed lesson (answers submitted before a close stay; none is written after the close commits)
+
+#### Scenario: answers/R2-S13 No answer text reaches the log
+- **GIVEN** a logged-in student with an open lesson holding a gap-fill item, and the log output being captured
+- **WHEN** the student submits the distinctive answer ["секретныйответ"], a string "badsecret" repeated 201 times, `{"answer": 5}` and, after the teacher closes the lesson, ["secretanswer3"]
+- **THEN** the responses are 200, 400, 400 and 404, and the captured log output contains none of "секретныйответ", "secretanswer3", "badsecret" and no item payload text, and it may contain the ids, the result and the sizes
 
 ### Requirement: R3 A gap-fill answer is correct only if every gap matches exactly
 The system SHALL check a gap-fill answer automatically into `correct` or `wrong`: correct iff the answer has one string per gap and each string is exactly equal, character by character, to one of that gap's accepted answers. There is no trimming, case folding or Unicode normalisation (per-language normalisation is #127). A blank string equals no accepted answer.

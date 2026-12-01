@@ -17,6 +17,20 @@ Issue #126. This PR is stacked on branch `item-label-pictures`. It uses the stud
 | 9 | "Backups first" from the issue? | An operational step, not a requirement; noted in design Risks. |
 | 10 | Not in this change? | Reading answers, for the student and for the teacher (#129); the unassign cleanup rules for other cases (#128); answer normalisation (#127). |
 
+Fix round after the spec critique, decisions as given:
+
+| # | Decision |
+|---|---|
+| 11 | Order: role, then lookup and access (the uniform 404), then body validation (400). The body is bound as raw JSON and the type's hook validates it after the lookup, so a malformed or wrongly typed body on a non-answerable, unknown or foreign item gives the same 404. |
+| 12 | A NUL or a lone surrogate in an `answer[i]` is `INVALID_FORMAT`; the error never echoes the value. An empty body and JSON `null` are 400 `REQUIRED` at `answer`. |
+| 13 | No trigger enforces that the item belongs to a lesson of `course_id` open to the student: R1 says the service writes only such rows; a direct insert tests the FKs, the key and the result check only; the course match is proven through the endpoint (R2-S4). |
+| 14 | The lock guarantees that no answer is written after the close commits; answers submitted before a close stay. A deterministic concurrency scenario proves it (R2-S12). |
+| 15 | No MODIFIED deltas. Answers are deleted by existing cascades: student-enrolment R4 and R7 (student removal, teacher deactivation), lesson-access (lesson and assignment data) and course-assignment (unassign). This is noted in design and in the Purpose line written at archive. |
+| 16 | Precision: `submittedAt` compared at millisecond precision with the injected clock; the 200-character limit counts UTF-16 code units (as the gap-fill 100 rule), with an emoji case at the boundary; after an edit a resubmit is validated against the current payload (also when the gap count changes). |
+| 17 | The row has an `item_type` column. The snapshot holds the item type, title and payload (plus the `item_version` column). `check` may return `unchecked`; the resubmit rule after a teacher verdict is left to #232 and #237. A dangling media id in a snapshot is #129's concern. |
+| 18 | More scenarios: removed student and student of a deactivated teacher get 404; close then reopen keeps the old answer and a resubmit works; two students get separate rows. |
+| 19 | One list of what is not in the change: the proposal's Out of scope; the design has none. |
+
 Spec-writer notes (no decision taken): the error codes of the 400 are the ones of `api-errors` R1: a missing `answer` or a null entry `REQUIRED`, a wrong JSON type `INVALID_TYPE`, a wrong count `TOO_SHORT` or `TOO_LONG` at `answer`, a string over 200 `TOO_LONG` at `answer[i]`.
 
 ## Research angles
@@ -31,7 +45,7 @@ Students read an open lesson but cannot answer. The first answerable type, gap-f
 
 - New table `answers` keyed (student, item), with a snapshot of the item, deleted with its item, part, lesson, course, assignment, student and teacher.
 - New endpoint `PUT /api/student/courses/{courseId}/lessons/{lessonId}/items/{itemId}/answer`, open only for an item of an open lesson, and one 404 for everything else.
-- An answer hook on `ItemType`; gap-fill is the first answerable type, checked by exact string match per gap into `correct` or `wrong`. The result `unchecked` is a valid stored state that no scenario creates yet.
+- An answer hook on `ItemType` (body validation and check); gap-fill is the first answerable type, checked by exact string match per gap into `correct` or `wrong`. The result `unchecked` is a valid stored state that no scenario creates yet.
 
 ## Capabilities
 
@@ -55,4 +69,4 @@ Students read an open lesson but cannot answer. The first answerable type, gap-f
 - Per-language answer normalisation (#127).
 - The right answer after a wrong pick, the blank-answer UX and the transcript (#135).
 - Answering the other item types, the teacher-checked types (#232 voice, #237 photo) and any scenario that creates `unchecked`.
-- Attempt history.
+- Attempt history, the resubmit rule after a teacher verdict (#232, #237), dangling media ids in a snapshot (#129).
