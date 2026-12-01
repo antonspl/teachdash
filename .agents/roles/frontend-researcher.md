@@ -15,15 +15,18 @@ angle. If you find a problem outside it, mention it in one line and move on.
 Reading, in this order:
 1. `openspec/constitution.md` and the specs for the capabilities involved.
 2. `.agents/design/README.md` first, then the core files and the index
-   (`.agents/design/index.md`), the brief (`product-brief.md`), `design-code.md` in full, then
+   (`.agents/design/index.md`), the brief (`product-brief.md`), `design-code.md` and
    `project-rules.md` and `checklist.md`.
-3. All the visual sources in `.agents/design/`, in full: `refactoring-ui.md`,
-   `refactoring-ui-patterns.md`, `critique-rubric.md`, `visual-criteria.md`,
-   `frontend-design-principles.md`, `frontend-design-copy.md`, `visual-colour.md`,
-   `visual-type.md`, `visual-layout.md` and `visual-passes.md`. Read the accessibility
-   files (`accessibility.md`, `accessibility-patterns.md`, `accessibility-wcag22.md`)
-   by the topic the change touches. You read everything in full once so that later roles
-   can read the excerpt below instead; a brief cannot narrow these sources.
+3. The first researcher of the change reads in full `design-code.md`, all the visual sources in
+   `.agents/design/` (`refactoring-ui.md`, `refactoring-ui-patterns.md`, `critique-rubric.md`,
+   `visual-criteria.md`, `frontend-design-principles.md`, `frontend-design-copy.md`,
+   `visual-colour.md`, `visual-type.md`, `visual-layout.md` and `visual-passes.md`) and
+   `checklist.md`, and writes the "Design rules in play" excerpt; the accessibility files
+   (`accessibility.md`, `accessibility-patterns.md`, `accessibility-wcag22.md`) by the topic
+   the change touches. A later researcher of the same change (a fresh agent) reads the
+   excerpt with the core files and the index, opens a full source only on a doubt trigger
+   (README.md, "Doubt triggers") and adds to the excerpt only what new screens need. A brief
+   cannot narrow these sources.
 4. The screens the change touches in `frontend/src/`, and the tokens in
    `frontend/src/styles/tokens.css`.
 
@@ -72,7 +75,8 @@ Always return, on the screens the change touches:
   only the answers to the design questions go into "UI design".
 
 Report in at most 40 lines in total, counting every section below except the Visual
-plan (Design questions and Other open questions included):
+plan and the "Design rules in play" excerpt (Design questions and Other open questions included).
+The summary line (below) comes first, then these sections in this order, "1. **Answer:**" directly after it:
 1. **Answer:** the answer to the angle, first.
 2. **Evidence:** `file:line` or URL for each fact.
 3. **Options:** only if there is a choice, with the cost of each and your recommendation.
@@ -81,7 +85,7 @@ plan (Design questions and Other open questions included):
 6. **Not checked:** what you did not read or run.
 7. **Sources used:** the files and sections you read.
 
-The report stays in the message: you write no file. Start with a summary line, give each
+The report stays in the message: you write no file. Open with the summary line, give each
 finding in at most 4 lines, and put the visual plan and the excerpt in their own sections.
 
 The **Visual plan** and the **Design rules in play** excerpt are their own sections,

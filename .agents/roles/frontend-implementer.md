@@ -54,8 +54,13 @@ Steps:
      (PR CI runs desktop Chromium only, `CONTRIBUTING.md:83`, so this local run is required;
      the main agent checks the report). Unfiltered, a run with the `zshots` file would run it
      on the phone projects and write desktop-named PNGs from phone viewports.
-   - for the final screenshot run only: `docker compose up --build --wait` and
-     `npm --prefix frontend run test:e2e -- zshots --project=desktop-chromium`.
+   - for the final screenshot run: `npm --prefix frontend run test:e2e -- zshots --project=desktop-chromium`
+     (the stack must be freshly built, see the next paragraph).
+   Every Playwright run needs a stack built from the current code: `global-setup.ts` fails
+   when port 8081 does not answer, and a stale container proves nothing. Before the first
+   targeted run, and again after every production-code change, build and start it with
+   `docker compose up --build --wait` from the repo root (the command the README gives for
+   local E2E runs; `CONTRIBUTING.md` does not document one).
    Keep output short: on a failure show the tail, and the full output only when the tail is
    not enough.
    If `node_modules` or the Playwright browsers are missing, stop and report; do not
