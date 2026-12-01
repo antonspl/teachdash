@@ -23,11 +23,15 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Value;
 
 import io.restassured.response.Response;
 
 /** item-image R2. */
 class ImagePayloadTest extends ItemApiTest {
+
+	@Value("${teachdash.media.dir}")
+	private String mediaDir;
 
 	private Response add(Setup setup, Object payload) {
 		return setup.client().post(setup.items(), body("image", payload));
@@ -168,6 +172,38 @@ class ImagePayloadTest extends ItemApiTest {
 		assertEquals(1, countLinks());
 		assertEquals(0, jdbc.sql("select count(*) from item_media where media_id in (:ids)")
 				.param("ids", ids).query(Long.class).single());
+	}
+
+	@Test
+	@DisplayName("An image whose row exists but whose stored file is missing is an invalid format and nothing is saved")
+	void anImageWithoutItsStoredFileIsInvalidFormat() throws java.io.IOException {
+		// given teacher A with a part, an image item for F1 and an uploaded image F2 whose stored file is then deleted
+		var setup = teacherWithPart();
+		UUID f1 = uploadPng(setup.client());
+		UUID f2 = uploadPng(setup.client());
+		UUID existing = createItem(setup.teacher(), setup.part(), "image", json(payload(f1)), 1);
+		jdbc.sql("insert into item_media (item_id, media_id) values (:item, :media)")
+				.param("item", existing).param("media", f1).update();
+		String key = jdbc.sql("select storage_key from media_files where id = :id")
+				.param("id", f2).query(String.class).single();
+		java.nio.file.Files.delete(java.nio.file.Path.of(mediaDir).resolve(key));
+		String before = readItem(existing).payload();
+
+		// when teacher A adds an item with F2 and edits the existing item with F2
+		Response add = add(setup, payload(f2));
+		Map<String, Object> request = new HashMap<>();
+		request.put("version", 1);
+		request.put("payload", payload(f2));
+		Response edit = setup.client().patch(item(setup.course(), setup.lesson(), setup.part(), existing), request);
+
+		// then both responses are 400 with payload.mediaId INVALID_FORMAT only
+		assertSingleError(add, "payload.mediaId", "INVALID_FORMAT");
+		assertSingleError(edit, "payload.mediaId", "INVALID_FORMAT");
+		// and nothing is saved
+		assertEquals(1, countItems(setup.part()));
+		assertEquals(before, readItem(existing).payload());
+		assertEquals(1, readItem(existing).version());
+		assertEquals(1, countLinks());
 	}
 
 	private static Map<String, Object> withoutInstance(Response response) {

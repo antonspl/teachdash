@@ -15,12 +15,17 @@ public class MediaLookup {
 
 	private final MediaFileRepository files;
 
-	MediaLookup(MediaFileRepository files) {
+	private final MediaService media;
+
+	MediaLookup(MediaFileRepository files, MediaService media) {
 		this.files = files;
+		this.media = media;
 	}
 
+	/** An image of the teacher whose row and stored bytes both exist. */
 	public Optional<MediaFile> findImage(UUID teacherId, UUID id) {
 		return files.findByIdAndTeacher(id, teacherId)
-				.filter(file -> IMAGE.equals(file.kind()));
+				.filter(file -> IMAGE.equals(file.kind()))
+				.filter(media::hasBytes);
 	}
 }

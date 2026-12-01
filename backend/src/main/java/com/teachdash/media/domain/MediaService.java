@@ -146,9 +146,18 @@ public class MediaService implements UploadLimit {
 
 	/** A row without bytes (for example after a restore without the media volume) looks like an unknown id. */
 	public void requireBytes(MediaFile file) {
-		if (!storage.exists(file.storageKey())) {
-			throw missingBytes(file);
+		if (!hasBytes(file)) {
+			throw ApiException.notFound();
 		}
+	}
+
+	/** Whether the bytes are in the storage; logs when they are not. */
+	boolean hasBytes(MediaFile file) {
+		if (storage.exists(file.storageKey())) {
+			return true;
+		}
+		log.warn("The bytes of media file {} are missing from the storage", file.id());
+		return false;
 	}
 
 	public InputStream open(MediaFile file, long offset, long length) throws IOException {
