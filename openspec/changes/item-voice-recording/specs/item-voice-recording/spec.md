@@ -91,3 +91,8 @@ A student SHALL submit `{"mediaId": "<canonical uuid>"}` through the answers sub
 - **GIVEN** teacher A with the students Anna and Борис, each with an answer to a `voice-recording` item with a linked answer file, and teacher B's student Вера with a linked answer
 - **WHEN** the admin deactivates teacher A (all the teacher's students are removed), then teacher A requests `GET /api/media/{F}` of Anna's file, then the clock passes the grace and a cleanup run happens
 - **THEN** after the deactivation the answers and the `answer_media` rows of Anna and Борис are gone, their `media_files` rows and bytes stay, teacher A's request is 401 `UNAUTHENTICATED`, Вера's answer, link and file are unchanged, and after the run the files of Anna and Борис are gone (rows and bytes) and Вера's file stays
+
+#### Scenario: item-voice-recording/R2-S10 A parallel upload and submit by the same student both succeed
+- **GIVEN** a logged-in student Anna with a `voice-recording` item of an open lesson, an answer file F1 of hers, a valid WebM to upload, and the test limits of media-files R4-S5
+- **WHEN** in several rounds Anna uploads the WebM and submits F1 to the item in parallel (`support/Parallel`)
+- **THEN** in each round both responses are 200 or 201 (the upload 201, the submit 200 `unchecked`), none is 500, the new file has its row, `answer_media` has exactly one row for F1, and Anna's answer files hold the sizes of the files that exist
