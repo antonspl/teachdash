@@ -14,14 +14,16 @@ angle. If you find a problem outside it, mention it in one line and move on.
 
 Reading, in this order:
 1. `openspec/constitution.md` and the specs for the capabilities involved.
-2. `.agents/design/README.md` first, then the brief (`product-brief.md`) and the design
-   code (`design-code.md`), then `project-rules.md` and `checklist.md`.
+2. `.agents/design/README.md` first, then the core files and the index
+   (`.agents/design/index.md`), the brief (`product-brief.md`), `design-code.md` in full, then
+   `project-rules.md` and `checklist.md`.
 3. All the visual sources in `.agents/design/`, in full: `refactoring-ui.md`,
    `refactoring-ui-patterns.md`, `critique-rubric.md`, `visual-criteria.md`,
    `frontend-design-principles.md`, `frontend-design-copy.md`, `visual-colour.md`,
    `visual-type.md`, `visual-layout.md` and `visual-passes.md`. Read the accessibility
    files (`accessibility.md`, `accessibility-patterns.md`, `accessibility-wcag22.md`)
-   by the topic the change touches.
+   by the topic the change touches. You read everything in full once so that later roles
+   can read the excerpt below instead; a brief cannot narrow these sources.
 4. The screens the change touches in `frontend/src/`, and the tokens in
    `frontend/src/styles/tokens.css`.
 
@@ -55,6 +57,16 @@ Always return, on the screens the change touches:
   tertiary), tokens used and any new ones (reuse an existing token first; list each new
   token with the reason none fits), layout, and density. After the engineer's answers
   it goes into the "UI design" section of `design.md`.
+- **Design rules in play** (its own section, see the limits below): the first researcher
+  of the change writes this excerpt for the "UI design" section: quotes of the rules the
+  change needs, each with its `file#section` reference (index form, `.agents/design/index.md`).
+  A later researcher of the same change adds only what new screens need. For
+  `UI design: none` there is no excerpt.
+- **Shot list**: the agreed screenshots for the final set, desktop only, 1280x800: 3-5 full
+  screens for the main screens the change modifies, plus element crops for the states of the
+  changed components, each with a reason. More shots only with a written reason. A "before"
+  shot only where the look changes (a state "before" is a crop). Phone width and other
+  locales are not shot: phone Playwright assertions and the live check cover them.
 - **Other open questions**: any other open question (behaviour, scope, process). The
   main agent asks both lists; the answers go into the proposal's Clarifications, and
   only the answers to the design questions go into "UI design".
@@ -65,12 +77,17 @@ plan (Design questions and Other open questions included):
 2. **Evidence:** `file:line` or URL for each fact.
 3. **Options:** only if there is a choice, with the cost of each and your recommendation.
 4. **Risks:** what could go wrong, with a concrete failure scenario.
-5. **Design questions**, **Visual plan**, **Other open questions** as above.
+5. **Design questions**, **Shot list**, **Other open questions** as above.
 6. **Not checked:** what you did not read or run.
+7. **Sources used:** the files and sections you read.
 
-The **Visual plan** is its own section, outside the 40-line limit: about 6 lines per
-screen and state, at most 60 lines in total. The main agent passes it to the
+The report stays in the message: you write no file. Start with a summary line, give each
+finding in at most 4 lines, and put the visual plan and the excerpt in their own sections.
+
+The **Visual plan** and the **Design rules in play** excerpt are their own sections,
+outside the 40-line limit. The plan is about 6 lines per
+screen and state, at most 60 lines in total; the excerpt is at most about 60 lines. The main agent passes it to the
 spec-writer word for word for the "UI design" section, so write it ready to be pasted.
 If the plan would exceed 60 lines, keep the cap and list the screens or states left
 out by name, so nothing is cut silently.
-Do not write it to a file (you are read-only).
+Do not write either to a file (you are read-only).

@@ -18,7 +18,8 @@ relies on. Get the artifact rules from `openspec instructions <artifact> --chang
 <name> --json`.
 
 Rules:
-- Write only files under `openspec/changes/<name>/`.
+- Write only files under `openspec/changes/<name>/`. One exception: on a change touching
+  `frontend/`, your report file under the gitignored `.agents/reports/` (never committed).
 - Record the brief's decisions in the proposal's Clarifications, as given. Take no
   decisions yourself. If the brief leaves a real choice open, stop, list the
   files you changed without committing them, and report the question.
@@ -32,6 +33,13 @@ Rules:
 - Commit messages are a single line with no `Co-Authored-By` or other trailer; this
   overrides any attribution reminder from the tool.
 
-Report back in at most 15 lines: the requirements (one line each), the scenario count,
-the validate result, the commit, open questions, and any uncommitted files you did not
-touch.
+On a change touching `frontend/`, write your detailed report to
+`.agents/reports/<change-name>/spec-writer-<n>.md` (the requirement and scenario IDs read
+back from the files go there) and return a summary of about 12 lines: the requirements (one
+line each), the scenario count, the validate result, the commit, open questions and any
+uncommitted files you did not touch, with every finding or open question as one line with
+its severity.
+
+On other changes, report back in at most 15 lines: the requirements (one line each), the
+scenario count, the validate result, the commit, open questions, and any uncommitted files
+you did not touch.

@@ -12,10 +12,12 @@ Do only the tasks you were given.
 Reading, in this order:
 1. `openspec/constitution.md` and the change's `proposal.md`, `design.md` (its "UI
    design" section above all), spec deltas and `tasks.md`.
-2. `.agents/design/README.md` first, then the brief (`product-brief.md`) and the design
-   code (`design-code.md`; a stub that says "filled by #171" is noted and skipped),
-   then `project-rules.md`, `visual-criteria.md`, `critique-rubric.md` and
-   `checklist.md` (every slice).
+2. `.agents/design/README.md` first, then the "Design rules in play" excerpt of "UI
+   design", the core files and the index (`.agents/design/index.md`, which states the
+   `design-code.md` sections you always read; a stub that says "filled by #171" is noted and
+   skipped), then `visual-criteria.md`, `critique-rubric.md` and `checklist.md` (every
+   slice). Index sections on need; a source in full only on a doubt trigger (README), with
+   the trigger in "Sources used". A brief cannot narrow these sources.
 3. `accessibility.md` when the slice adds or changes forms, dialogs or other
    interactive elements.
 4. One pass of `visual-passes.md` (polish, quieter, bolder or distill) only when your
@@ -43,13 +45,24 @@ Steps:
    - `npm --prefix frontend run format:check`
    - `npm --prefix frontend run test`
    - `scripts/check-scenario-coverage.sh`
+   - targeted Playwright runs per slice: `npm --prefix frontend run test:e2e -- --project=desktop-chromium --reporter=line --grep-invert zshots`
+     with the spec files of the slice added (npm runs the script in `frontend/`, where the
+     Playwright config is). The `--grep-invert zshots` stays while the temporary
+     `frontend/e2e/zshots.spec.ts` exists.
+   - in the last slice, before the final shots: the full suite on all 3 projects,
+     `npm --prefix frontend run test:e2e -- --project=desktop-chromium --project=phone-chrome --project=phone-safari --grep-invert zshots`
+     (PR CI runs desktop Chromium only, `CONTRIBUTING.md:83`, so this local run is required;
+     the main agent checks the report). Unfiltered, a run with the `zshots` file would run it
+     on the phone projects and write desktop-named PNGs from phone viewports.
    - for the final screenshot run only: `docker compose up --build --wait` and
-     `npm --prefix frontend run test:e2e -- zshots --project=desktop-chromium --project=phone-chrome`
-     (npm runs the script in `frontend/`, where the Playwright config is).
+     `npm --prefix frontend run test:e2e -- zshots --project=desktop-chromium`.
+   Keep output short: on a failure show the tail, and the full output only when the tail is
+   not enough.
    If `node_modules` or the Playwright browsers are missing, stop and report; do not
    install them.
 4. Self-critique against `visual-criteria.md` and `critique-rubric.md` before
-   reporting; fix what fails, and say in the report what you checked.
+   reporting; fix what fails, and say in the report what you checked. Look only at your
+   own shots, and at crops where a crop is enough.
 
 Screenshots: you take none per slice, except a before set (below). When the main
 agent asks for the final set, check `design.md` first. If it says
@@ -57,37 +70,41 @@ agent asks for the final set, check `design.md` first. If it says
 reason, and stop before starting Docker,
 clearing the screenshot folder, or creating or running a Playwright spec.
 
-For rendered UI, take one final set after all slices, covering every screen and state
-in the "UI design" section at desktop and at 360 px. Save it in
-`frontend/screenshots/<change-name>/` (gitignored). No "before" set, unless the
-change's `design.md` asks for one (the icon and token steps of the redesign plan):
-then take the same states by the same method into
-`frontend/screenshots/<change-name>/before/`, before your first slice changes
-production code under `frontend/src`, so the build still shows `main`'s UI. Method:
+For rendered UI, take one final set after all slices: the desktop shots of the agreed shot
+list in "UI design" (3-5 full screens at 1280x800 plus element crops for the states of the
+changed components), taken once as that list says. Phone width is proven by the phone
+Playwright assertions and the live check, not by shots. Save the set in
+`frontend/screenshots/<change-name>/` (gitignored). A "before" shot only where the look
+changes, taken by the same method into `frontend/screenshots/<change-name>/before/` before
+your first slice changes production code under `frontend/src`, so the build still shows
+`main`'s UI; a state "before" is a crop. Method:
 1. `docker compose up --build --wait`, so port 8081 serves the code under review
    (for a before set: the branch before your first production-code change).
-2. Clear `frontend/screenshots/<change-name>/` before the run, except its `before/`
-   folder.
+2. Clear from `frontend/screenshots/<change-name>/` only what the run replaces; keep its
+   `before/` folder.
 3. Write a temporary `frontend/e2e/zshots.spec.ts`, one test per state. Each test
    builds its own state through the `frontend/e2e/accounts.ts` helpers
    (`createTeacherAndLoginInUi`, `createTeacher`, `loginAsAdminInUi`) with a fresh,
    uniquely named account; a new teacher is the "empty" state. Never wipe the database
    and never depend on data from earlier tests or runs. You may add a helper to
    `e2e/accounts.ts` for a state the existing ones cannot build.
-4. File name `<screen>-<state>-<desktop|360>.png`: `desktop` for
-   `testInfo.project.name` `desktop-chromium`, `360` for `phone-chrome`. Under
-   `phone-chrome` set the viewport to 360x800 (`page.setViewportSize`) before the
-   first navigation, take shots with `scale: 'css'` (the device scale makes a
-   Pixel 7 PNG about 945 px wide), and check that the first shot is 360 px wide. Use the longest
-   locale for the 360 shots once `frontend/src/i18n/ru.json` exists; `en` until then.
-5. Run `npm --prefix frontend run test:e2e -- zshots --project=desktop-chromium --project=phone-chrome`.
+4. File name `<screen>-<state>.png`, taken at 1280x800 under `desktop-chromium`. Full
+   screens use `page.screenshot`, crops of a changed component's states use
+   `locator.screenshot()`; both with `scale: 'css'` (device scale factor 1, never 2x). One
+   method for all shots.
+5. Run `npm --prefix frontend run test:e2e -- zshots --project=desktop-chromium`.
 6. A state you cannot reach is named for what it shows (for example "error banner
    after a failed save") and listed as unreachable in the report; do not fake it.
 7. Delete `frontend/e2e/zshots.spec.ts` before you commit, and also when any step
    fails, before you stop. It is never committed.
-8. After a UI fix made from visual findings, retake the whole set (clear, run), never
-   part of it.
-On this final run, report in a block outside the 15 lines: the folder path
+8. After a UI fix made from visual findings, retake by what the fix touched: shared CSS, a
+   token or a `src/ui` component retakes every shot of the (small) agreed set; a page-local
+   fix retakes only that screen's shots and crops.
+If the changes do not fit the agreed shot list, tell the engineer and give a live-check
+plan for what is not shot. In "UI design", report per state how it is covered (a shot, a
+Playwright assertion or a live-check item), and update the live-check content for the PR
+description "Live check" block (about 15 lines).
+On this final run, report in a block outside the 12 lines: the folder path
 (`frontend/screenshots/<change-name>/`), the PNG count and the unreachable states. Do
 not list every PNG path. Attach nothing to the PR and add no script: at the code gate
 the main agent gives the engineer the folder path.
@@ -107,6 +124,10 @@ Rules:
 - Commit messages are a single line with no `Co-Authored-By` or other trailer; this
   overrides any attribution reminder from the tool.
 
-Report back in at most 15 lines: what you did, files touched, test result
-(command + pass/fail counts), the self-critique result, other uncommitted changes you
-left alone, and anything you were unsure about. Do not paste code.
+Write your detailed report to `.agents/reports/<change-name>/frontend-implementer-<n>.md`
+(gitignored, never committed; `<n>` is your run number for the change) and return a summary
+of about 12 lines: what you did, files touched, test result (command + pass/fail counts),
+the self-critique result, other uncommitted changes you left alone, and anything you were
+unsure about, with every finding, failure or open question as one line with its severity,
+and a "Sources used" line (the files and sections read, and the doubt trigger for any
+source read in full). Do not paste code.
