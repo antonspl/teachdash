@@ -252,10 +252,6 @@ test.describe('Desktop rail', () => {
     playwright,
     baseURL,
   }) => {
-    test.skip(
-      ({ hasTouch }) => hasTouch,
-      'The primary input must support hover',
-    )
     await loginWide(page, playwright, baseURL)
     const pressed = await tokenOf(
       page,
