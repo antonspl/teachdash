@@ -12,7 +12,7 @@ import org.springframework.context.annotation.Import;
 
 import com.teachdash.media.support.FailingPutStorageConfig;
 import com.teachdash.media.support.MediaApiTest;
-import com.teachdash.media.support.MediaFixtures;
+import com.teachdash.support.MediaFixtures;
 import com.teachdash.support.TestClient;
 
 import io.restassured.response.Response;

@@ -66,7 +66,7 @@ class MediaController {
 			@RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch,
 			@RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
 			Principal principal) throws IOException {
-		MediaFile file = media.find(UUID.fromString(principal.getName()), parseId(id));
+		MediaFile file = media.findReadable(UUID.fromString(principal.getName()), parseId(id));
 		media.requireBytes(file);
 		String etag = "\"" + file.sha256() + "\"";
 		HttpHeaders headers = new HttpHeaders();

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets a teacher upload image and audio files to their own library, within per-kind size limits and a quota. The teacher reads them back as the owner, with Range and ETag support.
+Lets a teacher upload image and audio files to their own library, within per-kind size limits and a quota. The teacher reads them back as the owner, with Range and ETag support. A student entitled through a lesson open to them also reads a file used in that lesson.
 
 ## Requirements
 
@@ -127,8 +127,8 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 - **WHEN** teacher A uploads an HTML page of 1500 bytes, and then a valid PNG of 1001 bytes
 - **THEN** the first response is 415 `UNSUPPORTED_FILE_TYPE` (not 413) and the second is 413 `FILE_TOO_LARGE` (not 409), and nothing is stored
 
-### Requirement: R3 The owner teacher reads a file, with Range
-`GET /api/media/{id}` SHALL serve the owner teacher only (others, bad ids and missing bytes: 404 `NOT_FOUND`; no session: 401), with Range (206, 416; multi-range or bad `Range`: 200). A 200 and a 206 have the stored `Content-Type`; a 304 has the `ETag` and `Cache-Control` but no `Content-Type` (RFC 9110 section 15.4.5). Every response has `nosniff`, a `sandbox` CSP, the sha256 `ETag` and no compression. `If-Match` is checked first.
+### Requirement: R3 The owner teacher or an entitled student reads a file, with Range
+`GET /api/media/{id}` SHALL serve the owner teacher, and a student when an item in a lesson open to them references the file and the file belongs to that course's teacher; anyone else, bad ids and missing bytes get one identical 404 `NOT_FOUND`, no session 401. It supports Range (206, 416) and sends the stored `Content-Type`, `nosniff`, a `sandbox` CSP, the sha256 `ETag` and no compression. The access check comes before `If-Match` and `If-None-Match`. The scenarios give the details.
 
 #### Scenario: media-files/R3-S1 The owner reads the whole file with the safe headers
 - **GIVEN** a logged-in teacher A who owns a stored MP3 of 5000 bytes
@@ -166,9 +166,9 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 - **THEN** the first response is 304 with an empty body and the same `ETag` and `Cache-Control` "private, no-cache" and no `Content-Type`, and the second is 200 with the full body
 
 #### Scenario: media-files/R3-S7 Another teacher, an admin and a student get 404, a stranger gets 401
-- **GIVEN** a file of teacher A, a logged-in teacher B, a logged-in admin, a logged-in student of teacher A, and a client with no session
-- **WHEN** teacher B, the admin and the student request `GET /api/media/{id}` of that file (also with `If-None-Match` of its `ETag`), and the client with no session requests it
-- **THEN** the first three responses are 404 with code `NOT_FOUND` and no `errors` property, carry no `ETag` and contain none of the file's bytes or its content type, and the last is 401 `UNAUTHENTICATED`
+- **GIVEN** a file F of teacher A, a logged-in teacher B, a logged-in admin, a logged-in student of teacher A with no open lesson using F (F unreferenced; F referenced only by an item of a closed lesson; and a student whose assignment and lesson access were removed, and a student of a deactivated teacher, whose assignments the deactivation removed), a logged-in student of teacher B, a file G of teacher B that an item of a lesson open to the student of teacher A references (written directly to the database, since item-image R2 refuses it), and a client with no session
+- **WHEN** teacher B, the admin and each of those students request `GET /api/media/{id}` of F (also with `If-None-Match` of its `ETag`), the student of teacher A requests G, and the client with no session requests F
+- **THEN** every response from the logged-in clients is 404 with code `NOT_FOUND` and no `errors` property, carries no `ETag` and contains none of the file's bytes or its content type, all those bodies are equal apart from `instance`, and the last is 401 `UNAUTHENTICATED`
 
 #### Scenario: media-files/R3-S8 An unknown or malformed id is 404
 - **GIVEN** a logged-in teacher A who owns a file
@@ -189,3 +189,13 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 - **GIVEN** a logged-in teacher A who owns a `media_files` row whose bytes are missing from the storage (for example after a restore of the database without the media volume)
 - **WHEN** teacher A requests `GET /api/media/{id}` of that row, and requests an unknown id
 - **THEN** the first response is 404 with code `NOT_FOUND`, no `errors` property and the same body as the second response (the unknown id) apart from `instance`, with no `ETag` and none of the row's metadata
+
+#### Scenario: media-files/R3-S13 A student of an open lesson that uses the file reads it
+- **GIVEN** an image F1 of 3000 bytes of teacher A, an image item for F1 in a lesson open for the logged-in student Anna of teacher A
+- **WHEN** Anna requests `GET /api/media/{F1}` with `Accept-Encoding: gzip`, with `Range: bytes=100-199`, with `If-None-Match` equal to its `ETag`, and with a non-matching `If-Match`
+- **THEN** the first response is 200 with a body equal to the stored bytes and the same headers as R3-S1 (`Content-Type` "image/png", `nosniff`, the sandbox CSP, `Cache-Control` "private, no-cache", the quoted sha256 `ETag`, `Accept-Ranges`, no `Content-Encoding`), the second is 206 with the bytes 100 to 199 and `Content-Range` "bytes 100-199/3000", the third is 304 with an empty body and the same `ETag`, and the fourth is 412 with an empty body
+
+#### Scenario: media-files/R3-S14 The student loses access when the lesson is closed or the item no longer uses the file
+- **GIVEN** an image F1 of teacher A used by an image item in a lesson open for the logged-in student Anna, whose first request returned 200 and the `ETag`, and a second student Boris of teacher A to whom the lesson is closed
+- **WHEN** Anna requests the file with `If-None-Match` equal to that `ETag` after teacher A closes the lesson for her, then again after teacher A opens it, and then after teacher A edits the item to use another file F2; Boris requests the file throughout
+- **THEN** after the close Anna's response is 404 `NOT_FOUND` with no `ETag` (not 304), after the reopen it is 304, after the edit it is 404 again, F2 gives Anna 404 before the edit and 200 after it (a lesson open for her now uses it), and every response to Boris is 404

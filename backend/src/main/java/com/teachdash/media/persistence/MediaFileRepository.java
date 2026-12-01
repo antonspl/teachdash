@@ -4,6 +4,7 @@ import java.sql.Timestamp;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -11,6 +12,16 @@ import com.teachdash.media.domain.MediaFile;
 
 @Repository
 public class MediaFileRepository {
+
+	private static final RowMapper<MediaFile> MEDIA_FILE = (rs, row) -> new MediaFile(
+				rs.getObject("id", UUID.class),
+				rs.getObject("teacher_id", UUID.class),
+				rs.getString("kind"),
+				rs.getString("content_type"),
+				rs.getLong("size_bytes"),
+				rs.getString("sha256"),
+				rs.getString("storage_key"),
+				rs.getTimestamp("created_at").toInstant());
 
 	private final JdbcClient jdbc;
 
@@ -41,6 +52,31 @@ public class MediaFileRepository {
 				.single();
 	}
 
+	/** The file for its owner teacher, or for a student with access to a lesson whose item uses it. */
+	public Optional<MediaFile> findReadable(UUID id, UUID userId) {
+		return jdbc.sql("""
+				select m.id, m.teacher_id, m.kind, m.content_type, m.size_bytes, m.sha256, m.storage_key, m.created_at
+				from media_files m
+				where m.id = :id
+				  and (m.teacher_id = :user
+				       or exists (
+				           select 1
+				           from item_media im
+				           join items i on i.id = im.item_id
+				           join parts p on p.id = i.part_id
+				           join lessons l on l.id = p.lesson_id
+				           join courses c on c.id = l.course_id
+				           join lesson_access la on la.lesson_id = l.id and la.course_id = l.course_id
+				           where im.media_id = m.id
+				             and la.student_id = :user
+				             and c.teacher_id = m.teacher_id))
+				""")
+				.param("id", id)
+				.param("user", userId)
+				.query(MEDIA_FILE)
+				.optional();
+	}
+
 	public Optional<MediaFile> findByIdAndTeacher(UUID id, UUID teacherId) {
 		return jdbc.sql("""
 				select id, teacher_id, kind, content_type, size_bytes, sha256, storage_key, created_at
@@ -48,15 +84,7 @@ public class MediaFileRepository {
 				""")
 				.param("id", id)
 				.param("teacher", teacherId)
-				.query((rs, row) -> new MediaFile(
-						rs.getObject("id", UUID.class),
-						rs.getObject("teacher_id", UUID.class),
-						rs.getString("kind"),
-						rs.getString("content_type"),
-						rs.getLong("size_bytes"),
-						rs.getString("sha256"),
-						rs.getString("storage_key"),
-						rs.getTimestamp("created_at").toInstant()))
+				.query(MEDIA_FILE)
 				.optional();
 	}
 }

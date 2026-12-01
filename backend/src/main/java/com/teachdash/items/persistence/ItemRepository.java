@@ -225,4 +225,16 @@ public class ItemRepository {
 				rs.getTimestamp("created_at").toInstant(),
 				rs.getTimestamp("updated_at").toInstant());
 	}
+
+	public void replaceMedia(UUID itemId, List<UUID> mediaIds) {
+		jdbc.sql("delete from item_media where item_id = :itemId")
+				.param("itemId", itemId)
+				.update();
+		for (UUID mediaId : mediaIds) {
+			jdbc.sql("insert into item_media (item_id, media_id) values (:itemId, :mediaId)")
+					.param("itemId", itemId)
+					.param("mediaId", mediaId)
+					.update();
+		}
+	}
 }

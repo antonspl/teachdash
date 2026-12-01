@@ -12,7 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 
 import com.teachdash.media.support.MediaApiTest;
-import com.teachdash.media.support.MediaFixtures;
+import com.teachdash.support.MediaFixtures;
 import com.teachdash.media.support.RecordingFileStorage;
 import com.teachdash.media.support.RecordingStorageConfig;
 import com.teachdash.support.TestClient;

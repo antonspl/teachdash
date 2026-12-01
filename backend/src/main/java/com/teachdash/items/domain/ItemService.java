@@ -15,7 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.teachdash.accounts.persistence.UserRepository;
 import com.teachdash.common.ApiException;
+import com.teachdash.common.FieldErrorCodes;
+import com.teachdash.common.FieldErrorDetail;
 import com.teachdash.items.persistence.ItemRepository;
+import com.teachdash.media.domain.MediaLookup;
 import com.teachdash.parts.persistence.PartRepository;
 
 @Service
@@ -31,6 +34,8 @@ public class ItemService {
 
 	private final ItemPayloadValidator validator;
 
+	private final MediaLookup media;
+
 	private final Clock clock;
 
 	private final int maxPerPart;
@@ -41,6 +46,7 @@ public class ItemService {
 			ItemRepository items,
 			ItemTypeRegistry registry,
 			ItemPayloadValidator validator,
+			MediaLookup media,
 			Clock clock,
 			@Value("${teachdash.items.max-per-part}") int maxPerPart) {
 		this.users = users;
@@ -48,6 +54,7 @@ public class ItemService {
 		this.items = items;
 		this.registry = registry;
 		this.validator = validator;
+		this.media = media;
 		this.clock = clock;
 		this.maxPerPart = maxPerPart;
 	}
@@ -60,14 +67,17 @@ public class ItemService {
 			UUID partId,
 			String type,
 			String title,
-			String payloadJson) {
+			String payloadJson,
+			List<UUID> mediaIds) {
 		lockForWrite(teacherId, courseId, lessonId, partId);
 		if (items.countInPart(partId, teacherId) >= maxPerPart) {
 			throw new ApiException(HttpStatus.CONFLICT, "ITEM_LIMIT_REACHED");
 		}
+		requireOwnImages(teacherId, mediaIds);
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
 		UUID id = UUID.randomUUID();
 		ItemRepository.Stored stored = items.insertAtEnd(id, teacherId, partId, type, title, payloadJson, now);
+		items.replaceMedia(id, mediaIds);
 		return new Item(id, type, stored.title(), stored.payload(), stored.position(), 1, now, now);
 	}
 
@@ -148,11 +158,23 @@ public class ItemService {
 				.orElseThrow(ApiException::notFound);
 		ItemType<?> type = registry.find(locked.type())
 				.orElseThrow(() -> new IllegalStateException("Unknown item type: " + locked.type()));
-		String payloadJson = validator.toStoredJson(validator.validate(type, payload));
+		ItemPayloadValidator.Validated validated = validator.validated(type, payload);
 		if (locked.version() != version) {
 			throw new ApiException(HttpStatus.CONFLICT, "VERSION_CONFLICT");
 		}
+		requireOwnImages(teacherId, validated.mediaIds());
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
-		return items.updatePayload(itemId, partId, teacherId, title, payloadJson, now);
+		Item updated = items.updatePayload(itemId, partId, teacherId, title, validated.json(), now);
+		items.replaceMedia(itemId, validated.mediaIds());
+		return updated;
+	}
+
+	/** Unknown, foreign and non-image files give one response, so nothing leaks about other teachers' files. */
+	private void requireOwnImages(UUID teacherId, List<UUID> mediaIds) {
+		for (UUID mediaId : mediaIds) {
+			if (media.findImage(teacherId, mediaId).isEmpty()) {
+				throw ApiException.fields(List.of(new FieldErrorDetail("payload.mediaId", FieldErrorCodes.INVALID_FORMAT)));
+			}
+		}
 	}
 }

@@ -89,12 +89,16 @@ public abstract class StudentContentApiTest extends LessonAccessApiTest {
 		return new SimpleLesson(course, lesson, student);
 	}
 
-	/** The 14 item types with a valid stored payload, in a fixed order; secrets are the values named above. */
+	/** The file of the all-types lesson's image item. */
+	protected static final String IMAGE_MEDIA_ID = "3f2b8c1e-5d4a-4e7b-9c0d-1a2b3c4d5e6f";
+
+	/** The 15 item types with a valid stored payload, in a fixed order; secrets are the values named above. */
 	protected static Map<String, String> allTypePayloads() {
 		Map<String, String> payloads = new LinkedHashMap<>();
 		payloads.put("theory", "{\"text\":\"Theory text\"}");
 		payloads.put("link", "{\"url\":\"https://example.com/page\",\"title\":\"Link title\",\"note\":\"Link note\"}");
 		payloads.put("video", "{\"url\":\"https://youtu.be/dQw4w9WgXcQ\",\"title\":\"Video title\"}");
+		payloads.put("image", "{\"mediaId\":\"" + IMAGE_MEDIA_ID + "\",\"caption\":\"Image caption\",\"alt\":\"Image alt\"}");
 		payloads.put("embed", "{\"url\":\"https://learningapps.org/watch?app=pn9r7abc5\",\"title\":\"Embed title\"}");
 		payloads.put("free-text", "{\"prompt\":\"Write about your day\",\"minLength\":10,\"maxLength\":100}");
 		payloads.put("gap-fill", "{\"segments\":[{\"type\":\"text\",\"text\":\"I \"},{\"type\":\"gap\",\"answers\":[\""

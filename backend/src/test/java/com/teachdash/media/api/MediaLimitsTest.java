@@ -20,7 +20,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.teachdash.media.support.MediaApiTest;
-import com.teachdash.media.support.MediaFixtures;
+import com.teachdash.support.MediaFixtures;
 import com.teachdash.support.Parallel;
 import com.teachdash.support.TestClient;
 
