@@ -252,12 +252,12 @@ class SubmitAnswerTest extends AnswersApiTest {
 
 		// when the student submits {"answer": ["a"]}, {"answer": ["a", "b", "c"]}, {"answer": []}, {"answer": ["a", null]}, {"answer": ["a", 5]}, {"answer": "ab"}, {"answer": null}, {}, an empty body and the JSON null
 		List<String> bodies = List.of(
-				"{\"answer\": [\"a\"]}",
-				"{\"answer\": [\"a\", \"b\", \"c\"]}",
+				"{\"answer\": [\"sentone\"]}",
+				"{\"answer\": [\"senttwo\", \"sentthree\", \"sentfour\"]}",
 				"{\"answer\": []}",
-				"{\"answer\": [\"a\", null]}",
-				"{\"answer\": [\"a\", 5]}",
-				"{\"answer\": \"ab\"}",
+				"{\"answer\": [\"sentfive\", null]}",
+				"{\"answer\": [\"sentsix\", 5731]}",
+				"{\"answer\": \"sentseven\"}",
 				"{\"answer\": null}",
 				"{}",
 				"",
@@ -267,7 +267,7 @@ class SubmitAnswerTest extends AnswersApiTest {
 			responses.add(submitRaw(student, open.course(), open.lesson(), open.item(), body));
 		}
 
-		// then every response is 400 VALIDATION_FAILED with the errors exactly as listed
+		// then every response is 400 VALIDATION_FAILED with the errors exactly as listed, and the bodies contain none of the sent values
 		List<List<Map<String, String>>> expected = List.of(
 				List.of(error("answer", "TOO_SHORT")),
 				List.of(error("answer", "TOO_LONG")),
@@ -279,11 +279,17 @@ class SubmitAnswerTest extends AnswersApiTest {
 				List.of(error("answer", "REQUIRED")),
 				List.of(error("answer", "REQUIRED")),
 				List.of(error("answer", "REQUIRED")));
+		List<List<String>> values = List.of(
+				List.of("sentone"),
+				List.of("senttwo", "sentthree", "sentfour"),
+				List.of(),
+				List.of("sentfive"),
+				List.of("sentsix", "5731"),
+				List.of("sentseven"),
+				List.of(), List.of(), List.of(), List.of());
 		for (int i = 0; i < expected.size(); i++) {
-			assertErrors(responses.get(i), expected.get(i));
+			assertErrors(responses.get(i), expected.get(i), values.get(i).toArray(new String[0]));
 		}
-		// and the bodies contain none of the sent values
-		responses.get(5).then().body(not(containsString("\"ab\"")));
 		// and answers has no row
 		assertEquals(0, countAnswers());
 	}
@@ -449,6 +455,7 @@ class SubmitAnswerTest extends AnswersApiTest {
 					from pg_stat_activity a
 					join pg_locks l on l.pid = a.pid and not l.granted
 					where a.datname = current_database() and a.pid <> pg_backend_pid()
+					  and a.query ilike '%lesson_access%' and a.query not ilike '%pg_locks%'
 					""").query(Long.class).single();
 			if (waiting > 0) {
 				return true;

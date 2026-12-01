@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
@@ -115,8 +114,7 @@ class StoredAnswerTest extends AnswersApiTest {
 		TestClient student = loggedInAs("anna@example.com");
 		TestClient teacher = loggedInAs("a@example.com");
 		editGapFill(teacher, open, 1, gap("dog")).then().statusCode(200);
-		Map<String, Object> payload2 = gapFillPayload(gap("dog"));
-		JsonNode payload2Json = json(com.teachdash.items.support.GapFillPayloads.json(payload2));
+		JsonNode payload2Json = storedPayload(open.item());
 
 		// when the student submits ["cat"], then teacher A edits the item to version 3 with two gaps ("dog") and ("fox"), and the student submits ["dog"] and then ["dog", "fox"]
 		Response first = submit(student, open.course(), open.lesson(), open.item(), "cat");

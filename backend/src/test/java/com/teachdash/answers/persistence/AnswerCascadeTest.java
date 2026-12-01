@@ -55,7 +55,7 @@ class AnswerCascadeTest extends AnswersApiTest {
 		UUID part2 = createPart(teacher, lesson2, "Fruit", 1);
 		UUID item3 = answeredItem(teacher, part2, "Three", 1, students);
 		UUID item4 = answeredItem(teacher, part2, "Four", 2, students);
-		// and a third lesson of the course with one answered item, so that deleting the course deletes something
+		// and a third lesson with a part holding one answered item
 		UUID lesson3 = createLesson(teacher, course, "Colours", 3);
 		UUID part3 = createPart(teacher, lesson3, "Red", 1);
 		UUID item5 = answeredItem(teacher, part3, "Five", 1, students);
@@ -68,13 +68,13 @@ class AnswerCascadeTest extends AnswersApiTest {
 		TestClient client = loggedInAs("a@example.com");
 		assertEquals(11, countAnswers());
 
-		// when teacher A deletes one item, then one part, then one lesson, then the first course
+		// when teacher A deletes one item, then one part, then one of the two first lessons, then the first course
 		client.delete(itemUrl(course, lesson1, part1, item1)).then().statusCode(204);
 		Set<String> afterItem = answerKeys();
 		client.delete("/api/teacher/courses/" + course + "/lessons/" + lesson2 + "/parts/" + part2)
 				.then().statusCode(204);
 		Set<String> afterPart = answerKeys();
-		client.delete("/api/teacher/courses/" + course + "/lessons/" + lesson3).then().statusCode(204);
+		client.delete("/api/teacher/courses/" + course + "/lessons/" + lesson1).then().statusCode(204);
 		Set<String> afterLesson = answerKeys();
 		jdbc.sql("delete from courses where id = :id").param("id", course).update();
 		Set<String> afterCourse = answerKeys();
@@ -87,10 +87,10 @@ class AnswerCascadeTest extends AnswersApiTest {
 		Set<String> expectedAfterPart = keys(students, item2, item5);
 		expectedAfterPart.addAll(other);
 		assertEquals(expectedAfterPart, afterPart);
-		Set<String> expectedAfterLesson = keys(students, item2);
+		Set<String> expectedAfterLesson = keys(students, item5);
 		expectedAfterLesson.addAll(other);
 		assertEquals(expectedAfterLesson, afterLesson);
-		// and after the last step only the answer in the second course is left
+		// and after the course delete the remaining items of the first course, including the third lesson's, are gone too, and only the answers in the second course are left
 		assertEquals(other, afterCourse);
 		assertEquals(1, countAnswers());
 		assertNotNull(readAnswer(anna, itemOther));
