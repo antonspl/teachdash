@@ -546,11 +546,12 @@ class SubmitAnswerTest extends AnswersApiTest {
 				submitRaw(student, open.course(), open.lesson(), open.item(), over),
 				submitRaw(student, open.course(), open.lesson(), theory, over),
 				submitRaw(student, open.course(), open.lesson(), UUID.randomUUID(), over),
-				submitRaw(student, open.course(), shutLesson, shutItem, over));
+				submitRaw(student, open.course(), shutLesson, shutItem, over),
+				submitRaw(student, open.course(), open.lesson(), open.item(), "application/x-www-form-urlencoded", over));
 
 		// then the first response is 200
 		accepted.then().statusCode(200);
-		// and the other four are 413 FILE_TOO_LARGE with limitBytes 65536, no errors property and equal bodies
+		// and the other five (the last one with the content type application/x-www-form-urlencoded) are 413 FILE_TOO_LARGE with limitBytes 65536, no errors property and equal bodies
 		for (Response response : refused) {
 			response.then().statusCode(413)
 					.body("code", equalTo("FILE_TOO_LARGE"))

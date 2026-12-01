@@ -117,6 +117,10 @@ public class TestClient {
 	/** PUT with the given content type and the body sent as UTF-8 bytes; a String body is sent as is. */
 	public Response put(String path, String contentType, Object body) {
 		String type = contentType.contains("charset") ? contentType : contentType + "; charset=UTF-8";
+		if (body instanceof String text && contentType.contains("x-www-form-urlencoded")) {
+			// RestAssured encodes a form body itself; an ASCII text is sent as is
+			return spec().contentType(type).body(text).put(path);
+		}
 		if (body instanceof String text) {
 			return spec().contentType(type).body(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)).put(path);
 		}
