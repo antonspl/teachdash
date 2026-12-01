@@ -96,3 +96,8 @@ A student SHALL submit `{"mediaId": "<canonical uuid>"}` through the answers sub
 - **GIVEN** a logged-in student Anna with a `voice-recording` item of an open lesson, an answer file F1 of hers, a valid WebM to upload, and the test limits of media-files R4-S5
 - **WHEN** in several rounds Anna uploads the WebM and submits F1 to the item in parallel (`support/Parallel`)
 - **THEN** in each round both responses are 200 or 201 (the upload 201, the submit 200 `unchecked`), none is 500, the new file has its row, `answer_media` has exactly one row for F1, and Anna's answer files hold the sizes of the files that exist
+
+#### Scenario: item-voice-recording/R2-S11 A submit to an item of another type takes no teacher or student row lock
+- **GIVEN** a logged-in student Anna of teacher A with a `voice-recording` item (with a free answer file F1 of hers) and a `free-text` item in an open lesson, and a test connection holding the user row of teacher A `FOR UPDATE` (as a cleanup run does)
+- **WHEN** Anna submits a text answer to the free-text item and, in parallel, submits `{"mediaId": "<F1>"}` to the voice item, and the test connection releases the lock after a short wait
+- **THEN** the free-text submit is 200 at once, without waiting for the lock, and the voice submit waits until the lock is released and is then 200 `unchecked`; neither is 500

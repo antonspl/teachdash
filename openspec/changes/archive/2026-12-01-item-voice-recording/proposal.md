@@ -48,6 +48,17 @@ Fix round after the code review (code in 3945c0f2), decisions as given:
 | 24 | `AnswerContext` carries the item id, and an `AnswerFileLookup` interface (`items.domain`, implemented in media) serves the answer hook. |
 | 25 | An MP4 `ftyp` box size must be at most the file size. |
 
+Fix round after the final code review, decisions as given:
+
+| # | Decision |
+|---|---|
+| 26 | Security fix of the read check: a teacher reads an answer file only when the file's `teacher_id` is that teacher AND the student is currently the teacher's student (`findReadable`, answer-file branch, adds `m.teacher_id = :user`). New scenario media-files R3-S19: teacher A removes Anna, Anna is added to teacher B before the cleanup grace passes, B gets the same 404 for her old answer file. |
+| 27 | Upload type and length are documented, not enforced: answer uploads are checked by container only (WebM or MP4, D4); a file with a video track is accepted as audio; the backend does not check the duration against `timeLimitSeconds`; the time limit is enforced by the UI only; the 10 MB limit bounds the size. One line in media-files R4 and the design Risks. |
+| 28 | Early size rejection: on `POST /api/student/media` a request whose `Content-Length` is larger than `answer-max-bytes` plus a fixed 64 KiB multipart allowance gets 413 `FILE_TOO_LARGE` with `limitBytes` of the answer limit before the body is read (no temp file, no storage write); a request with no `Content-Length` goes through the existing checks (R4-S11). The quota checks move before the storage write: under the locks (teacher row `FOR SHARE`, student row `FOR UPDATE`) the backend checks the student quota and the teacher cap including the new file's size, then writes the bytes, then inserts the row; the teacher library upload is unchanged. |
+| 29 | New teacher cap on answer files: `teachdash.media.teacher-answer-quota-bytes`, production 5 GB (5368709120), test profile 4000. It sums all files with `student_id` not null and the teacher's `teacher_id`, across all students, including removed students' files not yet cleaned. A student upload over it gets 409 `MEDIA_QUOTA_EXCEEDED` with no `limitBytes` (the student quota 409 carries `limitBytes`; the cap's carries only the code, so the student does not learn other students' usage). The library quota (`student_id` null) is unchanged and separate. Parallel uploads of different students of one teacher can overshoot the cap by at most the sizes of the uploads running at the same time: accepted, a design trade-off (R4-S12). It replaces the gap "nothing limits a teacher's total". |
+| 30 | The answer submit takes the teacher row `FOR SHARE` and the student row `FOR UPDATE` only when the item type links files (a type hook `linksFiles()`, default false, true for `voice-recording`, so a submit that clears a link still locks). Other types take only the `lesson_access` and item locks of answers D4, as before (R2-S11). This narrows decision 22. |
+| 31 | Code nit only, no spec change: import order in `ApiExceptionHandler`. |
+
 ## Research angles
 
 From the code and the specs, no separate researcher run in this brief: `media_files` (V20: `teacher_id` not null, kind image or audio), `MediaSniffer`, the quota and the user-row lock in `MediaService`, the read query and the cleanup candidate queries in `MediaFileRepository`, `MediaLookup`, `item_media` (V22, `ON DELETE RESTRICT`), `answers` (V23, primary key (student_id, item_id)) and the answer hooks of `ItemType` (`validateAnswer`, `check`, `AnswerContext`).

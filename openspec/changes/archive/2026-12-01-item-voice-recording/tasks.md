@@ -27,6 +27,16 @@
 - [x] 3.7 Check that no prompt, text, file content or file name is logged and that no `rejectedValue` carries a media id (constitution section 5; a review task), and that every query is scoped by the student, the teacher or `teacher_students`; verify item-voice-recording R2-S7 passes
 - [x] 3.8 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
+## 4. Review fixes
+
+- [ ] 4.1 Failing tests first: media-files R3-S19, R4-S11 and R4-S12, item-voice-recording R2-S11; adjust the R4-S6 fixture (Борис is a student of teacher B) and add the teacher cap 4000 to the test profile; verify each new test fails at its THEN step and the approved tests stay unchanged except R4-S6's fixture
+- [ ] 4.2 `MediaFileRepository.findReadable`: the answer-file branch adds `m.teacher_id = :user` (design D6); verify R3-S16 to R3-S19 pass
+- [ ] 4.3 Early size rejection on `POST /api/student/media`: the `Content-Length` check before the multipart is parsed, with the fixed 64 KiB allowance (design D4); verify R4-S11 and R4-S5 pass
+- [ ] 4.4 Student upload order: quota checks before the storage write, under the teacher row `FOR SHARE` and the student row `FOR UPDATE`; remove the "write, check, delete" step for the student upload only; add `teachdash.media.teacher-answer-quota-bytes` (production 5368709120, test 4000), the teacher answer-files sum query and the 409 without `limitBytes`; verify R4-S6, R4-S7, R4-S12 and item-voice-recording R2-S10 pass and the teacher upload tests are unchanged
+- [ ] 4.5 `ItemType.linksFiles()` (default false, true for `voice-recording`); `AnswerService.submit` takes the teacher and student row locks only when it is true (design D2, D5); verify R2-S5, R2-S10, R2-S11 and media-cleanup R1-S15 pass and the answers tests of other types are unchanged
+- [ ] 4.6 Fix the import order in `ApiExceptionHandler` (no spec change)
+- [ ] 4.7 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the suite is green
+
 ## Workflow follow-up
 
 - Code review gate: the `code-gate-reviewer` runs, then the engineer approves the code in the PR.
