@@ -54,12 +54,18 @@
     color var(--duration-fast);
 }
 
-.label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-adjacent);
-  /* The word and its chevron stay on one line; a pixel into the item's padding is fine. */
-  white-space: nowrap;
+.iconRow {
+  position: relative;
+  display: flex;
+}
+
+/* The chevron sits to the right of the icon without moving it, so the icon and the word
+   below stay centred like the other items. */
+.iconRow > svg:last-child {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: calc(100% + var(--space-adjacent));
+  translate: 0 -50%;
 }
 
 .item svg {
@@ -86,7 +92,7 @@
   background: var(--color-surface-sunken);
 }
 
-.item[aria-current='page'] > svg {
+.item[aria-current='page'] .iconRow > svg:first-child {
   color: var(--color-accent);
 }
 

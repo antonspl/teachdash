@@ -286,7 +286,7 @@ test.describe('Desktop rail', () => {
     expect(Math.abs(menu.y - anchor.y)).toBeLessThanOrEqual(1)
   })
 
-  test('[web-client/R36-S1] The Profile word and its chevron stay on one line in both languages', async ({
+  test('[web-client/R36-S1] The chevron sits in the icon row and the word stays centred under the icon', async ({
     page,
     playwright,
     baseURL,
@@ -302,16 +302,38 @@ test.describe('Desktop rail', () => {
       }
       const trigger = page.getByRole('button', { name })
       const result = await trigger.evaluate((button) => {
-        const label = button.querySelector('span')!
-        const chevron = label.querySelector('svg')!.getBoundingClientRect()
+        const [icon, chevron] = [...button.querySelectorAll('svg')].map((svg) =>
+          svg.getBoundingClientRect(),
+        )
+        const word = button.lastElementChild!
+        const range = document.createRange()
+        range.selectNodeContents(word)
+        const text = range.getBoundingClientRect()
         const box = button.getBoundingClientRect()
-        const lineHeight = parseFloat(getComputedStyle(label).lineHeight)
+        const mid = (rect: { left: number; right: number }) =>
+          (rect.left + rect.right) / 2
         return {
-          oneLine: label.getBoundingClientRect().height <= lineHeight * 1.5,
-          inside: chevron.right <= box.right && chevron.left >= box.left,
+          chevronRightOfIcon: chevron.left >= icon.right,
+          sameRow:
+            chevron.top >= icon.top - 1 && chevron.bottom <= icon.bottom + 1,
+          iconCentred: Math.abs(mid(icon) - mid(box)) <= 1,
+          wordCentred: Math.abs(mid(text) - mid(icon)) <= 1,
+          inside:
+            chevron.right <= box.right &&
+            text.left >= box.left &&
+            text.right <= box.right,
+          oneLine:
+            text.height <= parseFloat(getComputedStyle(word).lineHeight) * 1.5,
         }
       })
-      expect(result, lang).toEqual({ oneLine: true, inside: true })
+      expect(result, lang).toEqual({
+        chevronRightOfIcon: true,
+        sameRow: true,
+        iconCentred: true,
+        wordCentred: true,
+        inside: true,
+        oneLine: true,
+      })
     }
   })
 

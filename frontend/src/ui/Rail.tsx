@@ -47,11 +47,11 @@ function ProfileTrigger({ ref, ...props }: MenuTriggerProps) {
       className={styles.item}
       aria-current={isProfilePath(pathname) ? 'page' : undefined}
     >
-      <Icon size="rail" />
-      <span className={styles.label}>
-        {t('header.profile')}
+      <span className={styles.iconRow}>
+        <Icon size="rail" />
         <Chevron size="small" />
       </span>
+      <span>{t('header.profile')}</span>
     </button>
   )
 }

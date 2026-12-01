@@ -883,19 +883,20 @@ test('[web-client/R36-S18] Closing the Add teacher dialog after a layout switch 
   }
 })
 
-test('[web-client/R36-S1] The Profile button has a muted chevron after its word, hidden from assistive technology', async () => {
+test('[web-client/R36-S1] The Profile button has a chevron right of its icon, hidden from assistive technology', async () => {
   // given
   backend('TEACHER')
   open('/teacher', true)
 
-  // then
+  // then: the icon row holds the profile icon, then the chevron; the word follows
   const trigger = await profileButton()
-  const chevron = trigger.querySelector('span > svg')!
-  expect(chevron.getAttribute('aria-hidden')).toBe('true')
-  expect(trigger.querySelectorAll('svg')).toHaveLength(2)
+  const svgs = trigger.querySelectorAll('svg')
+  expect(svgs).toHaveLength(2)
+  for (const svg of svgs) expect(svg.getAttribute('aria-hidden')).toBe('true')
+  const row = svgs[0].parentElement!
+  expect(svgs[1].parentElement).toBe(row)
+  expect(row.nextElementSibling?.textContent).toBe(en.header.profile)
   expect(trigger.textContent).toBe(en.header.profile)
-  const label = chevron.parentElement!
-  expect(label.lastElementChild).toBe(chevron)
   expect(screen.getByRole('button', { name: en.header.profile })).toBe(trigger)
 })
 
