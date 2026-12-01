@@ -94,7 +94,7 @@ finding in at most 4 lines, and put the visual plan, the excerpt, the shot list 
 The **Visual plan**, the **Live-check items**, the **Shot list** and the **Design rules in play** excerpt are their own sections,
 outside the 40-line limit. The plan is about 6 lines per
 screen and state, at most 60 lines in total; the excerpt is at most about 60 lines. The main agent passes them to the
-spec-writer word for word for the "UI design" section, so write it ready to be pasted.
+spec-writer word for word for the "UI design" section, so write them ready to be pasted.
 If the plan would exceed 60 lines, keep the cap and list the screens or states left
 out by name, so nothing is cut silently.
 Do not write any of them to a file (you are read-only).
