@@ -1,6 +1,7 @@
 package com.teachdash.items.domain;
 
 import java.util.List;
+import java.util.UUID;
 
 import com.teachdash.common.FieldErrorDetail;
 
@@ -44,5 +45,10 @@ public interface ItemType<P> {
 	/** The result for a value returned by {@link #validateAnswer} without errors. */
 	default AnswerResult check(P payload, JsonNode answer, AnswerContext context) {
 		throw new UnsupportedOperationException("Not answerable: " + code());
+	}
+
+	/** The media ids a stored answer value references; used to link answer files to the answer. */
+	default List<UUID> answerMediaIds(JsonNode answer) {
+		return List.of();
 	}
 }

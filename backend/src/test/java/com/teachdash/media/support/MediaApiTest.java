@@ -48,6 +48,11 @@ public abstract class MediaApiTest extends ApiTest {
 		return Path.of(mediaDir);
 	}
 
+	/** Direct writes and reads of answer files and their links, on this test's storage root. */
+	protected AnswerFiles answerFiles() {
+		return new AnswerFiles(jdbc, clock, storageRoot());
+	}
+
 	/** The keys of the stored files (ab/cd/uuid), sorted. */
 	protected List<String> storedKeys() {
 		return regularFiles().filter(key -> STORED_KEY.matcher(key).matches()).toList();
