@@ -7,20 +7,27 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
- * Decides the type of an answer upload from its first bytes: a WebM or an MP4 recording, or a JPEG, PNG or WebP photo. It is a separate set from the
- * library one in {@link MediaSniffer}, so the library rules do not change.
+ * Decides the type of an answer upload from its first bytes: a WebM or an MP4 recording, or a JPEG, PNG or WebP
+ * photo. It is a separate set from the library one in {@link MediaSniffer}, so the library rules do not change.
  */
 @Component
 public class AnswerFileSniffer {
 
 	private static final byte[] EBML_MAGIC = {0x1A, 0x45, (byte) 0xDF, (byte) 0xA3};
+
 	private static final long DOC_TYPE_ID = 0x4282;
+
 	/** Brands of video and image files; other major brands are taken as a recording. */
 	private static final Set<String> DENIED_BRANDS = Set.of("qt  ", "heic", "heix", "avif", "mif1", "msf1");
 
 	/** The three photo formats, by the library rules; GIF is not accepted on the student path. */
 	private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
-	private static final MediaSniffer MEDIA_SNIFFER = new MediaSniffer();
+
+	private final MediaSniffer mediaSniffer;
+
+	AnswerFileSniffer(MediaSniffer mediaSniffer) {
+		this.mediaSniffer = mediaSniffer;
+	}
 
 	private record Vint(long value, int length) {
 	}
@@ -33,7 +40,7 @@ public class AnswerFileSniffer {
 		if (isMp4(head, fileSize)) {
 			return Optional.of(new MediaSniffer.Match("audio/mp4", MediaSniffer.AUDIO));
 		}
-		return MEDIA_SNIFFER.sniff(head).filter(match -> IMAGE_TYPES.contains(match.contentType()));
+		return mediaSniffer.sniff(head).filter(match -> IMAGE_TYPES.contains(match.contentType()));
 	}
 
 	private static boolean isMp4(byte[] head, long fileSize) {

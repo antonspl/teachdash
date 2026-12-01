@@ -15,6 +15,7 @@ import com.teachdash.items.domain.AnswerContext;
 import com.teachdash.items.domain.AnswerResult;
 import com.teachdash.items.domain.AnswerValidation;
 import com.teachdash.items.domain.ItemType;
+import com.teachdash.media.domain.MediaSniffer;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
@@ -25,8 +26,6 @@ import tools.jackson.databind.node.ObjectNode;
 public class PhotoAnswerItemType implements ItemType<PhotoAnswerPayload> {
 
 	private static final String MEDIA_IDS = "mediaIds";
-
-	private static final String IMAGE = "image";
 
 	@Override
 	public String code() {
@@ -40,9 +39,7 @@ public class PhotoAnswerItemType implements ItemType<PhotoAnswerPayload> {
 
 	@Override
 	public Object studentView(PhotoAnswerPayload payload) {
-		if (payload == null || payload.prompt() == null || payload.maxPhotos() == null) {
-			throw new IllegalStateException("Cannot build a student view for a corrupt photo-answer payload");
-		}
+		requireValid(payload);
 		return new PhotoAnswerStudentView(payload.prompt(), payload.maxPhotos());
 	}
 
@@ -53,6 +50,7 @@ public class PhotoAnswerItemType implements ItemType<PhotoAnswerPayload> {
 
 	@Override
 	public AnswerValidation validateAnswer(PhotoAnswerPayload payload, JsonNode body, AnswerContext context) {
+		requireValid(payload);
 		JsonNode ids = body == null || !body.isObject() ? null : body.get(MEDIA_IDS);
 		if (ids == null || ids.isNull()) {
 			return invalid(MEDIA_IDS, FieldErrorCodes.REQUIRED);
@@ -71,14 +69,12 @@ public class PhotoAnswerItemType implements ItemType<PhotoAnswerPayload> {
 		Set<String> seen = new HashSet<>();
 		for (int i = 0; i < ids.size(); i++) {
 			JsonNode entry = ids.get(i);
-			String text = entry.isString() ? entry.asString() : null;
-			boolean repeat = text != null && !seen.add(text);
-			UUID mediaId = text == null || repeat ? null : CanonicalUuidValidator.parse(text).orElse(null);
-			if (mediaId == null || !context.answerFiles().isFreeAnswerFile(context.studentId(), context.itemId(), mediaId, IMAGE)) {
-				errors.add(new FieldErrorDetail(MEDIA_IDS + "[" + i + "]", FieldErrorCodes.INVALID_FORMAT));
+			UUID mediaId = firstUse(entry, seen);
+			if (mediaId != null && isFreePhoto(context, mediaId)) {
+				accepted.add(mediaId);
 			}
 			else {
-				accepted.add(mediaId);
+				errors.add(new FieldErrorDetail(MEDIA_IDS + "[" + i + "]", FieldErrorCodes.INVALID_FORMAT));
 			}
 		}
 		if (!errors.isEmpty()) {
@@ -107,6 +103,28 @@ public class PhotoAnswerItemType implements ItemType<PhotoAnswerPayload> {
 			}
 		}
 		return result;
+	}
+
+	private static void requireValid(PhotoAnswerPayload payload) {
+		if (payload == null || payload.prompt() == null || payload.maxPhotos() == null) {
+			throw new IllegalStateException("Cannot use a corrupt photo-answer payload");
+		}
+	}
+
+	/** The canonical id of a string entry that is not a repeat of an earlier entry, else null. */
+	private static UUID firstUse(JsonNode entry, Set<String> seen) {
+		if (!entry.isString()) {
+			return null;
+		}
+		String text = entry.asString();
+		if (!seen.add(text)) {
+			return null;
+		}
+		return CanonicalUuidValidator.parse(text).orElse(null);
+	}
+
+	private static boolean isFreePhoto(AnswerContext context, UUID mediaId) {
+		return context.answerFiles().isFreeAnswerFile(context.studentId(), context.itemId(), mediaId, MediaSniffer.IMAGE);
 	}
 
 	private static AnswerValidation invalid(String field, String code) {

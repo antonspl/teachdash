@@ -13,6 +13,7 @@ import com.teachdash.items.domain.AnswerContext;
 import com.teachdash.items.domain.AnswerResult;
 import com.teachdash.items.domain.AnswerValidation;
 import com.teachdash.items.domain.ItemType;
+import com.teachdash.media.domain.MediaSniffer;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -55,7 +56,7 @@ public class VoiceRecordingItemType implements ItemType<VoiceRecordingPayload> {
 			return invalid(FieldErrorCodes.INVALID_TYPE);
 		}
 		UUID mediaId = CanonicalUuidValidator.parse(id.asString()).orElse(null);
-		if (mediaId == null || !context.answerFiles().isFreeAnswerFile(context.studentId(), context.itemId(), mediaId, "audio")) {
+		if (mediaId == null || !context.answerFiles().isFreeAnswerFile(context.studentId(), context.itemId(), mediaId, MediaSniffer.AUDIO)) {
 			return invalid(FieldErrorCodes.INVALID_FORMAT);
 		}
 		return new AnswerValidation(JsonNodeFactory.instance.objectNode().put(MEDIA_ID, mediaId.toString()), List.of());
