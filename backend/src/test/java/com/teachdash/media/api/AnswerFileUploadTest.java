@@ -16,18 +16,23 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 
 import com.teachdash.media.support.AnswerFiles;
 import com.teachdash.media.support.AnswerFiles.Row;
 import com.teachdash.media.support.MediaApiTest;
 import com.teachdash.support.MediaFixtures;
+import com.teachdash.media.support.RecordingFileStorage;
 import com.teachdash.media.support.RecordingFixtures;
+import com.teachdash.media.support.RecordingStorageConfig;
 import com.teachdash.support.Parallel;
 import com.teachdash.support.TestClient;
 
 import io.restassured.response.Response;
 
 /** media-files R4: a student uploads an answer file (R4-S1 to R4-S8, R4-S10). */
+@Import(RecordingStorageConfig.class)
 class AnswerFileUploadTest extends MediaApiTest {
 
 	private static final String PASSWORD = "student-pass-1";
@@ -35,6 +40,9 @@ class AnswerFileUploadTest extends MediaApiTest {
 	private static final String STUDENT_UPLOAD = AnswerFiles.UPLOAD;
 
 	private static final String TEACHER_UPLOAD = "/api/teacher/media";
+
+	@Autowired
+	private RecordingFileStorage storage;
 
 	private UUID teacher(String email) {
 		return createTeacher(email, "teacher-pass-1");
@@ -298,14 +306,15 @@ class AnswerFileUploadTest extends MediaApiTest {
 		// given the test limits, a logged-in student Anna whose answer files hold 2900 bytes (one of 500 bytes uploaded and never submitted among them)
 		UUID teacherA = teacher("a@example.com");
 		UUID anna = studentOf(teacherA, "Anna", "anna@example.com");
-		UUID boris = studentOf(teacherA, "Борис", "boris@example.com");
+		UUID teacherB = teacher("b@example.com");
+		UUID boris = studentOf(teacherB, "Борис", "boris@example.com");
 		AnswerFiles files = answerFiles();
 		for (int size : List.of(1000, 1000, 400, 500)) {
 			files.create(anna, teacherA, RecordingFixtures.webm(size));
 		}
-		// and a student Борис of the same teacher with 3000 bytes, and teacher A whose library holds 4900 bytes
+		// and a student Борис of teacher B with 3000 bytes, and teacher A whose library holds 4900 bytes
 		for (int size : List.of(1000, 1000, 1000)) {
-			files.create(boris, teacherA, RecordingFixtures.webm(size));
+			files.create(boris, teacherB, RecordingFixtures.webm(size));
 		}
 		files.createLibrary(teacherA, new byte[4900], Instant.now(clock));
 		TestClient annaClient = loggedInAs("anna@example.com");
@@ -352,6 +361,7 @@ class AnswerFileUploadTest extends MediaApiTest {
 		}
 		TestClient client = loggedInAs("anna@example.com");
 		int keysBefore = answerFiles().storedKeys().size();
+		storage.clear();
 
 		// when Anna uploads the 6 files in parallel
 		List<Response> responses = Parallel.run(java.util.Collections.nCopies(6,
@@ -366,7 +376,10 @@ class AnswerFileUploadTest extends MediaApiTest {
 		}
 		// and Anna's answer files hold 2950 bytes
 		assertEquals(2950, answerFiles().usedBytes(anna));
-		// and the bytes of every rejected upload are deleted before its 409 is sent, so the storage holds exactly 2 new files
+		// and nothing is written to storage or media_files for a rejected upload, and the storage holds exactly 2 new files
+		assertEquals(2, storage.puts().size());
+		assertEquals(List.of(), storage.deletes());
+		assertEquals(3 + 2, countRows("media_files"));
 		assertEquals(keysBefore + 2, answerFiles().storedKeys().size());
 		assertEquals(List.of(), answerFiles().tempFiles());
 	}

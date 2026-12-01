@@ -29,7 +29,7 @@ import com.teachdash.support.TestClient;
 import io.restassured.response.Response;
 import tools.jackson.databind.JsonNode;
 
-/** item-voice-recording R2: answering with an answer file (R2-S1 to R2-S4, R2-S7, R2-S8). */
+/** item-voice-recording R2: answering with an answer file (R2-S1 to R2-S4, R2-S7, R2-S8, R2-S12). */
 class VoiceRecordingAnswerTest extends VoiceAnswersApiTest {
 
 	private static void assertInvalidFormat(Response response) {
@@ -328,5 +328,38 @@ class VoiceRecordingAnswerTest extends VoiceAnswersApiTest {
 		assertEquals(json(mediaBody(f1.id())), answerOf(row));
 		// and answer_media has the one row for F1
 		assertEquals(List.of(new AnswerFiles.Link(open.student(), item, f1.id())), files().links());
+	}
+
+	@Test
+	@DisplayName("[item-voice-recording/R2-S12] A file of a previous teacher cannot be submitted after the student changes teachers")
+	void aFileOfAPreviousTeacherCannotBeSubmittedAfterTheStudentChangesTeachers() {
+		// given a student Anna with an answer file F (a WebM, teacher_id of teacher A, not linked), teacher B with a voice-recording item of a lesson open to Anna, and a clock that has not passed the cleanup grace
+		UUID teacherA = createTeacher("a@example.com", TEACHER_PASSWORD);
+		UUID teacherB = createTeacher("b@example.com", TEACHER_PASSWORD);
+		UUID anna = teacherStudent(teacherA, "Anna", "anna@example.com");
+		Row f = files().create(anna, teacherA, RecordingFixtures.webm(300));
+		UUID course = createCourse(teacherB, "English B1", "en", "en");
+		UUID lesson = createLesson(teacherB, course, "Speaking", 1);
+		UUID part = createPart(teacherB, lesson, "Read aloud", 1);
+		UUID item = voiceItem(teacherB, part, 1);
+		TestClient annaClient = loggedInAs("anna@example.com");
+		TestClient teacherAClient = loggedInAs("a@example.com");
+
+		// when teacher A removes Anna, teacher B adds Anna, and Anna submits {"mediaId": "<F>"} to the item of teacher B
+		teacherAClient.delete("/api/teacher/students/" + anna).then().statusCode(204);
+		assignStudent(teacherB, anna);
+		assignCourse(course, anna);
+		createAccess(course, anna, lesson);
+		Response response = submitRaw(annaClient, course, lesson, item, mediaBody(f.id()));
+		Response unknown = submitRaw(annaClient, course, lesson, item, mediaBody(UUID.randomUUID()));
+
+		// then the response is 400 VALIDATION_FAILED with errors exactly mediaId INVALID_FORMAT
+		assertInvalidFormat(response);
+		// and a body equal apart from instance to the 400 of an unknown id
+		assertEquals(bodyOf(unknown), bodyOf(response));
+		// and no answers row and no answer_media row exist, and F is unlinked
+		assertEquals(0, countAnswers());
+		assertEquals(0, files().linkCount(f.id()));
+		assertEquals(List.of(), files().links());
 	}
 }

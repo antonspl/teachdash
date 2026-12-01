@@ -26,7 +26,7 @@ import io.restassured.response.Response;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** media-files R3-S15 to R3-S18: who reads an answer file. */
+/** media-files R3-S15 to R3-S19: who reads an answer file. */
 class AnswerFileReadTest extends MediaApiTest {
 
 	private static final String MEDIA = "/api/media/";
@@ -256,6 +256,46 @@ class AnswerFileReadTest extends MediaApiTest {
 		assertArrayEquals(bytes, annaRead.asByteArray());
 		// and teacher A's is 404 NOT_FOUND, although media_files.teacher_id is still teacher A's
 		assertHidden(teacherRead);
+		assertEquals(teacherA, answerFiles().find(f.id()).orElseThrow().teacherId());
+	}
+
+	@Test
+	@DisplayName("[media-files/R3-S19] A student moved to another teacher does not open their old answer files for the new teacher")
+	void aStudentMovedToAnotherTeacherDoesNotOpenTheirOldAnswerFilesForTheNewTeacher() {
+		// given teacher A with a student Anna and her answer file F (WebM, teacher_id of teacher A) that Anna read once (its ETag known), a teacher B, and a clock that has not passed the cleanup grace
+		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
+		UUID teacherB = createTeacher("b@example.com", "teacher-pass-1");
+		UUID anna = student(teacherA, "Anna", "anna@example.com");
+		byte[] bytes = recording(3000);
+		Row f = answerFiles().create(anna, teacherA, bytes);
+		TestClient annaClient = loggedInAs("anna@example.com");
+		TestClient teacherAClient = loggedInAs("a@example.com");
+		TestClient teacherBClient = loggedInAs("b@example.com");
+		Response first = annaClient.get(MEDIA + f.id());
+		String etag = etag(f);
+
+		// when teacher A removes Anna from their students, teacher B adds Anna to theirs, and then teacher B, teacher A and Anna each request GET /api/media/{F} (teacher B also with If-None-Match equal to the ETag)
+		teacherAClient.delete("/api/teacher/students/" + anna).then().statusCode(204);
+		assignStudent(teacherB, anna);
+		Response asTeacherB = teacherBClient.get(MEDIA + f.id());
+		Response asTeacherBConditional = get(teacherBClient, f, "If-None-Match", etag);
+		Response asTeacherA = teacherAClient.get(MEDIA + f.id());
+		Response asAnna = annaClient.get(MEDIA + f.id());
+		Response unknown = teacherBClient.get(MEDIA + UUID.randomUUID());
+
+		// then teacher B's response is 404 NOT_FOUND with no errors property, no ETag, none of the file's bytes or content type, and a body equal apart from instance to the 404 of an unknown id (not 304)
+		assertEquals(200, first.statusCode());
+		for (Response response : List.of(asTeacherB, asTeacherBConditional)) {
+			assertHidden(response);
+			assertEquals(bodyWithoutInstance(unknown), bodyWithoutInstance(response));
+			assertEquals(false, "audio/webm".equals(response.header("Content-Type")));
+		}
+		// and teacher A's response is 404 too
+		assertHidden(asTeacherA);
+		// and Anna's is 200 with the whole file
+		assertEquals(200, asAnna.statusCode());
+		assertArrayEquals(bytes, asAnna.asByteArray());
+		// and media_files.teacher_id is still teacher A's
 		assertEquals(teacherA, answerFiles().find(f.id()).orElseThrow().teacherId());
 	}
 }
