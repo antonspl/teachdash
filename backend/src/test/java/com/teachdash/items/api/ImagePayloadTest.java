@@ -175,7 +175,7 @@ class ImagePayloadTest extends ItemApiTest {
 	}
 
 	@Test
-	@DisplayName("An image whose row exists but whose stored file is missing is an invalid format and nothing is saved")
+	@DisplayName("[item-image/R2-S7] An image whose row exists but whose stored file is missing is an invalid format and nothing is saved")
 	void anImageWithoutItsStoredFileIsInvalidFormat() throws java.io.IOException {
 		// given teacher A with a part, an image item for F1 and an uploaded image F2 whose stored file is then deleted
 		var setup = teacherWithPart();
