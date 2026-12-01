@@ -24,9 +24,9 @@ The system SHALL keep at most one answer per student and item, with the course, 
 - **THEN** the first response is 200 with the result `wrong` and the row has the item version 2 and the version 2 payload as the snapshot; the second is 400 with `errors` exactly `[{field: "answer", code: "TOO_SHORT"}]` and the row is unchanged; the third is 200 with the result `correct` and the row has the answer ["dog", "fox"], the item version 3 and the version 3 payload as the snapshot
 
 #### Scenario: answers/R1-S5 Deleting an item, a part, a lesson or a course deletes its answers only
-- **GIVEN** teacher A with a course with two lessons, each with a part holding two gap-fill items, and students "Anna" and "Борис" assigned to it, each with an answer to every item, and a second course of teacher A with one answered item
-- **WHEN** teacher A deletes one item, then one part, then one lesson, then the first course
-- **THEN** after each step the rows of the deleted item, part, lesson and course are gone for both students and the rows of every other item are still there, unchanged, and after the last step only the answer in the second course is left
+- **GIVEN** teacher A with a course with three lessons, the first two each with a part holding two gap-fill items and the third with a part holding one gap-fill item, and students "Anna" and "Борис" assigned to it, each with an answer to every item, and a second course of teacher A with one answered item
+- **WHEN** teacher A deletes one item, then one part, then one of the two first lessons, then the first course
+- **THEN** after each step the rows of the deleted item, part and lesson are gone for both students and the rows of every other item are still there, unchanged; after the course delete the rows of the remaining items of the first course, including the third lesson's, are gone too, and only the answers in the second course are left
 
 #### Scenario: answers/R1-S6 Ending an assignment deletes that student's answers in the course only
 - **GIVEN** teacher A with two courses and the students "Anna" and "Борис", both assigned to both courses, each with an answer to an item in each course
@@ -49,8 +49,8 @@ The system SHALL keep at most one answer per student and item, with the course, 
 - **THEN** `answers` has exactly two rows for the item, Anna's with the answer ["cat"] and the result `correct`, Борис's with ["dog"] and `wrong`
 
 #### Scenario: answers/R1-S10 The table refuses a duplicate, an unassigned pair, an unknown item and an unknown result
-- **GIVEN** the student "Anna" assigned to the course C1 only, a gap-fill item I1 of C1, an item I2 of the course C2, and a row (Anna, I1, C1) stored by the test directly with the result `unchecked`
-- **WHEN** the test inserts, directly into the database, a second row (Anna, I1, C1), a row (Anna, I2, C2), a row (Anna, an unknown item id, C1) and a row (Anna, I1, C1) with the result "maybe"
+- **GIVEN** the student "Anna" assigned to the course C1 only, a gap-fill item I1 of C1, an item I2 of the course C2, a second item I3 of C1 with no row, and a row (Anna, I1, C1) stored by the test directly with the result `unchecked`
+- **WHEN** the test inserts, directly into the database, a second row (Anna, I1, C1), a row (Anna, I2, C2), a row (Anna, an unknown item id, C1) and a row (Anna, a new item I3 of C1, C1) with the result "maybe"
 - **THEN** all four inserts are refused by the database and the table still has exactly the one row with the result `unchecked` (that a row for an item of another course than its `course_id` is never written is proven through the endpoint in R2-S4)
 
 ### Requirement: R2 A student submits an answer to an answerable item of an open lesson
@@ -73,7 +73,7 @@ The system SHALL keep at most one answer per student and item, with the course, 
 
 #### Scenario: answers/R2-S4 Another teacher's student, course, lesson and item are not found
 - **GIVEN** teacher A with the student "Anna" assigned to the course "English B1" with the lesson "Greetings" open and a gap-fill item and a second course "English B2" with an open lesson and a gap-fill item, and teacher B with a student "Борис" assigned to the course "Грамматика" with the lesson "Глагол" open and a gap-fill item
-- **WHEN** "Anna" submits to B's item with B's course and lesson ids, with B's lesson and item ids in A's course, with A's lesson and B's course and item ids, with A's course and B's lesson and item ids, and with A's course and lesson ids and the item of A's other course (assigned to Anna, its lesson open); "Борис" submits to A's item with A's ids; and "Anna" submits to A's item
+- **WHEN** "Anna" submits to B's item with B's course and lesson ids, with B's lesson and item ids in A's course, with A's lesson and B's course and item ids, with A's course, B's lesson and A's item, and with A's course and lesson ids and the item of A's other course (assigned to Anna, its lesson open); "Борис" submits to A's item with A's ids; and "Anna" submits to A's item
 - **THEN** the first six responses are 404 `NOT_FOUND` with no `errors` property, `answers` has only Anna's row for A's item after the last request, and the last response is 200
 
 #### Scenario: answers/R2-S5 A teacher, an admin and a visitor are refused before the lookup
