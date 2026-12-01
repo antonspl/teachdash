@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: R3 The owner teacher or an entitled student reads a file, with Range
-`GET /api/media/{id}` SHALL serve the owner teacher, and a student when an item in a lesson open to them references the file and the file belongs to that course's teacher; anyone else, bad ids and missing bytes get one identical 404 `NOT_FOUND`, no session 401. It supports Range (206, 416) and sends the stored `Content-Type`, `nosniff`, a `sandbox` CSP, the sha256 `ETag` and no compression. The access check comes before `If-Match` and `If-None-Match`. The scenarios give the details; an answer file goes only to its student and their teacher.
+`GET /api/media/{id}` SHALL serve a library file to its teacher, and to a student when an item in a lesson open to them references it and it belongs to that course's teacher; an answer file only to its student and, while still theirs, that student's teacher. Anyone else, bad ids and missing bytes get one identical 404 `NOT_FOUND`, no session 401. Range, headers, `ETag` and the access check before `If-Match` and `If-None-Match` are in the scenarios.
 
 #### Scenario: media-files/R3-S1 The owner reads the whole file with the safe headers
 - **GIVEN** a logged-in teacher A who owns a stored MP3 of 5000 bytes

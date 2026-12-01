@@ -32,6 +32,8 @@ See proposal.md. Item types are plug-ins of `ItemType` in `items/domain` (`code`
 
 **D9. Languages, logging.** Prompts, texts and student names are plain Unicode; scenarios use English and Russian (constitution section 9) and nothing is hard-coded. Logs carry ids, sizes and outcomes only (constitution section 5): no prompt, no text, no file content (R2-S7); the existing missing-bytes log of the media id stays.
 
+**D10. Compact wording.** The texts of the MODIFIED media-files R3 and media-cleanup R1 were compacted to at most 500 characters (the limit the main specs are validated against after archive). Behaviour is unchanged: the Range, header, `ETag` and precondition-order details stay pinned by media-files R3-S1 to R3-S6, R3-S10, R3-S11 and R3-S13 to R3-S15, and the uniform 404 by R3-S7, R3-S8, R3-S12 and R3-S17; the cleanup details by media-cleanup R1-S1 to R1-S16.
+
 ## Risks / Trade-offs
 
 - [The time limit is a client hint only] -> The backend does not parse the duration; a modified client can upload a longer recording. The 10 MB cap bounds the size (at 128 kbit/s about 10 minutes), and a longer answer only costs the student's own quota.
