@@ -41,6 +41,8 @@ Decisions of the engineer (Andrei), recorded as given.
 35. **Follow-up issue (the main agent files it).** If the language changes while a Log out request runs and the request fails, the banner uses the language active at the click, not at the failure.
 36. **Follow-up issue (the main agent files it).** In the Menu (#199, CSS `.action:hover, .action:focus`), after opening it with a click, hovering another item shows two equally filled items (focused and hovered).
 37. **Phone-safari admin-list e2e failures.** They came from an oversized local dev DB (about 2,550 test teachers); the engineer had the local DB cleaned. No issue.
+38. **Rail pressed fill.** The rail pressed fill (`--color-neutral-background`) is accepted as designed. On a touch screen at 64rem and wider a tap barely changes the fill; a note goes to #202 (the touch-first tab bar) to check tap feedback on tinted bars. No code change.
+39. **Clauses for tests already filed.** R36-S1 states the pressed fill of a non-current rail item and the closed Profile trigger; R36-S9 states that the focused h1 hugs its text so its focus ring wraps the heading only (Clarification 33); R36-S3 states that the current item's icon is in the accent colour while the Profile trigger's chevron stays muted.
 
 Also confirmed by the engineer (decided by the design sources):
 

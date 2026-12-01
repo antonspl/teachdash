@@ -131,6 +131,7 @@ At 64rem and wider a logged-in page SHALL show a sticky rail and no header, in a
 - **AND** the rail holds the plain-text wordmark "teachdash" with `translate="no"` that is not a link, then a `<nav>` named "Main" (Russian «Главное меню»)
 - **AND** the nav has one link: "Teachers" to `/admin` for the admin, "Teacher cabinet" to `/teacher` for the teacher and "Student cabinet" to `/student` for the student, each with its icon and visible word
 - **AND** a "Profile" menu button directly below the nav item is the only other rail control, with a muted small chevron to the right of its icon, in the icon row, that marks it as a menu and leaves its word centred under the icon, and the page has one `<main>`
+- **AND** a non-current rail item and the closed Profile button show the pressed fill (`--color-neutral-background`) while pressed
 
 #### Scenario: web-client/R36-S2 Below 64rem the header stays and the rail is absent
 - **GIVEN** a logged-in teacher below 64rem, in a run per tested width such as 360 CSS px
@@ -145,6 +146,7 @@ At 64rem and wider a logged-in page SHALL show a sticky rail and no header, in a
 - **THEN** on `/teacher` the cabinet item has `aria-current="page"` and the Profile button has none
 - **AND** on `/profile` the Profile button has `aria-current="page"` and the cabinet item has none
 - **AND** with the menu open on `/profile` the Profile button keeps its 3px accent bar and shows the sunken "menu open" fill
+- **AND** the current item's icon is in the accent colour and the Profile button's chevron stays muted
 
 #### Scenario: web-client/R36-S4 The open menu has its head, items and a labelled language group
 - **GIVEN** a logged-in teacher named "Anna Smith" at 64rem and wider, in a run for `en` and for `ru`
@@ -187,6 +189,7 @@ At 64rem and wider a logged-in page SHALL show a sticky rail and no header, in a
 - **AND** a first load of any logged-in page does not move focus to the h1
 - **AND** the h1 has `tabindex="-1"` and is not in the tab order
 - **AND** at any width the same holds below 64rem: the header's "Back to cabinet" and "Profile" buttons also move focus to the new page's h1, and the page looks the same as before
+- **AND** the focused h1 hugs its text, so its focus ring wraps the heading only, not the content column
 
 #### Scenario: web-client/R36-S10 Log out from the menu ends the session
 - **GIVEN** a logged-in student at 64rem and wider with the Profile menu open and the logout request held
