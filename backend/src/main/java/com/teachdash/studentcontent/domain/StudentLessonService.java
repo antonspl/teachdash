@@ -7,16 +7,12 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.teachdash.common.ApiException;
 import com.teachdash.items.domain.ItemType;
 import com.teachdash.items.domain.ItemTypeRegistry;
 import com.teachdash.studentcontent.persistence.StudentContentRepository;
-import com.teachdash.studentcontent.persistence.StudentContentRepository.OpenLesson;
-import com.teachdash.studentcontent.persistence.StudentContentRepository.StoredItem;
-import com.teachdash.studentcontent.persistence.StudentContentRepository.StoredPart;
+import com.teachdash.studentcontent.persistence.StudentContentRepository.LessonRow;
 
 import tools.jackson.databind.ObjectMapper;
 
@@ -54,33 +50,38 @@ public class StudentLessonService {
 		this.mapper = mapper;
 	}
 
-	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public StudentLesson read(UUID studentId, UUID courseId, UUID lessonId) {
-		OpenLesson lesson = content.findOpenLesson(studentId, courseId, lessonId)
-				.orElseThrow(ApiException::notFound);
-		List<StoredPart> parts = content.findParts(lesson.id());
-		Map<UUID, List<StudentItem>> itemsByPart = new LinkedHashMap<>();
-		for (StoredItem item : content.findItems(lesson.id())) {
-			itemsByPart.computeIfAbsent(item.partId(), id -> new ArrayList<>()).add(project(item));
+		List<LessonRow> rows = content.findOpenLesson(studentId, courseId, lessonId);
+		if (rows.isEmpty()) {
+			throw ApiException.notFound();
 		}
-		List<StudentPart> studentParts = parts.stream()
-				.map(part -> new StudentPart(part.id(), part.title(), itemsByPart.getOrDefault(part.id(), List.of())))
-				.toList();
-		return new StudentLesson(lesson.id(), lesson.title(), studentParts);
+		Map<UUID, StudentPart> parts = new LinkedHashMap<>();
+		for (LessonRow row : rows) {
+			if (row.partId() == null) {
+				continue;
+			}
+			StudentPart part = parts.computeIfAbsent(row.partId(),
+					id -> new StudentPart(id, row.partTitle(), new ArrayList<>()));
+			if (row.itemId() != null) {
+				part.items().add(project(row));
+			}
+		}
+		LessonRow first = rows.get(0);
+		return new StudentLesson(first.lessonId(), first.lessonTitle(), List.copyOf(parts.values()));
 	}
 
-	private StudentItem project(StoredItem item) {
+	private StudentItem project(LessonRow row) {
 		try {
-			return new StudentItem(item.id(), item.type(), item.title(), studentView(item));
+			return new StudentItem(row.itemId(), row.type(), row.itemTitle(), studentView(row));
 		}
 		catch (RuntimeException e) {
-			throw new IllegalStateException("Corrupt item " + item.id() + " of type " + item.type());
+			throw new IllegalStateException("Corrupt item " + row.itemId() + " of type " + row.type());
 		}
 	}
 
-	private <P> Object studentView(StoredItem item) {
+	private <P> Object studentView(LessonRow row) {
 		@SuppressWarnings("unchecked")
-		ItemType<P> type = (ItemType<P>) registry.find(item.type()).orElseThrow();
-		return type.studentView(mapper.convertValue(item.payload(), type.payloadClass()));
+		ItemType<P> type = (ItemType<P>) registry.find(row.type()).orElseThrow();
+		return type.studentView(mapper.readValue(row.payload(), type.payloadClass()));
 	}
 }
