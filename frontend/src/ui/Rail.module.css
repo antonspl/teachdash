@@ -58,6 +58,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-adjacent);
+  /* The word and its chevron stay on one line; a pixel into the item's padding is fine. */
+  white-space: nowrap;
 }
 
 .item svg {

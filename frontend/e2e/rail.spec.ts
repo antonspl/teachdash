@@ -286,6 +286,35 @@ test.describe('Desktop rail', () => {
     expect(Math.abs(menu.y - anchor.y)).toBeLessThanOrEqual(1)
   })
 
+  test('[web-client/R36-S1] The Profile word and its chevron stay on one line in both languages', async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    await loginWide(page, playwright, baseURL)
+    for (const [lang, name] of [
+      ['en', en.header.profile],
+      ['ru', ru.header.profile],
+    ] as const) {
+      if (lang === 'ru') {
+        await page.getByRole('button', { name: en.header.profile }).click()
+        await page.getByRole('menuitemradio', { name: 'Русский' }).click()
+      }
+      const trigger = page.getByRole('button', { name })
+      const result = await trigger.evaluate((button) => {
+        const label = button.querySelector('span')!
+        const chevron = label.querySelector('svg')!.getBoundingClientRect()
+        const box = button.getBoundingClientRect()
+        const lineHeight = parseFloat(getComputedStyle(label).lineHeight)
+        return {
+          oneLine: label.getBoundingClientRect().height <= lineHeight * 1.5,
+          inside: chevron.right <= box.right && chevron.left >= box.left,
+        }
+      })
+      expect(result, lang).toEqual({ oneLine: true, inside: true })
+    }
+  })
+
   test('[web-client/R36-S13] The tooltip of a dialog keeps its viewport position inside the container', async ({
     page,
     hasTouch,
