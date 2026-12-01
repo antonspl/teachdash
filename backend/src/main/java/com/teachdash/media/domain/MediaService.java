@@ -9,6 +9,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import org.slf4j.Logger;
@@ -175,30 +176,41 @@ public class MediaService implements UploadLimit {
 		if (size > answerMaxBytes) {
 			throw ApiException.fileTooLarge(answerMaxBytes);
 		}
-		return transaction.execute(status -> {
-			// The teacher's row first, then the student's, as the teacher paths and the cleanup do.
-			if (!teacherId.equals(answerMedia.lockTeacherAndStudent(studentId))) {
-				throw ApiException.notFound();
+		AtomicReference<String> insertedKey = new AtomicReference<>();
+		try {
+			return transaction.execute(status -> {
+				// The teacher's row first, then the student's, as the teacher paths and the cleanup do.
+				if (!teacherId.equals(answerMedia.lockTeacherAndStudent(studentId))) {
+					throw ApiException.notFound();
+				}
+				users.findActiveByIdForUpdate(studentId)
+						.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
+				if (files.usedBytesOfStudent(studentId) + size > studentQuotaBytes) {
+					throw ApiException.mediaQuotaExceeded(studentQuotaBytes);
+				}
+				if (files.usedBytesOfTeacherAnswers(teacherId) + size > teacherAnswerQuotaBytes) {
+					throw ApiException.mediaQuotaExceededWithoutLimit();
+				}
+				String key = newStorageKey();
+				MediaFile media = write(file, teacherId, studentId, match, key);
+				try {
+					files.insert(media);
+					insertedKey.set(key);
+				}
+				catch (RuntimeException e) {
+					deleteQuietly(key);
+					throw e;
+				}
+				return media;
+			});
+		}
+		catch (RuntimeException e) {
+			if (insertedKey.get() != null) {
+				// The commit itself failed: it may have gone through, so the bytes stay.
+				log.warn("The commit of the upload failed, keeping the media bytes {}", insertedKey.get());
 			}
-			users.findActiveByIdForUpdate(studentId)
-					.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
-			if (files.usedBytesOfStudent(studentId) + size > studentQuotaBytes) {
-				throw ApiException.mediaQuotaExceeded(studentQuotaBytes);
-			}
-			if (files.usedBytesOfTeacherAnswers(teacherId) + size > teacherAnswerQuotaBytes) {
-				throw ApiException.mediaQuotaExceededWithoutLimit();
-			}
-			String key = newStorageKey();
-			MediaFile media = write(file, teacherId, studentId, match, key);
-			try {
-				files.insert(media);
-			}
-			catch (RuntimeException e) {
-				deleteQuietly(key);
-				throw e;
-			}
-			return media;
-		});
+			throw e;
+		}
 	}
 
 	private static String newStorageKey() {

@@ -242,6 +242,28 @@ class AnswerFileUploadTest extends MediaApiTest {
 	}
 
 	@Test
+	@DisplayName("[media-files/R4-S3] A request that is not multipart is refused as a missing file")
+	void aRequestThatIsNotMultipartIsRefusedAsAMissingFile() {
+		// given a logged-in student Anna of teacher A
+		UUID teacherA = teacher("a@example.com");
+		studentOf(teacherA, "Anna", "anna@example.com");
+		TestClient anna = loggedInAs("anna@example.com");
+
+		// when Anna sends a JSON body and an empty body to POST /api/student/media
+		Response json = anna.post(STUDENT_UPLOAD, Map.of("note", "no file here"));
+		Response empty = anna.post(STUDENT_UPLOAD);
+
+		// then both are 400 VALIDATION_FAILED with errors exactly file REQUIRED
+		for (Response response : List.of(json, empty)) {
+			response.then().statusCode(400)
+					.body("code", org.hamcrest.Matchers.equalTo("VALIDATION_FAILED"))
+					.body("errors", org.hamcrest.Matchers.equalTo(List.of(Map.of("field", "file", "code", "REQUIRED"))));
+		}
+		// and nothing is stored
+		assertNothingStored();
+	}
+
+	@Test
 	@DisplayName("[media-files/R4-S4] A student with no teacher gets 404 before anything is read or stored")
 	void aStudentWithNoTeacherGets404BeforeAnythingIsReadOrStored() {
 		// given the test limits, a logged-in student Вера with no teacher_students row (removed by her teacher)
