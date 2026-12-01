@@ -120,6 +120,6 @@ class FieldErrorCodesTest {
 				keys)));
 
 		assertThat(details).extracting(FieldErrorDetail::field)
-				.containsExactlyInAnyOrder("list[1]", "set[]", "values[k]", "keys<K>[]");
+				.containsExactlyInAnyOrder("list[1]", "set[]", "values[k]", "keys");
 	}
 }

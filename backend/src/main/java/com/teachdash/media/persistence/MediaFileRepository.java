@@ -82,17 +82,6 @@ public class MediaFileRepository {
 				.optional();
 	}
 
-	public Optional<MediaFile> findByIdAndTeacher(UUID id, UUID teacherId) {
-		return jdbc.sql("""
-				select id, teacher_id, kind, content_type, size_bytes, sha256, storage_key, created_at
-				from media_files where id = :id and teacher_id = :teacher
-				""")
-				.param("id", id)
-				.param("teacher", teacherId)
-				.query(MEDIA_FILE)
-				.optional();
-	}
-
 	/** The teacher's files of the given kind among the given ids. */
 	public List<MediaFile> findOwnOfKind(Collection<UUID> ids, UUID teacherId, String kind) {
 		return jdbc.sql("""

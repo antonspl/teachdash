@@ -29,7 +29,7 @@ public final class FieldErrorCodes {
 	public static final String UNKNOWN_TYPE = "UNKNOWN_TYPE";
 	public static final String UNKNOWN_FIELD = "UNKNOWN_FIELD";
 
-	private static final Pattern CONTAINER_ELEMENT_NODE = Pattern.compile("\\.<(?:list element|iterable element|map value|map key)>");
+	private static final Pattern CONTAINER_ELEMENT_NODE = Pattern.compile("(?:<K>\\[])?\\.<(?:list element|iterable element|map value|map key)>");
 
 	private static final Pattern PATH_PART = Pattern.compile("\\[(\\d+)]|([^.\\[\\]]+)");
 
