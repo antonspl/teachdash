@@ -252,10 +252,11 @@ At 64rem and wider a logged-in page SHALL show a sticky rail and no header, in a
 - **AND** at 64rem and wider the head of the open menu shows the name and the role «учитель» in lowercase on separate lines, where the header showed them
 
 #### Scenario: web-client/R36-S18 Focus never falls to the body when the layout switches
-- **GIVEN** a logged-in teacher, in separate runs: the viewport is narrower than 64rem with focus on the header's "Profile" button (or on "Back to cabinet" on `/profile`), the header's "Log out", or the header's language select; the viewport is 64rem or wider with the Profile menu open, with focus on the rail's item link, or on the rail's Profile button
+- **GIVEN** a logged-in teacher, in separate runs: the viewport is narrower than 64rem with focus on the header's "Profile" button (or on "Back to cabinet" on `/profile`), the header's "Log out", or the header's language select; the viewport is 64rem or wider with the Profile menu open, with focus on the rail's item link, or on the rail's Profile button; in either layout with focus on the "Add teacher" button of the admin page
 - **WHEN** the viewport crosses 64rem
 - **THEN** narrow to wide: focus is on the rail's Profile button
 - **AND** wide to narrow with the menu open: the menu closes and focus is on the header's "Profile" button (or "Back to cabinet" on `/profile`)
+- **AND** focus on "Add teacher" moves to the new layout's "Add teacher" button
 - **AND** focus on any other frame control moves to the Profile button of the layout now shown, and focus is never on `<body>`
 - **AND** with the admin's "Add teacher" dialog open during the switch, closing it with Cancel or Escape returns focus to the "Add teacher" button of the new layout
 

@@ -141,6 +141,8 @@ Additions after the code-gate and visual reviews
 - Profile trigger: the chevron described in decision 9, to the right of the `profile` icon in the icon row (not after the word, Clarification 31), muted `--color-text-muted`, no new token or icon.
 - Menu icons: every item icon is muted `--color-text-muted`, including the `check` on the chosen language; weight 600 and the check's shape mark the choice (Clarification 23).
 - Focus ring and the current rail item's accent bar: the ring reads three-sided where it meets the bar; left for #202 (Clarification 25).
+- A focusable page h1 (the target of focus after a view change and after Log out) hugs its text (Clarification 33), so its focus ring wraps the heading only, not the content column.
+- The second visual re-review found the current nav item's icon accent regression and the rail pressed-state specificity bug; both are fixed in code (no spec change).
 
 Below 64rem
 - The current header is unchanged and the rail is hidden. Log out, the language select (hidden label) and "Back to cabinet" stay until #202. 360 px is checked only for "no change".

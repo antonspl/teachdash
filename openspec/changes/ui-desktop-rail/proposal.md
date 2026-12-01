@@ -35,6 +35,12 @@ Decisions of the engineer (Andrei), recorded as given.
 29. **Resize scenario wording.** There is no menu below 64rem. Narrow to wide: focus on the header's Profile button (or "Back to cabinet" on `/profile`) moves to the rail's Profile trigger. Wide to narrow with the menu open: the menu closes and focus moves to the header's Profile button (or "Back to cabinet" on `/profile`). Decision 26 is folded in.
 30. **Accessibility check.** Task 5.2 replaces the VoiceOver pass with an accessibility-tree check in Playwright (an `ariaSnapshot` of the rail and the open menu: the menu name from the head, radios with their checked state, the group label, `aria-current` on the Profile trigger on `/profile`), recorded in the task. A manual VoiceOver pass by the engineer is optional.
 31. **Chevron placement (replaces the placement in 22).** The chevron moves next to the icon instead of after the word: the `profile` icon with a small muted `ChevRightIcon` (`--icon-size-small`, `aria-hidden`) to its right, in the icon row. The word stays centred under the icon as on the other rail items, and no `nowrap` is needed. It fits in every language (the chevron after the word did not fit «Профиль» in the 5rem rail), and the arrow points where the menu opens.
+32. **"Add teacher" as a starting point of the layout switch.** In R36-S18, focus on the page's "Add teacher" button when the layout switches across 64rem moves to the new layout's "Add teacher" button (it was missing from the list; the open-dialog case is already there).
+33. **A focusable h1 hugs its text.** A focusable page h1 (the target of focus after a view change and after Log out) hugs its text, so its focus ring wraps the heading only, not the whole content column.
+34. **Chevron gap.** The gap between the Profile icon and its chevron stays as designed (`--space-adjacent`); it reads about 13px because of the icons' own margins.
+35. **Follow-up issue (the main agent files it).** If the language changes while a Log out request runs and the request fails, the banner uses the language active at the click, not at the failure.
+36. **Follow-up issue (the main agent files it).** In the Menu (#199, CSS `.action:hover, .action:focus`), after opening it with a click, hovering another item shows two equally filled items (focused and hovered).
+37. **Phone-safari admin-list e2e failures.** They came from an oversized local dev DB (about 2,550 test teachers); the engineer had the local DB cleaned. No issue.
 
 Also confirmed by the engineer (decided by the design sources):
 
@@ -87,3 +93,5 @@ Frontend only: `frontend/src` (App, pages, `ui/Menu`, `ui/Title`, auth provider,
 ## Scope
 
 Out of scope: the phone tab bar, the title bar and removing the header below 64rem (#202); other rail tabs (Courses, Students, Home), which arrive with their features; the admin page header and the removal of "Admin cabinet" (plan step 6a); the hidden-label language select below 64rem; changing `scripts/flow/`, `.agents/roles/` or the permission files.
+
+Follow-ups outside this change (issues filed by the main agent): the banner language after a language change during a failing Log out (Clarification 35); the Menu hover and focus fill (Clarification 36).
