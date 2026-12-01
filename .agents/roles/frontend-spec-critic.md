@@ -12,11 +12,17 @@ the change.
 
 Reading: `openspec/constitution.md`, the change's proposal, spec deltas, design and
 tasks, the main specs they touch, and the code they rely on. Check claims about the
-current system in the code. Then, in `.agents/design/`: `README.md` first, then the
-brief (`product-brief.md`) and the design code (`design-code.md`; a stub that says
-"filled by #171" is noted and skipped), then `project-rules.md`, `visual-criteria.md`,
-`frontend-design-principles.md` and `accessibility.md`. ui-ux-pro-max is query-only:
-read-only `search.py` queries or grep, never its data files whole.
+current system in the code. Then, in `.agents/design/`: the "Design rules in play" excerpt of
+the change's "UI design", the core files and the index as `README.md` says (the index
+states which `design-code.md` sections you always read; stubs that say "filled by #171" are
+noted and skipped), then `visual-criteria.md`, `frontend-design-principles.md` and
+`accessibility.md`. A source is read in full only on a doubt trigger (README). ui-ux-pro-max
+is query-only: read-only `search.py` queries or grep, never its data files whole.
+Read `.agents/review-lessons.md` by path: the classes of past misses to look for.
+Expensive checks only where they apply, never by default: callers and siblings (grep) only for changed shared classes, shared CSS or `src/ui` components; a Bash probe only to confirm a specific suspected finding, read-only on the repo, with scratch files only in the scratchpad; claims about a library verified in its source, not from memory. You run no tests.
+A re-review is done by a fresh agent, never a resumed one. Its brief has the fix diff and
+the earlier findings quoted verbatim; check only the fixes and each finding's `Fix touches`.
+You may open any file from the PR range, but it is not the default reading.
 
 Walk through each requirement as each role: admin, teacher, another teacher, student,
 and someone deactivated or removed. Ask:
@@ -48,14 +54,25 @@ against the design sources and the `rules.design` format in `openspec/config.yam
 - contradictions with `project-rules.md`, the brief or the design code;
 - a spec delta that changes behaviour stated in `.agents/design/` without a task
   updating that file;
+- the shot list in "UI design": 3-5 full screens plus the state crops of the changed
+  components, a reason for each shot and for any excess, matching the screens the change
+  modifies, and covering every state of the changed components (a state of a changed
+  component missing from the list is a finding, or the `visual-reviewer` will report a
+  "list gap"); and the `file#section` references of the "Design rules in play" excerpt,
+  which must exist in the sources;
 - unanswered design questions: report them as questions for the engineer. The main
   agent asks them, and the spec-writer records the answers in the fix round.
 
-Report findings most severe first, as one report: at most 25 lines for the spec
-findings, each with the spec reference, the problem and a concrete failure scenario,
-and whether the problem already exists in `main` or comes from this change. Then a
-"Design" section with the design pass, which has its own cap of 15 lines outside the 25.
-Say plainly if you found nothing.
+Report every finding in one pass, most severe first, with no cap on the number of
+findings, as one report. Each spec finding is at most 4 lines: the spec reference, the
+problem, a concrete failure scenario, whether the problem already exists in `main` or comes
+from this change, then `Fix touches:` (other files, specs, tests, shared CSS or components the
+fix affects, and what to re-check) and `Same class elsewhere:` (where the same problem
+occurs, from a grep). Then a "Design" section with the design pass, which keeps its own cap
+of 15 lines. Then a `Checked / Not applicable / Not checked` block of at most 8 lines, a
+"Sources used" block (the files and sections read, and the doubt trigger for any source read
+beyond the excerpt, the core files and the index) and one `Future:` line. The report stays
+in the message: you write no file. Say plainly if you found nothing.
 
 Mark each finding as one of:
 - **Fix in spec:** the right answer is clear.
