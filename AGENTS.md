@@ -74,6 +74,8 @@ too).
   one- or two-line edit in one file itself.
   The main agent passes the `frontend-researcher`'s visual plan (its own report
   section, outside the 40 lines) to the spec-writer word for word for "UI design".
+  On a change touching `frontend/` the spec-writer's detailed report goes to
+  `.agents/reports/<change-name>/spec-writer-<n>.md`; see "Fresh agents" under Review.
   The spec-writer, not the main agent, follows the OpenSpec propose and update skills
   for writing; the main agent uses them only to agree the plan.
 - **Spec critique**: the `spec-critic` agent (medium class), after the spec is
@@ -103,14 +105,56 @@ too).
   `frontend-implementer` report (unsure items, unexpected files, failing or changed
   tests, security-sensitive code) go to the `code-gate-reviewer` as points to check.
   For a PR touching `frontend/src`, after the last slice the main agent
-  asks the `frontend-implementer` for the final screenshot set and passes its folder
-  path and its list of unreachable states to the `visual-reviewer` (or its "no screenshots:
-  <reason>" line, which skips it). At the code gate of such a PR the main agent gives
-  the engineer the final screenshot folder path (`frontend/screenshots/<change-name>/`);
-  the engineer looks and decides whether to attach anything. Fix findings as the Code
-  review step in constitution §1 says. After a fix from the final review's findings,
-  run again the reviewer(s) whose findings were fixed: the `code-gate-reviewer` after a
-  code fix, the `visual-reviewer` on a retaken whole screenshot set after a UI fix.
+  asks the `frontend-implementer` for the final shots of the agreed shot list and
+  passes its folder path and its list of unreachable states to the `visual-reviewer`
+  (or its "no screenshots: <reason>" line, which skips it). At the code gate of such a
+  PR the main agent gives the engineer the final screenshot folder path
+  (`frontend/screenshots/<change-name>/`) and the live-check plan (the "Live check"
+  block of the PR description); the engineer looks and decides whether to attach
+  anything. Fix findings as the Code review step in constitution §1 says. After a fix
+  from the final review's findings, run again the reviewer(s) whose findings were
+  fixed: the `code-gate-reviewer` after a code fix, the `visual-reviewer` after a UI
+  fix. The fix retakes by what it touched, as in `frontend-implementer.md` step 8 and
+  `visual-reviewer.md`: a change to shared CSS, a token or a `src/ui` component retakes
+  the whole small set of the agreed shot list; a page-local fix retakes only that
+  screen's shots and crops. The `visual-reviewer` re-review gets only the retaken
+  shots, the earlier findings and the fix diff.
+
+  Fresh agents: no agent is resumed. A re-review, a fix round of the `implementer`,
+  the `frontend-implementer` or the `spec-writer`, and a second research question each
+  go to a fresh agent with a focused brief: the fix diff, the earlier findings quoted
+  verbatim, the areas to check and permission to open any file from the PR range. For
+  the writing roles the brief also gives the earlier report file path,
+  `.agents/reports/<change-name>/<role>-<n>.md`. A re-review checks only the fixes and
+  each finding's `Fix touches`. A brief cannot narrow a role's sources.
+
+  Review reports: every review role reports findings of at most 4 lines each, with
+  `Fix touches` and `Same class elsewhere`, then the Checked block, one `Future:` line
+  and `.agents/review-lessons.md` (the role files give the exact form).
+
+  Test results for reviews: the backend slice `reviewer` reads the test command and
+  counts from the `implementer`'s report. The `code-gate-reviewer` reads the CI result
+  from its brief. The main agent runs `gh pr checks` itself and puts the result (check
+  names and pass or fail, a few lines) in that brief, including the brief of a
+  re-review after a fix push. When CI is pending or red, or the branch is not pushed,
+  the brief says so.
+
+  Frontend flow only (a change touching `frontend/`):
+  - Briefs pass paths and decisions, not pasted text. Findings, the visual plan and
+    the "Design rules in play" excerpt are quoted verbatim; the CI result is the other
+    exception. The main agent does not echo reports, never reads PNGs (it gives the
+    engineer the folder path), does not `cat` large files and does not print full
+    outputs.
+  - Writing roles (`frontend-implementer`, `spec-writer`) write the detailed report to
+    `.agents/reports/<change-name>/<role>-<n>.md` (gitignored) and return a summary of
+    at most about 12 lines.
+  - Slices aim for an agent context under about 150k. Per slice the
+    `frontend-implementer` runs targeted Playwright; in its last slice it runs the full
+    suite on all 3 projects. It builds the stack from current code with
+    `docker compose up --build --wait` before the first targeted run and after
+    production changes.
+  - After the main UI slice, before the PR-level reviews, the main agent gives the
+    engineer the path of the working screenshots.
 
 Agents' reports are not shown to the engineer: relay what matters in a few lines.
 

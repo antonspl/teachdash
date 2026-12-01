@@ -14,6 +14,17 @@ Closes #
 
 <!-- Commit range per phase, e.g. Tests: abc123..def456 -->
 
+## Live check
+
+<!-- Only for a PR touching frontend/src whose design.md lists live-check items; about
+     15 lines at most. Delete the block otherwise. -->
+
+- Route and account:
+- Setup:
+- Per item: what to look at, the expected result, the "UI design" reference:
+- Widths and locales not shot:
+- Why not a shot:
+
 ## Gates
 
 - [ ] Spec approved by @
