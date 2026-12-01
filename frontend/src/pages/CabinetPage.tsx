@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth, type Role } from '../auth/AuthProvider'
 import { FrameBanner } from '../ui/AppFrame'
@@ -28,10 +28,15 @@ export function CabinetPage({
   const { t } = useTranslation()
   const { state } = useAuth()
   const wide = useIsWide()
+  const focusHandoverRef = useRef(false)
   if (state.status !== 'user') {
     return null
   }
-  const bar = toolbar ? <Toolbar inMain={wide}>{toolbar}</Toolbar> : null
+  const bar = toolbar ? (
+    <Toolbar inMain={wide} focusHandoverRef={focusHandoverRef}>
+      {toolbar}
+    </Toolbar>
+  ) : null
   return (
     <>
       {wide ? null : bar}

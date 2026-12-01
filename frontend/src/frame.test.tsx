@@ -883,6 +883,29 @@ test('[web-client/R36-S18] Closing the Add teacher dialog after a layout switch 
   }
 })
 
+test('[web-client/R36-S18] Focus on the Add teacher button moves to the new layout Add teacher button', async () => {
+  for (const from of [false, true]) {
+    // given: focus is on the Add teacher button
+    backend('ADMIN')
+    const view = open('/admin', from)
+    const opener = await screen.findByRole('button', {
+      name: en.adminTeachers.add,
+    })
+    opener.focus()
+    expect(document.activeElement).toBe(opener)
+
+    // when the layout switches
+    act(() => setWide(!from))
+
+    // then focus is on the new bar's button, not on <body>
+    const added = screen.getByRole('button', { name: en.adminTeachers.add })
+    expect(added).not.toBe(opener)
+    expect(opener.isConnected).toBe(false)
+    expect(document.activeElement).toBe(added)
+    view.unmount()
+  }
+})
+
 test('[web-client/R36-S1] The Profile button has a chevron right of its icon, hidden from assistive technology', async () => {
   // given
   backend('TEACHER')

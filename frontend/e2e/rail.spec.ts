@@ -205,6 +205,108 @@ test.describe('Desktop rail', () => {
     })
   })
 
+  test('[web-client/R36-S3] The current item and the current Profile button have an accent icon, the chevron stays muted', async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    await loginWide(page, playwright, baseURL)
+    const accent = await tokenOf(page, 'color', '--color-accent')
+    const muted = await tokenOf(page, 'color', '--color-text-muted')
+    const colour = (selector: string) =>
+      page
+        .locator(selector)
+        .first()
+        .evaluate((node) => getComputedStyle(node).color)
+    const nav = 'nav[aria-label] a[aria-current="page"] > svg'
+    const profileIcon = 'button[aria-current="page"] > span > svg:first-child'
+    const chevron = 'button[aria-current="page"] > span > svg:last-child'
+
+    // on /teacher the nav item is current; the Profile trigger is not
+    await page.mouse.move(0, 0)
+    await expect.poll(() => colour(nav)).toBe(accent)
+    const idle = page.getByRole('button', { name: en.header.profile })
+    expect(
+      await idle
+        .locator('svg')
+        .first()
+        .evaluate((n) => getComputedStyle(n).color),
+    ).toBe(muted)
+
+    // on /profile the Profile icon is accent, its chevron muted, the nav icon muted
+    await page.goto('/profile')
+    await expect(idle).toHaveAttribute('aria-current', 'page')
+    await page.mouse.move(0, 0)
+    await expect.poll(() => colour(profileIcon)).toBe(accent)
+    await expect.poll(() => colour(chevron)).toBe(muted)
+    const link = page
+      .getByRole('navigation', { name: en.rail.label })
+      .getByRole('link')
+    expect(
+      await link.locator('svg').evaluate((n) => getComputedStyle(n).color),
+    ).toBe(muted)
+  })
+
+  test('[web-client/R36-S1] A pressed non-current rail item and the closed Profile button show the pressed fill', async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    test.skip(
+      ({ hasTouch }) => hasTouch,
+      'The primary input must support hover',
+    )
+    await loginWide(page, playwright, baseURL)
+    const pressed = await tokenOf(
+      page,
+      'background-color',
+      '--color-neutral-background',
+    )
+    const background = (item: ReturnType<Page['locator']>) =>
+      item.evaluate((node) => getComputedStyle(node).backgroundColor)
+
+    // the Profile trigger on /teacher, then the nav link on /profile
+    const trigger = page.getByRole('button', { name: en.header.profile })
+    const link = page
+      .getByRole('navigation', { name: en.rail.label })
+      .getByRole('link')
+    for (const [path, item] of [
+      ['/teacher', trigger],
+      ['/profile', link],
+    ] as const) {
+      await page.goto(path)
+      await expect(item).toBeVisible()
+      const box = (await item.boundingBox())!
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      await page.mouse.down()
+      await expect.poll(() => background(item)).toBe(pressed)
+      await page.mouse.up()
+    }
+  })
+
+  test('[web-client/R36-S9] The focused page h1 ring wraps its text, not the whole column', async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    await loginWide(page, playwright, baseURL)
+    await page.getByRole('button', { name: en.header.profile }).click()
+    await page.getByRole('menuitem', { name: en.header.profile }).press('Enter')
+    const title = page.getByRole('heading', { level: 1 })
+    await expect(title).toBeFocused()
+    const widths = await title.evaluate((node) => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      return {
+        heading: node.getBoundingClientRect().width,
+        text: range.getBoundingClientRect().width,
+        column: node.parentElement!.getBoundingClientRect().width,
+      }
+    })
+    expect(widths.heading).toBeLessThan(widths.column / 2)
+    expect(widths.heading).toBeLessThanOrEqual(widths.text + 1)
+  })
+
   test('[web-client/R36-S12] Russian labels wrap and the rail stays in view', async ({
     page,
     playwright,

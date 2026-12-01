@@ -92,6 +92,7 @@
   background: var(--color-surface-sunken);
 }
 
+.item[aria-current='page'] > svg,
 .item[aria-current='page'] .iconRow > svg:first-child {
   color: var(--color-accent);
 }
@@ -106,6 +107,11 @@
 }
 
 .item:active {
+  background: var(--color-neutral-background);
+}
+
+/* After the hover block, which would otherwise win on specificity. */
+.item:not([aria-current='page']):active {
   background: var(--color-neutral-background);
 }
 
