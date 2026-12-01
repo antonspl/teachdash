@@ -1,0 +1,62 @@
+# Proposal
+
+## Clarifications
+
+Issue #237. This PR is stacked on branch `item-voice-recording` (archived, #232). It uses the answer files added there (`media_files.student_id`, `answer_media`, `AnswerFileLookup`, the lock order teacher `FOR SHARE` then student `FOR UPDATE`, `AnswerFileSniffer`, the deletion of replaced files), the answers submit endpoint and the answer hook on `ItemType`. The engineer agreed that no separate research was needed, because the research and design of #232 already cover answer files. The engineer's decisions, as given:
+
+| # | Decision |
+|---|---|
+| 1 | New item type `photo-answer`. Payload `{prompt, maxPhotos}`: `prompt` Markdown, required, not blank, at most 20000 characters (as voice-recording and free-text); `maxPhotos` an integer 1 to 5, required. Title and per-part limits come from items R1. No media references in the payload. The student view is `prompt` and `maxPhotos`. |
+| 2 | The type is answerable; the result is always `unchecked`. Answer body `{"mediaIds": ["<uuid>", ...]}`: 1 to `maxPhotos` entries, no duplicates, each an own free answer file of kind `image` (owned by this student, `teacher_id` the student's current teacher, not linked to another answer; files already linked to this same answer are allowed). Errors: missing or null `mediaIds` is `REQUIRED` at `mediaIds`; not an array `INVALID_TYPE`; empty `TOO_SHORT`; more than `maxPhotos` `TOO_LONG` at `mediaIds`; a duplicate `INVALID_FORMAT` at the later index; any entry that is not a canonical uuid, unknown, foreign, a library file, of the wrong kind or linked elsewhere is `INVALID_FORMAT` at `mediaIds[i]`, one identical code, nothing echoed. Errors are sorted as api-errors says (numeric indexes). Extra keys are ignored (as gap-fill and voice-recording). The count limit uses the item's current `maxPhotos`. |
+| 3 | A re-submit replaces all link rows of the answer; the files of the old answer that are not in the new one are deleted in the same transaction (rows now, bytes after the commit), as voice-recording does. The lock order is the same as voice-recording's. |
+| 4 | media-files R4 MODIFIED: student answer uploads also accept JPEG, PNG and WebP images (kind `image`, the library sniff rules for those formats), stored as uploaded (EXIF kept; the frontend strips it, as the issue decided; see the design Risks). The same 10 MB per answer file and 200 MB per student. The WebM and MP4 audio rules stay unchanged. |
+| 5 | A voice-recording item must not accept an image: if the voice hook does not check the kind `audio`, item-voice-recording R2 is MODIFIED to require an audio answer file (an image gives `INVALID_FORMAT`) with a scenario. |
+| 6 | student-content R3 MODIFIED: 19 item types, with `photo-answer`. |
+| 7 | The teacher reads the photos through `GET /api/media/{id}` (the existing answer-file read rule). Listing answers is #129. Teacher annotations on a photo are out of scope. |
+| 8 | Logging: ids, counts and sizes only; never the prompt or file content. |
+| 9 | Teacher scoping at every level: another teacher's student's file, another student's file, another teacher's item. |
+
+Spec-writer notes (no decision taken; each is open to the engineer's change):
+
+- Decision 5 checked in the code: `VoiceRecordingItemType.validateAnswer` asks `AnswerFileLookup.isFreeAnswerFile(studentId, itemId, mediaId)`, whose query (`MediaFileRepository.isFreeAnswerFile`) has no `kind` condition. Today a voice-recording answer would accept an image file. So item-voice-recording R2 is MODIFIED and R2-S11 is added; the lookup gets the required kind (design D3).
+- Decision 4 changes the existing scenario media-files R4-S2, which lists a JPEG and a PNG as refused on the student path; the MODIFIED R4 replaces them in that list with a GIF and an SVG. GIF stays refused (the decision names JPEG, PNG and WebP only).
+- The scenarios keep the count errors (`TOO_SHORT`, `TOO_LONG`) apart from the entry errors: no scenario mixes a wrong count with a bad entry, because no decision says which comes first.
+- R numbers: the issue reserves `item-photo-answer` R1-R2; media-files R4, item-voice-recording R2 and student-content R3 are MODIFIED, so the change has five requirements.
+- The MODIFIED requirement texts are copies of the main ones plus only the intended clause (voice R2 and media-files R4 are kept within 500 characters).
+
+## Research angles
+
+The engineer agreed that none were needed: the research and design of #232 cover answer files. From the code and specs, without a researcher run: `AnswerFileLookup`, `AnswerMediaService.replaceLinks`, `VoiceRecordingItemType`, `AnswerFileSniffer`, `MediaSniffer`, `MediaService` (the student upload), `MediaFileRepository.isFreeAnswerFile`, `answer_media` (V24, primary key (student_id, item_id, media_id), `media_id` unique), and the main specs `media-files`, `media-cleanup`, `student-content`, `answers`, `item-voice-recording`.
+
+## Why
+
+A student who does written work (handwriting, a notebook, a drawing) needs to answer with photos of it, and the teacher checks them. Today there is no such item, and an answer upload accepts only recordings.
+
+## What Changes
+
+- New item type `photo-answer`: a prompt and a limit of 1 to 5 photos; answerable, always `unchecked`.
+- The answer body lists the ids of the student's image answer files; a re-submit replaces the whole list and deletes the files left out.
+- `POST /api/student/media` also accepts JPEG, PNG and WebP, kind `image` (media-files R4 modified).
+- A voice-recording answer now needs an audio file (item-voice-recording R2 modified).
+- The student lesson view names the 19th type (student-content R3 modified).
+- No migration: `media_files.kind` already allows `image`, and `answer_media` already holds several files per answer.
+
+## Capabilities
+
+### New Capabilities
+- `item-photo-answer`: R1 (payload, limits, student view) and R2 (answering with photos).
+
+### Modified Capabilities
+- `media-files`: R4 MODIFIED (images in answer uploads).
+- `item-voice-recording`: R2 MODIFIED (the file must be audio).
+- `student-content`: R3 MODIFIED (R3-S4 lists the 19th type; nothing else changes).
+
+## Impact
+
+- Backend: new `items/domain/photo` type (payload, student view, answer hook); `AnswerFileLookup` and its query get the required kind; `AnswerFileSniffer` accepts the three image formats; `MediaService` takes the student upload kind from the match; the voice hook passes `audio`.
+- Tests: `items/api`, `items/domain/photo`, `answers/api`, `answers/persistence`, `media/api`.
+- No new dependency, no migration, no frontend change (the camera and upload UI is a separate FE issue).
+
+## Out of scope
+
+- Listing and reading answers and results (#129); a teacher verdict and the re-submit rule after it; teacher annotations on a photo; stripping EXIF or resizing on the server (the frontend does it); GIF and HEIC photos; a photo order beyond the order sent; the camera UI.
