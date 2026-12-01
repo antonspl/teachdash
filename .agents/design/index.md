@@ -10,7 +10,7 @@ One table from topic or component to the section to read. The always-read rule i
 
 The `frontend-implementer`, the `frontend-spec-critic`, the `code-gate-reviewer` and the `visual-reviewer` read:
 
-- always: Tokens (with all its subsections) and States;
+- always: Tokens (its subsections except the Rename map, which is reference) and States;
 - when the change has buttons, icons or tooltips: "Buttons, icons and tooltips";
 - per touched component: Components, the rows of the components the change touches; per touched screen: "Layout and screens".
 

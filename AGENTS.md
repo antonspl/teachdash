@@ -111,8 +111,9 @@ too).
   (or its "no screenshots: <reason>" line, which skips it). At the code gate of such a
   PR the main agent gives the engineer the final screenshot folder path
   (`frontend/screenshots/<change-name>/`) and the live-check plan (the "Live check"
-  block of the PR description, already written before the PR-level reviews from the
-  live-check items in `design.md` and the `frontend-implementer`'s report); the engineer
+  block of the PR description, already written after the final screenshot set and before
+  the PR-level reviews from the live-check items in `design.md` and the
+  `frontend-implementer`'s final-run report); the engineer
   looks and decides whether to attach anything. Fix findings as the Code review step in constitution §1 says. After a fix
   from the final review's findings, run again the reviewer(s) whose findings were
   fixed: the `code-gate-reviewer` after a code fix, the `visual-reviewer` after a UI
@@ -154,19 +155,22 @@ too).
     at most about 12 lines. Every brief to a writing role gives its `<n>` (first and slice
     briefs too, not only fix rounds).
   - Every `frontend-researcher` brief says whether it is the first researcher of the change
-    (it reads all sources in full and writes the excerpt; with parallel researchers at Clarify
-    the brief names exactly one as first) or a later one (the brief gives the existing excerpt
-    or its `design.md` path).
+    (it reads all sources in full and writes the excerpt) or a later one (the brief gives the
+    existing excerpt, quoted from the first researcher's report, or its `design.md` path once
+    the spec exists). With several `frontend-researcher`s at Clarify the first runs alone and
+    writes the excerpt; the others run after it.
   - Slices aim for an agent context under about 150k. Per slice the
     `frontend-implementer` runs targeted Playwright; in its last slice it runs the full
     suite on all 3 projects. It builds the stack from current code with
     `docker compose up --build --wait` before the first targeted run and after
     production changes.
-  - After the main UI slice, before the PR-level reviews, the main agent gives the
-    engineer the folder path of the working shots
-    (`frontend/screenshots/<change-name>/working/`, from the `frontend-implementer`'s report),
-    and writes the PR "Live check" block from the live-check items in `design.md`, updated
-    from the report. It quotes the block verbatim in the `code-gate-reviewer`'s brief.
+  - After the main UI slice, the main agent gives the engineer the folder path of the
+    working shots (`frontend/screenshots/<change-name>/working/`, from the
+    `frontend-implementer`'s report).
+  - After the final screenshot set, before the PR-level reviews, the main agent writes
+    the PR "Live check" block from the live-check items in `design.md`, updated from the
+    `frontend-implementer`'s final-run report (live-check update and per-state coverage).
+    It quotes the block verbatim in the `code-gate-reviewer`'s brief.
 
 Agents' reports are not shown to the engineer: relay what matters in a few lines.
 

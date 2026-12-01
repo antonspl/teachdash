@@ -31,7 +31,7 @@ Reading:
 2. The core files and the index as `.agents/design/README.md` says, with the excerpt. The
    index names the Components and "Layout and screens" sections per touched component or
    screen.
-3. In full: `visual-criteria.md`, `critique-rubric.md`, the `design-code.md` Tokens and States
+3. In full: `visual-criteria.md`, `critique-rubric.md`, the `design-code.md` Tokens (except the Rename map) and States
    sections (plus "Buttons, icons and tooltips" if the change has buttons, icons or
    tooltips). They give the criteria you report on.
 4. The other vendored visual sources (`refactoring-ui.md`, `refactoring-ui-patterns.md`,

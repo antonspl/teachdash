@@ -67,7 +67,7 @@ Always return, on the screens the change touches:
 - **Live-check items** (with the visual plan, outside the 40-line cap): the states and widths
   the shots do not cover (other widths and locales, plus any overflow beyond the agreed shot
   list), each with route and account (URL, role, locale), the state, and the reason it is not
-  a shot. They go into "UI design" (returned in "UI design" as "Live-check items") and feed the PR "Live check" block.
+  a shot. You return them in your report section "Live-check items"; the spec-writer puts them into `design.md` "UI design", and they feed the PR "Live check" block.
 - **Shot list**: the agreed screenshots for the final set, desktop only, 1280x800: 3-5 full
   screens for the main screens the change modifies, plus element crops for the states of the
   changed components, each with a reason. More shots only with a written reason. A "before"
@@ -89,12 +89,12 @@ The summary line (below) comes first, then these sections in this order, "1. **A
 7. **Sources used:** the files and sections you read.
 
 The report stays in the message: you write no file. Open with the summary line, give each
-finding in at most 4 lines, and put the visual plan and the excerpt in their own sections.
+finding in at most 4 lines, and put the visual plan, the excerpt, the shot list and the live-check items in their own sections.
 
 The **Visual plan**, the **Live-check items**, the **Shot list** and the **Design rules in play** excerpt are their own sections,
 outside the 40-line limit. The plan is about 6 lines per
-screen and state, at most 60 lines in total; the excerpt is at most about 60 lines. The main agent passes it to the
+screen and state, at most 60 lines in total; the excerpt is at most about 60 lines. The main agent passes them to the
 spec-writer word for word for the "UI design" section, so write it ready to be pasted.
 If the plan would exceed 60 lines, keep the cap and list the screens or states left
 out by name, so nothing is cut silently.
-Do not write either to a file (you are read-only).
+Do not write any of them to a file (you are read-only).
