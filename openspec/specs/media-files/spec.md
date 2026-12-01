@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets a teacher upload image and audio files to their own library, within per-kind size limits and a quota. The teacher reads them back as the owner, with Range and ETag support. A student entitled through a lesson open to them also reads a file used in that lesson. A student uploads recordings as answer files (WebM, MP4) with a size limit and a quota of their own; only the student and their teacher read them.
+Lets a teacher upload image and audio files to their own library, within per-kind size limits and a quota. The teacher reads them back as the owner, with Range and ETag support. A student entitled through a lesson open to them also reads a file used in that lesson. A student uploads recordings (WebM, MP4) and photos (JPEG, PNG, WebP) as answer files with a size limit and a quota of their own; only the student and their teacher read them.
 
 ## Requirements
 
@@ -226,7 +226,7 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 - **THEN** teacher B's response is 404 `NOT_FOUND` with no `errors` property, no `ETag`, none of the file's bytes or content type, and a body equal apart from `instance` to the 404 of an unknown id (not 304); teacher A's response is 404 too, Anna's is 200 with the whole file, and `media_files.teacher_id` is still teacher A's
 
 ### Requirement: R4 A student uploads an answer file, within a size limit and a quota of their own
-`POST /api/student/media` (part `file`) SHALL store a recording as an answer file, 201 `{id, kind, contentType, sizeBytes}`. Checks in order: authentication, role, CSRF, the student's teacher (none: 404), a `Content-Length` over the limit plus the allowance (413 before the body is parsed), the container (WebM or MP4 only, else 415), size over 10 MB (413 `FILE_TOO_LARGE`), the student quota (409 `MEDIA_QUOTA_EXCEEDED` with `limitBytes`), the teacher answer cap (409, no `limitBytes`).
+`POST /api/student/media` (part `file`, CSRF header) SHALL store an answer file, 201 `{id, kind, contentType, sizeBytes}`. Checks in order: auth, role, CSRF, the student's teacher (none: 404), `Content-Length` over limit plus allowance (413), the bytes: WebM or MP4 (kind `audio`), JPEG, PNG or WebP (kind `image`), else 415; over 10 MB (413 `FILE_TOO_LARGE`); student quota 200 MB (409 `MEDIA_QUOTA_EXCEEDED` with `limitBytes`); teacher answer cap (409, no `limitBytes`). Kept as uploaded.
 
 #### Scenario: media-files/R4-S1 A student uploads a WebM and an MP4 recording and gets their ids
 - **GIVEN** a logged-in student Anna of teacher A, a valid WebM of 800 bytes (the EBML header with DocType "webm", as Chrome records Opus) and small valid MP4 files with the major brands `M4A `, `isom`, `mp42` and `dash`
@@ -264,9 +264,9 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 - **THEN** the first response is 409 `MEDIA_QUOTA_EXCEEDED` (the total would be 4001) with no `limitBytes` and no `errors` property and nothing stored; the second is 201 and the answer files of teacher A then hold exactly 4000 bytes; the third is 409 of the same shape as the first; the bounded overshoot under parallel uploads of different students is not tested (design Risks)
 
 #### Scenario: media-files/R4-S2 Other types are refused, and the teacher upload rules stay as they are
-- **GIVEN** a logged-in student Anna of teacher A, a logged-in teacher A, and these files: a JPEG, a PNG, an MP3, a WAV, an Ogg file, an HTML page declared as `audio/webm`, an EBML file with DocType "matroska", a WebM cut inside the header, a file starting with a truncated `ftyp` box of fewer than 12 bytes, a text file named "voice.webm", an MP4 file with the major brand `qt  `, one with `heic`, one with `avif` and one with `mif1`, plus a valid WebM and a valid MP4 with the brand `mp42`
+- **GIVEN** a logged-in student Anna of teacher A, a logged-in teacher A, and these files: a GIF, an SVG image, an MP3, a WAV, an Ogg file, an HTML page declared as `audio/webm`, an EBML file with DocType "matroska", a WebM cut inside the header, a file starting with a truncated `ftyp` box of fewer than 12 bytes, a text file named "voice.webm", an MP4 file with the major brand `qt  `, one with `heic`, one with `avif` and one with `mif1`, plus a valid WebM and a valid MP4 with the brand `mp42`
 - **WHEN** Anna uploads the first fourteen of them to `POST /api/student/media`, and teacher A uploads the valid WebM and the `mp42` MP4 to `POST /api/teacher/media`
-- **THEN** each of Anna's responses is 415 `UNSUPPORTED_FILE_TYPE` with no `errors` property and nothing is stored, and each of teacher A's responses is 415 too (media-files R1 and R1-S4 are unchanged: an answer file type is not a library type)
+- **THEN** each of Anna's responses is 415 `UNSUPPORTED_FILE_TYPE` with no `errors` property and nothing is stored, and each of teacher A's responses is 415 too (media-files R1 and R1-S4 are unchanged: an audio answer file type is not a library type)
 
 #### Scenario: media-files/R4-S3 A missing file, a malformed request, a wrong role, a deactivated student and a missing CSRF header are refused
 - **GIVEN** a valid WebM, a logged-in student Anna of teacher A, a logged-in teacher A, a logged-in admin, a student who logged in and is then deactivated, and a client with no session
@@ -302,3 +302,13 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 - **GIVEN** a student Anna of teacher A with two answer files, one linked by her answer to a voice-recording item, and a student Борис with one linked answer file
 - **WHEN** teacher A removes Anna from their students (which ends her assignments and deletes her answers and links), and then Anna's user row is deleted in the database
 - **THEN** after the first step Anna's answers and `answer_media` row are gone and her two `media_files` rows stay; the delete of the user row succeeds, Anna's `media_files` rows are gone by cascade, Борис's rows and link stay, and the bytes of Anna's files stay in the storage (removed later by media-cleanup R2)
+
+#### Scenario: media-files/R4-S16 A student uploads a JPEG, a PNG and a WebP photo and gets their ids, the bytes are kept as uploaded
+- **GIVEN** a logged-in student Anna of teacher A, a JPEG of 900 bytes with an EXIF block (a GPS tag) in its first bytes, a PNG of 700 bytes and a WebP of 600 bytes (`RIFF`, `WEBP`), each valid by the library rules, and the test limits of R4-S5
+- **WHEN** Anna uploads each of them as the part `file` to `POST /api/student/media`
+- **THEN** every response is 201 with exactly the properties `id`, `kind` "image", `contentType` ("image/jpeg", "image/png", "image/webp") and `sizeBytes`; there is one `media_files` row per upload with `student_id` of Anna, `teacher_id` of teacher A, the sha256 of the bytes and a `storage_key` for which the storage holds exactly the uploaded bytes (the EXIF block is still in the JPEG), and no `item_media` or `answer_media` row; Anna's answer files hold 2200 bytes
+
+#### Scenario: media-files/R4-S17 A photo follows the answer limit and the quota, a near miss is refused, and the library keeps its own limits
+- **GIVEN** the test limits of R4-S5 (answer file 1000, student quota 3000), a logged-in student Anna whose answer files hold 1900 bytes, a logged-in teacher A, valid PNG files of 1000 and 1001 bytes, valid JPEG files of 600 and 100 bytes, a PNG of 1000 bytes for the library, a GIF, an HTML page declared as `image/jpeg`, a text file named "photo.jpg" and a JPEG cut after 2 bytes
+- **WHEN** Anna uploads the PNG of 1000 bytes, the PNG of 1001 bytes, the JPEG of 600 bytes, the JPEG of 100 bytes, the GIF, the HTML page, the text file and the cut JPEG, and teacher A uploads the library PNG of 1000 bytes to `POST /api/teacher/media`
+- **THEN** the responses for Anna are 201 `image` (the PNG of 1000 bytes, Anna now holds 2900), 413 `FILE_TOO_LARGE` with `limitBytes` 1000 and no `errors` property, 409 `MEDIA_QUOTA_EXCEEDED` with `limitBytes` 3000, 201 `image` (Anna now holds exactly 3000), and 415 `UNSUPPORTED_FILE_TYPE` for the GIF, the HTML page, the text file and the cut JPEG; only the two accepted files are stored for Anna; teacher A's response is 201, its row has no `student_id`, the limits show `usedBytes` 1000 for the library, and Anna's answer files still hold 3000 bytes

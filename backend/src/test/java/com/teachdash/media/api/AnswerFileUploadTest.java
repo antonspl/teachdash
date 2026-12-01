@@ -32,7 +32,7 @@ import com.teachdash.support.TestClient;
 
 import io.restassured.response.Response;
 
-/** media-files R4: a student uploads an answer file (R4-S1 to R4-S8, R4-S10 to R4-S12). */
+/** media-files R4: a student uploads an answer file (R4-S1 to R4-S8, R4-S10, R4-S16, R4-S17). */
 @Import(RecordingStorageConfig.class)
 class AnswerFileUploadTest extends MediaApiTest {
 
@@ -188,7 +188,7 @@ class AnswerFileUploadTest extends MediaApiTest {
 	}
 
 	@Test
-	@DisplayName("[media-files/R4-S11] A student uploads a JPEG, a PNG and a WebP photo and gets their ids, the bytes are kept as uploaded")
+	@DisplayName("[media-files/R4-S16] A student uploads a JPEG, a PNG and a WebP photo and gets their ids, the bytes are kept as uploaded")
 	void aStudentUploadsAJpegAPngAndAWebpPhoto() {
 		// given a logged-in student Anna of teacher A, a JPEG of 900 bytes with an EXIF block (a GPS tag) in its first bytes, a PNG of 700 bytes and a WebP of 600 bytes, and the test limits
 		UUID teacherA = teacher("a@example.com");
@@ -233,7 +233,7 @@ class AnswerFileUploadTest extends MediaApiTest {
 	}
 
 	@Test
-	@DisplayName("[media-files/R4-S12] A photo follows the answer limit and the quota, a near miss is refused, and the library keeps its own limits")
+	@DisplayName("[media-files/R4-S17] A photo follows the answer limit and the quota, a near miss is refused, and the library keeps its own limits")
 	void aPhotoFollowsTheAnswerLimitAndTheQuotaAndALibraryKeepsItsOwnLimits() {
 		// given the test limits (answer file 1000, student quota 3000), a logged-in student Anna whose answer files hold 1900 bytes, a logged-in teacher A
 		UUID teacherA = teacher("a@example.com");

@@ -30,7 +30,7 @@ import com.teachdash.support.TestClient;
 import io.restassured.response.Response;
 import tools.jackson.databind.JsonNode;
 
-/** item-voice-recording R2: answering with an answer file (R2-S1 to R2-S4, R2-S7, R2-S8, R2-S11, R2-S12). */
+/** item-voice-recording R2: answering with an answer file (R2-S1 to R2-S4, R2-S7, R2-S8, R2-S12, R2-S13). */
 class VoiceRecordingAnswerTest extends VoiceAnswersApiTest {
 
 	private static void assertInvalidFormat(Response response) {
@@ -365,7 +365,7 @@ class VoiceRecordingAnswerTest extends VoiceAnswersApiTest {
 	}
 
 	@Test
-	@DisplayName("[item-voice-recording/R2-S11] An image answer file is refused by a voice-recording item, an audio file is still accepted")
+	@DisplayName("[item-voice-recording/R2-S13] An image answer file is refused by a voice-recording item, an audio file is still accepted")
 	void anImageAnswerFileIsRefusedByAVoiceRecordingItem() {
 		// given a logged-in student Anna with a voice-recording item I1 of an open lesson
 		UUID teacher = createTeacher("a@example.com", TEACHER_PASSWORD);

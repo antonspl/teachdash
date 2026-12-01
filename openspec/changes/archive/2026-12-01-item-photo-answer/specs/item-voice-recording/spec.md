@@ -53,7 +53,17 @@ A student SHALL submit `{"mediaId": "<canonical uuid>"}` through answers submit;
 - **WHEN** in several rounds Anna uploads the WebM and submits F1 to the item in parallel (`support/Parallel`)
 - **THEN** in each round both responses are 200 or 201 (the upload 201, the submit 200 `unchecked`), none is 500, the new file has its row, `answer_media` has exactly one row for F1, and Anna's answer files hold the sizes of the files that exist
 
-#### Scenario: item-voice-recording/R2-S11 An image answer file is refused by a voice-recording item, an audio file is still accepted
+#### Scenario: item-voice-recording/R2-S11 A submit to an item of another type takes no teacher or student row lock
+- **GIVEN** a logged-in student Anna of teacher A with a `voice-recording` item (with a free answer file F1 of hers) and a `gap-fill` item in an open lesson, and a test transaction holding Anna's user row `FOR UPDATE`
+- **WHEN** Anna submits an answer to the gap-fill item and waits for the response, and then submits `{"mediaId": "<F1>"}` to the voice item and waits (no sleep) until a `pg_locks` or `pg_stat_activity` query shows that submit waiting, and the test transaction then commits
+- **THEN** the gap-fill submit is 200 while the lock is held, and no `pg_stat_activity` row of it waits on a lock; the voice submit was seen waiting and is then 200 `unchecked`; neither is 500
+
+#### Scenario: item-voice-recording/R2-S12 A file of a previous teacher cannot be submitted after the student changes teachers
+- **GIVEN** a student Anna with an answer file F (a WebM, `teacher_id` of teacher A, not linked), teacher B with a `voice-recording` item of a lesson open to Anna, and a clock that has not passed the cleanup grace
+- **WHEN** teacher A removes Anna, teacher B adds Anna, and Anna submits `{"mediaId": "<F>"}` to the item of teacher B
+- **THEN** the response is 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "mediaId", code: "INVALID_FORMAT"}]`, a body equal apart from `instance` to the 400 of an unknown id, no `answers` row and no `answer_media` row exist, and F is unlinked
+
+#### Scenario: item-voice-recording/R2-S13 An image answer file is refused by a voice-recording item, an audio file is still accepted
 - **GIVEN** a logged-in student Anna with a `voice-recording` item I1 of an open lesson, a free image answer file P1 (a JPEG) and a free audio answer file F1 (a WebM), both uploaded through media-files R4, and a log capture
 - **WHEN** Anna submits `{"mediaId": "<P1>"}` to I1 and then `{"mediaId": "<F1>"}`
 - **THEN** the first response is 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "mediaId", code: "INVALID_FORMAT"}]`, a body equal to the 400 of an unknown file apart from `instance`, no `rejectedValue` and no file id, `answers` and `answer_media` have no row for Anna and P1 is still free; the second is 200 `unchecked` with the one link for F1

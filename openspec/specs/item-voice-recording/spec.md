@@ -49,7 +49,7 @@ The type `voice-recording` SHALL have the payload `{prompt, text, timeLimitSecon
 - **THEN** each call throws `IllegalStateException` (not a `NullPointerException`) and returns no view, and no message contains a stored value, such as "secrettext" or "777"
 
 ### Requirement: R2 A student answers a voice-recording item with their own answer file, the result is unchecked
-A student SHALL submit `{"mediaId": "<canonical uuid>"}` through the answers submit endpoint; the result is always `unchecked`, extra keys are ignored. The file must be an answer file of this student that no other answer links; any other id gives 400 `VALIDATION_FAILED` at `mediaId` with `INVALID_FORMAT`, one identical body, nothing echoed. The same file again is allowed; a new file replaces the link and the replaced file is deleted. A student's linking submits are serialised.
+A student SHALL submit `{"mediaId": "<canonical uuid>"}` through answers submit; the result is always `unchecked`, extra keys are ignored. The file must be an audio answer file of this student that no other answer links; any other id, an image included, gives 400 `VALIDATION_FAILED` at `mediaId` with `INVALID_FORMAT`, one identical body, nothing echoed. The same file again is allowed; a new file replaces the link and the replaced file is deleted. A student's linking submits are serialised.
 
 #### Scenario: item-voice-recording/R2-S1 A first submit stores the answer unchecked and links the file, in English and Russian
 - **GIVEN** the logged-in students "Anna Smith" (course "English B1", instruction "en", target "en") and "Борис Петров" (course "Литература 9 класс", instruction "ru"), each of teacher A, each with a lesson open for them holding a `voice-recording` item and with an answer file (F1 for Anna, F2 for Борис) uploaded through media-files R4, and the injected clock fixed
@@ -110,3 +110,8 @@ A student SHALL submit `{"mediaId": "<canonical uuid>"}` through the answers sub
 - **GIVEN** a student Anna with an answer file F (a WebM, `teacher_id` of teacher A, not linked), teacher B with a `voice-recording` item of a lesson open to Anna, and a clock that has not passed the cleanup grace
 - **WHEN** teacher A removes Anna, teacher B adds Anna, and Anna submits `{"mediaId": "<F>"}` to the item of teacher B
 - **THEN** the response is 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "mediaId", code: "INVALID_FORMAT"}]`, a body equal apart from `instance` to the 400 of an unknown id, no `answers` row and no `answer_media` row exist, and F is unlinked
+
+#### Scenario: item-voice-recording/R2-S13 An image answer file is refused by a voice-recording item, an audio file is still accepted
+- **GIVEN** a logged-in student Anna with a `voice-recording` item I1 of an open lesson, a free image answer file P1 (a JPEG) and a free audio answer file F1 (a WebM), both uploaded through media-files R4, and a log capture
+- **WHEN** Anna submits `{"mediaId": "<P1>"}` to I1 and then `{"mediaId": "<F1>"}`
+- **THEN** the first response is 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "mediaId", code: "INVALID_FORMAT"}]`, a body equal to the 400 of an unknown file apart from `instance`, no `rejectedValue` and no file id, `answers` and `answer_media` have no row for Anna and P1 is still free; the second is 200 `unchecked` with the one link for F1
