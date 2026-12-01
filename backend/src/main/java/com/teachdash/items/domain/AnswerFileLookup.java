@@ -7,7 +7,7 @@ public interface AnswerFileLookup {
 
 	/**
 	 * True when the file is an answer file of the student, uploaded for the student's current teacher, and no answer
-	 * other than the student's answer to the item links it.
+	 * other than the student's answer to the item links it, and its kind is the required one ("audio" or "image").
 	 */
-	boolean isFreeAnswerFile(UUID studentId, UUID itemId, UUID mediaId);
+	boolean isFreeAnswerFile(UUID studentId, UUID itemId, UUID mediaId, String kind);
 }

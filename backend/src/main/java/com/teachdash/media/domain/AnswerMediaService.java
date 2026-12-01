@@ -43,8 +43,8 @@ public class AnswerMediaService implements AnswerFileLookup {
 	}
 
 	@Override
-	public boolean isFreeAnswerFile(UUID studentId, UUID itemId, UUID mediaId) {
-		return files.isFreeAnswerFile(studentId, itemId, mediaId);
+	public boolean isFreeAnswerFile(UUID studentId, UUID itemId, UUID mediaId, String kind) {
+		return files.isFreeAnswerFile(studentId, itemId, mediaId, kind);
 	}
 
 	/**
