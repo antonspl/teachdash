@@ -322,6 +322,8 @@ class AudioPayloadTest extends ItemApiTest {
 		assertEquals(before, readItem(existing).payload());
 		assertEquals(1, readItem(existing).version());
 		assertEquals(1, countLinks());
+		assertEquals(a1, jdbc.sql("select media_id from item_media where item_id = :item")
+				.param("item", existing).query(UUID.class).single());
 		assertEquals(0, jdbc.sql("select count(*) from item_media where media_id = :id")
 				.param("id", a2).query(Long.class).single());
 	}
