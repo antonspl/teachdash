@@ -41,7 +41,7 @@ class AnswerFileTeacherCapTest extends MediaApiTest {
 		return AnswerFiles.upload(client, RecordingFixtures.webm(size));
 	}
 
-	private void assertCapRefusal(Response response, long rowsBefore, int keysBefore) {
+	private void assertCapRefusal(Response response) {
 		response.then().statusCode(409)
 				.body("code", org.hamcrest.Matchers.equalTo("MEDIA_QUOTA_EXCEEDED"))
 				.body("$", not(hasKey("limitBytes")))
@@ -49,8 +49,6 @@ class AnswerFileTeacherCapTest extends MediaApiTest {
 		for (Map.Entry<String, Object> entry : response.jsonPath().<String, Object>getMap("$").entrySet()) {
 			assertFalse(entry.getValue() instanceof Number && !entry.getKey().equals("status"), "number in " + entry.getKey());
 		}
-		assertEquals(rowsBefore, countRows("media_files"));
-		assertEquals(keysBefore, answerFiles().storedKeys().size());
 		assertEquals(List.of(), answerFiles().tempFiles());
 	}
 
@@ -86,7 +84,7 @@ class AnswerFileTeacherCapTest extends MediaApiTest {
 		Response third = upload(borisClient, 100);
 
 		// then the first response is 409 MEDIA_QUOTA_EXCEEDED with no limitBytes and no errors property and no number from the other students' usage, with no row and nothing stored
-		assertCapRefusal(first, rows, keys);
+		assertCapRefusal(first);
 		assertEquals(rows, rowsAfterFirst);
 		assertEquals(keys, keysAfterFirst);
 		// and the second is 201 (the answer files of teacher A then hold exactly 4000 bytes)
@@ -95,7 +93,9 @@ class AnswerFileTeacherCapTest extends MediaApiTest {
 		assertEquals(rows + 1, rowsAfterSecond);
 		assertEquals(keys + 1, keysAfterSecond);
 		// and the third is 409 of the same shape
-		assertCapRefusal(third, rows + 1, keys + 1);
+		assertCapRefusal(third);
+		assertEquals(rows + 1, countRows("media_files"));
+		assertEquals(keys + 1, answerFiles().storedKeys().size());
 	}
 
 	@Test
@@ -142,18 +142,22 @@ class AnswerFileTeacherCapTest extends MediaApiTest {
 		// when Вера uploads the file of 102 bytes, then the one of 101 bytes, then the one of 100 bytes
 		Response first = upload(vera, 102);
 		long rowsAfterFirst = countRows("media_files");
+		int keysAfterFirst = answerFiles().storedKeys().size();
 		Response second = upload(vera, 101);
 		long total = jdbc.sql("select coalesce(sum(size_bytes), 0) from media_files where student_id is not null and teacher_id = :teacher")
 				.param("teacher", teacherA).query(Long.class).single();
 		Response third = upload(vera, 100);
 
 		// then the first response is 409 MEDIA_QUOTA_EXCEEDED (the total would be 4001) with no limitBytes and no errors property and nothing stored
-		assertCapRefusal(first, rows, keys);
+		assertCapRefusal(first);
 		assertEquals(rows, rowsAfterFirst);
+		assertEquals(keys, keysAfterFirst);
 		// and the second is 201 and the answer files of teacher A then hold exactly 4000 bytes
 		second.then().statusCode(201);
 		assertEquals(4000, total);
 		// and the third is 409 of the same shape as the first
-		assertCapRefusal(third, rows + 1, keys + 1);
+		assertCapRefusal(third);
+		assertEquals(rows + 1, countRows("media_files"));
+		assertEquals(keys + 1, answerFiles().storedKeys().size());
 	}
 }
