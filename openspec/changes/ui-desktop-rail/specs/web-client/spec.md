@@ -130,7 +130,7 @@ At 64rem and wider a logged-in page SHALL show a sticky rail and no header, in a
 - **THEN** the page has no header and no "Back to cabinet" button
 - **AND** the rail holds the plain-text wordmark "teachdash" with `translate="no"` that is not a link, then a `<nav>` named "Main" (Russian «Главное меню»)
 - **AND** the nav has one link: "Teachers" to `/admin` for the admin, "Teacher cabinet" to `/teacher` for the teacher and "Student cabinet" to `/student` for the student, each with its icon and visible word
-- **AND** a "Profile" menu button directly below the nav item is the only other rail control, with a muted small chevron after its word that marks it as a menu, and the page has one `<main>`
+- **AND** a "Profile" menu button directly below the nav item is the only other rail control, with a muted small chevron to the right of its icon, in the icon row, that marks it as a menu and leaves its word centred under the icon, and the page has one `<main>`
 
 #### Scenario: web-client/R36-S2 Below 64rem the header stays and the rail is absent
 - **GIVEN** a logged-in teacher below 64rem, in a run per tested width such as 360 CSS px

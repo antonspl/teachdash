@@ -34,6 +34,7 @@ Decisions of the engineer (Andrei), recorded as given.
 28. **Test stub wording.** The `matchMedia` stub does not behave "as without a stub": with the stub `matchMedia` exists, so `Tooltip`'s hover logic runs in unit tests and the stub answers false for `(hover: hover)`. Design.md says what the stub does.
 29. **Resize scenario wording.** There is no menu below 64rem. Narrow to wide: focus on the header's Profile button (or "Back to cabinet" on `/profile`) moves to the rail's Profile trigger. Wide to narrow with the menu open: the menu closes and focus moves to the header's Profile button (or "Back to cabinet" on `/profile`). Decision 26 is folded in.
 30. **Accessibility check.** Task 5.2 replaces the VoiceOver pass with an accessibility-tree check in Playwright (an `ariaSnapshot` of the rail and the open menu: the menu name from the head, radios with their checked state, the group label, `aria-current` on the Profile trigger on `/profile`), recorded in the task. A manual VoiceOver pass by the engineer is optional.
+31. **Chevron placement (replaces the placement in 22).** The chevron moves next to the icon instead of after the word: the `profile` icon with a small muted `ChevRightIcon` (`--icon-size-small`, `aria-hidden`) to its right, in the icon row. The word stays centred under the icon as on the other rail items, and no `nowrap` is needed. It fits in every language (the chevron after the word did not fit «Профиль» in the 5rem rail), and the arrow points where the menu opens.
 
 Also confirmed by the engineer (decided by the design sources):
 
