@@ -19,7 +19,7 @@ Closes #
 <!-- Only for a PR touching frontend/src whose design.md lists live-check items; about
      15 lines at most. Delete the block otherwise. -->
 
-- Route and account:
+- Route and account (URL, role, locale):
 - Setup:
 - Per item: what to look at, the expected result, the "UI design" reference:
 - Widths and locales not shot:

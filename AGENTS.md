@@ -124,9 +124,10 @@ too).
   the `frontend-implementer` or the `spec-writer`, and a second research question each
   go to a fresh agent with a focused brief: the fix diff, the earlier findings quoted
   verbatim, the areas to check and permission to open any file from the PR range. For
-  the writing roles the brief also gives the earlier report file path,
-  `.agents/reports/<change-name>/<role>-<n>.md`. A re-review checks only the fixes and
-  each finding's `Fix touches`. A brief cannot narrow a role's sources.
+  the writing roles on a change touching `frontend/` the brief also gives the earlier
+  report file path, `.agents/reports/<change-name>/<role>-<n>.md`. A re-review checks
+  only the fixes and each finding's `Fix touches`. A brief cannot narrow a role's
+  sources.
 
   Review reports: every review role reports findings of at most 4 lines each, with
   `Fix touches` and `Same class elsewhere`, then the Checked block, one `Future:` line
@@ -141,8 +142,8 @@ too).
 
   Frontend flow only (a change touching `frontend/`):
   - Briefs pass paths and decisions, not pasted text. Findings, the visual plan and
-    the "Design rules in play" excerpt are quoted verbatim; the CI result is the other
-    exception. The main agent does not echo reports, never reads PNGs (it gives the
+    the "Design rules in play" excerpt are quoted verbatim; the CI result and the
+    research conclusions (a short summary) are the other exceptions. The main agent does not echo reports, never reads PNGs (it gives the
     engineer the folder path), does not `cat` large files and does not print full
     outputs.
   - Writing roles (`frontend-implementer`, `spec-writer`) write the detailed report to
