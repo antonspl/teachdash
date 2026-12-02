@@ -31,7 +31,7 @@ import com.teachdash.support.TestClient;
 import io.restassured.response.Response;
 import tools.jackson.databind.JsonNode;
 
-/** item-photo-answer R2: answering with photos (R2-S1 to R2-S5, R2-S7, R2-S10, R2-S11). */
+/** item-photo-answer R2: answering with photos (R2-S1 to R2-S5, R2-S7, R2-S10, R2-S11, R2-S14). */
 class PhotoAnswerTest extends PhotoAnswersApiTest {
 
 	private void assertInvalidFormatAt(Response response, String field) {
@@ -422,6 +422,49 @@ class PhotoAnswerTest extends PhotoAnswersApiTest {
 		assertEquals(0, countRows("answer_media"));
 		assertEquals(0, files().linkCount(f1.id()));
 		assertEquals(0, files().linkCount(h1.id()));
+	}
+
+	@Test
+	@DisplayName("[item-photo-answer/R2-S14] A free photo uploaded under a previous teacher is refused after the student moves to another teacher")
+	void aFreePhotoUploadedUnderAPreviousTeacherIsRefusedAfterTheStudentMoves() {
+		// given a student Anna of teacher A with a free image answer file F1 (uploaded under teacher A, linked to no answer)
+		UUID teacherA = createTeacher("a@example.com", TEACHER_PASSWORD);
+		VoiceOpen anna = openVoiceLesson(teacherA, "English B1", "en", "en", "Anna", "anna@example.com");
+		Row f1 = freePhoto(anna.student(), teacherA);
+		// and Anna then removed by teacher A and added by teacher B, a lesson of teacher B open to Anna holding the photo-answer item I1' (maxPhotos 5)
+		jdbc.sql("delete from course_assignments where student_id = :student").param("student", anna.student()).update();
+		jdbc.sql("delete from teacher_students where student_id = :student").param("student", anna.student()).update();
+		UUID teacherB = createTeacher("b@example.com", TEACHER_PASSWORD);
+		assignStudent(teacherB, anna.student());
+		UUID courseB = createCourse(teacherB, "Грамматика", "ru", null);
+		assignCourse(courseB, anna.student());
+		UUID lessonB = createLesson(teacherB, courseB, "Speaking", 1);
+		UUID partB = createPart(teacherB, lessonB, "Read aloud", 1);
+		createAccess(courseB, anna.student(), lessonB);
+		UUID i1 = photoItem(teacherB, partB, 1, 5);
+		// and a new image answer file F2 of Anna uploaded under teacher B
+		Row f2 = freePhoto(anna.student(), teacherB);
+		TestClient annaClient = loggedInAs("anna@example.com");
+
+		// when Anna submits [F1] to I1', then [F2, F1] to I1', then [F2] to I1'
+		Response onlyOld = submitRaw(annaClient, courseB, lessonB, i1, idsBody(f1.id()));
+		Response newAndOld = submitRaw(annaClient, courseB, lessonB, i1, idsBody(f2.id(), f1.id()));
+		List<AnswerRow> answersBefore = readAnswers();
+		List<Link> linksBefore = files().links();
+		Response onlyNew = submitRaw(annaClient, courseB, lessonB, i1, idsBody(f2.id()));
+
+		// then the first two responses are 400 VALIDATION_FAILED with errors exactly mediaIds[0] and mediaIds[1] INVALID_FORMAT, with no submitted id
+		assertErrors(onlyOld, List.of(error("mediaIds[0]", "INVALID_FORMAT")), f1.id().toString(), f2.id().toString());
+		assertErrors(newAndOld, List.of(error("mediaIds[1]", "INVALID_FORMAT")), f1.id().toString(), f2.id().toString());
+		// and the bodies are equal per error, and answers and answer_media are unchanged
+		assertEquals(bodyOf(onlyOld).get("errors").get(0).get("code"), bodyOf(newAndOld).get("errors").get(0).get("code"));
+		assertEquals(List.of(), answersBefore);
+		assertEquals(List.of(), linksBefore);
+		// and the third is 200 unchecked with the answer [F2] and one answer_media row
+		onlyNew.then().statusCode(200).body("result", equalTo("unchecked"));
+		assertEquals(json(idsBody(f2.id())), answerOf(readAnswer(anna.student(), i1)));
+		assertEquals(1, files().links().size());
+		assertEquals(0, files().linkCount(f1.id()));
 	}
 
 	@Test

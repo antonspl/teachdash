@@ -14,11 +14,13 @@ import com.teachdash.media.support.MediaApiTest;
 import com.teachdash.media.support.RawUpload;
 import com.teachdash.media.support.RawUpload.Result;
 import com.teachdash.media.support.RecordingFixtures;
+import com.teachdash.support.ImageFixtures;
+import com.teachdash.support.MediaFixtures;
 import com.teachdash.support.TestClient;
 
 import io.restassured.path.json.JsonPath;
 
-/** media-files R4-S11 and R4-S13: the Content-Length check of the student upload, over a raw socket. */
+/** media-files R4-S11, R4-S13 and R4-S21: the Content-Length check and the order of the checks of the student upload, over a raw socket. */
 class AnswerFileEarlyRejectionTest extends MediaApiTest {
 
 	private UUID student(UUID teacher, String name, String email) {
@@ -65,6 +67,36 @@ class AnswerFileEarlyRejectionTest extends MediaApiTest {
 		// and the chunked upload is 413 FILE_TOO_LARGE with limitBytes 1000 from the existing size check
 		assertTooLarge(chunked, "chunked upload");
 		// and nothing is stored in the storage or in media_files for any of them
+		assertNothingStored();
+	}
+
+	@Test
+	@DisplayName("[media-files/R4-S21] The bytes check comes before the size check, and an early Content-Length 413 still comes first")
+	void theBytesCheckComesBeforeTheSizeCheckAndAnEarlyContentLengthStillComesFirst() {
+		// given the test limits and the threshold of R4-S11, a logged-in student Anna of teacher A, a JPEG of 1001 bytes with a valid header, a JPEG of 1001 bytes with FF D8 FF and no SOFn, and a GIF of 1001 bytes
+		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
+		student(teacherA, "Anna", "anna@example.com");
+		TestClient anna = loggedInAs("anna@example.com");
+		byte[] validJpeg = MediaFixtures.padded(ImageFixtures.jpegWithSof(ImageFixtures.SOF0, 8, 8), 1001);
+		byte[] badJpeg = MediaFixtures.padded(new byte[] { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF }, 1001);
+		byte[] gif = MediaFixtures.padded(ImageFixtures.gif(4, 4), 1001);
+
+		// when Anna uploads the three files chunked, and a raw socket test sends the headers with Content-Length 1101 and no body
+		Result validResult = RawUpload.sendChunked(port, anna, validJpeg);
+		Result badResult = RawUpload.sendChunked(port, anna, badJpeg);
+		Result gifResult = RawUpload.sendChunked(port, anna, gif);
+		Result early = RawUpload.sendDeclared(port, anna, true, 1101, new byte[0]);
+
+		// then the valid JPEG is 413 with limitBytes 1000, the bad JPEG and the GIF are 415 UNSUPPORTED_FILE_TYPE, and the raw upload is 413
+		assertTooLarge(validResult, "valid JPEG over the limit");
+		for (Result result : List.of(badResult, gifResult)) {
+			assertEquals(415, result.status(), "bad header over the limit (-1 means no response within the timeout)");
+			JsonPath body = JsonPath.from(result.body());
+			assertEquals("UNSUPPORTED_FILE_TYPE", body.getString("code"));
+			assertFalse(body.getMap("$").containsKey("errors"));
+		}
+		assertTooLarge(early, "Content-Length 1101");
+		// and nothing is stored for any of them
 		assertNothingStored();
 	}
 
