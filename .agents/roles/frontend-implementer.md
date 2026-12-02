@@ -24,12 +24,11 @@ Reading, in this order:
    self-critique or a `visual-reviewer` finding names it.
 
 ui-ux-pro-max is query-only: read-only `python3 .agents/design/ui-ux-pro-max/scripts/search.py ...`
-queries (the vendored `search.py` has no file-writing options, G-51) or grep, never its data files
+queries (the vendored `search.py` has no file-writing options) or grep, never its data files
 whole.
 
 You work in a single pass: your slice writes its code and its own tests, one per
-scenario, with "[<scenario ID>]" at the start of the test title (the frontend-only
-exception in `rules.tasks` of `openspec/config.yaml`).
+scenario, with "[<scenario ID>]" at the start of the test title.
 
 Steps:
 1. Plan the visual for your screens against the brief and the "UI design" section:
@@ -51,8 +50,7 @@ Steps:
      `frontend/e2e/zshots.spec.ts` exists.
    - in the last slice, before the final shots: the full suite on all 3 projects,
      `npm --prefix frontend run test:e2e -- --project=desktop-chromium --project=phone-chrome --project=phone-safari --grep-invert zshots`
-     (PR CI runs desktop Chromium only, `CONTRIBUTING.md:83`, so this local run is required;
-     the main agent checks the report). Unfiltered, a run with the `zshots` file would run it
+     (the main agent checks the report). Unfiltered, a run with the `zshots` file would run it
      on the phone projects and write desktop-named PNGs from phone viewports.
    - for the final screenshot run: `npm --prefix frontend run test:e2e -- zshots --project=desktop-chromium`
      (the stack must be freshly built, see the next paragraph).
@@ -84,31 +82,9 @@ Playwright assertions and the live check, not by shots. Save the set in
 `frontend/screenshots/<change-name>/` (gitignored). A "before" shot only where the look
 changes, taken by the same method into `frontend/screenshots/<change-name>/before/` before
 your first slice changes production code under `frontend/src`, so the build still shows
-`main`'s UI; a state "before" is a crop. Method:
-1. Build the stack as described in Steps item 3 above, so port 8081 serves the code under review
-   (for a before set: the branch before your first production-code change).
-2. Clear from `frontend/screenshots/<change-name>/` only what the run replaces; keep its
-   `before/` folder.
-3. Write a temporary `frontend/e2e/zshots.spec.ts`, one test per state. Each test
-   builds its own state through the `frontend/e2e/accounts.ts` helpers
-   (`createTeacherAndLoginInUi`, `createTeacher`, `loginAsAdminInUi`) with a fresh,
-   uniquely named account; a new teacher is the "empty" state. Never wipe the database
-   and never depend on data from earlier tests or runs. You may add a helper to
-   `e2e/accounts.ts` for a state the existing ones cannot build.
-4. File name `<screen>-<state>.png`, taken at 1280x800 under `desktop-chromium`. Full
-   screens: call `page.setViewportSize({ width: 1280, height: 800 })` before navigation (the
-   `desktop-chromium` default is 1280x720), then `page.screenshot` of the viewport only, never
-   `fullPage`; crops of a changed component's states use
-   `locator.screenshot()`; both with `scale: 'css'` (device scale factor 1, never 2x). One
-   method for all shots.
-5. Run `npm --prefix frontend run test:e2e -- zshots --project=desktop-chromium`.
-6. A state you cannot reach is named for what it shows (for example "error banner
-   after a failed save") and listed as unreachable in the report; do not fake it.
-7. Delete `frontend/e2e/zshots.spec.ts` before you commit, and also when any step
-   fails, before you stop. It is never committed.
-8. After a UI fix made from visual findings, retake by what the fix touched: shared CSS, a
-   token or a `src/ui` component retakes every shot of the (small) agreed set; a page-local
-   fix retakes only that screen's shots and crops. On a retake the report lists the retaken file names.
+`main`'s UI; a state "before" is a crop. The method (stack build, temporary `zshots.spec.ts`, file names,
+viewport, retake) is in `.agents/zshots.md`: read it only when you take shots (a before set, working
+shots or the final set), never in a slice without shots.
 If the changes do not fit the agreed shot list, say so in the report and give a live-check
 plan for what is not shot. You do not edit `design.md`: report, per state in "UI design", how it is covered (a shot, a
 Playwright assertion or a live-check item), and update the live-check content for the PR

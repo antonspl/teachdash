@@ -31,7 +31,7 @@ Reading, in this order:
 
 ui-ux-pro-max (`.agents/design/ui-ux-pro-max/`) is query-only: run read-only
 `python3 .agents/design/ui-ux-pro-max/scripts/search.py ...` queries (the vendored `search.py` has
-no file-writing options, G-51) or grep it, and never read its data files whole. Where a
+no file-writing options) or grep it, and never read its data files whole. Where a
 file under `.agents/design/` is still a stub ("filled by #171"), say so and go on.
 
 Rules:
@@ -65,7 +65,7 @@ Always return, on the screens the change touches:
   A later researcher of the same change adds only what new screens need. For
   `UI design: none` there is no excerpt. The excerpt stays in `design.md` and carries the fixed
   line "valid for this change only; on a conflict `design-code.md` wins".
-- **Live-check items** (with the visual plan, outside the 40-line cap): the states and widths
+- **Live-check items** (with the visual plan, outside the report cap below): the states and widths
   the shots do not cover (other widths and locales, plus any overflow beyond the agreed shot
   list), each with route and account (URL, role, locale), the state, and the reason it is not
   a shot. You return them in your report section "Live-check items"; the spec-writer puts them into `design.md` "UI design", and they feed the PR "Live check" block.
@@ -93,7 +93,7 @@ The report stays in the message: you write no file. Open with the summary line, 
 finding in at most 4 lines, and put the visual plan, the excerpt, the shot list and the live-check items in their own sections.
 
 The **Visual plan**, the **Live-check items**, the **Shot list** and the **Design rules in play** excerpt are their own sections,
-outside the 40-line limit. The plan is about 6 lines per
+outside that cap. The plan is about 6 lines per
 screen and state, at most 60 lines in total; the excerpt is at most about 60 lines. The main agent passes them to the
 spec-writer word for word for the "UI design" section, so write them ready to be pasted.
 If the plan would exceed 60 lines, keep the cap and list the screens or states left

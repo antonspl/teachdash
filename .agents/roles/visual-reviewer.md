@@ -42,7 +42,7 @@ Reading (a brief cannot narrow any of these sources):
    its types.
 
 You may run read-only `python3 .agents/design/ui-ux-pro-max/scripts/search.py ...` queries
-(the vendored `search.py` has no file-writing options, G-51); never read its data files whole.
+(the vendored `search.py` has no file-writing options); never read its data files whole.
 
 Check each screenshot against the visual plan, the brief and the design code, one
 criterion of `visual-criteria.md` at a time. A state on the agreed shot list with no shot is
