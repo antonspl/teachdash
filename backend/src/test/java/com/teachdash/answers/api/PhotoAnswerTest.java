@@ -30,9 +30,17 @@ import com.teachdash.support.TestClient;
 
 import io.restassured.response.Response;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /** item-photo-answer R2: answering with photos (R2-S1 to R2-S5, R2-S7, R2-S10, R2-S11, R2-S14). */
 class PhotoAnswerTest extends PhotoAnswersApiTest {
+
+	private static JsonNode withoutInstanceAndErrors(JsonNode body) {
+		ObjectNode copy = (ObjectNode) body.deepCopy();
+		copy.remove("instance");
+		copy.remove("errors");
+		return copy;
+	}
 
 	private void assertInvalidFormatAt(Response response, String field) {
 		assertErrors(response, List.of(error(field, "INVALID_FORMAT")));
@@ -457,7 +465,9 @@ class PhotoAnswerTest extends PhotoAnswersApiTest {
 		assertErrors(onlyOld, List.of(error("mediaIds[0]", "INVALID_FORMAT")), f1.id().toString(), f2.id().toString());
 		assertErrors(newAndOld, List.of(error("mediaIds[1]", "INVALID_FORMAT")), f1.id().toString(), f2.id().toString());
 		// and the bodies are equal per error, and answers and answer_media are unchanged
+		assertEquals(withoutInstanceAndErrors(bodyOf(onlyOld)), withoutInstanceAndErrors(bodyOf(newAndOld)));
 		assertEquals(bodyOf(onlyOld).get("errors").get(0).get("code"), bodyOf(newAndOld).get("errors").get(0).get("code"));
+		assertEquals(bodyOf(onlyOld).get("errors").get(0).get("message"), bodyOf(newAndOld).get("errors").get(0).get("message"));
 		assertEquals(List.of(), answersBefore);
 		assertEquals(List.of(), linksBefore);
 		// and the third is 200 unchecked with the answer [F2] and one answer_media row

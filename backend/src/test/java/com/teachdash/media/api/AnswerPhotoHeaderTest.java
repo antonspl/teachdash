@@ -74,6 +74,7 @@ class AnswerPhotoHeaderTest extends MediaApiTest {
 		answerFiles().create(anna, teacherA, RecordingFixtures.webm(100));
 		TestClient client = loggedInAs("anna@example.com");
 		long rowsBefore = countRows("media_files");
+		List<String> keysBefore = answerFiles().storedKeys();
 		Map<String, Object> gifBody = bodyWithoutInstance(upload(client, "image/gif", ImageFixtures.gif(4, 4)));
 		byte[] png = ImageFixtures.png(1, 1);
 		Map<String, byte[]> refused = new LinkedHashMap<>();
@@ -92,6 +93,8 @@ class AnswerPhotoHeaderTest extends MediaApiTest {
 		refused.forEach((name, bytes) -> refusedResponses.put(name, upload(client, "image/jpeg", bytes)));
 		long usedAfterRefused = answerFiles().usedBytes(anna);
 		long rowsAfterRefused = countRows("media_files");
+		List<String> keysAfterRefused = answerFiles().storedKeys();
+		List<String> tempAfterRefused = answerFiles().tempFiles();
 		Response jpegResponse = upload(client, "image/jpeg", jpegOk);
 		Response pngResponse = upload(client, "image/png", pngOk);
 		Response webpResponse = upload(client, "image/webp", webpOk);
@@ -101,6 +104,8 @@ class AnswerPhotoHeaderTest extends MediaApiTest {
 		// and nothing is stored, no row exists and Anna's answer files still hold 100 bytes
 		assertEquals(rowsBefore, rowsAfterRefused);
 		assertEquals(100, usedAfterRefused);
+		assertEquals(keysBefore, keysAfterRefused);
+		assertEquals(List.of(), tempAfterRefused);
 		// and the three valid files are 201 image, and Anna holds 100 bytes plus only those
 		for (Response response : List.of(jpegResponse, pngResponse, webpResponse)) {
 			response.then().statusCode(201);

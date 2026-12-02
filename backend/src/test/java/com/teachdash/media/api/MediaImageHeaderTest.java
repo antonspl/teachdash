@@ -149,6 +149,9 @@ class MediaImageHeaderTest extends MediaApiTest {
 		refused.put("EOI before SOFn", jpeg(segment(APP0, 14), eoi(), sof(SOF0, 8, 8)));
 		refused.put("segment length 1", jpeg(segmentWithLength(APP0, 1, new byte[0]), sof(SOF0, 8, 8)));
 		refused.put("segment length past the end", jpeg(segmentWithLength(APP0, 600, new byte[20]), sof(SOF0, 8, 8)));
+		byte[] sofSizeBytes = { 8, 0, 8, 0, 8 };
+		refused.put("SOF0 length 17 cut after its 5 size bytes", jpeg(segmentWithLength(SOF0, 17, sofSizeBytes)));
+		refused.put("SOF0 length 7", jpeg(segmentWithLength(SOF0, 7, sofSizeBytes)));
 
 		// when teacher A uploads each of them
 		Map<String, Response> refusedResponses = new LinkedHashMap<>();
@@ -189,10 +192,25 @@ class MediaImageHeaderTest extends MediaApiTest {
 				ImageFixtures.webpVp8x(1, 1),
 				ImageFixtures.webpVp8l(1, 1, 0));
 
+		// and WebP files that are refused: a VP8 chunk with a wrong start code, a VP8L chunk with a wrong signature byte
+		byte[] wrongStartCode = ImageFixtures.webpVp8(16, 16);
+		wrongStartCode[23] = 0x00;
+		byte[] wrongSignature = ImageFixtures.webpVp8l(1, 1);
+		wrongSignature[20] = 0x2E;
+		Map<String, byte[]> refused = new LinkedHashMap<>();
+		refused.put("VP8 wrong start code", wrongStartCode);
+		refused.put("VP8L wrong signature byte", wrongSignature);
+		Map<String, Object> unknownBody = unknownTypeBody(teacher);
+
 		// when teacher A uploads each of them
+		Map<String, Response> refusedResponses = new LinkedHashMap<>();
+		refused.forEach((name, bytes) -> refusedResponses.put(name, upload(teacher, "image/webp", bytes)));
 		List<Response> responses = files.stream().map(bytes -> upload(teacher, "image/webp", bytes)).toList();
 
-		// then every response is 201 image/webp and the bytes are stored as uploaded
+		// then the refused ones are 415 with the body of an unknown type, nothing stored for them
+		refusedResponses.forEach((name, response) -> assertUnsupported(name, response, unknownBody));
+		assertEquals(files.size(), countRows("media_files"));
+		// and every response is 201 image/webp and the bytes are stored as uploaded
 		for (int i = 0; i < responses.size(); i++) {
 			Response response = responses.get(i);
 			assertEquals(201, response.statusCode(), "file " + i);
