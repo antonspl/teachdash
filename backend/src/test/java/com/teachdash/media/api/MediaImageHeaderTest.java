@@ -184,7 +184,7 @@ class MediaImageHeaderTest extends MediaApiTest {
 	@DisplayName("[media-files/R1-S16] A WebP of each kind of chunk header is accepted, and the RIFF size is not checked")
 	void aWebpOfEachKindOfChunkHeaderIsAcceptedAndTheRiffSizeIsNotChecked() {
 		// given a logged-in teacher A and WebP files with a VP8, a VP8L and a VP8X header, and a VP8L file whose RIFF size is 0
-		createTeacher("a@example.com", "teacher-pass-1");
+		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
 		TestClient teacher = loggedInAs("a@example.com");
 		List<byte[]> files = List.of(
 				ImageFixtures.webpVp8(16, 16),
@@ -205,10 +205,12 @@ class MediaImageHeaderTest extends MediaApiTest {
 		// when teacher A uploads each of them
 		Map<String, Response> refusedResponses = new LinkedHashMap<>();
 		refused.forEach((name, bytes) -> refusedResponses.put(name, upload(teacher, "image/webp", bytes)));
+		long usedAfterRefused = usedBytes(teacherA);
 		List<Response> responses = files.stream().map(bytes -> upload(teacher, "image/webp", bytes)).toList();
 
 		// then the refused ones are 415 with the body of an unknown type, nothing stored for them
 		refusedResponses.forEach((name, response) -> assertUnsupported(name, response, unknownBody));
+		assertEquals(0, usedAfterRefused);
 		assertEquals(files.size(), countRows("media_files"));
 		// and every response is 201 image/webp and the bytes are stored as uploaded
 		for (int i = 0; i < responses.size(); i++) {
