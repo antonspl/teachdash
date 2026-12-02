@@ -93,7 +93,7 @@ agents' commits after reading the report (the flow scripts push too).
   `.agents/reports/<change-name>/<role>-<round>.md` and returns a short summary (the finding
   count, one line per finding, one `Sources skipped:` line); the role files give the exact
   form. The fix-round agent reads the report file in full; the main agent opens it only for
-  a disputed finding, and checks the `Sources skipped:` line from the summary.
+  a disputed finding, to check severities under the re-review rule, or at a delegated gate, and checks the `Sources skipped:` line from the summary.
 
   Test results for reviews: the backend slice `reviewer` reads the test command and
   counts from the `implementer`'s report. The `code-gate-reviewer` reads the CI result

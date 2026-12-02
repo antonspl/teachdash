@@ -43,7 +43,7 @@ Decisions of the main agent on the spec critic's findings (`.agents/reports/work
 
 - M1 (F1). The `spec-writer` reads §2, §3, §5, §7-§10, and §4 or §6 when the change touches secrets or deployment. `config.yaml` points to §2 for the Red rules.
 - M2 (F2). No step table. The main agent and the `change-orchestrator` read `openspec/workflow.md` with `.agents/orchestrator.md`; the `frontend-researcher` rule is stated once, in `workflow.md`.
-- M3 (F3). `.agents/orchestrator.md` keeps the default-mode text; `design.md` D11 lists the eleven sentences that change. The orchestrator's differences are in its role file.
+- M3 (F3). `.agents/orchestrator.md` keeps the default-mode text; `design.md` D11 lists the twelve sentences that change. The orchestrator's differences are in its role file.
 - M4 (F5). CI condition per gate and a delegation that stands for re-requests of the gate (D5).
 - M5 (F6, round 2 F3, F5). The delegation is recorded when received in `.agents/reports/delegated-mode.md` (gitignored, only the main agent writes it: per issue the change name, the active orchestrator, its state and the delegation word for word); the main agent writes the PR `Delegation:` line itself, re-reads the file after a compaction, before starting an orchestrator and before each approval, quotes it in the approval comment, and asks the engineer again when the file and the PR line differ or the file is missing.
 - M6 (F7, F8). The full approval exception only in `workflow.md`, one-line pointers elsewhere; one text of "approved tests MUST NOT be changed" in §2.
@@ -74,7 +74,7 @@ Every subagent reads all 240 lines of the constitution, including §1 (87 lines 
 - Move the Red rules to §2; move the SOPS/age, pipeline, `pg_dump` and VPS details of §4 and §6 to `docs/deployment.md`; shorten §4 and §6 to agent rules plus a pointer.
 - Each role file names the sections it reads (table in `design.md`), with no pointer to `AGENTS.md`. The triage text lives once in the `triage` snippet; the rule on approved tests lives once in §2.
 - Drop the step table of `AGENTS.md`: the main agent reads `openspec/workflow.md` with `.agents/orchestrator.md`.
-- Add an optional orchestrator mode: a new `change-orchestrator` role (`.agents/roles/change-orchestrator.md`), a main-agent file `.agents/delegated-mode.md`, and wording in `workflow.md` for delegated gate approval and questions, a recorded delegation, pushing, resuming and one-at-a-time runs. Today's flow stays the default; `.agents/orchestrator.md` changes in eleven sentences only.
+- Add an optional orchestrator mode: a new `change-orchestrator` role (`.agents/roles/change-orchestrator.md`), a main-agent file `.agents/delegated-mode.md`, and wording in `workflow.md` for delegated gate approval and questions, a recorded delegation, pushing, resuming and one-at-a-time runs. Today's flow stays the default; `.agents/orchestrator.md` changes in twelve sentences only.
 - Fix the stale references listed under Research; update `CODEOWNERS`, `config.yaml`, `CONTRIBUTING.md`.
 
 ## Capabilities
