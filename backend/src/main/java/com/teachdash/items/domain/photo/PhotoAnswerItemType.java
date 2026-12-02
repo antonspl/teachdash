@@ -92,6 +92,11 @@ public class PhotoAnswerItemType implements ItemType<PhotoAnswerPayload> {
 	}
 
 	@Override
+	public boolean linksFiles() {
+		return true;
+	}
+
+	@Override
 	public List<UUID> answerMediaIds(JsonNode answer) {
 		JsonNode ids = answer == null || !answer.isObject() ? null : answer.get(MEDIA_IDS);
 		List<UUID> result = new ArrayList<>();
