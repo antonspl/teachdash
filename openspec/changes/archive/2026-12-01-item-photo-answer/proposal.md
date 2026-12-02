@@ -27,11 +27,19 @@ Fix round after the spec critique, decisions as given:
 | 14 | R2-S4 compares bodies per error and adds that a file linked to this same answer and listed again passes (`[F3]` to I1 passes, `[F3, F2]` fails at `mediaIds[1]`). |
 | 15 | media-cleanup R1-S14 to R1-S16 cover answer files of any kind; R2-S9 uses exact answers and `answer_media` counts. |
 
+Fix round after the final code review, decisions as given:
+
+| # | Decision |
+|---|---|
+| 16 | Readable image header, both paths. An image upload (the teacher library upload, media-files R1, and the student answer photo upload, R4) is accepted only when its header parses fully and gives a width and height above zero, for each accepted image type (JPEG up to a SOFn segment, PNG a complete IHDR chunk, WebP a complete VP8, VP8L or VP8X header, GIF the logical screen size). Otherwise it is refused like any unknown type (415, same body). No new dependency, no full decode; one rule for both paths (shared code). Scenarios: a 3-byte file with the JPEG magic is 415 on both endpoints and nothing is stored or counted against any quota; a truncated PNG is 415. This changes media-files library behaviour (R1 MODIFIED, R1-S14). |
+| 17 | A student cannot resubmit a photo already linked to their answer if it was uploaded under a previous teacher; the submit is refused like any foreign file (400 `INVALID_FORMAT` at the photo's field) and the student must upload it again (item-photo-answer R2-S14). |
+| 18 | Code nits only, no spec change: a very long line in `VoiceRecordingItemType` and unrelated blank lines in `AnswerFileSniffer`. |
+
 Spec-writer notes (no decision taken; each is open to the engineer's change):
 
 - Decision 5 checked in the code: `VoiceRecordingItemType.validateAnswer` asks `AnswerFileLookup.isFreeAnswerFile(studentId, itemId, mediaId)`, whose query (`MediaFileRepository.isFreeAnswerFile`) has no `kind` condition. Today a voice-recording answer would accept an image file. So item-voice-recording R2 is MODIFIED and R2-S13 is added; the lookup gets the required kind (design D3).
 - Decision 4 changes the existing scenario media-files R4-S2, which lists a JPEG and a PNG as refused on the student path; the MODIFIED R4 replaces them in that list with a GIF and an SVG. GIF stays refused (the decision names JPEG, PNG and WebP only).
-- R numbers: the issue reserves `item-photo-answer` R1-R2; media-files R4, item-voice-recording R2 and student-content R3 are MODIFIED, so the change has five requirements.
+- R numbers: the issue reserves `item-photo-answer` R1-R2; media-files R4, item-voice-recording R2 and student-content R3 are MODIFIED, so the change had five requirements; the fix round adds media-files R1 (MODIFIED), so it has six.
 - The MODIFIED requirement texts are copies of the main ones plus only the intended clause (voice R2 and media-files R4 are kept within 500 characters).
 
 ## Research angles
@@ -57,13 +65,13 @@ A student who does written work (handwriting, a notebook, a drawing) needs to an
 - `item-photo-answer`: R1 (payload, limits, student view) and R2 (answering with photos).
 
 ### Modified Capabilities
-- `media-files`: R4 MODIFIED (images in answer uploads).
+- `media-files`: R4 MODIFIED (images in answer uploads); R1 MODIFIED (an image needs a readable header, also in the library).
 - `item-voice-recording`: R2 MODIFIED (the file must be audio).
 - `student-content`: R3 MODIFIED (R3-S4 lists the 19th type; nothing else changes).
 
 ## Impact
 
-- Backend: new `items/domain/photo` type (payload, student view, answer hook); `AnswerFileLookup` and its query get the required kind; `AnswerFileSniffer` accepts the three image formats; `MediaService` takes the student upload kind from the match; the voice hook passes `audio`.
+- Backend: new `items/domain/photo` type (payload, student view, answer hook); `AnswerFileLookup` and its query get the required kind; `AnswerFileSniffer` accepts the three image formats; one shared header parser used by `MediaSniffer` and `AnswerFileSniffer`; `MediaService` takes the student upload kind from the match; the voice hook passes `audio`.
 - Tests: `items/api`, `items/domain/photo`, `answers/api`, `answers/persistence`, `media/api`.
 - No new dependency, no migration, no frontend change (the camera and upload UI is a separate FE issue).
 

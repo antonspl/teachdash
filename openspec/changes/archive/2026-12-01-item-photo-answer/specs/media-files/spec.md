@@ -1,7 +1,80 @@
 ## MODIFIED Requirements
 
+### Requirement: R1 A teacher uploads an image or audio file to their library
+`POST /api/teacher/media` (part `file`, CSRF header) SHALL store the file and return 201 `{id, kind, contentType, sizeBytes}`. Only the bytes decide the type (JPEG, PNG, WebP, GIF, MP3, M4A), else 415 `UNSUPPORTED_FILE_TYPE`; an image needs a readable header (R1-S14). No or empty `file`: 400 `VALIDATION_FAILED` (field `file`, `REQUIRED`); malformed multipart: 400 `MALFORMED_REQUEST`. A short transaction locks the user row, checks the quota and inserts the row. A file has no `en` or `ru` text.
+
+#### Scenario: media-files/R1-S1 A teacher uploads a JPEG and gets its id
+- **GIVEN** a logged-in teacher A and a valid JPEG of 800 bytes
+- **WHEN** teacher A uploads it as the part `file`
+- **THEN** the response is 201 with exactly the properties `id`, `kind` "image", `contentType` "image/jpeg" and `sizeBytes` 800, and there is one `media_files` row with that id, `teacher_id` of teacher A, the same kind, content type and size, the sha256 of the bytes, and a `storage_key` for which the storage holds exactly the uploaded bytes
+
+#### Scenario: media-files/R1-S2 Each allowed type is accepted with its kind
+- **GIVEN** a logged-in teacher A and small valid files of the types PNG, WebP, GIF, MP3 with an ID3 tag, MP3 with only a valid frame sync, and M4A with each of the major brands `M4A ` and `M4B `
+- **WHEN** teacher A uploads each of them
+- **THEN** each response is 201 with the kind and content type "image" "image/png", "image" "image/webp", "image" "image/gif", "audio" "audio/mpeg", "audio" "audio/mpeg", and "audio" "audio/mp4" for the two M4A files
+
+#### Scenario: media-files/R1-S3 The type comes from the bytes, not from the name or the header
+- **GIVEN** a logged-in teacher A, a valid PNG, and an HTML page
+- **WHEN** teacher A uploads the PNG with the file name "song.mp3" and the part header `Content-Type: audio/mpeg`, and the HTML page with the file name "photo.png" and the part header `Content-Type: image/png`
+- **THEN** the first response is 201 with kind "image" and content type "image/png", the second is 415 with code `UNSUPPORTED_FILE_TYPE` and no `errors` property, and only the PNG is stored
+
+#### Scenario: media-files/R1-S4 Other types and near misses are rejected and nothing is stored
+- **GIVEN** a logged-in teacher A and these non-empty files, each declared as `image/png`: an SVG, a PDF, a video with the `ftyp` major brand `qt  `, an MP4 with the major brand `isom` and one with `mp42`, each listing `M4A ` among its compatible brands (as a phone video may; only the major brand at offset 8 counts, compatible brands are ignored), a file starting with a truncated `ftyp` box of fewer than 12 bytes, a text file with a JPEG file name, the first 3 bytes of a PNG signature, an AAC stream starting with the ADTS header `FF F1`, bytes starting with `FF FF`, a RIFF file of the form `WAVE`, and a file starting with `GIF88a`
+- **WHEN** teacher A uploads each of them
+- **THEN** each response is 415 with code `UNSUPPORTED_FILE_TYPE` and no `errors` property, and the library has no row, the storage has no stored file and no temp file, and teacher A's `usedBytes` is 0
+
+#### Scenario: media-files/R1-S5 A missing or empty file part is a validation error
+- **GIVEN** a logged-in teacher A
+- **WHEN** teacher A sends a multipart upload with no part `file`, and one with the part `file` of zero bytes
+- **THEN** both responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "file", code: "REQUIRED"}]`, and nothing is stored
+
+#### Scenario: media-files/R1-S6 The key and the row hold no upload name, teacher id or item data
+- **GIVEN** a logged-in teacher A and a valid GIF
+- **WHEN** teacher A uploads it with the file name "Секретный план урока.gif"
+- **THEN** the response is 201 with exactly the properties `id`, `kind`, `contentType` and `sizeBytes` and does not contain "Секретный", the `storage_key` matches `^[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f-]{36}$` with its first two directories equal to the first four characters of the uuid after them, it contains neither the id of teacher A nor the returned `id`, and no text column of the `media_files` row holds the upload name
+
+#### Scenario: media-files/R1-S7 Only a teacher with the CSRF header can upload
+- **GIVEN** a valid PNG, a logged-in admin, a logged-in student, a logged-in teacher A, and a client with no session
+- **WHEN** the client with no session, the admin and the student upload it, and teacher A uploads it without the CSRF header
+- **THEN** the responses are 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`, 403 `FORBIDDEN` and 403 `CSRF_INVALID`, and nothing is stored
+
+#### Scenario: media-files/R1-S8 A deactivated teacher can neither upload, read limits nor read a file
+- **GIVEN** a teacher A with a stored file, who logged in and is then deactivated, and a valid PNG
+- **WHEN** teacher A uploads the PNG, requests `GET /api/teacher/media/limits` and requests `GET /api/media/{id}` of the stored file
+- **THEN** all three responses are 401 with code `UNAUTHENTICATED`, and nothing is stored
+
+#### Scenario: media-files/R1-S9 The FileStorage contract holds
+- **GIVEN** the `FileStorage` contract run against the disk implementation on a temp directory
+- **WHEN** a stream is put under a key, opened whole, opened from an offset with a length, checked with exists, deleted and checked again, and a put is made with a stream that throws after some bytes
+- **THEN** the put returns the size and sha256 computed while streaming, the opened bytes equal the put bytes (whole and in the range), exists is true then false, and the failed put throws and leaves no file under the key and no temp file in the directory
+
+#### Scenario: media-files/R1-S10 A failed storage write leaves no row and no usage
+- **GIVEN** a logged-in teacher A and a storage whose put throws after some bytes
+- **WHEN** teacher A uploads a valid PNG
+- **THEN** the response is 500 with code `INTERNAL_ERROR` and no stack trace, no `media_files` row exists, no stored file and no temp file remains, and `usedBytes` of teacher A is unchanged
+
+#### Scenario: media-files/R1-S11 A failed row insert leaves no row and no bytes
+- **GIVEN** a logged-in teacher A and a repository whose insert throws
+- **WHEN** teacher A uploads a valid PNG
+- **THEN** the response is 500 with code `INTERNAL_ERROR` and no stack trace, no `media_files` row exists and `usedBytes` of teacher A is unchanged, and the storage holds no bytes for the upload
+
+#### Scenario: media-files/R1-S12 Deleting a teacher removes the rows of their files
+- **GIVEN** teacher A with two files and teacher B with one file, all stored
+- **WHEN** teacher A is deleted in the database
+- **THEN** the two rows of teacher A are gone by cascade, the row of teacher B stays, and the bytes of all three files stay in the storage (removed later by #265)
+
+#### Scenario: media-files/R1-S13 A multipart request without a boundary is a bad request and nothing is stored
+- **GIVEN** a logged-in teacher A
+- **WHEN** teacher A sends `POST /api/teacher/media` with `Content-Type: multipart/form-data` and no boundary
+- **THEN** the response is 400 with code `MALFORMED_REQUEST` and no `errors` property, and no row, stored file or temp file exists
+
+#### Scenario: media-files/R1-S14 An image with an unreadable header is refused like any unknown type, and nothing is stored or counted
+- **GIVEN** a logged-in teacher A and these files, each declared as `image/jpeg`: 3 bytes `FF D8 FF`, a JPEG with markers but no SOFn segment before the end of the file, a JPEG whose SOFn gives width 0, a PNG with the signature and no complete IHDR chunk, a PNG whose IHDR gives height 0, a WebP with `RIFF`, `WEBP` and a VP8L chunk header but no VP8L header bytes, a GIF with `GIF89a` and no logical screen size, plus a valid JPEG, PNG, WebP and GIF whose headers parse
+- **WHEN** teacher A uploads each of them to `POST /api/teacher/media`
+- **THEN** the first seven responses are 415 `UNSUPPORTED_FILE_TYPE` with no `errors` property and the same body as for an unknown type (apart from `instance`), nothing is stored and no row exists for them, `usedBytes` stays 0 after them; the four valid files are 201 with their kind and content type
+
 ### Requirement: R4 A student uploads an answer file, within a size limit and a quota of their own
-`POST /api/student/media` (part `file`, CSRF header) SHALL store an answer file, 201 `{id, kind, contentType, sizeBytes}`. Checks in order: auth, role, CSRF, the student's teacher (none: 404), `Content-Length` over limit plus allowance (413), the bytes: WebM or MP4 (kind `audio`), JPEG, PNG or WebP (kind `image`), else 415; over 10 MB (413 `FILE_TOO_LARGE`); student quota 200 MB (409 `MEDIA_QUOTA_EXCEEDED` with `limitBytes`); teacher answer cap (409, no `limitBytes`). Kept as uploaded.
+`POST /api/student/media` (part `file`, CSRF header) SHALL store an answer file, 201 `{id, kind, contentType, sizeBytes}`. Checks in order: auth, role, CSRF, the student's teacher (none: 404), `Content-Length` over limit plus allowance (413), the bytes: WebM or MP4 (kind `audio`), valid JPEG, PNG or WebP (kind `image`), else 415; over 10 MB (413 `FILE_TOO_LARGE`); student quota 200 MB (409 `MEDIA_QUOTA_EXCEEDED` with `limitBytes`); teacher answer cap (409, no `limitBytes`). Kept as uploaded.
 
 #### Scenario: media-files/R4-S1 A student uploads a WebM and an MP4 recording and gets their ids
 - **GIVEN** a logged-in student Anna of teacher A, a valid WebM of 800 bytes (the EBML header with DocType "webm", as Chrome records Opus) and small valid MP4 files with the major brands `M4A `, `isom`, `mp42` and `dash`
@@ -87,3 +160,8 @@
 - **GIVEN** the test limits of R4-S5 (answer file 1000, student quota 3000), a logged-in student Anna whose answer files hold 1900 bytes, a logged-in teacher A, valid PNG files of 1000 and 1001 bytes, valid JPEG files of 600 and 100 bytes, a PNG of 1000 bytes for the library, a GIF, an HTML page declared as `image/jpeg`, a text file named "photo.jpg" and a JPEG cut after 2 bytes
 - **WHEN** Anna uploads the PNG of 1000 bytes, the PNG of 1001 bytes, the JPEG of 600 bytes, the JPEG of 100 bytes, the GIF, the HTML page, the text file and the cut JPEG, and teacher A uploads the library PNG of 1000 bytes to `POST /api/teacher/media`
 - **THEN** the responses for Anna are 201 `image` (the PNG of 1000 bytes, Anna now holds 2900), 413 `FILE_TOO_LARGE` with `limitBytes` 1000 and no `errors` property, 409 `MEDIA_QUOTA_EXCEEDED` with `limitBytes` 3000, 201 `image` (Anna now holds exactly 3000), and 415 `UNSUPPORTED_FILE_TYPE` for the GIF, the HTML page, the text file and the cut JPEG; only the two accepted files are stored for Anna; teacher A's response is 201, its row has no `student_id`, the limits show `usedBytes` 1000 for the library, and Anna's answer files still hold 3000 bytes
+
+#### Scenario: media-files/R4-S18 A photo with an unreadable header is refused like any unknown type, and nothing is stored or counted
+- **GIVEN** the test limits of R4-S5, a logged-in student Anna of teacher A whose answer files hold 100 bytes, and these files: 3 bytes `FF D8 FF`, a JPEG with markers but no SOFn segment, a JPEG whose SOFn gives height 0, a PNG with the signature and no complete IHDR chunk, a WebP with `RIFF`, `WEBP` and a VP8L chunk header but no VP8L header bytes, plus a JPEG with an EXIF block before its SOFn, a PNG and a WebP whose headers parse
+- **WHEN** Anna uploads each of them to `POST /api/student/media`
+- **THEN** the first five responses are 415 `UNSUPPORTED_FILE_TYPE` with no `errors` property, bodies equal apart from `instance` and equal to the body for a GIF, nothing is stored, no row exists and Anna's answer files still hold 100 bytes plus only the three valid files; the three valid files are 201 `image`

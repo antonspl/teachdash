@@ -24,6 +24,13 @@
 - [x] 3.5 Check that no prompt or file content is logged and that no `rejectedValue` carries a media id (constitution section 5; a review task), and that every query is scoped by the student, the teacher or `teacher_students`
 - [x] 3.6 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
+## 4. Review fixes
+
+- [ ] 4.1 Tests first. Add tests for media-files R1-S14, R4-S18 and item-photo-answer R2-S14 (the 3-byte JPEG magic and the truncated PNG are 415 on both endpoints, nothing stored, no quota used). Fixtures: the tiny fake images would now be refused and must become minimal valid headers that keep each scenario's meaning: `PhotoFixtures.jpeg(int)` and `jpegWithExif(int)` (no SOFn segment: add a SOF0 with width and height above zero after the APP block), `MediaFixtures.webp()` and `PhotoFixtures.webp(int)` (a VP8L chunk header only: add the `2F` byte and the packed sizes); `PhotoFixtures.png(int)` already has a 1x1 IHDR; `MediaFixtures.jpeg()`, `png()` and `gif()` are real images from `ImageIO`; check every test that builds its own magic bytes (grep `0xD8`, `RIFF`, `WEBP`, `GIF89a`). Verify each new test fails at its THEN step
+- [ ] 4.2 Code: one shared header parser in the media domain used by `MediaSniffer` and `AnswerFileSniffer`, and the larger head read in `MediaService` (design D5a); the photo hook requires the file's `teacher_id` to be the current teacher also for a file linked to the same answer (R2-S14); verify R1-S1 to R1-S14, R4-S1 to R4-S18 and R2-S1 to R2-S14 pass
+- [ ] 4.3 Code nits: shorten the very long line in `VoiceRecordingItemType` (the lookup call in `validateAnswer`) and remove the unrelated blank lines added to `AnswerFileSniffer`
+- [ ] 4.4 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green
+
 ## Workflow follow-up
 
 - Code review gate: the `code-gate-reviewer` runs, then the engineer approves the code in the PR.

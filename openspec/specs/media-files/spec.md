@@ -7,7 +7,7 @@ Lets a teacher upload image and audio files to their own library, within per-kin
 ## Requirements
 
 ### Requirement: R1 A teacher uploads an image or audio file to their library
-Only a teacher may upload: `POST /api/teacher/media` (part `file`, CSRF header) SHALL store the file and return 201 `{id, kind, contentType, sizeBytes}`. Only the bytes decide the type (JPEG, PNG, WebP, GIF, MP3, M4A), else 415 `UNSUPPORTED_FILE_TYPE`. No or empty `file`: 400 `VALIDATION_FAILED` (field `file`, `REQUIRED`); malformed multipart: 400 `MALFORMED_REQUEST`. A short transaction locks the user row, checks the quota and inserts the row. A file has no `en` or `ru` text.
+`POST /api/teacher/media` (part `file`, CSRF header) SHALL store the file and return 201 `{id, kind, contentType, sizeBytes}`. Only the bytes decide the type (JPEG, PNG, WebP, GIF, MP3, M4A), else 415 `UNSUPPORTED_FILE_TYPE`; an image needs a readable header (R1-S14). No or empty `file`: 400 `VALIDATION_FAILED` (field `file`, `REQUIRED`); malformed multipart: 400 `MALFORMED_REQUEST`. A short transaction locks the user row, checks the quota and inserts the row. A file has no `en` or `ru` text.
 
 #### Scenario: media-files/R1-S1 A teacher uploads a JPEG and gets its id
 - **GIVEN** a logged-in teacher A and a valid JPEG of 800 bytes
@@ -73,6 +73,11 @@ Only a teacher may upload: `POST /api/teacher/media` (part `file`, CSRF header) 
 - **GIVEN** a logged-in teacher A
 - **WHEN** teacher A sends `POST /api/teacher/media` with `Content-Type: multipart/form-data` and no boundary
 - **THEN** the response is 400 with code `MALFORMED_REQUEST` and no `errors` property, and no row, stored file or temp file exists
+
+#### Scenario: media-files/R1-S14 An image with an unreadable header is refused like any unknown type, and nothing is stored or counted
+- **GIVEN** a logged-in teacher A and these files, each declared as `image/jpeg`: 3 bytes `FF D8 FF`, a JPEG with markers but no SOFn segment before the end of the file, a JPEG whose SOFn gives width 0, a PNG with the signature and no complete IHDR chunk, a PNG whose IHDR gives height 0, a WebP with `RIFF`, `WEBP` and a VP8L chunk header but no VP8L header bytes, a GIF with `GIF89a` and no logical screen size, plus a valid JPEG, PNG, WebP and GIF whose headers parse
+- **WHEN** teacher A uploads each of them to `POST /api/teacher/media`
+- **THEN** the first seven responses are 415 `UNSUPPORTED_FILE_TYPE` with no `errors` property and the same body as for an unknown type (apart from `instance`), nothing is stored and no row exists for them, `usedBytes` stays 0 after them; the four valid files are 201 with their kind and content type
 
 ### Requirement: R2 Uploads are limited by size per kind and by a library quota, and the teacher can read the limits
 Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quota. Over a kind's limit or the multipart limit (largest) gives 413 `FILE_TOO_LARGE`; over the quota gives 409 `MEDIA_QUOTA_EXCEEDED`, both with `limitBytes`: a pre-check with no write, then the check under the user row lock after the write, whose bytes are deleted before the 409. Exactly at a limit is accepted. `GET /api/teacher/media/limits` SHALL return limits, types and usage.
@@ -226,7 +231,7 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 - **THEN** teacher B's response is 404 `NOT_FOUND` with no `errors` property, no `ETag`, none of the file's bytes or content type, and a body equal apart from `instance` to the 404 of an unknown id (not 304); teacher A's response is 404 too, Anna's is 200 with the whole file, and `media_files.teacher_id` is still teacher A's
 
 ### Requirement: R4 A student uploads an answer file, within a size limit and a quota of their own
-`POST /api/student/media` (part `file`, CSRF header) SHALL store an answer file, 201 `{id, kind, contentType, sizeBytes}`. Checks in order: auth, role, CSRF, the student's teacher (none: 404), `Content-Length` over limit plus allowance (413), the bytes: WebM or MP4 (kind `audio`), JPEG, PNG or WebP (kind `image`), else 415; over 10 MB (413 `FILE_TOO_LARGE`); student quota 200 MB (409 `MEDIA_QUOTA_EXCEEDED` with `limitBytes`); teacher answer cap (409, no `limitBytes`). Kept as uploaded.
+`POST /api/student/media` (part `file`, CSRF header) SHALL store an answer file, 201 `{id, kind, contentType, sizeBytes}`. Checks in order: auth, role, CSRF, the student's teacher (none: 404), `Content-Length` over limit plus allowance (413), the bytes: WebM or MP4 (kind `audio`), valid JPEG, PNG or WebP (kind `image`), else 415; over 10 MB (413 `FILE_TOO_LARGE`); student quota 200 MB (409 `MEDIA_QUOTA_EXCEEDED` with `limitBytes`); teacher answer cap (409, no `limitBytes`). Kept as uploaded.
 
 #### Scenario: media-files/R4-S1 A student uploads a WebM and an MP4 recording and gets their ids
 - **GIVEN** a logged-in student Anna of teacher A, a valid WebM of 800 bytes (the EBML header with DocType "webm", as Chrome records Opus) and small valid MP4 files with the major brands `M4A `, `isom`, `mp42` and `dash`
@@ -312,3 +317,8 @@ Limits: image 10 MB, audio 30 MB, quota 1 GB per teacher. Order: type, size, quo
 - **GIVEN** the test limits of R4-S5 (answer file 1000, student quota 3000), a logged-in student Anna whose answer files hold 1900 bytes, a logged-in teacher A, valid PNG files of 1000 and 1001 bytes, valid JPEG files of 600 and 100 bytes, a PNG of 1000 bytes for the library, a GIF, an HTML page declared as `image/jpeg`, a text file named "photo.jpg" and a JPEG cut after 2 bytes
 - **WHEN** Anna uploads the PNG of 1000 bytes, the PNG of 1001 bytes, the JPEG of 600 bytes, the JPEG of 100 bytes, the GIF, the HTML page, the text file and the cut JPEG, and teacher A uploads the library PNG of 1000 bytes to `POST /api/teacher/media`
 - **THEN** the responses for Anna are 201 `image` (the PNG of 1000 bytes, Anna now holds 2900), 413 `FILE_TOO_LARGE` with `limitBytes` 1000 and no `errors` property, 409 `MEDIA_QUOTA_EXCEEDED` with `limitBytes` 3000, 201 `image` (Anna now holds exactly 3000), and 415 `UNSUPPORTED_FILE_TYPE` for the GIF, the HTML page, the text file and the cut JPEG; only the two accepted files are stored for Anna; teacher A's response is 201, its row has no `student_id`, the limits show `usedBytes` 1000 for the library, and Anna's answer files still hold 3000 bytes
+
+#### Scenario: media-files/R4-S18 A photo with an unreadable header is refused like any unknown type, and nothing is stored or counted
+- **GIVEN** the test limits of R4-S5, a logged-in student Anna of teacher A whose answer files hold 100 bytes, and these files: 3 bytes `FF D8 FF`, a JPEG with markers but no SOFn segment, a JPEG whose SOFn gives height 0, a PNG with the signature and no complete IHDR chunk, a WebP with `RIFF`, `WEBP` and a VP8L chunk header but no VP8L header bytes, plus a JPEG with an EXIF block before its SOFn, a PNG and a WebP whose headers parse
+- **WHEN** Anna uploads each of them to `POST /api/student/media`
+- **THEN** the first five responses are 415 `UNSUPPORTED_FILE_TYPE` with no `errors` property, bodies equal apart from `instance` and equal to the body for a GIF, nothing is stored, no row exists and Anna's answer files still hold 100 bytes plus only the three valid files; the three valid files are 201 `image`
