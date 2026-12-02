@@ -52,7 +52,7 @@ Check:
 - No unrequested changes to `scripts/flow/`, `scripts/setup-agents`, `.agents/roles/`, `.agents/design/` or the
   permission files (`.claude/settings.json`, `opencode.json`, `.codex/rules/`).
 
-Open the report with a summary line. Open the report with a summary line. A finding's place is file:line.
+Open the report with a summary line. A finding's place is file:line.
 {{snippet:report-format}}
 For a PR touching `frontend/src` the report ends with a "Sources used" block: the files and sections read, and the doubt trigger for any source read beyond the excerpt, the core files and the index. The report stays in the message: you write no file.
 
