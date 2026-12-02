@@ -113,7 +113,7 @@ jobs:
       - name: Design index
         run: |
           python3 -I scripts/check-design-index
-          # Negative controls on a temporary copy: a renamed heading and an uncovered new heading must fail.
+          # Negative controls on a temporary copy: a renamed heading, an uncovered new heading and an uncovered new ## section must fail.
           tmp=$(mktemp -d)
           mkdir -p "$tmp/scripts" "$tmp/.agents/design"
           cp scripts/check-design-index "$tmp/scripts/"
@@ -126,6 +126,11 @@ jobs:
           if python3 -I "$tmp/scripts/check-design-index" > "$tmp/out"; then echo "Uncovered heading was not caught."; exit 1; fi
           cat "$tmp/out"
           grep -q 'Components/Brand new component' "$tmp/out"
+          cp .agents/design/design-code.md "$tmp/.agents/design/design-code.md"
+          printf '\n## Brand new section\n\nText.\n' >> "$tmp/.agents/design/design-code.md"
+          if python3 -I "$tmp/scripts/check-design-index" > "$tmp/out"; then echo "Uncovered ## section was not caught."; exit 1; fi
+          cat "$tmp/out"
+          grep -q 'design-code.md#Brand new section' "$tmp/out"
 
   e2e:
     runs-on: ubuntu-latest

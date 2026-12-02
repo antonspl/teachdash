@@ -31,10 +31,15 @@ field() {
 
 # Prints a role's text after the frontmatter. A line {{snippet:name}} is replaced
 # by the text of $SNIPPETS/name.md (validate_roles has checked that it exists).
+# The note line "This file includes the snippets..." is not part of the output.
 body() {
   awk -v dir="$SNIPPETS" '
     /^---$/ && n < 2 { n++; next }
     n < 2 { next }
+    # The human-only "This file includes the snippets..." note is dropped, with the blank line after it.
+    /^This file includes the snippets? / { skip = 1; next }
+    skip && $0 == "" { skip = 0; next }
+    { skip = 0 }
     /^[{][{]snippet:[A-Za-z0-9_-]+[}][}]$/ {
       path = dir "/" substr($0, 11, length($0) - 12) ".md"
       r = (getline line < path)

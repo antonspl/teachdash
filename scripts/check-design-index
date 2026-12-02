@@ -6,8 +6,9 @@ Run from anywhere as: python3 -I scripts/check-design-index
 1. Every `file.md` or `file.md#Heading` reference in the index resolves: the file
    exists and the heading is a `##` or `###` heading of it (`Parent/Child` is a `###`
    under its `##` parent).
-2. Every heading of the mapped design-code.md sections (Tokens, Buttons, icons and
-   tooltips, Components) has a reference in the index.
+2. Every `##` heading of design-code.md has a reference in the index, and so does every
+   `###` heading of the mapped sections (Tokens, Buttons, icons and tooltips, Components).
+   A new `##` section therefore fails until the index names it.
 
 Exit 0 when both hold, 1 otherwise, naming each problem heading.
 """
@@ -67,7 +68,7 @@ def main():
     for level, text in headings("design-code.md"):
         if level == 2:
             parent = text
-        if parent in MAPPED:
+        if level == 2 or parent in MAPPED:
             ref = "design-code.md#" + (text if level == 2 else parent + "/" + text)
             if ref not in named:
                 problems.append("uncovered heading: " + ref)
