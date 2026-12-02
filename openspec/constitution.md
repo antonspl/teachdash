@@ -38,7 +38,7 @@ with its own issue, spec and PR.
    open questions and ambiguities, and propose research angles. Get the engineer's
    answers and agreement on the angles, or, except for a change touching
    `frontend/src`, agreement that a small task needs none. A change touching
-   `frontend/src` always gets at least one frontend-researcher at Clarify (AGENTS.md).
+   `frontend/src` always gets at least one frontend-researcher at Clarify (`.agents/orchestrator.md`).
    Record the answers in the proposal. Keep it short: ask only what the issue and
    the exploration do not already answer.
 3. **Research** — one researcher agent per agreed angle; angles about the UI go to
@@ -71,9 +71,9 @@ with its own issue, spec and PR.
    section, the design code (#171), `project-rules.md` and WCAG 2.2 AA are fixed in
    the PR too, and so are `visual-criteria.md` findings where the screenshot departs
    from the "UI design" visual plan. Findings from the vendored sources become
-   issues, and so does every other finding, so rare edge cases do not add more
-   review rounds.
-11. **Archive** — merge spec deltas into `openspec/specs/`, in the same PR.
+   issues, and so does every other finding. Reviewers report every finding in one pass
+   and triage after reporting, so findings do not arrive in later review rounds.
+11. **Archive** — merge spec deltas into `openspec/specs/`, in the same PR. If a review missed something that was found later, add it as a lesson to the "Past misses to look for" snippet of the matching role in `.agents/roles/snippets/`, in the same PR that finds the miss.
 12. **Final review** — mark the PR ready. A code owner other than the engineer
     reviews spec, tests and code together and approves the PR on GitHub. Then anyone on
     the team merges it (with `ci-ok` green). Only the owner may merge without an

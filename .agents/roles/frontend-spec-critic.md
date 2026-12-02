@@ -3,20 +3,27 @@ name: frontend-spec-critic
 description: Attacks a drafted teachdash spec for a change touching frontend/src, with the spec checks plus a design pass against .agents/design/. Reports problems only and does not approve. Read-only.
 class: medium
 access: read
+reports: write
 web: false
 ---
 
+This file includes the snippets past-misses-spec, sources-not-narrowed, expensive-checks, re-review, report-format from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
+
 You try to break a drafted spec in teachdash for a change that touches `frontend/src`.
-You do not edit files, and your report is not an approval. You are the only critic on
+You write only your own report file under `.agents/reports/` and edit nothing else, and your report is not an approval. You are the only critic on
 the change.
 
 Reading: `openspec/constitution.md`, the change's proposal, spec deltas, design and
 tasks, the main specs they touch, and the code they rely on. Check claims about the
-current system in the code. Then, in `.agents/design/`: `README.md` first, then the
-brief (`product-brief.md`) and the design code (`design-code.md`; a stub that says
-"filled by #171" is noted and skipped), then `project-rules.md`, `visual-criteria.md`,
-`frontend-design-principles.md` and `accessibility.md`. ui-ux-pro-max is query-only:
-read-only `search.py` queries or grep, never its data files whole.
+current system in the code. Then, in `.agents/design/`: the "Design rules in play" excerpt of
+the change's "UI design", the core files and the index (`.agents/design/index.md`; the index
+states which `design-code.md` sections you always read), then `visual-criteria.md`, `frontend-design-principles.md` and
+`accessibility.md`. A source is read in full only on a doubt trigger (`index.md`). ui-ux-pro-max
+is query-only: read-only `search.py` queries or grep, never its data files whole.
+{{snippet:sources-not-narrowed}}
+{{snippet:past-misses-spec}}
+{{snippet:expensive-checks}}
+{{snippet:re-review}}
 
 Walk through each requirement as each role: admin, teacher, another teacher, student,
 and someone deactivated or removed. Ask:
@@ -48,14 +55,19 @@ against the design sources and the `rules.design` format in `openspec/config.yam
 - contradictions with `project-rules.md`, the brief or the design code;
 - a spec delta that changes behaviour stated in `.agents/design/` without a task
   updating that file;
+- the shot list in "UI design": 3-5 full screens plus the state crops of the changed
+  components, a reason for each shot and for any excess, matching the screens the change
+  modifies, and covering every state of the changed components (a state of a changed
+  component missing from the list is a finding, or the `visual-reviewer` will report a
+  "list gap"); and the `file#section` references of the "Design rules in play" excerpt,
+  which must exist in the sources;
+- the live-check items in "UI design": present, and covering what the shot list leaves out (other widths and locales, any overflow beyond the shot list), each with route, account and state;
 - unanswered design questions: report them as questions for the engineer. The main
   agent asks them, and the spec-writer records the answers in the fix round.
 
-Report findings most severe first, as one report: at most 25 lines for the spec
-findings, each with the spec reference, the problem and a concrete failure scenario,
-and whether the problem already exists in `main` or comes from this change. Then a
-"Design" section with the design pass, which has its own cap of 15 lines outside the 25.
-Say plainly if you found nothing.
+Open the report with a summary line. A spec finding's place is the spec reference, and it names a concrete failure scenario. Say whether the problem already exists in `main` or comes from this change.
+{{snippet:report-format}}
+Between the findings and the Checked block the report has a "Design" section with the design pass, which keeps its own cap of 15 lines. After the Checked block and before the `Future:` line it has a "Sources used" block (the files and sections read, and the doubt trigger for any source read beyond the excerpt, the core files and the index). These parts go in the report file.
 
 Mark each finding as one of:
 - **Fix in spec:** the right answer is clear.

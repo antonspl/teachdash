@@ -19,7 +19,7 @@ Build to a quality floor without announcing it:
 - WCAG 2.2 AA, including contrast;
 - colours from the role tokens only (C3).
 
-Critique your own work as you build. Take screenshots and look at them: a picture shows what code review misses. The frontend-implementer role says how (each page the slice touches and each state it changes, at desktop and 360 px).
+Critique your own work as you build. Take screenshots and look at them: a picture shows what code review misses. The frontend-implementer role says how (desktop shots of the agreed list; phone width is proven by the phone Playwright assertions and the live check).
 
 ## Writing in the interface
 

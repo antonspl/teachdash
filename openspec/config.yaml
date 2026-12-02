@@ -24,13 +24,14 @@ rules:
   design:
     - Justify every new dependency
     - List Flyway migrations the change adds
-    - 'A change touching frontend/src has a "UI design" section in design.md with these headings: screens touched; layout (desktop and 360 px); states per screen (empty, error, loading, disabled, success); copy (i18n keys and text); a11y (focus order, keyboard, aria-*); components and tokens (reused or new, and each new token listed, since a token is added only when no existing one fits); a visual plan per screen and state (hierarchy, tokens used and new, layout, density). Add an ASCII sketch for a new screen or a significant layout change. A change touching frontend/src with no rendered UI change may instead have one line: "UI design: none, <reason>"'
+    - 'A change touching frontend/src has a "UI design" section in design.md with these headings: screens touched; layout (desktop and 360 px); states per screen (empty, error, loading, disabled, success); copy (i18n keys and text); a11y (focus order, keyboard, aria-*); components and tokens (reused or new, and each new token listed, since a token is added only when no existing one fits); a visual plan per screen and state (hierarchy, tokens used and new, layout, density); the live-check items (states and widths the shots do not cover, with route, account and state); the design rules in play (an excerpt of the design sources, quotes with file#section references); the shot list (the agreed desktop shots: 3-5 full screens plus crops of the states of the changed components, a reason each). Add an ASCII sketch for a new screen or a significant layout change. A change touching frontend/src with no rendered UI change may instead have one line: "UI design: none, <reason>"'
   tasks:
     - Section 1 is "Failing tests" - one backend test per scenario (JUnit 5, Testcontainers, RestAssured), plus stubs (501, marked STUB) and schema migrations so tests compile and fail at their THEN step
     - Section 2 is a single task "Engineer approves tests in the PR" - a hard stop
     - Implementation tasks come only after the review task
     - 'Implementation task groups (after the test review task, or every group in a frontend-only change) are split by layer: a group touches either code under frontend/ or code under backend/, never both, so each group is one slice for one implementer role. Repository tooling (scripts/, for example adding a capability to FRONTEND_CAPABILITIES in scripts/check-scenario-coverage.sh, and config files) may go with either group'
     - 'End with a "Workflow follow-up" section: code review gate, archive in the same PR, mark the PR ready for the final code owner review'
+    - 'For a change touching frontend/: size each slice so an agent context stays under about 150k, splitting by separable work; give each slice targeted Playwright runs (desktop-chromium, with --grep-invert zshots while the temporary zshots spec exists) and leave the full suite on all 3 projects (desktop-chromium, phone-chrome, phone-safari) to the test-runner role, which runs it after the last slice, not to the implementer'
     - 'Exception for a frontend-only change (no backend scenarios): no "Failing tests" section and no test review task. Each task group lands its own Vitest or Playwright tests, one per scenario, with "[<scenario ID>]" at the start of the test title. Tests and code are reviewed together at the code gate'
     - 'Exception for a tooling change (CI, scripts, repository tooling) with skip_specs: true: no "Failing tests" section and no test review task. Each task says how that part is proven, and the proof is recorded in the PR'
 
@@ -42,7 +43,7 @@ operations:
       - Test setup must not call endpoints that are not implemented yet; create data and sessions directly.
       - Pass 2 starts only after the engineer approves the tests in the PR. Do not modify approved tests; if one seems wrong, stop and ask the engineer.
       - Finish pass 2 only when the full test suite is green.
-      - 'A frontend-only change has one pass: no test review stop (constitution section 2). Write tests and code together and finish when all test commands and scripts/check-scenario-coverage.sh pass.'
+      - 'A frontend-only change has one pass: no test review stop (constitution section 2). Write tests and code together and finish when the slice test commands and scripts/check-scenario-coverage.sh pass; for a change touching frontend/, the slice runs targeted Playwright (desktop-chromium) and the test-runner role runs the full suite on all 3 projects after the last slice, not the implementer.'
       - 'A tooling change with skip_specs: true has no "Failing tests" section and no test review stop. Its tasks say how each part is proven; record the proof in the PR.'
   archive:
     guidance:

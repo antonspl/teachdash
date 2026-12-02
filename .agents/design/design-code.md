@@ -1,6 +1,6 @@
 # Design code
 
-The chosen visual direction for the teachdash web client (issue #171, part 2), and the order in which it reaches the code. It ranks above `project-rules.md` (README, C0): where the two differ, this file wins, and "Departures from the project rules" names each difference. The mockup it was chosen from is not part of the repository and nothing here depends on it; every value and rule is written out here. Where the mockup did something that no one has decided as a rule, the text says "in the chosen mockup: ...; decided in <issue>", and a builder or component issue decides it.
+The chosen visual direction for the teachdash web client (issue #171, part 2), and the order in which it reaches the code. It ranks above `project-rules.md` (`index.md`, C0): where the two differ, this file wins, and "Departures from the project rules" names each difference. The mockup it was chosen from is not part of the repository and nothing here depends on it; every value and rule is written out here. Where the mockup did something that no one has decided as a rule, the text says "in the chosen mockup: ...; decided in <issue>", and a builder or component issue decides it.
 
 Contents: Direction; Tokens; Colour; Type; Space and shape; States; Buttons, icons and tooltips; Components; Layout and screens; Copy and languages; Accessibility; Departures from the project rules; Deferred; Redesign plan.
 
@@ -144,7 +144,7 @@ A custom property whose value uses `cqi` is not resolved where it is defined (in
 
 ### Rename map from today's tokens
 
-Done across all `src/ui` CSS in one PR with before and after screenshots; no alias period (the lint would break mid-way otherwise). When a step's `design.md` asks for a before set, the frontend-implementer takes it from `main` before the first slice, the same states by the same method as the after set, into `frontend/screenshots/<change-name>/before/` (an exception in its role, `.agents/roles/frontend-implementer.md`). Map each use by its role, not by its value: some names keep their name and change meaning.
+Done across all `src/ui` CSS in one PR with before and after screenshots; no alias period (the lint would break mid-way otherwise). When a step's `design.md` asks for a before set, the frontend-implementer takes it from `main` before the first slice, by the same method as the after set, desktop only, as few shots as needed, into `frontend/screenshots/<change-name>/before/` (an exception in its role, `.agents/roles/frontend-implementer.md`). Map each use by its role, not by its value: some names keep their name and change meaning.
 
 - `--color-border` splits: `--color-control-border` for fields, selects, secondary buttons, the password toggle, the issued-link input, menu and picker edges; `--color-divider` for rows, panes, bars and card edges. This folds #168.
 - `--color-action-success-*` are removed, and with them the Button `success` variant (green): "Add teacher" and "Create teacher" become the accent primary. The tokens issue (plan step 2) makes this change, because the rename is done in one PR with no aliases.

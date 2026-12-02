@@ -42,3 +42,4 @@ frontend/screenshots/
 .claude/worktrees/
 __pycache__/
 *.pyc
+.agents/reports/

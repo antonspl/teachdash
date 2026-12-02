@@ -352,7 +352,7 @@ check "pr-draft stops on an unreadable issue before pushing" 1 "$(grep -c 'nothi
 sa=$work/sa
 mkdir -p "$sa/scripts" "$sa/.agents/roles"
 cp "$here/../setup-agents" "$sa/scripts/setup-agents"
-printf '%s\n' 'claude.strong = opus' 'claude.medium = sonnet' 'opencode.strong = p/strong' 'opencode.medium = p/medium' 'codex.strong = m high' 'codex.medium = m medium' >"$sa/.agents/models.local"
+printf '%s\n' 'claude.strong = opus' 'claude.medium = sonnet' 'opencode.strong = p/strong' 'opencode.medium = p/medium' 'codex.strong = m high' 'codex.medium = m medium' 'claude.light = haiku' 'opencode.light = p/light' 'codex.light = m low' >"$sa/.agents/models.local"
 desc='[*-&!{>|%@`] say "hi": a \ b #c'
 printf '%s\n' '---' 'name: odd' "description: $desc" 'class: medium' 'access: read' 'web: false' '---' 'Body.' >"$sa/.agents/roles/odd.md"
 (cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
@@ -378,6 +378,121 @@ check "setup-agents rejects a malformed map line" 1 "$(grep -c 'models.local lin
 (cd "$sa" && scripts/setup-agents) >/dev/null 2>&1
 check "setup-agents exits non-zero on a malformed map line" 1 $?
 cp "$work/models.good" "$sa/.agents/models.local"
+
+# Snippet include: a marker line {{snippet:name}} is replaced by the snippet text for
+# all three tools, in the sandbox only (no throwaway role in the real .agents/roles).
+mkdir -p "$sa/.agents/roles/snippets"
+printf '%s\n' 'Snippet first line.' 'Snippet second line.' >"$sa/.agents/roles/snippets/shared.md"
+printf '%s\n' '---' 'name: snip' 'description: Uses a snippet.' 'class: medium' 'access: read' 'web: false' '---' 'Before.' '{{snippet:shared}}' 'After.' >"$sa/.agents/roles/snip.md"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+for out in .claude/agents/snip.md .opencode/agents/snip.md .codex/agents/snip.toml; do
+  check "setup-agents pastes the snippet into $out" 1 "$(grep -c '^Snippet first line\.$' "$sa/$out")"
+  check "setup-agents leaves no snippet marker in $out" 0 "$(grep -c '{{snippet:' "$sa/$out")"
+done
+check "setup-agents keeps the lines around the marker in order" "Before.
+Snippet first line.
+Snippet second line.
+After." "$(grep -A3 '^Before\.$' "$sa/.claude/agents/snip.md")"
+found=0
+for d in "$sa/.claude/agents" "$sa/.opencode/agents" "$sa/.codex/agents"; do
+  for g in "$d"/shared*; do [ -e "$g" ] && found=$((found + 1)); done
+done
+check "setup-agents does not treat a snippet as a role" 0 "$found"
+check "setup-agents --check says ok with a snippet" ok "$(cd "$sa" && scripts/setup-agents --check)"
+echo 'Edited line.' >>"$sa/.agents/roles/snippets/shared.md"
+actual=$(cd "$sa" && scripts/setup-agents --check)
+check "setup-agents --check says stale after a snippet edit" stale "$actual"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>&1
+check "setup-agents --check says ok after rerun following a snippet edit" ok "$(cd "$sa" && scripts/setup-agents --check)"
+check "setup-agents pastes the edited snippet" 1 "$(grep -c '^Edited line\.$' "$sa/.claude/agents/snip.md")"
+
+# generated agents omit the snippet-include note (and the blank line after it), for all three tools.
+printf '%s\n' '---' 'name: note' 'description: Has the note.' 'class: medium' 'access: read' 'web: false' '---' '' 'This file includes the snippets shared from .agents/roles/snippets/ when built.' '' 'Body line.' '{{snippet:shared}}' >"$sa/.agents/roles/note.md"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+for out in .claude/agents/note.md .opencode/agents/note.md .codex/agents/note.toml; do
+  check "generated agents omit the snippet-include note in $out" 0 "$(grep -c 'This file includes the snippets' "$sa/$out")"
+  check "generated agents keep the body after the note in $out" 1 "$(grep -c '^Body line\.$' "$sa/$out")"
+  check "generated agents drop the blank line after the note in $out" 0 "$(awk '$0 == "" && prev == "" && NR > 1 { c++ } { prev = $0 } END { print c + 0 }' "$sa/$out")"
+done
+rm -f "$sa/.agents/roles/note.md"
+
+# An unknown snippet name stops the script and names the snippet.
+printf '%s\n' '---' 'name: snip' 'description: Uses a snippet.' 'class: medium' 'access: read' 'web: false' '---' '{{snippet:missing}}' >"$sa/.agents/roles/snip.md"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "setup-agents exits non-zero on an unknown snippet" 1 $?
+check "setup-agents names the unknown snippet" 1 "$(grep -c "unknown snippet 'missing'" "$work/err")"
+
+# A snippet with three single quotes stops the script (it would break the Codex TOML string).
+printf '%s\n' '---' 'name: snip' 'description: Uses a snippet.' 'class: medium' 'access: read' 'web: false' '---' '{{snippet:shared}}' >"$sa/.agents/roles/snip.md"
+printf '%s\n' "bad '''" >"$sa/.agents/roles/snippets/shared.md"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "setup-agents exits non-zero on a snippet with three single quotes" 1 $?
+check "setup-agents names the snippet with three single quotes" 1 "$(grep -c 'shared.md: must not contain three single quotes' "$work/err")"
+
+# Other validate_roles rejections: CRLF in a snippet, a nested marker, a marker not alone on its line.
+printf '%s\r\n' 'crlf line' >"$sa/.agents/roles/snippets/shared.md"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "setup-agents exits non-zero on a snippet with CRLF" 1 $?
+check "setup-agents names the CRLF snippet" 1 "$(grep -c 'shared.md: CRLF line endings are not supported' "$work/err")"
+printf '%s\n' 'text' '{{snippet:other}}' >"$sa/.agents/roles/snippets/shared.md"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "setup-agents exits non-zero on a nested snippet marker" 1 $?
+check "setup-agents names the nested snippet marker" 1 "$(grep -c 'shared.md: a snippet cannot include another snippet' "$work/err")"
+printf '%s\n' 'Snippet line.' >"$sa/.agents/roles/snippets/shared.md"
+printf '%s\n' '---' 'name: snip' 'description: Uses a snippet.' 'class: medium' 'access: read' 'web: false' '---' 'Text {{snippet:shared}} more.' >"$sa/.agents/roles/snip.md"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "setup-agents exits non-zero on a marker not alone on its line" 1 $?
+check "setup-agents names the marker not alone on its line" 1 "$(grep -c 'snip.md: a snippet marker must be alone on its line' "$work/err")"
+printf '%s\n' '---' 'name: snip' 'description: Uses a snippet.' 'class: medium' 'access: read' 'web: false' '---' '{{snippet:}}' >"$sa/.agents/roles/snip.md"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "empty snippet marker fails" 1 $?
+check "empty snippet marker is named in the message" 1 "$(grep -c 'snip.md: a snippet marker must be alone on its line' "$work/err")"
+rm -rf "$sa/.agents/roles/snippets" "$sa/.agents/roles/snip.md"
+
+# reports: write gives a read role the write tool (Claude), an allow after the deny (opencode)
+# and the report-file sentence (Codex); a read role without the field gets none of these.
+role() { printf '%s\n' '---' "name: $1" "description: Role $1." "class: ${2:-medium}" "access: ${3:-read}" ${4:+"$4"} 'web: false' '---' 'Body.'; }
+role rep medium read 'reports: write' >"$sa/.agents/roles/rep.md"
+role plain >"$sa/.agents/roles/plain.md"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "setup-agents accepts reports: write on a read role with no stderr" 0 "$(wc -c <"$work/err" | tr -d ' ')"
+check "reports: write adds the write tool to the Claude agent" "tools: Read, Grep, Glob, Bash, Write" "$(grep '^tools:' "$sa/.claude/agents/rep.md")"
+check "a read role without reports does not get the write tool" "tools: Read, Grep, Glob, Bash" "$(grep '^tools:' "$sa/.claude/agents/plain.md")"
+deny=$(grep -n 'effect: deny' "$sa/.opencode/agents/rep.md" | head -1 | cut -d: -f1)
+allow=$(grep -n 'resource: ".agents/reports/\*\*"' "$sa/.opencode/agents/rep.md" | cut -d: -f1)
+check "opencode allow for the reports path comes after the deny edit" 1 "$([ -n "$deny" ] && [ -n "$allow" ] && [ "$allow" -gt "$deny" ] && echo 1 || echo 0)"
+check "opencode allow entry is an edit allow" "effect: allow" "$(grep -A1 'resource: ".agents/reports/\*\*"' "$sa/.opencode/agents/rep.md" | tail -1 | sed 's/^ *//')"
+check "opencode role without reports has no allow" 0 "$(grep -c 'effect: allow' "$sa/.opencode/agents/plain.md")"
+# shellcheck disable=SC2016 # the backticks are literal text in the generated sentence
+check "Codex reports role has the report-file sentence" 1 "$(grep -c 'edit nothing except your own report file under `.agents/reports/`' "$sa/.codex/agents/rep.toml")"
+check "Codex reports role does not have the plain read-only sentence" 0 "$(grep -c '^You are read-only\. Do not edit' "$sa/.codex/agents/rep.toml")"
+check "Codex role without reports allows the commands its instructions name" 1 "$(grep -c '^You are read-only\. Do not edit.*except the commands your instructions name\.$' "$sa/.codex/agents/plain.toml")"
+check "Codex role without reports no longer forbids every command" 0 "$(grep -c 'do not run commands that change anything' "$sa/.codex/agents/plain.toml")"
+role rep medium write 'reports: write' >"$sa/.agents/roles/rep.md"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "setup-agents exits non-zero on reports: write with access: write" 1 $?
+check "setup-agents names reports: write with access: write" 1 "$(grep -c 'rep.md: reports: write needs access: read' "$work/err")"
+role rep medium read 'reports: read' >"$sa/.agents/roles/rep.md"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "setup-agents names a reports value other than write" 1 "$(grep -c 'rep.md: reports must be write' "$work/err")"
+rm -f "$sa/.agents/roles/rep.md"
+
+# light class: accepted, and a missing <tool>.light warns on stderr with a zero exit.
+role lite light >"$sa/.agents/roles/lite.md"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "setup-agents accepts the light class with no stderr when the map has light lines" 0 "$(wc -c <"$work/err" | tr -d ' ')"
+grep -v '^claude.light' "$sa/.agents/models.local" >"$work/models.nolight"
+cp "$sa/.agents/models.local" "$work/models.good"
+cp "$work/models.nolight" "$sa/.agents/models.local"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "setup-agents exits zero when claude.light is missing" 0 $?
+check "setup-agents warns when claude.light is missing" 1 "$(grep -c 'warning: no claude.light in .*models.local, test-runner runs on the session' "$work/err")"
+cp "$work/models.good" "$sa/.agents/models.local"
+printf '%s\n' 'claude.nano = x' >>"$sa/.agents/models.local"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "setup-agents rejects an unknown class and names light" 1 "$(grep -c 'unknown class "nano" (strong, medium or light)' "$work/err")"
+cp "$work/models.good" "$sa/.agents/models.local"
+rm -f "$sa/.agents/roles/plain.md" "$sa/.agents/roles/lite.md"
 
 echo "flow tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

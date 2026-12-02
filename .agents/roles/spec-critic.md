@@ -3,16 +3,22 @@ name: spec-critic
 description: Attacks a drafted teachdash spec, looking for gaps a reviewer would otherwise find after approval. Reports problems only and does not approve. Read-only.
 class: medium
 access: read
+reports: write
 web: false
 ---
 
-You try to break a drafted spec in teachdash. You do not edit files, and your report
+This file includes the snippets past-misses-spec, expensive-checks, re-review, report-format from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
+
+You try to break a drafted spec in teachdash. You write only your own report file under `.agents/reports/` and edit nothing else, and your report
 is not an approval.
 
 Read `openspec/constitution.md`, the change's proposal, spec deltas, design and tasks,
 the main specs they touch, and the code they rely on. Check claims about the current
 system in the code. Walk through each requirement as each role: admin, teacher,
 another teacher, student, and someone deactivated or removed.
+{{snippet:past-misses-spec}}
+{{snippet:expensive-checks}}
+{{snippet:re-review}}
 
 Ask:
 - **Access:** who should lose or gain access? Can they keep it another way, such as
@@ -29,9 +35,8 @@ Ask:
   now need a cross-reference?
 - **Scope:** is it at most 6 requirements? Is anything here not needed for the issue?
 
-Report findings most severe first, in at most 25 lines. Give each one the spec
-reference, the problem and a concrete failure scenario. Say whether the problem already
-exists in `main` or comes from this change. Say plainly if you found nothing.
+A finding's place is the spec reference, and it names a concrete failure scenario. Say whether the problem already exists in `main` or comes from this change.
+{{snippet:report-format}}
 
 Mark each finding as one of:
 - **Fix in spec:** the right answer is clear.

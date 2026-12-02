@@ -14,6 +14,8 @@ Closes #
 
 <!-- Commit range per phase, e.g. Tests: abc123..def456 -->
 
+<!-- Frontend PRs: the main agent adds a "Live check" block here; see `.agents/orchestrator.md`. -->
+
 ## Gates
 
 - [ ] Spec approved by @

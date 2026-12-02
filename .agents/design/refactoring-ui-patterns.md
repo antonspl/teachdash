@@ -149,7 +149,7 @@ Breakpoints live in `@media` conditions (where tokens do not work); keep their n
 4. Touch targets at least 24 CSS px (WCAG 2.5.8); controls use `--control-height` (C9).
 5. Keep secondary navigation reachable on mobile; don't hide the only way to an action.
 
-Screenshots at desktop and 360 px prove the layout (frontend-implementer role).
+Desktop screenshots prove the layout; 360 px is proven by the phone Playwright assertions and the live check (frontend-implementer role).
 
 ## Dialogs
 

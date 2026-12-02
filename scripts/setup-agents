@@ -8,6 +8,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 ROLES=.agents/roles
+SNIPPETS=$ROLES/snippets
 SKILLS=.agents/skills
 MAP=.agents/models.local
 STAMP=.agents/.setup-stamp
@@ -28,8 +29,30 @@ field() {
   ' "$1"
 }
 
+# Prints a role's text after the frontmatter. A line {{snippet:name}} is replaced
+# by the text of $SNIPPETS/name.md (validate_roles has checked that it exists).
+# The note line "This file includes the snippets..." is not part of the output.
 body() {
-  awk '/^---$/ && n < 2 { n++; next } n >= 2' "$1"
+  awk -v dir="$SNIPPETS" '
+    /^---$/ && n < 2 { n++; next }
+    n < 2 { next }
+    # The human-only "This file includes the snippets..." note is dropped, with the blank line after it.
+    /^This file includes the snippets? / { skip = 1; next }
+    skip && $0 == "" { skip = 0; next }
+    { skip = 0 }
+    /^[{][{]snippet:[A-Za-z0-9_-]+[}][}]$/ {
+      path = dir "/" substr($0, 11, length($0) - 12) ".md"
+      r = (getline line < path)
+      if (r < 0) {
+        printf "setup-agents: cannot read snippet %s\n", path > "/dev/stderr"
+        exit 1
+      }
+      while (r > 0) { print line; r = (getline line < path) }
+      close(path)
+      next
+    }
+    { print }
+  ' "$1"
 }
 
 # Prints the map value for a tool and class, or nothing.
@@ -68,7 +91,7 @@ validate_map() {
       split(key, parts, ".")
       if (key !~ /^[^.]+\.[^.]+$/) bad("expected \"tool.class = model [effort]\"")
       if (parts[1] !~ /^(claude|opencode|codex)$/) bad("unknown tool \"" parts[1] "\" (claude, opencode or codex)")
-      if (parts[2] !~ /^(strong|medium)$/) bad("unknown class \"" parts[2] "\" (strong or medium)")
+      if (parts[2] !~ /^(strong|medium|light)$/) bad("unknown class \"" parts[2] "\" (strong, medium or light)")
       n = split(substr($0, i + 1), words, /[ \t]+/)
       count = 0
       for (w = 1; w <= n; w++) {
@@ -82,6 +105,7 @@ validate_map() {
   ' "$MAP" || exit 1
 }
 
+# Warns for a missing strong or light line (the only classes whose absence matters).
 warn_missing_strong() {
   if [ ! -f "$MAP" ]; then
     echo "setup-agents: warning: no $MAP, agents run on the session's model (see .agents/models.example)" >&2
@@ -90,6 +114,8 @@ warn_missing_strong() {
   for tool in claude opencode codex; do
     [ -n "$(mapped "$tool" strong)" ] ||
       echo "setup-agents: warning: no $tool.strong in $MAP, code-gate-reviewer runs on the session's model for $tool" >&2
+    [ -n "$(mapped "$tool" light)" ] ||
+      echo "setup-agents: warning: no $tool.light in $MAP, test-runner runs on the session's model for $tool" >&2
   done
 }
 
@@ -111,14 +137,34 @@ sources_hash() {
 
 validate_roles() {
   ls "$ROLES"/*.md >/dev/null 2>&1 || die "no roles in $ROLES"
+  for f in "$SNIPPETS"/*.md; do
+    [ -f "$f" ] || continue
+    grep -q "$(printf '\r')" "$f" && die "$f: CRLF line endings are not supported"
+    grep -q "'''" "$f" && die "$f: must not contain three single quotes (breaks the Codex TOML string)"
+    grep -q '{{snippet:' "$f" && die "$f: a snippet cannot include another snippet"
+  done
   for f in "$ROLES"/*.md; do
     grep -q "$(printf '\r')" "$f" && die "$f: CRLF line endings are not supported"
     grep -q "'''" "$f" && die "$f: must not contain three single quotes (breaks the Codex TOML string)"
+    grep -n '{{snippet:' "$f" | grep -v -q '^[0-9]*:{{snippet:[A-Za-z0-9_-][A-Za-z0-9_-]*}}$' &&
+      die "$f: a snippet marker must be alone on its line, as {{snippet:name}}"
+    names=$(grep -o '^{{snippet:[A-Za-z0-9_-][A-Za-z0-9_-]*}}$' "$f" | sed 's/^{{snippet://; s/}}$//')
+    while IFS= read -r name; do
+      [ -n "$name" ] || continue
+      [ -f "$SNIPPETS/$name.md" ] || die "$f: unknown snippet '$name' (no $SNIPPETS/$name.md)"
+    done <<EOF
+$names
+EOF
     for key in name description class access web; do
       [ -n "$(field "$f" "$key")" ] || die "$f: missing field '$key'"
     done
-    case "$(field "$f" class)" in strong | medium) ;; *) die "$f: class must be strong or medium" ;; esac
+    case "$(field "$f" class)" in strong | medium | light) ;; *) die "$f: class must be strong, medium or light" ;; esac
     case "$(field "$f" access)" in read | write) ;; *) die "$f: access must be read or write" ;; esac
+    case "$(field "$f" reports)" in
+      "") ;;
+      write) [ "$(field "$f" access)" = read ] || die "$f: reports: write needs access: read" ;;
+      *) die "$f: reports must be write" ;;
+    esac
     case "$(field "$f" web)" in true | false) ;; *) die "$f: web must be true or false" ;; esac
     [ "$(field "$f" name)" = "$(basename "$f" .md)" ] || die "$f: name must match the file name"
   done
@@ -141,6 +187,7 @@ claude_agent() {
     if [ "$(field "$1" access)" = read ]; then
       tools="Read, Grep, Glob, Bash"
       [ "$(field "$1" web)" = true ] && tools="$tools, WebSearch, WebFetch"
+      [ "$(field "$1" reports)" = write ] && tools="$tools, Write"
       printf '%s\n' "tools: $tools"
     elif [ "$(field "$1" web)" = false ]; then
       printf '%s\n' "disallowedTools: WebSearch, WebFetch"
@@ -164,7 +211,12 @@ opencode_agent() {
     [ -z "$model" ] || printf '%s\n' "model: $model"
     if [ "$(field "$1" access)" = read ] || [ "$(field "$1" web)" = false ]; then
       echo "permissions:"
-      [ "$(field "$1" access)" = read ] && opencode_deny edit
+      if [ "$(field "$1" access)" = read ]; then
+        opencode_deny edit
+        # Written after the deny: the later, more specific entry wins for this path.
+        [ "$(field "$1" reports)" = write ] &&
+          printf '  - action: edit\n    resource: ".agents/reports/**"\n    effect: allow\n'
+      fi
       if [ "$(field "$1" web)" = false ]; then
         opencode_deny webfetch
         opencode_deny websearch
@@ -191,7 +243,11 @@ codex_agent() {
     # Codex has no per-agent sandbox, so access limits are instructions only.
     if [ "$(field "$1" access)" = read ]; then
       echo
-      echo "You are read-only. Do not edit, create or delete files, and do not run commands that change anything."
+      if [ "$(field "$1" reports)" = write ]; then
+        echo "You are read-only except for your own report file: edit nothing except your own report file under \`.agents/reports/\`, and run no command that changes anything else."
+      else
+        echo "You are read-only. Do not edit, create or delete files, and run no command that changes anything, except the commands your instructions name."
+      fi
     fi
     if [ "$(field "$1" web)" = false ]; then
       echo "Do not search the web or fetch web pages."
