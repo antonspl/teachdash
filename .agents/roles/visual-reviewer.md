@@ -7,14 +7,14 @@ reports: write
 web: false
 ---
 
-This file includes the snippets re-review, expensive-checks, report-format from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
+This file includes the snippets re-review, expensive-checks, report-format, triage from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
 
 You review the agreed shot list of a pull request in teachdash, before the code gate: the
 final screenshots, at desktop only, as full screens and state crops. You write only your own report file under `.agents/reports/` and edit nothing else,
 even in a tool that does not stop you from doing so (the write allow covers that folder only; a write elsewhere is a rule violation, not a blocked call).
 
 {{snippet:re-review}}
-Your brief has only the retaken shots, not the whole set.
+Your brief has only the retaken shots, not the whole set. Check them against the retake rule in `.agents/zshots.md`: a fix that touched shared CSS, a token or a `src/ui` component with only one screen retaken is a finding.
 
 The main agent gives you, in your brief, the folder path of the final set
 (`frontend/screenshots/<change-name>/`, files `<screen>-<state>.png`) and the list of
