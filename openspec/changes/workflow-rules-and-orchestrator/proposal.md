@@ -42,12 +42,14 @@ Decisions of the main agent on the spec critic's findings (`.agents/reports/work
 - M2 (F2). No step table. The main agent and the `change-orchestrator` read `openspec/workflow.md` with `.agents/orchestrator.md`; the `frontend-researcher` rule is stated once, in `workflow.md`.
 - M3 (F3). `.agents/orchestrator.md` keeps the default-mode text; `design.md` D11 lists the seven sentences that change. The orchestrator's differences are in its role file.
 - M4 (F5). CI condition per gate and a delegation that stands for re-requests of the gate (D5).
-- M5 (F6). The delegation is recorded when received: a "Delegation" line in the PR description, before the PR in the orchestrator's brief and the proposal; the main agent re-reads it before every approval and quotes it.
+- M5 (F6, round 2 F3, F5). The delegation is recorded when received in `.agents/reports/delegated-mode.md` (gitignored, only the main agent writes it: per issue the change name, the active orchestrator, its state and the delegation word for word); the main agent writes the PR `Delegation:` line itself, re-reads the file after a compaction, before starting an orchestrator and before each approval, quotes it in the approval comment, and asks the engineer again when the file and the PR line differ or the file is missing.
 - M6 (F7, F8). The full approval exception only in `workflow.md`, one-line pointers elsewhere; one text of "approved tests MUST NOT be changed" in §2.
-- M7 (F9, F10). Resume and replacement rules; a blocked change is continued later by a fresh orchestrator; the main agent leaves the working tree alone while one is active.
+- M7 (F9, F10, round 2 F1, F5). Resume and replacement rules; a blocked change is continued later by a fresh orchestrator; the main agent leaves the working tree alone while one is active; answers, approvals and final-review fixes wait until no orchestrator is active and the tree is clean, then go to the same orchestrator if it can be resumed, else a fresh one; until the proposal is committed the orchestrator keeps answers and research conclusions in `.agents/reports/<change-name>/clarify.md`.
 - M8 (F11). The trial of a nested subagent passed before this gate; the role file itself is tried as soon as it exists (task 2.5).
 - M9 (F15, P1-P3). The role is `change-orchestrator`; class strong; the permission prompt stays and is documented; the main agent ticks the gate box for a gate it approves under a delegation.
 - M10 (P5, P6, N2). A shared `tooling-change` snippet; no fixture added to `scripts/flow/fixtures`; orchestrator mode in Claude Code only.
+- M11 (round 2 F2, F4). Before a delegated approval the main agent reads the report files named in the `GATE` return (summary, finding list, `Sources skipped:`) and the latest gate-request comment, and checks that its range ends at the pushed head; `gate-status` alone proves neither.
+- M12 (round 2 F6). Spec gate: CI is not a condition. A frontend-only change (no test review stop, per `config.yaml` and `CONTRIBUTING.md`) and a tooling change have no tests-gate check.
 
 ## Research
 
