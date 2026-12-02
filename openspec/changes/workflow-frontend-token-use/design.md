@@ -117,7 +117,7 @@ A `light` class is added to `.agents/models.example` (claude = haiku; opencode a
 
 ### D19. Expected effect of the rework (to be measured)
 
-- Largest saving: `AGENTS.md` trimmed for subagents (about 2k+ tokens off the prefix of every turn of every subagent, D11).
+- Largest saving: `AGENTS.md` trimmed for subagents (D11). Measured on the final files: `AGENTS.md` 14244 bytes before slice 6A, 2584 after (about 2.9k tokens off the prefix of every turn of every subagent). One subagent prompt (role file as generated plus `AGENTS.md`): `reviewer` about 17.4 KB before (role 3169 + 14244), about 7.2 KB after (generated 4646 + 2584); `code-gate-reviewer` about 19.6 KB before (5341 + 14244), about 9.6 KB after (7049 + 2584). The role text itself grew (snippets, report format, past misses); the net saving is about 10 KB, about 2.5k tokens per turn.
 - Medium: review reports out of the main (Opus) context (D14); the README licence table and reading lists out of every frontend agent (D16); the light-class price for the Playwright run (D18).
 - Small: lessons file and pointers removed, role cleanup (D13, D16).
 - About zero tokens, maintenance only: snippets (D12), the index check (D15), the backend fixes (C29).
