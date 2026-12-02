@@ -1,6 +1,7 @@
 package com.teachdash.items.domain;
 
 import java.util.List;
+import java.util.UUID;
 
 import com.teachdash.common.FieldErrorDetail;
 
@@ -32,6 +33,11 @@ public interface ItemType<P> {
 		return false;
 	}
 
+	/** Whether an answer of this type links answer files, so the submit takes the teacher and student row locks. */
+	default boolean linksFiles() {
+		return false;
+	}
+
 	/**
 	 * Validates the raw JSON body of a submit against the stored payload and returns the answer value to store
 	 * together with the errors, in any order: the service sorts them. A missing or null body is a null or missing
@@ -44,5 +50,10 @@ public interface ItemType<P> {
 	/** The result for a value returned by {@link #validateAnswer} without errors. */
 	default AnswerResult check(P payload, JsonNode answer, AnswerContext context) {
 		throw new UnsupportedOperationException("Not answerable: " + code());
+	}
+
+	/** The media ids a stored answer value references; used to link answer files to the answer. */
+	default List<UUID> answerMediaIds(JsonNode answer) {
+		return List.of();
 	}
 }

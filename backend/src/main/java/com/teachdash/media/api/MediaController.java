@@ -5,6 +5,8 @@ import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.MultipartHttpServletRequest;
 
 import com.teachdash.common.ApiException;
 import com.teachdash.media.api.dto.KindLimitResponse;
@@ -41,6 +44,16 @@ class MediaController {
 	@ResponseStatus(HttpStatus.CREATED)
 	UploadResponse upload(@RequestParam(value = "file", required = false) MultipartFile file, Principal principal) {
 		MediaFile saved = media.upload(UUID.fromString(principal.getName()), file);
+		return new UploadResponse(saved.id(), saved.kind(), saved.contentType(), saved.sizeBytes());
+	}
+
+	@PostMapping("/api/student/media")
+	@ResponseStatus(HttpStatus.CREATED)
+	UploadResponse uploadAnswerFile(HttpServletRequest request, Principal principal) {
+		UUID studentId = UUID.fromString(principal.getName());
+		media.rejectOversizedAnswerUpload(studentId, request.getContentLengthLong());
+		MultipartFile file = request instanceof MultipartHttpServletRequest multipart ? multipart.getFile("file") : null;
+		MediaFile saved = media.uploadAnswerFile(studentId, file);
 		return new UploadResponse(saved.id(), saved.kind(), saved.contentType(), saved.sizeBytes());
 	}
 

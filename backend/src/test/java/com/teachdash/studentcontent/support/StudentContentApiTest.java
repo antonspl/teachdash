@@ -110,7 +110,7 @@ public abstract class StudentContentApiTest extends LessonAccessApiTest {
 
 	protected static final String LABEL_PICTURE_EXTRA = "zq-label-picture-extra";
 
-	/** The 17 item types with a valid stored payload, in a fixed order; secrets are the values named above. */
+	/** The 18 item types with a valid stored payload, in a fixed order; secrets are the values named above. */
 	protected static Map<String, String> allTypePayloads() {
 		Map<String, String> payloads = new LinkedHashMap<>();
 		payloads.put("theory", "{\"text\":\"Theory text\"}");
@@ -146,6 +146,8 @@ public abstract class StudentContentApiTest extends LessonAccessApiTest {
 				+ "\",\"alt\":\"Second alt\"},"
 				+ "{\"mediaId\":\"" + LABEL_PICTURE_IDS.get(2) + "\",\"label\":\"" + LABEL_PICTURE_LABELS.get(2) + "\"}],"
 				+ "\"extraLabels\":[\"" + LABEL_PICTURE_EXTRA + "\"]}");
+		payloads.put("voice-recording", "{\"prompt\":\"Read the text aloud\",\"text\":\"The cat sat on the mat.\","
+				+ "\"timeLimitSeconds\":90}");
 		return payloads;
 	}
 

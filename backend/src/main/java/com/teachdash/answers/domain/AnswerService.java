@@ -3,6 +3,7 @@ package com.teachdash.answers.domain;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -16,6 +17,7 @@ import com.teachdash.items.domain.AnswerResult;
 import com.teachdash.items.domain.AnswerValidation;
 import com.teachdash.items.domain.ItemType;
 import com.teachdash.items.domain.ItemTypeRegistry;
+import com.teachdash.media.domain.AnswerMediaService;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
@@ -40,15 +42,31 @@ public class AnswerService {
 
 	private final Clock clock;
 
-	AnswerService(AnswerRepository answers, ItemTypeRegistry registry, ObjectMapper mapper, Clock clock) {
+	private final AnswerMediaService answerMedia;
+
+	AnswerService(
+			AnswerRepository answers,
+			ItemTypeRegistry registry,
+			ObjectMapper mapper,
+			Clock clock,
+			AnswerMediaService answerMedia) {
 		this.answers = answers;
 		this.registry = registry;
 		this.mapper = mapper;
 		this.clock = clock;
+		this.answerMedia = answerMedia;
 	}
 
 	@Transactional
 	public Submitted submit(UUID studentId, UUID courseId, UUID lessonId, UUID itemId, String body) {
+		boolean linksFiles = answers.findItemTypeUnlocked(lessonId, itemId)
+				.flatMap(registry::find)
+				.filter(ItemType::linksFiles)
+				.isPresent();
+		if (linksFiles) {
+			// In the order of the teacher paths and the cleanup: the teacher's row, then the student's.
+			answerMedia.lockTeacherAndStudent(studentId);
+		}
 		if (!answers.lockOpenLesson(studentId, courseId, lessonId)) {
 			throw ApiException.notFound();
 		}
@@ -60,7 +78,7 @@ public class AnswerService {
 	private <P> Submitted submit(UUID studentId, UUID courseId, AnswerableItem item, ItemType<P> type, JsonNode body) {
 		JsonNode storedPayload = mapper.readTree(item.payload());
 		P payload = mapper.convertValue(storedPayload, type.payloadClass());
-		AnswerContext context = new AnswerContext(studentId, courseId);
+		AnswerContext context = new AnswerContext(studentId, courseId, item.id(), answerMedia);
 		AnswerValidation validation = type.validateAnswer(payload, body, context);
 		if (!validation.errors().isEmpty()) {
 			throw ApiException.fields(validation.errors());
@@ -73,6 +91,10 @@ public class AnswerService {
 		Instant submittedAt = Instant.now(clock).truncatedTo(ChronoUnit.MILLIS);
 		answers.upsert(studentId, courseId, item, result.code(), validation.value().toString(),
 				snapshot.toString(), submittedAt);
+		List<UUID> linked = type.answerMediaIds(validation.value());
+		if (!linked.isEmpty()) {
+			answerMedia.replaceLinks(studentId, item.id(), linked);
+		}
 		return new Submitted(item.id(), result.code(), submittedAt);
 	}
 

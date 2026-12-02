@@ -9,6 +9,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,44 +31,81 @@ public class MediaService implements UploadLimit {
 
 	private static final Logger log = LoggerFactory.getLogger(MediaService.class);
 
-	/** Enough for every signature, the longest being the M4A brand at bytes 8 to 11. */
-	private static final int HEAD_BYTES = 32;
+	/** Enough for every signature, and for the EBML header elements of a WebM up to its DocType. */
+	private static final int HEAD_BYTES = 64;
+
+	private static final String STUDENT_UPLOAD_PATH = "/api/student/media";
 
 	private final MediaFileRepository files;
 	private final UserRepository users;
 	private final MediaSniffer sniffer;
+	private final AnswerFileSniffer answerSniffer;
+	private final AnswerMediaService answerMedia;
 	private final FileStorage storage;
 	private final Clock clock;
 	private final TransactionTemplate transaction;
 	private final long imageMaxBytes;
 	private final long audioMaxBytes;
 	private final long quotaBytes;
+	private final long answerMaxBytes;
+	private final long studentQuotaBytes;
+	private final long teacherAnswerQuotaBytes;
+	private final long answerUploadAllowanceBytes;
 
 	MediaService(
 			MediaFileRepository files,
 			UserRepository users,
 			MediaSniffer sniffer,
+			AnswerFileSniffer answerSniffer,
+			AnswerMediaService answerMedia,
 			FileStorage storage,
 			Clock clock,
 			PlatformTransactionManager transactionManager,
 			@Value("${teachdash.media.image-max-bytes}") long imageMaxBytes,
 			@Value("${teachdash.media.audio-max-bytes}") long audioMaxBytes,
-			@Value("${teachdash.media.quota-bytes}") long quotaBytes) {
+			@Value("${teachdash.media.quota-bytes}") long quotaBytes,
+			@Value("${teachdash.media.answer-max-bytes}") long answerMaxBytes,
+			@Value("${teachdash.media.student-quota-bytes}") long studentQuotaBytes,
+			@Value("${teachdash.media.teacher-answer-quota-bytes}") long teacherAnswerQuotaBytes,
+			@Value("${teachdash.media.answer-upload-allowance-bytes}") long answerUploadAllowanceBytes) {
 		this.files = files;
 		this.users = users;
 		this.sniffer = sniffer;
+		this.answerSniffer = answerSniffer;
+		this.answerMedia = answerMedia;
 		this.storage = storage;
 		this.clock = clock;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.imageMaxBytes = imageMaxBytes;
 		this.audioMaxBytes = audioMaxBytes;
 		this.quotaBytes = quotaBytes;
+		this.answerMaxBytes = answerMaxBytes;
+		this.studentQuotaBytes = studentQuotaBytes;
+		this.teacherAnswerQuotaBytes = teacherAnswerQuotaBytes;
+		this.answerUploadAllowanceBytes = answerUploadAllowanceBytes;
 	}
 
-	/** The largest per-kind size limit, reported when a request exceeds the multipart limit. */
+	/** The limit reported when a request exceeds the multipart limit: the answer limit on the student path, else the largest library one. */
 	@Override
-	public long largestMaxBytes() {
+	public long limitFor(String path) {
+		if (STUDENT_UPLOAD_PATH.equals(path)) {
+			return answerMaxBytes;
+		}
 		return Math.max(imageMaxBytes, audioMaxBytes);
+	}
+
+	/** A student with no teacher gets the 404 of the upload also when the request is over the multipart limit. */
+	@Override
+	public ApiException rejectionBeforeLimit(String path, String userName) {
+		if (path == null || userName == null || !STUDENT_UPLOAD_PATH.equals(path)) {
+			return null;
+		}
+		try {
+			return files.teacherOfStudent(UUID.fromString(userName)).isPresent() ? null : ApiException.notFound();
+		}
+		catch (IllegalArgumentException e) {
+			return null;
+		}
 	}
 
 	public MediaFile upload(UUID teacherId, MultipartFile file) {
@@ -85,30 +124,21 @@ public class MediaService implements UploadLimit {
 			throw ApiException.mediaQuotaExceeded(quotaBytes);
 		}
 
-		UUID id = UUID.randomUUID();
-		// The key is unrelated to the row id, so it does not reveal it.
-		String key = storageKey(UUID.randomUUID());
-		FileStorage.Stored stored;
-		try (InputStream in = file.getInputStream()) {
-			stored = storage.put(key, in);
-		}
-		catch (IOException e) {
-			throw new UncheckedIOException(e);
-		}
+		return store(file, teacherId, null, match, this::insertWithinQuota);
+	}
 
-		MediaFile media = new MediaFile(
-				id,
-				teacherId,
-				match.kind(),
-				match.contentType(),
-				stored.sizeBytes(),
-				stored.sha256(),
-				key,
-				clock.instant().truncatedTo(ChronoUnit.MILLIS));
+	private MediaFile store(
+			MultipartFile file,
+			UUID teacherId,
+			UUID studentId,
+			MediaSniffer.Match match,
+			Consumer<MediaFile> insert) {
+		String key = newStorageKey();
+		MediaFile media = write(file, teacherId, studentId, match, key);
 		AtomicBoolean callbackDone = new AtomicBoolean();
 		try {
 			transaction.executeWithoutResult(status -> {
-				insertWithinQuota(media);
+				insert.accept(media);
 				callbackDone.set(true);
 			});
 		}
@@ -123,6 +153,89 @@ public class MediaService implements UploadLimit {
 			throw e;
 		}
 		return media;
+	}
+
+	/** Refuses a request announced as too large by its Content-Length, once the student's teacher is known. */
+	public void rejectOversizedAnswerUpload(UUID studentId, long contentLength) {
+		if (contentLength <= answerMaxBytes + answerUploadAllowanceBytes) {
+			return;
+		}
+		files.teacherOfStudent(studentId).orElseThrow(ApiException::notFound);
+		throw ApiException.fileTooLarge(answerMaxBytes);
+	}
+
+	/** Stores a student's recording as an answer file of the student's teacher; the quotas are checked before the write, under the locks. */
+	public MediaFile uploadAnswerFile(UUID studentId, MultipartFile file) {
+		UUID teacherId = files.teacherOfStudent(studentId).orElseThrow(ApiException::notFound);
+		if (file == null || file.isEmpty()) {
+			throw ApiException.required("file");
+		}
+		long size = file.getSize();
+		MediaSniffer.Match match = answerSniffer.sniff(readHead(file), size)
+				.orElseThrow(ApiException::unsupportedFileType);
+		if (size > answerMaxBytes) {
+			throw ApiException.fileTooLarge(answerMaxBytes);
+		}
+		AtomicReference<String> insertedKey = new AtomicReference<>();
+		try {
+			return transaction.execute(status -> {
+				// The teacher's row first, then the student's, as the teacher paths and the cleanup do.
+				if (!teacherId.equals(answerMedia.lockTeacherAndStudent(studentId))) {
+					throw ApiException.notFound();
+				}
+				users.findActiveByIdForUpdate(studentId)
+						.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
+				if (files.usedBytesOfStudent(studentId) + size > studentQuotaBytes) {
+					throw ApiException.mediaQuotaExceeded(studentQuotaBytes);
+				}
+				if (files.usedBytesOfTeacherAnswers(teacherId) + size > teacherAnswerQuotaBytes) {
+					throw ApiException.mediaQuotaExceededWithoutLimit();
+				}
+				String key = newStorageKey();
+				MediaFile media = write(file, teacherId, studentId, match, key);
+				try {
+					files.insert(media);
+					insertedKey.set(key);
+				}
+				catch (RuntimeException e) {
+					deleteQuietly(key);
+					throw e;
+				}
+				return media;
+			});
+		}
+		catch (RuntimeException e) {
+			if (insertedKey.get() != null) {
+				// The commit itself failed: it may have gone through, so the bytes stay.
+				log.warn("The commit of the upload failed, keeping the media bytes {}", insertedKey.get());
+			}
+			throw e;
+		}
+	}
+
+	private static String newStorageKey() {
+		// The key is unrelated to the row id, so it does not reveal it.
+		return storageKey(UUID.randomUUID());
+	}
+
+	private MediaFile write(MultipartFile file, UUID teacherId, UUID studentId, MediaSniffer.Match match, String key) {
+		FileStorage.Stored stored;
+		try (InputStream in = file.getInputStream()) {
+			stored = storage.put(key, in);
+		}
+		catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+		return new MediaFile(
+				UUID.randomUUID(),
+				teacherId,
+				studentId,
+				match.kind(),
+				match.contentType(),
+				stored.sizeBytes(),
+				stored.sha256(),
+				key,
+				clock.instant().truncatedTo(ChronoUnit.MILLIS));
 	}
 
 	public record KindLimit(long maxBytes, List<String> types) {

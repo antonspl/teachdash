@@ -6,6 +6,7 @@ import java.util.UUID;
 public record MediaFile(
 		UUID id,
 		UUID teacherId,
+		UUID studentId,
 		String kind,
 		String contentType,
 		long sizeBytes,

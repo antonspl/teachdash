@@ -23,6 +23,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -66,14 +67,26 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		return ResponseEntity.badRequest().body(problem(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST"));
 	}
 
+	private static String requestPath(WebRequest request) {
+		return request instanceof ServletWebRequest servlet
+				? servlet.getRequest().getRequestURI()
+				: null;
+	}
+
 	@Override
 	protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
 			MaxUploadSizeExceededException ex,
 			HttpHeaders headers,
 			HttpStatusCode status,
 			WebRequest request) {
+		String path = requestPath(request);
+		ApiException other = uploadLimit.rejectionBeforeLimit(
+				path, request.getUserPrincipal() == null ? null : request.getUserPrincipal().getName());
+		if (other != null) {
+			return ResponseEntity.status(other.status()).body(problem(other.status(), other.code()));
+		}
 		ProblemDetail problem = problem(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE");
-		problem.setProperty("limitBytes", uploadLimit.largestMaxBytes());
+		problem.setProperty("limitBytes", uploadLimit.limitFor(path));
 		return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(problem);
 	}
 

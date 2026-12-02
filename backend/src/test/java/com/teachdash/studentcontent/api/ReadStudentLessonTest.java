@@ -39,7 +39,9 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 			"true-false", "{\"allowNotStated\":true,\"statements\":[{\"text\":\"The sky is green\"},"
 					+ "{\"text\":\"Water is wet\"}]}",
 			"dropdown", "{\"segments\":[{\"type\":\"text\",\"text\":\"He \"},"
-					+ "{\"type\":\"gap\",\"options\":[\"go\",\"goes\"]},{\"type\":\"text\",\"text\":\" home.\"}]}");
+					+ "{\"type\":\"gap\",\"options\":[\"go\",\"goes\"]},{\"type\":\"text\",\"text\":\" home.\"}]}",
+			"voice-recording", "{\"prompt\":\"Read the text aloud\",\"text\":\"The cat sat on the mat.\","
+					+ "\"timeLimitSeconds\":90}");
 
 	private static List<String> names(JsonNode node) {
 		List<String> names = new ArrayList<>();
@@ -179,7 +181,7 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 		UUID teacherA = createTeacher("a@example.com", TEACHER_PASSWORD);
 		UUID course = createCourse(teacherA, "English B1", "en", "en");
 		UUID anna = assignedStudent(teacherA, course, "Anna", "anna@example.com");
-		// with a lesson open for them that holds one item of each of the 17 item types, with distinctive answer strings
+		// with a lesson open for them that holds one item of each of the 18 item types, with distinctive answer strings
 		UUID lesson = createLesson(teacherA, course, "All types", 1);
 		UUID part = createPart(teacherA, lesson, "Everything", 1);
 		createAllTypeItems(teacherA, part);
@@ -194,7 +196,7 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 		// and the content of each item equals that item type's student view of its stored payload
 		JsonNode items = tree(response).get("parts").get(0).get("items");
 		List<Map.Entry<String, String>> expected = List.copyOf(allTypePayloads().entrySet());
-		assertEquals(17, items.size());
+		assertEquals(18, items.size());
 		for (int i = 0; i < expected.size(); i++) {
 			String code = expected.get(i).getKey();
 			assertEquals(code, response.jsonPath().getString("parts[0].items[" + i + "].type"));
@@ -228,6 +230,11 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 		for (String label : everyLabel) {
 			assertEquals(1, response.asString().split(Pattern.quote(label), -1).length - 1, label);
 		}
+		// and the voice-recording content has exactly prompt, text and timeLimitSeconds, and no media id
+		JsonNode voiceRecording = items.get(17).get("content");
+		assertEquals(List.of("prompt", "text", "timeLimitSeconds"), names(voiceRecording));
+		assertEquals(90, voiceRecording.get("timeLimitSeconds").asInt());
+		assertFalse(voiceRecording.toString().contains("mediaId"));
 		// and none of the distinctive answer strings and not the hidden audio script appears anywhere in the body
 		for (String secret : List.of(GAP_ANSWER_1, GAP_ANSWER_2, NUMERIC_ANSWER, NUMERIC_TOLERANCE, AUDIO_SECRET_SCRIPT)) {
 			response.then().body(not(containsString(secret)));
