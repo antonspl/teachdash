@@ -393,7 +393,11 @@ check "setup-agents keeps the lines around the marker in order" "Before.
 Snippet first line.
 Snippet second line.
 After." "$(grep -A3 '^Before\.$' "$sa/.claude/agents/snip.md")"
-check "setup-agents does not treat a snippet as a role" 0 "$(ls "$sa/.claude/agents" "$sa/.opencode/agents" "$sa/.codex/agents" | grep -c shared)"
+found=0
+for d in "$sa/.claude/agents" "$sa/.opencode/agents" "$sa/.codex/agents"; do
+  for g in "$d"/shared*; do [ -e "$g" ] && found=$((found + 1)); done
+done
+check "setup-agents does not treat a snippet as a role" 0 "$found"
 check "setup-agents --check says ok with a snippet" ok "$(cd "$sa" && scripts/setup-agents --check)"
 echo 'Edited line.' >>"$sa/.agents/roles/snippets/shared.md"
 actual=$(cd "$sa" && scripts/setup-agents --check)
@@ -414,6 +418,21 @@ printf '%s\n' "bad '''" >"$sa/.agents/roles/snippets/shared.md"
 (cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
 check "setup-agents exits non-zero on a snippet with three single quotes" 1 $?
 check "setup-agents names the snippet with three single quotes" 1 "$(grep -c 'shared.md: must not contain three single quotes' "$work/err")"
+
+# Other validate_roles rejections: CRLF in a snippet, a nested marker, a marker not alone on its line.
+printf '%s\r\n' 'crlf line' >"$sa/.agents/roles/snippets/shared.md"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "setup-agents exits non-zero on a snippet with CRLF" 1 $?
+check "setup-agents names the CRLF snippet" 1 "$(grep -c 'shared.md: CRLF line endings are not supported' "$work/err")"
+printf '%s\n' 'text' '{{snippet:other}}' >"$sa/.agents/roles/snippets/shared.md"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "setup-agents exits non-zero on a nested snippet marker" 1 $?
+check "setup-agents names the nested snippet marker" 1 "$(grep -c 'shared.md: a snippet cannot include another snippet' "$work/err")"
+printf '%s\n' 'Snippet line.' >"$sa/.agents/roles/snippets/shared.md"
+printf '%s\n' '---' 'name: snip' 'description: Uses a snippet.' 'class: medium' 'access: read' 'web: false' '---' 'Text {{snippet:shared}} more.' >"$sa/.agents/roles/snip.md"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "setup-agents exits non-zero on a marker not alone on its line" 1 $?
+check "setup-agents names the marker not alone on its line" 1 "$(grep -c 'snip.md: a snippet marker must be alone on its line' "$work/err")"
 rm -rf "$sa/.agents/roles/snippets" "$sa/.agents/roles/snip.md"
 
 echo "flow tests: $passed passed, $failed failed"

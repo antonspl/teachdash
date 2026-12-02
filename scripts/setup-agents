@@ -140,9 +140,13 @@ validate_roles() {
     grep -q "'''" "$f" && die "$f: must not contain three single quotes (breaks the Codex TOML string)"
     grep -n '{{snippet:' "$f" | grep -v -q '^[0-9]*:{{snippet:[A-Za-z0-9_-]*}}$' &&
       die "$f: a snippet marker must be alone on its line, as {{snippet:name}}"
-    for name in $(grep -o '^{{snippet:[A-Za-z0-9_-]*}}$' "$f" | sed 's/^{{snippet://; s/}}$//'); do
+    names=$(grep -o '^{{snippet:[A-Za-z0-9_-]*}}$' "$f" | sed 's/^{{snippet://; s/}}$//')
+    while IFS= read -r name; do
+      [ -n "$name" ] || continue
       [ -f "$SNIPPETS/$name.md" ] || die "$f: unknown snippet '$name' (no $SNIPPETS/$name.md)"
-    done
+    done <<EOF
+$names
+EOF
     for key in name description class access web; do
       [ -n "$(field "$f" "$key")" ] || die "$f: missing field '$key'"
     done
