@@ -113,7 +113,7 @@ public class MediaService implements UploadLimit {
 			throw ApiException.required("file");
 		}
 		long size = file.getSize();
-		MediaSniffer.Match match = sniffer.sniff(readHead(file))
+		MediaSniffer.Match match = sniffer.sniff(readHead(file), file)
 				.orElseThrow(ApiException::unsupportedFileType);
 		long maxBytes = MediaSniffer.IMAGE.equals(match.kind()) ? imageMaxBytes : audioMaxBytes;
 		if (size > maxBytes) {
@@ -171,7 +171,7 @@ public class MediaService implements UploadLimit {
 			throw ApiException.required("file");
 		}
 		long size = file.getSize();
-		MediaSniffer.Match match = answerSniffer.sniff(readHead(file), size)
+		MediaSniffer.Match match = answerSniffer.sniff(readHead(file), file)
 				.orElseThrow(ApiException::unsupportedFileType);
 		if (size > answerMaxBytes) {
 			throw ApiException.fileTooLarge(answerMaxBytes);

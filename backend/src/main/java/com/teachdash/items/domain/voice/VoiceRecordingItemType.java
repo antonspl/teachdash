@@ -56,7 +56,7 @@ public class VoiceRecordingItemType implements ItemType<VoiceRecordingPayload> {
 			return invalid(FieldErrorCodes.INVALID_TYPE);
 		}
 		UUID mediaId = CanonicalUuidValidator.parse(id.asString()).orElse(null);
-		if (mediaId == null || !context.answerFiles().isFreeAnswerFile(context.studentId(), context.itemId(), mediaId, MediaSniffer.AUDIO)) {
+		if (mediaId == null || !isFreeRecording(context, mediaId)) {
 			return invalid(FieldErrorCodes.INVALID_FORMAT);
 		}
 		return new AnswerValidation(JsonNodeFactory.instance.objectNode().put(MEDIA_ID, mediaId.toString()), List.of());
@@ -81,6 +81,11 @@ public class VoiceRecordingItemType implements ItemType<VoiceRecordingPayload> {
 		List<UUID> ids = new ArrayList<>();
 		CanonicalUuidValidator.parse(id.asString()).ifPresent(ids::add);
 		return ids;
+	}
+
+	private static boolean isFreeRecording(AnswerContext context, UUID mediaId) {
+		return context.answerFiles()
+				.isFreeAnswerFile(context.studentId(), context.itemId(), mediaId, MediaSniffer.AUDIO);
 	}
 
 	private static AnswerValidation invalid(String code) {

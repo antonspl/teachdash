@@ -5,10 +5,17 @@ import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.stereotype.Component;
+import org.springframework.web.multipart.MultipartFile;
 
 /** Decides the real type of an upload from its first bytes; the client's name and content type are never trusted. */
 @Component
 public class MediaSniffer {
+
+	private final ImageHeaderParser imageHeaders;
+
+	MediaSniffer(ImageHeaderParser imageHeaders) {
+		this.imageHeaders = imageHeaders;
+	}
 
 	public static final String IMAGE = "image";
 	public static final String AUDIO = "audio";
@@ -20,7 +27,13 @@ public class MediaSniffer {
 	public record Match(String contentType, String kind) {
 	}
 
-	public Optional<Match> sniff(byte[] head) {
+	/** The head is the first bytes of the file; an image also needs a readable header in the whole file. */
+	public Optional<Match> sniff(byte[] head, MultipartFile file) {
+		return sniffType(head).filter(match -> !IMAGE.equals(match.kind())
+				|| imageHeaders.hasReadableHeader(match.contentType(), file));
+	}
+
+	private Optional<Match> sniffType(byte[] head) {
 		if (startsWith(head, 0, (byte) 0xFF, (byte) 0xD8, (byte) 0xFF)) {
 			return image("image/jpeg");
 		}

@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.stereotype.Component;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Decides the type of an answer upload from its first bytes: a WebM or an MP4 recording, or a JPEG, PNG or WebP
@@ -14,9 +15,7 @@ import org.springframework.stereotype.Component;
 public class AnswerFileSniffer {
 
 	private static final byte[] EBML_MAGIC = {0x1A, 0x45, (byte) 0xDF, (byte) 0xA3};
-
 	private static final long DOC_TYPE_ID = 0x4282;
-
 	/** Brands of video and image files; other major brands are taken as a recording. */
 	private static final Set<String> DENIED_BRANDS = Set.of("qt  ", "heic", "heix", "avif", "mif1", "msf1");
 
@@ -32,15 +31,16 @@ public class AnswerFileSniffer {
 	private record Vint(long value, int length) {
 	}
 
-	/** The head is at most the first 64 bytes of the file, whose whole size is given. */
-	public Optional<MediaSniffer.Match> sniff(byte[] head, long fileSize) {
+	/** The head is at most the first 64 bytes of the file; an image header is read from the whole file. */
+	public Optional<MediaSniffer.Match> sniff(byte[] head, MultipartFile file) {
+		long fileSize = file.getSize();
 		if (isWebm(head, fileSize)) {
 			return Optional.of(new MediaSniffer.Match("audio/webm", MediaSniffer.AUDIO));
 		}
 		if (isMp4(head, fileSize)) {
 			return Optional.of(new MediaSniffer.Match("audio/mp4", MediaSniffer.AUDIO));
 		}
-		return mediaSniffer.sniff(head).filter(match -> IMAGE_TYPES.contains(match.contentType()));
+		return mediaSniffer.sniff(head, file).filter(match -> IMAGE_TYPES.contains(match.contentType()));
 	}
 
 	private static boolean isMp4(byte[] head, long fileSize) {
