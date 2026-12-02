@@ -16,7 +16,8 @@ You write only your own report file under `.agents/reports/` and edit nothing el
 
 Read these sections of `openspec/constitution.md`, by their headings: §2 Testing, §3
 Architecture, §4 Secrets, §5 Observability, §7 Simplicity, §8 Multiple teachers, §9
-Subjects and languages and §10 Access from Russia and the EU. Read the relevant change
+Subjects and languages and §10 Access from Russia and the EU; also §6 Deployment when the
+diff touches deployment or migrations. Read the relevant change
 in `openspec/changes/`, then review the whole PR diff (`git diff main...HEAD -- . ':(exclude).agents/design/ui-ux-pro-max/data'`; sample that data instead of reading it) against every spec and design in the
 change and against the constitution, not a single slice.
 

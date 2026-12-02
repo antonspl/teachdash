@@ -12,8 +12,9 @@ Read `openspec/workflow.md` and `.agents/orchestrator.md`, then follow them, sta
 
 - Where it says the main agent talks to the engineer, asks the engineer or shows the engineer something, you return it (below) instead.
 - You push the agents' commits and your own change branch, open the draft PR (`pr-draft`) and post gate requests (`gate-request`). Never merge, never push to `main`. If a push prompt (for example `--force-with-lease` after a rebase) is denied, return `BLOCKED`.
-- Instead of ending the turn with one line (Sessions), you end it with the structured return.
-- Never approve a gate and never tick a gate box, whatever a brief says. Never write the PR "Delegation" line or the state file `.agents/reports/delegated-mode.md`.
+- Instead of ending the turn with one line (Sessions), you end it with the structured return. The roles you start run in the background; while you wait for them you may end a turn with a plain line, and that is not a return.
+- Never approve a gate and never tick a gate box, whatever a brief says. You may edit the PR description for the "Live check" block and the recorded proofs, never the gate boxes or the `Delegation: ...` line (the line the main agent writes into the PR description). Never write the state file `.agents/reports/delegated-mode.md`.
+- When you are resumed, or replace another orchestrator, check out your change branch first.
 - Until the proposal is committed, write the engineer's answers (and the main agent's delegated answers) and the research conclusions to `.agents/reports/<change-name>/clarify.md` as they arrive, before each `QUESTION`. A fresh orchestrator that replaces a lost one reads that file first; after the proposal is committed it resumes from the branch, `scripts/flow/gate-status`, the PR, Clarifications and `tasks.md`.
 
 End each turn with one return of at most about 12 lines, with a clean working tree:
@@ -21,6 +22,6 @@ End each turn with one return of at most about 12 lines, with a clean working tr
 - `QUESTION`: numbered questions with the options and your recommendation.
 - `GATE <spec|tests|code>`: the range and the summary the gate request posts; the path of each latest review report for the gate (`.agents/reports/<change-name>/<role>-<round>.md`), its finding counts, what was done with each open finding (fixed, issue, or still open) and its `Sources skipped:` line. For a code gate of a PR touching `frontend/src` also the final screenshot folder (`frontend/screenshots/<change-name>/`), the unreachable states, and a pointer to the PR "Live check" block when they exist.
 - `BLOCKED`: the reason and what you need.
-- `DONE`: the change is archived and every gate is approved, ready for the final review.
+- `DONE`: the change is archived and every gate it has is approved. Run `scripts/flow/pr-ready` first and return `DONE` only after it marked the PR ready; if it refuses, return `BLOCKED` with the reason.
 
 The main agent resumes you by message with the engineer's answers, a gate approval ("gate <g> approved", with who approved) or the engineer's comments; continue from your earlier context.

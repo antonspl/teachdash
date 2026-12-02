@@ -46,9 +46,9 @@ Non-goals: see the proposal's Out of Scope.
 
 | Role | Always | When touched |
 |---|---|---|
-| `implementer` | §2, §3, §5, §8 | §4, §7, §9, §10 |
-| `frontend-implementer` | §2, §3, §5, §7, §8, §9, §10 | none (§4 is not read) |
-| `reviewer`, `code-gate-reviewer` | §2-§5, §7-§10 | none |
+| `implementer` | §2, §3, §5, §8 | §4, §6 (deployment or migrations), §7, §9, §10 |
+| `frontend-implementer` | §2, §3, §5, §7, §8, §9, §10 | §6 when the slice touches deployment (§4 is not read) |
+| `reviewer`, `code-gate-reviewer` | §2-§5, §7-§10 | §6 when the diff touches deployment or migrations |
 | `spec-critic`, `frontend-spec-critic` (A4) | §2, §3, §5, §7-§10 | none |
 | `spec-writer` (M1) | §2, §3, §5, §7-§10 | §4 or §6 when the change touches secrets or deployment |
 | `researcher`, `frontend-researcher` (Clarification 14) | §3, §8, §9, §10 | the other sections the angle touches |
@@ -56,7 +56,7 @@ Non-goals: see the proposal's Out of Scope.
 | `change-orchestrator` | none of §2-§10 | reads `openspec/workflow.md` and `.agents/orchestrator.md`; the roles it starts read their own sections |
 | main agent | `openspec/workflow.md`, `.agents/orchestrator.md` | `.agents/delegated-mode.md` in orchestrator mode |
 
-Expected size after, constitution lines only, estimated from today's section sizes (§2 about 17 with the Red rules, §3 41, §4 about 6, §5 9, §6 about 6, §7 5, §8 19, §9 30, §10 15) and not measured (task 5.1 measures): `implementer` 86 always plus 56 when all conditionals apply; `frontend-implementer` 136; `reviewer` and `code-gate-reviewer` 142; critics and `spec-writer` 136; researchers 105 plus the sections the angle touches. Role files add 18-121 lines each. Most are above the issue's 60-110, because the engineer chose these section lists (Clarifications 3, 4, 14, A4, M1); this is a known result of those decisions, not a gap. Today every role reads 240 lines.
+Expected size after, constitution lines only, estimated from today's section sizes (§2 about 17 with the Red rules, §3 41, §4 about 6, §5 9, §6 about 6, §7 5, §8 19, §9 30, §10 15) and not measured (task 5.1 measures): `implementer` 86 always plus 62 when all conditionals apply; `frontend-implementer` 136 plus 6 for §6; `reviewer` and `code-gate-reviewer` 142 plus 6 for §6; critics and `spec-writer` 136; researchers 105 plus the sections the angle touches. Role files add 18-121 lines each. Most are above the issue's 60-110, because the engineer chose these section lists (Clarifications 3, 4, 14, A4, M1); this is a known result of those decisions, not a gap. Today every role reads 240 lines.
 
 ### D3. Rule mapping (also the proof checklist, task 5.2)
 
@@ -102,26 +102,28 @@ New §4 (about 6 lines): never commit plaintext secrets; local `.env` is gitigno
 `.agents/roles/change-orchestrator.md`: `class: strong`, because the role does the main agent's triage and judgement (M9); `access: write`; `web: true` (so the generated Claude Code agent keeps the Agent tool). The `description` says it is started only when the engineer asks for orchestrator mode, so the tool does not pick it itself. It reads `openspec/workflow.md` and `.agents/orchestrator.md` and runs one issue's flow with the rules there, starting the other roles with the Agent tool as fresh agents. It cannot ask the engineer (`AskUserQuestion` is not available in subagents), so the role file lists the differences from `.agents/orchestrator.md`, instead of editing that default-mode file for them:
 
 - where orchestrator.md says the main agent talks to the engineer, asks the engineer or shows the engineer something, the change-orchestrator returns it instead (below);
-- it pushes agents' commits and its own change branch itself; `--force-with-lease` after a rebase is a push that prompts the engineer, so it returns `BLOCKED` if the prompt is denied;
+- it pushes agents' commits and its own change branch itself and marks the PR ready (`pr-ready`) at the end; `--force-with-lease` after a rebase is a push that prompts the engineer, so it returns `BLOCKED` if the prompt is denied;
 - instead of "ends its turn with one line: the gate and the range" (Sessions) it ends with the structured return;
-- it never approves a gate and never ticks a gate box, whatever a brief says.
+- it never approves a gate and never ticks a gate box, whatever a brief says; it may edit the PR description for the "Live check" block and the recorded proofs, never the gate boxes or the `Delegation: ...` line (the line the main agent writes into the PR description);
+- the roles it starts run in the background, so while it waits for them it may end a turn with a plain line, which is not a return;
+- when it is resumed, or replaces another orchestrator, it checks out its change branch first.
 
 It ends each turn with one structured return of at most about 12 lines, the size of the existing role summaries:
 
 - `QUESTION`: numbered questions with the options and its recommendation;
 - `GATE <spec|tests|code>`: the range and the summary the gate request posts; the path of each latest review report for the gate (critic, `code-gate-reviewer`, `visual-reviewer`: `.agents/reports/<change-name>/<role>-<round>.md`), its finding counts, what was done with each open finding (fixed, issue, or still open) and its `Sources skipped:` line (paths keep the return at about 12 lines); for a code gate of a PR touching `frontend/src` also the final screenshot folder path (`frontend/screenshots/<change-name>/`), the list of unreachable states, and a pointer to the PR "Live check" block when they exist;
 - `BLOCKED`: the reason and what it needs;
-- `DONE`: the change is archived and every gate is approved, ready for the final review.
+- `DONE`: the change is archived and every gate it has is approved. After archive it runs `scripts/flow/pr-ready` and returns `DONE` only after that marked the PR ready; if `pr-ready` refuses it returns `BLOCKED` with the reason. `DONE` means the PR is marked ready.
 
 Resume and replacement (assumption M7; the engineer's Clarification 8 is the base):
 
-- The main agent resumes the same orchestrator with `SendMessage`. Every resume message carries what the orchestrator needs: the engineer's answers, the approval ("gate <g> approved", with who approved), or the engineer's comments. It resumes an orchestrator only when no other orchestrator is active (D9); an answer or approval that arrives while another issue's orchestrator is active waits until that one has ended its turn with a return and left a clean tree.
+- The main agent resumes the same orchestrator with `SendMessage`. Every resume message carries what the orchestrator needs: the engineer's answers, the approval ("gate <g> approved", with who approved), or the engineer's comments. Answers and approvals for an issue go to its own orchestrator; a final-review comment for a `done` change waits while another issue's orchestrator is active or waiting (D9).
 - Until the proposal is committed, the orchestrator writes the engineer's answers (and the main agent's delegated answers) and the research conclusions to `.agents/reports/<change-name>/clarify.md` as they arrive, before it returns a `QUESTION`. The file is gitignored and only the orchestrator writes it. A fresh orchestrator that replaces a lost one reads it first; after the proposal is committed it resumes from the branch, `scripts/flow/gate-status`, the PR, Clarifications and `tasks.md` (the existing Sessions rule).
 - The main agent records the active orchestrator in the state file (D5), so after a compaction it resumes that orchestrator by message instead of starting a second one for the same issue.
-- After `DONE`, comments from the final review wait until no orchestrator is active and the working tree is clean. Then they go to the same orchestrator by message if it can still be resumed, otherwise to a fresh one. Never to an old orchestrator while another one runs, and never two for one issue.
+- After `DONE`, comments from the final review wait until no orchestrator is active or waiting and the working tree is clean. Then they go to the same orchestrator by message if it can still be resumed, otherwise to a fresh one. Never to an old orchestrator while another one runs, and never two for one issue.
 - A blocked change is not resumed: when the engineer unblocks it, a fresh orchestrator continues it (D9).
 
-The orchestrator pushes its own change branch, opens the draft PR (`pr-draft`) and posts gate requests (`gate-request`); it never merges, never pushes to `main` (Clarification 9). Permission prompts of a background subagent surface in the main session and stay (Clarification 13).
+The orchestrator pushes its own change branch, opens the draft PR (`pr-draft`), posts gate requests (`gate-request`) and marks the PR ready (`pr-ready`); it never merges, never pushes to `main` (Clarification 9). Permission prompts of a background subagent surface in the main session and stay (Clarification 13).
 
 ### D5. Delegation: wording, checks and record
 
@@ -131,7 +133,7 @@ In `openspec/workflow.md`, after the gate approval form, one paragraph "Delegati
 >
 > *Questions.* The main agent answers a delegated question and the proposal's Clarifications marks the answer "decided by the main agent on the engineer's delegation". It still asks the engineer about security, data loss, cost, new external services and anything that contradicts an earlier decision of the engineer. Without a question delegation every question goes to the engineer.
 >
-> *Gates.* The main agent re-reads the state file (below) before each approval and approves only after it has checked the gate as the engineer would. (1) It reads the latest `Flow:` gate-request comment for that gate (`gh pr view --comments`, or the PR "Review ranges" line) and checks that its range ends at the pushed head of the branch; commits after the request mean a new gate request first. `scripts/flow/gate-status` is shown too, but it does not print requests and prints `no approving comment` at a first approval, so it proves nothing about the range; it does show a STALE line, which blocks the approval. (2) It opens the latest review report files named in the `GATE` return (critic for the spec gate; `code-gate-reviewer` and `visual-reviewer` for the code gate), reads their summary and finding list and the `Sources skipped:` line itself, not only the return, and finds no open fix-in-the-PR finding and no unanswered question. (3) CI: at the spec gate CI is not a condition; at the tests gate `backend` is red only because of the new tests and everything else is as `CONTRIBUTING.md` "CI" expects; at the code gate `ci-ok` is green. A change with no test review (a tooling change, a frontend-only change; see Verified) has no tests-gate check; its spec and code gates follow the same conditions. A delegation of a gate stands for re-requests of that gate on that issue until the engineer withdraws it; each re-request is checked again in full and gets its own comment.
+> *Gates.* The main agent re-reads the state file (below) before each approval and approves only after it has checked the gate as the engineer would. (1) It reads the latest `Flow:` gate-request comment for that gate (`gh pr view --comments`, or the PR "Review ranges" line) and checks that its range ends at the pushed head of the branch; commits after the request mean a new gate request first. Run `scripts/flow/gate-status` too; it does not print requests and prints `no approving comment` at a first approval, so it proves nothing about the range; it does show a STALE line, which blocks the approval. (2) It opens the latest review report files named in the `GATE` return (critic for the spec gate; `code-gate-reviewer` and `visual-reviewer` for the code gate), reads their summary and finding list and the `Sources skipped:` line itself, not only the return, and finds no open fix-in-the-PR finding and no unanswered question. (3) CI: at the spec gate CI is not a condition; at the tests gate `backend` is red only because of the new tests and everything else is as `CONTRIBUTING.md` "CI" expects; at the code gate `ci-ok` is green. A change with no test review (a tooling change, a frontend-only change; see Verified) has no tests-gate check; its spec and code gates follow the same conditions. A delegation of a gate stands for re-requests of that gate on that issue until the engineer withdraws it; each re-request is checked again in full and gets its own comment.
 >
 > *Code gate of a PR with screenshots.* It may be delegated; the main agent relies on the `visual-reviewer` and approves when the `visual-reviewer` and the `code-gate-reviewer` have no open findings to fix in the PR. By delegating it, the engineer chooses that nobody does the live check before the final review; the approval comment says so.
 >
@@ -154,11 +156,11 @@ Record of the delegation: it is recorded when received, in a state file that onl
 
 ### D7. Tooling rule for the review roles
 
-`reviewer.md` expects a test for every scenario and would flag a `skip_specs` change. The new `tooling-change` snippet is one short text for `reviewer`, `code-gate-reviewer`, `spec-critic` and `frontend-spec-critic`: a change with `skip_specs: true` has no spec deltas, scenarios or tests; do not report their absence; check instead that each task says how it is proven, that the proof is recorded in the PR, and that the proof proves it. The process rule is in `workflow.md`; the snippet is the check, so the text is not repeated (M10).
+`reviewer.md` expects a test for every scenario and would flag a `skip_specs` change. The new `tooling-change` snippet is one short text for `reviewer`, `code-gate-reviewer`, `spec-critic` and `frontend-spec-critic`: a change with `skip_specs: true` has no spec deltas, scenarios or tests; do not report their absence; check instead that each task says how it is proven and that the proof would prove it; at the code review, also that the proof is recorded in the PR (at the spec critique there is no proof yet). The process rule is in `workflow.md`; the snippet is the check, so the text is not repeated (M10).
 
 ### D8. "Rules for every agent" (new text in `AGENTS.md`)
 
-- Agents do not push: the main agent pushes their commits. In orchestrator mode the `change-orchestrator` pushes its own change branch, opens the draft PR and posts gate requests through `scripts/flow/`.
+- Agents do not push: the main agent pushes their commits. In orchestrator mode the `change-orchestrator` pushes its own change branch, opens the draft PR, posts gate requests and marks the PR ready (`pr-ready`) through `scripts/flow/`.
 - Never merge PRs, never push to `main`, never force-push a shared branch.
 - Do not change `scripts/flow/`, `scripts/setup-agents`, `.agents/roles/`, `.agents/design/` or the permission files (`.claude/settings.json`, `opencode.json`, `.codex/rules/`) unless the task requires it. The reviewer checks this. (Unchanged.)
 - Never tick a gate box in the PR description and never write an approval comment ("spec approved" and so on). Only the engineer approves, or the main agent under a delegation as `openspec/workflow.md` says. (One line; the conditions are there only.)
@@ -167,7 +169,7 @@ Record of the delegation: it is recorded when received, in a state file that onl
 
 ### D9. One at a time, Claude Code only
 
-`.agents/delegated-mode.md` says (assumption M7 on top of Clarification 10): one orchestrator is active at a time. The main agent starts the next issue's orchestrator when the previous change is ready for final review or blocked, and only after the previous orchestrator has committed and pushed its work and left a clean tree. A blocked change is continued later by a fresh orchestrator, not the old one, so two never run for one issue. An orchestrator is active from its start until it has returned (`GATE`, `QUESTION`, `BLOCKED` or `DONE`) and left a clean tree; answers, gate approvals and final-review comments for another issue wait until then (D4). While an orchestrator is active the main agent does not touch the working tree or switch branches; its own pending edits are committed before it delegates. The mode is supported in Claude Code only (M10); the `change-orchestrator` role is still generated for opencode and Codex by `setup-agents`, and the file says not to use it there. If the engineer wants it skipped for those tools, that is a `scripts/setup-agents` change, not made here.
+`.agents/delegated-mode.md` says (assumption M7 on top of Clarification 10): one orchestrator is active at a time. The main agent starts the next issue's orchestrator only when the previous change is `done` or `blocked`, its work is committed and pushed, and the tree is clean; waiting at a `QUESTION` or a `GATE` does not free the slot (Clarification 10). A blocked change is continued later by a fresh orchestrator, not the old one, so two never run for one issue. An orchestrator is active or waiting from its start until its change is `done` or `blocked` and it has left a clean tree; answers and approvals for its own issue go to it by message, and final-review comments for a `done` change of another issue wait until then (D4). While an orchestrator is active or waiting the main agent does not touch the working tree or switch branches; its own pending edits are committed before it delegates. The mode is supported in Claude Code only (M10); the `change-orchestrator` role is still generated for opencode and Codex by `setup-agents`, and the file says not to use it there. If the engineer wants it skipped for those tools, that is a `scripts/setup-agents` change, not made here.
 
 ### D10. Role-file edits (one pattern)
 

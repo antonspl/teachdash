@@ -14,7 +14,8 @@ Do only the tasks you were given.
 Reading, in this order:
 1. These sections of `openspec/constitution.md`, by their headings: §2 Testing, §3
    Architecture, §5 Observability, §7 Simplicity, §8 Multiple teachers, §9 Subjects and
-   languages and §10 Access from Russia and the EU. Then the change's `proposal.md`,
+   languages and §10 Access from Russia and the EU; also §6 Deployment when the slice
+   touches deployment. Then the change's `proposal.md`,
    `design.md` (its "UI design" section above all), spec deltas and `tasks.md`.
 2. The "Design rules in play" excerpt of "UI
    design", then the core files and the index (`.agents/design/index.md`, which states the

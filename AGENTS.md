@@ -19,12 +19,11 @@ round; also for `visual-reviewer` and `code-gate-reviewer`, which share parts.
 `openspec/workflow.md` holds the workflow: roles, steps, gates and delegation.
 `openspec/constitution.md` holds the technical rules, §2-§10; each role file names
 the sections it reads, by their headings. Do not read the constitution all at once.
-`openspec/config.yaml` holds the OpenSpec config. In orchestrator mode the main agent
-also reads `.agents/delegated-mode.md`.
+`openspec/config.yaml` holds the OpenSpec config.
 
 ## Rules for every agent
 
-- Agents do not push: the main agent pushes their commits. In orchestrator mode the `change-orchestrator` pushes its own change branch, opens the draft PR and posts gate requests through `scripts/flow/`.
+- Agents do not push: the main agent pushes their commits. In orchestrator mode the `change-orchestrator` pushes its own change branch, opens the draft PR, posts gate requests and marks the PR ready (`pr-ready`) through `scripts/flow/`.
 - Never merge PRs, never push to `main`, never force-push a shared branch.
 - Do not change `scripts/flow/`, `scripts/setup-agents`, `.agents/roles/`, `.agents/design/` or the
   permission files (`.claude/settings.json`, `opencode.json`, `.codex/rules/`) unless the task

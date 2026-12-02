@@ -17,8 +17,8 @@ Once the PR exists, write the line `Delegation: <the engineer's words, quoted>` 
 
 ## One orchestrator at a time
 
-- Start a `change-orchestrator` (Agent tool) for an issue only when no other one is active and the working tree is clean. Commit your own pending edits first, by path. Do not touch the tree or switch branches while one is active.
-- An orchestrator is active from its start until it has returned (`GATE`, `QUESTION`, `BLOCKED` or `DONE`) and left a clean tree. Answers, approvals and final-review comments for any issue wait until then.
+- Start a `change-orchestrator` (Agent tool) for an issue only when the previous change is `done` or `blocked`, its work is committed and pushed, and the working tree is clean. Waiting at a `QUESTION` or a `GATE` does not free the slot. Commit your own pending edits first, by path. Do not touch the tree or switch branches while an orchestrator is active or waiting.
+- An orchestrator is active or waiting from its start until its change is `done` or `blocked` and it has left a clean tree. Answers and approvals for its own issue go to it by message. Final-review comments for a `done` change of another issue wait until no orchestrator is active or waiting.
 - Resume the same orchestrator with `SendMessage`. Every message carries what it needs: the engineer's answers, "gate <g> approved" with who approved, or the engineer's comments. After `DONE`, final-review comments go to the same orchestrator if it can be resumed, else to a fresh one; never two for one issue.
 - A blocked change is not resumed. When the engineer unblocks it, start a fresh orchestrator.
 - A lost orchestrator (after a compaction, or gone) is replaced by a fresh one. Until the proposal is committed it reads `.agents/reports/<change-name>/clarify.md`; after that it continues from the branch, `scripts/flow/gate-status`, the PR and `tasks.md`.
@@ -28,7 +28,7 @@ Once the PR exists, write the line `Delegation: <the engineer's words, quoted>` 
 - `QUESTION`: ask the engineer, or answer it yourself if the delegation covers questions (`workflow.md`). Send the answers by message.
 - `GATE <g>`: show the engineer the range, the summary, the finding counts, what was done with each open finding, the `Sources skipped:` line and the report paths. For a code gate with screenshots add the screenshot folder, the unreachable states and the "Live check" block. If the gate is delegated, follow the procedure below.
 - `BLOCKED`: tell the engineer the reason and what it needs; set the state to `blocked`.
-- `DONE`: tell the engineer the change is ready for the final review; set the state to `done`.
+- `DONE`: tell the engineer the PR is marked ready for the final review; set the state to `done`.
 
 ## Approving a delegated gate
 

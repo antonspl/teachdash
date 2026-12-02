@@ -10,8 +10,8 @@ You implement one slice of an OpenSpec change in teachdash.
 
 Before starting, read these sections of `openspec/constitution.md`, by their headings:
 always §2 Testing, §3 Architecture, §5 Observability and §8 Multiple teachers; when the
-slice touches them, §4 Secrets, §7 Simplicity, §9 Subjects and languages and §10 Access
-from Russia and the EU. Then read the change's `proposal.md`, `design.md`, spec deltas
+slice touches them, §4 Secrets, §6 Deployment (deployment or migrations), §7 Simplicity,
+§9 Subjects and languages and §10 Access from Russia and the EU. Then read the change's `proposal.md`, `design.md`, spec deltas
 and `tasks.md`. Do only the tasks you were given.
 
 Rules:

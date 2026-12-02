@@ -50,6 +50,7 @@ Decisions of the main agent on the spec critic's findings (`.agents/reports/work
 - M10 (P5, P6, N2). A shared `tooling-change` snippet; no fixture added to `scripts/flow/fixtures`; orchestrator mode in Claude Code only.
 - M11 (round 2 F2, F4). Before a delegated approval the main agent reads the report files named in the `GATE` return (summary, finding list, `Sources skipped:`) and the latest gate-request comment, and checks that its range ends at the pushed head; `gate-status` alone proves neither.
 - M12 (round 2 F6). Spec gate: CI is not a condition. A frontend-only change (no test review stop, per `config.yaml` and `CONTRIBUTING.md`) and a tooling change have no tests-gate check.
+- M13 (added after the spec gate, to confirm at the code gate). The `change-orchestrator` runs `scripts/flow/pr-ready` after archive and returns `DONE` only once the PR is marked ready (`BLOCKED` if `pr-ready` refuses); it may edit the PR description for the "Live check" block and the recorded proofs, never the gate boxes or the Delegation line.
 
 ## Research
 
