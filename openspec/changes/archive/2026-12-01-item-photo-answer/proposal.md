@@ -39,6 +39,15 @@ Fix rounds after the final code review and its spec critique, decisions as given
 | 21 | Order: the bytes check (415) stays before the size check (413), as R4 says; a file over the answer limit with a bad header is 415 (R4-S21). The early `Content-Length` 413 of voice-recording D4 still comes first for requests over the header threshold. |
 | 22 | Test fixtures: every "valid" image fixture has a parsable header padded to its size after the header, also the library fixtures of item-image, item-audio, item-label-pictures and media-cleanup tests; the JPEG fixtures with an EXIF block have it before the SOFn. |
 
+Fix round after the code-gate review, decisions as given:
+
+| # | Decision |
+|---|---|
+| 23 | JPEG SOFn: its declared length must be at least 8 and the whole segment must lie within the file, as for every other segment; otherwise refused. R1-S15 adds a SOF0 declaring length 17 with the file ending after the 5 size bytes, and a SOF0 declaring length 7. |
+| 24 | WebP: a VP8 chunk must carry the start code `9D 01 2A` at its data offset 3; a VP8L chunk must start with the signature byte `2F`; otherwise refused. R1-S16 adds a VP8 chunk with a wrong start code and a VP8L chunk with a wrong signature byte. |
+| 25 | Test-only, no spec text change: the R4-S18 test also asserts nothing in storage and no temp files; the R2-S14 test compares whole error bodies. |
+| 26 | Code nit, no spec change: `MediaSniffer` field and constructor order, constants first. |
+
 Spec-writer notes (no decision taken; each is open to the engineer's change):
 
 - Code nits only, no spec change: a very long line in `VoiceRecordingItemType` and unrelated blank lines in `AnswerFileSniffer` (design Notes, tasks 4.3).
