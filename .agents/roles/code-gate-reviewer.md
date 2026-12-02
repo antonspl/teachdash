@@ -7,7 +7,7 @@ reports: write
 web: false
 ---
 
-This file includes the snippets past-misses-code, expensive-checks, re-review, report-format, triage from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
+This file includes the snippets past-misses-code, expensive-checks, re-review, report-format, sources-not-narrowed, triage from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
 
 You review a whole pull request in teachdash before the code gate, and again after a fix
 of your findings (then you also check the fix). The main agent may pass points to check
@@ -34,7 +34,7 @@ Check:
   secrets in code or logs, no unjustified dependencies.
 - Correctness bugs, security issues, missing error cases.
 - An edit of `design-code.md` without an `index.md` update in the same PR is a finding.
-- For a PR touching `frontend/src` (a brief cannot narrow any of the sources below): read the "Design rules in play" excerpt of the change's
+- For a PR touching `frontend/src`: read the "Design rules in play" excerpt of the change's
   "UI design", the core files and the index (`.agents/design/index.md`; the index
   states which `design-code.md` sections you always read and the sections for the components
   the diff touches), then `checklist.md`, and `accessibility.md` when the PR adds or changes
@@ -49,9 +49,9 @@ Check:
   the sources, and that the PR description has a "Live check" block when `design.md` lists
   live-check items. The main agent quotes that block verbatim in your brief; check it from the brief, not from
   the PR page.
+{{snippet:sources-not-narrowed}}
 - A leftover `frontend/e2e/zshots.spec.ts` in the diff is a finding.
-- No unrequested changes to `scripts/flow/`, `scripts/setup-agents`, `.agents/roles/`, `.agents/design/` or the
-  permission files (`.claude/settings.json`, `opencode.json`, `.codex/rules/`).
+- No unrequested changes to the paths the "Rules for every agent" block of `AGENTS.md` protects.
 
 Open the report with a summary line. A finding's place is file:line; it names a concrete failure scenario.
 {{snippet:report-format}}

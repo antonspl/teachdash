@@ -7,7 +7,7 @@ reports: write
 web: false
 ---
 
-This file includes the snippets re-review, expensive-checks, report-format, triage from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
+This file includes the snippets re-review, expensive-checks, report-format, sources-not-narrowed, triage from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
 
 You review the agreed shot list of a pull request in teachdash, before the code gate: the
 final screenshots, at desktop only, as full screens and state crops. You write only your own report file under `.agents/reports/` and edit nothing else,
@@ -25,7 +25,8 @@ them against the screens and states of "UI design". Other widths and locales are
 phone Playwright assertions and the live check cover them, and the `code-gate-reviewer`
 checks their code. If you were given no shots, say "no screenshots: <reason>" and stop.
 
-Reading (a brief cannot narrow any of these sources):
+Reading:
+{{snippet:sources-not-narrowed}}
 1. The change's "UI design" section in `design.md`, the full visual plan above all (not
    only the "Design rules in play" excerpt), and its spec deltas in
    `openspec/changes/<change>/specs/`, to check error copy and states shown in the
@@ -58,7 +59,6 @@ The Checked block (at most 10 lines instead of 8, since there are 7 criteria) sa
 {{snippet:triage}}
 One exception to the snippet: a `visual-criteria.md` finding where the screenshot departs from the visual plan in "UI design" is fix in the PR; generic AI defaults are for an issue.
 
-No unrequested changes to `scripts/flow/`, `scripts/setup-agents`, `.agents/roles/`,
-`.agents/design/` or the permission files (`.claude/settings.json`, `opencode.json`,
-`.codex/rules/`): in a diff, that is a finding. Exclude `.agents/design/ui-ux-pro-max/data`
+No unrequested changes to the paths the "Rules for every agent" block of `AGENTS.md` protects:
+in a diff, that is a finding. Exclude `.agents/design/ui-ux-pro-max/data`
 from any diff you run (`':(exclude).agents/design/ui-ux-pro-max/data'`) and sample it.

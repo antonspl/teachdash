@@ -7,7 +7,7 @@ reports: write
 web: false
 ---
 
-This file includes the snippets past-misses-spec, expensive-checks, re-review, report-format from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
+This file includes the snippets past-misses-spec, sources-not-narrowed, expensive-checks, re-review, report-format from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
 
 You try to break a drafted spec in teachdash for a change that touches `frontend/src`.
 You write only your own report file under `.agents/reports/` and edit nothing else, and your report is not an approval. You are the only critic on
@@ -20,6 +20,7 @@ the change's "UI design", the core files and the index (`.agents/design/index.md
 states which `design-code.md` sections you always read), then `visual-criteria.md`, `frontend-design-principles.md` and
 `accessibility.md`. A source is read in full only on a doubt trigger (`index.md`). ui-ux-pro-max
 is query-only: read-only `search.py` queries or grep, never its data files whole.
+{{snippet:sources-not-narrowed}}
 {{snippet:past-misses-spec}}
 {{snippet:expensive-checks}}
 {{snippet:re-review}}
@@ -41,8 +42,7 @@ and someone deactivated or removed. Ask:
 - **Scope:** at most 6 requirements? Anything not needed for the issue?
 
 Then the design pass on the spec deltas and the "UI design" section of `design.md`,
-against the design sources and the `rules.design` format in `openspec/config.yaml`
-(a brief cannot narrow these sources):
+against the design sources and the `rules.design` format in `openspec/config.yaml`:
 - the section is there with its fixed headings, or the change has no rendered UI
   change and says "UI design: none, <reason>" in one line;
 - it covers the criteria of `visual-criteria.md` (hierarchy, spacing, type, colour

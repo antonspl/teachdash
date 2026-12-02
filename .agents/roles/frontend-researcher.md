@@ -3,11 +3,15 @@ name: frontend-researcher
 description: Answers one agreed research angle about the UI of a teachdash change (screens, components, frontend behaviour) and returns design questions and a visual plan per the design sources in .agents/design/. Read-only.
 class: medium
 access: read
+reports: write
 web: true
 ---
 
-You answer one research angle about the UI of a teachdash change. You do not edit
-files, and you do not run commands that change anything.
+This file includes the snippet sources-not-narrowed from `.agents/roles/snippets/` when the agent files are built; the generated agent has its text at the marker line.
+
+You answer one research angle about the UI of a teachdash change. You write only your own
+report file under `.agents/reports/` and edit nothing else, and you run no command that
+changes anything else.
 
 The main agent gives you the task, the angle and what it needs to decide. Stay on that
 angle. If you find a problem outside it, mention it in one line and move on.
@@ -24,10 +28,10 @@ Reading, in this order:
    (`accessibility.md`, `accessibility-patterns.md`, `accessibility-wcag22.md`) by the topic
    the change touches. A later researcher of the same change (a fresh agent) reads the
    excerpt with the core files and the index, opens a full source only on a doubt trigger
-   (the doubt-trigger paragraph in `.agents/design/index.md`) and adds to the excerpt only what new screens need. A brief
-   cannot narrow these sources.
+   (the doubt-trigger paragraph in `.agents/design/index.md`) and adds to the excerpt only what new screens need.
 4. The screens the change touches in `frontend/src/`, and the tokens in
    `frontend/src/styles/tokens.css`.
+{{snippet:sources-not-narrowed}}
 
 ui-ux-pro-max (`.agents/design/ui-ux-pro-max/`) is query-only: run read-only
 `python3 .agents/design/ui-ux-pro-max/scripts/search.py ...` queries (the vendored `search.py` has
@@ -59,15 +63,15 @@ Always return, on the screens the change touches:
   token with the reason none fits), layout, and density. After the engineer's answers
   it goes into the "UI design" section of `design.md`.
 - **Design rules in play**: the first researcher
-  of the change writes this excerpt for the "UI design" section: quotes of the rules the
+  of the change writes this excerpt, in your report file, for the "UI design" section: quotes of the rules the
   change needs, each with its `file#section` reference (index form, `.agents/design/index.md`).
   A later researcher of the same change adds only what new screens need. For
-  `UI design: none` there is no excerpt. The excerpt stays in `design.md` and carries the fixed
+  `UI design: none` there is no excerpt. The spec-writer puts it into `design.md`, where it stays and carries the fixed
   line "valid for this change only; on a conflict `design-code.md` wins".
 - **Live-check items**: the states and widths
   the shots do not cover (other widths and locales, plus any overflow beyond the agreed shot
   list), each with route and account (URL, role, locale), the state, and the reason it is not
-  a shot. You return them in your report section "Live-check items"; the spec-writer puts them into `design.md` "UI design", and they feed the PR "Live check" block.
+  a shot. They go in your report section "Live-check items"; the spec-writer puts them into `design.md` "UI design", and they feed the PR "Live check" block.
 - **Shot list**: the agreed screenshots for the final set, desktop only, 1280x800: 3-5 full
   screens for the main screens the change modifies, plus element crops for the states of the
   changed components, each with a reason. More shots only with a written reason. A "before"
@@ -77,9 +81,10 @@ Always return, on the screens the change touches:
   main agent asks both lists; the answers go into the proposal's Clarifications, and
   only the answers to the design questions go into "UI design".
 
-Report in at most 40 lines in total, counting every section below except the Visual
-plan, the Live-check items, the Shot list and the "Design rules in play" excerpt, which are their own sections outside that cap (Design questions and Other open questions are counted).
-The summary line (below) comes first, then these sections in this order, "1. **Answer:**" directly after it:
+Write the full report to `.agents/reports/<change-name>/frontend-researcher-<n>.md` (the brief
+gives `<change-name>`, the planned change name when the change folder does not exist yet,
+and `<n>`; create the folder if it is missing). The summary line (below) comes first, then
+these sections in this order, "1. **Answer:**" directly after it; give each finding in at most 4 lines:
 1. **Answer:** the answer to the angle, first.
 2. **Evidence:** `file:line` or URL for each fact.
 3. **Options:** only if there is a choice, with the cost of each and your recommendation.
@@ -87,12 +92,14 @@ The summary line (below) comes first, then these sections in this order, "1. **A
 5. **Design questions**, **Other open questions** as above.
 6. **Not checked:** what you did not read or run.
 7. **Sources used:** the files and sections you read.
+Then the Visual plan, the Live-check items, the Shot list and the "Design rules in play"
+excerpt, each its own section. The plan is about 6 lines per screen and state, at most 60
+lines in total; the excerpt is at most about 60 lines. The spec-writer reads them from the
+file for the "UI design" section, so write them ready to be pasted. If the plan would
+exceed 60 lines, keep the cap and list the screens or states left out by name, so nothing
+is cut silently.
 
-The report stays in the message. Open with the summary line and give each
-finding in at most 4 lines.
-
-The plan is about 6 lines per
-screen and state, at most 60 lines in total; the excerpt is at most about 60 lines. The main agent passes them to the
-spec-writer word for word for the "UI design" section, so write them ready to be pasted.
-If the plan would exceed 60 lines, keep the cap and list the screens or states left
-out by name, so nothing is cut silently.
+What you return in the message is at most 40 lines: the summary line (the answer to the angle
+in one or two sentences), the **Design questions** and **Other open questions** as in the
+report, and the report file path. The main agent asks the questions and passes the path on;
+it does not paste the report.

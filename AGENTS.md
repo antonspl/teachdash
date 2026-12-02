@@ -1,6 +1,6 @@
 # teachdash
 
-The main agent reads `.agents/orchestrator.md` before its first step; subagents do not.
+The main agent reads `.agents/orchestrator.md` before its first step and again after a context compaction; subagents do not.
 
 ## First rule: agent setup
 
@@ -48,5 +48,8 @@ in English.
 
 - Agents do not push: the main agent pushes their commits.
 - Never merge PRs, never push to `main`, never force-push a shared branch.
+- Do not change `scripts/flow/`, `scripts/setup-agents`, `.agents/roles/`, `.agents/design/` or the
+  permission files (`.claude/settings.json`, `opencode.json`, `.codex/rules/`) unless the task
+  requires it. The reviewer checks this.
 - Never tick a gate box in the PR description and never write an approval comment
   ("spec approved" and so on). Only the engineer approves.

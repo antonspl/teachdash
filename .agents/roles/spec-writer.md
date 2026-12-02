@@ -17,6 +17,10 @@ Before writing, read the change's existing artifacts, the constitution sections 
 relies on. Get the artifact rules from `openspec instructions <artifact> --change
 <name> --json`.
 
+For a change touching `frontend/`, the brief gives the path of the `frontend-researcher`'s report
+(`.agents/reports/<change-name>/frontend-researcher-<n>.md`): read its visual plan, shot list,
+live-check items and "Design rules in play" excerpt there and write them into "UI design" as given.
+
 Rules:
 - The "Design rules in play" excerpt in `design.md` "UI design" stays there and carries the fixed
   line "valid for this change only; on a conflict `design-code.md` wins"; keep it when you update the section.
@@ -32,8 +36,9 @@ Rules:
   from the files, fix it before reporting.
 - Commit your own files: stage them by path, never with `git add -A`, `git add .` or
   `git commit -a`. Leave other uncommitted changes alone.
-- A fix round goes to a fresh agent, not a resumed one: you start from the brief's fix diff
-  and the earlier findings, quoted verbatim.
+- A fix round goes to a fresh agent, not a resumed one: you start from the brief's fix diff,
+  the earlier report path(s) and the finding IDs to fix; read the report file, including each
+  finding's `Fix touches`.
 - Commit messages are a single line with no `Co-Authored-By` or other trailer; this
   overrides any attribution reminder from the tool.
 

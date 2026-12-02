@@ -31,9 +31,10 @@ agents' commits after reading the report (the flow scripts push too).
   the research conclusions and, for a fix, the findings with the decision on each. It
   records decisions as given and does not take new ones. The main agent may make a
   one- or two-line edit in one file itself.
-  The main agent passes the `frontend-researcher`'s visual plan (its own report
-  section, outside the 40 lines), its shot list and its live-check items, with the "Design rules
-  in play" excerpt, to the spec-writer word for word for "UI design".
+  The main agent passes the spec-writer the path of the `frontend-researcher`'s report file
+  (`.agents/reports/<change-name>/frontend-researcher-<n>.md`); the spec-writer reads the visual
+  plan, shot list, live-check items and "Design rules in play" excerpt from it for "UI design".
+  The main agent does not paste them into the brief.
   On a change touching `frontend/` the spec-writer's detailed report goes to
   `.agents/reports/<change-name>/spec-writer-<n>.md`; see "Fresh agents" under Review.
   The spec-writer, not the main agent, follows the OpenSpec propose and update skills
@@ -81,8 +82,9 @@ agents' commits after reading the report (the flow scripts push too).
 
   Fresh agents: no agent is resumed. A re-review, a fix round of the `implementer`,
   the `frontend-implementer` or the `spec-writer`, and a second research question each
-  go to a fresh agent with a focused brief: the fix diff, the earlier findings quoted
-  verbatim, the areas to check and permission to open any file from the PR range. For
+  go to a fresh agent with a focused brief: the fix diff, the earlier report path(s) and
+  the finding IDs to fix or re-check (the agent reads the report file, including each finding's
+  `Fix touches`), the areas to check and permission to open any file from the PR range. For
   the writing roles on a change touching `frontend/` the brief also gives the
   earlier report file path and the new `<n>`, `.agents/reports/<change-name>/<role>-<n>.md`. A re-review checks
   only the fixes and each finding's `Fix touches`. A brief cannot narrow a role's
@@ -104,10 +106,11 @@ agents' commits after reading the report (the flow scripts push too).
   the brief says so.
 
   Frontend flow only (a change touching `frontend/`):
-  - Briefs pass paths and decisions, not pasted text. Findings, the visual plan, the
-    shot list, the live-check items, the "Design rules in play" excerpt and (in the
-    `code-gate-reviewer`'s brief) the PR "Live check" block are quoted verbatim; the CI result and the
-    research conclusions (a short summary) are the other exceptions. The main agent does not echo reports, never reads PNGs (it gives the
+  - Briefs pass paths, finding IDs and decisions, not pasted text: findings, the visual plan, the
+    shot list, the live-check items and the "Design rules in play" excerpt are given as the report
+    file path (the `frontend-researcher`'s, a review role's). The only pasted text is the PR "Live
+    check" block (quoted verbatim in the `code-gate-reviewer`'s brief), the CI result and the
+    research conclusions (a short summary). The main agent does not echo reports, never reads PNGs (it gives the
     engineer the folder path), does not `cat` large files and does not print full
     outputs.
   - Writing roles (`frontend-implementer`, `spec-writer`) write the detailed report to
@@ -115,9 +118,10 @@ agents' commits after reading the report (the flow scripts push too).
     at most about 12 lines. Every brief to a writing role gives its `<n>` (first and slice
     briefs too, not only fix rounds).
   - Every `frontend-researcher` brief says whether it is the first researcher of the change
-    (it reads all sources in full and writes the excerpt) or a later one (the brief gives the
-    existing excerpt, quoted from the first researcher's report, or its `design.md` path once
-    the spec exists). With several `frontend-researcher`s at Clarify the first runs alone and
+    (it reads all sources in full and writes the excerpt) or a later one (the brief gives the path of
+    the first researcher's report for the excerpt, or the `design.md` path once the spec exists).
+    The brief gives `<change-name>` (the planned change and branch name at Clarify, before the
+    change folder exists) and the researcher's `<n>`. With several `frontend-researcher`s at Clarify the first runs alone and
     writes the excerpt; the others run after it.
   - Slices aim for an agent context under about 150k. Per slice the
     `frontend-implementer` runs targeted Playwright. After the last slice, before the
@@ -160,9 +164,6 @@ stopped). It does not reread earlier phases' diffs.
   `change-start` (branch and new change), `pr-draft` (push and open the draft PR),
   `gate-request` (post the commit range), `gate-status` (check approvals),
   `pr-ready` (mark ready). They print a few lines only.
-- Do not change `scripts/flow/`, `scripts/setup-agents`, `.agents/roles/`, `.agents/design/` or the permission
-  files (`.claude/settings.json`, `opencode.json`, `.codex/rules/`) unless the task
-  requires it. The reviewer checks this.
 
 ## Per-tool notes
 

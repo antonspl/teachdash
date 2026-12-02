@@ -31,8 +31,7 @@ Check:
   secrets in code or logs, no unjustified dependencies.
 - Correctness bugs, security issues, missing error cases.
 - A leftover `frontend/e2e/zshots.spec.ts` in the diff is a finding.
-- No unrequested changes to `scripts/flow/`, `scripts/setup-agents`, `.agents/roles/`, `.agents/design/` or the
-  permission files (`.claude/settings.json`, `opencode.json`, `.codex/rules/`).
+- No unrequested changes to the paths the "Rules for every agent" block of `AGENTS.md` protects.
 
 A finding's place is file:line; it names a concrete failure scenario.
 {{snippet:report-format}}
