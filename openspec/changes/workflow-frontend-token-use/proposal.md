@@ -135,10 +135,11 @@ Rework round (C29-C41, after the owner's second review of PR #281, comments 7328
     Amends C2 and the README parts of tasks 1.3 and 5.8.
 33. Role cleanup (owner review points 3-4):
     a. `frontend-researcher.md`: the 40-line cap and its exceptions are stated once (now at about lines 67, 80-81 and 94-100).
-    b. `frontend-implementer.md`: remove the CI rationale for humans (about line 54), the `CONTRIBUTING.md:83` and "CONTRIBUTING.md does not document one" mentions, and the `rules.tasks` of `openspec/config.yaml` pointer (about lines 30-32). The zshots how-to (about lines 93-109) moves to a separate file that the implementer reads only in the final-shots slice.
+    b. `frontend-implementer.md`: remove the CI rationale for humans (about line 54), the `CONTRIBUTING.md:83` and "CONTRIBUTING.md does not document one" mentions, and the `rules.tasks` of `openspec/config.yaml` pointer (about lines 30-32). The zshots how-to (about lines 93-109) moves to a separate file that the implementer reads only when taking shots (before set, working shots, final set).
+    Amended by C43: not only in the final-shots slice; the before set and the working shots use the same method.
     c. `visual-reviewer.md`: the passage that explains other roles' criteria (about lines 62-63) is removed.
     d. "G-51" and any other rule ID an agent cannot look up are removed from the role files.
-    e. New runtime pointers allowed by this rework: only `AGENTS.md` to `.agents/orchestrator.md` (main agent only) and the zshots file (final-shots slice only). Kept: `.agents/design/index.md` and the `.agents/reports/<change>/` paths.
+    e. New runtime pointers allowed by this rework: only `AGENTS.md` to `.agents/orchestrator.md` (main agent only) and the zshots file (read only when taking shots, C43). Kept: `.agents/design/index.md` and the `.agents/reports/<change>/` paths.
     Amended by C40b: the docker step stays in the role as one line (the role is the single place); `README.md` is not a core file (C40d).
     Amends C16 (no `CONTRIBUTING.md` mention in the role text).
 34. `.agents/review-lessons.md` is deleted, with all its pointers (five roles and `AGENTS.md`). A "Past misses to look for" list of 3-4 lines, with no PR numbers, goes in through the snippets of C31:
@@ -187,6 +188,7 @@ Rework round (C29-C41, after the owner's second review of PR #281, comments 7328
 42. Fix round after the slice 6A review (engineer, two decisions):
     a. The fresh-agent rule ("a fix round is a fresh agent: it starts from the fix diff and the earlier findings quoted verbatim") goes into `implementer.md` (done), `frontend-implementer.md` and `spec-writer.md`. Task 6.1's wrong parenthetical ("already has the fresh-agent rule") and its proof are corrected (a grep per file) and 6.1 is unticked. Amends C29a.
     b. The rules for every agent live once, in the `AGENTS.md` "Rules for every agent" block (C41d). The `.agents/orchestrator.md` git-flow bullets and header keep only what is specific to the main agent (pushing agents' commits after reading the report; rebase and `--force-with-lease` with the engineer asked first; reposting the range with `gate-request`; showing the engineer what `gate-status` reports and letting them decide) and drop the repeated "never merge / never push to `main` / never force-push a shared branch / never tick a gate box / never write an approval comment / agents do not push" wording. This is an exception to 6.3's "text unchanged"; 6.3 is unticked. The "Do not change `scripts/flow/`..." bullet stays in `orchestrator.md` (a main-agent rule too: the reviewer checks it). Amends C30 and C41d.
+43. `.agents/zshots.md` is read only when the `frontend-implementer` takes shots (before set, working shots or final set), not in every slice. Reason: one method for all three (C8d, C23a). Amends C33b and C33e.
 
 ## Research
 
