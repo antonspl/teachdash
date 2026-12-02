@@ -58,7 +58,7 @@ says something else, follow this file. The full order is in C0.
 - **C12** Focus on error follows the specs: `openspec/specs/web-client/spec.md` R14
   (R14-S12) and R17 (R17-S3).
 - **C13** No scores and no P0-P3 priorities. Findings at review are triaged as
-  constitution §1 step 10 says: security problems, data loss and spec violations are
+  the `triage` snippet (`.agents/roles/snippets/triage.md`) says: security problems, data loss and spec violations are
   fixed in the PR; so are, in UI the change itself adds or edits, violations of the
   change's "UI design" section, the design code (#171), `project-rules.md` and WCAG
   2.2 AA, and `visual-criteria.md` findings where the screenshot departs from the
