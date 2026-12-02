@@ -34,9 +34,9 @@
 ## 5. Code-gate fixes
 
 - [x] 5.1 Tests first. media-files R1-S15: a SOF0 declaring length 17 with the file ending after its 5 size bytes, and a SOF0 declaring length 7, are 415; R1-S16: a VP8 chunk with a wrong start code (not `9D 01 2A` at data offset 3) and a VP8L chunk with a wrong signature byte (not `2F`) are 415, nothing stored. The R4-S18 test also asserts nothing in storage and no temp files; the R2-S14 test compares whole error bodies. Verify each new test fails at its THEN step
-- [ ] 5.2 Code: the shared header parser refuses a SOFn with a declared length under 8 or running past the end of the file, and a VP8 chunk without the start code or a VP8L chunk without the `2F` byte (design D5a); verify R1-S14 to R1-S16 and R4-S18 to R4-S21 pass
-- [ ] 5.3 Code nit: `MediaSniffer` field and constructor order, constants first
-- [ ] 5.4 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green
+- [x] 5.2 Code: the shared header parser refuses a SOFn with a declared length under 8 or running past the end of the file, and a VP8 chunk without the start code or a VP8L chunk without the `2F` byte (design D5a); verify R1-S14 to R1-S16 and R4-S18 to R4-S21 pass
+- [x] 5.3 Code nit: `MediaSniffer` field and constructor order, constants first
+- [x] 5.4 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green
 
 ## Workflow follow-up
 

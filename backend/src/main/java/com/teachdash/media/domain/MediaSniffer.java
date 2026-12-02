@@ -11,18 +11,18 @@ import org.springframework.web.multipart.MultipartFile;
 @Component
 public class MediaSniffer {
 
-	private final ImageHeaderParser imageHeaders;
-
-	MediaSniffer(ImageHeaderParser imageHeaders) {
-		this.imageHeaders = imageHeaders;
-	}
-
 	public static final String IMAGE = "image";
 	public static final String AUDIO = "audio";
 
 	private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
 	/** Only the major brand at offset 8 counts; compatible brands are ignored. */
 	private static final Set<String> M4A_BRANDS = Set.of("M4A ", "M4B ");
+
+	private final ImageHeaderParser imageHeaders;
+
+	MediaSniffer(ImageHeaderParser imageHeaders) {
+		this.imageHeaders = imageHeaders;
+	}
 
 	public record Match(String contentType, String kind) {
 	}

@@ -61,7 +61,7 @@ public class ImageHeaderParser {
 				return false;
 			}
 			if (isStartOfFrame(marker)) {
-				return segmentLength >= 7 && frameHasSize(in);
+				return segmentLength >= 8 && frameHasSize(in, segmentLength);
 			}
 			if (!skip(in, segmentLength - 2)) {
 				return false;
@@ -89,9 +89,11 @@ public class ImageHeaderParser {
 		return marker >= 0xC0 && marker <= 0xCF && marker != DHT && marker != JPG && marker != DAC;
 	}
 
-	private static boolean frameHasSize(InputStream in) throws IOException {
+	/** The 5 size bytes, then the rest of the declared segment, which must lie inside the file. */
+	private static boolean frameHasSize(InputStream in, int segmentLength) throws IOException {
 		byte[] frame = in.readNBytes(5);
-		return frame.length == 5 && unsignedBigEndian(frame, 1, 2) > 0 && unsignedBigEndian(frame, 3, 2) > 0;
+		return frame.length == 5 && unsignedBigEndian(frame, 1, 2) > 0 && unsignedBigEndian(frame, 3, 2) > 0
+				&& skip(in, segmentLength - 7);
 	}
 
 	private static boolean skip(InputStream in, long count) throws IOException {
@@ -123,15 +125,20 @@ public class ImageHeaderParser {
 		}
 		if (hasText(riff, 12, "VP8 ")) {
 			byte[] data = in.readNBytes(10);
-			return data.length == 10 && (littleEndian(data, 6, 2) & 0x3FFF) > 0 && (littleEndian(data, 8, 2) & 0x3FFF) > 0;
+			return data.length == 10 && hasVp8StartCode(data) && (littleEndian(data, 6, 2) & 0x3FFF) > 0 && (littleEndian(data, 8, 2) & 0x3FFF) > 0;
 		}
 		if (hasText(riff, 12, "VP8L")) {
-			return in.readNBytes(5).length == 5;
+			byte[] data = in.readNBytes(5);
+			return data.length == 5 && data[0] == 0x2F;
 		}
 		if (hasText(riff, 12, "VP8X")) {
 			return in.readNBytes(10).length == 10;
 		}
 		return false;
+	}
+
+	private static boolean hasVp8StartCode(byte[] data) {
+		return (data[3] & 0xFF) == 0x9D && data[4] == 0x01 && data[5] == 0x2A;
 	}
 
 	private static boolean gif(InputStream in) throws IOException {
