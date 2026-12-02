@@ -96,3 +96,5 @@ The `visual-reviewer` checks the diff and the shot list against this table and r
 | Colours or colour tokens | `visual-colour.md` |
 | A new layout or grid | `visual-layout.md` |
 | A new component type | the matching section of `refactoring-ui-patterns.md` |
+
+`refactoring-ui.md`, `frontend-design-principles.md` and `visual-passes.md` are not read by the visual-reviewer; the first researcher reads them and quotes what applies in the excerpt.

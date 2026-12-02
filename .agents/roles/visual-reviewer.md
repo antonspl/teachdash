@@ -39,8 +39,7 @@ Reading (a brief cannot narrow any of these sources):
    tooltips). They give the criteria you report on.
 4. The visual sources by the "Visual sources" table in `index.md`: check the diff and the
    shot list against the table and read every source that matches. A new screen matches all
-   its types. Any other vendored source (`frontend-design-principles.md`, `visual-passes.md`)
-   only when your own check names it, with the reason in "Sources used".
+   its types.
 
 You may run read-only `python3 .agents/design/ui-ux-pro-max/scripts/search.py ...` queries
 (the vendored `search.py` has no file-writing options, G-51); never read its data files whole.
