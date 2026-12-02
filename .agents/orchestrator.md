@@ -92,8 +92,8 @@ agents' commits after reading the report (the flow scripts push too).
   sources.
 
   Review reports: every review role reports findings of at most 4 lines each, with
-  `Fix touches` and `Same class elsewhere`, then the Checked block and one `Future:` line;
-  each review role reads `.agents/review-lessons.md` (the role files give the exact form).
+  `Fix touches` and `Same class elsewhere`, then the Checked block and one `Future:` line
+  (the role files give the exact form).
 
   Test results for reviews: the backend slice `reviewer` reads the test command and
   counts from the `implementer`'s report. The `code-gate-reviewer` reads the CI result

@@ -73,7 +73,7 @@ with its own issue, spec and PR.
    from the "UI design" visual plan. Findings from the vendored sources become
    issues, and so does every other finding. Reviewers report every finding in one pass
    and triage after reporting, so findings do not arrive in later review rounds.
-11. **Archive** — merge spec deltas into `openspec/specs/`, in the same PR.
+11. **Archive** — merge spec deltas into `openspec/specs/`, in the same PR. If a review missed something that was found later, add it as a lesson to the "Past misses to look for" snippet of the matching role in `.agents/roles/snippets/`, in the same PR that finds the miss.
 12. **Final review** — mark the PR ready. A code owner other than the engineer
     reviews spec, tests and code together and approves the PR on GitHub. Then anyone on
     the team merges it (with `ci-ok` green). Only the owner may merge without an

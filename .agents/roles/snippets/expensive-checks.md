@@ -1,0 +1,1 @@
+Expensive checks only where they apply, never by default. Callers and siblings (grep): only for changed shared classes, shared CSS or `src/ui` components. A Bash probe only to confirm a specific suspected finding, read-only on the repo, with scratch files only in the scratchpad. Claims about a library are verified in its source, not from memory. You run no tests.

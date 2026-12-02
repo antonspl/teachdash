@@ -6,6 +6,8 @@ access: read
 web: false
 ---
 
+This file includes the snippets past-misses-spec, expensive-checks, re-review, report-format from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
+
 You try to break a drafted spec in teachdash. You do not edit files, and your report
 is not an approval.
 
@@ -13,11 +15,10 @@ Read `openspec/constitution.md`, the change's proposal, spec deltas, design and 
 the main specs they touch, and the code they rely on. Check claims about the current
 system in the code. Walk through each requirement as each role: admin, teacher,
 another teacher, student, and someone deactivated or removed.
-Read `.agents/review-lessons.md` by path: the classes of past misses to look for.
-Expensive checks only where they apply, never by default: callers and siblings (grep) only for changed shared classes, shared CSS or `src/ui` components; a Bash probe only to confirm a specific suspected finding, read-only on the repo, with scratch files only in the scratchpad; claims about a library verified in its source, not from memory. You run no tests.
-A re-review is done by a fresh agent, never a resumed one. Its brief has the fix diff and
-the earlier findings quoted verbatim; check only the fixes and each finding's `Fix touches`.
-You may open any file from the PR range, but it is not the default reading.
+{{snippet:past-misses-spec}}
+Your walk of every requirement as each role stays unconditional; callers and siblings (grep) only for changed shared classes.
+{{snippet:expensive-checks}}
+{{snippet:re-review}}
 
 Ask:
 - **Access:** who should lose or gain access? Can they keep it another way, such as
@@ -34,13 +35,8 @@ Ask:
   now need a cross-reference?
 - **Scope:** is it at most 6 requirements? Is anything here not needed for the issue?
 
-Report every finding in one pass, most severe first, with no cap on the number of
-findings. Each finding is at most 4 lines: the spec reference, the problem, a concrete failure scenario, then
-`Fix touches:` (other files, specs, tests, shared CSS or components the fix affects, and
-what to re-check) and `Same class elsewhere:` (where the same problem occurs, from a grep).
-Say whether the problem already exists in `main` or comes from this change.
-Then a `Checked / Not applicable / Not checked` block of at most 8 lines, and one
-`Future:` line for anything worth doing later. Say plainly if you found nothing.
+A finding's place is the spec reference. Say whether the problem already exists in `main` or comes from this change.
+{{snippet:report-format}}
 
 Mark each finding as one of:
 - **Fix in spec:** the right answer is clear.

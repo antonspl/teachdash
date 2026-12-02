@@ -1,0 +1,1 @@
+A re-review is done by a fresh agent, never a resumed one. Its brief has the fix diff and the earlier findings quoted verbatim; check only the fixes and each finding's `Fix touches`. You may open any file from the PR range, but it is not the default reading.

@@ -8,6 +8,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 ROLES=.agents/roles
+SNIPPETS=$ROLES/snippets
 SKILLS=.agents/skills
 MAP=.agents/models.local
 STAMP=.agents/.setup-stamp
@@ -28,8 +29,25 @@ field() {
   ' "$1"
 }
 
+# Prints a role's text after the frontmatter. A line {{snippet:name}} is replaced
+# by the text of $SNIPPETS/name.md (validate_roles has checked that it exists).
 body() {
-  awk '/^---$/ && n < 2 { n++; next } n >= 2' "$1"
+  awk -v dir="$SNIPPETS" '
+    /^---$/ && n < 2 { n++; next }
+    n < 2 { next }
+    /^[{][{]snippet:[A-Za-z0-9_-]+[}][}]$/ {
+      path = dir "/" substr($0, 11, length($0) - 12) ".md"
+      r = (getline line < path)
+      if (r < 0) {
+        printf "setup-agents: cannot read snippet %s\n", path > "/dev/stderr"
+        exit 1
+      }
+      while (r > 0) { print line; r = (getline line < path) }
+      close(path)
+      next
+    }
+    { print }
+  ' "$1"
 }
 
 # Prints the map value for a tool and class, or nothing.
@@ -111,9 +129,20 @@ sources_hash() {
 
 validate_roles() {
   ls "$ROLES"/*.md >/dev/null 2>&1 || die "no roles in $ROLES"
+  for f in "$SNIPPETS"/*.md; do
+    [ -f "$f" ] || continue
+    grep -q "$(printf '\r')" "$f" && die "$f: CRLF line endings are not supported"
+    grep -q "'''" "$f" && die "$f: must not contain three single quotes (breaks the Codex TOML string)"
+    grep -q '{{snippet:' "$f" && die "$f: a snippet cannot include another snippet"
+  done
   for f in "$ROLES"/*.md; do
     grep -q "$(printf '\r')" "$f" && die "$f: CRLF line endings are not supported"
     grep -q "'''" "$f" && die "$f: must not contain three single quotes (breaks the Codex TOML string)"
+    grep -n '{{snippet:' "$f" | grep -v -q '^[0-9]*:{{snippet:[A-Za-z0-9_-]*}}$' &&
+      die "$f: a snippet marker must be alone on its line, as {{snippet:name}}"
+    for name in $(grep -o '^{{snippet:[A-Za-z0-9_-]*}}$' "$f" | sed 's/^{{snippet://; s/}}$//'); do
+      [ -f "$SNIPPETS/$name.md" ] || die "$f: unknown snippet '$name' (no $SNIPPETS/$name.md)"
+    done
     for key in name description class access web; do
       [ -n "$(field "$f" "$key")" ] || die "$f: missing field '$key'"
     done

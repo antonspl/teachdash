@@ -379,5 +379,42 @@ check "setup-agents rejects a malformed map line" 1 "$(grep -c 'models.local lin
 check "setup-agents exits non-zero on a malformed map line" 1 $?
 cp "$work/models.good" "$sa/.agents/models.local"
 
+# Snippet include: a marker line {{snippet:name}} is replaced by the snippet text for
+# all three tools, in the sandbox only (no throwaway role in the real .agents/roles).
+mkdir -p "$sa/.agents/roles/snippets"
+printf '%s\n' 'Snippet first line.' 'Snippet second line.' >"$sa/.agents/roles/snippets/shared.md"
+printf '%s\n' '---' 'name: snip' 'description: Uses a snippet.' 'class: medium' 'access: read' 'web: false' '---' 'Before.' '{{snippet:shared}}' 'After.' >"$sa/.agents/roles/snip.md"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+for out in .claude/agents/snip.md .opencode/agents/snip.md .codex/agents/snip.toml; do
+  check "setup-agents pastes the snippet into $out" 1 "$(grep -c '^Snippet first line\.$' "$sa/$out")"
+  check "setup-agents leaves no snippet marker in $out" 0 "$(grep -c '{{snippet:' "$sa/$out")"
+done
+check "setup-agents keeps the lines around the marker in order" "Before.
+Snippet first line.
+Snippet second line.
+After." "$(grep -A3 '^Before\.$' "$sa/.claude/agents/snip.md")"
+check "setup-agents does not treat a snippet as a role" 0 "$(ls "$sa/.claude/agents" "$sa/.opencode/agents" "$sa/.codex/agents" | grep -c shared)"
+check "setup-agents --check says ok with a snippet" ok "$(cd "$sa" && scripts/setup-agents --check)"
+echo 'Edited line.' >>"$sa/.agents/roles/snippets/shared.md"
+actual=$(cd "$sa" && scripts/setup-agents --check)
+check "setup-agents --check says stale after a snippet edit" stale "$actual"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>&1
+check "setup-agents --check says ok after rerun following a snippet edit" ok "$(cd "$sa" && scripts/setup-agents --check)"
+check "setup-agents pastes the edited snippet" 1 "$(grep -c '^Edited line\.$' "$sa/.claude/agents/snip.md")"
+
+# An unknown snippet name stops the script and names the snippet.
+printf '%s\n' '---' 'name: snip' 'description: Uses a snippet.' 'class: medium' 'access: read' 'web: false' '---' '{{snippet:missing}}' >"$sa/.agents/roles/snip.md"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "setup-agents exits non-zero on an unknown snippet" 1 $?
+check "setup-agents names the unknown snippet" 1 "$(grep -c "unknown snippet 'missing'" "$work/err")"
+
+# A snippet with three single quotes stops the script (it would break the Codex TOML string).
+printf '%s\n' '---' 'name: snip' 'description: Uses a snippet.' 'class: medium' 'access: read' 'web: false' '---' '{{snippet:shared}}' >"$sa/.agents/roles/snip.md"
+printf '%s\n' "bad '''" >"$sa/.agents/roles/snippets/shared.md"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "setup-agents exits non-zero on a snippet with three single quotes" 1 $?
+check "setup-agents names the snippet with three single quotes" 1 "$(grep -c 'shared.md: must not contain three single quotes' "$work/err")"
+rm -rf "$sa/.agents/roles/snippets" "$sa/.agents/roles/snip.md"
+
 echo "flow tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]
