@@ -42,27 +42,31 @@ agents' commits after reading the report (the flow scripts push too).
 - **Spec critique**: the `spec-critic` agent (medium class), after the spec is
   drafted and before asking for the spec gate, on every change; which critic runs is in
   `openspec/workflow.md` step 5 (medium class). The main agent asks the engineer its unanswered design questions, and the
-  spec-writer records the answers in the fix round.
+  spec-writer records the answers in the fix round. Whether the critic runs again after a fix follows
+  the re-review rule under Review.
 - **Implementation** (tests in pass 1, code in pass 2): the `implementer` agent
   (medium class). Give it one coherent slice of `tasks.md` at a time, not the whole
   change. Implementation slices that touch `frontend/` go to the
   `frontend-implementer` agent (medium class) instead.
-- **Review**: the `reviewer` agent (medium class). A change touching `frontend/` has
-  no slice review. For any other change, run the `reviewer`:
+- **Review**: the `reviewer` agent (medium class). A change touching `frontend/` or a tooling
+  change (`skip_specs: true`) has no slice review; only the PR-level review runs. For any other change, run the `reviewer`:
   - after every implementation slice (pass 2);
   - whenever an `implementer` report raises doubt (unsure items, unexpected files,
     failing or changed tests, security-sensitive code);
   - once per PR with the `code-gate-reviewer` agent (strong model class), before
     asking for the code gate.
 
-  For any other change, fix findings as `openspec/workflow.md` step 10 says,
-  then re-review if the fix was non-trivial; after a fix of the `code-gate-reviewer`'s
-  findings, run it again.
+  Fix findings as `openspec/workflow.md` step 10 says. Re-review after a fix: when every
+  fixed finding was low, the agent that runs the flow reads the fix diff itself and no
+  reviewer or critic runs again. If any fixed finding was medium or higher, or the fix
+  changed more than the findings asked, run again the reviewer(s) whose findings were fixed
+  (the `code-gate-reviewer` after a code fix). Exception: a UI fix that needs retaken
+  screenshots still goes to the `visual-reviewer`, because the main agent never reads PNGs.
 
-  For a change touching `frontend/`, only the PR-level review runs: the
-  `code-gate-reviewer` and the `visual-reviewer` (strong model class) in parallel; the
+  A tooling change runs only the `code-gate-reviewer`. For a change touching `frontend/`, the
+  PR-level review is the `code-gate-reviewer` and the `visual-reviewer` (strong model class) in parallel; the
   `visual-reviewer` runs only for a PR with a final screenshot set. Doubts in a
-  `frontend-implementer` report (unsure items, unexpected files, failing or changed
+  `frontend-implementer` report, or in an `implementer` report of a tooling change (unsure items, unexpected files, failing or changed
   tests, security-sensitive code) go to the `code-gate-reviewer` as points to check.
   For a PR touching `frontend/src`, after the last slice the main agent
   asks the `frontend-implementer` for the final shots of the agreed shot list and
@@ -73,13 +77,11 @@ agents' commits after reading the report (the flow scripts push too).
   block of the PR description, already written after the final screenshot set and before
   the PR-level reviews from the live-check items in `design.md` and the
   `frontend-implementer`'s final-run report); the engineer
-  looks and decides whether to attach anything. Fix findings as `openspec/workflow.md` step 10 says. After a fix
-  from the final review's findings, run again the reviewer(s) whose findings were
-  fixed: the `code-gate-reviewer` after a code fix, the `visual-reviewer` after a UI
-  fix. The fix retakes by what it touched, by the retake rule in `.agents/zshots.md`. The
+  looks and decides whether to attach anything. Fix findings as `openspec/workflow.md` step 10 says and re-review as the rule
+  above says. The fix retakes by what it touched, by the retake rule in `.agents/zshots.md`. The
   `visual-reviewer` re-review gets only the retaken shots, the earlier report path(s) with the finding IDs and the fix diff.
 
-  Fresh agents: no agent is resumed, except that the main agent resumes a `change-orchestrator` by message (`.agents/delegated-mode.md`). A re-review, a fix round of the `implementer`,
+  Fresh agents: no agent is resumed, except that the main agent resumes a `change-orchestrator` by message (`.agents/delegated-mode.md`). A re-review (only when the rule above calls for one), a fix round of the `implementer`,
   the `frontend-implementer` or the `spec-writer`, and a second research question each
   go to a fresh agent with a focused brief: the fix diff, the earlier report path(s) and
   the finding IDs to fix or re-check (the agent reads the report file, including each finding's

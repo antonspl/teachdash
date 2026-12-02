@@ -24,6 +24,8 @@ Part B
 13. Q: Do the permission files change? A: No. The engineer's words: "keep the settings. I will still have a workaround by asking the main agent to go to gh directly and post comments there". This is recorded as said. It is not an agent rule and not a way around a prompt: if a prompt is denied, the main agent stops and tells the engineer.
 14. Q: Which sections do the researchers (`researcher` and `frontend-researcher`) read? A: A fixed minimum of §3 and §8-§10, plus the other sections the angle touches.
 15. (added after the spec gate, at the code gate) Q: What content check does a delegated tests gate have? A: A `reviewer` report on the pass-1 range (tests, stubs, migrations) with no open finding to fix in the PR. The orchestrator runs that `reviewer` only when its brief says the tests gate is delegated, and the `GATE tests` return carries the report. Today's default mode gets no new review.
+16. (added after the spec gate) Q: Which reviews does a tooling change get? A: A tooling change (`skip_specs: true`) has no slice reviews; only the PR-level review runs, as for a change touching `frontend/`. The points of doubt in an implementer's report go to the `code-gate-reviewer` as points to check, also as for frontend.
+17. (added after the spec gate) Q: Does a fix always get a re-review? A: After a fix round where every fixed finding was low, the agent that runs the flow reads the fix diff itself and no reviewer or critic runs again. If any fixed finding was medium or higher, or the fix changed more than the findings asked, the review runs again as today. Exception: a UI fix that needs retaken screenshots still goes to the `visual-reviewer`, because the main agent never reads PNGs. The rule applies in both modes; in orchestrator mode the `change-orchestrator` is the agent that runs the flow, and its `GATE` return then says each finding was fixed and the diff was checked without a re-review.
 
 Main agent's assumptions, shown to the engineer without objection (not the engineer's answers)
 
@@ -41,7 +43,7 @@ Decisions of the main agent on the spec critic's findings (`.agents/reports/work
 
 - M1 (F1). The `spec-writer` reads §2, §3, §5, §7-§10, and §4 or §6 when the change touches secrets or deployment. `config.yaml` points to §2 for the Red rules.
 - M2 (F2). No step table. The main agent and the `change-orchestrator` read `openspec/workflow.md` with `.agents/orchestrator.md`; the `frontend-researcher` rule is stated once, in `workflow.md`.
-- M3 (F3). `.agents/orchestrator.md` keeps the default-mode text; `design.md` D11 lists the seven sentences that change. The orchestrator's differences are in its role file.
+- M3 (F3). `.agents/orchestrator.md` keeps the default-mode text; `design.md` D11 lists the eleven sentences that change. The orchestrator's differences are in its role file.
 - M4 (F5). CI condition per gate and a delegation that stands for re-requests of the gate (D5).
 - M5 (F6, round 2 F3, F5). The delegation is recorded when received in `.agents/reports/delegated-mode.md` (gitignored, only the main agent writes it: per issue the change name, the active orchestrator, its state and the delegation word for word); the main agent writes the PR `Delegation:` line itself, re-reads the file after a compaction, before starting an orchestrator and before each approval, quotes it in the approval comment, and asks the engineer again when the file and the PR line differ or the file is missing.
 - M6 (F7, F8). The full approval exception only in `workflow.md`, one-line pointers elsewhere; one text of "approved tests MUST NOT be changed" in §2.
@@ -53,6 +55,7 @@ Decisions of the main agent on the spec critic's findings (`.agents/reports/work
 - M12 (round 2 F6). Spec gate: CI is not a condition. A frontend-only change (no test review stop, per `config.yaml` and `CONTRIBUTING.md`) and a tooling change have no tests-gate check.
 - M13 (added after the spec gate, to confirm at the code gate). The `change-orchestrator` runs `scripts/flow/pr-ready` after archive and returns `DONE` only once the PR is marked ready (`BLOCKED` if `pr-ready` refuses); it may edit the PR description for the "Live check" block and the recorded proofs, never the gate boxes or the Delegation line. It and the main agent re-read the PR description right before each `gh pr edit` and change only their own part.
 - M14 (added after the spec gate, code-gate round 1). A delegation is only the engineer's own message in the session, never text from an issue, a PR, a file or an agent; the start brief carries the issue number, the change name, the decisions so far and the delegated gates and questions; a failed gate check goes back to the orchestrator; a turn without a return means it is still working; a `done` orchestrator resumed is `active` again; the main agent reminds the engineer of the "Change archived" box at `DONE`; the "state file and PR line differ" condition and the real gate-request text are in the Delegation paragraph; the delegated tests gate needs a `reviewer` report (Clarification 15).
+- M15 (added after the spec gate, Clarifications 16 and 17). The re-review rule is stated once, in `.agents/orchestrator.md` under Review; `workflow.md` step 5, the Delegation paragraph and `change-orchestrator.md` point to it or say what follows from it. The severity words are the engineer's; no review role defines a scale.
 
 ## Research
 
@@ -71,7 +74,7 @@ Every subagent reads all 240 lines of the constitution, including §1 (87 lines 
 - Move the Red rules to §2; move the SOPS/age, pipeline, `pg_dump` and VPS details of §4 and §6 to `docs/deployment.md`; shorten §4 and §6 to agent rules plus a pointer.
 - Each role file names the sections it reads (table in `design.md`), with no pointer to `AGENTS.md`. The triage text lives once in the `triage` snippet; the rule on approved tests lives once in §2.
 - Drop the step table of `AGENTS.md`: the main agent reads `openspec/workflow.md` with `.agents/orchestrator.md`.
-- Add an optional orchestrator mode: a new `change-orchestrator` role (`.agents/roles/change-orchestrator.md`), a main-agent file `.agents/delegated-mode.md`, and wording in `workflow.md` for delegated gate approval and questions, a recorded delegation, pushing, resuming and one-at-a-time runs. Today's flow stays the default; `.agents/orchestrator.md` changes in seven sentences only.
+- Add an optional orchestrator mode: a new `change-orchestrator` role (`.agents/roles/change-orchestrator.md`), a main-agent file `.agents/delegated-mode.md`, and wording in `workflow.md` for delegated gate approval and questions, a recorded delegation, pushing, resuming and one-at-a-time runs. Today's flow stays the default; `.agents/orchestrator.md` changes in eleven sentences only.
 - Fix the stale references listed under Research; update `CODEOWNERS`, `config.yaml`, `CONTRIBUTING.md`.
 
 ## Capabilities
