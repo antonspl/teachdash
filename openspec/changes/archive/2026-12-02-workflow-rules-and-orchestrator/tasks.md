@@ -46,6 +46,6 @@ Tooling change with `skip_specs: true`: no "Failing tests" section and no test r
 
 ## Workflow follow-up
 
-- [ ] Code review gate: `code-gate-reviewer` on the whole PR range, findings triaged by the `triage` snippet, the proof of sections 2.5 and 4-6 in the PR description
-- [ ] Archive in the same PR (`skip_specs: true`: nothing is merged into `openspec/specs/`)
-- [ ] Mark the PR ready for the final code owner review
+- [x] Code review gate: `code-gate-reviewer` on the whole PR range, findings triaged by the `triage` snippet, the proof of sections 2.5 and 4-6 in the PR description
+- [x] Archive in the same PR (`skip_specs: true`: nothing is merged into `openspec/specs/`)
+- [x] Mark the PR ready for the final code owner review
