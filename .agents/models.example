@@ -14,7 +14,7 @@ claude.light    = haiku
 
 opencode.strong = anthropic/claude-opus-5-5
 opencode.medium = anthropic/claude-sonnet-5-5
-opencode.light  = anthropic/claude-haiku-4-5
+opencode.light  = anthropic/claude-haiku-5-5
 
 codex.strong    = gpt-6.2-sol high
 codex.medium    = gpt-6.2-sol medium

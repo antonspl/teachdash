@@ -91,7 +91,7 @@ Decisions C29-C41 (proposal.md), design D11-D19. The names in C40e are final. Sl
 
 ### Slice 6F: close the rework
 
-- [ ] 6.20 Run `scripts/setup-agents`, then `scripts/setup-agents --check` (prints ok); run the index check (6.10). Proof: both outputs in the PR.
+- [x] 6.20 Run `scripts/setup-agents`, then `scripts/setup-agents --check` (prints ok); run the index check (6.10). Proof: both outputs in the PR.
 - [ ] 6.21 Re-read the "What each measure keeps" table and D19 in `design.md` against the final files, correcting the row "Smaller slices, targeted tests" (the full suite runs in the `test-runner` after the last slice, not in the implementer, C41b) and the rows for the `light` class and review reports (C41a); check the token estimate of C30: `wc -c AGENTS.md` after, and one subagent prompt size before and after. Proof: one line per row in the PR, or the row corrected.
 - [ ] 6.22 Run `npx -y @fission-ai/openspec@1.16.0 validate workflow-frontend-token-use --strict`. Proof: output in the PR.
 
