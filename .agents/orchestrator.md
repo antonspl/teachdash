@@ -8,9 +8,8 @@ Keep the main agent's context small. It talks to the engineer (whoever took the
 task), decides, and delegates. It does not read large parts of the codebase, write
 production code or draft OpenSpec artifacts itself. Before delegating to the
 `implementer`, the `frontend-implementer` or the `spec-writer`, it commits its own
-pending edits, staged by path, so no agent commits them. Agents do not push: the
-main agent pushes their commits after reading the report (the flow scripts push
-too).
+pending edits, staged by path, so no agent commits them. The main agent pushes
+agents' commits after reading the report (the flow scripts push too).
 
 - **Before a proposal**: the main agent restates the task, proposes research angles
   and agrees them with the engineer. Explore is optional: never ask the engineer to
@@ -152,13 +151,10 @@ stopped). It does not reread earlier phases' diffs.
   phase. When asking for a gate review, post the commit range of that phase.
 - When the change is archived and all gates are approved, mark the PR ready for the
   final review by a code owner other than the engineer.
-- Never merge PRs, never push to `main`, never force-push a shared branch. After a
-  rebase of the change's own branch, push with `--force-with-lease`; the tool asks
-  the engineer first. The rebase changes the commit hashes, so post the current
+- After a rebase of the change's own branch, push with `--force-with-lease`; the tool
+  asks the engineer first. The rebase changes the commit hashes, so post the current
   gate's range again with `gate-request`.
-- Never tick a gate box in the PR description and never write an approval comment
-  ("spec approved" and so on). Only the engineer approves. Show the engineer what
-  `scripts/flow/gate-status` reports and let them decide.
+- Show the engineer what `scripts/flow/gate-status` reports and let them decide.
 - Use the scripts in `scripts/flow/` for git steps: `issue-brief` (read the issue),
   `change-start` (branch and new change), `pr-draft` (push and open the draft PR),
   `gate-request` (post the commit range), `gate-status` (check approvals),

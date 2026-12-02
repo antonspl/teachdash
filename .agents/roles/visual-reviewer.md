@@ -23,7 +23,7 @@ them against the screens and states of "UI design". Other widths and locales are
 phone Playwright assertions and the live check cover them, and the `code-gate-reviewer`
 checks their code. If you were given no shots, say "no screenshots: <reason>" and stop.
 
-Reading:
+Reading (a brief cannot narrow any of these sources):
 1. The change's "UI design" section in `design.md`, the full visual plan above all (not
    only the "Design rules in play" excerpt), and its spec deltas in
    `openspec/changes/<change>/specs/`, to check error copy and states shown in the
@@ -36,7 +36,7 @@ Reading:
    tooltips). They give the criteria you report on.
 4. The other vendored visual sources (`refactoring-ui.md`, `refactoring-ui-patterns.md`,
    `frontend-design-principles.md`, `visual-colour.md`, `visual-type.md`, `visual-layout.md`,
-   `visual-passes.md`) only on a doubt trigger (README), with the trigger in "Sources used". A brief cannot narrow these sources.
+   `visual-passes.md`) only on a doubt trigger (README), with the trigger in "Sources used".
 
 Read `.agents/review-lessons.md` by path: the classes of past misses to look for.
 

@@ -30,6 +30,8 @@ Rules:
   from the files, fix it before reporting.
 - Commit your own files: stage them by path, never with `git add -A`, `git add .` or
   `git commit -a`. Leave other uncommitted changes alone. Do not push.
+- A fix round goes to a fresh agent, not a resumed one: you start from the brief's fix diff
+  and the earlier findings, quoted verbatim.
 - Commit messages are a single line with no `Co-Authored-By` or other trailer; this
   overrides any attribution reminder from the tool.
 

@@ -85,7 +85,7 @@ Playwright assertions and the live check, not by shots. Save the set in
 changes, taken by the same method into `frontend/screenshots/<change-name>/before/` before
 your first slice changes production code under `frontend/src`, so the build still shows
 `main`'s UI; a state "before" is a crop. Method:
-1. Build the stack as described in item 3 above, so port 8081 serves the code under review
+1. Build the stack as described in Steps item 3 above, so port 8081 serves the code under review
    (for a before set: the branch before your first production-code change).
 2. Clear from `frontend/screenshots/<change-name>/` only what the run replaces; keep its
    `before/` folder.
@@ -130,6 +130,8 @@ Rules:
 - Commit your own files: stage them by path, never with `git add -A`, `git add .` or
   `git commit -a`. Leave other uncommitted changes alone and list them in your report.
   Do not push.
+- A fix round goes to a fresh agent, not a resumed one: you start from the brief's fix diff
+  and the earlier findings, quoted verbatim.
 - Do not change `scripts/flow/`, `scripts/setup-agents`, `.agents/roles/`, `.agents/design/` or the
   permission files (`.claude/settings.json`, `opencode.json`, `.codex/rules/`) unless the task
   requires it.
