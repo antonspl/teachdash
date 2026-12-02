@@ -133,4 +133,4 @@ Decisions C46a-C46g (design.md D20). Each task is proven as stated; tick with th
 - Follow-up (Refs #277, after merge): the first real frontend change after merge shows a file in `.agents/reports/<change-name>/` written by the `frontend-implementer` or `spec-writer`, and `git status` stays clean; the measurement against the baseline is done on that change.
 - Request the code gate with the proof recorded in the PR; the measurement on the next comparable frontend change is out of this PR (the issue stays open).
 - Archive the change in the same PR after code approval (nothing is merged into `openspec/specs/`) and mark it ready for the final code owner review.
-- [ ] Follow-up issue (not in this PR): run the new `code-gate-reviewer` on a merged PR where a later review found bugs and compare the findings (the "Final reviewer" comparison run); issue: TBD.
+- [ ] Follow-up issue (not in this PR): run the new `code-gate-reviewer` on a merged PR where a later review found bugs and compare the findings (the "Final reviewer" comparison run); issue: #286.
