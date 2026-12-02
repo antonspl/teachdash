@@ -6,8 +6,10 @@ import java.util.UUID;
 public interface AnswerFileLookup {
 
 	/**
-	 * True when the file is an answer file of the student, uploaded for the student's current teacher, and no answer
-	 * other than the student's answer to the item links it.
+	 * True when the file is a free answer file of the student for this item.
+	 * It belongs to the student and was uploaded for the student's current teacher.
+	 * No answer other than the student's answer to the item links it.
+	 * Its kind is the required one, "audio" or "image".
 	 */
-	boolean isFreeAnswerFile(UUID studentId, UUID itemId, UUID mediaId);
+	boolean isFreeAnswerFile(UUID studentId, UUID itemId, UUID mediaId, String kind);
 }

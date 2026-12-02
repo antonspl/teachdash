@@ -5,10 +5,11 @@ import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.stereotype.Component;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
- * Decides the type of an answer upload from its first bytes: a WebM or an MP4 recording. It is a separate set from the
- * library one in {@link MediaSniffer}, so the library rules do not change.
+ * Decides the type of an answer upload from its first bytes: a WebM or an MP4 recording, or a JPEG, PNG or WebP
+ * photo. It is a separate set from the library one in {@link MediaSniffer}, so the library rules do not change.
  */
 @Component
 public class AnswerFileSniffer {
@@ -18,18 +19,28 @@ public class AnswerFileSniffer {
 	/** Brands of video and image files; other major brands are taken as a recording. */
 	private static final Set<String> DENIED_BRANDS = Set.of("qt  ", "heic", "heix", "avif", "mif1", "msf1");
 
+	/** The three photo formats, by the library rules; GIF is not accepted on the student path. */
+	private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
+
+	private final MediaSniffer mediaSniffer;
+
+	AnswerFileSniffer(MediaSniffer mediaSniffer) {
+		this.mediaSniffer = mediaSniffer;
+	}
+
 	private record Vint(long value, int length) {
 	}
 
-	/** The head is at most the first 64 bytes of the file, whose whole size is given. */
-	public Optional<MediaSniffer.Match> sniff(byte[] head, long fileSize) {
+	/** The head is at most the first 64 bytes of the file; an image header is read from the whole file. */
+	public Optional<MediaSniffer.Match> sniff(byte[] head, MultipartFile file) {
+		long fileSize = file.getSize();
 		if (isWebm(head, fileSize)) {
 			return Optional.of(new MediaSniffer.Match("audio/webm", MediaSniffer.AUDIO));
 		}
 		if (isMp4(head, fileSize)) {
 			return Optional.of(new MediaSniffer.Match("audio/mp4", MediaSniffer.AUDIO));
 		}
-		return Optional.empty();
+		return mediaSniffer.sniff(head, file).filter(match -> IMAGE_TYPES.contains(match.contentType()));
 	}
 
 	private static boolean isMp4(byte[] head, long fileSize) {

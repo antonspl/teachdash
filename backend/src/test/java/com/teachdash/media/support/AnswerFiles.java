@@ -69,6 +69,11 @@ public final class AnswerFiles {
 		return student.postMultipart(UPLOAD, "file", "recording.webm", "audio/webm", content);
 	}
 
+	/** Uploads the bytes as the part file of the student endpoint, with the given file name and declared content type. */
+	public static Response uploadImage(TestClient student, byte[] content, String fileName, String contentType) {
+		return student.postMultipart(UPLOAD, "file", fileName, contentType, content);
+	}
+
 	public static String sha256Hex(byte[] content) {
 		try {
 			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
@@ -85,6 +90,16 @@ public final class AnswerFiles {
 
 	public Row create(UUID studentId, UUID teacherId, byte[] content, String contentType, Instant createdAt) {
 		return store(studentId, teacherId, "audio", contentType, content, createdAt);
+	}
+
+	/** An image answer file of the student created now, with the content type of its bytes. */
+	public Row createImage(UUID studentId, UUID teacherId, byte[] content, String contentType) {
+		return store(studentId, teacherId, "image", contentType, content, Instant.now(clock));
+	}
+
+	/** A library image file of the teacher (no student) created at the given time. */
+	public Row createLibraryImage(UUID teacherId, byte[] content, String contentType, Instant createdAt) {
+		return store(null, teacherId, "image", contentType, content, createdAt);
 	}
 
 	/** A library audio file of the teacher (no student) created at the given time. */
@@ -141,6 +156,43 @@ public final class AnswerFiles {
 				.param("answer", "{\"mediaId\": \"" + mediaId + "\"}")
 				.param("now", Timestamp.from(Instant.now(clock)))
 				.update();
+	}
+
+	/** The student's answer to the item, stored as {"mediaIds": [...]} in the given order. */
+	public void photoAnswer(UUID studentId, UUID itemId, List<UUID> mediaIds) {
+		StringBuilder answer = new StringBuilder("{\"mediaIds\": [");
+		for (int i = 0; i < mediaIds.size(); i++) {
+			answer.append(i == 0 ? "" : ", ").append('"').append(mediaIds.get(i)).append('"');
+		}
+		answer.append("]}");
+		jdbc.sql("""
+				insert into answers (student_id, item_id, course_id, item_type, result, answer, item_version,
+				                     item_snapshot, submitted_at)
+				select :student, i.id, l.course_id, i.type, 'unchecked', cast(:answer as jsonb), i.version,
+				       jsonb_build_object('type', i.type, 'title', i.title, 'payload', i.payload), :now
+				from items i
+				join parts p on p.id = i.part_id
+				join lessons l on l.id = p.lesson_id
+				where i.id = :item
+				""")
+				.param("student", studentId)
+				.param("item", itemId)
+				.param("answer", answer.toString())
+				.param("now", Timestamp.from(Instant.now(clock)))
+				.update();
+	}
+
+	/** Image answer files of the student (PNG), linked by the student's answer to the item, all written directly. */
+	public List<Row> linkedImages(UUID studentId, UUID teacherId, UUID itemId, byte[]... contents) {
+		List<Row> rows = new java.util.ArrayList<>();
+		for (byte[] content : contents) {
+			rows.add(createImage(studentId, teacherId, content, "image/png"));
+		}
+		photoAnswer(studentId, itemId, rows.stream().map(Row::id).toList());
+		for (Row row : rows) {
+			link(studentId, itemId, row.id());
+		}
+		return rows;
 	}
 
 	public void link(UUID studentId, UUID itemId, UUID mediaId) {

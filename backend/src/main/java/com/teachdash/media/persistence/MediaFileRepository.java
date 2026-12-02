@@ -170,10 +170,10 @@ public class MediaFileRepository {
 	 * An answer file of the student, uploaded for the student's current teacher, that no answer other than the
 	 * student's answer to the item links.
 	 */
-	public boolean isFreeAnswerFile(UUID studentId, UUID itemId, UUID mediaId) {
+	public boolean isFreeAnswerFile(UUID studentId, UUID itemId, UUID mediaId, String kind) {
 		return jdbc.sql("""
 				select count(*) from media_files m
-				where m.id = :media and m.student_id = :student
+				where m.id = :media and m.student_id = :student and m.kind = :kind
 				  and m.teacher_id = (select ts.teacher_id from teacher_students ts where ts.student_id = :student)
 				  and not exists (
 				      select 1 from answer_media am
@@ -182,6 +182,7 @@ public class MediaFileRepository {
 				.param("media", mediaId)
 				.param("student", studentId)
 				.param("item", itemId)
+				.param("kind", kind)
 				.query(Long.class)
 				.single() == 1;
 	}

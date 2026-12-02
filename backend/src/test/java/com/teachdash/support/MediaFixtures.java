@@ -32,9 +32,9 @@ public final class MediaFixtures {
 		return image("gif");
 	}
 
-	/** A RIFF container with a WEBP form type and a VP8L chunk header, zero padded; enough for the signature. */
+	/** A WebP with a VP8L chunk header of a 1x1 image, zero padded to 32 bytes. */
 	public static byte[] webp() {
-		return padded(concat(ascii("RIFF"), new byte[] { 0x1A, 0, 0, 0 }, ascii("WEBP"), ascii("VP8L")), 32);
+		return padded(ImageFixtures.webpVp8l(1, 1), 32);
 	}
 
 	public static byte[] gif88a() {
