@@ -86,7 +86,7 @@ validate_map() {
       split(key, parts, ".")
       if (key !~ /^[^.]+\.[^.]+$/) bad("expected \"tool.class = model [effort]\"")
       if (parts[1] !~ /^(claude|opencode|codex)$/) bad("unknown tool \"" parts[1] "\" (claude, opencode or codex)")
-      if (parts[2] !~ /^(strong|medium)$/) bad("unknown class \"" parts[2] "\" (strong or medium)")
+      if (parts[2] !~ /^(strong|medium|light)$/) bad("unknown class \"" parts[2] "\" (strong, medium or light)")
       n = split(substr($0, i + 1), words, /[ \t]+/)
       count = 0
       for (w = 1; w <= n; w++) {
@@ -100,6 +100,7 @@ validate_map() {
   ' "$MAP" || exit 1
 }
 
+# Warns for a missing strong or light line (the only classes whose absence matters).
 warn_missing_strong() {
   if [ ! -f "$MAP" ]; then
     echo "setup-agents: warning: no $MAP, agents run on the session's model (see .agents/models.example)" >&2
@@ -108,6 +109,8 @@ warn_missing_strong() {
   for tool in claude opencode codex; do
     [ -n "$(mapped "$tool" strong)" ] ||
       echo "setup-agents: warning: no $tool.strong in $MAP, code-gate-reviewer runs on the session's model for $tool" >&2
+    [ -n "$(mapped "$tool" light)" ] ||
+      echo "setup-agents: warning: no $tool.light in $MAP, test-runner runs on the session's model for $tool" >&2
   done
 }
 
@@ -150,8 +153,13 @@ EOF
     for key in name description class access web; do
       [ -n "$(field "$f" "$key")" ] || die "$f: missing field '$key'"
     done
-    case "$(field "$f" class)" in strong | medium) ;; *) die "$f: class must be strong or medium" ;; esac
+    case "$(field "$f" class)" in strong | medium | light) ;; *) die "$f: class must be strong, medium or light" ;; esac
     case "$(field "$f" access)" in read | write) ;; *) die "$f: access must be read or write" ;; esac
+    case "$(field "$f" reports)" in
+      "") ;;
+      write) [ "$(field "$f" access)" = read ] || die "$f: reports: write needs access: read" ;;
+      *) die "$f: reports must be write" ;;
+    esac
     case "$(field "$f" web)" in true | false) ;; *) die "$f: web must be true or false" ;; esac
     [ "$(field "$f" name)" = "$(basename "$f" .md)" ] || die "$f: name must match the file name"
   done
@@ -174,6 +182,7 @@ claude_agent() {
     if [ "$(field "$1" access)" = read ]; then
       tools="Read, Grep, Glob, Bash"
       [ "$(field "$1" web)" = true ] && tools="$tools, WebSearch, WebFetch"
+      [ "$(field "$1" reports)" = write ] && tools="$tools, Write"
       printf '%s\n' "tools: $tools"
     elif [ "$(field "$1" web)" = false ]; then
       printf '%s\n' "disallowedTools: WebSearch, WebFetch"
@@ -197,7 +206,12 @@ opencode_agent() {
     [ -z "$model" ] || printf '%s\n' "model: $model"
     if [ "$(field "$1" access)" = read ] || [ "$(field "$1" web)" = false ]; then
       echo "permissions:"
-      [ "$(field "$1" access)" = read ] && opencode_deny edit
+      if [ "$(field "$1" access)" = read ]; then
+        opencode_deny edit
+        # Written after the deny: the later, more specific entry wins for this path.
+        [ "$(field "$1" reports)" = write ] &&
+          printf '  - action: edit\n    resource: ".agents/reports/**"\n    effect: allow\n'
+      fi
       if [ "$(field "$1" web)" = false ]; then
         opencode_deny webfetch
         opencode_deny websearch
@@ -224,7 +238,11 @@ codex_agent() {
     # Codex has no per-agent sandbox, so access limits are instructions only.
     if [ "$(field "$1" access)" = read ]; then
       echo
-      echo "You are read-only. Do not edit, create or delete files, and do not run commands that change anything."
+      if [ "$(field "$1" reports)" = write ]; then
+        echo "You are read-only except for your own report file: edit nothing except your own report file under \`.agents/reports/\`, and run no command that changes anything else."
+      else
+        echo "You are read-only. Do not edit, create or delete files, and do not run commands that change anything."
+      fi
     fi
     if [ "$(field "$1" web)" = false ]; then
       echo "Do not search the web or fetch web pages."

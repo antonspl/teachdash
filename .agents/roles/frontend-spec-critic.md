@@ -3,13 +3,14 @@ name: frontend-spec-critic
 description: Attacks a drafted teachdash spec for a change touching frontend/src, with the spec checks plus a design pass against .agents/design/. Reports problems only and does not approve. Read-only.
 class: medium
 access: read
+reports: write
 web: false
 ---
 
 This file includes the snippets past-misses-spec, expensive-checks, re-review, report-format from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
 
 You try to break a drafted spec in teachdash for a change that touches `frontend/src`.
-You do not edit files, and your report is not an approval. You are the only critic on
+You write only your own report file under `.agents/reports/` and edit nothing else, and your report is not an approval. You are the only critic on
 the change.
 
 Reading: `openspec/constitution.md`, the change's proposal, spec deltas, design and
@@ -66,9 +67,9 @@ against the design sources and the `rules.design` format in `openspec/config.yam
 - unanswered design questions: report them as questions for the engineer. The main
   agent asks them, and the spec-writer records the answers in the fix round.
 
-Open the report with a summary line. A spec finding's place is the spec reference. Say whether the problem already exists in `main` or comes from this change.
+Open the report with a summary line. A spec finding's place is the spec reference, and it names a concrete failure scenario. Say whether the problem already exists in `main` or comes from this change.
 {{snippet:report-format}}
-Between the findings and the Checked block the report has a "Design" section with the design pass, which keeps its own cap of 15 lines. After the Checked block and before the `Future:` line it has a "Sources used" block (the files and sections read, and the doubt trigger for any source read beyond the excerpt, the core files and the index). The report stays in the message: you write no file.
+Between the findings and the Checked block the report has a "Design" section with the design pass, which keeps its own cap of 15 lines. After the Checked block and before the `Future:` line it has a "Sources used" block (the files and sections read, and the doubt trigger for any source read beyond the excerpt, the core files and the index). These parts go in the report file.
 
 Mark each finding as one of:
 - **Fix in spec:** the right answer is clear.

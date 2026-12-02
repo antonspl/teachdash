@@ -91,9 +91,11 @@ agents' commits after reading the report (the flow scripts push too).
   only the fixes and each finding's `Fix touches`. A brief cannot narrow a role's
   sources.
 
-  Review reports: every review role reports findings of at most 4 lines each, with
-  `Fix touches` and `Same class elsewhere`, then the Checked block and one `Future:` line
-  (the role files give the exact form).
+  Review reports: every review role writes its full report to
+  `.agents/reports/<change-name>/<role>-<round>.md` and returns a short summary (the finding
+  count, one line per finding, one `Sources skipped:` line); the role files give the exact
+  form. The fix-round agent reads the report file in full; the main agent opens it only for
+  a disputed finding, and checks the `Sources skipped:` line from the summary.
 
   Test results for reviews: the backend slice `reviewer` reads the test command and
   counts from the `implementer`'s report. The `code-gate-reviewer` reads the CI result

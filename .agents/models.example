@@ -2,7 +2,7 @@
 #
 # One line per tool and model class: <tool>.<class> = <model> [reasoning effort]
 #   tool   : claude, opencode or codex
-#   class  : strong or medium (the class a role asks for)
+#   class  : strong, medium or light (the class a role asks for)
 #   effort : optional, used only by codex
 #
 # A class without a line gives the agent no model, so it runs on the session's model.
@@ -10,9 +10,12 @@
 
 claude.strong   = opus
 claude.medium   = sonnet
+claude.light    = haiku
 
 opencode.strong = anthropic/claude-opus-5-5
 opencode.medium = anthropic/claude-sonnet-5-5
+opencode.light  = anthropic/claude-haiku-4-5
 
 codex.strong    = gpt-6.2-sol high
 codex.medium    = gpt-6.2-sol medium
+codex.light     = gpt-6.2-sol low

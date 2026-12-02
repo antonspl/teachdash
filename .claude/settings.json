@@ -27,7 +27,8 @@
       "Bash(./scripts/check-scenario-coverage.sh)",
       "Bash(scripts/check-scenario-coverage.sh *)",
       "Bash(./scripts/check-scenario-coverage.sh *)",
-      "Bash(python3 .agents/design/ui-ux-pro-max/scripts/search.py *)"
+      "Bash(python3 .agents/design/ui-ux-pro-max/scripts/search.py *)",
+      "Write(/.agents/reports/**)"
     ],
     "ask": [
       "Edit(/scripts/flow/**)",

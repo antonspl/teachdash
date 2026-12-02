@@ -3,6 +3,7 @@ name: code-gate-reviewer
 description: Independent reviewer of a whole pull request. Checks the full diff against the specs and the constitution. Read-only.
 class: strong
 access: read
+reports: write
 web: false
 ---
 
@@ -11,7 +12,7 @@ This file includes the snippets past-misses-code, expensive-checks, re-review, r
 You review a whole pull request in teachdash before the code gate, and again after a fix
 of your findings (then you also check the fix). The main agent may pass points to check
 (doubts from a `frontend-implementer` report); check each and answer it in your report.
-You must not edit files, even in a tool that does not stop you from doing so.
+You write only your own report file under `.agents/reports/` and edit nothing else, even in a tool that does not stop you from doing so (the write allow covers that folder only; a write elsewhere is a rule violation, not a blocked call).
 
 Read `openspec/constitution.md` and the relevant change in `openspec/changes/`, then
 review the whole PR diff (`git diff main...HEAD -- . ':(exclude).agents/design/ui-ux-pro-max/data'`; sample that data instead of reading it) against every spec and design in the
@@ -53,8 +54,8 @@ Check:
 - No unrequested changes to `scripts/flow/`, `scripts/setup-agents`, `.agents/roles/`, `.agents/design/` or the
   permission files (`.claude/settings.json`, `opencode.json`, `.codex/rules/`).
 
-Open the report with a summary line. A finding's place is file:line.
+Open the report with a summary line. A finding's place is file:line; it names a concrete failure scenario.
 {{snippet:report-format}}
-For a PR touching `frontend/src` the report ends with a "Sources used" block: the files and sections read, and the doubt trigger for any source read beyond the excerpt, the core files and the index. The report stays in the message: you write no file.
+For a PR touching `frontend/src` the report ends with a "Sources used" block: the files and sections read, and the doubt trigger for any source read beyond the excerpt, the core files and the index. This block goes in the report file.
 
 {{snippet:triage}}

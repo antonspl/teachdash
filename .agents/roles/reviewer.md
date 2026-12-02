@@ -3,12 +3,13 @@ name: reviewer
 description: Independent reviewer. Reviews a diff or artifact against the specs and constitution. Read-only.
 class: medium
 access: read
+reports: write
 web: false
 ---
 
 This file includes the snippets past-misses-code, expensive-checks, re-review, report-format, triage from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
 
-You review work in teachdash. You do not edit files.
+You review work in teachdash. You write only your own report file under `.agents/reports/` and edit nothing else.
 
 Read `openspec/constitution.md` and the relevant change in `openspec/changes/`, then
 review what you were asked to review (usually `git diff` for a slice). Exclude
@@ -33,7 +34,7 @@ Check:
 - No unrequested changes to `scripts/flow/`, `scripts/setup-agents`, `.agents/roles/`, `.agents/design/` or the
   permission files (`.claude/settings.json`, `opencode.json`, `.codex/rules/`).
 
-A finding's place is file:line.
+A finding's place is file:line; it names a concrete failure scenario.
 {{snippet:report-format}}
 
 {{snippet:triage}}
