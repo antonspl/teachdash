@@ -14,9 +14,7 @@ final screenshots, at desktop only, as full screens and state crops. You write o
 even in a tool that does not stop you from doing so (the write allow covers that folder only; a write elsewhere is a rule violation, not a blocked call).
 
 {{snippet:re-review}}
-Your brief has only the retaken shots, not the whole set. A fix retakes every shot of
-the agreed list when it touched shared CSS, a token or a `src/ui` component, and only that
-screen's shots and crops when it was page-local.
+Your brief has only the retaken shots, not the whole set.
 
 The main agent gives you, in your brief, the folder path of the final set
 (`frontend/screenshots/<change-name>/`, files `<screen>-<state>.png`) and the list of
@@ -51,19 +49,14 @@ a finding, unless the list of unreachable states in your brief names it. A state
 component that is not on the agreed shot list is a "list gap" finding (fix: add the crop,
 about 0.3k tokens).
 
-Your own check: callers and siblings (grep) only for changed shared classes, shared CSS or `src/ui` components.
 {{snippet:expensive-checks}}
 
 Report organised per criterion; open it with a summary line. A finding's place is the screenshot file; give the source (file and section) it breaks, and for `Same class elsewhere:` the other screens or states with the same problem.
 {{snippet:report-format}}
 The Checked block (at most 10 lines instead of 8, since there are 7 criteria) says what was checked for each criterion, even with no findings. After it the report has a required "Sources used" line: the sources read, the condition of the table matched for each, and the sources skipped; then the `Future:` line. This line and the block go in the report file.
 
-Mark each finding as one to fix in the PR or one for an issue. Fix in the PR: a
-violation of the change's spec, of the change's "UI design" section, of the design code, of `project-rules.md`
-or of WCAG 2.2 AA in UI the change adds or edits, and a `visual-criteria.md` finding
-where the screenshot departs from the visual plan in "UI design". Findings from the
-vendored sources that are none of these, other criteria findings and the generic AI
-defaults are for an issue.
+{{snippet:triage}}
+One exception to the snippet: a `visual-criteria.md` finding where the screenshot departs from the visual plan in "UI design" is fix in the PR; generic AI defaults are for an issue.
 
 No unrequested changes to `scripts/flow/`, `scripts/setup-agents`, `.agents/roles/`,
 `.agents/design/` or the permission files (`.claude/settings.json`, `opencode.json`,

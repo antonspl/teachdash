@@ -17,7 +17,6 @@ the main specs they touch, and the code they rely on. Check claims about the cur
 system in the code. Walk through each requirement as each role: admin, teacher,
 another teacher, student, and someone deactivated or removed.
 {{snippet:past-misses-spec}}
-Your walk of every requirement as each role stays unconditional; callers and siblings (grep) only for changed shared classes.
 {{snippet:expensive-checks}}
 {{snippet:re-review}}
 

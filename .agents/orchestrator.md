@@ -76,11 +76,8 @@ agents' commits after reading the report (the flow scripts push too).
   looks and decides whether to attach anything. Fix findings as the Code review step in constitution §1 says. After a fix
   from the final review's findings, run again the reviewer(s) whose findings were
   fixed: the `code-gate-reviewer` after a code fix, the `visual-reviewer` after a UI
-  fix. The fix retakes by what it touched, by the retake rule in `.agents/zshots.md` and
-  `visual-reviewer.md`: a change to shared CSS, a token or a `src/ui` component retakes
-  the whole small set of the agreed shot list; a page-local fix retakes only that
-  screen's shots and crops. The `visual-reviewer` re-review gets only the retaken
-  shots, the earlier findings and the fix diff.
+  fix. The fix retakes by what it touched, by the retake rule in `.agents/zshots.md`. The
+  `visual-reviewer` re-review gets only the retaken shots, the earlier findings and the fix diff.
 
   Fresh agents: no agent is resumed. A re-review, a fix round of the `implementer`,
   the `frontend-implementer` or the `spec-writer`, and a second research question each
@@ -91,7 +88,9 @@ agents' commits after reading the report (the flow scripts push too).
   only the fixes and each finding's `Fix touches`. A brief cannot narrow a role's
   sources.
 
-  Review reports: every review role writes its full report to
+  Review reports: every review brief (slice `reviewer`, `code-gate-reviewer`, `visual-reviewer`,
+  the critics) gives the change name and a new `<round>` for each pass, so a re-review never
+  overwrites the report the fix round reads. Every review role writes its full report to
   `.agents/reports/<change-name>/<role>-<round>.md` and returns a short summary (the finding
   count, one line per finding, one `Sources skipped:` line); the role files give the exact
   form. The fix-round agent reads the report file in full; the main agent opens it only for

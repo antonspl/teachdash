@@ -22,10 +22,9 @@ change and against the constitution, not a single slice.
 
 Your own check, an adversarial pass (student, another teacher, deactivated user: what a view, error or log reveals) only when the change touches access, auth, sessions, roles, data ownership, or what a student or another teacher sees.
 {{snippet:expensive-checks}}
-Test results: you read the CI result from your brief and run no `gh`. If the brief says CI is pending or red, or the branch is not pushed, list "CI not available" under Not checked instead of guessing.
+Test results: you read the CI result from your brief (the main agent gives it again after a fix push) and run no `gh`. If the brief says CI is pending or red, or the branch is not pushed, list "CI not available" under Not checked instead of guessing.
 
 {{snippet:re-review}}
-The brief also has the CI result as the main agent gives it after the fix push. List "CI not available" under Not checked when the brief says CI is pending or red, or that the branch is not pushed.
 
 Check:
 - Every spec scenario has a matching test with its scenario ID; tests assert the

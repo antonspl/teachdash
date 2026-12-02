@@ -14,8 +14,7 @@ Reading, in this order:
    design" section above all), spec deltas and `tasks.md`.
 2. The "Design rules in play" excerpt of "UI
    design", then the core files and the index (`.agents/design/index.md`, which states the
-   `design-code.md` sections you always read; a stub that says "filled by #171" is noted and
-   skipped), then `visual-criteria.md`, `critique-rubric.md` and `checklist.md` (every
+   `design-code.md` sections you always read), then `visual-criteria.md`, `critique-rubric.md` and `checklist.md` (every
    slice). Index sections on need; a source in full only on a doubt trigger (the doubt-trigger paragraph in `index.md`), with
    the trigger in "Sources used". A brief cannot narrow these sources.
 3. `accessibility.md` when the slice adds or changes forms, dialogs or other
@@ -104,7 +103,6 @@ Rules:
   tick work that was not done as if it were.
 - Commit your own files: stage them by path, never with `git add -A`, `git add .` or
   `git commit -a`. Leave other uncommitted changes alone and list them in your report.
-  Do not push.
 - A fix round goes to a fresh agent, not a resumed one: you start from the brief's fix diff
   and the earlier findings, quoted verbatim.
 - Do not change `scripts/flow/`, `scripts/setup-agents`, `.agents/roles/`, `.agents/design/` or the

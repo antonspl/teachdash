@@ -433,6 +433,10 @@ printf '%s\n' '---' 'name: snip' 'description: Uses a snippet.' 'class: medium' 
 (cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
 check "setup-agents exits non-zero on a marker not alone on its line" 1 $?
 check "setup-agents names the marker not alone on its line" 1 "$(grep -c 'snip.md: a snippet marker must be alone on its line' "$work/err")"
+printf '%s\n' '---' 'name: snip' 'description: Uses a snippet.' 'class: medium' 'access: read' 'web: false' '---' '{{snippet:}}' >"$sa/.agents/roles/snip.md"
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "empty snippet marker fails" 1 $?
+check "empty snippet marker is named in the message" 1 "$(grep -c 'snip.md: a snippet marker must be alone on its line' "$work/err")"
 rm -rf "$sa/.agents/roles/snippets" "$sa/.agents/roles/snip.md"
 
 # reports: write gives a read role the write tool (Claude), an allow after the deny (opencode)
@@ -452,7 +456,8 @@ check "opencode role without reports has no allow" 0 "$(grep -c 'effect: allow' 
 # shellcheck disable=SC2016 # the backticks are literal text in the generated sentence
 check "Codex reports role has the report-file sentence" 1 "$(grep -c 'edit nothing except your own report file under `.agents/reports/`' "$sa/.codex/agents/rep.toml")"
 check "Codex reports role does not have the plain read-only sentence" 0 "$(grep -c '^You are read-only\. Do not edit' "$sa/.codex/agents/rep.toml")"
-check "Codex role without reports keeps the read-only sentence" 1 "$(grep -c '^You are read-only\. Do not edit' "$sa/.codex/agents/plain.toml")"
+check "Codex role without reports allows the commands its instructions name" 1 "$(grep -c '^You are read-only\. Do not edit.*except the commands your instructions name\.$' "$sa/.codex/agents/plain.toml")"
+check "Codex role without reports no longer forbids every command" 0 "$(grep -c 'do not run commands that change anything' "$sa/.codex/agents/plain.toml")"
 role rep medium write 'reports: write' >"$sa/.agents/roles/rep.md"
 (cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
 check "setup-agents exits non-zero on reports: write with access: write" 1 $?

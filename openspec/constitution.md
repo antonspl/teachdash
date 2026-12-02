@@ -38,7 +38,7 @@ with its own issue, spec and PR.
    open questions and ambiguities, and propose research angles. Get the engineer's
    answers and agreement on the angles, or, except for a change touching
    `frontend/src`, agreement that a small task needs none. A change touching
-   `frontend/src` always gets at least one frontend-researcher at Clarify (AGENTS.md).
+   `frontend/src` always gets at least one frontend-researcher at Clarify (`.agents/orchestrator.md`).
    Record the answers in the proposal. Keep it short: ask only what the issue and
    the exploration do not already answer.
 3. **Research** — one researcher agent per agreed angle; angles about the UI go to

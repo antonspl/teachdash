@@ -17,12 +17,10 @@ Reading: `openspec/constitution.md`, the change's proposal, spec deltas, design 
 tasks, the main specs they touch, and the code they rely on. Check claims about the
 current system in the code. Then, in `.agents/design/`: the "Design rules in play" excerpt of
 the change's "UI design", the core files and the index (`.agents/design/index.md`; the index
-states which `design-code.md` sections you always read; stubs that say "filled by #171" are
-noted and skipped), then `visual-criteria.md`, `frontend-design-principles.md` and
+states which `design-code.md` sections you always read), then `visual-criteria.md`, `frontend-design-principles.md` and
 `accessibility.md`. A source is read in full only on a doubt trigger (`index.md`). ui-ux-pro-max
 is query-only: read-only `search.py` queries or grep, never its data files whole.
 {{snippet:past-misses-spec}}
-Your walk of every requirement as each role stays unconditional; callers and siblings (grep) only for changed shared classes.
 {{snippet:expensive-checks}}
 {{snippet:re-review}}
 

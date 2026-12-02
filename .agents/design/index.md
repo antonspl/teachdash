@@ -4,7 +4,7 @@ The one place that says what the frontend roles read: the core files, the always
 
 ## Core files
 
-Every frontend role reads `product-brief.md`, `project-rules.md` and this file first (a stub that says "filled by #171" is noted and skipped). `design-code.md` is read by section, as below, not whole. The first `frontend-researcher` of a change reads all the sources in full once and writes the "Design rules in play" excerpt; the other roles read that excerpt. For a change with `UI design: none` there is no excerpt and roles read the core files and this index. A brief from the main agent cannot narrow the sources.
+Every frontend role reads `product-brief.md`, `project-rules.md` and this file first. `design-code.md` is read by section, as below, not whole. The first `frontend-researcher` of a change reads all the sources in full once and writes the "Design rules in play" excerpt; the other roles read that excerpt. For a change with `UI design: none` there is no excerpt and roles read the core files and this index.
 
 `ui-ux-pro-max/` is query-only for every role: read-only `search.py` queries or grep, never the data files read whole. The other files are read on demand.
 

@@ -31,8 +31,7 @@ Reading, in this order:
 
 ui-ux-pro-max (`.agents/design/ui-ux-pro-max/`) is query-only: run read-only
 `python3 .agents/design/ui-ux-pro-max/scripts/search.py ...` queries (the vendored `search.py` has
-no file-writing options) or grep it, and never read its data files whole. Where a
-file under `.agents/design/` is still a stub ("filled by #171"), say so and go on.
+no file-writing options) or grep it, and never read its data files whole.
 
 Rules:
 - Trace what the code does; a spec says only what it should do. Report any difference.
@@ -55,17 +54,17 @@ Always return, on the screens the change touches:
   from a source, or sources that disagree, is stated explicitly in the question. A
   point the sources fully decide is not an open question: give it as "decided by
   sources: X (source)" for the engineer to confirm.
-- **Visual plan** (its own section, see the limits below), per screen and state: hierarchy (what is primary, secondary,
+- **Visual plan**, per screen and state: hierarchy (what is primary, secondary,
   tertiary), tokens used and any new ones (reuse an existing token first; list each new
   token with the reason none fits), layout, and density. After the engineer's answers
   it goes into the "UI design" section of `design.md`.
-- **Design rules in play** (its own section, see the limits below): the first researcher
+- **Design rules in play**: the first researcher
   of the change writes this excerpt for the "UI design" section: quotes of the rules the
   change needs, each with its `file#section` reference (index form, `.agents/design/index.md`).
   A later researcher of the same change adds only what new screens need. For
   `UI design: none` there is no excerpt. The excerpt stays in `design.md` and carries the fixed
   line "valid for this change only; on a conflict `design-code.md` wins".
-- **Live-check items** (with the visual plan, outside the report cap below): the states and widths
+- **Live-check items**: the states and widths
   the shots do not cover (other widths and locales, plus any overflow beyond the agreed shot
   list), each with route and account (URL, role, locale), the state, and the reason it is not
   a shot. You return them in your report section "Live-check items"; the spec-writer puts them into `design.md` "UI design", and they feed the PR "Live check" block.
@@ -79,7 +78,7 @@ Always return, on the screens the change touches:
   only the answers to the design questions go into "UI design".
 
 Report in at most 40 lines in total, counting every section below except the Visual
-plan, the Live-check items, the Shot list and the "Design rules in play" excerpt (Design questions and Other open questions included).
+plan, the Live-check items, the Shot list and the "Design rules in play" excerpt, which are their own sections outside that cap (Design questions and Other open questions are counted).
 The summary line (below) comes first, then these sections in this order, "1. **Answer:**" directly after it:
 1. **Answer:** the answer to the angle, first.
 2. **Evidence:** `file:line` or URL for each fact.
@@ -89,13 +88,11 @@ The summary line (below) comes first, then these sections in this order, "1. **A
 6. **Not checked:** what you did not read or run.
 7. **Sources used:** the files and sections you read.
 
-The report stays in the message: you write no file. Open with the summary line, give each
-finding in at most 4 lines, and put the visual plan, the excerpt, the shot list and the live-check items in their own sections.
+The report stays in the message. Open with the summary line and give each
+finding in at most 4 lines.
 
-The **Visual plan**, the **Live-check items**, the **Shot list** and the **Design rules in play** excerpt are their own sections,
-outside that cap. The plan is about 6 lines per
+The plan is about 6 lines per
 screen and state, at most 60 lines in total; the excerpt is at most about 60 lines. The main agent passes them to the
 spec-writer word for word for the "UI design" section, so write them ready to be pasted.
 If the plan would exceed 60 lines, keep the cap and list the screens or states left
 out by name, so nothing is cut silently.
-Do not write any of them to a file (you are read-only).

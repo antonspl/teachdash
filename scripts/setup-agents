@@ -141,9 +141,9 @@ validate_roles() {
   for f in "$ROLES"/*.md; do
     grep -q "$(printf '\r')" "$f" && die "$f: CRLF line endings are not supported"
     grep -q "'''" "$f" && die "$f: must not contain three single quotes (breaks the Codex TOML string)"
-    grep -n '{{snippet:' "$f" | grep -v -q '^[0-9]*:{{snippet:[A-Za-z0-9_-]*}}$' &&
+    grep -n '{{snippet:' "$f" | grep -v -q '^[0-9]*:{{snippet:[A-Za-z0-9_-][A-Za-z0-9_-]*}}$' &&
       die "$f: a snippet marker must be alone on its line, as {{snippet:name}}"
-    names=$(grep -o '^{{snippet:[A-Za-z0-9_-]*}}$' "$f" | sed 's/^{{snippet://; s/}}$//')
+    names=$(grep -o '^{{snippet:[A-Za-z0-9_-][A-Za-z0-9_-]*}}$' "$f" | sed 's/^{{snippet://; s/}}$//')
     while IFS= read -r name; do
       [ -n "$name" ] || continue
       [ -f "$SNIPPETS/$name.md" ] || die "$f: unknown snippet '$name' (no $SNIPPETS/$name.md)"
@@ -241,7 +241,7 @@ codex_agent() {
       if [ "$(field "$1" reports)" = write ]; then
         echo "You are read-only except for your own report file: edit nothing except your own report file under \`.agents/reports/\`, and run no command that changes anything else."
       else
-        echo "You are read-only. Do not edit, create or delete files, and do not run commands that change anything."
+        echo "You are read-only. Do not edit, create or delete files, and run no command that changes anything, except the commands your instructions name."
       fi
     fi
     if [ "$(field "$1" web)" = false ]; then
