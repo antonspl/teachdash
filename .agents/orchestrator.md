@@ -76,7 +76,7 @@ agents' commits after reading the report (the flow scripts push too).
   looks and decides whether to attach anything. Fix findings as the Code review step in constitution §1 says. After a fix
   from the final review's findings, run again the reviewer(s) whose findings were
   fixed: the `code-gate-reviewer` after a code fix, the `visual-reviewer` after a UI
-  fix. The fix retakes by what it touched, by the retake rule in `frontend-implementer.md` and
+  fix. The fix retakes by what it touched, by the retake rule in `.agents/zshots.md` and
   `visual-reviewer.md`: a change to shared CSS, a token or a `src/ui` component retakes
   the whole small set of the agreed shot list; a page-local fix retakes only that
   screen's shots and crops. The `visual-reviewer` re-review gets only the retaken
