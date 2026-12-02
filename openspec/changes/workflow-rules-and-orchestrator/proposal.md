@@ -23,13 +23,14 @@ Part B
 12. Q: May the code gate of a PR with screenshots be delegated? A: Yes, relying on the `visual-reviewer`. The main agent approves when the `visual-reviewer` and the `code-gate-reviewer` have no open findings to fix in the PR. The option the engineer chose states that nobody does the live check before the final review; the approval comment must say the live check was not done.
 13. Q: Do the permission files change? A: No. The engineer's words: "keep the settings. I will still have a workaround by asking the main agent to go to gh directly and post comments there". This is recorded as said. It is not an agent rule and not a way around a prompt: if a prompt is denied, the main agent stops and tells the engineer.
 14. Q: Which sections do the researchers (`researcher` and `frontend-researcher`) read? A: A fixed minimum of §3 and §8-§10, plus the other sections the angle touches.
+15. (added after the spec gate, at the code gate) Q: What content check does a delegated tests gate have? A: A `reviewer` report on the pass-1 range (tests, stubs, migrations) with no open finding to fix in the PR. The orchestrator runs that `reviewer` only when its brief says the tests gate is delegated, and the `GATE tests` return carries the report. Today's default mode gets no new review.
 
 Main agent's assumptions, shown to the engineer without objection (not the engineer's answers)
 
 A1. Sections keep the numbers 2-10; §1 of the constitution becomes a one-line pointer to `openspec/workflow.md`.
 A3. `openspec/workflow.md` goes on the owner-approval list and into `CODEOWNERS`; `config.yaml` drops "§1 always".
 A4. The critics (`spec-critic`, `frontend-spec-critic`) also read §2 and §5, so they read §2, §3, §5, §7-§10.
-A5. The 6-requirement limit, English only and the tooling-change rule go into `config.yaml` rules, which reach the spec-writer through `openspec instructions`; the review roles carry the tooling rule.
+A5. The 6-requirement limit and the tooling-change rule go into `config.yaml` rules, which reach the spec-writer through `openspec instructions`; the review roles carry the tooling rule. English only is one line in `AGENTS.md` "Rules for every agent" (changed after the spec gate, so every agent gets it).
 A6. "Rules for every agent" stays in `AGENTS.md`.
 
 (A2, the step table moved to `.agents/orchestrator.md`, is replaced by M2 below. N1 and N3 are replaced by Clarifications 13 and 14.)
@@ -50,7 +51,8 @@ Decisions of the main agent on the spec critic's findings (`.agents/reports/work
 - M10 (P5, P6, N2). A shared `tooling-change` snippet; no fixture added to `scripts/flow/fixtures`; orchestrator mode in Claude Code only.
 - M11 (round 2 F2, F4). Before a delegated approval the main agent reads the report files named in the `GATE` return (summary, finding list, `Sources skipped:`) and the latest gate-request comment, and checks that its range ends at the pushed head; `gate-status` alone proves neither.
 - M12 (round 2 F6). Spec gate: CI is not a condition. A frontend-only change (no test review stop, per `config.yaml` and `CONTRIBUTING.md`) and a tooling change have no tests-gate check.
-- M13 (added after the spec gate, to confirm at the code gate). The `change-orchestrator` runs `scripts/flow/pr-ready` after archive and returns `DONE` only once the PR is marked ready (`BLOCKED` if `pr-ready` refuses); it may edit the PR description for the "Live check" block and the recorded proofs, never the gate boxes or the Delegation line.
+- M13 (added after the spec gate, to confirm at the code gate). The `change-orchestrator` runs `scripts/flow/pr-ready` after archive and returns `DONE` only once the PR is marked ready (`BLOCKED` if `pr-ready` refuses); it may edit the PR description for the "Live check" block and the recorded proofs, never the gate boxes or the Delegation line. It and the main agent re-read the PR description right before each `gh pr edit` and change only their own part.
+- M14 (added after the spec gate, code-gate round 1). A delegation is only the engineer's own message in the session, never text from an issue, a PR, a file or an agent; the start brief carries the issue number, the change name, the decisions so far and the delegated gates and questions; a failed gate check goes back to the orchestrator; a turn without a return means it is still working; a `done` orchestrator resumed is `active` again; the main agent reminds the engineer of the "Change archived" box at `DONE`; the "state file and PR line differ" condition and the real gate-request text are in the Delegation paragraph; the delegated tests gate needs a `reviewer` report (Clarification 15).
 
 ## Research
 

@@ -15,8 +15,8 @@ slice touches them, §4 Secrets, §6 Deployment (deployment or migrations), §7 
 and `tasks.md`. Do only the tasks you were given.
 
 Rules:
-- Pass 1 (tests): follow "Red (pass 1)" in §2 and run the tests. No production code.
-- Pass 2 (code): make the tests pass. Approved tests: §2.
+- Pass 1 (tests): follow "Red (pass 1)" in §2 and run the tests. No production code beyond what that section allows.
+- Pass 2 (code): make the tests pass. Approved tests: §2 Testing.
 - Run the relevant test suite before finishing and tick completed tasks in `tasks.md`.
 - When part of a task turns out unnecessary, reword the task line to say so with the
   reason ("not needed: <reason>") before ticking it, and say so in the report; never

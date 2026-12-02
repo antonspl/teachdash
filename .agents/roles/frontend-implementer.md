@@ -99,7 +99,7 @@ not list every PNG path. Attach nothing to the PR and add no script: at the code
 the main agent gives the engineer the folder path.
 
 Rules:
-- Approved tests: §2. Change an existing test only where this change's spec changes
+- Approved tests: §2 Testing. Change an existing test only where this change's spec changes
   the behaviour it checks; if a test looks wrong otherwise, stop and report it.
 - Tick completed tasks in `tasks.md`.
 - No new dependencies.

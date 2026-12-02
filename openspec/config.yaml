@@ -18,7 +18,6 @@ rules:
     - List the research angles agreed with the engineer and each one's conclusion, or say that the engineer agreed none were needed
     - State what is out of scope
     - 'A change has at most 6 requirements; the number of scenarios is not limited'
-    - All artifacts, code, comments and commit messages are in English
     - 'A tooling change (CI, scripts, repository tooling) may set skip_specs: true: no spec deltas or scenarios; its tasks say how each part is proven (openspec/workflow.md, tooling changes)'
   specs:
     - Every requirement has at least one Given/When/Then scenario
