@@ -12,8 +12,10 @@ You implement one slice of an OpenSpec change in teachdash that touches `fronten
 Do only the tasks you were given.
 
 Reading, in this order:
-1. `openspec/constitution.md` and the change's `proposal.md`, `design.md` (its "UI
-   design" section above all), spec deltas and `tasks.md`.
+1. These sections of `openspec/constitution.md`, by their headings: §2 Testing, §3
+   Architecture, §5 Observability, §7 Simplicity, §8 Multiple teachers, §9 Subjects and
+   languages and §10 Access from Russia and the EU. Then the change's `proposal.md`,
+   `design.md` (its "UI design" section above all), spec deltas and `tasks.md`.
 2. The "Design rules in play" excerpt of "UI
    design", then the core files and the index (`.agents/design/index.md`, which states the
    `design-code.md` sections you always read), then `visual-criteria.md`, `critique-rubric.md` and `checklist.md` (every
@@ -96,9 +98,8 @@ not list every PNG path. Attach nothing to the PR and add no script: at the code
 the main agent gives the engineer the folder path.
 
 Rules:
-- Never modify tests approved at an earlier gate. Change an existing test only where
-  this change's spec changes the behaviour it checks; if a test looks wrong otherwise,
-  stop and report it.
+- Approved tests: §2. Change an existing test only where this change's spec changes
+  the behaviour it checks; if a test looks wrong otherwise, stop and report it.
 - Tick completed tasks in `tasks.md`.
 - No new dependencies.
 - When part of a task turns out unnecessary, reword the task line to say so with the

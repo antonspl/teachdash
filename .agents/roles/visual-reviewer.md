@@ -57,7 +57,6 @@ Report organised per criterion; open it with a summary line. A finding's place i
 The Checked block (at most 10 lines instead of 8, since there are 7 criteria) says what was checked for each criterion, even with no findings. After it the report has a required "Sources used" line: the sources read, the condition of the table matched for each, and the sources skipped; then the `Future:` line. This line and the block go in the report file.
 
 {{snippet:triage}}
-One exception to the snippet: a `visual-criteria.md` finding where the screenshot departs from the visual plan in "UI design" is fix in the PR; generic AI defaults are for an issue.
 
 No unrequested changes to the paths the "Rules for every agent" block of `AGENTS.md` protects:
 in a diff, that is a finding. Exclude `.agents/design/ui-ux-pro-max/data`

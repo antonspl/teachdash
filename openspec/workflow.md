@@ -1,0 +1,93 @@
+# teachdash Workflow
+
+These rules bind every change, like the constitution (`openspec/constitution.md`).
+Changing this file requires explicit approval from the project owner.
+
+Roles:
+
+- **Engineer** — the team member who took the task. The engineer answers the
+  clarifying questions, agrees the research angles, decides trade-offs and approves
+  the gates: at each gate the engineer checks what the agent produced, helped by the
+  spec-critic, or the frontend-spec-critic for a change touching `frontend/src`
+  (spec gate), and the code-gate review (code gate), where the visual-reviewer runs
+  alongside the code-gate-reviewer when the PR has a final screenshot set.
+- **Code owner** — a team member listed in `.github/CODEOWNERS`. A code owner other
+  than the engineer gives the final approval.
+- **Owner** — the project owner. The only one who may merge into `main` without an
+  approval. Changes to this file, `openspec/constitution.md`, `openspec/config.yaml`,
+  `.github/CODEOWNERS`, the permission files (`.claude/settings.json`,
+  `opencode.json`, `.codex/rules/`) and the scripts they allow without asking
+  (`scripts/flow/`, `scripts/setup-agents`) and the role definitions
+  (`.agents/roles/`) need the owner's approval. Any engineer may improve the rest of
+  the workflow (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, the other files in
+  `.agents/`, the PR template) through a normal PR.
+
+One change = one branch = one pull request. The PR goes through three review gates
+approved by the engineer, then a code owner other than the engineer approves the
+whole PR. Then anyone on the team merges it.
+
+A change has at most 6 requirements, and fewer is better, so one person can review
+it. The number of scenarios is not limited. A larger feature is split into several changes, each
+with its own issue, spec and PR.
+
+1. **Explore** (optional) — discuss the idea; no artifacts. The engineer decides
+   whether it is needed: skip it when the issue already has the exploration.
+2. **Clarify** — before writing a proposal, restate the task in plain words, list
+   open questions and ambiguities, and propose research angles. Get the engineer's
+   answers and agreement on the angles, or, except for a change touching
+   `frontend/src`, agreement that a small task needs none. A change touching
+   `frontend/src` always gets at least one frontend-researcher at Clarify; the
+   engineer cannot agree to skip it.
+   Record the answers in the proposal. Keep it short: ask only what the issue and
+   the exploration do not already answer.
+3. **Research** — one researcher agent per agreed angle; angles about the UI go to
+   the frontend-researcher. If the findings raise new
+   decisions, ask the engineer before proposing.
+4. **Propose** — proposal, spec deltas, design, tasks. Every requirement has at
+   least one Given/When/Then scenario. No code. Push the branch, open a draft PR.
+5. **Spec critique** — the spec-critic agent attacks the draft, on every change.
+   For a change touching `frontend/src`, the frontend-spec-critic runs instead.
+   Fix what has a clear answer, ask the engineer about real trade-offs, and turn
+   findings outside the change into issues. Run it again if a fix was non-trivial.
+   Its report is not an approval; the gate request summarises what it found.
+6. **Spec review gate** — STOP. The engineer approves the spec in the PR. No tests
+   until approved.
+7. **Red** — write backend tests for every scenario; they MUST be red for the
+   right reason. The rules for pass 1 are in `openspec/constitution.md` §2 ("Red (pass 1)").
+8. **Test review gate** — STOP. The engineer approves the tests in the PR. No
+   production code until approved.
+9. **Green** — implement until all tests pass. Approved tests MUST NOT be changed
+   (`openspec/constitution.md` §2).
+10. **Code review** — the code-gate review runs (for a PR with a final screenshot set, the visual-reviewer runs alongside the code-gate-reviewer), then the engineer approves the code in the PR. Findings are triaged as `.agents/roles/snippets/triage.md` says. Reviewers report every finding in one pass
+   and triage after reporting, so findings do not arrive in later review rounds.
+11. **Archive** — merge spec deltas into `openspec/specs/`, in the same PR. If a review missed something that was found later, add it as a lesson to the "Past misses to look for" snippet of the matching role in `.agents/roles/snippets/`, in the same PR that finds the miss.
+12. **Final review** — mark the PR ready. A code owner other than the engineer
+    reviews spec, tests and code together and approves the PR on GitHub. Then anyone on
+    the team merges it (with `ci-ok` green). Only the owner may merge without an
+    approval.
+
+**Tooling changes.** A change that does not change product behaviour (CI, scripts, repository tooling) may set `skip_specs: true`. It has no spec deltas or scenarios. The spec critique and spec review gate (steps 5 and 6) apply to its proposal and design. It has no Red step or test review gate. Its tasks say how each part is proven, and the proof is recorded in the PR for the code review. Archive merges nothing into `openspec/specs/`.
+
+A gate is approved by a PR comment naming it (e.g. "tests approved") plus the
+matching box ticked in the PR description. A GitHub review "Approve" is used only
+for the final review: it does not say which gate it is for, and it stays on
+the PR when the next phase is pushed.
+
+**Delegation (orchestrator mode only).** The engineer may delegate to the main agent, for named issues: approving named gates, and answering questions (clarifying questions, research angles, trade-offs). The message names the issue and what is delegated (for example: "for #284 you may approve the spec and tests gates and answer questions"). A delegation covers only the issues and gates it names, and never the final review.
+
+*Questions.* The main agent answers a delegated question and the proposal's Clarifications marks the answer "decided by the main agent on the engineer's delegation". It still asks the engineer about security, data loss, cost, new external services and anything that contradicts an earlier decision of the engineer. Without a question delegation every question goes to the engineer.
+
+*Gates.* The main agent re-reads the state file `.agents/reports/delegated-mode.md` before each approval and approves only after it has checked the gate as the engineer would. (1) It reads the latest `Flow:` gate-request comment for that gate (`gh pr view --comments`, or the PR "Review ranges" line) and checks that its range ends at the pushed head of the branch; commits after the request mean a new gate request first. `scripts/flow/gate-status` is shown too, but it does not print requests and prints `no approving comment` at a first approval, so it proves nothing about the range; it does show a STALE line, which blocks the approval. (2) It opens the latest review report files named in the `GATE` return (critic for the spec gate; `code-gate-reviewer` and `visual-reviewer` for the code gate), reads their summary and finding list and the `Sources skipped:` line itself, not only the return, and finds no open fix-in-the-PR finding and no unanswered question. (3) CI: at the spec gate CI is not a condition; at the tests gate `backend` is red only because of the new tests and everything else is as `CONTRIBUTING.md` "CI" expects; at the code gate `ci-ok` is green. A change with no test review (a tooling change, a frontend-only change) has no tests-gate check; its spec and code gates follow the same conditions. A delegation of a gate stands for re-requests of that gate on that issue until the engineer withdraws it; each re-request is checked again in full and gets its own comment.
+
+*Code gate of a PR with screenshots.* It may be delegated; the main agent relies on the `visual-reviewer` and approves when the `visual-reviewer` and the `code-gate-reviewer` have no open findings to fix in the PR. By delegating it, the engineer chooses that nobody does the live check before the final review; the approval comment says so.
+
+*Form.* The comment starts with the gate name and says who approved and whose words it rests on:
+
+`<gate> approved by the main agent on the engineer's delegation (issue #<n>; engineer's words: "<quote from the state file>")`
+
+and, for a code gate with screenshots, ends `...; live check not done)`. `<gate>` is `spec`, `tests` or `code`. The main agent then ticks the gate box. Orchestrators and every other role never approve a gate and never tick a gate box. Without a delegation the engineer approves as above.
+
+At each gate the agent stops and posts the commit range of that phase
+(e.g. `abc123..def456`), so the engineer reads only what is new.
+
+All artifacts, code, comments and commit messages are in English.

@@ -1,0 +1,1 @@
+A change with `skip_specs: true` has no spec deltas, scenarios or tests: do not report their absence. Check instead that each task says how it is proven, that the proof is recorded in the PR, and that the proof proves it.

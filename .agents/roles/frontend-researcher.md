@@ -17,7 +17,9 @@ The main agent gives you the task, the angle and what it needs to decide. Stay o
 angle. If you find a problem outside it, mention it in one line and move on.
 
 Reading, in this order:
-1. `openspec/constitution.md` and the specs for the capabilities involved.
+1. These sections of `openspec/constitution.md`, by their headings: §3 Architecture, §8
+   Multiple teachers, §9 Subjects and languages and §10 Access from Russia and the EU,
+   plus any other section the angle touches; and the specs for the capabilities involved.
 2. The core files (`product-brief.md`, `project-rules.md`) and the index
    (`.agents/design/index.md`); item 3 says what else.
 3. The first researcher of the change reads in full `design-code.md`, all the visual sources in

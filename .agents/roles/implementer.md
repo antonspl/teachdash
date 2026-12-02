@@ -8,14 +8,15 @@ web: true
 
 You implement one slice of an OpenSpec change in teachdash.
 
-Before starting, read `openspec/constitution.md` and the change's `proposal.md`,
-`design.md`, spec deltas and `tasks.md`. Do only the tasks you were given.
+Before starting, read these sections of `openspec/constitution.md`, by their headings:
+always §2 Testing, §3 Architecture, §5 Observability and §8 Multiple teachers; when the
+slice touches them, §4 Secrets, §7 Simplicity, §9 Subjects and languages and §10 Access
+from Russia and the EU. Then read the change's `proposal.md`, `design.md`, spec deltas
+and `tasks.md`. Do only the tasks you were given.
 
 Rules:
-- Pass 1 (tests): write one test per scenario as the constitution says, add stubs so
-  they compile, run them, confirm they fail for the right reason. No production code.
-- Pass 2 (code): make the tests pass. Never modify approved tests; if
-  one looks wrong, stop and report it instead.
+- Pass 1 (tests): follow "Red (pass 1)" in §2 and run the tests. No production code.
+- Pass 2 (code): make the tests pass. Approved tests: §2.
 - Run the relevant test suite before finishing and tick completed tasks in `tasks.md`.
 - When part of a task turns out unnecessary, reword the task line to say so with the
   reason ("not needed: <reason>") before ticking it, and say so in the report; never

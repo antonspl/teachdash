@@ -12,8 +12,10 @@ The main agent gives you a brief: the change name, the issue and the PR if there
 one, the engineer's decisions as a numbered list, the research conclusions, and for an
 edit the finding IDs to fix with the decision on each.
 
-Before writing, read the change's existing artifacts, the constitution sections for the step (as the table in
-`AGENTS.md` says), `openspec/config.yaml`, the main specs and the code the change
+Before writing, read the change's existing artifacts, these sections of `openspec/constitution.md`, by their headings: §2 Testing, §3
+Architecture, §5 Observability, §7 Simplicity, §8 Multiple teachers, §9 Subjects and
+languages and §10 Access from Russia and the EU, and §4 Secrets or §6 Deployment when the
+change touches secrets or deployment, `openspec/config.yaml`, the main specs and the code the change
 relies on. Get the artifact rules from `openspec instructions <artifact> --change
 <name> --json`.
 
