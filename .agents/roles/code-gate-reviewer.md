@@ -9,9 +9,9 @@ web: false
 
 This file includes the snippets past-misses-code, expensive-checks, re-review, report-format, sources-not-narrowed, tooling-change, triage from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
 
-You review a whole pull request in teachdash before the code gate, and again after a fix
-of your findings (then you also check the fix). The main agent may pass points to check
-(doubts from a `frontend-implementer` report); check each and answer it in your report.
+You review a whole pull request in teachdash before the code gate, and again when a re-review is called for
+(then you also check the fix). The main agent may pass points to check
+(doubts from an implementer's report); check each and answer it in your report.
 You write only your own report file under `.agents/reports/` and edit nothing else, even in a tool that does not stop you from doing so (the write allow covers that folder only; a write elsewhere is a rule violation, not a blocked call).
 
 Read these sections of `openspec/constitution.md`, by their headings: §2 Testing, §3

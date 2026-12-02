@@ -43,7 +43,7 @@ agents' commits after reading the report (the flow scripts push too).
   drafted and before asking for the spec gate, on every change; which critic runs is in
   `openspec/workflow.md` step 5 (medium class). The main agent asks the engineer its unanswered design questions, and the
   spec-writer records the answers in the fix round. Whether the critic runs again after a fix follows
-  the re-review rule under Review.
+  the re-review rule in `openspec/workflow.md`.
 - **Implementation** (tests in pass 1, code in pass 2): the `implementer` agent
   (medium class). Give it one coherent slice of `tasks.md` at a time, not the whole
   change. Implementation slices that touch `frontend/` go to the
@@ -56,14 +56,10 @@ agents' commits after reading the report (the flow scripts push too).
   - once per PR with the `code-gate-reviewer` agent (strong model class), before
     asking for the code gate.
 
-  Fix findings as `openspec/workflow.md` step 10 says. Re-review after a fix: when every
-  fixed finding was low, the agent that runs the flow reads the fix diff itself and no
-  reviewer or critic runs again. If any fixed finding was medium or higher, or the fix
-  changed more than the findings asked, run again the reviewer(s) whose findings were fixed
-  (the `code-gate-reviewer` after a code fix). Exception: a UI fix that needs retaken
-  screenshots still goes to the `visual-reviewer`, because the main agent never reads PNGs.
+  Fix findings as `openspec/workflow.md` step 10 says; whether a reviewer runs again is the
+  re-review rule in `openspec/workflow.md`.
 
-  A tooling change runs only the `code-gate-reviewer`. For a change touching `frontend/`, the
+  A tooling change runs only the `code-gate-reviewer`, unless it has a final screenshot set; then the `visual-reviewer` runs too. For a change touching `frontend/`, the
   PR-level review is the `code-gate-reviewer` and the `visual-reviewer` (strong model class) in parallel; the
   `visual-reviewer` runs only for a PR with a final screenshot set. Doubts in a
   `frontend-implementer` report, or in an `implementer` report of a tooling change (unsure items, unexpected files, failing or changed
@@ -78,10 +74,10 @@ agents' commits after reading the report (the flow scripts push too).
   the PR-level reviews from the live-check items in `design.md` and the
   `frontend-implementer`'s final-run report); the engineer
   looks and decides whether to attach anything. Fix findings as `openspec/workflow.md` step 10 says and re-review as the rule
-  above says. The fix retakes by what it touched, by the retake rule in `.agents/zshots.md`. The
+  in `openspec/workflow.md` says. The fix retakes by what it touched, by the retake rule in `.agents/zshots.md`. The
   `visual-reviewer` re-review gets only the retaken shots, the earlier report path(s) with the finding IDs and the fix diff.
 
-  Fresh agents: no agent is resumed, except that the main agent resumes a `change-orchestrator` by message (`.agents/delegated-mode.md`). A re-review (only when the rule above calls for one), a fix round of the `implementer`,
+  Fresh agents: no agent is resumed, except that the main agent resumes a `change-orchestrator` by message (`.agents/delegated-mode.md`). A re-review (only when the re-review rule calls for one), a fix round of the `implementer`,
   the `frontend-implementer` or the `spec-writer`, and a second research question each
   go to a fresh agent with a focused brief: the fix diff, the earlier report path(s) and
   the finding IDs to fix or re-check (the agent reads the report file, including each finding's
