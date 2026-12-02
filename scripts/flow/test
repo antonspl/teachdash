@@ -407,7 +407,7 @@ check "setup-agents --check says ok after rerun following a snippet edit" ok "$(
 check "setup-agents pastes the edited snippet" 1 "$(grep -c '^Edited line\.$' "$sa/.claude/agents/snip.md")"
 
 # generated agents omit the snippet-include note (and the blank line after it), for all three tools.
-printf '%s\n' '---' 'name: note' 'description: Has the note.' 'class: medium' 'access: read' 'web: false' '---' '' 'This file includes the snippets shared from `.agents/roles/snippets/` when built.' '' 'Body line.' '{{snippet:shared}}' >"$sa/.agents/roles/note.md"
+printf '%s\n' '---' 'name: note' 'description: Has the note.' 'class: medium' 'access: read' 'web: false' '---' '' 'This file includes the snippets shared from .agents/roles/snippets/ when built.' '' 'Body line.' '{{snippet:shared}}' >"$sa/.agents/roles/note.md"
 (cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
 for out in .claude/agents/note.md .opencode/agents/note.md .codex/agents/note.toml; do
   check "generated agents omit the snippet-include note in $out" 0 "$(grep -c 'This file includes the snippets' "$sa/$out")"
