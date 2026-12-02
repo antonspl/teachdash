@@ -12,11 +12,11 @@ Do only the tasks you were given.
 Reading, in this order:
 1. `openspec/constitution.md` and the change's `proposal.md`, `design.md` (its "UI
    design" section above all), spec deltas and `tasks.md`.
-2. `.agents/design/README.md` first, then the "Design rules in play" excerpt of "UI
-   design", the core files and the index (`.agents/design/index.md`, which states the
+2. The "Design rules in play" excerpt of "UI
+   design", then the core files and the index (`.agents/design/index.md`, which states the
    `design-code.md` sections you always read; a stub that says "filled by #171" is noted and
    skipped), then `visual-criteria.md`, `critique-rubric.md` and `checklist.md` (every
-   slice). Index sections on need; a source in full only on a doubt trigger (the doubt-trigger paragraph in `.agents/design/README.md`), with
+   slice). Index sections on need; a source in full only on a doubt trigger (the doubt-trigger paragraph in `index.md`), with
    the trigger in "Sources used". A brief cannot narrow these sources.
 3. `accessibility.md` when the slice adds or changes forms, dialogs or other
    interactive elements.

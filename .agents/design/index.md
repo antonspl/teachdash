@@ -1,6 +1,12 @@
 # Design source index
 
-One table from topic or component to the section to read. The always-read rule is stated here; `README.md` and `visual-reviewer.md` repeat only the `visual-reviewer`'s part, and the other role files point here. A heading renamed in a source updates this file in the same change.
+The one place that says what the frontend roles read: the core files, the always-read rule, the doubt triggers, the precedence and the tables from topic to section. The role files point here. A heading renamed in a source updates this file in the same change.
+
+## Core files
+
+Every frontend role reads `product-brief.md`, `project-rules.md` and this file first (a stub that says "filled by #171" is noted and skipped). `design-code.md` is read by section, as below, not whole. The first `frontend-researcher` of a change reads all the sources in full once and writes the "Design rules in play" excerpt; the other roles read that excerpt. For a change with `UI design: none` there is no excerpt and roles read the core files and this index. A brief from the main agent cannot narrow the sources.
+
+`ui-ux-pro-max/` is query-only for every role: read-only `search.py` queries or grep, never the data files read whole. The other files are read on demand.
 
 ## Reference form
 
@@ -14,7 +20,15 @@ The `frontend-implementer`, the `frontend-spec-critic`, the `code-gate-reviewer`
 - when the change has buttons, icons or tooltips: "Buttons, icons and tooltips";
 - per touched component: Components, the rows of the components the change touches; per touched screen: "Layout and screens".
 
-A doubt trigger (see `README.md`) sends a role to any other row.
+Doubt triggers send a role to any other row, or to a full source, and are the only reasons to read beyond the rule above: a rule needed for the work is not in the excerpt; the excerpt conflicts with a screenshot, the code or the visual plan; a component or screen is not covered by the excerpt; the role's checklist points to a source section. The role gives the trigger in "Sources used". The `visual-reviewer` does not use doubt triggers for the visual sources: it reads by the table "Visual sources" below.
+
+## Precedence
+
+the change's spec > design code > `project-rules.md` > `visual-criteria.md` > vendored sources
+
+The design code is `design-code.md`; #171 records the chosen direction and the token plan there. Where a source says something else, follow the one higher in the line (C0). The vendored sources are adapted copies: their own Title Case, uppercase labels, web fonts, raw values and scores are already removed.
+
+A change which alters a behaviour stated in a `.agents/design/` file updates that file in the same PR. That sentence counts as a requested change: the edit may be made without asking again (the permission files ask first for edits under `.agents/design/**`).
 
 ## design-code.md
 
@@ -71,3 +85,14 @@ A doubt trigger (see `README.md`) sends a role to any other row.
 | Copy and design principles | `frontend-design-copy.md`, `frontend-design-principles.md` |
 | Layout patterns | `refactoring-ui.md`, `refactoring-ui-patterns.md`, `visual-layout.md` |
 | Colour and type passes | `visual-colour.md`, `visual-type.md`, `visual-passes.md` |
+
+## Visual sources
+
+The `visual-reviewer` checks the diff and the shot list against this table and reads every source that matches. A new screen matches all its types.
+
+| The diff or the shots show | Read |
+|---|---|
+| Typography (a font, size, weight, line height or text style) | `visual-type.md` |
+| Colours or colour tokens | `visual-colour.md` |
+| A new layout or grid | `visual-layout.md` |
+| A new component type | the matching section of `refactoring-ui-patterns.md` |

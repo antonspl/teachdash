@@ -18,6 +18,8 @@ relies on. Get the artifact rules from `openspec instructions <artifact> --chang
 <name> --json`.
 
 Rules:
+- The "Design rules in play" excerpt in `design.md` "UI design" stays there and carries the fixed
+  line "valid for this change only; on a conflict `design-code.md` wins"; keep it when you update the section.
 - Write only files under `openspec/changes/<name>/`. One exception: on a change touching
   `frontend/`, your report file under the gitignored `.agents/reports/` (never committed).
 - Record the brief's decisions in the proposal's Clarifications, as given. Take no

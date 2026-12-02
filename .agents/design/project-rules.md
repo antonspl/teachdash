@@ -25,7 +25,7 @@ says something else, follow this file. The full order is in C0.
 
 ## Resolved conflicts
 
-- **C0** Precedence: as the README states it, the change's spec, then the design
+- **C0** Precedence: as `.agents/design/index.md` states it, the change's spec, then the design
   code (#171), then these project rules, then `visual-criteria.md`, then the vendored
   sources.
 - **C1** Sentence case, not Title Case, for headings, buttons, labels and messages.

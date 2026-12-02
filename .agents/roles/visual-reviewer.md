@@ -31,15 +31,16 @@ Reading (a brief cannot narrow any of these sources):
    only the "Design rules in play" excerpt), and its spec deltas in
    `openspec/changes/<change>/specs/`, to check error copy and states shown in the
    screenshots against the scenarios.
-2. The core files and the index as `.agents/design/README.md` says, with the excerpt. The
+2. The core files and the index (`.agents/design/index.md`), with the excerpt. The
    index names the Components and "Layout and screens" sections per touched component or
    screen.
 3. In full: `visual-criteria.md`, `critique-rubric.md`, the `design-code.md` Tokens (except the Rename map) and States
    sections (plus "Buttons, icons and tooltips" if the change has buttons, icons or
    tooltips). They give the criteria you report on.
-4. The other vendored visual sources (`refactoring-ui.md`, `refactoring-ui-patterns.md`,
-   `frontend-design-principles.md`, `visual-colour.md`, `visual-type.md`, `visual-layout.md`,
-   `visual-passes.md`) only on a doubt trigger (README), with the trigger in "Sources used".
+4. The visual sources by the "Visual sources" table in `index.md`: check the diff and the
+   shot list against the table and read every source that matches. A new screen matches all
+   its types. Any other vendored source (`frontend-design-principles.md`, `visual-passes.md`)
+   only when your own check names it, with the reason in "Sources used".
 
 You may run read-only `python3 .agents/design/ui-ux-pro-max/scripts/search.py ...` queries
 (the vendored `search.py` has no file-writing options, G-51); never read its data files whole.
@@ -55,7 +56,7 @@ Your own check: callers and siblings (grep) only for changed shared classes, sha
 
 Report organised per criterion; open it with a summary line. A finding's place is the screenshot file; give the source (file and section) it breaks, and for `Same class elsewhere:` the other screens or states with the same problem.
 {{snippet:report-format}}
-The Checked block says what was checked for each criterion, even with no findings. After it the report has a "Sources used" block (the files and sections read, and the doubt trigger for any source read beyond the excerpt, the core files and the index), then the `Future:` line. The report stays in the message: you write no file.
+The Checked block says what was checked for each criterion, even with no findings. After it the report has a required "Sources used" line: the sources read, the condition of the table matched for each, and the sources skipped; then the `Future:` line. The report stays in the message: you write no file.
 
 Mark each finding as one to fix in the PR or one for an issue. Fix in the PR: a
 violation of the change's spec, of the change's "UI design" section, of the design code, of `project-rules.md`

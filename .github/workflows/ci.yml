@@ -110,6 +110,22 @@ jobs:
             [ "$count" -eq "$roles" ] || { echo "Expected $roles agents in $dir."; exit 1; }
           done
           scripts/flow/test
+      - name: Design index
+        run: |
+          python3 -I scripts/check-design-index
+          # Negative controls on a temporary copy: a renamed heading and an uncovered new heading must fail.
+          tmp=$(mktemp -d)
+          mkdir -p "$tmp/scripts" "$tmp/.agents/design"
+          cp scripts/check-design-index "$tmp/scripts/"
+          cp .agents/design/*.md "$tmp/.agents/design/"
+          sed 's/^### Badge$/### Badgez/' .agents/design/design-code.md > "$tmp/.agents/design/design-code.md"
+          if python3 -I "$tmp/scripts/check-design-index" > "$tmp/out"; then echo "Renamed heading was not caught."; exit 1; fi
+          cat "$tmp/out"
+          grep -q 'Components/Badge' "$tmp/out"
+          awk '{ print } /^## Components$/ { print "\n### Brand new component" }' .agents/design/design-code.md > "$tmp/.agents/design/design-code.md"
+          if python3 -I "$tmp/scripts/check-design-index" > "$tmp/out"; then echo "Uncovered heading was not caught."; exit 1; fi
+          cat "$tmp/out"
+          grep -q 'Components/Brand new component' "$tmp/out"
 
   e2e:
     runs-on: ubuntu-latest

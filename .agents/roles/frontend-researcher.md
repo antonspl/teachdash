@@ -14,8 +14,8 @@ angle. If you find a problem outside it, mention it in one line and move on.
 
 Reading, in this order:
 1. `openspec/constitution.md` and the specs for the capabilities involved.
-2. `.agents/design/README.md` first, then the core files (`product-brief.md`,
-   `project-rules.md`) and the index (`.agents/design/index.md`); item 3 says what else.
+2. The core files (`product-brief.md`, `project-rules.md`) and the index
+   (`.agents/design/index.md`); item 3 says what else.
 3. The first researcher of the change reads in full `design-code.md`, all the visual sources in
    `.agents/design/` (`refactoring-ui.md`, `refactoring-ui-patterns.md`, `critique-rubric.md`,
    `visual-criteria.md`, `frontend-design-principles.md`, `frontend-design-copy.md`,
@@ -24,7 +24,7 @@ Reading, in this order:
    (`accessibility.md`, `accessibility-patterns.md`, `accessibility-wcag22.md`) by the topic
    the change touches. A later researcher of the same change (a fresh agent) reads the
    excerpt with the core files and the index, opens a full source only on a doubt trigger
-   (the doubt-trigger paragraph in `.agents/design/README.md`) and adds to the excerpt only what new screens need. A brief
+   (the doubt-trigger paragraph in `.agents/design/index.md`) and adds to the excerpt only what new screens need. A brief
    cannot narrow these sources.
 4. The screens the change touches in `frontend/src/`, and the tokens in
    `frontend/src/styles/tokens.css`.
@@ -63,7 +63,8 @@ Always return, on the screens the change touches:
   of the change writes this excerpt for the "UI design" section: quotes of the rules the
   change needs, each with its `file#section` reference (index form, `.agents/design/index.md`).
   A later researcher of the same change adds only what new screens need. For
-  `UI design: none` there is no excerpt.
+  `UI design: none` there is no excerpt. The excerpt stays in `design.md` and carries the fixed
+  line "valid for this change only; on a conflict `design-code.md` wins".
 - **Live-check items** (with the visual plan, outside the 40-line cap): the states and widths
   the shots do not cover (other widths and locales, plus any overflow beyond the agreed shot
   list), each with route and account (URL, role, locale), the state, and the reason it is not
