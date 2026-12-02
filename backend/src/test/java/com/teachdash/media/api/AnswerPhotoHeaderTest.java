@@ -91,6 +91,7 @@ class AnswerPhotoHeaderTest extends MediaApiTest {
 		Map<String, Response> refusedResponses = new LinkedHashMap<>();
 		refused.forEach((name, bytes) -> refusedResponses.put(name, upload(client, "image/jpeg", bytes)));
 		long usedAfterRefused = answerFiles().usedBytes(anna);
+		long rowsAfterRefused = countRows("media_files");
 		Response jpegResponse = upload(client, "image/jpeg", jpegOk);
 		Response pngResponse = upload(client, "image/png", pngOk);
 		Response webpResponse = upload(client, "image/webp", webpOk);
@@ -98,7 +99,7 @@ class AnswerPhotoHeaderTest extends MediaApiTest {
 		// then the first five responses are 415 with no errors property and bodies equal to the body for a GIF
 		refusedResponses.forEach((name, response) -> assertUnsupported(name, response, gifBody));
 		// and nothing is stored, no row exists and Anna's answer files still hold 100 bytes
-		assertEquals(rowsBefore, countRows("media_files"));
+		assertEquals(rowsBefore, rowsAfterRefused);
 		assertEquals(100, usedAfterRefused);
 		// and the three valid files are 201 image, and Anna holds 100 bytes plus only those
 		for (Response response : List.of(jpegResponse, pngResponse, webpResponse)) {
