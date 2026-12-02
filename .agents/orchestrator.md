@@ -28,12 +28,13 @@ agents' commits after reading the report (the flow scripts push too).
 - **Writing artifacts** (proposal, spec deltas, design, tasks, and every fix after
   critique or engineer comments): the `spec-writer` agent (medium class). Brief it
   with the change name, the issue and PR, the engineer's decisions as a numbered list,
-  the research conclusions and, for a fix, the findings with the decision on each. It
+  the research conclusions and, for a fix, the finding IDs with the decision on each. It
   records decisions as given and does not take new ones. The main agent may make a
   one- or two-line edit in one file itself.
-  The main agent passes the spec-writer the path of the `frontend-researcher`'s report file
-  (`.agents/reports/<change-name>/frontend-researcher-<n>.md`); the spec-writer reads the visual
-  plan, shot list, live-check items and "Design rules in play" excerpt from it for "UI design".
+  The main agent passes the spec-writer the path of each `frontend-researcher`'s report file
+  (`.agents/reports/<change-name>/frontend-researcher-<n>.md`, one per researcher); the spec-writer
+  reads the visual plan, shot list, live-check items and "Design rules in play" excerpt from each
+  for "UI design".
   The main agent does not paste them into the brief.
   On a change touching `frontend/` the spec-writer's detailed report goes to
   `.agents/reports/<change-name>/spec-writer-<n>.md`; see "Fresh agents" under Review.
@@ -78,7 +79,7 @@ agents' commits after reading the report (the flow scripts push too).
   from the final review's findings, run again the reviewer(s) whose findings were
   fixed: the `code-gate-reviewer` after a code fix, the `visual-reviewer` after a UI
   fix. The fix retakes by what it touched, by the retake rule in `.agents/zshots.md`. The
-  `visual-reviewer` re-review gets only the retaken shots, the earlier findings and the fix diff.
+  `visual-reviewer` re-review gets only the retaken shots, the earlier report path(s) with the finding IDs and the fix diff.
 
   Fresh agents: no agent is resumed. A re-review, a fix round of the `implementer`,
   the `frontend-implementer` or the `spec-writer`, and a second research question each

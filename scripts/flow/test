@@ -412,6 +412,7 @@ printf '%s\n' '---' 'name: note' 'description: Has the note.' 'class: medium' 'a
 for out in .claude/agents/note.md .opencode/agents/note.md .codex/agents/note.toml; do
   check "generated agents omit the snippet-include note in $out" 0 "$(grep -c 'This file includes the snippets' "$sa/$out")"
   check "generated agents keep the body after the note in $out" 1 "$(grep -c '^Body line\.$' "$sa/$out")"
+  check "generated agents drop the blank line after the note in $out" 0 "$(awk '$0 == "" && prev == "" && NR > 1 { c++ } { prev = $0 } END { print c + 0 }' "$sa/$out")"
 done
 rm -f "$sa/.agents/roles/note.md"
 

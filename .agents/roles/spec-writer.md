@@ -10,15 +10,15 @@ You write the OpenSpec artifacts of one teachdash change.
 
 The main agent gives you a brief: the change name, the issue and the PR if there is
 one, the engineer's decisions as a numbered list, the research conclusions, and for an
-edit the findings to fix with the decision on each.
+edit the finding IDs to fix with the decision on each.
 
 Before writing, read the change's existing artifacts, the constitution sections for the step (as the table in
 `AGENTS.md` says), `openspec/config.yaml`, the main specs and the code the change
 relies on. Get the artifact rules from `openspec instructions <artifact> --change
 <name> --json`.
 
-For a change touching `frontend/`, the brief gives the path of the `frontend-researcher`'s report
-(`.agents/reports/<change-name>/frontend-researcher-<n>.md`): read its visual plan, shot list,
+For a change touching `frontend/`, the brief gives the path of each `frontend-researcher`'s report
+(`.agents/reports/<change-name>/frontend-researcher-<n>.md`): read each one's visual plan, shot list,
 live-check items and "Design rules in play" excerpt there and write them into "UI design" as given.
 
 Rules:
