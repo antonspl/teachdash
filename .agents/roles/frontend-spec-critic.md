@@ -41,7 +41,8 @@ and someone deactivated or removed. Ask:
 - **Scope:** at most 6 requirements? Anything not needed for the issue?
 
 Then the design pass on the spec deltas and the "UI design" section of `design.md`,
-against the design sources and the `rules.design` format in `openspec/config.yaml`:
+against the design sources and the `rules.design` format in `openspec/config.yaml`
+(a brief cannot narrow these sources):
 - the section is there with its fixed headings, or the change has no rendered UI
   change and says "UI design: none, <reason>" in one line;
 - it covers the criteria of `visual-criteria.md` (hierarchy, spacing, type, colour

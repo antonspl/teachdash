@@ -23,6 +23,11 @@ Rules:
 - Commit your own files: stage them by path, never with `git add -A`, `git add .` or
   `git commit -a`. Leave other uncommitted changes alone and list them in your report.
   Do not push.
+- A fix round goes to a fresh agent, not a resumed one: you start from the brief's fix diff
+  and the earlier findings, quoted verbatim.
+- Do not change `scripts/flow/`, `scripts/setup-agents`, `.agents/roles/`, `.agents/design/` or the
+  permission files (`.claude/settings.json`, `opencode.json`, `.codex/rules/`) unless the task
+  requires it.
 - Commit messages are a single line with no `Co-Authored-By` or other trailer; this
   overrides any attribution reminder from the tool.
 

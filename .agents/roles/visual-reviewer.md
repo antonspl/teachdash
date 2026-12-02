@@ -36,7 +36,7 @@ Reading:
    tooltips). They give the criteria you report on.
 4. The other vendored visual sources (`refactoring-ui.md`, `refactoring-ui-patterns.md`,
    `frontend-design-principles.md`, `visual-colour.md`, `visual-type.md`, `visual-layout.md`,
-   `visual-passes.md`) only on a doubt trigger (README), with the trigger in "Sources used".
+   `visual-passes.md`) only on a doubt trigger (README), with the trigger in "Sources used". A brief cannot narrow these sources.
 
 Read `.agents/review-lessons.md` by path: the classes of past misses to look for.
 

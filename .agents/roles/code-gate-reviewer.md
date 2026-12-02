@@ -33,7 +33,7 @@ Check:
   states which `design-code.md` sections you always read and the sections for the components
   the diff touches), then `checklist.md`, and `accessibility.md` when the PR adds or changes
   forms, dialogs or other interactive elements. Read a source in full only on a doubt trigger
-  (README) and give the trigger in "Sources used". Check the diff against them and against the
+  (README) and give the trigger in "Sources used". A brief cannot narrow these sources. Check the diff against them and against the
   "UI design" section of the change's `design.md`, and a11y in code: keyboard, focus, `aria-*`,
   contrast. Also check the diff for hard-coded colours and px values, components that bypass
   `src/ui/`, the C3 and C5 token rules in `project-rules.md`, and new tokens in
