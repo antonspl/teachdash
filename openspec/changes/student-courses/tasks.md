@@ -13,12 +13,12 @@
 
 ## 2. Test review
 
-- [ ] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
+- [x] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 The two `StudentContentRepository` statements (D4, D5), `StudentCourseService` (course list; lesson list with 404 on no row, `[]` on a null lesson, `open` from the access column) with no transaction, and `StudentCourseController` with both `GET`s, the response records in `api/dto`, path parameters typed `UUID`, no `Cache-Control` of its own (D1, D7); verify all R1 and R2 scenarios pass
-- [ ] 3.2 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
+- [x] 3.1 The two `StudentContentRepository` statements (D4, D5), `StudentCourseService` (course list; lesson list with 404 on no row, `[]` on a null lesson, `open` from the access column) with no transaction, and `StudentCourseController` with both `GET`s, the response records in `api/dto`, path parameters typed `UUID`, no `Cache-Control` of its own (D1, D7); verify all R1 and R2 scenarios pass
+- [x] 3.2 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## Workflow follow-up
 

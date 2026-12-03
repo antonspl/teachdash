@@ -70,13 +70,43 @@ public class StudentContentRepository {
 				.list();
 	}
 
-	// STUB (pass 1): pass 2 adds the statement.
 	public List<CourseRow> findAssignedCourses(UUID studentId) {
-		throw new UnsupportedOperationException("STUB");
+		return jdbc.sql("""
+				select c.id, c.title, c.instruction_language, c.target_language
+				from course_assignments a
+				join courses c on c.id = a.course_id
+				where a.student_id = :studentId
+				order by a.created_at desc, c.id
+				""")
+				.param("studentId", studentId)
+				.query((rs, rowNum) -> new CourseRow(
+						rs.getObject("id", UUID.class),
+						rs.getString("title"),
+						rs.getString("instruction_language"),
+						rs.getString("target_language")))
+				.list();
 	}
 
-	// STUB (pass 1): pass 2 adds the statement.
+	/**
+	 * One row per lesson of the assigned course, in position order. No rows: the course is not assigned
+	 * to the student. One row with a null lesson id: assigned, but the course has no lessons.
+	 */
 	public List<LessonListRow> findLessonList(UUID studentId, UUID courseId) {
-		throw new UnsupportedOperationException("STUB");
+		return jdbc.sql("""
+				select l.id as lesson_id, l.title as lesson_title, la.lesson_id is not null as open
+				from course_assignments a
+				left join lessons l on l.course_id = a.course_id
+				left join lesson_access la on la.course_id = a.course_id and la.student_id = a.student_id
+				                          and la.lesson_id = l.id
+				where a.course_id = :courseId and a.student_id = :studentId
+				order by l.position
+				""")
+				.param("courseId", courseId)
+				.param("studentId", studentId)
+				.query((rs, rowNum) -> new LessonListRow(
+						rs.getObject("lesson_id", UUID.class),
+						rs.getString("lesson_title"),
+						rs.getBoolean("open")))
+				.list();
 	}
 }
