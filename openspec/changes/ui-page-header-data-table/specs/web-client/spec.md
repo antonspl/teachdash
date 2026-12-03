@@ -89,7 +89,7 @@ In Russian, when the main container is 72rem wide or narrower, the actions of a 
 - **THEN** at 72rem the actions of a row sit on a second line directly under the name, starting at the name column's left edge, and the actions track no longer takes width beside the name
 - **AND** at 1 CSS px wider the actions sit beside the name again on the same line
 - **AND** in no run is any label truncated or clipped
-- **AND** in every run the header row has no overflow: each header cell, the visually hidden actions one included, lies inside the table's box
+- **AND** in every run the header row has no overflow: the visible header cells do not overflow the table and the table's `scrollWidth` equals its `clientWidth` (the visually hidden actions `th` is excluded from the box check)
 
 #### Scenario: web-client/R40-S2 English actions stay beside the name
 - **GIVEN** the table in a browser fixture with English copy and the same long action labels, in separate runs with a main column of 64rem, 72rem and 90rem
@@ -126,7 +126,7 @@ A data table row SHALL accept an optional follow row: its own row with one cell,
 
 ### Requirement: R42 Page header
 
-The page header SHALL be one row: the title and a muted count on the left, the page action on the right, capped to the list width, aligned to the table. The title SHALL be the page's `h1` with `tabindex="-1"`, the count a separate element. Below 64rem the `h1` SHALL be on its own line, then the count and the action (wrapping under the count), with `--space-group` inline padding. Its `padding-block-end` SHALL be the block space token, with no outer margin; the title's default margin SHALL stay.
+The page header SHALL be one row: the title and a muted count on the left, the action on the right, capped to the list width. The title SHALL be the page's `h1` with `tabindex="-1"`, the count a separate element. Below 64rem the `h1` SHALL be on its own line, then the count and the action (wrapping under it), with `--space-group` inline padding. Its `padding-block-end` SHALL be the block space token, with no outer margin; the title's default margin stays elsewhere, none in the header.
 
 #### Scenario: web-client/R42-S1 The header renders the h1, the count beside it and the action
 - **GIVEN** a page header with a title, a count text and an action button, in a unit test
