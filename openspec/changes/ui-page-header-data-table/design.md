@@ -119,7 +119,7 @@ None. The components render no copy of their own: the header texts, the table la
 PageHeader, wide (1280)
 - Hierarchy: title (primary: `--text-title`, 600, tight) > action (the one accent primary, `Button icon="plus"`) > count (tertiary: muted, `--text-base`).
 - Tokens: `--text-title`, `--weight-strong`, `--color-text-muted`, `--space-inline` between title and count, `padding-block-end: var(--space-block)` below (PageHeader's own, no outer margin), `--space-page` left, `--list-gutter` right (cap `--list-width`). No new tokens.
-- Layout: flex row, space-between, h1, count and action as flat siblings, the count baseline-aligned to the h1 and the action centred; the left edge equals the table's content edge. Density: one row, no box, no divider.
+- Layout: flex row, space-between, the h1 and a wrapper holding the count and the action (decision 9), the count baseline-aligned to the h1 and the action centred; the left edge equals the table's content edge. Density: one row, no box, no divider.
 
 PageHeader, narrow (360)
 - One structure: the h1 on its own line (until 5b), then the count and the action on the next line; the action wraps under the count when long; `--space-group` inline padding (the rows' value), `--space-block` below as padding-block-end.
@@ -180,7 +180,7 @@ Valid for this change only; on a conflict `design-code.md` wins.
 
 ### Shot list
 
-Desktop 1280x800, `scale: 'css'`, method per `.agents/zshots.md` item 4 (viewport screenshot, no `fullPage`; crops with `locator.screenshot()`), plus one phone shot at 360 wide (seven files in all). A temporary `frontend/e2e/zshots.spec.ts` uses the same mount helper (`mountDataTable`) and is deleted before the commit. No "before" shots: the look changes nowhere in the app. No Russian shot at 1280 (Clarification 16): the 72rem cap and the Russian actions line are live-check items 4 and 5.
+Desktop 1280x800, `scale: 'css'`, method per `.agents/zshots.md` item 4 (viewport screenshot, no `fullPage`; crops with `locator.screenshot()`, except crop 4, a `page.screenshot({ clip })` grown upward so the action that overflows the header box is whole), plus one phone shot at 360 wide (seven files in all). A temporary `frontend/e2e/zshots.spec.ts` uses the same mount helper (`mountDataTable`) and is deleted before the commit. No "before" shots: the look changes nowhere in the app. No Russian shot at 1280 (Clarification 16): the 72rem cap and the Russian actions line are live-check items 4 and 5.
 
 Full screens (3):
 1. `page-header-data-table-default.png`: PageHeader and DataTable with active, waiting and deactivated rows. Reason: hierarchy, gutters, divider and header alignment.
