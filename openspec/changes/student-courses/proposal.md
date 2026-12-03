@@ -15,6 +15,7 @@ Issue #124. Backend only; the consumer is the frontend change #134 (out of scope
 | 7 | (existing rules: constitution section 8, `lesson-access`) Student id and scoping? | The student id comes only from the session principal. Another teacher's data is tested at each level the change touches (course, lesson). Lessons are closed by default; the `open` mark is this student's own access (another student's access does not show), and it follows the teacher's open and close on the next read. |
 | 8 | (constitution section 9) Languages? | Scenarios cover `en` and `ru` (Cyrillic) content. |
 | 9 | (decided by the main agent on the engineer's delegation) Research? | No research angle: a small backend-only change; the facts were read in the code (`SecurityConfig`, V18, V21, `LessonAccessRepository.findLessonsWithAccess`, package `studentcontent`). |
+| 10 | (decided by the main agent on the engineer's delegation) Index for the course list? | A migration with a plain index `course_assignments (student_id)`, no `created_at` in it, because a student has at most 20 rows. It is added in pass 1 as permanent production code (not a stub), has no migration test, and is listed in the PR's "Pass 1 production code" block. It takes the next free Flyway number on `main` (V25 today); the final number is assigned at merge, renumber after a rebase if needed. |
 
 ## Why
 
@@ -25,7 +26,7 @@ A student can read an open lesson (#125) but cannot find it: there is no way to 
 - `GET /api/student/courses` returns the student's assigned courses, most recently assigned first.
 - `GET /api/student/courses/{courseId}/lessons` returns the lessons of an assigned course in position order, each with this student's `open` mark; closed lessons show their title only.
 - Both responses have `no-store` in `Cache-Control`, from Spring Security's default headers.
-- Both live in the existing package `com.teachdash.studentcontent`. No database migration, no new dependency, no security change (`/api/student/**` already requires STUDENT).
+- Both live in the existing package `com.teachdash.studentcontent`. One database migration (an index on `course_assignments (student_id)`), no new dependency, no security change (`/api/student/**` already requires STUDENT).
 
 ## Capabilities
 
@@ -38,6 +39,7 @@ None.
 ## Impact
 
 - Backend: `StudentCourseController`, `StudentCourseService` and new methods of `StudentContentRepository`, with response records in `studentcontent/api/dto`.
+- Database: migration `V25__course_assignments_student_idx.sql` adding `create index course_assignments_student_idx on course_assignments (student_id)`; no data change.
 - Tests: new API tests for R1 and R2 using the existing `ApiTest` base.
 - Frontend: none.
 
