@@ -34,9 +34,25 @@
     padding-inline: var(--space-page) var(--list-gutter);
   }
 
-  /* The wrapper dissolves: the h1, the count and the action are one baseline row. */
+  /* The wrapper fills the rest of the row and is a flex row of its own: its baseline is the
+     count's, so the count stays baseline-aligned to the h1. */
   .rest {
-    display: contents;
+    flex: 1;
+    flex-basis: 0;
+    flex-wrap: nowrap;
+    align-items: baseline;
+    min-inline-size: 0;
+  }
+
+  /* A zero-width strut with the title's type: the wrapper is one title line tall and its
+     first baseline is the h1's, so the count lines up with the h1 and the action centres on
+     the title line whatever the count's own line height is. */
+  .rest::before {
+    content: '\200b';
+    font-size: var(--text-title);
+    line-height: var(--line-height-tight);
+    /* It takes no room: cancel the flex gap after it. */
+    margin-inline-end: calc(-1 * var(--space-button-gap));
   }
 
   /* Centred on the title: the action is taller than the title line, so its negative block

@@ -3,7 +3,7 @@ import styles from './PageHeader.module.css'
 import { Title } from './Title'
 
 // The page's title bar: the h1, a muted count beside it and the page action, in one
-// wrapping row (below 64rem the count and the action share a wrapper under the h1). The count
+// wrapping row (the count and the action share a wrapper: full width under the h1 below 64rem, the rest of the row from 64rem). The count
 // and the title text come from the consumer (no copy here). The h1 is the focus target of `AppFrame` after a view change, hence `tabIndex={-1}`.
 export function PageHeader({
   title,
