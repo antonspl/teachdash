@@ -33,6 +33,8 @@ Decisions of the engineer (Andrei), recorded as given. Numbers 19 to 29 record t
 27. **Shots (F9, engineer).** Shot 3 (360 phone) includes the page header, the pinned row with the badge and the follow row; a seventh shot is a crop of a PageHeader without count and action.
 28. **Requirement text (F10, engineer).** The R37 sentence on loading, empty and error states is dropped as a consumer rule (it stays in design); the surface fill of rows is asserted in R38-S1.
 29. **Fixture setup (F11, engineer).** The fixture sets `documentElement.lang` per run and includes the viewport meta tag; the live check opens the fixture in a headed, uncommitted Playwright run.
+30. **PageHeader action centring (implementation, decided by the main agent on the engineer's delegation).** The action keeps a negative block margin computed from tokens (`--text-title`, `--line-height-tight`, `--control-height`) so it centres on the title line, as R42-S2 asks; plain `align-self: center` centred it on the taller row. Design decision 9 describes the margin; the spec is unchanged.
+31. **Status badge width at 360 (implementation, decided by the main agent on the engineer's delegation).** A long status badge (en "Waiting for password") may make the narrow end track a few px wider than half the row, with no overflow; the name still keeps at least `--name-min-width`, which is the intent of the bound. R39-S3 gets a waiting-badge run that checks no overflow, no clipping and no horizontal scroll, without the half-row check. The shared Badge is not changed.
 
 ## Why
 
