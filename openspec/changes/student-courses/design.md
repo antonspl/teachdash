@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md (Clarifications, decisions 1-9). The backend is package-by-feature with JdbcClient repositories and no JPA. `course_assignments(course_id, student_id, teacher_id, created_at)` has the primary key (course_id, student_id) and an index on (teacher_id, student_id) (V18); no index starts with `student_id`. `lesson_access(course_id, student_id, lesson_id, opened_at)` has foreign keys to `course_assignments` and to `lessons (id, course_id)`, both `ON DELETE CASCADE` (V21). `teacher_students` has a unique index on `student_id` (V4): a student has one teacher. `SecurityConfig` already requires STUDENT on `/api/student/**`. Student removal and teacher deactivation keep the student account and delete the assignments. `LessonAccessRepository.findLessonsWithAccess` is the teacher-side analogue of the lesson list.
+See proposal.md (Clarifications, decisions 1-10). The backend is package-by-feature with JdbcClient repositories and no JPA. `course_assignments(course_id, student_id, teacher_id, created_at)` has the primary key (course_id, student_id) and an index on (teacher_id, student_id) (V18); no index starts with `student_id`. `lesson_access(course_id, student_id, lesson_id, opened_at)` has foreign keys to `course_assignments` and to `lessons (id, course_id)`, both `ON DELETE CASCADE` (V21). `teacher_students` has a unique index on `student_id` (V4): a student has one teacher. `SecurityConfig` already requires STUDENT on `/api/student/**`. Student removal and teacher deactivation keep the student account and delete the assignments. `LessonAccessRepository.findLessonsWithAccess` is the teacher-side analogue of the lesson list.
 
 ## Goals / Non-Goals
 
