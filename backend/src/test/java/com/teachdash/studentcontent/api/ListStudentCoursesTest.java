@@ -176,8 +176,9 @@ class ListStudentCoursesTest extends StudentContentApiTest {
 	void theListFollowsTheTeachersAssignmentsOnTheNextRead() {
 		// given a logged-in student of teacher A with the course "English B1" assigned and the teacher's assignment endpoints, and a second course "Maths" not assigned
 		UUID teacherA = createTeacher("a@example.com", TEACHER_PASSWORD);
-		UUID english = createCourse(teacherA, "English B1", "en", "en");
-		UUID maths = createCourse(teacherA, "Maths", "en", null);
+		Instant created = Instant.now(clock);
+		UUID english = createCourse(teacherA, "English B1", "en", "en", created);
+		UUID maths = createCourse(teacherA, "Maths", "en", null, created.plusSeconds(1));
 		UUID anna = assignedStudent(teacherA, english, "Anna", "anna@example.com");
 		TestClient student = loggedInAs("anna@example.com");
 		TestClient teacher = loggedInAs("a@example.com");
