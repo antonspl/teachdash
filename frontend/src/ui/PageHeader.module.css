@@ -1,5 +1,7 @@
 /* Below 64rem the h1 takes its own line, then the count and the action, which wraps under
-   the count when long. Padding matches the data table rows. */
+   the count when long. The h1 keeps its text width (its focus ring hugs the text); the count
+   and the action sit in a full-width wrapper that forces the line break. Padding matches the
+   data table rows. */
 .header {
   display: flex;
   flex-wrap: wrap;
@@ -9,13 +11,19 @@
   padding-inline: var(--space-group);
 }
 
-.header > h1 {
+.rest {
+  display: flex;
   flex-basis: 100%;
+  flex-wrap: wrap;
+  /* The action's icon gives it a baseline at the icon's bottom edge: centre the pair. */
+  align-items: center;
+  gap: var(--space-inline) var(--space-button-gap);
 }
 
 .count {
   color: var(--color-text-muted);
   font-size: var(--text-base);
+  font-variant-numeric: tabular-nums;
 }
 
 /* From 64rem the header lines up with the data table: the same gutters, so its content is
@@ -26,8 +34,9 @@
     padding-inline: var(--space-page) var(--list-gutter);
   }
 
-  .header > h1 {
-    flex-basis: auto;
+  /* The wrapper dissolves: the h1, the count and the action are one baseline row. */
+  .rest {
+    display: contents;
   }
 
   /* Centred on the title: the action is taller than the title line, so its negative block

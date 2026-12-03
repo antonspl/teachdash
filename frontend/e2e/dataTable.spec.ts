@@ -93,7 +93,7 @@ test.describe('Page header, wide', () => {
       expect(
         Math.abs(
           (await baselineOf(page, 'h1')) -
-            (await baselineOf(page, 'h1 ~ span')),
+            (await baselineOf(page, 'h1 + div > span')),
         ),
       ).toBeLessThanOrEqual(1)
 
@@ -184,11 +184,28 @@ test.describe('Page header, below 64rem', () => {
       const actionBox = await box(button)
       // The h1 is on its own line, above the count.
       expect(titleBox.y + titleBox.height).toBeLessThanOrEqual(countBox.y)
+      // It keeps its text width, so its focus ring hugs the text (R36-S9).
+      const textWidth = await title.evaluate((node) => {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        return range.getBoundingClientRect().width
+      })
+      expect(titleBox.width).toBeLessThanOrEqual(textWidth + 1)
+      // One row gap, not two, between the h1 and the line that follows (the line is as tall
+      // as its tallest item, and the count is centred in it).
+      const gap = await px(page, '--space-inline')
+      const lineTop = wraps ? countBox.y : Math.min(countBox.y, actionBox.y)
+      expect(lineTop - (titleBox.y + titleBox.height)).toBeCloseTo(gap, 0)
       if (wraps) {
         expect(actionBox.y).toBeGreaterThanOrEqual(countBox.y + countBox.height)
       } else {
         expect(actionBox.y).toBeLessThan(countBox.y + countBox.height)
         expect(actionBox.x).toBeGreaterThanOrEqual(countBox.x + countBox.width)
+        // The count and the action are centred on each other, not on the icon's baseline.
+        expect(countBox.y + countBox.height / 2).toBeCloseTo(
+          actionBox.y + actionBox.height / 2,
+          0,
+        )
       }
 
       // The same left edge as the rows' text, one group space from the column edge.
@@ -682,15 +699,24 @@ test.describe('Data table, narrow', () => {
       const rowBox = await box(row)
       const group = await px(page, '--space-group')
       expect(primary.width).toBeGreaterThanOrEqual(nameBasis - 0.5)
+      // The name cell has its own minimum width: it must also end before the cells beside it.
+      const status = await box(cells.nth(1))
+      expect(primary.x + primary.width).toBeLessThanOrEqual(zone.x + 0.5)
+      expect(primary.x + primary.width).toBeLessThanOrEqual(status.x + 0.5)
       expect(zone.width).toBeLessThanOrEqual((rowBox.width - 2 * group) / 2 + 1)
       expect(zone.x + zone.width).toBeLessThanOrEqual(column.x + column.width)
       // The long time zone wraps inside its track: its height is at least two lines, and the
       // line height is the cell's own, so no other row's text (which may wrap in a wider
       // font) is the yardstick.
-      const lineHeight = await cells
-        .nth(2)
-        .evaluate((node) => parseFloat(getComputedStyle(node).lineHeight))
-      expect(zone.height).toBeGreaterThan(lineHeight * 1.5)
+      const zoneLines = await cells.nth(2).evaluate((node) => {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        // Line boxes of the text itself, whatever height the grid row gives the cell.
+        return new Set(
+          [...range.getClientRects()].map((r) => Math.round(r.top)),
+        ).size
+      })
+      expect(zoneLines).toBeGreaterThanOrEqual(2)
 
       // The badge wraps under the long name.
       const badgeText =
@@ -750,8 +776,13 @@ test.describe('Data table, narrow', () => {
     })
     expect(overflow).toBe(0)
     expect(await noHorizontalScroll(page)).toBe(true)
-    const zone = await box(bodyRows(page).first().getByRole('cell').nth(2))
+    const waitingCells = bodyRows(page).first().getByRole('cell')
+    const zone = await box(waitingCells.nth(2))
     expect(zone.x + zone.width).toBeLessThanOrEqual(column.x + column.width)
+    const primary = await box(waitingCells.first())
+    const status = await box(waitingCells.nth(1))
+    expect(primary.x + primary.width).toBeLessThanOrEqual(zone.x + 0.5)
+    expect(primary.x + primary.width).toBeLessThanOrEqual(status.x + 0.5)
 
     // Icon and word of each badge stay on one line.
     const split = await page.evaluate(

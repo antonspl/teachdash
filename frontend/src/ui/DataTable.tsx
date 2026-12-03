@@ -32,6 +32,15 @@ type JoinSizes<Columns extends readonly { size: string }[]> =
       : `${First['size']}-${JoinSizes<Rest>}`
     : never
 
+// A non-tuple array has no known sizes: `JoinSizes` is `never`, which would pass any check.
+type KnownShape<Columns extends readonly { size: string }[]> = [
+  JoinSizes<Columns>,
+] extends [never]
+  ? never
+  : JoinSizes<Columns> extends Shape
+    ? unknown
+    : never
+
 const areas: Record<NarrowArea, string> = {
   primary: styles.areaPrimary,
   'end-top': styles.areaEndTop,
@@ -55,7 +64,7 @@ export function DataTable<const Columns extends readonly DataTableColumn[]>({
   children,
 }: {
   label: string
-  columns: Columns & (JoinSizes<Columns> extends Shape ? unknown : never)
+  columns: Columns & KnownShape<Columns>
   children: ReactNode
 }) {
   const shape = columns.map((column) => column.size).join('-') as Shape

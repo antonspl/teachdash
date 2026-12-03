@@ -19,6 +19,10 @@ function table(rows: React.ReactNode) {
   )
 }
 
+function expectRole(element: Element, role: string) {
+  expect(element.getAttribute('role')).toBe(role)
+}
+
 test('[web-client/R37-S1] The table, its rows and its cells carry explicit roles', () => {
   table(
     <>
@@ -36,9 +40,13 @@ test('[web-client/R37-S1] The table, its rows and its cells carry explicit roles
   )
   const grid = screen.getByRole('table', { name: 'Teachers' })
   expect(screen.getAllByRole('table')).toHaveLength(1)
+  // jsdom gives native table elements these roles anyway: check the attributes themselves,
+  // which Safari needs once the layout drops the table semantics.
+  expectRole(grid, 'table')
 
   const groups = within(grid).getAllByRole('rowgroup')
   expect(groups.map((group) => group.tagName)).toEqual(['THEAD', 'TBODY'])
+  for (const group of groups) expectRole(group, 'rowgroup')
 
   const headers = within(grid).getAllByRole('columnheader')
   expect(headers.map((header) => header.textContent)).toEqual([
@@ -50,15 +58,19 @@ test('[web-client/R37-S1] The table, its rows and its cells carry explicit roles
   for (const header of headers) {
     expect(header.tagName).toBe('TH')
     expect(header.getAttribute('scope')).toBe('col')
+    expectRole(header, 'columnheader')
   }
   expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeTruthy()
 
   const rows = within(grid).getAllByRole('row')
   expect(rows).toHaveLength(3)
+  for (const row of rows) expectRole(row, 'row')
   expect(within(groups[0]).getAllByRole('row')).toHaveLength(1)
   expect(within(groups[1]).getAllByRole('row')).toHaveLength(2)
   for (const row of within(groups[1]).getAllByRole('row')) {
-    expect(within(row).getAllByRole('cell')).toHaveLength(columns.length)
+    const cells = within(row).getAllByRole('cell')
+    expect(cells).toHaveLength(columns.length)
+    for (const cell of cells) expectRole(cell, 'cell')
   }
 })
 
@@ -79,8 +91,10 @@ test('[web-client/R41-S1] The follow row is its own row with one cell spanning a
 
   const [first, follow, last] = rows
   expect(first.nextElementSibling).toBe(follow)
+  for (const row of rows) expectRole(row, 'row')
   const followCells = within(follow).getAllByRole('cell')
   expect(followCells).toHaveLength(1)
+  expectRole(followCells[0], 'cell')
   expect(within(follow).getByRole('button', { name: 'Copy' })).toBeTruthy()
   expect(followCells[0].getAttribute('colspan')).toBe('4')
   expect(followCells[0].getAttribute('aria-colspan')).toBe('4')
