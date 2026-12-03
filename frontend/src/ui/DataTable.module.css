@@ -1,0 +1,114 @@
+/* Structure and the wide grid only for now: the dividers, hover, follow row layout and the
+   narrow areas arrive with the layout task. */
+
+/* Wide: one grid whose first and last tracks are the gutters. */
+.table {
+  display: grid;
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.shapePrimarySecondarySecondaryFit {
+  grid-template-columns:
+    var(--space-page) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto
+    var(--list-gutter);
+}
+
+.head,
+.body,
+.headRow,
+.row,
+.followRow {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+@media (min-width: 64rem) {
+  .headRow > :first-child,
+  .row > :first-child {
+    grid-column: 2;
+  }
+
+  .followCell {
+    grid-column: 2 / -2;
+  }
+}
+
+.headCell,
+.cell,
+.primary {
+  padding-block: var(--space-group);
+  text-align: start;
+}
+
+.headCell {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+}
+
+.name {
+  font-weight: var(--weight-strong);
+}
+
+.detail {
+  color: var(--color-text-muted);
+}
+
+.nameLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-inline);
+}
+
+/* The visually hidden rule, copied: the actions column's header at every width. */
+.hidden {
+  position: absolute;
+  inline-size: var(--size-visually-hidden);
+  block-size: var(--size-visually-hidden);
+  margin: calc(-1 * var(--size-visually-hidden));
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+/* Narrow (below 64rem): rows are blocks with the rows' inline padding; the areas place the
+   cells (the 3-row layout is finished by the layout task). */
+@media (max-width: 63.999rem) {
+  .table,
+  .head,
+  .body,
+  .headRow,
+  .followRow {
+    display: block;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(auto, 50%);
+  }
+
+  .headRow,
+  .row,
+  .followRow {
+    padding-inline: var(--space-group);
+  }
+
+  .areaPrimary {
+    grid-area: 1 / 1 / 3 / 2;
+  }
+
+  .areaEndTop {
+    grid-area: 1 / 2;
+  }
+
+  .areaEndBottom {
+    grid-area: 2 / 2;
+  }
+
+  .areaFull {
+    grid-area: 3 / 1 / 4 / 3;
+  }
+}
