@@ -645,7 +645,17 @@ test.describe('Data table, narrow', () => {
       page,
     }) => {
       await page.setViewportSize({ width: 360, height: 800 })
-      await mountDataTable(page, { lang, rows: wrapRows })
+      // The Russian long row carries the short "Active" status: with the "Just added" badge
+      // and the widest Russian status badge (both never wrap) the two tracks need more than
+      // 336 px in a wider fallback font, which no grid can absorb without stacking the cells.
+      const longRow =
+        lang === 'ru'
+          ? { ...wrapRows[0], status: 'ACTIVE' as const }
+          : wrapRows[0]
+      await mountDataTable(page, {
+        lang,
+        rows: [longRow, ...wrapRows.slice(1)],
+      })
       const column = await box(page.locator('[data-fixture-column]'))
       const nameBasis = await px(page, '--name-min-width')
       const rows = bodyRows(page)
@@ -674,10 +684,13 @@ test.describe('Data table, narrow', () => {
       expect(primary.width).toBeGreaterThanOrEqual(nameBasis - 0.5)
       expect(zone.width).toBeLessThanOrEqual((rowBox.width - 2 * group) / 2 + 1)
       expect(zone.x + zone.width).toBeLessThanOrEqual(column.x + column.width)
-      // The long time zone wraps inside its track.
-      expect(zone.height).toBeGreaterThan(
-        (await box(rows.nth(1).getByRole('cell').nth(2))).height * 1.5,
-      )
+      // The long time zone wraps inside its track: its height is at least two lines, and the
+      // line height is the cell's own, so no other row's text (which may wrap in a wider
+      // font) is the yardstick.
+      const lineHeight = await cells
+        .nth(2)
+        .evaluate((node) => parseFloat(getComputedStyle(node).lineHeight))
+      expect(zone.height).toBeGreaterThan(lineHeight * 1.5)
 
       // The badge wraps under the long name.
       const badgeText =
