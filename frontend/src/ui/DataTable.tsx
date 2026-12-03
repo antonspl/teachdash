@@ -112,7 +112,7 @@ export function DataTableRow({
   const [primary, ...others] = columns
   return (
     <>
-      <tr role="row" className={styles.row}>
+      <tr role="row" className={cx(styles.row, !!follow && styles.hasFollow)}>
         <td role="cell" className={cx(styles.primary, areas[primary.narrow])}>
           <div className={styles.nameLine}>
             <span className={styles.name}>{name}</span>
@@ -124,7 +124,11 @@ export function DataTableRow({
           <td
             key={column.header}
             role="cell"
-            className={cx(styles.cell, areas[column.narrow])}
+            className={cx(
+              styles.cell,
+              areas[column.narrow],
+              column.kind === 'actions' && styles.actions,
+            )}
           >
             {cells[index]}
           </td>
