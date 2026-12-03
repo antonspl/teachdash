@@ -714,6 +714,47 @@ test.describe('Data table, narrow', () => {
       expect(split).toBe(0)
     })
   }
+
+  test('[web-client/R39-S3] Waiting for password badge on a long row does not overflow or clip (en)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await mountDataTable(page, {
+      lang: 'en',
+      rows: [{ ...wrapRows[0], status: 'WAITING' as const }, ...defaultRows],
+    })
+    const column = await box(page.locator('[data-fixture-column]'))
+    const overflow = await page.evaluate(() => {
+      const limit = document.documentElement.clientWidth
+      return [...document.querySelectorAll('td, td *')].filter((node) => {
+        const rect = node.getBoundingClientRect()
+        return (
+          rect.right > limit + 0.5 ||
+          rect.left < -0.5 ||
+          node.scrollWidth > node.clientWidth + 1
+        )
+      }).length
+    })
+    expect(overflow).toBe(0)
+    expect(await noHorizontalScroll(page)).toBe(true)
+    const zone = await box(bodyRows(page).first().getByRole('cell').nth(2))
+    expect(zone.x + zone.width).toBeLessThanOrEqual(column.x + column.width)
+
+    // Icon and word of each badge stay on one line.
+    const split = await page.evaluate(
+      () =>
+        [...document.querySelectorAll('tbody td svg')].filter((icon) => {
+          const text = [...icon.parentElement!.childNodes].find(
+            (node) => node.nodeType === Node.TEXT_NODE,
+          )
+          if (!text) return false
+          const range = document.createRange()
+          range.selectNodeContents(text)
+          return range.getClientRects().length !== 1
+        }).length,
+    )
+    expect(split).toBe(0)
+  })
 })
 
 test.describe('Data table, Russian actions line', () => {
