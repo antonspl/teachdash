@@ -38,6 +38,7 @@ Non-goals: using them in a page, the `Page` variant, search, paging, row-action 
 - [Zero-row `tbody` breaks `role="rowgroup"`] → the table is never rendered without rows; the consumer shows the empty text (documented in a code comment).
 - [fr tracks are not exactly "spare beyond content"] → fit column kept auto; the spec uses short content.
 - [A long status badge (en "Waiting for password") does not wrap, so at 360 its min-content can make the narrow end track a few px wider than half the row] → accepted, no overflow; the name keeps at least `--name-min-width`; R39-S3 checks that badge for no overflow, clipping or horizontal scroll (Clarification 31).
+- [At 360 in Russian with wide system fonts (Linux, likely Android Roboto), "Just added" («Только что добавлена») plus a long status badge («Деактивирована», «Ожидает пароля») is wider than the row and overflows] → accepted in 4b, solved in 6a (#203) per the Redesign plan; no page uses DataTable before 6a; the R39-S3 Russian long row uses an active status (Clarification 32).
 - [The fixture is a stand-in for `AppFrame`] → it uses the real `container: main` rule, so the cqi tokens resolve as in the app; 6a re-checks on the real page.
 
 ## UI design
