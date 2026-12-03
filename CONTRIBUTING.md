@@ -28,7 +28,7 @@ the start of a session and restarts if needed.
 
 ## How a change is done
 
-Read `openspec/constitution.md` first (section 1 is the workflow).
+Read `openspec/workflow.md` first (the workflow), then the sections of `openspec/constitution.md` your task touches.
 
 **One change = one branch = one PR.** The PR passes three review gates. You, the
 engineer who took the task, approve each one after checking what the agent produced:
@@ -57,7 +57,7 @@ code together and approves the PR. Then anyone on the team merges it.
 The author answers the clarifying questions and decides trade-offs for their change.
 Anyone can improve the workflow (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`,
 the other files in `.agents/`, the PR template) through a normal PR. Changes to the constitution,
-`openspec/config.yaml`, `.github/CODEOWNERS`, the permission files
+`openspec/workflow.md`, `openspec/config.yaml`, `.github/CODEOWNERS`, the permission files
 (`.claude/settings.json`, `opencode.json`, `.codex/rules/`) and the scripts they
 allow without asking (`scripts/flow/`, `scripts/setup-agents`) and the role
 definitions (`.agents/roles/`) need the owner's approval.
@@ -91,7 +91,7 @@ from it and targets its branch (stacked PRs, e.g. #2 on `accounts`).
 
 Any code owner can give the final approval on any PR except their own. PRs waiting
 for it: [open PRs ready for review](https://github.com/antonspl/teachdash/pulls?q=is%3Apr+is%3Aopen+draft%3Afalse).
-Check against the constitution: one test per scenario, tests assert the scenario's
+Check against the constitution and `openspec/workflow.md`: one test per scenario, tests assert the scenario's
 THEN, per-teacher data scoping, no secrets.
 
 ## Git

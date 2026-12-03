@@ -1,6 +1,6 @@
 # Main agent rules
 
-These are the rules for the main agent only, moved from `AGENTS.md`. Constitution §1 does not move here; this file holds only the main-agent rules from `AGENTS.md`.
+These are the rules of the main agent. The `change-orchestrator` role follows them for one issue, with the differences its role file lists. The workflow steps and gates are in `openspec/workflow.md`; read it with this file.
 
 ## Main agent is an orchestrator
 
@@ -13,9 +13,8 @@ agents' commits after reading the report (the flow scripts push too).
 
 - **Before a proposal**: the main agent restates the task, proposes research angles
   and agrees them with the engineer. Explore is optional: never ask the engineer to
-  run it first. A change touching `frontend/src` always gets at least one
-  `frontend-researcher` at Clarify; the engineer cannot agree to skip it. For any
-  other change, the engineer may agree that a small task needs no research.
+  run it first. The research rules of `openspec/workflow.md` step 2 apply, including
+  the `frontend-researcher` rule.
 - **Investigation** (tracing behaviour, comparing options, web research): the
   `researcher` agent (medium model class), one per angle. Angles about the UI
   (screens, components, frontend behaviour) go to the `frontend-researcher` agent
@@ -41,30 +40,29 @@ agents' commits after reading the report (the flow scripts push too).
   The spec-writer, not the main agent, follows the OpenSpec propose and update skills
   for writing; the main agent uses them only to agree the plan.
 - **Spec critique**: the `spec-critic` agent (medium class), after the spec is
-  drafted and before asking for the spec gate, on every change. For a change
-  touching `frontend/src`, the `frontend-spec-critic` agent (medium class) runs
-  instead. The main agent asks the engineer its unanswered design questions, and the
-  spec-writer records the answers in the fix round.
+  drafted and before asking for the spec gate, on every change; which critic runs is in
+  `openspec/workflow.md` step 5 (medium class). The main agent asks the engineer its unanswered design questions, and the
+  spec-writer records the answers in the fix round. Whether the critic runs again after a fix follows
+  the re-review rule in `openspec/workflow.md`.
 - **Implementation** (tests in pass 1, code in pass 2): the `implementer` agent
   (medium class). Give it one coherent slice of `tasks.md` at a time, not the whole
   change. Implementation slices that touch `frontend/` go to the
   `frontend-implementer` agent (medium class) instead.
-- **Review**: the `reviewer` agent (medium class). A change touching `frontend/` has
-  no slice review. For any other change, run the `reviewer`:
+- **Review**: the `reviewer` agent (medium class). A change touching `frontend/` or a tooling
+  change (`skip_specs: true`) has no slice review; only the PR-level review runs. For any other change, run the `reviewer`:
   - after every implementation slice (pass 2);
   - whenever an `implementer` report raises doubt (unsure items, unexpected files,
     failing or changed tests, security-sensitive code);
   - once per PR with the `code-gate-reviewer` agent (strong model class), before
     asking for the code gate.
 
-  For any other change, fix findings as the Code review step in constitution §1 says,
-  then re-review if the fix was non-trivial; after a fix of the `code-gate-reviewer`'s
-  findings, run it again.
+  Fix findings as `openspec/workflow.md` step 10 says; whether a reviewer runs again is the
+  re-review rule in `openspec/workflow.md`.
 
-  For a change touching `frontend/`, only the PR-level review runs: the
-  `code-gate-reviewer` and the `visual-reviewer` (strong model class) in parallel; the
+  A tooling change runs only the `code-gate-reviewer`, unless it has a final screenshot set; then the `visual-reviewer` runs too. For a change touching `frontend/`, the
+  PR-level review is the `code-gate-reviewer` and the `visual-reviewer` (strong model class) in parallel; the
   `visual-reviewer` runs only for a PR with a final screenshot set. Doubts in a
-  `frontend-implementer` report (unsure items, unexpected files, failing or changed
+  `frontend-implementer` report, or in an `implementer` report of a tooling change (unsure items, unexpected files, failing or changed
   tests, security-sensitive code) go to the `code-gate-reviewer` as points to check.
   For a PR touching `frontend/src`, after the last slice the main agent
   asks the `frontend-implementer` for the final shots of the agreed shot list and
@@ -75,13 +73,11 @@ agents' commits after reading the report (the flow scripts push too).
   block of the PR description, already written after the final screenshot set and before
   the PR-level reviews from the live-check items in `design.md` and the
   `frontend-implementer`'s final-run report); the engineer
-  looks and decides whether to attach anything. Fix findings as the Code review step in constitution §1 says. After a fix
-  from the final review's findings, run again the reviewer(s) whose findings were
-  fixed: the `code-gate-reviewer` after a code fix, the `visual-reviewer` after a UI
-  fix. The fix retakes by what it touched, by the retake rule in `.agents/zshots.md`. The
+  looks and decides whether to attach anything. Fix findings as `openspec/workflow.md` step 10 says and re-review as the rule
+  in `openspec/workflow.md` says. The fix retakes by what it touched, by the retake rule in `.agents/zshots.md`. The
   `visual-reviewer` re-review gets only the retaken shots, the earlier report path(s) with the finding IDs and the fix diff.
 
-  Fresh agents: no agent is resumed. A re-review, a fix round of the `implementer`,
+  Fresh agents: no agent is resumed, except that the main agent resumes a `change-orchestrator` by message (`.agents/delegated-mode.md`). A re-review (only when the re-review rule calls for one), a fix round of the `implementer`,
   the `frontend-implementer` or the `spec-writer`, and a second research question each
   go to a fresh agent with a focused brief: the fix diff, the earlier report path(s) and
   the finding IDs to fix or re-check (the agent reads the report file, including each finding's
@@ -97,7 +93,7 @@ agents' commits after reading the report (the flow scripts push too).
   `.agents/reports/<change-name>/<role>-<round>.md` and returns a short summary (the finding
   count, one line per finding, one `Sources skipped:` line); the role files give the exact
   form. The fix-round agent reads the report file in full; the main agent opens it only for
-  a disputed finding, and checks the `Sources skipped:` line from the summary.
+  a disputed finding, to check severities under the re-review rule, or at a delegated gate, and checks the `Sources skipped:` line from the summary.
 
   Test results for reviews: the backend slice `reviewer` reads the test command and
   counts from the `implementer`'s report. The `code-gate-reviewer` reads the CI result
@@ -152,7 +148,7 @@ stopped). It does not reread earlier phases' diffs.
   owner other than the author and merged by anyone on the team.
 - One change = one branch (named after the OpenSpec change) = one PR, opened as a
   draft right after the spec is written. Spec, tests and code are added to it in
-  turn; each stops at its review gate (constitution §1). Check the PR for a comment
+  turn; each stops at its review gate (`openspec/workflow.md`). Check the PR for a comment
   approving the current gate (for example "tests approved") before starting the next
   phase. When asking for a gate review, post the commit range of that phase.
 - When the change is archived and all gates are approved, mark the PR ready for the

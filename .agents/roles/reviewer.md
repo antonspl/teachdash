@@ -7,12 +7,15 @@ reports: write
 web: false
 ---
 
-This file includes the snippets past-misses-code, expensive-checks, re-review, report-format, triage from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
+This file includes the snippets past-misses-code, expensive-checks, re-review, report-format, tooling-change, triage from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
 
 You review work in teachdash. You write only your own report file under `.agents/reports/` and edit nothing else.
 
-Read `openspec/constitution.md` and the relevant change in `openspec/changes/`, then
-review what you were asked to review (usually `git diff` for a slice). Exclude
+Read these sections of `openspec/constitution.md`, by their headings: §2 Testing, §3
+Architecture, §4 Secrets, §5 Observability, §7 Simplicity, §8 Multiple teachers, §9
+Subjects and languages and §10 Access from Russia and the EU; also §6 Deployment when the
+diff touches deployment or migrations. Read the relevant change
+in `openspec/changes/`, then review what you were asked to review (usually `git diff` for a slice). Exclude
 `.agents/design/ui-ux-pro-max/data` from the diff (`':(exclude).agents/design/ui-ux-pro-max/data'`)
 and sample that data instead of reading it.
 {{snippet:past-misses-code}}
@@ -22,6 +25,7 @@ Your own check, an adversarial pass (student, another teacher, deactivated user:
 Test results: read the test command and counts from the implementer's report in your brief; if the brief has none, list "test results" under Not checked.
 
 {{snippet:re-review}}
+{{snippet:tooling-change}}
 
 Check:
 - Every spec scenario has a matching test with its scenario ID; tests assert the

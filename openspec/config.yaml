@@ -8,7 +8,7 @@ context: |
   Language: English. All artifacts must be written in English.
   Keep OpenSpec structural headings and SHALL/MUST keywords in English.
   The project constitution is openspec/constitution.md. Every artifact and all
-  code MUST comply with it. Read the sections relevant to the artifact (`AGENTS.md` lists which), and §1 always.
+  code MUST comply with it. Read the sections relevant to the artifact.
   Stack: Java Spring Boot + PostgreSQL (Flyway) backend, React + TypeScript + Vite
   frontend, Docker Compose on one VPS behind Caddy.
 
@@ -17,6 +17,8 @@ rules:
     - Start with a "Clarifications" section listing the questions asked and the engineer's answers
     - List the research angles agreed with the engineer and each one's conclusion, or say that the engineer agreed none were needed
     - State what is out of scope
+    - 'A change has at most 6 requirements; the number of scenarios is not limited'
+    - 'A tooling change (CI, scripts, repository tooling) may set skip_specs: true: no spec deltas or scenarios; its tasks say how each part is proven (openspec/workflow.md, tooling changes)'
   specs:
     - Every requirement has at least one Given/When/Then scenario
     - Give every scenario a stable ID in the form <capability>/R<n>-S<n>
@@ -26,7 +28,7 @@ rules:
     - List Flyway migrations the change adds
     - 'A change touching frontend/src has a "UI design" section in design.md with these headings: screens touched; layout (desktop and 360 px); states per screen (empty, error, loading, disabled, success); copy (i18n keys and text); a11y (focus order, keyboard, aria-*); components and tokens (reused or new, and each new token listed, since a token is added only when no existing one fits); a visual plan per screen and state (hierarchy, tokens used and new, layout, density); the live-check items (states and widths the shots do not cover, with route, account and state); the design rules in play (an excerpt of the design sources, quotes with file#section references); the shot list (the agreed desktop shots: 3-5 full screens plus crops of the states of the changed components, a reason each). Add an ASCII sketch for a new screen or a significant layout change. A change touching frontend/src with no rendered UI change may instead have one line: "UI design: none, <reason>"'
   tasks:
-    - Section 1 is "Failing tests" - one backend test per scenario (JUnit 5, Testcontainers, RestAssured), plus stubs (501, marked STUB) and schema migrations so tests compile and fail at their THEN step
+    - Section 1 is "Failing tests" - one backend test per scenario (JUnit 5, Testcontainers, RestAssured), the Red rules of constitution section 2 ("Red (pass 1)") apply
     - Section 2 is a single task "Engineer approves tests in the PR" - a hard stop
     - Implementation tasks come only after the review task
     - 'Implementation task groups (after the test review task, or every group in a frontend-only change) are split by layer: a group touches either code under frontend/ or code under backend/, never both, so each group is one slice for one implementer role. Repository tooling (scripts/, for example adding a capability to FRONTEND_CAPABILITIES in scripts/check-scenario-coverage.sh, and config files) may go with either group'
@@ -39,9 +41,8 @@ operations:
   apply:
     guidance:
       - 'Work in two passes. Pass 1 - complete only the "Failing tests" section, run the tests and scripts/check-scenario-coverage.sh, confirm every test fails at its THEN step (not in setup), then push and STOP: ask for test review in the PR with the commit range of pass 1.'
-      - 'Pass 1 production code is limited to stubs returning 501 (each marked with a STUB comment) and schema migrations. List both in the PR description: stubs are temporary, migrations are permanent and reviewed as production code.'
-      - Test setup must not call endpoints that are not implemented yet; create data and sessions directly.
-      - Pass 2 starts only after the engineer approves the tests in the PR. Do not modify approved tests; if one seems wrong, stop and ask the engineer.
+      - 'Pass 1 follows the Red rules of constitution section 2 ("Red (pass 1)"): stubs and schema migrations only, no setup through unimplemented endpoints. List stubs and migrations in the PR description.'
+      - 'Pass 2 starts only after the engineer approves the tests in the PR. Approved tests: constitution section 2 ("Approved tests").'
       - Finish pass 2 only when the full test suite is green.
       - 'A frontend-only change has one pass: no test review stop (constitution section 2). Write tests and code together and finish when the slice test commands and scripts/check-scenario-coverage.sh pass; for a change touching frontend/, the slice runs targeted Playwright (desktop-chromium) and the test-runner role runs the full suite on all 3 projects after the last slice, not the implementer.'
       - 'A tooling change with skip_specs: true has no "Failing tests" section and no test review stop. Its tasks say how each part is proven; record the proof in the PR.'

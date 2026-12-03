@@ -5,91 +5,7 @@ MUST comply. Changing this file requires explicit approval from the project owne
 
 ## 1. Workflow
 
-Roles:
-
-- **Engineer** — the team member who took the task. The engineer answers the
-  clarifying questions, agrees the research angles, decides trade-offs and approves
-  the gates: at each gate the engineer checks what the agent produced, helped by the
-  spec-critic, or the frontend-spec-critic for a change touching `frontend/src`
-  (spec gate), and the code-gate review (code gate), where the visual-reviewer runs
-  alongside the code-gate-reviewer when the PR has a final screenshot set.
-- **Code owner** — a team member listed in `.github/CODEOWNERS`. A code owner other
-  than the engineer gives the final approval.
-- **Owner** — the project owner. The only one who may merge into `main` without an
-  approval. Changes to this file, `openspec/config.yaml`, `.github/CODEOWNERS`, the
-  permission files (`.claude/settings.json`, `opencode.json`, `.codex/rules/`) and
-  the scripts they allow without asking (`scripts/flow/`, `scripts/setup-agents`)
-  and the role definitions (`.agents/roles/`) need the owner's approval. Any
-  engineer may improve the rest of the workflow (`AGENTS.md`, `CLAUDE.md`,
-  `CONTRIBUTING.md`, the other files in `.agents/`, the PR template) through a
-  normal PR.
-
-One change = one branch = one pull request. The PR goes through three review gates
-approved by the engineer, then a code owner other than the engineer approves the
-whole PR. Then anyone on the team merges it.
-
-A change has at most 6 requirements, and fewer is better, so one person can review
-it. The number of scenarios is not limited. A larger feature is split into several changes, each
-with its own issue, spec and PR.
-
-1. **Explore** (optional) — discuss the idea; no artifacts. The engineer decides
-   whether it is needed: skip it when the issue already has the exploration.
-2. **Clarify** — before writing a proposal, restate the task in plain words, list
-   open questions and ambiguities, and propose research angles. Get the engineer's
-   answers and agreement on the angles, or, except for a change touching
-   `frontend/src`, agreement that a small task needs none. A change touching
-   `frontend/src` always gets at least one frontend-researcher at Clarify (`.agents/orchestrator.md`).
-   Record the answers in the proposal. Keep it short: ask only what the issue and
-   the exploration do not already answer.
-3. **Research** — one researcher agent per agreed angle; angles about the UI go to
-   the frontend-researcher. If the findings raise new
-   decisions, ask the engineer before proposing.
-4. **Propose** — proposal, spec deltas, design, tasks. Every requirement has at
-   least one Given/When/Then scenario. No code. Push the branch, open a draft PR.
-5. **Spec critique** — the spec-critic agent attacks the draft, on every change.
-   For a change touching `frontend/src`, the frontend-spec-critic runs instead.
-   Fix what has a clear answer, ask the engineer about real trade-offs, and turn
-   findings outside the change into issues. Run it again if a fix was non-trivial.
-   Its report is not an approval; the gate request summarises what it found.
-6. **Spec review gate** — STOP. The engineer approves the spec in the PR. No tests
-   until approved.
-7. **Red** — write backend tests for every scenario; they MUST compile and fail
-   for the right reason: each test fails at its THEN step because the behaviour is
-   missing — not in setup, not because classes are missing. Test setup MUST NOT
-   depend on endpoints that are not implemented yet (create data and sessions
-   directly). Pass 1 may add only:
-   - **stubs** that return 501, each marked with a `STUB` comment; pass 2 rewrites them;
-   - **schema migrations** — permanent production code; the engineer reviews them
-     as production code at the test review gate.
-8. **Test review gate** — STOP. The engineer approves the tests in the PR. No
-   production code until approved.
-9. **Green** — implement until all tests pass. Approved tests MUST NOT be changed;
-   if a test looks wrong, stop and ask the engineer.
-10. **Code review** — the code-gate review runs (for a PR with a final screenshot set, the visual-reviewer runs alongside the code-gate-reviewer), then the engineer approves the code in the PR. Security problems,
-   data loss and spec violations are fixed in the PR. In UI the change adds or edits
-   (its markup, CSS, copy or behaviour), violations of the change's "UI design"
-   section, the design code (#171), `project-rules.md` and WCAG 2.2 AA are fixed in
-   the PR too, and so are `visual-criteria.md` findings where the screenshot departs
-   from the "UI design" visual plan. Findings from the vendored sources become
-   issues, and so does every other finding. Reviewers report every finding in one pass
-   and triage after reporting, so findings do not arrive in later review rounds.
-11. **Archive** — merge spec deltas into `openspec/specs/`, in the same PR. If a review missed something that was found later, add it as a lesson to the "Past misses to look for" snippet of the matching role in `.agents/roles/snippets/`, in the same PR that finds the miss.
-12. **Final review** — mark the PR ready. A code owner other than the engineer
-    reviews spec, tests and code together and approves the PR on GitHub. Then anyone on
-    the team merges it (with `ci-ok` green). Only the owner may merge without an
-    approval.
-
-**Tooling changes.** A change that does not change product behaviour (CI, scripts, repository tooling) may set `skip_specs: true`. It has no spec deltas or scenarios. The spec critique and spec review gate (steps 5 and 6) apply to its proposal and design. It has no Red step or test review gate. Its tasks say how each part is proven, and the proof is recorded in the PR for the code review. Archive merges nothing into `openspec/specs/`.
-
-A gate is approved by a PR comment naming it (e.g. "tests approved") plus the
-matching box ticked in the PR description. A GitHub review "Approve" is used only
-for the final review: it does not say which gate it is for, and it stays on
-the PR when the next phase is pushed.
-
-At each gate the agent stops and posts the commit range of that phase
-(e.g. `abc123..def456`), so the engineer reads only what is new.
-
-All artifacts, code, comments and commit messages are in English.
+The workflow (roles, steps, gates) is in `openspec/workflow.md`.
 
 ## 2. Testing (backend)
 
@@ -100,6 +16,22 @@ All artifacts, code, comments and commit messages are in English.
 - Every spec scenario has a matching test. CI runs `scripts/check-scenario-coverage.sh`
   and fails on a missing test.
 - Frontend: Vitest for logic, Playwright E2E for key user flows. No review gate.
+
+### Red (pass 1)
+
+- Write backend tests for every scenario; they MUST compile and fail for the right
+  reason: each test fails at its THEN step because the behaviour is missing — not in
+  setup, not because classes are missing.
+- Test setup MUST NOT depend on endpoints that are not implemented yet (create data
+  and sessions directly).
+- Pass 1 may add only:
+  - **stubs** that return 501, each marked with a `STUB` comment; pass 2 rewrites them;
+  - **schema migrations** — permanent production code; the engineer reviews them
+    as production code at the test review gate.
+
+### Approved tests
+
+Approved tests MUST NOT be changed. If one looks wrong, stop and ask the engineer; an agent that cannot ask the engineer reports to the agent that started it.
 
 ## 3. Architecture
 
@@ -146,10 +78,9 @@ for one feature in `com.teachdash.<feature>.support`.
 
 - Never commit plaintext secrets. Local: `.env` (gitignored), `.env.example` is
   committed and lists every variable.
-- Production: SOPS + age encrypted file in `infra/`, decrypted by CI at deploy time
-  into `.env` on the server (mode 600). The age key lives only with the owner and
-  in GitHub Actions secrets.
 - Config comes from environment variables; no secrets in `application.yml`.
+- A new variable or secret, or deployment work: also see `docs/deployment.md`
+  (production secrets and deploy).
 
 ## 5. Observability
 
@@ -162,12 +93,9 @@ for one feature in `com.teachdash.<feature>.support`.
 
 ## 6. Deployment
 
-- One VPS, Docker Compose, Caddy (automatic HTTPS).
-- GitHub Actions on push to `main`: tests → build images → push to GHCR → SSH to
-  server → `docker compose pull && docker compose up -d`.
 - Flyway runs on application start.
-- Nightly `pg_dump` to off-server storage; restore is tested before real users join.
 - Environments: local and prod. No staging for now.
+- Pipeline, server and backups: `docs/deployment.md`.
 
 ## 7. Simplicity
 

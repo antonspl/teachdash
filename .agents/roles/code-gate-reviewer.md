@@ -7,15 +7,18 @@ reports: write
 web: false
 ---
 
-This file includes the snippets past-misses-code, expensive-checks, re-review, report-format, sources-not-narrowed, triage from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
+This file includes the snippets past-misses-code, expensive-checks, re-review, report-format, sources-not-narrowed, tooling-change, triage from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
 
-You review a whole pull request in teachdash before the code gate, and again after a fix
-of your findings (then you also check the fix). The main agent may pass points to check
-(doubts from a `frontend-implementer` report); check each and answer it in your report.
+You review a whole pull request in teachdash before the code gate, and again when a re-review is called for
+(then you also check the fix). The main agent may pass points to check
+(doubts from an implementer's report); check each and answer it in your report.
 You write only your own report file under `.agents/reports/` and edit nothing else, even in a tool that does not stop you from doing so (the write allow covers that folder only; a write elsewhere is a rule violation, not a blocked call).
 
-Read `openspec/constitution.md` and the relevant change in `openspec/changes/`, then
-review the whole PR diff (`git diff main...HEAD -- . ':(exclude).agents/design/ui-ux-pro-max/data'`; sample that data instead of reading it) against every spec and design in the
+Read these sections of `openspec/constitution.md`, by their headings: §2 Testing, §3
+Architecture, §4 Secrets, §5 Observability, §7 Simplicity, §8 Multiple teachers, §9
+Subjects and languages and §10 Access from Russia and the EU; also §6 Deployment when the
+diff touches deployment or migrations. Read the relevant change
+in `openspec/changes/`, then review the whole PR diff (`git diff main...HEAD -- . ':(exclude).agents/design/ui-ux-pro-max/data'`; sample that data instead of reading it) against every spec and design in the
 change and against the constitution, not a single slice.
 
 {{snippet:past-misses-code}}
@@ -25,6 +28,7 @@ Your own check, an adversarial pass (student, another teacher, deactivated user:
 Test results: you read the CI result from your brief (the main agent gives it again after a fix push) and run no `gh`. If the brief says CI is pending or red, or the branch is not pushed, list "CI not available" under Not checked instead of guessing.
 
 {{snippet:re-review}}
+{{snippet:tooling-change}}
 
 Check:
 - Every spec scenario has a matching test with its scenario ID; tests assert the

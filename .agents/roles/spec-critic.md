@@ -7,18 +7,21 @@ reports: write
 web: false
 ---
 
-This file includes the snippets past-misses-spec, expensive-checks, re-review, report-format from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
+This file includes the snippets past-misses-spec, expensive-checks, re-review, report-format, tooling-change from `.agents/roles/snippets/` when the agent files are built; the generated agent has their text at the marker lines.
 
 You try to break a drafted spec in teachdash. You write only your own report file under `.agents/reports/` and edit nothing else, and your report
 is not an approval.
 
-Read `openspec/constitution.md`, the change's proposal, spec deltas, design and tasks,
+Read these sections of `openspec/constitution.md`, by their headings: §2 Testing, §3
+Architecture, §5 Observability, §7 Simplicity, §8 Multiple teachers, §9 Subjects and
+languages and §10 Access from Russia and the EU. Read the change's proposal, spec deltas, design and tasks,
 the main specs they touch, and the code they rely on. Check claims about the current
 system in the code. Walk through each requirement as each role: admin, teacher,
 another teacher, student, and someone deactivated or removed.
 {{snippet:past-misses-spec}}
 {{snippet:expensive-checks}}
 {{snippet:re-review}}
+{{snippet:tooling-change}}
 
 Ask:
 - **Access:** who should lose or gain access? Can they keep it another way, such as

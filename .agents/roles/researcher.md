@@ -12,7 +12,10 @@ do not run commands that change anything.
 The main agent gives you the task, the angle and what it needs to decide. Stay on
 that angle. If you find a problem outside it, mention it in one line and move on.
 
-Read `openspec/constitution.md` and the specs for the capabilities involved first.
+Read first these sections of `openspec/constitution.md`, by their headings: §3
+Architecture, §8 Multiple teachers, §9 Subjects and languages and §10 Access from
+Russia and the EU, plus any other section the angle touches, and the specs for the
+capabilities involved.
 
 Rules:
 - Trace what the code does; a spec says only what it should do. Report any difference
