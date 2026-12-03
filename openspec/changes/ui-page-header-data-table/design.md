@@ -14,28 +14,28 @@ Non-goals: using them in a page, the `Page` variant, search, paging, row-action 
 
 ## Decisions
 
-1. **API (Clarifications 5, 6, 12).** `DataTable({ label, columns, children })` renders `table role="table" aria-label={label}`. A column is `{ header, size: 'primary' | 'secondary' | 'fit', narrow: 'primary' | 'end-top' | 'end-bottom' | 'full', kind?: 'actions' }`. `DataTableRow({ cells, badge?, follow?, title? ... })` takes the cells in column order; the primary cell has its own slots (name, badge, detail/email line). The row reads `columns` from a context, renders its own `tr` and, when `follow` is given, the follow `tr` next to it in one fragment. The row knows it has a follow row, so it drops its own bottom divider with a class, not `:has()`. Rejected: compound `DataTableCell` children (header and cells can drift apart), a table fixed to the teachers' four columns (contradicts Clarification 2).
+1. **API (Clarifications 5, 6, 12).** `DataTable({ label, columns, children })` renders `table role="table" aria-label={label}`. A column is `{ header, size: 'primary' | 'secondary' | 'fit', narrow: 'primary' | 'end-top' | 'end-bottom' | 'full', kind?: 'actions' }`. `header` is a required string for every column; for the actions column it is rendered visually hidden at every width (the consumer supplies it, so the component has no copy and the `th` has an accessible name). `DataTableRow({ cells, badge?, follow?, title? ... })` takes the cells in column order; the primary cell has its own slots (name, badge, detail/email line). The row reads `columns` from a context, renders its own `tr` and, when `follow` is given, the follow `tr` next to it in one fragment. The row knows it has a follow row, so it drops its own bottom divider with a class, not `:has()`. Rejected: compound `DataTableCell` children (header and cells can drift apart), a table fixed to the teachers' four columns (contradicts Clarification 2).
 2. **Tracks without inline style (Clarification 5).** `size` per column; the table joins the sizes (for example `primary-secondary-secondary-fit`) and picks a class from a CSS-module preset map, typed so only the defined shapes compile. Tracks: gutter, `minmax(0, 2fr)`, `minmax(0, 1fr)`, `minmax(0, 1fr)`, `auto`, gutter. fr tracks share the free width after the `fit` track; "spare beyond content" is not exactly expressible in pure grid, so the spec says "spare width" and the test uses short content (R38-S2). Rejected: runtime `style.setProperty` (a new departure from the project rules).
-3. **Rows are a subgrid.** On wide, the `tbody` rows are `display: grid; grid-template-columns: subgrid` over the table grid so the gutter tracks carry each row's divider and fill. Explicit roles keep the table exposed despite the display change (design-code Semantics). No `display: contents` anywhere, since it can drop `role="cell"` from the accessibility tree.
-4. **Narrow layout (Clarification 7).** One layout at every width below `64rem` (`@media (max-width: 63.999rem)`): each row is a 2-column grid `minmax(0, 1fr) auto` with fixed areas picked by `narrow`: `primary` spans the first track (name with the badge slot, then the detail line), `end-top` is the status at the top right, `end-bottom` is the time zone at the bottom right (on the email line), `full` spans both (the actions). The primary cell has `min-inline-size: var(--name-min-width)` as the flex basis of its name line, so the badge wraps under the name. Header row: the visually hidden rule (design decision 7). Dividers edge to edge, `--space-group` inline padding, content wraps, no truncation.
-5. **Russian actions line (Clarification 8).** `:root:lang(ru)` with `@container main (max-width: 72rem)` and at 64rem and wider: the actions track is removed from the template and the actions cell moves to a second grid line under the name, spanning from the name column to the end. English is untouched. The condition is fixed per language, with no measuring.
-6. **Follow row (Clarification 11).** Its own `tr role="row"` with one `td role="cell"` and `colspan` set to the number of columns; `grid-column: 2 / -2` on wide (inside both gutters, so the content lines up with the name column with no padding arithmetic), a block on narrow with the rows' inline padding. The parent's divider is dropped when a follow row exists; the follow row has the divider below. No hover rule on the follow row. Because the grid changes the display, the exposed span of the cell is checked in the browser: native `colspan` first, `aria-colspan` as a fallback if the accessibility tree shows a one-column cell (R41-S1).
+3. **Rows are a subgrid (Clarification 25).** On wide the chain is table grid, then `thead` and `tbody` (`display: grid; grid-column: 1 / -1; grid-template-columns: subgrid`, no padding or border), then each row (`display: grid; grid-column: 1 / -1; grid-template-columns: subgrid`), so the header row and the data rows share the table's tracks and the gutter tracks carry each row's divider and fill. Each row owns its divider below; the first data row (`tbody > tr:first-child`) also owns the divider above it (`border-block-start`), so it exists at narrow, where the header row is visually hidden and has nothing to carry a divider. Explicit roles keep the table exposed despite the display change (design-code Semantics). No `display: contents` anywhere, since it can drop `role="cell"` from the accessibility tree.
+4. **Narrow layout (Clarification 7).** One layout at every width below `64rem` (`@media (max-width: 63.999rem)`): each row is a 2-column, 3-row grid `minmax(0, 1fr) minmax(auto, 50%)` with fixed areas picked by `narrow`: `primary` spans rows 1 and 2 of the first track and is itself `grid-template-rows: subgrid` (Clarification 19), so its name line (with the badge slot) is row 1 and its detail line (the email) is row 2; `end-top` is the status in row 1 of the second track, `end-bottom` is the time zone in row 2 of the second track, so the time zone stays on the email line even when the name or the badge wraps; `full` spans both tracks in row 3 (the actions). The second track is bounded at 50% and its cells have `overflow-wrap: anywhere`, so a long time zone wraps inside it and the first track keeps at least `--name-min-width`. The primary cell has `min-inline-size: var(--name-min-width)` as the flex basis of its name line, so the badge wraps under the name. Inline padding is `--space-group` at every width below 64rem (Clarification 23). Header row: the visually hidden rule (design decision 7). Dividers edge to edge, `--space-group` inline padding, content wraps, no truncation.
+5. **Russian actions line (Clarification 8).** `:root:lang(ru)` with `@container main (max-width: 72rem)` and at 64rem and wider: the actions track is removed from the template and the actions cell moves to a second grid line under the name, spanning from the name column to the end. English is untouched. The actions `th` is visually hidden at every width (decision 1), hence out of the grid flow; the same rule places it explicitly (`grid-column: 1 / -1`) so that removing the actions track leaves no implicit column. The condition is fixed per language, with no measuring.
+6. **Follow row (Clarification 11).** Its own `tr role="row"` with one `td role="cell"` and `colspan` set to the number of columns; `grid-column: 2 / -2` on wide (inside both gutters, so the content lines up with the name column with no padding arithmetic), a block on narrow with the rows' inline padding (`--space-group`). The parent's divider is dropped when a follow row exists; the follow row has the divider below. No hover rule on the follow row. Because the grid changes the display, the cell always renders both `colSpan={n}` and `aria-colspan={n}` (valid on a `role="cell"` in a `role="table"`, harmless when both agree); jsdom asserts both (R41-S1; Clarification 21).
 7. **Hover.** Only inside `@media (hover: hover)`, `--color-surface-sunken` on the row, transition `background-color` with `--duration-fast`. The focus ring on a row action stays the global one (`outline: none` is never used); the row does not clip it (`overflow` stays visible).
 8. **Visually hidden (Clarification 14).** The rule (`position: absolute; inline-size and block-size: var(--size-visually-hidden); margin: calc(-1 * var(--size-visually-hidden)); overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap`) is copied into `DataTable.module.css`. `Field.module.css` is not touched. At 64rem and wider the header row is a normal grid row.
-9. **PageHeader (Clarification 9).** `PageHeader({ title, count?, action? })` renders a flex row: the `Title` (the h1, `tabIndex={-1}`, so `AppFrame`'s focus rule finds it) with a muted count `span` beside it (`--text-base`, baseline-aligned), and the `action` on the right, centred on the row, capped like the table (`--list-width`, left `--space-page`, right `--list-gutter` from 64rem). `Title` gets an optional prop (like `Toolbar`'s `inMain`) that drops its bottom margin; its default is unchanged, so no other page moves. Below 64rem the row wraps (h1, then count and action) and the h1 stays until 5b. The count is a string built by the consumer (plural forms in ru are 6a's), so the component has no copy.
+9. **PageHeader (Clarification 9).** `PageHeader({ title, count?, action? })` renders a flex row with `padding-block-end: var(--space-block)` as the space below it (no outer margin; Clarification 24): the `Title` (the h1, `tabIndex={-1}`, so `AppFrame`'s focus rule finds it) with a muted count `span` beside it (`--text-base`, baseline-aligned), and the `action` on the right, centred on the row, capped like the table (`--list-width`, left `--space-page`, right `--list-gutter` from 64rem). `Title` gets an optional prop (like `Toolbar`'s `inMain`) that drops its bottom margin; its default is unchanged, so no other page moves. Below 64rem the row wraps with one structure (Clarification 22): the h1 takes its own line (`flex-basis: 100%`), the next line holds the count and then the action, and a long action wraps under the count; inline padding is `--space-group` at every width below 64rem, the same as the rows (Clarification 23); the h1 stays until 5b (which moves it into the title bar). `Page` still pads `--space-page` from 40rem; 6a brings it in line, 4b does not touch it. The count is a string built by the consumer (plural forms in ru are 6a's), so the component has no copy.
 10. **Cells.** Email and time zone: `--color-text-muted`, `--text-base` (Clarification 13). Header cells: `--text-small`, muted, 600; numbers in columns `tabular-nums`. Name: 600, text colour. Cells carry no outer margins.
-11. **Test and fixture harness.** Roles, `scope` and the follow row's structure are jsdom unit tests (Vitest, next to the components, titles `[web-client/Rn-Sm] ...`). Every layout scenario is a Playwright spec on all 3 projects, mounting a test-built fixture through `page.setContent`: `frontend/e2e/fixtures/mountDataTable.ts` (a Vite lib build, as `mountMenu.ts`), `dataTable.tsx` and a CSS module. The real `src/styles` and `src/ui` CSS are used; the fixture is not in the production build and needs no CSP change. It mounts a `container: main / inline-size` column offset by `--rail-width` and lets a test choose rows (statuses, a pinned row with a badge, a follow row with `IssuedLink`), the language and the container width. Phone-header behaviour is checked with `getByRole('columnheader')`, computed style (not `display: none`) and the box size, just below 64rem and at 64rem.
+11. **Test and fixture harness.** Roles, `scope` and the follow row's structure are jsdom unit tests (Vitest, next to the components, titles `[web-client/Rn-Sm] ...`). Every layout scenario is a Playwright spec on all 3 projects, mounting a test-built fixture through `page.setContent`: `frontend/e2e/fixtures/mountDataTable.ts` (a Vite lib build, as `mountMenu.ts`), `dataTable.tsx` and a CSS module. The real `src/styles` and `src/ui` CSS are used; the fixture is not in the production build and needs no CSP change. It sets `document.documentElement.lang` per run (so `:root:lang(ru)` matches), includes the viewport meta tag (needed by the phone projects) and supplies plain header strings, including a hidden-header text for the actions column. It mounts a `container: main / inline-size` column offset by `--rail-width` and lets a test choose rows (statuses, a pinned row with a badge, a follow row with `IssuedLink`), the language and the container width. Phone-header behaviour is checked with `getByRole('columnheader')`, computed style (not `display: none`) and the box size, just below 64rem and at 64rem.
 12. **Scenario types.** One test type each. Jsdom: R37-S1, R41-S1, R41-S2, R42-S1. Playwright fixture: R37-S2, R37-S3, R38-S1 to S3, R39-S1 to S3, R40-S1 to S2, R41-S3 to S4, R42-S2 to S4. R38-S3 needs a hover and a no-hover run; the desktop project runs the first and the phone projects the second (the test branches on `matchMedia('(hover: hover)')`).
-13. **Design code.** Task 4.1 edits two lines of `.agents/design/design-code.md#Components/Data table`: the follow row spans `2 / -2` (not `1 / -1`), and the narrow layout is one layout below 64rem with the time zone on the email line at every narrow width (not "at 360").
+13. **Design code.** Task 4.1 edits two lines of `.agents/design/design-code.md#Components/Data table`: the follow row spans `2 / -2` (not `1 / -1`), and the narrow layout is one layout below 64rem with the time zone on the email line at every narrow width (not "at 360"). The Page header line already says the action sits under the title bar next to the count and wraps under it, so it needs no edit; the h1 on its own line above it is the interim state until 5b.
 
 ## Risks / Trade-offs
 
-- [Native colspan not exposed under `display: grid` with explicit roles] → check in the browser accessibility tree (R41-S1 text); fall back to `aria-colspan`.
+- [Native colspan may not be exposed under `display: grid` with explicit roles] → the cell renders both `colSpan` and `aria-colspan` (decision 6); asserted in jsdom.
 - [`display: contents` drops roles] → never used (decision 3, 4).
 - [The 1280 shot never shows the 72rem cap or the Russian actions line] → R38-S1 (1920) and R40-S1 prove them; live-check items cover the rest.
 - [`IssuedLink` input fill equals the hover fill] → no hover on the follow row.
 - [`IssuedLink` is wide in a 72rem content column] → visible in shot 2; a width cap is a 6a decision about the link content.
-- [Zero-row `tbody` breaks `role="rowgroup"`] → the table is never rendered without rows; the consumer shows the empty text (documented in a code comment, tested in the unit test for the row count).
+- [Zero-row `tbody` breaks `role="rowgroup"`] → the table is never rendered without rows; the consumer shows the empty text (documented in a code comment).
 - [fr tracks are not exactly "spare beyond content"] → fit column kept auto; the spec uses short content.
 - [The fixture is a stand-in for `AppFrame`] → it uses the real `container: main` rule, so the cqi tokens resolve as in the app; 6a re-checks on the real page.
 
@@ -65,11 +65,11 @@ Desktop (64rem and wider; the main column is offset by the 5rem rail; gutters le
       |--------------------------------------------------------------------
 ```
 
-360 px (no header row visible; the edge of the screen is the table's edge; the h1 stays):
+360 px (no header row visible; the edge of the screen is the table's edge; the h1 on its own line, then the count and the action, which wraps under the count when long; `--space-group` inline padding for header and rows):
 
 ```text
- Teachers  12
- [+ Add teacher]
+ Teachers
+ 12  [+ Add teacher]
  ----------------------------------
  Anna Smith [Just added]   Active
  anna@example.com    Europe/Berlin
@@ -91,7 +91,7 @@ Russian at 64rem and wider with the container at most 72rem: the actions move to
 - Disabled and busy: owned by the consumer's buttons in the actions cell and the follow row.
 - Success (rows shown): header row (visible from 64rem, visually hidden below), rows, optional follow row and badge.
 - Row: default, hover (only under `hover: hover`), focus (the ring on an action), a row with a follow row (no divider between them). Header: default only.
-- PageHeader: with and without a count; with and without an action.
+- PageHeader: with and without a count; with and without an action (shot 7 shows the one without both).
 
 ### Copy (i18n keys and text)
 
@@ -100,7 +100,7 @@ None. The components render no copy of their own: the header texts, the table la
 ### A11y (focus order, keyboard, aria-*)
 
 - Table: `role="table"` with `aria-label` from the required `label`; `thead` and `tbody` have `role="rowgroup"`, each `tr` `role="row"`, header cells `th scope="col"` with `role="columnheader"`, data cells `role="cell"`. Below 64rem the header row is visually hidden, not `display: none`, so the header cells stay announced.
-- The follow cell spans all columns (native colspan or `aria-colspan`, whichever the browser check shows works).
+- The follow cell spans all columns: it renders both `colspan` and `aria-colspan`. The actions column's `th` has a visually hidden header text from the consumer, so every header cell has an accessible name.
 - Focus order equals DOM order equals visual order: a row's actions, then the follow row's controls (input, Copy, Close), then the next row. No tab stop is added by the table. The focus ring is the global one and is not clipped by the next row.
 - PageHeader: one h1 with `tabindex="-1"` (programmatic focus target of `AppFrame`), the count outside it, the action a native button last in the DOM order.
 - Reduced motion: only `background-color` transitions, so the hover change stays visible.
@@ -116,11 +116,11 @@ None. The components render no copy of their own: the header texts, the table la
 
 PageHeader, wide (1280)
 - Hierarchy: title (primary: `--text-title`, 600, tight) > action (the one accent primary, `Button icon="plus"`) > count (tertiary: muted, `--text-base`).
-- Tokens: `--text-title`, `--weight-strong`, `--color-text-muted`, `--space-inline` between title and count, `--space-block` below, `--space-page` left, `--list-gutter` right (cap `--list-width`). No new tokens.
+- Tokens: `--text-title`, `--weight-strong`, `--color-text-muted`, `--space-inline` between title and count, `padding-block-end: var(--space-block)` below (PageHeader's own, no outer margin), `--space-page` left, `--list-gutter` right (cap `--list-width`). No new tokens.
 - Layout: flex row, space-between, title group baseline-aligned and the action centred; the left edge equals the table's content edge. Density: one row, no box, no divider.
 
 PageHeader, narrow (360)
-- The row wraps: h1 first (until 5b), then the count and the action; the action wraps under the count when long; `--space-group` horizontal, `--space-block` vertical.
+- One structure: the h1 on its own line (until 5b), then the count and the action on the next line; the action wraps under the count when long; `--space-group` inline padding (the rows' value), `--space-block` below as padding-block-end.
 
 DataTable, wide, default rows
 - Hierarchy: name (600, text colour) > email and time zone (muted, base) > header cells (muted, small, 600); the status badge carries tone, icon and word.
@@ -137,19 +137,19 @@ DataTable, hover and focus (crops)
 - Hover: the whole row, gutters included, takes `--color-surface-sunken`. Focus: the global ring on an action, inside the row, not clipped by the next row.
 
 DataTable, narrow (360)
-- The header row visually hidden; each row a block: line 1 name (basis `--name-min-width`) and status, line 2 email and time zone, line 3 actions; the badge wraps under the name; dividers edge to edge, `--space-group` inline padding; the follow row is a block with the same inline padding.
+- The header row visually hidden; each row a block: line 1 name (basis `--name-min-width`) and status, line 2 email and time zone (the primary cell is a subgrid over both lines, the second track is bounded at 50%), line 3 actions; the badge wraps under the name; a divider above the first row; dividers edge to edge, `--space-group` inline padding; the follow row is a block with the same inline padding.
 
 DataTable, Russian below 77rem
-- Actions on their own line under the name (icon and word); the grid template drops the actions track; the follow row is unchanged.
+- Actions on their own line under the name (icon and word); the grid template drops the actions track; the visually hidden actions `th` is placed explicitly; the follow row is unchanged.
 
 ### Live-check items
 
-None is covered by a shot. The components have no route; the engineer checks the fixture in a headed Playwright run of the fixture page (a temporary script, not committed), and again on `/admin` after 6a.
-1. 360 px, en: long action label in the page header wraps; rows as blocks with the header row visually hidden; no horizontal scroll; "Just added" wraps under a long name; the follow row fits. Reason: the phone shot covers only the default rows.
-2. 360 px, ru: the same with «Только что добавлена», «Деактивирована», a long email, a long time zone name and long action labels; badges keep icon and word together. Reason: other locales are not shot.
-3. 1024 px (container 59rem), en: the actions sit beside the name and do not wrap; ru: the actions on their own line under the name. Reason: width and locale.
-4. 1232 px and 1233 px viewport (the 72rem container boundary with the rail), ru: the actions line appears at most 72rem and goes back above it. Reason: container-query boundary.
-5. 1920 px, en: content capped at 72rem and left-aligned beside the rail, the header lines up with the table's first column, dividers and hover run to the main edge. Reason: wider than the shot size.
+The components have no route and no account is needed (account: none). Each item below is checked in a headed, uncommitted Playwright run that mounts the fixture with `mountDataTable` (a temporary `frontend/e2e/livecheck.spec.ts` with `--headed` and `page.pause()`; the language and the width come from the item), and again on `/admin` after 6a.
+1. 360 px, en (fixture, no route): long action label in the page header wraps under the count; a wrapped name with a wrapped badge keeps the email and the time zone on one line; no horizontal scroll. Reason: the phone shot covers the default width of the badge and the follow row, not the long-label wraps.
+2. 360 px, ru (fixture, `lang=ru`): the same with «Только что добавлена», «Деактивирована», a long email, a long time zone name and long action labels; badges keep icon and word together. Reason: other locales are not shot.
+3. 1024 px (container 59rem; fixture): the actions sit beside the name and do not wrap; ru: the actions on their own line under the name. Reason: width and locale.
+4. 1232 px and 1233 px viewport (the 72rem container boundary with the rail; fixture, `lang=ru`): the actions line appears at most 72rem and goes back above it. Reason: container-query boundary.
+5. 1920 px, en (fixture): content capped at 72rem and left-aligned beside the rail, the header lines up with the table's first column, dividers and hover run to the main edge. Reason: wider than the shot size.
 6. Screen reader (VoiceOver with Safari and the Chromium accessibility tree): table, rows, headers and cells are exposed at wide and narrow, the follow cell's span, the hidden header row still announced. Reason: not a visual state.
 7. Keyboard: Tab order through row actions and the follow row (input, Copy, Close); focus ring not clipped; reduced motion keeps the hover change visible. Reason: interaction, not a shot.
 
@@ -178,14 +178,15 @@ Valid for this change only; on a conflict `design-code.md` wins.
 
 ### Shot list
 
-Desktop 1280x800, `scale: 'css'`, method per `.agents/zshots.md` item 4 (viewport screenshot, no `fullPage`; crops with `locator.screenshot()`), plus one phone shot at 360 wide. A temporary `frontend/e2e/zshots.spec.ts` uses the same mount helper (`mountDataTable`) and is deleted before the commit. No "before" shots: the look changes nowhere in the app. No Russian shot at 1280 (Clarification 16): the 72rem cap and the Russian actions line are live-check items 4 and 5.
+Desktop 1280x800, `scale: 'css'`, method per `.agents/zshots.md` item 4 (viewport screenshot, no `fullPage`; crops with `locator.screenshot()`), plus one phone shot at 360 wide (seven files in all). A temporary `frontend/e2e/zshots.spec.ts` uses the same mount helper (`mountDataTable`) and is deleted before the commit. No "before" shots: the look changes nowhere in the app. No Russian shot at 1280 (Clarification 16): the 72rem cap and the Russian actions line are live-check items 4 and 5.
 
 Full screens (3):
 1. `page-header-data-table-default.png`: PageHeader and DataTable with active, waiting and deactivated rows. Reason: hierarchy, gutters, divider and header alignment.
 2. `data-table-pinned-follow.png`: the pinned row with "Just added" and the follow row with `IssuedLink`. Reason: the generic follow row and badge slot, no divider between the pinned row and its follow row.
-3. `data-table-phone-360.png` (360x800 viewport): the same rows as 1 at 360 wide. Reason: the one phone shot, for the block layout and the hidden header row.
+3. `data-table-phone-360.png` (360x800 viewport): the page header (count and action), the pinned row with "Just added" and the follow row, and the default rows, at 360 wide. Reason: the one phone shot, for the block layout, the hidden header row, the badge wrap, the narrow follow row and the narrow page header.
 
-Crops (3):
+Crops (4):
 4. `page-header-crop.png`: PageHeader (title, count, action). Reason: the one new header component.
 5. `data-table-row-hover.png`: a row in hover (gutters filled). Reason: hover reaches the edge.
 6. `data-table-row-focus.png`: a row action with the focus ring. Reason: the ring is not clipped by neighbouring rows.
+7. `page-header-minimal-crop.png`: a PageHeader with a title only (no count, no action). Reason: the states with and without count and action.
