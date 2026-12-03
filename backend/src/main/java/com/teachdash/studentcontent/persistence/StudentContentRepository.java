@@ -20,6 +20,19 @@ public class StudentContentRepository {
 			String payload) {
 	}
 
+	public record CourseRow(
+			UUID id,
+			String title,
+			String instructionLanguage,
+			String targetLanguage) {
+	}
+
+	public record LessonListRow(
+			UUID lessonId,
+			String lessonTitle,
+			boolean open) {
+	}
+
 	private final JdbcClient jdbc;
 
 	StudentContentRepository(JdbcClient jdbc) {
@@ -55,5 +68,15 @@ public class StudentContentRepository {
 						rs.getString("item_title"),
 						rs.getString("payload")))
 				.list();
+	}
+
+	// STUB (pass 1): pass 2 adds the statement.
+	public List<CourseRow> findAssignedCourses(UUID studentId) {
+		throw new UnsupportedOperationException("STUB");
+	}
+
+	// STUB (pass 1): pass 2 adds the statement.
+	public List<LessonListRow> findLessonList(UUID studentId, UUID courseId) {
+		throw new UnsupportedOperationException("STUB");
 	}
 }
