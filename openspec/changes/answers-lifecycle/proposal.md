@@ -9,7 +9,7 @@ Issue #128. Branch `answers-lifecycle`, from `main`. The decisions, as given:
 | 1 | Scope: one ADDED requirement in `answers`, R6; R7 stays unused; no MODIFIED requirement; no migration. Reason: #126 already specified, built and tested the rest of the issue (see "What #126 already covers"). | Main agent, on the engineer's delegation |
 | 2 | Backups: #128 does not wait for #11 (database backups) and #234 (media backups). It fixes the bug now and adds no new deletion. Both stay separate issues, to be done before the first release (M2). | The engineer, 2026-12-04 (not a delegated answer) |
 | 3 | No research: the cause and the fix are known. | Main agent, on the engineer's delegation |
-| 4 | Course delete has no scenario: no endpoint exists (#131); the fix covers it. R6's three endings stay. | The change orchestrator, after the spec critique; put to the main agent at the spec gate |
+| 4 | Course delete has no scenario: no endpoint exists (#131); the fix covers it. R6's three endings stay. | Main agent, on the engineer's delegation (confirmed at the spec gate, after the spec critique) |
 
 ## Research angles
 
