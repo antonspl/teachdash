@@ -144,9 +144,9 @@
     "deactivate": {
       "title": "Deactivate {{name}}?",
       "body": "{{name}} will no longer be able to sign in, and their students will be released. The students are not restored if you reactivate the account later.",
-      "confirm": "Confirm",
+      "confirm": "Deactivate",
       "confirming": "Deactivating…",
-      "cancel": "Cancel"
+      "cancel": "Keep active"
     }
   },
   "profile": {

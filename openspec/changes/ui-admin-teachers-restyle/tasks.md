@@ -17,7 +17,7 @@
 ## 3. Deactivation confirmation and feedback
 
 - [ ] 3.1 Change the EN/RU labels of the confirmation actions in their existing keys. Keep safe dismissal first and initially focused, with the destructive fill used for confirmation. Keep row Deactivate as danger text and preserve disable, focus, error and release-warning behavior. Verify `web-admin-teachers/R4-S1` to `R4-S8` in `AdminTeachersPage.test.tsx` and `web-client/R32-S1` to `R32-S7` in targeted `npm --prefix frontend run test:e2e -- adminDialogs.spec.ts busyButton.spec.ts --project=desktop-chromium --grep-invert zshots`.
-- [ ] 3.2 Run frontend lint, format check, Vitest, build and `scripts/check-scenario-coverage.sh` with the final selectors and localized copy. Confirm every new or changed scenario has ID-prefixed proof and each inherited scenario keeps its coverage.
+- [x] 3.2 Run frontend lint, format check, Vitest, build and `scripts/check-scenario-coverage.sh` with the final selectors and localized copy. Confirm every new or changed scenario has ID-prefixed proof and each inherited scenario keeps its coverage.
 
 ## Workflow follow-up
 

@@ -761,6 +761,14 @@ test('[web-admin-teachers/R4-S1] Deactivate asks first', async () => {
     within(dialog).getByText(/Anna Smith/, { selector: 'h2' }),
   ).toBeTruthy()
   expect(within(dialog).getByText(/students will be released/)).toBeTruthy()
+  const keepActive = within(dialog).getByRole('button', {
+    name: 'Keep active',
+  })
+  const confirm = within(dialog).getByRole('button', {
+    name: 'Deactivate',
+  })
+  expect(keepActive.classList).toContain(buttonStyles.secondary)
+  expect(confirm.classList).toContain(buttonStyles.danger)
   expect(actionCalls(DEACTIVATE)).toHaveLength(0)
 })
 
@@ -787,7 +795,7 @@ test('[web-admin-teachers/R4-S2] Confirming deactivates the teacher once', async
   fireEvent.click(confirm)
   fireEvent.click(confirm)
 
-  // then while it runs the same button shows its busy label and Cancel waits
+  // then while it runs the same button shows its busy label and Keep active waits
   await waitFor(() =>
     expect(
       within(dialog).getByRole('button', {
