@@ -27,7 +27,15 @@ class AnswerReadController {
 			@PathVariable UUID lessonId,
 			Principal principal) {
 		UUID studentId = UUID.fromString(principal.getName());
-		return answers.readForStudent(studentId, courseId, lessonId);
+		return answers.readForStudent(studentId, courseId, lessonId).stream()
+				.map(a -> new StudentAnswerResponse(
+						a.itemId(),
+						a.result(),
+						a.answer(),
+						a.submittedAt(),
+						a.itemChanged(),
+						a.acceptedAnswers()))
+				.toList();
 	}
 
 	@GetMapping("/api/teacher/courses/{courseId}/students/{studentId}/lessons/{lessonId}/answers")
@@ -37,6 +45,14 @@ class AnswerReadController {
 			@PathVariable UUID lessonId,
 			Principal principal) {
 		UUID teacherId = UUID.fromString(principal.getName());
-		return answers.readForTeacher(teacherId, courseId, studentId, lessonId);
+		return answers.readForTeacher(teacherId, courseId, studentId, lessonId).stream()
+				.map(a -> new TeacherAnswerResponse(
+						a.itemId(),
+						a.result(),
+						a.answer(),
+						a.submittedAt(),
+						a.itemChanged(),
+						new TeacherAnswerResponse.Item(a.item().type(), a.item().title(), a.item().payload())))
+				.toList();
 	}
 }

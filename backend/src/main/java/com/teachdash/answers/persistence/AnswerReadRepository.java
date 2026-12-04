@@ -2,6 +2,7 @@ package com.teachdash.answers.persistence;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -76,12 +77,13 @@ public class AnswerReadRepository {
 	}
 
 	private static AnswerRow map(ResultSet rs, int rowNum) throws SQLException {
+		Timestamp submittedAt = rs.getTimestamp("submitted_at");
 		return new AnswerRow(
 				rs.getObject("item_id", UUID.class),
 				rs.getString("item_type"),
 				rs.getString("result"),
 				rs.getString("answer"),
-				rs.getTimestamp("submitted_at") == null ? null : rs.getTimestamp("submitted_at").toInstant(),
+				submittedAt == null ? null : submittedAt.toInstant(),
 				rs.getBoolean("item_changed"),
 				rs.getString("snapshot"));
 	}

@@ -1,13 +1,12 @@
 package com.teachdash.answers.domain;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
 
 import org.springframework.stereotype.Service;
 
-import com.teachdash.answers.api.dto.StudentAnswerResponse;
-import com.teachdash.answers.api.dto.TeacherAnswerResponse;
 import com.teachdash.answers.persistence.AnswerReadRepository;
 import com.teachdash.answers.persistence.AnswerReadRepository.AnswerRow;
 import com.teachdash.common.ApiException;
@@ -32,12 +31,12 @@ public class AnswerReadService {
 		this.mapper = mapper;
 	}
 
-	public List<StudentAnswerResponse> readForStudent(UUID studentId, UUID courseId, UUID lessonId) {
+	public List<StudentAnswer> readForStudent(UUID studentId, UUID courseId, UUID lessonId) {
 		List<AnswerRow> rows = answers.findForStudent(studentId, courseId, lessonId);
 		return project(rows, studentId, this::studentEntry);
 	}
 
-	public List<TeacherAnswerResponse> readForTeacher(UUID teacherId, UUID courseId, UUID studentId, UUID lessonId) {
+	public List<TeacherAnswer> readForTeacher(UUID teacherId, UUID courseId, UUID studentId, UUID lessonId) {
 		List<AnswerRow> rows = answers.findForTeacher(teacherId, courseId, studentId, lessonId);
 		return project(rows, studentId, this::teacherEntry);
 	}
@@ -64,12 +63,12 @@ public class AnswerReadService {
 				.toList();
 	}
 
-	private StudentAnswerResponse studentEntry(AnswerRow row) {
+	private StudentAnswer studentEntry(AnswerRow row) {
 		JsonNode payload = snapshot(row).get("payload");
 		if (payload == null || payload.isNull()) {
 			throw new IllegalStateException();
 		}
-		return new StudentAnswerResponse(
+		return new StudentAnswer(
 				row.itemId(),
 				row.result(),
 				mapper.readTree(row.answer()),
@@ -84,7 +83,7 @@ public class AnswerReadService {
 		return type.acceptedAnswers(mapper.convertValue(payload, type.payloadClass()));
 	}
 
-	private TeacherAnswerResponse teacherEntry(AnswerRow row) {
+	private TeacherAnswer teacherEntry(AnswerRow row) {
 		JsonNode snapshot = snapshot(row);
 		JsonNode type = snapshot.get("type");
 		JsonNode title = snapshot.get("title");
@@ -95,16 +94,41 @@ public class AnswerReadService {
 		if (!valid) {
 			throw new IllegalStateException();
 		}
-		return new TeacherAnswerResponse(
+		return new TeacherAnswer(
 				row.itemId(),
 				row.result(),
 				mapper.readTree(row.answer()),
 				row.submittedAt(),
 				row.itemChanged(),
-				new TeacherAnswerResponse.Item(type.asString(), title.isNull() ? null : title.asString(), payload));
+				new TeacherAnswer.Item(type.asString(), title.isNull() ? null : title.asString(), payload));
 	}
 
 	private JsonNode snapshot(AnswerRow row) {
 		return mapper.readTree(row.snapshot());
+	}
+
+	public record StudentAnswer(
+			UUID itemId,
+			String result,
+			JsonNode answer,
+			Instant submittedAt,
+			boolean itemChanged,
+			List<List<String>> acceptedAnswers) {
+	}
+
+	public record TeacherAnswer(
+			UUID itemId,
+			String result,
+			JsonNode answer,
+			Instant submittedAt,
+			boolean itemChanged,
+			Item item) {
+
+		/** The item as it was when the answer was submitted. */
+		public record Item(
+				String type,
+				String title,
+				JsonNode payload) {
+		}
 	}
 }
