@@ -11,6 +11,7 @@ export function Button({
   busy,
   busyLabel,
   icon,
+  rowAction,
   fullWidth,
   ariaLabel,
   ariaPressed,
@@ -28,6 +29,7 @@ export function Button({
   busy?: boolean
   busyLabel?: string
   icon?: IconName
+  rowAction?: boolean
   fullWidth?: boolean
   ariaLabel?: string
   ariaPressed?: boolean
@@ -37,6 +39,7 @@ export function Button({
   const showBusyLabel = busy && busyLabel !== undefined
   const classes = [styles.button, styles[variant]]
   if (Icon) classes.push(styles.withIcon)
+  if (rowAction) classes.push(styles.rowAction)
   if (fullWidth) classes.push(styles.fullWidth)
   return (
     <button

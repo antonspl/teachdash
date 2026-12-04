@@ -171,7 +171,8 @@ function busySubmitButton() {
   })
 }
 
-function expectBadge(badge: HTMLElement, tone: string, iconPath: string) {
+function expectBadge(label: HTMLElement, tone: string, iconPath: string) {
+  const badge = label.parentElement!
   expect(badge.classList.contains(tone)).toBe(true)
   const icon = badge.querySelector('svg')
   expect(icon?.getAttribute('aria-hidden')).toBe('true')
@@ -371,7 +372,7 @@ test('[web-admin-teachers/R1-S7] The new teacher has a neutral badge', async () 
   const [nameCell, statusCell] = row.getAllByRole('cell')
   const justAdded = within(nameCell).getByText(en.adminTeachers.justAdded)
   expectBadge(justAdded, badgeStyles.neutral, 'M4.5 10.5l3.5 3.5 7.5-8')
-  expect(justAdded.parentElement).toBe(
+  expect(justAdded.parentElement?.parentElement).toBe(
     within(nameCell).getByText('Anna Smith').parentElement,
   )
   expect(

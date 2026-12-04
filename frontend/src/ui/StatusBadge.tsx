@@ -6,17 +6,25 @@ import { icons, type IconName } from './icons'
 export function StatusBadge({
   tone,
   icon,
+  wrapLabelOnNarrow,
   children,
 }: {
   tone: StatusTone
   icon: IconName
+  wrapLabelOnNarrow?: boolean
   children: ReactNode
 }) {
   const Icon = icons[icon]
+  const classes = [styles.badge, styles[tone]]
+  if (wrapLabelOnNarrow) classes.push(styles.wrapLabelOnNarrow)
   return (
-    <span className={`${styles.badge} ${styles[tone]}`}>
+    <span className={classes.join(' ')}>
       <Icon size="small" />
-      {children}
+      {wrapLabelOnNarrow ? (
+        <span className={styles.label}>{children}</span>
+      ) : (
+        children
+      )}
     </span>
   )
 }

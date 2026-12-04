@@ -44,6 +44,18 @@
   padding-inline-start: calc(var(--space-group) - var(--button-icon-inset));
 }
 
+.rowAction {
+  font-size: var(--text-small);
+}
+
+.rowAction > svg {
+  flex-shrink: 0;
+}
+
+.rowAction:not(.danger) > svg {
+  color: var(--color-text-muted);
+}
+
 .primary {
   color: var(--color-on-accent);
   background: var(--color-accent);

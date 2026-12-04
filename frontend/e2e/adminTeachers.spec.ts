@@ -1,7 +1,68 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { loginAsAdminInUi } from './accounts'
+import {
+  createTeacher,
+  createTeacherAndLoginInUi,
+  loginAsAdminInUi,
+} from './accounts'
+
+async function boxOf(locator: Locator) {
+  const box = await locator.boundingBox()
+  if (!box) throw new Error('Expected a visible element with bounds')
+  return box
+}
+
+async function labelGeometry(label: Locator) {
+  return label.evaluate((node) => {
+    const badge = node.parentElement!
+    const track = badge.closest('td')!.getBoundingClientRect()
+    const bounds = badge.getBoundingClientRect()
+    const icon = badge.querySelector('svg')!.getBoundingClientRect()
+    const style = getComputedStyle(badge)
+    const available =
+      track.width -
+      icon.width -
+      parseFloat(style.columnGap) -
+      parseFloat(style.paddingInlineStart) -
+      parseFloat(style.paddingInlineEnd)
+    const range = document.createRange()
+    const text = node.firstChild!
+    const words = [...(text.textContent ?? '').matchAll(/\S+/g)].map((word) => {
+      range.setStart(text, word.index)
+      range.setEnd(text, word.index + word[0].length)
+      return [...range.getClientRects()]
+    })
+    const pieces = words.flat()
+    const within = (inner: DOMRect, outer: DOMRect) =>
+      inner.left >= outer.left - 0.5 &&
+      inner.top >= outer.top - 0.5 &&
+      inner.right <= outer.right + 0.5 &&
+      inner.bottom <= outer.bottom + 0.5
+    return {
+      available,
+      textWidth: pieces.reduce((width, piece) => width + piece.width, 0),
+      lines: new Set(pieces.map((piece) => Math.round(piece.top))).size,
+      wholeWords: words.every((word) => word.length === 1),
+      badgeFits: within(bounds, track),
+      iconFits: within(icon, bounds),
+      labelFits: pieces.every(
+        (piece) => within(piece, bounds) && piece.left >= icon.right - 0.5,
+      ),
+    }
+  })
+}
+
+function baselineOf(locator: Locator) {
+  return locator.evaluate((node) => {
+    const probe = document.createElement('span')
+    probe.style.display = 'inline-block'
+    node.prepend(probe)
+    const baseline = probe.getBoundingClientRect().bottom
+    probe.remove()
+    return baseline
+  })
+}
 
 test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
   page,
@@ -50,13 +111,12 @@ test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
     ru.adminTeachers.status.WAITING,
     ru.adminTeachers.justAdded,
   ]) {
-    const badge = row.getByText(text, { exact: true })
+    const badge = row.getByText(text, { exact: true }).locator('..')
     await expect(badge).toBeVisible()
     await expect(badge.locator('svg')).toBeVisible()
-    await expect(badge).toHaveCSS('white-space', 'nowrap')
-    const box = await badge.boundingBox()
-    expect(box!.x).toBeGreaterThanOrEqual(0)
-    expect(box!.x + box!.width).toBeLessThanOrEqual(widths.viewport)
+    const box = await boxOf(badge)
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(widths.viewport)
   }
 
   // and the "Add teacher" dialog fits too
@@ -75,6 +135,174 @@ test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
     const box = await control.boundingBox()
     expect(box!.x).toBeGreaterThanOrEqual(0)
     expect(box!.x + box!.width).toBeLessThanOrEqual(after.viewport)
+  }
+})
+
+test('[web-admin-teachers/R1-S9] Long Russian badges fit the narrow admin table', async ({
+  page,
+  request,
+  playwright,
+  baseURL,
+  isMobile,
+}) => {
+  // given three real account states, including a teacher created from the narrow page
+  const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  const activeName = `Активная ${suffix}`
+  const inactive = await createTeacher(request, `Неактивная ${suffix}`)
+  const active = await createTeacherAndLoginInUi(
+    page,
+    playwright,
+    baseURL,
+    activeName,
+  )
+  await page.context().clearCookies()
+  await page.setViewportSize({ width: 360, height: 800 })
+  await loginAsAdminInUi(page)
+  await page.getByLabel(en.uiLanguage.label).selectOption('ru')
+
+  const table = page.getByRole('table')
+  await expect(table).toHaveAccessibleName(ru.rail.teachers)
+  const teacherRow = (email: string) =>
+    table.locator('tbody').getByRole('row').filter({ hasText: email })
+  const inactiveRow = teacherRow(inactive.email)
+  await inactiveRow
+    .getByRole('button', { name: ru.adminTeachers.actions.deactivate })
+    .click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: ru.adminTeachers.deactivate.confirm })
+    .click()
+  await expect(
+    inactiveRow.getByText(ru.adminTeachers.status.DEACTIVATED),
+  ).toBeVisible()
+
+  const name = 'Мария Александровна Иванова-Ковалёва-Смирнова'
+  const email = `e2e-compact-${suffix}-${'x'.repeat(30)}@example.com`
+  const timeZone = 'America/Argentina/Rio_Gallegos'
+  await page.getByRole('button', { name: ru.adminTeachers.add }).click()
+  const dialog = page.getByRole('dialog')
+  const fields = ru.adminTeachers.create
+  await dialog.getByLabel(fields.name).fill(name)
+  await dialog.getByLabel(fields.email).fill(email)
+  await dialog.getByLabel(fields.timeZone).selectOption(timeZone)
+  await dialog.getByLabel(fields.nativeLanguage).selectOption('de')
+  await dialog.getByRole('button', { name: fields.submit }).click()
+
+  // when the reloaded list includes the new waiting teacher
+  const pinned = teacherRow(email)
+  const justAdded = pinned.getByText(ru.adminTeachers.justAdded, {
+    exact: true,
+  })
+  const waiting = pinned.getByText(ru.adminTeachers.status.WAITING, {
+    exact: true,
+  })
+  await expect(justAdded).toBeVisible()
+  await expect(waiting).toBeVisible()
+  for (const label of [justAdded, waiting]) {
+    const badge = label.locator('..')
+    await expect(badge.locator('svg')).toBeVisible()
+    await expect(badge.locator('svg')).toHaveAttribute('aria-hidden', 'true')
+    const geometry = await labelGeometry(label)
+    expect(geometry).toMatchObject({
+      badgeFits: true,
+      iconFits: true,
+      labelFits: true,
+      wholeWords: true,
+    })
+    // Different system fonts can fit the same label on one line. Under a wide font the
+    // sum of its glyph widths alone already exceeds the space after the icon and padding.
+    if (geometry.textWidth > geometry.available) {
+      expect(geometry.lines).toBeGreaterThan(1)
+    }
+  }
+
+  const rows = [
+    { row: pinned, email, status: ru.adminTeachers.status.WAITING },
+    {
+      row: teacherRow(active.email),
+      email: active.email,
+      status: ru.adminTeachers.status.ACTIVE,
+    },
+    {
+      row: inactiveRow,
+      email: inactive.email,
+      status: ru.adminTeachers.status.DEACTIVATED,
+    },
+  ]
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    const statusLeft = (await boxOf(waiting.locator('..'))).x
+    for (const teacher of rows) {
+      const cells = teacher.row.getByRole('cell')
+      const status = await boxOf(
+        teacher.row.getByText(teacher.status, { exact: true }).locator('..'),
+      )
+      expect(Math.abs(status.x - statusLeft)).toBeLessThanOrEqual(0.5)
+      const mail = await boxOf(
+        teacher.row.getByText(teacher.email, { exact: true }),
+      )
+      const zone = await boxOf(cells.nth(2))
+      expect(Math.abs(mail.y - zone.y)).toBeLessThanOrEqual(0.5)
+      for (const button of await cells.last().getByRole('button').all()) {
+        const bounds = await boxOf(button)
+        expect(bounds.y).toBeGreaterThanOrEqual(zone.y + zone.height - 0.5)
+        expect(bounds.x).toBeGreaterThanOrEqual(0)
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width + 0.5)
+        await expect(button.locator('svg')).toBeVisible()
+      }
+    }
+    for (const element of [table, page.locator('html')]) {
+      await expect(element).toHaveJSProperty(
+        'scrollWidth',
+        await element.evaluate((node) => node.clientWidth),
+      )
+    }
+  }
+
+  const buttons = pinned.getByRole('button')
+  await buttons.first().focus()
+  await page.keyboard.press('Tab')
+  await expect(buttons.last()).toBeFocused()
+
+  await page.getByLabel(ru.uiLanguage.label).selectOption('en')
+  await page.setViewportSize({ width: 360, height: 800 })
+  const html = page.locator('html')
+  await expect(html).toHaveJSProperty(
+    'scrollWidth',
+    await html.evaluate((node) => node.clientWidth),
+  )
+
+  if (!isMobile) {
+    await page.setViewportSize({ width: 1024, height: 800 })
+    const primary = await boxOf(pinned.getByRole('cell').first())
+    const firstAction = await boxOf(buttons.first())
+    const lastAction = await boxOf(buttons.last())
+    expect(firstAction.y).toBeLessThan(primary.y + primary.height)
+    expect(Math.abs(firstAction.y - lastAction.y)).toBeLessThanOrEqual(0.5)
+
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.getByLabel(en.uiLanguage.label).selectOption('ru')
+    for (const width of [1232, 1233]) {
+      await page.setViewportSize({ width, height: 800 })
+      const primary = await boxOf(pinned.getByRole('cell').first())
+      const firstAction = await boxOf(buttons.first())
+      if (width === 1232) {
+        expect(firstAction.y).toBeGreaterThanOrEqual(
+          primary.y + primary.height - 1,
+        )
+      } else {
+        expect(firstAction.y).toBeLessThan(primary.y + primary.height)
+      }
+      for (const label of [justAdded, waiting]) {
+        await expect(label.locator('..')).toHaveCSS('white-space', 'nowrap')
+        expect((await labelGeometry(label)).lines).toBe(1)
+      }
+      const nameBaseline = await baselineOf(
+        pinned.getByText(name, { exact: true }),
+      )
+      const wideStatusBaseline = await baselineOf(waiting)
+      expect(Math.abs(wideStatusBaseline - nameBaseline)).toBeLessThanOrEqual(1)
+    }
   }
 })
 

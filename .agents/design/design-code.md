@@ -282,6 +282,8 @@ Meanings are fixed: `t-*` are item types; `right`, `wrong`, `clock` are answer r
 
 Icon (`--icon-size-small`) + word, `--text-small`, weight 600, padding `--space-adjacent` by `--space-inline`, `--radius`, no wrapping. Tones: neutral, success, danger (the pairs in Colour). Teacher status: Active (success, `right`), Waiting for password (neutral, `clock`), Deactivated (neutral, `ban`). "Students send it" (homework part, `send`) is a neutral badge in the part heading.
 
+In the admin teacher table below `64rem`, long badge labels wrap between words as needed inside the badge. Keep the full text and the decorative icon beside the first line.
+
 ### Banner
 
 A block with the tone's fill and text, padding `--space-group`, `--radius`, icon at `--icon-size` and text side by side, no shadow. Error banners are `role="alert"`; success and neutral banners are `role="status"`. The icon is aligned to the first text line.
@@ -312,6 +314,7 @@ A flex row: the title and the count (muted) on the left, the page action on the 
 - Wide: one grid whose first and last tracks are the gutters, so a row's divider and hover fill run to the edge of the main area while the content stops at `--list-width`; no outer box, a divider above and below the table and between rows, `--color-surface` rows, hover `--color-surface-sunken`. Spare width is shared name 2 : status 1 : time zone 1. Header cells are `--text-small`, muted, 600. The left edge lines up with the page header.
 - Issued link and "Just added": the issued-link box sits in its own row directly after the teacher's row, one cell spanning all columns (`grid-column: 2 / -2` on wide, inside both gutters; a block on narrow), with the row and cell roles; its content is aligned with the name column and there is no divider between the teacher's row and its link row. "Just added" is a neutral badge with the `check` icon and the words "Just added", on the name line after the name (it wraps under the name when narrow), on the pinned row at the top.
 - Narrow: the header row is visually hidden with the visually hidden technique (never `display: none`, see Semantics), so its cells stay in the accessibility tree; each row is a block with the name and status on the first line, the email and the time zone on the second (one layout below `64rem`, the time zone on the email line at every narrow width), the actions below; dividers between rows, the table edge to edge.
+- The narrow admin teacher table uses equal bounded columns, so every status starts in the same place. Its badges may wrap within their tracks (see Badge).
 - Search and paging (a search field with a label, "Page 1 of 5" with previous and next buttons above and below) are part of the direction but ship later with the backend (a separate issue).
 
 ### Short link list

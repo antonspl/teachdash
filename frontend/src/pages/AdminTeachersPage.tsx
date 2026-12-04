@@ -96,10 +96,12 @@ function TeacherRow({
   }, [refocus, teacher.active, onRefocused])
 
   const actions = teacher.active ? (
-    <ButtonRow>
+    <ButtonRow flush>
       <Button
         key={linkAction}
-        variant="secondary"
+        variant="quiet"
+        icon="link"
+        rowAction
         disabled={busy}
         busy={busyAction === linkAction}
         busyLabel={t(`adminTeachers.busy.${linkAction}Link`)}
@@ -111,6 +113,8 @@ function TeacherRow({
       </Button>
       <Button
         variant="danger"
+        icon="userOff"
+        rowAction
         disabled={busy}
         onClick={(event) => onDeactivate(event.currentTarget)}
       >
@@ -118,11 +122,13 @@ function TeacherRow({
       </Button>
     </ButtonRow>
   ) : (
-    <ButtonRow>
+    <ButtonRow flush>
       <Button
         key="reactivate"
         ref={reactivate}
-        variant="secondary"
+        variant="quiet"
+        icon="userCheck"
+        rowAction
         disabled={busy}
         busy={busyAction === 'reactivate'}
         busyLabel={t('adminTeachers.busy.reactivate')}
@@ -138,14 +144,14 @@ function TeacherRow({
       name={teacher.name}
       badge={
         justAdded ? (
-          <StatusBadge tone="neutral" icon="check">
+          <StatusBadge tone="neutral" icon="check" wrapLabelOnNarrow>
             {t('adminTeachers.justAdded')}
           </StatusBadge>
         ) : undefined
       }
       detail={teacher.email}
       cells={[
-        <StatusBadge key="status" {...badges[status]}>
+        <StatusBadge key="status" {...badges[status]} wrapLabelOnNarrow>
           {t(`adminTeachers.status.${status}`)}
         </StatusBadge>,
         teacher.timeZone,
@@ -573,7 +579,7 @@ export function AdminTeachersPage() {
         ) : null}
       </PageContent>
       {shown && shown.length > 0 ? (
-        <DataTable label={title} columns={columns}>
+        <DataTable label={title} columns={columns} equalNarrowTracks>
           {shown.map((teacher) => (
             <TeacherRow
               key={teacher.id}

@@ -61,10 +61,12 @@ const ColumnsContext = createContext<readonly DataTableColumn[]>([])
 export function DataTable<const Columns extends readonly DataTableColumn[]>({
   label,
   columns,
+  equalNarrowTracks,
   children,
 }: {
   label: string
   columns: Columns & KnownShape<Columns>
+  equalNarrowTracks?: boolean
   children: ReactNode
 }) {
   const shape = columns.map((column) => column.size).join('-') as Shape
@@ -73,7 +75,11 @@ export function DataTable<const Columns extends readonly DataTableColumn[]>({
       <table
         role="table"
         aria-label={label}
-        className={cx(styles.table, presets[shape])}
+        className={cx(
+          styles.table,
+          presets[shape],
+          equalNarrowTracks && styles.equalNarrowTracks,
+        )}
       >
         <thead role="rowgroup" className={styles.head}>
           <tr role="row" className={styles.headRow}>
