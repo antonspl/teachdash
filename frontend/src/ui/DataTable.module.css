@@ -6,8 +6,10 @@
 }
 
 .shapePrimarySecondarySecondaryFit {
+  /* The status track must fit its non-wrapping badges before the time zone. */
   grid-template-columns:
-    var(--space-page) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto
+    var(--space-page) minmax(0, 2fr) minmax(min-content, 1fr) minmax(0, 1fr)
+    auto
     var(--list-gutter);
 }
 
@@ -133,7 +135,7 @@
   @container main (max-width: 72rem) {
     :root:lang(ru) .shapePrimarySecondarySecondaryFit {
       grid-template-columns:
-        var(--space-page) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr)
+        var(--space-page) minmax(0, 2fr) minmax(min-content, 1fr) minmax(0, 1fr)
         var(--list-gutter);
     }
 

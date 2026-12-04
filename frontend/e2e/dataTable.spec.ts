@@ -437,6 +437,22 @@ test.describe('Data table, wide', () => {
       0,
     )
   })
+
+  test('[web-client/R38-S2] The waiting status fits before the time zone at a 1024 px viewport', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 800 })
+    await mountDataTable(page, { lang: 'en' })
+
+    const waiting = page.getByText(en.adminTeachers.status.WAITING, {
+      exact: true,
+    })
+    const row = bodyRows(page).filter({ has: waiting })
+    await expect(waiting).toBeVisible()
+    const badge = await box(waiting)
+    const zone = await box(row.getByRole('cell', { name: 'Asia/Tokyo' }))
+    expect(badge.x + badge.width).toBeLessThanOrEqual(zone.x)
+  })
 })
 
 test('[web-client/R38-S3] Hover fills the whole row, to the edge, only where hover exists', async ({
