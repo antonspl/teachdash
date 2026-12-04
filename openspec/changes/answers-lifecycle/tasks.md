@@ -9,12 +9,12 @@
 
 ## 2. Test review
 
-- [ ] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
+- [x] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 Add the `FOR KEY SHARE` lock of the student's `course_assignments` row in its own statement to `AnswerRepository`, and call it in `AnswerService.submit` before `lockOpenLesson` (after the teacher and student rows for file types); no row is `ApiException.notFound()`. Verify R6-S1 to R6-S4 pass
-- [ ] 3.2 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green (in particular answers R2-S12 and `MediaCleanupAnswerRaceTest`) and the approved tests are unchanged
+- [x] 3.1 Add the `FOR KEY SHARE` lock of the student's `course_assignments` row in its own statement to `AnswerRepository`, and call it in `AnswerService.submit` before `lockOpenLesson` (after the teacher and student rows for file types); no row is `ApiException.notFound()`. Verify R6-S1 to R6-S4 pass
+- [x] 3.2 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green (in particular answers R2-S12 and `MediaCleanupAnswerRaceTest`) and the approved tests are unchanged
 
 ## Workflow follow-up
 
