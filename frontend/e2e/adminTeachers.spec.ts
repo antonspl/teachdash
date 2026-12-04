@@ -7,6 +7,8 @@ import {
   loginAsAdminInUi,
 } from './accounts'
 
+declare const process: { platform: string }
+
 async function boxOf(locator: Locator) {
   const box = await locator.boundingBox()
   if (!box) throw new Error('Expected a visible element with bounds')
@@ -144,6 +146,7 @@ test('[web-admin-teachers/R1-S9] Long Russian badges fit the narrow admin table'
   playwright,
   baseURL,
   isMobile,
+  browserName,
 }) => {
   // given three real account states, including a teacher created from the narrow page
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
@@ -261,7 +264,9 @@ test('[web-admin-teachers/R1-S9] Long Russian badges fit the narrow admin table'
 
   const buttons = pinned.getByRole('button')
   await buttons.first().focus()
-  await page.keyboard.press('Tab')
+  // macOS WebKit uses Option+Tab to visit all controls and links.
+  const isMacWebKit = browserName === 'webkit' && process.platform === 'darwin'
+  await page.keyboard.press(isMacWebKit ? 'Alt+Tab' : 'Tab')
   await expect(buttons.last()).toBeFocused()
 
   await page.getByLabel(ru.uiLanguage.label).selectOption('en')
