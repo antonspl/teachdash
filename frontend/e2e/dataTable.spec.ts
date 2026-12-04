@@ -409,7 +409,10 @@ test.describe('Data table, wide', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
-    await mountDataTable(page)
+    // Short statuses leave the intrinsic minimum inactive at this width.
+    await mountDataTable(page, {
+      rows: defaultRows.map((row) => ({ ...row, status: 'ACTIVE' })),
+    })
     const row = bodyRows(page).first()
     const [primary, status, zone, actions] = await Promise.all(
       [0, 1, 2, 3].map((index) => box(row.getByRole('cell').nth(index))),
