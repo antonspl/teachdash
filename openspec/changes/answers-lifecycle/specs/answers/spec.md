@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R6 A submit racing the end of the student's assignment never fails with a 500
-The system SHALL end a submit that races the end of the student's assignment (unassign, student removal or teacher deactivation) with 200 or the uniform 404, and the ending with its normal 204, never a 500. No answer SHALL be left for the ended assignment; other students' and other courses' answers stay. Assigning again starts with no answers, and a file of the deleted answers goes with media-cleanup. Another teacher's student: course-assignment R3 (also S3).
+The system SHALL end a submit that races the end of the student's assignment (unassign, student removal or teacher deactivation) with 200 or the uniform 404, and the ending with its normal 204, never a 500. No answer SHALL be left for the ended assignment; other students' and other courses' answers stay. Assigning again starts with no answers, and media-cleanup deletes their files unless linked again within the grace. Another teacher's student: course-assignment R3 (also S3).
 
 #### Scenario: answers/R6-S1 An unassign arriving during a first submit
 - **GIVEN** a logged-in student "Anna Smith" and a student "Борис" assigned to the course "English B1" (instruction "en", target "en") of teacher A, the lesson "Greetings" open for both, holding the gap-fill item "Cats" with the gap ("cat"), Борис's stored answer ["dog"], no answer of Anna in this course, and a stored answer of Anna in a second course of teacher A; the test holds the item row `FOR UPDATE` in its own transaction
