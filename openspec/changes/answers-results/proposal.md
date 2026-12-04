@@ -2,7 +2,7 @@
 
 ## Clarifications
 
-Issue #129. Questions asked and answers, in the order given. Answers 1 and 3 to 6 are marked "main agent" because the engineer delegated the spec questions of this issue to the main agent; answer 2 is the engineer's own.
+Issue #129. Questions asked and answers, in the order given. Answers 1 and 3 to 8 are marked "main agent" because the engineer delegated the spec questions of this issue to the main agent; answer 2 is the engineer's own.
 
 1. Q: Which lessons may a student read results of, and where? A: `GET /api/student/courses/{courseId}/lessons/{lessonId}/answers`, only for a lesson open to the student, with the same 404 as the lesson read (student-content R4: closed, unassigned, foreign, other course's lesson, unknown or malformed id, removed student, deactivated teacher). A teacher or admin gets 403, no session 401. [decided by the main agent, on the engineer's delegation]
 2. Q: Does the student see the accepted answers in their results? A: Yes. Engineer's words: "С правильными ответами" ("После отправки ученик видит принятые варианты и может отправить ответ заново уже с ними"). The design code (#171) had deferred this; the engineer knew that. A student entry has exactly `itemId`, `result`, `answer`, `submittedAt`, `itemChanged`, `acceptedAnswers`. [decided by the ENGINEER on 2026-12-04, in the session; not a delegated answer]
@@ -16,6 +16,8 @@ Issue #129. Questions asked and answers, in the order given. Answers 1 and 3 to 
 4. Q: What does a teacher entry hold? A: `itemId`, `result`, `answer`, `submittedAt`, `itemChanged` plus `item: {type, title, payload}`, the item as answered, from the snapshot, including the accepted answers. [decided by the main agent, on the engineer's delegation]
 5. Q: Which items are listed, and in which shape? A: Both reads return a flat array of answered items only, in part position and then item position, `[]` when there are none. Unanswered items are not listed, so the result of an item has three states: no entry, `correct` or `wrong`, `unchecked`. [decided by the main agent, on the engineer's delegation]
 6. Q: Is research needed? A: No; the code and the specs answer the questions. [decided by the main agent, on the engineer's delegation]
+7. Q: What does `answer` hold in both reads? A: `answer` stays the stored value, the student's own answer as sent; a new type's `validateAnswer` must store only that (critic-1 F7). [decided by the main agent, on the engineer's delegation]
+8. Q: What is the type rule for the snapshot in the teacher read? A: `type` is a string, `title` is a string or null (an item title is optional), `payload` is an object; a missing `title` property is corrupt (the submit always writes it), so it is a 500, like `{}`. No value the submit can legally store gives a 500 in either read (design 7). [decided by the main agent, on the engineer's delegation]
 
 Research angles: none agreed (answer 6).
 
