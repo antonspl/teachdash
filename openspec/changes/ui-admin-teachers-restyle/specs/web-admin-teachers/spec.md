@@ -49,15 +49,16 @@ The admin page SHALL show one localized Teachers heading, the count from the las
 - **THEN** the translated Just added badge uses the neutral tone and decorative check icon in the name cell with the teacher's name
 
 #### Scenario: web-admin-teachers/R1-S8 A failed refresh keeps the last list and count
-- **GIVEN** the teacher list and its count are shown, and an action causes a list refresh
+- **GIVEN** the teacher list and its count are shown, and the admin successfully issues a new link for a teacher already in that list, triggering a refresh
 - **WHEN** the refresh fails
 - **THEN** the last successful list and its teacher count stay visible while an error alert and secondary Try again action appear in the list area
-- **AND** the count includes teacher rows only, independent of any issued-link follow row
+- **AND** the issued link is visible in a separate follow row after its teacher, and that additional row is excluded from the count
 
 #### Scenario: web-admin-teachers/R1-S9 Long Russian badges fit the narrow table
 - **GIVEN** the Russian admin page is 360 CSS px wide in desktop Chromium on Linux, with a long name, email and time zone on a newly created Waiting for password teacher and with ordinary Active and Deactivated rows
 - **WHEN** the refreshed list includes the newly created teacher
-- **THEN** its full «Только что добавлена» and «Ожидает пароля» badges are visible with their respective icons, and a badge label can wrap at word boundaries when it needs more than the available line
+- **THEN** its full «Только что добавлена» and «Ожидает пароля» badges are visible with their respective icons, and the overlong Just added label wraps onto multiple lines at word boundaries
+- **AND** each badge fits inside its assigned track, and the full label and icon fit inside their badge without clipping or overlap
 - **AND** the status badges start at the same horizontal position on every row, the time zones align with their emails, and row actions remain visible below
 - **AND** neither the table nor the document scrolls horizontally
 
@@ -196,9 +197,11 @@ the teacher's row is not in the list, the link SHALL be shown above the list. Cl
 
 #### Scenario: web-admin-teachers/R3-S8 A standalone link keeps its state when its teacher arrives
 - **GIVEN** a just-created teacher is absent while the list is refreshing and their issued link is shown above the list, with its Copy feedback visible and focus within the box
+- **AND** in a separate run the admin deliberately moves focus to the available Add teacher button during the held refresh
 - **WHEN** the refresh succeeds and returns that teacher
 - **THEN** the same active link appears once, in the full-span row immediately after the teacher
-- **AND** the Copy feedback persists and focus stays on the equivalent control in the moved box
+- **AND** the Copy feedback persists, with focus restored to the equivalent control in the moved box if focus was still inside it
+- **AND** in the separate run Add teacher retains focus
 
 ### Requirement: R4 Deactivate and reactivate
 
