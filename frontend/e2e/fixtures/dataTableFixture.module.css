@@ -1,0 +1,15 @@
+/* A stand-in for AppFrame's main column: offset by the rail from 64rem, and the same size
+   container, so the container query units of the tokens resolve as in the app. */
+.column {
+  container: main / inline-size;
+}
+
+@media (min-width: 64rem) {
+  .column {
+    margin-inline-start: var(--rail-width);
+  }
+}
+
+.main {
+  padding-block: var(--space-section);
+}

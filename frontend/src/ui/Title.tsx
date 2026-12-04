@@ -5,14 +5,21 @@ import styles from './Title.module.css'
 export function Title({
   children,
   tabIndex,
+  noMargin,
   ref,
 }: {
   children: ReactNode
   tabIndex?: number
+  // No bottom margin: the parent (`PageHeader`) owns the space below.
+  noMargin?: boolean
   ref?: Ref<HTMLHeadingElement>
 }) {
   return (
-    <h1 ref={ref} tabIndex={tabIndex} className={styles.title}>
+    <h1
+      ref={ref}
+      tabIndex={tabIndex}
+      className={noMargin ? `${styles.title} ${styles.noMargin}` : styles.title}
+    >
       {children}
     </h1>
   )

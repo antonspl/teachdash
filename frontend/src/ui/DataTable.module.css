@@ -1,0 +1,233 @@
+/* Wide (64rem and wider): one grid whose first and last tracks are the gutters, so a row's
+   divider and hover fill reach the main area's edge while the content stops at the list width. */
+.table {
+  display: grid;
+  inline-size: 100%;
+}
+
+.shapePrimarySecondarySecondaryFit {
+  /* The status track must fit its non-wrapping badges before the time zone. */
+  grid-template-columns:
+    var(--space-page) minmax(0, 2fr) minmax(min-content, 1fr) minmax(0, 1fr)
+    auto
+    var(--list-gutter);
+}
+
+.head,
+.body,
+.headRow,
+.row,
+.followRow {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+/* Each row owns its divider below; the first data row also owns the one above it (so it is
+   there at narrow, where the header row is hidden). A row with a follow row drops its own
+   divider, and the follow row carries the one below the pair. */
+.row,
+.followRow {
+  background-color: var(--color-surface);
+  border-block-end: var(--border-width) solid var(--color-divider);
+}
+
+.body > .row:first-child {
+  border-block-start: var(--border-width) solid var(--color-divider);
+}
+
+.row {
+  transition: background-color var(--duration-fast);
+}
+
+.hasFollow {
+  border-block-end: 0;
+}
+
+@media (hover: hover) {
+  .row:hover {
+    background-color: var(--color-surface-sunken);
+  }
+}
+
+/* The actions cell holds the consumer's button row, whose own top margin has no place here. */
+.actions > * {
+  margin-block-start: 0;
+}
+
+@media (min-width: 64rem) {
+  /* The first lines of the cells (name, status, time zone, action labels) share a baseline. */
+  .row {
+    align-items: baseline;
+  }
+
+  .headRow > :first-child,
+  .row > :first-child {
+    grid-column: 2;
+  }
+
+  .followCell {
+    grid-column: 2 / -2;
+  }
+}
+
+.headCell,
+.cell,
+.primary {
+  padding-block: var(--space-group);
+  padding-inline-end: var(--space-block);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.headCell:last-child,
+.cell:last-child {
+  padding-inline-end: 0;
+}
+
+.headCell {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-height-small);
+}
+
+.cell {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.followCell {
+  padding-block-end: var(--space-group);
+}
+
+.name {
+  font-weight: var(--weight-strong);
+}
+
+.detail {
+  color: var(--color-text-muted);
+}
+
+.nameLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-inline);
+}
+
+/* The visually hidden rule, copied: the actions column's header at every width. */
+.hidden {
+  position: absolute;
+  inline-size: var(--size-visually-hidden);
+  block-size: var(--size-visually-hidden);
+  margin: calc(-1 * var(--size-visually-hidden));
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+/* Russian: the actions take their own line under the name when the main container is 72rem
+   or less. The track goes from the template, and the hidden actions header is placed
+   explicitly so that it leaves no implicit column. English is untouched. */
+@media (min-width: 64rem) {
+  @container main (max-width: 72rem) {
+    :root:lang(ru) .shapePrimarySecondarySecondaryFit {
+      grid-template-columns:
+        var(--space-page) minmax(0, 2fr) minmax(min-content, 1fr) minmax(0, 1fr)
+        var(--list-gutter);
+    }
+
+    :root:lang(ru) .hidden {
+      grid-column: 1 / -1;
+    }
+
+    :root:lang(ru) .actions {
+      grid-column: 2 / -2;
+      grid-row: 2;
+      padding-block-start: 0;
+    }
+  }
+}
+
+/* Narrow (below 64rem), one layout at every width: the table is a block, the header row is
+   visually hidden, and each row is a 2 by 3 grid with the rows' inline padding. */
+@media (max-width: 63.999rem) {
+  .table,
+  .head,
+  .body,
+  .followRow {
+    display: block;
+  }
+
+  /* The hidden header row: the visually hidden rule, never `display: none`, so its cells
+     stay in the accessibility tree. */
+  .headRow {
+    display: block;
+    position: absolute;
+    inline-size: var(--size-visually-hidden);
+    block-size: var(--size-visually-hidden);
+    margin: calc(-1 * var(--size-visually-hidden));
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .headCell {
+    display: block;
+  }
+
+  /* Both tracks keep their content's minimum (the name basis and a badge, which never wraps);
+     the track beside the name is bounded at half the row, so a long time zone wraps inside it. */
+  .row {
+    display: grid;
+    grid-template-columns: minmax(min-content, 1fr) minmax(min-content, 50%);
+    column-gap: var(--space-inline);
+    padding-block: var(--space-group);
+  }
+
+  .row,
+  .followRow {
+    padding-inline: var(--space-group);
+  }
+
+  .cell,
+  .primary {
+    padding-block: 0;
+    padding-inline-end: 0;
+  }
+
+  .primary {
+    min-inline-size: var(--name-min-width);
+  }
+
+  .followCell {
+    display: block;
+  }
+
+  /* The primary cell spans rows 1 and 2 as a subgrid: the name line is row 1 and the email
+     row 2, shared with the time zone beside it, so the time zone stays on the email line when
+     the name or the badge wraps. */
+  .areaPrimary {
+    display: grid;
+    grid-area: 1 / 1 / 3 / 2;
+    grid-template-rows: subgrid;
+  }
+
+  .areaEndTop {
+    grid-area: 1 / 2;
+  }
+
+  .areaEndBottom {
+    grid-area: 2 / 2;
+  }
+
+  .areaFull {
+    grid-area: 3 / 1 / 4 / 3;
+  }
+
+  .cell.areaFull {
+    padding-block-start: var(--space-group);
+  }
+}
