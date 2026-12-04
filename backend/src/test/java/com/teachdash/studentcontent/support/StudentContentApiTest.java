@@ -4,10 +4,13 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,6 +71,54 @@ public abstract class StudentContentApiTest extends LessonAccessApiTest {
 				.body("code", equalTo("NOT_FOUND"))
 				.body("$", not(hasKey("errors")))
 				.header("Cache-Control", containsString("no-store"));
+	}
+
+	protected static Response listCourses(TestClient client) {
+		return client.get("/api/student/courses");
+	}
+
+	protected static Response listLessons(TestClient client, Object courseId) {
+		return client.get("/api/student/courses/" + courseId + "/lessons");
+	}
+
+	protected void setInactive(UUID userId) {
+		jdbc.sql("update users set active = false where id = :id").param("id", userId).update();
+	}
+
+	protected static void assertForbidden(Response response) {
+		response.then().statusCode(403).body("code", equalTo("FORBIDDEN"));
+	}
+
+	protected static void assertUnauthenticated(Response response) {
+		response.then().statusCode(401).body("code", equalTo("UNAUTHENTICATED"));
+	}
+
+	/** 200 with an array whose items have exactly the given properties; returns the titles in order. */
+	protected static List<String> titles(Response response, String... properties) {
+		response.then().statusCode(200).header("Cache-Control", containsString("no-store"));
+		JsonNode body = tree(response);
+		List<String> titles = new ArrayList<>();
+		for (JsonNode item : body) {
+			List<String> names = new ArrayList<>();
+			item.propertyNames().forEach(names::add);
+			assertEquals(Set.of(properties), Set.copyOf(names), item.toString());
+			titles.add(item.get("title").asString());
+		}
+		return titles;
+	}
+
+	protected static void assertEmptyList(Response response) {
+		response.then().statusCode(200)
+				.header("Cache-Control", containsString("no-store"))
+				.body("size()", equalTo(0));
+	}
+
+	protected static List<String> courseTitles(Response response) {
+		return titles(response, "id", "title", "instructionLanguage", "targetLanguage");
+	}
+
+	protected static List<String> lessonTitles(Response response) {
+		return titles(response, "id", "title", "open");
 	}
 
 	/** A student of the teacher assigned to the course. */
@@ -154,7 +205,7 @@ public abstract class StudentContentApiTest extends LessonAccessApiTest {
 
 	/** Creates one item per type in the part, in the order of {@link #allTypePayloads}; returns the item ids. */
 	protected List<UUID> createAllTypeItems(UUID teacherId, UUID partId) {
-		List<UUID> ids = new java.util.ArrayList<>();
+		List<UUID> ids = new ArrayList<>();
 		int position = 1;
 		for (Map.Entry<String, String> entry : allTypePayloads().entrySet()) {
 			ids.add(createItem(teacherId, partId, entry.getKey(), entry.getValue(), position++, "Item " + entry.getKey()));
