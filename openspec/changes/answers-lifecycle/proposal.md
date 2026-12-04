@@ -9,10 +9,11 @@ Issue #128. Branch `answers-lifecycle`, from `main`. The decisions, as given:
 | 1 | Scope: one ADDED requirement in `answers`, R6; R7 stays unused; no MODIFIED requirement; no migration. Reason: #126 already specified, built and tested the rest of the issue (see "What #126 already covers"). | Main agent, on the engineer's delegation |
 | 2 | Backups: #128 does not wait for #11 (database backups) and #234 (media backups). It fixes the bug now and adds no new deletion. Both stay separate issues, to be done before the first release (M2). | The engineer, 2026-12-04 (not a delegated answer) |
 | 3 | No research: the cause and the fix are known. | Main agent, on the engineer's delegation |
+| 4 | Course delete has no scenario: no endpoint exists (#131); the fix covers it. R6's three endings stay. | Main agent, on the engineer's delegation, as a result of the spec critique |
 
 ## Research angles
 
-None agreed: the engineer's delegation (decision 3) says the cause and the fix are known. The facts come from the code (`AnswerService`, `AnswerRepository`, the assignment, student removal and teacher deactivation paths) and from a throwaway PostgreSQL 17 run, see Why.
+None agreed: the main agent decided (decision 3), on the engineer's delegation, that the cause and the fix are known. The facts come from the code (`AnswerService`, `AnswerRepository`, the assignment, student removal and teacher deactivation paths) and from a throwaway PostgreSQL 17 run, see Why.
 
 ## Why
 
@@ -20,7 +21,7 @@ Issue #128 asks that unassigning a student, removing a student or deactivating a
 
 The first submit of a gap-fill item racing the end of the student's assignment (unassign, student removal, or teacher deactivation, which uses the same cascade) can deadlock in PostgreSQL. The submit locks the `lesson_access` row `FOR SHARE` and then its insert needs the `course_assignments` row (foreign key check); the ending request holds the `course_assignments` row (its delete) and its cascade needs the `lesson_access` row. PostgreSQL aborts one of them, and `ApiExceptionHandler` turns that into a 500 (read from the code). The loser is rolled back, so data stays consistent, but the user gets an error and the order is not what the specs promise.
 
-Evidence, exactly: the deadlock for unassign and for student removal was reproduced in SQL on the real migrations, with a pause widening the window, not through the API. Teacher deactivation was not run; it uses the same cascade (from code). Resubmit against unassign, submit against lesson delete and submit against item delete do not deadlock (SQL). File types (`linksFiles`) lock the teacher row first and are not affected (from code).
+Evidence, exactly: the deadlock was reproduced in SQL on the real migrations, with a pause widening the window, not through the API, for the unassign, for the `teacher_students` delete (which student removal and teacher deactivation share) and for a course delete (its cascade reaches `course_assignments` and `lesson_access`); each deadlocks without the fix and is clean with it (spec critic). The deactivation and removal endpoints themselves were not run. No course-delete endpoint exists yet: #131 will add it and inherits the fix. Resubmit against unassign, submit against lesson delete and submit against item delete do not deadlock (SQL). File types (`linksFiles`) lock the teacher row first and are not affected (from code).
 
 ## What #126 already covers
 
