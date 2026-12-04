@@ -1,0 +1,27 @@
+# Tasks
+
+## 1. Admin page header, teacher table and issued-link flow
+
+- [ ] 1.1 Capture the populated card-list baseline on /admin with a disposable local admin before the first production-code change. Verify the screenshot is in `frontend/screenshots/ui-admin-teachers-restyle/before/` or record why that state could not be captured.
+- [ ] 1.2 Replace the admin-only cabinet heading and toolbar with the full-width Page composition, a single PageHeader action, FrameBanner and the named DataTable. Implement localized teacher-count states, keep list feedback aligned and use the secondary list retry. Verify `web-admin-teachers/R1-S1`, `R1-S2`, `R1-S3`, `R1-S5`, `R1-S6` and `R1-S8` in `AdminTeachersPage.test.tsx`, with translated list loading, zero, failure, retry and retained count.
+- [ ] 1.3 Preserve AppFrame control behavior and verify the stable Add teacher opener and dialog focus through the layout switch in existing `web-client/R36-S18` tests. Update `R36-S19` checks in `frame.test.tsx` and `rail.spec.ts` for the one action inside main at both widths. Update old admin heading assertions in `App.test.tsx`, `frame.test.tsx`, `auth.spec.ts` and `russianFit.spec.ts` where they refer to the replaced title, retaining their scenario IDs and routing assertions.
+- [ ] 1.4 Place the pinned teacher's badge beside their name, and place the link immediately after its teacher in one cell spanning all columns. Keep the standalone box above list feedback when the teacher is absent, including refresh failure. Preserve one-link state, copy feedback and focus through the move and dismissal. Verify `web-admin-teachers/R1-S7`, `R2-S1`, `R2-S8`, `R3-S1` to `R3-S8` using `AdminTeachersPage.test.tsx`, `IssuedLink.test.tsx` and `adminTeachers.spec.ts`, including held refresh, link ownership and follow-row semantics. Keep Copy primary within the link group and cap the content inside the full-span cell.
+- [ ] 1.5 Adapt teacher, action and follow-row selectors in the affected unit and browser tests, including `adminTeachers.spec.ts`, `adminDialogs.spec.ts`, `busyButton.spec.ts` and `russianFit.spec.ts`. Preserve test contracts for native-language load and validation, link issuance, action errors, busy states and relaunch after session end. Run the affected Vitest files and targeted `npm --prefix frontend run test:e2e -- adminTeachers.spec.ts adminDialogs.spec.ts auth.spec.ts rail.spec.ts busyButton.spec.ts russianFit.spec.ts --project=desktop-chromium --grep-invert zshots`.
+
+## 2. Compact status layout and row action styling
+
+- [ ] 2.1 Opt /admin into shared bounded narrow tracks and compact badge word wrapping. Preserve status alignment across rows, time zone on the email line, and icons with complete localized labels. Align the visible badge word with the wide-row text baseline. Clarify the approved exception in the existing Badge and Data table sections of design-code.md and run `scripts/check-design-index`. Keep the shared default DataTable non-wrapping badge assertions.
+- [ ] 2.2 Verify `web-admin-teachers/R1-S4` and `R1-S9` on the route, including the Russian Waiting for password + Just added pair after creation at 360 CSS px, extra Active and Deactivated rows, the table and document widths, email/time-zone geometry, common status starts, full labels, icons and visible actions. Drop the /admin-specific nowrap assertion only where it conflicts with the approved exception. Verify a long time zone at 360, keyboard use and 320 px reflow as in the design.
+- [ ] 2.3 Use the existing row action variants and icons, without relying on generic action-group margin overrides, and check English inline actions, Russian actions at the 72rem boundary and the wide badge baseline. Verify in targeted `npm --prefix frontend run test:e2e -- adminTeachers.spec.ts dataTable.spec.ts busyButton.spec.ts russianFit.spec.ts --project=desktop-chromium --grep-invert zshots`, including the Linux Chromium run in CI, and keep the established shared DataTable tests green.
+
+## 3. Deactivation confirmation and feedback
+
+- [ ] 3.1 Change the EN/RU labels of the confirmation actions in their existing keys. Keep safe dismissal first and initially focused, with the destructive fill used for confirmation. Keep row Deactivate as danger text and preserve disable, focus, error and release-warning behavior. Verify `web-admin-teachers/R4-S1` to `R4-S8` in `AdminTeachersPage.test.tsx` and `web-client/R32-S1` to `R32-S7` in targeted `npm --prefix frontend run test:e2e -- adminDialogs.spec.ts busyButton.spec.ts --project=desktop-chromium --grep-invert zshots`.
+- [ ] 3.2 Run frontend lint, format check, Vitest, build and `scripts/check-scenario-coverage.sh` with the final selectors and localized copy. Confirm every new or changed scenario has ID-prefixed proof and each inherited scenario keeps its coverage.
+
+## Workflow follow-up
+
+- After the main UI slice, capture the working shots of the current state per the design's shot list and `.agents/zshots.md`.
+- After the last slice, assign the full desktop-chromium, phone-chrome and phone-safari Playwright run to the test-runner. Once it passes, capture the final agreed desktop shots and record live-check steps and any unreachable states.
+- Run the code-gate and visual reviews. Request the engineer's code approval with the commit range, screenshot path and PR live-check plan.
+- After code approval, sync the deltas by archiving the change in this same PR, verify scenario coverage and mark the PR ready for final code-owner review.
