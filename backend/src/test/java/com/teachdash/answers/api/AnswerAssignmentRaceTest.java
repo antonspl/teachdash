@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import java.sql.SQLException;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.Set;
@@ -70,6 +69,9 @@ class AnswerAssignmentRaceTest extends AnswersApiTest {
 		finally {
 			lock.release();
 			pool.shutdownNow();
+			if (!pool.awaitTermination(REQUEST_LIMIT.toSeconds(), TimeUnit.SECONDS)) {
+				throw new AssertionError("a request did not end within " + REQUEST_LIMIT + " after the race");
+			}
 		}
 	}
 

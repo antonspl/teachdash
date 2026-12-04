@@ -32,17 +32,29 @@ public final class HeldLock implements AutoCloseable {
 	/** Opens a transaction and runs the locking select, whose parameters are the given ids. */
 	public HeldLock(DataSource dataSource, String lockingSelect, UUID... ids) throws SQLException {
 		connection = dataSource.getConnection();
-		connection.setAutoCommit(false);
-		try (PreparedStatement statement = connection.prepareStatement(lockingSelect)) {
-			for (int i = 0; i < ids.length; i++) {
-				statement.setObject(i + 1, ids[i]);
+		try {
+			connection.setAutoCommit(false);
+			try (PreparedStatement statement = connection.prepareStatement(lockingSelect)) {
+				for (int i = 0; i < ids.length; i++) {
+					statement.setObject(i + 1, ids[i]);
+				}
+				statement.executeQuery();
 			}
-			statement.executeQuery();
+			try (PreparedStatement statement = connection.prepareStatement("select pg_backend_pid()");
+					ResultSet pidRow = statement.executeQuery()) {
+				pidRow.next();
+				pid = pidRow.getInt(1);
+			}
 		}
-		try (PreparedStatement statement = connection.prepareStatement("select pg_backend_pid()");
-				ResultSet pidRow = statement.executeQuery()) {
-			pidRow.next();
-			pid = pidRow.getInt(1);
+		catch (SQLException | RuntimeException e) {
+			try {
+				connection.rollback();
+				connection.close();
+			}
+			catch (SQLException closing) {
+				e.addSuppressed(closing);
+			}
+			throw e;
 		}
 	}
 
@@ -64,7 +76,7 @@ public final class HeldLock implements AutoCloseable {
 	}
 
 	/**
-	 * Waits until a backend that is not in {@code known} waits behind the lock, and adds it to {@code known}. Fails with
+	 * Waits until one backend that is not in {@code known} waits behind the lock, and adds it to {@code known}. Fails with
 	 * the given description when the request ends first or the limit passes.
 	 */
 	public void awaitNewWaiter(JdbcClient jdbc, Set<Integer> known, String description, Future<?> request) {
@@ -72,6 +84,9 @@ public final class HeldLock implements AutoCloseable {
 		while (System.nanoTime() < deadline) {
 			Set<Integer> now = waiters(jdbc);
 			now.removeAll(known);
+			if (now.size() > 1) {
+				throw new AssertionError(description + ": more than one new backend waits behind the held lock: " + now);
+			}
 			if (!now.isEmpty()) {
 				known.addAll(now);
 				return;
