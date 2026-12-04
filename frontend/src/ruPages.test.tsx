@@ -244,8 +244,8 @@ test('[web-client/R15-S3] Russian pages show Russian text: the cabinets and Prof
 test('[web-client/R15-S3] Russian pages show Russian text: the admin list and its states', async () => {
   backend('ADMIN')
   const view = open('/admin')
-  await heading(ru.cabinet.admin)
-  expect(ru.cabinet.admin).toBe('Кабинет администратора')
+  await heading(ru.rail.teachers)
+  expect(ru.rail.teachers).toBe('Учителя')
   await screen.findByText('Борис')
   for (const text of [
     ru.adminTeachers.status.ACTIVE,
@@ -380,7 +380,7 @@ test('[web-client/R15-S3] Russian pages show Russian text: the create and deacti
   fireEvent.click(screen.getByRole('button', { name: ru.issuedLink.close }))
 
   // deactivate dialog
-  const row = screen.getByText('Вера').closest('li') as HTMLElement
+  const row = screen.getByText('Вера').closest('tr') as HTMLElement
   fireEvent.click(
     within(row).getByRole('button', {
       name: ru.adminTeachers.actions.deactivate,
@@ -630,9 +630,9 @@ test('[web-client/R15-S4] Names and roles keep their case', async () => {
     'POST admin/users/2/reset-link': () => json({ link: 'http://x/#token=t' }),
   })
   open('/admin', false)
-  const [invited, reset] = await within(
-    await screen.findByRole('list'),
-  ).findAllByRole('listitem')
+  const table = await screen.findByRole('table', { name: ru.rail.teachers })
+  const body = table.querySelector('tbody')!
+  const [invited, reset] = within(body).getAllByRole('row')
   const invite = within(invited).getByRole('button', {
     name: 'Новое приглашение',
   })

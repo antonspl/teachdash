@@ -15,7 +15,6 @@ export function IssuedLink({
   name,
   link,
   onClose,
-  standalone = false,
   copy: givenCopy,
   onCopyChange,
   focusMemoryRef,
@@ -23,8 +22,6 @@ export function IssuedLink({
   name: string
   link: string
   onClose: () => void
-  // Shown outside a row (above the list): leaves space below it.
-  standalone?: boolean
   copy?: CopyStatus
   onCopyChange?: (copy: CopyStatus) => void
   focusMemoryRef?: RefObject<number | null>
@@ -68,7 +65,7 @@ export function IssuedLink({
   return (
     <section
       ref={box}
-      className={`${styles.box} ${standalone ? styles.standalone : ''}`}
+      className={styles.box}
       onFocus={(event) => {
         if (focusMemoryRef) {
           focusMemoryRef.current = controls().indexOf(event.target)

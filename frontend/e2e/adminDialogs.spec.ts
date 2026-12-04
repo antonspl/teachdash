@@ -17,7 +17,10 @@ const DEACTIVATE = '**/api/admin/teachers/*/deactivate'
 async function openAdminWithTeacher(page: Page, name = 'Anna Petrova') {
   const teacher = await createTeacher(page.request, name)
   await page.goto('/admin')
-  const row = page.getByRole('listitem').filter({ hasText: teacher.email })
+  const row = page
+    .locator('tbody')
+    .getByRole('row')
+    .filter({ hasText: teacher.email })
   await expect(row).toBeVisible()
   return row
 }

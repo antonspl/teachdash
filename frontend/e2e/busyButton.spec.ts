@@ -184,7 +184,7 @@ test('[web-client/R29-S2] Create teacher and a row button never get narrower whi
 
   for (const [code, t] of LANGUAGES) {
     await switchLanguage(page, code)
-    const row = page.getByRole('listitem').filter({ hasText: name })
+    const row = page.locator('tbody').getByRole('row').filter({ hasText: name })
     await expect(
       row.getByRole('button', { name: t.adminTeachers.actions.resetLink }),
     ).toBeVisible()

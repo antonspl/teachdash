@@ -543,41 +543,35 @@ test.describe('Desktop rail', () => {
     await expect(page.getByRole('banner')).toHaveCount(0)
   })
 
-  test('[web-client/R36-S19] Create teacher sits right-aligned in main, with no bar of its own', async ({
+  test('[web-client/R36-S19] Add teacher sits beside the title inside main', async ({
     page,
-    playwright,
-    baseURL,
+    request,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
-    await createTeacher(await playwright.request.newContext({ baseURL }))
+    await createTeacher(request)
     await loginAsAdminInUi(page)
-    const action = page.getByRole('button', { name: en.adminTeachers.add })
-    await expect(action).toBeVisible()
-    const result = await action.evaluate((node) => {
-      const main = document.querySelector('main')!
-      const bar = node.parentElement!
-      const barStyle = getComputedStyle(bar)
-      const mainStyle = getComputedStyle(main)
-      const mainBox = main.getBoundingClientRect()
-      const title = main.querySelector('h1')!.getBoundingClientRect()
-      return {
-        inMain: main.contains(node),
-        above: node.getBoundingClientRect().bottom <= title.top,
-        rightGap:
-          mainBox.right -
-          parseFloat(mainStyle.paddingRight) -
-          node.getBoundingClientRect().right,
-        background: barStyle.backgroundColor,
-        border: barStyle.borderTopWidth + barStyle.borderBottomWidth,
-        padding: barStyle.paddingTop + barStyle.paddingLeft,
-      }
+    const main = page.getByRole('main')
+    const title = main.getByRole('heading', {
+      level: 1,
+      name: en.rail.teachers,
     })
-    expect(result.inMain).toBe(true)
-    expect(result.above).toBe(true)
-    expect(Math.abs(result.rightGap)).toBeLessThanOrEqual(1)
-    expect(result.background).toBe('rgba(0, 0, 0, 0)')
-    expect(result.border).toBe('0px0px')
-    expect(result.padding).toBe('0px0px')
+    const action = page.getByRole('button', { name: en.adminTeachers.add })
+    await expect(action).toHaveCount(1)
+    await expect(
+      main.getByRole('button', { name: en.adminTeachers.add }),
+    ).toBeVisible()
+    const titleBox = (await title.boundingBox())!
+    const actionBox = (await action.boundingBox())!
+    const tableBox = (await main.getByRole('table').boundingBox())!
+    expect(actionBox.x).toBeGreaterThan(titleBox.x + titleBox.width)
+    expect(actionBox.y).toBeLessThan(titleBox.y + titleBox.height)
+    expect(actionBox.y + actionBox.height).toBeGreaterThan(titleBox.y)
+    expect(actionBox.y + actionBox.height).toBeLessThanOrEqual(tableBox.y)
+
+    await action.click()
+    await expect(
+      page.getByRole('dialog', { name: en.adminTeachers.create.title }),
+    ).toBeVisible()
   })
 })
 
@@ -647,28 +641,28 @@ test('[web-client/R36-S13] At 360 px the main area is a size container named mai
   ).toBe(true)
 })
 
-test('[web-client/R36-S19] Below 64rem Create teacher sits under the header as before', async ({
+test('[web-client/R36-S19] Below 64rem Add teacher stays inside main under its heading', async ({
   page,
-  playwright,
-  baseURL,
+  request,
 }) => {
   await page.setViewportSize({ width: 360, height: 800 })
-  await createTeacher(await playwright.request.newContext({ baseURL }))
+  await createTeacher(request)
   await loginAsAdminInUi(page)
-  const action = page.getByRole('button', { name: en.adminTeachers.add })
+  const main = page.getByRole('main')
+  const title = main.getByRole('heading', { level: 1, name: en.rail.teachers })
+  const action = main.getByRole('button', { name: en.adminTeachers.add })
+  await expect(
+    page.getByRole('button', { name: en.adminTeachers.add }),
+  ).toHaveCount(1)
   await expect(action).toBeVisible()
-  const result = await action.evaluate((node) => {
-    const header = document.querySelector('header')!.getBoundingClientRect()
-    const box = node.getBoundingClientRect()
-    return {
-      inMain: document.querySelector('main')!.contains(node),
-      underHeader: box.top >= header.bottom,
-      rightGap: document.documentElement.clientWidth - box.right,
-    }
-  })
-  expect(result.inMain).toBe(false)
-  expect(result.underHeader).toBe(true)
-  expect(result.rightGap).toBe(
-    parseFloat(await tokenOf(page, 'width', '--space-group')),
-  )
+  const titleBox = (await title.boundingBox())!
+  const actionBox = (await action.boundingBox())!
+  const tableBox = (await main.getByRole('table').boundingBox())!
+  expect(actionBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height)
+  expect(actionBox.y + actionBox.height).toBeLessThanOrEqual(tableBox.y)
+
+  await action.click()
+  await expect(
+    page.getByRole('dialog', { name: en.adminTeachers.create.title }),
+  ).toBeVisible()
 })

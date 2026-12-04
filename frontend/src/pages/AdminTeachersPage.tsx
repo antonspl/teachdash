@@ -20,15 +20,17 @@ import {
 } from '../api/adminTeachers'
 import { ApiError } from '../api/client'
 import { timeZoneOptions, defaultTimeZone } from '../timeZones'
+import { FrameBanner } from '../ui/AppFrame'
 import { Button } from '../ui/Button'
 import { ButtonRow } from '../ui/ButtonRow'
-import { CabinetPage } from './CabinetPage'
+import { DataTable, DataTableRow, type DataTableColumn } from '../ui/DataTable'
 import { Dialog, DialogActions } from '../ui/Dialog'
 import { ErrorWithRetry } from '../ui/ErrorWithRetry'
 import { Form } from '../ui/Form'
 import { LanguageSelect } from '../ui/LanguageSelect'
 import { IssuedLink, type CopyStatus } from '../ui/IssuedLink'
-import { List, ListArea, ListItem } from '../ui/List'
+import { Page, PageContent } from '../ui/Page'
+import { PageHeader } from '../ui/PageHeader'
 import { Select } from '../ui/Select'
 import { StatusBadge } from '../ui/StatusBadge'
 import { StatusMessage, type StatusTone } from '../ui/StatusMessage'
@@ -93,67 +95,63 @@ function TeacherRow({
     }
   }, [refocus, teacher.active, onRefocused])
 
+  const actions = teacher.active ? (
+    <ButtonRow>
+      <Button
+        key={linkAction}
+        variant="secondary"
+        disabled={busy}
+        busy={busyAction === linkAction}
+        busyLabel={t(`adminTeachers.busy.${linkAction}Link`)}
+        onClick={(event) => onLink(event.currentTarget)}
+      >
+        {teacher.hasPassword
+          ? t('adminTeachers.actions.resetLink')
+          : t('adminTeachers.actions.inviteLink')}
+      </Button>
+      <Button
+        variant="danger"
+        disabled={busy}
+        onClick={(event) => onDeactivate(event.currentTarget)}
+      >
+        {t('adminTeachers.actions.deactivate')}
+      </Button>
+    </ButtonRow>
+  ) : (
+    <ButtonRow>
+      <Button
+        key="reactivate"
+        ref={reactivate}
+        variant="secondary"
+        disabled={busy}
+        busy={busyAction === 'reactivate'}
+        busyLabel={t('adminTeachers.busy.reactivate')}
+        onClick={onReactivate}
+      >
+        {t('adminTeachers.actions.reactivate')}
+      </Button>
+    </ButtonRow>
+  )
+
   return (
-    <ListItem
-      title={teacher.name}
+    <DataTableRow
+      name={teacher.name}
       badge={
-        <>
-          <StatusBadge {...badges[status]}>
-            {t(`adminTeachers.status.${status}`)}
+        justAdded ? (
+          <StatusBadge tone="neutral" icon="check">
+            {t('adminTeachers.justAdded')}
           </StatusBadge>
-          {justAdded ? (
-            <StatusBadge tone="neutral" icon="check">
-              {t('adminTeachers.justAdded')}
-            </StatusBadge>
-          ) : null}
-        </>
+        ) : undefined
       }
-      details={
-        <>
-          <Text>{teacher.email}</Text>
-          <Text>{teacher.timeZone}</Text>
-        </>
-      }
-      extra={linkBox}
-      actions={
-        teacher.active ? (
-          <ButtonRow>
-            <Button
-              key={linkAction}
-              variant="secondary"
-              disabled={busy}
-              busy={busyAction === linkAction}
-              busyLabel={t(`adminTeachers.busy.${linkAction}Link`)}
-              onClick={(event) => onLink(event.currentTarget)}
-            >
-              {teacher.hasPassword
-                ? t('adminTeachers.actions.resetLink')
-                : t('adminTeachers.actions.inviteLink')}
-            </Button>
-            <Button
-              variant="danger"
-              disabled={busy}
-              onClick={(event) => onDeactivate(event.currentTarget)}
-            >
-              {t('adminTeachers.actions.deactivate')}
-            </Button>
-          </ButtonRow>
-        ) : (
-          <ButtonRow>
-            <Button
-              key="reactivate"
-              ref={reactivate}
-              variant="secondary"
-              disabled={busy}
-              busy={busyAction === 'reactivate'}
-              busyLabel={t('adminTeachers.busy.reactivate')}
-              onClick={onReactivate}
-            >
-              {t('adminTeachers.actions.reactivate')}
-            </Button>
-          </ButtonRow>
-        )
-      }
+      detail={teacher.email}
+      cells={[
+        <StatusBadge key="status" {...badges[status]}>
+          {t(`adminTeachers.status.${status}`)}
+        </StatusBadge>,
+        teacher.timeZone,
+        actions,
+      ]}
+      follow={linkBox}
     />
   )
 }
@@ -352,7 +350,31 @@ function CreateDialog({
 }
 
 export function AdminTeachersPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const title = t('rail.teachers')
+  const columns = [
+    {
+      header: t('adminTeachers.columns.name'),
+      size: 'primary',
+      narrow: 'primary',
+    },
+    {
+      header: t('adminTeachers.columns.status'),
+      size: 'secondary',
+      narrow: 'end-top',
+    },
+    {
+      header: t('adminTeachers.columns.timeZone'),
+      size: 'secondary',
+      narrow: 'end-bottom',
+    },
+    {
+      header: t('adminTeachers.columns.actions'),
+      size: 'fit',
+      narrow: 'full',
+      kind: 'actions',
+    },
+  ] as const satisfies readonly DataTableColumn[]
   const [teachers, setTeachers] = useState<Teacher[]>()
   const [loadError, setLoadError] = useState<string>()
   const [shownLink, setShownLink] = useState<ShownLink>()
@@ -498,40 +520,49 @@ export function AdminTeachersPage() {
 
   const linkRowShown =
     shownLink !== undefined && shown?.some((item) => item.id === shownLink.id)
-  const linkBox = (standalone: boolean) =>
-    shownLink ? (
-      <IssuedLink
-        key={`${shownLink.id}:${shownLink.link}`}
-        name={shownLink.name}
-        link={shownLink.link}
-        standalone={standalone}
-        copy={linkCopy}
-        onCopyChange={setLinkCopy}
-        focusMemoryRef={linkFocus}
-        onClose={() => closeLink(shownLink.issuer)}
-      />
-    ) : null
+  const linkBox = shownLink ? (
+    <IssuedLink
+      key={`${shownLink.id}:${shownLink.link}`}
+      name={shownLink.name}
+      link={shownLink.link}
+      copy={linkCopy}
+      onCopyChange={setLinkCopy}
+      focusMemoryRef={linkFocus}
+      onClose={() => closeLink(shownLink.issuer)}
+    />
+  ) : null
+
+  const count = teachers
+    ? new Intl.NumberFormat(i18n.resolvedLanguage).format(teachers.length)
+    : undefined
 
   return (
-    <CabinetPage
-      role="ADMIN"
-      toolbar={
-        <Button
-          ref={addTeacher}
-          icon="plus"
-          onClick={(event) => setCreating({ opener: event.currentTarget })}
-        >
-          {t('adminTeachers.add')}
-        </Button>
-      }
-    >
-      {shownLink && !linkRowShown ? linkBox(true) : null}
-      {actionError ? (
-        <StatusMessage tone="danger">{actionError}</StatusMessage>
-      ) : null}
-      <ListArea>
+    <Page layout="full">
+      <PageHeader
+        title={title}
+        count={count}
+        action={
+          <Button
+            ref={addTeacher}
+            icon="plus"
+            onClick={(event) => setCreating({ opener: event.currentTarget })}
+          >
+            {t('adminTeachers.add')}
+          </Button>
+        }
+      />
+      <PageContent>
+        <FrameBanner />
+        {!linkRowShown ? linkBox : null}
+        {actionError ? (
+          <StatusMessage tone="danger">{actionError}</StatusMessage>
+        ) : null}
         {loadError ? (
-          <ErrorWithRetry message={loadError} onRetry={() => void load()} />
+          <ErrorWithRetry
+            message={loadError}
+            retryVariant="secondary"
+            onRetry={() => void load()}
+          />
         ) : null}
         {shown === undefined ? (
           loadError ? null : (
@@ -539,40 +570,39 @@ export function AdminTeachersPage() {
           )
         ) : shown.length === 0 ? (
           <Text>{t('adminTeachers.empty')}</Text>
-        ) : (
-          <List>
-            {shown.map((teacher) => (
-              <TeacherRow
-                key={teacher.id}
-                teacher={teacher}
-                busyAction={busyActions[teacher.id]}
-                justAdded={teacher.id === pinnedId}
-                linkBox={
-                  shownLink?.id === teacher.id ? linkBox(false) : undefined
-                }
-                refocus={teacher.id === refocusId && !confirming}
-                onRefocused={clearRefocus}
-                onDeactivate={(opener) =>
-                  setConfirming({ id: teacher.id, name: teacher.name, opener })
-                }
-                onReactivate={() =>
-                  void runRowAction(teacher, 'reactivate', () =>
-                    reactivateTeacher(teacher.id),
-                  )
-                }
-                onLink={(issuer) =>
-                  void runRowAction(
-                    teacher,
-                    teacher.hasPassword ? 'reset' : 'invite',
-                    () => issueResetLink(teacher.id),
-                    issuer,
-                  )
-                }
-              />
-            ))}
-          </List>
-        )}
-      </ListArea>
+        ) : null}
+      </PageContent>
+      {shown && shown.length > 0 ? (
+        <DataTable label={title} columns={columns}>
+          {shown.map((teacher) => (
+            <TeacherRow
+              key={teacher.id}
+              teacher={teacher}
+              busyAction={busyActions[teacher.id]}
+              justAdded={teacher.id === pinnedId}
+              linkBox={shownLink?.id === teacher.id ? linkBox : undefined}
+              refocus={teacher.id === refocusId && !confirming}
+              onRefocused={clearRefocus}
+              onDeactivate={(opener) =>
+                setConfirming({ id: teacher.id, name: teacher.name, opener })
+              }
+              onReactivate={() =>
+                void runRowAction(teacher, 'reactivate', () =>
+                  reactivateTeacher(teacher.id),
+                )
+              }
+              onLink={(issuer) =>
+                void runRowAction(
+                  teacher,
+                  teacher.hasPassword ? 'reset' : 'invite',
+                  () => issueResetLink(teacher.id),
+                  issuer,
+                )
+              }
+            />
+          ))}
+        </DataTable>
+      ) : null}
       {confirming ? (
         <Dialog
           title={t('adminTeachers.deactivate.title', { name: confirming.name })}
@@ -619,6 +649,6 @@ export function AdminTeachersPage() {
           onCreated={(created) => onCreated(created, creating.opener)}
         />
       ) : null}
-    </CabinetPage>
+    </Page>
   )
 }

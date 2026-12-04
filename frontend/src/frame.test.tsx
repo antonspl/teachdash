@@ -580,7 +580,7 @@ test('[web-client/R36-S11] A failed Log out shows an error and keeps the person 
   for (const [path, title] of [
     ['/teacher', en.cabinet.teacher],
     ['/profile', en.profile.title],
-    ['/admin', en.cabinet.admin],
+    ['/admin', en.rail.teachers],
   ]) {
     for (const [name, fail] of failures) {
       // given
@@ -838,7 +838,7 @@ test('[web-client/R36-S18] Focus on another frame control moves to the Profile b
   )
 })
 
-test('[web-client/R36-S18] Closing the Add teacher dialog after a layout switch focuses the new Add teacher button', async () => {
+test('[web-client/R36-S18] Resizing the open Add teacher dialog preserves its focus and opener', async () => {
   for (const [from, closeDialog] of [
     [
       false,
@@ -864,26 +864,24 @@ test('[web-client/R36-S18] Closing the Add teacher dialog after a layout switch 
     fireEvent.click(opener)
     const dialog = await screen.findByRole('dialog')
 
-    // when the layout switches, and the dialog is closed
-    act(() => setWide(!from))
-    const added = screen.getByRole('button', {
-      name: en.adminTeachers.add,
-      hidden: true,
-    })
-    expect(added).not.toBe(opener)
-    expect(opener.isConnected).toBe(false)
-    closeDialog(dialog)
+    const email = within(dialog).getByLabelText(en.adminTeachers.create.email)
+    email.focus()
 
-    // then
+    // when the layout switches, the same dialog and control keep focus
+    act(() => setWide(!from))
+    expect(screen.getByRole('dialog')).toBe(dialog)
+    expect(document.activeElement).toBe(email)
+    expect(opener.isConnected).toBe(true)
+
+    // then dismissal returns to the same opener
+    closeDialog(dialog)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(document.activeElement).toBe(
-      screen.getByRole('button', { name: en.adminTeachers.add }),
-    )
+    expect(document.activeElement).toBe(opener)
     view.unmount()
   }
 })
 
-test('[web-client/R36-S18] Focus on the Add teacher button moves to the new layout Add teacher button', async () => {
+test('[web-client/R36-S18] The focused Add teacher button stays focused across layouts', async () => {
   for (const from of [false, true]) {
     // given: focus is on the Add teacher button
     backend('ADMIN')
@@ -897,11 +895,12 @@ test('[web-client/R36-S18] Focus on the Add teacher button moves to the new layo
     // when the layout switches
     act(() => setWide(!from))
 
-    // then focus is on the new bar's button, not on <body>
-    const added = screen.getByRole('button', { name: en.adminTeachers.add })
-    expect(added).not.toBe(opener)
-    expect(opener.isConnected).toBe(false)
-    expect(document.activeElement).toBe(added)
+    // then focus stays on the same connected button
+    expect(screen.getByRole('button', { name: en.adminTeachers.add })).toBe(
+      opener,
+    )
+    expect(opener.isConnected).toBe(true)
+    expect(document.activeElement).toBe(opener)
     view.unmount()
   }
 })
@@ -948,34 +947,30 @@ test('[web-client/R20-S7] A failed Log out banner keeps its language when the la
   }
 })
 
-test('[web-client/R36-S19] The Create teacher action stays in the admin page', async () => {
-  // given
-  backend('ADMIN')
-  const view = open('/admin', true)
+test('[web-client/R36-S19] The Add teacher action stays in the admin page', async () => {
+  for (const wide of [true, false]) {
+    backend('ADMIN')
+    const view = open('/admin', wide)
 
-  // then: at 64rem and wider it is inside main, above the list
-  const action = await screen.findByRole('button', {
-    name: en.adminTeachers.add,
-  })
-  const main = screen.getByRole('main')
-  expect(main.contains(action)).toBe(true)
-  const title = within(main).getByRole('heading')
-  expect(
-    action.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy()
-  view.unmount()
+    const action = await screen.findByRole('button', {
+      name: en.adminTeachers.add,
+    })
+    const main = within(screen.getByRole('main'))
+    const title = main.getByRole('heading', { name: en.rail.teachers })
+    expect(
+      within(title.parentElement!).getByRole('button', {
+        name: en.adminTeachers.add,
+      }),
+    ).toBe(action)
 
-  // then: below 64rem it sits between the header and main, as before
-  backend('ADMIN')
-  open('/admin')
-  const narrowAction = await screen.findByRole('button', {
-    name: en.adminTeachers.add,
-  })
-  expect(screen.getByRole('main').contains(narrowAction)).toBe(false)
-  expect(
-    screen.getByRole('banner').compareDocumentPosition(narrowAction) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy()
+    fireEvent.click(action)
+    expect(
+      await screen.findByRole('dialog', {
+        name: en.adminTeachers.create.title,
+      }),
+    ).toBeTruthy()
+    view.unmount()
+  }
 })
 
 test('[web-client/R36-S20] Signing in does not move focus to the cabinet h1', async () => {
@@ -1042,7 +1037,7 @@ test('[web-client/R36-S21] The header readings are checked below 64rem', async (
 test('[web-profile/R1-S8] The rail item replaces Back to cabinet at 64rem and wider', async () => {
   for (const [role, target, title] of [
     ['STUDENT', '/student', en.cabinet.student],
-    ['ADMIN', '/admin', en.cabinet.admin],
+    ['ADMIN', '/admin', en.rail.teachers],
   ] as const) {
     // given
     backend(role)
@@ -1090,7 +1085,7 @@ test('[web-auth/R3-S2] At 64rem and wider the Profile menu opens the profile', a
   // given
   backend('ADMIN')
   open('/admin', true)
-  await heading(en.cabinet.admin)
+  await heading(en.rail.teachers)
 
   // when
   fireEvent.click(await openMenuItem(en.header.profile))

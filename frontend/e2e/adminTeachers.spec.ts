@@ -24,9 +24,10 @@ test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
   await page
     .getByRole('button', { name: ru.adminTeachers.create.submit })
     .click()
-  const row = page.getByRole('listitem').filter({ hasText: email })
+  const row = page.locator('tbody').getByRole('row').filter({ hasText: email })
+  const follow = row.locator('xpath=following-sibling::tr[1]')
   await expect(
-    row.getByLabel(ru.issuedLink.label.replace('{{name}}', name)),
+    follow.getByLabel(ru.issuedLink.label.replace('{{name}}', name)),
   ).toBeVisible()
 
   // then nothing scrolls sideways and the row's buttons are visible
@@ -44,8 +45,7 @@ test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
     expect(box!.x + box!.width).toBeLessThanOrEqual(widths.viewport)
   }
 
-  // Both unbroken badges fit beneath the long teacher name.
-  const nameBox = await row.getByText(name, { exact: true }).boundingBox()
+  // Each badge keeps its own icon and fits within the viewport.
   for (const text of [
     ru.adminTeachers.status.WAITING,
     ru.adminTeachers.justAdded,
@@ -55,7 +55,6 @@ test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
     await expect(badge.locator('svg')).toBeVisible()
     await expect(badge).toHaveCSS('white-space', 'nowrap')
     const box = await badge.boundingBox()
-    expect(box!.y).toBeGreaterThanOrEqual(nameBox!.y + nameBox!.height)
     expect(box!.x).toBeGreaterThanOrEqual(0)
     expect(box!.x + box!.width).toBeLessThanOrEqual(widths.viewport)
   }
@@ -104,14 +103,19 @@ test('[web-admin-teachers/R2-S1] Admin creates a teacher', async ({ page }) => {
 
   // then the dialog closes and the set-password link is shown with the new teacher's name
   await expect(page.getByRole('dialog')).toBeHidden()
-  const row = page.getByRole('listitem').first()
-  const link = row.getByLabel(en.issuedLink.label.replace('{{name}}', name))
+  const row = page.locator('tbody').getByRole('row').first()
+  const follow = row.locator('xpath=following-sibling::tr[1]')
+  const link = follow.getByLabel(en.issuedLink.label.replace('{{name}}', name))
   await expect(link).toBeVisible()
   await expect(link).toHaveValue(
     /^https?:\/\/[^/]+(\/[^/#?]+)*\/set-password#token=.+/,
   )
 
-  // and the link box is inside the first row, which is the new teacher
+  // and the following row contains one cell spanning all columns
+  await expect(follow.getByRole('cell')).toHaveCount(1)
+  await expect(follow.getByRole('cell')).toHaveAttribute('colspan', '4')
+  await expect(follow.getByRole('cell')).toHaveAttribute('aria-colspan', '4')
+  // and the first teacher row is the new teacher
   await expect(row).toContainText(email)
   await expect(row).toContainText(name)
   await expect(row).toContainText(en.adminTeachers.justAdded)
