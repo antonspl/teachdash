@@ -27,8 +27,9 @@ See proposal.md. `AnswerService.submit` first reads the item type; for a type th
 | student removal | `AssignmentEnding`: delete `teacher_students`, cascade to assignment, `lesson_access`, `answers` | same order |
 | teacher deactivation | plain `UPDATE users`, then `invalidateLinks`, `joinLinks.delete`, `AssignmentEnding.endAll` (as removal) | same order; the `UPDATE` conflicts with a file-type submit's teacher `FOR SHARE` |
 | course delete (no endpoint yet, #131) | delete `courses`, cascade to `course_assignments`, `lesson_access` | deadlocked without the fix (SQL), same order with it; #131 inherits the fix |
-| lesson, part, item delete | course row, then the child rows; never the assignment row | no |
-| media cleanup | teacher `FOR UPDATE`, student, file rows; the `lesson_access` join is a read for access checks only | no assignment row |
+| lesson, part, item delete | teacher `FOR UPDATE`, then course row, then the child rows; never the assignment row | no |
+| item edit | teacher `FOR UPDATE`, course, lesson, part, then the item `FOR UPDATE` (the submit waits for it at its item read), then the item's media rows | no, nothing the submit holds is needed after the item |
+| media cleanup | teacher `FOR UPDATE`, then `media_files` rows (no student row); the `lesson_access` join is a read for access checks only | no assignment row |
 
 The submit never takes the course or lesson row. The table is read from the code; a code reviewer checks it again.
 
