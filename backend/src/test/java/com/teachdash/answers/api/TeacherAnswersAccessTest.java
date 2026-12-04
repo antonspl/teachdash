@@ -61,6 +61,7 @@ class TeacherAnswersAccessTest extends AnswersReadApiTest {
 		hidden.add(teacherReads(a, b1, anna, verb));
 		hidden.add(teacherReads(a, grammar, anna, greetings));
 		hidden.add(teacherReads(a, b1, anna, travel));
+		hidden.add(teacherReads(a, grammar, boris, verb));
 		hidden.add(teacherReads(a, b1, boris, greetings));
 		hidden.add(teacherReads(a, grammar, boris, greetings));
 		hidden.add(teacherReads(a, b1, vera, greetings));

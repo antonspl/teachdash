@@ -75,7 +75,7 @@ class AnswersLogTest extends AnswersReadApiTest {
 			segmentOf(gapAnswersAString, "gap").put("answers", FAULT);
 			failures.add(readCorrupted(reader, () -> storeSnapshot(student, second, gapAnswersAString),
 					() -> storeSnapshot(student, second, original)));
-			failures.add(readCorrupted(reader, () -> storeItemType(student, second, "unregistered-type"),
+			failures.add(readCorrupted(reader, () -> storeItemType(student, second, FAULT),
 					() -> storeItemType(student, second, secondType)));
 			ObjectNode withoutPayload = snapshotCopy(student, second);
 			withoutPayload.remove("payload");
@@ -86,7 +86,7 @@ class AnswersLogTest extends AnswersReadApiTest {
 			failures.add(readCorrupted(reader, () -> storeSnapshot(student, second, gapAnswersNull),
 					() -> storeSnapshot(student, second, original)));
 			ObjectNode unknownSegment = snapshotCopy(student, second);
-			segmentOf(unknownSegment, "text").put("type", "mystery");
+			segmentOf(unknownSegment, "text").put("type", FAULT);
 			failures.add(readCorrupted(reader, () -> storeSnapshot(student, second, unknownSegment),
 					() -> storeSnapshot(student, second, original)));
 			ObjectNode voiceWithoutPayload = snapshotCopy(student, voice);
@@ -136,6 +136,14 @@ class AnswersLogTest extends AnswersReadApiTest {
 			ObjectNode arrayTitle = snapshotCopy(anna, second);
 			arrayTitle.putArray("title").add(FAULT);
 			failures.add(readCorrupted(reader, () -> storeSnapshot(anna, second, arrayTitle),
+					() -> storeSnapshot(anna, second, original)));
+			ObjectNode numberType = snapshotCopy(anna, second);
+			numberType.put("type", 5);
+			failures.add(readCorrupted(reader, () -> storeSnapshot(anna, second, numberType),
+					() -> storeSnapshot(anna, second, original)));
+			ObjectNode stringPayload = snapshotCopy(anna, second);
+			stringPayload.put("payload", FAULT);
+			failures.add(readCorrupted(reader, () -> storeSnapshot(anna, second, stringPayload),
 					() -> storeSnapshot(anna, second, original)));
 			// and again after the second item is deleted
 			storeSnapshot(anna, second, withoutTitle);
