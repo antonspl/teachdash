@@ -321,12 +321,10 @@ test.each([true, false])(
   async (empty) => {
     // given a held teacher response
     let resolveList!: (response: Response) => void
-    backend({
-      list: () =>
-        new Promise<Response>((resolve) => {
-          resolveList = resolve
-        }),
+    const listResponse = new Promise<Response>((resolve) => {
+      resolveList = resolve
     })
+    backend({ list: () => listResponse })
 
     // when the admin opens the page
     open()
