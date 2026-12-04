@@ -6,11 +6,11 @@
 
 ## 2. Test review
 
-- [ ] 2.1 Engineer approves tests in the PR
+- [x] 2.1 Engineer approves tests in the PR
 
 ## 3. Backend
 
-- [ ] 3.1 Read side: replace the stubs. Add the two statements (student, teacher) with the access join and `itemChanged`, `AnswerReadService`, the DTO records and the controller methods (`no-store` needs no code, Spring Security adds it); make the `ItemType` hook return null by default and override it in `GapFillItemType` with the explicit per-gap projection; any failure while reading or projecting a snapshot rethrown with ids only and no cause, as `StudentLessonService.project`, so the 500 has no stored value in the body or the log. Comments only where non-obvious; record fields on separate lines. Verify: `./gradlew test` is green for the whole backend and `scripts/check-scenario-coverage.sh` passes.
+- [x] 3.1 Read side: replace the stubs. Add the two statements (student, teacher) with the access join and `itemChanged`, `AnswerReadService`, the DTO records and the controller methods (`no-store` needs no code, Spring Security adds it); make the `ItemType` hook return null by default and override it in `GapFillItemType` with the explicit per-gap projection; any failure while reading or projecting a snapshot rethrown with ids only and no cause, as `StudentLessonService.project`, so the 500 has no stored value in the body or the log. Comments only where non-obvious; record fields on separate lines. Verify: `./gradlew test` is green for the whole backend and `scripts/check-scenario-coverage.sh` passes.
 
 ## Workflow follow-up
 

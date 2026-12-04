@@ -61,8 +61,7 @@ public interface ItemType<P> {
 	 * The accepted answers of an answered item as one list of strings per gap, or null for a type without a
 	 * projection.
 	 */
-	// STUB: pass 2 makes this return null and overrides it in GapFillItemType.
 	default List<List<String>> acceptedAnswers(P payload) {
-		return List.of();
+		return null;
 	}
 }
