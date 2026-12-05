@@ -65,3 +65,21 @@ Merge the PR. No data or deployment change. The first run after the merge uses t
 ## Open Questions
 
 - Exact wording of the unattended stop list (decision 6): the main agent keeps it; the owner checks it at the final review.
+
+## Implementation decisions
+
+Decided during implementation by the change-orchestrator on the main agent's delegation (easiest to undo).
+
+- gate-check exit codes: 0 pass, 1 fail, 2 only a `CHECK diff` is left; gate-approve treats 2 as a refusal.
+- gate-check requires spec-critic or frontend-spec-critic (spec), reviewer (tests), code-gate-reviewer (code); no visual-reviewer check.
+- `Closes:` IDs close open findings of earlier rounds of the same role; an unparseable earlier round fails the gate.
+- The pushed head comes from the synced local HEAD; STALE comes from gate-status; at the tests gate every job except `backend` and `ci-ok` must be green.
+- The state file `delegation` value must equal the PR text after `Delegation: ` exactly.
+- State file format: blocks separated by a blank line, each starting `issue: <n>`; values are one line (newlines become spaces).
+- The hook finds the issue from the change name in the first report path, through the state block with that `change:`; the quote must contain `#<issue>`, a gate stem (spec, test, code) or "unattended", and be at least 20 characters; typed text starting with `<` never counts; whitespace is normalized before matching.
+- The approval script adds `; live check not done` when the PR live-check block is non-empty; it posts the comment first, then ticks the box.
+- pr-block refuses any HTML comment marker and any unbalanced fence in the replacement; a missing block is appended at the end.
+- Hook tests live in `scripts/flow/test`.
+- A change-orchestrator runs one phase; `DONE` belongs to the last phase only; the state file `phase` values are clarify, tests and code.
+- The approval script refuses on a `CHECK diff` (exit 2). After the diff is read, a fix needs a re-review report with `Closes:` lines before approval. This is stricter than the decision-21 / low-severity exemption, and it is easiest to undo (decided by the change-orchestrator on the main agent's delegation).
+- The `Delegation:` line is still written with `gh pr edit`. In an unattended run it is written before the engineer leaves, or the issue parks.
