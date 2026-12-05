@@ -60,6 +60,17 @@ export function Button({
           </span>
           <span className={styles.label}>{busyLabel}</span>
         </span>
+      ) : rowAction ? (
+        <span className={styles.labels}>
+          <span className={styles.label}>{children}</span>
+          {busyLabel && (
+            <span
+              aria-hidden="true"
+              className={styles.busyReserve}
+              data-label={busyLabel}
+            />
+          )}
+        </span>
       ) : (
         children
       )}

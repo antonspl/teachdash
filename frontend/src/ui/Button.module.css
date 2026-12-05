@@ -24,7 +24,7 @@
   }
 }
 
-/* Only while busy: the idle and the busy label share one grid cell and the idle one is
+/* While busy, the idle and the busy label share one grid cell and the idle one is
    hidden, so the button is as wide as the longer label and never narrower than idle. */
 .labels {
   display: grid;
@@ -45,11 +45,24 @@
 }
 
 .rowAction {
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-content: center;
   font-size: var(--text-small);
 }
 
-.rowAction > svg {
-  flex-shrink: 0;
+.rowAction > .labels {
+  align-self: baseline;
+}
+
+/* Reserve the longer busy copy before a request so the table columns stay in place. */
+.busyReserve {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+
+.busyReserve::before {
+  content: attr(data-label);
 }
 
 .rowAction:not(.danger) > svg {

@@ -54,6 +54,25 @@ function labelWidth(button: Locator, label: string) {
   }, label)
 }
 
+function baselineOf(label: Locator) {
+  return label.evaluate((element) => {
+    const probe = document.createElement('span')
+    probe.style.display = 'inline-block'
+    element.prepend(probe)
+    const baseline = probe.getBoundingClientRect().bottom
+    probe.remove()
+    return baseline
+  })
+}
+
+function rowColumnStarts(row: Locator) {
+  return row
+    .getByRole('cell')
+    .evaluateAll((cells) =>
+      cells.slice(1, 3).map((cell) => cell.getBoundingClientRect().x),
+    )
+}
+
 // Presses the idle button and compares its size with the same button while busy.
 async function expectNotNarrower(
   page: Page,
@@ -188,6 +207,24 @@ test('[web-client/R29-S2] Create teacher and a row button never get narrower whi
     await expect(
       row.getByRole('button', { name: t.adminTeachers.actions.resetLink }),
     ).toBeVisible()
+    const beforeColumns = await rowColumnStarts(row)
+    expect(beforeColumns).toHaveLength(2)
+    const wide = testInfo.project.name === 'desktop-chromium'
+    const teacherName = row.getByText(name, { exact: true })
+    if (wide) {
+      const teacherBaseline = await baselineOf(teacherName)
+      for (const label of [
+        t.adminTeachers.actions.resetLink,
+        t.adminTeachers.actions.deactivate,
+      ]) {
+        const actionBaseline = await baselineOf(
+          row.getByText(label, { exact: true }),
+        )
+        expect(Math.abs(actionBaseline - teacherBaseline)).toBeLessThanOrEqual(
+          1,
+        )
+      }
+    }
 
     // the row button: the longest Russian label is the busy one
     const link = await holdRequest(
@@ -202,6 +239,14 @@ test('[web-client/R29-S2] Create teacher and a row button never get narrower whi
       `row button ${code}`,
       row,
     )
+    expect(await rowColumnStarts(row)).toEqual(beforeColumns)
+    if (wide) {
+      const teacherBaseline = await baselineOf(teacherName)
+      const busyBaseline = await baselineOf(
+        row.getByText(t.adminTeachers.busy.resetLink, { exact: true }),
+      )
+      expect(Math.abs(busyBaseline - teacherBaseline)).toBeLessThanOrEqual(1)
+    }
     link.release()
     await expect(
       row.getByRole('button', {
