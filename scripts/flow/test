@@ -549,6 +549,26 @@ for arg in "$@"; do
 done
 case "$*" in
   "pr view"*) jq -r "$filter" "$GH_FIX/pr.json" ;;
+  "pr comment"*)
+    prev=
+    for arg in "$@"; do
+      if [ "$prev" = --body ]; then
+        printf '%s\n' "$arg" >>"$GH_FIX/posted.log"
+        jq --arg b "$arg" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '. + [{user: {login: "alice"}, created_at: $t, body: $b}]' "$GH_FIX/comments.json" >"$GH_FIX/comments.tmp" && mv "$GH_FIX/comments.tmp" "$GH_FIX/comments.json"
+      fi
+      prev=$arg
+    done
+    ;;
+  "pr edit"*)
+    prev=
+    for arg in "$@"; do
+      if [ "$prev" = --body ]; then
+        echo edit >>"$GH_FIX/posted.log"
+        jq --arg b "$arg" '.body = $b' "$GH_FIX/pr.json" >"$GH_FIX/pr.tmp" && mv "$GH_FIX/pr.tmp" "$GH_FIX/pr.json"
+      fi
+      prev=$arg
+    done
+    ;;
   "pr checks"*) jq -r "$filter" "$GH_FIX/checks.json" ;;
   "api --paginate repos/{owner}/{repo}/pulls/7/commits"*) jq -r "$filter" "$GH_FIX/commits.json" ;;
   "api --paginate repos/{owner}/{repo}/issues/7/comments"*) jq -r "$filter" "$GH_FIX/comments.json" ;;
@@ -738,6 +758,234 @@ SH
   check "gate-check: a fix diff over 150 lines needs a re-review" 1 "$(gc_has 'a re-review is needed' "$out")"
 else
   echo "skipping gate-check tests: jq not installed"
+fi
+
+# gate-approve and pr-block on the gate-check repository and the fake gh.
+if [ "$have_jq" = 1 ]; then
+  ga_boxes='Closes #7\nDelegation: '"$gc_deleg"'\n\n## Gates\n\n- [ ] Spec approved by @\n- [ ] Tests approved by @\n- [ ] Code approved by @\n'
+  ga_reset() {
+    printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"%s"}\n' "$ga_boxes" >"$gc_fix/pr.json"
+    : >"$gc_fix/posted.log"
+    echo "$gc_ci_ok" >"$gc_fix/checks.json"
+    printf '%s\n' 'change: chg' 'issue: 7' "delegation: $gc_deleg" >"$gc_state"
+    gc_requests
+  }
+  ga_run() {
+    local out
+    out=$(cd "$gc" && GH_FIX=$gc_fix FLOW_STATE_FILE=$gc_state PATH="$work/fakegc:$PATH" "$here/gate-approve" "$@" 2>&1)
+    printf '%s\nrc=%s' "$out" "$?"
+  }
+  ga_body() { jq -r .body "$gc_fix/pr.json"; }
+
+  ga_reset
+  gc_report spec-critic 1 "$(gc_head)" 'F1 (medium, fix-in-pr) open' "$gc_src"
+  out=$(ga_run spec "$rep/spec-critic-1.md")
+  check "gate-approve refuses when gate-check fails" 1 "$(gc_has 'gate-check failed, nothing approved' "$out")"
+  check "gate-approve posts nothing when gate-check fails" 0 "$(wc -l <"$gc_fix/posted.log" | tr -d ' ')"
+  check "gate-approve leaves the boxes when gate-check fails" 0 "$(ga_body | grep -c '\[x\]')"
+
+  gc_report spec-critic 1 "$(gc_head)" 'F1 (low, issue) fine' "$gc_src"
+  out=$(ga_run spec "$rep/spec-critic-1.md")
+  check "gate-approve prints one line on success" "PR #7: spec approved (${gc_base:0:7}..$(gc_head))
+rc=0" "$out"
+  check "gate-approve posts the exact comment" "spec approved by the main agent on the engineer's delegation (issue #7; engineer's words: \"$gc_deleg\")
+edit" "$(cat "$gc_fix/posted.log")"
+  check "gate-approve ticks only that box" "- [x] Spec approved by @
+- [ ] Tests approved by @
+- [ ] Code approved by @" "$(ga_body | grep '^- \[')"
+  check "gate-approve appends to the state file" 1 "$(state_get "$gc_state" 7 gates | grep -c '^spec: approved .*\.\..* 20')"
+  check "gate-approve does not print the PR description" 0 "$(printf '%s\n' "$out" | grep -c 'Closes #7\|Delegation:')"
+  : >"$gc_fix/posted.log"
+  out=$(ga_run spec "$rep/spec-critic-1.md")
+  check "gate-approve says already approved on a second run" "PR #7: spec already approved
+rc=0" "$out"
+  check "gate-approve posts nothing on a second run" 0 "$(wc -l <"$gc_fix/posted.log" | tr -d ' ')"
+  out=$(ga_run spec)
+  check "gate-approve needs a report" 1 "$(gc_has 'usage: gate-approve' "$out")"
+
+  # Code gate with a filled live-check block: the comment says the live check was not done.
+  ga_reset
+  ga_boxes_live=$ga_boxes'\n<!-- block:live-check -->\nshot.png\n<!-- /block -->'
+  printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"%s"}\n' "$ga_boxes_live" >"$gc_fix/pr.json"
+  gc_report code-gate-reviewer 1 "$(gc_head)" "$gc_src"
+  out=$(ga_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-approve code gate with screenshots says live check not done" 1 "$(grep -c "engineer's words: \"$gc_deleg\"; live check not done)\$" "$gc_fix/posted.log")"
+  check "gate-approve ticks the code box" "- [x] Code approved by @" "$(ga_body | grep '^- \[x\]')"
+  check "gate-approve keeps the live-check block" 1 "$(ga_body | grep -c '^shot.png$')"
+
+  # Exit 2 (only a CHECK diff left) refuses too.
+  ga_reset
+  echo "$gc_ci_tests" >"$gc_fix/checks.json"
+  ga_rev=$(gc_head)
+  gc_report reviewer 1 "$ga_rev" 'F1 (low, fix-in-pr) small' 'Red: 3 failing, all new' "$gc_src"
+  echo more >>"$gc/f.txt"
+  gitc -C "$gc" commit -q -am more
+  git -C "$gc" push -q origin chg 2>/dev/null
+  gc_requests
+  out=$(ga_run tests "$rep/reviewer-1.md")
+  check "gate-approve refuses on exit 2 of gate-check" 1 "$(gc_has 'only a CHECK diff is left' "$out")"
+  check "gate-approve on exit 2 posts nothing" 0 "$(wc -l <"$gc_fix/posted.log" | tr -d ' ')"
+
+  # set_box
+  sb_in=$(printf '%s\n' '- [ ] Spec approved by @' '```' '- [ ] Tests approved by @' '```' '<!--' '- [ ] Tests approved by @' '-->' '- [ ] Tests approved by @' '- [ ] Code approved by @')
+  check "set_box ticks the first real box only" "- [ ] Spec approved by @
+\`\`\`
+- [ ] Tests approved by @
+\`\`\`
+<!--
+- [ ] Tests approved by @
+-->
+- [x] Tests approved by @
+- [ ] Code approved by @" "$(printf '%s\n' "$sb_in" | set_box Tests)"
+  printf '%s\n' '- [x] Spec approved by @' | set_box Spec >/dev/null 2>&1
+  check "set_box fails without an unticked box" 1 $?
+
+  # pr-block
+  pb_tmpl=$(sed 's/"/\\"/g' "$here/../../.github/pull_request_template.md" | awk '{ printf "%s\\n", $0 }')
+  pb_reset() {
+    printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"%s"}\n' "$pb_tmpl" >"$gc_fix/pr.json"
+    : >"$gc_fix/posted.log"
+  }
+  pb_run() {
+    local out
+    out=$(cd "$gc" && GH_FIX=$gc_fix PATH="$work/fakegc:$PATH" "$here/pr-block" "$@" 2>&1)
+    printf '%s\nrc=%s' "$out" "$?"
+  }
+  pb_reset
+  pb_before=$(ga_body)
+  printf 'one\ntwo\n' >"$work/pb.txt"
+  out=$(pb_run decisions "$work/pb.txt")
+  check "pr-block replaces the named block" "<!-- block:decisions -->
+one
+two
+<!-- /block -->" "$(ga_body | sed -n '/block:decisions/,/\/block/p')"
+  check "pr-block changes only the named block" "2 added, 0 removed" "$(diff <(printf '%s\n' "$pb_before") <(ga_body) | awk '/^>/ { a++ } /^</ { r++ } END { printf "%d added, %d removed", a, r }')"
+  printf 'three\n' >"$work/pb.txt"
+  pb_run decisions "$work/pb.txt" >/dev/null
+  check "pr-block replaces the old content, not appends" 0 "$(ga_body | grep -c '^one$')"
+  check "pr-block puts the new content in" 1 "$(ga_body | grep -c '^three$')"
+  # Missing block: added at the end.
+  printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"Closes #7\\n\\n- [ ] Spec approved by @"}\n' >"$gc_fix/pr.json"
+  printf 'new\n' >"$work/pb.txt"
+  pb_run parked "$work/pb.txt" >/dev/null
+  check "pr-block adds a missing block" "<!-- block:parked -->
+new
+<!-- /block -->" "$(ga_body | sed -n '/block:parked/,/\/block/p')"
+  check "pr-block keeps the box when adding a block" 1 "$(ga_body | grep -c '^- \[ \] Spec approved by @$')"
+  pb_refuse() {
+    pb_reset
+    printf '%s\n' "$2" >"$work/pb.txt"
+    out=$(pb_run "$1" "$work/pb.txt")
+    check "pr-block refuses $3" 1 "$(gc_has 'nothing written' "$out")"
+    check "pr-block writes nothing for $3" 0 "$(wc -l <"$gc_fix/posted.log" | tr -d ' ')"
+  }
+  pb_refuse decisions '<!-- /block -->' 'a file with an end marker'
+  pb_refuse decisions '<!-- block:parked -->' 'a file with a start marker'
+  pb_refuse decisions '- [x] Spec approved by @' 'a ticked box'
+  pb_refuse decisions '- [ ] Code approved by @' 'an unticked box'
+  pb_refuse decisions 'DELEGATION: all' 'Delegation: in capitals'
+  pb_refuse decisions "$(printf 'text\n```\n- [ ] hidden')" 'a box inside an unclosed code fence'
+  # shellcheck disable=SC2016
+  pb_refuse decisions "$(printf '```\n- [ ] Spec approved by @\n```')" 'a box inside a code fence'
+  pb_reset
+  printf 'x\n' >"$work/pb.txt"
+  out=$(pb_run bogus "$work/pb.txt")
+  check "pr-block refuses an unknown block" 1 "$(gc_has "unknown block 'bogus'" "$out")"
+  # A block whose end marker is gone cannot be replaced.
+  printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"<!-- block:parked -->\\nold\\n- [ ] Spec approved by @"}\n' >"$gc_fix/pr.json"
+  out=$(pb_run parked "$work/pb.txt")
+  check "pr-block refuses a block without an end marker" 1 "$(gc_has 'no end marker' "$out")"
+fi
+
+# The hook .claude/hooks/gate-approve-guard on fixture inputs. A fixture proves only
+# the parser; the live check on the Claude Code in use is task 3.4.
+if [ "$have_jq" = 1 ]; then
+  hook=$here/../../.claude/hooks/gate-approve-guard
+  hk_state=$work/hk-state.md
+  hk_set() { printf '%s\n' 'change: chg' 'issue: 7' "delegation: $1" >"$hk_state"; }
+  hk_quote='spec gate of #7 is yours, approve it'
+  hk_set "$hk_quote"
+  hk_tr=$work/hk-transcript.jsonl
+  # hk_user <content json> [extra fields json]: one typed user line unless overridden.
+  hk_user() {
+    local extra=${2:-}
+    [ -n "$extra" ] || extra='{}'
+    jq -nc --argjson content "$1" --argjson extra "$extra" \
+      '{type: "user", userType: "external", isSidechain: false, message: {role: "user", content: $content}} + $extra'
+  }
+  hk_text() { jq -nc --arg t "$1" '$t'; }
+  hk_run() {
+    local cmd=$1 extra=${2:-'{}'} input
+    input=$(jq -nc --arg c "$cmd" --arg t "$hk_tr" --argjson e "$extra" '{tool_name: "Bash", tool_input: {command: $c}, transcript_path: $t} + $e')
+    printf '%s' "$input" | FLOW_STATE_FILE=$hk_state "$hook" >/dev/null 2>&1
+    echo $?
+  }
+  hk_ok='scripts/flow/gate-approve spec .agents/reports/chg/spec-critic-1.md'
+  { hk_user "$(hk_text 'hello')"; hk_user "$(hk_text "please: $hk_quote")"; } >"$hk_tr"
+  check "hook: another command passes" 0 "$(hk_run 'git status')"
+  check "hook: the exact form with a typed quote passes" 0 "$(hk_run "$hk_ok")"
+  check "hook: the ./ form passes" 0 "$(hk_run "./$hk_ok")"
+  check "hook: a subagent is blocked" 2 "$(hk_run "$hk_ok" '{"agent_id":"abc"}')"
+  check "hook: a chained command is blocked" 2 "$(hk_run "$hk_ok; echo hi")"
+  check "hook: && chaining is blocked" 2 "$(hk_run "echo hi && $hk_ok")"
+  check "hook: bash -c is blocked" 2 "$(hk_run "bash -c '$hk_ok'")"
+  check "hook: an env prefix is blocked" 2 "$(hk_run "FOO=1 $hk_ok")"
+  check "hook: the bash script form is blocked" 2 "$(hk_run "bash $hk_ok")"
+  check "hook: an absolute path is blocked" 2 "$(hk_run "/x/$hk_ok")"
+  check "hook: a ./ form with extras is blocked" 2 "$(hk_run "./$hk_ok \$(id)")"
+  check "hook: a report outside .agents/reports/<change>/ is blocked" 2 "$(hk_run 'scripts/flow/gate-approve spec other/spec-critic-1.md')"
+  check "hook: an unknown gate is blocked" 2 "$(hk_run 'scripts/flow/gate-approve all .agents/reports/chg/x-1.md')"
+  check "hook: a gate without reports is blocked" 2 "$(hk_run 'scripts/flow/gate-approve spec')"
+  check "hook: unparseable input is blocked" 2 "$(printf 'not json' | "$hook" >/dev/null 2>&1; echo $?)"
+  check "hook: a non-Bash tool passes" 0 "$(printf '{"tool_name":"Read"}' | "$hook" >/dev/null 2>&1; echo $?)"
+  hk_user "$(hk_text 'hello')" >"$hk_tr"
+  check "hook: a quote that was not typed is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_user "$(hk_text "please: $hk_quote")" '{"isCompactSummary":true}' >"$hk_tr"
+  check "hook: a quote only in a compact summary is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_user "$(hk_text "please: $hk_quote")" '{"isMeta":true}' >"$hk_tr"
+  check "hook: a quote only in a meta line is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_user "$(hk_text "please: $hk_quote")" '{"isSidechain":true}' >"$hk_tr"
+  check "hook: a quote only in a sidechain line is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_user "$(hk_text "please: $hk_quote")" '{"userType":"internal"}' >"$hk_tr"
+  check "hook: a quote only in a non-external line is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_user "$(jq -nc --arg q "$hk_quote" '[{type: "tool_result", tool_use_id: "x", content: $q}]')" >"$hk_tr"
+  check "hook: a quote only in a tool_result is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_user "$(hk_text "<system-reminder>$hk_quote</system-reminder>")" >"$hk_tr"
+  check "hook: a quote only in a system-reminder is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_user "$(jq -nc --arg q "$hk_quote" '[{type: "text", text: $q}]')" >"$hk_tr"
+  check "hook: a quote in a text block passes" 0 "$(hk_run "$hk_ok")"
+  { echo '{"type":"user"'; hk_user "$(hk_text "$hk_quote")"; } >"$hk_tr"
+  check "hook: an unparseable transcript is blocked" 2 "$(hk_run "$hk_ok")"
+  check "hook: a missing transcript is blocked" 2 "$(printf '{"tool_name":"Bash","tool_input":{"command":"%s"}}' "$hk_ok" | FLOW_STATE_FILE=$hk_state "$hook" >/dev/null 2>&1; echo $?)"
+  hk_set 'spec #7 ok now'
+  hk_user "$(hk_text 'spec #7 ok now')" >"$hk_tr"
+  check "hook: a short quote is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_set 'the spec gate of #8 is yours, approve it'
+  hk_user "$(hk_text 'the spec gate of #8 is yours, approve it')" >"$hk_tr"
+  check "hook: a quote for another issue is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_set 'the spec gate of #70 is yours, approve it'
+  hk_user "$(hk_text 'the spec gate of #70 is yours, approve it')" >"$hk_tr"
+  check "hook: #70 does not count as #7" 2 "$(hk_run "$hk_ok")"
+  hk_set 'the gate of #7 is yours, approve it please'
+  hk_user "$(hk_text 'the gate of #7 is yours, approve it please')" >"$hk_tr"
+  check "hook: a quote without the gate word is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_set 'unattended run for #7, all yours please'
+  hk_user "$(hk_text 'unattended run for #7, all yours please')" >"$hk_tr"
+  check "hook: unattended in the quote is enough" 0 "$(hk_run "$hk_ok")"
+  hk_set 'для #7 можешь одобрить "spec" и tests, отвечай сам'
+  hk_user "$(hk_text 'Ок. для #7 можешь одобрить "spec" и
+tests, отвечай сам
+
+дальше')" >"$hk_tr"
+  check "hook: a Russian quote with quotes and newlines passes" 0 "$(hk_run "$hk_ok")"
+  hk_set 'для #7: spec, ок'
+  hk_user "$(hk_text 'для #7: spec, ок')" >"$hk_tr"
+  check "hook: a Russian quote under 20 characters is blocked (characters, not bytes)" 2 "$(hk_run "$hk_ok")"
+  printf '%s\n' 'change: other' 'issue: 9' "delegation: $hk_quote" >"$hk_state"
+  hk_user "$(hk_text "$hk_quote")" >"$hk_tr"
+  check "hook: no state block for the change is blocked" 2 "$(hk_run "$hk_ok")"
+  rm -f "$hk_state"
+  check "hook: no state file is blocked" 2 "$(hk_run "$hk_ok")"
 fi
 
 echo "flow tests: $passed passed, $failed failed"

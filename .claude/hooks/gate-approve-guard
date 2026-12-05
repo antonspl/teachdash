@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# PreToolUse hook for Bash. Lets `scripts/flow/gate-approve` run only as the main
+# session, in one of two exact forms, and only when the engineer's delegation
+# quote of that issue was typed in the main transcript. Exit 2 blocks. Any parse
+# error blocks. Commands without "gate-approve" pass. Weak points are recorded in
+# openspec/changes/lean-unattended-orchestration/design.md ("Weak points").
+# FLOW_STATE_FILE overrides the state file path (tests).
+set -u
+root=$(cd "$(dirname "$0")/../.." && pwd)
+block() {
+  echo "gate-approve-guard: $*" >&2
+  exit 2
+}
+
+raw=$(cat)
+command -v jq >/dev/null 2>&1 || block "jq is missing"
+tool=$(jq -r '.tool_name // ""' <<<"$raw" 2>/dev/null) || block "unparseable hook input"
+[ "$tool" = Bash ] || exit 0
+cmd=$(jq -r '.tool_input.command // ""' <<<"$raw" 2>/dev/null) || block "unparseable hook input"
+case $cmd in
+  *gate-approve*) ;;
+  *) exit 0 ;;
+esac
+
+form='^(\./)?scripts/flow/gate-approve( [A-Za-z0-9_./-]+)+$'
+[[ $cmd =~ $form ]] || block "gate-approve is allowed only as scripts/flow/gate-approve <gate> <report>... or the ./ form, alone"
+[ "$(jq 'has("agent_id") and .agent_id != null' <<<"$raw" 2>/dev/null)" = false ] || block "a subagent may not run gate-approve"
+
+read -r -a words <<<"$cmd"
+gate=${words[1]:-}
+report=${words[2]:-}
+case $gate in
+  spec) stem=spec ;;
+  tests) stem="test" ;;
+  code) stem=code ;;
+  *) block "unknown gate" ;;
+esac
+rx_change='(^|/)\.agents/reports/([a-z0-9][a-z0-9-]*)/[^/]+$'
+[[ $report =~ $rx_change ]] || block "the first report is not under .agents/reports/<change>/"
+change=${BASH_REMATCH[2]}
+
+# shellcheck source=../../scripts/flow/lib.sh
+. "$root/scripts/flow/lib.sh"
+state_file=${FLOW_STATE_FILE:-$root/.agents/reports/delegated-mode.md}
+[ -f "$state_file" ] || block "no state file"
+issue=$(awk -v change="$change" '
+  BEGIN { RS = ""; FS = "\n" }
+  { c = ""; n = ""
+    for (i = 1; i <= NF; i++) {
+      if ($i == "change: " change) c = 1
+      if ($i ~ /^issue: [0-9]+$/) n = substr($i, 8)
+    }
+    if (c && n != "") { print n; exit } }' "$state_file") || block "cannot read the state file"
+[ -n "$issue" ] || block "no state file block for change $change"
+quote=$(state_get "$state_file" "$issue" delegation) || block "no delegation quote for issue #$issue"
+
+transcript=$(jq -r '.transcript_path // ""' <<<"$raw" 2>/dev/null) || block "unparseable hook input"
+[ -n "$transcript" ] && [ -f "$transcript" ] || block "no transcript"
+
+found=$(jq -n --arg q "$quote" --arg issue "$issue" --arg stem "$stem" -r '
+  def norm: gsub("\\s+"; " ") | ltrimstr(" ") | rtrimstr(" ");
+  ($q | norm) as $qn
+  | if ($qn | length) < 20 then "short"
+    elif ($qn | test("#" + $issue + "([^0-9]|$)") | not) then "issue"
+    elif ($qn | test($stem + "|unattended"; "i") | not) then "gate"
+    else
+      any(inputs
+        | select(.type == "user" and .userType == "external" and .isSidechain == false
+                 and ((.isMeta // false) | not) and ((.isCompactSummary // false) | not))
+        | .message.content
+        | (if type == "string" then [.]
+           elif type == "array" then [.[] | select(type == "object" and .type == "text") | .text]
+           else [] end)
+        | .[]
+        | select(type == "string")
+        | select((sub("^\\s+"; "") | startswith("<")) | not)
+        | norm | contains($qn); .)
+      | if . then "yes" else "absent" end
+    end' "$transcript" 2>/dev/null) || block "cannot parse the transcript"
+case $found in
+  yes) exit 0 ;;
+  short) block "the delegation quote is shorter than 20 characters" ;;
+  issue) block "the delegation quote does not name #$issue" ;;
+  gate) block "the delegation quote does not name the $gate gate or unattended" ;;
+  *) block "the delegation quote is not in a typed user line of this session" ;;
+esac

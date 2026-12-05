@@ -162,3 +162,24 @@ state_set() {
   cat "$tmp" >"$file"
   rm -f "$tmp"
 }
+
+# set_box <Label>: reads a PR description on stdin and prints it with the first
+# "- [ ] <Label> approved" box outside code fences and HTML comments ticked.
+# Fails (exit 3) if there is no such unticked box. Other boxes stay as they are.
+set_box() {
+  awk -v label="$1" '
+    { sub(/\r$/, "") }
+    incomment {
+      if (index($0, "-->")) incomment = 0
+      print; next
+    }
+    /^ {0,3}(```|~~~)/ { infence = !infence; print; next }
+    infence { print; next }
+    /^<!--/ && !index($0, "-->") { incomment = 1; print; next }
+    !done && index($0, "- [ ] " label " approved") == 1 {
+      sub(/^- \[ \]/, "- [x]"); done = 1; print; next
+    }
+    { print }
+    END { if (!done) exit 3 }
+  ' || die "no unticked '$1 approved' box in the PR description"
+}

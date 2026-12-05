@@ -1,4 +1,6 @@
-# Flow scripts run without asking. `gh pr comment|edit|review|merge` and `gh api`
+# Flow scripts run without asking, except `gate-approve`: it prompts here because
+# Codex has no hook to limit who runs it (only .claude/hooks/gate-approve-guard in
+# Claude Code does). `gh pr comment|edit|review|merge` and `gh api`
 # prompt, so an agent cannot post an approval as the engineer. Force pushes and pushes to main are refused.
 # `git push --force-with-lease` to another branch matches no forbidden rule, so
 # Codex asks the engineer. Rules match command prefixes only: a flag placed after
@@ -46,6 +48,18 @@ prefix_rule(
     pattern = ["./scripts/flow/gate-status"],
     decision = "allow",
     match = ["./scripts/flow/gate-status"],
+)
+prefix_rule(pattern = ["scripts/flow/gate-check"], decision = "allow")
+prefix_rule(
+    pattern = ["./scripts/flow/gate-check"],
+    decision = "allow",
+    match = ["./scripts/flow/gate-check"],
+)
+prefix_rule(pattern = ["scripts/flow/pr-block"], decision = "allow")
+prefix_rule(
+    pattern = ["./scripts/flow/pr-block"],
+    decision = "allow",
+    match = ["./scripts/flow/pr-block"],
 )
 prefix_rule(pattern = ["scripts/flow/test"], decision = "allow")
 prefix_rule(
@@ -162,4 +176,13 @@ prefix_rule(
     justification = "gh api can post comments or edit the PR as the engineer",
     match = ["gh api repos/o/r/issues/1/comments"],
     not_match = ["gh pr view 148"],
+)
+
+# gate-approve posts an approval and ticks a gate box; there is no hook in Codex, so it always prompts.
+prefix_rule(
+    pattern = [["scripts/flow/gate-approve", "./scripts/flow/gate-approve"]],
+    decision = "prompt",
+    justification = "gate-approve approves a gate; only the Claude Code hook limits who may run it",
+    match = ["scripts/flow/gate-approve code a.md", "./scripts/flow/gate-approve spec a.md"],
+    not_match = ["scripts/flow/gate-check code a.md"],
 )

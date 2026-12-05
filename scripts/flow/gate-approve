@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Approves a gate for the main agent on the engineer's delegation: runs
+# gate-check, then posts the approval comment, ticks that one box and records
+# the approval in the state file. Refuses unless gate-check passes (exit 0), so
+# also when only a `CHECK diff` is left (exit 2). Never prints the PR description.
+# Usage: scripts/flow/gate-approve <spec|tests|code> <report-file>...
+# FLOW_STATE_FILE overrides the state file path (tests). The hook
+# .claude/hooks/gate-approve-guard limits who may run this.
+set -euo pipefail
+# shellcheck source=lib.sh
+. "$(dirname "$0")/lib.sh"
+here=$(cd "$(dirname "$0")" && pwd)
+
+[ $# -ge 2 ] || die "usage: gate-approve <spec|tests|code> <report-file>..."
+gate=$1
+label=$(gate_label "$gate")
+
+guard_branch >/dev/null
+top=$(git rev-parse --show-toplevel)
+state_file=${FLOW_STATE_FILE:-$top/.agents/reports/delegated-mode.md}
+pr=$(gh pr view --json number --jq .number) || die "could not read the pull request"
+body=$(gh pr view "$pr" --json body --jq .body) || die "could not read the PR description"
+
+status=$("$here/gate-status" "$pr" 2>/dev/null | grep "^$gate:" || true)
+if [[ $status == *"approved by"* && $status == *"; box ticked"* && $status != *STALE* ]]; then
+  echo "PR #$pr: $gate already approved"
+  exit 0
+fi
+
+rc=0
+out=$("$here/gate-check" "$@" 2>&1) || rc=$?
+if [ "$rc" -ne 0 ]; then
+  printf '%s\n' "$out"
+  if [ "$rc" -eq 2 ]; then die "only a CHECK diff is left; read that diff or re-review, nothing approved"; fi
+  die "gate-check failed, nothing approved"
+fi
+
+issue=""
+rx_issue='Closes #([0-9]+)'
+[[ $body =~ $rx_issue ]] && issue=${BASH_REMATCH[1]}
+[ -n "$issue" ] || die "the PR description has no 'Closes #<issue>'"
+quote=$(state_get "$state_file" "$issue" delegation) || die "the state file has no delegation for issue #$issue"
+rx_range='request range ([0-9a-f]+\.\.[0-9a-f]+) '
+range=""
+[[ $out =~ $rx_range ]] && range=${BASH_REMATCH[1]}
+
+# A code gate of a PR with a filled live-check block: nobody did the live check.
+suffix=""
+if [ "$gate" = code ]; then
+  live=$(printf '%s\n' "$body" | awk '
+    /^<!-- block:live-check -->$/ { on = 1; next }
+    /^<!-- \/block -->$/ { on = 0 }
+    on { print }')
+  [ -z "${live//[[:space:]]/}" ] || suffix="; live check not done"
+fi
+
+# The comment goes first, as in gate-request.
+gh pr comment "$pr" --body "$gate approved by the main agent on the engineer's delegation (issue #$issue; engineer's words: \"$quote\"$suffix)" >/dev/null
+new=$(printf '%s\n' "$body" | set_box "$label")
+again=$(gh pr view "$pr" --json body --jq .body)
+[ "$again" = "$body" ] || die "the PR description changed while editing; the approval comment was posted, tick the box by hand"
+gh pr edit "$pr" --body "$new" >/dev/null ||
+  die "PR #$pr: the approval comment was posted but the box was not ticked"
+
+entry="$gate: approved $range $(date -u +%F)"
+if old=$(state_get "$state_file" "$issue" gates) && [ -n "$old" ]; then entry="$old; $entry"; fi
+state_set "$state_file" "$issue" gates "$entry"
+echo "PR #$pr: $gate approved ($range)"
