@@ -93,7 +93,7 @@ agents' commits after reading the report (the flow scripts push too).
   `.agents/reports/<change-name>/<role>-<round>.md` and returns a short summary (the finding
   count, one line per finding, one `Sources skipped:` line); the role files give the exact
   form. The fix-round agent reads the report file in full; the main agent opens it only for
-  a disputed finding. At a delegated gate `scripts/flow/gate-check` reads the report files (open findings, severities, `Sources skipped:`) and the main agent reads only its output.
+  a disputed finding. At a delegated gate `scripts/flow/gate-check` reads the report files (open findings, severities, `Sources skipped:`) and the main agent reads only its output. A block by a guard hook or a refusal by a flow script is a stop: never retry with another spelling of the command (glob, variable, `bash -c`) or look for another way; an orchestrator returns `BLOCKED`.
 
   Test results for reviews: the backend slice `reviewer` reads the test command and
   counts from the `implementer`'s report. The `code-gate-reviewer` reads the CI result
