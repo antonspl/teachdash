@@ -4,7 +4,7 @@ These are the rules of the main agent. The `change-orchestrator` role follows th
 
 ## Main agent is an orchestrator
 
-Keep the main agent's context small. It talks to the engineer (whoever took the
+Keep the main agent's context small. Coordinators (the main agent and the orchestrators) never open a full spec, tasks file, source file or diff: they ask a researcher or a reviewer. Files up to 20 lines are fine, and so is a fix diff of at most 150 changed lines (`git diff --shortstat`); above that a fresh reviewer re-reviews. While roles run, a coordinator ends its turn with no text. One return per gate, at most 8 lines, with report paths and not finding text. It talks to the engineer (whoever took the
 task), decides, and delegates. It does not read large parts of the codebase, write
 production code or draft OpenSpec artifacts itself. Before delegating to the
 `implementer`, the `frontend-implementer` or the `spec-writer`, it commits its own
@@ -77,7 +77,7 @@ agents' commits after reading the report (the flow scripts push too).
   in `openspec/workflow.md` says. The fix retakes by what it touched, by the retake rule in `.agents/zshots.md`. The
   `visual-reviewer` re-review gets only the retaken shots, the earlier report path(s) with the finding IDs and the fix diff.
 
-  Fresh agents: no agent is resumed, except that the main agent resumes a `change-orchestrator` by message (`.agents/delegated-mode.md`). A re-review (only when the re-review rule calls for one), a fix round of the `implementer`,
+  Fresh agents: no agent is resumed, except that the main agent resumes a `change-orchestrator` by message for the same phase when a gate is not approved or the engineer comments (`.agents/delegated-mode.md`); after an approved gate a fresh orchestrator starts the next phase. A re-review (only when the re-review rule calls for one), a fix round of the `implementer`,
   the `frontend-implementer` or the `spec-writer`, and a second research question each
   go to a fresh agent with a focused brief: the fix diff, the earlier report path(s) and
   the finding IDs to fix or re-check (the agent reads the report file, including each finding's
@@ -93,7 +93,7 @@ agents' commits after reading the report (the flow scripts push too).
   `.agents/reports/<change-name>/<role>-<round>.md` and returns a short summary (the finding
   count, one line per finding, one `Sources skipped:` line); the role files give the exact
   form. The fix-round agent reads the report file in full; the main agent opens it only for
-  a disputed finding, to check severities under the re-review rule, or at a delegated gate, and checks the `Sources skipped:` line from the summary.
+  a disputed finding. At a delegated gate `scripts/flow/gate-check` reads the report files (open findings, severities, `Sources skipped:`) and the main agent reads only its output. A block by a guard hook or a refusal by a flow script is a stop: never retry with another spelling of the command (glob, variable, `bash -c`) or look for another way; an orchestrator returns `BLOCKED`.
 
   Test results for reviews: the backend slice `reviewer` reads the test command and
   counts from the `implementer`'s report. The `code-gate-reviewer` reads the CI result

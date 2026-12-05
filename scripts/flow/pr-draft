@@ -20,10 +20,21 @@ template=$root/.github/pull_request_template.md
 
 title=$(gh issue view "$issue" --json title --jq .title) || die "cannot read issue #$issue, nothing pushed"
 
+body=$(sed -e "s#openspec/changes/<name>/#openspec/changes/$name/#" -e "s/^Closes #\$/Closes #$issue/" "$template")
+
+# An unattended run opens the PR with the engineer's delegation already in it: the
+# state file block of the issue has the text (key `delegation`). The line is written
+# only here, when the PR is created; nothing in this script changes an existing one.
+state_file=${FLOW_STATE_FILE:-$root/.agents/reports/delegated-mode.md}
+if deleg=$(state_get "$state_file" "$issue" delegation) && [ -n "$deleg" ]; then
+  body=$(printf '%s\n' "$body" | DELEG=$deleg awk -v closes="Closes #$issue" '
+    { print }
+    $0 == closes && !done { print "Delegation: " ENVIRON["DELEG"]; done = 1 }
+    END { if (!done) exit 3 }') || die "no 'Closes #$issue' line in the template, no PR opened"
+fi
 if ! out=$(git push -u origin HEAD 2>&1); then
   printf '%s\n' "$out" >&2
   die "push failed, no PR opened"
 fi
 
-body=$(sed -e "s#openspec/changes/<name>/#openspec/changes/$name/#" -e "s/^Closes #\$/Closes #$issue/" "$template")
 gh pr create --draft --title "$title" --body "$body"

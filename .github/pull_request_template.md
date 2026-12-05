@@ -14,7 +14,28 @@ Closes #
 
 <!-- Commit range per phase, e.g. Tests: abc123..def456 -->
 
-<!-- Frontend PRs: the main agent adds a "Live check" block here; see `.agents/orchestrator.md`. -->
+<!-- Frontend PRs: the main agent fills the "Live check" block; see `.agents/orchestrator.md`.
+     The blocks below are edited only by `scripts/flow/pr-block`; do not remove the markers. -->
+
+## Live check
+
+<!-- block:live-check -->
+<!-- /block -->
+
+## Decisions to check
+
+<!-- block:decisions -->
+<!-- /block -->
+
+## Lessons proposed
+
+<!-- block:lessons -->
+<!-- /block -->
+
+## Parked
+
+<!-- block:parked -->
+<!-- /block -->
 
 ## Gates
 

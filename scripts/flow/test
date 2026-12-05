@@ -494,5 +494,707 @@ check "setup-agents rejects an unknown class and names light" 1 "$(grep -c 'unkn
 cp "$work/models.good" "$sa/.agents/models.local"
 rm -f "$sa/.agents/roles/plain.md" "$sa/.agents/roles/lite.md"
 
+# State file reader and writer.
+sf=$work/state.md
+printf '%s\n' 'change: alpha' 'issue: 1' 'state: active' '' 'change: beta' 'issue: 22' 'state: waiting' 'gate-return: GATE spec a..b' >"$sf"
+check "state_get reads a key" active "$(state_get "$sf" 1 state)"
+check "state_get picks the block of the issue" waiting "$(state_get "$sf" 22 state)"
+check "state_get keeps the value with colons and spaces" "GATE spec a..b" "$(state_get "$sf" 22 gate-return)"
+state_get "$sf" 1 phase >/dev/null
+check "state_get fails on a missing key" 1 $?
+state_get "$sf" 99 state >/dev/null
+check "state_get fails on a missing issue" 1 $?
+state_get "$work/none.md" 1 state >/dev/null
+check "state_get fails on a missing file" 1 $?
+state_set "$sf" 1 state parked
+check "state_set replaces a key" parked "$(state_get "$sf" 1 state)"
+check "state_set leaves other blocks alone" waiting "$(state_get "$sf" 22 state)"
+state_set "$sf" 22 phase "tests"
+check "state_set adds a missing key" tests "$(state_get "$sf" 22 phase)"
+check "state_set adds a missing key to the right block only" 1 "$(state_get "$sf" 1 phase >/dev/null; echo $?)"
+state_set "$sf" 7 delegation 'a "quote" with \n and & chars'
+check "state_set adds a block and keeps odd characters" 'a "quote" with \n and & chars' "$(state_get "$sf" 7 delegation)"
+state_set "$sf" 7 gate-return $'line one\nline two'
+check "state_set flattens newlines" "line one line two" "$(state_get "$sf" 7 gate-return)"
+state_set "$work/new/state.md" 5 state active
+check "state_set creates the file" active "$(state_get "$work/new/state.md" 5 state)"
+check "state_set keeps three blocks apart" 3 "$(grep -c '^issue: ' "$sf")"
+(state_set "$sf" 1 "bad key" x) 2>/dev/null
+check "state_set rejects a bad key" 1 "$(state_get "$sf" 1 'bad key' >/dev/null; echo $?)"
+
+# gate-check: a real repository, a fake gh over saved JSON, reports on disk.
+if [ "$have_jq" = 1 ]; then
+  gcr=$work/gc-remote.git
+  git init -q --bare -b main "$gcr"
+  gc=$work/gc
+  git clone -q "$gcr" "$gc" 2>/dev/null
+  gitc -C "$gc" commit -q --allow-empty -m base
+  git -C "$gc" push -q origin main 2>/dev/null
+  git -C "$gc" checkout -q -b chg
+  echo one >"$gc/f.txt"
+  git -C "$gc" add f.txt
+  gitc -C "$gc" commit -q -m one
+  git -C "$gc" push -q -u origin chg 2>/dev/null
+  gc_base=$(git -C "$gc" rev-parse main)
+  gc_state=$work/gc-state.md
+  gc_fix=$work/gcfix
+  mkdir -p "$work/fakegc" "$gc_fix" "$gc/.agents/reports/chg"
+  cat >"$work/fakegc/gh" <<'SH'
+#!/bin/sh
+filter=
+prev=
+for arg in "$@"; do
+  [ "$prev" = --jq ] && filter=$arg
+  prev=$arg
+done
+case "$*" in
+  "pr view"*) jq -r "$filter" "$GH_FIX/pr.json" ;;
+  "pr comment"*)
+    prev=
+    for arg in "$@"; do
+      if [ "$prev" = --body ]; then
+        printf '%s\n' "$arg" >>"$GH_FIX/posted.log"
+        jq --arg b "$arg" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '. + [{user: {login: "alice"}, created_at: $t, body: $b}]' "$GH_FIX/comments.json" >"$GH_FIX/comments.tmp" && mv "$GH_FIX/comments.tmp" "$GH_FIX/comments.json"
+      fi
+      prev=$arg
+    done
+    ;;
+  "pr edit"*)
+    prev=
+    for arg in "$@"; do
+      if [ "$prev" = --body ]; then
+        echo edit >>"$GH_FIX/posted.log"
+        jq --arg b "$arg" '.body = $b' "$GH_FIX/pr.json" >"$GH_FIX/pr.tmp" && mv "$GH_FIX/pr.tmp" "$GH_FIX/pr.json"
+      fi
+      prev=$arg
+    done
+    ;;
+  "pr checks"*) jq -r "$filter" "$GH_FIX/checks.json" ;;
+  "api --paginate repos/{owner}/{repo}/pulls/7/commits"*) jq -r "$filter" "$GH_FIX/commits.json" ;;
+  "api --paginate repos/{owner}/{repo}/issues/7/comments"*) jq -r "$filter" "$GH_FIX/comments.json" ;;
+  "api --paginate repos/{owner}/{repo}/pulls/7/reviews"*) jq -r "$filter" "$GH_FIX/reviews.json" ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod +x "$work/fakegc/gh"
+  echo '[]' >"$gc_fix/commits.json"
+  echo '[]' >"$gc_fix/reviews.json"
+  gc_deleg='spec, tests and code gates of #7: I delegate them'
+  gc_body="Closes #7\nDelegation: $gc_deleg\n\n## Gates\n\n- [ ] Spec approved by @"
+  printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"%s"}\n' "$gc_body" >"$gc_fix/pr.json"
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" >"$gc_state"
+  gc_ci_ok='[{"name":"backend","bucket":"pass"},{"name":"frontend","bucket":"pass"},{"name":"ci-ok","bucket":"pass"}]'
+  gc_ci_tests='[{"name":"backend","bucket":"fail"},{"name":"frontend","bucket":"pass"},{"name":"ci-ok","bucket":"fail"}]'
+  echo "$gc_ci_ok" >"$gc_fix/checks.json"
+
+  # Writes the request comments for the range base..<end> of all three gates.
+  gc_requests() {
+    local end=${1:-$(git -C "$gc" rev-parse HEAD)} extra=${2:-}
+    # shellcheck disable=SC2016 # backticks are literal text in the fixture comment body
+    printf '[{"user":{"login":"alice"},"created_at":"2026-12-01T10:00:00Z","body":"<!-- flow --> Spec gate: please review `%s..%s`"},{"user":{"login":"alice"},"created_at":"2026-12-01T10:00:00Z","body":"<!-- flow --> Tests gate: please review `%s..%s`"},{"user":{"login":"alice"},"created_at":"2026-12-01T10:00:00Z","body":"<!-- flow --> Code gate: please review `%s..%s`"}%s]\n' \
+      "${gc_base:0:7}" "${end:0:7}" "${gc_base:0:7}" "${end:0:7}" "${gc_base:0:7}" "${end:0:7}" "$extra" >"$gc_fix/comments.json"
+  }
+  gc_head() { git -C "$gc" rev-parse --short HEAD; }
+  # gc_report <role> <round> <head> [lines...]: Sources skipped is added unless a line says otherwise.
+  gc_report() {
+    local role=$1 round=$2 headsha=$3
+    shift 3
+    { printf 'Head: %s\n' "$headsha"; [ $# -eq 0 ] || printf '%s\n' "$@"; } >"$gc/.agents/reports/chg/$role-$round.md"
+  }
+  gc_src='Sources skipped: none'
+  gc_run() {
+    local out
+    out=$(cd "$gc" && GH_FIX=$gc_fix FLOW_STATE_FILE=$gc_state PATH="$work/fakegc:$PATH" "$here/gate-check" "$@" 2>&1)
+    printf '%s\nrc=%s' "$out" "$?"
+  }
+  gc_has() { printf '%s\n' "$2" | grep -cE -- "$1"; }
+  rep=$gc/.agents/reports/chg
+
+  gc_requests
+  gc_report spec-critic 1 "$(gc_head)" 'F1 (low, issue) wording' "$gc_src"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: all pass, only an issue finding" 1 "$(gc_has 'gate-check spec: PASSED' "$out")"
+  check "gate-check: all pass exits 0" 1 "$(gc_has 'rc=0$' "$out")"
+  check "gate-check: a relative report path works" 1 "$(gc_has 'PASSED' "$(cd "$gc" && GH_FIX=$gc_fix FLOW_STATE_FILE=$gc_state PATH="$work/fakegc:$PATH" "$here/gate-check" spec .agents/reports/chg/spec-critic-1.md 2>&1)")"
+
+  # STALE: an approval older than the request.
+  gc_requests "" ',{"user":{"login":"bob"},"created_at":"2026-11-30T10:00:00Z","body":"Spec approved"}'
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: STALE fails" 1 "$(gc_has 'FAIL gate-status says STALE' "$out")"
+  check "gate-check: a failed check exits 1" 1 "$(gc_has 'rc=1$' "$out")"
+
+  gc_requests "$gc_base"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: range not at head fails" 1 "$(gc_has 'FAIL request range .* does not end at the pushed head' "$out")"
+  gc_requests
+  cp "$gc_fix/comments.json" "$work/gc-comments.keep"
+  printf '[]\n' >"$gc_fix/comments.json"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: no request comment fails" 1 "$(gc_has 'FAIL no Spec gate request comment' "$out")"
+  cp "$work/gc-comments.keep" "$gc_fix/comments.json"
+
+  # Report findings and format.
+  gc_report code-gate-reviewer 1 "$(gc_head)" 'F1 (medium, fix-in-pr) a bug' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: an open fix-in-pr finding fails" 1 "$(gc_has 'FAIL code-gate-reviewer-1.md: open: F1' "$out")"
+
+  gc_report code-gate-reviewer 1 "$(gc_head)" 'F1 (low, issue) later' 'no sources line'
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: missing Sources skipped fails" 1 "$(gc_has 'FAIL UNPARSEABLE code-gate-reviewer-1.md: no Sources skipped' "$out")"
+
+  gc_report code-gate-reviewer 1 "$(gc_head)" 'F1 (high, fix in PR) old format' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: an UNPARSEABLE report fails" 1 "$(gc_has 'FAIL UNPARSEABLE code-gate-reviewer-1.md: bad finding line' "$out")"
+  printf 'no head line\n%s\n' "$gc_src" >"$rep/code-gate-reviewer-1.md"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a report without Head: is UNPARSEABLE" 1 "$(gc_has 'UNPARSEABLE code-gate-reviewer-1.md: the first line' "$out")"
+
+  # Closes: closes a finding of an earlier round.
+  gc_report code-gate-reviewer 1 "$(gc_head)" 'F1 (high, fix-in-pr) a bug' "$gc_src"
+  gc_report code-gate-reviewer 2 "$(gc_head)" 'Closes: F1' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-2.md")
+  check "gate-check: Closes: closes a finding" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
+  gc_report code-gate-reviewer 2 "$(gc_head)" 'Closes: none' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-2.md")
+  check "gate-check: Closes: none leaves the finding open" 1 "$(gc_has 'open: F1' "$out")"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: an old round fails" 1 "$(gc_has 'is not the latest round of code-gate-reviewer' "$out")"
+  rm -f "$rep"/code-gate-reviewer-*.md
+
+  # Spec critic: engineer-decision, Q<n> and a later Closes:.
+  gc_report spec-critic 1 "$(gc_head)" 'F1 (medium, engineer-decision) pick one' "$gc_src"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: an open engineer-decision fails" 1 "$(gc_has 'open: F1' "$out")"
+  gc_report spec-critic 1 "$(gc_head)" 'Q1: which one?' "$gc_src"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: an unanswered Q<n> fails" 1 "$(gc_has 'open: Q1' "$out")"
+  gc_report spec-critic 1 "$(gc_head)" 'F1 (medium, engineer-decision) pick one' 'Q1: which one?' "$gc_src"
+  gc_report spec-critic 2 "$(gc_head)" 'Closes: F1 Q1' "$gc_src"
+  out=$(gc_run spec "$rep/spec-critic-2.md")
+  check "gate-check: a later Closes: closes an engineer-decision and a Q" 1 "$(gc_has 'gate-check spec: PASSED' "$out")"
+  rm -f "$rep"/spec-critic-*.md
+
+  # Report path rules.
+  mkdir -p "$gc/other"
+  printf 'Head: %s\n%s\n' "$(gc_head)" "$gc_src" >"$gc/other/spec-critic-1.md"
+  gc_report spec-critic 1 "$(gc_head)" "$gc_src"
+  out=$(gc_run spec "$gc/other/spec-critic-1.md")
+  check "gate-check: a report outside .agents/reports/<change>/ fails" 1 "$(gc_has 'FAIL .*other/spec-critic-1.md is not under .agents/reports/chg/' "$out")"
+  out=$(gc_run spec "$rep/spec-critic-1.md" "$rep/missing-1.md")
+  check "gate-check: a missing report file fails" 1 "$(gc_has 'missing-1.md is not a report file' "$out")"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: the right role for the gate passes" 1 "$(gc_has 'PASSED' "$out")"
+  gc_report reviewer 1 "$(gc_head)" "$gc_src"
+  out=$(gc_run spec "$rep/reviewer-1.md")
+  check "gate-check: a report of the wrong role fails" 1 "$(gc_has 'no report of spec-critic frontend-spec-critic' "$out")"
+  rm -f "$rep"/reviewer-*.md
+
+  # Tests gate: backend red plus the Red: line.
+  echo "$gc_ci_tests" >"$gc_fix/checks.json"
+  gc_report reviewer 1 "$(gc_head)" 'Red: backend fails on the new tests only' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: tests gate with the Red: line passes" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  gc_report reviewer 1 "$(gc_head)" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: tests gate without the Red: line fails" 1 "$(gc_has 'FAIL backend is red but no report has a Red: line' "$out")"
+  echo "$gc_ci_ok" >"$gc_fix/checks.json"
+  gc_report reviewer 1 "$(gc_head)" 'Red: yes' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: tests gate with backend green fails" 1 "$(gc_has 'FAIL backend is not failing' "$out")"
+  rm -f "$rep"/reviewer-*.md
+
+  # Code gate CI.
+  gc_report code-gate-reviewer 1 "$(gc_head)" "$gc_src"
+  printf '[{"name":"backend","bucket":"pass"},{"name":"frontend","bucket":"fail"},{"name":"e2e","bucket":"pending"},{"name":"ci-ok","bucket":"fail"}]\n' >"$gc_fix/checks.json"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: CI red at the code gate fails" 1 "$(gc_has 'FAIL ci-ok is not green' "$out")"
+  check "gate-check: failing job names are printed" 1 "$(gc_has 'frontend \(fail\)' "$out")"
+  check "gate-check: running job names are printed" 1 "$(gc_has 'e2e \(pending\)' "$out")"
+  echo "$gc_ci_ok" >"$gc_fix/checks.json"
+
+  # State file against Delegation:.
+  printf '%s\n' 'change: chg' 'issue: 7' 'delegation: something else' >"$gc_state"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: state file against Delegation: mismatch fails" 1 "$(gc_has 'FAIL the state file and the PR Delegation: line differ' "$out")"
+  printf '%s\n' 'change: chg' 'issue: 8' "delegation: $gc_deleg" >"$gc_state"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: no state block for the issue fails" 1 "$(gc_has 'FAIL the state file has no delegation for issue #7' "$out")"
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" >"$gc_state"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: code gate passes with CI green and the state file agreeing" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
+
+  # The state block must be for the branch, and the gate must be delegated.
+  printf '%s\n' 'change: other' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" >"$gc_state"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a state block of another change fails" 1 "$(gc_has 'FAIL the state file block of issue #7 is not for the change chg' "$out")"
+  printf '%s\n' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" >"$gc_state"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a state block without change fails" 1 "$(gc_has 'FAIL the state file block of issue #7 is not for the change chg' "$out")"
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec' "delegation: $gc_deleg" >"$gc_state"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a gate that is not in gates fails" 1 "$(gc_has 'FAIL the code gate is not delegated' "$out")"
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec' 'approved: spec: approved a..b 2026-12-01' "delegation: $gc_deleg" >"$gc_state"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a recorded approval does not delegate a gate" 1 "$(gc_has 'FAIL the code gate is not delegated' "$out")"
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: the latest code is mine' "delegation: $gc_deleg" >"$gc_state"
+  out=$(gc_run tests "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a gate word must match whole words (latest is not test)" 1 "$(gc_has 'FAIL the tests gate is not delegated' "$out")"
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates:' 'unattended: yes' "delegation: $gc_deleg" >"$gc_state"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: unattended delegates every gate" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec test' 'unattended: no' "delegation: $gc_deleg" >"$gc_state"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: unattended no delegates nothing more" 1 "$(gc_has 'FAIL the code gate is not delegated' "$out")"
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" >"$gc_state"
+
+  # Quote marks and white space around the delegation text do not matter.
+  gc_set_deleg() { jq --arg d "$1" '.body = "Closes #7\nDelegation: " + $d + "\n\n## Gates\n"' "$gc_fix/pr.json" >"$gc_fix/pr.tmp" && mv "$gc_fix/pr.tmp" "$gc_fix/pr.json"; }
+  gc_set_deleg "\"spec, tests  and code gates of #7:   I delegate them\""
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: quote marks and extra spaces in Delegation: are ignored" 0 "$(gc_has 'FAIL the state file and the PR' "$out")"
+  gc_set_deleg $'\xe2\x80\x9c'"$gc_deleg"$'\xe2\x80\x9d'
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: typographic quote marks in Delegation: are ignored" 0 "$(gc_has 'FAIL the state file and the PR' "$out")"
+  gc_set_deleg "$gc_deleg and more"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a different Delegation: text still fails" 1 "$(gc_has 'FAIL the state file and the PR Delegation: line differ' "$out")"
+  printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"%s"}\n' "$gc_body" >"$gc_fix/pr.json"
+
+  # Every gate role that has a report in the change folder must be given.
+  gc_report visual-reviewer 1 "$(gc_head)" "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a visual-reviewer report that was not given fails the code gate" 1 "$(gc_has 'FAIL visual-reviewer has a report' "$out")"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md" "$rep/visual-reviewer-1.md")
+  check "gate-check: both code gate reports given pass" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
+  gc_report visual-reviewer 2 "$(gc_head)" 'F1 (medium, fix-in-pr) layout' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md" "$rep/visual-reviewer-2.md")
+  check "gate-check: an open finding in the visual-reviewer report fails" 1 "$(gc_has 'FAIL visual-reviewer-2.md: open: F1' "$out")"
+  rm -f "$rep"/visual-reviewer-*.md
+  gc_report frontend-spec-critic 1 "$(gc_head)" "$gc_src"
+  gc_report spec-critic 1 "$(gc_head)" "$gc_src"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: a frontend-spec-critic report that was not given fails the spec gate" 1 "$(gc_has 'FAIL frontend-spec-critic has a report' "$out")"
+  out=$(gc_run spec "$rep/spec-critic-1.md" "$rep/frontend-spec-critic-1.md")
+  check "gate-check: both spec reports given pass" 1 "$(gc_has 'gate-check spec: PASSED' "$out")"
+  rm -f "$rep"/frontend-spec-critic-*.md
+
+  # Fix without re-review: the report is for an older head.
+  gc_reviewed=$(gc_head)
+  gc_report code-gate-reviewer 1 "$gc_reviewed" 'F1 (low, fix-in-pr) small' "$gc_src"
+  echo fix >>"$gc/f.txt"
+  gitc -C "$gc" commit -q -am fix
+  git -C "$gc" push -q origin chg 2>/dev/null
+  gc_requests
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: CHECK diff for a low finding fixed without a re-review" 1 "$(gc_has "CHECK diff $gc_reviewed\.\..* \(1 changed lines\)" "$out")"
+  check "gate-check: CHECK diff exits 2" 1 "$(gc_has 'rc=2$' "$out")"
+  gc_report code-gate-reviewer 1 "$gc_reviewed" 'F1 (medium, fix-in-pr) not low' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a medium finding fixed without a re-review fails" 1 "$(gc_has 'a re-review is needed' "$out")"
+  gc_report code-gate-reviewer 1 "$gc_reviewed" "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a commit after the reviewed head without a review fails" 1 "$(gc_has 'the later commits have no review' "$out")"
+  gc_reviewed2=$(gc_head)
+  mkdir -p "$gc/openspec/changes/chg"
+  echo '- [x] 1' >"$gc/openspec/changes/chg/tasks.md"
+  git -C "$gc" add openspec
+  gitc -C "$gc" commit -q -m ticks
+  git -C "$gc" push -q origin chg 2>/dev/null
+  gc_requests
+  gc_report code-gate-reviewer 1 "$gc_reviewed2" "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a later commit that only ticks tasks passes" 1 "$(gc_has 'later commits change only tasks.md' "$out")"
+  gc_report code-gate-reviewer 1 "$gc_reviewed2" 'F1 (low, fix-in-pr) small' "$gc_src"
+  seq 1 200 >"$gc/big.txt"
+  git -C "$gc" add big.txt
+  gitc -C "$gc" commit -q -m big
+  git -C "$gc" push -q origin chg 2>/dev/null
+  gc_requests
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a fix diff over 150 lines needs a re-review" 1 "$(gc_has 'a re-review is needed' "$out")"
+else
+  echo "skipping gate-check tests: jq not installed"
+fi
+
+# gate-approve and pr-block on the gate-check repository and the fake gh.
+if [ "$have_jq" = 1 ]; then
+  ga_boxes='Closes #7\nDelegation: '"$gc_deleg"'\n\n## Gates\n\n- [ ] Spec approved by @\n- [ ] Tests approved by @\n- [ ] Code approved by @\n'
+  ga_reset() {
+    printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"%s"}\n' "$ga_boxes" >"$gc_fix/pr.json"
+    : >"$gc_fix/posted.log"
+    echo "$gc_ci_ok" >"$gc_fix/checks.json"
+    printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" >"$gc_state"
+    gc_requests
+  }
+  ga_run() {
+    local out
+    out=$(cd "$gc" && GH_FIX=$gc_fix FLOW_STATE_FILE=$gc_state PATH="$work/fakegc:$PATH" "$here/gate-approve" "$@" 2>&1)
+    printf '%s\nrc=%s' "$out" "$?"
+  }
+  ga_body() { jq -r .body "$gc_fix/pr.json"; }
+
+  ga_reset
+  gc_report spec-critic 1 "$(gc_head)" 'F1 (medium, fix-in-pr) open' "$gc_src"
+  out=$(ga_run spec "$rep/spec-critic-1.md")
+  check "gate-approve refuses when gate-check fails" 1 "$(gc_has 'gate-check failed, nothing approved' "$out")"
+  check "gate-approve posts nothing when gate-check fails" 0 "$(wc -l <"$gc_fix/posted.log" | tr -d ' ')"
+  check "gate-approve leaves the boxes when gate-check fails" 0 "$(ga_body | grep -c '\[x\]')"
+
+  gc_report spec-critic 1 "$(gc_head)" 'F1 (low, issue) fine' "$gc_src"
+  out=$(ga_run spec "$rep/spec-critic-1.md")
+  check "gate-approve prints one line on success" "PR #7: spec approved (${gc_base:0:7}..$(gc_head))
+rc=0" "$out"
+  check "gate-approve posts the exact comment" "spec approved by the main agent on the engineer's delegation (issue #7; engineer's words: \"$gc_deleg\")
+edit" "$(cat "$gc_fix/posted.log")"
+  check "gate-approve ticks only that box" "- [x] Spec approved by @
+- [ ] Tests approved by @
+- [ ] Code approved by @" "$(ga_body | grep '^- \[')"
+  check "gate-approve leaves gates alone" "spec tests code" "$(state_get "$gc_state" 7 gates)"
+  check "gate-approve appends to the approved key" 1 "$(state_get "$gc_state" 7 approved | grep -c '^spec: approved .*\.\..* 20')"
+  check "gate-approve does not print the PR description" 0 "$(printf '%s\n' "$out" | grep -c 'Closes #7\|Delegation:')"
+  : >"$gc_fix/posted.log"
+  out=$(ga_run spec "$rep/spec-critic-1.md")
+  check "gate-approve says already approved on a second run" "PR #7: spec already approved
+rc=0" "$out"
+  check "gate-approve posts nothing on a second run" 0 "$(wc -l <"$gc_fix/posted.log" | tr -d ' ')"
+  out=$(ga_run spec)
+  check "gate-approve needs a report" 1 "$(gc_has 'usage: gate-approve' "$out")"
+
+  # Code gate with a filled live-check block: the comment says the live check was not done.
+  ga_reset
+  ga_boxes_live=$ga_boxes'\n<!-- block:live-check -->\nshot.png\n<!-- /block -->'
+  printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"%s"}\n' "$ga_boxes_live" >"$gc_fix/pr.json"
+  gc_report code-gate-reviewer 1 "$(gc_head)" "$gc_src"
+  out=$(ga_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-approve code gate with screenshots says live check not done" 1 "$(grep -c "engineer's words: \"$gc_deleg\"; live check not done)\$" "$gc_fix/posted.log")"
+  check "gate-approve ticks the code box" "- [x] Code approved by @" "$(ga_body | grep '^- \[x\]')"
+  check "gate-approve keeps the live-check block" 1 "$(ga_body | grep -c '^shot.png$')"
+
+  # Exit 2 (only a CHECK diff left) refuses too.
+  ga_reset
+  echo "$gc_ci_tests" >"$gc_fix/checks.json"
+  ga_rev=$(gc_head)
+  gc_report reviewer 1 "$ga_rev" 'F1 (low, fix-in-pr) small' 'Red: 3 failing, all new' "$gc_src"
+  echo more >>"$gc/f.txt"
+  gitc -C "$gc" commit -q -am more
+  git -C "$gc" push -q origin chg 2>/dev/null
+  gc_requests
+  out=$(ga_run tests "$rep/reviewer-1.md")
+  check "gate-approve refuses on exit 2 of gate-check" 1 "$(gc_has 'only a CHECK diff is left' "$out")"
+  check "gate-approve on exit 2 posts nothing" 0 "$(wc -l <"$gc_fix/posted.log" | tr -d ' ')"
+
+  # set_box
+  sb_in=$(printf '%s\n' '- [ ] Spec approved by @' '```' '- [ ] Tests approved by @' '```' '<!--' '- [ ] Tests approved by @' '-->' '- [ ] Tests approved by @' '- [ ] Code approved by @')
+  check "set_box ticks the first real box only" "- [ ] Spec approved by @
+\`\`\`
+- [ ] Tests approved by @
+\`\`\`
+<!--
+- [ ] Tests approved by @
+-->
+- [x] Tests approved by @
+- [ ] Code approved by @" "$(printf '%s\n' "$sb_in" | set_box Tests)"
+  printf '%s\n' '- [x] Spec approved by @' | set_box Spec >/dev/null 2>&1
+  check "set_box fails without an unticked box" 1 $?
+  # The same rule as gate-status: a comment that opens mid-line hides its boxes, and
+  # the last visible box of the gate is the one that is ticked.
+  check "set_box skips a box in a comment that opens mid-line" "text <!-- note
+- [ ] Spec approved by @
+-->
+- [x] Spec approved by @" "$(printf '%s\n' 'text <!-- note' '- [ ] Spec approved by @' '-->' '- [ ] Spec approved by @' | set_box Spec)"
+  check "set_box ticks the last of two visible boxes" "- [ ] Code approved by @
+- [x] Code approved by @" "$(printf '%s\n' '- [ ] Code approved by @' '- [ ] Code approved by @' | set_box Code)"
+  printf '%s\n' '- [ ] Code approved by @' '- [x] Code approved by @' | set_box Code >/dev/null 2>&1
+  check "set_box fails when the last visible box is ticked" 1 $?
+  check "set_box skips a tilde fence" "~~~
+- [ ] Tests approved by @
+~~~
+- [x] Tests approved by @" "$(printf '%s\n' '~~~' '- [ ] Tests approved by @' '~~~' '- [ ] Tests approved by @' | set_box Tests)"
+
+  # A missing or already ticked box leaves no approval comment behind.
+  ga_reset
+  printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"%s"}\n' 'Closes #7\nDelegation: '"$gc_deleg"'\n\n## Gates\n\n- [x] Spec approved by @\n- [ ] Tests approved by @\n- [ ] Code approved by @\n' >"$gc_fix/pr.json"
+  gc_report spec-critic 1 "$(gc_head)" 'F1 (low, issue) fine' "$gc_src"
+  out=$(ga_run spec "$rep/spec-critic-1.md")
+  check "gate-approve with a box ticked by hand fails" 1 "$(gc_has "no unticked 'Spec approved' box" "$out")"
+  check "gate-approve with a box ticked by hand posts nothing" 0 "$(wc -l <"$gc_fix/posted.log" | tr -d ' ')"
+  check "gate-approve with a box ticked by hand records nothing" 1 "$(state_get "$gc_state" 7 approved >/dev/null; echo $?)"
+
+  # pr-block
+  pb_tmpl=$(sed 's/"/\\"/g' "$here/../../.github/pull_request_template.md" | awk '{ printf "%s\\n", $0 }')
+  pb_reset() {
+    printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"%s"}\n' "$pb_tmpl" >"$gc_fix/pr.json"
+    : >"$gc_fix/posted.log"
+  }
+  pb_run() {
+    local out
+    out=$(cd "$gc" && GH_FIX=$gc_fix PATH="$work/fakegc:$PATH" "$here/pr-block" "$@" 2>&1)
+    printf '%s\nrc=%s' "$out" "$?"
+  }
+  pb_reset
+  pb_before=$(ga_body)
+  printf 'one\ntwo\n' >"$work/pb.txt"
+  out=$(pb_run decisions "$work/pb.txt")
+  check "pr-block replaces the named block" "<!-- block:decisions -->
+one
+two
+<!-- /block -->" "$(ga_body | sed -n '/block:decisions/,/\/block/p')"
+  check "pr-block changes only the named block" "2 added, 0 removed" "$(diff <(printf '%s\n' "$pb_before") <(ga_body) | awk '/^>/ { a++ } /^</ { r++ } END { printf "%d added, %d removed", a, r }')"
+  printf 'three\n' >"$work/pb.txt"
+  pb_run decisions "$work/pb.txt" >/dev/null
+  check "pr-block replaces the old content, not appends" 0 "$(ga_body | grep -c '^one$')"
+  check "pr-block puts the new content in" 1 "$(ga_body | grep -c '^three$')"
+  # Missing block: added at the end.
+  printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"Closes #7\\n\\n- [ ] Spec approved by @"}\n' >"$gc_fix/pr.json"
+  printf 'new\n' >"$work/pb.txt"
+  pb_run parked "$work/pb.txt" >/dev/null
+  check "pr-block adds a missing block" "<!-- block:parked -->
+new
+<!-- /block -->" "$(ga_body | sed -n '/block:parked/,/\/block/p')"
+  check "pr-block keeps the box when adding a block" 1 "$(ga_body | grep -c '^- \[ \] Spec approved by @$')"
+  pb_refuse() {
+    pb_reset
+    printf '%s\n' "$2" >"$work/pb.txt"
+    out=$(pb_run "$1" "$work/pb.txt")
+    check "pr-block refuses $3" 1 "$(gc_has 'nothing written' "$out")"
+    check "pr-block writes nothing for $3" 0 "$(wc -l <"$gc_fix/posted.log" | tr -d ' ')"
+  }
+  pb_refuse decisions '<!-- /block -->' 'a file with an end marker'
+  pb_refuse decisions '<!-- block:parked -->' 'a file with a start marker'
+  pb_refuse decisions '- [x] Spec approved by @' 'a ticked box'
+  pb_refuse decisions '- [ ] Code approved by @' 'an unticked box'
+  pb_refuse decisions 'DELEGATION: all' 'Delegation: in capitals'
+  pb_refuse decisions "$(printf 'text\n```\n- [ ] hidden')" 'a box inside an unclosed code fence'
+  # shellcheck disable=SC2016
+  pb_refuse decisions "$(printf '```\n- [ ] Spec approved by @\n```')" 'a box inside a code fence'
+  pb_reset
+  printf 'x\n' >"$work/pb.txt"
+  out=$(pb_run bogus "$work/pb.txt")
+  check "pr-block refuses an unknown block" 1 "$(gc_has "unknown block 'bogus'" "$out")"
+  # A block whose end marker is gone cannot be replaced.
+  printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"<!-- block:parked -->\\nold\\n- [ ] Spec approved by @"}\n' >"$gc_fix/pr.json"
+  out=$(pb_run parked "$work/pb.txt")
+  check "pr-block refuses a block without an end marker" 1 "$(gc_has 'no end marker' "$out")"
+  # A missing end marker must not make it eat everything up to a later block's end.
+  printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"<!-- block:parked -->\\nold\\n## Gates\\nDelegation: all of #7\\n<!-- block:decisions -->\\nx\\n<!-- /block -->"}\n' >"$gc_fix/pr.json"
+  : >"$gc_fix/posted.log"
+  out=$(pb_run parked "$work/pb.txt")
+  check "pr-block refuses to run over the next block's start marker" 1 "$(gc_has 'nothing written' "$out")"
+  check "pr-block writes nothing when the next block starts first" 0 "$(wc -l <"$gc_fix/posted.log" | tr -d ' ')"
+  check "pr-block keeps the Delegation: line when it refuses" 1 "$(ga_body | grep -c '^Delegation: all of #7$')"
+  # A properly closed block that contains a Delegation: line is not replaced either.
+  printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"Closes #7\\n<!-- block:parked -->\\nDelegation: all of #7\\n<!-- /block -->"}\n' >"$gc_fix/pr.json"
+  out=$(pb_run parked "$work/pb.txt")
+  check "pr-block refuses a result that drops a Delegation: line" 1 "$(gc_has 'change a Delegation: line' "$out")"
+  check "pr-block writes nothing when it would drop a Delegation: line" 0 "$(wc -l <"$gc_fix/posted.log" | tr -d ' ')"
+fi
+
+# The hook .claude/hooks/gate-approve-guard on fixture inputs. A fixture proves only
+# the parser; the live check on the Claude Code in use is task 3.4.
+if [ "$have_jq" = 1 ]; then
+  hook=$here/../../.claude/hooks/gate-approve-guard
+  hk_state=$work/hk-state.md
+  hk_set() { printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $1" >"$hk_state"; }
+  hk_quote='spec gate of #7 is yours, approve it'
+  hk_set "$hk_quote"
+  hk_tr=$work/hk-transcript.jsonl
+  # hk_user <content json> [extra fields json]: one typed user line unless overridden.
+  hk_user() {
+    local extra=${2:-}
+    [ -n "$extra" ] || extra='{}'
+    jq -nc --argjson content "$1" --argjson extra "$extra" \
+      '{type: "user", userType: "external", isSidechain: false, message: {role: "user", content: $content}} + $extra'
+  }
+  hk_text() { jq -nc --arg t "$1" '$t'; }
+  hk_run() {
+    local cmd=$1 extra=${2:-'{}'} input
+    input=$(jq -nc --arg c "$cmd" --arg t "$hk_tr" --argjson e "$extra" '{tool_name: "Bash", tool_input: {command: $c}, transcript_path: $t} + $e')
+    printf '%s' "$input" | FLOW_STATE_FILE=$hk_state "$hook" >/dev/null 2>&1
+    echo $?
+  }
+  hk_ok='scripts/flow/gate-approve spec .agents/reports/chg/spec-critic-1.md'
+  { hk_user "$(hk_text 'hello')"; hk_user "$(hk_text "please: $hk_quote")"; } >"$hk_tr"
+  check "hook: another command passes" 0 "$(hk_run 'git status')"
+  check "hook: the exact form with a typed quote passes" 0 "$(hk_run "$hk_ok")"
+  check "hook: the ./ form passes" 0 "$(hk_run "./$hk_ok")"
+  check "hook: a subagent is blocked" 2 "$(hk_run "$hk_ok" '{"agent_id":"abc"}')"
+  check "hook: a chained command is blocked" 2 "$(hk_run "$hk_ok; echo hi")"
+  check "hook: && chaining is blocked" 2 "$(hk_run "echo hi && $hk_ok")"
+  check "hook: bash -c is blocked" 2 "$(hk_run "bash -c '$hk_ok'")"
+  check "hook: an env prefix is blocked" 2 "$(hk_run "FOO=1 $hk_ok")"
+  check "hook: the bash script form is blocked" 2 "$(hk_run "bash $hk_ok")"
+  check "hook: an absolute path is blocked" 2 "$(hk_run "/x/$hk_ok")"
+  check "hook: a ./ form with extras is blocked" 2 "$(hk_run "./$hk_ok \$(id)")"
+  check "hook: a report outside .agents/reports/<change>/ is blocked" 2 "$(hk_run 'scripts/flow/gate-approve spec other/spec-critic-1.md')"
+  check "hook: an unknown gate is blocked" 2 "$(hk_run 'scripts/flow/gate-approve all .agents/reports/chg/x-1.md')"
+  check "hook: a gate without reports is blocked" 2 "$(hk_run 'scripts/flow/gate-approve spec')"
+  check "hook: unparseable input is blocked" 2 "$(printf 'not json' | "$hook" >/dev/null 2>&1; echo $?)"
+  check "hook: a non-Bash tool passes" 0 "$(printf '{"tool_name":"Read"}' | "$hook" >/dev/null 2>&1; echo $?)"
+  hk_user "$(hk_text 'hello')" >"$hk_tr"
+  check "hook: a quote that was not typed is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_user "$(hk_text "please: $hk_quote")" '{"isCompactSummary":true}' >"$hk_tr"
+  check "hook: a quote only in a compact summary is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_user "$(hk_text "please: $hk_quote")" '{"isMeta":true}' >"$hk_tr"
+  check "hook: a quote only in a meta line is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_user "$(hk_text "please: $hk_quote")" '{"isSidechain":true}' >"$hk_tr"
+  check "hook: a quote only in a sidechain line is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_user "$(hk_text "please: $hk_quote")" '{"userType":"internal"}' >"$hk_tr"
+  check "hook: a quote only in a non-external line is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_user "$(jq -nc --arg q "$hk_quote" '[{type: "tool_result", tool_use_id: "x", content: $q}]')" >"$hk_tr"
+  check "hook: a quote only in a tool_result is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_user "$(hk_text "<system-reminder>$hk_quote</system-reminder>")" >"$hk_tr"
+  check "hook: a quote only in a system-reminder is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_user "$(jq -nc --arg q "$hk_quote" '[{type: "text", text: $q}]')" >"$hk_tr"
+  check "hook: a quote in a text block passes" 0 "$(hk_run "$hk_ok")"
+  { echo '{"type":"user"'; hk_user "$(hk_text "$hk_quote")"; } >"$hk_tr"
+  check "hook: an unparseable transcript is blocked" 2 "$(hk_run "$hk_ok")"
+  check "hook: a missing transcript is blocked" 2 "$(printf '{"tool_name":"Bash","tool_input":{"command":"%s"}}' "$hk_ok" | FLOW_STATE_FILE=$hk_state "$hook" >/dev/null 2>&1; echo $?)"
+  hk_set 'spec #7 ok now'
+  hk_user "$(hk_text 'spec #7 ok now')" >"$hk_tr"
+  check "hook: a short quote is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_set 'the spec gate of #8 is yours, approve it'
+  hk_user "$(hk_text 'the spec gate of #8 is yours, approve it')" >"$hk_tr"
+  check "hook: a quote for another issue is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_set 'the spec gate of #70 is yours, approve it'
+  hk_user "$(hk_text 'the spec gate of #70 is yours, approve it')" >"$hk_tr"
+  check "hook: #70 does not count as #7" 2 "$(hk_run "$hk_ok")"
+  hk_set 'the gate of #7 is yours, approve it please'
+  hk_user "$(hk_text 'the gate of #7 is yours, approve it please')" >"$hk_tr"
+  check "hook: a quote without the gate word is blocked" 2 "$(hk_run "$hk_ok")"
+  hk_set 'unattended run for #7, all yours please'
+  hk_user "$(hk_text 'unattended run for #7, all yours please')" >"$hk_tr"
+  check "hook: unattended in the quote is enough" 0 "$(hk_run "$hk_ok")"
+  hk_set 'для #7 можешь одобрить "spec" и tests, отвечай сам'
+  hk_user "$(hk_text 'Ок. для #7 можешь одобрить "spec" и
+tests, отвечай сам
+
+дальше')" >"$hk_tr"
+  check "hook: a Russian quote with quotes and newlines passes" 0 "$(hk_run "$hk_ok")"
+  hk_set 'для #7: spec, ок'
+  hk_user "$(hk_text 'для #7: spec, ок')" >"$hk_tr"
+  check "hook: a Russian quote under 20 characters is blocked (characters, not bytes)" 2 "$(hk_run "$hk_ok")"
+  printf '%s\n' 'change: other' 'issue: 9' "delegation: $hk_quote" >"$hk_state"
+  hk_user "$(hk_text "$hk_quote")" >"$hk_tr"
+  check "hook: no state block for the change is blocked" 2 "$(hk_run "$hk_ok")"
+  rm -f "$hk_state"
+  check "hook: no state file is blocked" 2 "$(hk_run "$hk_ok")"
+
+  # Other spellings of the script: any command that could resolve to it is blocked,
+  # also from a subagent and also with a typed quote.
+  hk_set "$hk_quote"
+  hk_user "$(hk_text "please: $hk_quote")" >"$hk_tr"
+  hk_args='spec .agents/reports/chg/spec-critic-1.md'
+  for hk_cmd in \
+    "scripts/flow/gate-appr?ve $hk_args" \
+    "scripts/flow/gate-a* $hk_args" \
+    "./scripts/flow/gate-[a]pprove $hk_args" \
+    "scripts/flow/gate-{approve,x} $hk_args" \
+    "scripts/*/gate-approv? $hk_args" \
+    "scripts/flow/GATE-Approve $hk_args" \
+    "scripts/flow/gate-app''rove $hk_args" \
+    "scripts/flow/\"gate-appr\"ove $hk_args" \
+    "scripts/flow/gate-appr\\ove $hk_args" \
+    "x=gate-approve; scripts/flow/\$x $hk_args" \
+    "a=gate; b=approve; scripts/flow/\$a-\$b $hk_args" \
+    "scripts/flow/\${a}-\${b} $hk_args" \
+    "scripts/flow/\$(echo gate-appr)ove $hk_args" \
+    "scripts/flow/\`echo gate-appr\`ove $hk_args" \
+    "cd scripts/flow && ./gate-a* $hk_args" \
+    "cd scripts/flow; ./gate-?pprove $hk_args" \
+    "cp scripts/flow/gate-appr?ve /tmp/x" \
+    "ls scripts/flow/gate-approve" \
+    "cat scripts/flow/gate-approve" \
+    "python3 -c \"import os; os.system('scripts/flow/gate-'+'approve')\"" \
+    "bash -c 'scripts/flow/gate-approve $hk_args'" \
+    "scripts/flow/\$'g\\x61te-approve' $hk_args" \
+    "echo scripts/flow/gate-a* | xargs sh"; do
+    check "hook: other spelling is blocked: $hk_cmd" 2 "$(hk_run "$hk_cmd")"
+  done
+  check "hook: a glob is blocked from a subagent" 2 "$(hk_run "scripts/flow/gate-appr?ve $hk_args" '{"agent_id":"abc"}')"
+  # shellcheck disable=SC2016 # the $f stays literal: it is hook input
+  for hk_cmd in \
+    'git status' \
+    "scripts/flow/gate-check $hk_args" \
+    'scripts/flow/gate-status' \
+    'scripts/flow/gate-request code abc..def' \
+    'scripts/flow/pr-block parked "$f"' \
+    'git commit -m "fix gate-return and the approval text"' \
+    'ls .agents/reports/chg/*.md' \
+    'grep -rn "approve" openspec/*.md' \
+    'cat scripts/flow/lib.sh'; do
+    check "hook: unrelated command passes: $hk_cmd" 0 "$(hk_run "$hk_cmd")"
+  done
+
+  # The gate must be delegated: in gates, or the block says unattended.
+  hk_ok_code='scripts/flow/gate-approve code .agents/reports/chg/code-gate-reviewer-1.md'
+  hk_ok_tests='scripts/flow/gate-approve tests .agents/reports/chg/reviewer-1.md'
+  hk_state_with() { printf '%s\n' 'change: chg' 'issue: 7' "$@" >"$hk_state"; }
+  hk_q2='the spec and code gates of #7 are yours, and the tests too'
+  hk_user "$(hk_text "$hk_q2")" >"$hk_tr"
+  hk_state_with 'gates: spec' "delegation: $hk_q2"
+  check "hook: a gate that is not in gates is blocked" 2 "$(hk_run "$hk_ok_code")"
+  hk_state_with 'gates: spec code' 'approved: tests: approved a..b 2026-12-01' "delegation: $hk_q2"
+  check "hook: a recorded approval does not delegate a gate" 2 "$(hk_run "$hk_ok_tests")"
+  hk_state_with 'gates: spec code' "delegation: $hk_q2"
+  check "hook: a gate in gates passes" 0 "$(hk_run "$hk_ok_code")"
+  hk_state_with 'gates:' 'unattended: yes' "delegation: $hk_q2"
+  check "hook: unattended in the block delegates every gate" 0 "$(hk_run "$hk_ok_tests")"
+  hk_state_with 'gates: spec' 'unattended: no' "delegation: $hk_q2"
+  check "hook: unattended no delegates nothing more" 2 "$(hk_run "$hk_ok_code")"
+
+  # Gate words match whole words: "latest" is not the tests gate, "tests" is.
+  hk_q3='the spec gate of #7 is yours, I check the latest myself'
+  hk_user "$(hk_text "$hk_q3")" >"$hk_tr"
+  hk_state_with 'gates: spec tests code' "delegation: $hk_q3"
+  check "hook: latest does not name the tests gate" 2 "$(hk_run "$hk_ok_tests")"
+  check "hook: the word spec still names the spec gate" 0 "$(hk_run "$hk_ok")"
+  hk_q4='the spec gate and the tests of #7 are yours'
+  hk_user "$(hk_text "$hk_q4")" >"$hk_tr"
+  hk_state_with 'gates: spec tests code' "delegation: $hk_q4"
+  check "hook: the word tests names the tests gate" 0 "$(hk_run "$hk_ok_tests")"
+
+  # Quote marks added around the state value, and white space, do not matter.
+  hk_user "$(hk_text "please: $hk_quote")" >"$hk_tr"
+  hk_state_with 'gates: spec' "delegation: \"$hk_quote\""
+  check "hook: quote marks around the state value are ignored" 0 "$(hk_run "$hk_ok")"
+  hk_state_with 'gates: spec' "delegation: "$'\xe2\x80\x9c'"spec gate of  #7 is   yours, approve it"$'\xe2\x80\x9d'
+  check "hook: typographic quote marks and extra spaces are ignored" 0 "$(hk_run "$hk_ok")"
+fi
+
+# pr-draft writes the Delegation: line from the state file when the PR is created.
+if [ "$have_jq" = 1 ]; then
+  mkdir -p "$work/fakedraft" "$gc/.github"
+  cp "$here/../../.github/pull_request_template.md" "$gc/.github/"
+  cat >"$work/fakedraft/gh" <<'SH'
+#!/bin/sh
+case "$1 $2" in
+  "issue view") echo "A title" ;;
+  "pr create")
+    while [ $# -gt 0 ]; do
+      [ "$1" = --body ] && printf '%s\n' "$2" >"$GH_FIX/created-body.txt"
+      shift
+    done
+    ;;
+esac
+SH
+  chmod +x "$work/fakedraft/gh"
+  pd_run() { (cd "$gc" && GH_FIX=$gc_fix FLOW_STATE_FILE=$gc_state PATH="$work/fakedraft:$PATH" "$here/pr-draft" chg 7 >/dev/null 2>&1); }
+  printf '%s\n' 'change: chg' 'issue: 7' 'delegation: spec & tests, "all" of #7 \n: yours' >"$gc_state"
+  rm -f "$gc_fix/created-body.txt"
+  pd_run
+  check "pr-draft puts the delegation of the state block under Closes" 'Closes #7
+Delegation: spec & tests, "all" of #7 \n: yours' "$(grep -A1 '^Closes #7$' "$gc_fix/created-body.txt")"
+  check "pr-draft writes the Delegation: line once" 1 "$(grep -c '^Delegation:' "$gc_fix/created-body.txt")"
+  printf '%s\n' 'change: chg' 'issue: 8' 'delegation: another issue' >"$gc_state"
+  rm -f "$gc_fix/created-body.txt"
+  pd_run
+  check "pr-draft writes no Delegation: line without a block for the issue" 0 "$(grep -c '^Delegation:' "$gc_fix/created-body.txt")"
+  rm -f "$gc_state"
+  rm -f "$gc_fix/created-body.txt"
+  pd_run
+  check "pr-draft writes no Delegation: line without a state file" 0 "$(grep -c '^Delegation:' "$gc_fix/created-body.txt")"
+  rm -rf "$gc/.github"
+fi
+
 echo "flow tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]
