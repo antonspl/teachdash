@@ -2,7 +2,8 @@
 # PreToolUse hook for Bash. Lets `scripts/flow/gate-approve` run only as the main
 # session, in one of two exact forms, and only when the engineer's delegation
 # quote of that issue was typed in the main transcript. Exit 2 blocks. Any parse
-# error blocks. Commands without "gate-approve" pass. Weak points are recorded in
+# error blocks. A command passes only if no name, quoted or case-changed spelling,
+# glob or expansion in it could resolve to the script. Weak points are recorded in
 # openspec/changes/lean-unattended-orchestration/design.md ("Weak points").
 # FLOW_STATE_FILE overrides the state file path (tests).
 set -u
@@ -17,13 +18,52 @@ command -v jq >/dev/null 2>&1 || block "jq is missing"
 tool=$(jq -r '.tool_name // ""' <<<"$raw" 2>/dev/null) || block "unparseable hook input"
 [ "$tool" = Bash ] || exit 0
 cmd=$(jq -r '.tool_input.command // ""' <<<"$raw" 2>/dev/null) || block "unparseable hook input"
-case $cmd in
-  *gate-approve*) ;;
-  *) exit 0 ;;
-esac
+# shellcheck source=../../scripts/flow/lib.sh
+. "$root/scripts/flow/lib.sh"
 
 form='^(\./)?scripts/flow/gate-approve( [A-Za-z0-9_./-]+)+$'
-[[ $cmd =~ $form ]] || block "gate-approve is allowed only as scripts/flow/gate-approve <gate> <report>... or the ./ form, alone"
+if ! [[ $cmd =~ $form ]]; then
+  # Not the exact form: pass only a command that cannot resolve to the script. The
+  # check works on the lower-case command without quote marks and backslashes (the
+  # file system may ignore case), with $(...), ${...}, $name, backticks and {a,b}
+  # turned into `*`.
+  low=$(printf '%s' "$cmd" | tr '[:upper:]' '[:lower:]')
+  dq=${low//[\'\"\\]/}
+  rest=${dq//gate-check/}
+  rest=${rest//gate-status/}
+  rest=${rest//gate-request/}
+  case $rest in
+    *gate-approve*) block "gate-approve is allowed only as scripts/flow/gate-approve <gate> <report>... or the ./ form, alone" ;;
+  esac
+  indirect=0
+  case $rest in
+    *'$'* | *'`'* | *eval* | *source* | *xargs* | *exec* | *' -c'* | *'env '* | *'<<'*) indirect=1 ;;
+  esac
+  case $rest in
+    *gate-* | *e-app* | *-appr*)
+      if [ "$indirect" = 1 ] || [[ $rest == *flow* ]] || [[ $rest == *scripts* ]]; then
+        block "the command may name gate-approve through a variable, a quote or another spelling"
+      fi
+      ;;
+  esac
+  # shellcheck disable=SC2016 # the sed patterns match a literal $
+  expanded=$(printf '%s' "$rest" | sed -E 's/\$\([^)]*\)/*/g; s/\$\{[^}]*\}/*/g; s/\$[A-Za-z_][A-Za-z0-9_]*/*/g; s/`[^`]*`/*/g; s/\{[^}]*\}/*/g' | tr ';&|()<>' '       ')
+  root_low=$(printf '%s' "$root" | tr '[:upper:]' '[:lower:]')
+  set -f # the tokens are patterns: do not expand them against the directory
+  for tok in $expanded; do
+    case $tok in
+      *'*'* | *'?'* | *'['*) ;;
+      *) continue ;;
+    esac
+    literal=${tok//[\*\?\[\]]/}
+    [ "${#literal}" -ge 2 ] || continue
+    for candidate in gate-approve ./gate-approve scripts/flow/gate-approve ./scripts/flow/gate-approve "$root_low/scripts/flow/gate-approve"; do
+      # shellcheck disable=SC2053 # the token is a glob pattern on purpose
+      [[ $candidate == $tok ]] && block "a glob or expansion could resolve to gate-approve: $tok"
+    done
+  done
+  exit 0
+fi
 [ "$(jq 'has("agent_id") and .agent_id != null' <<<"$raw" 2>/dev/null)" = false ] || block "a subagent may not run gate-approve"
 
 read -r -a words <<<"$cmd"
@@ -31,7 +71,7 @@ gate=${words[1]:-}
 report=${words[2]:-}
 case $gate in
   spec) stem=spec ;;
-  tests) stem="test" ;;
+  tests) stem="tests?" ;;
   code) stem=code ;;
   *) block "unknown gate" ;;
 esac
@@ -39,8 +79,6 @@ rx_change='(^|/)\.agents/reports/([a-z0-9][a-z0-9-]*)/[^/]+$'
 [[ $report =~ $rx_change ]] || block "the first report is not under .agents/reports/<change>/"
 change=${BASH_REMATCH[2]}
 
-# shellcheck source=../../scripts/flow/lib.sh
-. "$root/scripts/flow/lib.sh"
 state_file=${FLOW_STATE_FILE:-$root/.agents/reports/delegated-mode.md}
 [ -f "$state_file" ] || block "no state file"
 issue=$(awk -v change="$change" '
@@ -52,7 +90,9 @@ issue=$(awk -v change="$change" '
     }
     if (c && n != "") { print n; exit } }' "$state_file") || block "cannot read the state file"
 [ -n "$issue" ] || block "no state file block for change $change"
+gate_delegated "$state_file" "$issue" "$gate" || block "the $gate gate is not delegated for issue #$issue (not in gates, not unattended)"
 quote=$(state_get "$state_file" "$issue" delegation) || block "no delegation quote for issue #$issue"
+quote=$(norm_quote "$quote")
 
 transcript=$(jq -r '.transcript_path // ""' <<<"$raw" 2>/dev/null) || block "unparseable hook input"
 [ -n "$transcript" ] && [ -f "$transcript" ] || block "no transcript"
@@ -62,7 +102,7 @@ found=$(jq -n --arg q "$quote" --arg issue "$issue" --arg stem "$stem" -r '
   ($q | norm) as $qn
   | if ($qn | length) < 20 then "short"
     elif ($qn | test("#" + $issue + "([^0-9]|$)") | not) then "issue"
-    elif ($qn | test($stem + "|unattended"; "i") | not) then "gate"
+    elif ($qn | test("\\b(" + $stem + "|unattended)\\b"; "i") | not) then "gate"
     else
       any(inputs
         | select(.type == "user" and .userType == "external" and .isSidechain == false

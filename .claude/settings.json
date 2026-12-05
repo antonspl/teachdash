@@ -59,6 +59,7 @@
       "Edit(/.agents/roles/**)",
       "Edit(/.agents/design/**)",
       "Edit(/.claude/settings.json)",
+      "Edit(/.claude/hooks/**)",
       "Edit(/opencode.json)",
       "Edit(/.codex/rules/**)"
     ],

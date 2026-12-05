@@ -197,10 +197,18 @@ done
 case $gate in
   spec) want="spec-critic frontend-spec-critic" ;;
   tests) want="reviewer" ;;
-  code) want="code-gate-reviewer" ;;
+  code) want="code-gate-reviewer visual-reviewer" ;;
 esac
+# The latest round of every gate role that has a report in the change folder must
+# be given; at least one of the roles must be given.
 found=0
-for r in $want; do case $roles in *" $r "*) found=1 ;; esac; done
+for r in $want; do
+  case $roles in *" $r "*) found=1 ;; esac
+  case $roles in
+    *" $r "*) ;;
+    *) if compgen -G "$expected_dir/$r-[0-9]*.md" >/dev/null; then fail "$r has a report in .agents/reports/$change/ that was not given for the $gate gate"; fi ;;
+  esac
+done
 [ "$found" = 1 ] || fail "no report of $want for the $gate gate"
 
 # (3) CI.
@@ -232,7 +240,7 @@ case $gate in
     ;;
 esac
 
-# (4) State file against the PR Delegation line.
+# (4) State file against the PR Delegation line, the branch and the gate.
 issue=""
 rx_issue='Closes #([0-9]+)'
 [[ $body =~ $rx_issue ]] && issue=${BASH_REMATCH[1]}
@@ -241,10 +249,19 @@ if [ -z "$issue" ]; then
   fail "the PR description has no 'Closes #<issue>'"
 elif ! file_deleg=$(state_get "$state_file" "$issue" delegation); then
   fail "the state file has no delegation for issue #$issue"
-elif [ -z "$pr_deleg" ] || [ "$pr_deleg" != "$file_deleg" ]; then
+elif [ -z "$pr_deleg" ] || [ "$(norm_quote "$pr_deleg")" != "$(norm_quote "$file_deleg")" ]; then
   fail "the state file and the PR Delegation: line differ for issue #$issue"
 else
   pass "state file and PR Delegation: line agree (issue #$issue)"
+fi
+if [ -n "$issue" ]; then
+  if [ "$(state_get "$state_file" "$issue" change || true)" != "$change" ]; then
+    fail "the state file block of issue #$issue is not for the change $change"
+  elif ! gate_delegated "$state_file" "$issue" "$gate"; then
+    fail "the $gate gate is not delegated for issue #$issue (not in gates, not unattended)"
+  else
+    pass "the state block is for $change and delegates the $gate gate"
+  fi
 fi
 
 if [ "$fails" -gt 0 ]; then

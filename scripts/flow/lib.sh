@@ -106,7 +106,8 @@ set_range_line() {
 # State file (.agents/reports/delegated-mode.md): one block per issue, blocks
 # separated by a blank line, each line `key: value`. The block of an issue is
 # the one with the line `issue: <n>`. Keys: change, issue, phase, orchestrator,
-# state, delegation, gates, unattended, gate-return. Values are one line.
+# state, delegation, gates (the delegated gates only), approved (the log of
+# recorded approvals), unattended, gate-return. Values are one line.
 
 # state_get <file> <issue> <key>: prints the value, returns 1 if the issue or
 # the key is missing.
@@ -163,23 +164,69 @@ state_set() {
   rm -f "$tmp"
 }
 
-# set_box <Label>: reads a PR description on stdin and prints it with the first
-# "- [ ] <Label> approved" box outside code fences and HTML comments ticked.
-# Fails (exit 3) if there is no such unticked box. Other boxes stay as they are.
+# The one rule for which text of a PR description counts: fenced code blocks
+# (``` and ~~~ separately) and HTML comments (also when they start mid-line) are
+# removed, keeping their line breaks so line numbers stay. gate-status and
+# set_box both use it, and both act on the last gate box that is left.
+# shellcheck disable=SC2016 # the backticks are code fences in a jq regex
+BODY_JQ_DEFS='
+  def blank: gsub("[^\n]"; "");
+  def visible:
+    gsub("(?<m>(^|\n) {0,3}```[\\s\\S]*?(\n {0,3}```[^\n]*|\\z))"; "\(.m | blank)")
+    | gsub("(?<m>(^|\n) {0,3}~~~[\\s\\S]*?(\n {0,3}~~~[^\n]*|\\z))"; "\(.m | blank)")
+    | gsub("(?<m><!--[\\s\\S]*?(-->|\\z))"; "\(.m | blank)");
+'
+
+# set_box <Label>: reads a PR description on stdin and prints it with the last
+# visible "- [ ] <Label> approved" box ticked (the one gate-status reads; see
+# BODY_JQ_DEFS). Fails if the last visible box of the gate is missing or already
+# ticked. Other boxes stay as they are. Needs jq.
 set_box() {
-  awk -v label="$1" '
-    { sub(/\r$/, "") }
-    incomment {
-      if (index($0, "-->")) incomment = 0
-      print; next
-    }
-    /^ {0,3}(```|~~~)/ { infence = !infence; print; next }
-    infence { print; next }
-    /^<!--/ && !index($0, "-->") { incomment = 1; print; next }
-    !done && index($0, "- [ ] " label " approved") == 1 {
-      sub(/^- \[ \]/, "- [x]"); done = 1; print; next
-    }
-    { print }
-    END { if (!done) exit 3 }
-  ' || die "no unticked '$1 approved' box in the PR description"
+  local body n
+  command -v jq >/dev/null 2>&1 || die "jq is missing"
+  body=$(cat)
+  body=${body//$'\r'/}
+  n=$(printf '%s\n' "$body" | jq -Rrs --arg label "$1" "$BODY_JQ_DEFS"'
+    visible | split("\n") | to_entries
+    | map(select(.value | test("^- \\[[ xX]\\] " + $label + " approved")))
+    | last // empty
+    | select(.value | startswith("- [ ]"))
+    | .key + 1') || die "could not read the PR description"
+  [ -n "$n" ] || die "no unticked '$1 approved' box in the PR description"
+  printf '%s\n' "$body" | awk -v n="$n" 'NR == n { sub(/^- \[ \]/, "- [x]") } { print }'
+}
+
+# norm_quote <text>: the form in which a delegation text is compared. Line breaks
+# and runs of white space become one space, the ends are trimmed, and quote marks
+# around the whole text are removed (the main agent may add them).
+norm_quote() {
+  local v=$1 prev q
+  v=$(printf '%s' "$v" | tr '\r\n\t' '   ' | tr -s ' ')
+  prev=
+  while [ "$v" != "$prev" ]; do
+    prev=$v
+    v=${v# }
+    v=${v% }
+    # " ' and the typographic and angle quotes, as UTF-8 bytes
+    for q in '"' "'" $'\xe2\x80\x9c' $'\xe2\x80\x9d' $'\xe2\x80\x9e' $'\xc2\xab' $'\xc2\xbb' $'\xe2\x80\x98' $'\xe2\x80\x99'; do
+      v=${v#"$q"}
+      v=${v%"$q"}
+    done
+  done
+  printf '%s' "$v"
+}
+
+# gate_delegated <state file> <issue> <gate>: succeeds if the gate is named in the
+# block's `gates` (as a word; "test" also names the tests gate) or the block says
+# `unattended: yes`.
+gate_delegated() {
+  local gates unattended word
+  if unattended=$(state_get "$1" "$2" unattended) && [ "$unattended" = yes ]; then return 0; fi
+  gates=$(state_get "$1" "$2" gates) || return 1
+  gates=$(printf '%s' "$gates" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z\n' ' ')
+  for word in $gates; do
+    [ "$word" != "$3" ] || return 0
+    [ "$3 $word" != "tests test" ] || return 0
+  done
+  return 1
 }

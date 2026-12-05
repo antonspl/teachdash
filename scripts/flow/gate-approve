@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Approves a gate for the main agent on the engineer's delegation: runs
 # gate-check, then posts the approval comment, ticks that one box and records
-# the approval in the state file. Refuses unless gate-check passes (exit 0), so
+# the approval in the `approved` key of the state file. Refuses unless gate-check passes (exit 0), so
 # also when only a `CHECK diff` is left (exit 2). Never prints the PR description.
 # Usage: scripts/flow/gate-approve <spec|tests|code> <report-file>...
 # FLOW_STATE_FILE overrides the state file path (tests). The hook
@@ -54,15 +54,17 @@ if [ "$gate" = code ]; then
   [ -z "${live//[[:space:]]/}" ] || suffix="; live check not done"
 fi
 
-# The comment goes first, as in gate-request.
-gh pr comment "$pr" --body "$gate approved by the main agent on the engineer's delegation (issue #$issue; engineer's words: \"$quote\"$suffix)" >/dev/null
+# The new description is computed and the old one re-read before anything is
+# posted, so a missing box or a concurrent edit leaves no stray comment. Then the
+# comment, then the edit, as in gate-request.
 new=$(printf '%s\n' "$body" | set_box "$label")
 again=$(gh pr view "$pr" --json body --jq .body)
-[ "$again" = "$body" ] || die "the PR description changed while editing; the approval comment was posted, tick the box by hand"
+[ "$again" = "$body" ] || die "the PR description changed meanwhile, nothing approved; run again"
+gh pr comment "$pr" --body "$gate approved by the main agent on the engineer's delegation (issue #$issue; engineer's words: \"$quote\"$suffix)" >/dev/null
 gh pr edit "$pr" --body "$new" >/dev/null ||
   die "PR #$pr: the approval comment was posted but the box was not ticked"
 
 entry="$gate: approved $range $(date -u +%F)"
-if old=$(state_get "$state_file" "$issue" gates) && [ -n "$old" ]; then entry="$old; $entry"; fi
-state_set "$state_file" "$issue" gates "$entry"
+if old=$(state_get "$state_file" "$issue" approved) && [ -n "$old" ]; then entry="$old; $entry"; fi
+state_set "$state_file" "$issue" approved "$entry"
 echo "PR #$pr: $gate approved ($range)"
