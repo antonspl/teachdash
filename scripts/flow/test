@@ -522,5 +522,223 @@ check "state_set keeps three blocks apart" 3 "$(grep -c '^issue: ' "$sf")"
 (state_set "$sf" 1 "bad key" x) 2>/dev/null
 check "state_set rejects a bad key" 1 "$(state_get "$sf" 1 'bad key' >/dev/null; echo $?)"
 
+# gate-check: a real repository, a fake gh over saved JSON, reports on disk.
+if [ "$have_jq" = 1 ]; then
+  gcr=$work/gc-remote.git
+  git init -q --bare -b main "$gcr"
+  gc=$work/gc
+  git clone -q "$gcr" "$gc" 2>/dev/null
+  gitc -C "$gc" commit -q --allow-empty -m base
+  git -C "$gc" push -q origin main 2>/dev/null
+  git -C "$gc" checkout -q -b chg
+  echo one >"$gc/f.txt"
+  git -C "$gc" add f.txt
+  gitc -C "$gc" commit -q -m one
+  git -C "$gc" push -q -u origin chg 2>/dev/null
+  gc_base=$(git -C "$gc" rev-parse main)
+  gc_state=$work/gc-state.md
+  gc_fix=$work/gcfix
+  mkdir -p "$work/fakegc" "$gc_fix" "$gc/.agents/reports/chg"
+  cat >"$work/fakegc/gh" <<'SH'
+#!/bin/sh
+filter=
+prev=
+for arg in "$@"; do
+  [ "$prev" = --jq ] && filter=$arg
+  prev=$arg
+done
+case "$*" in
+  "pr view"*) jq -r "$filter" "$GH_FIX/pr.json" ;;
+  "pr checks"*) jq -r "$filter" "$GH_FIX/checks.json" ;;
+  "api --paginate repos/{owner}/{repo}/pulls/7/commits"*) jq -r "$filter" "$GH_FIX/commits.json" ;;
+  "api --paginate repos/{owner}/{repo}/issues/7/comments"*) jq -r "$filter" "$GH_FIX/comments.json" ;;
+  "api --paginate repos/{owner}/{repo}/pulls/7/reviews"*) jq -r "$filter" "$GH_FIX/reviews.json" ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod +x "$work/fakegc/gh"
+  echo '[]' >"$gc_fix/commits.json"
+  echo '[]' >"$gc_fix/reviews.json"
+  gc_deleg='spec, tests and code gates of #7: I delegate them'
+  gc_body="Closes #7\nDelegation: $gc_deleg\n\n## Gates\n\n- [ ] Spec approved by @"
+  printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"%s"}\n' "$gc_body" >"$gc_fix/pr.json"
+  printf '%s\n' 'change: chg' 'issue: 7' "delegation: $gc_deleg" >"$gc_state"
+  gc_ci_ok='[{"name":"backend","bucket":"pass"},{"name":"frontend","bucket":"pass"},{"name":"ci-ok","bucket":"pass"}]'
+  gc_ci_tests='[{"name":"backend","bucket":"fail"},{"name":"frontend","bucket":"pass"},{"name":"ci-ok","bucket":"fail"}]'
+  echo "$gc_ci_ok" >"$gc_fix/checks.json"
+
+  # Writes the request comments for the range base..<end> of all three gates.
+  gc_requests() {
+    local end=${1:-$(git -C "$gc" rev-parse HEAD)} extra=${2:-}
+    printf '[{"user":{"login":"alice"},"created_at":"2026-12-01T10:00:00Z","body":"<!-- flow --> Spec gate: please review `%s..%s`"},{"user":{"login":"alice"},"created_at":"2026-12-01T10:00:00Z","body":"<!-- flow --> Tests gate: please review `%s..%s`"},{"user":{"login":"alice"},"created_at":"2026-12-01T10:00:00Z","body":"<!-- flow --> Code gate: please review `%s..%s`"}%s]\n' \
+      "${gc_base:0:7}" "${end:0:7}" "${gc_base:0:7}" "${end:0:7}" "${gc_base:0:7}" "${end:0:7}" "$extra" >"$gc_fix/comments.json"
+  }
+  gc_head() { git -C "$gc" rev-parse --short HEAD; }
+  # gc_report <role> <round> <head> [lines...]: Sources skipped is added unless a line says otherwise.
+  gc_report() {
+    local role=$1 round=$2 headsha=$3
+    shift 3
+    { printf 'Head: %s\n' "$headsha"; [ $# -eq 0 ] || printf '%s\n' "$@"; } >"$gc/.agents/reports/chg/$role-$round.md"
+  }
+  gc_src='Sources skipped: none'
+  gc_run() {
+    local out
+    out=$(cd "$gc" && GH_FIX=$gc_fix FLOW_STATE_FILE=$gc_state PATH="$work/fakegc:$PATH" "$here/gate-check" "$@" 2>&1)
+    printf '%s\nrc=%s' "$out" "$?"
+  }
+  gc_has() { printf '%s\n' "$2" | grep -cE -- "$1"; }
+  rep=$gc/.agents/reports/chg
+
+  gc_requests
+  gc_report spec-critic 1 "$(gc_head)" 'F1 (low, issue) wording' "$gc_src"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: all pass, only an issue finding" 1 "$(gc_has 'gate-check spec: PASSED' "$out")"
+  check "gate-check: all pass exits 0" 1 "$(gc_has 'rc=0$' "$out")"
+  check "gate-check: a relative report path works" 1 "$(gc_has 'PASSED' "$(cd "$gc" && GH_FIX=$gc_fix FLOW_STATE_FILE=$gc_state PATH="$work/fakegc:$PATH" "$here/gate-check" spec .agents/reports/chg/spec-critic-1.md 2>&1)")"
+
+  # STALE: an approval older than the request.
+  gc_requests "" ',{"user":{"login":"bob"},"created_at":"2026-11-30T10:00:00Z","body":"Spec approved"}'
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: STALE fails" 1 "$(gc_has 'FAIL gate-status says STALE' "$out")"
+  check "gate-check: a failed check exits 1" 1 "$(gc_has 'rc=1$' "$out")"
+
+  gc_requests "$gc_base"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: range not at head fails" 1 "$(gc_has 'FAIL request range .* does not end at the pushed head' "$out")"
+  gc_requests
+  cp "$gc_fix/comments.json" "$work/gc-comments.keep"
+  printf '[]\n' >"$gc_fix/comments.json"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: no request comment fails" 1 "$(gc_has 'FAIL no Spec gate request comment' "$out")"
+  cp "$work/gc-comments.keep" "$gc_fix/comments.json"
+
+  # Report findings and format.
+  gc_report code-gate-reviewer 1 "$(gc_head)" 'F1 (medium, fix-in-pr) a bug' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: an open fix-in-pr finding fails" 1 "$(gc_has 'FAIL code-gate-reviewer-1.md: open: F1' "$out")"
+
+  gc_report code-gate-reviewer 1 "$(gc_head)" 'F1 (low, issue) later' 'no sources line'
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: missing Sources skipped fails" 1 "$(gc_has 'FAIL UNPARSEABLE code-gate-reviewer-1.md: no Sources skipped' "$out")"
+
+  gc_report code-gate-reviewer 1 "$(gc_head)" 'F1 (high, fix in PR) old format' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: an UNPARSEABLE report fails" 1 "$(gc_has 'FAIL UNPARSEABLE code-gate-reviewer-1.md: bad finding line' "$out")"
+  printf 'no head line\n%s\n' "$gc_src" >"$rep/code-gate-reviewer-1.md"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a report without Head: is UNPARSEABLE" 1 "$(gc_has 'UNPARSEABLE code-gate-reviewer-1.md: the first line' "$out")"
+
+  # Closes: closes a finding of an earlier round.
+  gc_report code-gate-reviewer 1 "$(gc_head)" 'F1 (high, fix-in-pr) a bug' "$gc_src"
+  gc_report code-gate-reviewer 2 "$(gc_head)" 'Closes: F1' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-2.md")
+  check "gate-check: Closes: closes a finding" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
+  gc_report code-gate-reviewer 2 "$(gc_head)" 'Closes: none' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-2.md")
+  check "gate-check: Closes: none leaves the finding open" 1 "$(gc_has 'open: F1' "$out")"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: an old round fails" 1 "$(gc_has 'is not the latest round of code-gate-reviewer' "$out")"
+  rm -f "$rep"/code-gate-reviewer-*.md
+
+  # Spec critic: engineer-decision, Q<n> and a later Closes:.
+  gc_report spec-critic 1 "$(gc_head)" 'F1 (medium, engineer-decision) pick one' "$gc_src"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: an open engineer-decision fails" 1 "$(gc_has 'open: F1' "$out")"
+  gc_report spec-critic 1 "$(gc_head)" 'Q1: which one?' "$gc_src"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: an unanswered Q<n> fails" 1 "$(gc_has 'open: Q1' "$out")"
+  gc_report spec-critic 1 "$(gc_head)" 'F1 (medium, engineer-decision) pick one' 'Q1: which one?' "$gc_src"
+  gc_report spec-critic 2 "$(gc_head)" 'Closes: F1 Q1' "$gc_src"
+  out=$(gc_run spec "$rep/spec-critic-2.md")
+  check "gate-check: a later Closes: closes an engineer-decision and a Q" 1 "$(gc_has 'gate-check spec: PASSED' "$out")"
+  rm -f "$rep"/spec-critic-*.md
+
+  # Report path rules.
+  mkdir -p "$gc/other"
+  printf 'Head: %s\n%s\n' "$(gc_head)" "$gc_src" >"$gc/other/spec-critic-1.md"
+  gc_report spec-critic 1 "$(gc_head)" "$gc_src"
+  out=$(gc_run spec "$gc/other/spec-critic-1.md")
+  check "gate-check: a report outside .agents/reports/<change>/ fails" 1 "$(gc_has 'FAIL .*other/spec-critic-1.md is not under .agents/reports/chg/' "$out")"
+  out=$(gc_run spec "$rep/spec-critic-1.md" "$rep/missing-1.md")
+  check "gate-check: a missing report file fails" 1 "$(gc_has 'missing-1.md is not a report file' "$out")"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: the right role for the gate passes" 1 "$(gc_has 'PASSED' "$out")"
+  gc_report reviewer 1 "$(gc_head)" "$gc_src"
+  out=$(gc_run spec "$rep/reviewer-1.md")
+  check "gate-check: a report of the wrong role fails" 1 "$(gc_has 'no report of spec-critic frontend-spec-critic' "$out")"
+  rm -f "$rep"/reviewer-*.md
+
+  # Tests gate: backend red plus the Red: line.
+  echo "$gc_ci_tests" >"$gc_fix/checks.json"
+  gc_report reviewer 1 "$(gc_head)" 'Red: backend fails on the new tests only' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: tests gate with the Red: line passes" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  gc_report reviewer 1 "$(gc_head)" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: tests gate without the Red: line fails" 1 "$(gc_has 'FAIL backend is red but no report has a Red: line' "$out")"
+  echo "$gc_ci_ok" >"$gc_fix/checks.json"
+  gc_report reviewer 1 "$(gc_head)" 'Red: yes' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: tests gate with backend green fails" 1 "$(gc_has 'FAIL backend is not failing' "$out")"
+  rm -f "$rep"/reviewer-*.md
+
+  # Code gate CI.
+  gc_report code-gate-reviewer 1 "$(gc_head)" "$gc_src"
+  printf '[{"name":"backend","bucket":"pass"},{"name":"frontend","bucket":"fail"},{"name":"e2e","bucket":"pending"},{"name":"ci-ok","bucket":"fail"}]\n' >"$gc_fix/checks.json"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: CI red at the code gate fails" 1 "$(gc_has 'FAIL ci-ok is not green' "$out")"
+  check "gate-check: failing job names are printed" 1 "$(gc_has 'frontend \(fail\)' "$out")"
+  check "gate-check: running job names are printed" 1 "$(gc_has 'e2e \(pending\)' "$out")"
+  echo "$gc_ci_ok" >"$gc_fix/checks.json"
+
+  # State file against Delegation:.
+  printf '%s\n' 'change: chg' 'issue: 7' 'delegation: something else' >"$gc_state"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: state file against Delegation: mismatch fails" 1 "$(gc_has 'FAIL the state file and the PR Delegation: line differ' "$out")"
+  printf '%s\n' 'change: chg' 'issue: 8' "delegation: $gc_deleg" >"$gc_state"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: no state block for the issue fails" 1 "$(gc_has 'FAIL the state file has no delegation for issue #7' "$out")"
+  printf '%s\n' 'change: chg' 'issue: 7' "delegation: $gc_deleg" >"$gc_state"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: code gate passes with CI green and the state file agreeing" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
+
+  # Fix without re-review: the report is for an older head.
+  gc_reviewed=$(gc_head)
+  gc_report code-gate-reviewer 1 "$gc_reviewed" 'F1 (low, fix-in-pr) small' "$gc_src"
+  echo fix >>"$gc/f.txt"
+  gitc -C "$gc" commit -q -am fix
+  git -C "$gc" push -q origin chg 2>/dev/null
+  gc_requests
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: CHECK diff for a low finding fixed without a re-review" 1 "$(gc_has "CHECK diff $gc_reviewed\.\..* \(1 changed lines\)" "$out")"
+  check "gate-check: CHECK diff exits 2" 1 "$(gc_has 'rc=2$' "$out")"
+  gc_report code-gate-reviewer 1 "$gc_reviewed" 'F1 (medium, fix-in-pr) not low' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a medium finding fixed without a re-review fails" 1 "$(gc_has 'a re-review is needed' "$out")"
+  gc_report code-gate-reviewer 1 "$gc_reviewed" "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a commit after the reviewed head without a review fails" 1 "$(gc_has 'the later commits have no review' "$out")"
+  gc_reviewed2=$(gc_head)
+  mkdir -p "$gc/openspec/changes/chg"
+  echo '- [x] 1' >"$gc/openspec/changes/chg/tasks.md"
+  git -C "$gc" add openspec
+  gitc -C "$gc" commit -q -m ticks
+  git -C "$gc" push -q origin chg 2>/dev/null
+  gc_requests
+  gc_report code-gate-reviewer 1 "$gc_reviewed2" "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a later commit that only ticks tasks passes" 1 "$(gc_has 'later commits change only tasks.md' "$out")"
+  gc_report code-gate-reviewer 1 "$gc_reviewed2" 'F1 (low, fix-in-pr) small' "$gc_src"
+  seq 1 200 >"$gc/big.txt"
+  git -C "$gc" add big.txt
+  gitc -C "$gc" commit -q -m big
+  git -C "$gc" push -q origin chg 2>/dev/null
+  gc_requests
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a fix diff over 150 lines needs a re-review" 1 "$(gc_has 'a re-review is needed' "$out")"
+else
+  echo "skipping gate-check tests: jq not installed"
+fi
+
 echo "flow tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

@@ -9,7 +9,7 @@ Tooling change with `skip_specs: true`: no "Failing tests" section and no test r
 
 ## 2. gate-check
 
-- [ ] 2.1 Add `scripts/flow/gate-check` (design B). Proof: `scripts/flow/test` fixture cases: all pass; STALE; range not at head; an open fix-in-pr finding; missing `Sources skipped`; UNPARSEABLE report; `Closes:` closing a finding; `CHECK diff` for a fixed finding with no re-review; a spec-critic report with an open `engineer-decision`, one closed by a later `Closes:` line, and one with only `issue` findings; a report path outside `.agents/reports/<change-name>/` or an old round; tests gate with and without the `Red:` line; failing job names printed; CI red at the code gate; state file against `Delegation:` mismatch.
+- [x] 2.1 Add `scripts/flow/gate-check` (design B). Proof: `scripts/flow/test` fixture cases: all pass; STALE; range not at head; an open fix-in-pr finding; missing `Sources skipped`; UNPARSEABLE report; `Closes:` closing a finding; `CHECK diff` for a fixed finding with no re-review; a spec-critic report with an open `engineer-decision`, one closed by a later `Closes:` line, and one with only `issue` findings; a report path outside `.agents/reports/<change-name>/` or an old round; tests gate with and without the `Red:` line; failing job names printed; CI red at the code gate; state file against `Delegation:` mismatch.
 
 ## 3. gate-approve, hook, permissions
 
