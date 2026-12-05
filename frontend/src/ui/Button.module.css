@@ -53,6 +53,7 @@
 
 .rowAction > .labels {
   align-self: baseline;
+  justify-items: start;
 }
 
 /* Reserve the longer busy copy before a request so the table columns stay in place. */
