@@ -112,7 +112,7 @@ function TeacherRow({
           : t('adminTeachers.actions.inviteLink')}
       </Button>
       <Button
-        variant="danger"
+        variant="dangerText"
         icon="userOff"
         rowAction
         disabled={busy}

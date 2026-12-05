@@ -1965,17 +1965,25 @@ test('[web-client/R27-S1] Add teacher and Create teacher are the accent primary'
   expect(primary).toContain('background: var(--color-accent);')
 })
 
-test('[web-client/R27-S4] The row Deactivate button stays a danger button', async () => {
+test('[web-client/R27-S4] Deactivate uses danger text in the row and danger fill in the dialog', async () => {
   // given an admin page with an active teacher
   world([teacher()], {})
   open()
   const row = await rowOf('Anna Smith')
 
-  // when the row Deactivate button is read by role and name
+  // when the row action is read by role and name and opens the confirmation
   const button = deactivateButton(row)
+  fireEvent.click(button)
+  const dialog = await screen.findByRole('dialog')
+  const confirm = within(dialog).getByRole('button', {
+    name: en.adminTeachers.deactivate.confirm,
+  })
 
-  // then it has the danger class of Button
-  expect(button.className).toContain(buttonStyles.danger)
+  // then the row has the danger text variant and the confirmation has the fill
+  expect(button.classList).toContain(buttonStyles.dangerText)
+  expect(button.classList).not.toContain(buttonStyles.danger)
+  expect(confirm.classList).toContain(buttonStyles.danger)
+  expect(confirm.classList).not.toContain(buttonStyles.dangerText)
 })
 
 test('[web-client/R28-S3] The time zone select of the Add teacher dialog has the shared chevron', async () => {
