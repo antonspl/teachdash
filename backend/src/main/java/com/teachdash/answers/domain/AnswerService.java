@@ -67,6 +67,10 @@ public class AnswerService {
 			// In the order of the teacher paths and the cleanup: the teacher's row, then the student's.
 			answerMedia.lockTeacherAndStudent(studentId);
 		}
+		// The endings delete the assignment first, then the access by cascade; take the rows in that order.
+		if (!answers.lockAssignment(studentId, courseId)) {
+			throw ApiException.notFound();
+		}
 		if (!answers.lockOpenLesson(studentId, courseId, lessonId)) {
 			throw ApiException.notFound();
 		}

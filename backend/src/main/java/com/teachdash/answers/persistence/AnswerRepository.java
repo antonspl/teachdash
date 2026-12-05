@@ -25,6 +25,21 @@ public class AnswerRepository {
 		this.jdbc = jdbc;
 	}
 
+	/** True when the student is assigned to the course; the assignment row stays locked FOR KEY SHARE until the commit. */
+	public boolean lockAssignment(UUID studentId, UUID courseId) {
+		return jdbc.sql("""
+				select student_id
+				from course_assignments
+				where course_id = :courseId and student_id = :studentId
+				for key share
+				""")
+				.param("courseId", courseId)
+				.param("studentId", studentId)
+				.query(UUID.class)
+				.optional()
+				.isPresent();
+	}
+
 	/** True when the lesson is open for the student; the access row stays locked FOR SHARE until the commit. */
 	public boolean lockOpenLesson(UUID studentId, UUID courseId, UUID lessonId) {
 		return jdbc.sql("""
