@@ -42,6 +42,6 @@ A finding's place is the spec reference, and it names a concrete failure scenari
 {{snippet:report-format}}
 
 Mark each finding as one of:
-- **Fix in spec:** the right answer is clear.
-- **Engineer decision:** there is a real trade-off, or it changes scope.
-- **Issue:** real, but outside this change.
+- **Fix in spec** (`fix-in-spec`): the right answer is clear.
+- **Engineer decision** (`engineer-decision`): there is a real trade-off, or it changes scope.
+- **Issue** (`issue`): real, but outside this change.

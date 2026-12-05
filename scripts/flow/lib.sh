@@ -102,3 +102,63 @@ set_range_line() {
     }
   ' || die "no '## Review ranges' heading in the PR description"
 }
+
+# State file (.agents/reports/delegated-mode.md): one block per issue, blocks
+# separated by a blank line, each line `key: value`. The block of an issue is
+# the one with the line `issue: <n>`. Keys: change, issue, phase, orchestrator,
+# state, delegation, gates, unattended, gate-return. Values are one line.
+
+# state_get <file> <issue> <key>: prints the value, returns 1 if the issue or
+# the key is missing.
+state_get() {
+  [ -f "$1" ] || return 1
+  awk -v issue="$2" -v key="$3" '
+    BEGIN { RS = ""; FS = "\n" }
+    {
+      found = 0
+      for (i = 1; i <= NF; i++) if ($i == "issue: " issue) found = 1
+      if (!found) next
+      prefix = key ": "
+      for (i = 1; i <= NF; i++)
+        if (index($i, prefix) == 1) { print substr($i, length(prefix) + 1); hit = 1; exit }
+    }
+    END { exit hit ? 0 : 1 }
+  ' "$1"
+}
+
+# state_set <file> <issue> <key> <value>: sets the key in the issue's block,
+# adds the key to the block, or adds a new block. Newlines in the value become
+# spaces. Creates the file if it is missing.
+state_set() {
+  local file=$1 issue=$2 key=$3 value=${4//$'\n'/ } tmp
+  require_number "$issue" "issue"
+  [[ $key =~ ^[a-z][a-z-]*$ ]] || die "bad state key '$key'"
+  [ -f "$file" ] || { mkdir -p "$(dirname "$file")" && : >"$file"; }
+  tmp=$(mktemp) || die "could not create a temporary file"
+  STATE_VALUE=$value awk -v issue="$issue" -v key="$key" '
+    BEGIN { RS = ""; ORS = ""; FS = "\n"; value = ENVIRON["STATE_VALUE"]; line = key ": " value }
+    {
+      found = 0
+      for (i = 1; i <= NF; i++) if ($i == "issue: " issue) found = 1
+      out = ""
+      if (found) {
+        set = 0
+        for (j = 1; j <= NF; j++) {
+          if (index($j, key ": ") == 1) { out = out line "\n"; set = 1 }
+          else out = out $j "\n"
+        }
+        if (!set) out = out line "\n"
+        done = 1
+      } else {
+        for (j = 1; j <= NF; j++) out = out $j "\n"
+      }
+      blocks[++n] = out
+    }
+    END {
+      if (!done) blocks[++n] = "issue: " issue "\n" (key == "issue" ? "" : line "\n")
+      for (k = 1; k <= n; k++) print (k > 1 ? "\n" : "") blocks[k]
+    }
+  ' "$file" >"$tmp" || { rm -f "$tmp"; die "could not update $file"; }
+  cat "$tmp" >"$file"
+  rm -f "$tmp"
+}

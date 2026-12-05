@@ -494,5 +494,33 @@ check "setup-agents rejects an unknown class and names light" 1 "$(grep -c 'unkn
 cp "$work/models.good" "$sa/.agents/models.local"
 rm -f "$sa/.agents/roles/plain.md" "$sa/.agents/roles/lite.md"
 
+# State file reader and writer.
+sf=$work/state.md
+printf '%s\n' 'change: alpha' 'issue: 1' 'state: active' '' 'change: beta' 'issue: 22' 'state: waiting' 'gate-return: GATE spec a..b' >"$sf"
+check "state_get reads a key" active "$(state_get "$sf" 1 state)"
+check "state_get picks the block of the issue" waiting "$(state_get "$sf" 22 state)"
+check "state_get keeps the value with colons and spaces" "GATE spec a..b" "$(state_get "$sf" 22 gate-return)"
+state_get "$sf" 1 phase >/dev/null
+check "state_get fails on a missing key" 1 $?
+state_get "$sf" 99 state >/dev/null
+check "state_get fails on a missing issue" 1 $?
+state_get "$work/none.md" 1 state >/dev/null
+check "state_get fails on a missing file" 1 $?
+state_set "$sf" 1 state parked
+check "state_set replaces a key" parked "$(state_get "$sf" 1 state)"
+check "state_set leaves other blocks alone" waiting "$(state_get "$sf" 22 state)"
+state_set "$sf" 22 phase "tests"
+check "state_set adds a missing key" tests "$(state_get "$sf" 22 phase)"
+check "state_set adds a missing key to the right block only" 1 "$(state_get "$sf" 1 phase >/dev/null; echo $?)"
+state_set "$sf" 7 delegation 'a "quote" with \n and & chars'
+check "state_set adds a block and keeps odd characters" 'a "quote" with \n and & chars' "$(state_get "$sf" 7 delegation)"
+state_set "$sf" 7 gate-return $'line one\nline two'
+check "state_set flattens newlines" "line one line two" "$(state_get "$sf" 7 gate-return)"
+state_set "$work/new/state.md" 5 state active
+check "state_set creates the file" active "$(state_get "$work/new/state.md" 5 state)"
+check "state_set keeps three blocks apart" 3 "$(grep -c '^issue: ' "$sf")"
+(state_set "$sf" 1 "bad key" x) 2>/dev/null
+check "state_set rejects a bad key" 1 "$(state_get "$sf" 1 'bad key' >/dev/null; echo $?)"
+
 echo "flow tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

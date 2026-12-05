@@ -4,8 +4,8 @@ Tooling change with `skip_specs: true`: no "Failing tests" section and no test r
 
 ## 1. Report format and state file
 
-- [ ] 1.1 Add the markers (decision 12) to `.agents/roles/snippets/report-format.md`; find the role files that cite the format with `grep -rln "report-format\|Sources skipped" .agents/roles/ .agents/*.md`, and check `frontend-X.md` for each changed `X.md` (including `frontend-spec-critic`); define markers per role, including that an `engineer-decision` or `Q<n>` is answered only by a `Closes:` line of a later round (decision 12). Run `scripts/setup-agents` and then `scripts/setup-agents --check`. Proof: `--check` prints `ok`; `grep` shows the markers in the generated role bodies; `report-format.md` documents the marker set per role.
-- [ ] 1.2 Add the `key: value` state file reader and writer to `scripts/flow/lib.sh`; the file path stays `.agents/reports/delegated-mode.md` (decision 15). Key list: decision 15 including `gate-return`. Proof: `scripts/flow/test` cases for read, write and a missing key.
+- [x] 1.1 Add the markers (decision 12) to `.agents/roles/snippets/report-format.md`; find the role files that cite the format with `grep -rln "report-format\|Sources skipped" .agents/roles/ .agents/*.md`, and check `frontend-X.md` for each changed `X.md` (including `frontend-spec-critic`); define markers per role, including that an `engineer-decision` or `Q<n>` is answered only by a `Closes:` line of a later round (decision 12). Run `scripts/setup-agents` and then `scripts/setup-agents --check`. Proof: `--check` prints `ok`; `grep` shows the markers in the generated role bodies; `report-format.md` documents the marker set per role.
+- [x] 1.2 Add the `key: value` state file reader and writer to `scripts/flow/lib.sh`; the file path stays `.agents/reports/delegated-mode.md` (decision 15). Key list: decision 15 including `gate-return`. Proof: `scripts/flow/test` cases for read, write and a missing key.
 
 ## 2. gate-check
 
