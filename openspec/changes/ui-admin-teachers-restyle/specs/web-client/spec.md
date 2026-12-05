@@ -66,7 +66,7 @@ phones SHALL be used only by the lone submit button of the login and set-passwor
 - **GIVEN** `Button.module.css` and the TSX files under `frontend/src`, read as text
 - **WHEN** the full-width rule and its uses are read
 - **THEN** the rule is inside `@media (max-width: 63.999rem)` and makes the button fill its row, and above that width the button keeps its natural width
-- **AND** only the submit buttons of `LoginPage` and `SetPasswordPage` use it, and the `ButtonRow` rules are unchanged
+- **AND** only the submit buttons of `LoginPage` and `SetPasswordPage` use it, and the `ButtonRow` rules do not set a width
 
 ### Requirement: R32 Admin modal dialog dismissal and focus
 
