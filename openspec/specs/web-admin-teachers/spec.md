@@ -9,28 +9,25 @@ links.
 
 ### Requirement: R1 Teacher list
 
-The admin cabinet SHALL list every teacher with name, email, time zone and a status in
-words: active, waiting for password (active, no password set yet) or deactivated. All
-text SHALL come from the translation resources. The page SHALL fit a phone screen
-without horizontal scrolling. A 401 on any of its requests SHALL go through the
-session-ended flow (web-auth R6). The load SHALL show plain localized text and the status badges SHALL pair text with decorative icons.
+The admin page SHALL show one localized Teachers heading, the count from the last successful teacher list, and a named table listing every teacher with name, email, time zone and status. UI text SHALL come from translation resources. Status badges SHALL pair text with decorative icons. The page SHALL fit a phone screen without horizontal scrolling. A 401 on any of its requests SHALL go through the session-ended flow (web-auth R6). Loading SHALL show plain localized text.
 
 #### Scenario: web-admin-teachers/R1-S1 Each teacher is shown with their status
 - **GIVEN** the backend returns an active teacher with a password, an active teacher without a password and a deactivated teacher
 - **WHEN** the admin opens `/admin`
-- **THEN** each teacher's name, email and time zone are shown
+- **THEN** there is one main heading, "Teachers", with count 3, and a table named "Teachers" with Name, Status, Time zone and Actions column headers
+- **AND** each teacher has a table row with their name, email and time zone
 - **AND** their statuses read "Active", "Waiting for password" and "Deactivated"
 - **AND** Active has the success tone and right icon, Waiting for password has the neutral tone and clock icon, and Deactivated has the neutral tone and ban icon
 
 #### Scenario: web-admin-teachers/R1-S2 No teachers yet
 - **GIVEN** the backend returns an empty list
 - **WHEN** the admin opens `/admin`
-- **THEN** a translated "no teachers yet" message is shown together with the primary "Add teacher" button
+- **THEN** the localized heading shows count 0 and the primary "Add teacher" button, and the list area shows a translated "no teachers yet" message without an empty table
 
 #### Scenario: web-admin-teachers/R1-S3 List fails to load
 - **GIVEN** loading the list fails with a server error
 - **WHEN** the admin opens `/admin`
-- **THEN** a translated error alert is shown in the list area with a separate "Try again" button
+- **THEN** the heading has no count yet, "Add teacher" remains available, and the list area shows a translated error alert with a separate secondary "Try again" button
 - **AND** pressing it loads the list again and shows the teachers
 
 #### Scenario: web-admin-teachers/R1-S4 The page fits a phone screen
@@ -48,13 +45,27 @@ session-ended flow (web-auth R6). The load SHALL show plain localized text and t
 #### Scenario: web-admin-teachers/R1-S6 Loading the teacher list
 - **GIVEN** the first teacher list response is held
 - **WHEN** the admin opens `/admin`
-- **THEN** the list area shows plain localized loading text and the Add teacher action remains available
+- **THEN** the list area shows plain localized loading text, no count appears yet, and the Add teacher action remains available
 - **AND** the empty message appears only if the response is an empty list
 
 #### Scenario: web-admin-teachers/R1-S7 The new teacher's badge is neutral
 - **GIVEN** the admin has just created a teacher and the refreshed list includes them
 - **WHEN** the teacher's row is shown
-- **THEN** the translated Just added badge uses the neutral tone and decorative check icon in the row's existing badge group
+- **THEN** the translated Just added badge uses the neutral tone and decorative check icon in the name cell with the teacher's name
+
+#### Scenario: web-admin-teachers/R1-S8 A failed refresh keeps the last list and count
+- **GIVEN** the teacher list and its count are shown, and the admin successfully issues a new link for a teacher already in that list, triggering a refresh
+- **WHEN** the refresh fails
+- **THEN** the last successful list and its teacher count stay visible while an error alert and secondary Try again action appear in the list area
+- **AND** the issued link is visible in a separate follow row after its teacher, and that additional row is excluded from the count
+
+#### Scenario: web-admin-teachers/R1-S9 Long Russian badges fit the narrow table
+- **GIVEN** the Russian admin page is 360 CSS px wide in desktop Chromium on Linux, with a long name, email and time zone on a newly created Waiting for password teacher and with ordinary Active and Deactivated rows
+- **WHEN** the refreshed list includes the newly created teacher
+- **THEN** its full «Только что добавлена» and «Ожидает пароля» badges are visible with their respective icons, and the overlong Just added label wraps onto multiple lines at word boundaries
+- **AND** each badge fits inside its assigned track, and the full label and icon fit inside their badge without clipping or overlap
+- **AND** the status badges start at the same horizontal position on every row, the time zones align with their emails, and row actions remain visible below
+- **AND** neither the table nor the document scrolls horizontally
 
 ### Requirement: R2 Create a teacher
 
@@ -72,7 +83,7 @@ the page is reloaded. On failure the dialog SHALL stay open with the entered val
 - **GIVEN** a logged-in admin on `/admin`
 - **WHEN** the admin presses "Add teacher", enters a name, a new email, a time zone and a native language, and submits
 - **THEN** the dialog closes and the new teacher is the first row of the list
-- **AND** the set-password link is shown inside that row
+- **AND** the set-password link is shown in a separate adjacent table row immediately after the new teacher, in one cell spanning all table columns
 
 #### Scenario: web-admin-teachers/R2-S2 The browser's time zone is preselected
 - **GIVEN** the browser's time zone is "Europe/Moscow"
@@ -110,7 +121,7 @@ the page is reloaded. On failure the dialog SHALL stay open with the entered val
 #### Scenario: web-admin-teachers/R2-S8 The new teacher stays first until a reload
 - **GIVEN** the backend returns the list sorted by name, with the new teacher "Zoe Young" last
 - **WHEN** the admin creates "Zoe Young"
-- **THEN** "Zoe Young" is the first row and is marked with a translated "just added" label
+- **THEN** "Zoe Young" is the first row and is marked with a translated "Just added" badge beside the name
 - **AND** after the page is reloaded the list is in the backend's order without the label
 
 #### Scenario: web-admin-teachers/R2-S9 The language select starts empty
@@ -145,7 +156,7 @@ the page is reloaded. On failure the dialog SHALL stay open with the entered val
 
 ### Requirement: R3 Issued link
 
-A link SHALL be shown once inside its teacher's row, as plain text and not as a link,
+A link SHALL be shown once in a separate full-span table row immediately after its teacher, as plain text and not as a link,
 with "Copy" and "Close" and a note: shown only now, works once within 7 days, replaces
 any earlier unused link, not to be opened in this browser. Only one link SHALL be
 shown: a new one closes the old one. Only "Close" or a new link SHALL remove it. If
@@ -155,7 +166,7 @@ the teacher's row is not in the list, the link SHALL be shown above the list. Cl
 - **GIVEN** the backend returned a set-password link for "Anna Smith"
 - **WHEN** the link is shown
 - **THEN** the full link text is shown in a labelled, selectable read-only field for "Anna Smith", no element with role `link` holds it, and the note is shown
-- **AND** Copy is the primary action and Close is secondary
+- **AND** Copy is the primary action of the issued-link group and Close is secondary
 
 #### Scenario: web-admin-teachers/R3-S2 Copy puts the link on the clipboard
 - **GIVEN** a link is shown
@@ -178,16 +189,24 @@ the teacher's row is not in the list, the link SHALL be shown above the list. Cl
 - **THEN** the link is still shown with the teacher's name above the list, together with the list's error and "Try again"
 
 #### Scenario: web-admin-teachers/R3-S6 A new link moves to its teacher's row
-- **GIVEN** a link for "Anna Smith" is shown in her row
+- **GIVEN** a link for "Anna Smith" is shown immediately after her teacher row
 - **WHEN** the admin presses the link button in the row of "Bob Brown" and gets a link
-- **THEN** the link for "Bob Brown" is shown in his row
-- **AND** no link box is left in the row of "Anna Smith"
+- **THEN** the link for "Bob Brown" is shown in its full-span row immediately after his teacher row
+- **AND** no link box or follow row is left after "Anna Smith"
 - **AND** dismissing Bob's link removes it and returns keyboard focus to Bob's issuing action
 
 #### Scenario: web-admin-teachers/R3-S7 Closing the link when its issuing action is unavailable
 - **GIVEN** a link is shown and its issuing action is absent or disabled, for example a Reactivate button replaced by the teacher's active row actions
 - **WHEN** the admin presses "Close"
 - **THEN** the link is removed and keyboard focus goes to Add teacher
+
+#### Scenario: web-admin-teachers/R3-S8 A standalone link keeps its state when its teacher arrives
+- **GIVEN** a just-created teacher is absent while the list is refreshing and their issued link is shown above the list, with its Copy feedback visible and focus within the box
+- **AND** in a separate run the admin deliberately moves focus to the available Add teacher button during the held refresh
+- **WHEN** the refresh succeeds and returns that teacher
+- **THEN** the same active link appears once, in the full-span row immediately after the teacher
+- **AND** the Copy feedback persists, with focus restored to the equivalent control in the moved box if focus was still inside it
+- **AND** in the separate run Add teacher retains focus
 
 ### Requirement: R4 Deactivate and reactivate
 
@@ -200,18 +219,18 @@ be shown (R3). After either action, successful or not, the list SHALL load again
 - **GIVEN** an active teacher "Anna Smith" in the list
 - **WHEN** the admin presses "Deactivate" on her row
 - **THEN** a modal dialog names "Anna Smith" and says her students will be released
-- **AND** no request has been sent
+- **AND** the safe dismissal is labeled "Keep active", the confirmation is labeled "Deactivate", and no request has been sent
 
 #### Scenario: web-admin-teachers/R4-S2 Confirming deactivates the teacher once
 - **GIVEN** the deactivate dialog for an active teacher is open
-- **WHEN** the admin presses "Confirm" twice quickly
+- **WHEN** the admin presses the dialog's "Deactivate" twice quickly
 - **THEN** exactly one deactivate request is sent for that teacher
-- **AND** while it runs, the same button shows its busy label (`adminTeachers.deactivate.confirming`, web-client R29), is disabled and has `aria-busy="true"`, and "Cancel" is disabled
+- **AND** while it runs, the same button shows its busy label (`adminTeachers.deactivate.confirming`, web-client R29), is disabled and has `aria-busy="true"`, and "Keep active" is disabled
 - **AND** the dialog closes and the teacher's status reads "Deactivated"
 
 #### Scenario: web-admin-teachers/R4-S3 Cancelling changes nothing
 - **GIVEN** the deactivate dialog is open
-- **WHEN** the admin presses "Cancel", or presses Escape
+- **WHEN** the admin presses "Keep active", or presses Escape
 - **THEN** the dialog closes, no request is sent and the teacher stays active
 
 #### Scenario: web-admin-teachers/R4-S4 Reactivating a teacher who has a password

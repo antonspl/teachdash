@@ -1,7 +1,78 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { loginAsAdminInUi } from './accounts'
+import {
+  createTeacher,
+  createTeacherAndLoginInUi,
+  loginAsAdminInUi,
+} from './accounts'
+
+declare const process: { platform: string }
+
+async function boxOf(locator: Locator) {
+  const box = await locator.boundingBox()
+  if (!box) throw new Error('Expected a visible element with bounds')
+  return box
+}
+
+async function labelGeometry(label: Locator) {
+  return label.evaluate((node) => {
+    const badge = node.parentElement!
+    const track = badge.closest('td')!.getBoundingClientRect()
+    const bounds = badge.getBoundingClientRect()
+    const icon = badge.querySelector('svg')!.getBoundingClientRect()
+    const style = getComputedStyle(badge)
+    const available =
+      track.width -
+      icon.width -
+      parseFloat(style.columnGap) -
+      parseFloat(style.paddingInlineStart) -
+      parseFloat(style.paddingInlineEnd)
+    const unwrapped = node.cloneNode(true) as HTMLElement
+    unwrapped.style.position = 'absolute'
+    unwrapped.style.visibility = 'hidden'
+    unwrapped.style.whiteSpace = 'nowrap'
+    unwrapped.style.inlineSize = 'max-content'
+    badge.append(unwrapped)
+    const textWidth = unwrapped.getBoundingClientRect().width
+    unwrapped.remove()
+    const range = document.createRange()
+    const text = node.firstChild!
+    const words = [...(text.textContent ?? '').matchAll(/\S+/g)].map((word) => {
+      range.setStart(text, word.index)
+      range.setEnd(text, word.index + word[0].length)
+      return [...range.getClientRects()]
+    })
+    const pieces = words.flat()
+    const within = (inner: DOMRect, outer: DOMRect) =>
+      inner.left >= outer.left - 0.5 &&
+      inner.top >= outer.top - 0.5 &&
+      inner.right <= outer.right + 0.5 &&
+      inner.bottom <= outer.bottom + 0.5
+    return {
+      available,
+      textWidth,
+      lines: new Set(pieces.map((piece) => Math.round(piece.top))).size,
+      wholeWords: words.every((word) => word.length === 1),
+      badgeFits: within(bounds, track),
+      iconFits: within(icon, bounds),
+      labelFits: pieces.every(
+        (piece) => within(piece, bounds) && piece.left >= icon.right - 0.5,
+      ),
+    }
+  })
+}
+
+function baselineOf(locator: Locator) {
+  return locator.evaluate((node) => {
+    const probe = document.createElement('span')
+    probe.style.display = 'inline-block'
+    node.prepend(probe)
+    const baseline = probe.getBoundingClientRect().bottom
+    probe.remove()
+    return baseline
+  })
+}
 
 test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
   page,
@@ -24,9 +95,10 @@ test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
   await page
     .getByRole('button', { name: ru.adminTeachers.create.submit })
     .click()
-  const row = page.getByRole('listitem').filter({ hasText: email })
+  const row = page.locator('tbody').getByRole('row').filter({ hasText: email })
+  const follow = row.locator('xpath=following-sibling::tr[1]')
   await expect(
-    row.getByLabel(ru.issuedLink.label.replace('{{name}}', name)),
+    follow.getByLabel(ru.issuedLink.label.replace('{{name}}', name)),
   ).toBeVisible()
 
   // then nothing scrolls sideways and the row's buttons are visible
@@ -44,20 +116,17 @@ test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
     expect(box!.x + box!.width).toBeLessThanOrEqual(widths.viewport)
   }
 
-  // Both unbroken badges fit beneath the long teacher name.
-  const nameBox = await row.getByText(name, { exact: true }).boundingBox()
+  // Each badge keeps its own icon and fits within the viewport.
   for (const text of [
     ru.adminTeachers.status.WAITING,
     ru.adminTeachers.justAdded,
   ]) {
-    const badge = row.getByText(text, { exact: true })
+    const badge = row.getByText(text, { exact: true }).locator('..')
     await expect(badge).toBeVisible()
     await expect(badge.locator('svg')).toBeVisible()
-    await expect(badge).toHaveCSS('white-space', 'nowrap')
-    const box = await badge.boundingBox()
-    expect(box!.y).toBeGreaterThanOrEqual(nameBox!.y + nameBox!.height)
-    expect(box!.x).toBeGreaterThanOrEqual(0)
-    expect(box!.x + box!.width).toBeLessThanOrEqual(widths.viewport)
+    const box = await boxOf(badge)
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(widths.viewport)
   }
 
   // and the "Add teacher" dialog fits too
@@ -76,6 +145,196 @@ test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
     const box = await control.boundingBox()
     expect(box!.x).toBeGreaterThanOrEqual(0)
     expect(box!.x + box!.width).toBeLessThanOrEqual(after.viewport)
+  }
+})
+
+test('[web-admin-teachers/R1-S9] Long Russian badges fit the narrow admin table', async ({
+  page,
+  request,
+  playwright,
+  baseURL,
+  isMobile,
+  browserName,
+}) => {
+  // given three real account states, including a teacher created from the narrow page
+  const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  const activeName = `Активная ${suffix}`
+  const inactive = await createTeacher(request, `Неактивная ${suffix}`)
+  const active = await createTeacherAndLoginInUi(
+    page,
+    playwright,
+    baseURL,
+    activeName,
+  )
+  await page.context().clearCookies()
+  await page.setViewportSize({ width: 360, height: 800 })
+  await loginAsAdminInUi(page)
+  await page.getByLabel(en.uiLanguage.label).selectOption('ru')
+
+  const table = page.getByRole('table')
+  await expect(table).toHaveAccessibleName(ru.rail.teachers)
+  const teacherRow = (email: string) =>
+    table.locator('tbody').getByRole('row').filter({ hasText: email })
+  const inactiveRow = teacherRow(inactive.email)
+  await inactiveRow
+    .getByRole('button', { name: ru.adminTeachers.actions.deactivate })
+    .click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: ru.adminTeachers.deactivate.confirm })
+    .click()
+  await expect(
+    inactiveRow.getByText(ru.adminTeachers.status.DEACTIVATED),
+  ).toBeVisible()
+
+  const name = 'Мария Александровна Иванова-Ковалёва-Смирнова'
+  const email = `e2e-compact-${suffix}-${'x'.repeat(30)}@example.com`
+  const timeZone = 'America/Argentina/Rio_Gallegos'
+  await page.getByRole('button', { name: ru.adminTeachers.add }).click()
+  const dialog = page.getByRole('dialog')
+  const fields = ru.adminTeachers.create
+  await dialog.getByLabel(fields.name).fill(name)
+  await dialog.getByLabel(fields.email).fill(email)
+  await dialog.getByLabel(fields.timeZone).selectOption(timeZone)
+  await dialog.getByLabel(fields.nativeLanguage).selectOption('de')
+  await dialog.getByRole('button', { name: fields.submit }).click()
+
+  // when the reloaded list includes the new waiting teacher
+  const pinned = teacherRow(email)
+  const justAdded = pinned.getByText(ru.adminTeachers.justAdded, {
+    exact: true,
+  })
+  const waiting = pinned.getByText(ru.adminTeachers.status.WAITING, {
+    exact: true,
+  })
+  await expect(justAdded).toBeVisible()
+  await expect(waiting).toBeVisible()
+  const isLinuxDesktop = process.platform === 'linux' && !isMobile
+  for (const label of [justAdded, waiting]) {
+    const badge = label.locator('..')
+    await expect(badge.locator('svg')).toBeVisible()
+    await expect(badge.locator('svg')).toHaveAttribute('aria-hidden', 'true')
+    const geometry = await labelGeometry(label)
+    expect(geometry).toMatchObject({
+      badgeFits: true,
+      iconFits: true,
+      labelFits: true,
+      wholeWords: true,
+    })
+    // The Linux desktop scenario requires the translated Just added label to wrap.
+    if (isLinuxDesktop && label === justAdded) {
+      expect(geometry.textWidth).toBeGreaterThan(geometry.available)
+      expect(geometry.lines).toBeGreaterThan(1)
+    } else if (geometry.textWidth > geometry.available) {
+      // Other native fonts can fit the same label on a single line.
+      expect(geometry.lines).toBeGreaterThan(1)
+    }
+  }
+
+  const actions = ru.adminTeachers.actions
+  const rows = [
+    {
+      row: pinned,
+      email,
+      status: ru.adminTeachers.status.WAITING,
+      actions: [actions.inviteLink, actions.deactivate],
+    },
+    {
+      row: teacherRow(active.email),
+      email: active.email,
+      status: ru.adminTeachers.status.ACTIVE,
+      actions: [actions.resetLink, actions.deactivate],
+    },
+    {
+      row: inactiveRow,
+      email: inactive.email,
+      status: ru.adminTeachers.status.DEACTIVATED,
+      actions: [actions.reactivate],
+    },
+  ]
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    const statusLeft = (await boxOf(waiting.locator('..'))).x
+    for (const teacher of rows) {
+      const cells = teacher.row.getByRole('cell')
+      const status = await boxOf(
+        teacher.row.getByText(teacher.status, { exact: true }).locator('..'),
+      )
+      expect(Math.abs(status.x - statusLeft)).toBeLessThanOrEqual(0.5)
+      const mail = await boxOf(
+        teacher.row.getByText(teacher.email, { exact: true }),
+      )
+      const zone = await boxOf(cells.nth(2))
+      expect(Math.abs(mail.y - zone.y)).toBeLessThanOrEqual(0.5)
+      const actionCell = cells.last()
+      await expect(actionCell.getByRole('button')).toHaveCount(
+        teacher.actions.length,
+      )
+      for (const name of teacher.actions) {
+        const button = actionCell.getByRole('button', { name, exact: true })
+        await expect(button).toBeVisible()
+        await expect(button).toBeEnabled()
+        const bounds = await boxOf(button)
+        expect(bounds.y).toBeGreaterThanOrEqual(zone.y + zone.height - 0.5)
+        expect(bounds.x).toBeGreaterThanOrEqual(0)
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width + 0.5)
+        await expect(button.locator('svg')).toBeVisible()
+      }
+    }
+    for (const element of [table, page.locator('html')]) {
+      await expect(element).toHaveJSProperty(
+        'scrollWidth',
+        await element.evaluate((node) => node.clientWidth),
+      )
+    }
+  }
+
+  const buttons = pinned.getByRole('button')
+  await buttons.first().focus()
+  // macOS WebKit uses Option+Tab to visit all controls and links.
+  const isMacWebKit = browserName === 'webkit' && process.platform === 'darwin'
+  await page.keyboard.press(isMacWebKit ? 'Alt+Tab' : 'Tab')
+  await expect(buttons.last()).toBeFocused()
+
+  await page.getByLabel(ru.uiLanguage.label).selectOption('en')
+  await page.setViewportSize({ width: 360, height: 800 })
+  const html = page.locator('html')
+  await expect(html).toHaveJSProperty(
+    'scrollWidth',
+    await html.evaluate((node) => node.clientWidth),
+  )
+
+  if (!isMobile) {
+    await page.setViewportSize({ width: 1024, height: 800 })
+    const primary = await boxOf(pinned.getByRole('cell').first())
+    const firstAction = await boxOf(buttons.first())
+    const lastAction = await boxOf(buttons.last())
+    expect(firstAction.y).toBeLessThan(primary.y + primary.height)
+    expect(Math.abs(firstAction.y - lastAction.y)).toBeLessThanOrEqual(0.5)
+
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.getByLabel(en.uiLanguage.label).selectOption('ru')
+    for (const width of [1232, 1233]) {
+      await page.setViewportSize({ width, height: 800 })
+      const primary = await boxOf(pinned.getByRole('cell').first())
+      const firstAction = await boxOf(buttons.first())
+      if (width === 1232) {
+        expect(firstAction.y).toBeGreaterThanOrEqual(
+          primary.y + primary.height - 1,
+        )
+      } else {
+        expect(firstAction.y).toBeLessThan(primary.y + primary.height)
+      }
+      for (const label of [justAdded, waiting]) {
+        await expect(label.locator('..')).toHaveCSS('white-space', 'nowrap')
+        expect((await labelGeometry(label)).lines).toBe(1)
+      }
+      const nameBaseline = await baselineOf(
+        pinned.getByText(name, { exact: true }),
+      )
+      const wideStatusBaseline = await baselineOf(waiting)
+      expect(Math.abs(wideStatusBaseline - nameBaseline)).toBeLessThanOrEqual(1)
+    }
   }
 })
 
@@ -104,14 +363,19 @@ test('[web-admin-teachers/R2-S1] Admin creates a teacher', async ({ page }) => {
 
   // then the dialog closes and the set-password link is shown with the new teacher's name
   await expect(page.getByRole('dialog')).toBeHidden()
-  const row = page.getByRole('listitem').first()
-  const link = row.getByLabel(en.issuedLink.label.replace('{{name}}', name))
+  const row = page.locator('tbody').getByRole('row').first()
+  const follow = row.locator('xpath=following-sibling::tr[1]')
+  const link = follow.getByLabel(en.issuedLink.label.replace('{{name}}', name))
   await expect(link).toBeVisible()
   await expect(link).toHaveValue(
     /^https?:\/\/[^/]+(\/[^/#?]+)*\/set-password#token=.+/,
   )
 
-  // and the link box is inside the first row, which is the new teacher
+  // and the following row contains one cell spanning all columns
+  await expect(follow.getByRole('cell')).toHaveCount(1)
+  await expect(follow.getByRole('cell')).toHaveAttribute('colspan', '4')
+  await expect(follow.getByRole('cell')).toHaveAttribute('aria-colspan', '4')
+  // and the first teacher row is the new teacher
   await expect(row).toContainText(email)
   await expect(row).toContainText(name)
   await expect(row).toContainText(en.adminTeachers.justAdded)

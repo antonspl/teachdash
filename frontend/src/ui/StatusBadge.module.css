@@ -10,6 +10,28 @@
   white-space: nowrap;
 }
 
+.label {
+  align-self: baseline;
+}
+
+@media (max-width: 63.999rem) {
+  .wrapLabelOnNarrow {
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    white-space: normal;
+  }
+
+  .wrapLabelOnNarrow > svg {
+    align-self: start;
+    flex-shrink: 0;
+  }
+
+  .label {
+    min-inline-size: 0;
+    overflow-wrap: break-word;
+  }
+}
+
 .neutral {
   background: var(--color-neutral-background);
   color: var(--color-neutral-text);

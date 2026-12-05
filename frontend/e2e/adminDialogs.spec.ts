@@ -17,7 +17,10 @@ const DEACTIVATE = '**/api/admin/teachers/*/deactivate'
 async function openAdminWithTeacher(page: Page, name = 'Anna Petrova') {
   const teacher = await createTeacher(page.request, name)
   await page.goto('/admin')
-  const row = page.getByRole('listitem').filter({ hasText: teacher.email })
+  const row = page
+    .locator('tbody')
+    .getByRole('row')
+    .filter({ hasText: teacher.email })
   await expect(row).toBeVisible()
   return row
 }
@@ -59,15 +62,17 @@ test('[web-client/R32-S1] Admin modals are named, fit, and focus the first field
   const dialog = page.getByRole('dialog', { name: title, exact: true })
   await button(row, t.adminTeachers.actions.deactivate).click()
   await expect(dialog.and(page.locator('dialog:modal'))).toBeVisible()
-  const cancel = button(dialog, t.adminTeachers.deactivate.cancel)
-  const confirm = button(dialog, t.adminTeachers.deactivate.confirm)
+  const keepActiveLabel = narrow ? 'Оставить активной' : 'Keep active'
+  const confirmLabel = narrow ? 'Деактивировать' : 'Deactivate'
+  const cancel = button(dialog, keepActiveLabel)
+  const confirm = button(dialog, confirmLabel)
   const close = button(dialog, t.ui.closeDialog)
   const heading = dialog.getByRole('heading', { name: title })
   await expect(cancel).toBeFocused()
   expect(await dialog.getByRole('button').allTextContents()).toEqual([
     '',
-    t.adminTeachers.deactivate.cancel,
-    t.adminTeachers.deactivate.confirm,
+    keepActiveLabel,
+    confirmLabel,
   ])
 
   const titleBox = (await heading.boundingBox())!
@@ -93,7 +98,7 @@ test('[web-client/R32-S1] Admin modals are named, fit, and focus the first field
   }
 })
 
-test('[web-client/R32-S2] Header Close, Cancel and Escape restore the actual opener in both languages', async ({
+test('[web-client/R32-S2] Header Close, footer dismissal and Escape restore the actual opener in both languages', async ({
   page,
 }) => {
   const row = await openAdminWithTeacher(page)

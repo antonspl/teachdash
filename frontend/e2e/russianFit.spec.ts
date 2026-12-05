@@ -198,10 +198,11 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the admin page, its 
   await loginAsAdminInUi(page)
   await useRussian(page)
   await expect(
-    page.getByRole('heading', { name: ru.cabinet.admin }),
+    page.getByRole('heading', { name: ru.rail.teachers }),
   ).toBeVisible()
   const passwordRow = page
-    .getByRole('listitem')
+    .locator('tbody')
+    .getByRole('row')
     .filter({ hasText: withPassword })
   await expect(
     passwordRow.getByRole('button', {
@@ -246,15 +247,19 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the admin page, its 
   await dialog
     .getByRole('button', { name: ru.adminTeachers.create.submit })
     .click()
-  const newRow = page.getByRole('listitem').filter({ hasText: invited })
+  const newRow = page
+    .locator('tbody')
+    .getByRole('row')
+    .filter({ hasText: invited })
   await expect(newRow.getByText(ru.adminTeachers.justAdded)).toBeVisible()
   await expect(
     newRow.getByRole('button', { name: ru.adminTeachers.actions.inviteLink }),
   ).toBeVisible()
   await expectFits(page, 'admin list with the issued link')
-  await newRow.getByRole('button', { name: ru.issuedLink.copy }).click()
+  const newFollow = newRow.locator('xpath=following-sibling::tr[1]')
+  await newFollow.getByRole('button', { name: ru.issuedLink.copy }).click()
   await expect(
-    newRow.getByText(
+    newFollow.getByText(
       new RegExp(
         `${escapeRegExp(ru.issuedLink.copied)}|Не удалось скопировать`,
       ),
@@ -267,7 +272,9 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the admin page, its 
     .getByRole('button', { name: ru.adminTeachers.actions.resetLink })
     .click()
   await expect(
-    passwordRow.getByRole('button', { name: ru.issuedLink.copy }),
+    passwordRow
+      .locator('xpath=following-sibling::tr[1]')
+      .getByRole('button', { name: ru.issuedLink.copy }),
   ).toBeVisible()
   await expectFits(page, 'admin list with the reset link')
 
@@ -295,7 +302,7 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the admin page, its 
   await expectFits(page, 'admin profile')
   await page.goto('/admin')
   await expect(
-    page.getByRole('heading', { name: ru.cabinet.admin }),
+    page.getByRole('heading', { name: ru.rail.teachers }),
   ).toBeVisible()
 
   // the load error banner
@@ -407,7 +414,8 @@ test('[web-client/R29-S6] Russian busy labels fit a phone screen: the admin dial
   await loginAsAdminInUi(page)
   await useRussian(page)
   const passwordRow = page
-    .getByRole('listitem')
+    .locator('tbody')
+    .getByRole('row')
     .filter({ hasText: withPassword })
   await expect(
     passwordRow.getByRole('button', {
@@ -465,7 +473,10 @@ test('[web-client/R29-S6] Russian busy labels fit a phone screen: the admin dial
   await dialog
     .getByRole('button', { name: ru.adminTeachers.create.submit })
     .click()
-  const newRow = page.getByRole('listitem').filter({ hasText: invited })
+  const newRow = page
+    .locator('tbody')
+    .getByRole('row')
+    .filter({ hasText: invited })
   await expect(
     newRow.getByRole('button', { name: ru.adminTeachers.actions.inviteLink }),
   ).toBeVisible()

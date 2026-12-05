@@ -152,7 +152,7 @@ test.describe('with a teacher created by the admin', () => {
     const teacher = await createTeacher(page.request, 'Linked Teacher')
     await page.goto('/admin')
     await expect(
-      page.getByRole('heading', { name: en.cabinet.admin }),
+      page.getByRole('heading', { name: en.rail.teachers }),
     ).toBeVisible()
 
     await setPasswordOnLinkPage(page, teacher.setPasswordLink)

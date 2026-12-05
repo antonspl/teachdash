@@ -83,7 +83,7 @@ test('[web-auth/R2-S1] Anonymous user opening a cabinet goes to login', async ()
 
 test('[web-auth/R2-S2] Root path sends each role to its cabinet', async () => {
   const cases = [
-    ['ADMIN', en.cabinet.admin],
+    ['ADMIN', en.rail.teachers],
     ['TEACHER', en.cabinet.teacher],
     ['STUDENT', en.cabinet.student],
   ]
@@ -122,7 +122,7 @@ test("[web-auth/R2-S4] Another role's cabinet sends the user to their own", asyn
 
   // then
   expect(await screen.findByText(en.cabinet.teacher)).toBeTruthy()
-  expect(screen.queryByText(en.cabinet.admin)).toBeNull()
+  expect(screen.queryByText(en.rail.teachers)).toBeNull()
 })
 
 test('[web-auth/R2-S5] Logged-in user opening login goes to the cabinet', async () => {
