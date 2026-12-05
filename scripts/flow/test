@@ -590,6 +590,7 @@ SH
   # Writes the request comments for the range base..<end> of all three gates.
   gc_requests() {
     local end=${1:-$(git -C "$gc" rev-parse HEAD)} extra=${2:-}
+    # shellcheck disable=SC2016 # backticks are literal text in the fixture comment body
     printf '[{"user":{"login":"alice"},"created_at":"2026-12-01T10:00:00Z","body":"<!-- flow --> Spec gate: please review `%s..%s`"},{"user":{"login":"alice"},"created_at":"2026-12-01T10:00:00Z","body":"<!-- flow --> Tests gate: please review `%s..%s`"},{"user":{"login":"alice"},"created_at":"2026-12-01T10:00:00Z","body":"<!-- flow --> Code gate: please review `%s..%s`"}%s]\n' \
       "${gc_base:0:7}" "${end:0:7}" "${gc_base:0:7}" "${end:0:7}" "${gc_base:0:7}" "${end:0:7}" "$extra" >"$gc_fix/comments.json"
   }
