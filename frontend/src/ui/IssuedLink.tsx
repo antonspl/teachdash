@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type RefObject } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from './Button'
 import { ButtonRow } from './ButtonRow'
@@ -6,11 +6,12 @@ import styles from './IssuedLink.module.css'
 import { StatusMessage } from './StatusMessage'
 
 export type CopyStatus = 'idle' | 'copied' | 'manual'
+export type IssuedLinkFocus = { link: string; index: number }
 
 // Shows a link once, as plain text in a read-only field (never as an <a>).
 // When the owner moves the box (a new element), it can keep the copy status in its own state
-// (`copy`, `onCopyChange`) and a `focusMemoryRef` ref: the box records which of its controls has
-// focus there and puts focus back on the same one when it mounts with focus on <body>.
+// (`copy`, `onCopyChange`) and a `focusMemoryRef` ref. Focus transfers only if it was
+// inside the old box immediately before removal and hasn't moved to another control.
 export function IssuedLink({
   name,
   link,
@@ -24,7 +25,7 @@ export function IssuedLink({
   onClose: () => void
   copy?: CopyStatus
   onCopyChange?: (copy: CopyStatus) => void
-  focusMemoryRef?: RefObject<number | null>
+  focusMemoryRef?: RefObject<IssuedLinkFocus | null>
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -37,19 +38,28 @@ export function IssuedLink({
     onCopyChange?.(next)
   }
 
-  const controls = () =>
-    Array.from(
-      box.current?.querySelectorAll<HTMLElement>('input, button') ?? [],
-    )
+  useLayoutEffect(() => {
+    const element = box.current
+    if (!element || !focusMemoryRef) return
 
-  useEffect(() => {
-    const index = focusMemoryRef?.current
-    if (index != null && document.activeElement === document.body) {
-      controls()[index]?.focus()
+    const document = element.ownerDocument
+    const controls = () => [
+      ...element.querySelectorAll<HTMLElement>('input, button'),
+    ]
+    const previous = focusMemoryRef.current
+    focusMemoryRef.current = null
+    if (previous?.link === link && document.activeElement === document.body) {
+      controls()[previous.index]?.focus()
     }
-    // Only when the box mounts.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+
+    return () => {
+      // Layout cleanup runs while the old controls are still attached.
+      const focused = controls().findIndex(
+        (control) => control === document.activeElement,
+      )
+      focusMemoryRef.current = focused === -1 ? null : { link, index: focused }
+    }
+  }, [focusMemoryRef, link])
 
   async function onCopy() {
     try {
@@ -63,21 +73,7 @@ export function IssuedLink({
   }
 
   return (
-    <section
-      ref={box}
-      className={styles.box}
-      onFocus={(event) => {
-        if (focusMemoryRef) {
-          focusMemoryRef.current = controls().indexOf(event.target)
-        }
-      }}
-      onBlur={(event) => {
-        // Focus moving elsewhere forgets it; losing it because the box is removed does not.
-        if (focusMemoryRef && event.relatedTarget !== null) {
-          focusMemoryRef.current = null
-        }
-      }}
-    >
+    <section ref={box} className={styles.box}>
       <label htmlFor={id} className={styles.label}>
         {t('issuedLink.label', { name })}
       </label>

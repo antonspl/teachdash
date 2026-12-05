@@ -28,6 +28,14 @@ async function labelGeometry(label: Locator) {
       parseFloat(style.columnGap) -
       parseFloat(style.paddingInlineStart) -
       parseFloat(style.paddingInlineEnd)
+    const unwrapped = node.cloneNode(true) as HTMLElement
+    unwrapped.style.position = 'absolute'
+    unwrapped.style.visibility = 'hidden'
+    unwrapped.style.whiteSpace = 'nowrap'
+    unwrapped.style.inlineSize = 'max-content'
+    badge.append(unwrapped)
+    const textWidth = unwrapped.getBoundingClientRect().width
+    unwrapped.remove()
     const range = document.createRange()
     const text = node.firstChild!
     const words = [...(text.textContent ?? '').matchAll(/\S+/g)].map((word) => {
@@ -43,7 +51,7 @@ async function labelGeometry(label: Locator) {
       inner.bottom <= outer.bottom + 0.5
     return {
       available,
-      textWidth: pieces.reduce((width, piece) => width + piece.width, 0),
+      textWidth,
       lines: new Set(pieces.map((piece) => Math.round(piece.top))).size,
       wholeWords: words.every((word) => word.length === 1),
       badgeFits: within(bounds, track),
@@ -201,6 +209,7 @@ test('[web-admin-teachers/R1-S9] Long Russian badges fit the narrow admin table'
   })
   await expect(justAdded).toBeVisible()
   await expect(waiting).toBeVisible()
+  const isLinuxDesktop = process.platform === 'linux' && !isMobile
   for (const label of [justAdded, waiting]) {
     const badge = label.locator('..')
     await expect(badge.locator('svg')).toBeVisible()
@@ -212,24 +221,35 @@ test('[web-admin-teachers/R1-S9] Long Russian badges fit the narrow admin table'
       labelFits: true,
       wholeWords: true,
     })
-    // Different system fonts can fit the same label on one line. Under a wide font the
-    // sum of its glyph widths alone already exceeds the space after the icon and padding.
-    if (geometry.textWidth > geometry.available) {
+    // The Linux desktop scenario requires the translated Just added label to wrap.
+    if (isLinuxDesktop && label === justAdded) {
+      expect(geometry.textWidth).toBeGreaterThan(geometry.available)
+      expect(geometry.lines).toBeGreaterThan(1)
+    } else if (geometry.textWidth > geometry.available) {
+      // Other native fonts can fit the same label on a single line.
       expect(geometry.lines).toBeGreaterThan(1)
     }
   }
 
+  const actions = ru.adminTeachers.actions
   const rows = [
-    { row: pinned, email, status: ru.adminTeachers.status.WAITING },
+    {
+      row: pinned,
+      email,
+      status: ru.adminTeachers.status.WAITING,
+      actions: [actions.inviteLink, actions.deactivate],
+    },
     {
       row: teacherRow(active.email),
       email: active.email,
       status: ru.adminTeachers.status.ACTIVE,
+      actions: [actions.resetLink, actions.deactivate],
     },
     {
       row: inactiveRow,
       email: inactive.email,
       status: ru.adminTeachers.status.DEACTIVATED,
+      actions: [actions.reactivate],
     },
   ]
   for (const width of [360, 320]) {
@@ -246,7 +266,14 @@ test('[web-admin-teachers/R1-S9] Long Russian badges fit the narrow admin table'
       )
       const zone = await boxOf(cells.nth(2))
       expect(Math.abs(mail.y - zone.y)).toBeLessThanOrEqual(0.5)
-      for (const button of await cells.last().getByRole('button').all()) {
+      const actionCell = cells.last()
+      await expect(actionCell.getByRole('button')).toHaveCount(
+        teacher.actions.length,
+      )
+      for (const name of teacher.actions) {
+        const button = actionCell.getByRole('button', { name, exact: true })
+        await expect(button).toBeVisible()
+        await expect(button).toBeEnabled()
         const bounds = await boxOf(button)
         expect(bounds.y).toBeGreaterThanOrEqual(zone.y + zone.height - 0.5)
         expect(bounds.x).toBeGreaterThanOrEqual(0)

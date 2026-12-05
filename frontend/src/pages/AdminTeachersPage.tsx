@@ -28,7 +28,11 @@ import { Dialog, DialogActions } from '../ui/Dialog'
 import { ErrorWithRetry } from '../ui/ErrorWithRetry'
 import { Form } from '../ui/Form'
 import { LanguageSelect } from '../ui/LanguageSelect'
-import { IssuedLink, type CopyStatus } from '../ui/IssuedLink'
+import {
+  IssuedLink,
+  type CopyStatus,
+  type IssuedLinkFocus,
+} from '../ui/IssuedLink'
 import { Page, PageContent } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
 import { Select } from '../ui/Select'
@@ -397,7 +401,7 @@ export function AdminTeachersPage() {
   const [linkCopy, setLinkCopy] = useState<CopyStatus>('idle')
   const addTeacher = useRef<HTMLButtonElement>(null)
   const cancelDeactivate = useRef<HTMLButtonElement>(null)
-  const linkFocus = useRef<number | null>(null)
+  const linkFocus = useRef<IssuedLinkFocus | null>(null)
   const busyRef = useRef(new Map<string, RowAction>())
   const mounted = useRef(false)
   const loadSeq = useRef(0)

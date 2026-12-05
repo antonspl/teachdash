@@ -1409,9 +1409,9 @@ test('A native close while not deactivating closes the confirm dialog', async ()
   expect(document.activeElement).toBe(opener)
 })
 
-test.each([false, true])(
+test.each(['link', 'add button', 'document'] as const)(
   '[web-admin-teachers/R3-S8] Copy feedback and focus survive moving a standalone issued link (moved focus: %s)',
-  async (movedFocus) => {
+  async (focusBeforeMove) => {
     // given a created teacher whose list reload is still pending, and a copied link
     const anna = teacher({ id: '1', name: 'Anna Smith' })
     const zoe = teacher({
@@ -1445,8 +1445,13 @@ test.each([false, true])(
     fireEvent.click(copy)
     await screen.findByText(en.issuedLink.copied)
     copy.focus()
+    expect(document.activeElement).toBe(copy)
     const add = await addButton()
-    if (movedFocus) add.focus()
+    if (focusBeforeMove === 'add button') add.focus()
+    if (focusBeforeMove === 'document') {
+      copy.blur()
+      expect(document.activeElement).toBe(document.body)
+    }
 
     // when the list returns and the box moves immediately after Zoe
     finishReload(json([anna, zoe]))
@@ -1458,7 +1463,12 @@ test.each([false, true])(
     expect(screen.getAllByDisplayValue('https://x.test/s#t=1')).toHaveLength(1)
     expect(follow.getByText(en.issuedLink.copied)).toBeTruthy()
     const followCopy = follow.getByRole('button', { name: en.issuedLink.copy })
-    expect(document.activeElement).toBe(movedFocus ? add : followCopy)
+    const expectedFocus = {
+      link: followCopy,
+      'add button': add,
+      document: document.body,
+    }
+    expect(document.activeElement).toBe(expectedFocus[focusBeforeMove])
   },
 )
 
