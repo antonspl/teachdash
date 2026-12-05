@@ -56,4 +56,12 @@ public interface ItemType<P> {
 	default List<UUID> answerMediaIds(JsonNode answer) {
 		return List.of();
 	}
+
+	/**
+	 * The accepted answers of an answered item as one list of strings per gap, or null for a type without a
+	 * projection.
+	 */
+	default List<List<String>> acceptedAnswers(P payload) {
+		return null;
+	}
 }

@@ -66,7 +66,7 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 	}
 
 	private IllegalStateException corrupt() {
-		return new IllegalStateException("Cannot build a student view for a corrupt gap-fill payload");
+		return new IllegalStateException("Corrupt gap-fill payload");
 	}
 
 	record StudentView(
@@ -168,6 +168,33 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 			}
 		}
 		return AnswerResult.CORRECT;
+	}
+
+	@Override
+	public List<List<String>> acceptedAnswers(GapFillPayload payload) {
+		if (payload == null || payload.segments() == null || payload.segments().isEmpty()) {
+			throw corrupt();
+		}
+		List<List<String>> accepted = new ArrayList<>();
+		for (GapFillSegment segment : payload.segments()) {
+			if (segment == null) {
+				throw corrupt();
+			}
+			if (GAP.equals(segment.type())) {
+				accepted.add(gapAnswers(segment));
+			}
+			else if (!TEXT.equals(segment.type())) {
+				throw corrupt();
+			}
+		}
+		return accepted;
+	}
+
+	private List<String> gapAnswers(GapFillSegment gap) {
+		if (gap.answers() == null || gap.answers().isEmpty()) {
+			throw corrupt();
+		}
+		return List.copyOf(gap.answers());
 	}
 
 	private static List<GapFillSegment> gaps(GapFillPayload payload) {

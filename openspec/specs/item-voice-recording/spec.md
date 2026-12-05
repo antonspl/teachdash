@@ -1,7 +1,7 @@
 # item-voice-recording Specification
 
 ## Purpose
-A teacher adds speaking items of the type `voice-recording`: a Markdown prompt, an optional text to read aloud and a time limit of up to 3 minutes. The student answers with their own recording, uploaded as an answer file (media-files R4) and linked to the answer; the answer is always waiting for the teacher. The teacher listens through the media read of media-files R3. Listing answers is #129.
+A teacher adds speaking items of the type `voice-recording`: a Markdown prompt, an optional text to read aloud and a time limit of up to 3 minutes. The student answers with their own recording, uploaded as an answer file (media-files R4) and linked to the answer; the answer is always waiting for the teacher. The teacher listens through the media read of media-files R3. The answer, with the file id, is listed by answers R8 for the student and R9 for the teacher.
 
 ## Requirements
 
