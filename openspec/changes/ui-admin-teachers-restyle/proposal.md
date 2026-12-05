@@ -6,6 +6,7 @@
 2. **Compact badges.** The engineer approved wrapping at word boundaries when needed inside badges in the narrow /admin table. Keep complete localized labels, align status positions across rows with equal bounded tracks, keep the time zone on the email row, and leave the actions below. Apply the exception at the existing narrow breakpoint and keep regular badges single-line.
 3. **Action hierarchy.** The engineer approved keeping Copy primary inside the issued-link group. Add teacher is the primary action of the page and Try again in the list is secondary.
 4. **Integration scope.** Keep the current account flows, request and reload behavior, and translations infrastructure. Cover the realistic Russian just-added waiting row, align wide badge text with other row text, use danger text for row Deactivate and cap the issued-link content width as requested in #203.
+5. **R27 reconciliation.** The engineer approved modifying R27 in PR #300 as a seventh requirement. The temporary filled row action gives way to the approved danger-text row action, with the danger fill on the confirmation button.
 
 ## Why
 
@@ -32,7 +33,7 @@ None.
 ### Modified Capabilities
 
 - `web-admin-teachers` covers the teacher table, count, placement of the issued link and confirmation copy.
-- `web-client` updates the admin modal dismissal copy and responsive Add teacher focus and placement.
+- `web-client` updates Deactivate button variants, admin modal dismissal copy, and responsive Add teacher focus and placement.
 
 ## Impact
 
