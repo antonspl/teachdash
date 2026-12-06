@@ -2,5 +2,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-button-gap);
+}
+
+.spaced {
   margin-top: var(--space-block);
 }

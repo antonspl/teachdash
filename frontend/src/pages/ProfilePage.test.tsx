@@ -86,7 +86,7 @@ test('[web-profile/R1-S1] Each role opens the profile', async () => {
   for (const wide of [false, true]) {
     fetchMock.mockReset()
     for (const [role, cabinet] of [
-      ['ADMIN', en.cabinet.admin],
+      ['ADMIN', en.rail.teachers],
       ['TEACHER', en.cabinet.teacher],
       ['STUDENT', en.cabinet.student],
     ]) {

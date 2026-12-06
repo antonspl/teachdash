@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import '../i18n'
 import en from '../i18n/en.json'
 import buttonStyles from './Button.module.css'
-import { IssuedLink } from './IssuedLink'
+import { IssuedLink, type IssuedLinkFocus } from './IssuedLink'
 import statusStyles from './StatusMessage.module.css'
 
 const LINK = 'https://app.example.com/set-password#token=abc123'
@@ -60,6 +60,28 @@ test('[web-admin-teachers/R3-S3] Copy fails and the link text is selected', asyn
   expect(document.activeElement).toBe(field)
   expect(field.selectionStart).toBe(0)
   expect(field.selectionEnd).toBe(LINK.length)
+})
+
+test('Replacing an issued link does not transfer its focus to a different link', () => {
+  const focusMemoryRef = { current: null as IssuedLinkFocus | null }
+  const box = (link: string) => (
+    <IssuedLink
+      key={link}
+      name="Anna Smith"
+      link={link}
+      onClose={() => undefined}
+      focusMemoryRef={focusMemoryRef}
+    />
+  )
+  const { rerender } = render(box(LINK))
+  const copy = screen.getByRole('button', { name: en.issuedLink.copy })
+  copy.focus()
+  expect(document.activeElement).toBe(copy)
+
+  rerender(box(`${LINK}2`))
+
+  expect(screen.getByDisplayValue(`${LINK}2`)).toBeTruthy()
+  expect(document.activeElement).toBe(document.body)
 })
 
 test('Close calls onClose', () => {

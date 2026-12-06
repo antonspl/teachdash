@@ -758,7 +758,7 @@ operates SHALL use the control border; decorative edges SHALL use `--color-divid
 and `danger`, and no green variant. "Add teacher" (with its plus icon) and "Create
 teacher" SHALL be the primary variant (accent fill with `--color-on-accent` text). The
 danger variant SHALL fill with `--color-danger-action`. The row "Deactivate" button SHALL
-stay a filled danger button until the admin row actions are restyled. The secondary
+use `dangerText`. The confirmation dialog's "Deactivate" button SHALL use `danger`. The secondary
 variant SHALL have `--color-text` text. Every variant SHALL have hover (only under `@media (hover: hover)`), disabled and focus states, and an active state except the danger fill, made only of design tokens. The `icon` prop SHALL accept any icon of the
 shared set, and a button that leads with an icon SHALL start its padding
 `--button-icon-inset` closer to the edge than `--space-group`. A full-width variant for
@@ -783,11 +783,11 @@ phones SHALL be used only by the lone submit button of the login and set-passwor
 
 #### Scenario: web-client/R27-S4 The row Deactivate button stays a danger button
 - **GIVEN** an admin page with an active teacher
-- **WHEN** the row "Deactivate" button is read by role and name
-- **THEN** it has the danger class of `Button`
+- **WHEN** the row "Deactivate" button is read by role and name, and the confirmation dialog is opened to read its "Deactivate" button
+- **THEN** the row button has the `dangerText` class of `Button` and the dialog button has the `danger` class
 
 #### Scenario: web-client/R27-S5 The new variants have their own look
-- **GIVEN** `Button.tsx` and `Button.module.css`, read as text, and a `Button` rendered with each of `quiet`, `dangerText` and `muted` in a unit test (no screen uses them yet)
+- **GIVEN** `Button.tsx` and `Button.module.css`, read as text, and a `Button` rendered with each of `quiet`, `dangerText` and `muted` in a unit test
 - **WHEN** each button's classes and the CSS rules are read
 - **THEN** each carries its own variant class and no other, and the label is shown
 - **AND** `quiet` is transparent with `--color-text` text and the `--color-surface-sunken` hover fill, `dangerText` has `--color-danger-text` text and a `--color-danger-background` hover fill, and `muted` has `--color-text-muted` text that goes to `--color-text` on hover; both have an active fill of `--color-neutral-background`
@@ -816,7 +816,7 @@ phones SHALL be used only by the lone submit button of the login and set-passwor
 - **GIVEN** `Button.module.css` and the TSX files under `frontend/src`, read as text
 - **WHEN** the full-width rule and its uses are read
 - **THEN** the rule is inside `@media (max-width: 63.999rem)` and makes the button fill its row, and above that width the button keeps its natural width
-- **AND** only the submit buttons of `LoginPage` and `SetPasswordPage` use it, and the `ButtonRow` rules are unchanged
+- **AND** only the submit buttons of `LoginPage` and `SetPasswordPage` use it, and the `ButtonRow` rules do not set a width
 
 ### Requirement: R28 No card shadows, shared select chevron
 
@@ -986,23 +986,23 @@ The web client SHALL show each page or form banner with localized text and a dec
 
 ### Requirement: R32 Admin modal dialog dismissal and focus
 
-Admin dialogs SHALL be native modals named by their titles and set initial focus as described below. Localized header Close, Cancel and Escape SHALL dismiss an idle dialog and restore opener focus. Escape SHALL first dismiss a visible tooltip without moving focus. The dialog SHALL stay open during the action request. Focus after the request SHALL follow the scenarios.
+Admin dialogs SHALL be native modals named by their titles and set initial focus as described below. Localized header Close, the footer dismissal action and Escape SHALL dismiss an idle dialog and restore opener focus. Escape SHALL first dismiss a visible tooltip without moving focus. The dialog SHALL stay open during the action request. Focus after the request SHALL follow the scenarios.
 
 #### Scenario: web-client/R32-S1 The first field or safe action receives focus
 - **GIVEN** a logged-in admin and an available teacher to deactivate
 - **WHEN** the admin opens Add teacher and the deactivate confirmation in separate runs
 - **THEN** each is a modal named by its visible title
-- **AND** Name has focus in Add teacher and Cancel has focus in the confirmation, with Cancel before Confirm in the footer order
+- **AND** Name has focus in Add teacher and Keep active has focus in the confirmation, with Keep active before Deactivate in the footer order
 
 #### Scenario: web-client/R32-S2 Idle dismissals return focus to the opener
 - **GIVEN** an idle Add teacher or deactivate dialog opened by its page action, with a run for each dismissal method and UI language, and with the tooltip hidden for the Escape run
-- **WHEN** the admin activates the header button named “Close dialog” or «Закрыть диалог», presses footer Cancel, or presses Escape
+- **WHEN** the admin activates the header button named “Close dialog” or «Закрыть диалог», presses footer Cancel in Add teacher or Keep active in the confirmation, or presses Escape
 - **THEN** the dialog closes without sending its action request, and focus returns to the element that opened it
 
 #### Scenario: web-client/R32-S3 A running request keeps the dialog open
 - **GIVEN** a held create or deactivate request after the corresponding dialog is submitted
 - **WHEN** the admin tries to use either dismissal button or presses Escape, including a browser that still closes the native modal
-- **THEN** header Close and footer Cancel are disabled, the action keeps its existing busy treatment, and the dialog stays open or recovers from the native close while the request is running
+- **THEN** header Close and the footer dismissal action (Cancel in Add teacher or Keep active in the confirmation) are disabled, the action keeps its existing busy treatment, and the dialog stays open or recovers from the native close while the request is running
 - **AND** the header Close tooltip stays hidden
 
 #### Scenario: web-client/R32-S4 The replacement action receives focus after deactivation
@@ -1252,19 +1252,20 @@ At 64rem and wider a logged-in page SHALL show a sticky rail and no header, in a
 - **AND** at 64rem and wider the head of the open menu shows the name and the role «учитель» in lowercase on separate lines, where the header showed them
 
 #### Scenario: web-client/R36-S18 Focus never falls to the body when the layout switches
-- **GIVEN** a logged-in teacher, in separate runs: the viewport is narrower than 64rem with focus on the header's "Profile" button (or on "Back to cabinet" on `/profile`), the header's "Log out", or the header's language select; the viewport is 64rem or wider with the Profile menu open, with focus on the rail's item link, or on the rail's Profile button; in either layout with focus on the "Add teacher" button of the admin page
-- **WHEN** the viewport crosses 64rem
-- **THEN** narrow to wide: focus is on the rail's Profile button
-- **AND** wide to narrow with the menu open: the menu closes and focus is on the header's "Profile" button (or "Back to cabinet" on `/profile`)
-- **AND** focus on "Add teacher" moves to the new layout's "Add teacher" button
-- **AND** focus on any other frame control moves to the Profile button of the layout now shown, and focus is never on `<body>`
-- **AND** with the admin's "Add teacher" dialog open during the switch, closing it with Cancel or Escape returns focus to the "Add teacher" button of the new layout
+- **GIVEN** a logged-in teacher in separate runs with focus on a frame control: below 64rem on the header's "Profile" button (or "Back to cabinet" on `/profile`), "Log out", or the language select; at 64rem or wider in the open Profile menu, on the rail's item link, or on the rail's Profile button
+- **AND** a logged-in admin on `/admin` in separate runs starting in each layout, with focus on the "Add teacher" button or on a control in its open dialog
+- **WHEN** the viewport crosses 64rem in the corresponding direction
+- **THEN** focus from a replaced narrow frame control moves to the rail's Profile button
+- **AND** focus from a replaced wide frame control moves to the header's "Profile" button (or "Back to cabinet" on `/profile`), and the menu closes if it was open
+- **AND** a focused "Add teacher" button retains focus in either direction
+- **AND** an open "Add teacher" dialog stays open with focus on its focused control in either direction, and closing it with Cancel or Escape returns focus to the same button that opened it
+- **AND** focus does not fall to `<body>` in any run
 
 #### Scenario: web-client/R36-S19 The Add teacher action stays in the admin page
 - **GIVEN** a logged-in admin on `/admin`
 - **WHEN** the page is rendered at 64rem and wider, and in a separate run below 64rem
-- **THEN** at 64rem and wider "Add teacher" is inside the page's `<main>`, above the list, right-aligned, with no bar background or border of its own
-- **AND** below 64rem the toolbar looks and sits as before
+- **THEN** at both widths a single "Add teacher" button appears in the Teachers page header inside the page's `<main>` and above the list, with no separate toolbar
+- **AND** it opens the same named Add teacher dialog in both layouts
 
 ### Requirement: R37 Data table semantics
 
