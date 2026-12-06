@@ -2,6 +2,7 @@ import { expect, test, type Locator } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import {
+  chooseLanguage,
   createTeacher,
   createTeacherAndLoginInUi,
   loginAsAdminInUi,
@@ -83,7 +84,7 @@ test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
   const name = 'Мария Александровна Иванова-Ковалёва-Смирнова'
   await page.setViewportSize({ width: 360, height: 800 })
   await loginAsAdminInUi(page)
-  await page.getByLabel(en.uiLanguage.label).selectOption('ru')
+  await chooseLanguage(page, 'ru')
   await page.getByRole('button', { name: ru.adminTeachers.add }).click()
   await page.getByLabel(ru.adminTeachers.create.name).fill(name)
   await page.getByLabel(ru.adminTeachers.create.email).fill(email)
@@ -169,7 +170,7 @@ test('[web-admin-teachers/R1-S9] Long Russian badges fit the narrow admin table'
   await page.context().clearCookies()
   await page.setViewportSize({ width: 360, height: 800 })
   await loginAsAdminInUi(page)
-  await page.getByLabel(en.uiLanguage.label).selectOption('ru')
+  await chooseLanguage(page, 'ru')
 
   const table = page.getByRole('table')
   await expect(table).toHaveAccessibleName(ru.rail.teachers)
@@ -296,7 +297,7 @@ test('[web-admin-teachers/R1-S9] Long Russian badges fit the narrow admin table'
   await page.keyboard.press(isMacWebKit ? 'Alt+Tab' : 'Tab')
   await expect(buttons.last()).toBeFocused()
 
-  await page.getByLabel(ru.uiLanguage.label).selectOption('en')
+  await chooseLanguage(page, 'en')
   await page.setViewportSize({ width: 360, height: 800 })
   const html = page.locator('html')
   await expect(html).toHaveJSProperty(
@@ -313,7 +314,7 @@ test('[web-admin-teachers/R1-S9] Long Russian badges fit the narrow admin table'
     expect(Math.abs(firstAction.y - lastAction.y)).toBeLessThanOrEqual(0.5)
 
     await page.setViewportSize({ width: 360, height: 800 })
-    await page.getByLabel(en.uiLanguage.label).selectOption('ru')
+    await chooseLanguage(page, 'ru')
     for (const width of [1232, 1233]) {
       await page.setViewportSize({ width, height: 800 })
       const primary = await boxOf(pinned.getByRole('cell').first())

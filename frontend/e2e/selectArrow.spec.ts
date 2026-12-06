@@ -270,43 +270,28 @@ async function checkIconSelect(page: Page, label: string) {
   expect(shape.textWidth).toBeLessThanOrEqual(shape.textArea)
 }
 
-test('[web-client/R13-S5] The icon-led language select has equal gaps for the globe and the chevron, in en and ru', async ({
+test('[web-client/R13-S5] Public icon-led language selects have equal gaps in English and Russian', async ({
   page,
-  playwright,
-  baseURL,
   isMobile,
 }) => {
-  // the header select exists below 64rem only: 360 px on a phone, 1000 px on desktop
-  await page.setViewportSize(
-    isMobile ? { width: 360, height: 800 } : { width: 1000, height: 800 },
-  )
-
-  // given the login page, in English and in Russian
+  await page.setViewportSize({ width: isMobile ? 360 : 1280, height: 800 })
   await page.goto('/login')
-  await checkIconSelect(page, en.uiLanguage.label)
-  await page.evaluate(
-    ([key]) => localStorage.setItem(key, 'ru'),
-    ['teachdash.lang'],
-  )
-  await page.reload()
-  await checkIconSelect(page, ru.uiLanguage.label)
-
-  // and the header of a logged-in teacher, in Russian and in English
-  await page.evaluate(
-    ([key]) => localStorage.removeItem(key),
-    ['teachdash.lang'],
-  )
-  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
-  await checkIconSelect(page, en.uiLanguage.label)
-  await page.evaluate(
-    ([key]) => localStorage.setItem(key, 'ru'),
-    ['teachdash.lang'],
-  )
-  await page.reload()
-  await checkIconSelect(page, ru.uiLanguage.label)
+  for (const [language, label] of [
+    ['en', en.uiLanguage.label],
+    ['ru', ru.uiLanguage.label],
+  ]) {
+    await page.evaluate(
+      (code) => localStorage.setItem('teachdash.lang', code),
+      language,
+    )
+    for (const path of ['/login', '/set-password']) {
+      await page.goto(path)
+      await checkIconSelect(page, label)
+    }
+  }
 })
 
-test('[web-client/R13-S5] A disabled or invalid icon-led Select keeps the icon, text and arrow in place', async ({
+test('[web-client/R13-S6] A disabled or invalid icon-led Select keeps the icon, text and arrow in place', async ({
   page,
   isMobile,
 }) => {

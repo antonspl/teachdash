@@ -14,6 +14,11 @@ import en from './i18n/en.json'
 import ru from './i18n/ru.json'
 import { setWide } from './test-viewport'
 
+vi.mock('./ui/overlayPosition', async (importActual) => ({
+  ...(await importActual<typeof import('./ui/overlayPosition')>()),
+  watchOverlayPosition: () => () => {},
+}))
+
 const fetchMock = vi.fn()
 const realRu = structuredClone(ru)
 
@@ -71,6 +76,9 @@ function backend(role?: string, routes: Record<string, () => Response> = {}) {
     }
     // The admin cabinet loads its teacher list. A 401 here would end the session
     // and flip the page to the login form at a random moment.
+    if (role && path === 'languages') {
+      return Promise.resolve(json([{ code: 'en', content: false }]))
+    }
     if (role && path === 'admin/teachers') {
       return Promise.resolve(json([]))
     }
@@ -91,53 +99,39 @@ function open(path: string, wide = false) {
 
 const selectName = /^(Language|Язык)$/
 
-test('[web-client/R20-S1] The switch is on the pages that should have it', async () => {
-  const cases: Array<[string | undefined, string]> = [
-    [undefined, '/login'],
-    [undefined, '/set-password'],
-    ['ADMIN', '/admin'],
-    ['TEACHER', '/teacher'],
-    ['STUDENT', '/student'],
-    ['ADMIN', '/profile'],
-    ['TEACHER', '/profile'],
-    ['STUDENT', '/profile'],
-  ]
-  for (const [role, path] of cases) {
-    backend(role)
-    const view = open(path)
-    expect(
-      await screen.findByRole('combobox', { name: selectName }),
-      `${role} ${path}`,
-    ).toBeTruthy()
-    view.unmount()
-  }
-})
+test('[web-client/R20-S1] Public pages have a select and signed-in pages offer language in the Profile menu', async () => {
+  for (const wide of [false, true]) {
+    for (const path of ['/login', '/set-password']) {
+      backend()
+      const view = open(path, wide)
+      expect(
+        await screen.findByRole('combobox', { name: selectName }),
+        path,
+      ).toBeTruthy()
+      view.unmount()
+    }
 
-test('[web-client/R20-S1] At 64rem and wider the logged-in pages have no select, only the login pages do', async () => {
-  const cases: Array<[string | undefined, string]> = [
-    ['ADMIN', '/admin'],
-    ['TEACHER', '/teacher'],
-    ['STUDENT', '/student'],
-    ['TEACHER', '/profile'],
-  ]
-  for (const [role, path] of cases) {
-    backend(role)
-    const view = open(path, true)
-    await screen.findByRole('navigation')
-    expect(
-      screen.queryByRole('combobox', { name: selectName }),
-      `${role} ${path}`,
-    ).toBeNull()
-    view.unmount()
-  }
-  for (const path of ['/login', '/set-password']) {
-    backend()
-    const view = open(path, true)
-    expect(
-      await screen.findByRole('combobox', { name: selectName }),
-      path,
-    ).toBeTruthy()
-    view.unmount()
+    for (const [role, path] of [
+      ['ADMIN', '/admin'],
+      ['TEACHER', '/teacher'],
+      ['STUDENT', '/student'],
+      ['ADMIN', '/profile'],
+      ['TEACHER', '/profile'],
+      ['STUDENT', '/profile'],
+    ]) {
+      backend(role)
+      const view = open(path, wide)
+      fireEvent.click(
+        await screen.findByRole('button', { name: en.header.profile }),
+      )
+      const select = screen.queryByRole('combobox', { name: selectName })
+      expect(select, path).toBeNull()
+      expect(
+        screen.getByRole('group', { name: en.uiLanguage.menuLabel }),
+      ).toBeTruthy()
+      expect(screen.getAllByRole('menuitemradio')).toHaveLength(2)
+      view.unmount()
+    }
   }
 })
 
@@ -170,30 +164,13 @@ test('[web-client/R20-S2] The switch is absent where it should not be', async ()
 })
 
 test('[web-client/R20-S3] The switch sits at its place on the page', async () => {
-  // header: after "Log out", as the last control
-  backend('ADMIN')
-  let view = open('/admin')
-  const logout = await screen.findByRole('button', { name: en.header.logout })
-  const header = screen.getByRole('banner')
-  const select = screen.getByRole('combobox', { name: selectName })
-  expect(header.contains(select)).toBe(true)
-  const controls = Array.from(
-    header.querySelectorAll('button, select, a[href], input'),
-  )
-  expect(controls.indexOf(logout)).toBeGreaterThan(-1)
-  expect(controls.indexOf(select)).toBe(controls.length - 1)
-  expect(
-    logout.compareDocumentPosition(select) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy()
-  view.unmount()
-
   // login and set-password: before the title, first tab stop, outside the form
   for (const [path, title] of [
     ['/login', en.login.title],
     ['/set-password', en.setPassword.title],
   ]) {
     backend()
-    view = open(path)
+    const view = open(path)
     const heading = await screen.findByRole('heading', { name: title })
     const lang = screen.getByRole('combobox', { name: selectName })
     expect(

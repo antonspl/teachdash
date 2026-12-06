@@ -1,6 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
-import { createTeacher, expectUserName, linkPath, logOut } from './accounts'
+import {
+  createTeacher,
+  expectUserName,
+  goToProfile,
+  linkPath,
+  logOut,
+} from './accounts'
 
 const TEACHER_PASSWORD = 'teacher-pass-1'
 
@@ -115,14 +121,14 @@ test.describe('with a teacher created by the admin', () => {
     await setPasswordOnLinkPage(page, teacher.setPasswordLink)
     await expect(page).toHaveURL(/\/teacher$/)
 
-    await page.getByRole('button', { name: en.header.logout }).click()
+    await logOut(page)
 
     await expect(
       page.getByRole('heading', { name: en.login.title }),
     ).toBeFocused()
   })
 
-  test('[web-client/R36-S9] Below 64rem the header Profile and Back to cabinet focus the new h1', async ({
+  test('[web-client/R36-S9] Below 64rem the Profile menu link and Back focus the new h1', async ({
     page,
     playwright,
     baseURL,
@@ -134,12 +140,16 @@ test.describe('with a teacher created by the admin', () => {
     await setPasswordOnLinkPage(page, teacher.setPasswordLink)
     await expect(page).toHaveURL(/\/teacher$/)
 
-    await page.getByRole('button', { name: en.header.profile }).click()
+    await goToProfile(page)
     await expect(
       page.getByRole('heading', { name: en.profile.title }),
     ).toBeFocused()
 
-    await page.getByRole('button', { name: en.header.backToCabinet }).click()
+    await page
+      .getByRole('button', {
+        name: `${en.titleBar.back}: ${en.cabinet.teacher}`,
+      })
+      .click()
     await expect(
       page.getByRole('heading', { name: en.cabinet.teacher }),
     ).toBeFocused()

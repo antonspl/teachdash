@@ -1,6 +1,6 @@
 import { createContext, useContext, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NavLink, useLocation, useNavigate } from 'react-router'
+import { NavLink, useMatch, useNavigate } from 'react-router'
 import { cabinetPath } from '../auth/guards'
 import type { User } from '../auth/AuthProvider'
 import { setUiLanguage } from '../i18n'
@@ -9,7 +9,7 @@ import { Menu, type MenuTriggerProps } from './Menu'
 import styles from './Rail.module.css'
 import { useUiLanguages } from './useUiLanguages'
 
-const cabinetTitle = {
+export const cabinetTitle = {
   ADMIN: 'rail.teachers',
   TEACHER: 'cabinet.teacher',
   STUDENT: 'cabinet.student',
@@ -21,10 +21,6 @@ const cabinetIcon: Record<User['role'], IconName> = {
   STUDENT: 'home',
 }
 
-export function isProfilePath(pathname: string) {
-  return pathname.replace(/\/+$/, '') === '/profile'
-}
-
 // The frame wants the Profile button of the layout shown, to hand focus over.
 const ProfileButtonRef =
   createContext<RefObject<HTMLButtonElement | null> | null>(null)
@@ -32,7 +28,7 @@ const ProfileButtonRef =
 // Defined once, so the opener keeps its identity (and its focus) across renders.
 function ProfileTrigger({ ref, ...props }: MenuTriggerProps) {
   const { t } = useTranslation()
-  const { pathname } = useLocation()
+  const onProfile = useMatch('/profile') !== null
   const frameRef = useContext(ProfileButtonRef)
   const Icon = icons.profile
   const Chevron = icons.chevRight
@@ -45,7 +41,7 @@ function ProfileTrigger({ ref, ...props }: MenuTriggerProps) {
       }}
       type="button"
       className={styles.item}
-      aria-current={isProfilePath(pathname) ? 'page' : undefined}
+      aria-current={onProfile ? 'page' : undefined}
     >
       <span className={styles.iconRow}>
         <Icon size="rail" />
@@ -56,13 +52,15 @@ function ProfileTrigger({ ref, ...props }: MenuTriggerProps) {
   )
 }
 
-// The rail at 64rem and wider: the wordmark, the role's item and the Profile menu.
+// The role destination and Profile menu are shared across both layouts.
 export function Rail({
   user,
+  wide,
   profileButton,
   onLogout,
 }: {
   user: User
+  wide: boolean
   profileButton: RefObject<HTMLButtonElement | null>
   onLogout: () => void
 }) {
@@ -72,21 +70,25 @@ export function Rail({
   const Icon = icons[cabinetIcon[user.role]]
   return (
     <ProfileButtonRef value={profileButton}>
-      <div className={styles.rail} data-frame-layout>
-        <p className={styles.wordmark} translate="no">
-          {t('app.name')}
-        </p>
-        <nav className={styles.nav} aria-label={t('rail.label')}>
-          <NavLink to={cabinetPath[user.role]} end className={styles.item}>
-            <Icon size="rail" />
-            <span>{t(cabinetTitle[user.role])}</span>
-          </NavLink>
-        </nav>
+      <nav
+        className={wide ? styles.rail : styles.tabBar}
+        aria-label={t('rail.label')}
+        data-frame-layout={wide ? 'rail' : 'tabs'}
+      >
+        {wide && (
+          <p className={styles.wordmark} translate="no">
+            {t('app.name')}
+          </p>
+        )}
+        <NavLink to={cabinetPath[user.role]} end className={styles.item}>
+          <Icon size="rail" />
+          <span>{t(cabinetTitle[user.role])}</span>
+        </NavLink>
         <Menu
           trigger={ProfileTrigger}
           name={user.name}
           roleLabel={t(`roles.${user.role}`)}
-          placement="right"
+          placement={wide ? 'right' : 'above'}
           groups={[
             {
               id: 'profile',
@@ -136,7 +138,7 @@ export function Rail({
             },
           ]}
         />
-      </div>
+      </nav>
     </ProfileButtonRef>
   )
 }

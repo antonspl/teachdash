@@ -296,7 +296,7 @@ test.describe('Desktop rail', () => {
       return {
         heading: node.getBoundingClientRect().width,
         text: range.getBoundingClientRect().width,
-        column: node.parentElement!.getBoundingClientRect().width,
+        column: node.closest('main')!.getBoundingClientRect().width,
       }
     })
     expect(widths.heading).toBeLessThan(widths.column / 2)
@@ -320,9 +320,7 @@ test.describe('Desktop rail', () => {
       await expect(item).toBeVisible()
       await page.goto('/profile')
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
-      const rail = page
-        .getByRole('navigation', { name: ru.rail.label })
-        .locator('..')
+      const rail = page.getByRole('navigation', { name: ru.rail.label })
       const box = (await rail.boundingBox())!
       expect(box.y, `${width}: rail top`).toBe(0)
       expect(box.height, `${width}: rail height`).toBe(400)
@@ -524,23 +522,24 @@ test.describe('Desktop rail', () => {
     expect(new Set(colors)).toEqual(new Set([muted]))
   })
 
-  test('[web-client/R36-S14] The rail replaces the header exactly at 64rem', async ({
+  test('[web-client/R36-S14] The tab bar becomes a rail at 64rem and the title band disappears', async ({
     page,
     playwright,
     baseURL,
   }) => {
     await page.setViewportSize({ width: 1023, height: 800 })
     await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
-    await expect(page.getByRole('banner')).toBeVisible()
-    await expect(
-      page.getByRole('navigation', { name: en.rail.label }),
-    ).toHaveCount(0)
+    const nav = page.getByRole('navigation', { name: en.rail.label })
+    const title = page.getByRole('heading', { level: 1 })
+    const band = title.locator('../..')
+    await expect(nav).toHaveCSS('position', 'fixed')
+    await expect(band).toHaveCSS('display', 'flex')
+    await expect(nav.getByText('teachdash')).toHaveCount(0)
 
     await page.setViewportSize({ width: 1024, height: 800 })
-    await expect(
-      page.getByRole('navigation', { name: en.rail.label }),
-    ).toBeVisible()
-    await expect(page.getByRole('banner')).toHaveCount(0)
+    await expect(nav).toHaveCSS('position', 'sticky')
+    await expect(band).toHaveCSS('display', 'contents')
+    await expect(nav.getByText('teachdash')).toBeVisible()
   })
 
   test('[web-client/R36-S19] Add teacher sits beside the title inside main', async ({
@@ -575,42 +574,134 @@ test.describe('Desktop rail', () => {
   })
 })
 
-test('[web-client/R36-S2] At 360 px the header stays, and widening swaps it for the rail', async ({
+test('[web-client/R36-S2] At 360 px the two tabs fit in English and Russian', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
+
+  for (const [language, copy] of [
+    ['en', en],
+    ['ru', ru],
+  ] as const) {
+    await page.evaluate(
+      (code) => localStorage.setItem('teachdash.lang', code),
+      language,
+    )
+    for (const path of ['/teacher', '/profile']) {
+      await page.goto(path)
+      const nav = page.getByRole('navigation', { name: copy.rail.label })
+      const role = nav.getByRole('link', { name: copy.cabinet.teacher })
+      const profile = nav.getByRole('button', { name: copy.header.profile })
+      await expect(nav).toHaveCSS('position', 'fixed')
+      await expect(nav.getByRole('button')).toHaveCount(1)
+      await expect(nav.getByRole('link')).toHaveCount(1)
+      for (const item of [role, profile]) {
+        await expect(item.locator('svg').first()).toBeVisible()
+        await expect(item).toBeInViewport({ ratio: 1 })
+        const fits = await item.evaluate(
+          (el) => el.scrollWidth <= el.clientWidth,
+        )
+        expect(fits).toBe(true)
+      }
+      await expect(page.getByRole('banner')).toHaveCount(0)
+      await expect(
+        page.getByRole('combobox', {
+          name: copy.uiLanguage.label,
+          exact: true,
+        }),
+      ).toHaveCount(0)
+      await expect(page.getByRole('main')).toHaveCount(1)
+      const fits = await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth <=
+          document.documentElement.clientWidth,
+      )
+      expect(fits).toBe(true)
+    }
+  }
+})
+
+test('[web-client/R36-S5] Menu Tab follows the narrow document boundary in each direction', async ({
   page,
   playwright,
   baseURL,
   isMobile,
 }) => {
+  test.skip(isMobile, 'Uses the desktop project keyboard at 360 px')
   await page.setViewportSize({ width: 360, height: 800 })
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
+  await page.goto('/profile')
+  const trigger = page.getByRole('button', { name: en.header.profile })
+  const menu = page.getByRole('menu')
 
-  await expect(page.getByRole('banner')).toBeVisible()
+  await trigger.focus()
+  await page.keyboard.press('Tab')
+  const ordinaryTarget = await page.evaluateHandle(() => document.activeElement)
+  await trigger.click()
   await expect(
-    page.getByRole('button', { name: en.header.profile }),
-  ).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: en.header.logout }),
-  ).toBeVisible()
-  await expect(
-    page.getByRole('combobox', { name: en.uiLanguage.label }),
-  ).toBeVisible()
-  await expect(
-    page.getByRole('navigation', { name: en.rail.label }),
-  ).toHaveCount(0)
+    menu.getByRole('menuitem', { name: en.header.profile }),
+  ).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(menu).toBeHidden()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  const usedNativeTarget = await page.evaluate(
+    (target) => document.activeElement === target,
+    ordinaryTarget,
+  )
+  expect(usedNativeTarget).toBe(true)
 
-  // widening runs on the desktop project; a phone project keeps its own window
-  if (isMobile) return
-  await page.setViewportSize({ width: 1280, height: 800 })
+  await trigger.click()
+  await page.keyboard.press('Shift+Tab')
+  await expect(menu).toBeHidden()
   await expect(
-    page.getByRole('navigation', { name: en.rail.label }),
-  ).toBeVisible()
-  await expect(page.getByRole('banner')).toHaveCount(0)
-  await expect(
-    page.getByRole('button', { name: en.header.logout }),
-  ).toHaveCount(0)
-  await expect(
-    page.getByRole('button', { name: en.header.profile }),
-  ).toHaveCount(1)
+    page.getByRole('link', { name: en.cabinet.teacher }),
+  ).toBeFocused()
+})
+
+test('[web-client/R36-S22] A long phone title wraps and the title band scrolls', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 360, height: 400 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
+  await page.evaluate(() => localStorage.setItem('teachdash.lang', 'ru'))
+  await page.goto('/profile')
+
+  const title = page.getByRole('heading', { name: ru.profile.title })
+  const longTitle = 'Настройки вашего профиля и личного кабинета'
+  // Use longer localized copy to exercise the wrap independently of current translations.
+  await title.evaluate((node, text) => {
+    node.textContent = text
+  }, longTitle)
+
+  const heading = page.getByRole('heading', { name: longTitle })
+  await expect(heading).toHaveAttribute('tabindex', '-1')
+  const band = heading.locator('../..')
+  const headingWraps = await heading.evaluate(
+    (node) => node.clientHeight > parseFloat(getComputedStyle(node).lineHeight),
+  )
+  expect(headingWraps).toBe(true)
+  const headingFits = await heading.evaluate(
+    (node) => node.scrollWidth <= node.clientWidth,
+  )
+  expect(headingFits).toBe(true)
+  const nav = page.getByRole('navigation', { name: ru.rail.label })
+  const before = (await band.boundingBox())!
+  const tabs = (await nav.boundingBox())!
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  await expect
+    .poll(async () => (await band.boundingBox())!.y)
+    .toBeLessThan(before.y)
+  expect((await nav.boundingBox())!.y).toBe(tabs.y)
+  expect(tabs.y + tabs.height).toBe(400)
+  const scrollWidth = await page.evaluate(
+    () => document.documentElement.scrollWidth,
+  )
+  expect(scrollWidth).toBe(360)
 })
 
 test('[web-client/R36-S13] At 360 px the main area is a size container named main', async ({

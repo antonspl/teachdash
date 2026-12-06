@@ -93,7 +93,7 @@ test('[web-auth/R6-S1] Session end sends the user to login', async () => {
   // given
   backend('TEACHER', 'TEACHER')
   open('/teacher')
-  await screen.findByText(en.cabinet.teacher)
+  await screen.findByRole('heading', { name: en.cabinet.teacher })
 
   // when
   await endSession()
@@ -107,14 +107,16 @@ test('[web-auth/R6-S2] After logging in again the user returns to the page', asy
   // given
   backend('TEACHER', 'TEACHER')
   open('/teacher?x=1')
-  await screen.findByText(en.cabinet.teacher)
+  await screen.findByRole('heading', { name: en.cabinet.teacher })
   await endSession()
 
   // when
   await logIn()
 
   // then
-  expect(await screen.findByText(en.cabinet.teacher)).toBeTruthy()
+  expect(
+    await screen.findByRole('heading', { name: en.cabinet.teacher }),
+  ).toBeTruthy()
   expect(window.location.pathname + window.location.search).toBe('/teacher?x=1')
 })
 
@@ -122,14 +124,16 @@ test('[web-auth/R6-S3] A page of another role is not restored', async () => {
   // given
   backend('TEACHER', 'STUDENT')
   open('/teacher')
-  await screen.findByText(en.cabinet.teacher)
+  await screen.findByRole('heading', { name: en.cabinet.teacher })
   await endSession()
 
   // when
   await logIn()
 
   // then
-  expect(await screen.findByText(en.cabinet.student)).toBeTruthy()
+  expect(
+    await screen.findByRole('heading', { name: en.cabinet.student }),
+  ).toBeTruthy()
   expect(window.location.pathname).toBe('/student')
 })
 
@@ -137,7 +141,7 @@ test('[web-auth/R6-S4] After a reload the return is not kept', async () => {
   // given
   backend('TEACHER', 'TEACHER')
   const first = open('/teacher?x=1')
-  await screen.findByText(en.cabinet.teacher)
+  await screen.findByRole('heading', { name: en.cabinet.teacher })
   await endSession()
 
   // when the page is reloaded: a fresh app on the current address
@@ -148,7 +152,9 @@ test('[web-auth/R6-S4] After a reload the return is not kept', async () => {
   await logIn()
 
   // then
-  expect(await screen.findByText(en.cabinet.teacher)).toBeTruthy()
+  expect(
+    await screen.findByRole('heading', { name: en.cabinet.teacher }),
+  ).toBeTruthy()
   expect(window.location.pathname + window.location.search).toBe('/teacher')
   expect(screen.queryByText(en.login.sessionEnded)).toBeNull()
 })

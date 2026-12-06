@@ -1,17 +1,23 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate, useOutletContext } from 'react-router'
 import { useAuth } from '../auth/AuthProvider'
+import { cabinetPath } from '../auth/guards'
 import { PasswordForm } from './PasswordForm'
 import { ProfileForm } from './ProfileForm'
 import { FrameBanner } from '../ui/AppFrame'
 import { Page } from '../ui/Page'
+import { cabinetTitle } from '../ui/Rail'
 import { Section } from '../ui/Section'
 import { Text } from '../ui/Text'
-import { Title } from '../ui/Title'
+import { TitleBar } from '../ui/TitleBar'
 
 export function ProfilePage() {
   const { t } = useTranslation()
   const { state } = useAuth()
+  const wide = useOutletContext<boolean>()
+  const navigate = useNavigate()
+  const email = useRef<HTMLParagraphElement>(null)
   // Which form is sending a request; the other form's button waits (R3-S11).
   const [sending, setSending] = useState<'profile' | 'password'>()
   if (state.status !== 'user') {
@@ -20,9 +26,23 @@ export function ProfilePage() {
   const { user } = state
   return (
     <Page>
-      <Title tabIndex={-1}>{t('profile.title')}</Title>
+      <TitleBar
+        title={t('profile.title')}
+        reading
+        back={
+          wide
+            ? undefined
+            : {
+                label: t(cabinetTitle[user.role]),
+                onClick: () => void navigate(cabinetPath[user.role]),
+                avoidBelow: email,
+              }
+        }
+      />
       <FrameBanner />
-      <Text wrap>{t('profile.email', { email: user.email })}</Text>
+      <Text ref={email} wrap>
+        {t('profile.email', { email: user.email })}
+      </Text>
       <Section title={t('profile.profileHeading')}>
         <ProfileForm
           user={user}

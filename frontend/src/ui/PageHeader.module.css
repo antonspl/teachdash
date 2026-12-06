@@ -8,7 +8,6 @@
   align-items: baseline;
   gap: var(--space-inline) var(--space-button-gap);
   padding-block-end: var(--space-block);
-  padding-inline: var(--space-group);
 }
 
 .rest {
@@ -18,6 +17,7 @@
   /* The action's icon gives it a baseline at the icon's bottom edge: centre the pair. */
   align-items: center;
   gap: var(--space-inline) var(--space-button-gap);
+  padding-inline: var(--space-group);
 }
 
 .count {
@@ -42,6 +42,7 @@
     flex-wrap: nowrap;
     align-items: baseline;
     min-inline-size: 0;
+    padding-inline: 0;
   }
 
   /* A zero-width strut with the title's type: the wrapper is one title line tall and its

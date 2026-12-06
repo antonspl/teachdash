@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
+import ru from '../src/i18n/ru.json' with { type: 'json' }
 import {
   createTeacherAndLoginInUi,
   expectUserName,
@@ -94,8 +95,7 @@ test('[web-profile/R1-S5] Page fits a phone', async ({
   ).toBeVisible()
 
   // then neither page scrolls sideways, measured with the name on the page
-  const name = page.getByText('W'.repeat(200)).first()
-  await expect(name).toBeVisible()
+  await expectUserName(page, 'W'.repeat(200))
   const fits = () =>
     page.evaluate(
       () =>
@@ -103,8 +103,82 @@ test('[web-profile/R1-S5] Page fits a phone', async ({
         document.documentElement.clientWidth,
     )
   expect(await fits(), '/profile').toBe(true)
-  await page.getByRole('button', { name: en.header.backToCabinet }).click()
+  await page
+    .getByRole('button', { name: `${en.titleBar.back}: ${en.cabinet.teacher}` })
+    .click()
   await expect(page).toHaveURL(/\/teacher$/)
-  await expect(name).toBeVisible()
+  await expectUserName(page, 'W'.repeat(200))
   expect(await fits(), '/teacher').toBe(true)
+})
+
+test('[web-profile/R1-S4] The localized Back control has a safe tooltip and works on touch', async ({
+  page,
+  playwright,
+  baseURL,
+  hasTouch,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  const { email } = await createTeacherAndLoginInUi(
+    page,
+    playwright,
+    baseURL,
+    'Back tooltip teacher',
+  )
+  await page.evaluate(() => localStorage.setItem('teachdash.lang', 'ru'))
+  await page.goto('/Profile/')
+  const back = page.getByRole('button', {
+    name: `${ru.titleBar.back}: ${ru.cabinet.teacher}`,
+  })
+  const tooltip = page.locator('span[aria-hidden="true"]').filter({
+    hasText: new RegExp(`^${ru.titleBar.back}$`),
+  })
+  const firstRow = page.getByText(ru.profile.email.replace('{{email}}', email))
+  await expect(back).toBeVisible()
+  await expect(firstRow).toBeVisible()
+  await expect(tooltip).toBeHidden()
+
+  if (hasTouch) {
+    await back.tap()
+    await expect(tooltip).toBeHidden()
+  } else {
+    // A pointer hover may reveal the tooltip only after the shared delay.
+    await back.hover()
+    await expect(tooltip).toBeVisible()
+    const label = (await tooltip.boundingBox())!
+    const trigger = (await back.boundingBox())!
+    const row = (await firstRow.boundingBox())!
+    const inset = await page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement)
+      return (
+        parseFloat(style.getPropertyValue('--space-inline')) *
+        parseFloat(style.fontSize)
+      )
+    })
+    expect(label.x).toBeGreaterThanOrEqual(inset)
+    expect(label.y).toBeGreaterThanOrEqual(inset)
+    expect(label.x + label.width).toBeLessThanOrEqual(360 - inset)
+    expect(label.y + label.height).toBeLessThanOrEqual(row.y)
+    const gap = Math.max(
+      label.x - (trigger.x + trigger.width),
+      trigger.x - (label.x + label.width),
+      label.y - (trigger.y + trigger.height),
+      trigger.y - (label.y + label.height),
+    )
+    expect(gap).toBeGreaterThanOrEqual(4)
+    await page.mouse.move(350, 790)
+    await expect(tooltip).toBeHidden()
+
+    await page.keyboard.press('Tab')
+    await expect(back).toBeFocused()
+    await expect(tooltip).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(tooltip).toBeHidden()
+    await expect(back).toBeFocused()
+    await page.keyboard.press('Enter')
+  }
+
+  await expect(page).toHaveURL(/\/teacher$/)
+  await expect(
+    page.getByRole('heading', { name: ru.cabinet.teacher }),
+  ).toBeFocused()
 })

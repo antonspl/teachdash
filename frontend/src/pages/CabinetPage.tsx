@@ -2,12 +2,8 @@ import { useTranslation } from 'react-i18next'
 import { useAuth, type Role } from '../auth/AuthProvider'
 import { FrameBanner } from '../ui/AppFrame'
 import { Page } from '../ui/Page'
-import { Title } from '../ui/Title'
-
-const titleKey = {
-  TEACHER: 'cabinet.teacher',
-  STUDENT: 'cabinet.student',
-} as const
+import { cabinetTitle } from '../ui/Rail'
+import { TitleBar } from '../ui/TitleBar'
 
 export function CabinetPage({ role }: { role: Exclude<Role, 'ADMIN'> }) {
   const { t } = useTranslation()
@@ -17,7 +13,7 @@ export function CabinetPage({ role }: { role: Exclude<Role, 'ADMIN'> }) {
   }
   return (
     <Page>
-      <Title tabIndex={-1}>{t(titleKey[role])}</Title>
+      <TitleBar title={t(cabinetTitle[role])} reading />
       <FrameBanner />
     </Page>
   )

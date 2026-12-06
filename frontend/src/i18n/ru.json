@@ -77,8 +77,10 @@
   "header": {
     "logout": "Выйти",
     "logoutError": "Не удалось выйти. Попробуйте ещё раз.",
-    "profile": "Профиль",
-    "backToCabinet": "Назад в кабинет"
+    "profile": "Профиль"
+  },
+  "titleBar": {
+    "back": "Назад"
   },
   "password": {
     "mismatch": "Пароли не совпадают.",

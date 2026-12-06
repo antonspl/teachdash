@@ -8,9 +8,10 @@ import {
 } from '@testing-library/react'
 import { BrowserRouter, MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import '../i18n'
 import { App } from '../App'
+import { setUiLanguage } from '../i18n'
 import en from '../i18n/en.json'
+import ru from '../i18n/ru.json'
 import buttonStyles from '../ui/Button.module.css'
 import { setWide } from '../test-viewport'
 
@@ -72,7 +73,7 @@ function languagesResponse(codes = ['de', 'en', 'ru']) {
   )
 }
 
-// `wide` is the layout: false below 64rem (the header), true at 64rem and wider (the rail).
+// `wide` is the layout: false below 64rem (the tab bar), true at 64rem and wider (the rail).
 function open(path = '/profile', wide = false) {
   setWide(wide)
   return render(
@@ -101,7 +102,7 @@ test('[web-profile/R1-S1] Each role opens the profile', async () => {
         await screen.findByRole('heading', { name: en.profile.title }),
         role,
       ).toBeTruthy()
-      expect(headerHas(`Name of ${role}`, wide), role).toBe(true)
+      expect(menuShowsName(`Name of ${role}`), role).toBe(true)
       // at 64rem and wider the rail item carries the cabinet's name; the page does not
       expect(screen.queryByRole('heading', { name: cabinet }), role).toBeNull()
       view.unmount()
@@ -123,19 +124,45 @@ test('[web-profile/R1-S2] Anonymous visitor gets the login page', async () => {
   expect(screen.queryByRole('heading', { name: en.profile.title })).toBeNull()
 })
 
-test("[web-profile/R1-S4] Back to cabinet opens the user's own cabinet", async () => {
-  // given
-  fetchMock.mockResolvedValue(userResponse('STUDENT'))
-  open()
+test("[web-profile/R1-S4] Profile Back has a localized label and opens the user's own cabinet", async () => {
+  for (const [language, copy] of [
+    ['en', en],
+    ['ru', ru],
+  ] as const) {
+    await setUiLanguage(language)
+    for (const [role, label] of [
+      ['ADMIN', copy.rail.teachers],
+      ['TEACHER', copy.cabinet.teacher],
+      ['STUDENT', copy.cabinet.student],
+    ]) {
+      for (const path of ['/profile', '/Profile/']) {
+        fetchMock.mockImplementation((url: string) => {
+          if (url === '/api/me') return userResponse(role)
+          if (url === '/api/admin/teachers') return Response.json([])
+          return languagesResponse()
+        })
+        const view = open(path)
 
-  // when
-  fireEvent.click(
-    await screen.findByRole('button', { name: en.header.backToCabinet }),
-  )
+        const title = await screen.findByRole('heading', {
+          name: copy.profile.title,
+        })
+        const main = within(screen.getByRole('main'))
+        expect(main.getByText(label)).toBeTruthy()
+        expect(title.getAttribute('tabindex')).toBe('-1')
+        fireEvent.click(
+          main.getByRole('button', { name: `${copy.titleBar.back}: ${label}` }),
+        )
 
-  // then
-  expect(await screen.findByText(en.cabinet.student)).toBeTruthy()
-  expect(screen.queryByRole('heading', { name: en.profile.title })).toBeNull()
+        const cabinet = await screen.findByRole('heading', { name: label })
+        expect(document.activeElement).toBe(cabinet)
+        expect(
+          screen.queryByRole('heading', { name: copy.profile.title }),
+        ).toBeNull()
+        view.unmount()
+      }
+    }
+  }
+  await setUiLanguage('en')
 })
 
 test('[web-profile/R1-S6] Profile waits for the startup check', () => {
@@ -197,14 +224,13 @@ function sentBody(call: unknown[]): unknown {
   return JSON.parse((call[1] as RequestInit).body as string)
 }
 
-// The signed-in name: the header below 64rem; the opened menu's head at 64rem and wider.
-function headerHas(text: string, wide = false) {
-  if (!wide) return screen.getAllByText(new RegExp(text)).length > 0
+// The signed-in name is shown in the opened menu's head.
+function menuShowsName(text: string) {
   const trigger = screen.getByRole('button', { name: en.header.profile })
   fireEvent.click(trigger)
   const menu = screen.getByRole('menu')
   const head = document.getElementById(menu.getAttribute('aria-labelledby')!)!
-  const shown = new RegExp(text.replace(' \\(', '')).test(head.textContent!)
+  const shown = new RegExp(text).test(head.textContent!)
   fireEvent.keyDown(menu, { key: 'Escape' })
   return shown
 }
@@ -246,7 +272,7 @@ test('[web-profile/R2-S2] Form and header show what the backend returned', async
     expect(
       (screen.getByLabelText(en.profile.timeZone) as HTMLSelectElement).value,
     ).toBe('Asia/Dubai')
-    expect(headerHas('Anna S\\. \\(', wide)).toBe(true)
+    expect(menuShowsName('Anna S\\.')).toBe(true)
     expect(screen.queryByText(/Anna Smith/)).toBeNull()
     expect(saves()).toHaveLength(1)
     expect(sentBody(saves()[0])).toEqual({
@@ -329,7 +355,7 @@ test('[web-profile/R2-S5] Values the backend rejects', async () => {
         expect(
           (screen.getByLabelText(en.profile.name) as HTMLInputElement).value,
         ).toBe('Anna Typed')
-        expect(headerHas('Anna Smith', wide)).toBe(true)
+        expect(menuShowsName('Anna Smith')).toBe(true)
         expect(
           (
             screen.getByRole('button', {
@@ -382,7 +408,7 @@ test('[web-profile/R2-S6] Save that fails for another reason', async () => {
       )
       expect(within(passwordForm).queryByRole('alert')).toBeNull()
       expect(screen.queryByRole('heading', { name: en.login.title })).toBeNull()
-      expect(headerHas('Anna Smith', wide)).toBe(true)
+      expect(menuShowsName('Anna Smith')).toBe(true)
       expect(
         (
           screen.getByRole('button', {
@@ -685,9 +711,10 @@ test('[web-profile/R2-S15] The current-user state gets the new language', async 
   fireEvent.change(languageSelect(), { target: { value: 'de' } })
   pressSave()
   await screen.findByText(en.profile.saved)
-  fireEvent.click(screen.getByRole('button', { name: en.header.backToCabinet }))
-  await screen.findByText(en.cabinet.teacher)
+  fireEvent.click(screen.getByRole('button', { name: /^Back:/ }))
+  await screen.findByRole('heading', { name: en.cabinet.teacher })
   fireEvent.click(screen.getByRole('button', { name: en.header.profile }))
+  fireEvent.click(screen.getByRole('menuitem', { name: en.header.profile }))
   await screen.findByRole('option', { name: 'German' })
 
   // then
@@ -1268,8 +1295,8 @@ test('[web-client/R17-S2] The profile form places a time zone error under the se
     select.closest('form')?.querySelector('[role="status"], [role="alert"]'),
   ).toBeNull()
   expect(field(en.profile.name).value).toBe('Anna Typed')
-  expect(headerHas('Anna Smith')).toBe(true)
   await waitFor(() => expect(document.activeElement).toBe(select))
+  expect(menuShowsName('Anna Smith')).toBe(true)
 })
 
 test('[web-client/R17-S2] The password form places a current password error', async () => {

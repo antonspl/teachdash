@@ -152,7 +152,7 @@ test('[web-client/R25-S3] Lint fails on an undefined token', () => {
 })
 
 test('[web-client/R26-S2] Control edges and decorative edges use their own tokens', () => {
-  // given the CSS of Field, Button, IssuedLink, List, Dialog and AppHeader
+  // given the CSS of Field, Button, IssuedLink, List, Dialog and TitleBar
   const control =
     'border: var(--border-width) solid var(--color-control-border);'
   const divider = 'border: var(--border-width) solid var(--color-divider);'
@@ -167,8 +167,8 @@ test('[web-client/R26-S2] Control edges and decorative edges use their own token
   expect(rule(ui('List'), '.item')).toContain(divider)
   expect(rule(ui('IssuedLink'), '.box')).toContain(divider)
   expect(rule(ui('Dialog'), '.dialog')).toContain('border: 0;')
-  expect(rule(ui('AppHeader'), '.header')).toContain(
-    'border-bottom: var(--border-width) solid var(--color-divider);',
+  expect(ui('TitleBar')).toContain(
+    'border-block-end: var(--border-width) solid var(--color-divider);',
   )
 
   // and the field error border is 2px in the danger text colour
@@ -224,7 +224,7 @@ test('[web-client/R28-S1] No card has a shadow', () => {
   for (const [name, selector] of [
     ['List', '.item'],
     ['StatusMessage', '.status'],
-    ['AppHeader', '.header'],
+    ['TitleBar', '.bar'],
     ['IssuedLink', '.box'],
   ]) {
     expect(rule(ui(name), selector), name).not.toContain('box-shadow')

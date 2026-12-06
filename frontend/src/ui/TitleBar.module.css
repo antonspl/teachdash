@@ -1,0 +1,54 @@
+.bar {
+  display: contents;
+}
+
+.text {
+  display: contents;
+}
+
+@media (width < 64rem) {
+  .bar {
+    display: flex;
+    flex: 0 0 100%;
+    align-items: center;
+    gap: var(--space-inline);
+    min-block-size: var(--topbar-height);
+    margin-block-start: calc(-1 * var(--space-block));
+    padding: var(--space-inline) var(--space-group);
+    border-block-end: var(--border-width) solid var(--color-divider);
+    background: var(--color-rail);
+  }
+
+  .reading {
+    /* Span the app's main container across the centred reading column's gutters. */
+    margin-inline: calc((100% - 100cqi) / 2);
+    margin-block-end: var(--space-block);
+  }
+
+  .bar > button {
+    flex-shrink: 0;
+  }
+
+  .text {
+    display: block;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .text h1 {
+    margin-block-end: 0;
+    font-size: var(--text-large);
+  }
+
+  .parent {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-small);
+  }
+}
+
+@media (40rem <= width < 64rem) {
+  .reading {
+    margin-block-start: calc(-1 * var(--space-page));
+  }
+}
