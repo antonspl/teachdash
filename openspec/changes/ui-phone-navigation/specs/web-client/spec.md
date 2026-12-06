@@ -122,6 +122,8 @@ A signed-in page SHALL show a sticky rail at 64rem and wider, or a fixed bottom 
 
 For signed-in page scenarios that refer to the former app header, read the account name from the open Profile menu head (web-auth R5-S10, web-profile R2 and web-client R17-S7). Read the Russian name and role on separate lines in that head (web-client R15-S4). The localized Back control in web-profile R1-S4 supplies the Back copy for web-client R15-S3. Signed-in logout feedback follows R36-S11 (web-client R31-S2).
 
+The R24-S1 exact token inventory SHALL include `--color-tabbar-pressed` and `--tabbar-occupied-height` with the 90 prior names, for 92 names in total. The phone title bar and tab bar SHALL replace `AppHeader` in R26-S2 and R28, including R28-S1. For R26-S2, the title bar SHALL have a block-end divider and the tab bar SHALL have a block-start divider, each `--border-width` solid `--color-divider`. For R28 and R28-S1, both bars SHALL be shadow-free.
+
 Existing scenario headings retain their archived names for delta matching. The scenario statements below specify the current behavior.
 
 #### Scenario: web-client/R36-S1 The rail shows the wordmark, the role's item and the Profile button

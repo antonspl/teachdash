@@ -152,7 +152,7 @@ test('[web-client/R25-S3] Lint fails on an undefined token', () => {
 })
 
 test('[web-client/R26-S2] Control edges and decorative edges use their own tokens', () => {
-  // given the CSS of Field, Button, IssuedLink, List, Dialog and TitleBar
+  // given the CSS of Field, Button, IssuedLink, List, Dialog and the phone bars
   const control =
     'border: var(--border-width) solid var(--color-control-border);'
   const divider = 'border: var(--border-width) solid var(--color-divider);'
@@ -169,6 +169,9 @@ test('[web-client/R26-S2] Control edges and decorative edges use their own token
   expect(rule(ui('Dialog'), '.dialog')).toContain('border: 0;')
   expect(ui('TitleBar')).toContain(
     'border-block-end: var(--border-width) solid var(--color-divider);',
+  )
+  expect(rule(ui('Rail'), '.tabBar')).toContain(
+    'border-block-start: var(--border-width) solid var(--color-divider);',
   )
 
   // and the field error border is 2px in the danger text colour
@@ -224,11 +227,12 @@ test('[web-client/R28-S1] No card has a shadow', () => {
   for (const [name, selector] of [
     ['List', '.item'],
     ['StatusMessage', '.status'],
-    ['TitleBar', '.bar'],
     ['IssuedLink', '.box'],
   ]) {
     expect(rule(ui(name), selector), name).not.toContain('box-shadow')
   }
+  expect(ui('TitleBar')).not.toContain('box-shadow')
+  expect(rule(ui('Rail'), '.tabBar')).not.toContain('box-shadow')
 })
 
 test('[web-client/R28-S2] The select chevron rules', () => {

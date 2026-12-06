@@ -26,5 +26,5 @@ This is a frontend-only change. Keep one Vitest or Playwright test per scenario 
 ## Workflow follow-up
 
 - Run the PR-level code and visual reviews. Request the code gate with the review range, screenshot folder and live-check plan.
-- Archive the change in the same PR after code approval. Sync the three capability deltas and verify scenario coverage.
+- Archive the change in the same PR after code approval. Sync the three capability deltas and carry R36's compatibility updates into the surviving `web-client` wording. In R24-S1, use the 92-name inventory, including `--color-tabbar-pressed` and `--tabbar-occupied-height`. In R26-S2, name the title and tab bars and their respective block-end and block-start dividers. In R28 and R28-S1, name both bars in the shadow-free clauses. Preserve the scenario IDs and verify scenario coverage.
 - Mark the PR ready for final review by another code owner.

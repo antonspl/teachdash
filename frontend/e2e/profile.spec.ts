@@ -138,15 +138,19 @@ test('[web-profile/R1-S4] The localized Back control has a safe tooltip and work
   await expect(tooltip).toBeHidden()
 
   if (hasTouch) {
-    await back.tap()
+    await page.keyboard.press('Tab')
+    await back.focus()
+    await expect(back).toBeFocused()
+    expect(await back.evaluate((node) => node.matches(':focus-visible'))).toBe(
+      true,
+    )
     await expect(tooltip).toBeHidden()
+    await back.dispatchEvent('pointerenter', { pointerType: 'touch' })
+    await expect(page).toHaveURL(/\/Profile\/$/)
+    await expect(back).toBeVisible()
+    await expect(tooltip).toBeHidden()
+    await back.tap()
   } else {
-    // A pointer hover may reveal the tooltip only after the shared delay.
-    await back.hover()
-    await expect(tooltip).toBeVisible()
-    const label = (await tooltip.boundingBox())!
-    const trigger = (await back.boundingBox())!
-    const row = (await firstRow.boundingBox())!
     const inset = await page.evaluate(() => {
       const style = getComputedStyle(document.documentElement)
       return (
@@ -154,23 +158,70 @@ test('[web-profile/R1-S4] The localized Back control has a safe tooltip and work
         parseFloat(style.fontSize)
       )
     })
-    expect(label.x).toBeGreaterThanOrEqual(inset)
-    expect(label.y).toBeGreaterThanOrEqual(inset)
-    expect(label.x + label.width).toBeLessThanOrEqual(360 - inset)
-    expect(label.y + label.height).toBeLessThanOrEqual(row.y)
-    const gap = Math.max(
-      label.x - (trigger.x + trigger.width),
-      trigger.x - (label.x + label.width),
-      label.y - (trigger.y + trigger.height),
-      trigger.y - (label.y + label.height),
-    )
-    expect(gap).toBeGreaterThanOrEqual(4)
-    await page.mouse.move(350, 790)
-    await expect(tooltip).toBeHidden()
+    const safeTooltip = async (protectedRow: typeof firstRow) => {
+      await expect(tooltip).toBeVisible()
+      const label = (await tooltip.boundingBox())!
+      const trigger = (await back.boundingBox())!
+      const row = (await protectedRow.boundingBox())!
+      expect(label.x).toBeGreaterThanOrEqual(inset)
+      expect(label.y).toBeGreaterThanOrEqual(inset)
+      expect(label.x + label.width).toBeLessThanOrEqual(360 - inset)
+      expect(label.y + label.height).toBeLessThanOrEqual(800 - inset)
+      const separation = Math.max(
+        label.x - (row.x + row.width),
+        row.x - (label.x + label.width),
+        label.y - (row.y + row.height),
+        row.y - (label.y + label.height),
+      )
+      expect(separation).toBeGreaterThanOrEqual(0)
+      const gap = Math.max(
+        label.x - (trigger.x + trigger.width),
+        trigger.x - (label.x + label.width),
+        label.y - (trigger.y + trigger.height),
+        trigger.y - (label.y + label.height),
+      )
+      expect(gap).toBeGreaterThanOrEqual(4)
+      return label.height
+    }
 
+    await back.hover()
+    const tooltipHeight = await safeTooltip(firstRow)
+    await page.mouse.move(350, 700)
+    await expect(tooltip).toBeHidden()
     await page.keyboard.press('Tab')
     await expect(back).toBeFocused()
-    await expect(tooltip).toBeVisible()
+    await safeTooltip(firstRow)
+
+    // A viewport shorter than the tooltip leaves no safe placement on any side.
+    const shortHeight = Math.floor(tooltipHeight)
+    await page.setViewportSize({ width: 360, height: shortHeight })
+    await expect(back).toBeFocused()
+    const shortBack = (await back.boundingBox())!
+    expect(shortBack.y).toBeLessThan(shortHeight - inset)
+    expect(shortBack.y + shortBack.height).toBeGreaterThan(inset)
+    await expect(tooltip).toBeHidden()
+    await page.setViewportSize({ width: 360, height: 800 })
+    await safeTooltip(firstRow)
+    await page.keyboard.press('Escape')
+    await expect(tooltip).toBeHidden()
+    await expect(back).toBeFocused()
+
+    // A failed Log out inserts the alert before the email; Back must avoid that row.
+    await page.route('**/api/auth/logout', (route) => route.abort())
+    const profile = page.getByRole('button', { name: ru.header.profile })
+    await profile.click()
+    await page.getByRole('menuitem', { name: ru.header.logout }).click()
+    const alert = page.getByRole('alert')
+    await expect(alert).toHaveText(ru.header.logoutError)
+    await expect(profile).toBeFocused()
+    await back.hover()
+    await safeTooltip(alert)
+    await page.mouse.move(350, 700)
+    await expect(tooltip).toBeHidden()
+    await page.keyboard.press('Tab')
+    await back.focus()
+    await expect(back).toBeFocused()
+    await safeTooltip(alert)
     await page.keyboard.press('Escape')
     await expect(tooltip).toBeHidden()
     await expect(back).toBeFocused()

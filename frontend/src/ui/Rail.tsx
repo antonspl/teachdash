@@ -113,84 +113,97 @@ export function Rail({
     }
   }
 
+  const items = (
+    <>
+      <NavLink to={cabinetPath[user.role]} end className={styles.item}>
+        <Icon size="rail" />
+        <span>{t(cabinetTitle[user.role])}</span>
+      </NavLink>
+      <Menu
+        trigger={ProfileTrigger}
+        name={user.name}
+        roleLabel={t(`roles.${user.role}`)}
+        placement={wide ? 'right' : 'above'}
+        groups={[
+          {
+            id: 'profile',
+            actions: [
+              {
+                id: 'profile',
+                label: t('header.profile'),
+                icon: 'profile',
+                href: '/profile',
+                onSelect: (opener, event) => {
+                  // A plain click: the router navigates, the browser does not load.
+                  event.preventDefault()
+                  opener.focus()
+                  void navigate('/profile')
+                },
+              },
+            ],
+          },
+          {
+            id: 'language',
+            label: t('uiLanguage.menuLabel'),
+            actions: codes.map((code) => ({
+              id: code,
+              kind: 'radio' as const,
+              checked: code === current,
+              label: labels[code],
+              lang: code,
+              onSelect: (opener: HTMLButtonElement) => {
+                opener.focus()
+                void setUiLanguage(code)
+              },
+            })),
+          },
+          {
+            id: 'logout',
+            actions: [
+              {
+                id: 'logout',
+                label: t('header.logout'),
+                icon: 'logOut',
+                onSelect: (opener) => {
+                  opener.focus()
+                  onLogout()
+                },
+              },
+            ],
+          },
+        ]}
+      />
+    </>
+  )
+  const navLabel = t('rail.label')
+
   return (
     <ProfileButtonRef value={profileButton}>
-      <nav
-        ref={nav}
-        className={wide ? styles.rail : styles.tabBar}
-        aria-label={t('rail.label')}
-        data-frame-layout={wide ? 'rail' : 'tabs'}
-        data-touch-pressed={touchPressed}
-        onPointerDown={wide ? undefined : startTouchPress}
-        onPointerUp={wide ? undefined : endTouchPress}
-        onPointerCancel={wide ? undefined : endTouchPress}
-        onLostPointerCapture={wide ? undefined : endTouchPress}
-        onContextMenu={wide ? undefined : () => setTouchPressed(undefined)}
-      >
-        {wide && (
+      {wide ? (
+        <div className={styles.rail} data-frame-layout="rail">
           <p className={styles.wordmark} translate="no">
             {t('app.name')}
           </p>
-        )}
-        <NavLink to={cabinetPath[user.role]} end className={styles.item}>
-          <Icon size="rail" />
-          <span>{t(cabinetTitle[user.role])}</span>
-        </NavLink>
-        <Menu
-          trigger={ProfileTrigger}
-          name={user.name}
-          roleLabel={t(`roles.${user.role}`)}
-          placement={wide ? 'right' : 'above'}
-          groups={[
-            {
-              id: 'profile',
-              actions: [
-                {
-                  id: 'profile',
-                  label: t('header.profile'),
-                  icon: 'profile',
-                  href: '/profile',
-                  onSelect: (opener, event) => {
-                    // A plain click: the router navigates, the browser does not load.
-                    event.preventDefault()
-                    opener.focus()
-                    void navigate('/profile')
-                  },
-                },
-              ],
-            },
-            {
-              id: 'language',
-              label: t('uiLanguage.menuLabel'),
-              actions: codes.map((code) => ({
-                id: code,
-                kind: 'radio' as const,
-                checked: code === current,
-                label: labels[code],
-                lang: code,
-                onSelect: (opener: HTMLButtonElement) => {
-                  opener.focus()
-                  void setUiLanguage(code)
-                },
-              })),
-            },
-            {
-              id: 'logout',
-              actions: [
-                {
-                  id: 'logout',
-                  label: t('header.logout'),
-                  icon: 'logOut',
-                  onSelect: (opener) => {
-                    opener.focus()
-                    onLogout()
-                  },
-                },
-              ],
-            },
-          ]}
-        />
-      </nav>
+          <nav className={styles.railNav} aria-label={navLabel}>
+            {items}
+          </nav>
+        </div>
+      ) : (
+        <nav
+          ref={nav}
+          className={styles.tabBar}
+          aria-label={navLabel}
+          data-frame-layout="tabs"
+          data-touch-pressed={touchPressed}
+          onPointerDown={startTouchPress}
+          onPointerUp={endTouchPress}
+          onPointerCancel={endTouchPress}
+          onLostPointerCapture={endTouchPress}
+          onContextMenu={() => setTouchPressed(undefined)}
+        >
+          {items}
+        </nav>
+      )}
     </ProfileButtonRef>
   )
 }

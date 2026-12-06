@@ -121,43 +121,54 @@ test.describe('Desktop rail', () => {
     baseURL,
   }) => {
     await loginWide(page, playwright, baseURL)
-    await page.getByRole('button', { name: en.header.profile }).click()
-    await expect(page).toHaveURL(/\/teacher$/)
+    await page.goto('/profile')
+    const trigger = page.getByRole('button', { name: en.header.profile })
     const menu = page.getByRole('menu')
     const focusedName = async () =>
       (await page.evaluate(() => document.activeElement?.textContent)) ?? ''
 
-    expect(await focusedName()).toBe(en.header.profile)
-    const visited: string[] = []
-    for (const key of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown']) {
-      await page.keyboard.press(key)
-      visited.push(await focusedName())
-    }
-    expect(visited).toEqual([
-      'English',
-      'Русский',
-      en.header.logout,
-      en.header.profile,
-    ])
-    await page.keyboard.press('End')
-    expect(await focusedName()).toBe(en.header.logout)
-    await page.keyboard.press('Home')
-    await page.keyboard.press('ArrowUp')
-    expect(await focusedName()).toBe(en.header.logout)
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 800 })
+      await trigger.click()
+      expect(await focusedName()).toBe(en.header.profile)
+      const visited: string[] = []
+      for (const key of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown']) {
+        await page.keyboard.press(key)
+        visited.push(await focusedName())
+      }
+      expect(visited).toEqual([
+        'English',
+        'Русский',
+        en.header.logout,
+        en.header.profile,
+      ])
+      await page.keyboard.press('End')
+      expect(await focusedName()).toBe(en.header.logout)
+      await page.keyboard.press('Home')
+      await page.keyboard.press('ArrowUp')
+      expect(await focusedName()).toBe(en.header.logout)
 
-    await page.keyboard.press('Escape')
-    await expect(menu).toBeHidden()
-    const trigger = page.getByRole('button', { name: en.header.profile })
-    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
-    await expect(trigger).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(menu).toBeHidden()
+      await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+      await expect(trigger).toBeFocused()
+    }
 
     // Tab closes the menu and moves on to the next control in page order
-    await page.goto('/profile')
+    await page.setViewportSize({ width: 1280, height: 800 })
     await trigger.click()
     await expect(menu).toBeVisible()
     await page.keyboard.press('Tab')
     await expect(menu).toBeHidden()
     await expect(page.getByLabel(en.profile.name)).toBeFocused()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await trigger.click()
+    await page.keyboard.press('Shift+Tab')
+    await expect(menu).toBeHidden()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(
+      page.getByRole('link', { name: en.cabinet.teacher }),
+    ).toBeFocused()
   })
 
   test('[web-client/R36-S6] Choosing a language by click, Enter and Space', async ({
@@ -166,57 +177,60 @@ test.describe('Desktop rail', () => {
     baseURL,
   }) => {
     await loginWide(page, playwright, baseURL)
-    for (const choice of ['click', 'Enter', 'Space']) {
-      await page.getByRole('button', { name: en.header.profile }).click()
-      const radio = page.getByRole('menuitemradio', { name: 'Русский' })
-      if (choice === 'click') await radio.click()
-      else {
-        await radio.focus()
-        await page.keyboard.press(choice === 'Space' ? ' ' : choice)
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 800 })
+      for (const choice of ['click', 'Enter', 'Space']) {
+        await page.getByRole('button', { name: en.header.profile }).click()
+        const radio = page.getByRole('menuitemradio', { name: 'Русский' })
+        if (choice === 'click') await radio.click()
+        else {
+          await radio.focus()
+          await page.keyboard.press(choice === 'Space' ? ' ' : choice)
+        }
+
+        const trigger = page.getByRole('button', { name: ru.header.profile })
+        await expect(trigger).toBeFocused()
+        await expect(page.getByRole('menu')).toBeHidden()
+        await expect(
+          page.getByRole('heading', { name: ru.cabinet.teacher }),
+        ).toBeVisible()
+        expect(
+          await page.evaluate(() => localStorage.getItem('teachdash.lang')),
+        ).toBe('ru')
+        expect(await page.evaluate(() => document.documentElement.lang)).toBe(
+          'ru',
+        )
+
+        // the chosen radio: checked, a check icon, weight 600, texts aligned
+        await trigger.click()
+        const russian = page.getByRole('menuitemradio', { name: 'Русский' })
+        const english = page.getByRole('menuitemradio', { name: 'English' })
+        await expect(russian).toHaveAttribute('aria-checked', 'true')
+        await expect(english).toHaveAttribute('aria-checked', 'false')
+        await expect(russian.locator('svg')).toBeVisible()
+        await expect(english.locator('svg')).toHaveCount(0)
+        expect(
+          await russian.evaluate((node) => getComputedStyle(node).fontWeight),
+        ).toBe(await tokenOf(page, 'font-weight', '--weight-strong'))
+        expect(
+          await english.evaluate((node) => getComputedStyle(node).fontWeight),
+        ).toBe(await tokenOf(page, 'font-weight', '--weight-regular'))
+        const x = (item: typeof russian) =>
+          item
+            .locator('span')
+            .last()
+            .evaluate((node) => node.getBoundingClientRect().x)
+        expect(await x(russian)).toBe(await x(english))
+
+        // back to English
+        await english.click()
+        await expect(
+          page.getByRole('heading', { name: en.cabinet.teacher }),
+        ).toBeVisible()
+        expect(await page.evaluate(() => document.documentElement.lang)).toBe(
+          'en',
+        )
       }
-
-      const trigger = page.getByRole('button', { name: ru.header.profile })
-      await expect(trigger).toBeFocused()
-      await expect(page.getByRole('menu')).toBeHidden()
-      await expect(
-        page.getByRole('heading', { name: ru.cabinet.teacher }),
-      ).toBeVisible()
-      expect(
-        await page.evaluate(() => localStorage.getItem('teachdash.lang')),
-      ).toBe('ru')
-      expect(await page.evaluate(() => document.documentElement.lang)).toBe(
-        'ru',
-      )
-
-      // the chosen radio: checked, a check icon, weight 600, texts aligned
-      await trigger.click()
-      const russian = page.getByRole('menuitemradio', { name: 'Русский' })
-      const english = page.getByRole('menuitemradio', { name: 'English' })
-      await expect(russian).toHaveAttribute('aria-checked', 'true')
-      await expect(english).toHaveAttribute('aria-checked', 'false')
-      await expect(russian.locator('svg')).toBeVisible()
-      await expect(english.locator('svg')).toHaveCount(0)
-      expect(
-        await russian.evaluate((node) => getComputedStyle(node).fontWeight),
-      ).toBe(await tokenOf(page, 'font-weight', '--weight-strong'))
-      expect(
-        await english.evaluate((node) => getComputedStyle(node).fontWeight),
-      ).toBe(await tokenOf(page, 'font-weight', '--weight-regular'))
-      const x = (item: typeof russian) =>
-        item
-          .locator('span')
-          .last()
-          .evaluate((node) => node.getBoundingClientRect().x)
-      expect(await x(russian)).toBe(await x(english))
-
-      // back to English
-      await english.click()
-      await expect(
-        page.getByRole('heading', { name: en.cabinet.teacher }),
-      ).toBeVisible()
-      expect(await page.evaluate(() => document.documentElement.lang)).toBe(
-        'en',
-      )
     }
   })
 
@@ -377,7 +391,7 @@ test.describe('Desktop rail', () => {
       await expect(item).toBeVisible()
       await page.goto('/profile')
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
-      const rail = page.getByRole('navigation', { name: ru.rail.label })
+      const rail = page.locator('[data-frame-layout="rail"]')
       const box = (await rail.boundingBox())!
       expect(box.y, `${width}: rail top`).toBe(0)
       expect(box.height, `${width}: rail height`).toBe(400)
@@ -533,27 +547,31 @@ test.describe('Desktop rail', () => {
     baseURL,
   }) => {
     await loginWide(page, playwright, baseURL)
-    const startupChecks: string[] = []
+    let startupChecks = 0
     page.on('request', (request) => {
       if (new URL(request.url()).pathname === '/api/me') {
-        startupChecks.push(request.url())
+        startupChecks++
       }
     })
-    await page.goto('/teacher')
-    await expect(
-      page.getByRole('heading', { name: en.cabinet.teacher }),
-    ).toBeVisible()
-    await page.getByRole('button', { name: en.header.profile }).click()
-    const link = page.getByRole('menuitem', { name: en.header.profile })
-    await expect(link).toBeFocused()
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 800 })
+      startupChecks = 0
+      await page.goto('/teacher')
+      await expect(
+        page.getByRole('heading', { name: en.cabinet.teacher }),
+      ).toBeVisible()
+      await page.getByRole('button', { name: en.header.profile }).click()
+      const link = page.getByRole('menuitem', { name: en.header.profile })
+      await expect(link).toBeFocused()
 
-    await page.keyboard.press('Enter')
+      await page.keyboard.press('Enter')
 
-    await expect(page).toHaveURL(/\/profile$/)
-    const title = page.getByRole('heading', { name: en.profile.title })
-    await expect(title).toBeFocused()
-    await expect(page.getByRole('menu')).toBeHidden()
-    expect(startupChecks).toHaveLength(1)
+      await expect(page).toHaveURL(/\/profile$/)
+      const title = page.getByRole('heading', { name: en.profile.title })
+      await expect(title).toBeFocused()
+      await expect(page.getByRole('menu')).toBeHidden()
+      expect(startupChecks).toBe(1)
+    }
   })
 
   test('[web-client/R36-S6] Every menu item icon is muted, the check included', async ({
@@ -594,9 +612,11 @@ test.describe('Desktop rail', () => {
     await expect(nav.getByText('teachdash')).toHaveCount(0)
 
     await page.setViewportSize({ width: 1024, height: 800 })
-    await expect(nav).toHaveCSS('position', 'sticky')
+    const rail = page.locator('[data-frame-layout="rail"]')
+    await expect(rail).toHaveCSS('position', 'sticky')
     await expect(band).toHaveCSS('display', 'contents')
-    await expect(nav.getByText('teachdash')).toBeVisible()
+    await expect(rail.getByText('teachdash')).toBeVisible()
+    await expect(nav.getByText('teachdash')).toHaveCount(0)
   })
 
   test('[web-client/R36-S19] Add teacher sits beside the title inside main', async ({
@@ -959,63 +979,77 @@ test('[web-client/R36-S26] Held press uses each layout fill and touch release le
   for (const width of widths) {
     const phone = width === 360
     await page.setViewportSize({ width, height: 800 })
-    await page.emulateMedia({
-      reducedMotion: phone ? 'reduce' : 'no-preference',
-    })
-    for (const [path, item] of [
-      [phone ? '/teacher' : '/profile', link],
-      [phone ? '/profile' : '/teacher', trigger],
-    ] as const) {
-      await page.goto(path)
-      await expect(item).toBeVisible()
-      const box = (await item.boundingBox())!
-      const x = Math.round(box.x + box.width / 2)
-      const y = Math.round(box.y + box.height / 2)
-      if (phone) await expect(item).toHaveCSS('transition-duration', '0s')
-
-      if (session) {
-        await session.send('Input.dispatchTouchEvent', {
-          type: 'touchStart',
-          touchPoints: [{ x, y }],
-        })
-      } else if (!hasTouch) {
-        await page.mouse.move(x, y)
-        await page.mouse.down()
-      }
-      if (session || !hasTouch) {
-        await expect(item).toHaveCSS(
-          'background-color',
-          phone ? tabPressed : railPressed,
-        )
-        expect(await item.boundingBox()).toEqual(box)
-        if (phone) {
-          const marker = await item.evaluate(
-            (node) => getComputedStyle(node, '::before').height,
-          )
-          expect(marker).toBe(
-            await tokenOf(page, 'width', '--selection-bar-width'),
-          )
+    const modes = phone
+      ? (['no-preference', 'reduce'] as const)
+      : (['no-preference'] as const)
+    for (const reducedMotion of modes) {
+      await page.emulateMedia({ reducedMotion })
+      for (const [path, item] of [
+        [phone ? '/teacher' : '/profile', link],
+        [phone ? '/profile' : '/teacher', trigger],
+      ] as const) {
+        await page.goto(path)
+        await expect(item).toBeVisible()
+        const box = (await item.boundingBox())!
+        const x = Math.round(box.x + box.width / 2)
+        const y = Math.round(box.y + box.height / 2)
+        if (reducedMotion === 'reduce') {
+          await expect(item).toHaveCSS('transition-duration', '0s')
         }
-      }
 
-      if (session) {
-        await session.send('Input.dispatchTouchEvent', {
-          type: 'touchEnd',
-          touchPoints: [],
-        })
-      } else if (hasTouch) {
-        await item.tap()
-      } else {
-        await page.mouse.up()
-      }
-      if (item === trigger) {
-        await expect(item).toHaveAttribute('aria-expanded', 'true')
-        await expect(item).toHaveCSS('background-color', sunken)
-        await page.keyboard.press('Escape')
-        if (phone) await expect(item).toHaveCSS('background-color', surface)
-      } else {
-        await expect(page).toHaveURL(/\/teacher$/)
-        await expect(item).toHaveCSS('background-color', surface)
+        if (session) {
+          await session.send('Input.dispatchTouchEvent', {
+            type: 'touchStart',
+            touchPoints: [{ x, y }],
+          })
+        } else if (!hasTouch) {
+          await page.mouse.move(x, y)
+          await page.mouse.down()
+        }
+        if (session || !hasTouch) {
+          await expect(item).toHaveCSS(
+            'background-color',
+            phone ? tabPressed : railPressed,
+          )
+          expect(await item.boundingBox()).toEqual(box)
+          if (phone) {
+            const marker = await item.evaluate((node) => {
+              const style = getComputedStyle(node, '::before')
+              return {
+                size: style.height,
+                fill: style.backgroundColor,
+                visibility: style.visibility,
+                opacity: style.opacity,
+              }
+            })
+            expect(marker).toEqual({
+              size: await tokenOf(page, 'width', '--selection-bar-width'),
+              fill: await tokenOf(page, 'background-color', '--color-accent'),
+              visibility: 'visible',
+              opacity: '1',
+            })
+          }
+        }
+
+        if (session) {
+          await session.send('Input.dispatchTouchEvent', {
+            type: 'touchEnd',
+            touchPoints: [],
+          })
+        } else if (hasTouch) {
+          await item.tap()
+        } else {
+          await page.mouse.up()
+        }
+        if (item === trigger) {
+          await expect(item).toHaveAttribute('aria-expanded', 'true')
+          await expect(item).toHaveCSS('background-color', sunken)
+          await page.keyboard.press('Escape')
+          if (phone) await expect(item).toHaveCSS('background-color', surface)
+        } else {
+          await expect(page).toHaveURL(/\/teacher$/)
+          await expect(item).toHaveCSS('background-color', surface)
+        }
       }
     }
   }
@@ -1106,9 +1140,11 @@ test('[web-client/R36-S13] At 360 px the main area is a size container named mai
   page,
   playwright,
   baseURL,
+  hasTouch,
 }) => {
   await page.setViewportSize({ width: 360, height: 800 })
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
+  await page.goto('/profile')
   const column = page.getByRole('main').locator('..')
   expect(
     await column.evaluate((node) => {
@@ -1128,30 +1164,140 @@ test('[web-client/R36-S13] At 360 px the main area is a size container named mai
         document.documentElement.clientWidth,
     ),
   ).toBe(true)
+
+  const nav = page.getByRole('navigation', { name: en.rail.label })
+  const trigger = nav.getByRole('button', { name: en.header.profile })
+  const menu = page.getByRole('menu')
+  await trigger.click()
+  await expect(menu).toBeVisible()
+  const inset = parseFloat(await tokenOf(page, 'padding-top', '--space-inline'))
+  const viewportWidth = await page.evaluate(
+    () => document.documentElement.clientWidth,
+  )
+  const bar = (await nav.boundingBox())!
+  const menuBox = (await menu.boundingBox())!
+  const triggerBox = (await trigger.boundingBox())!
+  expect(menuBox.x + menuBox.width).toBeCloseTo(
+    Math.min(triggerBox.x + triggerBox.width, viewportWidth - inset),
+  )
+  expect(menuBox.y).toBeGreaterThanOrEqual(inset)
+  expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(bar.y)
+  await page.keyboard.press('Escape')
+
+  if (!hasTouch) {
+    const back = page.getByRole('button', {
+      name: `${en.titleBar.back}: ${en.cabinet.teacher}`,
+    })
+    await back.hover()
+    const tooltip = page.locator('span[aria-hidden="true"]').filter({
+      hasText: new RegExp(`^${en.titleBar.back}$`),
+    })
+    await expect(tooltip).toBeVisible()
+    const backBox = (await back.boundingBox())!
+    const tooltipBox = (await tooltip.boundingBox())!
+    expect(tooltipBox.x).toBeGreaterThanOrEqual(inset)
+    expect(tooltipBox.x + tooltipBox.width).toBeLessThanOrEqual(
+      viewportWidth - inset,
+    )
+    const gap = Math.max(
+      tooltipBox.x - (backBox.x + backBox.width),
+      backBox.x - (tooltipBox.x + tooltipBox.width),
+      tooltipBox.y - (backBox.y + backBox.height),
+      backBox.y - (tooltipBox.y + tooltipBox.height),
+    )
+    expect(gap).toBeGreaterThan(0)
+  }
 })
 
-test('[web-client/R36-S19] Below 64rem Add teacher stays inside main under its heading', async ({
+test('[web-client/R36-S19] Below 64rem the loaded count and Add teacher follow the title band', async ({
   page,
   request,
 }) => {
   await page.setViewportSize({ width: 360, height: 800 })
-  await createTeacher(request)
+  const { name } = await createTeacher(request, 'Phone title band teacher')
   await loginAsAdminInUi(page)
   const main = page.getByRole('main')
-  const title = main.getByRole('heading', { level: 1, name: en.rail.teachers })
-  const action = main.getByRole('button', { name: en.adminTeachers.add })
-  await expect(
-    page.getByRole('button', { name: en.adminTeachers.add }),
-  ).toHaveCount(1)
-  await expect(action).toBeVisible()
-  const titleBox = (await title.boundingBox())!
-  const actionBox = (await action.boundingBox())!
-  const tableBox = (await main.getByRole('table').boundingBox())!
-  expect(actionBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height)
-  expect(actionBox.y + actionBox.height).toBeLessThanOrEqual(tableBox.y)
+  const table = main.getByRole('table')
+  for (const [language, copy] of [
+    ['en', en],
+    ['ru', ru],
+  ] as const) {
+    await page.evaluate(
+      (code) => localStorage.setItem('teachdash.lang', code),
+      language,
+    )
+    await page.goto('/admin')
+    const title = main.getByRole('heading', {
+      level: 1,
+      name: copy.rail.teachers,
+    })
+    const band = title.locator('../..')
+    const rest = band.locator('xpath=following-sibling::div[1]')
+    const count = rest.locator(':scope > span')
+    const action = rest.getByRole('button', { name: copy.adminTeachers.add })
+    await expect(title).toHaveCount(1)
+    await expect(
+      page.getByRole('button', { name: copy.adminTeachers.add }),
+    ).toHaveCount(1)
+    await expect(band).toHaveCSS(
+      'background-color',
+      await tokenOf(page, 'background-color', '--color-rail'),
+    )
+    await expect(count).toHaveText(/\d/)
+    await expect(count).toHaveCSS(
+      'color',
+      await tokenOf(page, 'color', '--color-text-muted'),
+    )
+    const rowName = table.getByText(name, { exact: true }).first()
+    await expect(rowName).toBeVisible()
 
-  await action.click()
-  await expect(
-    page.getByRole('dialog', { name: en.adminTeachers.create.title }),
-  ).toBeVisible()
+    const titleBox = (await title.boundingBox())!
+    const bandBox = (await band.boundingBox())!
+    const countBox = (await count.boundingBox())!
+    const actionBox = (await action.boundingBox())!
+    const tableBox = (await table.boundingBox())!
+    const rowNameBox = (await rowName.boundingBox())!
+    expect(countBox.y).toBeGreaterThanOrEqual(bandBox.y + bandBox.height)
+    expect(actionBox.y).toBeGreaterThanOrEqual(bandBox.y + bandBox.height)
+    expect(actionBox.y).toBeLessThan(countBox.y + countBox.height)
+    expect(actionBox.y + actionBox.height).toBeLessThanOrEqual(tableBox.y)
+    const gutter = await tokenOf(page, 'padding-left', '--space-group')
+    const mainBox = (await main.boundingBox())!
+    expect(`${countBox.x - mainBox.x}px`).toBe(gutter)
+    expect(countBox.x).toBeCloseTo(titleBox.x)
+    await expect(rowName.locator('xpath=ancestor::tr[1]')).toHaveCSS(
+      'padding-inline-start',
+      gutter,
+    )
+    // The native table cell can add its 1px padding to the row's gutter.
+    expect(Math.abs(countBox.x - rowNameBox.x)).toBeLessThanOrEqual(1)
+
+    if (language === 'ru') {
+      const longLabel =
+        'Добавить нового учителя и отправить ему первую ссылку-приглашение'
+      // Exercise wrapping in the real signed-in header with longer localized copy.
+      await action.evaluate((node, label) => {
+        const text = Array.from(node.childNodes).find(
+          (child) => child.nodeType === Node.TEXT_NODE,
+        )
+        if (text) text.textContent = label
+      }, longLabel)
+      const wrapped = rest.getByRole('button', { name: longLabel })
+      await expect(wrapped).toBeVisible()
+      const placed = (await wrapped.boundingBox())!
+      const wrappedCount = (await count.boundingBox())!
+      expect(placed.y).toBeGreaterThanOrEqual(
+        wrappedCount.y + wrappedCount.height,
+      )
+      expect(placed.x).toBeCloseTo(wrappedCount.x)
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(360)
+    }
+
+    await rest.getByRole('button').click()
+    await expect(
+      page.getByRole('dialog', { name: copy.adminTeachers.create.title }),
+    ).toBeVisible()
+  }
 })

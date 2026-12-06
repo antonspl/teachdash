@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type Ref,
   type RefObject,
 } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -20,11 +21,17 @@ import { useIsWide } from './useIsWide'
 // does not change language by itself (web-client R20).
 const LogoutFailed = createContext<string | undefined>(undefined)
 
+export function useFrameBanner() {
+  return useContext(LogoutFailed)
+}
+
 /** The failed Log out banner; pages render it under their h1, inside `<main>`. */
-export function FrameBanner() {
-  const message = useContext(LogoutFailed)
+export function FrameBanner({ ref }: { ref?: Ref<HTMLParagraphElement> }) {
+  const message = useFrameBanner()
   return message === undefined ? null : (
-    <StatusMessage tone="danger">{message}</StatusMessage>
+    <StatusMessage tone="danger" ref={ref}>
+      {message}
+    </StatusMessage>
   )
 }
 

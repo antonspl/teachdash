@@ -57,7 +57,7 @@ A change which alters a behaviour stated in a `.agents/design/` file updates tha
 | Banner | `design-code.md#Components/Banner` |
 | Dialog | `design-code.md#Components/Dialog` |
 | Menu | `design-code.md#Components/Menu` |
-| Rail and phone tab bar | `design-code.md#Components/Rail and phone tab bar` |
+| Rail, phone tab bar, and occupied-height clearance | `design-code.md#Components/Rail and phone tab bar`, `design-code.md#Tokens/Layout`, `design-code.md#Accessibility` |
 | Page header | `design-code.md#Components/Page header` |
 | Data table | `design-code.md#Components/Data table` |
 | Short link list | `design-code.md#Components/Short link list` |

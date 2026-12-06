@@ -5,7 +5,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { cabinetPath } from '../auth/guards'
 import { PasswordForm } from './PasswordForm'
 import { ProfileForm } from './ProfileForm'
-import { FrameBanner } from '../ui/AppFrame'
+import { FrameBanner, useFrameBanner } from '../ui/AppFrame'
 import { Page } from '../ui/Page'
 import { cabinetTitle } from '../ui/Rail'
 import { Section } from '../ui/Section'
@@ -17,6 +17,8 @@ export function ProfilePage() {
   const { state } = useAuth()
   const wide = useOutletContext<boolean>()
   const navigate = useNavigate()
+  const banner = useFrameBanner()
+  const alert = useRef<HTMLParagraphElement>(null)
   const email = useRef<HTMLParagraphElement>(null)
   // Which form is sending a request; the other form's button waits (R3-S11).
   const [sending, setSending] = useState<'profile' | 'password'>()
@@ -35,11 +37,11 @@ export function ProfilePage() {
             : {
                 label: t(cabinetTitle[user.role]),
                 onClick: () => void navigate(cabinetPath[user.role]),
-                avoidBelow: email,
+                avoidBelow: banner === undefined ? email : alert,
               }
         }
       />
-      <FrameBanner />
+      <FrameBanner ref={alert} />
       <Text ref={email} wrap>
         {t('profile.email', { email: user.email })}
       </Text>

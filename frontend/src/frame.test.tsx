@@ -178,11 +178,16 @@ test('[web-client/R36-S1] The rail shows the wordmark, the role item and the Pro
       ])
       expect(links[0].getAttribute('href')).toBe(path)
       expect(links[0].querySelector('svg')).toBeTruthy()
-      const rail = nav
+      const rail = nav.parentElement!
+      expect(rail.dataset.frameLayout).toBe('rail')
+      expect(nav.previousElementSibling).toBe(wordmark)
+      expect(nav.contains(wordmark)).toBe(false)
       const buttons = within(rail).getAllByRole('button')
       expect(buttons.map((button) => button.textContent)).toEqual([
         copy.header.profile,
       ])
+      expect(nav.contains(buttons[0])).toBe(true)
+      expect(links[0].nextElementSibling).toBe(buttons[0])
       expect(screen.getAllByRole('main')).toHaveLength(1)
       view.unmount()
     }
@@ -223,7 +228,7 @@ test('[web-client/R36-S2] The tab bar follows main and changes to the rail at 64
 
       act(() => setWide(true))
       const rail = screen.getByRole('navigation', { name: copy.rail.label })
-      expect(rail.dataset.frameLayout).toBe('rail')
+      expect(rail.parentElement?.dataset.frameLayout).toBe('rail')
       expect(
         rail.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
@@ -324,130 +329,148 @@ test('[web-client/R36-S4] The open menu has its head, items and a labelled langu
   expect(ru.roles.TEACHER).toBe(ru.roles.TEACHER.toLowerCase())
 })
 
-test('[web-client/R36-S5] Arrow keys visit the radios and Escape returns to the Profile button', async () => {
-  // given
-  backend('TEACHER')
-  open('/teacher', true)
-  const trigger = await profileButton()
-  const menu = await openMenu()
-  const names = () => (document.activeElement as HTMLElement).textContent
-  const press = (key: string) =>
-    fireEvent.keyDown(document.activeElement!, { key })
+test.each([false, true])(
+  '[web-client/R36-S5] Arrow keys visit the radios and Escape returns to the Profile button (wide=%s)',
+  async (wide) => {
+    // given
+    backend('TEACHER')
+    open('/profile', wide)
+    const trigger = await profileButton()
+    const menu = await openMenu()
+    const names = () => (document.activeElement as HTMLElement).textContent
+    const press = (key: string) =>
+      fireEvent.keyDown(document.activeElement!, { key })
 
-  // when / then
-  expect(names()).toBe(en.header.profile)
-  const order = [] as (string | null)[]
-  for (let i = 0; i < 5; i++) {
-    press('ArrowDown')
-    order.push(names())
-  }
-  expect(order).toEqual([
-    'English',
-    'Русский',
-    en.header.logout,
-    en.header.profile,
-    'English',
-  ])
-  press('Home')
-  expect(names()).toBe(en.header.profile)
-  press('End')
-  expect(names()).toBe(en.header.logout)
-  press('ArrowUp')
-  expect(names()).toBe('Русский')
-  press('Escape')
-  expect(menu.hidden).toBe(true)
-  expect(trigger.getAttribute('aria-expanded')).toBe('false')
-  expect(document.activeElement).toBe(trigger)
-})
+    // when / then
+    expect(names()).toBe(en.header.profile)
+    const order = [] as (string | null)[]
+    for (let i = 0; i < 5; i++) {
+      press('ArrowDown')
+      order.push(names())
+    }
+    expect(order).toEqual([
+      'English',
+      'Русский',
+      en.header.logout,
+      en.header.profile,
+      'English',
+    ])
+    press('Home')
+    expect(names()).toBe(en.header.profile)
+    press('End')
+    expect(names()).toBe(en.header.logout)
+    press('ArrowUp')
+    expect(names()).toBe('Русский')
+    press('Escape')
+    expect(menu.hidden).toBe(true)
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(trigger)
+  },
+)
 
-test('[web-client/R36-S6] Choosing a language closes the menu and keeps the person on the page', async () => {
-  // given
-  backend('TEACHER')
-  open('/teacher', true)
-  const menu = await openMenu()
+test.each([false, true])(
+  '[web-client/R36-S6] Choosing a language closes the menu and keeps the person on the page (wide=%s)',
+  async (wide) => {
+    // given
+    backend('TEACHER')
+    open('/teacher', wide)
+    const menu = await openMenu()
 
-  // when
-  fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Русский' }))
+    // when
+    fireEvent.click(
+      within(menu).getByRole('menuitemradio', { name: 'Русский' }),
+    )
 
-  // then
-  expect(menu.hidden).toBe(true)
-  expect(
-    await screen.findByRole('heading', { name: ru.cabinet.teacher }),
-  ).toBeTruthy()
-  const trigger = screen.getByRole('button', { name: ru.header.profile })
-  expect(document.activeElement).toBe(trigger)
-  expect(localStorage.getItem('teachdash.lang')).toBe('ru')
-  expect(document.documentElement.lang).toBe('ru')
+    // then
+    expect(menu.hidden).toBe(true)
+    expect(
+      await screen.findByRole('heading', { name: ru.cabinet.teacher }),
+    ).toBeTruthy()
+    const trigger = screen.getByRole('button', { name: ru.header.profile })
+    expect(document.activeElement).toBe(trigger)
+    expect(localStorage.getItem('teachdash.lang')).toBe('ru')
+    expect(document.documentElement.lang).toBe('ru')
 
-  // and the reopened menu marks only the chosen radio
-  fireEvent.click(trigger)
-  const english = within(menu).getByRole('menuitemradio', { name: 'English' })
-  const russian = within(menu).getByRole('menuitemradio', { name: 'Русский' })
-  expect(russian.getAttribute('aria-checked')).toBe('true')
-  expect(english.getAttribute('aria-checked')).toBe('false')
-  expect(russian.querySelector('svg')).toBeTruthy()
-  expect(english.querySelector('svg')).toBeNull()
+    // and the reopened menu marks only the chosen radio
+    fireEvent.click(trigger)
+    const english = within(menu).getByRole('menuitemradio', { name: 'English' })
+    const russian = within(menu).getByRole('menuitemradio', { name: 'Русский' })
+    expect(russian.getAttribute('aria-checked')).toBe('true')
+    expect(english.getAttribute('aria-checked')).toBe('false')
+    expect(russian.querySelector('svg')).toBeTruthy()
+    expect(english.querySelector('svg')).toBeNull()
 
-  // and the reverse
-  fireEvent.click(english)
-  expect(
-    await screen.findByRole('heading', { name: en.cabinet.teacher }),
-  ).toBeTruthy()
-  expect(localStorage.getItem('teachdash.lang')).toBe('en')
-  expect(document.documentElement.lang).toBe('en')
-})
+    // and the reverse
+    fireEvent.click(english)
+    expect(
+      await screen.findByRole('heading', { name: en.cabinet.teacher }),
+    ).toBeTruthy()
+    expect(localStorage.getItem('teachdash.lang')).toBe('en')
+    expect(document.documentElement.lang).toBe('en')
+  },
+)
 
-test('[web-client/R36-S7] The interface language cannot be mistaken for the native language', async () => {
-  // given
-  backend('TEACHER')
-  open('/profile', true)
+test.each([false, true])(
+  '[web-client/R36-S7] The interface language cannot be mistaken for the native language (wide=%s)',
+  async (wide) => {
+    // given
+    backend('TEACHER')
+    open('/profile', wide)
 
-  // when
-  await heading(en.profile.title)
-  const menu = await openMenu()
+    // when
+    await heading(en.profile.title)
+    const menu = await openMenu()
 
-  // then
-  expect(screen.queryByRole('combobox', { name: 'Language' })).toBeNull()
-  expect(
-    screen.getAllByRole('combobox', { name: en.profile.nativeLanguage }),
-  ).toHaveLength(1)
-  expect(within(menu).getByText(en.uiLanguage.menuLabel)).toBeTruthy()
-  expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(2)
-})
+    // then
+    expect(screen.queryByRole('combobox', { name: 'Language' })).toBeNull()
+    const native = screen.getByRole<HTMLSelectElement>('combobox', {
+      name: en.profile.nativeLanguage,
+    })
+    expect(native.value).toBe('en')
+    expect(native.selectedOptions[0]?.textContent).toBe('English')
+    expect(within(menu).getByText(en.uiLanguage.menuLabel)).toBeTruthy()
+    expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(2)
+  },
+)
 
-test('[web-client/R36-S8] The Profile item is a link that keeps the app running', async () => {
-  // given
-  backend('TEACHER')
-  open('/teacher', true)
-  await heading(en.cabinet.teacher)
-  const menu = await openMenu()
-  const link = within(menu).getByRole('menuitem', { name: en.header.profile })
-  const clicks = watchClicks()
+test.each([false, true])(
+  '[web-client/R36-S8] The Profile item is a link that keeps the app running (wide=%s)',
+  async (wide) => {
+    // given
+    backend('TEACHER')
+    open('/teacher', wide)
+    await heading(en.cabinet.teacher)
+    const menu = await openMenu()
+    const link = within(menu).getByRole('menuitem', { name: en.header.profile })
+    const clicks = watchClicks()
 
-  // when: modifier clicks and the middle button are left to the browser
-  for (const init of [
-    { ctrlKey: true },
-    { metaKey: true },
-    { shiftKey: true },
-    { button: 1 },
-  ]) {
-    fireEvent.click(await openMenuLink(), init)
-  }
+    // when: modifier clicks and the middle button are left to the browser
+    for (const init of [
+      { ctrlKey: true },
+      { metaKey: true },
+      { shiftKey: true },
+      { button: 1 },
+    ]) {
+      fireEvent.click(await openMenuLink(), init)
+    }
 
-  // then
-  expect(clicks.defaultPrevented).toEqual([false, false, false, false])
-  expect(screen.getByRole('heading', { name: en.cabinet.teacher })).toBeTruthy()
+    // then
+    expect(clicks.defaultPrevented).toEqual([false, false, false, false])
+    expect(
+      screen.getByRole('heading', { name: en.cabinet.teacher }),
+    ).toBeTruthy()
 
-  // when: a plain click
-  fireEvent.click(await openMenuLink())
+    // when: a plain click
+    fireEvent.click(await openMenuLink())
 
-  // then
-  expect(link.getAttribute('href')).toBe('/profile')
-  expect(await heading(en.profile.title)).toBe(document.activeElement)
-  expect(menu.hidden).toBe(true)
-  expect(calls('me')).toHaveLength(1)
-  clicks.stop()
-})
+    // then
+    expect(link.getAttribute('href')).toBe('/profile')
+    expect(await heading(en.profile.title)).toBe(document.activeElement)
+    expect(menu.hidden).toBe(true)
+    expect(calls('me')).toHaveLength(1)
+    clicks.stop()
+  },
+)
 
 async function openMenuLink() {
   const menu = screen.getByRole('menu', { hidden: true })
@@ -455,33 +478,36 @@ async function openMenuLink() {
   return within(menu).getByRole('menuitem', { name: en.header.profile })
 }
 
-test('[web-client/R36-S9] A view change moves focus to the new page h1', async () => {
-  // given
-  backend('STUDENT')
-  open('/profile', true)
-  const profileTitle = await heading(en.profile.title)
+test.each([false, true])(
+  '[web-client/R36-S9] A view change moves focus to the new page h1 (wide=%s)',
+  async (wide) => {
+    // given
+    backend('STUDENT')
+    open('/profile', wide)
+    const profileTitle = await heading(en.profile.title)
 
-  // then: a first load does not focus the h1, which is not a tab stop
-  expect(document.activeElement).not.toBe(profileTitle)
-  expect(profileTitle.getAttribute('tabindex')).toBe('-1')
+    // then: a first load does not focus the h1, which is not a tab stop
+    expect(document.activeElement).not.toBe(profileTitle)
+    expect(profileTitle.getAttribute('tabindex')).toBe('-1')
 
-  // when
-  fireEvent.click(
-    within(screen.getByRole('navigation', { name: en.rail.label })).getByRole(
-      'link',
-    ),
-  )
+    // when
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: en.rail.label })).getByRole(
+        'link',
+      ),
+    )
 
-  // then
-  const student = await heading(en.cabinet.student)
-  expect(document.activeElement).toBe(student)
+    // then
+    const student = await heading(en.cabinet.student)
+    expect(document.activeElement).toBe(student)
 
-  // when Back, then Forward
-  fireEvent.click(screen.getByRole('button', { name: 'test-back' }))
-  expect(document.activeElement).toBe(await heading(en.profile.title))
-  fireEvent.click(screen.getByRole('button', { name: 'test-forward' }))
-  expect(document.activeElement).toBe(await heading(en.cabinet.student))
-})
+    // when Back, then Forward
+    fireEvent.click(screen.getByRole('button', { name: 'test-back' }))
+    expect(document.activeElement).toBe(await heading(en.profile.title))
+    fireEvent.click(screen.getByRole('button', { name: 'test-forward' }))
+    expect(document.activeElement).toBe(await heading(en.cabinet.student))
+  },
+)
 
 test('[web-client/R36-S9] Below 64rem the Profile menu link and Back button focus the new page h1', async () => {
   // given
@@ -630,89 +656,101 @@ async function openMenuItem(name: string) {
   return within(screen.getByRole('menu')).getByRole('menuitem', { name })
 }
 
-test('[web-client/R36-S15] Space opens the Profile link', async () => {
-  // given
-  backend('TEACHER')
-  open('/teacher', true)
-  await heading(en.cabinet.teacher)
-  const menu = await openMenu()
-  const link = within(menu).getByRole('menuitem', { name: en.header.profile })
-  expect(document.activeElement).toBe(link)
-  const clicks = watchClicks()
-
-  // when
-  fireEvent.keyDown(link, { key: ' ' })
-
-  // then
-  expect(await heading(en.profile.title)).toBe(document.activeElement)
-  expect(menu.hidden).toBe(true)
-  expect(calls('me')).toHaveLength(1)
-  expect(clicks.defaultPrevented).toEqual([true])
-  clicks.stop()
-})
-
-test('[web-client/R36-S16] A failed Log out banner does not outlive its view', async () => {
-  // given: the banner on /teacher
-  backend('TEACHER', { 'auth/logout': () => problem(500, 'INTERNAL_ERROR') })
-  const view = open('/teacher', true)
-  fireEvent.click(await openMenuItem(en.header.logout))
-  expect(await screen.findByRole('alert')).toBeTruthy()
-
-  // when Profile is chosen from the menu
-  fireEvent.click(await openMenuItem(en.header.profile))
-
-  // then
-  await heading(en.profile.title)
-  expect(screen.queryByRole('alert')).toBeNull()
-  view.unmount()
-
-  // given: the banner again
-  backend('TEACHER', { 'auth/logout': () => problem(500, 'INTERNAL_ERROR') })
-  open('/teacher', true)
-  fireEvent.click(await openMenuItem(en.header.logout))
-  expect(await screen.findByRole('alert')).toBeTruthy()
-
-  // when the viewport crosses 64rem
-  act(() => setWide(false))
-
-  // then
-  expect(screen.queryByRole('alert')).toBeNull()
-  act(() => setWide(true))
-  expect(screen.queryByRole('alert')).toBeNull()
-})
-
-test('[web-client/R36-S17] Redirects and first load do not move focus, and the page mounts once', async () => {
-  for (const path of ['/admin', '/teacher', '/student', '/profile']) {
+test.each([false, true])(
+  '[web-client/R36-S15] Space opens the Profile link (wide=%s)',
+  async (wide) => {
     // given
-    backend('STUDENT')
-    fetchMock.mockClear()
-    const view = open(path, true)
+    backend('TEACHER')
+    open('/teacher', wide)
+    await heading(en.cabinet.teacher)
+    const menu = await openMenu()
+    const link = within(menu).getByRole('menuitem', { name: en.header.profile })
+    expect(document.activeElement).toBe(link)
+    const clicks = watchClicks()
+
+    // when
+    fireEvent.keyDown(link, { key: ' ' })
 
     // then
-    await screen.findByRole('navigation', { name: en.rail.label })
-    const title = await screen.findByRole('heading', {
-      name: path === '/profile' ? en.profile.title : en.cabinet.student,
-    })
-    expect(document.activeElement, path).toBe(document.body)
-    expect(document.activeElement).not.toBe(title)
-    expect(calls('me'), path).toHaveLength(1)
+    expect(await heading(en.profile.title)).toBe(document.activeElement)
+    expect(menu.hidden).toBe(true)
+    expect(calls('me')).toHaveLength(1)
+    expect(clicks.defaultPrevented).toEqual([true])
+    clicks.stop()
+  },
+)
+
+test.each([false, true])(
+  '[web-client/R36-S16] A failed Log out banner does not outlive its view (wide=%s)',
+  async (wide) => {
+    // given: the banner on /teacher
+    backend('TEACHER', { 'auth/logout': () => problem(500, 'INTERNAL_ERROR') })
+    const view = open('/teacher', wide)
+    fireEvent.click(await openMenuItem(en.header.logout))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+
+    // when Profile is chosen from the menu
+    fireEvent.click(await openMenuItem(en.header.profile))
+
+    // then
+    await heading(en.profile.title)
+    expect(screen.queryByRole('alert')).toBeNull()
     view.unmount()
-  }
-})
 
-test('[web-client/R36-S17] A page sends each request once although the rail appears after the startup check', async () => {
-  // given
-  backend('ADMIN')
+    // given: the banner again
+    backend('TEACHER', { 'auth/logout': () => problem(500, 'INTERNAL_ERROR') })
+    open('/teacher', wide)
+    fireEvent.click(await openMenuItem(en.header.logout))
+    expect(await screen.findByRole('alert')).toBeTruthy()
 
-  // when
-  open('/admin', true)
-  await screen.findByRole('navigation', { name: en.rail.label })
-  await screen.findByRole('button', { name: en.adminTeachers.add })
+    // when the viewport crosses 64rem
+    act(() => setWide(!wide))
 
-  // then
-  expect(calls('me')).toHaveLength(1)
-  expect(calls('admin/teachers')).toHaveLength(1)
-})
+    // then
+    expect(screen.queryByRole('alert')).toBeNull()
+    act(() => setWide(wide))
+    expect(screen.queryByRole('alert')).toBeNull()
+  },
+)
+
+test.each([false, true])(
+  '[web-client/R36-S17] Redirects and first load do not move focus, and the page mounts once (wide=%s)',
+  async (wide) => {
+    for (const path of ['/admin', '/teacher', '/student', '/profile']) {
+      // given
+      backend('STUDENT')
+      fetchMock.mockClear()
+      const view = open(path, wide)
+
+      // then
+      await screen.findByRole('navigation', { name: en.rail.label })
+      const title = await screen.findByRole('heading', {
+        name: path === '/profile' ? en.profile.title : en.cabinet.student,
+      })
+      expect(document.activeElement, path).toBe(document.body)
+      expect(document.activeElement).not.toBe(title)
+      expect(calls('me'), path).toHaveLength(1)
+      view.unmount()
+    }
+  },
+)
+
+test.each([false, true])(
+  '[web-client/R36-S17] A page sends each request once although navigation appears after the startup check (wide=%s)',
+  async (wide) => {
+    // given
+    backend('ADMIN')
+
+    // when
+    open('/admin', wide)
+    await screen.findByRole('navigation', { name: en.rail.label })
+    await screen.findByRole('button', { name: en.adminTeachers.add })
+
+    // then
+    expect(calls('me')).toHaveLength(1)
+    expect(calls('admin/teachers')).toHaveLength(1)
+  },
+)
 
 test('[web-client/R36-S17] StrictMode does not move focus on first load, and Log out still focuses the login h1', async () => {
   // given

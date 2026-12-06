@@ -98,6 +98,7 @@ Use the role destination from the existing translation resources for the Profile
 - Reuse `AppFrame`, `Rail` navigation behavior, `PageHeader`, `Title`, `IconButton`, `chevLeft`, `Menu`, and the current role, Profile, and language icons and styles. Put styling in shared UI components and their stylesheets.
 - Reuse `--color-rail`, surface and sunken fills, `--color-accent`, muted text, divider, marker and focus dimensions, `--topbar-height`, `--tabbar-height`, `--control-height`, `--space-group`, `--space-inline`, and `--content-width`.
 - New role token `--color-tabbar-pressed: #c5d7e0` applies to narrow pressed navigation, including while the item is current. Existing neutral and other candidate fills have too little separation from the tinted bar in touch use. Verify the held narrow fill against that exact token value and the held desktop role link and closed Profile trigger against `--color-neutral-background`. Record the approved narrow exception and current-item focus gap in the permanent design rules during implementation.
+- New measurement token `--tabbar-occupied-height` defaults to `calc(var(--tabbar-height) + env(safe-area-inset-bottom))`. The signed-in phone layout overrides it with the measured tab bar border-box height, including wrapped labels and any exposed safe-area inset. The document scroll padding and end-of-content clearance share this value. The override is removed when the layout stops showing the tab bar.
 
 ### Visual plan per screen and state
 
