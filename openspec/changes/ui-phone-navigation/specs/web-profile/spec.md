@@ -28,11 +28,13 @@ shows the user's name (web-client R36). All text SHALL come from the translation
 - **AND** the name field holds "Anna Smith", the time zone select has "Europe/Moscow" selected, and the three password fields are empty
 
 #### Scenario: web-profile/R1-S4 Back to cabinet opens the user's own cabinet
-- **GIVEN** a logged-in admin, teacher and student who each open `/profile` directly below 64rem, in separate runs in English and Russian
-- **WHEN** the page is shown and the user activates Back
+- **GIVEN** a logged-in admin, teacher and student in separate runs below 64rem in English and Russian
+- **WHEN** each opens `/profile` directly, also entering `/Profile/` in a separate run
 - **THEN** the title bar presents the localized role destination above its Profile heading and the Back button has a localized accessible name that includes that destination
-- **AND** on an input that supports hover, a shown Back tooltip reads "Back" or «Назад» in the respective locale
-- **AND** the Back action goes to `/admin`, `/teacher` or `/student` for the respective role, and focus moves to its h1
+- **AND** before activating Back, on a hover-capable input at narrow width, hovering it for the tooltip delay or bringing keyboard-visible focus to it shows "Back" or «Назад» where a safe placement fits. The tooltip stays within the viewport inset and clear of the trigger, its focus ring and the first Profile content row, and stays hidden when no safe placement fits
+- **AND** Escape dismisses the visible tooltip without changing focus, and a primary touch input keeps it hidden while retaining the localized accessible name
+- **WHEN** the user activates Back
+- **THEN** the page opens `/admin`, `/teacher` or `/student` for the respective role and focus moves to its h1
 
 #### Scenario: web-profile/R1-S5 Page fits a phone
 - **GIVEN** a logged-in teacher with a 200-character name and a 360-pixel-wide screen
@@ -51,6 +53,7 @@ shows the user's name (web-client R36). All text SHALL come from the translation
 
 #### Scenario: web-profile/R1-S8 The rail's first item replaces Back to cabinet at 64rem and wider
 - **GIVEN** a logged-in student on `/profile` at 64rem and wider, and in a separate run a logged-in admin
-- **WHEN** the person opens the page and then activates the rail's first item
+- **WHEN** the person opens the page
 - **THEN** the page has the desktop rail and no title bar Back control
-- **AND** the student's rail item opens `/student` and the admin's rail item "Teachers" opens `/admin`
+- **WHEN** the person activates the rail's first item
+- **THEN** the student's rail item opens `/student` and the admin's rail item "Teachers" opens `/admin`

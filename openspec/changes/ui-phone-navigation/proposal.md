@@ -37,7 +37,7 @@ None.
 
 ## Impact
 
-React frame and shared navigation, menu positioning, page title components, English and Russian resources, and frontend tests. The Teachers list and action continue to follow `web-admin-teachers` R1 and `web-client` R42. No API, storage, migration or dependency changes.
+React frame and shared navigation, menu positioning, page title components, English and Russian resources, and frontend tests. Update the permanent design rules for the shipped 5b frame and navigation states. The Teachers list and action continue to follow `web-admin-teachers` R1 and `web-client` R42. No API, storage, migration or dependency changes.
 
 ## Out of scope
 

@@ -143,9 +143,9 @@ Existing scenario headings retain their archived names for delta matching. The s
 
 #### Scenario: web-client/R36-S3 The current item is marked, also Profile on its own page
 - **GIVEN** a logged-in teacher in a run below 64rem and a run at 64rem and wider
-- **WHEN** `/teacher` is shown, and then `/profile`
+- **WHEN** `/teacher` is shown, and then `/profile`, and in a separate run the person opens `/Profile/` directly
 - **THEN** on `/teacher` the cabinet item has `aria-current="page"` and the Profile button has none
-- **AND** on `/profile` the Profile button has `aria-current="page"` and the cabinet item has none
+- **AND** on both Profile URLs the Profile button has `aria-current="page"` and the cabinet item has none
 - **AND** the current item has its 3px accent bar at the top on phones and along the start edge on the desktop rail
 - **AND** with the menu open on `/profile` the Profile button keeps that bar and shows the sunken "menu open" fill
 - **AND** the current item's icon is in the accent colour and the Profile button's chevron stays muted
@@ -161,11 +161,12 @@ Existing scenario headings retain their archived names for delta matching. The s
 - **AND** in both layouts the menu stays inside the viewport and focus is on "Profile"
 
 #### Scenario: web-client/R36-S5 Arrow keys and Escape work across the radios
-- **GIVEN** the open Profile menu with focus on "Profile"
-- **WHEN** a person presses ArrowDown repeatedly, then Home, End and ArrowUp, and in a separate run presses Escape
+- **GIVEN** a signed-in teacher on `/profile` at each layout width, with the menu open and focus on its "Profile" item
+- **WHEN** the person presses ArrowDown repeatedly, then Home, End and ArrowUp, or presses Escape, Tab or Shift+Tab with the menu open in separate runs
 - **THEN** focus visits "Profile", "English", "Русский" and "Log out" in that order, wraps at the ends, and never lands on the head, a divider or the group label
 - **AND** Escape closes the menu, the button reports `aria-expanded="false"` and focus is on the button
-- **AND** Tab closes the menu and moves focus to the next control in page order
+- **AND** Tab and Shift+Tab close the menu and set `aria-expanded="false"`. On desktop Tab moves to the next page control, the Profile name field, and Shift+Tab moves to the preceding role link
+- **AND** below 64rem Shift+Tab moves to the preceding role link, and Tab from the last in-page control continues the browser's normal forward traversal at the document boundary without trapping focus or forcing a wrap to a page control
 
 #### Scenario: web-client/R36-S6 Choosing a language closes the menu and keeps the person on the page
 - **GIVEN** the UI language is `en` and the Profile menu is open, in separate runs choosing with a click, with Enter and with Space
@@ -290,7 +291,7 @@ Existing scenario headings retain their archived names for delta matching. The s
 - **WHEN** the user reaches that control with Tab and, in a separate run, by scrolling to the end
 - **THEN** the scroll container reserves at least the occupied bar height through scroll padding, including any exposed bottom safe-area inset
 - **AND** the entire control is visible above the bar and can be activated
-- **AND** the narrow tab order reaches page controls before the bottom navigation
+- **AND** continuing with Tab from the last page control reaches the role link and then Profile, which is the last control in the page's sequential focus order
 
 #### Scenario: web-client/R36-S25 Keyboard focus and the current marker remain distinct
 - **GIVEN** the current role link or the current Profile trigger, in separate runs for phone and desktop
@@ -299,9 +300,10 @@ Existing scenario headings retain their archived names for delta matching. The s
 - **AND** the current marker remains fully visible
 
 #### Scenario: web-client/R36-S26 Phone press gives visible feedback without sticky hover
-- **GIVEN** the role link and Profile menu button in the narrow layout with a touch primary input
+- **GIVEN** the role link and Profile menu button in the narrow layout with a touch primary input, and the desktop role link and closed Profile button in separate runs
 - **WHEN** the user holds a press and then releases, with a run that requests reduced motion
-- **THEN** the pressed control shows a distinct pressed fill with no layout shift while held
+- **THEN** the narrow pressed control's computed fill resolves to `--color-tabbar-pressed` (`#c5d7e0`) while held, with no layout shift
+- **AND** the held desktop role link and closed Profile button retain the existing `--color-neutral-background` fill
 - **AND** the current marker remains visible where present and the control uses its appropriate resting, current or open appearance on release, without a retained hover fill
 - **AND** with reduced motion the feedback is immediate
 
