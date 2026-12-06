@@ -550,6 +550,7 @@ export function AdminTeachersPage() {
     <Page layout="full">
       <PageHeader
         title={title}
+        phoneTitleBar
         count={count}
         action={
           <Button
