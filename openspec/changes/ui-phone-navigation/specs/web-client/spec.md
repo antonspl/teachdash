@@ -304,7 +304,7 @@ Existing scenario headings retain their archived names for delta matching. The s
 - **WHEN** the user holds a press and then releases, with a run that requests reduced motion
 - **THEN** the narrow pressed control's computed fill resolves to `--color-tabbar-pressed` (`#c5d7e0`) while held, with no layout shift
 - **AND** the held desktop role link and closed Profile button retain the existing `--color-neutral-background` fill
-- **AND** the current marker remains visible where present and the control uses its appropriate resting, current or open appearance on release, without a retained hover fill
+- **AND** the current marker remains visible where present and the control uses its appropriate resting, current, open or pointer hover appearance on release, with no retained hover fill after touch
 - **AND** with reduced motion the feedback is immediate
 
 #### Scenario: web-client/R36-S27 Signed-in navigation appears only on signed-in pages
