@@ -1,4 +1,12 @@
-import { createContext, useContext, type RefObject } from 'react'
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type RefObject,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, useMatch, useNavigate } from 'react-router'
 import { cabinetPath } from '../auth/guards'
@@ -68,12 +76,56 @@ export function Rail({
   const navigate = useNavigate()
   const { codes, labels, current } = useUiLanguages()
   const Icon = icons[cabinetIcon[user.role]]
+  const nav = useRef<HTMLElement>(null)
+  const [touchPressed, setTouchPressed] = useState<'role' | 'profile'>()
+
+  useLayoutEffect(() => {
+    const bar = nav.current
+    if (wide || !bar || typeof ResizeObserver === 'undefined') return
+    const property = '--tabbar-occupied-height'
+    const rootStyle = document.documentElement.style
+    const reserveBarHeight = () => {
+      const height = bar.getBoundingClientRect().height
+      if (height > 0) rootStyle.setProperty(property, `${height}px`)
+    }
+    const observer = new ResizeObserver(reserveBarHeight)
+    observer.observe(bar, { box: 'border-box' })
+    reserveBarHeight()
+    return () => {
+      observer.disconnect()
+      rootStyle.removeProperty(property)
+    }
+  }, [wide])
+
+  // Native :active can wait for touch release. Show the held state without
+  // taking over the link or button's native activation or pointer capture.
+  function startTouchPress(event: PointerEvent<HTMLElement>) {
+    if (event.pointerType !== 'touch' || !event.isPrimary) return
+    const target =
+      event.target instanceof Element ? event.target.closest('button, a') : null
+    if (target?.parentElement !== event.currentTarget) return
+    setTouchPressed(target === profileButton.current ? 'profile' : 'role')
+  }
+
+  function endTouchPress(event: PointerEvent<HTMLElement>) {
+    if (event.pointerType === 'touch' && event.isPrimary) {
+      setTouchPressed(undefined)
+    }
+  }
+
   return (
     <ProfileButtonRef value={profileButton}>
       <nav
+        ref={nav}
         className={wide ? styles.rail : styles.tabBar}
         aria-label={t('rail.label')}
         data-frame-layout={wide ? 'rail' : 'tabs'}
+        data-touch-pressed={touchPressed}
+        onPointerDown={wide ? undefined : startTouchPress}
+        onPointerUp={wide ? undefined : endTouchPress}
+        onPointerCancel={wide ? undefined : endTouchPress}
+        onLostPointerCapture={wide ? undefined : endTouchPress}
+        onContextMenu={wide ? undefined : () => setTouchPressed(undefined)}
       >
         {wide && (
           <p className={styles.wordmark} translate="no">

@@ -98,22 +98,22 @@ export function Menu({
       popup.current,
       ({ anchor, overlay, viewport }) => {
         const above = placement === 'above'
+        const maxHeight = above
+          ? Math.max(0, anchor.top - gap - viewport.top)
+          : undefined
+        const height = Math.min(overlay.height, maxHeight ?? Infinity)
         const left = above ? anchor.right - overlay.width : anchor.right + gap
-        const top = above ? anchor.top - overlay.height - gap : anchor.top
+        const top = above ? anchor.top - height - gap : anchor.top
         return {
           side: placement,
+          maxHeight,
           left: clampOverlayStart(
             left,
             overlay.width,
             viewport.left,
             viewport.right,
           ),
-          top: clampOverlayStart(
-            top,
-            overlay.height,
-            viewport.top,
-            viewport.bottom,
-          ),
+          top: clampOverlayStart(top, height, viewport.top, viewport.bottom),
         }
       },
       undefined,

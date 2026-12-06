@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import {
@@ -32,31 +32,88 @@ function tokenOf(page: Page, property: string, token: string) {
   )
 }
 
+test('[web-client/R36-S4] The menu has its head, labelled items and room in both layouts', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await loginWide(page, playwright, baseURL)
+  for (const [language, copy] of [
+    ['en', en],
+    ['ru', ru],
+  ] as const) {
+    await page.evaluate(
+      (code) => localStorage.setItem('teachdash.lang', code),
+      language,
+    )
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/teacher')
+      const nav = page.getByRole('navigation', { name: copy.rail.label })
+      const trigger = nav.getByRole('button', { name: copy.header.profile })
+      await trigger.click()
+      const menu = page.getByRole('menu')
+      await expect(menu).toHaveAccessibleName(
+        `Anna Smith ${copy.roles.TEACHER}`,
+      )
+      await expect(trigger).toHaveAttribute('aria-haspopup', 'menu')
+      await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+      await expect(trigger).toHaveAttribute(
+        'aria-controls',
+        (await menu.getAttribute('id'))!,
+      )
+      await expect(
+        menu.getByRole('menuitem', { name: copy.header.profile }),
+      ).toBeFocused()
+      const group = menu.getByRole('group', {
+        name: copy.uiLanguage.menuLabel,
+      })
+      await expect(group.getByRole('menuitemradio')).toHaveText([
+        'English',
+        'Русский',
+      ])
+      await expect(group.getByRole('menuitemradio').first()).toHaveAttribute(
+        'lang',
+        'en',
+      )
+      await expect(group.getByRole('menuitemradio').last()).toHaveAttribute(
+        'lang',
+        'ru',
+      )
+      await expect(menu.getByRole('menuitem').last()).toHaveText(
+        copy.header.logout,
+      )
+      await expect(menu.getByRole('separator')).toHaveCount(3)
+
+      const box = (await menu.boundingBox())!
+      const anchor = (await trigger.boundingBox())!
+      const inset = parseFloat(
+        await tokenOf(page, 'padding-top', '--space-inline'),
+      )
+      const viewport = await page.evaluate(() => ({
+        width: document.documentElement.clientWidth,
+        height: document.documentElement.clientHeight,
+      }))
+      expect(box.x).toBeGreaterThanOrEqual(inset)
+      expect(box.y).toBeGreaterThanOrEqual(inset)
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width - inset)
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height - inset)
+      if (width === 360) {
+        const bar = (await nav.boundingBox())!
+        expect(box.y + box.height).toBeLessThanOrEqual(bar.y)
+        expect(box.x + box.width).toBeCloseTo(
+          Math.min(anchor.x + anchor.width, viewport.width - inset),
+        )
+      } else {
+        expect(box.x).toBeGreaterThanOrEqual(anchor.x + anchor.width)
+        expect(Math.abs(box.y - anchor.y)).toBeLessThanOrEqual(1)
+      }
+    }
+  }
+})
+
 test.describe('Desktop rail', () => {
   test.skip(({ isMobile }) => isMobile, 'The rail runs at 64rem and wider')
-
-  test('[web-client/R36-S4] The menu opens to the right of the button, top aligned, inside the viewport', async ({
-    page,
-    playwright,
-    baseURL,
-  }) => {
-    await loginWide(page, playwright, baseURL)
-    const trigger = page.getByRole('button', { name: en.header.profile })
-    await trigger.click()
-    const menu = page.getByRole('menu')
-    await expect(menu).toBeVisible()
-    await expect(
-      menu.getByRole('menuitem', { name: en.header.profile }),
-    ).toBeFocused()
-
-    const box = (await menu.boundingBox())!
-    const anchor = (await trigger.boundingBox())!
-    const viewport = page.viewportSize()!
-    expect(box.x).toBeGreaterThanOrEqual(anchor.x + anchor.width)
-    expect(Math.abs(box.y - anchor.y)).toBeLessThanOrEqual(1)
-    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width)
-    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height)
-  })
 
   test('[web-client/R36-S5] Arrow keys, Escape and Tab work in the Profile menu', async ({
     page,
@@ -622,6 +679,347 @@ test('[web-client/R36-S2] At 360 px the two tabs fit in English and Russian', as
       expect(fits).toBe(true)
     }
   }
+})
+
+test('[web-client/R36-S23] A short phone viewport keeps all Profile actions reachable', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+  hasTouch,
+}) => {
+  const name = 'Anna'.repeat(50)
+  await page.setViewportSize({ width: 360, height: 280 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, name)
+  const bar = page.getByRole('navigation', { name: en.rail.label })
+  const trigger = bar.getByRole('button', { name: en.header.profile })
+  const menu = page.getByRole('menu')
+  const logout = menu.getByRole('menuitem', { name: en.header.logout })
+  const inset = parseFloat(await tokenOf(page, 'padding-top', '--space-inline'))
+
+  for (const width of [360, 640]) {
+    await page.setViewportSize({ width, height: 280 })
+    await trigger.click()
+    await expect(menu).toHaveAccessibleName(`${name} ${en.roles.TEACHER}`)
+    await expect(menu.getByRole('menuitemradio')).toHaveText([
+      'English',
+      'Русский',
+    ])
+    const box = (await menu.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(inset)
+    expect(box.x + box.width).toBeLessThanOrEqual(width - inset)
+    expect(box.y).toBeGreaterThanOrEqual(inset)
+    expect(box.y + box.height).toBeLessThanOrEqual((await bar.boundingBox())!.y)
+    expect(await menu.evaluate((node) => node.scrollHeight)).toBeGreaterThan(
+      await menu.evaluate((node) => node.clientHeight),
+    )
+
+    if (hasTouch && browserName === 'chromium') {
+      await menu.evaluate((node) => {
+        node.scrollTop = 0
+      })
+      const session = await page.context().newCDPSession(page)
+      const x = Math.round(box.x + box.width / 2)
+      const y = Math.round(box.y + box.height - inset)
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x, y }],
+      })
+      for (const offset of [24, 64, 112, 156]) {
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x, y: y - offset }],
+        })
+      }
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: [],
+      })
+      await session.detach()
+    } else {
+      await page.keyboard.press('End')
+      await expect(logout).toBeFocused()
+    }
+    await expect(logout).toBeInViewport({ ratio: 1 })
+    expect(await menu.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)
+    await page.keyboard.press('Escape')
+    await expect(menu).toBeHidden()
+    await expect(trigger).toBeFocused()
+  }
+})
+
+test('[web-client/R36-S24] The last page control clears the phone bar during Tab and scroll-end activation', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+  hasTouch,
+}) => {
+  await page.setViewportSize({ width: 360, height: 520 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
+  const nav = page.getByRole('navigation', { name: en.rail.label })
+  const link = nav.getByRole('link')
+  const profile = nav.getByRole('button', { name: en.header.profile })
+  const reservation = () =>
+    nav.evaluate((bar) => ({
+      height: bar.getBoundingClientRect().height,
+      scrollPadding: parseFloat(
+        getComputedStyle(document.documentElement).scrollPaddingBottom,
+      ),
+    }))
+  const initial = (await reservation()).height
+  const session =
+    browserName === 'chromium'
+      ? await page.context().newCDPSession(page)
+      : undefined
+  if (session) {
+    await session.send('Emulation.setSafeAreaInsetsOverride', {
+      insets: { bottom: 18 },
+    })
+    await expect.poll(reservation).toEqual({
+      height: initial + 18,
+      scrollPadding: initial + 18,
+    })
+  }
+  await link.evaluate((node) => node.style.setProperty('font-size', '2rem'))
+  await expect
+    .poll(async () => (await reservation()).height)
+    .toBeGreaterThan(initial + (session ? 18 : 0))
+  await expect
+    .poll(async () => {
+      const { height, scrollPadding } = await reservation()
+      return Math.abs(height - scrollPadding)
+    })
+    .toBeLessThan(0.01)
+  await link.evaluate((node) => node.style.removeProperty('font-size'))
+  if (session) {
+    await session.send('Emulation.setSafeAreaInsetsOverride', { insets: {} })
+    await session.detach()
+  }
+  await expect
+    .poll(reservation)
+    .toEqual({ height: initial, scrollPadding: initial })
+
+  async function bottomOf(control: Locator) {
+    const box = (await control.boundingBox())!
+    return box.y + box.height
+  }
+
+  async function checkLastControl(last: Locator, previous: Locator) {
+    await expect(last).toBeVisible()
+    const barTop = (await nav.boundingBox())!.y
+    if (!hasTouch) {
+      await last.evaluate((node, top) => {
+        const bottom = node.getBoundingClientRect().bottom
+        window.scrollBy(0, bottom - top - 14)
+      }, barTop)
+      expect(await bottomOf(last)).toBeGreaterThan(barTop)
+      await previous.evaluate((node) => node.focus({ preventScroll: true }))
+      await page.keyboard.press('Tab')
+      await expect(last).toBeFocused()
+      await expect.poll(() => bottomOf(last)).toBeLessThanOrEqual(barTop + 0.5)
+      await page.keyboard.press('Tab')
+      await expect(link).toBeFocused()
+      await page.keyboard.press('Tab')
+      await expect(profile).toBeFocused()
+    }
+    await page.evaluate(() =>
+      window.scrollTo(0, document.documentElement.scrollHeight),
+    )
+    await expect.poll(() => bottomOf(last)).toBeLessThanOrEqual(barTop + 0.5)
+    await expect(last).toBeInViewport({ ratio: 1 })
+    if (hasTouch) await last.tap()
+    else await last.click()
+  }
+
+  await page.goto('/profile')
+  await page
+    .getByLabel(en.profile.currentPassword, { exact: true })
+    .fill('teacher-pass-1')
+  await page
+    .getByLabel(en.profile.newPassword, { exact: true })
+    .fill('teacher-pass-2')
+  await page
+    .getByLabel(en.profile.repeatPassword, { exact: true })
+    .fill('teacher-pass-2')
+  await checkLastControl(
+    page.getByRole('button', { name: en.profile.changePassword }),
+    page.getByRole('button', {
+      name: en.ui.showPassword.replace('{{label}}', en.profile.repeatPassword),
+    }),
+  )
+  await expect(page.getByText(en.profile.passwordChanged)).toBeVisible()
+
+  await page.context().clearCookies()
+  await page.route('**/api/admin/teachers', (route) =>
+    route.fulfill({
+      json: Array.from({ length: 8 }, (_, index) => ({
+        id: String(index + 1),
+        name: `Teacher ${index + 1}`,
+        email: `teacher-${index + 1}@example.com`,
+        role: 'TEACHER',
+        timeZone: 'UTC',
+        active: true,
+        hasPassword: true,
+      })),
+    }),
+  )
+  await loginAsAdminInUi(page)
+  const row = page.getByRole('table').locator('tbody').getByRole('row').last()
+  await checkLastControl(
+    row.getByRole('button', { name: en.adminTeachers.actions.deactivate }),
+    row.getByRole('button', { name: en.adminTeachers.actions.resetLink }),
+  )
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await expect(
+    dialog.getByRole('button', { name: en.adminTeachers.deactivate.confirm }),
+  ).toBeInViewport()
+})
+
+test('[web-client/R36-S25] A keyboard focus outline leaves a visible gap from the current marker', async ({
+  page,
+  playwright,
+  baseURL,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'Uses the desktop project keyboard at both widths')
+  await loginWide(page, playwright, baseURL)
+  const nav = page.getByRole('navigation', { name: en.rail.label })
+  const markerWidth = await tokenOf(page, 'width', '--selection-bar-width')
+  const accent = await tokenOf(page, 'color', '--color-accent')
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    for (const path of ['/teacher', '/profile']) {
+      await page.goto(path)
+      const current = nav.locator('[aria-current="page"]')
+      await expect(current).toBeVisible()
+      for (let step = 0; step < 20; step++) {
+        if (await current.evaluate((node) => node === document.activeElement))
+          break
+        await page.keyboard.press('Tab')
+      }
+      await expect(current).toBeFocused()
+      const ring = await current.evaluate((node, phone) => {
+        const style = getComputedStyle(node)
+        const marker = getComputedStyle(node, '::before')
+        const markerSize = phone ? marker.height : marker.width
+        return {
+          focusVisible: node.matches(':focus-visible'),
+          gap:
+            -parseFloat(style.outlineOffset) -
+            parseFloat(style.outlineWidth) -
+            parseFloat(markerSize),
+          markerSize,
+          markerFill: marker.backgroundColor,
+        }
+      }, width === 360)
+      expect(ring.focusVisible).toBe(true)
+      expect(ring.gap).toBeGreaterThan(0)
+      expect(ring.markerSize).toBe(markerWidth)
+      expect(ring.markerFill).toBe(accent)
+    }
+  }
+})
+
+test('[web-client/R36-S26] Held press uses each layout fill and touch release leaves no hover', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+  hasTouch,
+}) => {
+  await loginWide(page, playwright, baseURL)
+  const tabPressed = await tokenOf(
+    page,
+    'background-color',
+    '--color-tabbar-pressed',
+  )
+  expect(tabPressed).toBe('rgb(197, 215, 224)')
+  const railPressed = await tokenOf(
+    page,
+    'background-color',
+    '--color-neutral-background',
+  )
+  const surface = await tokenOf(page, 'background-color', '--color-surface')
+  const sunken = await tokenOf(
+    page,
+    'background-color',
+    '--color-surface-sunken',
+  )
+  const nav = page.getByRole('navigation', { name: en.rail.label })
+  const link = nav.getByRole('link')
+  const trigger = nav.getByRole('button', { name: en.header.profile })
+  const widths = hasTouch ? [360] : [1280, 360]
+  const session =
+    hasTouch && browserName === 'chromium'
+      ? await page.context().newCDPSession(page)
+      : undefined
+
+  for (const width of widths) {
+    const phone = width === 360
+    await page.setViewportSize({ width, height: 800 })
+    await page.emulateMedia({
+      reducedMotion: phone ? 'reduce' : 'no-preference',
+    })
+    for (const [path, item] of [
+      [phone ? '/teacher' : '/profile', link],
+      [phone ? '/profile' : '/teacher', trigger],
+    ] as const) {
+      await page.goto(path)
+      await expect(item).toBeVisible()
+      const box = (await item.boundingBox())!
+      const x = Math.round(box.x + box.width / 2)
+      const y = Math.round(box.y + box.height / 2)
+      if (phone) await expect(item).toHaveCSS('transition-duration', '0s')
+
+      if (session) {
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x, y }],
+        })
+      } else if (!hasTouch) {
+        await page.mouse.move(x, y)
+        await page.mouse.down()
+      }
+      if (session || !hasTouch) {
+        await expect(item).toHaveCSS(
+          'background-color',
+          phone ? tabPressed : railPressed,
+        )
+        expect(await item.boundingBox()).toEqual(box)
+        if (phone) {
+          const marker = await item.evaluate(
+            (node) => getComputedStyle(node, '::before').height,
+          )
+          expect(marker).toBe(
+            await tokenOf(page, 'width', '--selection-bar-width'),
+          )
+        }
+      }
+
+      if (session) {
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touchEnd',
+          touchPoints: [],
+        })
+      } else if (hasTouch) {
+        await item.tap()
+      } else {
+        await page.mouse.up()
+      }
+      if (item === trigger) {
+        await expect(item).toHaveAttribute('aria-expanded', 'true')
+        await expect(item).toHaveCSS('background-color', sunken)
+        await page.keyboard.press('Escape')
+        if (phone) await expect(item).toHaveCSS('background-color', surface)
+      } else {
+        await expect(page).toHaveURL(/\/teacher$/)
+        await expect(item).toHaveCSS('background-color', surface)
+      }
+    }
+  }
+  await session?.detach()
 })
 
 test('[web-client/R36-S5] Menu Tab follows the narrow document boundary in each direction', async ({

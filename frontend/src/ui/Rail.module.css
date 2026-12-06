@@ -28,7 +28,8 @@
   z-index: 1;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  min-block-size: var(--tabbar-height);
+  min-block-size: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
+  padding-block-end: env(safe-area-inset-bottom);
   background: var(--color-rail);
   border-block-start: var(--border-width) solid var(--color-divider);
 }
@@ -131,8 +132,21 @@
   background: var(--color-neutral-background);
 }
 
+.tabBar > .item:active,
+.tabBar[data-touch-pressed='role'] > a.item,
+.tabBar[data-touch-pressed='profile'] > button.item {
+  background: var(--color-tabbar-pressed);
+}
+
 .item:focus-visible {
   outline-offset: calc(-1 * var(--border-width-strong) - var(--focus-offset));
+}
+
+.item[aria-current='page']:focus-visible {
+  outline-offset: calc(
+    -1 * var(--selection-bar-width) - var(--border-width-strong) -
+      var(--focus-offset)
+  );
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -13,3 +13,11 @@
 .withRail > .column > main {
   margin-inline: 0;
 }
+
+:root:has(.withTabs) {
+  scroll-padding-bottom: var(--tabbar-occupied-height);
+}
+
+.withTabs {
+  padding-block-end: var(--tabbar-occupied-height);
+}

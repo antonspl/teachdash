@@ -2,7 +2,12 @@ export type OverlayBounds = Pick<
   DOMRectReadOnly,
   'left' | 'top' | 'right' | 'bottom'
 >
-export type OverlayPlacement = { left: number; top: number; side: string }
+export type OverlayPlacement = {
+  left: number
+  top: number
+  side: string
+  maxHeight?: number
+}
 
 type PlacementInput = {
   anchor: DOMRectReadOnly
@@ -101,6 +106,9 @@ export function watchOverlayPosition(
     }
     overlay.style.setProperty('left', `${placement.left}px`)
     overlay.style.setProperty('top', `${placement.top}px`)
+    if (placement.maxHeight !== undefined) {
+      overlay.style.setProperty('max-height', `${placement.maxHeight}px`)
+    }
     overlay.dataset.side = placement.side
   }
 
@@ -116,6 +124,7 @@ export function watchOverlayPosition(
     observer.disconnect()
     window.removeEventListener('scroll', update, true)
     window.removeEventListener('resize', update)
+    overlay.style.removeProperty('max-height')
     delete overlay.dataset.side
   }
 }

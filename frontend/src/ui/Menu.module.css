@@ -17,6 +17,10 @@
   visibility: visible;
 }
 
+.menu[data-side='above'] {
+  overscroll-behavior: contain;
+}
+
 .heading {
   padding: var(--space-adjacent) var(--space-inline);
 }

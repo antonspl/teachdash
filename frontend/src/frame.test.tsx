@@ -504,47 +504,51 @@ test('[web-client/R36-S9] Below 64rem the Profile menu link and Back button focu
 })
 
 test('[web-client/R36-S10] Log out from the menu ends the session and focuses the login h1', async () => {
-  for (const [name, answer] of [
-    ['success', () => new Response(null, { status: 200 })],
-    ['401', () => problem(401, 'UNAUTHENTICATED')],
-  ] as const) {
-    // given
-    const held = pending()
-    backend('STUDENT', { 'auth/logout': () => held.promise })
-    const view = open('/student', true)
-    const trigger = await profileButton()
-    const menu = await openMenu()
+  for (const wide of [true, false]) {
+    for (const [name, answer] of [
+      ['success', () => new Response(null, { status: 200 })],
+      ['401', () => problem(401, 'UNAUTHENTICATED')],
+    ] as const) {
+      // given
+      const held = pending()
+      backend('STUDENT', { 'auth/logout': () => held.promise })
+      const view = open('/student', wide)
+      const trigger = await profileButton()
+      const menu = await openMenu()
 
-    // when
-    fireEvent.click(
-      within(menu).getByRole('menuitem', { name: en.header.logout }),
-    )
+      // when
+      fireEvent.click(
+        within(menu).getByRole('menuitem', { name: en.header.logout }),
+      )
 
-    // then: while the request runs focus is on the Profile button
-    expect(menu.hidden, name).toBe(true)
-    expect(document.activeElement, name).toBe(trigger)
+      // then: while the request runs focus is on the Profile button
+      expect(menu.hidden, name).toBe(true)
+      expect(document.activeElement, name).toBe(trigger)
 
-    // when the request ends
-    held.finish(answer())
+      // when the request ends
+      held.finish(answer())
 
-    // then
-    const title = await heading(en.login.title)
-    await waitFor(() => expect(document.activeElement).toBe(title))
-    expect(title.getAttribute('tabindex')).toBe('-1')
-    expect(screen.queryByRole('navigation', { name: en.rail.label })).toBeNull()
-    expect(screen.queryByRole('menu', { hidden: true })).toBeNull()
-
-    // and returning to /login later does not focus it again
-    ;(document.activeElement as HTMLElement).blur()
-    act(() => void navigateTo('/set-password'))
-    await waitFor(() =>
+      // then
+      const title = await heading(en.login.title)
+      await waitFor(() => expect(document.activeElement).toBe(title))
+      expect(title.getAttribute('tabindex')).toBe('-1')
       expect(
-        screen.queryByRole('heading', { name: en.login.title }),
-      ).toBeNull(),
-    )
-    act(() => void navigateTo('/login'))
-    expect(await heading(en.login.title)).not.toBe(document.activeElement)
-    view.unmount()
+        screen.queryByRole('navigation', { name: en.rail.label }),
+      ).toBeNull()
+      expect(screen.queryByRole('menu', { hidden: true })).toBeNull()
+
+      // and returning to /login later does not focus it again
+      ;(document.activeElement as HTMLElement).blur()
+      act(() => void navigateTo('/set-password'))
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('heading', { name: en.login.title }),
+        ).toBeNull(),
+      )
+      act(() => void navigateTo('/login'))
+      expect(await heading(en.login.title)).not.toBe(document.activeElement)
+      view.unmount()
+    }
   }
 })
 
@@ -578,43 +582,45 @@ test('[web-client/R36-S11] A failed Log out shows an error and keeps the person 
     ['network error', () => Promise.reject(new TypeError('Failed to fetch'))],
     ['500', () => problem(500, 'INTERNAL_ERROR')],
   ]
-  for (const [path, title] of [
-    ['/teacher', en.cabinet.teacher],
-    ['/profile', en.profile.title],
-    ['/admin', en.rail.teachers],
-  ]) {
-    for (const [name, fail] of failures) {
-      // given
-      const role = path === '/admin' ? 'ADMIN' : 'TEACHER'
-      backend(role, { 'auth/logout': fail })
-      const view = open(path, true)
-      const trigger = await profileButton()
-      const menu = await openMenu()
+  for (const wide of [true, false]) {
+    for (const [path, title] of [
+      ['/teacher', en.cabinet.teacher],
+      ['/profile', en.profile.title],
+      ['/admin', en.rail.teachers],
+    ]) {
+      for (const [name, fail] of failures) {
+        // given
+        const role = path === '/admin' ? 'ADMIN' : 'TEACHER'
+        backend(role, { 'auth/logout': fail })
+        const view = open(path, wide)
+        const trigger = await profileButton()
+        const menu = await openMenu()
 
-      // when
-      fireEvent.click(
-        within(menu).getByRole('menuitem', { name: en.header.logout }),
-      )
+        // when
+        fireEvent.click(
+          within(menu).getByRole('menuitem', { name: en.header.logout }),
+        )
 
-      // then
-      const main = screen.getByRole('main')
-      const alert = await within(main).findByRole('alert')
-      expect(alert.textContent, name).toBe(en.header.logoutError)
-      const h1 = within(main).getByRole('heading', { name: title })
-      expect(
-        h1.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy()
-      expect(menu.hidden).toBe(true)
-      expect(document.activeElement).toBe(trigger)
+        // then
+        const main = screen.getByRole('main')
+        const alert = await within(main).findByRole('alert')
+        expect(alert.textContent, name).toBe(en.header.logoutError)
+        const h1 = within(main).getByRole('heading', { name: title })
+        expect(
+          h1.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy()
+        expect(menu.hidden).toBe(true)
+        expect(document.activeElement).toBe(trigger)
 
-      // when a second attempt starts, the banner is hidden first and success shows login
-      const held = pending()
-      backend(role, { 'auth/logout': () => held.promise })
-      fireEvent.click(await openMenuItem(en.header.logout))
-      expect(within(main).queryByRole('alert')).toBeNull()
-      held.finish(new Response(null, { status: 200 }))
-      expect(await heading(en.login.title)).toBeTruthy()
-      view.unmount()
+        // when a second attempt starts, the banner is hidden first and success shows login
+        const held = pending()
+        backend(role, { 'auth/logout': () => held.promise })
+        fireEvent.click(await openMenuItem(en.header.logout))
+        expect(within(main).queryByRole('alert')).toBeNull()
+        held.finish(new Response(null, { status: 200 }))
+        expect(await heading(en.login.title)).toBeTruthy()
+        view.unmount()
+      }
     }
   }
 })

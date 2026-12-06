@@ -94,7 +94,7 @@ export function AppFrame() {
 
   return (
     <LogoutFailed value={logoutMessage}>
-      <div className={user && wide ? styles.withRail : undefined}>
+      <div className={user && (wide ? styles.withRail : styles.withTabs)}>
         {wide ? navigation : null}
         <div ref={column} className={styles.column}>
           <Outlet context={wide} />
