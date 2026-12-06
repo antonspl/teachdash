@@ -20,8 +20,8 @@ This is a frontend-only change. Keep one Vitest or Playwright test per scenario 
 
 ## 3. Integration evidence
 
-- [ ] 3.1 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh --strict`. Have the test-runner run the full Playwright suite across `desktop-chromium`, `phone-chrome` and `phone-safari` after the final implementation slice and record results.
-- [ ] 3.2 Capture the three full desktop shots and desktop crops in `frontend/screenshots/ui-phone-navigation/` and the 360 CSS px English and Russian evidence for #202. Carry out the 360 CSS px live checks for current-item marker/focus separation, held touch press and release, and Back tooltip hover, keyboard focus and touch suppression. Check the navigation and menu accessibility tree and document the states exercised, any unavailable states and their reasons for the PR.
+- [x] 3.1 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh --strict`. Have the test-runner run the full Playwright suite across `desktop-chromium`, `phone-chrome` and `phone-safari` after the final implementation slice and record results.
+- [x] 3.2 Capture the three full desktop shots and desktop crops in `frontend/screenshots/ui-phone-navigation/` and the 360 CSS px English and Russian evidence for #202. Carry out the 360 CSS px live checks for current-item marker/focus separation, held touch press and release, and Back tooltip hover, keyboard focus and touch suppression. Check the navigation and menu accessibility tree and document the states exercised, any unavailable states and their reasons for the PR.
 
 ## Workflow follow-up
 
