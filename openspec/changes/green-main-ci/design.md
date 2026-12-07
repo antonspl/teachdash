@@ -2,7 +2,7 @@
 
 ## Context
 
-Approved e2e and Vitest tests measure before the page has settled, so a few of them fail in each run of about 350. The flow scripts judge CI by `gh pr checks`, which shows the previous run's pass after `pr-ready`. The decisions are in the proposal's Clarifications (D1-D15); this file describes how they are built. Constitution §2: approved tests are not changed in meaning. §7: the smallest change, one new helper file and one new shell function.
+Approved e2e and Vitest tests measure before the page has settled, so a few of them fail in each run of about 350. The flow scripts judge CI by `gh pr checks`, which shows the previous run's pass after `pr-ready`. The decisions are in the proposal's Clarifications (D1-D20); this file describes how they are built. Constitution §2: approved tests are not changed in meaning. §7: the smallest change, one new helper file and one new shell function.
 
 ## Goals / Non-Goals
 
@@ -29,11 +29,11 @@ Non-goals: product or UI change, spec change, `ci.yml` change, PR e2e policy (is
 | web-client R30-S6 `fieldStates.spec.ts:130` (inferred cause) | heading wait inside `goToProfile`; `toHaveValue` after `fill` |
 | web-auth R5-S1 `auth.spec.ts` (inferred cause) | wait for the email field and `toHaveValue` in `logIn` after `clearCookies` |
 
-Sweep (task 3) covers the other ~270 measurement lines in 17 spec files by file group, fixing only reads that follow `goto`, `setViewportSize`, `click` or `waitFor` without a settled state. Known likely sites: `rail.spec.ts:491`, `:696`; `courses.spec.ts:499`.
+Sweep (task 3, four groups, D18) covers the other ~270 measurement lines in 17 spec files, fixing only reads that follow `goto`, `setViewportSize`, `click` or `waitFor` without a settled state. Known likely sites: `rail.spec.ts:491`, `:696`; `courses.spec.ts:499`. Existing `waitForTimeout` at `dataTable.spec.ts:492`, `:548` and `rail.spec.ts:477`: one that waits for layout to settle is replaced with `settle`/`stableBox`; one that deliberately lets time pass to prove that something does not happen stays, with the reason in the implementer report. No new `waitForTimeout`.
 
 ### Dec 2-6 failures (D13)
 
-`menu.spec.ts:301` is fixed by #303 (product `Menu.tsx`; test unchanged). `selectArrow.spec.ts` R13-S5 was rewritten in #303 and matches the spec text. `menu.spec.ts:107` R35-S5 is unexplained; proof is 20 repeats on phone-chrome and phone-safari. If it fails, the trace decides a fix in this change.
+`menu.spec.ts:301` is fixed by #303 (product `Menu.tsx`; test unchanged). `selectArrow.spec.ts` R13-S5 was rewritten in #303 and matches the spec text. `menu.spec.ts:107` R35-S5 is unexplained; proof is 20 repeats on phone-chrome and phone-safari. Each of the five flakes is repeated 20 times locally on the project it failed on (D17): R36-S13, R1-S9 desktop-chromium; R36-S23 phone-chrome; R30-S6, R5-S1 phone-safari. Local WebKit differs from CI WebKit, so the decisive proof is the ten serial CI dispatch runs on all 3 projects. If it fails, the trace decides a fix in this change.
 
 ### Vitest (D14)
 
@@ -41,16 +41,18 @@ Sweep (task 3) covers the other ~270 measurement lines in 17 spec files by file 
 
 ### Flow scripts (D7-D9, D11)
 
-- **Shared CI reader (`scripts/flow/lib.sh`).** One function takes the head sha and prints lines `<job>\t<bucket>`, as `gh pr checks --json name,bucket` did. It runs `gh run list --workflow ci.yml --commit <sha> --event pull_request --json databaseId,status,conclusion,createdAt` and takes the newest run (a newer `workflow_dispatch` run is not considered). Mapping: no run, or `status != completed` gives every expected job `pending`; the callers wait up to `FLOW_CI_WAIT` and then print `CI running` and exit 3. A completed run: `gh run view <id> --json jobs`, each job's conclusion maps to `pass` (success), `skipping` (skipped), `fail` (other). So `bucket_of`, `bad_jobs` and `ci_state` stay unchanged. A `gh` failure prints a clear message and exits non-zero.
+- **Shared CI reader (`scripts/flow/lib.sh`).** One function takes the PR number and head sha and prints lines `<job>\t<bucket>`, as `gh pr checks --json name,bucket` did. It runs `gh run list --workflow ci.yml --commit <sha> --event pull_request --json databaseId,status,conclusion,createdAt` and takes the newest run (a newer `workflow_dispatch` run is not considered). No hard-coded job list (D19): with no run, or when a run is expected (below), it prints the single line `pending<TAB>ci-ok`; a run that is not completed prints every job listed by `gh run view --json jobs` as `pending` plus `pending<TAB>ci-ok`; a completed run maps its own jobs (success is `pass`, skipped is `skipping`, other is `fail`), and a completed run without a `ci-ok` job counts as fail ("ci-ok missing"). Callers wait up to `FLOW_CI_WAIT`, then print `CI running` and exit 3. So `bucket_of`, `bad_jobs` and `ci_state` stay unchanged. A `gh` failure prints a clear message and exits non-zero.
+- **Run expected (D16).** The reader also reads the PR's newest `ready_for_review` event (`gh api repos/{owner}/{repo}/issues/<pr>/timeline`, GitHub timestamps, no local clock). If that event is later than the `createdAt` of the newest `pull_request` run for the head sha, the run for the ready is not listed yet and the head is pending. The same rule serves `gate-check` (code, archived, tests) and `pr-ready`. A push (`synchronize`) makes a new sha, so it has no run yet and is already pending by "no run".
 - **`gate-check`** uses it for the code, archived and tests gates; at the tests gate backend Red still passes as before. **`gate-approve`** passes exit 3 through unchanged, so it needs no logic change.
-- **`pr-ready`.** After `gh pr ready` succeeds it waits up to `FLOW_CI_WAIT` for the run created after ready, and prints its result or `CI running` with the re-check command (`gate-check ...`); exit 0 once ready succeeded. The hard stop is the archived check.
-- **`--diff-checked`.** The case `*/low/fix-in-pr` in `gate-check` becomes `*/low/fix-in-pr|*/low/fix-in-spec`; the 150-line limit in `gate-check` and `gate-approve` is unchanged; `engineer-decision` and questions stay refused. The header comment is updated; `openspec/workflow.md` ("low findings only") is edited only if a re-read shows it names `fix-in-pr` only.
-- **Tests in `scripts/flow/test`** (fake `gh` in `$work/fakegc/gh`, answering `run list` and `run view` from fixture JSON): the cases of D11. The existing `pr-ready` test (gh log exactly `ready`) is updated for the new calls.
+- **`pr-ready`.** After `gh pr ready` succeeds it waits up to `FLOW_CI_WAIT` through the same reader (so the old pass is never shown, D16) and prints its result or `CI running` with the re-check command (`gate-check ...`); exit 0 once ready succeeded. The hard stop is the archived check.
+- **`--diff-checked`.** The case `*/low/fix-in-pr` in `gate-check` becomes `*/low/fix-in-pr|*/low/fix-in-spec`; the 150-line limit in `gate-check` and `gate-approve` is unchanged; `engineer-decision` and questions stay refused. The header comment is updated; `openspec/workflow.md` ("low findings only") is edited only where it names `fix-in-pr` only.
+- **Docs (D20).** `.agents/orchestrator.md` (the line saying the main agent reads CI with `gh pr checks`) now says it reads CI with `scripts/flow/gate-check` (or the newest `ci.yml` run for the head), and the CI wording of `openspec/workflow.md` is changed only where it names `gh pr checks` or "low fix-in-pr"; the edit is limited to those words and the owner checks it at the final review.
+- **Tests in `scripts/flow/test`** (fake `gh` in `$work/fakegc/gh`, answering `run list` and `run view` from fixture JSON): the cases of D11, plus (D16) "old run completed with `ci-ok` pass, ready event later, new run not listed gives exit 3" and "new run listed after the ready event, completed success gives pass", and (D19) no run gives the single `pending ci-ok` line, a running run lists its jobs pending, a completed run without `ci-ok` fails. The existing `pr-ready` test (gh log exactly `ready`) is updated for the new calls.
 - These are `scripts/flow/` changes: the owner approves them at the final review.
 
 ### Proof plan (D10, D13)
 
-Tooling change, so proofs go to the PR block "Proofs": 20 repeats of menu R35-S5, menu `:301` and selectArrow R13-S5 on phone-chrome and phone-safari; ten serial `gh workflow run ci.yml --ref green-main-ci` runs on the final head, each green on all jobs (the concurrency group allows one pending run per sha, so they are started one after another); run links; any run that fails is explained or its test fixed. Nothing is added to `ci.yml`, so nothing is removed before merge.
+Tooling change, so proofs go to the PR block "Proofs": 20 repeats of menu R35-S5, menu `:301` and selectArrow R13-S5 on phone-chrome and phone-safari, and of each flake on its failing project (D17); ten serial `gh workflow run ci.yml --ref green-main-ci` runs on the final head, each green on all jobs (the concurrency group allows one pending run per sha, so they are started one after another); run links; any run that fails is explained or its test fixed. Nothing is added to `ci.yml`, so nothing is removed before merge.
 
 ## UI design
 
