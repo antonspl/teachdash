@@ -48,7 +48,7 @@ pixels.
 
 #### Scenario: web-client/R15-S6 Russian pages fit a phone screen
 - **GIVEN** the local stack is running with an admin, a teacher without a password and a teacher with a password, the browser has a 360-pixel-wide screen and the UI language is `ru`
-- **WHEN** a user opens the login page, the set-password page, the not-found page, and a logged-in teacher and admin open the cabinet, Profile and admin pages
+- **WHEN** a user opens the login page, the set-password page, the not-found page, and a logged-in teacher opens the Courses page, with a course whose title is a 200-letter Cyrillic word and a course with a target language, and then the create dialog (with a field error and the limit banner) and the rename dialog (with the `TITLE_TAKEN` error), and a logged-in teacher and admin open the cabinet, Profile and admin pages
 - **AND** on the admin page the create dialog, the deactivate dialog and the issued-link box are opened in turn, the two longest admin rows are shown (the just-added teacher: name, «Ожидает пароля», «Только что добавлена», «Новое приглашение», «Деактивировать»; and a teacher with a password: «Ссылка для сброса пароля», «Деактивировать»), and the banners are shown (login `login.unreachable` and `login.sessionEnded`, the Profile error banners, the admin load error)
 - **THEN** on every page and dialog `document.documentElement.scrollWidth <= clientWidth` and no element is wider than the viewport
 - **AND** the buttons of the create dialog and of the issued-link box may sit on two lines
@@ -198,9 +198,9 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **AND** the banner is the same on the cabinet, Teachers and Profile pages, and a second attempt hides it first and, if it succeeds, shows the login page
 
 #### Scenario: web-client/R36-S12 Rail labels wrap and the rail stays in view
-- **GIVEN** a logged-in teacher with the UI language `ru`, and a tall page, at 1024 CSS px, 1280 and 1920 wide
+- **GIVEN** a logged-in student with the UI language `ru`, and a logged-in teacher with the UI language `ru`, each on a tall page, at 1024 CSS px, 1280 and 1920 wide
 - **WHEN** the page is rendered and scrolled to the bottom
-- **THEN** the rail item reads «Курсы» in full, wrapped onto two lines if needed, with nothing truncated or clipped and no horizontal page scroll
+- **THEN** the student's rail item reads «Кабинет ученика» in full, wrapped onto two lines if needed, and the teacher's reads «Курсы» in full on one line, with nothing truncated or clipped and no horizontal page scroll
 - **AND** the rail is `--rail-width` wide, keeps its full viewport height and stays at the top of the viewport while the page scrolls
 - **AND** no tooltip is shown on a rail item on hover or focus
 
@@ -299,3 +299,91 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **WHEN** the login page, set-password page, not-found page, startup loading or startup error is shown
 - **THEN** the phone title and tab bars are absent
 - **AND** the public login and set-password pages still have their own titles and interface language selects
+
+### Requirement: R38 Data table wide layout
+
+At 64rem and wider the data table SHALL be one grid whose first and last tracks are gutters, so dividers and hover fill reach the main area's edge while content stops at 72rem. It SHALL have no outer box, dividers above (owned by the first data row), between and below rows, and surface-coloured rows. Spare width SHALL be shared 2 : 1 : 1 among the primary and two secondary columns after any fit column; a table with one secondary column (the Courses table: Title, Language, actions) shares it 2 : 1. The sunken fill SHALL apply only where hover is supported.
+
+#### Scenario: web-client/R38-S1 Dividers and fill reach the main edge while content stops at the list width
+- **GIVEN** the table in a browser fixture whose main column is offset by the rail width, in separate runs at 1280 px and at 1920 px, with at least three rows
+- **WHEN** it is rendered
+- **THEN** each row's box, its dividers and the divider above the first row and below the last row run from the left edge to the right edge of the main column
+- **AND** the first header cell's and first data cell's content start at the page's left padding, and the content right edge is at most 72rem from the left content edge
+- **AND** at 1920 px the content is left-aligned beside the rail, not centred
+- **AND** an unhovered row's computed background is the surface colour
+- **AND** the table has no border or shadow around it
+
+#### Scenario: web-client/R38-S2 Spare width is shared 2 : 1 : 1 after the fit column
+- **GIVEN** a table with a primary, two secondary and one fit-to-content column in a browser fixture at 1280 px
+- **WHEN** it is rendered with rows whose content is shorter than every column
+- **THEN** the primary column is twice as wide as each secondary column within 1 CSS px, and the two secondary columns have equal width
+- **AND** the fit column is as wide as its widest cell, with no wrapping of an English action label beside the name
+
+#### Scenario: web-client/R38-S3 Hover fills the whole row, to the edge, only where hover exists
+- **GIVEN** the table in a browser fixture, in a run with a hovering pointer (desktop project) and in a run whose primary input has no hover (phone projects)
+- **WHEN** the pointer is placed over a row, and in the second run a row is tapped
+- **THEN** with a hovering pointer the whole row, its gutters included, takes the sunken fill and the other rows keep the surface fill
+- **AND** without hover support no row takes the sunken fill
+
+#### Scenario: web-client/R38-S4 The Courses table shares spare width 2 : 1
+- **GIVEN** the table with the Courses preset (a primary Title, one secondary Language and a fit actions column) in a browser fixture at 1280 px
+- **WHEN** it is rendered with rows whose content is shorter than every column
+- **THEN** the Title column is twice as wide as the Language column within 1 CSS px
+- **AND** the actions column is as wide as its widest cell, with no wrapping of an English action label beside the title
+
+### Requirement: R39 Data table narrow layout
+
+Below 64rem each row SHALL be one block layout at every width: the name then the email, the status, the time zone on the email line, and the actions below; in the Courses table the title, then the language with its target line, and the actions below. The primary cell SHALL span two rows as a subgrid, so the time zone stays on the email line when the name or badge wraps, and keep the name basis width; the track beside it is bounded. Rows and the follow row SHALL have `--space-group` inline padding and edge-to-edge dividers; content SHALL wrap, with no horizontal scroll at 360 CSS px.
+
+#### Scenario: web-client/R39-S1 At 360 px each row is a block with the name, email, status, time zone and actions in their lines
+- **GIVEN** the table in a browser fixture at 360 CSS px with rows holding a name, an email, a status badge, a time zone and two actions
+- **WHEN** it is rendered
+- **THEN** in each row the name and the status badge share the first line, the email and the time zone share the second line, and the actions sit below on their own line, in that vertical order
+- **AND** the dividers above the first row, between rows and below the last row run from the left to the right edge of the main column, the one above the first row also with the header row hidden
+- **AND** with a name that wraps to two lines and with a badge wrapped under the name, the email's and the time zone's box tops (and vertical centres) still align
+- **AND** the document has no horizontal scroll
+
+#### Scenario: web-client/R39-S2 The same narrow layout holds at every width below 64rem
+- **GIVEN** the table in a browser fixture, in separate runs at 360, 600 and 1023 CSS px
+- **WHEN** it is rendered
+- **THEN** the time zone stays on the email line, the status stays on the name line and the actions stay below, in each run
+- **AND** the table's content is not capped at 72rem and no gutter track is used
+- **AND** the row text's left edge is `--space-group` from the main column's left edge in each run
+
+#### Scenario: web-client/R39-S3 Long content wraps and keeps icon and word together
+- **GIVEN** the table in a browser fixture at 360 CSS px, in English and in Russian, with a long name, a long email, a long time zone name, the "Just added" badge in the name's badge slot, a status badge and long action labels
+- **WHEN** it is rendered
+- **THEN** no text is truncated or clipped and nothing overflows the column
+- **AND** the name cell keeps at least the name basis width (8rem) with the long time zone `America/Argentina/ComodRivadavia`, which wraps inside its track of at most half the row, and the badge wraps under the name when the name leaves no room
+- **AND** each badge keeps its icon and its word on one line
+- **AND** the document has no horizontal scroll
+
+#### Scenario: web-client/R39-S4 The Courses table is a block per row below 64rem
+- **GIVEN** the Courses table in a browser fixture, in separate runs at 360 and 1023 CSS px, with a 200-letter Cyrillic title without spaces, a short title with a target language line, and a "Rename" action
+- **WHEN** it is rendered
+- **THEN** in each row the title is on the first line, the language and its target line below it and the action on its own line below, in that vertical order
+- **AND** the title wraps and is never truncated, the dividers run from the left to the right edge of the main column, and the document has no horizontal scroll
+
+### Requirement: R40 Russian actions line
+
+In Russian, when the main container is 72rem wide or narrower, the actions of a row at 64rem and wider SHALL take their own line under the name (the title in the Courses table), spanning from the name column to the end, still with icon and word. Above 72rem, and in English at every container width, the actions SHALL stay beside the name. The width is fixed per language, with no measuring script.
+
+#### Scenario: web-client/R40-S1 Russian actions drop under the name at 72rem and go back above it
+- **GIVEN** the table in a browser fixture with Russian copy and long Russian action labels, with the main column exactly 72rem wide and then 1 CSS px wider, at 64rem and wider
+- **WHEN** it is rendered
+- **THEN** at 72rem the actions of a row sit on a second line directly under the name, starting at the name column's left edge, and the actions track no longer takes width beside the name
+- **AND** at 1 CSS px wider the actions sit beside the name again on the same line
+- **AND** in no run is any label truncated or clipped
+- **AND** in every run the header row has no overflow: the visible header cells do not overflow the table and the table's `scrollWidth` equals its `clientWidth` (the visually hidden actions `th` is excluded from the box check)
+
+#### Scenario: web-client/R40-S2 English actions stay beside the name
+- **GIVEN** the table in a browser fixture with English copy and the same long action labels, in separate runs with a main column of 64rem, 72rem and 90rem
+- **WHEN** it is rendered
+- **THEN** the actions sit on the name's line, beside it, in every run
+
+#### Scenario: web-client/R40-S3 Russian actions of the Courses table drop under the title
+- **GIVEN** the Courses table in a browser fixture with Russian copy and the action «Переименовать», with the main column exactly 72rem wide and then 1 CSS px wider, at 64rem and wider, and in a second case with English copy and a 64rem main column
+- **WHEN** it is rendered
+- **THEN** at 72rem the actions of a row sit on a second line directly under the title, starting at the title column's left edge, and the Language column keeps its place beside the title
+- **AND** at 1 CSS px wider, and in English at every width, the actions sit beside the title on the same line
+- **AND** in no run is any label truncated or clipped, and the table's `scrollWidth` equals its `clientWidth`

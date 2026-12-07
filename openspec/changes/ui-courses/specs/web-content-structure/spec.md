@@ -43,33 +43,40 @@ The teacher's page `/teacher` SHALL be the Courses page: the `h1` "Courses", the
 - **THEN** the page has no horizontal scroll, the long title wraps and is never truncated, and each row's "Rename" button is on its own line below the title and language
 - **AND** the title bar holds the h1 and the "Add course" button sits under it, and the last row is not hidden by the fixed tab bar
 
+#### Scenario: web-content-structure/R1-S7 Russian actions drop under the title on a narrow main area
+- **GIVEN** the UI language is `ru` and the backend returns a course
+- **WHEN** the teacher opens `/teacher` at 1024 CSS px and, in a second run, at 1920 CSS px
+- **THEN** at 1024 px «Переименовать» sits on its own line directly under the title, starting at the title's left edge
+- **AND** at 1920 px it sits beside the title on the same line
+- **AND** in both runs the label is not truncated or clipped, and the page has no horizontal scroll
+
 ### Requirement: R2 Create a course
 
-"Add course" SHALL open a dialog with Title, a required Course language and an optional Target language, each select offering only languages that `GET /api/languages` lists with `content` true. The form SHALL run no title or language rules of its own and show the backend's field errors under their fields, `COURSE_LIMIT_REACHED` as a banner. On success the new course SHALL be the first row; a failure SHALL keep the dialog open with its values.
+"Add course" SHALL open a dialog with Title, a required Language of instruction and an optional Target language, each select offering only languages that `GET /api/languages` lists with `content` true. The form SHALL run no title or language rules of its own and show the backend's field errors under their fields, `COURSE_LIMIT_REACHED` as a banner. On success the new course SHALL be the first row; a failure SHALL keep the dialog open with its values.
 
 #### Scenario: web-content-structure/R2-S1 The dialog offers only content languages
 - **GIVEN** `GET /api/languages` returns `en` and `ru` with `content` true and `de` with `content` false
 - **WHEN** the teacher presses "Add course"
-- **THEN** the dialog shows the fields Title, Course language and Target language, the hint under Course language, and the buttons Cancel and "Create course" (without an icon), and focus is on Title
-- **AND** the Course language select has no language chosen and offers "English" and "Russian" and not "German"
+- **THEN** the dialog shows the fields Title, Language of instruction and Target language, the hint "The languages of a course cannot be changed later." under Target language (the description of both selects), and the buttons Cancel and "Create course" (without an icon), and focus is on Title
+- **AND** the Language of instruction select has no language chosen and offers "English" and "Russian" and not "German"
 - **AND** the Target language select shows "None" and offers "None", "English" and "Russian"
 
 #### Scenario: web-content-structure/R2-S2 A course is created without a target language
 - **GIVEN** the list holds one course, "English B1", and the backend answers `POST /api/teacher/courses` with 201 and a course titled "Reading club"
-- **WHEN** the teacher enters "Reading club", chooses the course language "English", leaves the target "None" and presses "Create course"
+- **WHEN** the teacher enters "Reading club", chooses the language of instruction "English", leaves the target "None" and presses "Create course"
 - **THEN** the request body has the title "Reading club", `instructionLanguage` `en` and `targetLanguage` `null`
 - **AND** the dialog closes, "Reading club" is the first row above "English B1", the list is not requested again, and the status "Course “Reading club” added." is shown above the table
 - **AND** focus is on the "Add course" button
 
 #### Scenario: web-content-structure/R2-S3 A course is created with a target language
 - **GIVEN** the backend answers the create request with 201
-- **WHEN** the teacher enters "Russian for beginners", chooses the course language "English" and the target language "Russian" and presses "Create course"
+- **WHEN** the teacher enters "Russian for beginners", chooses the language of instruction "English" and the target language "Russian" and presses "Create course"
 - **THEN** the request body has `instructionLanguage` `en` and `targetLanguage` `ru`, and the new row shows "English" with the muted line "Target language: Russian"
 
 #### Scenario: web-content-structure/R2-S4 Missing fields are reported by the backend under their fields
 - **GIVEN** the backend answers the create request with status 400, code `VALIDATION_FAILED` and `errors` `[{field: "title", code: "REQUIRED"}, {field: "instructionLanguage", code: "REQUIRED"}]`
 - **WHEN** the teacher presses "Create course" with the empty dialog
-- **THEN** the request is sent, the message "Choose the language of the course." is shown under Course language and the translated required message under Title, and both fields are marked invalid with their message as the description
+- **THEN** the request is sent, the message "Choose the language of the course." is shown under Language of instruction and the translated required message under Title, and both fields are marked invalid with their message as the description
 - **AND** no form-level message is shown, focus is on Title, the topmost field with an error, and the dialog stays open
 
 #### Scenario: web-content-structure/R2-S5 A title the teacher already uses
@@ -86,7 +93,7 @@ The teacher's page `/teacher` SHALL be the Courses page: the `h1` "Courses", the
 
 #### Scenario: web-content-structure/R2-S7 The course limit is shown as a banner
 - **GIVEN** the list holds 20 courses and the backend answers the create request with status 409, code `COURSE_LIMIT_REACHED` and no `errors`
-- **WHEN** the teacher opens the dialog and presses "Create course"
+- **WHEN** the teacher opens the dialog, enters the title "Course 21", chooses the language of instruction "English" and presses "Create course"
 - **THEN** the "Create course" button is enabled and a request is sent whatever the count of rows
 - **AND** a danger banner "You have reached the course limit." with no number is shown in the dialog, no field is marked invalid, the dialog stays open with the entered values, and the list is unchanged
 
@@ -104,8 +111,8 @@ The teacher's page `/teacher` SHALL be the Courses page: the `h1` "Courses", the
 #### Scenario: web-content-structure/R2-S10 The language list fails to load
 - **GIVEN** `GET /api/languages` fails with a server error
 - **WHEN** the teacher opens the dialog
-- **THEN** the language selects show the translated message "The list of languages could not be loaded." with a "Try again" button, and Title stays usable
-- **AND** after the backend recovers, pressing "Try again" fills the selects with the content languages
+- **THEN** both language selects share one load: the request is sent once, one translated message "The list of languages could not be loaded." with one "Try again" button is shown for both selects, and Title stays usable
+- **AND** after the backend recovers, pressing "Try again" sends one request and fills both selects with the content languages
 
 #### Scenario: web-content-structure/R2-S11 Cancel and Escape close the dialog without a request
 - **GIVEN** the dialog is open with a title typed
@@ -118,6 +125,11 @@ The teacher's page `/teacher` SHALL be the Courses page: the `h1` "Courses", the
 - **WHEN** the teacher creates a course titled "english b1" with the language "English"
 - **THEN** the translated "title taken" message is shown under Title and focus is on Title
 - **AND** after the teacher changes the title to "English B2" and presses "Create course", the course appears as the first row
+
+#### Scenario: web-content-structure/R2-S13 A field error the form cannot place shows the form-level banner
+- **GIVEN** the backend answers the create request with status 400, code `VALIDATION_FAILED` and `errors` `[{field: "title", code: "SOMETHING_NEW"}]`, and in a second run `[{field: "color", code: "REQUIRED"}]`
+- **WHEN** the teacher presses "Create course" with a title and a language of instruction
+- **THEN** in both runs the translated form-level error banner is shown in the dialog, no field is marked invalid and shows a backend message, and the dialog stays open with the entered values
 
 ### Requirement: R3 Rename a course
 
@@ -166,7 +178,7 @@ With the UI language `ru` the Courses page and its dialogs SHALL show Russian te
 - **GIVEN** the UI language is `ru` and the backend returns a course
 - **WHEN** the teacher opens `/teacher`, the create dialog, a create that fails with `TITLE_TAKEN` and the rename dialog, then a successful create and a successful rename
 - **THEN** the rail item and the h1 read «Курсы», the header button «Добавить курс», the table named «Курсы» with columns «Название», «Язык» and «Действия», and the row action «Переименовать» with the accessible name «Переименовать: » and the title
-- **AND** the dialogs read «Новый курс» and «Переименовать курс», with the fields «Название», «Язык курса» and «Изучаемый язык» (default «Нет») and the hint «Язык курса нельзя изменить после создания.»
+- **AND** the dialogs read «Новый курс» and «Переименовать курс», with the fields «Название», «Язык обучения» and «Изучаемый язык» (default «Нет») and the hint «Языки курса нельзя изменить после создания.» under «Изучаемый язык»
 - **AND** the status messages read «Курс «…» добавлен.» and «Курс переименован: «…».», and the buttons read «Отмена», «Создать курс» and «Переименовать»
 - **AND** no text is English, and the limit banner reads «Достигнут предел числа курсов.»
 
