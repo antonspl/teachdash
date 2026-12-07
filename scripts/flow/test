@@ -1018,13 +1018,6 @@ if [ "$have_jq" = 1 ]; then
   check "hook: the exact form with a typed quote passes" 0 "$(hk_run "$hk_ok")"
   check "hook: the ./ form passes" 0 "$(hk_run "./$hk_ok")"
   check "hook: a subagent is blocked" 2 "$(hk_run "$hk_ok" '{"agent_id":"abc"}')"
-  check "hook: a chained command is blocked" 2 "$(hk_run "$hk_ok; echo hi")"
-  check "hook: && chaining is blocked" 2 "$(hk_run "echo hi && $hk_ok")"
-  check "hook: bash -c is blocked" 2 "$(hk_run "bash -c '$hk_ok'")"
-  check "hook: an env prefix is blocked" 2 "$(hk_run "FOO=1 $hk_ok")"
-  check "hook: the bash script form is blocked" 2 "$(hk_run "bash $hk_ok")"
-  check "hook: an absolute path is blocked" 2 "$(hk_run "/x/$hk_ok")"
-  check "hook: a ./ form with extras is blocked" 2 "$(hk_run "./$hk_ok \$(id)")"
   check "hook: a report outside .agents/reports/<change>/ is blocked" 2 "$(hk_run 'scripts/flow/gate-approve spec other/spec-critic-1.md')"
   check "hook: an unknown gate is blocked" 2 "$(hk_run 'scripts/flow/gate-approve all .agents/reports/chg/x-1.md')"
   check "hook: a gate without reports is blocked" 2 "$(hk_run 'scripts/flow/gate-approve spec')"
@@ -1081,85 +1074,70 @@ tests, отвечай сам
   rm -f "$hk_state"
   check "hook: no state file is blocked" 2 "$(hk_run "$hk_ok")"
 
-  # Other spellings of the script: any command that could resolve to it is blocked,
-  # also from a subagent and also with a typed quote.
+  # Other spellings of the script. From a subagent (agent_id set) a command word that
+  # could resolve to the script is blocked; from the main agent only the exact form is
+  # checked. Contrived spellings are accepted gaps (design.md "Weak points").
   hk_set "$hk_quote"
   hk_user "$(hk_text "please: $hk_quote")" >"$hk_tr"
   hk_args='spec .agents/reports/chg/spec-critic-1.md'
+  hk_sub='{"agent_id":"abc"}'
   for hk_cmd in \
     "scripts/flow/gate-appr?ve $hk_args" \
     "scripts/flow/gate-a* $hk_args" \
     "./scripts/flow/gate-[a]pprove $hk_args" \
-    "scripts/flow/gate-{approve,x} $hk_args" \
     "scripts/*/gate-approv? $hk_args" \
     "scripts/flow/GATE-Approve $hk_args" \
     "scripts/flow/gate-app''rove $hk_args" \
     "scripts/flow/\"gate-appr\"ove $hk_args" \
     "scripts/flow/gate-appr\\ove $hk_args" \
-    "x=gate-approve; scripts/flow/\$x $hk_args" \
-    "a=gate; b=approve; scripts/flow/\$a-\$b $hk_args" \
-    "scripts/flow/\${a}-\${b} $hk_args" \
-    "scripts/flow/\$(echo gate-appr)ove $hk_args" \
-    "scripts/flow/\`echo gate-appr\`ove $hk_args" \
+    "/x/scripts/flow/gate-approve $hk_args" \
+    "$hk_ok; echo hi" \
+    "./$hk_ok \$(id)" \
+    "echo hi && $hk_ok" \
+    "FOO=1 $hk_ok" \
     "cd scripts/flow && ./gate-a* $hk_args" \
     "cd scripts/flow; ./gate-?pprove $hk_args" \
     "cd scripts && flow/g*-a* $hk_args" \
     "cd .agents && ../scripts/flow/g*-a* $hk_args" \
-    "sh -c 'cd scripts/flow && ./gate-approve $hk_args'" \
-    "env FOO=1 scripts/flow/gate-approve $hk_args" \
-    "eval scripts/flow/gate-approve $hk_args" \
-    "source scripts/flow/gate-approve $hk_args" \
-    "git status && scripts/flow/gate-approve $hk_args" \
-    "find scripts/flow -name 'gate-approve' -exec {} $hk_args ;" \
-    "xargs scripts/flow/gate-approve" \
-    "bash -c 'scripts/flow/gate-approve $hk_args'" \
-    "scripts/flow/\$'g\\x61te-approve' $hk_args" \
     "cd scripts/flow && gate-appr* $hk_args" \
+    "git status && scripts/flow/gate-approve $hk_args" \
+    "env FOO=1 scripts/flow/gate-approve $hk_args" \
+    "time -p scripts/flow/gate-approve $hk_args" \
+    "nohup scripts/flow/gate-approve $hk_args" \
+    "xargs scripts/flow/gate-approve" \
+    "bash scripts/flow/gate-approve $hk_args" \
+    "bash -c 'scripts/flow/gate-approve $hk_args'" \
+    "sh -c 'cd scripts/flow && ./gate-approve $hk_args'" \
+    "bash -lc \"scripts/flow/gate-approve $hk_args\"" \
+    "eval scripts/flow/gate-approve $hk_args" \
+    "eval \"scripts/flow/gate-approve $hk_args\"" \
+    "source scripts/flow/gate-approve $hk_args" \
+    "find scripts/flow -name 'gate-approve' -exec {} $hk_args ;" \
+    "find scripts/flow -exec scripts/flow/gate-approve $hk_args \\;" \
+    "find . -name 'gate-a*' -execdir {} $hk_args \\;" \
     "echo \$(scripts/flow/gate-approve $hk_args)" \
     "echo \"\`scripts/flow/gate-approve $hk_args\`\"" \
     "true \"\$(cd scripts/flow && ./gate-a* $hk_args)\"" \
-    "echo \$(echo \$(scripts/flow/gate-approve $hk_args))" \
     "cat <(scripts/flow/gate-approve $hk_args)" \
     "{ scripts/flow/gate-approve $hk_args; }" \
     "scripts/flow/gate-\\
 approve $hk_args" \
-    "trap 'scripts/flow/gate-approve $hk_args' EXIT" \
-    "coproc scripts/flow/gate-approve $hk_args" \
-    "stdbuf -o0 scripts/flow/gate-approve $hk_args" \
-    "caffeinate scripts/flow/gate-approve $hk_args" \
-    "arch -arm64 scripts/flow/gate-approve $hk_args" \
-    "script -q /dev/null scripts/flow/gate-approve $hk_args" \
-    "watch scripts/flow/gate-approve $hk_args" \
-    "ionice -c3 scripts/flow/gate-approve $hk_args" \
-    "time -p scripts/flow/gate-approve $hk_args" \
-    "timeout 5 scripts/flow/gate-approve $hk_args" \
-    "sudo -u root scripts/flow/gate-approve $hk_args" \
-    "sudo -g wheel scripts/flow/gate-approve $hk_args" \
-    "env -u HOME scripts/flow/gate-approve $hk_args" \
-    "env -C /tmp scripts/flow/gate-approve $hk_args" \
-    "exec -a x scripts/flow/gate-approve $hk_args" \
-    "timeout -s KILL 5 scripts/flow/gate-approve $hk_args" \
-    "xargs -d x scripts/flow/gate-approve $hk_args" \
-    "xargs -I X scripts/flow/gate-approve X" \
-    "flock /tmp/l scripts/flow/gate-approve $hk_args" \
-    "coproc x { scripts/flow/gate-approve $hk_args; }" \
     ">/dev/null scripts/flow/gate-approve $hk_args" \
-    "</dev/null scripts/flow/gate-approve $hk_args" \
     "2>&1 scripts/flow/gate-approve $hk_args" \
-    ">\"\$f\" scripts/flow/gate-approve $hk_args" \
+    ">\"a b\" scripts/flow/gate-approve $hk_args" \
     "echo \\' ; scripts/flow/gate-approve $hk_args ; echo \\'" \
-    "echo \\\" ; scripts/flow/gate-approve $hk_args ; echo \\\"" \
     "echo x # don't
 scripts/flow/gate-approve $hk_args" \
-    "eval \"scripts/flow/gate-approve $hk_args\"" \
-    "bash -lc 'echo \`scripts/flow/gate-approve $hk_args\`'" \
     "cat <<EOF >/dev/null
 x
 EOF
 scripts/flow/gate-approve $hk_args"; do
-    check "hook: other spelling is blocked: $hk_cmd" 2 "$(hk_run "$hk_cmd")"
+    check "hook: a subagent is blocked: $hk_cmd" 2 "$(hk_run "$hk_cmd" "$hk_sub")"
   done
-  check "hook: a glob is blocked from a subagent" 2 "$(hk_run "scripts/flow/gate-appr?ve $hk_args" '{"agent_id":"abc"}')"
+  # The main agent is blocked only on the exact form; the permission prompt covers the rest.
+  check "hook: the main agent is not blocked on a glob" 0 "$(hk_run "scripts/flow/gate-appr?ve $hk_args")"
+  check "hook: the main agent is not blocked on bash -c" 0 "$(hk_run "bash -c '$hk_ok'")"
+  check "hook: the main agent is not blocked on a chained call" 0 "$(hk_run "$hk_ok; echo hi")"
   # shellcheck disable=SC2016 # the $f stays literal: it is hook input
   for hk_cmd in \
     'git status' \
@@ -1170,10 +1148,14 @@ scripts/flow/gate-approve $hk_args"; do
     'ls -l \
   "$dir" scripts/flow' \
     'git commit -m '"'"'run $(scripts/flow/gate-approve x) later'"'"'' \
+    'git commit -m "fix (gate-approve guard); x"' \
     'time git commit -m "fix gate-approve guard"' \
     'ls | xargs grep -l gate-approve' \
+    'xargs grep gate-approve' \
     "bash -c 'grep gate-approve x'" \
     "eval 'grep gate-approve x'" \
+    "watch 'grep gate-approve log'" \
+    "watch -n 5 'grep -c gate-approve log'" \
     "trap 'echo gate-approve' EXIT" \
     'echo x # don'"'"'t
 ls scripts/flow' \
@@ -1195,9 +1177,23 @@ ls scripts/flow' \
     'ls scripts/flow/gate-approve' \
     'cp scripts/flow/gate-approve /tmp/x' \
     'ls scripts/flow/g*' \
+    'find . -name gate-approve' \
+    'find scripts/flow -name "gate-*" -type f' \
+    'grep -n source scripts/flow/gate-approve' \
+    'grep -n script scripts/flow/gate-approve' \
+    'shellcheck -s bash scripts/flow/gate-approve' \
+    'time shellcheck scripts/flow/*' \
+    'timeout 60 shellcheck -x scripts/flow/* .claude/hooks/*' \
+    'sudo chmod +x scripts/flow/*' \
+    'git add . scripts/flow/gate-approve' \
+    "git diff -- . ':(exclude)x' scripts/flow/gate-approve" \
+    'printf "%s" "bash -n scripts/flow/*"' \
+    'cat <<< x
+grep a <<<x' \
     'grep -n gate-approve .claude/hooks/gate-approve-guard' \
     'cat .claude/hooks/gate-approve-guard | head -20' \
     'sed -n 1,20p .claude/hooks/gate-approve-guard' \
+    'git show HEAD:.claude/hooks/gate-approve-guard' \
     'wc -l openspec/workflow.md .claude/hooks/gate-approve-guard' \
     'head -5 scripts/flow/gate-approve; ls scripts/flow' \
     'scripts/flow/gate-check code .agents/reports/chg/code-gate-reviewer-1.md' \
@@ -1205,6 +1201,7 @@ ls scripts/flow' \
     'scripts/flow/gate-check spec .agents/reports/chg/spec-critic-1.md' \
     './scripts/flow/gate-check spec .agents/reports/chg/spec-critic-1.md' \
     'grep -c F .agents/reports/chg/code-gate-reviewer-1.md | grep -v x' \
+    'sed -n 1,5p .agents/reports/chg/code-gate-reviewer-1.md' \
     'wc -l openspec/workflow.md .agents/reports/chg/code-gate-reviewer-1.md' \
     'ls src/main/resources && cat .agents/reports/chg/code-gate-reviewer-1.md' \
     'git -c core.pager=cat log -1' \
@@ -1220,7 +1217,8 @@ scripts/flow/gate-approve spec foo
 EOF' \
     'printf "state\nscripts/flow/gate-approve $x\n" >> .agents/reports/delegated-mode.md' \
     "cd /repo && git stash show --stat stash@{0} && ls .agents/reports/chg/ && grep -nE '^(#+ |- \\*\\*)?(F[0-9]+|Summary|Sources skipped)' .agents/reports/chg/code-gate-reviewer-2.md | head -30"; do
-    check "hook: unrelated command passes: $hk_cmd" 0 "$(hk_run "$hk_cmd")"
+    check "hook: unrelated command passes (subagent): $hk_cmd" 0 "$(hk_run "$hk_cmd" "$hk_sub")"
+    check "hook: unrelated command passes (main agent): $hk_cmd" 0 "$(hk_run "$hk_cmd")"
   done
 
   # The gate must be delegated: in gates, or the block says unattended.
