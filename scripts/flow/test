@@ -1076,6 +1076,8 @@ tests, отвечай сам
   printf '%s\n' 'change: other' 'issue: 9' "delegation: $hk_quote" >"$hk_state"
   hk_user "$(hk_text "$hk_quote")" >"$hk_tr"
   check "hook: no state block for the change is blocked" 2 "$(hk_run "$hk_ok")"
+  printf '%s\n' 'change: chg' 'issue: 7' "delegation: $hk_quote" '' 'change: chg' 'issue: 8' "delegation: $hk_quote" >"$hk_state"
+  check "hook: two state blocks for one change are blocked" 2 "$(hk_run "$hk_ok")"
   rm -f "$hk_state"
   check "hook: no state file is blocked" 2 "$(hk_run "$hk_ok")"
 
@@ -1101,13 +1103,22 @@ tests, отвечай сам
     "scripts/flow/\`echo gate-appr\`ove $hk_args" \
     "cd scripts/flow && ./gate-a* $hk_args" \
     "cd scripts/flow; ./gate-?pprove $hk_args" \
-    "cp scripts/flow/gate-appr?ve /tmp/x" \
-    "ls scripts/flow/gate-approve" \
-    "cat scripts/flow/gate-approve" \
-    "python3 -c \"import os; os.system('scripts/flow/gate-'+'approve')\"" \
+    "cd scripts && flow/g*-a* $hk_args" \
+    "cd .agents && ../scripts/flow/g*-a* $hk_args" \
+    "sh -c 'cd scripts/flow && ./gate-approve $hk_args'" \
+    "env FOO=1 scripts/flow/gate-approve $hk_args" \
+    "eval scripts/flow/gate-approve $hk_args" \
+    "source scripts/flow/gate-approve $hk_args" \
+    "git status && scripts/flow/gate-approve $hk_args" \
+    "find scripts/flow -name 'gate-approve' -exec {} $hk_args ;" \
+    "xargs scripts/flow/gate-approve" \
     "bash -c 'scripts/flow/gate-approve $hk_args'" \
     "scripts/flow/\$'g\\x61te-approve' $hk_args" \
-    "echo scripts/flow/gate-a* | xargs sh"; do
+    "cd scripts/flow && gate-appr* $hk_args" \
+    "cat <<EOF >/dev/null
+x
+EOF
+scripts/flow/gate-approve $hk_args"; do
     check "hook: other spelling is blocked: $hk_cmd" 2 "$(hk_run "$hk_cmd")"
   done
   check "hook: a glob is blocked from a subagent" 2 "$(hk_run "scripts/flow/gate-appr?ve $hk_args" '{"agent_id":"abc"}')"
@@ -1121,7 +1132,36 @@ tests, отвечай сам
     'git commit -m "fix gate-return and the approval text"' \
     'ls .agents/reports/chg/*.md' \
     'grep -rn "approve" openspec/*.md' \
-    'cat scripts/flow/lib.sh'; do
+    'cat scripts/flow/lib.sh' \
+    'cat scripts/flow/gate-approve' \
+    'ls scripts/flow/gate-approve' \
+    'cp scripts/flow/gate-approve /tmp/x' \
+    'ls scripts/flow/g*' \
+    'grep -n gate-approve .claude/hooks/gate-approve-guard' \
+    'cat .claude/hooks/gate-approve-guard | head -20' \
+    'sed -n 1,20p .claude/hooks/gate-approve-guard' \
+    'wc -l openspec/workflow.md .claude/hooks/gate-approve-guard' \
+    'head -5 scripts/flow/gate-approve; ls scripts/flow' \
+    'scripts/flow/gate-check code .agents/reports/chg/code-gate-reviewer-1.md' \
+    'scripts/flow/gate-check code .agents/reports/chg/visual-reviewer-1.md' \
+    'scripts/flow/gate-check spec .agents/reports/chg/spec-critic-1.md' \
+    './scripts/flow/gate-check spec .agents/reports/chg/spec-critic-1.md' \
+    'grep -c F .agents/reports/chg/code-gate-reviewer-1.md | grep -v x' \
+    'wc -l openspec/workflow.md .agents/reports/chg/code-gate-reviewer-1.md' \
+    'ls src/main/resources && cat .agents/reports/chg/code-gate-reviewer-1.md' \
+    'git -c core.pager=cat log -1' \
+    'gh pr checks 302' \
+    'scripts/flow/pr-draft chg' \
+    'scripts/flow/pr-ready' \
+    'git commit -m "update scripts/flow/gate-approve docs; x=$y"' \
+    "grep -nE '^...F[0-9]+' .agents/reports/chg/code-gate-reviewer-2.md | cut -c1-120; grep -n 'Sources skipped' .agents/reports/chg/code-gate-reviewer-2.md" \
+    "grep -nE 'gate-approve|foo' openspec/workflow.md" \
+    'cat >> notes.md <<EOF
+run "$x" via scripts/flow/gate-approve and quotes
+scripts/flow/gate-approve spec foo
+EOF' \
+    'printf "state\nscripts/flow/gate-approve $x\n" >> .agents/reports/delegated-mode.md' \
+    "cd /repo && git stash show --stat stash@{0} && ls .agents/reports/chg/ && grep -nE '^(#+ |- \\*\\*)?(F[0-9]+|Summary|Sources skipped)' .agents/reports/chg/code-gate-reviewer-2.md | head -30"; do
     check "hook: unrelated command passes: $hk_cmd" 0 "$(hk_run "$hk_cmd")"
   done
 

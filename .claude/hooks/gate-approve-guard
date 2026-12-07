@@ -2,8 +2,10 @@
 # PreToolUse hook for Bash. Lets `scripts/flow/gate-approve` run only as the main
 # session, in one of two exact forms, and only when the engineer's delegation
 # quote of that issue was typed in the main transcript. Exit 2 blocks. Any parse
-# error blocks. A command passes only if no name, quoted or case-changed spelling,
-# glob or expansion in it could resolve to the script. Weak points are recorded in
+# error blocks. Any other command passes unless it would run the script: its
+# command word (or a word after an interpreter or prefix) resolves, by name, quote,
+# case, glob or expansion, to gate-approve. Commands that only mention the script
+# or this hook (grep, cat, git, heredocs) pass. Weak points are recorded in
 # openspec/changes/lean-unattended-orchestration/design.md ("Weak points").
 # FLOW_STATE_FILE overrides the state file path (tests).
 set -u
@@ -23,45 +25,84 @@ cmd=$(jq -r '.tool_input.command // ""' <<<"$raw" 2>/dev/null) || block "unparse
 
 form='^(\./)?scripts/flow/gate-approve( [A-Za-z0-9_./-]+)+$'
 if ! [[ $cmd =~ $form ]]; then
-  # Not the exact form: pass only a command that cannot resolve to the script. The
-  # check works on the lower-case command without quote marks and backslashes (the
-  # file system may ignore case), with $(...), ${...}, $name, backticks and {a,b}
-  # turned into `*`.
+  # Not the exact form. The command is lower-cased, cut into segments at ; & | ( )
+  # and newlines outside quotes, quote marks and backslashes are dropped, and
+  # $(...), ${...}, $name, backticks and {a,b} become `*`.
   low=$(printf '%s' "$cmd" | tr '[:upper:]' '[:lower:]')
-  dq=${low//[\'\"\\]/}
-  rest=${dq//gate-check/}
-  rest=${rest//gate-status/}
-  rest=${rest//gate-request/}
-  case $rest in
-    *gate-approve*) block "gate-approve is allowed only as scripts/flow/gate-approve <gate> <report>... or the ./ form, alone" ;;
-  esac
-  indirect=0
-  case $rest in
-    *'$'* | *'`'* | *eval* | *source* | *xargs* | *exec* | *' -c'* | *'env '* | *'<<'*) indirect=1 ;;
-  esac
-  case $rest in
-    *gate-* | *e-app* | *-appr*)
-      if [ "$indirect" = 1 ] || [[ $rest == *flow* ]] || [[ $rest == *scripts* ]]; then
-        block "the command may name gate-approve through a variable, a quote or another spelling"
-      fi
+  case $low in
+    *'<<'*)
+      # a heredoc body is text, not commands: drop the lines up to its delimiter
+      low=$(printf '%s' "$low" | awk '
+        skip != "" { t = $0; gsub(/^[ \t]+|[ \t]+$/, "", t); if (t == skip) skip = ""; next }
+        { print }
+        match($0, /<<-?[ \t]*["\047]?[a-z0-9_]+/) {
+          d = substr($0, RSTART, RLENGTH); sub(/^<<-?[ \t]*["\047]?/, "", d); skip = d
+        }')
       ;;
   esac
+  low=${low//\\/}
   # shellcheck disable=SC2016 # the sed patterns match a literal $
-  expanded=$(printf '%s' "$rest" | sed -E 's/\$\([^)]*\)/*/g; s/\$\{[^}]*\}/*/g; s/\$[A-Za-z_][A-Za-z0-9_]*/*/g; s/`[^`]*`/*/g; s/\{[^}]*\}/*/g' | tr ';&|()<>' '       ')
-  root_low=$(printf '%s' "$root" | tr '[:upper:]' '[:lower:]')
-  set -f # the tokens are patterns: do not expand them against the directory
-  for tok in $expanded; do
-    case $tok in
+  expanded=$(printf '%s' "$low" | sed -E 's/\$'"'"'[^'"'"']*'"'"'/*/g; s/\$\([^)]*\)/*/g; s/\$\{[^}]*\}/*/g; s/\$[A-Za-z_][A-Za-z0-9_]*/*/g; s/`[^`]*`/*/g; s/\{[^}]*\}/*/g')
+  segments=$(printf '%s' "$expanded" | awk -v RS='\001' '{
+    n = length($0); q = ""; out = ""
+    for (i = 1; i <= n; i++) {
+      c = substr($0, i, 1)
+      if (q != "") {
+        if (c == q) q = ""
+        else if (c ~ /[\n;&|()<>]/) out = out " "
+        else out = out c
+      } else if (c == "\047" || c == "\042") q = c
+      else if (c ~ /[\n;&|()]/) out = out "\n"
+      else if (c == "<" || c == ">") out = out " "
+      else out = out c
+    }
+    print out }')
+  # Could this word, by its last path part, be the script?
+  names_script() {
+    local part=${1##*/} literal
+    [ -n "$part" ] || return 1
+    [ "$part" = gate-approve ] && return 0
+    case $part in
       *'*'* | *'?'* | *'['*) ;;
-      *) continue ;;
+      *) return 1 ;;
     esac
-    literal=${tok//[\*\?\[\]]/}
-    [ "${#literal}" -ge 2 ] || continue
-    for candidate in gate-approve ./gate-approve scripts/flow/gate-approve ./scripts/flow/gate-approve "$root_low/scripts/flow/gate-approve"; do
-      # shellcheck disable=SC2053 # the token is a glob pattern on purpose
-      [[ $candidate == $tok ]] && block "a glob or expansion could resolve to gate-approve: $tok"
+    literal=${part//[\*\?\[\]]/}
+    if [ "${#literal}" -lt 2 ]; then
+      # a bare expansion used as the command: suspect only next to the flow scripts
+      [[ $low == *scripts/flow* || $low == *gate-* ]] && return 0
+      return 1
+    fi
+    # shellcheck disable=SC2053 # the part is a glob pattern on purpose
+    [[ gate-approve == $part ]]
+  }
+  set -f
+  while IFS= read -r line; do
+    read -r -a toks <<<"$line"
+    all=0
+    first=1
+    for tok in "${toks[@]+"${toks[@]}"}"; do
+      if [ "$all" = 1 ]; then
+        names_script "$tok" && block "this command would run gate-approve: $tok"
+        continue
+      fi
+      if [ "$first" = 1 ] && [[ $tok =~ ^[a-z_][a-z0-9_]*=(.*)$ ]]; then
+        names_script "${BASH_REMATCH[1]}" && block "this command would run gate-approve: $tok"
+        continue
+      fi
+      case ${tok##*/} in
+        then | do | else | if | elif | while | until | '!' | '{') continue ;;
+        bash | sh | zsh | dash | ksh | source | . | eval | exec | env | xargs | command | builtin | nohup | time | sudo | nice | setsid | timeout | -exec | -execdir | -ok)
+          all=1
+          first=0
+          continue
+          ;;
+      esac
+      if [ "$first" = 1 ]; then
+        names_script "$tok" && block "this command would run gate-approve: $tok"
+        first=0
+      fi
     done
-  done
+  done <<<"$segments"
   exit 0
 fi
 [ "$(jq 'has("agent_id") and .agent_id != null' <<<"$raw" 2>/dev/null)" = false ] || block "a subagent may not run gate-approve"
@@ -81,15 +122,18 @@ change=${BASH_REMATCH[2]}
 
 state_file=${FLOW_STATE_FILE:-$root/.agents/reports/delegated-mode.md}
 [ -f "$state_file" ] || block "no state file"
+# One block per change: with two blocks the hook and gate-check could pick different issues.
 issue=$(awk -v change="$change" '
-  BEGIN { RS = ""; FS = "\n" }
+  BEGIN { RS = ""; FS = "\n"; count = 0 }
   { c = ""; n = ""
     for (i = 1; i <= NF; i++) {
       if ($i == "change: " change) c = 1
       if ($i ~ /^issue: [0-9]+$/) n = substr($i, 8)
     }
-    if (c && n != "") { print n; exit } }' "$state_file") || block "cannot read the state file"
+    if (c) { count++; if (n != "") first = n } }
+  END { if (count > 1) print "many"; else if (count == 1) print first }' "$state_file") || block "cannot read the state file"
 [ -n "$issue" ] || block "no state file block for change $change"
+[ "$issue" != many ] || block "more than one state file block for change $change"
 gate_delegated "$state_file" "$issue" "$gate" || block "the $gate gate is not delegated for issue #$issue (not in gates, not unattended)"
 quote=$(state_get "$state_file" "$issue" delegation) || block "no delegation quote for issue #$issue"
 quote=$(norm_quote "$quote")

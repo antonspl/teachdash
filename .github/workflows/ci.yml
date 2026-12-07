@@ -101,7 +101,8 @@ jobs:
         run: |
           find scripts/flow -maxdepth 1 -type f -print0 | sort -z \
             | xargs -0 shellcheck -x -P SCRIPTDIR scripts/setup-agents \
-            scripts/check-scenario-coverage.sh scripts/test-scenario-coverage.sh
+            scripts/check-scenario-coverage.sh scripts/test-scenario-coverage.sh \
+            .claude/hooks/gate-approve-guard
           scripts/setup-agents
           roles=$(find .agents/roles -maxdepth 1 -name '*.md' | wc -l)
           for dir in .claude/agents .opencode/agents .codex/agents; do
