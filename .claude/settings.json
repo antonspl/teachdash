@@ -79,6 +79,14 @@
       "Edit(/.codex/rules/**)"
     ],
     "deny": [
+      "Bash(git push --mirror)",
+      "Bash(git push --mirror *)",
+      "Bash(git push * --mirror)",
+      "Bash(git push * --mirror *)",
+      "Bash(git push --delete *)",
+      "Bash(git push * --delete *)",
+      "Bash(git push -d *)",
+      "Bash(git push * -d *)",
       "Bash(git push --force)",
       "Bash(git push --force *)",
       "Bash(git push * --force)",

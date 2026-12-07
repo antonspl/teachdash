@@ -131,6 +131,13 @@ AWK_STATE_PARSE='
   }
 '
 
+# state_blank_lines <file>: prints the file with lines of only spaces or tabs made
+# empty, so awk paragraph mode (RS = "") splits blocks there too and two issue
+# blocks never merge into one.
+state_blank_lines() {
+  sed 's/^[[:space:]]*$//' "$1"
+}
+
 # state_get <file> <issue> <key>: prints the value, returns 1 if the issue or
 # the key is missing.
 state_get() {
@@ -147,7 +154,7 @@ state_get() {
       }
     }
     END { exit hit ? 0 : 1 }
-  ' "$1"
+  ' <(state_blank_lines "$1")
 }
 
 # state_set <file> <issue> <key> <value>: sets the key in the issue's block,
@@ -183,7 +190,7 @@ state_set() {
       if (!done) blocks[++n] = "issue: " issue "\n" (key == "issue" ? "" : line "\n")
       for (k = 1; k <= n; k++) print (k > 1 ? "\n" : "") blocks[k]
     }
-  ' "$file" >"$tmp" || { rm -f "$tmp"; die "could not update $file"; }
+  ' <(state_blank_lines "$file") >"$tmp" || { rm -f "$tmp"; die "could not update $file"; }
   cat "$tmp" >"$file"
   rm -f "$tmp"
 }
@@ -242,17 +249,20 @@ norm_quote() {
 
 # gate_delegated <state file> <issue> <gate>: succeeds if the gate is named in the
 # block's `gates` (as a word; "test" also names the tests gate) or the block says
-# `unattended: yes`.
+# `unattended: yes`. `gates` may hold only gate names: any other word (such as
+# "not" in "spec, not tests") delegates nothing.
 gate_delegated() {
   local gates unattended word
   if unattended=$(state_get "$1" "$2" unattended) && [ "$(printf '%s' "$unattended" | tr '[:upper:]' '[:lower:]')" = yes ]; then return 0; fi
   gates=$(state_get "$1" "$2" gates) || return 1
   gates=$(printf '%s' "$gates" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z\n' ' ')
+  local hit=1
   for word in $gates; do
-    [ "$word" != "$3" ] || return 0
-    [ "$3 $word" != "tests test" ] || return 0
+    case $word in spec | test | tests | code | archived) ;; *) return 1 ;; esac
+    [ "$word" != "$3" ] || hit=0
+    [ "$3 $word" != "tests test" ] || hit=0
   done
-  return 1
+  return $hit
 }
 
 # only_bookkeeping <from> <to>: succeeds if the commits between the two touch only

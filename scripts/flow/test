@@ -1297,6 +1297,17 @@ state_set "$sf2" 298 unattended no
 check "state_set replaces a key written with a capital and a bullet" no "$(state_get "$sf2" 298 unattended)"
 check "state_set keeps one unattended line" 1 "$(grep -ci 'unattended' "$sf2")"
 
+# A line of only spaces or tabs separates blocks like an empty line.
+sf3=$work/state3.md
+printf '%s\n' 'issue: 1' 'state: active' ' ' 'issue: 22' 'unattended: yes' $'\t' 'issue: 5' 'gates: spec, not tests' >"$sf3"
+check "state_get does not read another block across a line of spaces" 1 "$(state_get "$sf3" 1 unattended >/dev/null; echo $?)"
+check "gate_delegated does not take another block's unattended" 1 "$(gate_delegated "$sf3" 1 code; echo $?)"
+state_set "$sf3" 1 state parked
+check "state_set across a line of spaces changes only its block" "parked active" "$(state_get "$sf3" 1 state) $(state_get "$sf3" 22 state || echo active)"
+check "state_set across a line of spaces keeps the other block" yes "$(state_get "$sf3" 22 unattended)"
+check "gate_delegated refuses a word that is not a gate name" 1 "$(gate_delegated "$sf3" 5 tests; echo $?)"
+check "gate_delegated refuses the other gates too when gates has a stray word" 1 "$(gate_delegated "$sf3" 5 spec; echo $?)"
+
 # pr-draft writes the Delegation: line from the state file when the PR is created.
 if [ "$have_jq" = 1 ]; then
   mkdir -p "$work/fakedraft" "$gc/.github"
