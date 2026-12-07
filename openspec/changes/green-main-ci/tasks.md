@@ -22,7 +22,7 @@ Each group fixes only reads right after `goto`, `setViewportSize`, `click` or `w
 - [ ] 3.1 Group (a): `rail.spec.ts`.
 - [ ] 3.2 Group (b): `courses`, `adminTeachers`, `adminDialogs`.
 - [ ] 3.3 Group (c): `selectArrow`, `dataTable`, `tooltip`.
-- [ ] 3.4 Group (d): `fieldStates`, `profile`, `russianFit`, `uiLanguage`, `menu`, `busyButton`, `skeleton`, `icons`, `focusRing`, `auth`, `chevron`.
+- [ ] 3.4 Group (d): `fieldStates`, `profile`, `russianFit`, `uiLanguage`, `menu`, `busyButton`, `skeleton`, `icons`, `focusRing`, `auth`, `chevron`, `fieldErrors`.
 
 ## 4. Vitest (frontend/src)
 

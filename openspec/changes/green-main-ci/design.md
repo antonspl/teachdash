@@ -29,7 +29,7 @@ Non-goals: product or UI change, spec change, `ci.yml` change, PR e2e policy (is
 | web-client R30-S6 `fieldStates.spec.ts:130` (inferred cause) | heading wait inside `goToProfile`; `toHaveValue` after `fill` |
 | web-auth R5-S1 `auth.spec.ts` (inferred cause) | wait for the email field and `toHaveValue` in `logIn` after `clearCookies` |
 
-Sweep (task 3, four groups, D18) covers the other ~270 measurement lines in 18 spec files, fixing only reads that follow `goto`, `setViewportSize`, `click` or `waitFor` without a settled state. Known likely sites: `rail.spec.ts:491`, `:696`; `courses.spec.ts:499`. Existing `waitForTimeout` at `dataTable.spec.ts:492`, `:548` and `rail.spec.ts:477`: one that waits for layout to settle is replaced with `settle`/`stableBox`; one that deliberately lets time pass to prove that something does not happen stays, with the reason in the implementer report. No new `waitForTimeout`.
+Sweep (task 3, four groups, D18) covers the other ~270 measurement lines in 19 spec files, fixing only reads that follow `goto`, `setViewportSize`, `click` or `waitFor` without a settled state. Known likely sites: `rail.spec.ts:491`, `:696`; `courses.spec.ts:499`. Existing `waitForTimeout` at `dataTable.spec.ts:492`, `:548` and `rail.spec.ts:477`: one that waits for layout to settle is replaced with `settle`/`stableBox`; one that deliberately lets time pass to prove that something does not happen stays, with the reason in the implementer report. No new `waitForTimeout`.
 
 ### Dec 2-6 failures (D13)
 
