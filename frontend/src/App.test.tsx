@@ -81,27 +81,32 @@ test('[web-auth/R2-S1] Anonymous user opening a cabinet goes to login', async ()
   expect(screen.queryByText(en.rail.courses)).toBeNull()
 })
 
-test('[web-content-structure/R1-S2] The teacher lands on Courses at /teacher; the admin and the student have no Courses item', async () => {
-  setWide(true)
-  fetchMock.mockResolvedValueOnce(userResponse('TEACHER'))
-  const teacher = open('/', true)
-  const nav = await screen.findByRole('navigation', { name: en.rail.label })
-  const link = within(nav).getByRole('link', { name: en.rail.courses })
-  expect(link.getAttribute('href')).toBe('/teacher')
-  expect(link.getAttribute('aria-current')).toBe('page')
-  teacher.unmount()
+test.each([true, false])(
+  '[web-content-structure/R1-S2] The teacher lands on Courses at /teacher; the admin and the student have no Courses item (wide: %s)',
+  async (wide) => {
+    setWide(wide)
+    fetchMock.mockResolvedValueOnce(userResponse('TEACHER'))
+    const teacher = open('/', wide)
+    const nav = await screen.findByRole('navigation', { name: en.rail.label })
+    const link = within(nav).getByRole('link', { name: en.rail.courses })
+    expect(link.getAttribute('href')).toBe('/teacher')
+    expect(link.getAttribute('aria-current')).toBe('page')
+    teacher.unmount()
 
-  for (const role of ['ADMIN', 'STUDENT']) {
-    fetchMock.mockResolvedValueOnce(userResponse(role))
-    const view = open('/', true)
-    const rail = await screen.findByRole('navigation', { name: en.rail.label })
-    expect(
-      within(rail).queryByRole('link', { name: en.rail.courses }),
-      role,
-    ).toBeNull()
-    view.unmount()
-  }
-})
+    for (const role of ['ADMIN', 'STUDENT']) {
+      fetchMock.mockResolvedValueOnce(userResponse(role))
+      const view = open('/', wide)
+      const rail = await screen.findByRole('navigation', {
+        name: en.rail.label,
+      })
+      expect(
+        within(rail).queryByRole('link', { name: en.rail.courses }),
+        role,
+      ).toBeNull()
+      view.unmount()
+    }
+  },
+)
 
 test('[web-auth/R2-S2] Root path sends each role to its cabinet', async () => {
   const cases = [

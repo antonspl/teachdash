@@ -32,6 +32,20 @@ function tokenOf(page: Page, property: string, token: string) {
   )
 }
 
+// The number of text lines a link's label occupies.
+function lineCount(link: ReturnType<Page['locator']>) {
+  return link.evaluate((node) => {
+    const tops = new Set<number>()
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+    while (walker.nextNode()) {
+      const range = document.createRange()
+      range.selectNodeContents(walker.currentNode)
+      for (const rect of range.getClientRects()) tops.add(Math.round(rect.top))
+    }
+    return tops.size
+  })
+}
+
 test('[web-client/R36-S4] The menu has its head, labelled items and room in both layouts', async ({
   page,
   playwright,
@@ -408,6 +422,39 @@ test.describe('Desktop rail', () => {
           node.scrollHeight > node.clientHeight,
       )
       expect(clipped, `${width}: label clipped`).toBe(false)
+      expect(await lineCount(link), `${width}: teacher label lines`).toBe(1)
+
+      // the student's longer label is shown in full, wrapped if needed
+      await page.route('**/api/me', (route) =>
+        route.request().method() === 'GET'
+          ? route.fulfill({
+              json: {
+                id: '1',
+                name: 'Anna Smith',
+                email: 'anna@example.com',
+                role: 'STUDENT',
+                timeZone: 'UTC',
+              },
+            })
+          : route.fallback(),
+      )
+      await page.goto('/profile')
+      const studentLink = page
+        .getByRole('navigation', { name: ru.rail.label })
+        .getByRole('link')
+      await expect(studentLink).toHaveText(ru.cabinet.student)
+      expect(
+        await studentLink.evaluate(
+          (node) =>
+            node.scrollWidth > node.clientWidth ||
+            node.scrollHeight > node.clientHeight,
+        ),
+        `${width}: student label clipped`,
+      ).toBe(false)
+      expect(await lineCount(studentLink)).toBeGreaterThanOrEqual(1)
+      await page.unroute('**/api/me')
+      await page.goto('/profile')
+      await page.getByRole('button', { name: ru.header.profile }).waitFor()
       expect(
         await page.evaluate(
           () =>

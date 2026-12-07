@@ -516,6 +516,11 @@ test('[web-content-structure/R2-S9] The dialog is locked while the request runs'
       name: en.courses.create.cancel,
     }).disabled,
   ).toBe(true)
+  expect(
+    within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: en.ui.closeDialog,
+    }).disabled,
+  ).toBe(true)
   fireEvent(dialog, new Event('cancel', { cancelable: true }))
   expect(screen.queryByRole('dialog')).toBeTruthy()
   create.release(json(course({ id: '102', title: 'Reading club' }), 201))
@@ -702,6 +707,11 @@ test('[web-content-structure/R3-S5] Rename failures and the busy state', async (
   expect(
     within(dialog).getByRole<HTMLButtonElement>('button', {
       name: en.courses.create.cancel,
+    }).disabled,
+  ).toBe(true)
+  expect(
+    within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: en.ui.closeDialog,
     }).disabled,
   ).toBe(true)
   fireEvent(dialog, new Event('cancel', { cancelable: true }))

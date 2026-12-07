@@ -45,7 +45,11 @@ test.describe('with a teacher created by the admin', () => {
       page.getByRole('heading', { name: en.rail.courses }),
     ).toBeVisible()
 
-    // The teacher can later log in with the new password.
+    // The teacher can later log in with the new password. The list is loaded first, so no
+    // request of the old session is still running when the cookies go.
+    await expect(
+      page.getByRole('table').or(page.getByText(en.courses.empty)),
+    ).toBeVisible()
     await page.context().clearCookies()
     await logIn(page, teacher.email, TEACHER_PASSWORD)
     await expect(page).toHaveURL(/\/teacher$/)

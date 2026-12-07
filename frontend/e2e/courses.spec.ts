@@ -109,6 +109,34 @@ test('[web-content-structure/R1-S6] The list fits a 360 px screen', async ({
   }
 })
 
+test('[web-content-structure/R1-S3] The empty state fits a 360 px screen in both languages', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  for (const code of ['en', 'ru'] as const) {
+    if (code === 'ru') await chooseLanguage(page, 'ru')
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto('/teacher')
+    const copy = code === 'ru' ? ru : en
+    await expect(page.getByText(copy.courses.empty)).toBeVisible()
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
+    const add = page.getByRole('button', { name: copy.courses.add })
+    const heading = page.getByRole('heading', { level: 1 })
+    const [addBox, headingBox] = [
+      (await add.boundingBox())!,
+      (await heading.boundingBox())!,
+    ]
+    expect(addBox.y).toBeGreaterThanOrEqual(headingBox.y + headingBox.height)
+    await expect(
+      page
+        .getByRole('navigation', { name: copy.rail.label })
+        .getByRole('link', { name: copy.rail.courses }),
+    ).toHaveAttribute('aria-current', 'page')
+  }
+})
+
 test('[web-content-structure/R1-S7] Russian actions drop under the title on a narrow main area', async ({
   page,
   playwright,

@@ -311,6 +311,57 @@ test('[web-client/R15-S3] Russian pages show Russian text: the Courses page and 
   expectNoEnglish('renamed')
 })
 
+test('[web-client/R15-S3] Russian Courses page: empty list, failed load and field errors', async () => {
+  let attempt = 0
+  backend('TEACHER', {
+    'GET languages': () =>
+      json(['de', 'ru'].map((code) => ({ code, content: true }))),
+    'POST teacher/courses': () => {
+      attempt += 1
+      return problem(400, 'VALIDATION_FAILED', [
+        {
+          field: 'instructionLanguage',
+          code: attempt === 1 ? 'REQUIRED' : 'UNSUPPORTED_COURSE_LANGUAGE',
+        },
+      ])
+    },
+  })
+  const empty = open('/teacher')
+  expect(await findExact(ru.courses.empty)).toBeTruthy()
+  expectNoEnglish('courses empty')
+
+  fireEvent.click(screen.getByRole('button', { name: ru.courses.add }))
+  const dialog = await screen.findByRole('dialog', {
+    name: ru.courses.create.title,
+  })
+  await within(dialog).findAllByRole('option', { name: ru.languages.de })
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: ru.courses.create.submit }),
+  )
+  expect(
+    await within(dialog).findByText(ru.courses.errors.languageRequired),
+  ).toBeTruthy()
+  expectNoEnglish('create dialog, language required')
+
+  type(ru.courses.create.titleLabel, 'Письмо')
+  type(ru.courses.create.language, 'ru')
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: ru.courses.create.submit }),
+  )
+  expect(
+    await within(dialog).findByText(ru.courses.errors.languageUnsupported),
+  ).toBeTruthy()
+  expectNoEnglish('create dialog, language unsupported')
+  empty.unmount()
+
+  backend('TEACHER', {
+    'GET teacher/courses': () => problem(500, 'INTERNAL_ERROR'),
+  })
+  open('/teacher')
+  expect(await screen.findByText(ru.courses.loadFailed)).toBeTruthy()
+  expectNoEnglish('courses load failed')
+})
+
 test('[web-content-structure/R4-S1] The page and dialogs read in Russian', async () => {
   const course = {
     id: '7',

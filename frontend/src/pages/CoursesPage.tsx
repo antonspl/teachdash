@@ -49,7 +49,6 @@ export function CoursesPage() {
     course: Course
     opener: HTMLButtonElement
   }>()
-  const addCourse = useRef<HTMLButtonElement>(null)
   const mounted = useRef(false)
   const loadSeq = useRef(0)
 
@@ -108,7 +107,6 @@ export function CoursesPage() {
         phoneTitleBar
         action={
           <Button
-            ref={addCourse}
             icon="plus"
             onClick={(event) => {
               setStatus(undefined)

@@ -109,12 +109,12 @@ export function Select({
           </span>
         ) : null}
       </div>
-      {error ? <FieldError id={errorId}>{error}</FieldError> : null}
       {hint ? (
         <p id={ownHintId} className={styles.hint}>
           {hint}
         </p>
       ) : null}
+      {error ? <FieldError id={errorId}>{error}</FieldError> : null}
     </div>
   )
 }

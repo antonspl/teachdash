@@ -16,7 +16,8 @@ export type NewCourse = {
 function toCourse(raw: unknown): Course {
   const item = raw as Record<string, unknown> | null
   if (
-    typeof item?.title !== 'string' ||
+    (typeof item?.id !== 'string' && typeof item?.id !== 'number') ||
+    typeof item.title !== 'string' ||
     typeof item.instructionLanguage !== 'string'
   ) {
     throw new Error('Response is not a course')
