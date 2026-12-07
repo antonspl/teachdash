@@ -40,6 +40,7 @@
       "Bash(git commit *)",
       "Bash(git push *)",
       "Bash(gh issue create *)",
+      "Bash(openspec archive *)",
       "Bash(docker compose up --build --wait)",
       "Bash(npm --prefix frontend run build)",
       "Bash(npm --prefix frontend run lint)",
