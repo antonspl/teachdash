@@ -1082,6 +1082,10 @@ EOT"
   hk_block "{ $hk_gs code a; }"
   hk_block "env X=1 $hk_gs code a"
   hk_block "X=1 $hk_gs code a"
+  hk_pass "$(printf '# gate-check | gate-approve\nls')"
+  hk_pass "$(printf '# note; %s is main-only\nls' "$hk_gs")"
+  hk_block "$(printf '# note\n%s code a' "$hk_gs")"
+  hk_pass "echo a#b; ls"
   # Without jq the hook cannot read the input and passes everything (fail open).
   mkdir -p "$work/nojq"
   for tool in bash cat grep tr awk sed; do ln -sf "$(command -v "$tool")" "$work/nojq/$tool"; done
@@ -1123,6 +1127,14 @@ if [ "$have_jq" = 1 ]; then
   printf '%s\n' 'Head: '"$(gc_head)" '- F2: verified fixed, the default is 60 s' "$gc_src" >"$rep/code-gate-reviewer-1.md"
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
   check "gate-check: a prose line F2: without severity or mark is not a finding line" 0 "$(gc_has 'bad finding line' "$out")"
+  for gc_prose in '- F2: the issue is closed' 'F3: follows below' 'F4: allow rule highlighted' '- F17: fixed, the loop follows FLOW_CI_WAIT'; do
+    printf '%s\n' 'Head: '"$(gc_head)" "$gc_prose" "$gc_src" >"$rep/code-gate-reviewer-1.md"
+    out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+    check "gate-check: prose '$gc_prose' is not a finding line" 0 "$(gc_has 'bad finding line' "$out")"
+  done
+  printf '%s\n' 'Head: '"$(gc_head)" '### F5: (high, fix-in-pr) colon form' "$gc_src" >"$rep/code-gate-reviewer-1.md"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a heading finding in the wrong form is UNPARSEABLE" 1 "$(gc_has 'UNPARSEABLE code-gate-reviewer-1.md: bad finding line' "$out")"
 
   # The CI wait never sleeps past FLOW_CI_WAIT (F26): 60 s is 2 sleeps, 59 s is 1, 29 s is 0.
   mkdir -p "$work/fakesleep"

@@ -6,9 +6,11 @@
 # A command is blocked only when a top-level command word names the script (last path
 # part `gate-approve`): the first word of the command or of a segment after ; & | or a
 # newline, after leading VAR=value words and the words if then elif else do while until
-# ! { ( time env exec command nohup. Quoted text is one argument. Arguments never count,
-# so grep, shellcheck, cp or a commit message pass. Accepted bypasses: $( ), backticks,
-# <( ), bash -c, eval, -exec, xargs, a pipe into sh, a heredoc body, a glob or a variable
+# ! { ( time env exec command nohup. Quoted text is one argument; an unquoted # at the
+# start of a word is a comment to the end of the line. Arguments never count, so grep,
+# shellcheck, cp or a commit message pass. Accepted bypasses: $( ), backticks, <( ),
+# bash -c, bash script, eval, -exec, xargs, a pipe into sh, timeout/nice/env -i, any <<
+# (the rest of the command is not scanned), a heredoc body, a glob or a variable
 # that spells the name. Subagents are told never to run it, and gate-check is the check.
 set -u
 command -v jq >/dev/null 2>&1 || exit 0
@@ -42,6 +44,10 @@ function scan(s,   n, i, c, q, cur, has, nw, w) {
     }
     if (c == "\\") { cur = cur substr(s, i + 1, 1); has = 1; i++; continue }
     if (c == SQ || c == DQ) { q = c; has = 1; continue }
+    if (c == "#" && !has) {
+      while (i < n && substr(s, i + 1, 1) != "\n") i++
+      continue
+    }
     if (c == "<" && substr(s, i + 1, 1) == "<") {
       if (substr(s, i + 2, 1) == "<") { cur = cur "<<<"; has = 1; i += 2; continue }
       break
