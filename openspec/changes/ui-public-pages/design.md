@@ -145,11 +145,16 @@ Full screens (5):
 4. `not-found-signed-in.png`: a teacher with the rail (the new framed look).
 5. `not-found-signed-out.png`: the bare text page.
 
-Crops (6), by `locator.screenshot()`:
-- `login-field-error.png`: the field error state (an empty or malformed email), input border, icon and message under the field; it cannot share a shot with the failed-login banner.
+Crops (11), by `locator.screenshot()` (or a `clip` where the crop spans the band and the body); all shots use `animations: 'disabled'`:
+- `login-field-error.png`: the field error state (an empty or malformed email), input border, icon and message under the field, with the focus ring on the field whole (clip at least 4 px wider on each side); it cannot share a shot with the failed-login banner.
 - `login-banner-unreachable.png`: band-to-form region with the danger banner and the email label (proves the gap).
 - `login-banner-session-ended.png`: the neutral banner and the label.
 - `set-password-incomplete-link.png`: title plus alert, no form.
+- `login-loading.png`: band plus the loading text at the form's place (held current-user request).
+- `login-startup-error.png`: band plus the startup error with Try again at the form's place (failed current-user request).
+- `login-banners-stacked.png`: the unreachable and session-ended banners stacked, with the gap between them and above the first label.
+- `not-found-logout-failed.png`: signed-in not found after a failed Log out, the alert under the title bar h1.
+- `not-found-loading.png`: the plain loading text of not found while the session check is held.
 - `public-band.png`: the band (wordmark, select, divider) for the component.
 - `login-help-line-ru.png`: the Russian help line at 22rem; a ru crop on purpose, because the one-word last line that `text-wrap: pretty` fixes appears only in Russian.
 
