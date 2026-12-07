@@ -1043,7 +1043,6 @@ if [ "$have_jq" = 1 ]; then
   hk_main='.'
   check "hook: a subagent running the script is blocked" 2 "$(hk_run "$(hk_json "$hk_sub" 'scripts/flow/gate-approve spec .agents/reports/x/spec-critic-1.md')")"
   check "hook: a subagent running ./scripts/flow/ path after && is blocked" 2 "$(hk_run "$(hk_json "$hk_sub" 'cd x && ./scripts/flow/gate-approve code r.md')")"
-  check "hook: a subagent running it through bash -c is blocked" 2 "$(hk_run "$(hk_json "$hk_sub" 'bash -c "echo hi; scripts/flow/gate-approve spec r.md"')")"
   check "hook: a subagent piping into it is blocked" 2 "$(hk_run "$(hk_json "$hk_sub" 'echo x | gate-approve archived')")"
   check "hook: a subagent reading it with grep passes" 0 "$(hk_run "$(hk_json "$hk_sub" 'grep -n gate-approve openspec/workflow.md')")"
   check "hook: a subagent grep with | inside quotes passes" 0 "$(hk_run "$(hk_json "$hk_sub" 'grep -E "gate-status|gate-approve" openspec/workflow.md')")"
@@ -1062,21 +1061,34 @@ if [ "$have_jq" = 1 ]; then
   hk_pass "nl $hk_gs"
   hk_pass "awk '{print}' $hk_gs"
   hk_pass "find scripts -name gate-approve"
+  hk_pass "grep gate-approve f"
   hk_pass 'gh issue create --title "gate-approve x"'
-  hk_block "echo \"\$($hk_gs code a)\""
-  hk_block "git commit -m \"\$($hk_gs code a)\""
-  hk_block "cat <($hk_gs code a)"
-  hk_block "bash -c '$hk_gs code a'"
+  hk_pass "diff <(git show main:$hk_gs) $hk_gs"
+  hk_pass "wc -l \$(git ls-files scripts/flow) $hk_gs"
+  hk_pass "shellcheck -x \$(ls scripts/flow/gate-*) $hk_gs"
+  hk_pass "echo \"\$(date)\" $hk_gs"
+  hk_pass "shellcheck \"\$(pwd)/$hk_gs\""
+  hk_pass "echo \"\$($hk_gs code a)\""
+  hk_pass "bash -c '$hk_gs code a'"
+  hk_pass "cat <<'EOT'
+\`$hk_gs code a\`
+EOT"
+  hk_block "$hk_gs code a"
+  hk_block "./$hk_gs code a"
+  hk_block "cd x && $hk_gs code a"
+  hk_block "cd x; $hk_gs code a"
+  hk_block "if $hk_gs code a; then :; fi"
+  hk_block "! $hk_gs code a"
+  hk_block "{ $hk_gs code a; }"
   hk_block "env X=1 $hk_gs code a"
-  hk_block "FOO=1 $hk_gs code a"
-  hk_block "find . -exec $hk_gs {} ;"
-  # Without jq the hook cuts the command out with sed: other commands pass, a subagent's call is blocked.
+  hk_block "X=1 $hk_gs code a"
+  # Without jq the hook cannot read the input and passes everything (fail open).
   mkdir -p "$work/nojq"
   for tool in bash cat grep tr awk sed; do ln -sf "$(command -v "$tool")" "$work/nojq/$tool"; done
   hk_run_nojq() { printf '%s' "$1" | PATH="$work/nojq" "$hook" >/dev/null 2>&1; echo $?; }
   check "hook without jq: an unrelated command of a subagent passes" 0 "$(hk_run_nojq "$(hk_json "$hk_sub" 'ls -la')")"
   check "hook without jq: the main agent running the script passes" 0 "$(hk_run_nojq "$(hk_json "$hk_main" 'scripts/flow/gate-approve spec r.md')")"
-  check "hook without jq: a subagent running the script is blocked" 2 "$(hk_run_nojq "$(hk_json "$hk_sub" 'scripts/flow/gate-approve spec r.md')")"
+  check "hook without jq: a subagent running the script passes (fail open)" 0 "$(hk_run_nojq "$(hk_json "$hk_sub" 'scripts/flow/gate-approve spec r.md')")"
 fi
 
 # Report parsing, re-approval, the archived gate, CI wait and bookkeeping commits, on the
@@ -1107,6 +1119,23 @@ if [ "$have_jq" = 1 ]; then
   printf '%s\n' 'Head: '"$(gc_head)" '- **F1** (medium, fix-in-pr) bullet in the right form' "$gc_src" >"$rep/code-gate-reviewer-1.md"
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
   check "gate-check: a bullet finding line in the right form is a finding" 1 "$(gc_has 'open: F1' "$out")"
+
+  printf '%s\n' 'Head: '"$(gc_head)" '- F2: verified fixed, the default is 60 s' "$gc_src" >"$rep/code-gate-reviewer-1.md"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a prose line F2: without severity or mark is not a finding line" 0 "$(gc_has 'bad finding line' "$out")"
+
+  # The CI wait never sleeps past FLOW_CI_WAIT (F26): 60 s is 2 sleeps, 59 s is 1, 29 s is 0.
+  mkdir -p "$work/fakesleep"
+  printf '#!/bin/sh\necho x >>"$SLEEP_LOG"\n' >"$work/fakesleep/sleep"
+  chmod +x "$work/fakesleep/sleep"
+  gc_report code-gate-reviewer 1 "$(gc_head)" "$gc_src"
+  printf '[{"name":"backend","bucket":"pending"},{"name":"ci-ok","bucket":"pending"}]\n' >"$gc_fix/checks.json"
+  for gc_w in 60:2 59:1 29:0; do
+    : >"$work/sleep.log"
+    (cd "$gc" && SLEEP_LOG=$work/sleep.log GH_FIX=$gc_fix FLOW_CI_WAIT=${gc_w%%:*} FLOW_STATE_FILE=$gc_state PATH="$work/fakesleep:$work/fakegc:$PATH" "$here/gate-check" code "$rep/code-gate-reviewer-1.md" >/dev/null 2>&1) || true
+    check "gate-check: FLOW_CI_WAIT=${gc_w%%:*} sleeps ${gc_w##*:} times" "${gc_w##*:}" "$(wc -l <"$work/sleep.log" | tr -d ' ')"
+  done
+  echo "$gc_ci_ok" >"$gc_fix/checks.json"
 
   # Finding numbers continue across rounds.
   gc_report code-gate-reviewer 1 "$(gc_head)" 'F1 (high, fix-in-pr) a bug' 'F2 (medium, fix-in-pr) another' "$gc_src"

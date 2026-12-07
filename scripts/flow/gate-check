@@ -11,7 +11,7 @@
 # the commits after the last code request touch only bookkeeping files, ci-ok is green.
 # Exit: 0 all checks pass; 1 a check failed; 2 only a `CHECK diff` is left (low
 # findings fixed without a re-review: read the printed diff range, then decide);
-# 3 CI is still running after FLOW_CI_WAIT seconds (default 100, polled every 30 s).
+# 3 CI is still running after FLOW_CI_WAIT seconds (default 60, polled every 30 s, never sleeping past it).
 # Report format: a finding, Q, Closes:, Sources skipped:, Red: or Head: line may start
 # with markdown (#, -, *, >, **); Head:/Range: may be any of the first 10 lines;
 # finding and Q numbers continue across rounds of one role.
@@ -90,7 +90,7 @@ parse_report() {
     if [ "$seen" = 0 ] && [ "$lineno" -le 10 ] && { [[ $line =~ $rx_head ]] || [[ $line =~ $rx_range ]]; }; then
       seen=1
       echo "H ${BASH_REMATCH[1]}"
-    elif [[ $line =~ ^F[0-9]+\ \( ]] || [[ $line =~ ^F[0-9]+(:|\ -|\ \||\|) ]] || [[ $line =~ ^\|[[:space:]]*F[0-9]+ ]]; then
+    elif [[ $line =~ ^F[0-9]+\ \( ]] || { { [[ $line =~ ^F[0-9]+(:|\ -|\ \||\|) ]] || [[ $line =~ ^\|[[:space:]]*F[0-9]+ ]]; } && [[ $line =~ (high|medium|low|fix-in-pr|issue|fix-in-spec|engineer-decision) ]]; }; then
       if [[ $line =~ $rx_find ]]; then
         echo "F ${BASH_REMATCH[1]} ${BASH_REMATCH[2]} ${BASH_REMATCH[3]}"
       else
@@ -308,10 +308,10 @@ checks_ok=1
 read_checks || checks_ok=0
 any_pending() { printf '%s\n' "$checks" | grep -q '^pending'; }
 if [ "$gate" != spec ]; then
-  # Under the 120 s default Bash timeout of the main agent; exit 3 means run again.
-  ci_wait=${FLOW_CI_WAIT:-100}
+  # Never sleeps past FLOW_CI_WAIT; the 60 s default plus the gh calls stays under the 120 s Bash timeout. Exit 3 means run again.
+  ci_wait=${FLOW_CI_WAIT:-60}
   waited=0
-  while [ "$checks_ok" = 1 ] && any_pending && { [ "$gate" = tests ] || [ "$(ci_state)" = pending ]; } && [ "$waited" -lt "$ci_wait" ]; do
+  while [ "$checks_ok" = 1 ] && any_pending && { [ "$gate" = tests ] || [ "$(ci_state)" = pending ]; } && [ $((waited + 30)) -le "$ci_wait" ]; do
     sleep 30
     waited=$((waited + 30))
     read_checks || checks_ok=0
