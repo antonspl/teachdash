@@ -7,8 +7,8 @@
 # part `gate-approve`): the first word of the command or of a segment after ; & | or a
 # newline, after leading VAR=value words and the words if then elif else do while until
 # ! { ( time env exec command nohup. Quoted text is one argument; an unquoted # at the
-# start of a word is a comment to the end of the line. Arguments never count, so grep,
-# shellcheck, cp or a commit message pass. Accepted bypasses: $( ), backticks, <( ),
+# start of a word is a comment to the end of the line. Arguments never count, so
+# grep, shellcheck, cp or a commit message pass. Accepted bypasses: $( ), backticks, <( ),
 # bash -c, bash script, eval, -exec, xargs, a pipe into sh, timeout/nice/env -i, any <<
 # (the rest of the command is not scanned), a heredoc body, a glob or a variable
 # that spells the name. Subagents are told never to run it, and gate-check is the check.
