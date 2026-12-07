@@ -55,6 +55,24 @@ async function titleOffset(page: Page, title: string) {
   return titleBox.y - (bandBox.y + bandBox.height)
 }
 
+// Where the main column starts and how wide it is (its height follows the content).
+async function columnOf(page: Page) {
+  const { x, y, width } = await boxOf(page.locator('main'))
+  return { x, y, width }
+}
+
+// A token's length in px, read through the browser.
+async function tokenPx(page: Page, token: string) {
+  return page.evaluate((name) => {
+    const probe = document.createElement('div')
+    probe.style.width = `var(${name})`
+    document.body.append(probe)
+    const value = probe.getBoundingClientRect().width
+    probe.remove()
+    return value
+  }, token)
+}
+
 const pages = [
   { path: '/login', title: { en: en.login.title, ru: ru.login.title } },
   {
@@ -104,8 +122,16 @@ test('[web-client/R43-S2] The band keeps its look and height', async ({
             name: code === 'en' ? en.uiLanguage.label : ru.uiLanguage.label,
           }),
         )
-        expect(mark.x, where).toBeLessThan(select.x)
-        expect(select.x + select.width, where).toBeLessThanOrEqual(width)
+        // the wordmark at the start and the select at the end, one gutter in
+        const gutter = await tokenPx(
+          page,
+          width < 40 * REM ? '--space-group' : '--space-page',
+        )
+        expect(Math.abs(mark.x - gutter), where).toBeLessThanOrEqual(1)
+        expect(
+          Math.abs(select.x + select.width - (width - gutter)),
+          where,
+        ).toBeLessThanOrEqual(1)
         await noHorizontalScroll(page)
       }
     }
@@ -141,6 +167,9 @@ test('[web-client/R43-S2] At 320 or with large text the select drops below the w
   await select.focus()
   const ring = await select.evaluate((el) => {
     const style = getComputedStyle(el)
+    if (style.outlineWidth !== '2px') {
+      return { top: -1, bottom: -1 }
+    }
     const grow =
       parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth)
     const box = el.getBoundingClientRect()
@@ -230,13 +259,32 @@ test('[web-client/R43-S4] The title is offset from the band and does not move', 
     page.getByRole('heading', { name: en.login.title }),
   )
   expect(unreachable.y).toBe(before.y)
+
+  // and the session-ended banner: the admin's list answers 401 after the login
+  await page.unroute('**/api/me')
+  await page.unroute('**/api/auth/login')
+  await page.route('**/api/admin/teachers*', (route) =>
+    route.fulfill(problem(401, 'UNAUTHENTICATED')),
+  )
+  await page.context().clearCookies()
+  await signInAsAdmin(page, en)
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByText(en.login.sessionEnded)).toBeVisible()
+  const ended = await boxOf(page.getByRole('heading', { name: en.login.title }))
+  expect(ended.y).toBe(before.y)
 })
 
 test('[web-client/R43-S5] Set-password uses the same frame and offset', async ({
   page,
 }) => {
-  for (const width of [1280, 360]) {
-    await page.setViewportSize({ width, height: 800 })
+  // wide, narrow, and short windows where the form grows past the bottom
+  for (const [width, height] of [
+    [1280, 800],
+    [360, 800],
+    [1280, 400],
+    [360, 400],
+  ]) {
+    await page.setViewportSize({ width, height })
     await page.goto('/login')
     await expect(
       page.getByRole('heading', { name: en.login.title }),
@@ -253,9 +301,6 @@ test('[web-client/R43-S5] Set-password uses the same frame and offset', async ({
       .getByLabel(en.setPassword.password, { exact: true })
       .fill('short')
     await expect(page.getByText(en.password.tooShort)).toBeVisible()
-    await page.route('**/api/password-links', (route) =>
-      route.fulfill(problem(400, 'LINK_INVALID')),
-    )
     await page
       .getByLabel(en.setPassword.password, { exact: true })
       .fill('long-enough-1')
@@ -268,9 +313,17 @@ test('[web-client/R43-S5] Set-password uses the same frame and offset', async ({
       login,
     )
     const submit = page.getByRole('button', { name: en.setPassword.submit })
+    if (height < 600) {
+      // the page scrolls: the content is taller than the window
+      const scrolls = await page.evaluate(
+        () =>
+          document.documentElement.scrollHeight >
+          document.documentElement.clientHeight,
+      )
+      expect(scrolls, `${width}x${height} scrolls`).toBe(true)
+    }
     await submit.scrollIntoViewIfNeeded()
     await expect(submit).toBeInViewport()
-    await page.unroute('**/api/password-links')
 
     await page.goto('/set-password')
     await expect(page.getByText(en.setPassword.incompleteLink)).toBeVisible()
@@ -406,11 +459,14 @@ test('[web-client/R20-S10] The select shows while the login page waits or fails 
       await page.locator('main').evaluate((el) => !!el.closest('header')),
     ).toBe(false)
     const waiting = await boxOf(band(page))
+    const waitingMain = await columnOf(page)
     release()
     await expect(
       page.getByRole('heading', { name: text.login.title }),
     ).toBeVisible()
     expect(await boxOf(band(page))).toEqual(waiting)
+    // the layout space is kept: the loading text sat in the form column
+    expect(await columnOf(page)).toEqual(waitingMain)
     await page.unroute('**/api/me')
 
     // failed: the error with Try again under the same band
@@ -419,6 +475,7 @@ test('[web-client/R20-S10] The select shows while the login page waits or fails 
     await expect(page.getByText(text.startup.error)).toBeVisible()
     await expect(select).toBeVisible()
     expect(await boxOf(band(page))).toEqual(waiting)
+    expect(await columnOf(page)).toEqual(waitingMain)
 
     // the choice works as in R20-S5: the name changes, the focus stays on the select
     const other = code === 'en' ? 'ru' : 'en'
@@ -431,4 +488,15 @@ test('[web-client/R20-S10] The select shows while the login page waits or fails 
     await expect(changed).toBeFocused()
     await page.unroute('**/api/me')
   }
+
+  // the other waiting pages keep the reading layout: a held current-user request
+  // on a cabinet page shows the loading text in the reading column, not the form's
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.route('**/api/me', () => new Promise(() => undefined))
+  await page.goto('/profile')
+  await expect(page.getByText(ru.ui.loading)).toBeVisible()
+  expect(Math.round((await boxOf(page.locator('main'))).width)).toBeGreaterThan(
+    22 * REM,
+  )
+  await expect(band(page)).toHaveCount(0)
 })

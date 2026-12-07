@@ -1339,9 +1339,11 @@ test.each([false, true])(
 )
 
 test('[web-client/R44-S5] A session that ends elsewhere leaves the signed-in not-found page without moving focus', async () => {
-  // given the dead path; the session ends through a request that answers 401
+  // given the dead path reached after /teacher; the session ends through a request that answers 401
   backend('TEACHER')
-  open(deadPath)
+  open('/teacher')
+  await heading(en.cabinet.teacher)
+  await goToDeadPath()
   await heading(en.notFound.title)
   // when the unauthorized handler fires (any request of the frame answering 401)
   fetchMock.mockImplementation(() =>
@@ -1357,4 +1359,12 @@ test('[web-client/R44-S5] A session that ends elsewhere leaves the signed-in not
   expect(await screen.findByText(en.login.sessionEnded)).toBeTruthy()
   expect(document.activeElement).not.toBe(login)
   expect(screen.queryByRole('heading', { name: en.notFound.title })).toBeNull()
+
+  // and the entry of the dead path was replaced: Back does not return to it
+  fireEvent.click(screen.getByRole('button', { name: 'test-back' }))
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('heading', { name: en.notFound.title }),
+    ).toBeNull(),
+  )
 })

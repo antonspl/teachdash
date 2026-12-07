@@ -63,6 +63,27 @@ test('[web-client/R44-S1] A signed-in user sees not found inside the frame', asy
       } else {
         // the fixed tab bar at the bottom
         expect(navigationBox.y + navigationBox.height).toBeGreaterThan(700)
+        // the title bar: rail fill, at least --topbar-height high, across the width
+        const bar = title.locator('xpath=../..')
+        const look = await bar.evaluate((el) => {
+          const probe = document.createElement('div')
+          probe.style.background = 'var(--color-rail)'
+          probe.style.height = 'var(--topbar-height)'
+          document.body.append(probe)
+          const rail = getComputedStyle(probe).backgroundColor
+          const height = probe.getBoundingClientRect().height
+          probe.remove()
+          return {
+            rail,
+            height,
+            background: getComputedStyle(el).backgroundColor,
+          }
+        })
+        const barBox = (await bar.boundingBox())!
+        expect(barBox.height).toBeGreaterThanOrEqual(look.height)
+        expect(look.background).toBe(look.rail)
+        expect(Math.round(barBox.x)).toBe(0)
+        expect(Math.round(barBox.width)).toBe(width)
       }
       await expect(page.getByRole('combobox')).toHaveCount(0)
       await expect(page.getByRole('banner')).toHaveCount(0)
