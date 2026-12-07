@@ -83,8 +83,8 @@ The not-found page SHALL offer a link to the start page. For a signed-in user it
 - **AND** when the request returns, the signed-in or the bare version replaces it as R44-S1 or R44-S3 says
 
 #### Scenario: web-client/R44-S5 Log out success or session end leaves the signed-in not-found page
-- **GIVEN** a logged-in teacher on `/no-such-page`, in separate runs with a Log out request that succeeds, one that returns 401 `UNAUTHENTICATED`, and another request of the page that returns 401
-- **WHEN** the teacher chooses Log out in the Profile menu, or the session ends
+- **GIVEN** a logged-in teacher on `/no-such-page`, in separate runs with a Log out request that succeeds and one that returns 401 `UNAUTHENTICATED` (the session-end case: the page sends no request of its own)
+- **WHEN** the teacher chooses Log out in the Profile menu
 - **THEN** the app goes to `/login` and the history entry of `/no-such-page` is replaced, so Back does not return to it
 - **AND** after a Log out the login h1 has focus (R36-S10), and after a session end the session-ended message is shown and focus is not moved (R36-S17)
 - **AND** the signed-in navigation is gone, and the page is not left as a bare not-found page
