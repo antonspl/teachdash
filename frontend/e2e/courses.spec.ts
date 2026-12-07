@@ -480,7 +480,13 @@ test('The skip link moves focus to the main area without outlining it', async ({
   page,
   playwright,
   baseURL,
+  browserName,
+  isMobile,
 }) => {
+  test.skip(
+    browserName === 'webkit' && isMobile,
+    'Mobile WebKit emulation moves no focus with the Tab key',
+  )
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
   await page.goto('/teacher')
   await expect(

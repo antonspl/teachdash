@@ -152,6 +152,7 @@ Crops:
 6. `list-error.png`: `ErrorWithRetry` under the header.
 7. `create-busy.png`: the create dialog busy ("Creating…", Cancel disabled).
 8. `list-360.png`: the list at 360x800 with two courses and the tab bar (Courses current), a crop of the phone state.
+9. `skip-link-main-focus.png`: a crop (about 360x160) of the page top after Enter on the skip link: `<main>` focused, drawn with no outline and no clipped edge.
 
 No "before" shot of the page: the old cabinet was empty.
 

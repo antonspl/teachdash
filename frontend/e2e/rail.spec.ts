@@ -485,6 +485,9 @@ test.describe('Desktop rail', () => {
     baseURL,
   }) => {
     await loginWide(page, playwright, baseURL)
+    await expect(
+      page.getByRole('heading', { name: en.rail.courses }),
+    ).toBeVisible()
     const column = page.getByRole('main').locator('..')
     const styles = () =>
       column.evaluate((node) => {
@@ -1230,6 +1233,9 @@ test('[web-client/R36-S13] At 360 px the main area is a size container named mai
   await page.setViewportSize({ width: 360, height: 800 })
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
   await page.goto('/profile')
+  await expect(
+    page.getByRole('heading', { name: en.profile.title }),
+  ).toBeVisible()
   const column = page.getByRole('main').locator('..')
   expect(
     await column.evaluate((node) => {
