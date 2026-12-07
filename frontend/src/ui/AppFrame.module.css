@@ -36,3 +36,7 @@
 .skipLink:focus {
   transform: none;
 }
+
+.skipLink:focus-visible {
+  outline-offset: calc(-1 * var(--border-width-strong) - var(--focus-offset));
+}

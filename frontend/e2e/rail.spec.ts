@@ -451,7 +451,18 @@ test.describe('Desktop rail', () => {
         ),
         `${width}: student label clipped`,
       ).toBe(false)
-      expect(await lineCount(studentLink)).toBeGreaterThanOrEqual(1)
+      expect(
+        await lineCount(studentLink),
+        `${width}: student label lines`,
+      ).toBeLessThanOrEqual(2)
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <=
+            document.documentElement.clientWidth,
+        ),
+        `${width}: student page scroll`,
+      ).toBe(true)
       await page.unroute('**/api/me')
       await page.goto('/profile')
       await page.getByRole('button', { name: ru.header.profile }).waitFor()
