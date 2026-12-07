@@ -496,7 +496,10 @@ test.describe('Desktop rail', () => {
     // the content keeps its width and sits at the left of the column (a reading page: the
     // Courses page is a full-width list)
     await page.goto('/profile')
-    await expect(page.getByRole('main')).toBeVisible()
+    // the startup "Loading" page has its own <main>, replaced once the session answers
+    await expect(
+      page.getByRole('heading', { name: en.profile.title }),
+    ).toBeVisible()
     const main = (await page.getByRole('main').boundingBox())!
     const rail = await tokenOf(page, 'width', '--rail-width')
     expect(main.x).toBe(parseFloat(rail))
