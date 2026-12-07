@@ -6,6 +6,7 @@ import {
   createTeacherAndLoginInUi,
   loginAsAdminInUi,
 } from './accounts'
+import { settle, stableBox } from './layout'
 
 async function loginWide(
   page: Page,
@@ -33,7 +34,8 @@ function tokenOf(page: Page, property: string, token: string) {
 }
 
 // The number of text lines a link's label occupies.
-function lineCount(link: ReturnType<Page['locator']>) {
+async function lineCount(link: ReturnType<Page['locator']>) {
+  await settle(link.page())
   return link.evaluate((node) => {
     const tops = new Set<number>()
     const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
@@ -503,7 +505,7 @@ test.describe('Desktop rail', () => {
     await expect(
       page.getByRole('heading', { name: en.profile.title }),
     ).toBeVisible()
-    const main = (await page.getByRole('main').boundingBox())!
+    const main = await stableBox(page.getByRole('main'))
     const rail = await tokenOf(page, 'width', '--rail-width')
     expect(main.x).toBe(parseFloat(rail))
     expect(main.width).toBeLessThanOrEqual(
@@ -512,10 +514,10 @@ test.describe('Desktop rail', () => {
 
     // the Menu keeps its viewport coordinates
     await page.getByRole('button', { name: en.header.profile }).click()
-    const menu = (await page.getByRole('menu').boundingBox())!
-    const anchor = (await page
-      .getByRole('button', { name: en.header.profile })
-      .boundingBox())!
+    const menu = await stableBox(page.getByRole('menu'))
+    const anchor = await stableBox(
+      page.getByRole('button', { name: en.header.profile }),
+    )
     expect(menu.x).toBeGreaterThanOrEqual(anchor.x + anchor.width)
     expect(Math.abs(menu.y - anchor.y)).toBeLessThanOrEqual(1)
   })
@@ -786,20 +788,24 @@ test('[web-client/R36-S23] A short phone viewport keeps all Profile actions reac
 
   for (const width of [360, 640]) {
     await page.setViewportSize({ width, height: 280 })
+    await settle(page)
     await trigger.click()
     await expect(menu).toHaveAccessibleName(`${name} ${en.roles.TEACHER}`)
     await expect(menu.getByRole('menuitemradio')).toHaveText([
       'English',
       'Русский',
     ])
-    const box = (await menu.boundingBox())!
+    await settle(page)
+    const box = await stableBox(menu)
     expect(box.x).toBeGreaterThanOrEqual(inset)
     expect(box.x + box.width).toBeLessThanOrEqual(width - inset)
     expect(box.y).toBeGreaterThanOrEqual(inset)
-    expect(box.y + box.height).toBeLessThanOrEqual((await bar.boundingBox())!.y)
-    expect(await menu.evaluate((node) => node.scrollHeight)).toBeGreaterThan(
-      await menu.evaluate((node) => node.clientHeight),
-    )
+    expect(box.y + box.height).toBeLessThanOrEqual((await stableBox(bar)).y)
+    await expect
+      .poll(() =>
+        menu.evaluate((node) => node.scrollHeight > node.clientHeight),
+      )
+      .toBe(true)
 
     if (hasTouch && browserName === 'chromium') {
       await menu.evaluate((node) => {
@@ -1245,8 +1251,8 @@ test('[web-client/R36-S13] At 360 px the main area is a size container named mai
   ).toEqual({ name: 'main', type: 'inline-size' })
 
   // the content keeps its width and its place at the left of the screen
-  const main = (await page.getByRole('main').boundingBox())!
-  const columnBox = (await column.boundingBox())!
+  const main = await stableBox(page.getByRole('main'))
+  const columnBox = await stableBox(column)
   expect(main.x).toBe(columnBox.x)
   expect(main.x).toBe(0)
   expect(main.width).toBe(columnBox.width)

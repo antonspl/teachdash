@@ -179,6 +179,12 @@ export async function goToProfile(page: Page) {
       name: new RegExp(`^(${en.header.profile}|${ru.header.profile})$`),
     })
     .click()
+  // the startup "Loading" page has its own <main>; the heading proves the real page
+  await expect(
+    page.getByRole('heading', {
+      name: new RegExp(`^(${en.profile.title}|${ru.profile.title})$`),
+    }),
+  ).toBeVisible()
 }
 
 export async function logOut(page: Page) {

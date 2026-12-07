@@ -23,8 +23,13 @@ async function setPasswordOnLinkPage(page: Page, link: string) {
 
 async function logIn(page: Page, email: string, password: string) {
   await page.goto('/login')
-  await page.getByLabel(en.login.email).fill(email)
-  await page.getByLabel(en.login.password, { exact: true }).fill(password)
+  const emailField = page.getByLabel(en.login.email)
+  await expect(emailField).toBeVisible()
+  await emailField.fill(email)
+  await expect(emailField).toHaveValue(email)
+  const passwordField = page.getByLabel(en.login.password, { exact: true })
+  await passwordField.fill(password)
+  await expect(passwordField).toHaveValue(password)
   await page.getByRole('button', { name: en.login.submit }).click()
 }
 
