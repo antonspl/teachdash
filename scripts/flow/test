@@ -1126,7 +1126,7 @@ if [ "$have_jq" = 1 ]; then
 
   # The CI wait never sleeps past FLOW_CI_WAIT (F26): 60 s is 2 sleeps, 59 s is 1, 29 s is 0.
   mkdir -p "$work/fakesleep"
-  printf '#!/bin/sh\necho x >>"$SLEEP_LOG"\n' >"$work/fakesleep/sleep"
+  printf '%s\n' '#!/bin/sh' 'echo x >>"$SLEEP_LOG"' >"$work/fakesleep/sleep"
   chmod +x "$work/fakesleep/sleep"
   gc_report code-gate-reviewer 1 "$(gc_head)" "$gc_src"
   printf '[{"name":"backend","bucket":"pending"},{"name":"ci-ok","bucket":"pending"}]\n' >"$gc_fix/checks.json"
