@@ -1115,6 +1115,24 @@ tests, отвечай сам
     "bash -c 'scripts/flow/gate-approve $hk_args'" \
     "scripts/flow/\$'g\\x61te-approve' $hk_args" \
     "cd scripts/flow && gate-appr* $hk_args" \
+    "echo \$(scripts/flow/gate-approve $hk_args)" \
+    "echo \"\`scripts/flow/gate-approve $hk_args\`\"" \
+    "true \"\$(cd scripts/flow && ./gate-a* $hk_args)\"" \
+    "echo \$(echo \$(scripts/flow/gate-approve $hk_args))" \
+    "cat <(scripts/flow/gate-approve $hk_args)" \
+    "{ scripts/flow/gate-approve $hk_args; }" \
+    "scripts/flow/gate-\\
+approve $hk_args" \
+    "trap 'scripts/flow/gate-approve $hk_args' EXIT" \
+    "coproc scripts/flow/gate-approve $hk_args" \
+    "stdbuf -o0 scripts/flow/gate-approve $hk_args" \
+    "caffeinate scripts/flow/gate-approve $hk_args" \
+    "arch -arm64 scripts/flow/gate-approve $hk_args" \
+    "script -q /dev/null scripts/flow/gate-approve $hk_args" \
+    "watch scripts/flow/gate-approve $hk_args" \
+    "ionice -c3 scripts/flow/gate-approve $hk_args" \
+    "time -p scripts/flow/gate-approve $hk_args" \
+    "timeout 5 scripts/flow/gate-approve $hk_args" \
     "cat <<EOF >/dev/null
 x
 EOF
@@ -1126,6 +1144,17 @@ scripts/flow/gate-approve $hk_args"; do
   for hk_cmd in \
     'git status' \
     "scripts/flow/gate-check $hk_args" \
+    'base=$(git merge-base main HEAD); scripts/flow/gate-request code $base..HEAD' \
+    'head=$(git rev-parse HEAD) && scripts/flow/gate-request code abc..$head' \
+    'out=$(scripts/flow/gate-check code .agents/reports/chg/code-gate-reviewer-1.md); echo "$out" | tail -3' \
+    'ls -l \
+  "$dir" scripts/flow' \
+    'git commit -m '"'"'run $(scripts/flow/gate-approve x) later'"'"'' \
+    'time git commit -m "fix gate-approve guard"' \
+    'ls | xargs grep -l gate-approve' \
+    'command -v scripts/flow/gate-approve' \
+    '{ ls scripts/flow; }' \
+    'echo "$(git rev-parse HEAD) $(date)"' \
     'scripts/flow/gate-status' \
     'scripts/flow/gate-request code abc..def' \
     'scripts/flow/pr-block parked "$f"' \
