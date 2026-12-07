@@ -65,6 +65,12 @@
       "Edit(/.agents/design/**)",
       "Edit(/.claude/settings.json)",
       "Edit(/.claude/hooks/**)",
+      "Bash(git push --force-with-lease *)",
+      "Bash(git push * --force-with-lease *)",
+      "Bash(git push * --force-with-lease)",
+      "Bash(git push --force-if-includes *)",
+      "Bash(git push * --force-if-includes *)",
+      "Bash(git push * --force-if-includes)",
       "Edit(/opencode.json)",
       "Edit(/.codex/rules/**)"
     ],
