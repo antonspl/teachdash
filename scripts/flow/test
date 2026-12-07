@@ -1127,7 +1127,7 @@ if [ "$have_jq" = 1 ]; then
   printf '%s\n' 'Head: '"$(gc_head)" '- F2: verified fixed, the default is 60 s' "$gc_src" >"$rep/code-gate-reviewer-1.md"
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
   check "gate-check: a prose line F2: without severity or mark is not a finding line" 0 "$(gc_has 'bad finding line' "$out")"
-  for gc_prose in '- F2: the issue is closed' 'F3: follows below' 'F4: allow rule highlighted' '- F17: fixed, the loop follows FLOW_CI_WAIT'; do
+  for gc_prose in '- F2: the issue is closed' 'F3: follows below' 'F4: allow rule highlighted' '- F17: fixed, the loop follows FLOW_CI_WAIT' 'F2: fixed (low risk now)' 'F3: closed; the risk was low, not medium'; do
     printf '%s\n' 'Head: '"$(gc_head)" "$gc_prose" "$gc_src" >"$rep/code-gate-reviewer-1.md"
     out=$(gc_run code "$rep/code-gate-reviewer-1.md")
     check "gate-check: prose '$gc_prose' is not a finding line" 0 "$(gc_has 'bad finding line' "$out")"

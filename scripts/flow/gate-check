@@ -74,7 +74,7 @@ fi
 # Prints one tag line per marker: H <sha>, F <id> <severity> <class>, Q <id>, C <ids>,
 # S, R. A line may start with markdown (#, -, *, >, spaces) and have ** markers.
 # A line that starts with F<n> (or a table cell | F<n>) and has the marker shape
-# "(<severity>", "<severity>," or "<severity> |" is a finding and must match the strict
+# "(<severity>, <mark>", "<severity>, <mark>" or "<severity> | <mark>" (or only a severity) is a finding and must match the strict
 # form; prose such as "F2: the issue is closed" is not a finding line.
 parse_report() {
   local line seen=0 lineno=0 sources=0 rx_head rx_range rx_find rx_q rx_close rx_shape1 rx_shape2 rx_shape3
@@ -82,9 +82,10 @@ parse_report() {
   rx_range='^Range: [0-9a-f]{7,40}\.\.([0-9a-f]{7,40})$'
   rx_find='^(F[0-9]+) \((high|medium|low), (fix-in-pr|issue|fix-in-spec|engineer-decision)\)'
   rx_q='^(Q[0-9]+):'
-  # Marker shapes that make an F<n> line a finding: (severity, a severity before , or |, or only a severity.
-  rx_shape1='\((high|medium|low)'
-  rx_shape2='(^|[^[:alnum:]-])(high|medium|low)[[:space:]]*[,|]'
+  # Marker shapes that make an F<n> line a finding: (severity then , or | then a mark word, the same without the parenthesis, or only a severity.
+  local mark='(fix-in-pr|issue|fix-in-spec|engineer-decision)'
+  rx_shape1='\((high|medium|low)[[:space:]]*[,|][[:space:]]*'$mark
+  rx_shape2='(^|[^[:alnum:]-])(high|medium|low)[[:space:]]*[,|][[:space:]]*'$mark
   rx_shape3='^[|[:space:]]*F[0-9]+:?[[:space:]]+(high|medium|low)[[:space:]]*$'
   rx_close='^Closes: *(.*)$'
   while IFS= read -r line || [ -n "$line" ]; do
