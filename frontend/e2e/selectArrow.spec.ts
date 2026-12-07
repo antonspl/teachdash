@@ -274,6 +274,7 @@ test('[web-client/R13-S5] Public icon-led language selects have equal gaps in En
   page,
   isMobile,
 }) => {
+  // the select sits in the public band above <main> (R43); its geometry is unchanged
   await page.setViewportSize({ width: isMobile ? 360 : 1280, height: 800 })
   await page.goto('/login')
   for (const [language, label] of [

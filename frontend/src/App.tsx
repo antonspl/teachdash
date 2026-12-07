@@ -9,6 +9,7 @@ import {
   RequireUser,
 } from './auth/guards'
 import { AppFrame } from './ui/AppFrame'
+import { PublicFrame } from './ui/PublicFrame'
 import { AdminTeachersPage } from './pages/AdminTeachersPage'
 import { CabinetPage } from './pages/CabinetPage'
 import { LoginPage } from './pages/LoginPage'
@@ -27,15 +28,17 @@ export function App() {
     <AuthProvider>
       <Routes>
         <Route path="/" element={<HomeRedirect />} />
-        <Route
-          path="/login"
-          element={
-            <AnonymousOnly>
-              <LoginPage />
-            </AnonymousOnly>
-          }
-        />
-        <Route path="/set-password" element={<SetPasswordPage />} />
+        <Route element={<PublicFrame />}>
+          <Route
+            path="/login"
+            element={
+              <AnonymousOnly>
+                <LoginPage />
+              </AnonymousOnly>
+            }
+          />
+          <Route path="/set-password" element={<SetPasswordPage />} />
+        </Route>
         <Route element={<AppFrame />}>
           <Route
             path="/admin"

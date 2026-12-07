@@ -1,0 +1,25 @@
+.band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-adjacent) var(--space-group);
+  min-block-size: var(--topbar-height);
+  padding: var(--space-adjacent) var(--space-group);
+  border-block-end: var(--border-width) solid var(--color-divider);
+  background: var(--color-rail);
+}
+
+.wordmark {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-large);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-height-tight);
+}
+
+@media (min-width: 40rem) {
+  .band {
+    padding-inline: var(--space-page);
+  }
+}

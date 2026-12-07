@@ -4,8 +4,15 @@
   padding: var(--space-block) var(--space-group);
 }
 
-:is(.page, .intro) > :is([role='status'], [role='alert']) {
+:is(.page, .form, .intro) > :is([role='status'], [role='alert']) {
   margin-bottom: var(--space-block);
+}
+
+.form {
+  inline-size: min(var(--form-width), 100% - 2 * var(--space-group));
+  margin: 0 auto;
+  padding-block-start: var(--space-section);
+  padding-block-end: var(--space-block);
 }
 
 .full {
@@ -32,6 +39,11 @@
 @media (min-width: 40rem) {
   .page {
     padding: var(--space-page);
+  }
+
+  .form {
+    padding-block-start: var(--login-top-offset);
+    padding-block-end: var(--space-page);
   }
 }
 
