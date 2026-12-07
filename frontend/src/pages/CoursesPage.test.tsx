@@ -344,6 +344,58 @@ test('[web-content-structure/R2-S2] A course is created without a target languag
   expect(document.activeElement).toBe(add)
 })
 
+test('A course created before the first list answers is not overwritten by the late answer', async () => {
+  const first = held()
+  let lists = 0
+  backend({
+    'GET teacher/courses': () =>
+      ++lists === 1
+        ? first.response
+        : json([course({ id: '102', title: 'Reading club' }), course()]),
+    'POST teacher/courses': () =>
+      json(course({ id: '102', title: 'Reading club' }), 201),
+  })
+  open()
+  await openCreate()
+  type(en.courses.create.titleLabel, 'Reading club')
+  type(en.courses.create.language, 'en')
+  submitCreate()
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  first.release(json([course()]))
+
+  await waitFor(() =>
+    expect(rowTitles()).toEqual(['Reading club', 'English B1']),
+  )
+  expect(screen.getByRole('status').textContent).toBe(
+    'Course “Reading club” added.',
+  )
+})
+
+test('A course created after a failed first load reloads the list instead of showing one row', async () => {
+  let lists = 0
+  backend({
+    'GET teacher/courses': () =>
+      ++lists === 1
+        ? problem(500, 'INTERNAL_ERROR')
+        : json([course({ id: '102', title: 'Reading club' }), course()]),
+    'POST teacher/courses': () =>
+      json(course({ id: '102', title: 'Reading club' }), 201),
+  })
+  open()
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    en.courses.loadFailed,
+  )
+  await openCreate()
+  type(en.courses.create.titleLabel, 'Reading club')
+  type(en.courses.create.language, 'en')
+  submitCreate()
+
+  await waitFor(() =>
+    expect(rowTitles()).toEqual(['Reading club', 'English B1']),
+  )
+  expect(screen.queryByText(en.courses.loadFailed)).toBeNull()
+})
+
 test('[web-content-structure/R2-S3] A course is created with a target language', async () => {
   backend({
     'POST teacher/courses': () =>

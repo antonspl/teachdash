@@ -83,8 +83,16 @@ export function CoursesPage() {
     if (!mounted.current) {
       return
     }
-    // The list is not reloaded: the new course goes first, as the backend orders it.
-    setCourses((current) => [created, ...(current ?? [])])
+    if (courses === undefined) {
+      // No list yet (still loading, or the load failed): load it again rather than
+      // show a list of one.
+      void load()
+    } else {
+      // The new course goes first, as the backend orders it; a load that started
+      // earlier must not bring the old list back.
+      loadSeq.current++
+      setCourses([created, ...courses])
+    }
     setStatus({ kind: 'created', title: created.title })
     setCreating(undefined)
   }
@@ -93,6 +101,7 @@ export function CoursesPage() {
     if (!mounted.current) {
       return
     }
+    loadSeq.current++
     setCourses((current) =>
       current?.map((item) => (item.id === renamed.id ? renamed : item)),
     )
