@@ -104,6 +104,7 @@ test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
   ).toBeVisible()
 
   // then nothing scrolls sideways and the row's buttons are visible
+  await settle(page)
   const widths = await page.evaluate(() => ({
     scroll: document.documentElement.scrollWidth,
     viewport: document.documentElement.clientWidth,
@@ -113,9 +114,9 @@ test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
   expect(await buttons.count()).toBeGreaterThan(0)
   for (const button of await buttons.all()) {
     await expect(button).toBeVisible()
-    const box = await button.boundingBox()
-    expect(box!.x).toBeGreaterThanOrEqual(0)
-    expect(box!.x + box!.width).toBeLessThanOrEqual(widths.viewport)
+    const box = await stableBox(button)
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(widths.viewport)
   }
 
   // Each badge keeps its own icon and fits within the viewport.
@@ -135,6 +136,7 @@ test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
   await page.getByRole('button', { name: ru.adminTeachers.add }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
+  await settle(page)
   const after = await page.evaluate(() => ({
     scroll: document.documentElement.scrollWidth,
     viewport: document.documentElement.clientWidth,
@@ -144,9 +146,9 @@ test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
   expect(await controls.count()).toBeGreaterThan(3)
   for (const control of await controls.all()) {
     await expect(control).toBeVisible()
-    const box = await control.boundingBox()
-    expect(box!.x).toBeGreaterThanOrEqual(0)
-    expect(box!.x + box!.width).toBeLessThanOrEqual(after.viewport)
+    const box = await stableBox(control)
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(after.viewport)
   }
 })
 

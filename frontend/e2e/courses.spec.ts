@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { chooseLanguage, createTeacherAndLoginInUi } from './accounts'
+import { settle, stableBox } from './layout'
 
 const longTitle = 'Я'.repeat(200)
 
@@ -50,6 +51,7 @@ async function mockCourses(page: Page) {
 }
 
 async function horizontalOverflow(page: Page) {
+  await settle(page)
   return page.evaluate(
     () =>
       document.documentElement.scrollWidth -
@@ -74,8 +76,9 @@ test('[web-content-structure/R1-S6] The list fits a 360 px screen', async ({
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
 
     const long = table.getByText(longTitle)
-    const longBox = (await long.boundingBox())!
+    const longBox = await stableBox(long)
     expect(longBox.x + longBox.width).toBeLessThanOrEqual(360)
+    await settle(page)
     expect(
       await long.evaluate((node) => node.scrollWidth <= node.clientWidth),
     ).toBe(true)
@@ -86,25 +89,25 @@ test('[web-content-structure/R1-S6] The list fits a 360 px screen', async ({
       const rename = row.getByRole('button', {
         name: copy.courses.rename.action,
       })
-      const renameBox = (await rename.boundingBox())!
+      const renameBox = await stableBox(rename)
       const cells = await row.getByRole('cell').all()
       for (const cell of cells.slice(0, 2)) {
-        const box = (await cell.boundingBox())!
+        const box = await stableBox(cell)
         expect(renameBox.y).toBeGreaterThanOrEqual(box.y + box.height - 1)
       }
     }
     const add = page.getByRole('button', { name: copy.courses.add })
     const heading = page.getByRole('heading', { level: 1 })
     const [addBox, headingBox] = [
-      (await add.boundingBox())!,
-      (await heading.boundingBox())!,
+      await stableBox(add),
+      await stableBox(heading),
     ]
     expect(addBox.y).toBeGreaterThanOrEqual(headingBox.y + headingBox.height)
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
     const last = rows.last()
     const tabBar = page.getByRole('navigation', { name: copy.rail.label })
-    const lastBox = (await last.boundingBox())!
-    const tabBox = (await tabBar.boundingBox())!
+    const lastBox = await stableBox(last)
+    const tabBox = await stableBox(tabBar)
     expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(tabBox.y + 1)
   }
 })
@@ -125,8 +128,8 @@ test('[web-content-structure/R1-S3] The empty state fits a 360 px screen in both
     const add = page.getByRole('button', { name: copy.courses.add })
     const heading = page.getByRole('heading', { level: 1 })
     const [addBox, headingBox] = [
-      (await add.boundingBox())!,
-      (await heading.boundingBox())!,
+      await stableBox(add),
+      await stableBox(heading),
     ]
     expect(addBox.y).toBeGreaterThanOrEqual(headingBox.y + headingBox.height)
     await expect(
@@ -154,16 +157,17 @@ test('[web-content-structure/R1-S7] Russian actions drop under the title on a na
       .getByRole('table', { name: ru.courses.tableLabel })
       .getByRole('row')
       .nth(2)
-    const title = (await row.getByRole('cell').first().boundingBox())!
+    const title = await stableBox(row.getByRole('cell').first())
     const button = row.getByRole('button', { name: new RegExp(`^${rename}`) })
-    const box = (await button.boundingBox())!
+    const box = await stableBox(button)
     await expect(button).toHaveText(rename)
+    await settle(page)
     expect(
       await button.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
     ).toBe(true)
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
     const titleText = row.getByText('Reading club')
-    const text = (await titleText.boundingBox())!
+    const text = await stableBox(titleText)
     if (width === 1024) {
       expect(box.y).toBeGreaterThanOrEqual(text.y + text.height - 1)
       expect(Math.abs(box.x - title.x)).toBeLessThanOrEqual(1)
@@ -233,6 +237,7 @@ function problemBody(status: number, code: string, errors?: unknown[]) {
 // The dialog fits the viewport, scrolls inside itself, and nothing in it is cut off.
 async function expectDialogFits(page: Page, where: string) {
   const dialog = page.getByRole('dialog')
+  await settle(page)
   const result = await dialog.evaluate((node) => {
     const box = node.getBoundingClientRect()
     const cut = Array.from(node.querySelectorAll('*'))
@@ -267,12 +272,12 @@ async function expectStackedButtons(
   primary: string,
 ) {
   const dialog = page.getByRole('dialog')
-  const cancelBox = (await dialog
-    .getByRole('button', { name: cancel, exact: true })
-    .boundingBox())!
-  const primaryBox = (await dialog
-    .getByRole('button', { name: primary, exact: true })
-    .boundingBox())!
+  const cancelBox = await stableBox(
+    dialog.getByRole('button', { name: cancel, exact: true }),
+  )
+  const primaryBox = await stableBox(
+    dialog.getByRole('button', { name: primary, exact: true }),
+  )
   expect(cancelBox.y + cancelBox.height).toBeLessThanOrEqual(primaryBox.y + 1)
 }
 
@@ -498,7 +503,5 @@ test('The skip link moves focus to the main area without outlining it', async ({
   await page.keyboard.press('Enter')
   const main = page.getByRole('main')
   await expect(main).toBeFocused()
-  expect(
-    await main.evaluate((node) => getComputedStyle(node).outlineColor),
-  ).toBe('rgba(0, 0, 0, 0)')
+  await expect(main).toHaveCSS('outline-color', 'rgba(0, 0, 0, 0)')
 })
