@@ -22,6 +22,11 @@ Closes #
 <!-- block:live-check -->
 <!-- /block -->
 
+## Proofs
+
+<!-- block:proofs -->
+<!-- /block -->
+
 ## Decisions to check
 
 <!-- block:decisions -->

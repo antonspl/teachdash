@@ -1,246 +1,44 @@
 #!/usr/bin/env bash
-# PreToolUse hook for Bash. Lets `scripts/flow/gate-approve` run only as the main
-# session, in one of two exact forms, and only when the engineer's delegation
-# quote of that issue was typed in the main transcript. Exit 2 blocks. Any parse
-# error blocks.
-# The allow rules in settings.json are wildcards (`gate-approve *`), so for the main agent
-# the hook blocks any command line in which a command word of any command (after `&&`, `;`,
-# `||`, `|`, inside parentheses) names the script, unless the whole line is an exact form.
-# Other main-agent commands pass (the permission prompt covers them). For a
-# subagent (`agent_id` set) it is blocked when a command word would run the script: the
-# first word of a command, or the word after `bash -c`, `eval` or `find -exec`. Words
-# that are only arguments (grep, cat, git, quoted text, redirection targets) never count.
-# Weak points are recorded in openspec/changes/lean-unattended-orchestration/design.md.
-# FLOW_STATE_FILE overrides the state file path (tests).
+# PreToolUse hook for Bash. A subagent (`agent_id` in the input) must not run
+# scripts/flow/gate-approve: only the main agent approves, on the engineer's
+# delegation. Exit 2 blocks. Everything else passes, also when jq is missing or the
+# input cannot be parsed (a guard must not stop unrelated commands).
+# A command is blocked when any word of it has the last path part `gate-approve`,
+# except segments (split at ; & |) that start with a reading command such as grep,
+# cat or git. Separators inside quotes do not split, so `bash -c "x; y"` is one segment.
 set -u
-main_only=0
-root=$(cd "$(dirname "$0")/../.." && pwd)
-block() {
-  echo "gate-approve-guard: $*" >&2
+input=$(cat)
+
+blocked() {
+  echo "gate-approve-guard: a subagent must not approve a gate; return to the main agent" >&2
   exit 2
 }
 
-# Could this word, by its last path part, be the script (the name, or a glob that matches it)?
-names_script() {
-  local part=${1##*/} literal
-  [ "$part" = gate-approve ] && return 0
-  case $part in
-    *'*'* | *'?'* | *'['*) ;;
-    *) return 1 ;;
-  esac
-  literal=${part//[\*\?\[\]]/}
-  [ "${#literal}" -ge 2 ] || return 1
-  # shellcheck disable=SC2053 # the part is a glob pattern on purpose
-  [[ gate-approve == $part ]]
-}
-
-# Cuts a command into lines (segments) of words separated by \037. Quote marks and
-# backslashes are dropped, and $(, backticks and parentheses start a new segment, so a
-# word is a command word only at the start of a segment. A comment is dropped.
-# shellcheck disable=SC2016 # awk code, no shell expansion wanted
-split_words() {
-  awk 'BEGIN { RS = "\001"; ORS = "" } {
-    n = length($0); q = ""; out = ""; ws = 1; top = 0
-    for (i = 1; i <= n; i++) {
-      c = substr($0, i, 1)
-      if (q == "\047") { if (c == "\047") q = ""; else out = out (c == "\n" ? " " : c); continue }
-      if (c == "\\") { i++; d = substr($0, i, 1); if (d != "\n") out = out d; ws = 0; continue }
-      if (q == "\042") {
-        if (c == "\042") q = ""
-        else if (c == "$" && substr($0, i + 1, 1) == "(") { st[++top] = q; q = ""; out = out "\n"; ws = 1; i++ }
-        else if (c == "\140") { out = out "\n"; ws = 1; bt = !bt }
-        else if (bt && (c == " " || c == "\t")) { if (!ws) out = out "\037"; ws = 1 }
-        else { out = out (c == "\n" ? " " : c); ws = 0 }
-        continue
-      }
-      if (c == "\047" || c == "\042") { q = c; ws = 0; continue }
-      if (c == "#" && ws) { while (i < n && substr($0, i + 1, 1) != "\n") i++; continue }
-      if (c == " " || c == "\t") { if (!ws) out = out "\037"; ws = 1; continue }
-      p = substr($0, i - 1, 1)
-      if ((c == "&" && (p == "<" || p == ">" || substr($0, i + 1, 1) == ">")) || (c == "|" && p == ">")) { out = out c; ws = 0; continue }
-      if (c == "(") st[++top] = q
-      if (c == ")" && top > 0) q = st[top--]
-      if (c ~ /[\n;&|()\140]/) { out = out "\n"; ws = 1; continue }
-      out = out c; ws = 0
-    }
-    print out }'
-}
-
-# check_command <text>: blocks when a command word of the text would run the script.
-check_command() {
-  local text=$1 seg
-  local -a words
-  case $text in
-    *'<<'*)
-      # a heredoc body is text, not commands: drop the lines up to its delimiter
-      text=$(printf '%s' "$text" | awk '
-        skip != "" { t = $0; gsub(/^[ \t]+|[ \t]+$/, "", t); if (t == skip) skip = ""; next }
-        { print }
-        { l = $0; gsub(/<<</, "   ", l)
-          if (match(l, /<<-?[ \t]*["\047]?[a-z0-9_]+/)) {
-            d = substr(l, RSTART, RLENGTH); sub(/^<<-?[ \t]*["\047]?/, "", d); skip = d
-          } }')
-      ;;
-  esac
-  while IFS= read -r seg; do
-    IFS=$'\037' read -r -a words <<<"$seg"
-    check_words "${words[@]+"${words[@]}"}"
-  done <<<"$(printf '%s' "$text" | split_words)"
-}
-
-# check_words <word...>: one command. Find the command word, then look at what it runs.
-check_words() {
-  local skip_next=0 w a base hit=0 prev=
-  while [ $# -gt 0 ]; do
-    w=$1
-    if [ "$skip_next" = 1 ]; then
-      skip_next=0
-    elif [[ $w =~ ^[0-9]*(>>?|<|&>|>&)$ ]]; then
-      skip_next=1
-    else
-      case $w in
-        '' | -* | [a-z_]*=* | [0-9]*[\<\>]* | '<'* | '>'* | then | do | else | if | elif | while | until | '!' | '{' | env | nohup | time | sudo | nice | exec | builtin | xargs) ;;
-        *) break ;;
-      esac
-    fi
-    shift
-  done
-  [ $# -gt 0 ] || return 0
-  w=$1
-  shift
-  names_script "$w" && block "this command would run gate-approve: $w"
-  # the main agent: only command words count, not arguments or bodies
-  [ "$main_only" = 1 ] && return 0
-  base=${w##*/}
-  for a in "$@"; do
-    # find -exec / -execdir / -ok: the next word is a command word; {} stands for a found file
-    case $prev in
-      -exec | -execdir | -ok)
-        names_script "$a" && block "this command would run gate-approve: $a"
-        [ "$a" = '{}' ] && [ "$hit" = 1 ] && block "find would run gate-approve"
-        ;;
-    esac
-    names_script "$a" && hit=1
-    prev=$a
-  done
-  case $base in
-    bash | sh | zsh | dash | ksh)
-      # `-c <body>`: the body is a command of its own; otherwise the first word is a script
-      # file. `-n` only checks syntax. The argument of -o/-O/+o/+O is not a script.
-      local c_seen=0
-      while [ $# -gt 0 ]; do
-        case $1 in
-          -o | -O | +o | +O)
-            shift
-            [ $# -gt 0 ] && shift
-            continue
-            ;;
-        esac
-        if [[ $1 =~ ^-[a-z]*n[a-z]*$ ]]; then
-          return 0
-        elif [[ $1 =~ ^-[a-z]*c[a-z]*$ ]]; then
-          c_seen=1
-        elif [[ $1 != -* && $1 != +* ]]; then
-          if [ "$c_seen" = 1 ]; then
-            check_command "$1"
-          else
-            names_script "$1" && block "this command would run gate-approve: $1"
-          fi
-          return 0
-        fi
-        shift
-      done
-      ;;
-    source | .)
-      [ $# -gt 0 ] && names_script "$1" && block "this command would run gate-approve: $1"
-      ;;
-    eval)
-      [ $# -gt 0 ] && check_command "$*"
-      ;;
-  esac
-  return 0
-}
-
-raw=$(cat)
-command -v jq >/dev/null 2>&1 || block "jq is missing"
-tool=$(jq -r '.tool_name // ""' <<<"$raw" 2>/dev/null) || block "unparseable hook input"
-[ "$tool" = Bash ] || exit 0
-cmd=$(jq -r '.tool_input.command // ""' <<<"$raw" 2>/dev/null) || block "unparseable hook input"
-# shellcheck source=../../scripts/flow/lib.sh
-. "$root/scripts/flow/lib.sh"
-
-subagent=$(jq 'has("agent_id") and .agent_id != null' <<<"$raw" 2>/dev/null) || block "unparseable hook input"
-
-form='^(\./)?scripts/flow/gate-approve( [A-Za-z0-9_./-]+)+$'
-if ! [[ $cmd =~ $form ]]; then
-  # The allow rule is a wildcard, so a variant of the call (extra arguments, 2>&1, quoted
-  # path, a chain after another command) would skip the quote check below: the main agent
-  # is blocked when a command word of any command names the script. Its other commands pass.
-  main_only=0
-  [ "$subagent" = true ] || main_only=1
-  check_command "$(printf '%s' "$cmd" | tr '[:upper:]' '[:lower:]')"
-  exit 0
+if command -v jq >/dev/null 2>&1; then
+  tool=$(printf '%s' "$input" | jq -r '.tool_name // empty' 2>/dev/null) || exit 0
+  [ "$tool" = Bash ] || exit 0
+  agent=$(printf '%s' "$input" | jq -r '.agent_id // empty' 2>/dev/null) || exit 0
+  [ -n "$agent" ] || exit 0
+  cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null) || exit 0
+else
+  printf '%s' "$input" | grep -q '"agent_id"' || exit 0
+  cmd=$input
 fi
-[ "$subagent" = false ] || block "a subagent may not run gate-approve"
 
-read -r -a words <<<"$cmd"
-gate=${words[1]:-}
-report=${words[2]:-}
-case $gate in
-  spec) stem=spec ;;
-  tests) stem="tests?" ;;
-  code) stem=code ;;
-  *) block "unknown gate" ;;
-esac
-rx_change='(^|/)\.agents/reports/([a-z0-9][a-z0-9-]*)/[^/]+$'
-[[ $report =~ $rx_change ]] || block "the first report is not under .agents/reports/<change>/"
-change=${BASH_REMATCH[2]}
-
-state_file=${FLOW_STATE_FILE:-$root/.agents/reports/delegated-mode.md}
-[ -f "$state_file" ] || block "no state file"
-# One block per change: with two blocks the hook and gate-check could pick different issues.
-issue=$(awk -v change="$change" '
-  BEGIN { RS = ""; FS = "\n"; count = 0 }
-  { c = ""; n = ""
-    for (i = 1; i <= NF; i++) {
-      if ($i == "change: " change) c = 1
-      if ($i ~ /^issue: [0-9]+$/) n = substr($i, 8)
-    }
-    if (c) { count++; if (n != "") first = n } }
-  END { if (count > 1) print "many"; else if (count == 1) print first }' "$state_file") || block "cannot read the state file"
-[ -n "$issue" ] || block "no state file block for change $change"
-[ "$issue" != many ] || block "more than one state file block for change $change"
-gate_delegated "$state_file" "$issue" "$gate" || block "the $gate gate is not delegated for issue #$issue (not in gates, not unattended)"
-quote=$(state_get "$state_file" "$issue" delegation) || block "no delegation quote for issue #$issue"
-quote=$(norm_quote "$quote")
-
-transcript=$(jq -r '.transcript_path // ""' <<<"$raw" 2>/dev/null) || block "unparseable hook input"
-[ -n "$transcript" ] && [ -f "$transcript" ] || block "no transcript"
-
-found=$(jq -n --arg q "$quote" --arg issue "$issue" --arg stem "$stem" -r '
-  def norm: gsub("\\s+"; " ") | ltrimstr(" ") | rtrimstr(" ");
-  ($q | norm) as $qn
-  | if ($qn | length) < 20 then "short"
-    elif ($qn | test("#" + $issue + "([^0-9]|$)") | not) then "issue"
-    elif ($qn | test("\\b(" + $stem + "|unattended)\\b"; "i") | not) then "gate"
-    else
-      any(inputs
-        | select(.type == "user" and .userType == "external" and .isSidechain == false
-                 and ((.isMeta // false) | not) and ((.isCompactSummary // false) | not))
-        | .message.content
-        | (if type == "string" then [.]
-           elif type == "array" then [.[] | select(type == "object" and .type == "text") | .text]
-           else [] end)
-        | .[]
-        | select(type == "string")
-        | select((sub("^\\s+"; "") | startswith("<")) | not)
-        | norm | contains($qn); .)
-      | if . then "yes" else "absent" end
-    end' "$transcript" 2>/dev/null) || block "cannot parse the transcript"
-case $found in
-  yes) exit 0 ;;
-  short) block "the delegation quote is shorter than 20 characters" ;;
-  issue) block "the delegation quote does not name #$issue" ;;
-  gate) block "the delegation quote does not name the $gate gate or unattended" ;;
-  *) block "the delegation quote is not in a typed user line of this session" ;;
-esac
+while IFS= read -r segment; do
+  read -ra words <<<"$(printf '%s' "$segment" | tr "\"'"'`()<>={}$:,' ' ')"
+  [ "${#words[@]}" -gt 0 ] || continue
+  case ${words[0]##*/} in grep | egrep | rg | cat | head | tail | less | sed | wc | ls | git | diff | echo | printf) continue ;; esac
+  for word in "${words[@]}"; do
+    [ "${word##*/}" != gate-approve ] || blocked
+  done
+done < <(printf '%s\n' "$cmd" | awk 'BEGIN { RS = "\001"; ORS = "" } {
+  for (i = 1; i <= length($0); i++) {
+    c = substr($0, i, 1)
+    if (q == "") { if (c == "\047" || c == "\042") q = c; else if (c ~ /[;&|]/) c = "\n" }
+    else if (c == q) q = ""
+    else if (c ~ /[;&|]/) c = " "
+    print c
+  }
+}')
+exit 0

@@ -26,6 +26,14 @@ body=$(sed -e "s#openspec/changes/<name>/#openspec/changes/$name/#" -e "s/^Close
 # state file block of the issue has the text (key `delegation`). The line is written
 # only here, when the PR is created; nothing in this script changes an existing one.
 state_file=${FLOW_STATE_FILE:-$root/.agents/reports/delegated-mode.md}
+if state_get "$state_file" "$issue" issue >/dev/null; then
+  deleg=$(state_get "$state_file" "$issue" delegation || true)
+  gates=$(state_get "$state_file" "$issue" gates || true)
+  unattended=$(state_get "$state_file" "$issue" unattended || true)
+  if [ -z "$deleg" ] && { [ -n "$gates" ] || [ "$(printf '%s' "$unattended" | tr '[:upper:]' '[:lower:]')" = yes ]; }; then
+    die "the state file block of issue #$issue delegates gates but has no delegation text; nothing pushed"
+  fi
+fi
 if deleg=$(state_get "$state_file" "$issue" delegation) && [ -n "$deleg" ]; then
   body=$(printf '%s\n' "$body" | DELEG=$deleg awk -v closes="Closes #$issue" '
     { print }

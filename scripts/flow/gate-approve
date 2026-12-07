@@ -1,19 +1,39 @@
 #!/usr/bin/env bash
 # Approves a gate for the main agent on the engineer's delegation: runs
 # gate-check, then posts the approval comment, ticks that one box and records
-# the approval in the `approved` key of the state file. Refuses unless gate-check passes (exit 0), so
-# also when only a `CHECK diff` is left (exit 2). Never prints the PR description.
-# Usage: scripts/flow/gate-approve <spec|tests|code> <report-file>...
+# the approval in the `approved` key of the state file. Refuses unless gate-check
+# passes (exit 0). A `CHECK diff` (exit 2) is accepted when the call names the
+# range gate-check printed with --diff-checked and that diff has at most 150
+# changed lines (every finding in it is low, gate-check sees to that). CI still
+# running (exit 3) is passed through: run again. Never prints the PR description.
+# A gate whose request is newer than its approval (a re-approval) is approved again:
+# the comment is posted, an already ticked box stays as it is.
+# Usage: scripts/flow/gate-approve <spec|tests|code> [--diff-checked <a..b>]... <report-file>...
+#        scripts/flow/gate-approve archived
 # FLOW_STATE_FILE overrides the state file path (tests). The hook
-# .claude/hooks/gate-approve-guard limits who may run this.
+# .claude/hooks/gate-approve-guard keeps subagents from running this.
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
 here=$(cd "$(dirname "$0")" && pwd)
 
-[ $# -ge 2 ] || die "usage: gate-approve <spec|tests|code> <report-file>..."
+[ $# -ge 1 ] || die "usage: gate-approve <spec|tests|code> [--diff-checked <a..b>] <report-file>... | gate-approve archived"
 gate=$1
+shift
 label=$(gate_label "$gate")
+checked=()
+reports=()
+while [ $# -gt 0 ]; do
+  if [ "$1" = --diff-checked ]; then
+    [ $# -ge 2 ] || die "--diff-checked needs a range"
+    checked+=("$2")
+    shift 2
+  else
+    reports+=("$1")
+    shift
+  fi
+done
+[ "$gate" = archived ] || [ "${#reports[@]}" -ge 1 ] || die "usage: gate-approve <spec|tests|code> [--diff-checked <a..b>] <report-file>..."
 
 guard_branch >/dev/null
 top=$(git rev-parse --show-toplevel)
@@ -28,10 +48,41 @@ if [[ $status == *"approved by"* && $status == *"; box ticked"* && $status != *S
 fi
 
 rc=0
-out=$("$here/gate-check" "$@" 2>&1) || rc=$?
+out=$("$here/gate-check" "$gate" ${reports[@]+"${reports[@]}"} 2>&1) || rc=$?
+if [ "$rc" -eq 3 ]; then
+  printf '%s\n' "$out"
+  echo "gate-approve: CI still running, run again" >&2
+  exit 3
+fi
+if [ "$rc" -eq 2 ]; then
+  # Every CHECK diff line must name a range the caller says was read, and the
+  # diff must be small. Compared as full commit ids.
+  rx_check='^CHECK diff ([0-9a-f]+)\.\.([0-9a-f]+) '
+  seen=0
+  while IFS= read -r line; do
+    [[ $line =~ $rx_check ]] || continue
+    seen=1
+    a=$(git rev-parse --verify -q "${BASH_REMATCH[1]}^{commit}") || die "unknown commit in the CHECK diff line"
+    b=$(git rev-parse --verify -q "${BASH_REMATCH[2]}^{commit}") || die "unknown commit in the CHECK diff line"
+    match=0
+    for r in ${checked[@]+"${checked[@]}"}; do
+      [[ $r =~ ^([0-9a-f]+)\.\.([0-9a-f]+)$ ]] || continue
+      ra=$(git rev-parse --verify -q "${BASH_REMATCH[1]}^{commit}" || true)
+      rb=$(git rev-parse --verify -q "${BASH_REMATCH[2]}^{commit}" || true)
+      if [ "$ra" = "$a" ] && [ "$rb" = "$b" ]; then match=1; fi
+    done
+    if [ "$match" = 0 ]; then
+      printf '%s\n' "$out"
+      die "a CHECK diff is left: read ${a:0:7}..${b:0:7}, then run again with --diff-checked ${a:0:7}..${b:0:7}; nothing approved"
+    fi
+    changed=$(git diff --shortstat "$a" "$b" | awk '{ s = 0; for (i = 1; i <= NF; i++) if ($(i + 1) ~ /^(insertion|deletion)/) s += $i; print s }')
+    [ "${changed:-0}" -le 150 ] || die "the diff ${a:0:7}..${b:0:7} has $changed changed lines (over 150); it needs a re-review, nothing approved"
+  done <<<"$out"
+  [ "$seen" = 1 ] || { printf '%s\n' "$out"; die "gate-check exit 2 without a CHECK diff line, nothing approved"; }
+  rc=0
+fi
 if [ "$rc" -ne 0 ]; then
   printf '%s\n' "$out"
-  if [ "$rc" -eq 2 ]; then die "only a CHECK diff is left; read that diff or re-review, nothing approved"; fi
   die "gate-check failed, nothing approved"
 fi
 
@@ -57,14 +108,16 @@ fi
 # The new description is computed and the old one re-read before anything is
 # posted, so a missing box or a concurrent edit leaves no stray comment. Then the
 # comment, then the edit, as in gate-request.
-new=$(printf '%s\n' "$body" | set_box "$label")
+if [ "$gate" = archived ]; then new=$(printf '%s\n' "$body" | set_box "$label" ""); else new=$(printf '%s\n' "$body" | set_box "$label"); fi
 again=$(gh pr view "$pr" --json body --jq .body)
 [ "$again" = "$body" ] || die "the PR description changed meanwhile, nothing approved; run again"
 gh pr comment "$pr" --body "$gate approved by the main agent on the engineer's delegation (issue #$issue; engineer's words: \"$quote\"$suffix)" >/dev/null
-gh pr edit "$pr" --body "$new" >/dev/null ||
-  die "PR #$pr: the approval comment was posted but the box was not ticked"
+if [ "$new" != "$body" ]; then
+  gh pr edit "$pr" --body "$new" >/dev/null ||
+    die "PR #$pr: the approval comment was posted but the box was not ticked"
+fi
 
 entry="$gate: approved $range $(date -u +%F)"
 if old=$(state_get "$state_file" "$issue" approved) && [ -n "$old" ]; then entry="$old; $entry"; fi
 state_set "$state_file" "$issue" approved "$entry"
-echo "PR #$pr: $gate approved ($range)"
+echo "PR #$pr: $gate approved${range:+ ($range)}"

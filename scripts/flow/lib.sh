@@ -64,7 +64,8 @@ gate_label() {
     spec) echo Spec ;;
     tests) echo Tests ;;
     code) echo Code ;;
-    *) die "unknown gate '$1' (spec, tests or code)" ;;
+    archived) echo "Change archived" ;;
+    *) die "unknown gate '$1' (spec, tests, code or archived)" ;;
   esac
 }
 
@@ -107,21 +108,43 @@ set_range_line() {
 # separated by a blank line, each line `key: value`. The block of an issue is
 # the one with the line `issue: <n>`. Keys: change, issue, phase, orchestrator,
 # state, delegation, gates (the delegated gates only), approved (the log of
-# recorded approvals), unattended, gate-return. Values are one line.
+# recorded approvals), unattended, gate-return. Values are one line. Reading is
+# tolerant: a leading `- ` or `* `, spaces, a key in any case and `#` before the
+# issue number are accepted.
+
+# AWK_STATE_PARSE splits a state line into pk (key, lower case) and pv (value).
+# shellcheck disable=SC2016 # awk code
+AWK_STATE_PARSE='
+  function parse(line,   i) {
+    sub(/\r$/, "", line)
+    sub(/^[ \t]*([-*][ \t]+)?/, "", line)
+    i = index(line, ":")
+    if (!i) { pk = ""; pv = ""; return }
+    pk = tolower(substr(line, 1, i - 1)); gsub(/[ \t]+$/, "", pk)
+    pv = substr(line, i + 1); sub(/^[ \t]+/, "", pv); sub(/[ \t]+$/, "", pv)
+  }
+  function is_issue(line, n,   v) {
+    parse(line)
+    if (pk != "issue") return 0
+    v = pv; sub(/^#/, "", v)
+    return v == n
+  }
+'
 
 # state_get <file> <issue> <key>: prints the value, returns 1 if the issue or
 # the key is missing.
 state_get() {
   [ -f "$1" ] || return 1
-  awk -v issue="$2" -v key="$3" '
+  awk -v issue="$2" -v key="$(printf '%s' "$3" | tr '[:upper:]' '[:lower:]')" "$AWK_STATE_PARSE"'
     BEGIN { RS = ""; FS = "\n" }
     {
       found = 0
-      for (i = 1; i <= NF; i++) if ($i == "issue: " issue) found = 1
+      for (i = 1; i <= NF; i++) if (is_issue($i, issue)) found = 1
       if (!found) next
-      prefix = key ": "
-      for (i = 1; i <= NF; i++)
-        if (index($i, prefix) == 1) { print substr($i, length(prefix) + 1); hit = 1; exit }
+      for (i = 1; i <= NF; i++) {
+        parse($i)
+        if (pk == key) { print pv; hit = 1; exit }
+      }
     }
     END { exit hit ? 0 : 1 }
   ' "$1"
@@ -136,16 +159,17 @@ state_set() {
   [[ $key =~ ^[a-z][a-z-]*$ ]] || die "bad state key '$key'"
   [ -f "$file" ] || { mkdir -p "$(dirname "$file")" && : >"$file"; }
   tmp=$(mktemp) || die "could not create a temporary file"
-  STATE_VALUE=$value awk -v issue="$issue" -v key="$key" '
+  STATE_VALUE=$value awk -v issue="$issue" -v key="$key" "$AWK_STATE_PARSE"'
     BEGIN { RS = ""; ORS = ""; FS = "\n"; value = ENVIRON["STATE_VALUE"]; line = key ": " value }
     {
       found = 0
-      for (i = 1; i <= NF; i++) if ($i == "issue: " issue) found = 1
+      for (i = 1; i <= NF; i++) if (is_issue($i, issue)) found = 1
       out = ""
       if (found) {
         set = 0
         for (j = 1; j <= NF; j++) {
-          if (index($j, key ": ") == 1) { out = out line "\n"; set = 1 }
+          parse($j)
+          if (pk == key) { out = out line "\n"; set = 1 }
           else out = out $j "\n"
         }
         if (!set) out = out line "\n"
@@ -177,22 +201,22 @@ BODY_JQ_DEFS='
     | gsub("(?<m><!--[\\s\\S]*?(-->|\\z))"; "\(.m | blank)");
 '
 
-# set_box <Label>: reads a PR description on stdin and prints it with the last
-# visible "- [ ] <Label> approved" box ticked (the one gate-status reads; see
-# BODY_JQ_DEFS). Fails if the last visible box of the gate is missing or already
-# ticked. Other boxes stay as they are. Needs jq.
+# set_box <Label> [suffix]: reads a PR description on stdin and prints it with the
+# last visible "- [ ] <Label><suffix>" box ticked (the one gate-status reads; see
+# BODY_JQ_DEFS; the suffix defaults to " approved"). If that box is already ticked
+# the description is printed unchanged. Fails if the gate has no visible box.
+# Other boxes stay as they are. Needs jq.
 set_box() {
-  local body n
+  local body n suffix=${2- approved}
   command -v jq >/dev/null 2>&1 || die "jq is missing"
   body=$(cat)
   body=${body//$'\r'/}
-  n=$(printf '%s\n' "$body" | jq -Rrs --arg label "$1" "$BODY_JQ_DEFS"'
+  n=$(printf '%s\n' "$body" | jq -Rrs --arg label "$1$suffix" "$BODY_JQ_DEFS"'
     visible | split("\n") | to_entries
-    | map(select(.value | test("^- \\[[ xX]\\] " + $label + " approved")))
+    | map(select(.value | test("^- \\[[ xX]\\] " + $label)))
     | last // empty
-    | select(.value | startswith("- [ ]"))
-    | .key + 1') || die "could not read the PR description"
-  [ -n "$n" ] || die "no unticked '$1 approved' box in the PR description"
+    | if .value | startswith("- [ ]") then .key + 1 else 0 end') || die "could not read the PR description"
+  [ -n "$n" ] || die "no '$1$suffix' box in the PR description"
   printf '%s\n' "$body" | awk -v n="$n" 'NR == n { sub(/^- \[ \]/, "- [x]") } { print }'
 }
 
@@ -221,7 +245,7 @@ norm_quote() {
 # `unattended: yes`.
 gate_delegated() {
   local gates unattended word
-  if unattended=$(state_get "$1" "$2" unattended) && [ "$unattended" = yes ]; then return 0; fi
+  if unattended=$(state_get "$1" "$2" unattended) && [ "$(printf '%s' "$unattended" | tr '[:upper:]' '[:lower:]')" = yes ]; then return 0; fi
   gates=$(state_get "$1" "$2" gates) || return 1
   gates=$(printf '%s' "$gates" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z\n' ' ')
   for word in $gates; do
@@ -229,4 +253,18 @@ gate_delegated() {
     [ "$3 $word" != "tests test" ] || return 0
   done
   return 1
+}
+
+# only_bookkeeping <from> <to>: succeeds if the commits between the two touch only
+# files that need no review: task ticks (openspec/changes/<name>/tasks.md), the
+# archive move (openspec/changes/archive/**, and deletions under openspec/changes/),
+# the spec sync (openspec/specs/**) and review reports (.agents/reports/**).
+only_bookkeeping() {
+  local bad
+  bad=$({
+    git diff --name-only --diff-filter=d "$1" "$2" |
+      grep -vE '^(openspec/specs/|openspec/changes/(archive/|[^/]+/tasks\.md$)|\.agents/reports/)' || true
+    git diff --name-only --diff-filter=D "$1" "$2" | grep -vE '^openspec/changes/' || true
+  })
+  [ -z "$bad" ]
 }
