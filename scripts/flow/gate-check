@@ -11,7 +11,7 @@
 # the commits after the last code request touch only bookkeeping files, ci-ok is green.
 # Exit: 0 all checks pass; 1 a check failed; 2 only a `CHECK diff` is left (low
 # findings fixed without a re-review: read the printed diff range, then decide);
-# 3 CI is still running after FLOW_CI_WAIT seconds (default 540, polled every 30 s).
+# 3 CI is still running after FLOW_CI_WAIT seconds (default 100, polled every 30 s).
 # Report format: a finding, Q, Closes:, Sources skipped:, Red: or Head: line may start
 # with markdown (#, -, *, >, **); Head:/Range: may be any of the first 10 lines;
 # finding and Q numbers continue across rounds of one role.
@@ -73,7 +73,8 @@ fi
 # (2) Reports.
 # Prints one tag line per marker: H <sha>, F <id> <severity> <class>, Q <id>, C <ids>,
 # S, R. A line may start with markdown (#, -, *, >, spaces) and have ** markers.
-# A line that starts with F<n> ( is a finding and must match the strict form.
+# A line that starts with F<n> followed by ( : - | (or a table cell | F<n>) is a finding
+# and must match the strict form.
 parse_report() {
   local line seen=0 lineno=0 sources=0 rx_head rx_range rx_find rx_q rx_close
   rx_head='^Head: ([0-9a-f]{7,40})$'
@@ -89,7 +90,7 @@ parse_report() {
     if [ "$seen" = 0 ] && [ "$lineno" -le 10 ] && { [[ $line =~ $rx_head ]] || [[ $line =~ $rx_range ]]; }; then
       seen=1
       echo "H ${BASH_REMATCH[1]}"
-    elif [[ $line =~ ^F[0-9]+\ \( ]]; then
+    elif [[ $line =~ ^F[0-9]+\ \( ]] || [[ $line =~ ^F[0-9]+(:|\ -|\ \||\|) ]] || [[ $line =~ ^\|[[:space:]]*F[0-9]+ ]]; then
       if [[ $line =~ $rx_find ]]; then
         echo "F ${BASH_REMATCH[1]} ${BASH_REMATCH[2]} ${BASH_REMATCH[3]}"
       else
@@ -305,10 +306,12 @@ ci_state() {
 }
 checks_ok=1
 read_checks || checks_ok=0
-if [ "$gate" = code ] || [ "$gate" = archived ]; then
-  ci_wait=${FLOW_CI_WAIT:-540}
+any_pending() { printf '%s\n' "$checks" | grep -q '^pending'; }
+if [ "$gate" != spec ]; then
+  # Under the 120 s default Bash timeout of the main agent; exit 3 means run again.
+  ci_wait=${FLOW_CI_WAIT:-100}
   waited=0
-  while [ "$checks_ok" = 1 ] && [ "$(ci_state)" = pending ] && [ "$waited" -lt "$ci_wait" ]; do
+  while [ "$checks_ok" = 1 ] && any_pending && { [ "$gate" = tests ] || [ "$(ci_state)" = pending ]; } && [ "$waited" -lt "$ci_wait" ]; do
     sleep 30
     waited=$((waited + 30))
     read_checks || checks_ok=0
@@ -318,13 +321,17 @@ fi
 case $gate in
   spec) pass "CI is not a condition at the spec gate" ;;
   tests)
-    if [ "$(bucket_of backend)" = fail ]; then
+    if [ "$checks_ok" = 1 ] && any_pending; then
+      ci_pending=1
+      echo "CI running: $(bad_jobs "")"
+    elif [ "$(bucket_of backend)" = fail ]; then
       if [ "$has_red" = 1 ]; then pass "backend is red and the report has a Red: line"; else fail "backend is red but no report has a Red: line"; fi
     else
       fail "backend is not failing at the tests gate; the new tests must fail"
     fi
     other=$(bad_jobs "backend ci-ok")
-    if [ -n "$other" ]; then fail "CI jobs besides backend: $other"; else pass "other CI jobs are green"; fi
+    if [ "$ci_pending" = 1 ]; then :
+    elif [ -n "$other" ]; then fail "CI jobs besides backend: $other"; else pass "other CI jobs are green"; fi
     ;;
   code | archived)
     case $(ci_state) in

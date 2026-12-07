@@ -704,6 +704,13 @@ SH
   gc_report reviewer 1 "$(gc_head)" 'Red: yes' "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
   check "gate-check: tests gate with backend green fails" 1 "$(gc_has 'FAIL backend is not failing' "$out")"
+  gc_report reviewer 1 "$(gc_head)" 'Red: yes' "$gc_src"
+  for gc_pend in '[{"name":"backend","bucket":"pending"},{"name":"ci-ok","bucket":"pending"}]' '[{"name":"backend","bucket":"fail"},{"name":"frontend","bucket":"pending"},{"name":"ci-ok","bucket":"fail"}]'; do
+    printf '%s\n' "$gc_pend" >"$gc_fix/checks.json"
+    out=$(gc_run tests "$rep/reviewer-1.md")
+    check "gate-check: tests gate with pending CI exits 3, no failure" 1 "$(gc_has 'rc=3$' "$out")"
+    check "gate-check: tests gate with pending CI prints no FAIL" 0 "$(gc_has '^FAIL' "$out")"
+  done
   rm -f "$rep"/reviewer-*.md
 
   # Code gate CI.
@@ -1045,9 +1052,27 @@ if [ "$have_jq" = 1 ]; then
   check "hook: a null agent_id is the main agent" 0 "$(hk_run "$(hk_json '.agent_id = null' 'scripts/flow/gate-approve spec r.md')")"
   check "hook: a tool that is not Bash passes" 0 "$(hk_run "$(hk_json "$hk_sub" 'scripts/flow/gate-approve spec r.md' Edit)")"
   check "hook: input that is not JSON passes" 0 "$(hk_run 'not json at all gate-approve')"
-  # Without jq the hook falls back to grep: other commands pass, a subagent's call is blocked.
+  hk_pass() { check "hook: a subagent running '$1' passes" 0 "$(hk_run "$(hk_json "$hk_sub" "$1")")"; }
+  hk_block() { check "hook: a subagent running '$1' is blocked" 2 "$(hk_run "$(hk_json "$hk_sub" "$1")")"; }
+  hk_gs=scripts/flow/gate-approve
+  hk_pass "shellcheck -x $hk_gs"
+  hk_pass "bash -n $hk_gs"
+  hk_pass "cp $hk_gs /tmp/x"
+  hk_pass "chmod +x $hk_gs"
+  hk_pass "nl $hk_gs"
+  hk_pass "awk '{print}' $hk_gs"
+  hk_pass "find scripts -name gate-approve"
+  hk_pass 'gh issue create --title "gate-approve x"'
+  hk_block "echo \"\$($hk_gs code a)\""
+  hk_block "git commit -m \"\$($hk_gs code a)\""
+  hk_block "cat <($hk_gs code a)"
+  hk_block "bash -c '$hk_gs code a'"
+  hk_block "env X=1 $hk_gs code a"
+  hk_block "FOO=1 $hk_gs code a"
+  hk_block "find . -exec $hk_gs {} ;"
+  # Without jq the hook cuts the command out with sed: other commands pass, a subagent's call is blocked.
   mkdir -p "$work/nojq"
-  for tool in bash cat grep tr awk; do ln -sf "$(command -v "$tool")" "$work/nojq/$tool"; done
+  for tool in bash cat grep tr awk sed; do ln -sf "$(command -v "$tool")" "$work/nojq/$tool"; done
   hk_run_nojq() { printf '%s' "$1" | PATH="$work/nojq" "$hook" >/dev/null 2>&1; echo $?; }
   check "hook without jq: an unrelated command of a subagent passes" 0 "$(hk_run_nojq "$(hk_json "$hk_sub" 'ls -la')")"
   check "hook without jq: the main agent running the script passes" 0 "$(hk_run_nojq "$(hk_json "$hk_main" 'scripts/flow/gate-approve spec r.md')")"
@@ -1074,6 +1099,11 @@ if [ "$have_jq" = 1 ]; then
   printf '%s\n' 'Head: '"$(gc_head)" '- F1 (high, fix in PR) bullet with the old wording' "$gc_src" >"$rep/code-gate-reviewer-1.md"
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
   check "gate-check: a bullet finding line in the wrong form is UNPARSEABLE" 1 "$(gc_has 'UNPARSEABLE code-gate-reviewer-1.md: bad finding line' "$out")"
+  for gc_bad in 'F3: (medium, fix-in-pr) colon form' 'F3 - medium, fix-in-pr dash form' 'F3 | medium | fix-in-pr |' '| F3 | medium | fix-in-pr |' '- F3: medium'; do
+    printf '%s\n' 'Head: '"$(gc_head)" "$gc_bad" "$gc_src" >"$rep/code-gate-reviewer-1.md"
+    out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+    check "gate-check: '$gc_bad' is UNPARSEABLE" 1 "$(gc_has 'UNPARSEABLE code-gate-reviewer-1.md: bad finding line' "$out")"
+  done
   printf '%s\n' 'Head: '"$(gc_head)" '- **F1** (medium, fix-in-pr) bullet in the right form' "$gc_src" >"$rep/code-gate-reviewer-1.md"
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
   check "gate-check: a bullet finding line in the right form is a finding" 1 "$(gc_has 'open: F1' "$out")"
@@ -1242,7 +1272,7 @@ case "$1 $2" in
 esac
 SH
   chmod +x "$work/fakedraft/gh"
-  pd_run() { (cd "$gc" && GH_FIX=$gc_fix FLOW_STATE_FILE=$gc_state PATH="$work/fakedraft:$PATH" "$here/pr-draft" chg 7 >/dev/null 2>&1); }
+  pd_run() { (cd "$gc" && GH_FIX=$gc_fix FLOW_STATE_FILE=$gc_state PATH="$work/fakedraft:$PATH" "$here/pr-draft" chg 7 >"$work/pd.out" 2>&1); }
   printf '%s\n' 'change: chg' 'issue: 7' 'delegation: spec & tests, "all" of #7 \n: yours' >"$gc_state"
   rm -f "$gc_fix/created-body.txt"
   pd_run
@@ -1267,6 +1297,7 @@ Delegation: all of #7, yours' "$(grep -A1 '^Closes #7$' "$gc_fix/created-body.tx
     rm -f "$gc_fix/created-body.txt"
     pd_run
     check "pr-draft refuses a block with '$pd_lines' and no delegation text" no "$([ -f "$gc_fix/created-body.txt" ] && echo yes || echo no)"
+    check "pr-draft refusal says no delegation text and nothing pushed" 1 "$(grep -c 'no delegation text; nothing pushed' "$work/pd.out")"
   done
   printf '%s\n' 'change: chg' 'issue: 7' 'state: active' >"$gc_state"
   rm -f "$gc_fix/created-body.txt"
