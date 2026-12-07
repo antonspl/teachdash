@@ -28,9 +28,9 @@ The login and set-password pages SHALL share one public frame: a banner-landmark
 - **AND** the submit button width follows R27-S9
 
 #### Scenario: web-client/R43-S4 The form top is measured from the band and does not move
-- **GIVEN** `/login` at 1280x800, at 667 CSS pixels wide, and in a 1280x400 window, in separate runs
+- **GIVEN** `/login` at 1280x800, at 600 CSS pixels wide, and in a 1280x400 window, in separate runs
 - **WHEN** the top of the title is measured from the bottom edge of the band
-- **THEN** at 1280 wide it equals `--login-top-offset`, and at 667 wide, below 40rem, it equals `--space-section`; in the 400-pixel-high window it is still below the band and the submit button can be reached by scrolling
+- **THEN** at 1280 wide it equals `--login-top-offset`, and at 600 wide, below 40rem (640 CSS pixels), it equals `--space-section`; in the 400-pixel-high window it is still below the band and the submit button can be reached by scrolling
 - **AND** after a failed login, or with the unreachable or session-ended banner shown, the title's top is at the same position and only the content below it moves down
 - **AND** the page is not vertically centred
 
@@ -55,11 +55,11 @@ The login and set-password pages SHALL share one public frame: a banner-landmark
 
 ### Requirement: R44 Not-found page
 
-The not-found page SHALL offer a link to the start page. For a signed-in user it SHALL be a page inside the signed-in frame (R36). While the session check loads it SHALL show only the loading text (R31-S5). For an anonymous user, and when the session check failed, it SHALL be a bare text page with no band, no select and no frame, so it never depends on the backend.
+The not-found page SHALL offer a link to the start page. For a signed-in user it SHALL be a page inside the signed-in frame (R36), leaving for `/login` when the user logs out or the session ends (R44-S5). While the session check loads it SHALL show only plain loading text. For an anonymous user, and when the session check failed, it SHALL be a bare text page that never depends on the backend.
 
 #### Scenario: web-client/R44-S1 A signed-in user sees not found inside the frame
 - **GIVEN** a logged-in teacher, in separate runs at 1280 and at 360 CSS pixels, in `en` and in `ru`
-- **WHEN** `/no-such-page` is opened directly, and in another run reached by in-app navigation
+- **WHEN** `/no-such-page` is opened directly, and in another run reached by in-app navigation (a test reaches a dead path by a history push to `/no-such-page` followed by a `popstate` event, since no in-app link leads to an unknown path)
 - **THEN** at 1280 the rail with the Profile menu is shown (`--content-width` page, a failed Log out as an alert under the h1), and at 360 the title bar and the fixed tab bar are shown
 - **AND** the page's h1 is the not-found title, followed by the message and the link to the start page, and the content is at most `--content-width` wide
 - **AND** after in-app navigation the focus is on that h1, and the page has no interface language select and no horizontal scrolling
@@ -79,8 +79,15 @@ The not-found page SHALL offer a link to the start page. For a signed-in user it
 #### Scenario: web-client/R44-S4 Not found waits for the session check
 - **GIVEN** a held current-user request on `/no-such-page`, in `en` and in `ru`
 - **WHEN** the route starts
-- **THEN** the page body shows `ui.loading` in plain text, without the rail, the bars, the select or the not-found text
+- **THEN** the page body shows `ui.loading` in plain text, without the rail, the bars, the band, the select or the not-found text; the plain text is not a banner or status message
 - **AND** when the request returns, the signed-in or the bare version replaces it as R44-S1 or R44-S3 says
+
+#### Scenario: web-client/R44-S5 Log out success or session end leaves the signed-in not-found page
+- **GIVEN** a logged-in teacher on `/no-such-page`, in separate runs with a Log out request that succeeds, one that returns 401 `UNAUTHENTICATED`, and another request of the page that returns 401
+- **WHEN** the teacher chooses Log out in the Profile menu, or the session ends
+- **THEN** the app goes to `/login` and the history entry of `/no-such-page` is replaced, so Back does not return to it
+- **AND** after a Log out the login h1 has focus (R36-S10), and after a session end the session-ended message is shown and focus is not moved (R36-S17)
+- **AND** the signed-in navigation is gone, and the page is not left as a bare not-found page
 
 ## MODIFIED Requirements
 

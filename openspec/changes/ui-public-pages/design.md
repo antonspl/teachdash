@@ -15,7 +15,7 @@ Login and set-password are siblings of the signed-in routes in `App.tsx`. Each r
 1. **Layout route.** `PublicFrame` is a layout route (the `AppFrame` pattern) around `/login` and `/set-password`: a `<header>` band, then the outlet. The band lives outside the pages, so it persists through the `AnonymousOnly` loading and startup error states and does not jump when the form replaces the loading text. Alternative: the band inside each page. Rejected: the band would appear only after loading, and a shared component is needed anyway. This narrows R20's loading sentence.
 2. **Form layout in `Page`.** A third layout of `Page` carries `width: min(var(--form-width), 100% - 2 * var(--space-group))`, centred, and `padding-block-start`: `--space-section` below 40rem, `--login-top-offset` from 40rem, both measured from the band's bottom edge. `.page` is untouched (web-client/R24-S4 reads it). The new class joins the `:is(.page, .intro) > :is([role='status'], [role='alert'])` selector of `Page.module.css`, which keeps `--space-block` under banners placed directly after the title (measured 20 px on `main`). `max-width` on a `border-box` main with side padding would narrow the fields, so `min()` is used (the Dialog pattern). Alternative: offset from the window top. Rejected: 12vh is under the 56 px band below a 467 px window. Vertical centring is rejected: the form would jump when a banner appears.
 3. **Band semantics.** A top-level `<header>` exposes the banner landmark; no heading in it, so the title stays the only heading and the Log out focus target. The wordmark is `app.name` as plain text with `translate="no"`, not a link (the rail's precedent). The select is first in DOM and Tab order (R20-S3). `flex-wrap: wrap` lets the select drop below the wordmark at 320 px or large text. `padding-block: var(--space-adjacent)` plus a 44 px select gives 52 px, so `min-height: var(--topbar-height)` sets the height exactly at touch size. The band is not capped in width: wordmark at the left gutter, select at the right gutter (`--space-page` from 40rem, `--space-group` below).
-4. **Not found.** The `*` route moves inside the `AppFrame` route. The page reads auth: `loading` shows `ui.loading`; a user gets the framed page (`TitleBar`, `FrameBanner` for a failed Log out, focus on the h1 after navigation as `AppFrame` already does); anonymous and startup `error` render the bare `Page`, so the page never depends on the backend (R11-S2). Alternative A: bare for everyone. Rejected by the engineer: a signed-in person loses the rail or tab bar on a dead link. Alternative C: a wordmark-only band when signed out. Rejected: a landmark with no action.
+4. **Not found.** The `*` route moves inside the `AppFrame` route. The page reads auth: `loading` shows `ui.loading`; a user gets the framed page (`TitleBar`, `FrameBanner` for a failed Log out, focus on the h1 after navigation as `AppFrame` already does); a signed-in user whose Log out succeeds or whose session ends there is sent to `/login` with replace (the `*` route has no guard, so the page does it, as `RequireRole` and `RequireUser` do), so the `loggedOut` and session-ended rules of R36 hold; anonymous and startup `error` render the bare `Page`, so the page never depends on the backend (R11-S2). Alternative A: bare for everyone. Rejected by the engineer: a signed-in person loses the rail or tab bar on a dead link. Alternative C: a wordmark-only band when signed out. Rejected: a landmark with no action.
 5. **Help line.** `text-wrap: pretty` on `Text` (design-code#Type). Measured in Chromium: removes the Russian one-word last line at 336 px, English unchanged. Progressive: browsers without support wrap as today.
 
 ## Risks / Trade-offs
@@ -38,7 +38,7 @@ No Flyway migrations, dependencies, external services or deployment steps.
 
 ### Layout (desktop and 360 px)
 
-Desktop 1280: the band spans the width (wordmark at the left gutter, select at the right gutter); the form is a `--form-width` column, centred, its title `--login-top-offset` (12vh, 96 px at 800) below the band. Below 40rem, including 360: the same band row, the form `--space-section` below it, the column the screen minus `--space-group` on each side, the submit full width (R27-S9, below 64rem). Set-password is the same. Not found signed in: the rail (wide) or the title bar and tab bar (360) with the page at `--content-width`, left aligned like Profile. Not found signed out: the bare `Page` (centred, `--content-width`), as today.
+Desktop 1280: the band spans the width (wordmark at the left gutter, select at the right gutter); the form is a `--form-width` column, centred, its title `--login-top-offset` (12vh, 96 px at 800) below the band. Below 40rem (under 640 px), including 360: the same band row, the form `--space-section` below it, the column the screen minus `--space-group` on each side, the submit full width (R27-S9, below 64rem). Set-password is the same. Not found signed in: the rail (wide) or the title bar and tab bar (360) with the page at `--content-width`, left aligned like Profile. Not found signed out: the bare `Page` (centred, `--content-width`), as today.
 
 ```text
 1280x800 /login                                  360 /login
@@ -60,9 +60,9 @@ Desktop 1280: the band spans the width (wordmark at the left gutter, select at t
 
 | Screen | States |
 | --- | --- |
-| Login | Idle as sketched. Field error: input danger border, icon and message under the field, focus on the topmost invalid field, position unchanged. Failed login: danger banner inside the form above the button (`role="alert"`). Unreachable (danger alert) and session ended (neutral status): directly under the title, `--space-block` below each; both can stack. Busy: unchanged (busy label, `aria-busy`, minimum width kept). Loading and startup error: the band is shown, the body shows the loading text or the error with Try again. |
+| Login | Idle as sketched. Field error: input danger border, icon and message under the field, focus on the topmost invalid field, position unchanged. Failed login: danger banner inside the form above the button (`role="alert"`); it never shows together with a field error, because a failure that maps to a field shows the field error only. Unreachable (danger alert) and session ended (neutral status): directly under the title, `--space-block` below each; both can stack. Busy: unchanged (busy label, `aria-busy`, minimum width kept). Loading and startup error: the band is shown, the body shows the loading text or the error with Try again. |
 | Set-password | Idle: title, two password fields, one primary button. Hints: one under each field (at most two) and a form-level banner above the button; the form grows downward. Incomplete link: title and danger alert, no form. Busy as login. A used, expired or replaced link is an after-submit banner in the form (web-auth R5), not a separate page. |
-| Not found | Signed in: framed page; failed Log out shows the alert under the h1. Loading: plain loading text. Signed out and startup error: bare page. No empty or disabled states. |
+| Not found | Signed in: framed page; failed Log out shows the alert under the h1; a successful Log out or a session end goes to `/login` (replace). Loading: plain loading text, no band. Signed out and startup error: bare page. No empty or disabled states. |
 
 ### Copy (i18n keys and text)
 
@@ -85,7 +85,7 @@ Reused: `UiLanguageSelect`, `Page` (new `form` layout), `Title`, `Text`, `Form`,
 Band (all public states): wordmark `--text-large` weight 600 `--color-text` at the left; the existing select (globe, chevron) at the right; `--color-rail` fill, 1 px `--color-divider` below, minimum height `--topbar-height`; no shadow.
 - Login idle, desktop: title is the primary heading, one accent primary button is the primary action, the help line muted at `--text-base` below. Form `--form-width`, centred, top `--login-top-offset`; fields `--space-block` apart; the button keeps its natural width.
 - Login idle, 360: same band row; form `--space-section` below it; full-width button; the help line wraps with `text-wrap: pretty`.
-- Login field error and failed login: field and banner treatments unchanged; the form position is fixed and only grows downward.
+- Login field error and failed login (two separate states): field and banner treatments unchanged; the form position is fixed and only grows downward.
 - Login unreachable and session ended: banners directly under the title, `--space-block` below each.
 - Login busy: unchanged.
 - Set-password: same frame and offset; hints under the fields, banner above the button; the page scrolls on short windows. Incomplete link: title and alert only.
@@ -99,12 +99,13 @@ Density: public pages stay sparse by nature; no card, shadow or new colour.
 | --- | --- |
 | `/login`, anonymous, en and ru, 360 and 320 px | Band row has no overlap, overflow or horizontal scroll |
 | `/login`, anonymous, ru, 360; en at 768 px | Help line has no one-word last line; at 768 the offset, the button fill and the centred 22rem column |
-| `/login`, 1280x500 and 667x375 | Form top stays below the band; the submit is reachable |
+| `/login`, 1280x500, and 600x375 | Form top stays below the band; the submit is reachable; at 600 the title is `--space-section` below the band (640 px is the breakpoint) |
+| `/login`, anonymous, held and then failed current-user request, en and ru, 360 | The band is shown over the loading text and over the error with Try again, and does not move when the form replaces them |
 | `/login`, 200% zoom at 1280 and 400% | Band wraps without clipping; focus ring of the select not clipped |
 | `/login`, session ended and unreachable together, en and ru, 360 | Two stacked banners, `--space-block` between and below |
 | `/login`, WebKit | The native select in the band keeps only the two known CSP console messages |
 | `/set-password#token=x`, ru, 360 | Both hints and a form-level alert; the page scrolls; submit reachable; `/set-password` with no token at 360 |
-| `/no-such-page`, teacher, 360 and 1280, en and ru | Tab bar and title bar (rail); Profile menu opens; a failed Log out shows the alert under the h1; focus on the h1 after in-app navigation to a dead link |
+| `/no-such-page`, teacher, 360 and 1280, en and ru | Tab bar and title bar (rail); Profile menu opens; a failed Log out shows the alert under the h1; focus on the h1 after in-app navigation to a dead link (history push); a successful Log out goes to `/login` with focus on its h1 |
 | `/no-such-page`, anonymous, 360, ru | Plain text page, no select, the link goes to `/` |
 | `/login`, 1920 wide | Wordmark and select at the two gutters, the form centred |
 | `/login`, keyboard | Tab order select, email, password, Show, Sign in; Log out from Profile lands focus on the login h1 |
@@ -139,12 +140,13 @@ Desktop 1280x800, en, per `.agents/zshots.md`, in `frontend/screenshots/ui-publi
 
 Full screens (5):
 1. `login-idle.png`: the band, offset, form width and help line (main screen of the change).
-2. `login-failed.png`: failed-login banner plus a field error; shows the form growing downward with the offset fixed.
+2. `login-failed.png`: the failed-login banner in the form above the button (a wrong password); shows the form growing downward with the offset fixed.
 3. `set-password-hints.png`: two hints plus a form-level alert on the narrowed form.
 4. `not-found-signed-in.png`: a teacher with the rail (the new framed look).
 5. `not-found-signed-out.png`: the bare text page.
 
-Crops (5), by `locator.screenshot()`:
+Crops (6), by `locator.screenshot()`:
+- `login-field-error.png`: the field error state (an empty or malformed email), input border, icon and message under the field; it cannot share a shot with the failed-login banner.
 - `login-banner-unreachable.png`: band-to-form region with the danger banner and the email label (proves the gap).
 - `login-banner-session-ended.png`: the neutral banner and the label.
 - `set-password-incomplete-link.png`: title plus alert, no form.

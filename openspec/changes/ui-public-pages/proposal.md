@@ -16,6 +16,7 @@ Answers of the engineer to the questions of the research and clarify step (issue
 10. **Design sources.** Edit `.agents/design/design-code.md` in this PR: the sentence "Until #205 ... inside `<main>`", the `--login-top-offset` row (record decision 3) and Redesign plan item 7. Update `.agents/design/index.md` only if a heading changes.
 11. **Banner gap comment.** It is covered by a guarded scenario in R43 (the new form layout keeps the `Page` banner spacing rule), not as new work.
 12. **Screenshots.** Follow the role (desktop 1280x800, en; phone and ru are covered by assertions and the live check), plus one ru crop of the login help line. The reason: the line-break fix in decision 8 is about a Russian one-word last line, which an en shot cannot show.
+13. **Signed-in not found, Log out and session end (frontend-spec-critic F1).** A successful Log out or a session end on the signed-in not-found page goes to `/login` with replace, as the other signed-in pages do, so the `loggedOut` and session-ended messages show on login and focus lands on its h1 (R36). Covered by R44-S5.
 
 ## Research
 
