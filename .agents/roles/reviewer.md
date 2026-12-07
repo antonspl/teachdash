@@ -38,6 +38,7 @@ Check:
 - No unrequested changes to the paths the "Rules for every agent" block of `AGENTS.md` protects.
 
 A finding's place is file:line; it names a concrete failure scenario.
+Pass-1 review (tests, stubs and migrations before any production code, the review of the tests gate): the report also has one line `Red: <n> failing, all new`, with the number of failing tests, all of them new tests. The delegated tests gate check needs it.
 {{snippet:report-format}}
 
 {{snippet:triage}}

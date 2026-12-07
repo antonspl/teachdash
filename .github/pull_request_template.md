@@ -14,7 +14,8 @@ Closes #
 
 <!-- Commit range per phase, e.g. Tests: abc123..def456 -->
 
-<!-- Frontend PRs: the main agent fills the "Live check" block; see `.agents/orchestrator.md`.
+<!-- Frontend PRs: whoever runs the flow (the orchestrator in orchestrator mode) fills the "Live check" block; see `.agents/orchestrator.md`.
+     A tooling change records its proofs in the "Proofs" block.
      The blocks below are edited only by `scripts/flow/pr-block`; do not remove the markers. -->
 
 ## Live check

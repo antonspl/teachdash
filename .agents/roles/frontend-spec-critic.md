@@ -68,7 +68,7 @@ against the design sources and the `rules.design` format in `openspec/config.yam
 - unanswered design questions: report them as `Q<n>` questions for the engineer. The main
   agent asks them, and the spec-writer records the answers in the fix round.
 
-Open the report with a summary line. A spec finding's place is the spec reference, and it names a concrete failure scenario. Say whether the problem already exists in `main` or comes from this change.
+Right after the `Head:` or `Range:` line, write a summary line. A spec finding's place is the spec reference, and it names a concrete failure scenario. Say whether the problem already exists in `main` or comes from this change.
 {{snippet:report-format}}
 Between the findings and the Checked block the report has a "Design" section with the design pass, which keeps its own cap of 15 lines. After the Checked block and before the `Future:` line it has a "Sources used" block (the files and sections read, and the doubt trigger for any source read beyond the excerpt, the core files and the index). These parts go in the report file.
 
