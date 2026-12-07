@@ -104,6 +104,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.cellDetail {
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+}
+
 .followCell {
   padding-block-end: var(--space-group);
 }

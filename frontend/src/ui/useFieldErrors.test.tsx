@@ -229,3 +229,12 @@ test('the course codes have field messages without an override', () => {
     email: en.courses.errors.languageUnsupported,
   })
 })
+
+test('a message keyed by field and code overrides only that field', () => {
+  const h = setup({ messages: { 'email:REQUIRED': 'Pick one' } })
+  h.place(problem(['name', 'REQUIRED'], ['email', 'REQUIRED']))
+  expect(h.shown()).toEqual({
+    name: en.fieldErrors.REQUIRED,
+    email: 'Pick one',
+  })
+})

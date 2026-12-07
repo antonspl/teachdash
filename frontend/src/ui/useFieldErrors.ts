@@ -9,7 +9,8 @@ export type FieldSpec<K extends string> = {
   ref: RefObject<HTMLElement | null>
 }
 
-// Codes with a default message; any code can be overridden through `messages`.
+// Codes with a default message; any code can be overridden through `messages`, and one field's
+// code through the key `<backend field>:<code>`.
 const DEFAULT_MESSAGE_KEYS: Record<string, string> = {
   REQUIRED: 'fieldErrors.REQUIRED',
   TOO_SHORT: 'fieldErrors.TOO_SHORT',
@@ -68,8 +69,8 @@ export function useFieldErrors<K extends string>(
     }
   })
 
-  function messageFor(code: string): string | undefined {
-    const override = messages?.[code]
+  function messageFor(field: string, code: string): string | undefined {
+    const override = messages?.[`${field}:${code}`] ?? messages?.[code]
     if (override) {
       return override
     }
@@ -89,7 +90,7 @@ export function useFieldErrors<K extends string>(
       const field = fields.find(
         (candidate) => candidate.backend === entry.field,
       )
-      const message = messageFor(entry.code)
+      const message = messageFor(entry.field, entry.code)
       if (!field || !message) {
         return false
       }

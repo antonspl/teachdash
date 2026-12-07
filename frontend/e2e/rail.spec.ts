@@ -435,7 +435,10 @@ test.describe('Desktop rail', () => {
       })
     expect(await styles()).toEqual({ name: 'main', type: 'inline-size' })
 
-    // the content keeps its width and sits at the left of the column
+    // the content keeps its width and sits at the left of the column (a reading page: the
+    // Courses page is a full-width list)
+    await page.goto('/profile')
+    await expect(page.getByRole('main')).toBeVisible()
     const main = (await page.getByRole('main').boundingBox())!
     const rail = await tokenOf(page, 'width', '--rail-width')
     expect(main.x).toBe(parseFloat(rail))

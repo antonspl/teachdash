@@ -11,6 +11,7 @@ import {
 import { AppFrame } from './ui/AppFrame'
 import { AdminTeachersPage } from './pages/AdminTeachersPage'
 import { CabinetPage } from './pages/CabinetPage'
+import { CoursesPage } from './pages/CoursesPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { ProfilePage } from './pages/ProfilePage'
@@ -49,7 +50,7 @@ export function App() {
             path="/teacher"
             element={
               <RequireRole role="TEACHER">
-                <CabinetPage role="TEACHER" />
+                <CoursesPage />
               </RequireRole>
             }
           />

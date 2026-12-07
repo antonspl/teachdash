@@ -108,6 +108,11 @@ export function DataTable<const Columns extends readonly DataTableColumn[]>({
   )
 }
 
+// A second, muted line in a cell (the Courses table's target language).
+export function CellDetail({ children }: { children: ReactNode }) {
+  return <div className={styles.cellDetail}>{children}</div>
+}
+
 // One data row: the primary cell from `name`, `badge` (on the name line, after the name) and
 // `detail` (the line under it), then `cells` for the other columns in column order. `follow`
 // renders its own row right after this one, one cell spanning every column.
