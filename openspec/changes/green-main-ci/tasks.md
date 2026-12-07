@@ -12,7 +12,7 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 
 ## 2. e2e helper and the five flakes (frontend/e2e)
 
-- [ ] 2.1 Add `frontend/e2e/layout.ts` (`settle`, `stableBox`); make the existing per-spec wrappers call it; add the heading wait inside `goToProfile`. Proof: targeted run of the touched specs green on desktop-chromium; the diff keeps every assertion, threshold and tolerance, and has no `waitForTimeout` (grep).
+- [x] 2.1 Add `frontend/e2e/layout.ts` (`settle`, `stableBox`); make the existing per-spec wrappers call it; add the heading wait inside `goToProfile`. Proof: targeted run of the touched specs green on desktop-chromium; the diff keeps every assertion, threshold and tolerance, and has no `waitForTimeout` (grep).
 - [ ] 2.2 Fix R36-S13, R36-S23 (`rail.spec.ts`), R1-S9 (`adminTeachers.spec.ts`), R30-S6 (`fieldStates.spec.ts`, `accounts.ts`), R5-S1 (`auth.spec.ts`) as in design. Proof: each scenario passes in a targeted run; repeat each 20 times locally on the project it failed on (D17): R36-S13 and R1-S9 desktop-chromium; R36-S23 phone-chrome; R30-S6 and R5-S1 phone-safari. Local WebKit differs from CI WebKit, so the decisive proof is task 5.2.
 
 ## 3. Suite-wide sweep (frontend/e2e)
