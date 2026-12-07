@@ -16,9 +16,9 @@ This is a frontend-only change. Keep one Vitest or Playwright test per scenario 
 
 ## 3. Design rules and evidence
 
-- [ ] 3.1 In the same PR, update `.agents/design/design-code.md`: in Login and set-password replace the sentence "Until #205, the public language select stays inside `<main>` ..." with the band-above-`<main>` rule and note that not found follows the frame; change the `--login-top-offset` row to record decision 3 (measured from the band's bottom edge from 40rem, `--space-section` below); mark Redesign plan item 7 and "Small review items: 7" done. Update `.agents/design/index.md` only if a heading changes. Verify with a grep that no sentence still says the select stays in `<main>`.
-- [ ] 3.2 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh --strict`. Have the test-runner run the full Playwright suite on `desktop-chromium`, `phone-chrome` and `phone-safari` after the last slice and record the result.
-- [ ] 3.3 Capture the final desktop shots in `frontend/screenshots/ui-public-pages/` (with a `before/` set from `main`) and carry out the live-check items of design.md; record the states exercised and any not reachable for the PR.
+- [x] 3.1 In the same PR, update `.agents/design/design-code.md`: in Login and set-password replace the sentence "Until #205, the public language select stays inside `<main>` ..." with the band-above-`<main>` rule and note that not found follows the frame; change the `--login-top-offset` row to record decision 3 (measured from the band's bottom edge from 40rem, `--space-section` below); mark Redesign plan item 7 and "Small review items: 7" done. Update `.agents/design/index.md` only if a heading changes. Verify with a grep that no sentence still says the select stays in `<main>`.
+- [x] 3.2 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh --strict`. Have the test-runner run the full Playwright suite on `desktop-chromium`, `phone-chrome` and `phone-safari` after the last slice and record the result.
+- [x] 3.3 Capture the final desktop shots in `frontend/screenshots/ui-public-pages/` (with a `before/` set from `main`) and carry out the live-check items of design.md; record the states exercised and any not reachable for the PR.
 
 ## Workflow follow-up
 
