@@ -250,7 +250,7 @@ the arrow SHALL reach the field, as a click on its text does.
 - **THEN** the arrow is visible at the same position
 
 #### Scenario: web-client/R13-S5 The icon-led select has equal gaps for the icon and the arrow
-- **GIVEN** the UI language select on the login page (in `<main>`, above the title) on the desktop and the 360-pixel phone projects, and in the header of a logged-in teacher, which exists only below 64rem, on the 360-pixel phone project and on the desktop project set to a 1000-pixel-wide viewport, in `en` and in `ru`
+- **GIVEN** the UI language select on the login page (in `<main>`, above the title) on the desktop and the 360-pixel phone projects, in `en` and in `ru`
 - **WHEN** the select is shown
 - **THEN** it has a globe icon that is `aria-hidden="true"`, is not inside the `[data-select-arrow]` element, and is muted like the arrow; the `[data-select-arrow]` element still holds only the chevron
 - **AND** the distance from the icon's left edge to the inner edge of the left border equals the distance from the arrow's right edge to the inner edge of the right border, within 1 pixel, and both are `--space-group`
@@ -454,11 +454,11 @@ start and after every change.
 ### Requirement: R20 UI language switch
 
 The login and set-password pages SHALL show a native language select with a visually
-hidden label and the options "English" and "Русский", each with its own `lang`; so
-SHALL the header pages (cabinet, Profile, admin) below 64rem. At 64rem and wider the
-logged-in pages SHALL NOT show the select: the interface language is chosen in the
-Profile menu (R36). The not-found and loading pages SHALL NOT show the select.
-Choosing a language SHALL re-render at once, keep the focus on the select, store the
+hidden label and the options "English" and "Русский", each with its own `lang`.
+Logged-in pages SHALL offer the interface language only through the Profile menu at
+every width (R36). The not-found and loading pages SHALL NOT show the select.
+Choosing a language SHALL re-render at once, keep focus on the select or return it
+to the Profile button when chosen in the menu, store the
 choice and set `<html lang>`, with no reload and no toast. An error already on screen
 SHALL NOT change language by itself (R20-S7). The select SHALL fit a 360-pixel screen.
 
@@ -466,8 +466,7 @@ SHALL NOT change language by itself (R20-S7). The select SHALL fit a 360-pixel s
 - **GIVEN** an anonymous user, a logged-in teacher, student and admin
 - **WHEN** the routes `/login`, `/set-password`, `/admin`, `/teacher`, `/student` and `/profile` are rendered for the users that may open them
 - **THEN** `/login` and `/set-password` show the language select at every width
-- **AND** below 64rem each of the other pages shows the language select
-- **AND** at 64rem and wider none of the other pages shows a language select
+- **AND** each signed-in page offers the language choices in the Profile menu and has no interface language select at either width
 
 #### Scenario: web-client/R20-S2 The switch is absent where it should not be
 - **GIVEN** the app is rendered
@@ -475,10 +474,9 @@ SHALL NOT change language by itself (R20-S7). The select SHALL fit a 360-pixel s
 - **THEN** none of them shows the language select
 
 #### Scenario: web-client/R20-S3 The switch sits at its place on the page
-- **GIVEN** a logged-in admin on `/admin` below 64rem, and an anonymous user on `/login` and on `/set-password`
+- **GIVEN** an anonymous user on `/login` and on `/set-password`
 - **WHEN** the pages are rendered
-- **THEN** in the header the select comes after "Log out", as the last control
-- **AND** on the login and set-password pages the select comes before the page title in the DOM and is the first tab stop, and it is outside the form
+- **THEN** the select comes before the page title in the DOM, is the first tab stop, and is outside the form
 
 #### Scenario: web-client/R20-S4 The select shows endonyms with their own language
 - **GIVEN** the UI language is `en`
@@ -515,8 +513,8 @@ SHALL NOT change language by itself (R20-S7). The select SHALL fit a 360-pixel s
 
 #### Scenario: web-client/R20-S9 The switch fits a phone screen
 - **GIVEN** the local stack is running, the browser has a 360-pixel-wide screen and the UI language is `ru`
-- **WHEN** a user opens the login page, and a logged-in user opens a page with the header
-- **THEN** the language select is fully visible, inside the viewport, and the page has no horizontal scrolling
+- **WHEN** an anonymous user opens the login page, and in another run a logged-in user opens the Profile menu
+- **THEN** the public language select and the signed-in language options are reachable and inside the viewport in their respective runs, and neither page has horizontal scrolling
 
 ### Requirement: R15 Russian strings
 
@@ -680,7 +678,7 @@ type tokens and `--weight-strong`, not raw sizes or weights, and the Page paddin
 follow the space roles (scenarios).
 
 #### Scenario: web-client/R24-S1 tokens.css declares exactly the token names
-- **GIVEN** `frontend/src/styles/tokens.css`, read as text, and a literal list of 90 design-code token names copied by hand from the "Tokens" tables (83 table rows, with `--button-icon-inset` in "Controls and icons"; a row such as `--color-neutral-background` / `-text`, `--color-danger-action` / `-hover`, `--weight-regular` / `--weight-strong`, `--border-width` / `--border-width-strong` or `--side-panel-min` / `--side-panel-max` gives two names)
+- **GIVEN** `frontend/src/styles/tokens.css`, read as text, and a literal list of 92 design-code token names copied by hand from the "Tokens" tables (including `--color-tabbar-pressed`, `--tabbar-occupied-height` and `--button-icon-inset` in "Controls and icons"; a row such as `--color-neutral-background` / `-text`, `--color-danger-action` / `-hover`, `--weight-regular` / `--weight-strong`, `--border-width` / `--border-width-strong` or `--side-panel-min` / `--side-panel-max` gives two names)
 - **WHEN** its custom property definitions are listed
 - **THEN** every name of the list is defined
 - **AND** no other name is defined
@@ -740,10 +738,10 @@ operates SHALL use the control border; decorative edges SHALL use `--color-divid
 - **THEN** every ratio is at least 3
 
 #### Scenario: web-client/R26-S2 Control edges and decorative edges use their own tokens
-- **GIVEN** the CSS of Field, Button, IssuedLink, List, Dialog and AppHeader, read as text
+- **GIVEN** the CSS of Field, Button, IssuedLink, List, Dialog, TitleBar and Rail, read as text
 - **WHEN** their border rules are read
 - **THEN** the text input, the select, the password toggle, the secondary button and the issued-link input use `--color-control-border`
-- **AND** the List item and the IssuedLink box use `--color-divider`, the Dialog has no border, and the AppHeader has a bottom border of `--border-width` solid `--color-divider`
+- **AND** the List item and the IssuedLink box use `--color-divider`, the Dialog has no border, and the phone title bar has a block-end divider and the phone tab bar has a block-start divider, each `--border-width` solid `--color-divider`
 - **AND** the field error border uses `--border-width-strong` and `--color-danger-text` (web-client R30)
 
 #### Scenario: web-client/R26-S3 Text pairs meet their ratios
@@ -821,7 +819,7 @@ phones SHALL be used only by the lone submit button of the login and set-passwor
 ### Requirement: R28 No card shadows, shared select chevron
 
 Only overlays SHALL use a shadow, and only `--shadow-overlay`; no CSS file under `src`
-SHALL define a `box-shadow` for the List item, StatusMessage, AppHeader or IssuedLink. The
+SHALL define a `box-shadow` for the List item, StatusMessage, phone title bar, phone tab bar or IssuedLink. The
 chevron of every `Select` SHALL be the shared `ChevDownIcon` at `--icon-size`, in
 `--color-text-muted`, inside the existing `data-select-arrow` box, which stays inert to the
 pointer.
@@ -830,7 +828,7 @@ pointer.
 - **GIVEN** the CSS files under `frontend/src/ui`, read as text
 - **WHEN** their `box-shadow` declarations are read
 - **THEN** none exists, or each one is `var(--shadow-overlay)`
-- **AND** the List item, the StatusMessage, the AppHeader and the IssuedLink rules have no `box-shadow`
+- **AND** the List item, the StatusMessage, the phone title bar, the phone tab bar and the IssuedLink rules have no `box-shadow`
 
 #### Scenario: web-client/R28-S2 The select chevron rules
 - **GIVEN** `Field.module.css`, read as text
@@ -1119,7 +1117,9 @@ A shared menu SHALL have a native opener and an accessible name from its noninte
 
 ### Requirement: R36 Desktop rail and Profile menu
 
-At 64rem and wider a logged-in page SHALL show a sticky rail and no header, in a `main` size container. The Profile menu SHALL hold name and role (on two lines), a Profile link (Space, modifier clicks), a labelled language group and Log out. At any width a view change SHALL focus the h1, except on first load, a redirect and signing in; Log out SHALL focus the Profile button at once, then the login h1, or an alert under the h1. Below 64rem the header SHALL stay.
+A signed-in page SHALL show a sticky rail at 64rem and wider, or a fixed bottom tab bar and an in-flow title bar below 64rem. Both navigation layouts SHALL offer the role link and the same Profile menu. The main app column SHALL remain the `main` size container. A user-initiated view change SHALL focus the destination h1. Log out SHALL focus the Profile button while pending, then the login h1 on success or session end. A failure SHALL show an alert under the current h1.
+
+For signed-in page scenarios that refer to the former app header, read the account name from the open Profile menu head (web-auth R5-S10, web-profile R2 and web-client R17-S7). Read the Russian name and role on separate lines in that head (web-client R15-S4). The localized Back control in web-profile R1-S4 supplies the Back copy for web-client R15-S3. Signed-in logout feedback follows R36-S11 (web-client R31-S2).
 
 #### Scenario: web-client/R36-S1 The rail shows the wordmark, the role's item and the Profile button
 - **GIVEN** a logged-in admin, teacher and student, one at a time, at 64rem and wider
@@ -1131,34 +1131,39 @@ At 64rem and wider a logged-in page SHALL show a sticky rail and no header, in a
 - **AND** a non-current rail item and the closed Profile button show the pressed fill (`--color-neutral-background`) while pressed
 
 #### Scenario: web-client/R36-S2 Below 64rem the header stays and the rail is absent
-- **GIVEN** a logged-in teacher below 64rem, in a run per tested width such as 360 CSS px
-- **WHEN** `/teacher` and `/profile` are rendered
-- **THEN** the header shows the name, the "Profile" or "Back to cabinet" button, "Log out" and the language select as before
-- **AND** there is no rail, no "Main" nav and no Profile menu button
-- **AND** when the viewport is widened to 64rem or more the header is gone and the rail is shown, with no duplicate controls at either width
+- **GIVEN** a logged-in admin, teacher and student in separate runs below 64rem, including at 360 CSS px in English and Russian
+- **WHEN** the corresponding landing page or `/profile` is rendered
+- **THEN** the fixed bottom bar exposes a named Main navigation with the same localized role link as desktop and an adjacent native Profile menu button, both with visible icon and text
+- **AND** the rail, wordmark, old header controls and signed-in interface language select are absent
+- **AND** there is exactly one role link and one Profile menu button, and the page has one `<main>`
+- **AND** the full labels are visible and the page has no horizontal scroll
 
 #### Scenario: web-client/R36-S3 The current item is marked, also Profile on its own page
-- **GIVEN** a logged-in teacher at 64rem and wider
-- **WHEN** `/teacher` is shown, and then `/profile`
+- **GIVEN** a logged-in teacher in a run below 64rem and a run at 64rem and wider
+- **WHEN** `/teacher` is shown, and then `/profile`, and in a separate run the person opens `/Profile/` directly
 - **THEN** on `/teacher` the cabinet item has `aria-current="page"` and the Profile button has none
-- **AND** on `/profile` the Profile button has `aria-current="page"` and the cabinet item has none
-- **AND** with the menu open on `/profile` the Profile button keeps its 3px accent bar and shows the sunken "menu open" fill
+- **AND** on both Profile URLs the Profile button has `aria-current="page"` and the cabinet item has none
+- **AND** the current item has its 3px accent bar at the top on phones and along the start edge on the desktop rail
+- **AND** with the menu open on `/profile` the Profile button keeps that bar and shows the sunken "menu open" fill
 - **AND** the current item's icon is in the accent colour and the Profile button's chevron stays muted
 
 #### Scenario: web-client/R36-S4 The open menu has its head, items and a labelled language group
-- **GIVEN** a logged-in teacher named "Anna Smith" at 64rem and wider, in a run for `en` and for `ru`
+- **GIVEN** a logged-in teacher named "Anna Smith", in separate runs at each layout width and for `en` and `ru`
 - **WHEN** the Profile button is activated
 - **THEN** the button has `aria-haspopup="menu"`, `aria-expanded="true"` and `aria-controls` naming the menu
 - **AND** the menu is labelled by its non-clickable head with the name and the role label ("Teacher", in `ru` «учитель» in lowercase), then in this order a divider, the "Profile" link, a divider, the language group, a divider and "Log out" last
 - **AND** the language group is named by its visible label "Interface language" (`ru` «Язык интерфейса») through `aria-labelledby`, and holds two `menuitemradio` items "English" and "Русский", each with its own `lang`
-- **AND** the menu opens to the right of the button, top aligned, fully inside the viewport, and focus is on "Profile"
+- **AND** on desktop the menu opens to the right, top aligned when it fits
+- **AND** below 64rem the menu opens above the tab bar and aligns to the button's right edge within the viewport inset
+- **AND** in both layouts the menu stays inside the viewport and focus is on "Profile"
 
 #### Scenario: web-client/R36-S5 Arrow keys and Escape work across the radios
-- **GIVEN** the open Profile menu with focus on "Profile"
-- **WHEN** a person presses ArrowDown repeatedly, then Home, End and ArrowUp, and in a separate run presses Escape
+- **GIVEN** a signed-in teacher on `/profile` at each layout width, with the menu open and focus on its "Profile" item
+- **WHEN** the person presses ArrowDown repeatedly, then Home, End and ArrowUp, or presses Escape, Tab or Shift+Tab with the menu open in separate runs
 - **THEN** focus visits "Profile", "English", "Русский" and "Log out" in that order, wraps at the ends, and never lands on the head, a divider or the group label
 - **AND** Escape closes the menu, the button reports `aria-expanded="false"` and focus is on the button
-- **AND** Tab closes the menu and moves focus to the next control in page order
+- **AND** Tab and Shift+Tab close the menu and set `aria-expanded="false"`. On desktop Tab moves to the next page control, the Profile name field, and Shift+Tab moves to the preceding role link
+- **AND** below 64rem Shift+Tab moves to the preceding role link, and Tab from the last in-page control continues the browser's normal forward traversal at the document boundary without trapping focus or forcing a wrap to a page control
 
 #### Scenario: web-client/R36-S6 Choosing a language closes the menu and keeps the person on the page
 - **GIVEN** the UI language is `en` and the Profile menu is open, in separate runs choosing with a click, with Enter and with Space
@@ -1168,37 +1173,35 @@ At 64rem and wider a logged-in page SHALL show a sticky rail and no header, in a
 - **AND** choosing "English" in a Russian page does the reverse
 
 #### Scenario: web-client/R36-S7 The interface language cannot be mistaken for the native language
-- **GIVEN** a logged-in teacher on `/profile` at 64rem and wider, with the native language "English"
+- **GIVEN** a logged-in teacher on `/profile` in separate runs on phone and desktop, with the native language "English"
 - **WHEN** the page is rendered and the Profile menu is opened
 - **THEN** the page has no select named "Language" and one select named "Native language"
 - **AND** the interface language is offered only in the menu, under the visible label "Interface language"
 
 #### Scenario: web-client/R36-S8 The Profile item is a link that keeps the app running
-- **GIVEN** a logged-in teacher on `/teacher` at 64rem and wider with the Profile menu open
+- **GIVEN** a logged-in teacher on `/teacher` in separate runs on phone and desktop with the Profile menu open
 - **WHEN** the person chooses "Profile" with a plain click or with Enter
 - **THEN** `/profile` is shown with no page reload and without restarting the startup check (no second `/api/me` request), the menu is closed and focus is on the Profile page's h1
 - **AND** the item is a link with `href="/profile"`, and a click with Cmd, Ctrl or the middle button is not intercepted, so the browser opens the link itself and the current page stays unchanged
 
 #### Scenario: web-client/R36-S9 A view change moves focus to the new page's h1
-- **GIVEN** a logged-in student on `/profile` at 64rem and wider
-- **WHEN** the student activates the rail item "Student cabinet", then presses the browser's Back button, then Forward
+- **GIVEN** a logged-in student on `/profile` in separate runs on phone and desktop
+- **WHEN** the student activates the role link "Student cabinet", then presses the browser's Back button, then Forward
 - **THEN** after each step the new page's h1 is focused (`/student`, then `/profile`, then `/student`)
 - **AND** a first load of any logged-in page does not move focus to the h1
 - **AND** the h1 has `tabindex="-1"` and is not in the tab order
-- **AND** at any width the same holds below 64rem: the header's "Back to cabinet" and "Profile" buttons also move focus to the new page's h1, and the page looks the same as before
 - **AND** the focused h1 hugs its text, so its focus ring wraps the heading only, not the content column
 
 #### Scenario: web-client/R36-S10 Log out from the menu ends the session
-- **GIVEN** a logged-in student at 64rem and wider with the Profile menu open and the logout request held
+- **GIVEN** a logged-in student in separate runs on phone and desktop with the Profile menu open and the logout request held
 - **WHEN** the student chooses "Log out"
 - **THEN** the menu closes and focus is on the Profile button while the request runs, not on `<body>`
-- **AND** when the request succeeds, and also when it returns 401 `UNAUTHENTICATED`, the login page is shown with focus on its h1, and the menu and the rail are gone
+- **AND** when the request succeeds, and also when it returns 401 `UNAUTHENTICATED`, the login page is shown with focus on its h1, and the signed-in navigation and menu are gone
 - **AND** a login page opened for any other reason, such as a session that ended elsewhere, does not move focus to the h1
 - **AND** after the h1 was focused, returning to `/login` later in the same session does not focus it again
-- **AND** below 64rem the header's "Log out" button also focuses the login page's h1 after success and after 401, with no other visible change
 
 #### Scenario: web-client/R36-S11 A failed Log out shows an error and keeps the person in place
-- **GIVEN** a logged-in teacher at 64rem and wider whose logout request fails with a network error or a 500
+- **GIVEN** a logged-in teacher in separate runs on phone and desktop whose logout request fails with a network error or a 500
 - **WHEN** the teacher chooses "Log out" in the Profile menu
 - **THEN** the menu is closed, the page stays, and a danger banner with `role="alert"` and the translated text "Could not log out. Please try again." (Russian from `header.logoutError`) is shown inside the page's `<main>`, under the h1
 - **AND** focus is on the Profile button
@@ -1220,25 +1223,25 @@ At 64rem and wider a logged-in page SHALL show a sticky rail and no header, in a
 #### Scenario: web-client/R36-S14 The rail replaces the header exactly at 64rem
 - **GIVEN** a logged-in teacher on `/teacher`
 - **WHEN** the viewport is 1023 CSS px wide, and then 1024 CSS px wide
-- **THEN** at 1023 px the header is shown and there is no rail
-- **AND** at 1024 px the rail is shown and there is no header
+- **THEN** at 1023 px the tab bar and the title bar are shown and there is no rail
+- **AND** at 1024 px the rail and ordinary page title are shown and neither phone bar is present
 
 #### Scenario: web-client/R36-S15 Space opens the Profile link
-- **GIVEN** a logged-in teacher on `/teacher` at 64rem and wider with the Profile menu open and focus on "Profile"
+- **GIVEN** a logged-in teacher on `/teacher` in separate runs on phone and desktop with the Profile menu open and focus on "Profile"
 - **WHEN** the person presses Space
 - **THEN** `/profile` is shown with no reload, the menu is closed and focus is on the Profile page's h1
 
 #### Scenario: web-client/R36-S16 A failed Log out banner does not outlive its view
-- **GIVEN** a logged-in teacher at 64rem and wider on `/teacher` after a failed Log out, so the banner is shown
+- **GIVEN** a logged-in teacher in separate runs on phone and desktop on `/teacher` after a failed Log out, so the banner is shown
 - **WHEN** the teacher opens Profile from the menu, and in a separate run the viewport is resized across 64rem
 - **THEN** `/profile` shows no logout banner
 - **AND** after the resize the banner is gone as well
 
 #### Scenario: web-client/R36-S17 Redirects and first load do not move focus
-- **GIVEN** a logged-in student at 64rem and wider
+- **GIVEN** a logged-in student in separate runs on phone and desktop
 - **WHEN** the student opens `/admin` and is redirected to `/student`, opens `/teacher` and is redirected, or loads any framed page for the first time
 - **THEN** the page is shown and focus is not moved by the app
-- **AND** the page is mounted once and sends each of its requests once, even though the rail appears after the startup check
+- **AND** the page is mounted once and sends each of its requests once, even though signed-in navigation appears after the startup check
 
 #### Scenario: web-client/R36-S20 Signing in does not move focus
 - **GIVEN** an anonymous person on the login page, at 64rem and wider and in a separate run below 64rem
@@ -1247,25 +1250,65 @@ At 64rem and wider a logged-in page SHALL show a sticky rail and no header, in a
 
 #### Scenario: web-client/R36-S21 The header's readings are checked below 64rem
 - **GIVEN** the UI language is `ru` and a logged-in teacher named "Анна"
-- **WHEN** the page is rendered below 64rem, and in a separate run at 64rem and wider with the Profile menu open
-- **THEN** below 64rem the header reads «Анна (учитель)», as web-client R15-S4 says, and the header scenarios of web-profile R2 read the name from it
-- **AND** at 64rem and wider the head of the open menu shows the name and the role «учитель» in lowercase on separate lines, where the header showed them
+- **WHEN** the Profile menu is opened below 64rem and in a separate run at 64rem and wider
+- **THEN** its head shows «Анна» and «учитель» in lowercase on separate lines
 
 #### Scenario: web-client/R36-S18 Focus never falls to the body when the layout switches
-- **GIVEN** a logged-in teacher in separate runs with focus on a frame control: below 64rem on the header's "Profile" button (or "Back to cabinet" on `/profile`), "Log out", or the language select; at 64rem or wider in the open Profile menu, on the rail's item link, or on the rail's Profile button
-- **AND** a logged-in admin on `/admin` in separate runs starting in each layout, with focus on the "Add teacher" button or on a control in its open dialog
+- **GIVEN** a logged-in teacher with focus on a role link, a Profile button or an item in the open Profile menu in either layout, or on the narrow Back control on `/profile`
+- **AND** a logged-in admin on `/admin` in separate runs starting in each layout, with focus on the Add teacher button or on a control in its open dialog
 - **WHEN** the viewport crosses 64rem in the corresponding direction
-- **THEN** focus from a replaced narrow frame control moves to the rail's Profile button
-- **AND** focus from a replaced wide frame control moves to the header's "Profile" button (or "Back to cabinet" on `/profile`), and the menu closes if it was open
-- **AND** a focused "Add teacher" button retains focus in either direction
-- **AND** an open "Add teacher" dialog stays open with focus on its focused control in either direction, and closing it with Cancel or Escape returns focus to the same button that opened it
+- **THEN** the Profile menu closes if open and focus from its items, a replaced navigation control or the disappearing Back control lands on the resulting layout's Profile button
+- **AND** a focused Add teacher button retains focus in either direction
+- **AND** an open Add teacher dialog stays open with focus on its focused control in either direction, and closing it with Cancel or Escape returns focus to the same button that opened it
 - **AND** focus does not fall to `<body>` in any run
 
 #### Scenario: web-client/R36-S19 The Add teacher action stays in the admin page
 - **GIVEN** a logged-in admin on `/admin`
 - **WHEN** the page is rendered at 64rem and wider, and in a separate run below 64rem
 - **THEN** at both widths a single "Add teacher" button appears in the Teachers page header inside the page's `<main>` and above the list, with no separate toolbar
+- **AND** below 64rem one Teachers heading is in the title bar, with the muted count and the existing Add teacher button immediately below it, when the count is available
 - **AND** it opens the same named Add teacher dialog in both layouts
+
+#### Scenario: web-client/R36-S22 The phone title wraps and scrolls with the page
+- **GIVEN** a signed-in page with enough content to scroll at 360 CSS px and a localized title long enough to wrap
+- **WHEN** the page is rendered and then scrolled
+- **THEN** one focusable-by-script h1 in the title bar shows the full title over as many lines as needed
+- **AND** the title bar moves with the page and the bottom bar remains at the viewport edge
+- **AND** the page has no horizontal scroll
+
+#### Scenario: web-client/R36-S23 A short phone viewport keeps all Profile actions reachable
+- **GIVEN** a signed-in teacher with a 200-character name and a short viewport below 64rem
+- **WHEN** the Profile menu opens, and the user navigates to its last item with the keyboard or scrolls inside it by touch
+- **THEN** the menu's bounds stay inside the viewport inset and above the fixed bar
+- **AND** the name, role, language options and Log out remain reachable in the scrollable menu
+- **AND** Escape restores focus to the Profile button
+
+#### Scenario: web-client/R36-S24 Fixed navigation leaves the last page control accessible
+- **GIVEN** a long Teachers list or Profile form below 64rem whose last control starts below or behind the fixed bar
+- **WHEN** the user reaches that control with Tab and, in a separate run, by scrolling to the end
+- **THEN** the scroll container reserves at least the occupied bar height through scroll padding, including any exposed bottom safe-area inset
+- **AND** the entire control is visible above the bar and can be activated
+- **AND** continuing with Tab from the last page control reaches the role link and then Profile, which is the last control in the page's sequential focus order
+
+#### Scenario: web-client/R36-S25 Keyboard focus and the current marker remain distinct
+- **GIVEN** the current role link or the current Profile trigger, in separate runs for phone and desktop
+- **WHEN** the user reaches it with the keyboard
+- **THEN** there is a visible gap between the focus outline and current marker
+- **AND** the current marker remains fully visible
+
+#### Scenario: web-client/R36-S26 Phone press gives visible feedback without sticky hover
+- **GIVEN** the role link and Profile menu button in the narrow layout with a touch primary input, and the desktop role link and closed Profile button in separate runs
+- **WHEN** the user holds a press and then releases, with a run that requests reduced motion
+- **THEN** the narrow pressed control's computed fill resolves to `--color-tabbar-pressed` (`#c5d7e0`) while held, with no layout shift
+- **AND** the held desktop role link and closed Profile button retain the existing `--color-neutral-background` fill
+- **AND** the current marker remains visible where present and the control uses its appropriate resting, current, open or pointer hover appearance on release, with no retained hover fill after touch
+- **AND** with reduced motion the feedback is immediate
+
+#### Scenario: web-client/R36-S27 Signed-in navigation appears only on signed-in pages
+- **GIVEN** a viewport below 64rem
+- **WHEN** the login page, set-password page, not-found page, startup loading or startup error is shown
+- **THEN** the phone title and tab bars are absent
+- **AND** the public login and set-password pages still have their own titles and interface language selects
 
 ### Requirement: R37 Data table semantics
 

@@ -26,6 +26,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+@media (width < 64rem) {
+  .withPhoneTitleBar {
+    padding-inline: 0;
+  }
+
+  .withPhoneTitleBar .rest {
+    padding-inline: var(--space-group);
+  }
+}
+
 /* From 64rem the header lines up with the data table: the same gutters, so its content is
    capped like the table's. */
 @media (min-width: 64rem) {

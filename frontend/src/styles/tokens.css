@@ -3,6 +3,7 @@
   --color-surface: #ffffff;
   --color-surface-sunken: #e9f0f4;
   --color-rail: #e1eaef;
+  --color-tabbar-pressed: #c5d7e0;
   --color-text: #152127;
   --color-text-muted: #4b5c65;
   --color-accent: #155770;
@@ -82,6 +83,9 @@
   --type-label-width: 3rem;
   --topbar-height: 3.5rem;
   --tabbar-height: 4rem;
+  --tabbar-occupied-height: calc(
+    var(--tabbar-height) + env(safe-area-inset-bottom)
+  );
   --action-bar-height: calc(var(--control-height) + 2 * var(--space-group));
   --side-panel-min: 15rem;
   --side-panel-max: 24rem;

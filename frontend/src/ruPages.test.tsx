@@ -225,7 +225,9 @@ test('[web-client/R15-S3] Russian pages show Russian text: the cabinets and Prof
   open('/profile')
   await heading(ru.profile.title)
   expect(
-    screen.getByRole('button', { name: ru.header.backToCabinet }),
+    screen.getByRole('button', {
+      name: `${ru.titleBar.back}: ${ru.cabinet.teacher}`,
+    }),
   ).toBeTruthy()
   await screen.findByRole('option', { name: ru.languages.uk })
   for (const code of Object.keys(en.languages).filter(
@@ -482,7 +484,8 @@ test('[web-client/R15-S3] Russian pages show Russian text: startup, logout and l
   })
   open('/teacher')
   await heading(ru.cabinet.teacher)
-  fireEvent.click(screen.getByRole('button', { name: ru.header.logout }))
+  fireEvent.click(screen.getByRole('button', { name: ru.header.profile }))
+  fireEvent.click(screen.getByRole('menuitem', { name: ru.header.logout }))
   expect(await screen.findByText(ru.header.logoutError)).toBeTruthy()
   expectNoEnglish('logout error')
   cleanup()
@@ -617,10 +620,15 @@ test('[web-client/R15-S4] At 64rem and wider the menu head shows the name and th
 
 test('[web-client/R15-S4] Names and roles keep their case', async () => {
   backend('TEACHER')
-  // below 64rem: the header reads name and role on one line
+  // below 64rem: the menu shows the name and role on separate lines
   const teacher = open('/teacher', false)
   await heading(ru.cabinet.teacher)
-  expect(await screen.findByText('Анна (учитель)')).toBeTruthy()
+  fireEvent.click(
+    await screen.findByRole('button', { name: ru.header.profile }),
+  )
+  const menu = within(screen.getByRole('menu'))
+  expect(menu.getByText('Анна')).toBeTruthy()
+  expect(menu.getByText('учитель')).toBeTruthy()
   teacher.unmount()
 
   const withoutPassword = { ...teachers[0], name: 'Анна' }

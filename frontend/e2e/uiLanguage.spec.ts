@@ -51,5 +51,22 @@ test('[web-client/R20-S9] The switch fits a phone screen', async ({
   await page.evaluate(([key]) => localStorage.setItem(key, 'ru'), [STORAGE_KEY])
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
-  await expectSelectFits(page)
+  await expect(
+    page.getByLabel(ru.uiLanguage.label, { exact: true }),
+  ).toHaveCount(0)
+  await page.getByRole('button', { name: ru.header.profile }).click()
+  const menu = page.getByRole('menu')
+  await expect(
+    menu.getByRole('group', { name: ru.uiLanguage.menuLabel }),
+  ).toBeVisible()
+  for (const name of ['English', 'Русский']) {
+    const radio = menu.getByRole('menuitemradio', { name })
+    await expect(radio).toBeInViewport({ ratio: 1 })
+  }
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  )
+  expect(overflow).toBe(0)
 })

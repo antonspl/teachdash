@@ -4,7 +4,7 @@
   padding: var(--space-block) var(--space-group);
 }
 
-.page > :is([role='status'], [role='alert']) {
+:is(.page, .intro) > :is([role='status'], [role='alert']) {
   margin-bottom: var(--space-block);
 }
 

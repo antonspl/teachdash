@@ -95,7 +95,8 @@ test('[web-auth/R2-S2] Root path sends each role to its cabinet', async () => {
     const view = open('/')
 
     // then
-    expect(await screen.findByText(title), role).toBeTruthy()
+    const heading = await screen.findByRole('heading', { name: title })
+    expect(heading, role).toBeTruthy()
     view.unmount()
   }
 })
@@ -121,7 +122,9 @@ test("[web-auth/R2-S4] Another role's cabinet sends the user to their own", asyn
   open('/admin')
 
   // then
-  expect(await screen.findByText(en.cabinet.teacher)).toBeTruthy()
+  expect(
+    await screen.findByRole('heading', { name: en.cabinet.teacher }),
+  ).toBeTruthy()
   expect(screen.queryByText(en.rail.teachers)).toBeNull()
 })
 
@@ -133,7 +136,9 @@ test('[web-auth/R2-S5] Logged-in user opening login goes to the cabinet', async 
   open('/login')
 
   // then
-  expect(await screen.findByText(en.cabinet.student)).toBeTruthy()
+  expect(
+    await screen.findByRole('heading', { name: en.cabinet.student }),
+  ).toBeTruthy()
   expect(screen.queryByRole('heading', { name: en.login.title })).toBeNull()
 })
 
@@ -198,7 +203,9 @@ test('[web-client/R31-S4] A startup retry stays outside its alert and repeats th
   expect(alert.textContent).toBe(en.startup.error)
   expect(alert.contains(retry)).toBe(false)
   fireEvent.click(retry)
-  expect(await screen.findByText(en.cabinet.teacher)).toBeTruthy()
+  expect(
+    await screen.findByRole('heading', { name: en.cabinet.teacher }),
+  ).toBeTruthy()
   expect(screen.queryByRole('alert')).toBeNull()
   expect(fetchMock).toHaveBeenCalledTimes(2)
 })
@@ -224,36 +231,42 @@ test('[web-auth/R2-S7] Failure to load the user is not a logout', async () => {
     fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
 
     // then
-    expect(await screen.findByText(en.cabinet.teacher), name).toBeTruthy()
+    expect(
+      await screen.findByRole('heading', { name: en.cabinet.teacher }),
+      name,
+    ).toBeTruthy()
     view.unmount()
   }
 })
 
-test("[web-auth/R3-S1] Cabinet shows the role and the user's name", async () => {
-  // given
-  fetchMock.mockResolvedValue(userResponse('TEACHER', 'Anna Smith'))
+async function openProfileMenu() {
+  const trigger = await screen.findByRole('button', { name: en.header.profile })
+  fireEvent.click(trigger)
+  return screen.getByRole('menu')
+}
 
-  // when
+test("[web-auth/R3-S1] Cabinet shows the role and the user's name in the Profile menu", async () => {
+  fetchMock.mockResolvedValue(userResponse('TEACHER', 'Anna Smith'))
   open('/teacher')
 
-  // then
-  expect(await screen.findByText(en.cabinet.teacher)).toBeTruthy()
-  expect(screen.getByText(/Anna Smith/)).toBeTruthy()
-  expect(screen.getByRole('button', { name: en.header.profile })).toBeTruthy()
-  expect(screen.getByRole('button', { name: en.header.logout })).toBeTruthy()
+  const menu = await openProfileMenu()
+  expect(menu.getAttribute('aria-labelledby')).toBeTruthy()
+  expect(screen.getByText('Anna Smith')).toBeTruthy()
+  expect(
+    within(menu).getByRole('menuitem', { name: en.header.profile }),
+  ).toBeTruthy()
+  expect(
+    within(menu).getByRole('menuitem', { name: en.header.logout }),
+  ).toBeTruthy()
 })
 
-test('[web-auth/R3-S2] Profile button opens the profile', async () => {
-  // given
+test('[web-auth/R3-S2] The Profile menu link opens the profile', async () => {
   fetchMock.mockResolvedValue(userResponse('ADMIN'))
   open('/admin')
 
-  // when
-  fireEvent.click(
-    await screen.findByRole('button', { name: en.header.profile }),
-  )
+  await openProfileMenu()
+  fireEvent.click(screen.getByRole('menuitem', { name: en.header.profile }))
 
-  // then
   expect(
     await screen.findByRole('heading', { name: en.profile.title }),
   ).toBeTruthy()
@@ -408,7 +421,8 @@ test('[web-auth/R4-S2] Logout with an already ended session', async () => {
     'auth/logout': () => problem(401, 'UNAUTHENTICATED'),
   })
   open('/student')
-  fireEvent.click(await screen.findByRole('button', { name: en.header.logout }))
+  await openProfileMenu()
+  fireEvent.click(screen.getByRole('menuitem', { name: en.header.logout }))
 
   // then
   const login = await screen.findByRole('heading', { name: en.login.title })
@@ -428,13 +442,15 @@ test('[web-auth/R4-S3] Logout that fails for another reason', async () => {
     const view = open('/student')
 
     // when
-    fireEvent.click(
-      await screen.findByRole('button', { name: en.header.logout }),
-    )
+    await openProfileMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: en.header.logout }))
 
     // then
     expect(await screen.findByText(en.header.logoutError), name).toBeTruthy()
-    expect(screen.getByText(en.cabinet.student), name).toBeTruthy()
+    expect(
+      screen.getByRole('heading', { name: en.cabinet.student }),
+      name,
+    ).toBeTruthy()
     view.unmount()
   }
 })
@@ -453,19 +469,10 @@ test('[web-client/R31-S2] Logout failures are page alerts', async () => {
       })
       const view = open(path, wide)
 
-      // when Log out is pressed: the header's button, or the Profile menu's item
-      if (wide) {
-        fireEvent.click(
-          await screen.findByRole('button', { name: en.header.profile }),
-        )
-        fireEvent.click(
-          screen.getByRole('menuitem', { name: en.header.logout }),
-        )
-      } else {
-        fireEvent.click(
-          await screen.findByRole('button', { name: en.header.logout }),
-        )
-      }
+      // when Log out is selected in the Profile menu
+      await openProfileMenu()
+      const logout = screen.getByRole('menuitem', { name: en.header.logout })
+      fireEvent.click(logout)
 
       // then the alert is inside <main>, under the h1
       const main = screen.getByRole('main')

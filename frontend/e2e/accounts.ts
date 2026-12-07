@@ -7,6 +7,7 @@ import {
   type PlaywrightWorkerArgs,
 } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
+import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { ACCEPT } from '../src/api/headers'
 
 // @types/node is not installed; this is all the helper needs from it.
@@ -162,60 +163,41 @@ export async function createTeacherAndLoginInUi(
   return { email: teacher.email, password }
 }
 
-// At 64rem and wider the header is gone: Profile, Log out and the language live in the
-// rail's Profile menu. Below it they are the header's own controls. These helpers pick
-// by the page's viewport, for tests that only need to reach them as a means to an end.
-const WIDE_PX = 1024
-
-function isWide(page: Page) {
-  return (page.viewportSize()?.width ?? 0) >= WIDE_PX
-}
-
 async function openProfileMenu(page: Page) {
-  await page.getByRole('button', { name: en.header.profile }).click()
+  await page
+    .getByRole('button', {
+      name: new RegExp(`^(${en.header.profile}|${ru.header.profile})$`),
+    })
+    .click()
   return page.getByRole('menu')
 }
 
 export async function goToProfile(page: Page) {
-  if (isWide(page)) {
-    const menu = await openProfileMenu(page)
-    await menu.getByRole('menuitem', { name: en.header.profile }).click()
-  } else {
-    await page.getByRole('button', { name: en.header.profile }).click()
-  }
+  const menu = await openProfileMenu(page)
+  await menu
+    .getByRole('menuitem', {
+      name: new RegExp(`^(${en.header.profile}|${ru.header.profile})$`),
+    })
+    .click()
 }
 
 export async function logOut(page: Page) {
-  if (isWide(page)) {
-    const menu = await openProfileMenu(page)
-    await menu.getByRole('menuitem', { name: en.header.logout }).click()
-  } else {
-    await page.getByRole('button', { name: en.header.logout }).click()
-  }
+  const menu = await openProfileMenu(page)
+  await menu.getByRole('menuitem', { name: en.header.logout }).click()
 }
 
-/** Switches the UI language through the menu (wide) or the header select (narrow). */
 export async function chooseLanguage(page: Page, code: 'en' | 'ru') {
-  if (isWide(page)) {
-    const menu = await openProfileMenu(page)
-    await menu
-      .getByRole('menuitemradio', {
-        name: code === 'ru' ? 'Русский' : 'English',
-      })
-      .click()
-  } else {
-    await page.getByLabel(en.uiLanguage.label).selectOption(code)
-  }
+  const menu = await openProfileMenu(page)
+  await menu
+    .getByRole('menuitemradio', {
+      name: code === 'ru' ? 'Русский' : 'English',
+    })
+    .click()
 }
 
-/** The signed-in name: in the header below 64rem, in the opened menu's head at 64rem and wider. */
 export async function expectUserName(page: Page, name: string | RegExp) {
-  if (isWide(page)) {
-    const menu = await openProfileMenu(page)
-    await expect(menu.getByText(name)).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(menu).toBeHidden()
-  } else {
-    await expect(page.getByText(name)).toBeVisible()
-  }
+  const menu = await openProfileMenu(page)
+  await expect(menu.getByText(name)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
 }

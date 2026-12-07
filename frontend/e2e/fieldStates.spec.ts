@@ -298,7 +298,7 @@ test('[web-client/R30-S5] An error under the time zone select at 360 moves neith
   await page.setViewportSize({ width: 360, height: 800 })
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
   await useRussian(page)
-  await page.getByRole('button', { name: ru.header.profile }).click()
+  await goToProfile(page)
   const select = page.getByLabel(ru.profile.timeZone, { exact: true })
   await expect(select).toBeVisible()
   const before = await controlShape(select)

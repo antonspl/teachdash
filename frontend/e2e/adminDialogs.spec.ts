@@ -47,7 +47,7 @@ test('[web-client/R32-S1] Admin modals are named, fit, and focus the first field
   const name = 'Мария Александровна Иванова-Ковалёва-Смирнова'
   const row = await openAdminWithTeacher(page, name)
   const t = narrow ? ru : en
-  if (narrow) await page.getByLabel(en.uiLanguage.label).selectOption('ru')
+  if (narrow) await chooseLanguage(page, 'ru')
   const add = button(page, t.adminTeachers.add)
   const create = page.getByRole('dialog', {
     name: t.adminTeachers.create.title,

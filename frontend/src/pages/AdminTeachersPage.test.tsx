@@ -182,11 +182,8 @@ function expectBadge(label: HTMLElement, tone: string, iconPath: string) {
 }
 
 function pageHeader() {
-  const heading = within(screen.getByRole('main')).getByRole('heading', {
-    level: 1,
-    name: en.rail.teachers,
-  })
-  return within(heading.parentElement!)
+  const main = screen.getByRole('main')
+  return within(main.firstElementChild as HTMLElement)
 }
 
 function teacherRows() {
