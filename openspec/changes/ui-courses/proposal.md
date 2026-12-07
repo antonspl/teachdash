@@ -17,7 +17,7 @@ Each is "decided by the main agent on the engineer's delegation (unattended run)
 
 1. D1 Navigation. For the teacher, "Courses" (icon `book`, key `rail.courses`, «Курсы») replaces the cabinet item in the rail and the phone tab bar. Reason: the design code says the Courses item replaces that item, and the issue asks for it. Undo: restore the cabinet item.
 2. D2 Route. The course list is the content of `/teacher`; no new path. Reason: no redirects, least spec churn; #116 adds `/teacher/courses/:id`. Undo: move the list to a sub-route.
-3. D3 Create. A dialog opened by the header primary "Add course" (Title, Course language, optional Target language; Cancel and "Create course"). Reason: one page or dialog flow, as the issue says. Undo: UI only.
+3. D3 Create. A dialog opened by the header primary "Add course" (Title, Language of instruction, optional Target language; Cancel and "Create course"). Reason: one page or dialog flow, as the issue says. Undo: UI only.
 4. D4 Rename. A dialog opened by a per-row "Rename" action (pencil icon and word, accessible name "Rename: {title}"). Reason: admin row actions are icon plus word; inline edit and menus add new editing modes. Undo: UI only.
 5. D5 List. The shared data table with a new preset (Title, Language, actions); the title is plain text, no link. Reason: no course page exists yet; #116 adds the link. Undo: UI only.
 6. D6 Empty state. A text that points to the header primary, as on the admin page, with no second button. Reason: one primary per view. Undo: UI only.

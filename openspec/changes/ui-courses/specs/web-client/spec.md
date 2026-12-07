@@ -382,7 +382,7 @@ In Russian, when the main container is 72rem wide or narrower, the actions of a 
 - **THEN** the actions sit on the name's line, beside it, in every run
 
 #### Scenario: web-client/R40-S3 Russian actions of the Courses table drop under the title
-- **GIVEN** the Courses table in a browser fixture with Russian copy and the action «Переименовать», with the main column exactly 72rem wide and then 1 CSS px wider, at 64rem and wider, and in a second case with English copy and a 64rem main column
+- **GIVEN** the Courses table in a browser fixture with Russian copy and the action «Переименовать», with the main column exactly 72rem wide and then 1 CSS px wider, at 64rem and wider, and in further cases with English copy and a 64rem, a 72rem and a 90rem main column
 - **WHEN** it is rendered
 - **THEN** at 72rem the actions of a row sit on a second line directly under the title, starting at the title column's left edge, and the Language column keeps its place beside the title
 - **AND** at 1 CSS px wider, and in English at every width, the actions sit beside the title on the same line
