@@ -1133,6 +1133,26 @@ approve $hk_args" \
     "ionice -c3 scripts/flow/gate-approve $hk_args" \
     "time -p scripts/flow/gate-approve $hk_args" \
     "timeout 5 scripts/flow/gate-approve $hk_args" \
+    "sudo -u root scripts/flow/gate-approve $hk_args" \
+    "sudo -g wheel scripts/flow/gate-approve $hk_args" \
+    "env -u HOME scripts/flow/gate-approve $hk_args" \
+    "env -C /tmp scripts/flow/gate-approve $hk_args" \
+    "exec -a x scripts/flow/gate-approve $hk_args" \
+    "timeout -s KILL 5 scripts/flow/gate-approve $hk_args" \
+    "xargs -d x scripts/flow/gate-approve $hk_args" \
+    "xargs -I X scripts/flow/gate-approve X" \
+    "flock /tmp/l scripts/flow/gate-approve $hk_args" \
+    "coproc x { scripts/flow/gate-approve $hk_args; }" \
+    ">/dev/null scripts/flow/gate-approve $hk_args" \
+    "</dev/null scripts/flow/gate-approve $hk_args" \
+    "2>&1 scripts/flow/gate-approve $hk_args" \
+    ">\"\$f\" scripts/flow/gate-approve $hk_args" \
+    "echo \\' ; scripts/flow/gate-approve $hk_args ; echo \\'" \
+    "echo \\\" ; scripts/flow/gate-approve $hk_args ; echo \\\"" \
+    "echo x # don't
+scripts/flow/gate-approve $hk_args" \
+    "eval \"scripts/flow/gate-approve $hk_args\"" \
+    "bash -lc 'echo \`scripts/flow/gate-approve $hk_args\`'" \
     "cat <<EOF >/dev/null
 x
 EOF
@@ -1152,6 +1172,15 @@ scripts/flow/gate-approve $hk_args"; do
     'git commit -m '"'"'run $(scripts/flow/gate-approve x) later'"'"'' \
     'time git commit -m "fix gate-approve guard"' \
     'ls | xargs grep -l gate-approve' \
+    "bash -c 'grep gate-approve x'" \
+    "eval 'grep gate-approve x'" \
+    "trap 'echo gate-approve' EXIT" \
+    'echo x # don'"'"'t
+ls scripts/flow' \
+    "echo it\\'s ok; ls scripts/flow" \
+    'cat x 2>&1 | head; ls >"$f"; ls 2>/dev/null' \
+    'xargs -I X grep gate-approve X' \
+    'sudo -u git git log -- .claude/hooks' \
     'command -v scripts/flow/gate-approve' \
     '{ ls scripts/flow; }' \
     'echo "$(git rev-parse HEAD) $(date)"' \
