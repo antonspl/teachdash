@@ -19,8 +19,8 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 
 Each group fixes only reads right after `goto`, `setViewportSize`, `click` or `waitFor` without a settled state. Proof per group: a list in the implementer report of each measurement site (`boundingBox()`, `getBoundingClientRect`, `scrollWidth`, `lineCount` reads) classified as fixed, already after a web-first wait, or not racy (with the reason), and a targeted run of the group on all 3 projects. Existing `waitForTimeout` (`dataTable.spec.ts:492`, `:548`, `rail.spec.ts:477`): replace with `settle`/`stableBox` if it waits for layout to settle; keep it, with the reason in the report, if it deliberately lets time pass to prove something does not happen. No new `waitForTimeout` in the diff.
 
-- [ ] 3.1 Group (a): `rail.spec.ts`.
-- [ ] 3.2 Group (b): `courses`, `adminTeachers`, `adminDialogs`.
+- [x] 3.1 Group (a): `rail.spec.ts`.
+- [x] 3.2 Group (b): `courses`, `adminTeachers`, `adminDialogs`.
 - [ ] 3.3 Group (c): `selectArrow`, `dataTable`, `tooltip`.
 - [ ] 3.4 Group (d): `fieldStates`, `profile`, `russianFit`, `uiLanguage`, `menu`, `busyButton`, `skeleton`, `icons`, `focusRing`, `auth`, `chevron`, `fieldErrors`.
 
