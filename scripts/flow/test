@@ -1131,11 +1131,19 @@ scripts/flow/gate-approve $hk_args" \
     "cat <<EOF >/dev/null
 x
 EOF
-scripts/flow/gate-approve $hk_args"; do
+scripts/flow/gate-approve $hk_args" \
+    "cat <<< x
+scripts/flow/gate-approve $hk_args" \
+    "bash -o pipefail -c '$hk_ok'" \
+    "bash -O extglob -c '$hk_ok'" \
+    "bash -c -e '$hk_ok'"; do
     check "hook: a subagent is blocked: $hk_cmd" 2 "$(hk_run "$hk_cmd" "$hk_sub")"
   done
-  # The main agent is blocked only on the exact form; the permission prompt covers the rest.
-  check "hook: the main agent is not blocked on a glob" 0 "$(hk_run "scripts/flow/gate-appr?ve $hk_args")"
+  # The main agent is blocked on a variant whose first command word names the script (the
+  # allow rule is a wildcard); its other commands pass.
+  check "hook: the main agent is blocked on a glob" 2 "$(hk_run "scripts/flow/gate-appr?ve $hk_args")"
+  check "hook: the main agent is blocked on 2>&1" 2 "$(hk_run "$hk_ok 2>&1")"
+  check "hook: the main agent is blocked on a quoted path" 2 "$(hk_run "scripts/flow/gate-approve spec \".agents/reports/chg/spec-critic-1.md\"")"
   check "hook: the main agent is not blocked on bash -c" 0 "$(hk_run "bash -c '$hk_ok'")"
   check "hook: the main agent is not blocked on a chained call" 0 "$(hk_run "$hk_ok; echo hi")"
   # shellcheck disable=SC2016 # the $f stays literal: it is hook input
@@ -1188,6 +1196,11 @@ ls scripts/flow' \
     'git add . scripts/flow/gate-approve' \
     "git diff -- . ':(exclude)x' scripts/flow/gate-approve" \
     'printf "%s" "bash -n scripts/flow/*"' \
+    'bash -n scripts/flow/gate-approve' \
+    'sh -n scripts/flow/gate-approve' \
+    'bash -n scripts/flow/gate-*' \
+    "bash -c 'grep gate-approve x'" \
+    "bash -o pipefail -c 'ls scripts/flow'" \
     'cat <<< x
 grep a <<<x' \
     'grep -n gate-approve .claude/hooks/gate-approve-guard' \
