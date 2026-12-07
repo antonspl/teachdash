@@ -3,9 +3,10 @@
 # session, in one of two exact forms, and only when the engineer's delegation
 # quote of that issue was typed in the main transcript. Exit 2 blocks. Any parse
 # error blocks.
-# The allow rule in settings.json is a wildcard, so for the main agent the hook blocks a
-# command whose first command word names the script but that is not an exact form. Other
-# main-agent commands pass (the permission prompt covers them). For a
+# The allow rules in settings.json are wildcards (`gate-approve *`), so for the main agent
+# the hook blocks any command line in which a command word of any command (after `&&`, `;`,
+# `||`, `|`, inside parentheses) names the script, unless the whole line is an exact form.
+# Other main-agent commands pass (the permission prompt covers them). For a
 # subagent (`agent_id` set) it is blocked when a command word would run the script: the
 # first word of a command, or the word after `bash -c`, `eval` or `find -exec`. Words
 # that are only arguments (grep, cat, git, quoted text, redirection targets) never count.
@@ -84,7 +85,6 @@ check_command() {
   while IFS= read -r seg; do
     IFS=$'\037' read -r -a words <<<"$seg"
     check_words "${words[@]+"${words[@]}"}"
-    [ "$main_only" = 1 ] && break
   done <<<"$(printf '%s' "$text" | split_words)"
 }
 
@@ -109,7 +109,7 @@ check_words() {
   w=$1
   shift
   names_script "$w" && block "this command would run gate-approve: $w"
-  # the main agent: only the command word of the first command counts
+  # the main agent: only command words count, not arguments or bodies
   [ "$main_only" = 1 ] && return 0
   base=${w##*/}
   for a in "$@"; do
@@ -174,8 +174,8 @@ subagent=$(jq 'has("agent_id") and .agent_id != null' <<<"$raw" 2>/dev/null) || 
 form='^(\./)?scripts/flow/gate-approve( [A-Za-z0-9_./-]+)+$'
 if ! [[ $cmd =~ $form ]]; then
   # The allow rule is a wildcard, so a variant of the call (extra arguments, 2>&1, quoted
-  # path) would skip the quote check below: the main agent is blocked when the first
-  # command word names the script. Its other commands pass.
+  # path, a chain after another command) would skip the quote check below: the main agent
+  # is blocked when a command word of any command names the script. Its other commands pass.
   main_only=0
   [ "$subagent" = true ] || main_only=1
   check_command "$(printf '%s' "$cmd" | tr '[:upper:]' '[:lower:]')"

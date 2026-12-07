@@ -1139,8 +1139,31 @@ scripts/flow/gate-approve $hk_args" \
     "bash -c -e '$hk_ok'"; do
     check "hook: a subagent is blocked: $hk_cmd" 2 "$(hk_run "$hk_cmd" "$hk_sub")"
   done
-  # The main agent is blocked on a variant whose first command word names the script (the
-  # allow rule is a wildcard); its other commands pass.
+  # The main agent is blocked on a line where a command word of any command names the script
+  # unless the whole line is the exact form (the allow rule is a wildcard); other commands pass.
+  for hk_cmd in \
+    "scripts/flow/gate-check code .agents/reports/chg/x-1.md && $hk_ok" \
+    "scripts/flow/gate-check code .agents/reports/chg/x-1.md; $hk_ok" \
+    "scripts/flow/gate-status && $hk_ok" \
+    "cd /repo && $hk_ok" \
+    "echo hi && $hk_ok" \
+    "echo hi; $hk_ok" \
+    "false || $hk_ok" \
+    "echo hi | $hk_ok" \
+    "($hk_ok)" \
+    "# note
+$hk_ok" \
+    "
+$hk_ok"; do
+    check "hook: the main agent is blocked on a chain: $hk_cmd" 2 "$(hk_run "$hk_cmd")"
+  done
+  for hk_cmd in \
+    'cd /repo && scripts/flow/gate-check code .agents/reports/chg/x-1.md' \
+    'scripts/flow/gate-check code .agents/reports/chg/x-1.md && scripts/flow/gate-status' \
+    '(cd /repo; scripts/flow/gate-check code r.md)' \
+    'echo hi; grep gate-approve notes.md'; do
+    check "hook: the main agent passes a chain without the script: $hk_cmd" 0 "$(hk_run "$hk_cmd")"
+  done
   check "hook: the main agent is blocked on a glob" 2 "$(hk_run "scripts/flow/gate-appr?ve $hk_args")"
   check "hook: the main agent is blocked on 2>&1" 2 "$(hk_run "$hk_ok 2>&1")"
   check "hook: the main agent is blocked on a quoted path" 2 "$(hk_run "scripts/flow/gate-approve spec \".agents/reports/chg/spec-critic-1.md\"")"
