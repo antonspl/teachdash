@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { build } from 'vite'
-import type { FixtureConfig, FixtureRow } from './dataTable'
+import type { CourseFixtureRow, FixtureConfig, FixtureRow } from './dataTable'
 
 let bundle: Promise<{ css: string; script: string }> | undefined
 
@@ -34,6 +34,15 @@ async function buildDataTable() {
   return { css: styles.source.toString(), script: script.code }
 }
 
+export const defaultCourses: CourseFixtureRow[] = [
+  { title: 'English B1', language: 'English' },
+  {
+    title: 'Reading club',
+    language: 'English',
+    target: 'Target language: Russian',
+  },
+]
+
 export const defaultRows: FixtureRow[] = [
   {
     name: 'Anna Smith',
@@ -60,6 +69,7 @@ export async function mountDataTable(
   {
     lang = 'en',
     rows = defaultRows,
+    courses,
     count = '12',
     action = 'Add teacher',
     plainTitle = false,
@@ -72,7 +82,7 @@ export async function mountDataTable(
 ) {
   bundle ??= buildDataTable()
   const { css, script } = await bundle
-  const config: FixtureConfig = { rows, count, action, plainTitle }
+  const config: FixtureConfig = { rows, courses, count, action, plainTitle }
   await page.setContent(`<!doctype html>
     <html lang="${lang}">
       <head><meta name="viewport" content="width=device-width, initial-scale=1" /></head>

@@ -78,13 +78,35 @@ test('[web-auth/R2-S1] Anonymous user opening a cabinet goes to login', async ()
   expect(
     await screen.findByRole('heading', { name: en.login.title }),
   ).toBeTruthy()
-  expect(screen.queryByText(en.cabinet.teacher)).toBeNull()
+  expect(screen.queryByText(en.rail.courses)).toBeNull()
+})
+
+test('[web-content-structure/R1-S2] The teacher lands on Courses at /teacher; the admin and the student have no Courses item', async () => {
+  setWide(true)
+  fetchMock.mockResolvedValueOnce(userResponse('TEACHER'))
+  const teacher = open('/', true)
+  const nav = await screen.findByRole('navigation', { name: en.rail.label })
+  const link = within(nav).getByRole('link', { name: en.rail.courses })
+  expect(link.getAttribute('href')).toBe('/teacher')
+  expect(link.getAttribute('aria-current')).toBe('page')
+  teacher.unmount()
+
+  for (const role of ['ADMIN', 'STUDENT']) {
+    fetchMock.mockResolvedValueOnce(userResponse(role))
+    const view = open('/', true)
+    const rail = await screen.findByRole('navigation', { name: en.rail.label })
+    expect(
+      within(rail).queryByRole('link', { name: en.rail.courses }),
+      role,
+    ).toBeNull()
+    view.unmount()
+  }
 })
 
 test('[web-auth/R2-S2] Root path sends each role to its cabinet', async () => {
   const cases = [
     ['ADMIN', en.rail.teachers],
-    ['TEACHER', en.cabinet.teacher],
+    ['TEACHER', en.rail.courses],
     ['STUDENT', en.cabinet.student],
   ]
   for (const [role, title] of cases) {
@@ -123,7 +145,7 @@ test("[web-auth/R2-S4] Another role's cabinet sends the user to their own", asyn
 
   // then
   expect(
-    await screen.findByRole('heading', { name: en.cabinet.teacher }),
+    await screen.findByRole('heading', { name: en.rail.courses }),
   ).toBeTruthy()
   expect(screen.queryByText(en.rail.teachers)).toBeNull()
 })
@@ -151,7 +173,7 @@ test('[web-auth/R2-S6] Nothing is shown before the user is known', async () => {
 
   // then
   expect(screen.getByText(en.ui.loading)).toBeTruthy()
-  expect(screen.queryByText(en.cabinet.teacher)).toBeNull()
+  expect(screen.queryByText(en.rail.courses)).toBeNull()
   expect(screen.queryByRole('heading', { name: en.login.title })).toBeNull()
 })
 
@@ -204,7 +226,7 @@ test('[web-client/R31-S4] A startup retry stays outside its alert and repeats th
   expect(alert.contains(retry)).toBe(false)
   fireEvent.click(retry)
   expect(
-    await screen.findByRole('heading', { name: en.cabinet.teacher }),
+    await screen.findByRole('heading', { name: en.rail.courses }),
   ).toBeTruthy()
   expect(screen.queryByRole('alert')).toBeNull()
   expect(fetchMock).toHaveBeenCalledTimes(2)
@@ -232,7 +254,7 @@ test('[web-auth/R2-S7] Failure to load the user is not a logout', async () => {
 
     // then
     expect(
-      await screen.findByRole('heading', { name: en.cabinet.teacher }),
+      await screen.findByRole('heading', { name: en.rail.courses }),
       name,
     ).toBeTruthy()
     view.unmount()
@@ -249,6 +271,9 @@ test("[web-auth/R3-S1] Cabinet shows the role and the user's name in the Profile
   fetchMock.mockResolvedValue(userResponse('TEACHER', 'Anna Smith'))
   open('/teacher')
 
+  expect(
+    await screen.findByRole('heading', { level: 1, name: en.rail.courses }),
+  ).toBeTruthy()
   const menu = await openProfileMenu()
   expect(menu.getAttribute('aria-labelledby')).toBeTruthy()
   expect(screen.getByText('Anna Smith')).toBeTruthy()

@@ -146,7 +146,7 @@ function watchClicks() {
 
 const cabinets = [
   ['ADMIN', '/admin', en.rail.teachers, ru.rail.teachers],
-  ['TEACHER', '/teacher', en.cabinet.teacher, ru.cabinet.teacher],
+  ['TEACHER', '/teacher', en.rail.courses, ru.rail.courses],
   ['STUDENT', '/student', en.cabinet.student, ru.cabinet.student],
 ] as const
 
@@ -384,7 +384,7 @@ test.each([false, true])(
     // then
     expect(menu.hidden).toBe(true)
     expect(
-      await screen.findByRole('heading', { name: ru.cabinet.teacher }),
+      await screen.findByRole('heading', { name: ru.rail.courses }),
     ).toBeTruthy()
     const trigger = screen.getByRole('button', { name: ru.header.profile })
     expect(document.activeElement).toBe(trigger)
@@ -403,7 +403,7 @@ test.each([false, true])(
     // and the reverse
     fireEvent.click(english)
     expect(
-      await screen.findByRole('heading', { name: en.cabinet.teacher }),
+      await screen.findByRole('heading', { name: en.rail.courses }),
     ).toBeTruthy()
     expect(localStorage.getItem('teachdash.lang')).toBe('en')
     expect(document.documentElement.lang).toBe('en')
@@ -439,7 +439,7 @@ test.each([false, true])(
     // given
     backend('TEACHER')
     open('/teacher', wide)
-    await heading(en.cabinet.teacher)
+    await heading(en.rail.courses)
     const menu = await openMenu()
     const link = within(menu).getByRole('menuitem', { name: en.header.profile })
     const clicks = watchClicks()
@@ -456,9 +456,7 @@ test.each([false, true])(
 
     // then
     expect(clicks.defaultPrevented).toEqual([false, false, false, false])
-    expect(
-      screen.getByRole('heading', { name: en.cabinet.teacher }),
-    ).toBeTruthy()
+    expect(screen.getByRole('heading', { name: en.rail.courses })).toBeTruthy()
 
     // when: a plain click
     fireEvent.click(await openMenuLink())
@@ -610,7 +608,7 @@ test('[web-client/R36-S11] A failed Log out shows an error and keeps the person 
   ]
   for (const wide of [true, false]) {
     for (const [path, title] of [
-      ['/teacher', en.cabinet.teacher],
+      ['/teacher', en.rail.courses],
       ['/profile', en.profile.title],
       ['/admin', en.rail.teachers],
     ]) {
@@ -662,7 +660,7 @@ test.each([false, true])(
     // given
     backend('TEACHER')
     open('/teacher', wide)
-    await heading(en.cabinet.teacher)
+    await heading(en.rail.courses)
     const menu = await openMenu()
     const link = within(menu).getByRole('menuitem', { name: en.header.profile })
     expect(document.activeElement).toBe(link)
@@ -803,10 +801,10 @@ const railProfile = () =>
 
 test('[web-client/R36-S18] Focus on another frame control moves to the Profile button of the new layout', async () => {
   for (const wide of [false, true]) {
-    for (const name of [en.cabinet.teacher, en.header.profile]) {
+    for (const name of [en.rail.courses, en.header.profile]) {
       backend('TEACHER')
       const view = open('/teacher', wide)
-      await heading(en.cabinet.teacher)
+      await heading(en.rail.courses)
       const nav = screen.getByRole('navigation', { name: en.rail.label })
       const control = within(nav).getByRole(
         name === en.header.profile ? 'button' : 'link',
@@ -928,7 +926,7 @@ test('[web-client/R20-S7] A failed Log out banner keeps its language when the la
 
     // when the language changes
     await act(() => setUiLanguage('ru'))
-    await heading(ru.cabinet.teacher)
+    await heading(ru.rail.courses)
 
     // then the banner is unchanged
     expect(screen.getByRole('alert').textContent).toBe(en.header.logoutError)
@@ -990,7 +988,7 @@ test('[web-client/R36-S20] Signing in does not move focus to the cabinet h1', as
     fireEvent.click(screen.getByRole('button', { name: en.login.submit }))
 
     // then
-    const title = await heading(en.cabinet.teacher)
+    const title = await heading(en.rail.courses)
     expect(document.activeElement).not.toBe(title)
     view.unmount()
   }
@@ -1078,7 +1076,7 @@ test('[web-auth/R3-S1] At 64rem and wider the Profile menu shows the name, Profi
   open('/teacher', true)
 
   // when
-  await heading(en.cabinet.teacher)
+  await heading(en.rail.courses)
   const menu = await openMenu()
 
   // then

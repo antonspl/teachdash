@@ -19,6 +19,7 @@ export type DataTableColumn = {
 // shapes with a preset in the CSS module compile.
 const presets = {
   'primary-secondary-secondary-fit': styles.shapePrimarySecondarySecondaryFit,
+  'primary-secondary-fit': styles.shapePrimarySecondaryFit,
 } as const
 type Shape = keyof typeof presets
 

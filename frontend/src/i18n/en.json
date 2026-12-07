@@ -22,7 +22,8 @@
     "ACCOUNT_DEACTIVATED": "This account is deactivated.",
     "WRONG_PASSWORD": "The password is incorrect.",
     "INVALID_CREDENTIALS": "The email and password do not match.",
-    "TARGET_ACCOUNT_DEACTIVATED": "This account has been deactivated, so a reset link cannot be created. Reload the list to see the current status."
+    "TARGET_ACCOUNT_DEACTIVATED": "This account has been deactivated, so a reset link cannot be created. Reload the list to see the current status.",
+    "COURSE_LIMIT_REACHED": "You have reached the course limit."
   },
   "fieldErrors": {
     "REQUIRED": "Please fill this in.",
@@ -66,7 +67,6 @@
     "unreachable": "The server cannot be reached."
   },
   "cabinet": {
-    "teacher": "Teacher cabinet",
     "student": "Student cabinet"
   },
   "roles": {
@@ -175,7 +175,8 @@
   },
   "rail": {
     "label": "Main",
-    "teachers": "Teachers"
+    "teachers": "Teachers",
+    "courses": "Courses"
   },
   "uiLanguage": {
     "menuLabel": "Interface language",
@@ -183,6 +184,43 @@
     "name": {
       "en": "English",
       "ru": "Русский"
+    }
+  },
+  "courses": {
+    "add": "Add course",
+    "tableLabel": "Courses",
+    "columns": {
+      "title": "Title",
+      "language": "Language",
+      "actions": "Actions"
+    },
+    "targetLine": "Target language: {{language}}",
+    "empty": "No courses yet. Use the button above to add the first one.",
+    "loadFailed": "The courses could not be loaded.",
+    "create": {
+      "title": "Add a course",
+      "titleLabel": "Title",
+      "language": "Language of instruction",
+      "languageHint": "The languages of a course cannot be changed later.",
+      "targetLanguage": "Target language",
+      "targetNone": "None",
+      "submit": "Create course",
+      "submitting": "Creating…",
+      "cancel": "Cancel"
+    },
+    "rename": {
+      "title": "Rename course",
+      "action": "Rename",
+      "actionFor": "Rename: {{title}}",
+      "submit": "Rename",
+      "submitting": "Renaming…"
+    },
+    "created": "Course “{{title}}” added.",
+    "renamed": "Course renamed to “{{title}}”.",
+    "errors": {
+      "titleTaken": "You already have a course with this title. Choose a different title.",
+      "languageRequired": "Choose the language of the course.",
+      "languageUnsupported": "This language cannot be used for a course. Choose another one."
     }
   }
 }

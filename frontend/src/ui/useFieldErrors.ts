@@ -17,6 +17,8 @@ const DEFAULT_MESSAGE_KEYS: Record<string, string> = {
   INVALID_FORMAT: 'fieldErrors.INVALID_FORMAT',
   INVALID_TYPE: 'fieldErrors.INVALID_TYPE',
   EMAIL_TAKEN: 'errors.EMAIL_TAKEN',
+  TITLE_TAKEN: 'courses.errors.titleTaken',
+  UNSUPPORTED_COURSE_LANGUAGE: 'courses.errors.languageUnsupported',
 }
 
 // `fields` is in the form's top-to-bottom order.

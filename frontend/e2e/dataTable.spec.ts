@@ -1,7 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { defaultRows, mountDataTable } from './fixtures/mountDataTable'
+import {
+  defaultCourses,
+  defaultRows,
+  mountDataTable,
+} from './fixtures/mountDataTable'
 
 // A token resolved the way the page resolves it, as the computed value of a probe.
 function tokenOf(page: Page, property: string, token: string) {
@@ -910,4 +914,142 @@ test.describe('Data table, Russian actions line', () => {
       expect(await tracks(page)).toBe(6)
     })
   }
+})
+
+test.describe('Courses table', () => {
+  test('[web-client/R38-S4] The Courses table shares spare width 2 : 1', async ({
+    page,
+  }) => {
+    test.skip(
+      test.info().project.name !== 'desktop-chromium',
+      'Sets its own viewport',
+    )
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await mountDataTable(page, { courses: defaultCourses })
+    const row = bodyRows(page).first()
+    const [title, language, actions] = await Promise.all(
+      [0, 1, 2].map((index) => box(row.getByRole('cell').nth(index))),
+    )
+    expect(Math.abs(title.width - 2 * language.width)).toBeLessThanOrEqual(1)
+    const button = await box(row.getByRole('button'))
+    expect(Math.abs(actions.width - button.width)).toBeLessThanOrEqual(1.5)
+    expect(sameLine(title, actions)).toBe(true)
+    expect(button.x).toBeGreaterThan(language.x + language.width - 1)
+  })
+
+  const longTitle = 'Ы'.repeat(200)
+  const courses = [
+    { title: longTitle, language: 'Русский' },
+    {
+      title: 'Reading club',
+      language: 'English',
+      target: 'Target language: Russian',
+    },
+  ]
+
+  for (const width of [360, 1023]) {
+    test(`[web-client/R39-S4] The Courses table is a block per row below 64rem (${width} px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 })
+      await mountDataTable(page, { courses })
+      const column = await box(page.locator('[data-fixture-column]'))
+      const divider = await tokenOf(page, 'border-top-color', '--color-divider')
+      const rows = bodyRows(page)
+      for (let index = 0; index < 2; index += 1) {
+        const row = rows.nth(index)
+        const cells = row.getByRole('cell')
+        const [title, language, actions] = await Promise.all(
+          [0, 1, 2].map((cell) => box(cells.nth(cell))),
+        )
+        expect(language.y).toBeGreaterThanOrEqual(title.y + title.height - 0.5)
+        expect(actions.y).toBeGreaterThanOrEqual(
+          language.y + language.height - 0.5,
+        )
+        const rowBox = await box(row)
+        expect(rowBox.x).toBeCloseTo(column.x, 0)
+        expect(rowBox.width).toBeCloseTo(column.width, 0)
+        const edges = await borders(row)
+        expect(edges.bottom).toBe(1)
+        expect(edges.bottomColor).toBe(divider)
+      }
+      // The long title wraps over several lines and none of it is cut.
+      const long = await box(rows.first().getByRole('cell').first())
+      const short = await box(rows.nth(1).getByRole('cell').first())
+      expect(long.height).toBeGreaterThan(short.height * 2)
+      const cut = await rows
+        .first()
+        .getByRole('cell')
+        .first()
+        .evaluate((cell) => cell.scrollWidth > cell.clientWidth + 1)
+      expect(cut).toBe(false)
+      // The target line sits under the language.
+      const second = rows.nth(1).getByRole('cell').nth(1)
+      expect(await second.innerText()).toBe('English\nTarget language: Russian')
+      expect(await noHorizontalScroll(page)).toBe(true)
+    })
+  }
+
+  test.describe('Russian actions line', () => {
+    test.skip(({ isMobile }) => isMobile, 'Wide runs set their own viewport')
+
+    const tracks = (page: Page) =>
+      page
+        .getByRole('table')
+        .evaluate(
+          (node) =>
+            getComputedStyle(node).gridTemplateColumns.split(' ').length,
+        )
+
+    test('[web-client/R40-S3] Russian actions of the Courses table drop under the title', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1600, height: 800 })
+      await mountDataTable(page, { lang: 'ru', courses: defaultCourses })
+      const cap = await px(page, '--list-width')
+      for (const [width, under] of [
+        [cap, true],
+        [cap + 1, false],
+      ] as const) {
+        await mountDataTable(page, {
+          lang: 'ru',
+          courses: defaultCourses,
+          columnWidth: width,
+        })
+        const row = bodyRows(page).first()
+        const cells = row.getByRole('cell')
+        const title = await box(cells.first())
+        const language = await box(cells.nth(1))
+        const button = await box(row.getByRole('button'))
+        expect(await tracks(page)).toBe(under ? 4 : 5)
+        if (under) {
+          expect(Math.abs(button.x - title.x)).toBeLessThanOrEqual(1.5)
+          expect(button.y).toBeGreaterThanOrEqual(title.y + title.height - 1)
+          expect(button.y).toBeLessThanOrEqual(title.y + title.height + 2)
+          expect(sameLine(title, language)).toBe(true)
+        } else {
+          expect(button.y).toBeLessThan(title.y + title.height)
+          expect(button.x).toBeGreaterThan(language.x + language.width - 1)
+        }
+        const scroll = await page
+          .getByRole('table')
+          .evaluate((node) => node.scrollWidth - node.clientWidth)
+        expect(scroll).toBe(0)
+      }
+
+      // English keeps the actions beside the title at 64rem, 72rem and 90rem.
+      for (const width of [1024, 1152, 1440]) {
+        await mountDataTable(page, {
+          courses: defaultCourses,
+          columnWidth: width,
+        })
+        const row = bodyRows(page).first()
+        const title = await box(row.getByRole('cell').first())
+        const button = await box(row.getByRole('button'))
+        expect(button.y).toBeLessThan(title.y + title.height)
+        expect(button.x).toBeGreaterThan(title.x + title.width - 1)
+        expect(await tracks(page)).toBe(5)
+      }
+    })
+  })
 })

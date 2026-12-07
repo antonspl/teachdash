@@ -205,7 +205,7 @@ test('[web-client/R15-S3] Russian pages show Russian text: login, set-password, 
 
 test('[web-client/R15-S3] Russian pages show Russian text: the cabinets and Profile', async () => {
   const pages: Array<[string, string, string, string]> = [
-    ['TEACHER', '/teacher', ru.cabinet.teacher, 'учитель'],
+    ['TEACHER', '/teacher', ru.rail.courses, 'учитель'],
     ['STUDENT', '/student', ru.cabinet.student, 'ученик'],
     ['TEACHER', '/profile', ru.profile.title, 'учитель'],
     ['ADMIN', '/profile', ru.profile.title, 'администратор'],
@@ -217,7 +217,7 @@ test('[web-client/R15-S3] Russian pages show Russian text: the cabinets and Prof
     expectNoEnglish(`${role} ${path}`)
     view.unmount()
   }
-  expect(ru.cabinet.teacher).toBe('Кабинет учителя')
+  expect(ru.rail.courses).toBe('Курсы')
   expect(ru.cabinet.student).toBe('Кабинет ученика')
   expect(ru.profile.title).toBe('Ваш профиль')
   // the back link of Profile and the language options
@@ -226,7 +226,7 @@ test('[web-client/R15-S3] Russian pages show Russian text: the cabinets and Prof
   await heading(ru.profile.title)
   expect(
     screen.getByRole('button', {
-      name: `${ru.titleBar.back}: ${ru.cabinet.teacher}`,
+      name: `${ru.titleBar.back}: ${ru.rail.courses}`,
     }),
   ).toBeTruthy()
   await screen.findByRole('option', { name: ru.languages.uk })
@@ -483,7 +483,7 @@ test('[web-client/R15-S3] Russian pages show Russian text: startup, logout and l
     'POST auth/logout': () => problem(500, 'INTERNAL_ERROR'),
   })
   open('/teacher')
-  await heading(ru.cabinet.teacher)
+  await heading(ru.rail.courses)
   fireEvent.click(screen.getByRole('button', { name: ru.header.profile }))
   fireEvent.click(screen.getByRole('menuitem', { name: ru.header.logout }))
   expect(await screen.findByText(ru.header.logoutError)).toBeTruthy()
@@ -606,7 +606,7 @@ test('[web-client/R15-S3] Russian pages show Russian text: the set-password mess
 test('[web-client/R15-S4] At 64rem and wider the menu head shows the name and the role on separate lines', async () => {
   backend('TEACHER')
   open('/teacher', true)
-  await heading(ru.cabinet.teacher)
+  await heading(ru.rail.courses)
   fireEvent.click(
     await screen.findByRole('button', { name: ru.header.profile }),
   )
@@ -622,7 +622,7 @@ test('[web-client/R15-S4] Names and roles keep their case', async () => {
   backend('TEACHER')
   // below 64rem: the menu shows the name and role on separate lines
   const teacher = open('/teacher', false)
-  await heading(ru.cabinet.teacher)
+  await heading(ru.rail.courses)
   fireEvent.click(
     await screen.findByRole('button', { name: ru.header.profile }),
   )

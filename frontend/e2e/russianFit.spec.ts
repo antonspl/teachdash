@@ -118,7 +118,7 @@ test('Russian startup alert wraps alongside the icon at 360 px', async ({
   expect(Math.abs(layout.iconCenter - layout.firstLineCenter)).toBeLessThan(1)
 })
 
-test('[web-client/R15-S6] Russian pages fit a phone screen: the teacher cabinet and Profile', async ({
+test('[web-client/R15-S6] Russian pages fit a phone screen: the Courses page and Profile', async ({
   page,
   playwright,
   baseURL,
@@ -132,9 +132,9 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the teacher cabinet 
   )
   await useRussian(page)
   await expect(
-    page.getByRole('heading', { name: ru.cabinet.teacher }),
+    page.getByRole('heading', { name: ru.rail.courses }),
   ).toBeVisible()
-  await expectFits(page, 'teacher cabinet')
+  await expectFits(page, 'Courses page')
 
   await page.goto('/profile')
   await expect(

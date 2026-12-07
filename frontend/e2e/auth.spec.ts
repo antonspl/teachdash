@@ -42,7 +42,7 @@ test.describe('with a teacher created by the admin', () => {
 
     await expect(page).toHaveURL(/\/teacher$/)
     await expect(
-      page.getByRole('heading', { name: en.cabinet.teacher }),
+      page.getByRole('heading', { name: en.rail.courses }),
     ).toBeVisible()
 
     // The teacher can later log in with the new password.
@@ -50,7 +50,7 @@ test.describe('with a teacher created by the admin', () => {
     await logIn(page, teacher.email, TEACHER_PASSWORD)
     await expect(page).toHaveURL(/\/teacher$/)
     await expect(
-      page.getByRole('heading', { name: en.cabinet.teacher }),
+      page.getByRole('heading', { name: en.rail.courses }),
     ).toBeVisible()
   })
 
@@ -81,7 +81,7 @@ test.describe('with a teacher created by the admin', () => {
 
     await expect(page).toHaveURL(/\/teacher$/)
     await expect(
-      page.getByRole('heading', { name: en.cabinet.teacher }),
+      page.getByRole('heading', { name: en.rail.courses }),
     ).toBeVisible()
   })
 
@@ -158,10 +158,10 @@ test.describe('with a teacher created by the admin', () => {
 
     await page
       .getByRole('button', {
-        name: `${en.titleBar.back}: ${en.cabinet.teacher}`,
+        name: `${en.titleBar.back}: ${en.rail.courses}`,
       })
       .click()
-    await expectFocusedTitle(en.cabinet.teacher)
+    await expectFocusedTitle(en.rail.courses)
   })
 
   test('[web-auth/R5-S10] A logged-in admin uses a teacher link', async ({
@@ -178,7 +178,7 @@ test.describe('with a teacher created by the admin', () => {
 
     await expect(page).toHaveURL(/\/teacher$/)
     await expect(
-      page.getByRole('heading', { name: en.cabinet.teacher }),
+      page.getByRole('heading', { name: en.rail.courses }),
     ).toBeVisible()
     await expectUserName(page, teacher.name)
     // The admin's session has ended: the admin cabinet is not available.
