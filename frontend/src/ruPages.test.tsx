@@ -311,6 +311,96 @@ test('[web-client/R15-S3] Russian pages show Russian text: the Courses page and 
   expectNoEnglish('renamed')
 })
 
+test('[web-content-structure/R4-S1] The page and dialogs read in Russian', async () => {
+  const course = {
+    id: '7',
+    title: 'Чтение',
+    instructionLanguage: 'ru',
+    targetLanguage: null,
+  }
+  let attempt = 0
+  backend('TEACHER', {
+    'GET teacher/courses': () => json([course]),
+    'GET languages': () =>
+      json(['de', 'ru'].map((code) => ({ code, content: true }))),
+    'POST teacher/courses': () => {
+      attempt += 1
+      return attempt === 1
+        ? problem(409, 'TITLE_TAKEN', [{ field: 'title', code: 'TITLE_TAKEN' }])
+        : attempt === 2
+          ? problem(409, 'COURSE_LIMIT_REACHED')
+          : json({ ...course, id: '8', title: 'Письмо' }, 201)
+    },
+    'PATCH teacher/courses/7': () => json({ ...course, title: 'Чтение 2' }),
+  })
+  open('/teacher')
+  const table = await screen.findByRole('table', { name: 'Курсы' })
+  expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(
+    'Курсы',
+  )
+  expect(
+    within(table)
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent),
+  ).toEqual(['Название', 'Язык', 'Действия'])
+  expect(screen.getByRole('button', { name: 'Добавить курс' })).toBeTruthy()
+  expect(
+    within(table).getByRole('button', { name: 'Переименовать: Чтение' })
+      .textContent,
+  ).toBe('Переименовать')
+  expectNoEnglish('list')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Добавить курс' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Новый курс' })
+  await within(dialog).findAllByRole('option', { name: ru.languages.de })
+  const hint = 'Языки курса нельзя изменить после создания.'
+  const target = within(dialog).getByLabelText('Изучаемый язык')
+  expect(within(dialog).getByLabelText('Название')).toBeTruthy()
+  expect(within(dialog).getByLabelText('Язык обучения')).toBeTruthy()
+  expect((target as HTMLSelectElement).selectedOptions[0].textContent).toBe(
+    'Нет',
+  )
+  expect(
+    document.getElementById(target.getAttribute('aria-describedby')!)
+      ?.textContent,
+  ).toBe(hint)
+  expect(within(dialog).getByText(hint)).toBeTruthy()
+  expect(within(dialog).getByRole('button', { name: 'Отмена' })).toBeTruthy()
+  expectNoEnglish('create dialog')
+
+  type('Название', 'Письмо')
+  type('Язык обучения', 'ru')
+  const submit = () =>
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Создать курс' }),
+    )
+  submit()
+  expect(
+    await within(dialog).findByText(
+      'Курс с таким названием уже есть. Выберите другое название.',
+    ),
+  ).toBeTruthy()
+  expectNoEnglish('title taken')
+  submit()
+  expect(
+    await within(dialog).findByText('Достигнут предел числа курсов.'),
+  ).toBeTruthy()
+  expectNoEnglish('limit')
+  submit()
+  expect(await screen.findByText('Курс «Письмо» добавлен.')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Переименовать: Чтение' }))
+  const rename = await screen.findByRole('dialog', {
+    name: 'Переименовать курс',
+  })
+  expect(within(rename).getByLabelText('Название')).toBeTruthy()
+  expect(within(rename).queryByLabelText('Язык обучения')).toBeNull()
+  expectNoEnglish('rename dialog')
+  fireEvent.click(within(rename).getByRole('button', { name: 'Переименовать' }))
+  expect(await screen.findByText('Курс переименован: «Чтение 2».')).toBeTruthy()
+  expectNoEnglish('renamed')
+})
+
 test('[web-client/R15-S3] Russian pages show Russian text: the admin list and its states', async () => {
   backend('ADMIN')
   const view = open('/admin')

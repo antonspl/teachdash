@@ -19,8 +19,8 @@ This is a frontend-only change. Each group lands its own Vitest or Playwright te
 
 ## 4. Russian, phone and keyboard
 
-- [ ] 4.1 Check the Russian copy and 360 px layout of the page and both dialogs, keyboard order, Escape and focus return. Cover web-content-structure/R4-S1 to R4-S3 (Vitest for strings, Playwright for widths and focus, on the phone projects too) and add the Courses page and both dialogs to the Russian fit spec (web-client/R15-S6, the same clause as in its delta text).
-- [ ] 4.2 Add `web-content-structure` to `FRONTEND_CAPABILITIES` in `scripts/check-scenario-coverage.sh`.
+- [x] 4.1 Check the Russian copy and 360 px layout of the page and both dialogs, keyboard order, Escape and focus return. Cover web-content-structure/R4-S1 to R4-S3 (Vitest for strings, Playwright for widths and focus, on the phone projects too) and add the Courses page and both dialogs to the Russian fit spec (web-client/R15-S6, the same clause as in its delta text).
+- [x] 4.2 Add `web-content-structure` to `FRONTEND_CAPABILITIES` in `scripts/check-scenario-coverage.sh`.
 
 ## 5. Verification and evidence
 
