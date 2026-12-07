@@ -203,6 +203,17 @@ test('[web-client/R15-S3] Russian pages show Russian text: login, set-password, 
   expect(screen.queryByLabelText(ru.setPassword.password)).toBeNull()
 })
 
+test('[web-client/R15-S3] Russian pages show Russian text: not found for a signed-in user', async () => {
+  for (const wide of [false, true]) {
+    backend('TEACHER')
+    const view = open('/nowhere', wide)
+    await heading(ru.notFound.title)
+    await screen.findByRole('navigation', { name: ru.rail.label })
+    expectNoEnglish(`not found, signed in, wide=${wide}`)
+    view.unmount()
+  }
+})
+
 test('[web-client/R15-S3] Russian pages show Russian text: the cabinets and Profile', async () => {
   const pages: Array<[string, string, string, string]> = [
     ['TEACHER', '/teacher', ru.cabinet.teacher, 'учитель'],

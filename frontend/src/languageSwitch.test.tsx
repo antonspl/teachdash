@@ -142,6 +142,14 @@ test('[web-client/R20-S2] The switch is absent where it should not be', async ()
   expect(screen.queryByRole('combobox')).toBeNull()
   view.unmount()
 
+  // not-found route for a signed-in user, in the frame
+  backend('TEACHER')
+  view = open('/no-such-page')
+  await screen.findByRole('heading', { name: en.notFound.title })
+  await screen.findByRole('navigation', { name: en.rail.label })
+  expect(screen.queryByRole('combobox')).toBeNull()
+  view.unmount()
+
   // loading state of a guard
   fetchMock.mockReturnValue(new Promise(() => undefined))
   view = open('/teacher')

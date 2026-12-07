@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
+import { createTeacherAndLoginInUi } from './accounts'
 
 // Playwright runs this test in Node. This is the only Node API it needs.
 declare const process: { platform: string }
@@ -48,6 +49,37 @@ test('[web-client/R30-S1] Each login control and the not-found link has a 2px so
   const homeLink = page.getByRole('link', { name: en.notFound.home })
   await expect(homeLink).toBeVisible()
   await expectRingAfterTab(homeLink)
+})
+
+test('[web-client/R30-S1] The not-found link has the same keyboard focus ring in the signed-in frame', async ({
+  page,
+  playwright,
+  baseURL,
+  isMobile,
+  browserName,
+}) => {
+  // given a signed-in teacher on the framed not-found page
+  if (isMobile) {
+    await page.setViewportSize({ width: 360, height: 800 })
+  }
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
+  await page.goto('/no-such-page')
+  const homeLink = page
+    .getByRole('main')
+    .getByRole('link', { name: en.notFound.home })
+  await expect(homeLink).toBeVisible()
+
+  // when the keyboard reaches the link, then its focus ring is the common one
+  const isMacWebKit = browserName === 'webkit' && process.platform === 'darwin'
+  const tab = isMacWebKit ? 'Alt+Tab' : 'Tab'
+  for (let step = 0; step < 20; step++) {
+    await page.keyboard.press(tab)
+    if (await homeLink.evaluate((el) => el === document.activeElement)) break
+  }
+  await expect(homeLink).toBeFocused()
+  await expect(homeLink).toHaveCSS('outline-width', '2px')
+  await expect(homeLink).toHaveCSS('outline-style', 'solid')
+  await expect(homeLink).toHaveCSS('outline-offset', '2px')
 })
 
 test('[web-client/R27-S9] The login submit fills the form width on a phone and keeps its natural width on desktop', async ({

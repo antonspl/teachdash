@@ -1035,6 +1035,15 @@ test('[web-client/R36-S27] Public and unresolved pages omit signed-in navigation
     view.unmount()
   }
 
+  // the not-found page for a signed-in user is not in this list (R44-S1)
+  backend('TEACHER')
+  const signedIn = open('/missing')
+  await heading(en.notFound.title)
+  expect(
+    await screen.findByRole('navigation', { name: en.rail.label }),
+  ).toBeTruthy()
+  signedIn.unmount()
+
   fetchMock.mockReturnValue(new Promise(() => undefined))
   const loading = open('/teacher')
   expect(screen.getByText(en.ui.loading)).toBeTruthy()
@@ -1157,4 +1166,195 @@ test('[web-auth/R4-S3] Log out that fails for another reason, from the Profile m
   // then
   expect(await screen.findByText(en.header.logoutError)).toBeTruthy()
   expect(screen.getByRole('heading', { name: en.cabinet.student })).toBeTruthy()
+})
+
+const deadPath = '/no-such-page'
+
+// No in-app link leads to an unknown path, so the test pushes the dead path through the router.
+async function goToDeadPath(title = en.notFound.title) {
+  act(() => void navigateTo(deadPath))
+  return heading(title)
+}
+
+test.each([false, true])(
+  '[web-client/R44-S1] A signed-in user sees not found inside the frame (wide=%s)',
+  async (wide) => {
+    for (const language of ['en', 'ru'] as const) {
+      const text = language === 'en' ? en : ru
+      await setUiLanguage(language)
+
+      // direct open: the frame, the h1, the message and the link, no select
+      backend('TEACHER')
+      const direct = open(deadPath, wide)
+      const title = await heading(text.notFound.title)
+      expect(
+        await screen.findByRole('navigation', { name: text.rail.label }),
+      ).toBeTruthy()
+      const main = screen.getByRole('main')
+      expect(within(main).getAllByRole('heading')).toEqual([title])
+      expect(within(main).getByText(text.notFound.message)).toBeTruthy()
+      expect(
+        within(main)
+          .getByRole('link', { name: text.notFound.home })
+          .getAttribute('href'),
+      ).toBe('/')
+      expect(screen.queryByRole('combobox')).toBeNull()
+      expect(screen.queryByRole('banner')).toBeNull()
+      expect(document.activeElement).toBe(document.body)
+      direct.unmount()
+
+      // in-app navigation: focus lands on the h1
+      backend('TEACHER')
+      const inApp = open('/teacher', wide)
+      await heading(text.cabinet.teacher)
+      const dead = await goToDeadPath(text.notFound.title)
+      await waitFor(() => expect(document.activeElement).toBe(dead))
+      expect(dead.getAttribute('tabindex')).toBe('-1')
+      inApp.unmount()
+    }
+  },
+)
+
+test.each([false, true])(
+  '[web-client/R44-S2] A failed Log out shows an alert on the signed-in not-found page (wide=%s)',
+  async (wide) => {
+    // given
+    backend('TEACHER', { 'auth/logout': () => problem(500, 'INTERNAL_ERROR') })
+    open(deadPath, wide)
+    const title = await heading(en.notFound.title)
+
+    // when
+    fireEvent.click(await openMenuItem(en.header.logout))
+
+    // then
+    const alert = await within(screen.getByRole('main')).findByRole('alert')
+    expect(alert.textContent).toBe(en.header.logoutError)
+    expect(
+      title.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(screen.getByRole('heading', { name: en.notFound.title })).toBe(title)
+  },
+)
+
+test.each([false, true])(
+  '[web-client/R44-S3] An anonymous user and a failed session check see the bare page (wide=%s)',
+  async (wide) => {
+    for (const language of ['en', 'ru'] as const) {
+      const text = language === 'en' ? en : ru
+      await setUiLanguage(language)
+      for (const answer of [
+        () => Promise.resolve(problem(401, 'UNAUTHENTICATED')),
+        () => Promise.reject(new TypeError('Failed to fetch')),
+      ]) {
+        fetchMock.mockReset()
+        fetchMock.mockImplementation(answer)
+        const view = open(deadPath, wide)
+        await heading(text.notFound.title)
+        const main = screen.getByRole('main')
+        expect(within(main).getByText(text.notFound.message)).toBeTruthy()
+        expect(
+          within(main)
+            .getByRole('link', { name: text.notFound.home })
+            .getAttribute('href'),
+        ).toBe('/')
+        expect(screen.queryByRole('banner')).toBeNull()
+        expect(screen.queryByRole('navigation')).toBeNull()
+        expect(screen.queryByRole('combobox')).toBeNull()
+        // only the session check was asked
+        expect(fetchMock.mock.calls.map((call) => String(call[0]))).toEqual([
+          '/api/me',
+        ])
+        view.unmount()
+      }
+    }
+  },
+)
+
+test.each(['en', 'ru'] as const)(
+  '[web-client/R44-S4] Not found waits for the session check (%s)',
+  async (language) => {
+    const text = language === 'en' ? en : ru
+    await setUiLanguage(language)
+
+    // given a held current-user request
+    const held = pending()
+    fetchMock.mockReturnValue(held.promise)
+    open(deadPath)
+
+    // then plain loading text and nothing else
+    const loading = screen.getByText(text.ui.loading)
+    expect(loading.closest('[role="status"], [role="alert"]')).toBeNull()
+    expect(screen.queryByRole('heading')).toBeNull()
+    expect(screen.queryByText(text.notFound.message)).toBeNull()
+    expect(screen.queryByRole('navigation')).toBeNull()
+    expect(screen.queryByRole('banner')).toBeNull()
+    expect(screen.queryByRole('combobox')).toBeNull()
+
+    // when the request returns, the signed-in version replaces it
+    held.finish(userResponse('TEACHER'))
+    await heading(text.notFound.title)
+    expect(
+      await screen.findByRole('navigation', { name: text.rail.label }),
+    ).toBeTruthy()
+    expect(screen.queryByText(text.ui.loading)).toBeNull()
+  },
+)
+
+test.each([false, true])(
+  '[web-client/R44-S5] Log out success or session end leaves the signed-in not-found page (wide=%s)',
+  async (wide) => {
+    for (const answer of [
+      () => new Response(null, { status: 200 }),
+      () => problem(401, 'UNAUTHENTICATED'),
+    ]) {
+      // given a page reached after /teacher, so Back has somewhere to go
+      backend('TEACHER', { 'auth/logout': answer })
+      const view = open('/teacher', wide)
+      await heading(en.cabinet.teacher)
+      await goToDeadPath()
+
+      // when
+      fireEvent.click(await openMenuItem(en.header.logout))
+
+      // then
+      const login = await heading(en.login.title)
+      await waitFor(() => expect(document.activeElement).toBe(login))
+      expect(
+        screen.queryByRole('navigation', { name: en.rail.label }),
+      ).toBeNull()
+      expect(
+        screen.queryByRole('heading', { name: en.notFound.title }),
+      ).toBeNull()
+
+      // and the entry of the dead path was replaced: Back does not return to it
+      fireEvent.click(screen.getByRole('button', { name: 'test-back' }))
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('heading', { name: en.notFound.title }),
+        ).toBeNull(),
+      )
+      view.unmount()
+    }
+  },
+)
+
+test('[web-client/R44-S5] A session that ends elsewhere leaves the signed-in not-found page without moving focus', async () => {
+  // given the dead path; the session ends through a request that answers 401
+  backend('TEACHER')
+  open(deadPath)
+  await heading(en.notFound.title)
+  // when the unauthorized handler fires (any request of the frame answering 401)
+  fetchMock.mockImplementation(() =>
+    Promise.resolve(problem(401, 'UNAUTHENTICATED')),
+  )
+  const { apiRequest } = await import('./api/client')
+  await act(async () => {
+    await apiRequest('languages').catch(() => undefined)
+  })
+
+  // then
+  const login = await heading(en.login.title)
+  expect(await screen.findByText(en.login.sessionEnded)).toBeTruthy()
+  expect(document.activeElement).not.toBe(login)
+  expect(screen.queryByRole('heading', { name: en.notFound.title })).toBeNull()
 })
