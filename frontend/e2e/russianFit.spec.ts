@@ -118,7 +118,7 @@ test('Russian startup alert wraps alongside the icon at 360 px', async ({
   expect(Math.abs(layout.iconCenter - layout.firstLineCenter)).toBeLessThan(1)
 })
 
-test('[web-client/R15-S6] Russian pages fit a phone screen: the teacher cabinet and Profile', async ({
+test('[web-client/R15-S6] Russian pages fit a phone screen: the Courses page, its dialogs and Profile', async ({
   page,
   playwright,
   baseURL,
@@ -132,9 +132,104 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the teacher cabinet 
   )
   await useRussian(page)
   await expect(
-    page.getByRole('heading', { name: ru.cabinet.teacher }),
+    page.getByRole('heading', { name: ru.rail.courses }),
   ).toBeVisible()
-  await expectFits(page, 'teacher cabinet')
+  await expectFits(page, 'Courses page')
+
+  // a 200-letter title, a course with a target language, both dialogs with their errors
+  const created: Array<[number, unknown]> = [
+    [
+      400,
+      {
+        status: 400,
+        code: 'VALIDATION_FAILED',
+        errors: [
+          { field: 'title', code: 'REQUIRED' },
+          { field: 'instructionLanguage', code: 'REQUIRED' },
+        ],
+      },
+    ],
+    [409, { status: 409, code: 'COURSE_LIMIT_REACHED' }],
+  ]
+  await page.route('**/api/teacher/courses', (route) => {
+    const request = route.request()
+    if (request.method() === 'GET') {
+      return route.fulfill({
+        json: [
+          {
+            id: '1',
+            title: 'Я'.repeat(200),
+            instructionLanguage: 'ru',
+            targetLanguage: null,
+          },
+          {
+            id: '2',
+            title: 'Чтение',
+            instructionLanguage: 'ru',
+            targetLanguage: 'de',
+          },
+        ],
+      })
+    }
+    const [status, body] = created.shift() ?? created[0]
+    return route.fulfill({
+      status,
+      contentType: 'application/problem+json',
+      body: JSON.stringify(body),
+    })
+  })
+  await page.route('**/api/teacher/courses/1', (route) =>
+    route.fulfill({
+      status: 409,
+      contentType: 'application/problem+json',
+      body: JSON.stringify({
+        status: 409,
+        code: 'TITLE_TAKEN',
+        errors: [{ field: 'title', code: 'TITLE_TAKEN' }],
+      }),
+    }),
+  )
+  await page.reload()
+  await expect(
+    page.getByRole('table', { name: ru.courses.tableLabel }),
+  ).toBeVisible()
+  await expectFits(page, 'Courses page with a long title')
+  await page.getByRole('button', { name: ru.courses.add }).click()
+  const courseDialog = page.getByRole('dialog')
+  await expectFits(page, 'create course dialog')
+  await courseDialog
+    .getByRole('button', { name: ru.courses.create.submit })
+    .click()
+  await expect(
+    courseDialog.getByText(ru.courses.errors.languageRequired),
+  ).toBeVisible()
+  await expectFits(page, 'create course dialog with errors')
+  await courseDialog
+    .getByRole('button', { name: ru.courses.create.submit })
+    .click()
+  await expect(
+    courseDialog.getByText(ru.errors.COURSE_LIMIT_REACHED),
+  ).toBeVisible()
+  await expectFits(page, 'create course dialog with the limit banner')
+  await courseDialog
+    .getByRole('button', { name: ru.courses.create.cancel })
+    .click()
+  await page
+    .getByRole('button', { name: new RegExp(`^${ru.courses.rename.action}:`) })
+    .first()
+    .click()
+  await courseDialog
+    .getByRole('button', { name: ru.courses.rename.submit, exact: true })
+    .click()
+  await expect(
+    courseDialog.getByText(ru.courses.errors.titleTaken),
+  ).toBeVisible()
+  await expectFits(page, 'rename course dialog with TITLE_TAKEN')
+  await courseDialog
+    .getByRole('button', { name: ru.courses.create.cancel })
+    .click()
+  await page.unroute('**/api/teacher/courses')
+  await page.unroute('**/api/teacher/courses/1')
 
   await page.goto('/profile')
   await expect(

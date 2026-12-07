@@ -5,7 +5,7 @@ import { Page } from '../ui/Page'
 import { cabinetTitle } from '../ui/Rail'
 import { TitleBar } from '../ui/TitleBar'
 
-export function CabinetPage({ role }: { role: Exclude<Role, 'ADMIN'> }) {
+export function CabinetPage({ role }: { role: Extract<Role, 'STUDENT'> }) {
   const { t } = useTranslation()
   const { state } = useAuth()
   if (state.status !== 'user') {

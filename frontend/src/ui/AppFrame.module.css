@@ -21,3 +21,22 @@
 .withTabs {
   padding-block-end: var(--tabbar-occupied-height);
 }
+
+.skipLink {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 100;
+  padding: var(--space-group);
+  background: var(--color-surface);
+  color: var(--color-accent);
+  transform: translateY(-100%);
+}
+
+.skipLink:focus {
+  transform: none;
+}
+
+.skipLink:focus-visible {
+  outline-offset: calc(-1 * var(--border-width-strong) - var(--focus-offset));
+}

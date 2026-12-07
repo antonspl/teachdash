@@ -32,6 +32,20 @@ function tokenOf(page: Page, property: string, token: string) {
   )
 }
 
+// The number of text lines a link's label occupies.
+function lineCount(link: ReturnType<Page['locator']>) {
+  return link.evaluate((node) => {
+    const tops = new Set<number>()
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+    while (walker.nextNode()) {
+      const range = document.createRange()
+      range.selectNodeContents(walker.currentNode)
+      for (const rect of range.getClientRects()) tops.add(Math.round(rect.top))
+    }
+    return tops.size
+  })
+}
+
 test('[web-client/R36-S4] The menu has its head, labelled items and room in both layouts', async ({
   page,
   playwright,
@@ -167,7 +181,7 @@ test.describe('Desktop rail', () => {
     await expect(menu).toBeHidden()
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
     await expect(
-      page.getByRole('link', { name: en.cabinet.teacher }),
+      page.getByRole('link', { name: en.rail.courses }),
     ).toBeFocused()
   })
 
@@ -192,7 +206,7 @@ test.describe('Desktop rail', () => {
         await expect(trigger).toBeFocused()
         await expect(page.getByRole('menu')).toBeHidden()
         await expect(
-          page.getByRole('heading', { name: ru.cabinet.teacher }),
+          page.getByRole('heading', { name: ru.rail.courses }),
         ).toBeVisible()
         expect(
           await page.evaluate(() => localStorage.getItem('teachdash.lang')),
@@ -225,7 +239,7 @@ test.describe('Desktop rail', () => {
         // back to English
         await english.click()
         await expect(
-          page.getByRole('heading', { name: en.cabinet.teacher }),
+          page.getByRole('heading', { name: en.rail.courses }),
         ).toBeVisible()
         expect(await page.evaluate(() => document.documentElement.lang)).toBe(
           'en',
@@ -387,7 +401,7 @@ test.describe('Desktop rail', () => {
       await page.getByRole('button', { name: ru.header.profile }).waitFor()
       await page.goto('/teacher')
       const nav = page.getByRole('navigation', { name: ru.rail.label })
-      const item = nav.getByRole('link', { name: ru.cabinet.teacher })
+      const item = nav.getByRole('link', { name: ru.rail.courses })
       await expect(item).toBeVisible()
       await page.goto('/profile')
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
@@ -401,13 +415,57 @@ test.describe('Desktop rail', () => {
       const link = page
         .getByRole('navigation', { name: ru.rail.label })
         .getByRole('link')
-      expect(await link.innerText()).toBe(ru.cabinet.teacher)
+      expect(await link.innerText()).toBe(ru.rail.courses)
       const clipped = await link.evaluate(
         (node) =>
           node.scrollWidth > node.clientWidth ||
           node.scrollHeight > node.clientHeight,
       )
       expect(clipped, `${width}: label clipped`).toBe(false)
+      expect(await lineCount(link), `${width}: teacher label lines`).toBe(1)
+
+      // the student's longer label is shown in full, wrapped if needed
+      await page.route('**/api/me', (route) =>
+        route.request().method() === 'GET'
+          ? route.fulfill({
+              json: {
+                id: '1',
+                name: 'Anna Smith',
+                email: 'anna@example.com',
+                role: 'STUDENT',
+                timeZone: 'UTC',
+              },
+            })
+          : route.fallback(),
+      )
+      await page.goto('/profile')
+      const studentLink = page
+        .getByRole('navigation', { name: ru.rail.label })
+        .getByRole('link')
+      await expect(studentLink).toHaveText(ru.cabinet.student)
+      expect(
+        await studentLink.evaluate(
+          (node) =>
+            node.scrollWidth > node.clientWidth ||
+            node.scrollHeight > node.clientHeight,
+        ),
+        `${width}: student label clipped`,
+      ).toBe(false)
+      expect(
+        await lineCount(studentLink),
+        `${width}: student label lines`,
+      ).toBeLessThanOrEqual(2)
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <=
+            document.documentElement.clientWidth,
+        ),
+        `${width}: student page scroll`,
+      ).toBe(true)
+      await page.unroute('**/api/me')
+      await page.goto('/profile')
+      await page.getByRole('button', { name: ru.header.profile }).waitFor()
       expect(
         await page.evaluate(
           () =>
@@ -427,6 +485,9 @@ test.describe('Desktop rail', () => {
     baseURL,
   }) => {
     await loginWide(page, playwright, baseURL)
+    await expect(
+      page.getByRole('heading', { name: en.rail.courses }),
+    ).toBeVisible()
     const column = page.getByRole('main').locator('..')
     const styles = () =>
       column.evaluate((node) => {
@@ -435,7 +496,13 @@ test.describe('Desktop rail', () => {
       })
     expect(await styles()).toEqual({ name: 'main', type: 'inline-size' })
 
-    // the content keeps its width and sits at the left of the column
+    // the content keeps its width and sits at the left of the column (a reading page: the
+    // Courses page is a full-width list)
+    await page.goto('/profile')
+    // the startup "Loading" page has its own <main>, replaced once the session answers
+    await expect(
+      page.getByRole('heading', { name: en.profile.title }),
+    ).toBeVisible()
     const main = (await page.getByRole('main').boundingBox())!
     const rail = await tokenOf(page, 'width', '--rail-width')
     expect(main.x).toBe(parseFloat(rail))
@@ -558,7 +625,7 @@ test.describe('Desktop rail', () => {
       startupChecks = 0
       await page.goto('/teacher')
       await expect(
-        page.getByRole('heading', { name: en.cabinet.teacher }),
+        page.getByRole('heading', { name: en.rail.courses }),
       ).toBeVisible()
       await page.getByRole('button', { name: en.header.profile }).click()
       const link = page.getByRole('menuitem', { name: en.header.profile })
@@ -670,7 +737,7 @@ test('[web-client/R36-S2] At 360 px the two tabs fit in English and Russian', as
     for (const path of ['/teacher', '/profile']) {
       await page.goto(path)
       const nav = page.getByRole('navigation', { name: copy.rail.label })
-      const role = nav.getByRole('link', { name: copy.cabinet.teacher })
+      const role = nav.getByRole('link', { name: copy.rail.courses })
       const profile = nav.getByRole('button', { name: copy.header.profile })
       await expect(nav).toHaveCSS('position', 'fixed')
       await expect(nav.getByRole('button')).toHaveCount(1)
@@ -1111,9 +1178,7 @@ test('[web-client/R36-S5] Menu Tab follows the narrow document boundary in each 
   await trigger.click()
   await page.keyboard.press('Shift+Tab')
   await expect(menu).toBeHidden()
-  await expect(
-    page.getByRole('link', { name: en.cabinet.teacher }),
-  ).toBeFocused()
+  await expect(page.getByRole('link', { name: en.rail.courses })).toBeFocused()
 })
 
 test('[web-client/R36-S22] A long phone title wraps and the title band scrolls', async ({
@@ -1168,6 +1233,9 @@ test('[web-client/R36-S13] At 360 px the main area is a size container named mai
   await page.setViewportSize({ width: 360, height: 800 })
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
   await page.goto('/profile')
+  await expect(
+    page.getByRole('heading', { name: en.profile.title }),
+  ).toBeVisible()
   const column = page.getByRole('main').locator('..')
   expect(
     await column.evaluate((node) => {
@@ -1211,7 +1279,7 @@ test('[web-client/R36-S13] At 360 px the main area is a size container named mai
 
   if (!hasTouch) {
     const back = page.getByRole('button', {
-      name: `${en.titleBar.back}: ${en.cabinet.teacher}`,
+      name: `${en.titleBar.back}: ${en.rail.courses}`,
     })
     await back.hover()
     const tooltip = page.locator('span[aria-hidden="true"]').filter({

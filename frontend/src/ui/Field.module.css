@@ -128,6 +128,14 @@
   );
 }
 
+.hint {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+  color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+
 .visuallyHidden {
   position: absolute;
   width: var(--size-visually-hidden);

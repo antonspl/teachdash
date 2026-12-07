@@ -19,6 +19,7 @@ export type DataTableColumn = {
 // shapes with a preset in the CSS module compile.
 const presets = {
   'primary-secondary-secondary-fit': styles.shapePrimarySecondarySecondaryFit,
+  'primary-secondary-fit': styles.shapePrimarySecondaryFit,
 } as const
 type Shape = keyof typeof presets
 
@@ -105,6 +106,11 @@ export function DataTable<const Columns extends readonly DataTableColumn[]>({
       </table>
     </ColumnsContext>
   )
+}
+
+// A second, muted line in a cell (the Courses table's target language).
+export function CellDetail({ children }: { children: ReactNode }) {
+  return <div className={styles.cellDetail}>{children}</div>
 }
 
 // One data row: the primary cell from `name`, `badge` (on the name line, after the name) and

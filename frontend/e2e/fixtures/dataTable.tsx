@@ -25,8 +25,17 @@ export type FixtureRow = {
   follow?: boolean
 }
 
+export type CourseFixtureRow = {
+  title: string
+  language: string
+  // The muted line under the language.
+  target?: string
+}
+
 export type FixtureConfig = {
   rows: FixtureRow[]
+  // Renders the Courses table (Title, Language, actions) in place of the teachers table.
+  courses?: CourseFixtureRow[]
   count: string
   // The page action's label; empty for a header with no action.
   action: string
@@ -77,7 +86,16 @@ const columns = [
   { header: copy.actions, size: 'fit', narrow: 'full', kind: 'actions' },
 ] as const
 
-function Fixture({ rows, count, action, plainTitle }: FixtureConfig) {
+const courseColumns = [
+  { header: 'Title', size: 'primary', narrow: 'primary' },
+  { header: 'Language', size: 'secondary', narrow: 'end-top' },
+  { header: copy.actions, size: 'fit', narrow: 'full', kind: 'actions' },
+] as const
+
+const rename =
+  lang === 'ru' ? ru.courses.rename.action : en.courses.rename.action
+
+function Fixture({ rows, courses, count, action, plainTitle }: FixtureConfig) {
   return (
     <I18nextProvider i18n={i18n}>
       <div className={styles.column} data-fixture-column>
@@ -92,41 +110,66 @@ function Fixture({ rows, count, action, plainTitle }: FixtureConfig) {
             count={count || undefined}
             action={action ? <Button icon="plus">{action}</Button> : undefined}
           />
-          <DataTable label={copy.label} columns={columns}>
-            {rows.map((row) => (
-              <DataTableRow
-                key={row.email}
-                name={row.name}
-                badge={
-                  row.badge ? (
-                    <StatusBadge tone="neutral" icon="check">
-                      {i18n.t('adminTeachers.justAdded')}
-                    </StatusBadge>
-                  ) : undefined
-                }
-                detail={row.email}
-                cells={[
-                  <StatusBadge key="status" {...badges[row.status]}>
-                    {i18n.t(`adminTeachers.status.${row.status}`)}
-                  </StatusBadge>,
-                  row.timeZone,
-                  <ButtonRow key="actions">
-                    <Button variant="secondary">{copy.reset}</Button>
-                    <Button variant="danger">{copy.deactivate}</Button>
-                  </ButtonRow>,
-                ]}
-                follow={
-                  row.follow ? (
-                    <IssuedLink
-                      name={row.name}
-                      link="https://app.example.com/set-password#token=abc123"
-                      onClose={() => undefined}
-                    />
-                  ) : undefined
-                }
-              />
-            ))}
-          </DataTable>
+          {courses ? (
+            <DataTable label="Courses" columns={courseColumns}>
+              {courses.map((course) => (
+                <DataTableRow
+                  key={course.title}
+                  name={course.title}
+                  cells={[
+                    <>
+                      {course.language}
+                      {course.target ? <div>{course.target}</div> : null}
+                    </>,
+                    <Button
+                      key="rename"
+                      variant="quiet"
+                      icon="pencil"
+                      rowAction
+                    >
+                      {rename}
+                    </Button>,
+                  ]}
+                />
+              ))}
+            </DataTable>
+          ) : (
+            <DataTable label={copy.label} columns={columns}>
+              {rows.map((row) => (
+                <DataTableRow
+                  key={row.email}
+                  name={row.name}
+                  badge={
+                    row.badge ? (
+                      <StatusBadge tone="neutral" icon="check">
+                        {i18n.t('adminTeachers.justAdded')}
+                      </StatusBadge>
+                    ) : undefined
+                  }
+                  detail={row.email}
+                  cells={[
+                    <StatusBadge key="status" {...badges[row.status]}>
+                      {i18n.t(`adminTeachers.status.${row.status}`)}
+                    </StatusBadge>,
+                    row.timeZone,
+                    <ButtonRow key="actions">
+                      <Button variant="secondary">{copy.reset}</Button>
+                      <Button variant="danger">{copy.deactivate}</Button>
+                    </ButtonRow>,
+                  ]}
+                  follow={
+                    row.follow ? (
+                      <IssuedLink
+                        name={row.name}
+                        link="https://app.example.com/set-password#token=abc123"
+                        onClose={() => undefined}
+                      />
+                    ) : undefined
+                  }
+                />
+              ))}
+            </DataTable>
+          )}
         </main>
       </div>
     </I18nextProvider>

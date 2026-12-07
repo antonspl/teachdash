@@ -142,6 +142,9 @@ function backend(role?: string, routes: Record<string, Route> = {}) {
     if (key === 'GET admin/teachers') {
       return Promise.resolve(json(teachers))
     }
+    if (key === 'GET teacher/courses') {
+      return Promise.resolve(json([]))
+    }
     if (key === 'GET languages') {
       return Promise.resolve(
         json(
@@ -205,7 +208,7 @@ test('[web-client/R15-S3] Russian pages show Russian text: login, set-password, 
 
 test('[web-client/R15-S3] Russian pages show Russian text: the cabinets and Profile', async () => {
   const pages: Array<[string, string, string, string]> = [
-    ['TEACHER', '/teacher', ru.cabinet.teacher, 'учитель'],
+    ['TEACHER', '/teacher', ru.rail.courses, 'учитель'],
     ['STUDENT', '/student', ru.cabinet.student, 'ученик'],
     ['TEACHER', '/profile', ru.profile.title, 'учитель'],
     ['ADMIN', '/profile', ru.profile.title, 'администратор'],
@@ -217,7 +220,7 @@ test('[web-client/R15-S3] Russian pages show Russian text: the cabinets and Prof
     expectNoEnglish(`${role} ${path}`)
     view.unmount()
   }
-  expect(ru.cabinet.teacher).toBe('Кабинет учителя')
+  expect(ru.rail.courses).toBe('Курсы')
   expect(ru.cabinet.student).toBe('Кабинет ученика')
   expect(ru.profile.title).toBe('Ваш профиль')
   // the back link of Profile and the language options
@@ -226,7 +229,7 @@ test('[web-client/R15-S3] Russian pages show Russian text: the cabinets and Prof
   await heading(ru.profile.title)
   expect(
     screen.getByRole('button', {
-      name: `${ru.titleBar.back}: ${ru.cabinet.teacher}`,
+      name: `${ru.titleBar.back}: ${ru.rail.courses}`,
     }),
   ).toBeTruthy()
   await screen.findByRole('option', { name: ru.languages.uk })
@@ -241,6 +244,212 @@ test('[web-client/R15-S3] Russian pages show Russian text: the cabinets and Prof
     ).toBeGreaterThan(0)
   }
   expectNoEnglish('profile with languages')
+})
+
+test('[web-client/R15-S3] Russian pages show Russian text: the Courses page and its dialogs', async () => {
+  const course = {
+    id: '7',
+    title: 'Чтение',
+    instructionLanguage: 'ru',
+    targetLanguage: 'de',
+  }
+  let attempt = 0
+  backend('TEACHER', {
+    'GET teacher/courses': () => json([course]),
+    'GET languages': () =>
+      json(['de', 'ru'].map((code) => ({ code, content: true }))),
+    'POST teacher/courses': () => {
+      attempt += 1
+      return attempt === 1
+        ? problem(409, 'TITLE_TAKEN', [{ field: 'title', code: 'TITLE_TAKEN' }])
+        : attempt === 2
+          ? problem(409, 'COURSE_LIMIT_REACHED')
+          : json({ ...course, id: '8', title: 'Письмо' }, 201)
+    },
+    'PATCH teacher/courses/7': () => json({ ...course, title: 'Чтение 2' }),
+  })
+  open('/teacher')
+  const table = await screen.findByRole('table', {
+    name: ru.courses.tableLabel,
+  })
+  expect(ru.rail.courses).toBe('Курсы')
+  expect(within(table).getByText('Немецкий', { exact: false })).toBeTruthy()
+  expectNoEnglish('courses list')
+
+  fireEvent.click(screen.getByRole('button', { name: ru.courses.add }))
+  const dialog = await screen.findByRole('dialog', {
+    name: ru.courses.create.title,
+  })
+  await within(dialog).findAllByRole('option', { name: ru.languages.de })
+  expectNoEnglish('create dialog')
+  type(ru.courses.create.titleLabel, 'Письмо')
+  type(ru.courses.create.language, 'ru')
+  const submit = ru.courses.create.submit
+  fireEvent.click(within(dialog).getByRole('button', { name: submit }))
+  expect(
+    await within(dialog).findByText(ru.courses.errors.titleTaken),
+  ).toBeTruthy()
+  expectNoEnglish('create dialog, title taken')
+  fireEvent.click(within(dialog).getByRole('button', { name: submit }))
+  expect(
+    await within(dialog).findByText(ru.errors.COURSE_LIMIT_REACHED),
+  ).toBeTruthy()
+  expectNoEnglish('create dialog, limit')
+  fireEvent.click(within(dialog).getByRole('button', { name: submit }))
+  expect(await screen.findByText('Курс «Письмо» добавлен.')).toBeTruthy()
+  expectNoEnglish('created')
+
+  fireEvent.click(
+    screen.getByRole('button', { name: `${ru.courses.rename.action}: Чтение` }),
+  )
+  await screen.findByRole('dialog', { name: ru.courses.rename.title })
+  expectNoEnglish('rename dialog')
+  fireEvent.click(
+    screen.getByRole('button', { name: ru.courses.rename.submit }),
+  )
+  expect(await screen.findByText('Курс переименован: «Чтение 2».')).toBeTruthy()
+  expectNoEnglish('renamed')
+})
+
+test('[web-client/R15-S3] Russian Courses page: empty list, failed load and field errors', async () => {
+  let attempt = 0
+  backend('TEACHER', {
+    'GET languages': () =>
+      json(['de', 'ru'].map((code) => ({ code, content: true }))),
+    'POST teacher/courses': () => {
+      attempt += 1
+      return problem(400, 'VALIDATION_FAILED', [
+        {
+          field: 'instructionLanguage',
+          code: attempt === 1 ? 'REQUIRED' : 'UNSUPPORTED_COURSE_LANGUAGE',
+        },
+      ])
+    },
+  })
+  const empty = open('/teacher')
+  expect(await findExact(ru.courses.empty)).toBeTruthy()
+  expectNoEnglish('courses empty')
+
+  fireEvent.click(screen.getByRole('button', { name: ru.courses.add }))
+  const dialog = await screen.findByRole('dialog', {
+    name: ru.courses.create.title,
+  })
+  await within(dialog).findAllByRole('option', { name: ru.languages.de })
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: ru.courses.create.submit }),
+  )
+  expect(
+    await within(dialog).findByText(ru.courses.errors.languageRequired),
+  ).toBeTruthy()
+  expectNoEnglish('create dialog, language required')
+
+  type(ru.courses.create.titleLabel, 'Письмо')
+  type(ru.courses.create.language, 'ru')
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: ru.courses.create.submit }),
+  )
+  expect(
+    await within(dialog).findByText(ru.courses.errors.languageUnsupported),
+  ).toBeTruthy()
+  expectNoEnglish('create dialog, language unsupported')
+  empty.unmount()
+
+  backend('TEACHER', {
+    'GET teacher/courses': () => problem(500, 'INTERNAL_ERROR'),
+  })
+  open('/teacher')
+  expect(await screen.findByText(ru.courses.loadFailed)).toBeTruthy()
+  expectNoEnglish('courses load failed')
+})
+
+test('[web-content-structure/R4-S1] The page and dialogs read in Russian', async () => {
+  const course = {
+    id: '7',
+    title: 'Чтение',
+    instructionLanguage: 'ru',
+    targetLanguage: null,
+  }
+  let attempt = 0
+  backend('TEACHER', {
+    'GET teacher/courses': () => json([course]),
+    'GET languages': () =>
+      json(['de', 'ru'].map((code) => ({ code, content: true }))),
+    'POST teacher/courses': () => {
+      attempt += 1
+      return attempt === 1
+        ? problem(409, 'TITLE_TAKEN', [{ field: 'title', code: 'TITLE_TAKEN' }])
+        : attempt === 2
+          ? problem(409, 'COURSE_LIMIT_REACHED')
+          : json({ ...course, id: '8', title: 'Письмо' }, 201)
+    },
+    'PATCH teacher/courses/7': () => json({ ...course, title: 'Чтение 2' }),
+  })
+  open('/teacher')
+  const table = await screen.findByRole('table', { name: 'Курсы' })
+  expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(
+    'Курсы',
+  )
+  expect(
+    within(table)
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent),
+  ).toEqual(['Название', 'Язык', 'Действия'])
+  expect(screen.getByRole('button', { name: 'Добавить курс' })).toBeTruthy()
+  expect(
+    within(table).getByRole('button', { name: 'Переименовать: Чтение' })
+      .textContent,
+  ).toBe('Переименовать')
+  expectNoEnglish('list')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Добавить курс' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Новый курс' })
+  await within(dialog).findAllByRole('option', { name: ru.languages.de })
+  const hint = 'Языки курса нельзя изменить после создания.'
+  const target = within(dialog).getByLabelText('Изучаемый язык')
+  expect(within(dialog).getByLabelText('Название')).toBeTruthy()
+  expect(within(dialog).getByLabelText('Язык обучения')).toBeTruthy()
+  expect((target as HTMLSelectElement).selectedOptions[0].textContent).toBe(
+    'Нет',
+  )
+  expect(
+    document.getElementById(target.getAttribute('aria-describedby')!)
+      ?.textContent,
+  ).toBe(hint)
+  expect(within(dialog).getByText(hint)).toBeTruthy()
+  expect(within(dialog).getByRole('button', { name: 'Отмена' })).toBeTruthy()
+  expectNoEnglish('create dialog')
+
+  type('Название', 'Письмо')
+  type('Язык обучения', 'ru')
+  const submit = () =>
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Создать курс' }),
+    )
+  submit()
+  expect(
+    await within(dialog).findByText(
+      'Курс с таким названием уже есть. Выберите другое название.',
+    ),
+  ).toBeTruthy()
+  expectNoEnglish('title taken')
+  submit()
+  expect(
+    await within(dialog).findByText('Достигнут предел числа курсов.'),
+  ).toBeTruthy()
+  expectNoEnglish('limit')
+  submit()
+  expect(await screen.findByText('Курс «Письмо» добавлен.')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Переименовать: Чтение' }))
+  const rename = await screen.findByRole('dialog', {
+    name: 'Переименовать курс',
+  })
+  expect(within(rename).getByLabelText('Название')).toBeTruthy()
+  expect(within(rename).queryByLabelText('Язык обучения')).toBeNull()
+  expectNoEnglish('rename dialog')
+  fireEvent.click(within(rename).getByRole('button', { name: 'Переименовать' }))
+  expect(await screen.findByText('Курс переименован: «Чтение 2».')).toBeTruthy()
+  expectNoEnglish('renamed')
 })
 
 test('[web-client/R15-S3] Russian pages show Russian text: the admin list and its states', async () => {
@@ -483,7 +692,7 @@ test('[web-client/R15-S3] Russian pages show Russian text: startup, logout and l
     'POST auth/logout': () => problem(500, 'INTERNAL_ERROR'),
   })
   open('/teacher')
-  await heading(ru.cabinet.teacher)
+  await heading(ru.rail.courses)
   fireEvent.click(screen.getByRole('button', { name: ru.header.profile }))
   fireEvent.click(screen.getByRole('menuitem', { name: ru.header.logout }))
   expect(await screen.findByText(ru.header.logoutError)).toBeTruthy()
@@ -606,7 +815,7 @@ test('[web-client/R15-S3] Russian pages show Russian text: the set-password mess
 test('[web-client/R15-S4] At 64rem and wider the menu head shows the name and the role on separate lines', async () => {
   backend('TEACHER')
   open('/teacher', true)
-  await heading(ru.cabinet.teacher)
+  await heading(ru.rail.courses)
   fireEvent.click(
     await screen.findByRole('button', { name: ru.header.profile }),
   )
@@ -622,7 +831,7 @@ test('[web-client/R15-S4] Names and roles keep their case', async () => {
   backend('TEACHER')
   // below 64rem: the menu shows the name and role on separate lines
   const teacher = open('/teacher', false)
-  await heading(ru.cabinet.teacher)
+  await heading(ru.rail.courses)
   fireEvent.click(
     await screen.findByRole('button', { name: ru.header.profile }),
   )

@@ -19,6 +19,9 @@ export function Select({
   optionLang,
   flush,
   icon,
+  hint,
+  hintId,
+  describedBy,
 }: {
   label: string
   value: string
@@ -43,10 +46,24 @@ export function Select({
   flush?: boolean
   // A decorative icon at the start of the select (the language select's globe).
   icon?: IconName
+  // A muted line under the control, the select's description.
+  hint?: string
+  // The id of the hint, for another control that shares it as its description.
+  hintId?: string
+  // The id of a hint shown elsewhere that also describes this select.
+  describedBy?: string
 }) {
   const id = useId()
   const Icon = icon ? icons[icon] : null
   const errorId = `${id}-error`
+  const ownHintId = hintId ?? `${id}-hint`
+  const describedIds = [
+    error ? errorId : undefined,
+    hint ? ownHintId : undefined,
+    describedBy,
+  ]
+    .filter(Boolean)
+    .join(' ')
   return (
     <div className={flush ? `${styles.field} ${styles.flush}` : styles.field}>
       <label
@@ -65,7 +82,7 @@ export function Select({
           aria-required={ariaRequired ? true : undefined}
           disabled={disabled}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={describedIds || undefined}
           onChange={(event) => onChange(event.target.value)}
         >
           {placeholder === undefined ? null : (
@@ -92,6 +109,11 @@ export function Select({
           </span>
         ) : null}
       </div>
+      {hint ? (
+        <p id={ownHintId} className={styles.hint}>
+          {hint}
+        </p>
+      ) : null}
       {error ? <FieldError id={errorId}>{error}</FieldError> : null}
     </div>
   )

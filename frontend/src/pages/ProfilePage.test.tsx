@@ -88,7 +88,7 @@ test('[web-profile/R1-S1] Each role opens the profile', async () => {
     fetchMock.mockReset()
     for (const [role, cabinet] of [
       ['ADMIN', en.rail.teachers],
-      ['TEACHER', en.cabinet.teacher],
+      ['TEACHER', en.rail.courses],
       ['STUDENT', en.cabinet.student],
     ]) {
       // given
@@ -132,7 +132,7 @@ test("[web-profile/R1-S4] Profile Back has a localized label and opens the user'
     await setUiLanguage(language)
     for (const [role, label] of [
       ['ADMIN', copy.rail.teachers],
-      ['TEACHER', copy.cabinet.teacher],
+      ['TEACHER', copy.rail.courses],
       ['STUDENT', copy.cabinet.student],
     ]) {
       for (const path of ['/profile', '/Profile/']) {
@@ -712,7 +712,7 @@ test('[web-profile/R2-S15] The current-user state gets the new language', async 
   pressSave()
   await screen.findByText(en.profile.saved)
   fireEvent.click(screen.getByRole('button', { name: /^Back:/ }))
-  await screen.findByRole('heading', { name: en.cabinet.teacher })
+  await screen.findByRole('heading', { name: en.rail.courses })
   fireEvent.click(screen.getByRole('button', { name: en.header.profile }))
   fireEvent.click(screen.getByRole('menuitem', { name: en.header.profile }))
   await screen.findByRole('option', { name: 'German' })

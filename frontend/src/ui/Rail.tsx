@@ -19,13 +19,13 @@ import { useUiLanguages } from './useUiLanguages'
 
 export const cabinetTitle = {
   ADMIN: 'rail.teachers',
-  TEACHER: 'cabinet.teacher',
+  TEACHER: 'rail.courses',
   STUDENT: 'cabinet.student',
 } as const
 
 const cabinetIcon: Record<User['role'], IconName> = {
   ADMIN: 'people',
-  TEACHER: 'home',
+  TEACHER: 'book',
   STUDENT: 'home',
 }
 

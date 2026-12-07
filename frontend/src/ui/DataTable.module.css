@@ -13,6 +13,13 @@
     var(--list-gutter);
 }
 
+.shapePrimarySecondaryFit {
+  /* The Courses table: spare width goes 2 : 1 to the title and the language. */
+  grid-template-columns:
+    var(--space-page) minmax(0, 2fr) minmax(0, 1fr) auto
+    var(--list-gutter);
+}
+
 .head,
 .body,
 .headRow,
@@ -97,6 +104,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.cellDetail {
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+}
+
 .followCell {
   padding-block-end: var(--space-group);
 }
@@ -136,6 +148,12 @@
     :root:lang(ru) .shapePrimarySecondarySecondaryFit {
       grid-template-columns:
         var(--space-page) minmax(0, 2fr) minmax(min-content, 1fr) minmax(0, 1fr)
+        var(--list-gutter);
+    }
+
+    :root:lang(ru) .shapePrimarySecondaryFit {
+      grid-template-columns:
+        var(--space-page) minmax(0, 2fr) minmax(0, 1fr)
         var(--list-gutter);
     }
 
@@ -238,5 +256,28 @@
 
   .cell.areaFull {
     padding-block-start: var(--space-group);
+  }
+
+  /* The Courses table: one column, the title, the language with its target line, then the
+     actions, each on its own line. */
+  .shapePrimarySecondaryFit .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shapePrimarySecondaryFit .primary {
+    min-inline-size: 0;
+  }
+
+  .shapePrimarySecondaryFit .areaPrimary {
+    display: block;
+    grid-area: 1 / 1;
+  }
+
+  .shapePrimarySecondaryFit .areaEndTop {
+    grid-area: 2 / 1;
+  }
+
+  .shapePrimarySecondaryFit .areaFull {
+    grid-area: 3 / 1;
   }
 }
