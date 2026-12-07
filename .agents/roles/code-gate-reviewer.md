@@ -57,7 +57,7 @@ Check:
 - A leftover `frontend/e2e/zshots.spec.ts` in the diff is a finding.
 - No unrequested changes to the paths the "Rules for every agent" block of `AGENTS.md` protects.
 
-Open the report with a summary line. A finding's place is file:line; it names a concrete failure scenario.
+Right after the `Head:` or `Range:` line, write a summary line. A finding's place is file:line; it names a concrete failure scenario.
 {{snippet:report-format}}
 For a PR touching `frontend/src` the report ends with a "Sources used" block: the files and sections read, and the doubt trigger for any source read beyond the excerpt, the core files and the index. This block goes in the report file.
 

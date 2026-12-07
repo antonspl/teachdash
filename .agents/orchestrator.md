@@ -4,7 +4,7 @@ These are the rules of the main agent. The `change-orchestrator` role follows th
 
 ## Main agent is an orchestrator
 
-Keep the main agent's context small. It talks to the engineer (whoever took the
+Keep the main agent's context small. Coordinators (the main agent and the orchestrators) keep their context small. This is a guideline, not a ban: they delegate large reads (a full spec, a source file, a diff of more than about 200 lines) to a researcher or a reviewer. Reading a known file or a diff of up to about 200 lines themselves is fine, including the `tasks.md` ticks. A fix diff of at most 150 changed lines (`git diff --shortstat`) may close low-only findings; above that a fresh reviewer re-reviews. While roles run, a coordinator ends its turn with no text. One return per gate, at most 8 lines, with report paths and not finding text. It talks to the engineer (whoever took the
 task), decides, and delegates. It does not read large parts of the codebase, write
 production code or draft OpenSpec artifacts itself. Before delegating to the
 `implementer`, the `frontend-implementer` or the `spec-writer`, it commits its own
@@ -77,7 +77,7 @@ agents' commits after reading the report (the flow scripts push too).
   in `openspec/workflow.md` says. The fix retakes by what it touched, by the retake rule in `.agents/zshots.md`. The
   `visual-reviewer` re-review gets only the retaken shots, the earlier report path(s) with the finding IDs and the fix diff.
 
-  Fresh agents: no agent is resumed, except that the main agent resumes a `change-orchestrator` by message (`.agents/delegated-mode.md`). A re-review (only when the re-review rule calls for one), a fix round of the `implementer`,
+  Fresh agents: no agent is resumed, except that the main agent resumes a `change-orchestrator` by message for the same phase when a gate is not approved or the engineer comments (`.agents/delegated-mode.md`); after an approved gate a fresh orchestrator starts the next phase (clarify, tests, code, archive). A re-review (only when the re-review rule calls for one), a fix round of the `implementer`,
   the `frontend-implementer` or the `spec-writer`, and a second research question each
   go to a fresh agent with a focused brief: the fix diff, the earlier report path(s) and
   the finding IDs to fix or re-check (the agent reads the report file, including each finding's
@@ -93,7 +93,7 @@ agents' commits after reading the report (the flow scripts push too).
   `.agents/reports/<change-name>/<role>-<round>.md` and returns a short summary (the finding
   count, one line per finding, one `Sources skipped:` line); the role files give the exact
   form. The fix-round agent reads the report file in full; the main agent opens it only for
-  a disputed finding, to check severities under the re-review rule, or at a delegated gate, and checks the `Sources skipped:` line from the summary.
+  a disputed finding. At a delegated gate `scripts/flow/gate-check` reads the report files (open findings, severities, `Sources skipped:`) and the main agent reads only its output. A block by the guard hook (it only stops a subagent from running `gate-approve`) or a refusal by a flow script is a stop: never retry with another spelling of the command or look for another way; an orchestrator returns `BLOCKED`.
 
   Test results for reviews: the backend slice `reviewer` reads the test command and
   counts from the `implementer`'s report. The `code-gate-reviewer` reads the CI result
@@ -127,8 +127,8 @@ agents' commits after reading the report (the flow scripts push too).
   - After the main UI slice, the main agent gives the engineer the folder path of the
     working shots (`frontend/screenshots/<change-name>/working/`, from the
     `frontend-implementer`'s report).
-  - After the final screenshot set, before the PR-level reviews, the main agent writes
-    the PR "Live check" block (the PR template has no such block, only a comment line; the main agent adds it to the PR description) from the live-check items in `design.md`, updated from the
+  - After the final screenshot set, before the PR-level reviews, whoever runs the flow writes
+    the PR "Live check" block (the PR template has it; whoever runs the flow writes it, the orchestrator in orchestrator mode, with `scripts/flow/pr-block live-check <file>`) from the live-check items in `design.md`, updated from the
     `frontend-implementer`'s final-run report (live-check update and per-state coverage).
     It quotes the block verbatim in the `code-gate-reviewer`'s brief.
 
@@ -160,7 +160,7 @@ stopped). It does not reread earlier phases' diffs.
 - Use the scripts in `scripts/flow/` for git steps: `issue-brief` (read the issue),
   `change-start` (branch and new change), `pr-draft` (push and open the draft PR),
   `gate-request` (post the commit range), `gate-status` (check approvals),
-  `pr-ready` (mark ready). They print a few lines only.
+  `pr-ready` (mark ready), `pr-block` (the PR blocks: live-check, proofs, decisions, lessons, parked). They print a few lines only.
 
 ## Per-tool notes
 

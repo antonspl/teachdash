@@ -64,7 +64,8 @@ gate_label() {
     spec) echo Spec ;;
     tests) echo Tests ;;
     code) echo Code ;;
-    *) die "unknown gate '$1' (spec, tests or code)" ;;
+    archived) echo "Change archived" ;;
+    *) die "unknown gate '$1' (spec, tests, code or archived)" ;;
   esac
 }
 
@@ -101,4 +102,179 @@ set_range_line() {
       flush_pending()
     }
   ' || die "no '## Review ranges' heading in the PR description"
+}
+
+# State file (.agents/reports/delegated-mode.md): one block per issue, blocks
+# separated by a blank line, each line `key: value`. The block of an issue is
+# the one with the line `issue: <n>`. Keys: change, issue, phase, orchestrator,
+# state, delegation, gates (the delegated gates only), approved (the log of
+# recorded approvals), unattended, gate-return. Values are one line. Reading is
+# tolerant: a leading `- ` or `* `, spaces, a key in any case and `#` before the
+# issue number are accepted.
+
+# AWK_STATE_PARSE splits a state line into pk (key, lower case) and pv (value).
+# shellcheck disable=SC2016 # awk code
+AWK_STATE_PARSE='
+  function parse(line,   i) {
+    sub(/\r$/, "", line)
+    sub(/^[ \t]*([-*][ \t]+)?/, "", line)
+    i = index(line, ":")
+    if (!i) { pk = ""; pv = ""; return }
+    pk = tolower(substr(line, 1, i - 1)); gsub(/[ \t]+$/, "", pk)
+    pv = substr(line, i + 1); sub(/^[ \t]+/, "", pv); sub(/[ \t]+$/, "", pv)
+  }
+  function is_issue(line, n,   v) {
+    parse(line)
+    if (pk != "issue") return 0
+    v = pv; sub(/^#/, "", v)
+    return v == n
+  }
+'
+
+# state_blank_lines <file>: prints the file with lines of only spaces or tabs made
+# empty, so awk paragraph mode (RS = "") splits blocks there too and two issue
+# blocks never merge into one.
+state_blank_lines() {
+  sed 's/^[[:space:]]*$//' "$1"
+}
+
+# state_get <file> <issue> <key>: prints the value, returns 1 if the issue or
+# the key is missing.
+state_get() {
+  [ -f "$1" ] || return 1
+  awk -v issue="$2" -v key="$(printf '%s' "$3" | tr '[:upper:]' '[:lower:]')" "$AWK_STATE_PARSE"'
+    BEGIN { RS = ""; FS = "\n" }
+    {
+      found = 0
+      for (i = 1; i <= NF; i++) if (is_issue($i, issue)) found = 1
+      if (!found) next
+      for (i = 1; i <= NF; i++) {
+        parse($i)
+        if (pk == key) { print pv; hit = 1; exit }
+      }
+    }
+    END { exit hit ? 0 : 1 }
+  ' <(state_blank_lines "$1")
+}
+
+# state_set <file> <issue> <key> <value>: sets the key in the issue's block,
+# adds the key to the block, or adds a new block. Newlines in the value become
+# spaces. Creates the file if it is missing.
+state_set() {
+  local file=$1 issue=$2 key=$3 value=${4//$'\n'/ } tmp
+  require_number "$issue" "issue"
+  [[ $key =~ ^[a-z][a-z-]*$ ]] || die "bad state key '$key'"
+  [ -f "$file" ] || { mkdir -p "$(dirname "$file")" && : >"$file"; }
+  tmp=$(mktemp) || die "could not create a temporary file"
+  STATE_VALUE=$value awk -v issue="$issue" -v key="$key" "$AWK_STATE_PARSE"'
+    BEGIN { RS = ""; ORS = ""; FS = "\n"; value = ENVIRON["STATE_VALUE"]; line = key ": " value }
+    {
+      found = 0
+      for (i = 1; i <= NF; i++) if (is_issue($i, issue)) found = 1
+      out = ""
+      if (found) {
+        set = 0
+        for (j = 1; j <= NF; j++) {
+          parse($j)
+          if (pk == key) { out = out line "\n"; set = 1 }
+          else out = out $j "\n"
+        }
+        if (!set) out = out line "\n"
+        done = 1
+      } else {
+        for (j = 1; j <= NF; j++) out = out $j "\n"
+      }
+      blocks[++n] = out
+    }
+    END {
+      if (!done) blocks[++n] = "issue: " issue "\n" (key == "issue" ? "" : line "\n")
+      for (k = 1; k <= n; k++) print (k > 1 ? "\n" : "") blocks[k]
+    }
+  ' <(state_blank_lines "$file") >"$tmp" || { rm -f "$tmp"; die "could not update $file"; }
+  cat "$tmp" >"$file"
+  rm -f "$tmp"
+}
+
+# The one rule for which text of a PR description counts: fenced code blocks
+# (``` and ~~~ separately) and HTML comments (also when they start mid-line) are
+# removed, keeping their line breaks so line numbers stay. gate-status and
+# set_box both use it, and both act on the last gate box that is left.
+# shellcheck disable=SC2016 # the backticks are code fences in a jq regex
+BODY_JQ_DEFS='
+  def blank: gsub("[^\n]"; "");
+  def visible:
+    gsub("(?<m>(^|\n) {0,3}```[\\s\\S]*?(\n {0,3}```[^\n]*|\\z))"; "\(.m | blank)")
+    | gsub("(?<m>(^|\n) {0,3}~~~[\\s\\S]*?(\n {0,3}~~~[^\n]*|\\z))"; "\(.m | blank)")
+    | gsub("(?<m><!--[\\s\\S]*?(-->|\\z))"; "\(.m | blank)");
+'
+
+# set_box <Label> [suffix]: reads a PR description on stdin and prints it with the
+# last visible "- [ ] <Label><suffix>" box ticked (the one gate-status reads; see
+# BODY_JQ_DEFS; the suffix defaults to " approved"). If that box is already ticked
+# the description is printed unchanged. Fails if the gate has no visible box.
+# Other boxes stay as they are. Needs jq.
+set_box() {
+  local body n suffix=${2- approved}
+  command -v jq >/dev/null 2>&1 || die "jq is missing"
+  body=$(cat)
+  body=${body//$'\r'/}
+  n=$(printf '%s\n' "$body" | jq -Rrs --arg label "$1$suffix" "$BODY_JQ_DEFS"'
+    visible | split("\n") | to_entries
+    | map(select(.value | test("^- \\[[ xX]\\] " + $label)))
+    | last // empty
+    | if .value | startswith("- [ ]") then .key + 1 else 0 end') || die "could not read the PR description"
+  [ -n "$n" ] || die "no '$1$suffix' box in the PR description"
+  printf '%s\n' "$body" | awk -v n="$n" 'NR == n { sub(/^- \[ \]/, "- [x]") } { print }'
+}
+
+# norm_quote <text>: the form in which a delegation text is compared. Line breaks
+# and runs of white space become one space, the ends are trimmed, and quote marks
+# around the whole text are removed (the main agent may add them).
+norm_quote() {
+  local v=$1 prev q
+  v=$(printf '%s' "$v" | tr '\r\n\t' '   ' | tr -s ' ')
+  prev=
+  while [ "$v" != "$prev" ]; do
+    prev=$v
+    v=${v# }
+    v=${v% }
+    # " ' and the typographic and angle quotes, as UTF-8 bytes
+    for q in '"' "'" $'\xe2\x80\x9c' $'\xe2\x80\x9d' $'\xe2\x80\x9e' $'\xc2\xab' $'\xc2\xbb' $'\xe2\x80\x98' $'\xe2\x80\x99'; do
+      v=${v#"$q"}
+      v=${v%"$q"}
+    done
+  done
+  printf '%s' "$v"
+}
+
+# gate_delegated <state file> <issue> <gate>: succeeds if the gate is named in the
+# block's `gates` (as a word; "test" also names the tests gate) or the block says
+# `unattended: yes`. `gates` may hold only gate names: any other word (such as
+# "not" in "spec, not tests") delegates nothing.
+gate_delegated() {
+  local gates unattended word
+  if unattended=$(state_get "$1" "$2" unattended) && [ "$(printf '%s' "$unattended" | tr '[:upper:]' '[:lower:]')" = yes ]; then return 0; fi
+  gates=$(state_get "$1" "$2" gates) || return 1
+  gates=$(printf '%s' "$gates" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z\n' ' ')
+  local hit=1
+  for word in $gates; do
+    case $word in spec | test | tests | code | archived) ;; *) return 1 ;; esac
+    [ "$word" != "$3" ] || hit=0
+    [ "$3 $word" != "tests test" ] || hit=0
+  done
+  return $hit
+}
+
+# only_bookkeeping <from> <to>: succeeds if the commits between the two touch only
+# files that need no review: task ticks (openspec/changes/<name>/tasks.md), the
+# archive move (openspec/changes/archive/**, and deletions under openspec/changes/),
+# the spec sync (openspec/specs/**) and review reports (.agents/reports/**).
+only_bookkeeping() {
+  local bad
+  bad=$({
+    git diff --name-only --diff-filter=d "$1" "$2" |
+      grep -vE '^(openspec/specs/|openspec/changes/(archive/|[^/]+/tasks\.md$)|\.agents/reports/)' || true
+    git diff --name-only --diff-filter=D "$1" "$2" | grep -vE '^openspec/changes/' || true
+  })
+  [ -z "$bad" ]
 }

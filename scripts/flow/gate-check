@@ -1,0 +1,388 @@
+#!/usr/bin/env bash
+# Checks a gate before it is approved, as openspec/workflow.md "Gates" says:
+# the request range ends at the pushed head (a STALE approval of an earlier request
+# is fine then, it is a re-approval), the review reports have no open finding, CI is
+# as the gate expects, and the state file agrees with the PR "Delegation:" line.
+# Prints one line per check. Only reads; approves nothing.
+# Usage: scripts/flow/gate-check <spec|tests|code> <report-file>...
+#        scripts/flow/gate-check archived
+# The archived gate needs no report: spec and code (and tests, when the change has
+# them) are approved and not STALE, the change folder is under openspec/changes/archive/,
+# the commits after the last code request touch only bookkeeping files, ci-ok is green.
+# Exit: 0 all checks pass; 1 a check failed; 2 only a `CHECK diff` is left (low
+# findings fixed without a re-review: read the printed diff range, then decide);
+# 3 CI is still running after FLOW_CI_WAIT seconds (default 60, polled every 30 s, never sleeping past it).
+# Report format: a finding, Q, Closes:, Sources skipped:, Red: or Head: line may start
+# with markdown (#, -, *, >, **); Head:/Range: may be any of the first 10 lines;
+# finding and Q numbers continue across rounds of one role.
+# FLOW_STATE_FILE overrides the state file path (tests).
+set -euo pipefail
+# shellcheck source=lib.sh
+. "$(dirname "$0")/lib.sh"
+here=$(cd "$(dirname "$0")" && pwd)
+
+[ $# -ge 1 ] || die "usage: gate-check <spec|tests|code> <report-file>... | gate-check archived"
+gate=$1
+shift
+[ "$gate" = archived ] || [ $# -ge 1 ] || die "usage: gate-check <spec|tests|code> <report-file>..."
+label=$(gate_label "$gate")
+max_fix_lines=150
+
+change=$(guard_branch)
+guard_synced >/dev/null
+head=$(git rev-parse HEAD)
+top=$(git rev-parse --show-toplevel)
+state_file=${FLOW_STATE_FILE:-$top/.agents/reports/delegated-mode.md}
+pr=$(gh pr view --json number --jq .number) || die "could not read the pull request"
+body=$(gh pr view "$pr" --json body --jq .body) || die "could not read the PR description"
+
+errf=$(mktemp) || die "could not create a temporary file"
+trap 'rm -f "$errf"' EXIT
+fails=0
+check_diff=0
+pass() { printf 'ok   %s\n' "$*"; }
+fail() {
+  printf 'FAIL %s\n' "$*"
+  fails=$((fails + 1))
+}
+
+# (1) The latest request and its range.
+requests=$(gh api --paginate "repos/{owner}/{repo}/issues/$pr/comments" \
+  --jq ".[] | select((.body // \"\") | startswith(\"$MARKER\")) | .created_at + \"\\t\" + (.body | split(\"\\n\")[0])") ||
+  die "could not read the PR comments"
+range_re='([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})'
+range_ok=0
+if [ "$gate" != archived ]; then
+  request=$(printf '%s\n' "$requests" | grep -F "$label gate: please review" | sort | tail -n 1 || true)
+  if [[ $request =~ $range_re ]]; then
+    range_end=$(git rev-parse --verify -q "${BASH_REMATCH[2]}^{commit}" || true)
+    if [ "$range_end" = "$head" ]; then
+      range_ok=1
+      pass "request range ${BASH_REMATCH[1]}..${BASH_REMATCH[2]} ends at the pushed head"
+    else
+      fail "request range ${BASH_REMATCH[1]}..${BASH_REMATCH[2]} does not end at the pushed head ${head:0:7}; request again"
+    fi
+  else
+    fail "no $label gate request comment with a range"
+  fi
+  if [ "$range_ok" = 0 ] && "$here/gate-status" "$pr" 2>/dev/null | grep "^$gate:" | grep -q STALE; then
+    fail "gate-status says STALE for $gate"
+  fi
+fi
+
+# (2) Reports.
+# Prints one tag line per marker: H <sha>, F <id> <severity> <class>, Q <id>, C <ids>,
+# S, R. A line may start with markdown (#, -, *, >, spaces) and have ** markers.
+# A line that starts with F<n> (or a table cell | F<n>) and has the marker shape
+# "(<severity>, <mark>", "<severity>, <mark>" or "<severity> | <mark>" (or only a severity) is a finding and must match the strict
+# form; prose such as "F2: the issue is closed" is not a finding line.
+parse_report() {
+  local line seen=0 lineno=0 sources=0 rx_head rx_range rx_find rx_q rx_close rx_shape1 rx_shape2 rx_shape3
+  rx_head='^Head: ([0-9a-f]{7,40})$'
+  rx_range='^Range: [0-9a-f]{7,40}\.\.([0-9a-f]{7,40})$'
+  rx_find='^(F[0-9]+) \((high|medium|low), (fix-in-pr|issue|fix-in-spec|engineer-decision)\)'
+  rx_q='^(Q[0-9]+):'
+  # Marker shapes that make an F<n> line a finding: (severity then , or | then a mark word, the same without the parenthesis, or only a severity.
+  local mark='(fix-in-pr|issue|fix-in-spec|engineer-decision)'
+  rx_shape1='\((high|medium|low)[[:space:]]*[,|][[:space:]]*'$mark
+  rx_shape2='(^|[^[:alnum:]-])(high|medium|low)[[:space:]]*[,|][[:space:]]*'$mark
+  rx_shape3='^[|[:space:]]*F[0-9]+:?[[:space:]]+(high|medium|low)[[:space:]]*$'
+  rx_close='^Closes: *(.*)$'
+  while IFS= read -r line || [ -n "$line" ]; do
+    lineno=$((lineno + 1))
+    line=${line%$'\r'}
+    line=${line//\*\*/}
+    while [[ $line =~ ^[[:space:]#\>*-]+(.*)$ ]]; do line=${BASH_REMATCH[1]}; done
+    if [ "$seen" = 0 ] && [ "$lineno" -le 10 ] && { [[ $line =~ $rx_head ]] || [[ $line =~ $rx_range ]]; }; then
+      seen=1
+      echo "H ${BASH_REMATCH[1]}"
+    elif [[ $line =~ ^F[0-9]+\ \( ]] || { { [[ $line =~ ^F[0-9]+([^0-9]|$) ]] || [[ $line =~ ^\|[[:space:]]*F[0-9]+ ]]; } && { [[ $line =~ $rx_shape1 ]] || [[ $line =~ $rx_shape2 ]] || [[ $line =~ $rx_shape3 ]]; }; }; then
+      if [[ $line =~ $rx_find ]]; then
+        echo "F ${BASH_REMATCH[1]} ${BASH_REMATCH[2]} ${BASH_REMATCH[3]}"
+      else
+        echo "bad finding line: ${line:0:60}" >&2
+        return 1
+      fi
+    elif [[ $line =~ $rx_q ]]; then
+      echo "Q ${BASH_REMATCH[1]}"
+    elif [[ $line =~ $rx_close ]]; then
+      local ids=${BASH_REMATCH[1]}
+      ids=${ids//[,;.]/ }
+      echo "C $ids"
+    elif [[ $line == "Sources skipped:"* ]]; then
+      sources=1
+      echo S
+    elif [[ $line == "Red:"* ]]; then
+      echo R
+    fi
+  done <"$1"
+  [ "$lineno" -gt 0 ] || { echo "empty file" >&2; return 1; }
+  [ "$seen" = 1 ] || { echo "no Head: <sha> or Range: <a>..<b> line in the first 10 lines" >&2; return 1; }
+  [ "$sources" = 1 ] || { echo "no Sources skipped: line" >&2; return 1; }
+}
+
+expected_dir=$(cd "$top/.agents/reports/$change" 2>/dev/null && pwd -P || true)
+roles=" "
+has_red=0
+for path in "$@"; do
+  dir=$(cd "$(dirname "$path")" 2>/dev/null && pwd -P || true)
+  base=$(basename "$path")
+  if [ -z "$expected_dir" ] || [ "$dir" != "$expected_dir" ]; then
+    fail "$path is not under .agents/reports/$change/"
+    continue
+  fi
+  rx_name='^(.+)-([0-9]+)\.md$'
+  if ! [[ $base =~ $rx_name ]] || [ ! -f "$path" ]; then
+    fail "$path is not a report file <role>-<round>.md"
+    continue
+  fi
+  role=${BASH_REMATCH[1]}
+  round=$((10#${BASH_REMATCH[2]}))
+  roles="$roles$role "
+
+  # All rounds of the role up to the given one, oldest first.
+  rounds=""
+  latest=0
+  for f in "$expected_dir/$role"-*.md; do
+    [ -f "$f" ] || continue
+    fb=$(basename "$f")
+    [[ $fb =~ ^$role-([0-9]+)\.md$ ]] || continue
+    n=$((10#${BASH_REMATCH[1]}))
+    [ "$n" -le "$latest" ] || latest=$n
+    [ "$n" -gt "$round" ] || rounds="$rounds$n "
+  done
+  if [ "$round" -lt "$latest" ]; then
+    fail "$base is not the latest round of $role (round $latest exists)"
+    continue
+  fi
+
+  open=""
+  reviewed=""
+  broken=0
+  seen_ids=" "
+  for n in $(printf '%s' "$rounds" | tr ' ' '\n' | sort -n); do
+    f=$expected_dir/$role-$n.md
+    if ! parsed=$(parse_report "$f" 2>"$errf"); then
+      fail "UNPARSEABLE $role-$n.md: $(head -n 1 "$errf")"
+      broken=1
+      break
+    fi
+    # Numbers continue across the rounds of a role, so a Closes: ID names one finding.
+    reused=$(printf '%s\n' "$parsed" | awk -v seen="$seen_ids" '$1 == "F" || $1 == "Q" { if (index(seen, " " $2 " ")) { print $2; exit } }')
+    if [ -n "$reused" ]; then
+      fail "$role-$n.md reuses $reused of an earlier round; numbers continue across rounds (the next round starts after the highest number)"
+      broken=1
+      break
+    fi
+    # Closes first: they refer to findings of earlier rounds.
+    while read -r tag rest; do
+      [ "$tag" = C ] || continue
+      for id in $rest; do
+        kept=""
+        for entry in $open; do [ "${entry%%/*}" = "$id" ] || kept="$kept$entry "; done
+        open=$kept
+      done
+    done <<<"$parsed"
+    seen_ids="$seen_ids$(printf '%s\n' "$parsed" | awk '$1 == "F" || $1 == "Q" { printf "%s ", $2 }')"
+    while read -r tag a b c; do
+      case $tag in
+        F) case $c in issue) ;; *) open="$open$a/$b/$c " ;; esac ;;
+        Q) open="$open$a/-/question " ;;
+        H) reviewed=$a ;;
+        R) [ "$n" -ne "$round" ] || has_red=1 ;;
+      esac
+    done <<<"$parsed"
+  done
+  [ "$broken" = 0 ] || continue
+
+  reviewed_full=$(git rev-parse --verify -q "$reviewed^{commit}" || true)
+  if [ -z "$reviewed_full" ]; then
+    fail "UNPARSEABLE $base: reviewed commit $reviewed not found"
+    continue
+  fi
+  ids=""
+  all_low_fix=1
+  for entry in $open; do
+    ids="$ids${entry%%/*} "
+    case $entry in */low/fix-in-pr) ;; *) all_low_fix=0 ;; esac
+  done
+  if [ "$reviewed_full" = "$head" ]; then
+    if [ -n "$open" ]; then
+      fail "$base: open: ${ids% }"
+    else
+      pass "$base: head ${head:0:7}, no open finding, Sources skipped present"
+    fi
+  else
+    lines=$(git diff --numstat "$reviewed_full" "$head" | awk '{ s += $1 + $2 } END { print s + 0 }')
+    others=1
+    if only_bookkeeping "$reviewed_full" "$head"; then others=0; fi
+    if [ -n "$open" ] && [ "$all_low_fix" = 1 ] && [ "$lines" -le "$max_fix_lines" ]; then
+      check_diff=1
+      echo "CHECK diff ${reviewed_full:0:7}..${head:0:7} ($lines changed lines): ${ids% } low, fixed without a re-review; read the diff"
+    elif [ -n "$open" ]; then
+      fail "$base: open: ${ids% } (reviewed ${reviewed_full:0:7}, head ${head:0:7}, $lines changed lines; a re-review is needed)"
+    elif [ "$others" = 0 ]; then
+      pass "$base: no open finding; later commits touch only task ticks, the archive move, the spec sync or reports"
+    else
+      fail "$base reviewed ${reviewed_full:0:7} but the head is ${head:0:7}; the later commits have no review"
+    fi
+  fi
+done
+
+case $gate in
+  spec) want="spec-critic frontend-spec-critic" ;;
+  tests) want="reviewer" ;;
+  code) want="code-gate-reviewer visual-reviewer" ;;
+  archived) want="" ;;
+esac
+# The latest round of every gate role that has a report in the change folder must
+# be given; at least one of the roles must be given.
+if [ "$gate" != archived ]; then
+  found=0
+  for r in $want; do
+    case $roles in *" $r "*) found=1 ;; esac
+    case $roles in
+      *" $r "*) ;;
+      *) if compgen -G "$expected_dir/$r-[0-9]*.md" >/dev/null; then fail "$r has a report in .agents/reports/$change/ that was not given for the $gate gate"; fi ;;
+    esac
+  done
+  [ "$found" = 1 ] || fail "no report of $want for the $gate gate"
+fi
+
+# (2b) The archived gate: the earlier gates, the archive move and the later commits.
+if [ "$gate" = archived ]; then
+  status=$("$here/gate-status" "$pr" 2>/dev/null) || fail "could not read the gate status"
+  tests_line=$(printf '%s\n' "$status" | grep '^tests:' || true)
+  tests_needed=0
+  [[ $tests_line == *"approved by"* ]] && tests_needed=1
+  printf '%s\n' "$requests" | grep -qF "Tests gate: please review" && tests_needed=1
+  base=$(git merge-base HEAD origin/main 2>/dev/null || true)
+  if [ -n "$base" ] && git diff --name-only "$base" HEAD | grep -q '^backend/'; then tests_needed=1; fi
+  need="spec code"
+  [ "$tests_needed" = 0 ] || need="spec tests code"
+  for g in $need; do
+    gline=$(printf '%s\n' "$status" | grep "^$g:" || true)
+    if [[ $gline == *"approved by"* && $gline == *"; box ticked"* && $gline != *STALE* ]]; then
+      pass "$g gate is approved and its box is ticked"
+    else
+      fail "$g gate is not approved with a ticked box, or is STALE: ${gline:-no line}"
+    fi
+  done
+  if compgen -G "$top/openspec/changes/archive/*-$change" >/dev/null && [ ! -e "$top/openspec/changes/$change" ]; then
+    pass "the change folder is archived"
+  else
+    fail "openspec/changes/$change is not archived (no openspec/changes/archive/*-$change, or the folder is still there)"
+  fi
+  code_request=$(printf '%s\n' "$requests" | grep -F "Code gate: please review" | sort | tail -n 1 || true)
+  if [[ $code_request =~ $range_re ]]; then
+    code_end=$(git rev-parse --verify -q "${BASH_REMATCH[2]}^{commit}" || true)
+    if [ -z "$code_end" ] || ! git merge-base --is-ancestor "$code_end" "$head" 2>/dev/null; then
+      fail "the last code request range does not end on this branch"
+    elif only_bookkeeping "$code_end" "$head"; then
+      pass "commits after the last code request touch only the archive move, the spec sync, task ticks or reports"
+    else
+      fail "commits after the last code request ${code_end:0:7} touch other files: $(git diff --name-only "$code_end" "$head" | grep -vE '^(openspec/(specs|changes)/|\.agents/reports/)' | head -n 3 | tr '\n' ' ')"
+    fi
+  else
+    fail "no Code gate request comment with a range"
+  fi
+fi
+
+# (3) CI.
+ci_pending=0
+checks=""
+read_checks() {
+  local rc=0
+  checks=$(gh pr checks "$pr" --json name,bucket --jq '.[] | .bucket + "\t" + .name') || rc=$?
+  if [ "$rc" -ne 0 ] && [ "$rc" -ne 8 ]; then
+    checks=""
+    return 1
+  fi
+}
+bucket_of() { printf '%s\n' "$checks" | awk -F'\t' -v n="$1" '$2 == n { print $1; exit }'; }
+bad_jobs() { printf '%s\n' "$checks" | awk -F'\t' -v skip="$1" '$1 != "pass" && $1 != "skipping" && $1 != "" && index(" " skip " ", " " $2 " ") == 0 { printf "%s%s (%s)", sep, $2, $1; sep = ", " }'; }
+# pass, fail or pending: ci-ok decides; without it, any pending job means pending.
+ci_state() {
+  case $(bucket_of ci-ok) in
+    pass) echo pass ;;
+    pending) echo pending ;;
+    "") if printf '%s\n' "$checks" | grep -q '^pending'; then echo pending; else echo fail; fi ;;
+    *) echo fail ;;
+  esac
+}
+checks_ok=1
+read_checks || checks_ok=0
+any_pending() { printf '%s\n' "$checks" | grep -q '^pending'; }
+if [ "$gate" != spec ]; then
+  # Never sleeps past FLOW_CI_WAIT; the 60 s default plus the gh calls stays under the 120 s Bash timeout. Exit 3 means run again.
+  ci_wait=${FLOW_CI_WAIT:-60}
+  waited=0
+  while [ "$checks_ok" = 1 ] && any_pending && { [ "$gate" = tests ] || [ "$(ci_state)" = pending ]; } && [ $((waited + 30)) -le "$ci_wait" ]; do
+    sleep 30
+    waited=$((waited + 30))
+    read_checks || checks_ok=0
+  done
+fi
+[ "$checks_ok" = 1 ] || fail "could not read the CI checks"
+case $gate in
+  spec) pass "CI is not a condition at the spec gate" ;;
+  tests)
+    if [ "$checks_ok" = 1 ] && any_pending; then
+      ci_pending=1
+      echo "CI running: $(bad_jobs "")"
+    elif [ "$(bucket_of backend)" = fail ]; then
+      if [ "$has_red" = 1 ]; then pass "backend is red and the report has a Red: line"; else fail "backend is red but no report has a Red: line"; fi
+    else
+      fail "backend is not failing at the tests gate; the new tests must fail"
+    fi
+    other=$(bad_jobs "backend ci-ok")
+    if [ "$ci_pending" = 1 ]; then :
+    elif [ -n "$other" ]; then fail "CI jobs besides backend: $other"; else pass "other CI jobs are green"; fi
+    ;;
+  code | archived)
+    case $(ci_state) in
+      pass) pass "ci-ok is green" ;;
+      pending)
+        ci_pending=1
+        echo "CI running: $(bad_jobs "")"
+        ;;
+      *) [ "$checks_ok" = 0 ] || fail "ci-ok is not green; failing or running: $(bad_jobs "")" ;;
+    esac
+    ;;
+esac
+
+# (4) State file against the PR Delegation line, the branch and the gate.
+issue=""
+rx_issue='Closes #([0-9]+)'
+[[ $body =~ $rx_issue ]] && issue=${BASH_REMATCH[1]}
+pr_deleg=$(printf '%s\n' "$body" | sed -n 's/\r$//; s/^Delegation: //p' | head -n 1)
+if [ -z "$issue" ]; then
+  fail "the PR description has no 'Closes #<issue>'"
+elif ! file_deleg=$(state_get "$state_file" "$issue" delegation); then
+  fail "the state file has no delegation for issue #$issue"
+elif [ -z "$pr_deleg" ] || [ "$(norm_quote "$pr_deleg")" != "$(norm_quote "$file_deleg")" ]; then
+  fail "the state file and the PR Delegation: line differ for issue #$issue"
+else
+  pass "state file and PR Delegation: line agree (issue #$issue)"
+fi
+if [ -n "$issue" ]; then
+  if [ "$(state_get "$state_file" "$issue" change || true)" != "$change" ]; then
+    fail "the state file block of issue #$issue is not for the change $change"
+  elif ! gate_delegated "$state_file" "$issue" "$gate"; then
+    fail "the $gate gate is not delegated for issue #$issue (not in gates, not unattended)"
+  else
+    pass "the state block is for $change and delegates the $gate gate"
+  fi
+fi
+
+if [ "$fails" -gt 0 ]; then
+  echo "gate-check $gate: FAILED ($fails)"
+  exit 1
+elif [ "$ci_pending" = 1 ]; then
+  echo "gate-check $gate: CI running, run again"
+  exit 3
+elif [ "$check_diff" = 1 ]; then
+  echo "gate-check $gate: CHECK diff"
+  exit 2
+fi
+echo "gate-check $gate: PASSED"

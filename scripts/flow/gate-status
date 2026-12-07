@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Reports, for each gate, the latest approving comment, the box and staleness.
+# Reports, for each gate (spec, tests, code, and archived when it has a box or an
+# approval), the latest approving comment, the box and staleness.
 # Only reports; the engineer decides. Never ticks or approves anything.
 # Usage: scripts/flow/gate-status [pr]
 # With FLOW_GH_JSON=<file> (needs jq), runs the same filters as live mode on a
@@ -21,15 +22,14 @@ set -euo pipefail
 # The same filters run live and on the fixtures: head uses the field names of
 # `gh pr view --json`, commits, comments and reviews those of the REST API.
 # shellcheck disable=SC2016 # the backticks are code fences in a jq regex
-FILTER_HEAD='
+FILTER_HEAD=$BODY_JQ_DEFS'
   "N\t" + (.number | tostring),
   "H\t" + (.headRefName // ""),
   "A\t" + ((.author.login // "") | if . == "" then "ghost" else . end),
-  (.body // "" | gsub("(^|\n) {0,3}```[\\s\\S]*?(\n {0,3}```[^\n]*|\\z)"; "\n")
-    | gsub("(^|\n) {0,3}~~~[\\s\\S]*?(\n {0,3}~~~[^\n]*|\\z)"; "\n")
-    | gsub("<!--[\\s\\S]*?(-->|\\z)"; "")
+  (.body // "" | visible
     | split("\n")[]
-    | capture("^- \\[(?<box>[ xX])\\] (?<gate>Spec|Tests|Code) approved")?
+    | (capture("^- \\[(?<box>[ xX])\\] (?<gate>Spec|Tests|Code) approved")?
+       // (capture("^- \\[(?<box>[ xX])\\] Change archived")? | {box, gate: "archived"}))
     | "B\t" + (.gate | ascii_downcase) + "\t" + (if .box == " " then "space" else "x" end))'
 
 FILTER_COMMITS='.[] | .commit.committer.date // empty | "T\t" + .'
@@ -101,9 +101,9 @@ if [ -z "${FLOW_GH_JSON:-}" ]; then
 fi
 
 printf '%s\n' "$data" | awk -F'\t' -v marker="$MARKER" '
-  BEGIN { n = split("spec tests code", gates, " ") }
+  BEGIN { n = split("spec tests code archived", gates, " ") }
   $1 == "A" { author = $2 }
-  $1 == "B" { box[$2] = ($3 == "x") }
+  $1 == "B" { box[$2] = ($3 == "x"); has_box[$2] = 1 }
   $1 == "T" { commits[++ncommits] = $2 }
   # Times are ISO 8601 UTC, so string comparison orders them; input order does not matter.
   $1 == "C" {
@@ -125,6 +125,8 @@ printf '%s\n' "$data" | awk -F'\t' -v marker="$MARKER" '
   END {
     for (i = 1; i <= n; i++) {
       g = gates[i]
+      # The archived gate is listed only when the description has its box or someone approved it.
+      if (g == "archived" && !has_box[g] && who[g] == "") continue
       line = sprintf("%-6s", g ":")
       if (who[g] != "") line = line " approved by " who[g] ((author != "" && who[g] != author) ? " (not the PR author)" : "") " at " when[g]
       else line = line " no approving comment"

@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# PreToolUse hook for Bash. A subagent (`agent_id` in the input) must not run
+# scripts/flow/gate-approve: only the main agent approves, on the engineer's
+# delegation. Exit 2 blocks. Everything else passes, also when the input cannot be
+# parsed and when jq is missing (a guard must not stop unrelated commands).
+# A command is blocked only when a top-level command word names the script (last path
+# part `gate-approve`): the first word of the command or of a segment after ; & | or a
+# newline, after leading VAR=value words and the words if then elif else do while until
+# ! { ( time env exec command nohup. Quoted text is one argument; an unquoted # at the
+# start of a word is a comment to the end of the line. Arguments never count, so
+# grep, shellcheck, cp or a commit message pass. Accepted bypasses: $( ), backticks, <( ),
+# bash -c, bash script, eval, -exec, xargs, a pipe into sh, timeout/nice/env -i, any <<
+# (the rest of the command is not scanned), a heredoc body, a glob or a variable
+# that spells the name. Subagents are told never to run it, and gate-check is the check.
+set -u
+command -v jq >/dev/null 2>&1 || exit 0
+input=$(cat)
+tool=$(printf '%s' "$input" | jq -r '.tool_name // empty' 2>/dev/null) || exit 0
+[ "$tool" = Bash ] || exit 0
+agent=$(printf '%s' "$input" | jq -r '.agent_id // empty' 2>/dev/null) || exit 0
+[ -n "$agent" ] || exit 0
+cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null) || exit 0
+
+read -r -d '' prog <<'AWK'
+function isassign(w) { return w ~ /^[A-Za-z_][A-Za-z0-9_]*=/ }
+function check(w, n,   i, x) {
+  for (i = 1; i <= n; i++) {
+    x = w[i]; sub(/^\(+/, "", x)
+    if (x == "" || isassign(x) || x ~ /^(if|then|elif|else|do|while|until|!|\{|time|env|exec|command|nohup)$/) continue
+    sub(/.*\//, "", x)
+    if (x == "gate-approve") blocked = 1
+    return
+  }
+}
+function scan(s,   n, i, c, q, cur, has, nw, w) {
+  n = length(s); q = ""; cur = ""; has = 0; nw = 0
+  for (i = 1; i <= n; i++) {
+    c = substr(s, i, 1)
+    if (q != "") {
+      if (c == q) q = ""
+      else if (q == DQ && c == "\\") { cur = cur substr(s, i + 1, 1); i++ }
+      else cur = cur c
+      continue
+    }
+    if (c == "\\") { cur = cur substr(s, i + 1, 1); has = 1; i++; continue }
+    if (c == SQ || c == DQ) { q = c; has = 1; continue }
+    if (c == "#" && !has) {
+      while (i < n && substr(s, i + 1, 1) != "\n") i++
+      continue
+    }
+    if (c == "<" && substr(s, i + 1, 1) == "<") {
+      if (substr(s, i + 2, 1) == "<") { cur = cur "<<<"; has = 1; i += 2; continue }
+      break
+    }
+    if (c ~ /[;&|\n]/ || c ~ /[ \t]/) {
+      if (has) { w[++nw] = cur; cur = ""; has = 0 }
+      if (c !~ /[ \t]/) { check(w, nw); nw = 0 }
+      continue
+    }
+    cur = cur c; has = 1
+  }
+  if (has) w[++nw] = cur
+  check(w, nw)
+}
+BEGIN { RS = "\001"; SQ = "\047"; DQ = "\042" }
+{ scan($0) }
+END { if (blocked) print "blocked" }
+AWK
+
+if [ "$(printf '%s' "$cmd" | awk "$prog")" = blocked ]; then
+  echo "gate-approve-guard: a subagent must not approve a gate; return to the main agent" >&2
+  exit 2
+fi
+exit 0

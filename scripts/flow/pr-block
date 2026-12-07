@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Replaces one marked block of the PR description with the content of a file.
+# Blocks are <!-- block:<name> --> ... <!-- /block --> (names: live-check,
+# proofs, decisions, lessons, parked); a missing block is added at the end. Refuses
+# a file with a block marker in it, any result in which the gate box lines or the
+# `Delegation:` line differ from before, and a block whose end marker is missing
+# before the next `<!-- block:` line.
+# Usage: scripts/flow/pr-block <block> <file>
+set -euo pipefail
+# shellcheck source=lib.sh
+. "$(dirname "$0")/lib.sh"
+
+[ $# -eq 2 ] || die "usage: pr-block <live-check|proofs|decisions|lessons|parked> <file>"
+name=$1
+file=$2
+case $name in
+  live-check | proofs | decisions | lessons | parked) ;;
+  *) die "unknown block '$name' (live-check, proofs, decisions, lessons, parked)" ;;
+esac
+[ -f "$file" ] || die "no such file: $file"
+
+content=$(cat "$file")
+grep -qE '<!-- */?block' "$file" && die "the file contains a block marker; nothing written"
+
+info=$(gh pr view --json number,body --jq '.number, .body')
+pr=${info%%$'\n'*}
+body=
+case $info in *$'\n'*) body=${info#*$'\n'} ;; esac
+
+new=$(printf '%s\n' "$body" | BLOCK_CONTENT=$content awk -v name="$name" '
+  BEGIN { open = "<!-- block:" name " -->"; content = ENVIRON["BLOCK_CONTENT"] }
+  { sub(/\r$/, "") }
+  skipping {
+    if (index($0, "<!-- block:") > 0) exit 5
+    if ($0 == "<!-- /block -->") { skipping = 0; print; }
+    next
+  }
+  $0 == open && !done {
+    print; print content; done = 1; skipping = 1; next
+  }
+  { print }
+  END {
+    if (skipping) exit 4
+    if (!done) { print ""; print open; print content; print "<!-- /block -->" }
+  }
+') || die "the block '$name' has no end marker before the next block in the PR description; nothing written"
+
+boxes() { printf '%s\n' "$1" | grep -E '^ *[-*] \[[ xX]\] ((Spec|Tests|Code) approved|Change archived|Final review|Merged)' || true; }
+[ "$(boxes "$body")" = "$(boxes "$new")" ] || die "the result would change a gate box line; nothing written"
+deleg() { printf '%s\n' "$1" | grep '^Delegation:' || true; }
+[ "$(deleg "$body")" = "$(deleg "$new")" ] || die "the result would change a Delegation: line; nothing written"
+
+again=$(gh pr view "$pr" --json body --jq .body)
+[ "$again" = "$body" ] || die "the PR description changed while editing, nothing written; run again"
+gh pr edit "$pr" --body "$new" >/dev/null || die "could not edit PR #$pr"
+echo "PR #$pr: block $name updated"

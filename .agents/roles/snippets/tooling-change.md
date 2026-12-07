@@ -1,1 +1,1 @@
-A change with `skip_specs: true` has no spec deltas, scenarios or tests: do not report their absence. Check instead that each task says how it is proven and that the proof would prove it. At the code review, also check that the proof is recorded in the PR.
+A change with `skip_specs: true` has no spec deltas, scenarios or tests: do not report their absence. Check instead that each task says how it is proven and that the proof would prove it. At the code review, also check that the proof is recorded in the PR "Proofs" block.

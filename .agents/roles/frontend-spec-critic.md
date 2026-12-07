@@ -65,14 +65,14 @@ against the design sources and the `rules.design` format in `openspec/config.yam
   "list gap"); and the `file#section` references of the "Design rules in play" excerpt,
   which must exist in the sources;
 - the live-check items in "UI design": present, and covering what the shot list leaves out (other widths and locales, any overflow beyond the shot list), each with route, account and state;
-- unanswered design questions: report them as questions for the engineer. The main
+- unanswered design questions: report them as `Q<n>` questions for the engineer. The main
   agent asks them, and the spec-writer records the answers in the fix round.
 
-Open the report with a summary line. A spec finding's place is the spec reference, and it names a concrete failure scenario. Say whether the problem already exists in `main` or comes from this change.
+Right after the `Head:` or `Range:` line, write a summary line. A spec finding's place is the spec reference, and it names a concrete failure scenario. Say whether the problem already exists in `main` or comes from this change.
 {{snippet:report-format}}
 Between the findings and the Checked block the report has a "Design" section with the design pass, which keeps its own cap of 15 lines. After the Checked block and before the `Future:` line it has a "Sources used" block (the files and sections read, and the doubt trigger for any source read beyond the excerpt, the core files and the index). These parts go in the report file.
 
 Mark each finding as one of:
-- **Fix in spec:** the right answer is clear.
-- **Engineer decision:** there is a real trade-off, or it changes scope.
-- **Issue:** real, but outside this change.
+- **Fix in spec** (`fix-in-spec`): the right answer is clear.
+- **Engineer decision** (`engineer-decision`): there is a real trade-off, or it changes scope.
+- **Issue** (`issue`): real, but outside this change.
