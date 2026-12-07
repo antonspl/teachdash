@@ -7,6 +7,7 @@ import {
   goToProfile,
   logOut,
 } from './accounts'
+import { holdRequest } from './hold'
 
 test('[web-profile/R2-S1] Saved profile survives a reload', async ({
   page,
@@ -160,20 +161,24 @@ test('[web-profile/R1-S4] The localized Back control has a safe tooltip and work
     })
     const safeTooltip = async (protectedRow: typeof firstRow) => {
       await expect(tooltip).toBeVisible()
+      await expect
+        .poll(async () => {
+          const label = (await tooltip.boundingBox())!
+          const row = (await protectedRow.boundingBox())!
+          return Math.max(
+            label.x - (row.x + row.width),
+            row.x - (label.x + label.width),
+            label.y - (row.y + row.height),
+            row.y - (label.y + label.height),
+          )
+        })
+        .toBeGreaterThanOrEqual(0)
       const label = (await tooltip.boundingBox())!
       const trigger = (await back.boundingBox())!
-      const row = (await protectedRow.boundingBox())!
       expect(label.x).toBeGreaterThanOrEqual(inset)
       expect(label.y).toBeGreaterThanOrEqual(inset)
       expect(label.x + label.width).toBeLessThanOrEqual(360 - inset)
       expect(label.y + label.height).toBeLessThanOrEqual(800 - inset)
-      const separation = Math.max(
-        label.x - (row.x + row.width),
-        row.x - (label.x + label.width),
-        label.y - (row.y + row.height),
-        row.y - (label.y + label.height),
-      )
-      expect(separation).toBeGreaterThanOrEqual(0)
       const gap = Math.max(
         label.x - (trigger.x + trigger.width),
         trigger.x - (label.x + label.width),
@@ -206,16 +211,24 @@ test('[web-profile/R1-S4] The localized Back control has a safe tooltip and work
     await expect(tooltip).toBeHidden()
     await expect(back).toBeFocused()
 
-    // A failed Log out inserts the alert before the email; Back must avoid that row.
-    await page.route('**/api/auth/logout', (route) => route.abort())
+    // Keep hovering Back as the failed request inserts the first content row.
+    const logout = await holdRequest(page, '**/api/auth/logout', 'POST')
     const profile = page.getByRole('button', { name: ru.header.profile })
     await profile.click()
     await page.getByRole('menuitem', { name: ru.header.logout }).click()
     const alert = page.getByRole('alert')
+    try {
+      await expect(profile).toBeFocused()
+      await expect(alert).toHaveCount(0)
+      await back.hover()
+      await safeTooltip(firstRow)
+    } finally {
+      logout.release()
+    }
     await expect(alert).toHaveText(ru.header.logoutError)
     await expect(profile).toBeFocused()
-    await back.hover()
     await safeTooltip(alert)
+    await logout.stop()
     await page.mouse.move(350, 700)
     await expect(tooltip).toBeHidden()
     await page.keyboard.press('Tab')

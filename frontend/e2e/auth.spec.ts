@@ -141,18 +141,27 @@ test.describe('with a teacher created by the admin', () => {
     await expect(page).toHaveURL(/\/teacher$/)
 
     await goToProfile(page)
-    await expect(
-      page.getByRole('heading', { name: en.profile.title }),
-    ).toBeFocused()
+    const expectFocusedTitle = async (name: string) => {
+      const title = page.getByRole('heading', { name, level: 1 })
+      await expect(title).toBeFocused()
+      const widths = await title.evaluate((node) => {
+        const text = document.createRange()
+        text.selectNodeContents(node)
+        return {
+          heading: node.getBoundingClientRect().width,
+          text: text.getBoundingClientRect().width,
+        }
+      })
+      expect(widths.heading).toBeLessThanOrEqual(widths.text + 1)
+    }
+    await expectFocusedTitle(en.profile.title)
 
     await page
       .getByRole('button', {
         name: `${en.titleBar.back}: ${en.cabinet.teacher}`,
       })
       .click()
-    await expect(
-      page.getByRole('heading', { name: en.cabinet.teacher }),
-    ).toBeFocused()
+    await expectFocusedTitle(en.cabinet.teacher)
   })
 
   test('[web-auth/R5-S10] A logged-in admin uses a teacher link', async ({

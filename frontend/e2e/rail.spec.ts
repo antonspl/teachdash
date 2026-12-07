@@ -984,12 +984,25 @@ test('[web-client/R36-S26] Held press uses each layout fill and touch release le
       : (['no-preference'] as const)
     for (const reducedMotion of modes) {
       await page.emulateMedia({ reducedMotion })
-      for (const [path, item] of [
-        [phone ? '/teacher' : '/profile', link],
-        [phone ? '/profile' : '/teacher', trigger],
-      ] as const) {
+      const cases = [
+        { path: phone ? '/teacher' : '/profile', item: link, current: phone },
+        {
+          path: phone ? '/profile' : '/teacher',
+          item: trigger,
+          current: phone,
+        },
+      ]
+      if (phone && hasTouch) {
+        cases.push({ path: '/teacher', item: trigger, current: false })
+      }
+      for (const { path, item, current } of cases) {
         await page.goto(path)
         await expect(item).toBeVisible()
+        if (current) {
+          await expect(item).toHaveAttribute('aria-current', 'page')
+        } else {
+          await expect(item).not.toHaveAttribute('aria-current', 'page')
+        }
         const box = (await item.boundingBox())!
         const x = Math.round(box.x + box.width / 2)
         const y = Math.round(box.y + box.height / 2)
@@ -1012,7 +1025,7 @@ test('[web-client/R36-S26] Held press uses each layout fill and touch release le
             phone ? tabPressed : railPressed,
           )
           expect(await item.boundingBox()).toEqual(box)
-          if (phone) {
+          if (current) {
             const marker = await item.evaluate((node) => {
               const style = getComputedStyle(node, '::before')
               return {
@@ -1020,6 +1033,8 @@ test('[web-client/R36-S26] Held press uses each layout fill and touch release le
                 fill: style.backgroundColor,
                 visibility: style.visibility,
                 opacity: style.opacity,
+                generated: !['none', 'normal'].includes(style.content),
+                display: style.display,
               }
             })
             expect(marker).toEqual({
@@ -1027,6 +1042,8 @@ test('[web-client/R36-S26] Held press uses each layout fill and touch release le
               fill: await tokenOf(page, 'background-color', '--color-accent'),
               visibility: 'visible',
               opacity: '1',
+              generated: true,
+              display: 'block',
             })
           }
         }
@@ -1045,7 +1062,13 @@ test('[web-client/R36-S26] Held press uses each layout fill and touch release le
           await expect(item).toHaveAttribute('aria-expanded', 'true')
           await expect(item).toHaveCSS('background-color', sunken)
           await page.keyboard.press('Escape')
-          if (phone) await expect(item).toHaveCSS('background-color', surface)
+          if (phone) {
+            await expect(item).toHaveAttribute('aria-expanded', 'false')
+            await expect(item).toHaveCSS(
+              'background-color',
+              current ? surface : 'rgba(0, 0, 0, 0)',
+            )
+          }
         } else {
           await expect(page).toHaveURL(/\/teacher$/)
           await expect(item).toHaveCSS('background-color', surface)
@@ -1155,8 +1178,10 @@ test('[web-client/R36-S13] At 360 px the main area is a size container named mai
 
   // the content keeps its width and its place at the left of the screen
   const main = (await page.getByRole('main').boundingBox())!
+  const columnBox = (await column.boundingBox())!
+  expect(main.x).toBe(columnBox.x)
   expect(main.x).toBe(0)
-  expect(main.width).toBeLessThanOrEqual(360)
+  expect(main.width).toBe(columnBox.width)
   expect(
     await page.evaluate(
       () =>
