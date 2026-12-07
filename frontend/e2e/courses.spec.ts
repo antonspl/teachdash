@@ -475,3 +475,24 @@ test('[web-content-structure/R4-S3] Keyboard order, Escape and focus return', as
     }
   }
 })
+
+test('The skip link moves focus to the main area without outlining it', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await page.goto('/teacher')
+  await expect(
+    page.getByRole('heading', { name: en.rail.courses }),
+  ).toBeVisible()
+  await page.keyboard.press('Tab')
+  const skip = page.getByRole('link', { name: en.frame.skipToMain })
+  await expect(skip).toBeFocused()
+  await page.keyboard.press('Enter')
+  const main = page.getByRole('main')
+  await expect(main).toBeFocused()
+  expect(
+    await main.evaluate((node) => getComputedStyle(node).outlineColor),
+  ).toBe('rgba(0, 0, 0, 0)')
+})

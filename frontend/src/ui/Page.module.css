@@ -12,6 +12,12 @@
   padding-block: var(--space-block);
 }
 
+/* The skip link focuses the whole area: a target, not a control to outline. The colour is
+   transparent rather than removing the outline, so forced-colors mode still draws it. */
+:is(.page, .full):focus-visible {
+  outline-color: transparent;
+}
+
 .content {
   display: flex;
   flex-direction: column;
