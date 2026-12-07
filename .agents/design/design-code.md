@@ -128,7 +128,7 @@ All values live in `frontend/src/styles/tokens.css` and are the only place custo
 | `--editor-column-min` | `24rem` | the mockup's editor two-column layout (decided in the builder issues #116-#118) |
 | `--progress-height` | `0.375rem` | lesson step bar |
 | `--tree-indent` | `calc(var(--space-adjacent) + var(--row-action-size) / 2)` | the guide line sits under the centre of a lesson's chevron |
-| `--login-top-offset` | `12vh` | login form top, fixed per window (the mockup's value; decided in the login issue) |
+| `--login-top-offset` | `12vh` | login form top, fixed per window (the mockup's value). From 40rem it is measured from the band's bottom edge; below 40rem the form starts `--space-section` below the band (#205) |
 | `--name-min-width` | `8rem` | admin name on phones |
 | `--underline-offset` | `0.15em` | link underline |
 | `--size-visually-hidden` | `1px` | visually hidden text |
@@ -357,7 +357,7 @@ Three panes, full height, each scrolling alone: tree (`--tree-width`) | outline 
 
 ### Login and set-password
 
-A band at the top (`--color-rail`, `--topbar-height`, divider below): the wordmark in `--text-large` 600 on the left and the language select on the right. The form is centred, `--form-width` wide, with its top at `--login-top-offset` (in the chosen mockup `12vh`, fixed per window, so an error banner grows the form downward only; decided in the login issue, plan step 7); labelled fields, one primary button, the help line muted. On phones the tagline is hidden and the form starts `--space-section` below the band. Until #205, the public language select stays inside `<main>` on login and set-password. On signed-in pages the interface language choice is in the Profile menu.
+A band at the top (`--color-rail`, `--topbar-height`, divider below): the wordmark in `--text-large` 600 on the left and the language select on the right. The form is centred, `--form-width` wide, with its top at `--login-top-offset` (in the chosen mockup `12vh`, fixed per window, so an error banner grows the form downward only; decided in the login issue, plan step 7); labelled fields, one primary button, the help line muted. On phones the tagline is hidden and the form starts `--space-section` below the band. The band is a banner landmark above `<main>` (a `PublicFrame`, no heading), and the public language select lives in it, outside `<main>` and the form, as the first tab stop; set-password uses the same band and form layout. Not found follows the frame: signed in it is the framed page (rail, or title bar and tab bar on phones), signed out the bare text page without a band. On signed-in pages the interface language choice is in the Profile menu.
 
 ## Layout and screens
 
@@ -442,14 +442,14 @@ Order of the issues to file after this change. The builder, student home, lesson
    - 6a (#203, depends on 5a #201): restyle with the current data. `/admin` has one h1, "Teachers" with the count beside it; "Admin cabinet" is no longer shown, so `auth.spec.ts:112-114` (R5-S10 looks for the admin cabinet heading) and `App.test.tsx:74` (R2-S2 looks for the admin cabinet title) change; no spec scenario names that heading. The issued-link row and the "Just added" badge change `web-admin-teachers` R2-S1 and R3 ("inside that row"), R2-S8 (the "just added" label) and R3-S6, with `AdminTeachersPage.test.tsx` and `adminTeachers.spec.ts` (R2-S1). The dialog buttons "Keep active" and "Deactivate" change `web-admin-teachers` R4-S2 and R4-S3, which say "Confirm" and "Cancel" (the tests read the buttons by i18n key, so they follow the translation file; the scenarios change);
    - 6b: search and paging, a new issue with the backend change;
    - optional folds: #73, #157.
-7. Login, set-password, not found; #87 and #89 only when they touch the same lines.
+7. Login, set-password, not found; #87 and #89 only when they touch the same lines. Done (#205).
 8. Profile page.
 
 Small review items go to the issue that touches the code:
 
 - 4a: the space before a full stop after a control and the 2rem row focus ring meeting the border (moved from 3a); a tooltip's text always matches its trigger's current label; a tooltip never covers the row below its trigger's row.
 - 5a: the Russian Profile-menu role lowercase.
-- 7: the login subtitle width and break.
+- 7: the login subtitle width and break (done, #205).
 - Builder, #116-#118: the "Item n of N" position, the part actions; the tree's part names wrap within the fixed `14rem` tree width without overlapping the next row; "Hide" sits on its own line above the course name; type labels fit the longest name in each language.
 - #134 and #135: the To-do icon size and alignment, the 13px student text, the lesson and homework page title inconsistency, the checked result shown three times, the Russian 360 admin status badge position (the last one in 6a).
 - #119 (builds the preview): the phone type name above the preview.
