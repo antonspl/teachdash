@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Marks the current branch's PR ready for review.
+# Marks the current branch's PR ready for review, then waits up to FLOW_CI_WAIT seconds
+# (default 60, polled every 30 s, never sleeping past it) for the run the ready starts
+# and prints its result, or `CI running` with the re-check command. Exits 0 once the PR
+# is ready; the result of CI does not change that (the archived gate checks it).
 # Usage: scripts/flow/pr-ready
 set -euo pipefail
 # shellcheck source=lib.sh
@@ -7,4 +10,24 @@ set -euo pipefail
 
 guard_branch >/dev/null
 guard_synced >/dev/null
+head=$(git rev-parse HEAD)
 gh pr ready
+pr=$(gh pr view --json number --jq .number) || die "the PR is ready, but the pull request could not be read for CI"
+
+ci_wait=${FLOW_CI_WAIT:-60}
+waited=0
+checks=$(ci_read "$pr" "$head") || die "the PR is ready, but CI could not be read"
+while [ "$(printf '%s\n' "$checks" | awk -F'\t' '$2 == "ci-ok" { print $1 }')" = pending ] && [ $((waited + 30)) -le "$ci_wait" ]; do
+  sleep 30
+  waited=$((waited + 30))
+  checks=$(ci_read "$pr" "$head") || die "the PR is ready, but CI could not be read"
+done
+case $(printf '%s\n' "$checks" | awk -F'\t' '$2 == "ci-ok" { print $1 }') in
+  pass) echo "CI: ci-ok is green" ;;
+  pending)
+    echo "CI running; check again with: scripts/flow/gate-check archived"
+    ;;
+  *)
+    echo "CI: not green: $(printf '%s\n' "$checks" | awk -F'\t' '$1 != "pass" && $1 != "skipping" && $1 != "" { printf "%s%s (%s)", sep, $2, $1; sep = ", " }')"
+    ;;
+esac

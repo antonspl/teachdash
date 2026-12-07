@@ -97,7 +97,7 @@ agents' commits after reading the report (the flow scripts push too).
 
   Test results for reviews: the backend slice `reviewer` reads the test command and
   counts from the `implementer`'s report. The `code-gate-reviewer` reads the CI result
-  from its brief. The main agent runs `gh pr checks` itself and puts the result (check
+  from its brief. The main agent reads CI itself with `scripts/flow/gate-check` (or the newest `ci.yml` run for the head) and puts the result (check
   names and pass or fail, a few lines) in that brief, including the brief of a
   re-review after a fix push. When CI is pending or red, or the branch is not pushed,
   the brief says so.

@@ -339,9 +339,70 @@ git -C "$sync" checkout -q localup
 sync_refuse "gate-request with a local upstream" "$sync" 'upstream is a local branch' "$here/gate-request" spec "$sync_range"
 git -C "$sync" checkout -q feat
 
-: >"$work/ghlog"
-(cd "$sync" && GH_LOG=$work/ghlog PATH="$work/fakebin:$PATH" "$here/pr-ready") >/dev/null 2>&1
-check "pr-ready on an in-sync branch calls gh pr ready" ready "$(cat "$work/ghlog")"
+# pr-ready: gh pr ready, then the CI reader (run list, timeline, run view) and the result.
+if [ "$have_jq" = 1 ]; then
+  pr_fix=$work/prfix
+  mkdir -p "$pr_fix" "$work/fakepr" "$work/fakeprsleep"
+  cat >"$work/fakepr/gh" <<'SH'
+#!/bin/sh
+filter=
+prev=
+for arg in "$@"; do
+  [ "$prev" = --jq ] && filter=$arg
+  prev=$arg
+done
+echo "$1 $2" >>"$GH_LOG"
+case "$*" in
+  "pr ready"*) ;;
+  "pr view"*) echo 7 ;;
+  "run list"*) jq -r "$filter" "$PR_FIX/runs.json" ;;
+  "run view"*) jq -r "$filter" "$PR_FIX/jobs-$3.json" ;;
+  "api --paginate"*) jq -r "$filter" "$PR_FIX/timeline.json" ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod +x "$work/fakepr/gh"
+  # The fake sleep makes the fixtures show the finished run, as if CI ended while waiting.
+  # shellcheck disable=SC2016
+  printf '%s\n' '#!/bin/sh' 'echo x >>"$SLEEP_LOG"' 'cp "$PR_FIX/runs-done.json" "$PR_FIX/runs.json"' >"$work/fakeprsleep/sleep"
+  chmod +x "$work/fakeprsleep/sleep"
+  pr_ready() {
+    : >"$work/ghlog"
+    : >"$work/sleep.log"
+    pr_out=$(cd "$sync" && SLEEP_LOG=$work/sleep.log PR_FIX=$pr_fix GH_LOG=$work/ghlog FLOW_CI_WAIT=$1 PATH="$work/fakeprsleep:$work/fakepr:$PATH" "$here/pr-ready" 2>&1)
+    pr_rc=$?
+  }
+  pr_log() { tr '\n' '|' <"$work/ghlog" | sed 's/|$//'; }
+  printf '{"jobs":[{"name":"backend","conclusion":"success"},{"name":"ci-ok","conclusion":"success"}]}\n' >"$pr_fix/jobs-2.json"
+  printf '{"jobs":[{"name":"backend","conclusion":"failure"},{"name":"ci-ok","conclusion":"failure"}]}\n' >"$pr_fix/jobs-3.json"
+  printf '{"jobs":[{"name":"backend","conclusion":null}]}\n' >"$pr_fix/jobs-1.json"
+  printf '[{"databaseId":2,"status":"completed","createdAt":"2026-12-05T12:00:00Z"}]\n' >"$pr_fix/runs-done.json"
+  printf '[{"event":"ready_for_review","created_at":"2026-12-05T11:00:00Z"}]\n' >"$pr_fix/timeline.json"
+
+  cp "$pr_fix/runs-done.json" "$pr_fix/runs.json"
+  pr_ready 60
+  check "pr-ready with a finished run: calls in order" "pr ready|pr view|run list|api --paginate|run view" "$(pr_log)"
+  check "pr-ready with a finished run: prints the result" "CI: ci-ok is green" "$pr_out"
+  check "pr-ready with a finished run: exit 0 and no wait" "0 0" "$pr_rc $(wc -l <"$work/sleep.log" | tr -d ' ')"
+
+  printf '[{"databaseId":3,"status":"completed","createdAt":"2026-12-05T12:00:00Z"}]\n' >"$pr_fix/runs.json"
+  pr_ready 0
+  check "pr-ready with a failed run: prints the failing jobs, exit 0" "CI: not green: backend (fail), ci-ok (fail) 0" "$pr_out $pr_rc"
+
+  printf '[{"databaseId":1,"status":"in_progress","createdAt":"2026-12-05T12:00:00Z"}]\n' >"$pr_fix/runs.json"
+  pr_ready 0
+  check "pr-ready with a running run: says CI running and the re-check command" "CI running; check again with: scripts/flow/gate-check archived 0" "$pr_out $pr_rc"
+
+  printf '[{"databaseId":1,"status":"in_progress","createdAt":"2026-12-05T12:00:00Z"}]\n' >"$pr_fix/runs.json"
+  pr_ready 60
+  check "pr-ready waits for the run and prints its result" "CI: ci-ok is green" "$pr_out"
+  check "pr-ready waits one poll" 1 "$(wc -l <"$work/sleep.log" | tr -d ' ')"
+
+  printf '[{"databaseId":1,"status":"completed","createdAt":"2026-12-05T10:00:00Z"}]\n' >"$pr_fix/runs.json"
+  printf '{"jobs":[{"name":"ci-ok","conclusion":"success"}]}\n' >"$pr_fix/jobs-1.json"
+  pr_ready 0
+  check "pr-ready never shows the old pass when the ready event is later" "CI running; check again with: scripts/flow/gate-check archived 0" "$pr_out $pr_rc"
+fi
 
 # pr-draft validates the issue before pushing.
 printf '#!/bin/sh\nexit 1\n' >"$work/fakebin/gh"
@@ -569,7 +630,34 @@ case "$*" in
       prev=$arg
     done
     ;;
-  "pr checks"*) jq -r "$filter" "$GH_FIX/checks.json" ;;
+  "run list"*)
+    echo "$*" >>"$GH_FIX/ghcalls.log"
+    [ ! -f "$GH_FIX/fail-run-list" ] || { echo "gh: run list failed" >&2; exit 1; }
+    if [ -f "$GH_FIX/runs.json" ]; then
+      case "$*" in
+        *"--event pull_request"*) jq 'map(select((.event // "pull_request") == "pull_request"))' "$GH_FIX/runs.json" | jq -r "$filter" ;;
+        *) jq -r "$filter" "$GH_FIX/runs.json" ;;
+      esac
+    else
+      # Without runs.json one run is made from checks.json: running if any check is pending.
+      st=completed
+      jq -e 'any(.[]; .bucket == "pending")' "$GH_FIX/checks.json" >/dev/null && st=in_progress
+      printf '[{"databaseId":1,"status":"%s","createdAt":"2026-12-01T09:00:00Z"}]\n' "$st" | jq -r "$filter"
+    fi
+    ;;
+  "run view"*)
+    if [ -f "$GH_FIX/jobs-$3.json" ]; then
+      jq -r "$filter" "$GH_FIX/jobs-$3.json"
+    else
+      jq '{jobs: map({name: .name, conclusion: (if .bucket == "pass" then "success" elif .bucket == "skipping" then "skipped" elif .bucket == "pending" then null else "failure" end)})}' "$GH_FIX/checks.json" | jq -r "$filter"
+    fi
+    ;;
+  "api --paginate repos/{owner}/{repo}/issues/7/timeline"*)
+    for f in "$GH_FIX"/timeline*.json; do
+      [ -f "$f" ] && jq -r "$filter" "$f"
+    done
+    true
+    ;;
   "api --paginate repos/{owner}/{repo}/pulls/7/commits"*) jq -r "$filter" "$GH_FIX/commits.json" ;;
   "api --paginate repos/{owner}/{repo}/issues/7/comments"*) jq -r "$filter" "$GH_FIX/comments.json" ;;
   "api --paginate repos/{owner}/{repo}/pulls/7/reviews"*) jq -r "$filter" "$GH_FIX/reviews.json" ;;
@@ -715,11 +803,11 @@ SH
 
   # Code gate CI.
   gc_report code-gate-reviewer 1 "$(gc_head)" "$gc_src"
-  printf '[{"name":"backend","bucket":"pass"},{"name":"frontend","bucket":"fail"},{"name":"e2e","bucket":"pending"},{"name":"ci-ok","bucket":"fail"}]\n' >"$gc_fix/checks.json"
+  printf '[{"name":"backend","bucket":"pass"},{"name":"frontend","bucket":"fail"},{"name":"e2e","bucket":"fail"},{"name":"ci-ok","bucket":"fail"}]\n' >"$gc_fix/checks.json"
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
   check "gate-check: CI red at the code gate fails" 1 "$(gc_has 'FAIL ci-ok is not green' "$out")"
   check "gate-check: failing job names are printed" 1 "$(gc_has 'frontend \(fail\)' "$out")"
-  check "gate-check: running job names are printed" 1 "$(gc_has 'e2e \(pending\)' "$out")"
+  check "gate-check: every failing job name is printed" 1 "$(gc_has 'e2e \(fail\)' "$out")"
   echo "$gc_ci_ok" >"$gc_fix/checks.json"
 
   # State file against Delegation:.
@@ -822,6 +910,34 @@ SH
   gc_requests
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
   check "gate-check: a fix diff over 150 lines needs a re-review" 1 "$(gc_has 'a re-review is needed' "$out")"
+
+  # --diff-checked also covers low fix-in-spec: 150 lines is the limit.
+  gc_fs=$(gc_head)
+  seq 1 150 >"$gc/b150.txt"
+  git -C "$gc" add b150.txt
+  gitc -C "$gc" commit -q -m b150
+  git -C "$gc" push -q origin chg 2>/dev/null
+  gc_requests
+  gc_report code-gate-reviewer 1 "$gc_fs" 'F1 (low, fix-in-spec) small' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: low fix-in-spec fixed in 150 lines gives CHECK diff" 1 "$(gc_has "CHECK diff $gc_fs\.\..* \(150 changed lines\)" "$out")"
+  check "gate-check: low fix-in-spec CHECK diff exits 2" 1 "$(gc_has 'rc=2$' "$out")"
+  echo more >>"$gc/b150.txt"
+  gitc -C "$gc" commit -q -am b151
+  git -C "$gc" push -q origin chg 2>/dev/null
+  gc_requests
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: low fix-in-spec fixed in 151 lines needs a re-review" 1 "$(gc_has 'a re-review is needed' "$out")"
+  check "gate-check: 151 lines fails with exit 1" 1 "$(gc_has 'rc=1$' "$out")"
+  gc_report code-gate-reviewer 1 "$gc_fs" 'F1 (medium, fix-in-spec) not low' "$gc_src"
+  git -C "$gc" reset -q --hard HEAD~1
+  git -C "$gc" push -q -f origin chg 2>/dev/null
+  gc_requests
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a medium fix-in-spec fixed without a re-review fails" 1 "$(gc_has 'a re-review is needed' "$out")"
+  gc_report code-gate-reviewer 1 "$gc_fs" 'F1 (low, engineer-decision) ask' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a low engineer-decision fixed without a re-review fails" 1 "$(gc_has 'a re-review is needed' "$out")"
 else
   echo "skipping gate-check tests: jq not installed"
 fi
@@ -898,6 +1014,20 @@ rc=0" "$out"
   out=$(ga_run tests --diff-checked "$ga_range" "$rep/reviewer-1.md")
   check "gate-approve accepts the CHECK diff with --diff-checked <printed range>" 1 "$(gc_has "PR #7: tests approved" "$out")"
   check "gate-approve with --diff-checked posts the comment and ticks the box" 1 "$(ga_body | grep -c '^- \[x\] Tests approved')"
+  # A critic finding (low fix-in-spec) is approved the same way.
+  ga_reset
+  ga_rev=$(git -C "$gc" rev-parse HEAD)
+  gc_report spec-critic 1 "${ga_rev:0:7}" 'F1 (low, fix-in-spec) wording' "$gc_src"
+  echo spec-fix >>"$gc/f.txt"
+  gitc -C "$gc" commit -q -am specfix
+  git -C "$gc" push -q origin chg 2>/dev/null
+  gc_requests
+  ga_range=${ga_rev:0:7}..$(gc_head)
+  out=$(ga_run spec "$rep/spec-critic-1.md")
+  check "gate-approve refuses a low fix-in-spec CHECK diff without --diff-checked" 1 "$(gc_has "a CHECK diff is left: read $ga_range" "$out")"
+  out=$(ga_run spec --diff-checked "$ga_range" "$rep/spec-critic-1.md")
+  check "gate-approve --diff-checked approves a critic finding (low fix-in-spec)" 1 "$(gc_has "PR #7: spec approved" "$out")"
+  check "gate-approve --diff-checked on a critic finding ticks the box" 1 "$(ga_body | grep -c '^- \[x\] Spec approved')"
   # Over 150 changed lines: gate-check itself no longer offers a CHECK diff, so a re-review is needed.
   ga_reset
   echo "$gc_ci_tests" >"$gc_fix/checks.json"
@@ -1178,7 +1308,7 @@ if [ "$have_jq" = 1 ]; then
   gc_report code-gate-reviewer 1 "$(gc_head)" "$gc_src"
   printf '[{"name":"backend","bucket":"pass"},{"name":"ci-ok","bucket":"pending"}]\n' >"$gc_fix/checks.json"
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
-  check "gate-check: CI running prints CI running" 1 "$(gc_has '^CI running: ci-ok \(pending\)' "$out")"
+  check "gate-check: CI running prints CI running" 1 "$(gc_has '^CI running: backend \(pending\), ci-ok \(pending\)' "$out")"
   check "gate-check: CI running exits 3" 1 "$(gc_has 'rc=3$' "$out")"
   ga_reset
   printf '[{"name":"backend","bucket":"pass"},{"name":"ci-ok","bucket":"pending"}]\n' >"$gc_fix/checks.json"
@@ -1190,6 +1320,121 @@ if [ "$have_jq" = 1 ]; then
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
   check "gate-check: failing CI is exit 1, not 3" 1 "$(gc_has 'rc=1$' "$out")"
   echo "$gc_ci_ok" >"$gc_fix/checks.json"
+
+  # The CI reader: newest pull_request run of ci.yml for the head (D7, D16, D19).
+  ci_t1=2026-12-05T10:00:00Z
+  ci_t2=2026-12-05T11:00:00Z
+  ci_t3=2026-12-05T12:00:00Z
+  ci_run() { printf '{"databaseId":%s,"status":"%s","conclusion":null,"createdAt":"%s"%s}' "$1" "$2" "$3" "${4:-}"; }
+  ci_runs() { local IFS=,; printf '[%s]\n' "$*" >"$gc_fix/runs.json"; }
+  ci_jobs() {
+    local id=$1 j sep="" out='{"jobs":['
+    shift
+    for j in "$@"; do
+      out="$out$sep{\"name\":\"${j%%=*}\",\"conclusion\":\"${j##*=}\"}"
+      sep=,
+    done
+    printf '%s]}\n' "$out" >"$gc_fix/jobs-$id.json"
+  }
+  ci_events() { printf '%s\n' "$1" >"$gc_fix/timeline${2:-}.json"; }
+  ci_clean() { rm -f "$gc_fix/runs.json" "$gc_fix"/jobs-*.json "$gc_fix"/timeline*.json "$gc_fix/fail-run-list" "$gc_fix/ghcalls.log"; }
+  ci_green=(backend=success frontend=success ci-ok=success)
+  ci_code() { gc_run code "$rep/code-gate-reviewer-1.md"; }
+
+  ci_runs "$(ci_run 2 in_progress $ci_t2)" "$(ci_run 1 completed $ci_t1)"
+  ci_jobs 1 "${ci_green[@]}"
+  ci_jobs 2 backend=null frontend=null ci-ok=null
+  out=$(ci_code)
+  check "ci reader: a newer running run with an older pass exits 3 at the code gate" 1 "$(gc_has 'rc=3$' "$out")"
+  check "ci reader: the older pass is not shown" 0 "$(gc_has 'ok   ci-ok is green' "$out")"
+  check "ci reader: the call names the workflow, the head and the pull_request event" 1 "$(sort -u "$gc_fix/ghcalls.log" | grep -c -- "^run list --workflow ci.yml --commit $(git -C "$gc" rev-parse HEAD) --event pull_request ")"
+  ci_clean
+
+  ci_runs "$(ci_run 2 completed $ci_t2)" "$(ci_run 1 completed $ci_t1)"
+  ci_jobs 1 backend=failure ci-ok=failure
+  ci_jobs 2 "${ci_green[@]}"
+  out=$(ci_code)
+  check "ci reader: the newest success passes (an older failure is ignored)" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
+  ci_runs "$(ci_run 1 completed $ci_t1)" "$(ci_run 2 completed $ci_t2)"
+  out=$(ci_code)
+  check "ci reader: the newest run wins whatever the listing order" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
+  ci_jobs 1 "${ci_green[@]}"
+  ci_jobs 2 backend=success e2e=failure ci-ok=failure
+  out=$(ci_code)
+  check "ci reader: the newest e2e failure fails (an older pass is ignored)" 1 "$(gc_has 'FAIL ci-ok is not green' "$out")"
+  check "ci reader: the failing job is named" 1 "$(gc_has 'e2e \(fail\)' "$out")"
+  check "ci reader: a failure exits 1" 1 "$(gc_has 'rc=1$' "$out")"
+  ci_clean
+
+  ci_runs
+  out=$(ci_code)
+  check "ci reader: no run exits 3" 1 "$(gc_has 'rc=3$' "$out")"
+  check "ci reader: no run prints the single line pending ci-ok" "CI running: ci-ok (pending)" "$(printf '%s\n' "$out" | grep '^CI running')"
+  ci_clean
+
+  ci_runs "$(ci_run 1 in_progress $ci_t1)"
+  ci_jobs 1 backend=null frontend=null e2e=null
+  out=$(ci_code)
+  check "ci reader: a running run lists every job pending, ci-ok too" 1 "$(gc_has '^CI running: backend \(pending\), frontend \(pending\), e2e \(pending\), ci-ok \(pending\)$' "$out")"
+  ci_clean
+
+  ci_runs "$(ci_run 1 completed $ci_t1)"
+  ci_jobs 1 backend=success frontend=success
+  out=$(ci_code)
+  check "ci reader: a completed run without ci-ok fails" 1 "$(gc_has 'FAIL ci-ok is not green.*ci-ok \(fail\)' "$out")"
+  ci_clean
+
+  ci_runs "$(ci_run 3 in_progress $ci_t3 ',"event":"workflow_dispatch"')" "$(ci_run 2 completed $ci_t2 ',"event":"pull_request"')"
+  ci_jobs 2 "${ci_green[@]}"
+  ci_jobs 3 backend=null ci-ok=null
+  out=$(ci_code)
+  check "ci reader: a newer workflow_dispatch run is ignored" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
+  ci_clean
+
+  # Run expected after a ready_for_review event (D16, D21).
+  ci_runs "$(ci_run 1 completed $ci_t1)"
+  ci_jobs 1 "${ci_green[@]}"
+  ci_events '[{"event":"labeled","created_at":"2026-12-05T09:00:00Z"},{"event":"ready_for_review","created_at":"'$ci_t2'"}]'
+  out=$(ci_code)
+  check "ci reader: an old pass with a later ready event and no new run exits 3" 1 "$(gc_has 'rc=3$' "$out")"
+  check "ci reader: that head is pending ci-ok only" "CI running: ci-ok (pending)" "$(printf '%s\n' "$out" | grep '^CI running')"
+  ci_runs "$(ci_run 1 completed $ci_t1)" "$(ci_run 2 completed $ci_t3)"
+  ci_jobs 2 "${ci_green[@]}"
+  out=$(ci_code)
+  check "ci reader: a new run listed after the ready event and completed passes" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
+  ci_runs "$(ci_run 1 completed $ci_t1)"
+  ci_events '[{"event":"labeled","created_at":"2026-12-05T09:00:00Z"},{"event":"ready_for_review","created_at":"2026-12-05T08:00:00Z"}]' -1
+  ci_events '[{"event":"commented","created_at":"2026-12-05T10:30:00Z"},{"event":"ready_for_review","created_at":"'$ci_t2'"}]' -2
+  rm -f "$gc_fix/timeline.json"
+  out=$(ci_code)
+  check "ci reader: the ready event on a later page is found" 1 "$(gc_has 'rc=3$' "$out")"
+  ci_clean
+  ci_runs "$(ci_run 1 completed $ci_t1)"
+  ci_jobs 1 "${ci_green[@]}"
+  ci_events '[{"event":"labeled","created_at":"'$ci_t2'"}]'
+  out=$(ci_code)
+  check "ci reader: no ready event means no extra run is expected" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
+  ci_events '[{"event":"ready_for_review","created_at":"'$ci_t1'"}]'
+  out=$(ci_code)
+  check "ci reader: a ready event equal to the run's createdAt is not later" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
+  ci_clean
+
+  # The tests gate: backend Red still passes with the reader.
+  ci_runs "$(ci_run 1 completed $ci_t1)"
+  ci_jobs 1 backend=failure frontend=success ci-ok=failure
+  gc_report reviewer 1 "$(gc_head)" 'Red: backend fails on the new tests only' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "ci reader: the tests gate with backend red passes" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  rm -f "$rep/reviewer-1.md"
+  ci_clean
+
+  # A gh failure stops the gate with a message, never a pass.
+  : >"$gc_fix/fail-run-list"
+  out=$(ci_code)
+  check "ci reader: a gh failure says so" 1 "$(gc_has 'could not read the CI runs' "$out")"
+  check "ci reader: a gh failure fails the gate" 1 "$(gc_has 'FAIL could not read the CI checks' "$out")"
+  check "ci reader: a gh failure exits 1" 1 "$(gc_has 'rc=1$' "$out")"
+  ci_clean
 
   # Re-approval: the approval is older than the latest request and the box is ticked.
   ga_reset
@@ -1257,6 +1502,20 @@ rc=0" "$out"
   printf '[{"name":"backend","bucket":"pass"},{"name":"ci-ok","bucket":"pending"}]\n' >"$gc_fix/checks.json"
   out=$(gc_run archived)
   check "gate-check archived: CI running exits 3" 1 "$(gc_has 'rc=3$' "$out")"
+  ar_reset
+  ci_runs "$(ci_run 2 in_progress $ci_t2)" "$(ci_run 1 completed $ci_t1)"
+  ci_jobs 1 "${ci_green[@]}"
+  ci_jobs 2 backend=null ci-ok=null
+  out=$(gc_run archived)
+  check "ci reader: a newer running run with an older pass exits 3 at the archived gate" 1 "$(gc_has 'rc=3$' "$out")"
+  out=$(ga_run archived)
+  check "gate-approve archived passes exit 3 through" 1 "$(gc_has 'rc=3$' "$out")"
+  check "gate-approve archived posts nothing while CI runs" 0 "$(wc -l <"$gc_fix/posted.log" | tr -d ' ')"
+  ci_runs "$(ci_run 2 completed $ci_t2)"
+  ci_jobs 2 "${ci_green[@]}"
+  out=$(gc_run archived)
+  check "ci reader: a newest success passes at the archived gate" 1 "$(gc_has 'gate-check archived: PASSED' "$out")"
+  ci_clean
   ar_reset
   out=$(ga_run archived)
   check "gate-approve archived approves" "PR #7: archived approved
