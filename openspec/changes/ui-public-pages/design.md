@@ -141,7 +141,7 @@ Desktop 1280x800, en, per `.agents/zshots.md`, in `frontend/screenshots/ui-publi
 Full screens (5):
 1. `login-idle.png`: the band, offset, form width and help line (main screen of the change).
 2. `login-failed.png`: the failed-login banner in the form above the button (a wrong password); shows the form growing downward with the offset fixed.
-3. `set-password-hints.png`: two hints plus a form-level alert on the narrowed form.
+3. `set-password-hints.png`: two hints on the narrowed form; the form-level alert is a separate crop, `set-password-form-error.png` (the hints follow the live field values and the alert clears on edit, so they never show together).
 4. `not-found-signed-in.png`: a teacher with the rail (the new framed look).
 5. `not-found-signed-out.png`: the bare text page.
 
