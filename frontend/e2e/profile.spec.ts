@@ -193,6 +193,8 @@ test('[web-profile/R1-S4] The localized Back control has a safe tooltip and work
     const tooltipHeight = await safeTooltip(firstRow)
     await page.mouse.move(350, 700)
     await expect(tooltip).toBeHidden()
+    // The skip link is the first Tab stop, the Back button the second
+    await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
     await expect(back).toBeFocused()
     await safeTooltip(firstRow)

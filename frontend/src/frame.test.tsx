@@ -1157,3 +1157,21 @@ test('[web-auth/R4-S3] Log out that fails for another reason, from the Profile m
   expect(await screen.findByText(en.header.logoutError)).toBeTruthy()
   expect(screen.getByRole('heading', { name: en.cabinet.student })).toBeTruthy()
 })
+
+test('[web-content-structure/R4-S3] The skip link is the first focusable element and targets main', async () => {
+  backend('TEACHER')
+  open('/teacher', true)
+  await screen.findByRole('heading', { level: 1 })
+  const main = screen.getByRole('main')
+  const link = screen.getByRole('link', { name: en.frame.skipToMain })
+  expect(link.getAttribute('href')).toBe(`#${main.id}`)
+  expect(main.getAttribute('tabindex')).toBe('-1')
+  const rail = screen.getByRole('navigation', { name: en.rail.label })
+  const following = Node.DOCUMENT_POSITION_FOLLOWING
+  expect(link.compareDocumentPosition(rail) & following).toBeTruthy()
+  expect(link.compareDocumentPosition(main) & following).toBeTruthy()
+  fireEvent.click(link)
+  expect(document.activeElement).toBe(main)
+  await act(() => setUiLanguage('ru'))
+  expect(screen.getByRole('link', { name: ru.frame.skipToMain })).toBeTruthy()
+})

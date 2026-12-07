@@ -401,6 +401,8 @@ test('[web-content-structure/R4-S3] Keyboard order, Escape and focus return', as
       order.findIndex((entry) =>
         typeof name === 'string' ? entry === name : name.test(entry),
       )
+    const skip = at(en.frame.skipToMain)
+    expect(skip, order.join(' | ')).toBe(0)
     const add = at(en.courses.add)
     const first = at(`${en.courses.rename.action}: English B1`)
     const second = at(`${en.courses.rename.action}: Reading club`)
@@ -409,9 +411,10 @@ test('[web-content-structure/R4-S3] Keyboard order, Escape and focus return', as
     expect(first).toBeGreaterThan(add)
     expect(second).toBeGreaterThan(first)
     if (wide) {
-      expect(navItem).toBeGreaterThanOrEqual(0)
+      expect(navItem).toBeGreaterThan(skip)
       expect(navItem).toBeLessThan(add)
     } else {
+      expect(add).toBeGreaterThan(skip)
       expect(navItem).toBeGreaterThan(second)
       const nav = page.getByRole('navigation', { name: tabBarName })
       await expect(nav).toBeVisible()

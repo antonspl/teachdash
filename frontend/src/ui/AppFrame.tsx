@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { Outlet, useLocation, useNavigationType } from 'react-router'
 import { useAuth } from '../auth/AuthProvider'
 import styles from './AppFrame.module.css'
+import { MAIN_ID } from './Page'
 import { Rail } from './Rail'
 import { StatusMessage } from './StatusMessage'
 import { useIsWide } from './useIsWide'
@@ -94,6 +95,17 @@ export function AppFrame() {
 
   return (
     <LogoutFailed value={logoutMessage}>
+      <a
+        href={`#${MAIN_ID}`}
+        className={styles.skipLink}
+        onClick={(event) => {
+          // Move focus without adding a hash to the router's URL.
+          event.preventDefault()
+          document.getElementById(MAIN_ID)?.focus()
+        }}
+      >
+        {t('frame.skipToMain')}
+      </a>
       <div className={user && (wide ? styles.withRail : styles.withTabs)}>
         {wide ? navigation : null}
         <div ref={column} className={styles.column}>

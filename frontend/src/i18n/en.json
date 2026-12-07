@@ -173,6 +173,9 @@
     "wrongPassword": "The current password is incorrect. Please try again.",
     "passwordValidationFailed": "The passwords were not accepted. Please check them and try again."
   },
+  "frame": {
+    "skipToMain": "Skip to main content"
+  },
   "rail": {
     "label": "Main",
     "teachers": "Teachers",
