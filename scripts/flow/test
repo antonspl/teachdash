@@ -391,7 +391,7 @@ SH
 
   printf '[{"databaseId":1,"status":"in_progress","createdAt":"2026-12-05T12:00:00Z"}]\n' >"$pr_fix/runs.json"
   pr_ready 0
-  check "pr-ready with a running run: says CI running and the re-check command" "CI running; check again with: gh run list --workflow ci.yml --commit $(git -C "$sync" rev-parse HEAD) --event pull_request 0" "$pr_out $pr_rc"
+  check "pr-ready with a running run: says CI running and the re-check command" "CI running; check again with: gh run list --workflow ci.yml --commit $(git -C "$sync" rev-parse HEAD) --event pull_request --created \">=2026-12-05T11:00:00Z\" 0" "$pr_out $pr_rc"
 
   printf '[{"databaseId":1,"status":"in_progress","createdAt":"2026-12-05T12:00:00Z"}]\n' >"$pr_fix/runs.json"
   pr_ready 60
@@ -401,7 +401,7 @@ SH
   printf '[{"databaseId":1,"status":"completed","createdAt":"2026-12-05T10:00:00Z"}]\n' >"$pr_fix/runs.json"
   printf '{"jobs":[{"name":"ci-ok","conclusion":"success"}]}\n' >"$pr_fix/jobs-1.json"
   pr_ready 0
-  check "pr-ready never shows the old pass when the ready event is later" "CI running; check again with: gh run list --workflow ci.yml --commit $(git -C "$sync" rev-parse HEAD) --event pull_request 0" "$pr_out $pr_rc"
+  check "pr-ready never shows the old pass when the ready event is later" "CI running; check again with: gh run list --workflow ci.yml --commit $(git -C "$sync" rev-parse HEAD) --event pull_request --created \">=2026-12-05T11:00:00Z\" 0" "$pr_out $pr_rc"
 
   printf '#!/bin/sh\ncase "$*" in "pr ready"*) exit 0 ;; "pr view"*) echo 7 ;; *) exit 1 ;; esac\n' >"$work/fakepr/gh"
   pr_ready 0

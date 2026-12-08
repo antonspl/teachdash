@@ -31,6 +31,10 @@ done
 case $(printf '%s\n' "$checks" | awk -F'\t' '$2 == "ci-ok" { print $1 }') in
   pass) echo "CI: ci-ok is green" ;;
   pending)
+    # Only runs created since the latest ready event count; the run before it is the old pass (D16).
+    ready=$(gh api --paginate "repos/{owner}/{repo}/issues/$pr/timeline" \
+      --jq '.[] | select(.event == "ready_for_review") | .created_at' 2>/dev/null | sort | tail -n 1) || ready=
+    [ -n "$ready" ] && recheck="$recheck --created \">=$ready\""
     echo "CI running; check again with: $recheck"
     ;;
   *)
