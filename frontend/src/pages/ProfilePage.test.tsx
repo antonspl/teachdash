@@ -1583,6 +1583,15 @@ function noFocus() {
   expect(document.activeElement).toBe(document.body)
 }
 
+// jsdom keeps the focus on a control that became disabled, Chromium moves it to the body.
+// `blur()` does nothing on a disabled control, so focus the body itself.
+function dropFocus() {
+  document.body.tabIndex = -1
+  document.body.focus()
+  document.body.removeAttribute('tabindex')
+  expect(document.activeElement).toBe(document.body)
+}
+
 test('[web-profile/R5-S1] Save from the button keeps focus on it', async () => {
   // given
   const request = held()
@@ -1594,6 +1603,7 @@ test('[web-profile/R5-S1] Save from the button keeps focus on it', async () => {
   fireEvent.click(saveButton())
   await waitFor(() => expect(saves()).toHaveLength(1))
   expect(field(en.profile.name).disabled).toBe(true)
+  dropFocus() // as Chromium does when the focused control is disabled
   request.answer(userResponse('TEACHER'))
 
   // then
@@ -1615,6 +1625,7 @@ test('[web-profile/R5-S2] Enter in a field returns focus to that field', async (
     // when
     fireEvent.submit(field(en.profile.name).closest('form')!)
     await waitFor(() => expect(saves()).toHaveLength(1))
+    dropFocus() // as Chromium does when the focused control is disabled
     request.answer(
       outcome === 'success'
         ? userResponse('TEACHER')
@@ -1695,6 +1706,7 @@ test('[web-profile/R5-S5] A failed password change returns focus to the control 
   // when
   fireEvent.click(changeButton())
   await waitFor(() => expect(changes()).toHaveLength(1))
+  dropFocus() // as Chromium does when the focused control is disabled
   first.answer(problem(400, 'WRONG_PASSWORD'))
 
   // then
@@ -1777,6 +1789,26 @@ test('[web-profile/R5-S7] A form that is gone gets no restore', async () => {
   expect(focus).not.toHaveBeenCalled()
   expect(document.activeElement).toBe(document.body)
   focus.mockRestore()
+})
+
+test('[web-profile/R5-S8] Focus the person moved during the request stays', async () => {
+  // given
+  const request = held()
+  teacherWithPassword(() => request.response)
+  await openForm()
+  typePasswords('old-password', 'new-password-1')
+  changeButton().focus()
+  fireEvent.click(changeButton())
+  await waitFor(() => expect(changes()).toHaveLength(1))
+
+  // when
+  field(en.profile.name).focus()
+  request.answer(new Response(null, { status: 204 }))
+
+  // then
+  expect(await screen.findByText(en.profile.passwordChanged)).toBeTruthy()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(document.activeElement).toBe(field(en.profile.name))
 })
 
 test('[web-profile/R6-S1] An empty submit marks all three fields', async () => {

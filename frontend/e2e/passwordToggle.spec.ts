@@ -163,7 +163,7 @@ type Pick = {
 }
 
 // Searches word prefixes of the phrase and widths of the heading (at most its width on the
-// phone) for the first pair that `text-wrap: wrap` sets in 2 to 4 lines with the shortest
+// phone) for the first pair that `text-wrap: wrap` sets in exactly 2 lines with the shortest
 // line under 45% of the longest. It measures on a clone of the heading (same styles) so the
 // page keeps its balanced heading. Line widths come from a Range over the text; the Range
 // rects hold no trailing space. Waits for the fonts first.
@@ -204,7 +204,7 @@ async function pickUnevenTitle(heading: Locator): Promise<Pick> {
         if (count === 3 || count === words.length) {
           tried.push(`${count}w@${width}:[${lines.map(Math.round)}]`)
         }
-        if (lines.length >= 2 && lines.length <= 4 && ratio < 0.45) {
+        if (lines.length === 2 && ratio < 0.45) {
           picked = { title, width, diagnostics: '' }
           break search
         }
@@ -245,13 +245,12 @@ test('[web-client/R46-S2] A long Russian title wraps evenly on a phone', async (
   baseURL,
 }) => {
   await page.setViewportSize({ width: 360, height: 800 })
-  let title = LONG_PHRASE
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
   await page.route('**/api/teacher/courses/1', (route) =>
     route.fulfill({
       json: {
         id: '1',
-        title,
+        title: LONG_PHRASE,
         instructionLanguage: 'ru',
         targetLanguage: null,
       },
@@ -262,50 +261,62 @@ test('[web-client/R46-S2] A long Russian title wraps evenly on a phone', async (
   )
   await page.evaluate(([key]) => localStorage.setItem(key, 'ru'), [STORAGE_KEY])
   await page.goto('/teacher/courses/1')
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  const heading = page.getByRole('heading', { level: 1 })
+  await expect(heading).toHaveText(LONG_PHRASE)
+  await heading.evaluate(() => document.fonts.ready)
   await settle(page)
-  // Chromium balances the lines by its own search, so it only beats plain wrap when plain
-  // wrap is uneven. The fonts differ between platforms: pick a title that is uneven here.
-  const picked = await pickUnevenTitle(
-    page.getByRole('heading', { level: 1, name: title }),
-  )
+
+  // (a) the natural 360 width: balanced, no scroll, nothing cut off
+  const natural = await heading.evaluate((element) => {
+    const style = getComputedStyle(element)
+    const root = document.documentElement
+    return {
+      wrap: style.textWrapStyle,
+      textOverflow: style.textOverflow,
+      overflow: style.overflowX,
+      headingScroll: element.scrollWidth,
+      headingClient: element.clientWidth,
+      pageScroll: root.scrollWidth,
+      pageClient: root.clientWidth,
+      height: element.getBoundingClientRect().height,
+      lineHeight: parseFloat(style.lineHeight),
+    }
+  })
+  expect(natural.wrap).toBe('balance')
+  expect(natural.textOverflow).toBe('clip')
+  expect(natural.overflow).toBe('visible')
+  expect(natural.headingScroll).toBeLessThanOrEqual(natural.headingClient)
+  expect(natural.pageScroll).toBeLessThanOrEqual(natural.pageClient)
+  expect(natural.height).toBeGreaterThan(natural.lineHeight * 1.5)
+  await expect(heading).toHaveText(LONG_PHRASE)
+
+  // (b) Chromium balances the lines by its own search, so it only beats plain wrap when
+  // plain wrap is uneven. Fonts differ between platforms: pick a title and a width that
+  // plain wrap sets unevenly here, in 2 lines, and narrow the heading to it.
+  const picked = await pickUnevenTitle(heading)
   expect(
     picked.title,
     `no title and width that plain wrap sets unevenly: ${picked.diagnostics}`,
   ).not.toBeNull()
-  title = picked.title as string
-  await page.reload()
-  const heading = page.getByRole('heading', { level: 1, name: title })
-  await expect(heading).toBeVisible()
-  await heading.evaluate(async (element, width) => {
-    await document.fonts.ready
-    element.style.maxWidth = `${width}px`
-  }, picked.width)
+  await heading.evaluate(
+    (element, [title, width]) => {
+      element.textContent = title as string
+      element.style.maxWidth = `${width}px`
+    },
+    [picked.title, picked.width],
+  )
   await settle(page)
-
-  expect(
-    await heading.evaluate(
-      (element) => getComputedStyle(element).textWrapStyle,
-    ),
-  ).toBe('balance')
   const balanced = await lineWidths(heading)
-  expect(balanced.length).toBeGreaterThan(1)
-  await expect(heading).toHaveText(title)
-  const scroll = await page.evaluate(() => ({
-    scroll: document.documentElement.scrollWidth,
-    client: document.documentElement.clientWidth,
-  }))
-  expect(scroll.scroll).toBeLessThanOrEqual(scroll.client)
-
   await heading.evaluate((element) => {
     element.style.textWrap = 'wrap'
   })
   await settle(page)
   const plain = await lineWidths(heading)
   const ratio = (widths: number[]) => Math.min(...widths) / Math.max(...widths)
-  expect(plain.length).toBe(balanced.length)
+  expect(plain.length).toBe(2)
+  expect(balanced.length).toBe(2)
   expect(
     ratio(balanced),
     `balanced [${balanced.map(Math.round)}] plain [${plain.map(Math.round)}]: ${picked.diagnostics}`,
-  ).toBeGreaterThanOrEqual(ratio(plain))
+  ).toBeGreaterThan(ratio(plain))
 })
