@@ -26,8 +26,8 @@ Each group fixes only reads right after `goto`, `setViewportSize`, `click` or `w
 
 ## 4. Vitest (frontend/src)
 
-- [ ] 4.1 `PasswordHints` R14-S9: wait for the startup requests before `callsBefore` (confirm the URL). Proof: the file passes 50 times in a loop (`vitest run` repeated) and the assertion is unchanged.
-- [ ] 4.2 Sweep the Vitest suite for the same snapshot-before-startup pattern and the `getByRole('main')` sites (`frame.test.tsx:208`, `:630`, `:947`, `:1165`; `App.test.tsx:198`); fix only real races. Confirm `AdminTeachersPage` R1-S6 needs nothing. Proof: `npm test` green; the touched files pass 50 times in a loop.
+- [x] 4.1 `PasswordHints` R14-S9: wait for the startup requests before `callsBefore` (confirm the URL). Proof: the file passes 50 times in a loop (`vitest run` repeated) and the assertion is unchanged.
+- [x] 4.2 Sweep the Vitest suite for the same snapshot-before-startup pattern and the `getByRole('main')` sites (`frame.test.tsx:208`, `:630`, `:947`, `:1165`; `App.test.tsx:198`); fix only real races. Confirm `AdminTeachersPage` R1-S6 needs nothing. Proof: `npm test` green; the touched files pass 50 times in a loop.
 
 ## 5. Proofs (PR block "Proofs")
 
