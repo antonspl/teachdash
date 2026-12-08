@@ -3,7 +3,7 @@ import { IconButton } from './IconButton'
 import { Title } from './Title'
 import styles from './TitleBar.module.css'
 
-type Back = {
+export type Back = {
   label: string
   onClick: () => void
   avoidBelow: RefObject<HTMLElement | null>

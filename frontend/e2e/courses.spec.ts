@@ -531,6 +531,7 @@ test('[web-content-structure/R5-S1] A course title opens the course page', async
 }) => {
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
   await mockOneCourse(page)
+  await mockCoursePage(page)
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/teacher')
   await page.getByRole('link', { name: 'English B1' }).click()
@@ -545,12 +546,40 @@ test('[web-content-structure/R5-S1] A course title opens the course page', async
   ).toHaveAttribute('aria-current', 'page')
 })
 
-test('[web-content-structure/R5-S8] The rail stays on Courses on the course page', async ({
+async function mockCoursePage(page: Page) {
+  await page.route('**/api/teacher/courses/c1', (route) =>
+    route.fulfill({
+      json: {
+        id: 'c1',
+        title: 'English B1',
+        instructionLanguage: 'en',
+        targetLanguage: null,
+      },
+    }),
+  )
+  await page.route('**/api/teacher/courses/c1/lessons', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: 'l1',
+          title: 'Greetings',
+          position: 1,
+          createdAt: '',
+          updatedAt: '',
+        },
+      ],
+    }),
+  )
+}
+
+test('[web-content-structure/R5-S8] The rail stays on Courses and the phone has a way back', async ({
   page,
   playwright,
   baseURL,
 }) => {
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockOneCourse(page)
+  await mockCoursePage(page)
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/teacher/courses/c1')
   await expect(
@@ -559,4 +588,25 @@ test('[web-content-structure/R5-S8] The rail stays on Courses on the course page
   await expect(
     page.getByRole('button', { name: new RegExp(`^${en.titleBar.back}`) }),
   ).toHaveCount(0)
+
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.goto('/teacher/courses/c1')
+  const heading = page.getByRole('heading', { level: 1 })
+  await expect(heading).toHaveText('English B1')
+  const back = page.getByRole('button', {
+    name: `${en.titleBar.back}: ${en.rail.courses}`,
+  })
+  await expect(back).toBeVisible()
+  await expect(page.locator('p').filter({ hasText: /^Courses$/ })).toBeVisible()
+  await expect(
+    page
+      .getByRole('navigation', { name: en.rail.label })
+      .getByRole('link', { name: en.rail.courses }),
+  ).toHaveAttribute('aria-current', 'page')
+  await back.click()
+  await expect(page).toHaveURL(/\/teacher$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    en.rail.courses,
+  )
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
 })

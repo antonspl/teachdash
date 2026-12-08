@@ -1,0 +1,718 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
+import { MemoryRouter, type InitialEntry } from 'react-router'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import '../i18n'
+import { App } from '../App'
+import en from '../i18n/en.json'
+import { setWide } from '../test-viewport'
+
+const fetchMock = vi.fn()
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', fetchMock)
+  setWide(true)
+})
+
+afterEach(() => {
+  cleanup()
+  fetchMock.mockReset()
+  vi.unstubAllGlobals()
+})
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+function problem(status: number, code: string, errors?: unknown[]) {
+  return new Response(JSON.stringify({ status, code, errors }), {
+    status,
+    headers: { 'Content-Type': 'application/problem+json' },
+  })
+}
+
+const teacher = {
+  id: '1',
+  name: 'Anna Smith',
+  email: 'anna@example.com',
+  role: 'TEACHER',
+  timeZone: 'UTC',
+}
+
+const course = {
+  id: 'c1',
+  title: 'English B1',
+  instructionLanguage: 'en',
+  targetLanguage: null,
+}
+
+function lesson(id: string, title: string, position: number) {
+  return { id, title, position, createdAt: '', updatedAt: '' }
+}
+
+const greetings = lesson('l1', 'Greetings', 1)
+const market = lesson('l2', 'At the market', 2)
+const past = lesson('l3', 'Past simple', 3)
+
+type Route = (init: RequestInit) => Response | Promise<Response>
+
+// Answers by "METHOD path" (the lessons list is "GET teacher/courses/c1/lessons").
+function backend(routes: Record<string, Route> = {}) {
+  fetchMock.mockImplementation((url: string, init: RequestInit = {}) => {
+    const key = `${init.method ?? 'GET'} ${String(url).replace('/api/', '')}`
+    if (routes[key]) {
+      return Promise.resolve(routes[key](init))
+    }
+    if (key === 'GET me') {
+      return Promise.resolve(json(teacher))
+    }
+    if (key === 'GET teacher/courses/c1') {
+      return Promise.resolve(json(course))
+    }
+    if (key === 'GET teacher/courses/c1/lessons') {
+      return Promise.resolve(json([greetings, market]))
+    }
+    return Promise.resolve(problem(500, 'INTERNAL_ERROR'))
+  })
+}
+
+function calls(method: string, path: string) {
+  return fetchMock.mock.calls.filter(
+    (call: unknown[]) =>
+      String(call[0]) === `/api/${path}` &&
+      ((call[1] as RequestInit | undefined)?.method ?? 'GET') === method,
+  )
+}
+
+function bodyOf(call: unknown[]) {
+  return JSON.parse((call[1] as RequestInit).body as string) as unknown
+}
+
+function open(entry: InitialEntry = '/teacher/courses/c1') {
+  window.history.replaceState(null, '', '/teacher/courses/c1')
+  return render(
+    <MemoryRouter initialEntries={[entry]}>
+      <App />
+    </MemoryRouter>,
+  )
+}
+
+const LESSONS = 'teacher/courses/c1/lessons'
+
+function held() {
+  let release: (response: Response) => void = () => undefined
+  const response = new Promise<Response>((resolve) => {
+    release = resolve
+  })
+  return { response, release }
+}
+
+function heading() {
+  return screen.getByRole('heading', { level: 1 })
+}
+
+function addButton() {
+  return screen.findByRole<HTMLButtonElement>('button', {
+    name: en.lessons.add,
+  })
+}
+
+function rows() {
+  const table = screen.getByRole('table', { name: en.lessons.tableLabel })
+  return within(table).getAllByRole('row').slice(1)
+}
+
+function rowTitles() {
+  return rows().map((row) => within(row).getAllByRole('cell')[0].textContent)
+}
+
+async function tableLoaded() {
+  await screen.findByRole('table', { name: en.lessons.tableLabel })
+}
+
+function titleField() {
+  return screen.getByLabelText<HTMLInputElement>(en.lessons.create.titleLabel)
+}
+
+function type(value: string) {
+  fireEvent.change(titleField(), { target: { value } })
+}
+
+async function openCreate() {
+  fireEvent.click(await addButton())
+  return screen.findByRole('dialog')
+}
+
+function submitCreate() {
+  fireEvent.click(
+    screen.getByRole('button', { name: en.lessons.create.submit }),
+  )
+}
+
+async function openRename(title: string) {
+  const opener = await screen.findByRole<HTMLButtonElement>('button', {
+    name: `Rename: ${title}`,
+  })
+  fireEvent.click(opener)
+  return { dialog: await screen.findByRole('dialog'), opener }
+}
+
+function submitRename() {
+  fireEvent.click(
+    screen.getByRole('button', { name: en.lessons.rename.submit }),
+  )
+}
+
+test('[web-content-structure/R5-S2] Each lesson is shown in order with its position and actions', async () => {
+  backend({ [`GET ${LESSONS}`]: () => json([greetings, market, past]) })
+  open()
+  await tableLoaded()
+
+  const table = screen.getByRole('table', { name: en.lessons.tableLabel })
+  expect(
+    within(table)
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent),
+  ).toEqual([en.lessons.columns.title, en.lessons.columns.actions])
+  expect(rowTitles()).toEqual(['1Greetings', '2At the market', '3Past simple'])
+  const [first] = rows()
+  expect(
+    within(first)
+      .getAllByRole('button')
+      .map((button) => [button.textContent, button.getAttribute('aria-label')]),
+  ).toEqual([
+    ['Rename', 'Rename: Greetings'],
+    ['Up', 'Up: Greetings'],
+    ['Down', 'Down: Greetings'],
+    ['Delete', 'Delete: Greetings'],
+  ])
+  expect(within(first).queryByRole('link')).toBeNull()
+  expect(heading().textContent).toBe('English B1')
+  expect(screen.queryByText(/\b3\b/, { selector: 'h1 *' })).toBeNull()
+})
+
+test('[web-content-structure/R5-S3] The title is shown at once on a deep link', async () => {
+  for (const entry of [
+    '/teacher/courses/c1',
+    { pathname: '/teacher/courses/c1', state: { title: 'English B1' } },
+  ]) {
+    const courseRequest = held()
+    const list = held()
+    backend({
+      'GET teacher/courses/c1': () => courseRequest.response,
+      [`GET ${LESSONS}`]: () => list.response,
+    })
+    open(entry)
+
+    expect(await screen.findByText(en.ui.loading)).toBeTruthy()
+    expect(heading().textContent).toBe(
+      typeof entry === 'string' ? en.lessons.pageTitleFallback : 'English B1',
+    )
+    expect(screen.queryByRole('button', { name: en.lessons.add })).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+    courseRequest.release(json({ ...course, title: 'English B1 (real)' }))
+    list.release(json([greetings]))
+    await tableLoaded()
+    expect(heading().textContent).toBe('English B1 (real)')
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R5-S4] A course without lessons', async () => {
+  backend({ [`GET ${LESSONS}`]: () => json([]) })
+  open()
+
+  expect(await screen.findByText(en.lessons.empty)).toBeTruthy()
+  expect(await addButton()).toBeTruthy()
+  expect(screen.getAllByRole('button', { name: en.lessons.add })).toHaveLength(
+    1,
+  )
+  expect(screen.queryByRole('table')).toBeNull()
+})
+
+test('[web-content-structure/R5-S5] A failed load can be retried', async () => {
+  const runs = [
+    {
+      entry: '/teacher/courses/c1',
+      failing: `GET ${LESSONS}`,
+      heading: 'English B1',
+    },
+    {
+      entry: {
+        pathname: '/teacher/courses/c1',
+        state: { title: 'English B1' },
+      },
+      failing: 'GET teacher/courses/c1',
+      heading: 'English B1',
+    },
+    {
+      entry: '/teacher/courses/c1',
+      failing: 'GET teacher/courses/c1',
+      heading: en.lessons.pageTitleFallback,
+    },
+  ]
+  for (const run of runs) {
+    let failing = true
+    backend({
+      [run.failing]: () =>
+        failing
+          ? problem(500, 'INTERNAL_ERROR')
+          : json(run.failing.endsWith('lessons') ? [greetings] : course),
+    })
+    open(run.entry)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain(en.lessons.loadFailed)
+    expect(heading().textContent).toBe(run.heading)
+    expect(screen.queryByRole('button', { name: en.lessons.add })).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+    failing = false
+    fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
+    await tableLoaded()
+    expect(await addButton()).toBeTruthy()
+    expect(heading().textContent).toBe('English B1')
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R5-S6] An unknown or foreign course is not found', async () => {
+  const notFound = () => problem(404, 'NOT_FOUND')
+  const runs: Record<string, Route>[] = [
+    { 'GET teacher/courses/c1': notFound, [`GET ${LESSONS}`]: notFound },
+    { 'GET teacher/courses/c1': notFound },
+    { [`GET ${LESSONS}`]: notFound },
+  ]
+  for (const routes of runs) {
+    backend(routes)
+    open()
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      en.lessons.courseNotFound,
+    )
+    expect(heading().textContent).toBe(en.lessons.pageTitleFallback)
+    expect(
+      screen
+        .getByRole('link', { name: en.lessons.toCourses })
+        .getAttribute('href'),
+    ).toBe('/teacher')
+    expect(screen.queryByRole('button', { name: en.lessons.add })).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByText('English B1')).toBeNull()
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R5-S7] The session ends during a request', async () => {
+  const unauthenticated = () => problem(401, 'UNAUTHENTICATED')
+  const runs: Record<string, Route>[] = [
+    { 'GET teacher/courses/c1': unauthenticated },
+    { [`GET ${LESSONS}`]: unauthenticated },
+    { [`POST ${LESSONS}`]: unauthenticated },
+    { [`PATCH ${LESSONS}/l1`]: unauthenticated },
+  ]
+  for (const [index, routes] of runs.entries()) {
+    backend(routes)
+    open()
+    if (index === 2) {
+      await openCreate()
+      type('Lesson')
+      submitCreate()
+    } else if (index === 3) {
+      await openRename('Greetings')
+      submitRename()
+    }
+    expect(
+      await screen.findByRole('heading', { name: en.login.title }),
+    ).toBeTruthy()
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R6-S1] The create dialog starts empty', async () => {
+  backend()
+  open()
+  const dialog = await openCreate()
+
+  expect(within(dialog).getByText(en.lessons.create.title)).toBeTruthy()
+  expect(titleField().value).toBe('')
+  expect(document.activeElement).toBe(titleField())
+  expect(
+    within(dialog)
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+      .filter(Boolean),
+  ).toEqual([en.lessons.create.cancel, en.lessons.create.submit])
+  expect(
+    within(dialog)
+      .getByRole('button', { name: en.lessons.create.submit })
+      .querySelector('svg'),
+  ).toBeNull()
+})
+
+test('[web-content-structure/R6-S2] A lesson is created and appears last', async () => {
+  backend({ [`POST ${LESSONS}`]: () => json(past, 201) })
+  open()
+  await tableLoaded()
+  const add = await addButton()
+  await openCreate()
+  type('Past simple')
+  submitCreate()
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(bodyOf(calls('POST', LESSONS)[0])).toEqual({ title: 'Past simple' })
+  expect(rowTitles()).toEqual(['1Greetings', '2At the market', '3Past simple'])
+  expect(screen.getByRole('status').textContent).toBe(
+    'Lesson “Past simple” added.',
+  )
+  expect(document.activeElement).toBe(add)
+})
+
+test('[web-content-structure/R6-S3] The first lesson replaces the empty state', async () => {
+  backend({
+    [`GET ${LESSONS}`]: () => json([]),
+    [`POST ${LESSONS}`]: () => json(greetings, 201),
+  })
+  open()
+  await screen.findByText(en.lessons.empty)
+  await openCreate()
+  type('Greetings')
+  submitCreate()
+
+  await tableLoaded()
+  expect(screen.queryByText(en.lessons.empty)).toBeNull()
+  expect(rowTitles()).toEqual(['1Greetings'])
+  expect(screen.getByRole('status').textContent).toBe(
+    'Lesson “Greetings” added.',
+  )
+})
+
+test('[web-content-structure/R6-S4] Title errors are shown by the backend codes under Title', async () => {
+  const runs = [
+    { code: 'REQUIRED', value: '' },
+    { code: 'TOO_LONG', value: 'x' },
+    { code: 'INVALID_FORMAT', value: '!!!' },
+  ]
+  for (const run of runs) {
+    backend({
+      [`POST ${LESSONS}`]: () =>
+        problem(400, 'VALIDATION_FAILED', [{ field: 'title', code: run.code }]),
+    })
+    open()
+    const dialog = await openCreate()
+    type(run.value)
+    submitCreate()
+
+    const message = await within(dialog).findByText(
+      en.fieldErrors[run.code as keyof typeof en.fieldErrors],
+    )
+    expect(calls('POST', LESSONS)).toHaveLength(1)
+    expect(titleField().getAttribute('aria-invalid')).toBe('true')
+    expect(titleField().getAttribute('aria-describedby')).toContain(message.id)
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+    expect(titleField().value).toBe(run.value)
+    await waitFor(() => expect(document.activeElement).toBe(titleField()))
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R6-S6] The lesson limit is shown as a banner', async () => {
+  const many = Array.from({ length: 100 }, (_, index) =>
+    lesson(`x${index}`, `Lesson ${index + 1}`, index + 1),
+  )
+  backend({
+    [`GET ${LESSONS}`]: () => json(many),
+    [`POST ${LESSONS}`]: () => problem(409, 'LESSON_LIMIT_REACHED'),
+  })
+  open()
+  await tableLoaded()
+  const dialog = await openCreate()
+  type('Lesson 101')
+  expect(
+    screen.getByRole<HTMLButtonElement>('button', {
+      name: en.lessons.create.submit,
+    }).disabled,
+  ).toBe(false)
+  submitCreate()
+
+  expect((await within(dialog).findByRole('alert')).textContent).toBe(
+    en.errors.LESSON_LIMIT_REACHED,
+  )
+  expect(dialog.querySelector('[aria-invalid="true"]')).toBeNull()
+  expect(titleField().value).toBe('Lesson 101')
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  expect(rows()).toHaveLength(100)
+})
+
+test('[web-content-structure/R6-S7] Another failure shows the generic banner', async () => {
+  const answers = [
+    () => problem(500, 'INTERNAL_ERROR'),
+    () =>
+      problem(400, 'VALIDATION_FAILED', [
+        { field: 'title', code: 'SOMETHING_NEW' },
+      ]),
+  ]
+  for (const answer of answers) {
+    backend({ [`POST ${LESSONS}`]: answer })
+    open()
+    const dialog = await openCreate()
+    type('Past simple')
+    submitCreate()
+
+    expect(await within(dialog).findByRole('alert')).toBeTruthy()
+    expect(dialog.querySelector('[aria-invalid="true"]')).toBeNull()
+    expect(titleField().value).toBe('Past simple')
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R6-S8] The dialog is locked while the request runs', async () => {
+  const create = held()
+  backend({ [`POST ${LESSONS}`]: () => create.response })
+  open()
+  const dialog = await openCreate()
+  type('Past simple')
+  submitCreate()
+
+  const submit = await within(dialog).findByRole<HTMLButtonElement>('button', {
+    name: en.lessons.create.submitting,
+  })
+  expect(submit.disabled).toBe(true)
+  expect(submit.getAttribute('aria-busy')).toBe('true')
+  expect(
+    within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: en.lessons.create.cancel,
+    }).disabled,
+  ).toBe(true)
+  expect(
+    within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: en.ui.closeDialog,
+    }).disabled,
+  ).toBe(true)
+  fireEvent(dialog, new Event('cancel', { cancelable: true }))
+  expect(screen.queryByRole('dialog')).toBeTruthy()
+  create.release(json(past, 201))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})
+
+test('[web-content-structure/R6-S9] Cancel and Escape close the dialog without a request', async () => {
+  backend()
+  open()
+  await tableLoaded()
+  const add = await addButton()
+
+  for (const close of ['cancel', 'escape']) {
+    const dialog = await openCreate()
+    type('Past simple')
+    if (close === 'cancel') {
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: en.lessons.create.cancel }),
+      )
+    } else {
+      fireEvent(dialog, new Event('cancel', { cancelable: true }))
+    }
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(document.activeElement).toBe(add)
+  }
+  expect(calls('POST', LESSONS)).toHaveLength(0)
+  expect(rowTitles()).toEqual(['1Greetings', '2At the market'])
+  await openCreate()
+  expect(titleField().value).toBe('')
+})
+
+test('[web-content-structure/R6-S10] The rename dialog starts with the current title', async () => {
+  backend()
+  open()
+  const { dialog } = await openRename('Greetings')
+
+  expect(within(dialog).getByText(en.lessons.rename.title)).toBeTruthy()
+  expect(titleField().value).toBe('Greetings')
+  expect(document.activeElement).toBe(titleField())
+  expect(
+    within(dialog)
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+      .filter(Boolean),
+  ).toEqual([en.lessons.create.cancel, en.lessons.rename.submit])
+})
+
+test('[web-content-structure/R6-S11] A renamed lesson changes in place', async () => {
+  backend({
+    [`PATCH ${LESSONS}/l2`]: () => json(lesson('l2', 'At the shop', 2)),
+  })
+  open()
+  const { opener } = await openRename('At the market')
+  type('At the shop')
+  submitRename()
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(bodyOf(calls('PATCH', `${LESSONS}/l2`)[0])).toEqual({
+    title: 'At the shop',
+  })
+  expect(rowTitles()).toEqual(['1Greetings', '2At the shop'])
+  expect(screen.getByRole('status').textContent).toBe(
+    'Lesson renamed to “At the shop”.',
+  )
+  expect(document.activeElement).toBe(opener)
+})
+
+test('[web-content-structure/R6-S12] Rename errors and the busy state follow the create dialog', async () => {
+  backend({
+    [`PATCH ${LESSONS}/l1`]: () =>
+      problem(400, 'VALIDATION_FAILED', [{ field: 'title', code: 'TOO_LONG' }]),
+  })
+  open()
+  const { dialog } = await openRename('Greetings')
+  type('Hi')
+  submitRename()
+  await within(dialog).findByText(en.fieldErrors.TOO_LONG)
+  expect(titleField().getAttribute('aria-invalid')).toBe('true')
+  expect(titleField().value).toBe('Hi')
+  expect(rowTitles()[0]).toBe('1Greetings')
+  await waitFor(() => expect(document.activeElement).toBe(titleField()))
+  cleanup()
+  fetchMock.mockReset()
+
+  backend({ [`PATCH ${LESSONS}/l1`]: () => problem(500, 'INTERNAL_ERROR') })
+  open()
+  const second = await openRename('Greetings')
+  type('Hi')
+  submitRename()
+  expect(await within(second.dialog).findByRole('alert')).toBeTruthy()
+  expect(titleField().value).toBe('Hi')
+  cleanup()
+  fetchMock.mockReset()
+
+  const rename = held()
+  backend({ [`PATCH ${LESSONS}/l1`]: () => rename.response })
+  open()
+  const third = await openRename('Greetings')
+  submitRename()
+  const submit = await within(third.dialog).findByRole<HTMLButtonElement>(
+    'button',
+    { name: en.lessons.rename.submitting },
+  )
+  expect(submit.disabled).toBe(true)
+  expect(submit.getAttribute('aria-busy')).toBe('true')
+  fireEvent(third.dialog, new Event('cancel', { cancelable: true }))
+  expect(screen.queryByRole('dialog')).toBeTruthy()
+  rename.release(json(greetings))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})
+
+test('[web-content-structure/R6-S13] A lesson that no longer exists', async () => {
+  let reloaded = false
+  backend({
+    [`GET ${LESSONS}`]: () => {
+      const answer = json(reloaded ? [market] : [greetings, market])
+      reloaded = true
+      return answer
+    },
+    [`PATCH ${LESSONS}/l1`]: () => problem(404, 'NOT_FOUND'),
+  })
+  open()
+  await openRename('Greetings')
+  submitRename()
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    en.lessons.errors.gone,
+  )
+  await waitFor(() => expect(calls('GET', LESSONS)).toHaveLength(2))
+  expect(rowTitles()).toEqual(['2At the market'])
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: 'Rename: At the market' }),
+  )
+  cleanup()
+  fetchMock.mockReset()
+
+  backend({
+    [`GET ${LESSONS}`]: () => json([greetings]),
+    [`PATCH ${LESSONS}/l1`]: () => problem(404, 'NOT_FOUND'),
+  })
+  open()
+  await openRename('Greetings')
+  submitRename()
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitFor(() => expect(calls('GET', LESSONS)).toHaveLength(2))
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: en.lessons.add }),
+  )
+  cleanup()
+  fetchMock.mockReset()
+
+  backend({ [`POST ${LESSONS}`]: () => problem(404, 'NOT_FOUND') })
+  open()
+  await openCreate()
+  type('Past simple')
+  submitCreate()
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    en.lessons.courseNotFound,
+  )
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByText(en.lessons.errors.gone)).toBeNull()
+  expect(document.activeElement).toBe(heading())
+})
+
+test('[web-content-structure/R6-S14] The status is replaced by the next action', async () => {
+  backend({
+    [`POST ${LESSONS}`]: () => json(past, 201),
+    [`PATCH ${LESSONS}/l1`]: () => json(lesson('l1', 'Hello', 1)),
+  })
+  open()
+  await openCreate()
+  type('Past simple')
+  submitCreate()
+  expect((await screen.findByRole('status')).textContent).toBe(
+    'Lesson “Past simple” added.',
+  )
+
+  await openRename('Greetings')
+  expect(screen.queryByRole('status')).toBeNull()
+  type('Hello')
+  submitRename()
+  await waitFor(() =>
+    expect(screen.getByRole('status').textContent).toBe(
+      'Lesson renamed to “Hello”.',
+    ),
+  )
+  expect(screen.getAllByRole('status')).toHaveLength(1)
+})
+
+test('[web-content-structure/R6-S15] "Add lesson" is offered only once the list has loaded', async () => {
+  const list = held()
+  backend({ [`GET ${LESSONS}`]: () => list.response })
+  open()
+  expect(await screen.findByText(en.ui.loading)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: en.lessons.add })).toBeNull()
+  list.release(json([greetings]))
+  expect(await addButton()).toBeTruthy()
+  cleanup()
+  fetchMock.mockReset()
+
+  let failing = true
+  backend({
+    [`GET ${LESSONS}`]: () =>
+      failing ? problem(500, 'INTERNAL_ERROR') : json([greetings]),
+  })
+  open()
+  await screen.findByRole('alert')
+  expect(screen.queryByRole('button', { name: en.lessons.add })).toBeNull()
+  failing = false
+  fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
+  expect(await addButton()).toBeTruthy()
+})

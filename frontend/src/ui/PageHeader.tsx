@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import styles from './PageHeader.module.css'
 import { Title } from './Title'
-import { TitleBar } from './TitleBar'
+import { TitleBar, type Back } from './TitleBar'
 
 // The page's title bar: the h1, a muted count beside it and the page action, in one
 // wrapping row (the count and the action share a wrapper: full width under the h1 below 64rem, the rest of the row from 64rem). The count
@@ -11,11 +11,14 @@ export function PageHeader({
   count,
   action,
   phoneTitleBar,
+  back,
 }: {
   title: string
   count?: string
   action?: ReactNode
   phoneTitleBar?: boolean
+  // The phone title bar's back button and parent line; pass it only below 64rem.
+  back?: Back
 }) {
   const className = phoneTitleBar
     ? `${styles.header} ${styles.withPhoneTitleBar}`
@@ -24,7 +27,7 @@ export function PageHeader({
   return (
     <div className={className}>
       {phoneTitleBar ? (
-        <TitleBar title={title} />
+        <TitleBar title={title} back={back} />
       ) : (
         <Title tabIndex={-1} noMargin>
           {title}

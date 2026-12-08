@@ -126,7 +126,7 @@
 
 /* A numbered name: the muted number keeps its width (tabular figures), the title wraps beside
    it and never under it. */
-.numbered {
+.nameLine.numbered {
   flex-wrap: nowrap;
 }
 
