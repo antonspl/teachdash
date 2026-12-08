@@ -11,12 +11,19 @@ Source: issue #206 (redesign step 8) and `.agents/reports/ui-profile-page/fronte
 5. Add `text-wrap: balance` to `Title` and the `Section` heading (shared CSS; it reaches every page that uses them).
 6. Out of scope: converting outer margins to gap in shared components; a persistent password-rule hint; the #212 language-name sort.
 7. Fold #247: the Show/Hide toggle keeps a constant width and the input does not shift when it switches, in en and ru, desktop and 360; scenarios cover the profile page and also login and set-password (shared `PasswordInput`). This change closes #247 as well as #206.
-8. Screenshots: desktop 1280x800, teacher, en: `/profile` default; the password form after an empty submit; a crop of the profile form after a save with the success banner and focus on Save; plus one full-screen 360 ru `/profile` shot. Other 360 and ru coverage goes to tests and the live check. No "before" set.
+8. Screenshots: desktop 1280x800, teacher, en: `/profile` default; the password form after an empty submit; a crop of the profile form after a save with the success banner and focus on Save; plus one full-screen 360 ru `/profile` shot. Other 360 and ru coverage goes to tests and the live check. No "before" set. (Two crops are added by decision 12.)
+
+Fix round after the spec critic (`.agents/reports/ui-profile-page/frontend-spec-critic-1.md`), the engineer's decisions:
+
+9. Focus restore (F1, F2, F9): an effect-based restore (in the forms, or by extending `useFieldErrors`, which already has `submitActive`) that runs once the fields are enabled again, not in the `finally`; a pending R17 focus wins whatever the effect order. When no form control had focus at the start of the request (Safari and Firefox on macOS and touch do not focus a clicked button), the submit button is remembered as the target. A phone-safari click scenario is added. No restore when the form is no longer connected (`isConnected` guard), after a 401 or a navigation in the middle of the request; one sentence in R5.
+10. Password form errors (F3): an empty field always shows `fieldErrors.REQUIRED`, which takes precedence over the "passwords don't match" hint in the shared repeat slot; `repeat` is added to the `useFieldErrors` keys of the password form. After a submit, focus goes to the first field from the top that has any error (R6 or R14). Example scenario: current password filled, new password too short, repeat empty: focus on the new password field (existing R14-S12 behaviour) and the repeat field shows REQUIRED.
+11. Toggle width (F4, option A): the Button's stacked-labels technique (today only in the busy branch) is generalised into a shared `Button` option that reserves the width of the widest label, and `PasswordInput` uses it for the Show/Hide toggle. The `Button` change and its tests are in Impact, design and tasks. R45-S1 and R45-S2 must fail on current main in ru (the red-before proof), with the measurement stated in the scenario and the task.
+12. Evidence and docs (F5-F8): the shot list gets two more crops (the toggle in its Hide state in ru; the password form after a successful change with the focus ring and the banner); the R5 end-state assertions run on phone-safari as well as Chromium; a task updates `design-code.md` (Accessibility "Focus after actions", Fields) and `accessibility-patterns.md` for the new focus and toggle-width rules; R46-S1, R46-S2 and R6-S3 are reworded so each is testable.
 
 ## Research
 
 - **frontend-researcher-1 (profile page against the design code).** The page already follows the design code (title bar, intro, banners, labels, fields, select, buttons, busy labels, spacing, width, no horizontal scroll at 360 in en and ru). Real gaps: G1 focus falls to `<body>` in Chromium during and after Save and Change password because both forms disable their fields while sending; G2 `PasswordForm` has no `noValidate`, so an empty submit shows the browser bubble instead of the inline `fieldErrors.REQUIRED` that `ProfileForm` shows; G3 `Title` and the `Section` heading have no `text-wrap: balance`. Report: `.agents/reports/ui-profile-page/frontend-researcher-1.md`.
-- **Fold research (no report file).** Fold #247 only: the password Show/Hide toggle (`frontend/src/ui/PasswordInput.tsx`) changes width when its label switches and shifts the input; `PasswordInput` is shared with the login and set-password pages, so one component fix covers all three; the merged #197 has the Button stacked-label technique the fix can reuse. #246, #165 (except the profile part), #213, #154, #44, #244 and #212 stay separate. The researcher saw no shift on the page while the issue claims one: the implementer first confirms the shift on current main (en and ru, desktop and 360); if it does not reproduce, requirement web-client R45 still pins the constant width with a test.
+- **Fold research (no report file).** Fold #247 only: the password Show/Hide toggle (`frontend/src/ui/PasswordInput.tsx`) changes width when its label switches and shifts the input; `PasswordInput` is shared with the login and set-password pages, so one component fix covers all three; the merged #197 has the Button stacked-label technique, which exists only in the busy branch and is generalised by decision 11. #246, #165 (except the profile part), #213, #154, #44, #244 and #212 stay separate. The researcher listed the toggle as compliant without pressing it; by the code the input must shift in ru (the toggle has no min-width and the input is `flex: 1`). R45-S1 and R45-S2 must fail on current main in ru before the fix (decision 11); if the shift does not reproduce in en, R45 still pins the constant width with a test.
 
 ## Why
 
@@ -24,9 +31,9 @@ Issue #206 asks for the profile page to follow `design-code.md` on desktop and a
 
 ## What Changes
 
-- After Save or Change password ends, focus returns to a named control instead of `<body>` (web-profile R5).
-- The password form validates inline: an empty field shows the translated `fieldErrors.REQUIRED` under it and the first empty field takes focus; no browser bubble (web-profile R6).
-- The Show/Hide toggle keeps one width and the input does not shift, on the profile, login and set-password pages (web-client R45).
+- After Save or Change password ends, focus returns to a named control instead of `<body>`: the control that had it, else the submit button (web-profile R5).
+- The password form validates inline: an empty field always shows the translated `fieldErrors.REQUIRED` under it (also in the repeat slot, ahead of the mismatch hint) and the first field with an error takes focus; no browser bubble (web-profile R6).
+- The Show/Hide toggle keeps one width and the input does not shift, on the profile, login and set-password pages, through a shared `Button` option that reserves the widest label (web-client R45).
 - `Title` and the `Section` heading get `text-wrap: balance` (web-client R46).
 
 ## Capabilities
@@ -42,7 +49,7 @@ None. R3 (Change password), R2, web-client R13-S4, R14-S12, R17-S3, R17-S8, R29-
 
 ## Impact
 
-Frontend only: `ProfileForm.tsx`, `PasswordForm.tsx`, `PasswordInput.tsx` (and a small CSS rule), `Title.module.css`, `Section.module.css`, their tests and Playwright specs. No backend, API, migration, dependency, i18n key or design token change. `FRONTEND_CAPABILITIES` already lists `web-profile` and `web-client`. Closes #206 and #247; #165 stays open for login and set-password.
+Frontend only: `ProfileForm.tsx`, `PasswordForm.tsx`, `PasswordInput.tsx`, the shared `Button.tsx` / `Button.module.css` (a reserve-width option) and `Button.test.tsx`, `useFieldErrors.ts` and its test (if the focus restore is built there), `Title.module.css`, `Section.module.css`, their tests and Playwright specs, and `.agents/design/design-code.md` and `accessibility-patterns.md` (focus and toggle-width rules). No backend, API, migration, dependency, i18n key or design token change. `FRONTEND_CAPABILITIES` already lists `web-profile` and `web-client`. Closes #206 and #247; #165 stays open for login and set-password.
 
 ## Out of scope
 

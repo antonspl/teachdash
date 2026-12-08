@@ -4,39 +4,52 @@
 
 ### Requirement: R5 Focus after a request ends
 
-When the request of the profile form or the password form ends, focus SHALL return to the control that had it when the request started, so it never stays on `<body>`; after a successful password change, when the fields are emptied, it SHALL go to the "Change password" button. Focus that web-client R17 places on a field with a backend error SHALL NOT be overridden. The fields stay disabled while the request runs.
+When a form request ends, focus SHALL return to the form control that had it at the start, or to the submit button when none had it (Safari, Firefox on macOS and touch do not focus a clicked button), never to `<body>`; after a password success, to "Change password". The restore SHALL run once the fields are enabled, web-client R17 focus on an errored field SHALL win, and a form no longer connected SHALL get none.
 
 #### Scenario: web-profile/R5-S1 Save from the button keeps focus on it
-- **GIVEN** a logged-in teacher on `/profile` in Chromium, the "Save" button focused, and the save request is held
+- **GIVEN** a logged-in teacher on `/profile`, the "Save" button focused, and the save request is held
 - **WHEN** the button is pressed with the keyboard, the request is answered successfully and the request ends
 - **THEN** the focus is on "Save" and the success message is shown
 - **AND** the fields were disabled while the request ran (web-client R13-S4 still holds)
+- **AND** the same end state holds in `desktop-chromium`, `phone-chrome` and `phone-safari`
 
 #### Scenario: web-profile/R5-S2 Enter in a field returns focus to that field
-- **GIVEN** a logged-in teacher on `/profile` in Chromium with the focus in the name field, and the save request is held
+- **GIVEN** a logged-in teacher on `/profile` with the focus in the name field, and the save request is held
 - **WHEN** the teacher presses Enter and the request ends, in one run with success and in another with a 500
 - **THEN** in both runs the focus is on the name field
 - **AND** in the second run a translated error is shown and the form can be submitted again
+- **AND** the same end state holds in `desktop-chromium`, `phone-chrome` and `phone-safari`
 
 #### Scenario: web-profile/R5-S3 A field error keeps the focus R17 gives it
 - **GIVEN** a logged-in teacher on `/profile` with the focus on "Save", and the backend answers the save with status 400, code `VALIDATION_FAILED` and `errors` `[{field: "nativeLanguage", code: "INVALID_FORMAT"}]`
 - **WHEN** "Save" is pressed and the request ends
-- **THEN** the focus is on the native language select, not on "Save" (web-client R17-S3)
+- **THEN** the focus is on the native language select, not on "Save" (web-client R17-S3), in both orders of the restore effect and the R17 focus effect
 
 #### Scenario: web-profile/R5-S4 A password change puts focus on its button
-- **GIVEN** a logged-in teacher on `/profile` in Chromium with the three password fields filled and the focus in the repeat password field, and the backend answers the password change with 204
+- **GIVEN** a logged-in teacher on `/profile` with the three password fields filled and the focus in the repeat password field, and the backend answers the password change with 204
 - **WHEN** the teacher presses Enter and the request ends
-- **THEN** the three fields are empty, the success message is shown and the focus is on "Change password", not on `<body>`
+- **THEN** the three fields are empty, the success message is shown and `document.activeElement` is the "Change password" button (Vitest asserts the element itself, not only that it is not `<body>`; the Playwright run checks it in all three projects)
 
 #### Scenario: web-profile/R5-S5 A failed password change returns focus to the control that had it
-- **GIVEN** a logged-in teacher on `/profile` in Chromium with the focus on "Change password", and the backend answers the password change with status 400, code `WRONG_PASSWORD` and no `errors`
+- **GIVEN** a logged-in teacher on `/profile` with the focus on "Change password", and the backend answers the password change with status 400, code `WRONG_PASSWORD` and no `errors`
 - **WHEN** the button is pressed and the request ends
 - **THEN** the translated `WRONG_PASSWORD` message is shown, the fields keep their values and the focus is on "Change password"
 - **AND** in a second run with `errors` `[{field: "currentPassword", code: "WRONG_PASSWORD"}]` the focus is on the current password field (web-client R17)
+- **AND** the same end state holds in `desktop-chromium`, `phone-chrome` and `phone-safari`
+
+#### Scenario: web-profile/R5-S6 A click that does not focus the button still ends on it
+- **GIVEN** a logged-in teacher on `/profile` in the `phone-safari` project (WebKit), where a click leaves `document.activeElement` on `<body>`, and the save request is held
+- **WHEN** the "Save" button is clicked and the request ends
+- **THEN** `document.activeElement` is "Save" and the success message is shown; the same run for "Change password" with a 400 `WRONG_PASSWORD` ends on "Change password"
+
+#### Scenario: web-profile/R5-S7 A form that is gone gets no restore
+- **GIVEN** `ProfilePage` rendered with a held save request
+- **WHEN** the page is unmounted (a navigation or a 401 that leaves the page) and the request then ends
+- **THEN** nothing throws, no focus is moved to a detached element and `document.activeElement` is not changed by the restore
 
 ### Requirement: R6 Empty password fields show inline errors
 
-The password form SHALL have `noValidate`. When it is submitted with an empty field, each empty field SHALL show the translated `fieldErrors.REQUIRED` under it (invalid, with the message as its description, web-client R30), no request SHALL be sent, no browser validation bubble SHALL show, and the first empty field SHALL take focus. The message of a field SHALL go away when that field is edited. The login and set-password pages keep their browser validation until #165.
+The password form SHALL have `noValidate` and `repeat` among its `useFieldErrors` keys. After a submit an empty field SHALL show the translated `fieldErrors.REQUIRED` as its description (web-client R30), ahead of the "passwords don't match" hint in the repeat slot. No request SHALL be sent while a field is empty or has a hint; the first field from the top with any error SHALL take focus. A message goes away when its field is edited. Login and set-password keep browser validation (#165).
 
 #### Scenario: web-profile/R6-S1 An empty submit marks all three fields
 - **GIVEN** a logged-in teacher on `/profile` with the three password fields empty, in `en` and in `ru`
@@ -44,16 +57,22 @@ The password form SHALL have `noValidate`. When it is submitted with an empty fi
 - **THEN** each field is `aria-invalid="true"` and shows "Please fill this in." (Russian «Заполните это поле.») under it as its description, no request is sent, the password form's `noValidate` is set so no browser bubble shows, and the focus is on the current password field
 
 #### Scenario: web-profile/R6-S2 Only the empty fields are marked
-- **GIVEN** the current password and the new password are filled and the repeat field is empty
+- **GIVEN** the current password and the new password are filled (the new one valid) and the repeat field is empty
 - **WHEN** "Change password" is pressed
 - **THEN** only the repeat field shows the REQUIRED message and has focus, and no request is sent
 
 #### Scenario: web-profile/R6-S3 A field's message goes away when it is edited
 - **GIVEN** an empty submit has marked the three fields
 - **WHEN** the teacher types a character into the current password field
-- **THEN** that field's message and `aria-invalid` are gone, the other two keep theirs, and the profile form's state is not changed
+- **THEN** that field's message and `aria-invalid` are gone, the other two fields keep theirs, and the focus stays on the current password field
 
 #### Scenario: web-profile/R6-S4 Login and set-password keep the browser validation
 - **GIVEN** the login page and the set-password page with a valid link
 - **WHEN** each form is read
 - **THEN** it has no `noValidate` and its required fields keep `required`, so an empty submit shows the browser's own message as before (web-client R29-S7 and web-auth stay as they are)
+
+#### Scenario: web-profile/R6-S5 An empty repeat field and a bad new password in one submit
+- **GIVEN** the current password is filled, the new password is too short (for example "abc") and the repeat field is empty
+- **WHEN** "Change password" is pressed
+- **THEN** no request is sent, the focus is on the new password field (the first field with an error, web-client R14-S12) and the repeat field shows `fieldErrors.REQUIRED` (not the mismatch hint)
+- **AND** with the current password empty as well, the focus is on the current password field, which shows REQUIRED, and the other two keep their messages
