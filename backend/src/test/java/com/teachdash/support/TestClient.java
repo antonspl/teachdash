@@ -84,6 +84,15 @@ public class TestClient {
 		return spec().get(path);
 	}
 
+	/** GET with query parameters given as name, value pairs; the client encodes the values. */
+	public Response getWithQuery(String path, String... namesAndValues) {
+		RequestSpecification spec = spec();
+		for (int i = 0; i < namesAndValues.length; i += 2) {
+			spec = spec.queryParam(namesAndValues[i], namesAndValues[i + 1]);
+		}
+		return spec.get(path);
+	}
+
 	public Response post(String path, Object body) {
 		return spec().body(body).post(path);
 	}

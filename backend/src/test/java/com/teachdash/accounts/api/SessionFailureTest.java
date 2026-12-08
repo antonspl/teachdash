@@ -2,9 +2,11 @@ package com.teachdash.accounts.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 
-import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -12,8 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
-import com.teachdash.accounts.domain.Role;
-import com.teachdash.accounts.domain.User;
+import com.teachdash.accounts.persistence.TeacherListRepository;
 import com.teachdash.accounts.persistence.UserRepository;
 import com.teachdash.support.ApiTest;
 import com.teachdash.support.TestClient;
@@ -27,6 +28,9 @@ class SessionFailureTest extends ApiTest {
 
 	@MockitoSpyBean
 	private UserRepository users;
+
+	@MockitoSpyBean
+	private TeacherListRepository teacherList;
 
 	@AfterEach
 	void restoreSessionTable() {
@@ -74,14 +78,13 @@ class SessionFailureTest extends ApiTest {
 			createTeacher("teacher" + i + "@example.com", null);
 		}
 		TestClient admin = loggedInAdmin();
-		List<User> teachers = users.findByRoleOrderByName(Role.TEACHER);
 		doAnswer(invocation -> {
 			breakSessionStore();
-			return teachers;
-		}).when(users).findByRoleOrderByName(Role.TEACHER);
+			return invocation.callRealMethod();
+		}).when(teacherList).findTeachersPage(any(), eq(100), anyLong());
 
-		// when the admin requests the list and saving the session fails
-		Response response = admin.get("/api/admin/teachers");
+		// when the admin requests a page of 100 teachers and saving the session fails
+		Response response = admin.get("/api/admin/teachers?size=100");
 
 		// then the response is 500 with code INTERNAL_ERROR and no internal details in the body
 		assertInternalError(response);
