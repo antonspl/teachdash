@@ -1,0 +1,134 @@
+package com.teachdash.items.domain.normalise;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import com.teachdash.items.domain.normalise.AnswerNormalisationProperties.LanguageSettings;
+
+/** Unit tests of the normaliser (tasks 3.2); the scenarios are covered through the submit endpoint. */
+class AnswerNormaliserTest {
+
+	private static final AnswerNormalisationProperties SHIPPED = new AnswerNormalisationProperties(Map.of(
+			"en", new LanguageSettings("en", List.of()),
+			"ru", new LanguageSettings("ru", List.of("yo-fold", "strip-stress", "decimal-comma"))));
+
+	private final AnswerNormaliser normaliser = new AnswerNormaliser(SHIPPED, NormalisationRules.standard());
+	private final CourseNormalisation en = normaliser.forLanguages("en", null);
+	private final CourseNormalisation ru = normaliser.forLanguages("ru", null);
+
+	@Test
+	@DisplayName("Normalising twice gives the same as normalising once")
+	void idempotentOnAMixOfCharacters() {
+		// given strings mixing the characters the steps act on
+		String[] samples = {
+				"   Don’t​  “GO”. ! ", "Straße?!", "Ёлка за́мок…",
+				"-1,000 and +0,5 .", "9,807.", "12,345,678", "é", "İstanbul", "a — b − c",
+				".", "?!", "…", " ", "​", "   ", "", "5-3,5 50,5%", "1,000 ! .", "x­ y﻿", "!  .  x . ! ."
+		};
+		for (CourseNormalisation course : List.of(en, ru)) {
+			for (String sample : samples) {
+				// when
+				String once = course.normalise(sample);
+				// then
+				assertEquals(once, course.normalise(once), "not idempotent for: " + sample.codePoints().boxed().toList());
+			}
+		}
+	}
+
+	@Test
+	@DisplayName("The worst-case strings are answered within 5 seconds")
+	void worstCasesAreFast() {
+		// given
+		String commas = "1,".repeat(100);
+		String nbsp = " ".repeat(200);
+		String digitsThenComma = "1".repeat(199) + ",";
+		for (String input : List.of(commas, nbsp, digitsThenComma, "1".repeat(200))) {
+			// when and then
+			assertTimeoutPreemptively(Duration.ofSeconds(5), () -> en.normalise(input));
+			assertTimeoutPreemptively(Duration.ofSeconds(5), () -> ru.normalise(input));
+		}
+	}
+
+	@Test
+	@DisplayName("The rule order is fixed by the registry, not by the configuration")
+	void ruleOrderIsFixedByTheRegistry() {
+		// given a registry of two rules that do not commute: A turns a into b, B turns b into c
+		LinkedHashMap<String, NormalisationRule> rules = new LinkedHashMap<>();
+		rules.put("yo-fold", text -> text.replace('a', 'b'));
+		rules.put("strip-stress", text -> text.replace('b', 'c'));
+		NormalisationRules registry = new NormalisationRules(rules);
+		var configured = new AnswerNormalisationProperties(Map.of(
+				"xx", new LanguageSettings(null, List.of("strip-stress", "yo-fold")),
+				"yy", new LanguageSettings(null, List.of("yo-fold", "strip-stress"))));
+
+		// when
+		AnswerNormaliser custom = new AnswerNormaliser(configured, registry);
+
+		// then both config orders give the registry order: a -> b -> c
+		assertEquals("c", custom.forLanguages("xx", null).normalise("a"));
+		assertEquals("c", custom.forLanguages("yy", null).normalise("a"));
+		// and a rule present in both languages runs once, so b is not touched twice in a way that matters
+		assertEquals("c", custom.forLanguages("xx", "yy").normalise("a"));
+	}
+
+	@Test
+	@DisplayName("The thousands guard is on without decimal-comma and off with it")
+	void thousandsTable() {
+		// given the table of design 6, guard on (en)
+		assertEquals("1,000", en.normalise("1,000"));
+		assertEquals("-1,000", en.normalise("-1,000"));
+		assertEquals("+1,000", en.normalise("+1,000"));
+		assertEquals("0.500", en.normalise("0,500"));
+		assertEquals("1.5000", en.normalise("1,5000"));
+		assertEquals("1.000", en.normalise("1.000"));
+		assertEquals("12,345,678", en.normalise("12,345,678"));
+		assertEquals("12.345.678", en.normalise("12.345.678"));
+		assertEquals("9,807", en.normalise("9,807"));
+		assertEquals("0.5", en.normalise("0,5"));
+		assertEquals("-0.5", en.normalise("-0,5"));
+		assertEquals("+0.5", en.normalise("+0,5"));
+		assertNotEquals(en.normalise("+0,5"), en.normalise("-0,5"));
+		assertEquals("-0.5", en.normalise("−0,5"));
+		assertEquals("50,5%", en.normalise("50,5%"));
+		assertEquals("3,5°c", en.normalise("3,5°C"));
+		assertEquals("5-3,5", en.normalise("5-3,5"));
+		assertEquals("pi is 2.72", en.normalise("pi is 2,72"));
+
+		// when the guard is off (ru)
+		assertEquals("1.000", ru.normalise("1,000"));
+		assertEquals("-1.000", ru.normalise("-1,000"));
+		assertEquals("9.807", ru.normalise("9,807"));
+		assertEquals("12,345,678", ru.normalise("12,345,678"));
+		assertEquals("-0.5", ru.normalise("-0,5"));
+
+		// then either language without the guard switches it off for the course
+		assertEquals("9.807", normaliser.forLanguages("en", "ru").normalise("9,807"));
+		assertEquals("9.807", normaliser.forLanguages("ru", "en").normalise("9,807"));
+		assertEquals("9,807", normaliser.forLanguages("en", "en").normalise("9,807"));
+	}
+
+	@Test
+	@DisplayName("A step never turns a non-empty string into an empty one")
+	void neverEmpties() {
+		// given accepted answers made only of punctuation or invisible characters
+		for (String input : List.of(".", "?!", "…", "!  .", " ", "​", "   ", "́")) {
+			// when
+			String result = ru.normalise(input);
+			// then
+			assertNotEquals("", result, "emptied: " + input.codePoints().boxed().toList());
+		}
+		assertEquals(".", en.normalise("."));
+		assertEquals("?!", en.normalise("?!"));
+		assertEquals(" ", en.normalise(" "));
+		assertEquals("", en.normalise(""));
+	}
+}
