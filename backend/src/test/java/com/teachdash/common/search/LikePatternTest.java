@@ -1,10 +1,11 @@
-package com.teachdash.common;
+package com.teachdash.common.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
 
-import com.teachdash.common.search.LikePattern;
+import com.teachdash.common.ApiException;
 
 class LikePatternTest {
 
@@ -34,13 +35,20 @@ class LikePatternTest {
 	}
 
 	@Test
-	void searchTextIsTrimmedLoweredAndFoldsYo() {
-		assertThat(LikePattern.forSearch("  ЁЛКА ")).isEqualTo("%елка%");
+	void searchTextIsTrimmedAndFoldingIsLeftToSql() {
+		assertThat(LikePattern.forSearch("  ЁЛКА ")).isEqualTo("%ЁЛКА%");
 	}
 
 	@Test
 	void blankSearchTextGivesNoPattern() {
 		assertThat(LikePattern.forSearch("   ")).isNull();
 		assertThat(LikePattern.forSearch(null)).isNull();
+	}
+
+	@Test
+	void nulAndLoneSurrogateAreRejectedButAPairIsKept() {
+		assertThatThrownBy(() -> LikePattern.forSearch("a\u0000b")).isInstanceOf(ApiException.class);
+		assertThatThrownBy(() -> LikePattern.forSearch("a\ud800")).isInstanceOf(ApiException.class);
+		assertThat(LikePattern.forSearch("\ud83d\ude00")).isEqualTo("%\ud83d\ude00%");
 	}
 }

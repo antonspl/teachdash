@@ -24,8 +24,8 @@ public class TeacherListRepository {
 				from users
 				where role = 'TEACHER'
 					and (:pattern::text is null
-						or translate(lower(name), 'ё', 'е') like :pattern escape '\\'
-						or translate(lower(email), 'ё', 'е') like :pattern escape '\\')
+						or translate(lower(name), 'ё', 'е') like translate(lower(:pattern), 'ё', 'е') escape '\\'
+						or translate(lower(email), 'ё', 'е') like translate(lower(:pattern), 'ё', 'е') escape '\\')
 				order by name collate "und-x-icu", id
 				limit :size offset :offset
 				""")
@@ -42,8 +42,8 @@ public class TeacherListRepository {
 				from users
 				where role = 'TEACHER'
 					and (:pattern::text is null
-						or translate(lower(name), 'ё', 'е') like :pattern escape '\\'
-						or translate(lower(email), 'ё', 'е') like :pattern escape '\\')
+						or translate(lower(name), 'ё', 'е') like translate(lower(:pattern), 'ё', 'е') escape '\\'
+						or translate(lower(email), 'ё', 'е') like translate(lower(:pattern), 'ё', 'е') escape '\\')
 				""")
 				.param("pattern", pattern)
 				.query(Long.class)

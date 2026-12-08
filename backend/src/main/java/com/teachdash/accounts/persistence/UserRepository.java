@@ -1,6 +1,5 @@
 package com.teachdash.accounts.persistence;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 

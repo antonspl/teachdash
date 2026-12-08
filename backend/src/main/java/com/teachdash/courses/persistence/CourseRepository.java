@@ -62,7 +62,7 @@ public class CourseRepository {
 				select id, teacher_id, title, instruction_language, target_language, created_at, updated_at
 				from courses
 				where teacher_id = :teacherId
-					and (:pattern::text is null or translate(lower(title), 'ё', 'е') like :pattern escape '\\')
+					and (:pattern::text is null or translate(lower(title), 'ё', 'е') like translate(lower(:pattern), 'ё', 'е') escape '\\')
 				order by created_at desc, id
 				limit :size offset :offset
 				""")
@@ -79,7 +79,7 @@ public class CourseRepository {
 				select count(*)
 				from courses
 				where teacher_id = :teacherId
-					and (:pattern::text is null or translate(lower(title), 'ё', 'е') like :pattern escape '\\')
+					and (:pattern::text is null or translate(lower(title), 'ё', 'е') like translate(lower(:pattern), 'ё', 'е') escape '\\')
 				""")
 				.param("teacherId", teacherId)
 				.param("pattern", pattern)

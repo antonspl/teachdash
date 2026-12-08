@@ -113,8 +113,8 @@ public class TeacherStudentRepository {
 				join users u on u.id = ts.student_id
 				where ts.teacher_id = :teacherId
 					and (:pattern::text is null
-						or translate(lower(u.name), 'ё', 'е') like :pattern escape '\\'
-						or translate(lower(u.email), 'ё', 'е') like :pattern escape '\\')
+						or translate(lower(u.name), 'ё', 'е') like translate(lower(:pattern), 'ё', 'е') escape '\\'
+						or translate(lower(u.email), 'ё', 'е') like translate(lower(:pattern), 'ё', 'е') escape '\\')
 				order by u.name collate "und-x-icu", u.id
 				limit :size offset :offset
 				""")
@@ -133,8 +133,8 @@ public class TeacherStudentRepository {
 				join users u on u.id = ts.student_id
 				where ts.teacher_id = :teacherId
 					and (:pattern::text is null
-						or translate(lower(u.name), 'ё', 'е') like :pattern escape '\\'
-						or translate(lower(u.email), 'ё', 'е') like :pattern escape '\\')
+						or translate(lower(u.name), 'ё', 'е') like translate(lower(:pattern), 'ё', 'е') escape '\\'
+						or translate(lower(u.email), 'ё', 'е') like translate(lower(:pattern), 'ё', 'е') escape '\\')
 				""")
 				.param("teacherId", teacherId)
 				.param("pattern", pattern)
