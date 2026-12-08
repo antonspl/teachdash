@@ -93,7 +93,7 @@
 #### Scenario: web-teacher-students/R2-S6 Enrolment conflicts
 - **GIVEN** the backend answers the add request, in separate runs, with 409 `EMAIL_TAKEN`, 409 `ALREADY_ENROLLED` and 409 `STUDENT_EXISTS`
 - **WHEN** the teacher submits
-- **THEN** the dialog stays open with an alert banner holding the translated message of that code, the entered values stay and focus is on the dialog's title (the refocus after the disabled submit button lost it, `useRefocusAfterError`)
+- **THEN** the dialog stays open with an alert banner holding the translated message of that code, the entered values stay and focus is on the Name field, the first field (the refocus after the disabled submit button lost focus, `useRefocusAfterError` given the Name input's ref)
 - **AND** the `ALREADY_ENROLLED` message says the student is already in the teacher's list, the `STUDENT_EXISTS` message says the email already belongs to a student with a password or another teacher and that they cannot be added here, and neither mentions a join link
 
 #### Scenario: web-teacher-students/R2-S7 The form is not sent twice

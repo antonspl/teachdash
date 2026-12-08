@@ -106,7 +106,7 @@ Add student dialog (wide and phone)
 - Primary = "Add student" submit (accent), secondary = "Cancel"; title h2 `--text-large`; four fields `--space-block` apart; hint `--text-small` muted under Native language; `--dialog-width` (28rem), at 360 `100% - 2 * --space-group`; footer right-aligned, stacked in a column when narrow. Tokens existing.
 - Native language starts at "Choose a language"; time zone shows the browser zone (decision 12).
 Dialog, error states
-- Field error: `--border-width-strong` danger border, alert icon, danger text `--text-small` under the field (`languages.required` / REQUIRED / INVALID_FORMAT); focus on the first/topmost invalid field (web-client R14-S12, R17-S3). 409: danger banner (`role="alert"`) above the buttons, values kept, focus stays in the dialog. Language list failed: `ErrorWithRetry` in the form, no request on submit.
+- Field error: `--border-width-strong` danger border, alert icon, danger text `--text-small` under the field (`languages.required` / REQUIRED / INVALID_FORMAT); focus on the first/topmost invalid field (web-client R14-S12, R17-S3). 409: danger banner (`role="alert"`) above the buttons, values kept, focus on the Name field (`useRefocusAfterError` given the Name input's ref, as CourseDialogs/LessonDialogs give their first field). Language list failed: `ErrorWithRetry` in the form, no request on submit.
 Dialog, busy
 - Submit shows "Adding…", `aria-busy`, disabled with min width kept; Cancel disabled; Escape ignored while pending.
 After add / after reset link
