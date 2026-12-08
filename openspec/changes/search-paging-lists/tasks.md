@@ -20,8 +20,8 @@ Backend tests, one per scenario, in JUnit 5, Testcontainers and RestAssured, `@D
 - [x] 3.1 Add `PagedResponse<T>(items, total)` and the LIKE-escape helper (design 3) in `common`, with a unit test for the helper (`\`, `%`, `_`, their order, a term with none).
 - [x] 3.2 Students: add `findStudentsPage` and `countStudents` to `TeacherStudentRepository` (name or email predicate, `teacher_id` scope, `name collate "und-x-icu", id`, `limit`/`offset`), a service method and the paged `GET /api/teacher/students` with `page`, `size`, `q` (design 4); the admin's per-teacher endpoint keeps `findStudents`.
 - [x] 3.3 Courses: the same for `CourseRepository` (title predicate, `created_at desc, id`) and `GET /api/teacher/courses`.
-- [ ] 3.4 Teachers: a JdbcClient paged and counted query for `role = 'TEACHER'` (name or email predicate, `name collate "und-x-icu", id`), the `hasPassword` and other item fields as today, and `GET /api/admin/teachers` returning `PagedResponse`; `accounts/R4-S11` spies this method (task 1.2a).
-- [ ] 3.5 Run the full backend test suite and `scripts/check-scenario-coverage.sh`; confirm the search text is not logged (constitution section 5).
+- [x] 3.4 Teachers: a JdbcClient paged and counted query for `role = 'TEACHER'` (name or email predicate, `name collate "und-x-icu", id`), the `hasPassword` and other item fields as today, and `GET /api/admin/teachers` returning `PagedResponse`; `accounts/R4-S11` spies this method (task 1.2a).
+- [x] 3.5 Run the full backend test suite and `scripts/check-scenario-coverage.sh`; confirm the search text is not logged (constitution section 5).
 
 ## 4. Frontend slice (frontend-implementer)
 

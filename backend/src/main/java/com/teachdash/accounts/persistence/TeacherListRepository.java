@@ -17,13 +17,36 @@ public class TeacherListRepository {
 		this.jdbc = jdbc;
 	}
 
-	// STUB: pass 2 implements the page query
-	public List<User> findTeachersPage(String q, int size, long offset) {
-		throw new UnsupportedOperationException("STUB");
+	public List<User> findTeachersPage(String pattern, int size, long offset) {
+		return jdbc.sql("""
+				select id, email, name, role, password_hash, time_zone, native_language,
+					active, session_version, created_at
+				from users
+				where role = 'TEACHER'
+					and (:pattern::text is null
+						or translate(lower(name), 'ё', 'е') like :pattern escape '\\'
+						or translate(lower(email), 'ё', 'е') like :pattern escape '\\')
+				order by name collate "und-x-icu", id
+				limit :size offset :offset
+				""")
+				.param("pattern", pattern)
+				.param("size", size)
+				.param("offset", offset)
+				.query(User.class)
+				.list();
 	}
 
-	// STUB: pass 2 implements the count query
-	public long countTeachers(String q) {
-		throw new UnsupportedOperationException("STUB");
+	public long countTeachers(String pattern) {
+		return jdbc.sql("""
+				select count(*)
+				from users
+				where role = 'TEACHER'
+					and (:pattern::text is null
+						or translate(lower(name), 'ё', 'е') like :pattern escape '\\'
+						or translate(lower(email), 'ё', 'е') like :pattern escape '\\')
+				""")
+				.param("pattern", pattern)
+				.query(Long.class)
+				.single();
 	}
 }

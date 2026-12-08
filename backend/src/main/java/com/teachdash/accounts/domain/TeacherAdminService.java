@@ -1,6 +1,5 @@
 package com.teachdash.accounts.domain;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -9,31 +8,40 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.teachdash.accounts.persistence.TeacherListRepository;
 import com.teachdash.accounts.persistence.UserRepository;
 import com.teachdash.common.ApiException;
+import com.teachdash.common.search.LikePattern;
+import com.teachdash.common.search.PagedResponse;
 
 /** Admin operations on teacher accounts (R5, R6, R8). */
 @Service
 public class TeacherAdminService {
 
 	private final UserRepository users;
+	private final TeacherListRepository teacherList;
 	private final AccountService accounts;
 	private final PasswordLinkService links;
 	private final ApplicationEventPublisher events;
 
 	TeacherAdminService(
 			UserRepository users,
+			TeacherListRepository teacherList,
 			AccountService accounts,
 			PasswordLinkService links,
 			ApplicationEventPublisher events) {
 		this.users = users;
+		this.teacherList = teacherList;
 		this.accounts = accounts;
 		this.links = links;
 		this.events = events;
 	}
 
-	public List<User> listTeachers() {
-		return users.findByRoleOrderByName(Role.TEACHER);
+	public PagedResponse<User> listTeachers(String q, int page, int size) {
+		String pattern = LikePattern.forSearch(q);
+		return new PagedResponse<>(
+				teacherList.findTeachersPage(pattern, size, (long) page * size),
+				teacherList.countTeachers(pattern));
 	}
 
 	/** Creates a teacher without a password; returns the id and the set-password link. */
