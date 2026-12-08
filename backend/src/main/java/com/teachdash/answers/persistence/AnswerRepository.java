@@ -25,6 +25,20 @@ public class AnswerRepository {
 		this.jdbc = jdbc;
 	}
 
+	public record CourseLanguages(
+			String instructionLanguage,
+			String targetLanguage) {
+	}
+
+	public CourseLanguages findCourseLanguages(UUID courseId) {
+		return jdbc.sql("select instruction_language, target_language from courses where id = :courseId")
+				.param("courseId", courseId)
+				.query((rs, rowNum) -> new CourseLanguages(
+						rs.getString("instruction_language"),
+						rs.getString("target_language")))
+				.single();
+	}
+
 	/** True when the student is assigned to the course; the assignment row stays locked FOR KEY SHARE until the commit. */
 	public boolean lockAssignment(UUID studentId, UUID courseId) {
 		return jdbc.sql("""

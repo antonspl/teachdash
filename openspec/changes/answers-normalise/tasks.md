@@ -17,9 +17,9 @@ Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@Display
 
 - [x] 3.1 Add the package `com.teachdash.items.domain.normalise`: `NormalisationRule`, the registry with `yo-fold` and `strip-stress`, `AnswerNormalisationProperties` (startup validation of rule names and locale tags in the outer record, design 2), `AnswerNormaliser` and `CourseNormalisation` (steps 1 to 8 of design 4, the linear decimal scan of design 6) and the `@EnableConfigurationProperties` config; add the defaults to `application.properties`.
 - [x] 3.2 Unit tests of the normaliser: idempotence on a mix of the characters involved, the worst-case strings under a timeout (200 UTF-16 units of digits and commas, 200 NBSP, 199 digits then a comma, each answered within 5 seconds), the rule order fixed by the registry and not by the config order (a registry of two non-commuting test rules, design 3), the thousands-separator table of design 6 with the guard on and off and with a sign (`-0,5`, `+0,5`, `-1,000`), and the "a step never empties a non-empty string" cases (".", "?!", a lone NBSP).
-- [ ] 3.3 Add the field `normalisation` (a `CourseNormalisation`) to `AnswerContext`, `AnswerRepository.findCourseLanguages(courseId)`, and in `AnswerService.submit` load the languages after the assignment lock and build the context with `normaliser.forLanguages(...)` (design 7); `AnswerService` is the only place that builds an `AnswerContext`.
-- [ ] 3.4 `GapFillItemType.check` uses `context.normalisation()` (design 8); the constructor stays no-arg, so `AcceptedAnswersHookTest`, `GapFillItemTypeTest` and `GapFillSegmentTest` do not change; `acceptedAnswers` stays raw.
-- [ ] 3.5 Run the full backend test suite and `scripts/check-scenario-coverage.sh`; confirm no answer text is logged (constitution section 5).
+- [x] 3.3 Add the field `normalisation` (a `CourseNormalisation`) to `AnswerContext`, `AnswerRepository.findCourseLanguages(courseId)`, and in `AnswerService.submit` load the languages after the assignment lock and build the context with `normaliser.forLanguages(...)` (design 7); `AnswerService` is the only place that builds an `AnswerContext`.
+- [x] 3.4 `GapFillItemType.check` uses `context.normalisation()` (design 8); the constructor stays no-arg, so `AcceptedAnswersHookTest`, `GapFillItemTypeTest` and `GapFillSegmentTest` do not change; `acceptedAnswers` stays raw.
+- [x] 3.5 Run the full backend test suite and `scripts/check-scenario-coverage.sh`; confirm no answer text is logged (constitution section 5).
 
 ## Workflow follow-up
 
