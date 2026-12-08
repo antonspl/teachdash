@@ -403,6 +403,11 @@ SH
   pr_ready 0
   check "pr-ready never shows the old pass when the ready event is later" "CI running; check again with: gh run list --workflow ci.yml --commit $(git -C "$sync" rev-parse HEAD) --event pull_request --created \">=2026-12-05T11:00:00Z\" 0" "$pr_out $pr_rc"
 
+  printf '[]\n' >"$pr_fix/timeline.json"
+  printf '[{"databaseId":1,"status":"in_progress","createdAt":"2026-12-05T12:00:00Z"}]\n' >"$pr_fix/runs.json"
+  pr_ready 0
+  check "pr-ready with no ready event: the re-check command has no --created" "CI running; check again with: gh run list --workflow ci.yml --commit $(git -C "$sync" rev-parse HEAD) --event pull_request 0" "$pr_out $pr_rc"
+
   printf '#!/bin/sh\ncase "$*" in "pr ready"*) exit 0 ;; "pr view"*) echo 7 ;; *) exit 1 ;; esac\n' >"$work/fakepr/gh"
   pr_ready 0
   check "pr-ready: a CI read failing after ready warns and exits 0" "1 0" "$(printf '%s\n' "$pr_out" | grep -c 'the PR is ready, but CI could not be read; check again with: gh run list') $pr_rc"
