@@ -4,7 +4,7 @@
 
 ### Requirement: R5 Focus after a request ends
 
-When a form request ends, focus SHALL return to the form control that had it at the start, or to the submit button when none had it (Safari, Firefox on macOS and touch do not focus a clicked button), never to `<body>`; after a password success, to "Change password". The restore SHALL run once the fields are enabled, web-client R17 focus on an errored field SHALL win, and a form no longer connected SHALL get none.
+When a form request ends, focus SHALL return to the form control that had it at the start, or to the submit button when none had it (Safari, Firefox on macOS and touch do not focus a clicked button), never to `<body>`; after a password success, to "Change password". The restore SHALL run once the fields are enabled; web-client R17 focus on an errored field SHALL win; a form no longer connected, or focus the person moved to another control during the request, SHALL get none.
 
 #### Scenario: web-profile/R5-S1 Save from the button keeps focus on it
 - **GIVEN** a logged-in teacher on `/profile`, the "Save" button focused, and the save request is held
@@ -47,6 +47,12 @@ When a form request ends, focus SHALL return to the form control that had it at 
 - **GIVEN** `ProfilePage` rendered with a held save request
 - **WHEN** the page is unmounted (a navigation or a 401 that leaves the page) and the request then ends
 - **THEN** nothing throws, no focus is moved to a detached element and `document.activeElement` is not changed by the restore
+- **AND** in a second case the form stays mounted but the remembered element is removed from the document while the request runs, and the restore moves no focus to it (the `isConnected` guard is reached)
+
+#### Scenario: web-profile/R5-S8 Focus the person moved during the request stays
+- **GIVEN** a logged-in teacher on `/profile` with the three password fields filled and the focus on "Change password", and the password change is held
+- **WHEN** the button is pressed, the teacher moves focus to the name field while the request runs, and the request ends
+- **THEN** the focus is on the name field, not on "Change password"
 
 ### Requirement: R6 Empty password fields show inline errors
 

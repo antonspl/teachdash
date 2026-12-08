@@ -39,6 +39,7 @@ The Show/Hide toggle of `PasswordInput` SHALL be as wide in "Show" as in "Hide",
 - **THEN** each contains `text-wrap: balance;`
 
 #### Scenario: web-client/R46-S2 A long Russian title wraps evenly on a phone
-- **GIVEN** the UI language is `ru` and a page with a heading long enough to wrap to two or more lines at 360 CSS pixels
+- **GIVEN** the UI language is `ru` and a page with a long title at the natural 360 CSS pixel width
 - **WHEN** the page is opened
-- **THEN** the heading's computed `text-wrap-style` is `balance`, its text is not truncated, the page has no horizontal scroll, and the ratio of its shortest line to its longest line (measured with a `Range` over the heading's text) is not smaller than that of the same heading with `text-wrap: wrap` set by the test
+- **THEN** the heading's computed `text-wrap-style` is `balance`, the page has no horizontal scroll and the heading is not truncated (its `scrollWidth` does not exceed its `clientWidth`)
+- **AND** in a heading that the test narrows to a width where `text-wrap: wrap` gives an uneven wrap of exactly 2 lines, the balanced lines are strictly more even than with `text-wrap: wrap` set by the test, that is the ratio of the shortest line to the longest line (measured with a `Range` over the heading's text) is greater
