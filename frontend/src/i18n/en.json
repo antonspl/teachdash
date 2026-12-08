@@ -101,11 +101,29 @@
   },
   "issuedLink": {
     "label": "Link for {{name}}",
-    "note": "You can see this link only now. It works once, within 7 days, and replaces any earlier unused link. Do not open it in this browser, or your admin session will end.",
+    "note": "You can see this link only now. It works once, within 7 days, and replaces any earlier unused link. Do not open it in this browser, or your session will end.",
     "copy": "Copy",
     "close": "Close",
     "copied": "Copied.",
     "copyByHand": "The link could not be copied. It is selected, so you can copy it by hand."
+  },
+  "students": {
+    "add": "Add student",
+    "table": "Students",
+    "columns": {
+      "name": "Name",
+      "nativeLanguage": "Native language",
+      "timeZone": "Time zone",
+      "actions": "Actions"
+    },
+    "empty": "No students yet. Use the button above to add the first one.",
+    "loadFailed": "The students could not be loaded.",
+    "justAdded": "Just added",
+    "resetLink": {
+      "label": "Password reset link",
+      "aria": "Password reset link: {{name}}",
+      "busy": "Creating link…"
+    }
   },
   "adminTeachers": {
     "columns": {

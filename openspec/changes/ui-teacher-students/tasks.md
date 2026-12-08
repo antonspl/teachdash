@@ -13,12 +13,12 @@ Slice run: `cd frontend && npx vitest run` and `npx playwright test --project=de
 
 ## 2. Student list and issued link (frontend/)
 
-- [ ] 2.1 `api/teacherStudents.ts` (`listStudents`, `addStudent`, `issueResetLink`) after `api/adminTeachers.ts`
-- [ ] 2.2 `StudentsPage` with `PageHeader`, count, `DataTable` (Name+email, Native language, Time zone, Actions), loading, empty and load-error states, a failed refresh keeping the last list
-- [ ] 2.3 Row action "Password reset link" with the student in its accessible name, busy label, one request, `IssuedLink` follow row, Close focus rules, errors `NOT_FOUND` and `TARGET_ACCOUNT_DEACTIVATED`
-- [ ] 2.4 i18n: `students.*` (list, columns, row action), role-neutral `issuedLink.note` (en and ru) used by `/admin` too
-- [ ] 2.5 Tests: [web-teacher-students/R1-S1] to [web-teacher-students/R1-S9], [web-teacher-students/R3-S1] to [web-teacher-students/R3-S8] (R3-S8 and the "Just added" link need group 3's add flow, land those tests there); update the admin page tests that read the old note
-- [ ] 2.6 Add `web-teacher-students` to `FRONTEND_CAPABILITIES` in `scripts/check-scenario-coverage.sh`
+- [x] 2.1 `api/teacherStudents.ts` (`listStudents`, `addStudent`, `issueResetLink`) after `api/adminTeachers.ts`
+- [x] 2.2 `StudentsPage` with `PageHeader`, count, `DataTable` (Name+email, Native language, Time zone, Actions), loading, empty and load-error states, a failed refresh keeping the last list
+- [x] 2.3 Row action "Password reset link" with the student in its accessible name, busy label, one request, `IssuedLink` follow row, Close focus rules, errors `NOT_FOUND` and `TARGET_ACCOUNT_DEACTIVATED`
+- [x] 2.4 i18n: `students.*` (list, columns, row action), role-neutral `issuedLink.note` (en and ru) used by `/admin` too
+- [x] 2.5 Tests: [web-teacher-students/R1-S1] to [web-teacher-students/R1-S9], [web-teacher-students/R3-S1] to [web-teacher-students/R3-S8] (R3-S8 and the "Just added" link need group 3's add flow, land those tests there); update the admin page tests that read the old note
+- [x] 2.6 Add `web-teacher-students` to `FRONTEND_CAPABILITIES` in `scripts/check-scenario-coverage.sh`
 
 Slice run: Vitest for the page and targeted Playwright (desktop-chromium, `--grep-invert zshots`) for the list and link scenarios, then `scripts/check-scenario-coverage.sh`.
 

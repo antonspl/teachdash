@@ -1,14 +1,285 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
+import { ApiError } from '../api/client'
+import {
+  issueResetLink,
+  listStudents,
+  type Student,
+} from '../api/teacherStudents'
 import { FrameBanner } from '../ui/AppFrame'
-import { Page } from '../ui/Page'
+import { Button } from '../ui/Button'
+import { DataTable, DataTableRow, type DataTableColumn } from '../ui/DataTable'
+import { ErrorWithRetry } from '../ui/ErrorWithRetry'
+import {
+  IssuedLink,
+  type CopyStatus,
+  type IssuedLinkFocus,
+} from '../ui/IssuedLink'
+import { Page, PageContent } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
+import { StatusMessage } from '../ui/StatusMessage'
+import { Text } from '../ui/Text'
+
+type ShownLink = {
+  id: string
+  name: string
+  link: string
+  // The row action that issued it; a link from adding a student has none.
+  issuer?: HTMLButtonElement
+}
+
+function StudentRow({
+  student,
+  busy,
+  pressed,
+  refocus,
+  linkBox,
+  onRefocused,
+  onLink,
+}: {
+  student: Student
+  // Any row's request is running: every row action is disabled.
+  busy: boolean
+  // This row's request is the one running: only its button shows the busy label.
+  pressed: boolean
+  // Put focus back on this row's action once it is enabled again.
+  refocus: boolean
+  linkBox?: ReactNode
+  onRefocused: () => void
+  onLink: (issuer: HTMLButtonElement) => void
+}) {
+  const { t } = useTranslation()
+  const action = useRef<HTMLButtonElement>(null)
+
+  useLayoutEffect(() => {
+    if (refocus && !busy) {
+      // Only when disabling the button took focus away, not when the teacher moved on.
+      const active = document.activeElement
+      if (action.current && (active === document.body || active === null)) {
+        action.current.focus()
+      }
+      onRefocused()
+    }
+  }, [refocus, busy, onRefocused])
+
+  return (
+    <DataTableRow
+      name={student.name}
+      detail={student.email}
+      cells={[
+        student.nativeLanguage
+          ? t(`languages.${student.nativeLanguage}`, {
+              defaultValue: student.nativeLanguage,
+            })
+          : '',
+        student.timeZone,
+        <Button
+          key="link"
+          ref={action}
+          variant="quiet"
+          icon="link"
+          rowAction
+          disabled={busy}
+          busy={pressed}
+          busyLabel={t('students.resetLink.busy')}
+          ariaLabel={t('students.resetLink.aria', { name: student.name })}
+          onClick={(event) => onLink(event.currentTarget)}
+        >
+          {t('students.resetLink.label')}
+        </Button>,
+      ]}
+      follow={linkBox}
+    />
+  )
+}
 
 export function StudentsPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const title = t('rail.students')
+  const columns = [
+    {
+      header: t('students.columns.name'),
+      size: 'primary',
+      narrow: 'primary',
+    },
+    {
+      header: t('students.columns.nativeLanguage'),
+      size: 'secondary',
+      narrow: 'end-top',
+    },
+    {
+      header: t('students.columns.timeZone'),
+      size: 'secondary',
+      narrow: 'end-bottom',
+    },
+    {
+      header: t('students.columns.actions'),
+      size: 'fit',
+      narrow: 'full',
+      kind: 'actions',
+    },
+  ] as const satisfies readonly DataTableColumn[]
+  const [students, setStudents] = useState<Student[]>()
+  const [loadError, setLoadError] = useState(false)
+  const [shownLink, setShownLink] = useState<ShownLink>()
+  const [busyId, setBusyId] = useState<string>()
+  const [actionError, setActionError] = useState<string>()
+  const [refocusId, setRefocusId] = useState<string>()
+  const [linkCopy, setLinkCopy] = useState<CopyStatus>('idle')
+  const addStudent = useRef<HTMLButtonElement>(null)
+  const linkFocus = useRef<IssuedLinkFocus | null>(null)
+  const busyRef = useRef(false)
+  const mounted = useRef(false)
+  const loadSeq = useRef(0)
+
+  // Only the newest load may change the state, and none after unmount.
+  const load = useCallback(async () => {
+    const seq = ++loadSeq.current
+    setLoadError(false)
+    try {
+      const list = await listStudents()
+      if (mounted.current && seq === loadSeq.current) {
+        setStudents(list)
+      }
+    } catch {
+      if (mounted.current && seq === loadSeq.current) {
+        setLoadError(true)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    mounted.current = true
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch
+    void load()
+    return () => {
+      mounted.current = false
+    }
+  }, [load])
+
+  const clearRefocus = useCallback(() => setRefocusId(undefined), [])
+
+  async function onLink(student: Student, issuer: HTMLButtonElement) {
+    if (busyRef.current) {
+      return
+    }
+    busyRef.current = true
+    setBusyId(student.id)
+    setActionError(undefined)
+    setRefocusId(undefined)
+    try {
+      const link = await issueResetLink(student.id)
+      if (mounted.current) {
+        // A new link starts with a fresh copy status and no remembered focus.
+        setLinkCopy('idle')
+        linkFocus.current = null
+        setShownLink({ id: student.id, name: student.name, link, issuer })
+      }
+    } catch (failure) {
+      if (mounted.current) {
+        setActionError(
+          failure instanceof ApiError ? failure.message : t('errors.generic'),
+        )
+      }
+    } finally {
+      busyRef.current = false
+      if (mounted.current) {
+        setBusyId(undefined)
+        setRefocusId(student.id)
+        void load()
+      }
+    }
+  }
+
+  function closeLink(issuer?: HTMLButtonElement) {
+    setShownLink(undefined)
+    if (issuer?.isConnected && !issuer.disabled) {
+      issuer.focus()
+    } else {
+      addStudent.current?.focus()
+    }
+  }
+
+  const linkRowShown =
+    shownLink !== undefined &&
+    students?.some((item) => item.id === shownLink.id)
+  const linkBox = shownLink ? (
+    <IssuedLink
+      key={`${shownLink.id}:${shownLink.link}`}
+      name={shownLink.name}
+      link={shownLink.link}
+      copy={linkCopy}
+      onCopyChange={setLinkCopy}
+      focusMemoryRef={linkFocus}
+      onClose={() => closeLink(shownLink.issuer)}
+    />
+  ) : null
+
+  const count = students
+    ? new Intl.NumberFormat(i18n.resolvedLanguage).format(students.length)
+    : undefined
+
   return (
     <Page layout="full">
-      <PageHeader title={t('rail.students')} phoneTitleBar />
-      <FrameBanner />
+      <PageHeader
+        title={title}
+        phoneTitleBar
+        count={count}
+        action={
+          // The add dialog arrives with the next slice.
+          <Button ref={addStudent} icon="plus">
+            {t('students.add')}
+          </Button>
+        }
+      />
+      <PageContent>
+        <FrameBanner />
+        {!linkRowShown ? linkBox : null}
+        {actionError ? (
+          <StatusMessage tone="danger">{actionError}</StatusMessage>
+        ) : null}
+        {loadError ? (
+          <ErrorWithRetry
+            message={t('students.loadFailed')}
+            retryVariant="secondary"
+            onRetry={() => void load()}
+          />
+        ) : null}
+        {students === undefined ? (
+          loadError ? null : (
+            <Text>{t('ui.loading')}</Text>
+          )
+        ) : students.length === 0 ? (
+          <Text>{t('students.empty')}</Text>
+        ) : null}
+      </PageContent>
+      {students && students.length > 0 ? (
+        <DataTable
+          label={t('students.table')}
+          columns={columns}
+          equalNarrowTracks
+        >
+          {students.map((student) => (
+            <StudentRow
+              key={student.id}
+              student={student}
+              busy={busyId !== undefined}
+              pressed={busyId === student.id}
+              refocus={student.id === refocusId}
+              linkBox={shownLink?.id === student.id ? linkBox : undefined}
+              onRefocused={clearRefocus}
+              onLink={(issuer) => void onLink(student, issuer)}
+            />
+          ))}
+        </DataTable>
+      ) : null}
     </Page>
   )
 }
