@@ -66,7 +66,7 @@
 - **WHEN** the teacher presses "Add student", enters a name, a new email, a time zone and a native language, and submits
 - **THEN** `POST /api/teacher/students` carries name, email, `timeZone` and `nativeLanguage` (for example "de" for "German"), the dialog closes and the new student is the first row with a "Just added" badge beside the name
 - **AND** the set-password link is shown in a full-span row immediately after that student
-- **AND** focus is on the "Add student" button, and the next Tab reaches the link box's field and then its Copy
+- **AND** focus is on the "Add student" button, and Tab from there reaches the new student's "Password reset link" button, then the link box's field and then its Copy
 
 #### Scenario: web-teacher-students/R2-S2 The dialog's starting state
 - **GIVEN** the browser's time zone is "Europe/Moscow" and the backend lists the languages "de", "en" and "ru"

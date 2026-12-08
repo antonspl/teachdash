@@ -50,7 +50,7 @@ Desktop (1280):
 - Dialog, empty: language empty at `languages.choose`, time zone the browser's zone; the hint visible.
 - Dialog, error: field error (danger border, alert icon, text under the field, `aria-invalid`, `aria-describedby`; hint stays in the description) or the form banner for 409 and generic errors; the language-list failure is `ErrorWithRetry` in the form.
 - Dialog, busy: submit shows "Adding…" with `aria-busy="true"` and a kept minimum width; Cancel disabled; Escape ignored.
-- Success: the dialog closes and focus returns to the "Add student" button (the opener rule); the new row first with the "Just added" badge and the link row after it, reached by the next Tab. After a row action succeeds, focus stays on that row's action button and the next Tab reaches the link row's Copy (decision 19).
+- Success: the dialog closes and focus returns to the "Add student" button (the opener rule); the new row first with the "Just added" badge and the link row after it, reached by Tab after the new row's "Password reset link" button. After a row action succeeds, focus stays on that row's action button and the next Tab reaches the link row's Copy (decision 19).
 - Row action busy: "Creating link…" on that button, every row action disabled.
 
 ### Copy (i18n keys and text; the engineer reviews it at the spec gate)
