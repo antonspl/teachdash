@@ -35,7 +35,7 @@ This slice touches only `frontend/`. Tests carry "[<scenario ID>]" at the start 
 ## 5. Verification and evidence
 
 - [x] 5.1 No screenshots: nothing visible changes (design.md "Shot list"); if the engineer asks, one 1280x800 `/admin` shot (ADMIN, en).
-- [ ] 5.2 Carry out the live-check items of design.md (`/admin` en, `/admin` ru 360 px, `/teacher` en, and `/admin` with more than 100 teachers if the data allows) and record each state exercised and each not exercised, with the reason.
+- [x] 5.2 Carry out the live-check items of design.md (`/admin` en, `/admin` ru 360 px, `/teacher` en, and `/admin` with more than 100 teachers if the data allows) and record each state exercised and each not exercised, with the reason.
 
 ## Workflow follow-up
 
