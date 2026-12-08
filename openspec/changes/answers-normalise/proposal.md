@@ -7,19 +7,14 @@ Source: issue #127 and its Clarify comment. The engineer's decisions, as given:
 1. Gap-fill answers (answers R3, today exact match) are compared after normalisation. The same normalisation is applied to the student's string and to each accepted answer, then compared. Answer and payload are still stored raw.
 2. Rule sets come from configuration, one per language. The check applies the rule sets of both course languages (instruction and target; a course with no target uses the instruction language only). Union of rules, applied in one fixed order defined in code, independent of config order.
 3. The first version focuses on `en` and `ru`, but adding a language must be easy: a new language with existing rules needs config only, no code. A language with no config entry gets the base rules only. No language codes are hard-coded (constitution section 9).
-4. Base rules (every language, always on): Unicode NFC; invisible characters (NBSP, narrow/thin and other Unicode spaces count as a space; zero-width characters U+200B-U+200D and U+2060, soft hyphen U+00AD and BOM U+FEFF are removed); trim and collapse inner whitespace; case folding; typographic quotes, apostrophes and dashes equal the plain ones (’ ‘ = ', « » “ ” „ = ", – — ‐ ‑ − = -); trailing end-of-answer punctuation . ! ? … is ignored (inner punctuation stays); decimal separator: a token that is a number written with ',' or '.' between digits is equal either way ('0,5' = '0.5'), but a comma between digit groups that looks like a thousands separator ('1,000') stays as written.
-5. Language-specific rules for `ru`: ё = е (also Ё, after case folding) and the combining stress mark U+0301 is removed.
-6. Case folding uses a per-language locale from config. With two languages the target language's locale wins, else the instruction language's.
+4. Base rules (every language, always on): Unicode NFC; invisible characters (NBSP, narrow/thin and other Unicode spaces count as a space; zero-width characters U+200B-U+200D and U+2060, soft hyphen U+00AD and BOM U+FEFF are removed); trim and collapse inner whitespace; full Unicode case folding with the language's locale, so "Straße" = "strasse" (ß = ss) for every language; typographic quotes, apostrophes and dashes equal the plain ones; trailing end-of-answer punctuation . ! ? … is ignored (inner punctuation stays), but only when something remains, so an accepted answer such as ".", "?" or "…" stays answerable; the same "only if something remains" reading holds for every step, so an accepted answer made of invisible characters only (ZWSP, NBSP) stays answerable; decimal separator: a token that is a number written with ',' or '.' between digits is equal either way ('0,5' = '0.5'), but a comma that looks like a thousands separator ('1,000') stays as written, unless a language switches that guard off (decision 5).
+5. Language-specific rules, per language from config: `ru` has `yo-fold` (ё = е, also Ё after case folding), `strip-stress` (the combining stress mark U+0301 is removed) and `decimal-comma` (any comma between digits is a decimal separator, so '9,807' = '9.807' and '1,000' = '1.000'). `en` has no rules and keeps the thousands guard. In a course with both languages the guard applies only if both languages have it (the union of rule sets gives more equalities).
+6. Case folding uses a per-language locale from config. With two languages the fallback is: the target language's configured locale, else the instruction language's configured locale, else the root locale. An entry with no `locale` has no locale (the next one in the chain is used); an entry with no `rules` has no rules. Full case folding is `toUpperCase(locale).toLowerCase(locale)` and NFC again; no new dependency (no ICU4J).
 7. Accepted answers of a gap that become equal after normalisation are allowed; item-gap-fill validation is unchanged (the raw duplicate rule stays).
-8. Stored results are not re-checked; only new submits use normalisation (only test data exists). The results views (answers R8, R9) are unchanged and show accepted answers raw.
+8. Stored results are not re-checked (only test data exists); only new submits use normalisation. The results views (answers R8, R9) are unchanged and show accepted answers raw.
 9. Not in scope: Latin/Cyrillic look-alikes, NFKC, hyphen versus space, spelling variants, contractions, typo tolerance, a per-gap strict flag.
 
-Open details the writer did not decide (for the main agent to confirm or overrule; each is the narrowest reading of the decision above and is marked in design.md):
-
-- Q1. What "looks like a thousands separator" means exactly (design decision 6).
-- Q2. When the target language has no config entry, which locale folds the case (design decision 5).
-- Q3. "Case folding" is Java lower-casing with the locale, so ß is not folded to ss (design decision 4).
-- Q4. A string that is empty after normalisation (for example ".") equals no accepted answer, keeping the blank rule of R3 (design decision 4).
+Resolved questions of the first round: Q1 (what looks like a thousands separator) is answered by decision 5, a per-language setting; Q2 (fallback locale) is kept as the chain of decision 6; Q3 (ß) is replaced by full case folding (decision 4); Q4 (a string empty after normalisation) is replaced by "a step never empties a non-empty string" (decision 4). No open details remain.
 
 ## Research
 
@@ -33,8 +28,8 @@ A student who types "Cat", "cat." or "елка" for "ёлка" is marked wrong t
 ## What Changes
 
 - The gap-fill check compares the student's string and each accepted answer after the same normalisation: base rules for every language and rules per language from configuration (answers R4, R5).
-- Rule sets and the case-folding locale are configured per language under `teachdash.answers.normalisation.languages.<code>`; a bad rule name or locale stops the start (answers R5). Defaults ship for `en` (no extra rules) and `ru` (`yo-fold`, `strip-stress`).
-- `AnswerContext` gets the course's instruction and target language so the check can pick the rule sets.
+- Rule sets and the case-folding locale are configured per language under `teachdash.answers.normalisation.languages.<code>`; a bad rule name or locale stops the start (answers R5). Defaults ship for `en` (no extra rules) and `ru` (`yo-fold`, `strip-stress`, `decimal-comma`).
+- `AnswerContext` gets the normalisation of the course (bound to its instruction and target language), so the check needs no change of the `GapFillItemType` constructor.
 - answers R3 (exact comparison) is replaced by R4. Its scenarios S3 and S4, which asserted the exact comparison, are reworded and move to R4-S3 and R4-S4. Stored answers, payloads and results views are unchanged; stored results are not re-checked.
 
 ## Capabilities
