@@ -180,7 +180,8 @@
   "rail": {
     "label": "Main",
     "teachers": "Teachers",
-    "courses": "Courses"
+    "courses": "Courses",
+    "students": "Students"
   },
   "uiLanguage": {
     "menuLabel": "Interface language",

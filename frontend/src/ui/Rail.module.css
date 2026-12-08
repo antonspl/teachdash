@@ -40,6 +40,10 @@
   border-block-start: var(--border-width) solid var(--color-divider);
 }
 
+.tabBar[data-columns='3'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .tabBar > .item {
   min-height: 0;
   padding-block: var(--space-adjacent);
@@ -139,7 +143,7 @@
 }
 
 .tabBar > .item:active,
-.tabBar[data-touch-pressed='role'] > a.item,
+.tabBar > a.item[data-touch-pressed],
 .tabBar[data-touch-pressed='profile'] > button.item {
   background: var(--color-tabbar-pressed);
 }

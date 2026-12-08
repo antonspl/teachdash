@@ -183,7 +183,7 @@ test.describe('Desktop rail', () => {
     await expect(menu).toBeHidden()
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
     await expect(
-      page.getByRole('link', { name: en.rail.courses }),
+      page.getByRole('link', { name: en.rail.students }),
     ).toBeFocused()
   })
 
@@ -328,7 +328,7 @@ test.describe('Desktop rail', () => {
     await expect.poll(() => colour(chevron)).toBe(muted)
     const link = page
       .getByRole('navigation', { name: en.rail.label })
-      .getByRole('link')
+      .getByRole('link', { name: en.rail.courses })
     expect(
       await link.locator('svg').evaluate((n) => getComputedStyle(n).color),
     ).toBe(muted)
@@ -352,7 +352,7 @@ test.describe('Desktop rail', () => {
     const trigger = page.getByRole('button', { name: en.header.profile })
     const link = page
       .getByRole('navigation', { name: en.rail.label })
-      .getByRole('link')
+      .getByRole('link', { name: en.rail.courses })
     for (const [path, item] of [
       ['/teacher', trigger],
       ['/profile', link],
@@ -416,7 +416,7 @@ test.describe('Desktop rail', () => {
       )
       const link = page
         .getByRole('navigation', { name: ru.rail.label })
-        .getByRole('link')
+        .getByRole('link', { name: ru.rail.courses })
       expect(await link.innerText()).toBe(ru.rail.courses)
       await settle(page)
       const clipped = await link.evaluate(
@@ -725,7 +725,7 @@ test.describe('Desktop rail', () => {
   })
 })
 
-test('[web-client/R36-S2] At 360 px the two tabs fit in English and Russian', async ({
+test('[web-client/R36-S2] At 360 and 320 px the three tabs share one row in English and Russian', async ({
   page,
   playwright,
   baseURL,
@@ -733,45 +733,56 @@ test('[web-client/R36-S2] At 360 px the two tabs fit in English and Russian', as
   await page.setViewportSize({ width: 360, height: 800 })
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
 
-  for (const [language, copy] of [
-    ['en', en],
-    ['ru', ru],
-  ] as const) {
-    await page.evaluate(
-      (code) => localStorage.setItem('teachdash.lang', code),
-      language,
-    )
-    for (const path of ['/teacher', '/profile']) {
-      await page.goto(path)
-      const nav = page.getByRole('navigation', { name: copy.rail.label })
-      const role = nav.getByRole('link', { name: copy.rail.courses })
-      const profile = nav.getByRole('button', { name: copy.header.profile })
-      await expect(nav).toHaveCSS('position', 'fixed')
-      await expect(nav.getByRole('button')).toHaveCount(1)
-      await expect(nav.getByRole('link')).toHaveCount(1)
-      await settle(page)
-      for (const item of [role, profile]) {
-        await expect(item.locator('svg').first()).toBeVisible()
-        await expect(item).toBeInViewport({ ratio: 1 })
-        const fits = await item.evaluate(
-          (el) => el.scrollWidth <= el.clientWidth,
-        )
-        expect(fits).toBe(true)
-      }
-      await expect(page.getByRole('banner')).toHaveCount(0)
-      await expect(
-        page.getByRole('combobox', {
-          name: copy.uiLanguage.label,
-          exact: true,
-        }),
-      ).toHaveCount(0)
-      await expect(page.getByRole('main')).toHaveCount(1)
-      const fits = await page.evaluate(
-        () =>
-          document.documentElement.scrollWidth <=
-          document.documentElement.clientWidth,
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    for (const [language, copy] of [
+      ['en', en],
+      ['ru', ru],
+    ] as const) {
+      await page.evaluate(
+        (code) => localStorage.setItem('teachdash.lang', code),
+        language,
       )
-      expect(fits).toBe(true)
+      for (const path of ['/teacher', '/teacher/students', '/profile']) {
+        await page.goto(path)
+        const nav = page.getByRole('navigation', { name: copy.rail.label })
+        const courses = nav.getByRole('link', { name: copy.rail.courses })
+        const students = nav.getByRole('link', { name: copy.rail.students })
+        const profile = nav.getByRole('button', { name: copy.header.profile })
+        await expect(nav).toHaveCSS('position', 'fixed')
+        await expect(nav.getByRole('button')).toHaveCount(1)
+        await expect(nav.getByRole('link')).toHaveCount(2)
+        await settle(page)
+        const boxes = []
+        for (const item of [courses, students, profile]) {
+          await expect(item.locator('svg').first()).toBeVisible()
+          await expect(item).toBeInViewport({ ratio: 1 })
+          const fits = await item.evaluate(
+            (el) => el.scrollWidth <= el.clientWidth,
+          )
+          expect(fits, `${width} ${language} ${path}`).toBe(true)
+          boxes.push(await stableBox(item))
+        }
+        // one row, equal widths
+        expect(new Set(boxes.map((box) => Math.round(box.y))).size).toBe(1)
+        for (const box of boxes) {
+          expect(Math.abs(box.width - boxes[0].width)).toBeLessThan(1)
+        }
+        await expect(page.getByRole('banner')).toHaveCount(0)
+        await expect(
+          page.getByRole('combobox', {
+            name: copy.uiLanguage.label,
+            exact: true,
+          }),
+        ).toHaveCount(0)
+        await expect(page.getByRole('main')).toHaveCount(1)
+        const noScroll = await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <=
+            document.documentElement.clientWidth,
+        )
+        expect(noScroll).toBe(true)
+      }
     }
   }
 })
@@ -857,7 +868,8 @@ test('[web-client/R36-S24] The last page control clears the phone bar during Tab
   await page.setViewportSize({ width: 360, height: 520 })
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
   const nav = page.getByRole('navigation', { name: en.rail.label })
-  const link = nav.getByRole('link')
+  const link = nav.getByRole('link', { name: en.rail.courses })
+  const students = nav.getByRole('link', { name: en.rail.students })
   const profile = nav.getByRole('button', { name: en.header.profile })
   const reservation = () =>
     nav.evaluate((bar) => ({
@@ -906,7 +918,11 @@ test('[web-client/R36-S24] The last page control clears the phone bar during Tab
     return box.y + box.height
   }
 
-  async function checkLastControl(last: Locator, previous: Locator) {
+  async function checkLastControl(
+    last: Locator,
+    previous: Locator,
+    roleLinks: Locator[],
+  ) {
     await expect(last).toBeVisible()
     const barTop = (await stableBox(nav)).y
     if (!hasTouch) {
@@ -920,8 +936,10 @@ test('[web-client/R36-S24] The last page control clears the phone bar during Tab
       await expect(last).toBeFocused()
       await expect.poll(() => bottomOf(last)).toBeLessThanOrEqual(barTop + 0.5)
       await page.keyboard.press('Tab')
-      await expect(link).toBeFocused()
-      await page.keyboard.press('Tab')
+      for (const roleLink of roleLinks) {
+        await expect(roleLink).toBeFocused()
+        await page.keyboard.press('Tab')
+      }
       await expect(profile).toBeFocused()
     }
     await page.evaluate(() =>
@@ -948,6 +966,7 @@ test('[web-client/R36-S24] The last page control clears the phone bar during Tab
     page.getByRole('button', {
       name: en.ui.showPassword.replace('{{label}}', en.profile.repeatPassword),
     }),
+    [link, students],
   )
   await expect(page.getByText(en.profile.passwordChanged)).toBeVisible()
 
@@ -970,6 +989,7 @@ test('[web-client/R36-S24] The last page control clears the phone bar during Tab
   await checkLastControl(
     row.getByRole('button', { name: en.adminTeachers.actions.deactivate }),
     row.getByRole('button', { name: en.adminTeachers.actions.resetLink }),
+    [nav.getByRole('link')],
   )
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
@@ -1049,7 +1069,7 @@ test('[web-client/R36-S26] Held press uses each layout fill and touch release le
     '--color-surface-sunken',
   )
   const nav = page.getByRole('navigation', { name: en.rail.label })
-  const link = nav.getByRole('link')
+  const link = nav.getByRole('link', { name: en.rail.courses })
   const trigger = nav.getByRole('button', { name: en.header.profile })
   const widths = hasTouch ? [360] : [1280, 360]
   const session =
@@ -1192,7 +1212,7 @@ test('[web-client/R36-S5] Menu Tab follows the narrow document boundary in each 
   await trigger.click()
   await page.keyboard.press('Shift+Tab')
   await expect(menu).toBeHidden()
-  await expect(page.getByRole('link', { name: en.rail.courses })).toBeFocused()
+  await expect(page.getByRole('link', { name: en.rail.students })).toBeFocused()
 })
 
 test('[web-client/R36-S22] A long phone title wraps and the title band scrolls', async ({
@@ -1409,4 +1429,77 @@ test('[web-client/R36-S19] Below 64rem the loaded count and Add teacher follow t
       page.getByRole('dialog', { name: copy.adminTeachers.create.title }),
     ).toBeVisible()
   }
+})
+
+test('[web-client/R36-S3] Courses and Students are current on their own routes only', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
+  const nav = page.getByRole('navigation', { name: en.rail.label })
+  const courses = nav.getByRole('link', { name: en.rail.courses })
+  const students = nav.getByRole('link', { name: en.rail.students })
+  const profile = nav.getByRole('button', { name: en.header.profile })
+  for (const [path, current] of [
+    ['/teacher', courses],
+    ['/teacher/students', students],
+    ['/profile', profile],
+  ] as const) {
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto(path)
+      await expect(current).toHaveAttribute('aria-current', 'page')
+      await expect(nav.locator('[aria-current]')).toHaveCount(1)
+    }
+  }
+  // the accent bar marks the current item (the top edge below 64rem)
+  await page.goto('/teacher/students')
+  const bar = await tokenOf(page, 'width', '--selection-bar-width')
+  await expect
+    .poll(() =>
+      students.evaluate((n) => getComputedStyle(n, '::before').height),
+    )
+    .toBe(bar)
+})
+
+test('[web-client/R36-S26] A touch press on Courses does not fill Students', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
+  await page.goto('/teacher/students')
+  const nav = page.getByRole('navigation', { name: en.rail.label })
+  const courses = nav.getByRole('link', { name: en.rail.courses })
+  const students = nav.getByRole('link', { name: en.rail.students })
+  const pressed = await tokenOf(
+    page,
+    'background-color',
+    '--color-tabbar-pressed',
+  )
+  const fill = (item: Locator) =>
+    item.evaluate((node) => getComputedStyle(node).backgroundColor)
+  const touch = (type: string) =>
+    courses.evaluate(
+      (node, kind) =>
+        node.dispatchEvent(
+          new PointerEvent(kind, {
+            bubbles: true,
+            pointerType: 'touch',
+            isPrimary: true,
+          }),
+        ),
+      type,
+    )
+  await expect(courses).toBeVisible()
+  await page.mouse.move(0, 0)
+  const before = await fill(students)
+  await touch('pointerdown')
+  await expect.poll(() => fill(courses)).toBe(pressed)
+  expect(await fill(students)).toBe(before)
+  await touch('pointerup')
+  await expect.poll(() => fill(courses)).not.toBe(pressed)
 })

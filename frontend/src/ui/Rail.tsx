@@ -8,8 +8,13 @@ import {
   type RefObject,
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NavLink, useMatch, useNavigate } from 'react-router'
-import { cabinetPath } from '../auth/guards'
+import {
+  Link,
+  matchPath,
+  useLocation,
+  useMatch,
+  useNavigate,
+} from 'react-router'
 import type { User } from '../auth/AuthProvider'
 import { setUiLanguage } from '../i18n'
 import { icons, type IconName } from './icons'
@@ -23,10 +28,48 @@ export const cabinetTitle = {
   STUDENT: 'cabinet.student',
 } as const
 
-const cabinetIcon: Record<User['role'], IconName> = {
-  ADMIN: 'people',
-  TEACHER: 'book',
-  STUDENT: 'home',
+type RoleItem = {
+  to: string
+  icon: IconName
+  label: string
+  // Route patterns on which the item is current: its own routes only.
+  current: { path: string; end: boolean }[]
+}
+
+const roleItems: Record<User['role'], RoleItem[]> = {
+  ADMIN: [
+    {
+      to: '/admin',
+      icon: 'people',
+      label: 'rail.teachers',
+      current: [{ path: '/admin', end: false }],
+    },
+  ],
+  TEACHER: [
+    {
+      to: '/teacher',
+      icon: 'book',
+      label: 'rail.courses',
+      current: [
+        { path: '/teacher', end: true },
+        { path: '/teacher/courses', end: false },
+      ],
+    },
+    {
+      to: '/teacher/students',
+      icon: 'people',
+      label: 'rail.students',
+      current: [{ path: '/teacher/students', end: false }],
+    },
+  ],
+  STUDENT: [
+    {
+      to: '/student',
+      icon: 'home',
+      label: 'cabinet.student',
+      current: [{ path: '/student', end: false }],
+    },
+  ],
 }
 
 // The frame wants the Profile button of the layout shown, to hand focus over.
@@ -75,9 +118,10 @@ export function Rail({
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { codes, labels, current } = useUiLanguages()
-  const Icon = icons[cabinetIcon[user.role]]
+  const { pathname } = useLocation()
+  const roleLinks = roleItems[user.role]
   const nav = useRef<HTMLElement>(null)
-  const [touchPressed, setTouchPressed] = useState<'role' | 'profile'>()
+  const [touchPressed, setTouchPressed] = useState<string>()
 
   useLayoutEffect(() => {
     const bar = nav.current
@@ -104,7 +148,11 @@ export function Rail({
     const target =
       event.target instanceof Element ? event.target.closest('button, a') : null
     if (target?.parentElement !== event.currentTarget) return
-    setTouchPressed(target === profileButton.current ? 'profile' : 'role')
+    setTouchPressed(
+      target === profileButton.current
+        ? 'profile'
+        : (target?.getAttribute('href') ?? undefined),
+    )
   }
 
   function endTouchPress(event: PointerEvent<HTMLElement>) {
@@ -115,10 +163,22 @@ export function Rail({
 
   const items = (
     <>
-      <NavLink to={cabinetPath[user.role]} className={styles.item}>
-        <Icon size="rail" />
-        <span>{t(cabinetTitle[user.role])}</span>
-      </NavLink>
+      {roleLinks.map((item) => {
+        const Icon = icons[item.icon]
+        const current = item.current.some((route) => matchPath(route, pathname))
+        return (
+          <Link
+            key={item.to}
+            to={item.to}
+            className={styles.item}
+            aria-current={current ? 'page' : undefined}
+            data-touch-pressed={touchPressed === item.to ? '' : undefined}
+          >
+            <Icon size="rail" />
+            <span>{t(item.label)}</span>
+          </Link>
+        )
+      })}
       <Menu
         trigger={ProfileTrigger}
         name={user.name}
@@ -194,7 +254,10 @@ export function Rail({
           className={styles.tabBar}
           aria-label={navLabel}
           data-frame-layout="tabs"
-          data-touch-pressed={touchPressed}
+          data-columns={roleLinks.length + 1}
+          data-touch-pressed={
+            touchPressed === 'profile' ? 'profile' : undefined
+          }
           onPointerDown={startTouchPress}
           onPointerUp={endTouchPress}
           onPointerCancel={endTouchPress}

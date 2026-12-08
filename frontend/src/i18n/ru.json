@@ -180,7 +180,8 @@
   "rail": {
     "label": "Главное меню",
     "teachers": "Учителя",
-    "courses": "Курсы"
+    "courses": "Курсы",
+    "students": "Ученики"
   },
   "uiLanguage": {
     "menuLabel": "Язык интерфейса",
