@@ -58,7 +58,7 @@ class StudentRegistrationTest extends ApiTest {
 				.body("setPasswordLink", startsWith(APP_BASE_URL + "/set-password#token="));
 		String id = response.path("id");
 		// and the student appears in the teacher's list
-		teacher.get(STUDENTS).then().statusCode(200).body("id", contains(id));
+		teacher.get(STUDENTS).then().statusCode(200).body("items.id", contains(id));
 		// and the link sets the password, the student logs in with it and has the role student
 		passwordSet.then().statusCode(200);
 		TestClient student = newClient();
@@ -90,10 +90,10 @@ class StudentRegistrationTest extends ApiTest {
 				.param("teacher", teacherA)
 				.query(Long.class)
 				.single());
-		teacher.get(STUDENTS).then().statusCode(200).body("$", empty());
+		teacher.get(STUDENTS).then().statusCode(200).body("items", empty()).body("total", equalTo(0));
 		// and the student is still in teacher B's list
 		loggedInAs("b@example.com").get(STUDENTS).then().statusCode(200)
-				.body("id", contains(student.toString()));
+				.body("items.id", contains(student.toString()));
 		// and the student's name and time zone are unchanged
 		var stored = jdbc.sql("select name, time_zone from users where id = :id")
 				.param("id", student)
@@ -173,7 +173,7 @@ class StudentRegistrationTest extends ApiTest {
 		// then the response is 409 with code STUDENT_EXISTS
 		response.then().statusCode(409).body("code", equalTo("STUDENT_EXISTS"));
 		// and the student is not in the teacher's list
-		teacher.get(STUDENTS).then().statusCode(200).body("$", empty());
+		teacher.get(STUDENTS).then().statusCode(200).body("items", empty()).body("total", equalTo(0));
 		// and no account is created
 		assertEquals(usersBefore, jdbc.sql("select count(*) from users").query(Long.class).single());
 	}
@@ -223,7 +223,7 @@ class StudentRegistrationTest extends ApiTest {
 		// and no account is created
 		assertEquals(usersBefore, jdbc.sql("select count(*) from users").query(Long.class).single());
 		// and the student is not in the teacher's list
-		teacher.get(STUDENTS).then().statusCode(200).body("$", empty());
+		teacher.get(STUDENTS).then().statusCode(200).body("items", empty()).body("total", equalTo(0));
 	}
 
 	@Test
@@ -349,7 +349,9 @@ class StudentRegistrationTest extends ApiTest {
 		assertEquals(1, jdbc.sql("select count(*) from users where lower(email) = 'anna@example.com'")
 				.query(Long.class).single());
 		// and the student is not in teacher A's list, and teacher A's request for the student's details returns 404
-		teacher.get(STUDENTS).then().statusCode(200).body("id", not(hasItem(student.toString())));
+		teacher.get(STUDENTS).then().statusCode(200)
+				.body("items.id", not(hasItem(student.toString())))
+				.body("total", equalTo(0));
 		teacher.get(STUDENTS + "/" + student).then().statusCode(404);
 		// and the student has no teacher, name "Анна" and time zone "Europe/Moscow"
 		assertEquals(0, jdbc.sql("select count(*) from teacher_students where student_id = :id")
@@ -396,7 +398,7 @@ class StudentRegistrationTest extends ApiTest {
 		assertEquals(1, jdbc.sql("select count(*) from users where lower(email) = 'nina@example.com'")
 				.query(Long.class).single());
 		// and the student is in teacher A's list
-		a.get(STUDENTS).then().statusCode(200).body("id", contains(student.toString()));
+		a.get(STUDENTS).then().statusCode(200).body("items.id", contains(student.toString()));
 		// and the student logs in with "new-password-1"
 		passwordSet.then().statusCode(200);
 		newClient().login("nina@example.com", "new-password-1").then().statusCode(200);

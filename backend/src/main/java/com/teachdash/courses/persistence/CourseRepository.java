@@ -57,16 +57,34 @@ public class CourseRepository {
 				.update();
 	}
 
-	public List<Course> findByTeacher(UUID teacherId) {
+	public List<Course> findPageByTeacher(UUID teacherId, String pattern, int size, long offset) {
 		return jdbc.sql("""
 				select id, teacher_id, title, instruction_language, target_language, created_at, updated_at
 				from courses
 				where teacher_id = :teacherId
+					and (:pattern::text is null or translate(lower(title), 'ё', 'е') like translate(lower(:pattern), 'ё', 'е') escape '\\')
 				order by created_at desc, id
+				limit :size offset :offset
 				""")
 				.param("teacherId", teacherId)
+				.param("pattern", pattern)
+				.param("size", size)
+				.param("offset", offset)
 				.query(CourseRepository::mapCourse)
 				.list();
+	}
+
+	public long countPageByTeacher(UUID teacherId, String pattern) {
+		return jdbc.sql("""
+				select count(*)
+				from courses
+				where teacher_id = :teacherId
+					and (:pattern::text is null or translate(lower(title), 'ё', 'е') like translate(lower(:pattern), 'ё', 'е') escape '\\')
+				""")
+				.param("teacherId", teacherId)
+				.param("pattern", pattern)
+				.query(Long.class)
+				.single();
 	}
 
 	public Optional<Course> findByIdAndTeacher(UUID id, UUID teacherId) {

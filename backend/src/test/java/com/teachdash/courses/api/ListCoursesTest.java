@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,7 +47,7 @@ class ListCoursesTest extends ApiTest {
 
 		// then the response is 200 with the titles newest first
 		response.then().statusCode(200)
-				.body("title", contains("Maths", "Литература 9 класс", "English B1"));
+				.body("items.title", contains("Maths", "Литература 9 класс", "English B1"));
 	}
 
 	@Test
@@ -67,7 +68,7 @@ class ListCoursesTest extends ApiTest {
 
 		// then the list has the titles in the order "New", "Middle", "Oldest"
 		response.then().statusCode(200)
-				.body("title", contains("New", "Middle", "Oldest"));
+				.body("items.title", contains("New", "Middle", "Oldest"));
 	}
 
 	@Test
@@ -86,7 +87,7 @@ class ListCoursesTest extends ApiTest {
 
 		// then the response is 200 with the courses in the order of ids 0001, 0002, 0003
 		response.then().statusCode(200)
-				.body("id", contains(id(1).toString(), id(2).toString(), id(3).toString()));
+				.body("items.id", contains(id(1).toString(), id(2).toString(), id(3).toString()));
 	}
 
 	@Test
@@ -101,8 +102,10 @@ class ListCoursesTest extends ApiTest {
 		// when teacher A lists the courses
 		var response = teacher.get(COURSES);
 
-		// then the response is 200 with an empty array
-		response.then().statusCode(200).body("$", empty());
+		// then the response is 200 with an empty items and total 0
+		response.then().statusCode(200)
+				.body("items", empty())
+				.body("total", equalTo(0));
 	}
 
 	@Test
@@ -119,9 +122,11 @@ class ListCoursesTest extends ApiTest {
 		// when teacher A lists the courses
 		var response = teacher.get(COURSES);
 
-		// then the response is 200 with an array of 20 items, all different
-		response.then().statusCode(200).body("$", hasSize(20));
-		List<String> ids = response.path("id");
+		// then the response is 200 with 20 different items and total 20
+		response.then().statusCode(200)
+				.body("items", hasSize(20))
+				.body("total", equalTo(20));
+		List<String> ids = response.path("items.id");
 		assertEquals(20, Set.copyOf(ids).size());
 	}
 
@@ -139,12 +144,13 @@ class ListCoursesTest extends ApiTest {
 		// when teacher A lists the courses
 		var response = teacher.get(COURSES);
 
-		// then the response is 200 with exactly one item, the course "Grammar" owned by teacher A
+		// then the response is 200 with exactly one item, the course "Grammar" owned by teacher A, and total 1
 		response.then().statusCode(200)
-				.body("$", hasSize(1))
-				.body("[0].id", equalTo(own.toString()))
-				.body("[0].title", equalTo("Grammar"));
-		assertEquals(teacherA, readCourse(UUID.fromString(response.path("[0].id"))).teacherId());
+				.body("items", hasSize(1))
+				.body("items[0].id", equalTo(own.toString()))
+				.body("items[0].title", equalTo("Grammar"))
+				.body("total", equalTo(1));
+		assertEquals(teacherA, readCourse(UUID.fromString(response.path("items[0].id"))).teacherId());
 	}
 
 	@Test
@@ -159,8 +165,8 @@ class ListCoursesTest extends ApiTest {
 		var response = teacher.get(COURSES);
 
 		// then the item has exactly the six course properties with the stored values
-		response.then().statusCode(200).body("$", hasSize(1));
-		Map<String, Object> item = response.path("[0]");
+		response.then().statusCode(200).body("items", hasSize(1));
+		Map<String, Object> item = response.path("items[0]");
 		assertEquals(Set.of("id", "title", "instructionLanguage", "targetLanguage", "createdAt", "updatedAt"),
 				item.keySet());
 		assertEquals("Литература 9 класс", item.get("title"));
@@ -197,5 +203,88 @@ class ListCoursesTest extends ApiTest {
 		for (Response response : List.of(deactivatedResponse, anonymousResponse)) {
 			response.then().statusCode(401).body("code", equalTo("UNAUTHENTICATED"));
 		}
+	}
+
+	@Test
+	@DisplayName("[courses/R3-S9] A teacher searches their courses by title")
+	void aTeacherSearchesTheirCoursesByTitle() {
+		// given a logged-in teacher A with the courses "English B1", "Литература 9 класс" and "Maths"
+		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
+		createCourse(teacherA, "English B1", "en", "en");
+		createCourse(teacherA, "Литература 9 класс", "ru", null);
+		createCourse(teacherA, "Maths", "en", null);
+		TestClient teacher = loggedInAs("a@example.com");
+
+		// when teacher A lists the courses with q "ЛИТЕРАТУРА", and then with q "b1"
+		var cyrillic = teacher.getWithQuery(COURSES, "q", "ЛИТЕРАТУРА");
+		var latin = teacher.getWithQuery(COURSES, "q", "b1");
+
+		// then the first response holds "Литература 9 класс" only and total 1
+		cyrillic.then().statusCode(200)
+				.body("items.title", contains("Литература 9 класс"))
+				.body("total", equalTo(1));
+		// and the second holds "English B1" only and total 1
+		latin.then().statusCode(200)
+				.body("items.title", contains("English B1"))
+				.body("total", equalTo(1));
+	}
+
+	@Test
+	@DisplayName("[courses/R3-S10] Search and paging never return another teacher's courses")
+	void searchAndPagingNeverReturnAnotherTeachersCourses() {
+		// given a logged-in teacher A with the courses "Grammar 1", "Grammar 2" and "Grammar 3", and a teacher B with the courses "Grammar B" and "Грамматика"
+		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
+		UUID teacherB = createTeacher("b@example.com", "teacher-pass-1");
+		Instant start = Instant.now(clock);
+		createCourse(teacherA, "Grammar 1", "en", null, start.plus(Duration.ofMinutes(1)));
+		createCourse(teacherA, "Grammar 2", "en", null, start.plus(Duration.ofMinutes(2)));
+		createCourse(teacherA, "Grammar 3", "en", null, start.plus(Duration.ofMinutes(3)));
+		createCourse(teacherB, "Grammar B", "en", null, start.plus(Duration.ofMinutes(4)));
+		createCourse(teacherB, "Грамматика", "ru", null, start.plus(Duration.ofMinutes(5)));
+		TestClient teacher = loggedInAs("a@example.com");
+
+		// when teacher A lists the courses with q "gram", size 2 and page 0, then page 1, and then with no q
+		var first = teacher.getWithQuery(COURSES, "q", "gram", "size", "2", "page", "0");
+		var second = teacher.getWithQuery(COURSES, "q", "gram", "size", "2", "page", "1");
+		var third = teacher.get(COURSES);
+
+		// then the first two responses hold two and one items, all owned by teacher A, with total 3
+		first.then().statusCode(200).body("items", hasSize(2)).body("total", equalTo(3));
+		second.then().statusCode(200).body("items", hasSize(1)).body("total", equalTo(3));
+		List<String> ids = new ArrayList<>(first.path("items.id"));
+		ids.addAll(second.path("items.id"));
+		for (String id : ids) {
+			assertEquals(teacherA, readCourse(UUID.fromString(id)).teacherId());
+		}
+		// and the third has total 3, so no course of teacher B is returned or counted
+		third.then().statusCode(200).body("items", hasSize(3)).body("total", equalTo(3));
+	}
+
+	@Test
+	@DisplayName("[courses/R3-S11] Pages keep the newest-first order")
+	void pagesKeepTheNewestFirstOrder() {
+		// given a logged-in teacher A with five courses created at increasing times
+		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
+		Instant start = Instant.now(clock);
+		for (int i = 1; i <= 5; i++) {
+			createCourse(teacherA, "Course " + i, "en", null, start.plus(Duration.ofMinutes(i)));
+		}
+		TestClient teacher = loggedInAs("a@example.com");
+
+		// when teacher A lists the courses with size 2 and page 0, 1 and 2
+		var page0 = teacher.getWithQuery(COURSES, "size", "2", "page", "0");
+		var page1 = teacher.getWithQuery(COURSES, "size", "2", "page", "1");
+		var page2 = teacher.getWithQuery(COURSES, "size", "2", "page", "2");
+
+		// then the pages hold the newest two, the next two and the oldest course, with total 5 each time
+		page0.then().statusCode(200)
+				.body("items.title", contains("Course 5", "Course 4"))
+				.body("total", equalTo(5));
+		page1.then().statusCode(200)
+				.body("items.title", contains("Course 3", "Course 2"))
+				.body("total", equalTo(5));
+		page2.then().statusCode(200)
+				.body("items.title", contains("Course 1"))
+				.body("total", equalTo(5));
 	}
 }

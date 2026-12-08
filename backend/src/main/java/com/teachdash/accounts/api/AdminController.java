@@ -1,7 +1,6 @@
 package com.teachdash.accounts.api;
 
 import java.security.Principal;
-import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -11,6 +10,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -20,8 +20,13 @@ import com.teachdash.accounts.api.dto.SetPasswordLinkResponse;
 import com.teachdash.accounts.api.dto.TeacherResponse;
 import com.teachdash.accounts.domain.CreatedAccount;
 import com.teachdash.accounts.domain.TeacherAdminService;
+import com.teachdash.accounts.domain.User;
+import com.teachdash.common.search.PagedResponse;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 
 /** Admin-only; the role rule is in SecurityConfig. */
 @RestController
@@ -35,8 +40,12 @@ class AdminController {
 	}
 
 	@GetMapping("/teachers")
-	List<TeacherResponse> listTeachers() {
-		return teachers.listTeachers().stream().map(TeacherResponse::of).toList();
+	PagedResponse<TeacherResponse> listTeachers(
+			@RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+			@RequestParam(required = false) @Size(max = 200) String q) {
+		PagedResponse<User> result = teachers.listTeachers(q, page, size);
+		return new PagedResponse<>(result.items().stream().map(TeacherResponse::of).toList(), result.total());
 	}
 
 	@PostMapping("/teachers")

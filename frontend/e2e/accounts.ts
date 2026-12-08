@@ -111,6 +111,11 @@ export async function createTeacher(
 }
 
 /** The link has the application's base URL; tests open it on the stack under test. */
+// The body of a paged list route: every item on one page.
+export function pageOf(items: unknown[]) {
+  return { items, total: items.length }
+}
+
 export function linkPath(setPasswordLink: string) {
   const url = new URL(setPasswordLink)
   return url.pathname + url.search + url.hash

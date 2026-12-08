@@ -8,6 +8,8 @@ import org.springframework.stereotype.Service;
 import com.teachdash.accounts.domain.Role;
 import com.teachdash.accounts.persistence.UserRepository;
 import com.teachdash.common.ApiException;
+import com.teachdash.common.search.LikePattern;
+import com.teachdash.common.search.PagedResponse;
 import com.teachdash.enrolment.persistence.TeacherStudentRepository;
 
 @Service
@@ -21,8 +23,12 @@ public class EnrolmentQueryService {
 		this.assignments = assignments;
 	}
 
-	public List<UserSummary> studentsOfTeacher(UUID teacherId) {
-		return assignments.findStudents(teacherId);
+	public PagedResponse<UserSummary> studentsPageOfTeacher(UUID teacherId, String q, int page, int size) {
+		String pattern = LikePattern.forSearch(q);
+		long offset = (long) page * size;
+		return new PagedResponse<>(
+				assignments.findStudentsPage(teacherId, pattern, size, offset),
+				assignments.countStudents(teacherId, pattern));
 	}
 
 	public UserSummary studentOfTeacher(UUID teacherId, UUID studentId) {

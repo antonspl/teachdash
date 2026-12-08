@@ -36,6 +36,10 @@ function json(body: unknown, status = 200) {
   })
 }
 
+function jsonPage(items: unknown[]) {
+  return json({ items, total: items.length })
+}
+
 function problem(status: number, code: string) {
   return new Response(JSON.stringify({ status, code }), {
     status,
@@ -84,7 +88,7 @@ function backend(handlers: {
     if (url.endsWith('/api/languages')) {
       return Promise.resolve(handlers.languages?.() ?? languagesResponse())
     }
-    if (url.endsWith('/api/admin/teachers')) {
+    if (url.split('?')[0].endsWith('/api/admin/teachers')) {
       const handler = method === 'POST' ? handlers.create : handlers.list
       return Promise.resolve(handler?.() ?? problem(500, 'INTERNAL_ERROR'))
     }
@@ -96,7 +100,7 @@ function calls(method: string) {
   return fetchMock.mock.calls.filter((call: unknown[]) => {
     const init = call[1] as RequestInit | undefined
     return (
-      String(call[0]).endsWith('/api/admin/teachers') &&
+      String(call[0]).split('?')[0].endsWith('/api/admin/teachers') &&
       (init?.method ?? 'GET') === method
     )
   })
@@ -211,7 +215,7 @@ test('[web-admin-teachers/R1-S1] Each teacher is shown with their status', async
   // given
   backend({
     list: () =>
-      json([
+      jsonPage([
         teacher({ id: '1', name: 'Anna Smith' }),
         teacher({
           id: '2',
@@ -276,7 +280,7 @@ test('[web-admin-teachers/R1-S1] Each teacher is shown with their status', async
 
 test('[web-admin-teachers/R1-S2] No teachers yet', async () => {
   // given
-  backend({ list: () => json([]) })
+  backend({ list: () => jsonPage([]) })
 
   // when
   open()
@@ -294,7 +298,7 @@ test('[web-admin-teachers/R1-S3] List fails to load', async () => {
   let attempt = 0
   backend({
     list: () =>
-      attempt++ === 0 ? problem(500, 'INTERNAL_ERROR') : json([teacher()]),
+      attempt++ === 0 ? problem(500, 'INTERNAL_ERROR') : jsonPage([teacher()]),
   })
 
   // when
@@ -335,7 +339,7 @@ test.each([true, false])(
     expect(add.disabled).toBe(false)
     expect(pageHeader().queryByText(/^\d+$/)).toBeNull()
     expect(main.queryByText(en.adminTeachers.empty)).toBeNull()
-    resolveList(json(empty ? [] : [teacher()]))
+    resolveList(jsonPage(empty ? [] : [teacher()]))
     if (empty) {
       expect(await main.findByText(en.adminTeachers.empty)).toBeTruthy()
     } else {
@@ -350,7 +354,7 @@ test('[web-admin-teachers/R1-S7] The new teacher has a neutral badge', async () 
   // given a teacher will appear in the list after creation
   let created = false
   backend({
-    list: () => json(created ? [teacher({ hasPassword: false })] : []),
+    list: () => jsonPage(created ? [teacher({ hasPassword: false })] : []),
     create: () => {
       created = true
       return json({ id: '10', setPasswordLink: 'https://x.test/s#t=1' }, 201)
@@ -389,7 +393,7 @@ test('[web-admin-teachers/R2-S2] The time zone of the browser is preselected', a
       }),
     }
   }) as unknown as typeof Intl.DateTimeFormat)
-  backend({ list: () => json([]) })
+  backend({ list: () => jsonPage([]) })
 
   // when
   open()
@@ -410,7 +414,7 @@ test('[web-admin-teachers/R2-S2] The time zone of the browser is preselected', a
 test('[web-admin-teachers/R2-S3] Email already in use', async () => {
   // given
   backend({
-    list: () => json([]),
+    list: () => jsonPage([]),
     create: () => problem(409, 'EMAIL_TAKEN'),
   })
   open()
@@ -441,7 +445,7 @@ test('[web-admin-teachers/R2-S3] Email already in use', async () => {
 test('[web-admin-teachers/R2-S4] Backend rejects the fields', async () => {
   // given
   backend({
-    list: () => json([]),
+    list: () => jsonPage([]),
     create: () => problem(400, 'VALIDATION_FAILED'),
   })
   open()
@@ -469,7 +473,7 @@ test('[web-admin-teachers/R2-S4] Backend rejects the fields', async () => {
 test('[web-admin-teachers/R2-S5] The form is not sent twice', async () => {
   // given
   backend({
-    list: () => json([]),
+    list: () => jsonPage([]),
     create: () => new Promise<Response>(() => {}),
   })
   open()
@@ -495,7 +499,7 @@ test('[web-admin-teachers/R2-S5] The form is not sent twice', async () => {
 test('[web-admin-teachers/R2-S6] Network failure on create', async () => {
   // given
   backend({
-    list: () => json([]),
+    list: () => jsonPage([]),
     create: () => {
       throw new TypeError('Failed to fetch')
     },
@@ -526,7 +530,8 @@ test('[web-admin-teachers/R3-S5] Link stays when the list fails to reload', asyn
   // given
   let listCalls = 0
   backend({
-    list: () => (listCalls++ === 0 ? json([]) : problem(500, 'INTERNAL_ERROR')),
+    list: () =>
+      listCalls++ === 0 ? jsonPage([]) : problem(500, 'INTERNAL_ERROR'),
     create: () =>
       json(
         { id: '11', setPasswordLink: 'https://x.test/set-password#t=1' },
@@ -557,7 +562,7 @@ test('[web-admin-teachers/R3-S5] Link stays when the list fails to reload', asyn
 
 test('[web-admin-teachers/R2-S7] Cancelling the dialog', async () => {
   // given
-  backend({ list: () => json([]) })
+  backend({ list: () => jsonPage([]) })
   open()
   const opener = await addButton()
   for (const cancel of [
@@ -598,7 +603,7 @@ test('[web-admin-teachers/R2-S7] Cancelling the dialog', async () => {
 test('[web-admin-teachers/R2-S7] Cancel and Escape are ignored while creating', async () => {
   // given
   backend({
-    list: () => json([]),
+    list: () => jsonPage([]),
     create: () => new Promise<Response>(() => {}),
   })
   open()
@@ -631,7 +636,7 @@ test('[web-admin-teachers/R2-S8] The new teacher stays first until a reload', as
   })
   let created = false
   backend({
-    list: () => json(created ? [anna, zoe] : [anna]),
+    list: () => jsonPage(created ? [anna, zoe] : [anna]),
     create: () => {
       created = true
       return json({ id: '2', setPasswordLink: 'https://x.test/s#t=1' }, 201)
@@ -670,7 +675,7 @@ function world(initial: unknown[], actions: Actions) {
   const state = { teachers: initial }
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
-    const path = url.replace('/api/', '')
+    const path = url.replace('/api/', '').split('?')[0]
     if (path === 'me') {
       return Promise.resolve(json(admin))
     }
@@ -679,7 +684,7 @@ function world(initial: unknown[], actions: Actions) {
       return Promise.resolve(handler())
     }
     if (path === 'admin/teachers' && method === 'GET') {
-      return Promise.resolve(json(state.teachers))
+      return Promise.resolve(jsonPage(state.teachers))
     }
     return Promise.resolve(problem(404, 'NOT_FOUND'))
   })
@@ -689,7 +694,7 @@ function world(initial: unknown[], actions: Actions) {
 function actionCalls(key: string) {
   return fetchMock.mock.calls.filter(
     (call: unknown[]) =>
-      `${(call[1] as RequestInit | undefined)?.method ?? 'GET'} ${String(call[0]).replace('/api/', '')}` ===
+      `${(call[1] as RequestInit | undefined)?.method ?? 'GET'} ${String(call[0]).replace('/api/', '').split('?')[0]}` ===
       key,
   )
 }
@@ -711,7 +716,7 @@ test('[web-admin-teachers/R1-S8] A failed refresh keeps the last list and count'
   let issued = false
   world([teacher()], {
     'GET admin/teachers': () =>
-      issued ? problem(500, 'INTERNAL_ERROR') : json([teacher()]),
+      issued ? problem(500, 'INTERNAL_ERROR') : jsonPage([teacher()]),
     [RESET]: () => {
       issued = true
       return json({ link: 'https://x.test/set#token=anna' }, 201)
@@ -959,7 +964,7 @@ test('[web-admin-teachers/R1-S5] Session ends during an action', async () => {
   // given
   let ended = false
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
-    const path = url.replace('/api/', '')
+    const path = url.replace('/api/', '').split('?')[0]
     const method = init?.method ?? 'GET'
     if (path === 'auth/login') {
       ended = false
@@ -975,7 +980,7 @@ test('[web-admin-teachers/R1-S5] Session ends during an action', async () => {
       return Promise.resolve(languagesResponse())
     }
     if (path === 'admin/teachers' && method === 'GET') {
-      return Promise.resolve(json([teacher()]))
+      return Promise.resolve(jsonPage([teacher()]))
     }
     if (path === 'admin/teachers' && method === 'POST') {
       return Promise.resolve(
@@ -1158,7 +1163,8 @@ test('[web-admin-teachers/R3-S7] Closing before the reactivated row refresh keep
   const inactive = teacher({ active: false, hasPassword: false })
   let reactivated = false
   world([inactive], {
-    'GET admin/teachers': () => (reactivated ? freshList : json([inactive])),
+    'GET admin/teachers': () =>
+      reactivated ? freshList : jsonPage([inactive]),
     [REACTIVATE]: () => {
       reactivated = true
       return json({ setPasswordLink: 'https://x.test/set#token=r' })
@@ -1186,7 +1192,7 @@ test('[web-admin-teachers/R3-S7] Closing before the reactivated row refresh keep
   ).toBeNull()
   expect(document.activeElement).toBe(add)
 
-  refresh(json([teacher({ hasPassword: false })]))
+  refresh(jsonPage([teacher({ hasPassword: false })]))
   await row.findByRole('button', { name: en.adminTeachers.actions.inviteLink })
   expect(reactivation.isConnected).toBe(false)
   expect(document.activeElement).toBe(add)
@@ -1318,7 +1324,7 @@ test('A native close while creating keeps the dialog open and a failure shows in
   // given a create request that is still running
   let fail: () => void = () => {}
   backend({
-    list: () => json([]),
+    list: () => jsonPage([]),
     create: () =>
       new Promise<Response>((resolve) => {
         fail = () => resolve(problem(400, 'VALIDATION_FAILED'))
@@ -1351,7 +1357,7 @@ test('A native close while creating keeps the dialog open and a failure shows in
 
 test('A native close while not creating closes the dialog and Add opens an empty one', async () => {
   // given
-  backend({ list: () => json([]) })
+  backend({ list: () => jsonPage([]) })
   open()
   await fillForm('Anna Smith', 'anna@example.com')
 
@@ -1422,7 +1428,7 @@ test.each(['link', 'add button', 'document'] as const)(
       finishReload = resolve
     })
     backend({
-      list: () => (created ? refresh : json([anna])),
+      list: () => (created ? refresh : jsonPage([anna])),
       create: () => {
         created = true
         return json({ id: '2', setPasswordLink: 'https://x.test/s#t=1' }, 201)
@@ -1451,7 +1457,7 @@ test.each(['link', 'add button', 'document'] as const)(
     }
 
     // when the list returns and the box moves immediately after Zoe
-    finishReload(json([anna, zoe]))
+    finishReload(jsonPage([anna, zoe]))
     await screen.findByText('Zoe Young', { exact: true })
 
     // then the link and Copied message appear once, and focus follows its owner
@@ -1505,16 +1511,16 @@ test('Focus is not stolen by a late reload after a deactivation', async () => {
   let finishReload: () => void = () => {}
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
-    const path = url.replace('/api/', '')
+    const path = url.replace('/api/', '').split('?')[0]
     if (path === 'me') {
       return Promise.resolve(json(admin))
     }
     if (path === 'admin/teachers' && method === 'GET') {
       if (!deactivated) {
-        return Promise.resolve(json([teacher()]))
+        return Promise.resolve(jsonPage([teacher()]))
       }
       return new Promise<Response>((resolve) => {
-        finishReload = () => resolve(json([teacher({ active: false })]))
+        finishReload = () => resolve(jsonPage([teacher({ active: false })]))
       })
     }
     if (`${method} ${path}` === DEACTIVATE) {
@@ -1554,7 +1560,7 @@ function validationFailed(errors: { field: string; code: string }[]) {
 test('[web-client/R17-S1] Errors are shown under their fields in the Add teacher dialog', async () => {
   // given
   backend({
-    list: () => json([]),
+    list: () => jsonPage([]),
     create: () =>
       validationFailed([
         { field: 'email', code: 'INVALID_FORMAT' },
@@ -1600,7 +1606,7 @@ test('[web-client/R17-S1] Errors are shown under their fields in the Add teacher
 test('[web-client/R17-S3] Focus moves to the first field with an error in the Add teacher dialog', async () => {
   // given
   backend({
-    list: () => json([]),
+    list: () => jsonPage([]),
     create: () =>
       validationFailed([
         { field: 'email', code: 'INVALID_FORMAT' },
@@ -1627,7 +1633,7 @@ test('[web-client/R17-S3] Focus moves to the first field with an error in the Ad
 test('[web-client/R17-S4] The Add teacher dialog keeps its form-level message without field errors', async () => {
   // given
   backend({
-    list: () => json([]),
+    list: () => jsonPage([]),
     create: () => problem(400, 'VALIDATION_FAILED'),
   })
   open()
@@ -1654,7 +1660,7 @@ test('[web-client/R18-S1] Editing a field removes only its error in the Add teac
   let release: (response: Response) => void = () => {}
   let attempt = 0
   backend({
-    list: () => json([]),
+    list: () => jsonPage([]),
     create: () => {
       attempt += 1
       if (attempt === 1) {
@@ -1700,7 +1706,7 @@ test('[web-client/R18-S1] Editing a field removes only its error in the Add teac
 
 test('[web-admin-teachers/R2-S9] The language select starts empty', async () => {
   // given
-  backend({ list: () => json([]) })
+  backend({ list: () => jsonPage([]) })
   open()
 
   // when
@@ -1716,7 +1722,7 @@ test('[web-admin-teachers/R2-S9] The language select starts empty', async () => 
 
 test('[web-admin-teachers/R2-S10] No language, no request', async () => {
   // given
-  backend({ list: () => json([]) })
+  backend({ list: () => jsonPage([]) })
   open()
   await fillForm('Anna Smith', 'anna@example.com', '')
   await screen.findByRole('option', { name: 'German' })
@@ -1739,7 +1745,7 @@ test('[web-admin-teachers/R2-S10] No language, no request', async () => {
 test('Submitting without a language clears the errors of the previous submit', async () => {
   // given a failed submit that left a message and a field error
   backend({
-    list: () => json([]),
+    list: () => jsonPage([]),
     create: () =>
       validationFailed([{ field: 'email', code: 'INVALID_FORMAT' }]),
   })
@@ -1764,7 +1770,7 @@ test('Submitting without a language clears the errors of the previous submit', a
 test('[web-admin-teachers/R2-S11] The request carries the language', async () => {
   // given
   backend({
-    list: () => json([]),
+    list: () => jsonPage([]),
     create: () =>
       json({ id: '2', setPasswordLink: 'https://x.test/s#t=1' }, 201),
   })
@@ -1782,7 +1788,7 @@ test('[web-admin-teachers/R2-S11] The request carries the language', async () =>
 test('[web-admin-teachers/R2-S12] A language the backend rejects', async () => {
   // given
   backend({
-    list: () => json([]),
+    list: () => jsonPage([]),
     create: () =>
       new Response(
         JSON.stringify({
@@ -1824,7 +1830,7 @@ test('[web-admin-teachers/R2-S13] The language list does not load', async () => 
   // given
   let attempt = 0
   backend({
-    list: () => json([]),
+    list: () => jsonPage([]),
     languages: () =>
       attempt++ === 0 ? problem(500, 'INTERNAL_ERROR') : languagesResponse(),
   })
@@ -1860,7 +1866,7 @@ test('[web-admin-teachers/R2-S13] The language list does not load', async () => 
 test('[web-admin-teachers/R2-S14] A language with no name shows its code', async () => {
   // given
   backend({
-    list: () => json([]),
+    list: () => jsonPage([]),
     languages: () => languagesResponse(['de', 'sv']),
   })
   open()
@@ -1875,7 +1881,7 @@ test('[web-admin-teachers/R2-S14] A language with no name shows its code', async
 
 test('A blank name and a missing language are shown together', async () => {
   // given
-  backend({ list: () => json([]) })
+  backend({ list: () => jsonPage([]) })
   open()
   await fillForm('', 'anna@example.com', '')
   await screen.findByRole('option', { name: 'German' })
@@ -1891,7 +1897,7 @@ test('A blank name and a missing language are shown together', async () => {
 
 test('[web-client/R23-S1] The plus of Add teacher uses the set plus', async () => {
   // given a logged-in admin on /admin
-  backend({ list: () => json([]) })
+  backend({ list: () => jsonPage([]) })
   open()
 
   // when the Add teacher button is read by role and name
@@ -1911,7 +1917,7 @@ test('[web-client/R23-S1] The plus of Add teacher uses the set plus', async () =
 
 test('[web-client/R23-S2] Create teacher and the other dialog buttons have no icon', async () => {
   // given a teacher is available and Add teacher is open
-  backend({ list: () => json([teacher()]) })
+  backend({ list: () => jsonPage([teacher()]) })
   open()
   const dialog = await openDialog()
 
@@ -1947,7 +1953,7 @@ test('[web-client/R23-S2] Create teacher and the other dialog buttons have no ic
 
 test('[web-client/R27-S1] Add teacher and Create teacher are the accent primary', async () => {
   // given a logged-in admin on /admin
-  backend({ list: () => json([]) })
+  backend({ list: () => jsonPage([]) })
   open()
 
   // when the two buttons are read by role and name
@@ -1995,7 +2001,7 @@ test('[web-client/R27-S4] Deactivate uses danger text in the row and danger fill
 
 test('[web-client/R28-S3] The time zone select of the Add teacher dialog has the shared chevron', async () => {
   // given the Add teacher dialog is open
-  backend({ list: () => json([]) })
+  backend({ list: () => jsonPage([]) })
   open()
   const dialog = await openDialog()
 
@@ -2018,7 +2024,7 @@ test('[web-client/R29-S3] Create teacher shows its busy label while the request 
   // given a create request that is held
   let finish: (response: Response) => void = () => {}
   backend({
-    list: () => json([]),
+    list: () => jsonPage([]),
     create: () =>
       new Promise<Response>((resolve) => {
         finish = resolve
@@ -2143,4 +2149,101 @@ test('[web-client/R29-S4] Confirm shows its busy label, Cancel keeps its label a
   })
   expect(cancel.disabled).toBe(true)
   expect(cancel.getAttribute('aria-busy')).toBeNull()
+})
+
+// A list stub that answers by the `page` query: `pages[n]` is the body of page n.
+function pagedList(pages: (() => Response)[], onList?: (page: number) => void) {
+  fetchMock.mockImplementation((url: string) => {
+    const [path, query = ''] = url.replace('/api/', '').split('?')
+    if (path === 'me') {
+      return Promise.resolve(json(admin))
+    }
+    if (path === 'admin/teachers') {
+      const page = Number(new URLSearchParams(query).get('page') ?? '0')
+      onList?.(page)
+      return Promise.resolve(pages[page]())
+    }
+    return Promise.resolve(problem(404, 'NOT_FOUND'))
+  })
+}
+
+test('A two-page teacher list shows every row and the count equals the rows', async () => {
+  const requested: string[] = []
+  pagedList(
+    [
+      () =>
+        json({ items: [teacher({ id: '1', name: 'Anna Smith' })], total: 2 }),
+      () =>
+        json({ items: [teacher({ id: '2', name: 'Boris Brown' })], total: 2 }),
+    ],
+    (page) => requested.push(String(page)),
+  )
+  open()
+
+  await rowOf('Boris Brown')
+  expect(teacherRows()).toHaveLength(2)
+  expect(pageHeader().getByText('2', { exact: true })).toBeTruthy()
+  expect(requested).toEqual(['0', '1'])
+  expect(
+    fetchMock.mock.calls.some((call: unknown[]) =>
+      String(call[0]).endsWith('/api/admin/teachers?page=1&size=100'),
+    ),
+  ).toBe(true)
+})
+
+test('A bare-array teacher list answer shows the load-error state, not the empty state', async () => {
+  pagedList([() => json([teacher()])])
+  open()
+
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(screen.queryByText(en.adminTeachers.empty)).toBeNull()
+  expect(screen.getByRole('button', { name: en.ui.tryAgain })).toBeTruthy()
+})
+
+test('[web-admin-teachers/R1-S8] A refresh whose later page fails keeps the previous list and count', async () => {
+  let issued = false
+  fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    const [path, query = ''] = url.replace('/api/', '').split('?')
+    if (path === 'me') {
+      return Promise.resolve(json(admin))
+    }
+    if (path === 'admin/users/10/reset-link' && method === 'POST') {
+      issued = true
+      return Promise.resolve(
+        json({ link: 'https://x.test/set#token=anna' }, 201),
+      )
+    }
+    if (path === 'admin/teachers' && method === 'GET') {
+      const page = Number(new URLSearchParams(query).get('page') ?? '0')
+      if (!issued) {
+        return Promise.resolve(
+          jsonPage([teacher(), teacher({ id: '11', name: 'Boris Berg' })]),
+        )
+      }
+      return Promise.resolve(
+        page === 0
+          ? json({
+              items: [teacher({ id: '12', name: 'Clara Cox' })],
+              total: 3,
+            })
+          : problem(500, 'INTERNAL_ERROR'),
+      )
+    }
+    return Promise.resolve(problem(404, 'NOT_FOUND'))
+  })
+  open()
+  const anna = await rowOf('Anna Smith')
+
+  fireEvent.click(
+    anna.getByRole('button', { name: en.adminTeachers.actions.resetLink }),
+  )
+
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe(en.errors.INTERNAL_ERROR)
+  expect(pageHeader().getByText('2', { exact: true })).toBeTruthy()
+  expect(teacherRows()).toHaveLength(2)
+  expect(screen.getByText('Anna Smith')).toBeTruthy()
+  expect(screen.getByText('Boris Berg')).toBeTruthy()
+  expect(screen.queryByText('Clara Cox')).toBeNull()
 })
