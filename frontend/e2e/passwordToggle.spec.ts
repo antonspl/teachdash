@@ -150,17 +150,26 @@ test('[web-client/R45-S2] Login and set-password do not shift', async ({
   }
 })
 
-// A long Russian phrase; the test uses the first of its word prefixes that plain wrap sets
-// unevenly. Which prefix that is depends on the font, which differs between platforms.
+// A long Russian phrase. Which word prefix and which width of the heading plain wrap sets
+// unevenly depends on the font, which differs between platforms, so the test searches
+// for both instead of assuming them.
 const LONG_PHRASE =
   'Основы русской грамматики для начинающих и продолжающих учеников и всех желающих изучить язык'
 
-// Picks the first word prefix of the phrase that `text-wrap: wrap` sets in 2 to 4 lines with the last line
-// far shorter than the longest one, measured on a clone of the heading (same styles and
-// width) so the page keeps its balanced heading. Line widths come from a Range over the
-// text; the Range rects hold no trailing space.
-async function pickUnevenTitle(heading: Locator) {
-  return heading.evaluate((element, phrase) => {
+type Pick = {
+  title: string | null
+  width: number
+  diagnostics: string
+}
+
+// Searches word prefixes of the phrase and widths of the heading (at most its width on the
+// phone) for the first pair that `text-wrap: wrap` sets in 2 to 4 lines with the shortest
+// line under 45% of the longest. It measures on a clone of the heading (same styles) so the
+// page keeps its balanced heading. Line widths come from a Range over the text; the Range
+// rects hold no trailing space. Waits for the fonts first.
+async function pickUnevenTitle(heading: Locator): Promise<Pick> {
+  return heading.evaluate(async (element, phrase) => {
+    await document.fonts.ready
     const widths = (node: Element) => {
       const range = document.createRange()
       range.selectNodeContents(node)
@@ -176,24 +185,38 @@ async function pickUnevenTitle(heading: Locator) {
       }
       return Array.from(lines.values()).map((line) => line.right - line.left)
     }
+    const full = element.getBoundingClientRect().width
+    const style = getComputedStyle(element)
     const clone = element.cloneNode(false) as HTMLElement
     clone.removeAttribute('id')
     clone.style.textWrap = 'wrap'
     element.after(clone)
-    let picked: string | null = null
+    const tried: string[] = []
     const words = phrase.split(' ')
-    for (let count = 4; count <= words.length; count++) {
+    let picked: Pick | null = null
+    search: for (let count = 3; count <= words.length; count++) {
       const title = words.slice(0, count).join(' ')
       clone.textContent = title
-      const lines = widths(clone)
-      const ratio = Math.min(...lines) / Math.max(...lines)
-      if (lines.length >= 2 && lines.length <= 4 && ratio < 0.45) {
-        picked = title
-        break
+      for (let width = Math.floor(full); width >= 140; width -= 6) {
+        clone.style.maxWidth = `${width}px`
+        const lines = widths(clone)
+        const ratio = Math.min(...lines) / Math.max(...lines)
+        if (count === 3 || count === words.length) {
+          tried.push(`${count}w@${width}:[${lines.map(Math.round)}]`)
+        }
+        if (lines.length >= 2 && lines.length <= 4 && ratio < 0.45) {
+          picked = { title, width, diagnostics: '' }
+          break search
+        }
       }
     }
     clone.remove()
+    const diagnostics =
+      `h1 width ${full}, font ${style.fontFamily} ${style.fontSize}, ` +
+      `fonts.status ${document.fonts.status}, samples ${tried.slice(0, 40).join(' ')}`
     return picked
+      ? { ...picked, diagnostics }
+      : { title: null, width: full, diagnostics }
   }, LONG_PHRASE)
 }
 
@@ -246,11 +269,18 @@ test('[web-client/R46-S2] A long Russian title wraps evenly on a phone', async (
   const picked = await pickUnevenTitle(
     page.getByRole('heading', { level: 1, name: title }),
   )
-  expect(picked).not.toBeNull()
-  title = picked as string
+  expect(
+    picked.title,
+    `no title and width that plain wrap sets unevenly: ${picked.diagnostics}`,
+  ).not.toBeNull()
+  title = picked.title as string
   await page.reload()
   const heading = page.getByRole('heading', { level: 1, name: title })
   await expect(heading).toBeVisible()
+  await heading.evaluate(async (element, width) => {
+    await document.fonts.ready
+    element.style.maxWidth = `${width}px`
+  }, picked.width)
   await settle(page)
 
   expect(
@@ -274,5 +304,8 @@ test('[web-client/R46-S2] A long Russian title wraps evenly on a phone', async (
   const plain = await lineWidths(heading)
   const ratio = (widths: number[]) => Math.min(...widths) / Math.max(...widths)
   expect(plain.length).toBe(balanced.length)
-  expect(ratio(balanced)).toBeGreaterThanOrEqual(ratio(plain))
+  expect(
+    ratio(balanced),
+    `balanced [${balanced.map(Math.round)}] plain [${plain.map(Math.round)}]: ${picked.diagnostics}`,
+  ).toBeGreaterThanOrEqual(ratio(plain))
 })
