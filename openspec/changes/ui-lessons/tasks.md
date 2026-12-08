@@ -24,7 +24,7 @@ This is a frontend-only change. Each group lands its own Vitest or Playwright te
 ## 5. Verification and evidence
 
 - [ ] 5.1 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh --strict`; run the targeted Playwright specs (`courses`, the new lessons specs, `rail`, `dataTable`, `russianFit`, `fieldErrors`). Have the test-runner role run the full Playwright suite on `desktop-chromium`, `phone-chrome` and `phone-safari` after the last slice and record the result.
-- [ ] 5.2 Capture the shot list of design.md (four full screens and six crops) in `frontend/screenshots/ui-lessons/` and carry out the live-check items; record each state exercised, each not exercised and why.
+- [x] 5.2 Capture the shot list of design.md (four full screens and six crops) in `frontend/screenshots/ui-lessons/` and carry out the live-check items; record each state exercised, each not exercised and why.
 
 ## 6. Design code
 
