@@ -4,6 +4,8 @@ import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { chooseLanguage, createTeacherAndLoginInUi } from './accounts'
 import { settle, stableBox } from './layout'
 
+declare const process: { platform: string }
+
 const longEmail = `${'a'.repeat(28)}@example.com`.slice(0, 40)
 const longZone = 'America/Argentina/ComodRivadavia'
 
@@ -143,6 +145,7 @@ test('[web-teacher-students/R2-S1] After adding, focus is on Add student and Tab
   page,
   playwright,
   baseURL,
+  browserName,
 }) => {
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Tina')
   await mockAdd(page, {
@@ -170,15 +173,18 @@ test('[web-teacher-students/R2-S1] After adding, focus is on Add student and Tab
       .nth(1),
   ).toContainText(en.students.justAdded)
   // The new row's own action comes first in the page order, then the link box after the row.
-  await page.keyboard.press('Tab')
+  // macOS WebKit needs Option+Tab to visit all controls (same as focusRing.spec.ts:32-34).
+  const isMacWebKit = browserName === 'webkit' && process.platform === 'darwin'
+  const tab = isMacWebKit ? 'Alt+Tab' : 'Tab'
+  await page.keyboard.press(tab)
   await expect(
     page.getByRole('button', {
       name: en.students.resetLink.aria.replace('{{name}}', 'Zoe Young'),
     }),
   ).toBeFocused()
-  await page.keyboard.press('Tab')
+  await page.keyboard.press(tab)
   await expect(field).toBeFocused()
-  await page.keyboard.press('Tab')
+  await page.keyboard.press(tab)
   await expect(
     page.getByRole('button', { name: en.issuedLink.copy }),
   ).toBeFocused()
