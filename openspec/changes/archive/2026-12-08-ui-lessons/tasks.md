@@ -23,7 +23,8 @@ This is a frontend-only change. Each group lands its own Vitest or Playwright te
 
 ## 5. Verification and evidence
 
-- [ ] 5.1 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh --strict`; run the targeted Playwright specs (`courses`, the new lessons specs, `rail`, `dataTable`, `russianFit`, `fieldErrors`). Have the test-runner role run the full Playwright suite on `desktop-chromium`, `phone-chrome` and `phone-safari` after the last slice and record the result.
+- [x] 5.1 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh --strict`; run the targeted Playwright specs (`courses`, the new lessons specs, `rail`, `dataTable`, `russianFit`, `fieldErrors`). Have the test-runner role run the full Playwright suite on `desktop-chromium`, `phone-chrome` and `phone-safari` after the last slice and record the result.
+  Result (test-runner, head 4cf6cf87, fresh stack): admin, busy-button, select-arrow, Russian-fit and field specs failing on a reused database all pass on empty volumes except web-admin-teachers/R1-S9 on desktop-chromium, which fails on `main` the same way (pre-existing, tracked in #309); no failure in the course page or lessons specs. CI on PR #312 green.
 - [x] 5.2 Capture the shot list of design.md (four full screens and six crops) in `frontend/screenshots/ui-lessons/` and carry out the live-check items; record each state exercised, each not exercised and why.
 
 ## 6. Design code
