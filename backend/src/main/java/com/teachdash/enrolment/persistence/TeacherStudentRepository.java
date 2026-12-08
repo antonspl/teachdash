@@ -106,6 +106,42 @@ public class TeacherStudentRepository {
 				.list();
 	}
 
+	public List<UserSummary> findStudentsPage(UUID teacherId, String pattern, int size, long offset) {
+		return jdbc.sql("""
+				select u.id, u.name, u.email, u.time_zone, u.active, u.native_language
+				from teacher_students ts
+				join users u on u.id = ts.student_id
+				where ts.teacher_id = :teacherId
+					and (:pattern::text is null
+						or translate(lower(u.name), 'ё', 'е') like :pattern escape '\\'
+						or translate(lower(u.email), 'ё', 'е') like :pattern escape '\\')
+				order by u.name collate "und-x-icu", u.id
+				limit :size offset :offset
+				""")
+				.param("teacherId", teacherId)
+				.param("pattern", pattern)
+				.param("size", size)
+				.param("offset", offset)
+				.query(USER_SUMMARY)
+				.list();
+	}
+
+	public long countStudents(UUID teacherId, String pattern) {
+		return jdbc.sql("""
+				select count(*)
+				from teacher_students ts
+				join users u on u.id = ts.student_id
+				where ts.teacher_id = :teacherId
+					and (:pattern::text is null
+						or translate(lower(u.name), 'ё', 'е') like :pattern escape '\\'
+						or translate(lower(u.email), 'ё', 'е') like :pattern escape '\\')
+				""")
+				.param("teacherId", teacherId)
+				.param("pattern", pattern)
+				.query(Long.class)
+				.single();
+	}
+
 	public Optional<UserSummary> findStudent(UUID teacherId, UUID studentId) {
 		return jdbc.sql("""
 				select u.id, u.name, u.email, u.time_zone, u.active, u.native_language
