@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { build } from 'vite'
+import { settle } from '../layout'
 
 let bundle: Promise<{ css: string; script: string }> | undefined
 
@@ -47,4 +48,5 @@ export async function mountMenu(
     </html>`)
   await page.addStyleTag({ content: css })
   await page.addScriptTag({ content: script })
+  await settle(page)
 }

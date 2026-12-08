@@ -7,16 +7,16 @@ import {
   createTeacherAndLoginInUi,
   loginAsAdminInUi,
 } from './accounts'
+import { settle, stableBox } from './layout'
 
 declare const process: { platform: string }
 
-async function boxOf(locator: Locator) {
-  const box = await locator.boundingBox()
-  if (!box) throw new Error('Expected a visible element with bounds')
-  return box
+function boxOf(locator: Locator) {
+  return stableBox(locator)
 }
 
 async function labelGeometry(label: Locator) {
+  await settle(label.page())
   return label.evaluate((node) => {
     const badge = node.parentElement!
     const track = badge.closest('td')!.getBoundingClientRect()
@@ -64,7 +64,8 @@ async function labelGeometry(label: Locator) {
   })
 }
 
-function baselineOf(locator: Locator) {
+async function baselineOf(locator: Locator) {
+  await settle(locator.page())
   return locator.evaluate((node) => {
     const probe = document.createElement('span')
     probe.style.display = 'inline-block'
@@ -103,6 +104,7 @@ test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
   ).toBeVisible()
 
   // then nothing scrolls sideways and the row's buttons are visible
+  await settle(page)
   const widths = await page.evaluate(() => ({
     scroll: document.documentElement.scrollWidth,
     viewport: document.documentElement.clientWidth,
@@ -112,9 +114,9 @@ test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
   expect(await buttons.count()).toBeGreaterThan(0)
   for (const button of await buttons.all()) {
     await expect(button).toBeVisible()
-    const box = await button.boundingBox()
-    expect(box!.x).toBeGreaterThanOrEqual(0)
-    expect(box!.x + box!.width).toBeLessThanOrEqual(widths.viewport)
+    const box = await stableBox(button)
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(widths.viewport)
   }
 
   // Each badge keeps its own icon and fits within the viewport.
@@ -134,6 +136,7 @@ test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
   await page.getByRole('button', { name: ru.adminTeachers.add }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
+  await settle(page)
   const after = await page.evaluate(() => ({
     scroll: document.documentElement.scrollWidth,
     viewport: document.documentElement.clientWidth,
@@ -143,9 +146,9 @@ test('[web-admin-teachers/R1-S4] The page fits a phone screen', async ({
   expect(await controls.count()).toBeGreaterThan(3)
   for (const control of await controls.all()) {
     await expect(control).toBeVisible()
-    const box = await control.boundingBox()
-    expect(box!.x).toBeGreaterThanOrEqual(0)
-    expect(box!.x + box!.width).toBeLessThanOrEqual(after.viewport)
+    const box = await stableBox(control)
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(after.viewport)
   }
 })
 
@@ -255,6 +258,7 @@ test('[web-admin-teachers/R1-S9] Long Russian badges fit the narrow admin table'
   ]
   for (const width of [360, 320]) {
     await page.setViewportSize({ width, height: 800 })
+    await settle(page)
     const statusLeft = (await boxOf(waiting.locator('..'))).x
     for (const teacher of rows) {
       const cells = teacher.row.getByRole('cell')
@@ -299,6 +303,7 @@ test('[web-admin-teachers/R1-S9] Long Russian badges fit the narrow admin table'
 
   await chooseLanguage(page, 'en')
   await page.setViewportSize({ width: 360, height: 800 })
+  await settle(page)
   const html = page.locator('html')
   await expect(html).toHaveJSProperty(
     'scrollWidth',
@@ -307,6 +312,7 @@ test('[web-admin-teachers/R1-S9] Long Russian badges fit the narrow admin table'
 
   if (!isMobile) {
     await page.setViewportSize({ width: 1024, height: 800 })
+    await settle(page)
     const primary = await boxOf(pinned.getByRole('cell').first())
     const firstAction = await boxOf(buttons.first())
     const lastAction = await boxOf(buttons.last())
@@ -314,9 +320,11 @@ test('[web-admin-teachers/R1-S9] Long Russian badges fit the narrow admin table'
     expect(Math.abs(firstAction.y - lastAction.y)).toBeLessThanOrEqual(0.5)
 
     await page.setViewportSize({ width: 360, height: 800 })
+    await settle(page)
     await chooseLanguage(page, 'ru')
     for (const width of [1232, 1233]) {
       await page.setViewportSize({ width, height: 800 })
+      await settle(page)
       const primary = await boxOf(pinned.getByRole('cell').first())
       const firstAction = await boxOf(buttons.first())
       if (width === 1232) {
@@ -328,7 +336,9 @@ test('[web-admin-teachers/R1-S9] Long Russian badges fit the narrow admin table'
       }
       for (const label of [justAdded, waiting]) {
         await expect(label.locator('..')).toHaveCSS('white-space', 'nowrap')
-        expect((await labelGeometry(label)).lines).toBe(1)
+        await expect
+          .poll(async () => (await labelGeometry(label)).lines)
+          .toBe(1)
       }
       const nameBaseline = await baselineOf(
         pinned.getByText(name, { exact: true }),

@@ -2,6 +2,7 @@ import { expect, test, type Page, type Request } from '@playwright/test'
 import { ACCEPT } from '../src/api/headers'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import { loginAsAdmin } from './accounts'
+import { settle } from './layout'
 
 const PHONE_WIDTH = 360
 
@@ -37,6 +38,7 @@ async function expectFitsPhoneScreen(
 ) {
   await page.goto(path)
   await expect(page.getByRole('heading')).toBeVisible()
+  await settle(page)
 
   const layout = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,

@@ -9,6 +9,8 @@
 # The archived gate needs no report: spec and code (and tests, when the change has
 # them) are approved and not STALE, the change folder is under openspec/changes/archive/,
 # the commits after the last code request touch only bookkeeping files, ci-ok is green.
+# --diff-checked (gate-approve) accepts low fix-in-pr and low fix-in-spec findings, up to 150 lines.
+# CI is read from the newest pull_request run of ci.yml for the head (ci_read in lib.sh).
 # Exit: 0 all checks pass; 1 a check failed; 2 only a `CHECK diff` is left (low
 # findings fixed without a re-review: read the printed diff range, then decide);
 # 3 CI is still running after FLOW_CI_WAIT seconds (default 60, polled every 30 s, never sleeping past it).
@@ -204,7 +206,7 @@ for path in "$@"; do
   all_low_fix=1
   for entry in $open; do
     ids="$ids${entry%%/*} "
-    case $entry in */low/fix-in-pr) ;; *) all_low_fix=0 ;; esac
+    case $entry in */low/fix-in-pr | */low/fix-in-spec) ;; *) all_low_fix=0 ;; esac
   done
   if [ "$reviewed_full" = "$head" ]; then
     if [ -n "$open" ]; then
@@ -293,20 +295,24 @@ ci_pending=0
 checks=""
 read_checks() {
   local rc=0
-  checks=$(gh pr checks "$pr" --json name,bucket --jq '.[] | .bucket + "\t" + .name') || rc=$?
-  if [ "$rc" -ne 0 ] && [ "$rc" -ne 8 ]; then
+  checks=$(ci_read "$pr" "$head") || rc=$?
+  if [ "$rc" -ne 0 ]; then
     checks=""
     return 1
   fi
 }
 bucket_of() { printf '%s\n' "$checks" | awk -F'\t' -v n="$1" '$2 == n { print $1; exit }'; }
 bad_jobs() { printf '%s\n' "$checks" | awk -F'\t' -v skip="$1" '$1 != "pass" && $1 != "skipping" && $1 != "" && index(" " skip " ", " " $2 " ") == 0 { printf "%s%s (%s)", sep, $2, $1; sep = ", " }'; }
-# pass, fail or pending: ci-ok decides; without it, any pending job means pending.
+# pass, fail or pending: ci-ok decides; a finished failing job already fails ci-ok, and
+# without ci-ok any pending job means pending.
 ci_state() {
   case $(bucket_of ci-ok) in
     pass) echo pass ;;
-    pending) echo pending ;;
-    "") if printf '%s\n' "$checks" | grep -q '^pending'; then echo pending; else echo fail; fi ;;
+    pending | "")
+      if printf '%s\n' "$checks" | grep -q '^fail'; then echo fail
+      elif printf '%s\n' "$checks" | grep -q '^pending'; then echo pending
+      else echo fail; fi
+      ;;
     *) echo fail ;;
   esac
 }

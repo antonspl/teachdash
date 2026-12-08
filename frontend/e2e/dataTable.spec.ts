@@ -6,6 +6,7 @@ import {
   defaultRows,
   mountDataTable,
 } from './fixtures/mountDataTable'
+import { settle, stableBox } from './layout'
 
 // A token resolved the way the page resolves it, as the computed value of a probe.
 function tokenOf(page: Page, property: string, token: string) {
@@ -28,7 +29,8 @@ async function px(page: Page, token: string) {
 
 // The y of the text baseline of an element's first line, from an empty inline-block placed
 // on it (its bottom edge sits on the baseline).
-function baselineOf(page: Page, selector: string) {
+async function baselineOf(page: Page, selector: string) {
+  await settle(page)
   return page.evaluate((query) => {
     const node = document.querySelector(query)!
     const probe = document.createElement('span')
@@ -40,10 +42,8 @@ function baselineOf(page: Page, selector: string) {
   }, selector)
 }
 
-async function box(locator: ReturnType<Page['locator']>) {
-  const rect = await locator.boundingBox()
-  if (!rect) throw new Error('Expected a visible element')
-  return rect
+function box(locator: ReturnType<Page['locator']>) {
+  return stableBox(locator)
 }
 
 test.describe('Data table fixture', () => {
@@ -270,7 +270,8 @@ function borders(locator: Locator) {
   })
 }
 
-function noHorizontalScroll(page: Page) {
+async function noHorizontalScroll(page: Page) {
+  await settle(page)
   return page.evaluate(
     () => document.documentElement.scrollWidth <= window.innerWidth,
   )
@@ -835,6 +836,7 @@ test.describe('Data table, Russian actions line', () => {
       )
 
   async function noClipping(page: Page) {
+    await settle(page)
     const clipped = await page.evaluate(() => {
       const table = document.querySelector('table')!
       const limit = table.getBoundingClientRect().right

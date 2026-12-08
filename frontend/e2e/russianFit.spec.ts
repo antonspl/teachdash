@@ -1,7 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { createTeacherAndLoginInUi, loginAsAdminInUi } from './accounts'
+import {
+  createTeacherAndLoginInUi,
+  fillLoginForm,
+  loginAsAdminInUi,
+} from './accounts'
 import { holdRequest } from './hold'
+import { settle } from './layout'
 
 const STORAGE_KEY = 'teachdash.lang'
 
@@ -13,6 +18,7 @@ async function useRussian(page: Page) {
 
 // Nothing scrolls sideways and no element is wider than the viewport.
 async function expectFits(page: Page, where: string) {
+  await settle(page)
   const result = await page.evaluate(() => {
     const root = document.documentElement
     const wide = Array.from(document.body.querySelectorAll('*'))
@@ -97,6 +103,7 @@ test('Russian startup alert wraps alongside the icon at 360 px', async ({
   const alert = page.getByRole('main').getByRole('alert')
   await expect(alert).toHaveText(ru.startup.error)
   await expectFits(page, 'guarded startup alert')
+  await settle(page)
   const layout = await alert.evaluate((banner) => {
     const icon = banner.querySelector('svg')!.getBoundingClientRect()
     const message = banner.querySelector('span')!
@@ -437,8 +444,7 @@ test('[web-client/R29-S6] Russian busy labels fit a phone screen: login, set-pas
 
   await page.goto('/login')
   await useRussian(page)
-  await page.getByLabel(ru.login.email).fill('nobody@example.com')
-  await page.getByLabel(ru.login.password, { exact: true }).fill('wrong-pass-1')
+  await fillLoginForm(page, 'nobody@example.com', 'wrong-pass-1', ru.login)
   const login = await holdRequest(page, '**/api/auth/login', 'POST')
   await page.getByRole('button', { name: ru.login.submit }).click()
   await expect(

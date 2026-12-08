@@ -7,13 +7,12 @@ import {
   goToProfile,
   loginAsAdminInUi,
 } from './accounts'
+import { settle, stableBox } from './layout'
 
 const LONG_ZONE = 'America/Argentina/ComodRivadavia'
 
-async function box(locator: Locator) {
-  const result = await locator.boundingBox()
-  expect(result, 'the element has a box').not.toBeNull()
-  return result!
+function box(locator: Locator) {
+  return stableBox(locator)
 }
 
 /** The arrow element beside the select with the given label. */
@@ -23,7 +22,8 @@ function arrowOf(page: Page, label: string) {
     .locator('xpath=following-sibling::*[@data-select-arrow]')
 }
 
-function styleOf(select: Locator) {
+async function styleOf(select: Locator) {
+  await settle(select.page())
   return select.evaluate((element) => {
     const style = getComputedStyle(element)
     return {
@@ -105,6 +105,7 @@ test('[web-client/R13-S2] Long option does not run under the arrow', async ({
   expect(style.scrollWidth).toBeLessThanOrEqual(style.clientWidth)
 
   // and the page has no horizontal scroll
+  await settle(page)
   const fits = await page.evaluate(
     () =>
       document.documentElement.scrollWidth <=
@@ -199,7 +200,8 @@ test('[web-client/R13-S4] Disabled select keeps the arrow', async ({
 })
 
 /** Everything R13-S5 reads about an icon-led select, in one page-side pass. */
-function iconSelectShape(select: Locator) {
+async function iconSelectShape(select: Locator) {
+  await settle(select.page())
   return select.evaluate((element) => {
     const el = element as HTMLSelectElement
     const style = getComputedStyle(el)

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import { loginAsAdminInUi } from './accounts'
+import { settle } from './layout'
 
 test('[web-client/R28-S4] The chevron renders at the icon size', async ({
   page,
@@ -18,6 +19,7 @@ test('[web-client/R28-S4] The chevron renders at the icon size', async ({
   })
   await expect(select).toBeVisible()
 
+  await settle(page)
   // when the chevron in the time zone select is measured by its computed style
   const size = await select
     .locator('xpath=following-sibling::*[@data-select-arrow]')

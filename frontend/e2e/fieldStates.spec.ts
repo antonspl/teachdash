@@ -6,6 +6,7 @@ import {
   goToProfile,
   loginAsAdminInUi,
 } from './accounts'
+import { settle } from './layout'
 
 const STORAGE_KEY = 'teachdash.lang'
 
@@ -140,14 +141,17 @@ test('[web-client/R30-S6] The profile password form hints look like errors', asy
 
   // when a 3-character new password is typed, then a repeat that differs
   await next.fill('abc')
+  await expect(next).toHaveValue('abc')
   await expectHintLooksLikeError(page, next, en.password.tooShort)
   await next.fill('long-enough-1')
   await repeat.fill('different-1')
+  await expect(repeat).toHaveValue('different-1')
   await expectHintLooksLikeError(page, repeat, en.password.mismatch)
 })
 
 /** The first text line's box of the message, and the icon's box. */
-function messageGeometry(message: Locator) {
+async function messageGeometry(message: Locator) {
+  await settle(message.page())
   return message.evaluate((paragraph) => {
     const icon = paragraph.querySelector('svg')!.getBoundingClientRect()
     const text = Array.from(paragraph.childNodes).find(
@@ -198,7 +202,8 @@ test('[web-client/R30-S4] The error icon is aligned with the first text line', a
   expect(first.left).toBeGreaterThan(shape.icon.right)
 })
 
-function controlShape(control: Locator) {
+async function controlShape(control: Locator) {
+  await settle(control.page())
   return control.evaluate((element) => {
     const style = getComputedStyle(element)
     const box = element.getBoundingClientRect()

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { mountMenu } from './fixtures/mountMenu'
+import { settle, stableBox } from './layout'
 
 test.describe('Menu fixture', () => {
   test.beforeEach(async ({ page }) => {
@@ -312,8 +313,8 @@ for (const width of [1280, 360]) {
     await opener.click()
     await expect(menu).toBeVisible()
 
-    const menuBox = (await menu.boundingBox())!
-    const openerBox = (await opener.boundingBox())!
+    const menuBox = await stableBox(menu)
+    const openerBox = await stableBox(opener)
     expect(menuBox.x).toBeGreaterThanOrEqual(0)
     expect(menuBox.y).toBeGreaterThanOrEqual(0)
     expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(width)
@@ -327,6 +328,7 @@ for (const width of [1280, 360]) {
       expect(menuBox.x).toBeGreaterThanOrEqual(openerBox.x + openerBox.width)
     }
 
+    await settle(page)
     const layout = await label.evaluate((node) => {
       const range = document.createRange()
       range.selectNodeContents(node)

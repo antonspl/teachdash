@@ -10,6 +10,7 @@ import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { chooseLanguage, createTeacher, loginAsAdminInUi } from './accounts'
 import { holdRequest } from './hold'
+import { stableBox } from './layout'
 
 const TEACHERS = '**/api/admin/teachers'
 const DEACTIVATE = '**/api/admin/teachers/*/deactivate'
@@ -75,11 +76,11 @@ test('[web-client/R32-S1] Admin modals are named, fit, and focus the first field
     confirmLabel,
   ])
 
-  const titleBox = (await heading.boundingBox())!
-  const closeBox = (await close.boundingBox())!
-  const cancelBox = (await cancel.boundingBox())!
-  const confirmBox = (await confirm.boundingBox())!
-  const modalBox = (await dialog.boundingBox())!
+  const titleBox = await stableBox(heading)
+  const closeBox = await stableBox(close)
+  const cancelBox = await stableBox(cancel)
+  const confirmBox = await stableBox(confirm)
+  const modalBox = await stableBox(dialog)
   const viewport = page.viewportSize()!
   expect(modalBox.x).toBeGreaterThan(0)
   expect(modalBox.x + modalBox.width).toBeLessThan(viewport.width)
@@ -335,8 +336,8 @@ async function verifyTooltipEscape(page: Page) {
         await trigger.hover()
       }
       await expect(tip).toBeVisible()
-      const anchor = (await trigger.boundingBox())!
-      const overlay = (await tip.boundingBox())!
+      const anchor = await stableBox(trigger)
+      const overlay = await stableBox(tip)
       const viewport = page.viewportSize()!
       expect(overlay.x).toBeGreaterThanOrEqual(8)
       expect(overlay.y).toBeGreaterThanOrEqual(8)
@@ -406,9 +407,9 @@ test('[web-client/R34-S4] A scrollable admin modal repositions or conceals its t
   await page.keyboard.press('Shift+Tab')
   await expect(close).toBeFocused()
   await expect(tip).toBeVisible()
-  const initial = (await close.boundingBox())!
-  const modal = (await dialog.boundingBox())!
-  const tipHeight = (await tip.boundingBox())!.height
+  const initial = await stableBox(close)
+  const modal = await stableBox(dialog)
+  const tipHeight = (await stableBox(tip)).height
   const form = dialog.locator('form')
   const scrollToHeader = Math.floor(initial.y - modal.y - 1)
   await dialog.evaluate((element, offset) => {
@@ -417,14 +418,14 @@ test('[web-client/R34-S4] A scrollable admin modal repositions or conceals its t
   await expect
     .poll(async () => (await close.boundingBox())!.y)
     .toBeLessThan(initial.y)
-  const scrolledClose = (await close.boundingBox())!
-  const content = (await form.boundingBox())!
+  const scrolledClose = await stableBox(close)
+  const content = await stableBox(form)
   const below = scrolledClose.y + scrolledClose.height + 4
   expect(scrolledClose.y - tipHeight - 4).toBeLessThan(8)
   expect(below + tipHeight).toBeGreaterThan(content.y)
   await expect(tip).toBeVisible()
   await expect(tip).toHaveAttribute('data-side', /^(left|right)$/)
-  const side = (await tip.boundingBox())!
+  const side = await stableBox(tip)
   expect(side.y + side.height).toBeLessThanOrEqual(content.y)
   await expect(close).toBeFocused()
 
@@ -434,11 +435,11 @@ test('[web-client/R34-S4] A scrollable admin modal repositions or conceals its t
   await expect
     .poll(async () => (await close.boundingBox())!.y)
     .toBeLessThan(initial.y)
-  const anchor = (await close.boundingBox())!
+  const anchor = await stableBox(close)
   if (anchor.y + anchor.height <= modal.y) {
     await expect(tip).toBeHidden()
   } else {
-    const label = (await tip.boundingBox())!
+    const label = await stableBox(tip)
     expect(
       label.y + label.height <= anchor.y - 4 ||
         label.y >= anchor.y + anchor.height + 4 ||

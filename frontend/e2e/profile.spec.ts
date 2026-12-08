@@ -4,10 +4,12 @@ import ru from '../src/i18n/ru.json' with { type: 'json' }
 import {
   createTeacherAndLoginInUi,
   expectUserName,
+  fillLoginForm,
   goToProfile,
   logOut,
 } from './accounts'
 import { holdRequest } from './hold'
+import { settle, stableBox } from './layout'
 
 test('[web-profile/R2-S1] Saved profile survives a reload', async ({
   page,
@@ -64,10 +66,7 @@ test('[web-profile/R3-S1] Password change keeps the user logged in', async ({
   await logOut(page)
   await expect(page).toHaveURL(/\/login$/)
 
-  await page.getByLabel(en.login.email).fill(email)
-  await page
-    .getByLabel(en.login.password, { exact: true })
-    .fill('teacher-pass-1')
+  await fillLoginForm(page, email, 'teacher-pass-1')
   await page.getByRole('button', { name: en.login.submit }).click()
   await expect(page.getByText(en.errors.INVALID_CREDENTIALS)).toBeVisible()
   await expect(page).toHaveURL(/\/login$/)
@@ -97,12 +96,14 @@ test('[web-profile/R1-S5] Page fits a phone', async ({
 
   // then neither page scrolls sideways, measured with the name on the page
   await expectUserName(page, 'W'.repeat(200))
-  const fits = () =>
-    page.evaluate(
+  const fits = async () => {
+    await settle(page)
+    return page.evaluate(
       () =>
         document.documentElement.scrollWidth <=
         document.documentElement.clientWidth,
     )
+  }
   expect(await fits(), '/profile').toBe(true)
   await page
     .getByRole('button', { name: `${en.titleBar.back}: ${en.rail.courses}` })
@@ -173,8 +174,8 @@ test('[web-profile/R1-S4] The localized Back control has a safe tooltip and work
           )
         })
         .toBeGreaterThanOrEqual(0)
-      const label = (await tooltip.boundingBox())!
-      const trigger = (await back.boundingBox())!
+      const label = await stableBox(tooltip)
+      const trigger = await stableBox(back)
       expect(label.x).toBeGreaterThanOrEqual(inset)
       expect(label.y).toBeGreaterThanOrEqual(inset)
       expect(label.x + label.width).toBeLessThanOrEqual(360 - inset)
@@ -203,7 +204,7 @@ test('[web-profile/R1-S4] The localized Back control has a safe tooltip and work
     const shortHeight = Math.floor(tooltipHeight)
     await page.setViewportSize({ width: 360, height: shortHeight })
     await expect(back).toBeFocused()
-    const shortBack = (await back.boundingBox())!
+    const shortBack = await stableBox(back)
     expect(shortBack.y).toBeLessThan(shortHeight - inset)
     expect(shortBack.y + shortBack.height).toBeGreaterThan(inset)
     await expect(tooltip).toBeHidden()

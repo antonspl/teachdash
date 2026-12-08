@@ -2,17 +2,18 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { build } from 'vite'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
+import { settle, stableBox } from './layout'
 
 function tooltip(trigger: Locator) {
   return trigger.locator('xpath=following-sibling::*[1]')
 }
 
 async function expectAlignedPunctuation(page: Page) {
-  const label = (await page.locator('#lesson-label').boundingBox())!
-  const button = (await page.locator('#compact button').boundingBox())!
+  const label = await stableBox(page.locator('#lesson-label'))
+  const button = await stableBox(page.locator('#compact button'))
   const punctuation = page.locator('#lesson-punctuation')
   await expect(punctuation).toHaveText('.')
-  const dot = (await punctuation.boundingBox())!
+  const dot = await stableBox(punctuation)
   expect(dot.y).toBeCloseTo(label.y, 0)
   expect(dot.x).toBeCloseTo(button.x + button.width, 0)
 }
@@ -51,6 +52,7 @@ async function mountFixture(page: Page) {
   await page.addScriptTag({ content: script.code })
   const trigger = page.locator('#middle button')
   await expect(trigger).toBeVisible()
+  await settle(page)
   return {
     trigger,
     tip: tooltip(trigger),
@@ -129,8 +131,8 @@ test('[web-client/R34-S1] Pointer tooltip waits, persists through its hover path
   await page.clock.runFor(400)
   await expect(tip).toBeVisible()
 
-  const anchor = (await trigger.boundingBox())!
-  const target = (await tip.boundingBox())!
+  const anchor = await stableBox(trigger)
+  const target = await stableBox(tip)
   const x = anchor.x + anchor.width / 2
   await page.mouse.move(x, target.y + target.height / 2, { steps: 12 })
   await expect(tip).toBeVisible()
@@ -215,8 +217,8 @@ test('[web-client/R34-S4] Tooltip placement handles edges, row clearance, scroll
   const { trigger, tip } = await mountFixture(page)
   await trigger.hover()
   await expect(tip).toHaveAttribute('data-side', 'above')
-  const anchor = (await trigger.boundingBox())!
-  const overlay = (await tip.boundingBox())!
+  const anchor = await stableBox(trigger)
+  const overlay = await stableBox(tip)
   expect(overlay.x + overlay.width / 2).toBeCloseTo(
     anchor.x + anchor.width / 2,
     0,
@@ -227,7 +229,7 @@ test('[web-client/R34-S4] Tooltip placement handles edges, row clearance, scroll
   await page.keyboard.press('Tab')
   await edge.focus()
   await expect(edge).toHaveCSS('outline-style', 'solid')
-  const edgeAnchor = (await edge.boundingBox())!
+  const edgeAnchor = await stableBox(edge)
   const focusExtent = await edge.evaluate((element) => {
     const style = getComputedStyle(element)
     return parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
@@ -237,7 +239,7 @@ test('[web-client/R34-S4] Tooltip placement handles edges, row clearance, scroll
     page.viewportSize()!.width,
   )
   await expect(edgeTip).toHaveAttribute('data-side', 'below')
-  const edgeBox = (await edgeTip.boundingBox())!
+  const edgeBox = await stableBox(edgeTip)
   expect(edgeBox.x + edgeBox.width).toBeLessThanOrEqual(
     page.viewportSize()!.width - 8,
   )
@@ -246,9 +248,9 @@ test('[web-client/R34-S4] Tooltip placement handles edges, row clearance, scroll
   const compactTip = tooltip(compact)
   await compact.hover()
   await expect(compactTip).toHaveAttribute('data-side', 'right')
-  const compactBox = (await compact.boundingBox())!
-  const sideBox = (await compactTip.boundingBox())!
-  const row = (await page.locator('#lower').boundingBox())!
+  const compactBox = await stableBox(compact)
+  const sideBox = await stableBox(compactTip)
+  const row = await stableBox(page.locator('#lower'))
   expect(compactBox.width).toBe(32)
   expect(sideBox.x).toBeGreaterThanOrEqual(compactBox.x + compactBox.width + 4)
   expect(

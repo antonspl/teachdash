@@ -317,6 +317,12 @@ describe('new-password hints', () => {
 it('[web-client/R14-S9] Current password is not checked while typing', async () => {
   // given
   await profile.open()
+  // The language select loads its list after the form shows; count after that request.
+  await waitFor(() =>
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).endsWith('/languages')),
+    ).toBe(true),
+  )
   const callsBefore = fetchMock.mock.calls.length
 
   // when

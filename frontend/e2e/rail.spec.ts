@@ -6,6 +6,7 @@ import {
   createTeacherAndLoginInUi,
   loginAsAdminInUi,
 } from './accounts'
+import { settle, stableBox } from './layout'
 
 async function loginWide(
   page: Page,
@@ -33,7 +34,8 @@ function tokenOf(page: Page, property: string, token: string) {
 }
 
 // The number of text lines a link's label occupies.
-function lineCount(link: ReturnType<Page['locator']>) {
+async function lineCount(link: ReturnType<Page['locator']>) {
+  await settle(link.page())
   return link.evaluate((node) => {
     const tops = new Set<number>()
     const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
@@ -99,8 +101,8 @@ test('[web-client/R36-S4] The menu has its head, labelled items and room in both
       )
       await expect(menu.getByRole('separator')).toHaveCount(3)
 
-      const box = (await menu.boundingBox())!
-      const anchor = (await trigger.boundingBox())!
+      const box = await stableBox(menu)
+      const anchor = await stableBox(trigger)
       const inset = parseFloat(
         await tokenOf(page, 'padding-top', '--space-inline'),
       )
@@ -113,7 +115,7 @@ test('[web-client/R36-S4] The menu has its head, labelled items and room in both
       expect(box.x + box.width).toBeLessThanOrEqual(viewport.width - inset)
       expect(box.y + box.height).toBeLessThanOrEqual(viewport.height - inset)
       if (width === 360) {
-        const bar = (await nav.boundingBox())!
+        const bar = await stableBox(nav)
         expect(box.y + box.height).toBeLessThanOrEqual(bar.y)
         expect(box.x + box.width).toBeCloseTo(
           Math.min(anchor.x + anchor.width, viewport.width - inset),
@@ -357,7 +359,7 @@ test.describe('Desktop rail', () => {
     ] as const) {
       await page.goto(path)
       await expect(item).toBeVisible()
-      const box = (await item.boundingBox())!
+      const box = await stableBox(item)
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
       await page.mouse.down()
       await expect.poll(() => background(item)).toBe(pressed)
@@ -406,7 +408,7 @@ test.describe('Desktop rail', () => {
       await page.goto('/profile')
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
       const rail = page.locator('[data-frame-layout="rail"]')
-      const box = (await rail.boundingBox())!
+      const box = await stableBox(rail)
       expect(box.y, `${width}: rail top`).toBe(0)
       expect(box.height, `${width}: rail height`).toBe(400)
       expect(`${box.width}px`, `${width}: rail width`).toBe(
@@ -416,6 +418,7 @@ test.describe('Desktop rail', () => {
         .getByRole('navigation', { name: ru.rail.label })
         .getByRole('link')
       expect(await link.innerText()).toBe(ru.rail.courses)
+      await settle(page)
       const clipped = await link.evaluate(
         (node) =>
           node.scrollWidth > node.clientWidth ||
@@ -443,6 +446,7 @@ test.describe('Desktop rail', () => {
         .getByRole('navigation', { name: ru.rail.label })
         .getByRole('link')
       await expect(studentLink).toHaveText(ru.cabinet.student)
+      await settle(page)
       expect(
         await studentLink.evaluate(
           (node) =>
@@ -466,6 +470,7 @@ test.describe('Desktop rail', () => {
       await page.unroute('**/api/me')
       await page.goto('/profile')
       await page.getByRole('button', { name: ru.header.profile }).waitFor()
+      await settle(page)
       expect(
         await page.evaluate(
           () =>
@@ -503,7 +508,7 @@ test.describe('Desktop rail', () => {
     await expect(
       page.getByRole('heading', { name: en.profile.title }),
     ).toBeVisible()
-    const main = (await page.getByRole('main').boundingBox())!
+    const main = await stableBox(page.getByRole('main'))
     const rail = await tokenOf(page, 'width', '--rail-width')
     expect(main.x).toBe(parseFloat(rail))
     expect(main.width).toBeLessThanOrEqual(
@@ -512,10 +517,10 @@ test.describe('Desktop rail', () => {
 
     // the Menu keeps its viewport coordinates
     await page.getByRole('button', { name: en.header.profile }).click()
-    const menu = (await page.getByRole('menu').boundingBox())!
-    const anchor = (await page
-      .getByRole('button', { name: en.header.profile })
-      .boundingBox())!
+    const menu = await stableBox(page.getByRole('menu'))
+    const anchor = await stableBox(
+      page.getByRole('button', { name: en.header.profile }),
+    )
     expect(menu.x).toBeGreaterThanOrEqual(anchor.x + anchor.width)
     expect(Math.abs(menu.y - anchor.y)).toBeLessThanOrEqual(1)
   })
@@ -535,6 +540,8 @@ test.describe('Desktop rail', () => {
         await page.getByRole('menuitemradio', { name: 'Русский' }).click()
       }
       const trigger = page.getByRole('button', { name })
+      await expect(trigger).toBeVisible()
+      await settle(page)
       const result = await trigger.evaluate((button) => {
         const [icon, chevron] = [...button.querySelectorAll('svg')].map((svg) =>
           svg.getBoundingClientRect(),
@@ -587,8 +594,8 @@ test.describe('Desktop rail', () => {
     await expect(tip).toBeVisible()
 
     // the tooltip sits next to its button, in viewport coordinates, and inside the window
-    const anchor = (await close.boundingBox())!
-    const label = (await tip.boundingBox())!
+    const anchor = await stableBox(close)
+    const label = await stableBox(tip)
     const viewport = page.viewportSize()!
     expect(label.x).toBeGreaterThanOrEqual(0)
     expect(label.y).toBeGreaterThanOrEqual(0)
@@ -703,9 +710,9 @@ test.describe('Desktop rail', () => {
     await expect(
       main.getByRole('button', { name: en.adminTeachers.add }),
     ).toBeVisible()
-    const titleBox = (await title.boundingBox())!
-    const actionBox = (await action.boundingBox())!
-    const tableBox = (await main.getByRole('table').boundingBox())!
+    const titleBox = await stableBox(title)
+    const actionBox = await stableBox(action)
+    const tableBox = await stableBox(main.getByRole('table'))
     expect(actionBox.x).toBeGreaterThan(titleBox.x + titleBox.width)
     expect(actionBox.y).toBeLessThan(titleBox.y + titleBox.height)
     expect(actionBox.y + actionBox.height).toBeGreaterThan(titleBox.y)
@@ -742,6 +749,7 @@ test('[web-client/R36-S2] At 360 px the two tabs fit in English and Russian', as
       await expect(nav).toHaveCSS('position', 'fixed')
       await expect(nav.getByRole('button')).toHaveCount(1)
       await expect(nav.getByRole('link')).toHaveCount(1)
+      await settle(page)
       for (const item of [role, profile]) {
         await expect(item.locator('svg').first()).toBeVisible()
         await expect(item).toBeInViewport({ ratio: 1 })
@@ -786,20 +794,24 @@ test('[web-client/R36-S23] A short phone viewport keeps all Profile actions reac
 
   for (const width of [360, 640]) {
     await page.setViewportSize({ width, height: 280 })
+    await settle(page)
     await trigger.click()
     await expect(menu).toHaveAccessibleName(`${name} ${en.roles.TEACHER}`)
     await expect(menu.getByRole('menuitemradio')).toHaveText([
       'English',
       'Русский',
     ])
-    const box = (await menu.boundingBox())!
+    await settle(page)
+    const box = await stableBox(menu)
     expect(box.x).toBeGreaterThanOrEqual(inset)
     expect(box.x + box.width).toBeLessThanOrEqual(width - inset)
     expect(box.y).toBeGreaterThanOrEqual(inset)
-    expect(box.y + box.height).toBeLessThanOrEqual((await bar.boundingBox())!.y)
-    expect(await menu.evaluate((node) => node.scrollHeight)).toBeGreaterThan(
-      await menu.evaluate((node) => node.clientHeight),
-    )
+    expect(box.y + box.height).toBeLessThanOrEqual((await stableBox(bar)).y)
+    await expect
+      .poll(() =>
+        menu.evaluate((node) => node.scrollHeight > node.clientHeight),
+      )
+      .toBe(true)
 
     if (hasTouch && browserName === 'chromium') {
       await menu.evaluate((node) => {
@@ -854,6 +866,8 @@ test('[web-client/R36-S24] The last page control clears the phone bar during Tab
         getComputedStyle(document.documentElement).scrollPaddingBottom,
       ),
     }))
+  await expect(link).toBeVisible()
+  await settle(page)
   const initial = (await reservation()).height
   const session =
     browserName === 'chromium'
@@ -894,7 +908,7 @@ test('[web-client/R36-S24] The last page control clears the phone bar during Tab
 
   async function checkLastControl(last: Locator, previous: Locator) {
     await expect(last).toBeVisible()
-    const barTop = (await nav.boundingBox())!.y
+    const barTop = (await stableBox(nav)).y
     if (!hasTouch) {
       await last.evaluate((node, top) => {
         const bottom = node.getBoundingClientRect().bottom
@@ -1070,7 +1084,7 @@ test('[web-client/R36-S26] Held press uses each layout fill and touch release le
         } else {
           await expect(item).not.toHaveAttribute('aria-current', 'page')
         }
-        const box = (await item.boundingBox())!
+        const box = await stableBox(item)
         const x = Math.round(box.x + box.width / 2)
         const y = Math.round(box.y + box.height / 2)
         if (reducedMotion === 'reduce') {
@@ -1201,6 +1215,7 @@ test('[web-client/R36-S22] A long phone title wraps and the title band scrolls',
   const heading = page.getByRole('heading', { name: longTitle })
   await expect(heading).toHaveAttribute('tabindex', '-1')
   const band = heading.locator('../..')
+  await settle(page)
   const headingWraps = await heading.evaluate(
     (node) => node.clientHeight > parseFloat(getComputedStyle(node).lineHeight),
   )
@@ -1210,8 +1225,8 @@ test('[web-client/R36-S22] A long phone title wraps and the title band scrolls',
   )
   expect(headingFits).toBe(true)
   const nav = page.getByRole('navigation', { name: ru.rail.label })
-  const before = (await band.boundingBox())!
-  const tabs = (await nav.boundingBox())!
+  const before = await stableBox(band)
+  const tabs = await stableBox(nav)
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
   await expect
     .poll(async () => (await band.boundingBox())!.y)
@@ -1245,8 +1260,8 @@ test('[web-client/R36-S13] At 360 px the main area is a size container named mai
   ).toEqual({ name: 'main', type: 'inline-size' })
 
   // the content keeps its width and its place at the left of the screen
-  const main = (await page.getByRole('main').boundingBox())!
-  const columnBox = (await column.boundingBox())!
+  const main = await stableBox(page.getByRole('main'))
+  const columnBox = await stableBox(column)
   expect(main.x).toBe(columnBox.x)
   expect(main.x).toBe(0)
   expect(main.width).toBe(columnBox.width)
@@ -1267,9 +1282,9 @@ test('[web-client/R36-S13] At 360 px the main area is a size container named mai
   const viewportWidth = await page.evaluate(
     () => document.documentElement.clientWidth,
   )
-  const bar = (await nav.boundingBox())!
-  const menuBox = (await menu.boundingBox())!
-  const triggerBox = (await trigger.boundingBox())!
+  const bar = await stableBox(nav)
+  const menuBox = await stableBox(menu)
+  const triggerBox = await stableBox(trigger)
   expect(menuBox.x + menuBox.width).toBeCloseTo(
     Math.min(triggerBox.x + triggerBox.width, viewportWidth - inset),
   )
@@ -1286,8 +1301,8 @@ test('[web-client/R36-S13] At 360 px the main area is a size container named mai
       hasText: new RegExp(`^${en.titleBar.back}$`),
     })
     await expect(tooltip).toBeVisible()
-    const backBox = (await back.boundingBox())!
-    const tooltipBox = (await tooltip.boundingBox())!
+    const backBox = await stableBox(back)
+    const tooltipBox = await stableBox(tooltip)
     expect(tooltipBox.x).toBeGreaterThanOrEqual(inset)
     expect(tooltipBox.x + tooltipBox.width).toBeLessThanOrEqual(
       viewportWidth - inset,
@@ -1344,18 +1359,18 @@ test('[web-client/R36-S19] Below 64rem the loaded count and Add teacher follow t
     const rowName = table.getByText(name, { exact: true }).first()
     await expect(rowName).toBeVisible()
 
-    const titleBox = (await title.boundingBox())!
-    const bandBox = (await band.boundingBox())!
-    const countBox = (await count.boundingBox())!
-    const actionBox = (await action.boundingBox())!
-    const tableBox = (await table.boundingBox())!
-    const rowNameBox = (await rowName.boundingBox())!
+    const titleBox = await stableBox(title)
+    const bandBox = await stableBox(band)
+    const countBox = await stableBox(count)
+    const actionBox = await stableBox(action)
+    const tableBox = await stableBox(table)
+    const rowNameBox = await stableBox(rowName)
     expect(countBox.y).toBeGreaterThanOrEqual(bandBox.y + bandBox.height)
     expect(actionBox.y).toBeGreaterThanOrEqual(bandBox.y + bandBox.height)
     expect(actionBox.y).toBeLessThan(countBox.y + countBox.height)
     expect(actionBox.y + actionBox.height).toBeLessThanOrEqual(tableBox.y)
     const gutter = await tokenOf(page, 'padding-left', '--space-group')
-    const mainBox = (await main.boundingBox())!
+    const mainBox = await stableBox(main)
     expect(`${countBox.x - mainBox.x}px`).toBe(gutter)
     expect(countBox.x).toBeCloseTo(titleBox.x)
     await expect(rowName.locator('xpath=ancestor::tr[1]')).toHaveCSS(
@@ -1377,12 +1392,13 @@ test('[web-client/R36-S19] Below 64rem the loaded count and Add teacher follow t
       }, longLabel)
       const wrapped = rest.getByRole('button', { name: longLabel })
       await expect(wrapped).toBeVisible()
-      const placed = (await wrapped.boundingBox())!
-      const wrappedCount = (await count.boundingBox())!
+      const placed = await stableBox(wrapped)
+      const wrappedCount = await stableBox(count)
       expect(placed.y).toBeGreaterThanOrEqual(
         wrappedCount.y + wrappedCount.height,
       )
       expect(placed.x).toBeCloseTo(wrappedCount.x)
+      await settle(page)
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBe(360)

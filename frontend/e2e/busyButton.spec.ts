@@ -7,8 +7,13 @@ import {
 } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { createTeacherAndLoginInUi, loginAsAdminInUi } from './accounts'
+import {
+  createTeacherAndLoginInUi,
+  fillLoginForm,
+  loginAsAdminInUi,
+} from './accounts'
 import { holdRequest } from './hold'
+import { settle, stableBox } from './layout'
 
 const STORAGE_KEY = 'teachdash.lang'
 const LANGUAGES = [
@@ -33,12 +38,12 @@ async function narrowOnPhone(page: Page, testInfo: TestInfo) {
 }
 
 async function sizeOf(button: Locator) {
-  const box = await button.boundingBox()
-  expect(box, 'the button is on screen').not.toBeNull()
-  return { width: box!.width, height: box!.height }
+  const box = await stableBox(button)
+  return { width: box.width, height: box.height }
 }
 
-function labelWidth(button: Locator, label: string) {
+async function labelWidth(button: Locator, label: string) {
+  await settle(button.page())
   return button.evaluate((element, name) => {
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
     for (let text = walker.nextNode(); text; text = walker.nextNode()) {
@@ -54,7 +59,8 @@ function labelWidth(button: Locator, label: string) {
   }, label)
 }
 
-function baselineOf(label: Locator) {
+async function baselineOf(label: Locator) {
+  await settle(label.page())
   return label.evaluate((element) => {
     const probe = document.createElement('span')
     probe.style.display = 'inline-block'
@@ -65,7 +71,8 @@ function baselineOf(label: Locator) {
   })
 }
 
-function rowColumnStarts(row: Locator) {
+async function rowColumnStarts(row: Locator) {
+  await settle(row.page())
   return row
     .getByRole('cell')
     .evaluateAll((cells) =>
@@ -117,10 +124,7 @@ test('[web-client/R29-S2] The login button never gets narrower while the request
   for (const [code, t] of LANGUAGES) {
     await page.goto('/login')
     await switchLanguage(page, code)
-    await page.getByLabel(t.login.email).fill('nobody@example.com')
-    await page
-      .getByLabel(t.login.password, { exact: true })
-      .fill('wrong-pass-1')
+    await fillLoginForm(page, 'nobody@example.com', 'wrong-pass-1', t.login)
     const hold = await holdRequest(page, '**/api/auth/login', 'POST')
     await expectNotNarrower(
       page,

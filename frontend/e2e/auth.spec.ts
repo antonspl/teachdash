@@ -1,12 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import {
+  fillLoginForm,
   createTeacher,
   expectUserName,
   goToProfile,
   linkPath,
   logOut,
 } from './accounts'
+import { settle } from './layout'
 
 const TEACHER_PASSWORD = 'teacher-pass-1'
 
@@ -23,8 +25,7 @@ async function setPasswordOnLinkPage(page: Page, link: string) {
 
 async function logIn(page: Page, email: string, password: string) {
   await page.goto('/login')
-  await page.getByLabel(en.login.email).fill(email)
-  await page.getByLabel(en.login.password, { exact: true }).fill(password)
+  await fillLoginForm(page, email, password)
   await page.getByRole('button', { name: en.login.submit }).click()
 }
 
@@ -148,6 +149,7 @@ test.describe('with a teacher created by the admin', () => {
     const expectFocusedTitle = async (name: string) => {
       const title = page.getByRole('heading', { name, level: 1 })
       await expect(title).toBeFocused()
+      await settle(page)
       const widths = await title.evaluate((node) => {
         const text = document.createRange()
         text.selectNodeContents(node)
