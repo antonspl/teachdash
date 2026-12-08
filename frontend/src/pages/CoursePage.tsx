@@ -90,6 +90,9 @@ function CourseView({ courseId }: { courseId: string }) {
   const actionLock = useRef(false)
   const mounted = useRef(false)
   const loadSeq = useRef(0)
+  // Set once the person has acted (an action or Retry) and so a not-found that follows
+  // is a view change under them; a first load is not.
+  const acted = useRef(false)
   const addButton = useRef<HTMLButtonElement>(null)
   // The row buttons by kind and lesson id, to give them focus.
   const [rowButtons] = useState(() => new Map<string, HTMLButtonElement>())
@@ -100,36 +103,42 @@ function CourseView({ courseId }: { courseId: string }) {
   // The course and the lessons load together; a 404 from either one is the not-found
   // state, any other failure of either one is the load error. Only the newest load may
   // change the state, and none after unmount.
-  const load = useCallback(async (): Promise<boolean> => {
-    const seq = ++loadSeq.current
-    setLoadError(false)
-    const [course, list] = await Promise.allSettled([
-      getCourse(courseId),
-      listLessons(courseId),
-    ])
-    if (!mounted.current || seq !== loadSeq.current) {
-      return true
-    }
-    if (course.status === 'fulfilled') {
-      setCourseTitle(course.value.title)
-    }
-    if (
-      (course.status === 'rejected' && isNotFound(course.reason)) ||
-      (list.status === 'rejected' && isNotFound(list.reason))
-    ) {
-      setNotFound(true)
-    } else if (course.status === 'rejected' || list.status === 'rejected') {
-      setLoadError(true)
-    } else {
-      setLessons(list.value)
-    }
-    return course.status === 'fulfilled' && list.status === 'fulfilled'
-  }, [courseId])
+  const load = useCallback(
+    async (byPerson = true): Promise<boolean> => {
+      if (byPerson) {
+        acted.current = true
+      }
+      const seq = ++loadSeq.current
+      setLoadError(false)
+      const [course, list] = await Promise.allSettled([
+        getCourse(courseId),
+        listLessons(courseId),
+      ])
+      if (!mounted.current || seq !== loadSeq.current) {
+        return true
+      }
+      if (course.status === 'fulfilled') {
+        setCourseTitle(course.value.title)
+      }
+      if (
+        (course.status === 'rejected' && isNotFound(course.reason)) ||
+        (list.status === 'rejected' && isNotFound(list.reason))
+      ) {
+        setNotFound(true)
+      } else if (course.status === 'rejected' || list.status === 'rejected') {
+        setLoadError(true)
+      } else {
+        setLessons(list.value)
+      }
+      return course.status === 'fulfilled' && list.status === 'fulfilled'
+    },
+    [courseId],
+  )
 
   useEffect(() => {
     mounted.current = true
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch
-    void load()
+    void load(false)
     return () => {
       mounted.current = false
     }
@@ -143,14 +152,10 @@ function CourseView({ courseId }: { courseId: string }) {
     }
     // A reload that finds the course gone removes the focused button: the h1 takes focus.
     // Not on a first load: that is not a view change the person made.
-    if (
-      notFound &&
-      lessons !== undefined &&
-      document.activeElement === document.body
-    ) {
+    if (notFound && acted.current && document.activeElement === document.body) {
       ;(document.querySelector('main h1') as HTMLElement | null)?.focus()
     }
-  }, [creating, renaming, deleting, settled, notFound, lessons])
+  }, [creating, renaming, deleting, settled, notFound])
 
   function rowButton(kind: RowButton, id: string) {
     return rowButtons.get(`${kind}:${id}`)

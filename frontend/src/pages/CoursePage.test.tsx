@@ -1212,6 +1212,26 @@ test('[web-content-structure/R7-S11] A failed reload keeps the rows and focus', 
   )
 })
 
+test('[web-content-structure/R5-S6] Retry answered with not-found gives the heading focus', async () => {
+  let failing = true
+  backend({
+    'GET teacher/courses/c1': () =>
+      failing ? problem(500, 'INTERNAL_ERROR') : problem(404, 'NOT_FOUND'),
+    [`GET ${LESSONS}`]: () => json([greetings]),
+  })
+  open()
+
+  const retry = await screen.findByRole('button', { name: en.ui.tryAgain })
+  retry.focus()
+  failing = false
+  fireEvent.click(retry)
+
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    en.lessons.courseNotFound,
+  )
+  await waitFor(() => expect(document.activeElement).toBe(heading()))
+})
+
 test('[web-content-structure/R8-S1] The page and dialogs read in Russian', async () => {
   const { default: i18n } = await import('../i18n')
   await i18n.changeLanguage('ru')
