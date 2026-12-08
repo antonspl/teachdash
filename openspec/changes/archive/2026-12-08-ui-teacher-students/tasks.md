@@ -34,8 +34,8 @@ Slice run: targeted Playwright (desktop-chromium, `--grep-invert zshots`) for R2
 
 ## 4. Workflow follow-up
 
-- [ ] 4.1 The test-runner runs the full suite on desktop-chromium, phone-chrome and phone-safari after the last slice
-- [ ] 4.2 Visual review of the agreed shot list and the live-check items
-- [ ] 4.3 Code review gate
-- [ ] 4.4 Archive the change in the same PR (sync `web-client` R36 and the new `web-teacher-students` spec)
+- [ ] 4.1 The test-runner runs the full suite on desktop-chromium, phone-chrome and phone-safari after the last slice (not done at the head 0df646e4, by the engineer's decision: the last full 3-project run was at 46a97689; after the WebKit fixes only `students.spec.ts` ran on the 3 projects, 30/30; PR CI runs desktop-chromium only)
+- [x] 4.2 Visual review of the agreed shot list and the live-check items
+- [x] 4.3 Code review gate
+- [x] 4.4 Archive the change in the same PR (sync `web-client` R36 and the new `web-teacher-students` spec)
 - [ ] 4.5 Mark the PR ready for the final code owner review

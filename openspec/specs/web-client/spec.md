@@ -1127,7 +1127,9 @@ A shared menu SHALL have a native opener and an accessible name from its noninte
 
 ### Requirement: R36 Desktop rail and Profile menu
 
-A signed-in page SHALL show a sticky rail at 64rem and wider, or a fixed bottom tab bar and an in-flow title bar below 64rem. Both navigation layouts SHALL offer the role link and the same Profile menu. The main app column SHALL remain the `main` size container. A user-initiated view change SHALL focus the destination h1. Log out SHALL focus the Profile button while pending, then the login h1 on success or session end. A failure SHALL show an alert under the current h1.
+A signed-in page SHALL show a sticky rail at 64rem and wider, or a fixed bottom tab bar and an in-flow title bar below 64rem. Both navigation layouts SHALL offer the role's links (one for the admin and the student, Courses and Students for the teacher) and the same Profile menu. A role link is current on its own routes only, so at most one role link is current at a time. The main app column SHALL remain the `main` size container. A user-initiated view change SHALL focus the destination h1.
+
+Log out SHALL focus the Profile button while pending, then the login h1 on success or session end. A failure SHALL show an alert under the current h1.
 
 For signed-in page scenarios that refer to the former app header, read the account name from the open Profile menu head (web-auth R5-S10, web-profile R2 and web-client R17-S7). Read the Russian name and role on separate lines in that head (web-client R15-S4). The localized Back control in web-profile R1-S4 supplies the Back copy for web-client R15-S3. Signed-in logout feedback follows R36-S11 (web-client R31-S2).
 
@@ -1136,23 +1138,25 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **WHEN** their first page is rendered
 - **THEN** the page has no header and no "Back to cabinet" button
 - **AND** the rail holds the plain-text wordmark "teachdash" with `translate="no"` that is not a link, then a `<nav>` named "Main" (Russian «Главное меню»)
-- **AND** the nav has one link: "Teachers" to `/admin` for the admin, "Courses" (Russian «Курсы») to `/teacher` for the teacher and "Student cabinet" to `/student` for the student, each with its icon and visible word
-- **AND** a "Profile" menu button directly below the nav item is the only other rail control, with a muted small chevron to the right of its icon, in the icon row, that marks it as a menu and leaves its word centred under the icon, and the page has one `<main>`
+- **AND** the nav has one link for the admin and the student and two for the teacher: "Teachers" to `/admin` for the admin, "Courses" (Russian «Курсы») to `/teacher` then "Students" (Russian «Ученики») to `/teacher/students` for the teacher and "Student cabinet" to `/student` for the student, each with its icon and visible word
+- **AND** a "Profile" menu button directly below the last nav item is the only other rail control, with a muted small chevron to the right of its icon, in the icon row, that marks it as a menu and leaves its word centred under the icon, and the page has one `<main>`
 - **AND** a non-current rail item and the closed Profile button show the pressed fill (`--color-neutral-background`) while pressed
 
 #### Scenario: web-client/R36-S2 Below 64rem the header stays and the rail is absent
 - **GIVEN** a logged-in admin, teacher and student in separate runs below 64rem, including at 360 CSS px in English and Russian
 - **WHEN** the corresponding landing page or `/profile` is rendered
-- **THEN** the fixed bottom bar exposes a named Main navigation with the same localized role link as desktop and an adjacent native Profile menu button, both with visible icon and text
+- **THEN** the fixed bottom bar exposes a named Main navigation with the same localized role links as desktop and an adjacent native Profile menu button, both with visible icon and text
 - **AND** the rail, wordmark, old header controls and signed-in interface language select are absent
-- **AND** there is exactly one role link and one Profile menu button, and the page has one `<main>`
-- **AND** the full labels are visible and the page has no horizontal scroll
+- **AND** there is exactly one role link for the admin and the student, exactly two for the teacher (Courses, Students, then Profile), and one Profile menu button, and the page has one `<main>`
+- **AND** the teacher's three items share the bar's width equally and are on one row at 360 and at 320 CSS px in English and Russian
+- **AND** the full labels (including «Ученики» in Russian) are visible, nothing is clipped, and the page has no horizontal scroll
 
 #### Scenario: web-client/R36-S3 The current item is marked, also Profile on its own page
 - **GIVEN** a logged-in teacher in a run below 64rem and a run at 64rem and wider
-- **WHEN** `/teacher` is shown, and then `/profile`, and in a separate run the person opens `/Profile/` directly
-- **THEN** on `/teacher` the role item ("Courses") has `aria-current="page"` and the Profile button has none
-- **AND** on both Profile URLs the Profile button has `aria-current="page"` and the role item has none
+- **WHEN** `/teacher` is shown, then `/teacher/students`, then `/teacher/courses/<id>`, then `/profile`, and in a separate run the person opens `/Profile/` directly
+- **THEN** on `/teacher` the role item ("Courses") has `aria-current="page"` and "Students" and the Profile button have none
+- **AND** on `/teacher/students` "Students" has `aria-current="page"` and "Courses" and the Profile button have none, and on `/teacher/courses/<id>` "Courses" is current and "Students" is not
+- **AND** on both Profile URLs the Profile button has `aria-current="page"` and the role items have none
 - **AND** the current item has its 3px accent bar at the top on phones and along the start edge on the desktop rail
 - **AND** with the menu open on `/profile` the Profile button keeps that bar and shows the sunken "menu open" fill
 - **AND** the current item's icon is in the accent colour and the Profile button's chevron stays muted
@@ -1298,7 +1302,7 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **WHEN** the user reaches that control with Tab and, in a separate run, by scrolling to the end
 - **THEN** the scroll container reserves at least the occupied bar height through scroll padding, including any exposed bottom safe-area inset
 - **AND** the entire control is visible above the bar and can be activated
-- **AND** continuing with Tab from the last page control reaches the role link and then Profile, which is the last control in the page's sequential focus order
+- **AND** continuing with Tab from the last page control reaches the role links in their order and then Profile, which is the last control in the page's sequential focus order
 
 #### Scenario: web-client/R36-S25 Keyboard focus and the current marker remain distinct
 - **GIVEN** the current role link or the current Profile trigger, in separate runs for phone and desktop
@@ -1307,9 +1311,9 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **AND** the current marker remains fully visible
 
 #### Scenario: web-client/R36-S26 Phone press gives visible feedback without sticky hover
-- **GIVEN** the role link and Profile menu button in the narrow layout with a touch primary input, and the desktop role link and closed Profile button in separate runs
-- **WHEN** the user holds a press and then releases, with a run that requests reduced motion
-- **THEN** the narrow pressed control's computed fill resolves to `--color-tabbar-pressed` (`#c5d7e0`) while held, with no layout shift
+- **GIVEN** the role links (for the teacher Courses and Students) and Profile menu button in the narrow layout with a touch primary input, and the desktop role links and closed Profile button in separate runs
+- **WHEN** the user holds a press on one control and then releases, with a run that requests reduced motion
+- **THEN** the narrow pressed control's computed fill resolves to `--color-tabbar-pressed` (`#c5d7e0`) while held, with no layout shift, and only the pressed role link takes it: pressing Courses does not fill Students, and the other link keeps its resting or current look
 - **AND** the held desktop role link and closed Profile button retain the existing `--color-neutral-background` fill
 - **AND** the current marker remains visible where present and the control uses its appropriate resting, current, open or pointer hover appearance on release, with no retained hover fill after touch
 - **AND** with reduced motion the feedback is immediate
