@@ -115,7 +115,7 @@ export function Rail({
 
   const items = (
     <>
-      <NavLink to={cabinetPath[user.role]} end className={styles.item}>
+      <NavLink to={cabinetPath[user.role]} className={styles.item}>
         <Icon size="rail" />
         <span>{t(cabinetTitle[user.role])}</span>
       </NavLink>

@@ -432,12 +432,16 @@ test('[web-content-structure/R4-S3] Keyboard order, Escape and focus return', as
     const skip = at(en.frame.skipToMain)
     expect(skip, order.join(' | ')).toBe(0)
     const add = at(en.courses.add)
+    const firstLink = at('English B1')
+    const secondLink = at('Reading club')
     const first = at(`${en.courses.rename.action}: English B1`)
     const second = at(`${en.courses.rename.action}: Reading club`)
     const navItem = at(en.rail.courses)
     expect(add, order.join(' | ')).toBeGreaterThanOrEqual(0)
-    expect(first).toBeGreaterThan(add)
-    expect(second).toBeGreaterThan(first)
+    expect(firstLink).toBeGreaterThan(add)
+    expect(first).toBeGreaterThan(firstLink)
+    expect(secondLink).toBeGreaterThan(first)
+    expect(second).toBeGreaterThan(secondLink)
     if (wide) {
       expect(navItem).toBeGreaterThan(skip)
       expect(navItem).toBeLessThan(add)
@@ -501,4 +505,58 @@ test('The skip link moves focus to the main area without outlining it', async ({
   expect(
     await main.evaluate((node) => getComputedStyle(node).outlineColor),
   ).toBe('rgba(0, 0, 0, 0)')
+})
+
+async function mockOneCourse(page: Page) {
+  await page.route('**/api/teacher/courses', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({
+          json: [
+            {
+              id: 'c1',
+              title: 'English B1',
+              instructionLanguage: 'en',
+              targetLanguage: null,
+            },
+          ],
+        })
+      : route.fallback(),
+  )
+}
+
+test('[web-content-structure/R5-S1] A course title opens the course page', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockOneCourse(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/teacher')
+  await page.getByRole('link', { name: 'English B1' }).click()
+
+  await expect(page).toHaveURL(/\/teacher\/courses\/c1$/)
+  const heading = page.getByRole('heading', { level: 1 })
+  await expect(heading).toHaveCount(1)
+  await expect(heading).toHaveText('English B1')
+  await expect(heading).toBeFocused()
+  await expect(
+    page.getByRole('navigation').getByRole('link', { name: en.rail.courses }),
+  ).toHaveAttribute('aria-current', 'page')
+})
+
+test('[web-content-structure/R5-S8] The rail stays on Courses on the course page', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/teacher/courses/c1')
+  await expect(
+    page.getByRole('navigation').getByRole('link', { name: en.rail.courses }),
+  ).toHaveAttribute('aria-current', 'page')
+  await expect(
+    page.getByRole('button', { name: new RegExp(`^${en.titleBar.back}`) }),
+  ).toHaveCount(0)
 })

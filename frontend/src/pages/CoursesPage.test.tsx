@@ -189,7 +189,16 @@ test('[web-content-structure/R1-S1] Each course is shown with its title and lang
   ])
   const [first, second] = rows()
   expect(within(first).getAllByRole('cell')[0].textContent).toBe('English B1')
-  expect(within(first).queryByRole('link')).toBeNull()
+  expect(
+    within(first)
+      .getByRole('link', { name: 'English B1' })
+      .getAttribute('href'),
+  ).toBe('/teacher/courses/100')
+  expect(
+    within(second)
+      .getByRole('link', { name: 'Russian for beginners' })
+      .getAttribute('href'),
+  ).toBe('/teacher/courses/101')
   expect(within(first).getAllByRole('cell')[1].textContent).toBe('English')
   expect(within(second).getAllByRole('cell')[1].textContent).toBe(
     'EnglishTarget language: Russian',
@@ -202,6 +211,27 @@ test('[web-content-structure/R1-S1] Each course is shown with its title and lang
       name: 'Rename: Russian for beginners',
     }),
   ).toBeTruthy()
+  expect(
+    screen
+      .getByRole('link', { name: en.rail.courses })
+      .getAttribute('aria-current'),
+  ).toBe('page')
+})
+
+test('[web-content-structure/R5-S1] A course title opens the course page', async () => {
+  setWide(true)
+  backend()
+  open()
+
+  const link = await screen.findByRole('link', { name: 'English B1' })
+  fireEvent.click(link)
+
+  const heading = await screen.findByRole('heading', {
+    level: 1,
+    name: 'English B1',
+  })
+  expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  await waitFor(() => expect(document.activeElement).toBe(heading))
   expect(
     screen
       .getByRole('link', { name: en.rail.courses })

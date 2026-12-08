@@ -56,3 +56,14 @@ export async function renameCourse(id: string, title: string): Promise<Course> {
   )
   return toCourse(await response.json())
 }
+
+export async function getCourse(
+  id: string,
+  signal?: AbortSignal,
+): Promise<Course> {
+  const response = await apiRequest(
+    `teacher/courses/${encodeURIComponent(id)}`,
+    { signal },
+  )
+  return toCourse(await response.json())
+}

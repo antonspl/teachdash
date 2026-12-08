@@ -4,12 +4,12 @@ This is a frontend-only change. Each group lands its own Vitest or Playwright te
 
 ## 1. Shared parts and data access
 
-- [ ] 1.1 Add `api/lessons.ts` (list, create, rename, move, delete) and a course read (`getCourse`) next to `api/courses.ts`; ids stay strings. Lift the submit hook of `CourseDialogs` into a shared module used by the course and lesson dialogs. Add `errors.LESSON_LIMIT_REACHED` and every `lessons.*` key from design.md in `en` and `ru`, and keep the parity and copy checks green. Cover the API client at the unit level.
-- [ ] 1.2 Add a data table preset for Title (with a muted position number slot, tabular figures) and Actions (one `presets` entry and its grid template from existing tokens; no new token); block rows below 64rem with the buttons on their own line. Keep web-client/R37-R41 green.
+- [x] 1.1 Add `api/lessons.ts` (list, create, rename, move, delete) and a course read (`getCourse`) next to `api/courses.ts`; ids stay strings. Lift the submit hook of `CourseDialogs` into a shared module used by the course and lesson dialogs. Add `errors.LESSON_LIMIT_REACHED` and every `lessons.*` key from design.md in `en` and `ru`, and keep the parity and copy checks green. Cover the API client at the unit level.
+- [x] 1.2 Add a data table preset for Title (with a muted position number slot, tabular figures) and Actions (one `presets` entry and its grid template from existing tokens; no new token); block rows below 64rem with the buttons on their own line. Keep web-client/R37-R41 green.
 
 ## 2. Navigation and the Courses list
 
-- [ ] 2.1 Route `/teacher/courses/:courseId` under `RequireRole TEACHER`. Make each course title on `/teacher` a link to it, passing the title in the link state. Drop `end` from the rail's role item. Update `CoursesPage.test.tsx`, `courses.spec.ts` and any rail test that assumed a plain-text title or an exact-match current item. Cover web-content-structure/R1-S1 and R4-S3 (modified) and R5-S1 and R5-S8.
+- [x] 2.1 Route `/teacher/courses/:courseId` under `RequireRole TEACHER`. Make each course title on `/teacher` a link to it, passing the title in the link state. Drop `end` from the rail's role item. Update `CoursesPage.test.tsx`, `courses.spec.ts` and any rail test that assumed a plain-text title or an exact-match current item. Cover web-content-structure/R1-S1 and R4-S3 (modified) and R5-S1 and R5-S8.
 
 ## 3. Course page
 
