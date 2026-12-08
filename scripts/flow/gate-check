@@ -303,12 +303,16 @@ read_checks() {
 }
 bucket_of() { printf '%s\n' "$checks" | awk -F'\t' -v n="$1" '$2 == n { print $1; exit }'; }
 bad_jobs() { printf '%s\n' "$checks" | awk -F'\t' -v skip="$1" '$1 != "pass" && $1 != "skipping" && $1 != "" && index(" " skip " ", " " $2 " ") == 0 { printf "%s%s (%s)", sep, $2, $1; sep = ", " }'; }
-# pass, fail or pending: ci-ok decides; without it, any pending job means pending.
+# pass, fail or pending: ci-ok decides; a finished failing job already fails ci-ok, and
+# without ci-ok any pending job means pending.
 ci_state() {
   case $(bucket_of ci-ok) in
     pass) echo pass ;;
-    pending) echo pending ;;
-    "") if printf '%s\n' "$checks" | grep -q '^pending'; then echo pending; else echo fail; fi ;;
+    pending | "")
+      if printf '%s\n' "$checks" | grep -q '^fail'; then echo fail
+      elif printf '%s\n' "$checks" | grep -q '^pending'; then echo pending
+      else echo fail; fi
+      ;;
     *) echo fail ;;
   esac
 }

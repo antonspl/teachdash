@@ -339,7 +339,13 @@ git -C "$sync" checkout -q localup
 sync_refuse "gate-request with a local upstream" "$sync" 'upstream is a local branch' "$here/gate-request" spec "$sync_range"
 git -C "$sync" checkout -q feat
 
+# Without jq too: pr-ready on an in-sync branch calls gh pr ready (this fake reads no CI).
+: >"$work/ghlog"
+(cd "$sync" && GH_LOG=$work/ghlog FLOW_CI_WAIT=0 PATH="$work/fakebin:$PATH" "$here/pr-ready") >/dev/null 2>&1
+check "pr-ready on an in-sync branch calls gh pr ready" ready "$(cat "$work/ghlog")"
+
 # pr-ready: gh pr ready, then the CI reader (run list, timeline, run view) and the result.
+# Runs are dated 2099 so they are later than the time pr-ready calls gh pr ready.
 if [ "$have_jq" = 1 ]; then
   pr_fix=$work/prfix
   mkdir -p "$pr_fix" "$work/fakepr" "$work/fakeprsleep"
@@ -376,8 +382,8 @@ SH
   printf '{"jobs":[{"name":"backend","conclusion":"success"},{"name":"ci-ok","conclusion":"success"}]}\n' >"$pr_fix/jobs-2.json"
   printf '{"jobs":[{"name":"backend","conclusion":"failure"},{"name":"ci-ok","conclusion":"failure"}]}\n' >"$pr_fix/jobs-3.json"
   printf '{"jobs":[{"name":"backend","conclusion":null}]}\n' >"$pr_fix/jobs-1.json"
-  printf '[{"databaseId":2,"status":"completed","createdAt":"2026-12-05T12:00:00Z"}]\n' >"$pr_fix/runs-done.json"
-  printf '[{"event":"ready_for_review","created_at":"2026-12-05T11:00:00Z"}]\n' >"$pr_fix/timeline.json"
+  printf '[{"databaseId":2,"status":"completed","createdAt":"2099-12-05T12:00:00Z"}]\n' >"$pr_fix/runs-done.json"
+  printf '[{"event":"ready_for_review","created_at":"2099-12-05T11:00:00Z"}]\n' >"$pr_fix/timeline.json"
 
   cp "$pr_fix/runs-done.json" "$pr_fix/runs.json"
   pr_ready 60
@@ -385,28 +391,40 @@ SH
   check "pr-ready with a finished run: prints the result" "CI: ci-ok is green" "$pr_out"
   check "pr-ready with a finished run: exit 0 and no wait" "0 0" "$pr_rc $(wc -l <"$work/sleep.log" | tr -d ' ')"
 
-  printf '[{"databaseId":3,"status":"completed","createdAt":"2026-12-05T12:00:00Z"}]\n' >"$pr_fix/runs.json"
+  printf '[{"databaseId":3,"status":"completed","createdAt":"2099-12-05T12:00:00Z"}]\n' >"$pr_fix/runs.json"
   pr_ready 0
   check "pr-ready with a failed run: prints the failing jobs, exit 0" "CI: not green: backend (fail), ci-ok (fail) 0" "$pr_out $pr_rc"
 
-  printf '[{"databaseId":1,"status":"in_progress","createdAt":"2026-12-05T12:00:00Z"}]\n' >"$pr_fix/runs.json"
+  printf '[{"databaseId":1,"status":"in_progress","createdAt":"2099-12-05T12:00:00Z"}]\n' >"$pr_fix/runs.json"
   pr_ready 0
-  check "pr-ready with a running run: says CI running and the re-check command" "CI running; check again with: gh run list --workflow ci.yml --commit $(git -C "$sync" rev-parse HEAD) --event pull_request --created \">=2026-12-05T11:00:00Z\" 0" "$pr_out $pr_rc"
+  check "pr-ready with a running run: says CI running and the re-check command" "CI running; check again with: gh run list --workflow ci.yml --commit $(git -C "$sync" rev-parse HEAD) --event pull_request --created \">=2099-12-05T11:00:00Z\" 0" "$pr_out $pr_rc"
 
-  printf '[{"databaseId":1,"status":"in_progress","createdAt":"2026-12-05T12:00:00Z"}]\n' >"$pr_fix/runs.json"
+  printf '[{"databaseId":1,"status":"in_progress","createdAt":"2099-12-05T12:00:00Z"}]\n' >"$pr_fix/runs.json"
   pr_ready 60
   check "pr-ready waits for the run and prints its result" "CI: ci-ok is green" "$pr_out"
   check "pr-ready waits one poll" 1 "$(wc -l <"$work/sleep.log" | tr -d ' ')"
 
-  printf '[{"databaseId":1,"status":"completed","createdAt":"2026-12-05T10:00:00Z"}]\n' >"$pr_fix/runs.json"
+  printf '[{"databaseId":1,"status":"completed","createdAt":"2099-12-05T10:00:00Z"}]\n' >"$pr_fix/runs.json"
   printf '{"jobs":[{"name":"ci-ok","conclusion":"success"}]}\n' >"$pr_fix/jobs-1.json"
   pr_ready 0
-  check "pr-ready never shows the old pass when the ready event is later" "CI running; check again with: gh run list --workflow ci.yml --commit $(git -C "$sync" rev-parse HEAD) --event pull_request --created \">=2026-12-05T11:00:00Z\" 0" "$pr_out $pr_rc"
+  check "pr-ready never shows the old pass when the ready event is later" "CI running; check again with: gh run list --workflow ci.yml --commit $(git -C "$sync" rev-parse HEAD) --event pull_request --created \">=2099-12-05T11:00:00Z\" 0" "$pr_out $pr_rc"
 
   printf '[]\n' >"$pr_fix/timeline.json"
-  printf '[{"databaseId":1,"status":"in_progress","createdAt":"2026-12-05T12:00:00Z"}]\n' >"$pr_fix/runs.json"
+  printf '[{"databaseId":1,"status":"in_progress","createdAt":"2099-12-05T12:00:00Z"}]\n' >"$pr_fix/runs.json"
+  printf '{"jobs":[{"name":"backend","conclusion":null}]}\n' >"$pr_fix/jobs-1.json"
   pr_ready 0
-  check "pr-ready with no ready event: the re-check command has no --created" "CI running; check again with: gh run list --workflow ci.yml --commit $(git -C "$sync" rev-parse HEAD) --event pull_request 0" "$pr_out $pr_rc"
+  check "pr-ready with no ready event: the re-check command uses the time of the ready call" 1 "$(printf '%s\n' "$pr_out" | grep -cE "^CI running; check again with: gh run list --workflow ci.yml --commit $(git -C "$sync" rev-parse HEAD) --event pull_request --created \">=20[0-9-]+T[0-9:]+Z\"$")"
+
+  # The ready event is not in the timeline yet: a pass created before the ready call is the draft run's.
+  printf '[{"databaseId":1,"status":"completed","createdAt":"2026-01-01T10:00:00Z"}]\n' >"$pr_fix/runs.json"
+  pr_ready 0
+  check "pr-ready never shows a pass from before the ready call when the ready event is late" 1 "$(printf '%s\n' "$pr_out" | grep -c '^CI running; check again with')"
+
+  # A running run with a finished failing job is not green and is not waited for.
+  printf '[{"databaseId":4,"status":"in_progress","createdAt":"2099-12-05T12:00:00Z"}]\n' >"$pr_fix/runs.json"
+  printf '{"jobs":[{"name":"backend","conclusion":"success"},{"name":"frontend","conclusion":"failure"},{"name":"e2e","conclusion":null}]}\n' >"$pr_fix/jobs-4.json"
+  pr_ready 60
+  check "pr-ready with a failed job in a running run: names it, the rest pending" "CI: not green: frontend (fail), e2e (pending), ci-ok (pending) 0" "$pr_out $(wc -l <"$work/sleep.log" | tr -d ' ')"
 
   printf '#!/bin/sh\ncase "$*" in "pr ready"*) exit 0 ;; "pr view"*) echo 7 ;; *) exit 1 ;; esac\n' >"$work/fakepr/gh"
   pr_ready 0
@@ -812,11 +830,12 @@ SH
 
   # Code gate CI.
   gc_report code-gate-reviewer 1 "$(gc_head)" "$gc_src"
-  printf '[{"name":"backend","bucket":"pass"},{"name":"frontend","bucket":"fail"},{"name":"e2e","bucket":"fail"},{"name":"ci-ok","bucket":"fail"}]\n' >"$gc_fix/checks.json"
+  printf '[{"name":"backend","bucket":"pass"},{"name":"frontend","bucket":"fail"},{"name":"e2e","bucket":"pending"},{"name":"ci-ok","bucket":"pending"}]\n' >"$gc_fix/checks.json"
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
-  check "gate-check: CI red at the code gate fails" 1 "$(gc_has 'FAIL ci-ok is not green' "$out")"
-  check "gate-check: failing job names are printed" 1 "$(gc_has 'frontend \(fail\)' "$out")"
-  check "gate-check: every failing job name is printed" 1 "$(gc_has 'e2e \(fail\)' "$out")"
+  check "gate-check: a failed job fails the code gate while the run goes on" 1 "$(gc_has 'FAIL ci-ok is not green' "$out")"
+  check "gate-check: a failed job in a running run is shown failed" 1 "$(gc_has 'frontend \(fail\)' "$out")"
+  check "gate-check: running job names are printed" 1 "$(gc_has 'e2e \(pending\)' "$out")"
+  check "gate-check: a failed job is not waited for" 0 "$(gc_has 'rc=3$' "$out")"
   echo "$gc_ci_ok" >"$gc_fix/checks.json"
 
   # State file against Delegation:.
@@ -1317,7 +1336,7 @@ if [ "$have_jq" = 1 ]; then
   gc_report code-gate-reviewer 1 "$(gc_head)" "$gc_src"
   printf '[{"name":"backend","bucket":"pass"},{"name":"ci-ok","bucket":"pending"}]\n' >"$gc_fix/checks.json"
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
-  check "gate-check: CI running prints CI running" 1 "$(gc_has '^CI running: backend \(pending\), ci-ok \(pending\)' "$out")"
+  check "gate-check: CI running prints only the unfinished jobs" 1 "$(gc_has '^CI running: ci-ok \(pending\)$' "$out")"
   check "gate-check: CI running exits 3" 1 "$(gc_has 'rc=3$' "$out")"
   ga_reset
   printf '[{"name":"backend","bucket":"pass"},{"name":"ci-ok","bucket":"pending"}]\n' >"$gc_fix/checks.json"
@@ -1337,10 +1356,12 @@ if [ "$have_jq" = 1 ]; then
   ci_run() { printf '{"databaseId":%s,"status":"%s","conclusion":null,"createdAt":"%s"%s}' "$1" "$2" "$3" "${4:-}"; }
   ci_runs() { local IFS=,; printf '[%s]\n' "$*" >"$gc_fix/runs.json"; }
   ci_jobs() {
-    local id=$1 j sep="" out='{"jobs":['
+    local id=$1 j c sep="" out='{"jobs":['
     shift
     for j in "$@"; do
-      out="$out$sep{\"name\":\"${j%%=*}\",\"conclusion\":\"${j##*=}\"}"
+      c="\"${j##*=}\""
+      [ "$c" = '"null"' ] && c=null
+      out="$out$sep{\"name\":\"${j%%=*}\",\"conclusion\":$c}"
       sep=,
     done
     printf '%s]}\n' "$out" >"$gc_fix/jobs-$id.json"

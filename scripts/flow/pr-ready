@@ -11,6 +11,8 @@ set -euo pipefail
 guard_branch >/dev/null
 guard_synced >/dev/null
 head=$(git rev-parse HEAD)
+# The timeline can list the ready event late; runs created before this time are the draft's.
+since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 gh pr ready
 recheck="gh run list --workflow ci.yml --commit $head --event pull_request"
 # The PR is ready from here on: a failing CI read warns and still exits 0.
@@ -20,21 +22,28 @@ warn_exit() {
 }
 pr=$(gh pr view --json number --jq .number) || warn_exit
 
+# The ci-ok bucket, except that a finished failing job already fails ci-ok.
+ci_state() {
+  local ok
+  ok=$(printf '%s\n' "$checks" | awk -F'\t' '$2 == "ci-ok" { print $1 }')
+  if [ "$ok" = pending ] && printf '%s\n' "$checks" | grep -q '^fail'; then ok=fail; fi
+  echo "$ok"
+}
 ci_wait=${FLOW_CI_WAIT:-60}
 waited=0
-checks=$(ci_read "$pr" "$head") || warn_exit
-while [ "$(printf '%s\n' "$checks" | awk -F'\t' '$2 == "ci-ok" { print $1 }')" = pending ] && [ $((waited + 30)) -le "$ci_wait" ]; do
+checks=$(ci_read "$pr" "$head" "$since") || warn_exit
+while [ "$(ci_state)" = pending ] && [ $((waited + 30)) -le "$ci_wait" ]; do
   sleep 30
   waited=$((waited + 30))
-  checks=$(ci_read "$pr" "$head") || warn_exit
+  checks=$(ci_read "$pr" "$head" "$since") || warn_exit
 done
-case $(printf '%s\n' "$checks" | awk -F'\t' '$2 == "ci-ok" { print $1 }') in
+case $(ci_state) in
   pass) echo "CI: ci-ok is green" ;;
   pending)
-    # Only runs created since the latest ready event count; the run before it is the old pass (D16).
+    # Only runs created since the latest ready event (or the ready call) count; the run before it is the old pass (D16).
     ready=$(gh api --paginate "repos/{owner}/{repo}/issues/$pr/timeline" \
       --jq '.[] | select(.event == "ready_for_review") | .created_at' 2>/dev/null | sort | tail -n 1) || ready=
-    [ -n "$ready" ] && recheck="$recheck --created \">=$ready\""
+    recheck="$recheck --created \">=${ready:-$since}\""
     echo "CI running; check again with: $recheck"
     ;;
   *)

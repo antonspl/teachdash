@@ -284,12 +284,15 @@ only_bookkeeping() {
 # `pull_request` run of ci.yml for the sha (a workflow_dispatch run is not considered).
 # A cancelled run is skipped when a non-cancelled run has a higher id (it was superseded),
 # and a createdAt tie goes to the higher id.
-# No run, or a run expected after the PR's latest ready_for_review event and not
-# listed yet, gives the single line `pending<TAB>ci-ok`; a run that is not completed
-# gives every job pending plus ci-ok; a completed run maps its own jobs, and one without
-# a ci-ok job gets `fail<TAB>ci-ok`. Returns 1 with a message when gh fails.
+# No run, or a run expected after the PR's latest ready_for_review event or after the
+# optional <since> (UTC, 2006-01-02T15:04:05Z) and not listed yet, gives the single line
+# `pending<TAB>ci-ok`; the timeline can list the ready event late, so pr-ready passes the
+# time it called gh pr ready. A run that is not completed maps its finished jobs and gives
+# the others (no conclusion yet) pending, plus pending ci-ok; a completed run maps its own jobs, and one
+# without a ci-ok job gets `fail<TAB>ci-ok`. Returns 1 with a message when gh fails.
 ci_read() {
-  local pr=$1 sha=$2 run id status created ready jobs
+  local pr=$1 sha=$2 since=${3:-} run id status created ready jobs
+  local map='if (.conclusion // "") == "" then "pending" elif .conclusion == "success" then "pass" elif .conclusion == "skipped" then "skipping" else "fail" end'
   # shellcheck disable=SC2016 # $live is a jq variable
   run=$(gh run list --workflow ci.yml --commit "$sha" --event pull_request \
     --json databaseId,status,conclusion,createdAt \
@@ -301,7 +304,7 @@ ci_read() {
   ready=$(gh api --paginate "repos/{owner}/{repo}/issues/$pr/timeline" \
     --jq '.[] | select(.event == "ready_for_review") | .created_at') ||
     { echo "could not read the PR timeline (gh api failed)" >&2; return 1; }
-  ready=$(printf '%s\n' "$ready" | sort | tail -n 1)
+  ready=$(printf '%s\n%s\n' "$ready" "$since" | sort | tail -n 1)
   if [ -z "$run" ]; then
     printf 'pending\tci-ok\n'
     return 0
@@ -313,12 +316,12 @@ ci_read() {
     return 0
   fi
   if [ "$status" != completed ]; then
-    jobs=$(gh run view "$id" --json jobs --jq '.jobs[] | "pending\t" + .name') ||
+    jobs=$(gh run view "$id" --json jobs --jq ".jobs[] | ($map) + \"\\t\" + .name") ||
       { echo "could not read the CI jobs (gh run view failed)" >&2; return 1; }
     { [ -z "$jobs" ] || printf '%s\n' "$jobs"; printf 'pending\tci-ok\n'; } | awk -F'\t' '!seen[$2]++'
     return 0
   fi
-  jobs=$(gh run view "$id" --json jobs --jq '.jobs[] | (if .conclusion == "success" then "pass" elif .conclusion == "skipped" then "skipping" else "fail" end) + "\t" + .name') ||
+  jobs=$(gh run view "$id" --json jobs --jq ".jobs[] | ($map) + \"\\t\" + .name") ||
     { echo "could not read the CI jobs (gh run view failed)" >&2; return 1; }
   [ -z "$jobs" ] || printf '%s\n' "$jobs"
   printf '%s\n' "$jobs" | awk -F'\t' '$2 == "ci-ok" { f = 1 } END { exit f ? 0 : 1 }' || printf 'fail\tci-ok\n'
