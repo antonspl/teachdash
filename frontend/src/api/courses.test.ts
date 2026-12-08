@@ -30,7 +30,7 @@ const valid = {
 
 test('a course list answer that is not a list is rejected', async () => {
   answer({ courses: [] })
-  await expect(listCourses()).rejects.toThrow('not a list')
+  await expect(listCourses()).rejects.toThrow('not a page')
 })
 
 test.each([
@@ -38,7 +38,7 @@ test.each([
   ['no title', { ...valid, title: 5 }],
   ['no instruction language', { ...valid, instructionLanguage: null }],
 ])('a list item with %s is rejected', async (_name, item) => {
-  answer([valid, item])
+  answer({ items: [valid, item], total: 2 })
   await expect(listCourses()).rejects.toThrow('not a course')
 })
 
@@ -54,6 +54,9 @@ test('a created course without an id is rejected', async () => {
 })
 
 test('a numeric id becomes a string and a missing target is null', async () => {
-  answer([{ ...valid, id: 7, targetLanguage: undefined }])
+  answer({
+    items: [{ ...valid, id: 7, targetLanguage: undefined }],
+    total: 1,
+  })
   expect(await listCourses()).toEqual([valid])
 })

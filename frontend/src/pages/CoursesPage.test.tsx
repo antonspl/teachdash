@@ -843,3 +843,42 @@ test('[web-content-structure/R3-S6] The status is replaced by the next action', 
   await screen.findByRole('dialog')
   expect(screen.queryByRole('status')).toBeNull()
 })
+
+test('A two-page course list shows every row', async () => {
+  const requested: string[] = []
+  fetchMock.mockImplementation((url: string) => {
+    const [path, query = ''] = String(url).replace('/api/', '').split('?')
+    if (path === 'me') {
+      return Promise.resolve(json(teacher))
+    }
+    if (path === 'languages') {
+      return Promise.resolve(json(contentLanguages))
+    }
+    if (path === 'teacher/courses') {
+      const page = new URLSearchParams(query).get('page') ?? '0'
+      requested.push(page)
+      return Promise.resolve(
+        page === '0'
+          ? json({ items: [course()], total: 2 })
+          : json({
+              items: [course({ id: '101', title: 'English B2' })],
+              total: 2,
+            }),
+      )
+    }
+    return Promise.resolve(problem(500, 'INTERNAL_ERROR'))
+  })
+  open()
+
+  expect(await rowTitlesLoaded()).toEqual(['English B1', 'English B2'])
+  expect(requested).toEqual(['0', '1'])
+})
+
+test('A bare-array course list answer shows the load-error state, not the empty state', async () => {
+  backend({ 'GET teacher/courses': () => json([course()]) })
+  open()
+
+  expect(await screen.findByText(en.courses.loadFailed)).toBeTruthy()
+  expect(screen.queryByText(en.courses.empty)).toBeNull()
+  expect(screen.getByRole('button', { name: en.ui.tryAgain })).toBeTruthy()
+})
