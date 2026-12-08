@@ -37,6 +37,9 @@ type ShownLink = {
   issuer?: HTMLButtonElement
 }
 
+const CONTROL =
+  'a[href], button, input, select, textarea, summary, [contenteditable], [role="button"]'
+
 function StudentRow({
   student,
   justAdded,
@@ -64,9 +67,10 @@ function StudentRow({
 
   useLayoutEffect(() => {
     if (refocus && !busy) {
-      // Only when disabling the button took focus away, not when the teacher moved on.
+      // Only when disabling the button took focus away (to the body, or in WebKit to the
+      // container the click landed in), not when the teacher moved on to another control.
       const active = document.activeElement
-      if (action.current && (active === document.body || active === null)) {
+      if (action.current && !(active?.matches(CONTROL) ?? false)) {
         action.current.focus()
       }
       onRefocused()

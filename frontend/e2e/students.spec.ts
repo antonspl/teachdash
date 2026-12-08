@@ -326,3 +326,89 @@ test('[web-teacher-students/R3-S7] After a refused link request, focus is back o
   await expect(button).toBeEnabled()
   await expect(button).toBeFocused()
 })
+
+test('[web-teacher-students/R3-S2] A mouse click on the row button leaves focus on it once the link appears', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Tina')
+  await mockStudents(page)
+  await page.goto('/teacher/students')
+  const button = page
+    .getByRole('table', { name: en.students.table })
+    .getByRole('button', {
+      name: en.students.resetLink.aria.replace('{{name}}', 'Anna Smith'),
+    })
+
+  await button.click()
+
+  await expect(
+    page.getByLabel(en.issuedLink.label.replace('{{name}}', 'Anna Smith')),
+  ).toBeVisible()
+  await expect(button).toBeEnabled()
+  await expect(button).toBeFocused()
+})
+
+test('[web-teacher-students/R3-S7] A mouse click on the row button leaves focus on it after a refused request', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Tina')
+  await mockStudents(page)
+  await page.route('**/api/teacher/students/1/reset-link', (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: 'application/problem+json',
+      body: JSON.stringify({ status: 404, code: 'NOT_FOUND' }),
+    }),
+  )
+  await page.goto('/teacher/students')
+  const button = page
+    .getByRole('table', { name: en.students.table })
+    .getByRole('button', {
+      name: en.students.resetLink.aria.replace('{{name}}', 'Anna Smith'),
+    })
+
+  await button.click()
+
+  await expect(page.getByRole('alert')).toHaveText(en.errors.NOT_FOUND)
+  await expect(button).toBeEnabled()
+  await expect(button).toBeFocused()
+})
+
+test('[web-teacher-students/R3-S2] Focus moved to another control during the request is not taken back', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Tina')
+  await mockStudents(page)
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/teacher/students/1/reset-link', async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.goto('/teacher/students')
+  const button = page
+    .getByRole('table', { name: en.students.table })
+    .getByRole('button', {
+      name: en.students.resetLink.aria.replace('{{name}}', 'Anna Smith'),
+    })
+  const add = page.getByRole('button', { name: en.students.add })
+
+  await button.focus()
+  await page.keyboard.press('Enter')
+  await expect(
+    page.getByRole('button', { name: en.students.resetLink.busy }),
+  ).toBeDisabled()
+  await add.focus()
+  release()
+
+  await expect(
+    page.getByLabel(en.issuedLink.label.replace('{{name}}', 'Anna Smith')),
+  ).toBeVisible()
+  await expect(add).toBeFocused()
+})
