@@ -139,7 +139,7 @@ The page `/teacher/courses/{courseId}` SHALL list the course's lessons from `GET
 
 ### Requirement: R6 Create and rename lessons
 
-"Add lesson" SHALL open a dialog with one Title field and send `POST`; "Rename" SHALL do the same with `PATCH`. The forms SHALL run no title rules, show backend errors under Title and `LESSON_LIMIT_REACHED` as a banner, stay open on failure and lock while a request runs. A created lesson goes where its 201 `position` says. A 404 on rename SHALL show the gone message, reload and focus the next "Rename", else the previous, else "Add lesson" (move and delete follow R7). A create answered with 404 means the course is gone: the dialog closes and the page shows the course not-found state of R5-S6.
+"Add lesson" SHALL open a dialog with one Title field and send `POST`; "Rename" SHALL do the same with `PATCH`. The forms SHALL run no title rules, show backend errors under Title and `LESSON_LIMIT_REACHED` as a banner, stay open on failure and lock while a request runs. A created lesson goes where its 201 `position` says. A 404 on rename SHALL show the gone message and reload; a create answered with 404 SHALL show the course not-found state.
 
 #### Scenario: web-content-structure/R6-S1 The create dialog starts empty
 - **GIVEN** a course page with lessons
@@ -232,7 +232,7 @@ The page `/teacher/courses/{courseId}` SHALL list the course's lessons from `GET
 
 ### Requirement: R7 Move and delete lessons
 
-"Up" and "Down" SHALL move a lesson one position with `PATCH` on its `/position`, then reload the list while the rows stay on screen. From the moment a move is pressed until its reload answers (success or failure), other row actions and "Add lesson" SHALL be ignored. "Up" SHALL be disabled on the first row and "Down" on the last. "Delete" SHALL open a confirmation dialog with the safe choice first and send `DELETE` only on confirmation, then reload. Focus SHALL never fall to `<body>` after an action.
+"Up" and "Down" SHALL move a lesson one position with `PATCH` on its `/position`, then reload the list while the rows stay on screen. Until the reload answers, other row actions and "Add lesson" SHALL be ignored. "Up" SHALL be disabled on the first row and "Down" on the last. "Delete" SHALL open a confirmation dialog with the safe choice first and send `DELETE` only on confirmation. Focus SHALL never fall to `<body>` after an action.
 
 #### Scenario: web-content-structure/R7-S1 The first row cannot move up and the last cannot move down
 - **GIVEN** a course with three lessons, in a second run with one lesson
