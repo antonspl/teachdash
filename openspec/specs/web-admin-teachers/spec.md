@@ -9,7 +9,7 @@ links.
 
 ### Requirement: R1 Teacher list
 
-The admin page SHALL show one localized Teachers heading, the count from the last successful teacher list, and a named table listing every teacher with name, email, time zone and status. UI text SHALL come from translation resources. Status badges SHALL pair text with decorative icons. The page SHALL fit a phone screen without horizontal scrolling. A 401 on any of its requests SHALL go through the session-ended flow (web-auth R6). Loading SHALL show plain localized text.
+The admin page SHALL show one localized Teachers heading, the count from the last successful teacher list, and a named table listing every teacher with name, email, time zone and status. The page SHALL load the teachers from `GET /api/admin/teachers?page=&size=100` (the page size at its maximum) page by page until it holds as many teachers as the response's `total`, and show them all as one list, with the count equal to the number of rows; a failed request or a response that is not a page `{items, total}` SHALL show the load-error state, never an empty list. UI text SHALL come from translation resources. Status badges SHALL pair text with decorative icons. The page SHALL fit a phone screen without horizontal scrolling. A 401 on any of its requests SHALL go through the session-ended flow (web-auth R6). Loading SHALL show plain localized text.
 
 #### Scenario: web-admin-teachers/R1-S1 Each teacher is shown with their status
 - **GIVEN** the backend returns an active teacher with a password, an active teacher without a password and a deactivated teacher
@@ -20,7 +20,7 @@ The admin page SHALL show one localized Teachers heading, the count from the las
 - **AND** Active has the success tone and right icon, Waiting for password has the neutral tone and clock icon, and Deactivated has the neutral tone and ban icon
 
 #### Scenario: web-admin-teachers/R1-S2 No teachers yet
-- **GIVEN** the backend returns an empty list
+- **GIVEN** the backend returns a page with no items and `total` 0
 - **WHEN** the admin opens `/admin`
 - **THEN** the localized heading shows count 0 and the primary "Add teacher" button, and the list area shows a translated "no teachers yet" message without an empty table
 
@@ -46,7 +46,7 @@ The admin page SHALL show one localized Teachers heading, the count from the las
 - **GIVEN** the first teacher list response is held
 - **WHEN** the admin opens `/admin`
 - **THEN** the list area shows plain localized loading text, no count appears yet, and the Add teacher action remains available
-- **AND** the empty message appears only if the response is an empty list
+- **AND** the empty message appears only if the response has no items
 
 #### Scenario: web-admin-teachers/R1-S7 The new teacher's badge is neutral
 - **GIVEN** the admin has just created a teacher and the refreshed list includes them
@@ -58,6 +58,7 @@ The admin page SHALL show one localized Teachers heading, the count from the las
 - **WHEN** the refresh fails
 - **THEN** the last successful list and its teacher count stay visible while an error alert and secondary Try again action appear in the list area
 - **AND** the issued link is visible in a separate follow row after its teacher, and that additional row is excluded from the count
+- **AND** the same holds when the refresh's first page succeeds and a later page fails: the previous full list and count stay, and no partial list replaces them
 
 #### Scenario: web-admin-teachers/R1-S9 Long Russian badges fit the narrow table
 - **GIVEN** the Russian admin page is 360 CSS px wide in desktop Chromium on Linux, with a long name, email and time zone on a newly created Waiting for password teacher and with ordinary Active and Deactivated rows
