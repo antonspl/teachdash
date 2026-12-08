@@ -1,18 +1,19 @@
 import { expect, test, type Page } from '@playwright/test'
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { createTeacherAndLoginInUi } from './accounts'
+import { settle, stableBox } from './layout'
 
 const STORAGE_KEY = 'teachdash.lang'
 
 async function expectSelectFits(page: Page) {
   const select = page.getByLabel(ru.uiLanguage.label, { exact: true })
   await expect(select).toBeVisible()
-  const box = await select.boundingBox()
+  const box = await stableBox(select)
   const viewport = page.viewportSize()
-  expect(box, 'the select has a box').not.toBeNull()
   expect(viewport, 'the page has a viewport').not.toBeNull()
-  expect(box!.x).toBeGreaterThanOrEqual(0)
-  expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width)
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport!.width)
+  await settle(page)
   const overflow = await page.evaluate(
     () =>
       document.documentElement.scrollWidth -
@@ -63,6 +64,7 @@ test('[web-client/R20-S9] The switch fits a phone screen', async ({
     const radio = menu.getByRole('menuitemradio', { name })
     await expect(radio).toBeInViewport({ ratio: 1 })
   }
+  await settle(page)
   const overflow = await page.evaluate(
     () =>
       document.documentElement.scrollWidth -

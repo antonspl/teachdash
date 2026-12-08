@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { build } from 'vite'
+import { settle } from '../layout'
 import type { CourseFixtureRow, FixtureConfig, FixtureRow } from './dataTable'
 
 let bundle: Promise<{ css: string; script: string }> | undefined
@@ -95,4 +96,5 @@ export async function mountDataTable(
       column.style.width = `${width}px`
     }, columnWidth)
   }
+  await settle(page)
 }

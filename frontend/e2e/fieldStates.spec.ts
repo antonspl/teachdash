@@ -202,7 +202,8 @@ test('[web-client/R30-S4] The error icon is aligned with the first text line', a
   expect(first.left).toBeGreaterThan(shape.icon.right)
 })
 
-function controlShape(control: Locator) {
+async function controlShape(control: Locator) {
+  await settle(control.page())
   return control.evaluate((element) => {
     const style = getComputedStyle(element)
     const box = element.getBoundingClientRect()

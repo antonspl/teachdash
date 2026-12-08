@@ -7,6 +7,7 @@ import {
   linkPath,
   logOut,
 } from './accounts'
+import { settle } from './layout'
 
 const TEACHER_PASSWORD = 'teacher-pass-1'
 
@@ -153,6 +154,7 @@ test.describe('with a teacher created by the admin', () => {
     const expectFocusedTitle = async (name: string) => {
       const title = page.getByRole('heading', { name, level: 1 })
       await expect(title).toBeFocused()
+      await settle(page)
       const widths = await title.evaluate((node) => {
         const text = document.createRange()
         text.selectNodeContents(node)

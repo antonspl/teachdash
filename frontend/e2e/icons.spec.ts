@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import { loginAsAdminInUi } from './accounts'
+import { settle } from './layout'
 
 test('[web-client/R22-S3] The plus on Add teacher is 20 pixels', async ({
   page,
@@ -29,6 +30,7 @@ test('[web-client/R22-S3] The plus on Add teacher is 20 pixels', async ({
 
   // and on the phone project there is no horizontal scroll at 360 pixels
   if (isMobile) {
+    await settle(page)
     const fits = await page.evaluate(
       () =>
         document.documentElement.scrollWidth <=

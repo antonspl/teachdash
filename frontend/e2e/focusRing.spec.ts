@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import { createTeacherAndLoginInUi } from './accounts'
+import { stableBox } from './layout'
 
 // Playwright runs this test in Node. This is the only Node API it needs.
 declare const process: { platform: string }
@@ -95,8 +96,8 @@ test('[web-client/R27-S9] The login submit fills the form width on a phone and k
   const email = page.getByLabel(en.login.email)
 
   // when the submit and the email input are measured
-  const button = (await submit.boundingBox())!
-  const input = (await email.boundingBox())!
+  const button = await stableBox(submit)
+  const input = await stableBox(email)
 
   // then on a phone the submit is as wide as the input, and on desktop it is narrower
   if (isMobile) {
