@@ -1259,6 +1259,9 @@ test.each([false, true])(
         expect(screen.queryByRole('banner')).toBeNull()
         expect(screen.queryByRole('navigation')).toBeNull()
         expect(screen.queryByRole('combobox')).toBeNull()
+        expect(
+          screen.queryByRole('link', { name: text.frame.skipToMain }),
+        ).toBeNull()
         // only the session check was asked
         expect(fetchMock.mock.calls.map((call) => String(call[0]))).toEqual([
           '/api/me',
@@ -1288,6 +1291,9 @@ test.each(['en', 'ru'] as const)(
     expect(screen.queryByRole('navigation')).toBeNull()
     expect(screen.queryByRole('banner')).toBeNull()
     expect(screen.queryByRole('combobox')).toBeNull()
+    expect(
+      screen.queryByRole('link', { name: text.frame.skipToMain }),
+    ).toBeNull()
 
     // when the request returns, the signed-in version replaces it
     held.finish(userResponse('TEACHER'))
