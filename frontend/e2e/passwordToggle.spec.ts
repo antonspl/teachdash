@@ -154,7 +154,7 @@ test('[web-client/R45-S2] Login and set-password do not shift', async ({
 // unevenly depends on the font, which differs between platforms, so the test searches
 // for both instead of assuming them.
 const LONG_PHRASE =
-  'Основы русской грамматики для начинающих и продолжающих учеников и всех желающих изучить язык'
+  'Как мы с ним шли по лесу и вдруг нашли там старый дом у реки, где жил наш дед и все его друзья'
 
 type Pick = {
   title: string | null
@@ -163,8 +163,10 @@ type Pick = {
 }
 
 // Searches word prefixes of the phrase and widths of the heading (at most its width on the
-// phone) for the first pair that `text-wrap: wrap` sets in exactly 2 lines with the shortest
-// line under 45% of the longest. It measures on a clone of the heading (same styles) so the
+// phone) in steps of 2px, for the pair where `text-wrap: wrap` sets exactly 2 lines and
+// `text-wrap: balance` also sets 2 lines with the largest gain in shortest-to-longest ratio
+// (no fixed threshold: the font decides how uneven plain wrap can get; the phrase is made of
+// short words so that break opportunities are dense). It measures on a clone of the heading (same styles) so the
 // page keeps its balanced heading. Line widths come from a Range over the text; the Range
 // rects hold no trailing space. Waits for the fonts first.
 async function pickUnevenTitle(heading: Locator): Promise<Pick> {
@@ -193,27 +195,39 @@ async function pickUnevenTitle(heading: Locator): Promise<Pick> {
     element.after(clone)
     const tried: string[] = []
     const words = phrase.split(' ')
+    const ratioOf = (lines: number[]) => Math.min(...lines) / Math.max(...lines)
     let picked: Pick | null = null
-    search: for (let count = 3; count <= words.length; count++) {
+    let bestGain = 0
+    let lowestPlain = 1
+    for (let count = 3; count <= words.length; count++) {
       const title = words.slice(0, count).join(' ')
       clone.textContent = title
-      for (let width = Math.floor(full); width >= 140; width -= 6) {
+      for (let width = Math.floor(full); width >= 100; width -= 2) {
         clone.style.maxWidth = `${width}px`
-        const lines = widths(clone)
-        const ratio = Math.min(...lines) / Math.max(...lines)
-        if (count === 3 || count === words.length) {
-          tried.push(`${count}w@${width}:[${lines.map(Math.round)}]`)
+        clone.style.textWrap = 'wrap'
+        const plain = widths(clone)
+        if (plain.length !== 2) continue
+        clone.style.textWrap = 'balance'
+        const balanced = widths(clone)
+        if (balanced.length !== 2) continue
+        lowestPlain = Math.min(lowestPlain, ratioOf(plain))
+        const gain = ratioOf(balanced) - ratioOf(plain)
+        if (count % 4 === 0 && width % 20 === 0) {
+          tried.push(
+            `${count}w@${width}:plain[${plain.map(Math.round)}] bal[${balanced.map(Math.round)}]`,
+          )
         }
-        if (lines.length === 2 && ratio < 0.45) {
+        if (gain > bestGain) {
+          bestGain = gain
           picked = { title, width, diagnostics: '' }
-          break search
         }
       }
     }
     clone.remove()
     const diagnostics =
       `h1 width ${full}, font ${style.fontFamily} ${style.fontSize}, ` +
-      `fonts.status ${document.fonts.status}, samples ${tried.slice(0, 40).join(' ')}`
+      `fonts.status ${document.fonts.status}, lowest plain ratio ${lowestPlain.toFixed(2)}, ` +
+      `best gain ${bestGain.toFixed(2)}, samples ${tried.slice(0, 40).join(' ')}`
     return picked
       ? { ...picked, diagnostics }
       : { title: null, width: full, diagnostics }
