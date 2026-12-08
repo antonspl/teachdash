@@ -14,7 +14,7 @@ This is a frontend-only change. Each group lands its own Vitest or Playwright te
 
 ## 3. Verification and evidence
 
-- [ ] 3.1 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh --strict`; run the targeted Playwright specs (`profile`, `selectArrow`, `fieldErrors`, `russianFit`, `auth`, `publicFrame`, `busyButton`). Have the test-runner role run the full Playwright suite on `desktop-chromium`, `phone-chrome` and `phone-safari` after the last slice and record the result.
+- [x] 3.1 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh --strict`; run the targeted Playwright specs (`profile`, `selectArrow`, `fieldErrors`, `russianFit`, `auth`, `publicFrame`, `busyButton`). Have the test-runner role run the full Playwright suite on `desktop-chromium`, `phone-chrome` and `phone-safari` after the last slice and record the result.
 - [ ] 3.2 Capture the shot list of design.md (six shots: three full screens (1, 2, 4) and three crops (3, 5, 6), among them the toggle row in both states in ru and the password form after a successful change) in `frontend/screenshots/ui-profile-page/` and carry out the live-check items of design.md; record each state exercised, each not exercised and why. Include Safari for the focus pass and one long Russian h1 on a list page.
 - [x] 3.3 Update `.agents/design/design-code.md` (Accessibility "Focus after actions": after a form request ends focus returns to the control that had it, else the submit button, and a field error keeps its focus; Components/Fields: the password toggle keeps one width in both states) and `.agents/design/accessibility-patterns.md` (Error handling: the same focus rule); keep `.agents/design/index.md` in step if a heading changes.
 
