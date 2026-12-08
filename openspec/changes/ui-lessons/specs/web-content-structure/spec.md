@@ -77,7 +77,7 @@ With the UI language `ru` the Courses page and its dialogs SHALL show Russian te
 
 ### Requirement: R5 Open a course and list its lessons
 
-The page `/teacher/courses/{courseId}` SHALL show the course's lessons from `GET /api/teacher/courses/{courseId}/lessons` in a named table (Title, Actions) in position order, with the `h1` the course title. It SHALL show loading, empty, load-failed and not-found states, fit a phone, wrap long titles and use `en` and `ru` resources. The rail's "Courses" item SHALL stay current, and below 64rem the title bar SHALL have a back button to `/teacher`.
+The page `/teacher/courses/{courseId}` SHALL list the course's lessons from `GET /api/teacher/courses/{courseId}/lessons` in a named table (Title, Actions) in position order under the `h1` with the course title. "Add lesson" SHALL show only once the list has loaded; a 404 on either request SHALL give the not-found state. It SHALL show loading, empty and load-failed states and fit a phone. The rail item "Courses" SHALL stay current; below 64rem a back button SHALL lead to `/teacher`.
 
 #### Scenario: web-content-structure/R5-S1 A course title opens the course page
 - **GIVEN** a logged-in teacher on `/teacher` with the course "English B1" (id `c1`), at 64rem and wider
@@ -96,7 +96,7 @@ The page `/teacher/courses/{courseId}` SHALL show the course's lessons from `GET
 #### Scenario: web-content-structure/R5-S3 The title is shown at once on a deep link
 - **GIVEN** the course request and the lesson request are held
 - **WHEN** the teacher opens `/teacher/courses/c1` by typing the address, and in a second run opens it from the title link "English B1"
-- **THEN** while held, the `h1` reads "Course" in the first run and "English B1" in the second, and "Loading…" is the only body text under the header, which already holds "Add lesson"
+- **THEN** while held, the `h1` reads "Course" in the first run and "English B1" in the second, and "Loading…" is the only body text under the header, which holds no "Add lesson" button yet
 - **AND** once `GET /api/teacher/courses/c1` answers, the `h1` reads the course title in both runs
 
 #### Scenario: web-content-structure/R5-S4 A course without lessons
@@ -106,15 +106,17 @@ The page `/teacher/courses/{courseId}` SHALL show the course's lessons from `GET
 
 #### Scenario: web-content-structure/R5-S5 A failed load can be retried
 - **GIVEN** the lesson request fails with a server error, and in a second run the course request fails with a server error and the lesson request succeeds
-- **WHEN** the teacher opens the course page
-- **THEN** in the first run the `h1` reads the course title, and in both runs an alert "The lessons could not be loaded." with a separate secondary "Try again" button is shown under the header, and "Add lesson" stays
-- **AND** after the backend recovers, pressing "Try again" loads the course and the lessons and shows the table
+- **WHEN** the teacher opens the course page, by the title link "English B1" in one check of each run and by typing the address in another
+- **THEN** in the first run the `h1` reads the course title
+- **AND** in the second run the `h1` reads "English B1" when opened by the link and "Course" when typed
+- **AND** in both runs an alert "The lessons could not be loaded." with a separate secondary "Try again" button is shown under the header, and there is no "Add lesson" button and no table
+- **AND** after the backend recovers, pressing "Try again" loads the course and the lessons, shows the table and the "Add lesson" button
 
 #### Scenario: web-content-structure/R5-S6 An unknown or foreign course is not found
-- **GIVEN** the backend answers `GET /api/teacher/courses/{id}` and the lesson request with 404 `NOT_FOUND` for the id of another teacher's course, in a second run for the id `not-a-uuid`
+- **GIVEN** the backend answers `GET /api/teacher/courses/{id}` and the lesson request with 404 `NOT_FOUND` for the id of another teacher's course, in a second run for the id `not-a-uuid`, in a third run only the course request with 404 and the lesson request with 200, and in a fourth run only the lesson request with 404 and the course request with 200
 - **WHEN** the teacher opens `/teacher/courses/` followed by that id
-- **THEN** in both runs the `h1` reads "Course", the page shows the message "This course could not be found. Go back to your courses and pick another one." and a link "Go to courses" to `/teacher`, and shows no "Add lesson" button, no table and no data of the course
-- **AND** the two runs look the same and pressing the link opens `/teacher` and focuses its `h1`
+- **THEN** in every run the `h1` reads "Course", the page shows the message "This course could not be found. Go back to your courses and pick another one." and a link "Go to courses" to `/teacher`, and shows no "Add lesson" button, no table and no data of the course, even when the other request succeeded
+- **AND** the runs look the same and pressing the link opens `/teacher` and focuses its `h1`
 
 #### Scenario: web-content-structure/R5-S7 The session ends during a request
 - **GIVEN** a logged-in teacher
@@ -133,10 +135,11 @@ The page `/teacher/courses/{courseId}` SHALL show the course's lessons from `GET
 - **WHEN** the teacher opens the course page at 360 CSS px
 - **THEN** the page has no horizontal scroll, the long title wraps and is never truncated, and each row's four word buttons are on their own line below the number and the title, wrapping to a second line when they do not fit
 - **AND** "Add lesson" sits under the title bar and the last row is not hidden by the fixed tab bar
+- **AND** the position number sits beside the first line of the title and a wrapped title continues under the title, not under the number
 
 ### Requirement: R6 Create and rename lessons
 
-"Add lesson" SHALL open a dialog with one Title field and send `POST /api/teacher/courses/{courseId}/lessons`; a row's "Rename" SHALL open one with the current title and send `PATCH` with the title only. The forms SHALL run no title rules of their own and show the backend's field errors under Title, `LESSON_LIMIT_REACHED` as a banner and a missing lesson as a message. A failure SHALL keep the dialog open with its value, and the dialog SHALL be locked while the request runs.
+"Add lesson" SHALL open a dialog with one Title field and send `POST`; "Rename" SHALL do the same with `PATCH`. The forms SHALL run no title rules, show backend errors under Title and `LESSON_LIMIT_REACHED` as a banner, stay open on failure and lock while a request runs. A created lesson goes where its 201 `position` says. A 404 on any lesson action SHALL show the gone message, reload and focus the next "Rename", else the previous, else "Add lesson".
 
 #### Scenario: web-content-structure/R6-S1 The create dialog starts empty
 - **GIVEN** a course page with lessons
@@ -147,7 +150,7 @@ The page `/teacher/courses/{courseId}` SHALL show the course's lessons from `GET
 - **GIVEN** the list holds "Greetings" and "At the market", and the backend answers `POST /api/teacher/courses/c1/lessons` with 201 and the lesson "Past simple" at position 3
 - **WHEN** the teacher enters "Past simple" and presses "Create lesson"
 - **THEN** the request body holds only `title` "Past simple"
-- **AND** the dialog closes, "Past simple" is the last row with the position number 3, and the status "Lesson “Past simple” added." is shown above the table
+- **AND** the dialog closes, "Past simple" is the last row, placed by the `position` 3 the response returned, with the position number 3, and the status "Lesson “Past simple” added." is shown above the table
 - **AND** focus is on the "Add lesson" button
 
 #### Scenario: web-content-structure/R6-S3 The first lesson replaces the empty state
@@ -212,7 +215,7 @@ The page `/teacher/courses/{courseId}` SHALL show the course's lessons from `GET
 - **GIVEN** the backend answers the rename request with status 404 and code `NOT_FOUND`
 - **WHEN** the teacher presses "Rename"
 - **THEN** the dialog closes, the list is requested again and no longer holds that lesson, and the message "This lesson no longer exists. The list has been updated." is shown above the table as an alert
-- **AND** focus is on the "Add lesson" button
+- **AND** focus is on the "Rename" button of the next lesson, else the previous one, else on the "Add lesson" button
 
 #### Scenario: web-content-structure/R6-S14 The status is replaced by the next action
 - **GIVEN** the status "Lesson “Past simple” added." is shown after a create
@@ -220,9 +223,15 @@ The page `/teacher/courses/{courseId}` SHALL show the course's lessons from `GET
 - **THEN** the status above the table reads only "Lesson renamed to “…”." and the earlier one is gone
 - **AND** when the teacher opens a dialog or reloads the page, no status from an earlier action is shown
 
+#### Scenario: web-content-structure/R6-S15 "Add lesson" is offered only once the list has loaded
+- **GIVEN** the lesson request is held, and in a second run it fails with a server error
+- **WHEN** the teacher opens the course page
+- **THEN** in both runs the header holds the `h1` and no "Add lesson" button, so no lesson can be created into a list that was not loaded
+- **AND** once the list is loaded, by the answer in the first run or by "Try again" in the second, "Add lesson" appears in the header
+
 ### Requirement: R7 Move and delete lessons
 
-A lesson's "Up" and "Down" SHALL move it one position with `PATCH /api/teacher/courses/{courseId}/lessons/{lessonId}/position`, then reload the list. "Up" SHALL be disabled on the first row and "Down" on the last. A row's "Delete" SHALL open a confirmation dialog with the safe choice first and send `DELETE` only on confirmation, then reload the list. Focus SHALL never fall to `<body>`: it SHALL stay on or move to a named control after each action.
+"Up" and "Down" SHALL move a lesson one position with `PATCH` on its `/position`, then reload the list while the rows stay on screen. While a move runs, other row actions and "Add lesson" SHALL be ignored. "Up" SHALL be disabled on the first row and "Down" on the last. "Delete" SHALL open a confirmation dialog with the safe choice first and send `DELETE` only on confirmation, then reload. Focus SHALL never fall to `<body>` after an action.
 
 #### Scenario: web-content-structure/R7-S1 The first row cannot move up and the last cannot move down
 - **GIVEN** a course with three lessons, in a second run with one lesson
@@ -246,15 +255,16 @@ A lesson's "Up" and "Down" SHALL move it one position with `PATCH /api/teacher/c
 
 #### Scenario: web-content-structure/R7-S4 Repeated presses while a move runs are ignored
 - **GIVEN** the position request is held
-- **WHEN** the teacher presses "Down" on a row and then presses it or any other move button again
+- **WHEN** the teacher presses "Down" on a row and then presses it or any other move button again, and activates "Rename" or "Delete" of any row and "Add lesson"
 - **THEN** only one position request is sent, and the buttons are not disabled while the request runs
-- **AND** after the answer the list and the status are updated once
+- **AND** no dialog opens while the move runs and no other request is sent
+- **AND** after the answer the list and the status are updated once, and focus is set as the move rules say
 
 #### Scenario: web-content-structure/R7-S5 A failed move shows an alert and reloads the list
 - **GIVEN** the backend answers the position request with status 500, and in a second run with 404 `NOT_FOUND`
 - **WHEN** the teacher presses "Down" on a row
 - **THEN** in the first run the translated generic error is shown above the table as an alert, the list is requested again, and focus stays on the pressed button
-- **AND** in the second run the message "This lesson no longer exists. The list has been updated." is shown as an alert, the reloaded list no longer holds that lesson, and focus is on the "Add lesson" button
+- **AND** in the second run the message "This lesson no longer exists. The list has been updated." is shown as an alert, the reloaded list no longer holds that lesson, and focus is on the "Rename" button of the next lesson, else the previous one, else on "Add lesson"
 
 #### Scenario: web-content-structure/R7-S6 The delete dialog asks first and puts the safe choice first
 - **GIVEN** the list holds "Past simple"
@@ -285,6 +295,14 @@ A lesson's "Up" and "Down" SHALL move it one position with `PATCH /api/teacher/c
 - **WHEN** the teacher confirms the deletion
 - **THEN** the dialog closes, the row is gone after the list is requested again, and the message "This lesson no longer exists. The list has been updated." is shown above the table as an alert
 - **AND** focus is on the "Rename" button of the next lesson, else the previous one, else "Add lesson"
+
+#### Scenario: web-content-structure/R7-S11 A failed reload keeps the rows and focus
+- **GIVEN** the list holds "Greetings" (1), "At the market" (2) and "Past simple" (3), the move or delete request is answered with success, and the following list request fails with status 500
+- **WHEN** the teacher presses "Down" on "At the market", and in a second run deletes "At the market"
+- **THEN** in both runs the rows that were on screen stay in place, the table is not replaced by "Loading…", and an alert "The lessons could not be loaded." with a "Try again" button is shown above the table
+- **AND** after the move focus is on the pressed row's "Down" button, or on its "Up" button when "Down" is disabled
+- **AND** after the delete focus is on the "Rename" button of the lesson that was next, else the previous one, else "Add lesson", and never on `<body>`
+- **AND** pressing "Try again" loads the list and replaces the rows
 
 ### Requirement: R8 The course page in Russian, on phones and by keyboard
 

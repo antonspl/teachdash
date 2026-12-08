@@ -11,15 +11,15 @@
 
 ## Decisions
 
-1. **One page, no tree (D1).** `Page layout="full"` with the header (the `h1` and "Add lesson"), a status line, then the table. It is the design code's "course screen" at every width. The tree's lesson links need a lesson page that #117 adds.
+1. **One page, no tree (D1).** `Page layout="full"` with the header (the `h1`, and "Add lesson" once the list has loaded, D20), a status line, then the table. It is the design code's "course screen" at every width. The tree's lesson links need a lesson page that #117 adds.
 2. **API client.** `api/lessons.ts` next to `api/courses.ts`: list, create, rename, move, delete and a course read (`getCourse`) for the `h1`. Ids stay strings. Lesson `{id, title, position, createdAt, updatedAt}`.
 3. **Title while loading (D8).** The Courses list links with `state={{ title }}`; the page shows that title, else "Course", until `GET /api/teacher/courses/{id}` answers. The `h1` exists at navigation time, so `AppFrame`'s view-change focus lands on it.
-4. **Two loads, one error.** The course and the lessons load in parallel. A 404 from either gives the not-found state (D11), the same for foreign, unknown and malformed ids. Any other failure gives `ErrorWithRetry` ("The lessons could not be loaded."); if the course loaded, the `h1` shows its title. A 401 goes through the session-ended flow.
+4. **Two loads, one error.** The course and the lessons load in parallel. A 404 from either one alone or both gives the not-found state (D11, D24), the same for foreign, unknown and malformed ids. Any other failure gives `ErrorWithRetry` ("The lessons could not be loaded."); the `h1` shows the course title when the course loaded, else the link state title, else "Course". A 401 goes through the session-ended flow.
 5. **No client validation (D15).** The dialogs send what was typed and show the backend's codes through `useFieldErrors`. `LESSON_LIMIT_REACHED` has no `errors`, so it is a dialog banner; the button stays enabled because the frontend does not know the limit.
 6. **Shared submit hook (D6).** The submit hook of `CourseDialogs` is lifted into a shared module and used by the course and lesson dialogs. The confirmation dialog for Delete uses the same busy and error behaviour with no field.
-7. **List state (D9, D10).** The list is loaded on mount. After a create the 201 lesson is appended; after a rename the row is replaced by id; after a move or a delete the list is requested again (the move response holds only the moved lesson, a delete shifts later positions). A load answered late is dropped when a newer one was started, as in the Courses page.
-8. **Move.** "Up" and "Down" send `{position: current - 1}` and `{position: current + 1}`. An in-flight ref ignores presses while a request runs; the buttons are not disabled meanwhile, because disabling would drop focus. After the answer focus is set explicitly to the same button on the moved row, or to the other move button when that one is disabled.
-9. **Delete focus (D10).** The target is chosen before the dialog unmounts: the next lesson's "Rename" button, else the previous lesson's, else "Add lesson"; the dialog's `fallbackFocus` points at it, because the opener leaves the document.
+7. **List state (D9, D10).** The list is loaded on mount. "Add lesson" is shown only once the list has loaded (D20), so a create never lands in a list that was not loaded. After a create the 201 lesson is placed by the `position` the response returns, and the move buttons and their disabling use each row's `position`; after a rename the row is replaced by id; after a move or a delete the list is requested again (the move response holds only the moved lesson, a delete shifts later positions). The current rows stay on screen until that reload answers; if it fails the rows stay, a danger `StatusMessage` with a "Try again" button is shown above the table and focus keeps its target (D19). A load answered late is dropped when a newer one was started, as in the Courses page.
+8. **Move.** "Up" and "Down" send `{position: current - 1}` and `{position: current + 1}`. An in-flight ref ignores presses of every row action and of "Add lesson" while a move runs (D25), so no dialog opens mid-move and the focus step never meets an open dialog; the buttons are not disabled meanwhile, because disabling would drop focus. After the answer focus is set explicitly to the same button on the moved row, or to the other move button when that one is disabled.
+9. **Delete focus and one 404 rule (D10, D23).** The target is chosen before the dialog unmounts: the next lesson's "Rename" button, else the previous lesson's, else "Add lesson"; the dialog's `fallbackFocus` points at it, because the opener leaves the document. A 404 on rename, move or delete uses the same target, the lesson-gone message and a list reload. The target lives in the kept rows while a reload runs or fails (D19).
 10. **Title bar back (phone).** Below 64rem the title bar has the back button named "Back: Courses" and the muted parent line "Courses" (as `ProfilePage` does with `TitleBar back`); `PageHeader` gets an optional back extension or the page composes `TitleBar` itself, the implementer's choice with the same result.
 11. **Rail (D13).** The role item drops `end` so it stays current on `/teacher/courses/:id`; `/profile` is unaffected.
 12. **Data table preset (D3).** A new preset (Title, Actions) in `DataTable.tsx` with a grid template from existing tokens; the title cell holds the muted position number and the title text. Narrow: block rows with the buttons on their own line.
@@ -28,7 +28,7 @@
 
 ## Risks / Trade-offs
 
-- **Focus after a move or a delete.** React may move or recreate the keyed rows and a newly disabled button drops focus to `<body>`; focus is set explicitly (decisions 8 and 9) and the live check covers it, because the unit tests cannot confirm browser behaviour.
+- **Focus after a move or a delete.** React may move or recreate the keyed rows and a newly disabled button drops focus to `<body>`; focus is set explicitly (decisions 8 and 9), the rows stay mounted while the reload runs or fails (D19) and the live check covers it, because the unit tests cannot confirm browser behaviour.
 - **400 tab stops.** 100 lessons with four buttons each; `content-visibility` is not used (D17), accepted.
 - **Existing scenarios and tests change.** R1-S1 and R4-S3 and `courses.spec.ts` and `CoursesPage.test.tsx` assume a plain-text title; task 2.1 updates them.
 - **Russian wrap.** Four Russian row words may wrap to two lines at 360 px; the live check covers it.
@@ -47,12 +47,13 @@ No Flyway migrations, new dependencies, external services or deployment steps. N
 - `/teacher`: each course title becomes a link; nothing else changes.
 - The rail's "Courses" item (current on the course page) and the phone title bar (back button and parent line).
 - Admin and student screens: unchanged.
+- `.agents/design/design-code.md` "Data table" and the course screen text are updated by task 6.1 (D21).
 
 ### Layout (desktop and 360 px)
 
-At 64rem and wider: `Page layout="full"`; the header is one row, the `h1` (the course title) on the left and the accent primary "Add lesson" (icon `plus`) on the right, capped to `--list-width`, `--space-block` below. The status message sits under it, then the lessons table: Title (muted position number, then the title) and Actions (muted word buttons Rename, Up, Down, Delete). No outer box, dividers between rows, rows on `--color-surface`, hover `--color-surface-sunken`, edge to edge with `--list-gutter`. The tree is not built here.
+At 64rem and wider: `Page layout="full"`; the header is one row, the `h1` (the course title) on the left and the accent primary "Add lesson" (icon `plus`, shown once the list has loaded) on the right, capped to `--list-width`, `--space-block` below. The status message sits under it, then the lessons table: Title (muted position number, then the title) and Actions (muted word buttons Rename, Up, Down, Delete). No outer box, dividers between rows, rows on `--color-surface`, hover `--color-surface-sunken`, edge to edge with `--list-gutter`. The tree is not built here.
 
-Below 64rem: the title bar (`--color-rail`, `--text-large`) holds the back icon button (`chevLeft`, label "Back: Courses"), the muted parent line "Courses" and the `h1`, which wraps. "Add lesson" sits under the bar. Rows are blocks: number and title (wrapping, `overflow-wrap: anywhere`), the four word buttons on their own line (two lines in Russian if needed), dividers edge to edge, tab bar clearance at the end.
+Below 64rem: the title bar (`--color-rail`, `--text-large`) holds the back icon button (`chevLeft`, label "Back: Courses"), the muted parent line "Courses" and the `h1`, which wraps. "Add lesson" sits under the bar once the list has loaded. Rows are blocks: number beside the first line of the title and the title wrapping under the title, not under the number (`overflow-wrap: anywhere`), the four word buttons on their own line (two lines in Russian if needed), dividers edge to edge, tab bar clearance at the end.
 
 ```text
 1280 /teacher/courses/c1                          360 /teacher/courses/c1
@@ -72,8 +73,8 @@ Below 64rem: the title bar (`--color-rail`, `--text-large`) holds the back icon 
 
 | Surface | States |
 | --- | --- |
-| Course page | Loading: the `h1` (link state title, else "Course") and "Add lesson" shown, body text "Loading…", no skeleton, no table. Empty: the `h1`, "Add lesson" and the text pointing to it, no table, no second button. Error: `ErrorWithRetry` under the header ("The lessons could not be loaded." and "Try again"), "Add lesson" stays. Not found: `h1` "Course", danger message, link "Go to courses", no "Add lesson". Data: the table. Success: a `StatusMessage` (success) above the table after create, rename, move and delete, replaced by the next action. Failure of a move or a stale lesson: danger `StatusMessage` above the table (alert). |
-| Row buttons | "Up" disabled on the first row and "Down" on the last (native `disabled`, `--opacity-disabled`, `cursor: not-allowed`); during a move presses are ignored and the buttons stay enabled. |
+| Course page | Loading: the `h1` (link state title, else "Course") shown with no "Add lesson", body text "Loading…", no skeleton, no table. Empty: the `h1`, "Add lesson" and the text pointing to it, no table, no second button. Error: `ErrorWithRetry` under the header ("The lessons could not be loaded." and "Try again"), no "Add lesson" and no table. Not found: `h1` "Course", danger message, link "Go to courses", no "Add lesson". Data: the table. Success: a `StatusMessage` (success) above the table after create, rename, move and delete, replaced by the next action. Failure of a move or a stale lesson: danger `StatusMessage` above the table (alert). A failed reload after a move or delete: the old rows stay, a danger alert with "Try again" above the table (D19). |
+| Row buttons | "Up" disabled on the first row and "Down" on the last (native `disabled`, `--opacity-disabled`, `cursor: not-allowed`); during a move presses of any row action and of "Add lesson" are ignored and the buttons stay enabled. |
 | Create and rename dialogs | Busy: submit disabled, "Creating…" or "Renaming…", `aria-busy`, Cancel and close disabled, Escape ignored. Title error under the field with focus on it. Limit, gone and generic failures: danger banner in the dialog (the gone message on rename closes the dialog and shows above the table). Values kept on every failure. |
 | Delete dialog | No field. Busy: "Delete lesson" disabled, "Deleting…", `aria-busy`, "Keep lesson" and close disabled, Escape ignored. Failure: danger banner in the dialog. |
 
@@ -112,7 +113,7 @@ The back parent line reuses `rail.courses` ("Courses" / «Курсы») and the 
 - Order: skip link, rail (64rem and wider) or back button (below 64rem), "Add lesson", each row's Rename, Up, Down, Delete (a disabled button is skipped), then the tab bar below 64rem.
 - The table has role `table` named "Lessons" (web-client R37); every row button has the visible word and the accessible name "Word: {title}" (starts with the visible label, WCAG 2.5.3). The position number is visual only.
 - Dialogs are native `<dialog>`; first focus is Title, or "Keep lesson" in the delete dialog; Escape closes unless busy; focus returns to the opener except where the action removed it (D10).
-- After a move: focus on the same button, else the other move button; after a delete: the next lesson's "Rename" button, else the previous, else "Add lesson"; never `<body>`. Statuses are `role="status"` and take no focus; error banners are `role="alert"`.
+- After a move: focus on the same button, else the other move button; after a delete, and after a 404 on rename, move or delete: the next lesson's "Rename" button, else the previous, else "Add lesson"; never `<body>`, also when the reload fails (the rows stay). Statuses are `role="status"` and take no focus; error banners are `role="alert"`.
 - On a view change the `h1` takes focus (web-client R36). "Courses" in the rail has `aria-current="page"` on the sub-route.
 - Errors: `aria-invalid` and `aria-describedby` on Title, focus on it (web-client R17-S3).
 - Up and down buttons are the single-pointer alternative to dragging (WCAG 2.5.7); no drag and drop.
@@ -129,9 +130,9 @@ The back parent line reuses `rail.courses` ("Courses" / «Курсы») and the 
 
 - **Course page, data, 1280x800.** Primary: the `h1` (`--text-title`, 600) and the one accent primary "Add lesson". Secondary: lesson titles (400). Tertiary: position numbers (muted, tabular figures) and the word buttons (muted, `--text-base`, `--space-button-gap`). Rows `--color-surface`, `--color-divider` between rows, hover `--color-surface-sunken` only where hover is supported, no box, no shadow. Density as the Courses table (row height from `--control-height` buttons).
 - **Course page, 360.** As described in the layout; the back button, parent line and wrapped `h1` in the title bar; word buttons wrap to a second line in Russian.
-- **Loading.** The `h1` and "Add lesson" visible; the body is only "Loading…" (`Text`); no skeleton, no table; the header keeps the space.
+- **Loading.** The `h1` visible, no "Add lesson" yet; the body is only "Loading…" (`Text`); no skeleton, no table; the header keeps its height so "Add lesson" appearing moves nothing below it.
 - **Empty.** The header and one paragraph (`Text`) in a column of `--content-width`; no table, no second button.
-- **Error.** `ErrorWithRetry` (danger banner, alert icon, secondary "Try again") under the header; "Add lesson" stays.
+- **Error.** `ErrorWithRetry` (danger banner, alert icon, secondary "Try again") under the header; no "Add lesson".
 - **Not found.** `h1` "Course", danger message, `TextLink` to `/teacher`; no "Add lesson".
 - **After a move.** Success status above the table; the first row's "Up" and the last row's "Down" disabled (`--opacity-disabled`); a failed move shows a danger banner above the table.
 - **Dialogs.** `Dialog`, `--dialog-width`, `--shadow-overlay`, padding `--space-block`. Create and rename: title `--text-large`, one Title field, Cancel (secondary) and the primary, right-aligned and stacked on phones with Cancel above. Delete: the title is the question, one paragraph (`Text`), then "Keep lesson" (secondary, first focus) and "Delete lesson" (danger fill), stacked on phones with "Keep lesson" first. Field error: danger text and border plus alert icon, never colour alone.
@@ -149,7 +150,12 @@ Teacher account unless stated.
 | course with 1 and with 2 lessons, keyboard | "Up" and "Down" disabling at the edges and focus after each move; the status is announced. |
 | delete the last remaining lesson, the middle lesson, the last row | Focus goes to "Add lesson", the next lesson's "Rename", the previous lesson's "Rename". |
 | a course with 100 lessons, press "Add lesson" | `LESSON_LIMIT_REACHED` danger banner in the dialog, the title kept (needs 100 lessons of data). |
-| `/teacher/courses/not-a-uuid` and another teacher's course id | The not-found state, no data leak. |
+| `/teacher/courses/not-a-uuid` and another teacher's course id | The not-found state, no data leak; look: the `h1` "Course", one danger message and the link, no "Add lesson", the layout steady and the same for both ids. |
+| the course page with the lesson request held (throttled) | The loading look: the `h1` and "Loading…" with no "Add lesson", no skeleton, no jump of the layout when the list arrives. |
+| the rename dialog on a lesson, en, 1280x800 and 360x800 | One Title field with the current title, Cancel secondary and "Rename" primary; stacked on the phone with Cancel above; first focus on Title. |
+| `/teacher/courses/<id>` from `/teacher` at 360x800, en and ru | The phone title bar on the course page: back icon button, the muted parent line "Courses", the wrapped `h1`, `--text-large` 600, no ellipsis; the look, not only the focus. |
+| a move or a delete with the reload request failing (offline after the click) | The old rows stay, the alert with "Try again" appears above the table, and focus stays on the named control, never `<body>`. |
+| press a row action and "Add lesson" while a move runs (throttled) | Nothing opens until the move answers; no dialog; focus lands on the move button after. |
 | the course page with the backend failing (offline) | `ErrorWithRetry` and "Try again". |
 | `/teacher`, ru, 360x800 | A course title as a link wraps, "Переименовать" below it. |
 | the course page at 200% zoom, reduced motion | No horizontal scroll, no clipped control. |
@@ -168,8 +174,11 @@ Crops:
 5. `delete-dialog.png`: the delete confirmation (new dialog, safe choice and danger button).
 6. `create-error.png`: the create dialog with a field error (error state).
 7. `course-load-error.png`: the page load error with "Try again", only if cheap.
+8. `course-not-found.png`: the not-found state (the `h1`, the message, the link).
+9. `course-loading.png`: the loading state with the request held.
+10. `rename-dialog.png`: the rename dialog with the current title.
 
-Phone width and Russian are not shot; they are covered by Playwright assertions and the live check.
+Phone width and Russian are not shot; they are covered by Playwright assertions and the live check, including the phone title bar look (a stated reason: the shot rule is desktop only).
 
 ### Design rules in play
 

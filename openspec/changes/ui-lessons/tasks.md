@@ -13,9 +13,9 @@ This is a frontend-only change. Each group lands its own Vitest or Playwright te
 
 ## 3. Course page
 
-- [ ] 3.1 The course page: header with the `h1` (state title, else "Course", then the real title) and "Add lesson", the back button and parent line below 64rem, loading text, empty text, `ErrorWithRetry`, the not-found state, the table with position numbers and the four word buttons, and the 401 session-ended flow. Cover web-content-structure/R5-S1 to R5-S9.
-- [ ] 3.2 Create and rename dialogs: Title only, backend field errors through `useFieldErrors`, the limit banner, the generic banner, the gone message on rename, busy and locked states, success status, the appended row, in-place rename, focus return. Cover web-content-structure/R6-S1 to R6-S14; R6-S5 as a Playwright spec against the real backend.
-- [ ] 3.3 Move and delete: Up and Down with edge disabling, ignored repeats, the list reload, the status and focus rules; the confirmation dialog with safe choice first, its body text in its own key, the focus target after delete, the 404 handling. Cover web-content-structure/R7-S1 to R7-S10.
+- [ ] 3.1 The course page: header with the `h1` (state title, else "Course", then the real title) and "Add lesson", the back button and parent line below 64rem, loading text, empty text, `ErrorWithRetry`, the not-found state, the table with position numbers and the four word buttons, and the 401 session-ended flow. Cover web-content-structure/R5-S1 to R5-S9, with the one-sided 404 runs of R5-S6 and the two runs of R5-S5.
+- [ ] 3.2 Create and rename dialogs ("Add lesson" only once the list has loaded, a created lesson placed by the 201 `position`, a 404 on rename with the one 404 focus rule): Title only, backend field errors through `useFieldErrors`, the limit banner, the generic banner, the gone message on rename, busy and locked states, success status, the appended row, in-place rename, focus return. Cover web-content-structure/R6-S1 to R6-S15; R6-S5 as a Playwright spec against the real backend.
+- [ ] 3.3 Move and delete: Up and Down with edge disabling, ignored repeats, the list reload, the status and focus rules; the confirmation dialog with safe choice first, its body text in its own key, the focus target after delete, the one 404 rule, the rows kept on screen while the reload runs or fails with the alert and "Try again" (R7-S11), and row actions and "Add lesson" ignored while a move runs. Cover web-content-structure/R7-S1 to R7-S11.
 
 ## 4. Russian, phone and keyboard
 
@@ -24,7 +24,11 @@ This is a frontend-only change. Each group lands its own Vitest or Playwright te
 ## 5. Verification and evidence
 
 - [ ] 5.1 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh --strict`; run the targeted Playwright specs (`courses`, the new lessons specs, `rail`, `dataTable`, `russianFit`, `fieldErrors`). Have the test-runner role run the full Playwright suite on `desktop-chromium`, `phone-chrome` and `phone-safari` after the last slice and record the result.
-- [ ] 5.2 Capture the shot list of design.md (four full screens and three crops) in `frontend/screenshots/ui-lessons/` and carry out the live-check items; record each state exercised, each not exercised and why.
+- [ ] 5.2 Capture the shot list of design.md (four full screens and six crops) in `frontend/screenshots/ui-lessons/` and carry out the live-check items; record each state exercised, each not exercised and why.
+
+## 6. Design code
+
+- [ ] 6.1 Update `.agents/design/design-code.md` "Data table" with the third table shape (position slot, Title and Actions with four word buttons, narrow block rows) and the title link on the Courses table, and the course screen text in the Builder bullet; check the Rail "current on sub-routes" rule against `end` being dropped. Proof: the diff of the file and a line in the PR description (D21).
 
 ## Workflow follow-up
 
