@@ -24,6 +24,8 @@ Decided by the main agent on the engineer's delegation (unattended run: "impleme
 - D10. Response shape `{"items": [...], "total": <count of all matches>}`; the item DTOs are unchanged; `total` uses the same WHERE as the page.
 - D11. `GET /api/admin/teachers/{id}/students` (it shares `findStudents` today) stays unchanged and unpaged; the paged query is a separate method.
 - D12. `frontend-researcher-1` read only part of the design sources because nothing visible changes; accepted.
+- D13. Out-of-range `page`/`size` use the existing error codes: `INVALID_FORMAT` for a value out of range, `INVALID_TYPE` for a non-integer. Reason: existing convention, no new code.
+- D14. A failed later page in the fetch-all loop shows the load-error state, with no partial list. Reason: follows from D4 (the client throws).
 
 ## Research
 
