@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R4 A gap-fill answer is correct only if every gap matches after normalisation
-The system SHALL mark a gap-fill answer `correct` iff it has one string per gap and each equals one of that gap's accepted answers after the same normalisation, in this order: NFC; Unicode spaces and invisible characters (S5, S6); quotes and dashes (S7); full case folding by the R5 locale, ß = ss (S18); the R5 rules; NFC; trailing `.!?…` removed (S8); signed decimal comma equals dot unless a thousands comma (S10-13). No step empties a non-empty string (S9). Answer and payload stay raw.
+The system SHALL mark a gap-fill answer `correct` iff it has one string per gap and each equals one of that gap's accepted answers after the same normalisation, in this order: NFC; Unicode spaces and invisible characters (S5, S6); NFC; quotes and dashes (S7); full case folding by the R5 locale, ß = ss (S18); the R5 rules; NFC; trailing `.!?…` removed (S8); signed decimal comma equals dot unless a thousands comma (S10-13). No step empties a non-empty string (S9). Answer and payload stay raw.
 
 #### Scenario: answers/R4-S1 Every gap matched by any of its accepted answers is correct
 - **GIVEN** a logged-in student with an open lesson holding an English gap-fill item "The ___ sat on the ___." with the gaps ("cat", "kitty") and ("mat", "rug", "carpet")

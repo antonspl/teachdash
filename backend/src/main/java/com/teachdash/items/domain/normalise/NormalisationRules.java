@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The registry of rules. The order of the text rules here is the order they run in,
@@ -41,7 +42,7 @@ public class NormalisationRules {
 	}
 
 	/** The rules for the given names, in registry order, each once. */
-	List<NormalisationRule> ordered(java.util.Set<String> names) {
+	List<NormalisationRule> ordered(Set<String> names) {
 		List<NormalisationRule> result = new ArrayList<>();
 		for (Map.Entry<String, NormalisationRule> entry : textRules.entrySet()) {
 			if (names.contains(entry.getKey())) {
