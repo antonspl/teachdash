@@ -142,10 +142,15 @@ function CourseView({ courseId }: { courseId: string }) {
       pendingFocus.current = undefined
     }
     // A reload that finds the course gone removes the focused button: the h1 takes focus.
-    if (notFound && document.activeElement === document.body) {
+    // Not on a first load: that is not a view change the person made.
+    if (
+      notFound &&
+      lessons !== undefined &&
+      document.activeElement === document.body
+    ) {
       ;(document.querySelector('main h1') as HTMLElement | null)?.focus()
     }
-  }, [creating, renaming, deleting, settled, notFound])
+  }, [creating, renaming, deleting, settled, notFound, lessons])
 
   function rowButton(kind: RowButton, id: string) {
     return rowButtons.get(`${kind}:${id}`)

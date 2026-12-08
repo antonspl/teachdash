@@ -305,6 +305,8 @@ test('[web-content-structure/R5-S6] An unknown or foreign course is not found', 
       en.lessons.courseNotFound,
     )
     expect(heading().textContent).toBe(en.lessons.pageTitleFallback)
+    // A first load that ends in not-found is not a view change: no focus move.
+    expect(document.activeElement).not.toBe(heading())
     expect(
       screen
         .getByRole('link', { name: en.lessons.toCourses })
