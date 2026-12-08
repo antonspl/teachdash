@@ -13,7 +13,7 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 ## 2. e2e helper and the five flakes (frontend/e2e)
 
 - [x] 2.1 Add `frontend/e2e/layout.ts` (`settle`, `stableBox`); make the existing per-spec wrappers call it; add the heading wait inside `goToProfile`. Proof: targeted run of the touched specs green on desktop-chromium; the diff keeps every assertion, threshold and tolerance, and has no `waitForTimeout` (grep).
-- [ ] 2.2 Fix R36-S13, R36-S23 (`rail.spec.ts`), R1-S9 (`adminTeachers.spec.ts`), R30-S6 (`fieldStates.spec.ts`, `accounts.ts`), R5-S1 (`auth.spec.ts`) as in design. Proof: each scenario passes in a targeted run; repeat each 20 times locally on the project it failed on (D17): R36-S13 and R1-S9 desktop-chromium; R36-S23 phone-chrome; R30-S6 and R5-S1 phone-safari. Local WebKit differs from CI WebKit, so the decisive proof is task 5.2.
+- [x] 2.2 Fix R36-S13, R36-S23 (`rail.spec.ts`), R1-S9 (`adminTeachers.spec.ts`), R30-S6 (`fieldStates.spec.ts`, `accounts.ts`), R5-S1 (`auth.spec.ts`) as in design. Proof: each scenario passes in a targeted run; repeat each 20 times locally on the project it failed on (D17): R36-S13 and R1-S9 desktop-chromium; R36-S23 phone-chrome; R30-S6 and R5-S1 phone-safari. Local WebKit differs from CI WebKit, so the decisive proof is task 5.2.
 
 ## 3. Suite-wide sweep (frontend/e2e)
 
@@ -32,8 +32,8 @@ Each group fixes only reads right after `goto`, `setViewportSize`, `click` or `w
 ## 5. Proofs (PR block "Proofs")
 
 - [x] 5.1 20 repeats of `menu.spec.ts` R35-S5, `menu.spec.ts:301` and `selectArrow.spec.ts` R13-S5 on phone-chrome and phone-safari (locally; local WebKit differs from CI WebKit, so 5.2 is the decisive proof). If R35-S5 fails, read the trace and fix it in this change; if not, list it as unexplained with the run links.
-- [ ] 5.2 Ten serial `gh workflow run ci.yml --ref green-main-ci` runs on the final head (all 3 projects, all jobs green), started one after another; record the run links. Any new flake found is fixed or listed with its run link.
-- [ ] 5.3 Note in the PR: the explanation of merge-while-red and follow-up issue #310; the local 3,000-teacher failures logged and not fixed.
+- [x] 5.2 Ten serial `gh workflow run ci.yml --ref green-main-ci` runs on the final head (all 3 projects, all jobs green), started one after another; record the run links. Any new flake found is fixed or listed with its run link.
+- [x] 5.3 Note in the PR: the explanation of merge-while-red and follow-up issue #310; the local 3,000-teacher failures logged and not fixed.
 
 ## Done when
 
