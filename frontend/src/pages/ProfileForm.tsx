@@ -50,7 +50,7 @@ export function ProfileForm({
   ])
   const { errors } = fieldErrors
 
-  async function onSubmit(event: FormEvent) {
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (inFlight.current) {
       return
@@ -73,6 +73,7 @@ export function ProfileForm({
       fieldErrors.show(missing)
       return
     }
+    fieldErrors.rememberFocus(event.currentTarget)
     inFlight.current = true
     setSubmitting(true)
     onSendingChange?.(true)
@@ -107,6 +108,7 @@ export function ProfileForm({
         })
       }
     } finally {
+      fieldErrors.endRequest()
       inFlight.current = false
       setSubmitting(false)
       onSendingChange?.(false)

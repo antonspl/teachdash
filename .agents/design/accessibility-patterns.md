@@ -39,7 +39,7 @@ Allows keyboard users to bypass repetitive navigation and jump straight to main 
 
 Mark the invalid field with `aria-invalid="true"` and link its message with `aria-describedby` (markup in [accessibility.md](accessibility.md#color-contrast-143-1411), "Don't rely on color alone"). The message says what happened and how to fix it (C10).
 
-Where focus goes on a failed submit follows the specs, not a generic pattern (C12): `openspec/specs/web-client/spec.md` R14-S12 (a submit with a broken rule sends nothing and focuses the first field that shows a hint) and R17-S3 (backend field errors move focus to the topmost field with an error). Focus moves once, to that field, which reads its description; no error summary takes the focus after it. `src/ui/useFieldErrors.ts` does this, and `src/ui/TextInput` and `src/ui/Select` wire `aria-invalid` and `aria-describedby` from their `error` prop.
+Where focus goes on a failed submit follows the specs, not a generic pattern (C12): `openspec/specs/web-client/spec.md` R14-S12 (a submit with a broken rule sends nothing and focuses the first field that shows a hint) and R17-S3 (backend field errors move focus to the topmost field with an error). Focus moves once, to that field, which reads its description; no error summary takes the focus after it. When a request ends without a field error, focus goes back to the control that had it at submit, else to the submit button, never to `<body>`; a field error always wins (`useFieldErrors` `rememberFocus` and `endRequest`; web-profile R5). `src/ui/useFieldErrors.ts` does this, and `src/ui/TextInput` and `src/ui/Select` wire `aria-invalid` and `aria-describedby` from their `error` prop.
 
 ## Form labels
 

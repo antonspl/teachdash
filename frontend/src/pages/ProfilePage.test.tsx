@@ -1560,3 +1560,376 @@ test('[web-client/R29-S3] Change password shows its busy label while the request
   expect(button(en.profile.changePassword).disabled).toBe(false)
   expect(button(en.profile.changePassword).getAttribute('aria-busy')).toBeNull()
 })
+
+// A request the test answers itself, when it chooses.
+function held() {
+  let answer: (response: Response) => void = () => undefined
+  const response = new Promise<Response>((resolve) => {
+    answer = resolve
+  })
+  return { response, answer }
+}
+
+function saveButton() {
+  return screen.getByRole('button', { name: en.profile.save })
+}
+
+function changeButton() {
+  return screen.getByRole('button', { name: en.profile.changePassword })
+}
+
+function noFocus() {
+  ;(document.activeElement as HTMLElement | null)?.blur()
+  expect(document.activeElement).toBe(document.body)
+}
+
+test('[web-profile/R5-S1] Save from the button keeps focus on it', async () => {
+  // given
+  const request = held()
+  teacherWithSave(() => request.response)
+  await openForm()
+  saveButton().focus()
+
+  // when
+  fireEvent.click(saveButton())
+  await waitFor(() => expect(saves()).toHaveLength(1))
+  expect(field(en.profile.name).disabled).toBe(true)
+  request.answer(userResponse('TEACHER'))
+
+  // then
+  expect(await screen.findByText(en.profile.saved)).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(saveButton()))
+  expect(field(en.profile.name).disabled).toBe(false)
+})
+
+test('[web-profile/R5-S2] Enter in a field returns focus to that field', async () => {
+  for (const outcome of ['success', 'failure']) {
+    // given
+    cleanup()
+    fetchMock.mockReset()
+    const request = held()
+    teacherWithSave(() => request.response)
+    await openForm()
+    field(en.profile.name).focus()
+
+    // when
+    fireEvent.submit(field(en.profile.name).closest('form')!)
+    await waitFor(() => expect(saves()).toHaveLength(1))
+    request.answer(
+      outcome === 'success'
+        ? userResponse('TEACHER')
+        : problem(500, 'INTERNAL_ERROR'),
+    )
+
+    // then
+    await waitFor(() =>
+      expect(
+        screen.queryByText(
+          outcome === 'success' ? en.profile.saved : en.errors.generic,
+        ) ?? screen.queryByRole('alert'),
+      ).toBeTruthy(),
+    )
+    await waitFor(() =>
+      expect(document.activeElement, outcome).toBe(field(en.profile.name)),
+    )
+    expect(saveButton().hasAttribute('disabled')).toBe(false)
+  }
+})
+
+test('[web-profile/R5-S3] A field error keeps the focus R17 gives it', async () => {
+  // given
+  const request = held()
+  teacherWithSave(() => request.response)
+  await openForm()
+  saveButton().focus()
+
+  // when
+  fireEvent.click(saveButton())
+  await waitFor(() => expect(saves()).toHaveLength(1))
+  request.answer(
+    problem(400, 'VALIDATION_FAILED', [
+      { field: 'nativeLanguage', code: 'INVALID_FORMAT' },
+    ]),
+  )
+
+  // then
+  expect(await screen.findByText(en.fieldErrors.INVALID_FORMAT)).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(languageSelect()))
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(document.activeElement).toBe(languageSelect())
+})
+
+test('[web-profile/R5-S4] A password change puts focus on its button', async () => {
+  // given
+  const request = held()
+  teacherWithPassword(() => request.response)
+  await openForm()
+  typePasswords('old-password', 'new-password-1')
+  field(en.profile.repeatPassword).focus()
+
+  // when
+  fireEvent.submit(field(en.profile.repeatPassword).closest('form')!)
+  await waitFor(() => expect(changes()).toHaveLength(1))
+  request.answer(new Response(null, { status: 204 }))
+
+  // then
+  expect(await screen.findByText(en.profile.passwordChanged)).toBeTruthy()
+  for (const label of [
+    en.profile.currentPassword,
+    en.profile.newPassword,
+    en.profile.repeatPassword,
+  ]) {
+    expect(field(label).value, label).toBe('')
+  }
+  await waitFor(() => expect(document.activeElement).toBe(changeButton()))
+})
+
+test('[web-profile/R5-S5] A failed password change returns focus to the control that had it', async () => {
+  // given
+  const first = held()
+  teacherWithPassword(() => first.response)
+  await openForm()
+  typePasswords('old-password', 'new-password-1')
+  changeButton().focus()
+
+  // when
+  fireEvent.click(changeButton())
+  await waitFor(() => expect(changes()).toHaveLength(1))
+  first.answer(problem(400, 'WRONG_PASSWORD'))
+
+  // then
+  expect(await screen.findByText(en.profile.wrongPassword)).toBeTruthy()
+  expect(field(en.profile.currentPassword).value).toBe('old-password')
+  await waitFor(() => expect(document.activeElement).toBe(changeButton()))
+
+  // and with a field error the focus is R17's
+  cleanup()
+  fetchMock.mockReset()
+  const second = held()
+  teacherWithPassword(() => second.response)
+  await openForm()
+  typePasswords('old-password', 'new-password-1')
+  changeButton().focus()
+  fireEvent.click(changeButton())
+  await waitFor(() => expect(changes()).toHaveLength(1))
+  second.answer(
+    problem(400, 'WRONG_PASSWORD', [
+      { field: 'currentPassword', code: 'WRONG_PASSWORD' },
+    ]),
+  )
+  await waitFor(() =>
+    expect(document.activeElement).toBe(field(en.profile.currentPassword)),
+  )
+})
+
+test('[web-profile/R5-S6] A click that does not focus the button still ends on it', async () => {
+  // given: nothing is focused at submit
+  const save = held()
+  teacherWithSave(() => save.response)
+  await openForm()
+  noFocus()
+
+  // when
+  fireEvent.submit(field(en.profile.name).closest('form')!)
+  await waitFor(() => expect(saves()).toHaveLength(1))
+  noFocus()
+  save.answer(userResponse('TEACHER'))
+
+  // then
+  expect(await screen.findByText(en.profile.saved)).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(saveButton()))
+
+  // and the same for the password form
+  cleanup()
+  fetchMock.mockReset()
+  const change = held()
+  teacherWithPassword(() => change.response)
+  await openForm()
+  typePasswords('old-password', 'new-password-1')
+  noFocus()
+  fireEvent.submit(
+    field(en.profile.currentPassword).closest('form') as HTMLFormElement,
+  )
+  await waitFor(() => expect(changes()).toHaveLength(1))
+  noFocus()
+  change.answer(problem(400, 'WRONG_PASSWORD'))
+  expect(await screen.findByText(en.profile.wrongPassword)).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(changeButton()))
+})
+
+test('[web-profile/R5-S7] A form that is gone gets no restore', async () => {
+  // given
+  const request = held()
+  teacherWithSave(() => request.response)
+  const view = open()
+  await screen.findByLabelText(en.profile.name)
+  saveButton().focus()
+  fireEvent.click(saveButton())
+  await waitFor(() => expect(saves()).toHaveLength(1))
+  const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+
+  // when
+  view.unmount()
+  request.answer(userResponse('TEACHER'))
+  await new Promise((resolve) => setTimeout(resolve, 20))
+
+  // then
+  expect(focus).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(document.body)
+  focus.mockRestore()
+})
+
+test('[web-profile/R6-S1] An empty submit marks all three fields', async () => {
+  for (const [language, texts] of [
+    ['en', en],
+    ['ru', ru],
+  ] as const) {
+    // given
+    cleanup()
+    fetchMock.mockReset()
+    teacherWithPassword(noContent)
+    open()
+    await setUiLanguage(language)
+    const labels = [
+      texts.profile.currentPassword,
+      texts.profile.newPassword,
+      texts.profile.repeatPassword,
+    ]
+    await screen.findByLabelText(labels[0])
+    const form = screen.getByLabelText(labels[0]).closest('form')!
+    expect(form.noValidate).toBe(true)
+
+    // when
+    fireEvent.click(
+      screen.getByRole('button', { name: texts.profile.changePassword }),
+    )
+
+    // then
+    for (const label of labels) {
+      const input = screen.getByLabelText(label)
+      expect(input.getAttribute('aria-invalid'), label).toBe('true')
+      expect(describedBy(label), label).toBe(texts.fieldErrors.REQUIRED)
+    }
+    expect(changes()).toHaveLength(0)
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByLabelText(labels[0])),
+    )
+    await setUiLanguage('en')
+  }
+})
+
+test('[web-profile/R6-S2] Only the empty fields are marked', async () => {
+  // given
+  teacherWithPassword(noContent)
+  await openForm()
+  fireEvent.change(field(en.profile.currentPassword), {
+    target: { value: 'old-password' },
+  })
+  fireEvent.change(field(en.profile.newPassword), {
+    target: { value: 'new-password-1' },
+  })
+
+  // when
+  pressChange()
+
+  // then
+  expect(describedBy(en.profile.repeatPassword)).toBe(en.fieldErrors.REQUIRED)
+  expect(field(en.profile.currentPassword).hasAttribute('aria-invalid')).toBe(
+    false,
+  )
+  expect(field(en.profile.newPassword).hasAttribute('aria-invalid')).toBe(false)
+  await waitFor(() =>
+    expect(document.activeElement).toBe(field(en.profile.repeatPassword)),
+  )
+  expect(changes()).toHaveLength(0)
+})
+
+test("[web-profile/R6-S3] A field's message goes away when it is edited", async () => {
+  // given
+  teacherWithPassword(noContent)
+  await openForm()
+  pressChange()
+  await waitFor(() =>
+    expect(document.activeElement).toBe(field(en.profile.currentPassword)),
+  )
+
+  // when
+  fireEvent.change(field(en.profile.currentPassword), {
+    target: { value: 'x' },
+  })
+
+  // then
+  expect(field(en.profile.currentPassword).hasAttribute('aria-invalid')).toBe(
+    false,
+  )
+  expect(screen.getAllByText(en.fieldErrors.REQUIRED)).toHaveLength(2)
+  expect(field(en.profile.newPassword).getAttribute('aria-invalid')).toBe(
+    'true',
+  )
+  expect(field(en.profile.repeatPassword).getAttribute('aria-invalid')).toBe(
+    'true',
+  )
+  expect(document.activeElement).toBe(field(en.profile.currentPassword))
+})
+
+test('[web-profile/R6-S4] Login and set-password keep the browser validation', async () => {
+  // given: login
+  fetchMock.mockImplementation(() =>
+    Promise.resolve(problem(401, 'UNAUTHENTICATED')),
+  )
+  open('/login')
+  const login = (await screen.findByLabelText(en.login.password)).closest(
+    'form',
+  )!
+  expect(login.noValidate).toBe(false)
+  expect(
+    (screen.getByLabelText(en.login.password) as HTMLInputElement).required,
+  ).toBe(true)
+  cleanup()
+
+  // and set-password
+  window.history.replaceState(null, '', '/set-password#token=abc')
+  open('/set-password')
+  const set = (await screen.findByLabelText(en.setPassword.password)).closest(
+    'form',
+  )!
+  expect(set.noValidate).toBe(false)
+  expect(
+    (screen.getByLabelText(en.setPassword.password) as HTMLInputElement)
+      .required,
+  ).toBe(true)
+  window.history.replaceState(null, '', '/')
+})
+
+test('[web-profile/R6-S5] An empty repeat field and a bad new password in one submit', async () => {
+  // given
+  teacherWithPassword(noContent)
+  await openForm()
+  fireEvent.change(field(en.profile.currentPassword), {
+    target: { value: 'old-password' },
+  })
+  fireEvent.change(field(en.profile.newPassword), { target: { value: 'abc' } })
+
+  // when
+  pressChange()
+
+  // then
+  await waitFor(() =>
+    expect(document.activeElement).toBe(field(en.profile.newPassword)),
+  )
+  expect(describedBy(en.profile.newPassword)).toBe(en.password.tooShort)
+  expect(describedBy(en.profile.repeatPassword)).toBe(en.fieldErrors.REQUIRED)
+  expect(changes()).toHaveLength(0)
+
+  // and with the current password empty too
+  fireEvent.change(field(en.profile.currentPassword), {
+    target: { value: '' },
+  })
+  pressChange()
+  await waitFor(() =>
+    expect(document.activeElement).toBe(field(en.profile.currentPassword)),
+  )
+  expect(describedBy(en.profile.currentPassword)).toBe(en.fieldErrors.REQUIRED)
+  expect(describedBy(en.profile.newPassword)).toBe(en.password.tooShort)
+  expect(describedBy(en.profile.repeatPassword)).toBe(en.fieldErrors.REQUIRED)
+})

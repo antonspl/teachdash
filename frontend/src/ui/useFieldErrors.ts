@@ -38,6 +38,38 @@ export function useFieldErrors<K extends string>(
   // `clearAll` has not been called since the last `place`: then `place` falls back to
   // the element focused at that moment.
   const submitActive = useRef<Element | null | undefined>(undefined)
+  // The focus restore after a request ends (web-profile R5), opt-in: only a form that
+  // calls `rememberFocus` and `endRequest` gets it. `target` is the control to return
+  // to, `submit` the form's submit button, `ended` says the request is over.
+  const restore = useRef<{
+    target: HTMLElement | null
+    submit: HTMLElement | null
+    ended: boolean
+  } | null>(null)
+
+  // Runs when no field focus is pending, so a field error (R17) always wins: `place`
+  // drops the restore, whatever the order of the effects. Waits while the control is
+  // disabled (the fields are enabled again once the request has ended); gives up when it
+  // is no longer on the page; leaves the focus where the user moved it meanwhile.
+  function restoreFocus() {
+    const pending = restore.current
+    if (pending === null || !pending.ended) {
+      return
+    }
+    const element = pending.target
+    if (!element?.isConnected) {
+      restore.current = null
+      return
+    }
+    if (element.matches(':disabled')) {
+      return
+    }
+    restore.current = null
+    const active = document.activeElement
+    if (active === null || active === document.body || active === element) {
+      element.focus()
+    }
+  }
 
   // Runs after every render while a focus is pending. Inputs are disabled while a
   // request runs and `focus()` does nothing on them, so wait for an enabled one. Drop
@@ -47,6 +79,7 @@ export function useFieldErrors<K extends string>(
   useEffect(() => {
     const pending = pendingFocus.current
     if (pending === null) {
+      restoreFocus()
       return
     }
     const element = fields.find((field) => field.key === pending.key)?.ref
@@ -105,13 +138,21 @@ export function useFieldErrors<K extends string>(
         : submitActive.current
     submitActive.current = undefined
     pendingFocus.current = first ? { key: first.key, active } : null
+    if (first && restore.current) {
+      restore.current = null
+    }
     setErrors(placed)
     return true
   }
 
-  // Shows errors found by the form itself, all at once, and focuses the first field.
-  function show(shown: Partial<Record<K, string>>) {
-    const first = fields.find((field) => shown[field.key] !== undefined)
+  // Shows errors found by the form itself, all at once, and focuses the first field,
+  // or `focus` when the form knows better (a field whose message is a hint, not an error).
+  function show(shown: Partial<Record<K, string>>, focus?: K) {
+    const first = fields.find(
+      (field) =>
+        field.key === focus ||
+        (focus === undefined && shown[field.key] !== undefined),
+    )
     const active =
       submitActive.current === undefined
         ? document.activeElement
@@ -119,6 +160,35 @@ export function useFieldErrors<K extends string>(
     submitActive.current = undefined
     pendingFocus.current = first ? { key: first.key, active } : null
     setErrors(shown)
+  }
+
+  // Call when a request starts: remembers the focused control if it is one of the
+  // form's, else the submit button (Safari, Firefox on macOS and touch do not focus a
+  // clicked button).
+  function rememberFocus(form: HTMLFormElement) {
+    const submit = form.querySelector<HTMLElement>('button[type="submit"]')
+    const active = document.activeElement
+    const own =
+      active instanceof HTMLElement && active !== form && form.contains(active)
+    restore.current = {
+      target: own ? active : submit,
+      submit,
+      ended: false,
+    }
+  }
+
+  // Call when the request ends, before the state that enables the fields; the restore
+  // runs in the effect of the render after it. `toSubmit` for a success that remounts
+  // the fields.
+  function endRequest(toSubmit = false) {
+    const pending = restore.current
+    if (pending === null) {
+      return
+    }
+    pending.ended = true
+    if (toSubmit) {
+      pending.target = pending.submit
+    }
   }
 
   function clear(key: K) {
@@ -141,5 +211,5 @@ export function useFieldErrors<K extends string>(
     setErrors((current) => (Object.keys(current).length === 0 ? current : {}))
   }
 
-  return { errors, place, show, clear, clearAll }
+  return { errors, place, show, clear, clearAll, rememberFocus, endRequest }
 }
