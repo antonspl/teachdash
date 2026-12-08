@@ -42,15 +42,19 @@ test.describe('with a teacher created by the admin', () => {
 
     await expect(page).toHaveURL(/\/teacher$/)
     await expect(
-      page.getByRole('heading', { name: en.cabinet.teacher }),
+      page.getByRole('heading', { name: en.rail.courses }),
     ).toBeVisible()
 
-    // The teacher can later log in with the new password.
+    // The teacher can later log in with the new password. The list is loaded first, so no
+    // request of the old session is still running when the cookies go.
+    await expect(
+      page.getByRole('table').or(page.getByText(en.courses.empty)),
+    ).toBeVisible()
     await page.context().clearCookies()
     await logIn(page, teacher.email, TEACHER_PASSWORD)
     await expect(page).toHaveURL(/\/teacher$/)
     await expect(
-      page.getByRole('heading', { name: en.cabinet.teacher }),
+      page.getByRole('heading', { name: en.rail.courses }),
     ).toBeVisible()
   })
 
@@ -81,7 +85,7 @@ test.describe('with a teacher created by the admin', () => {
 
     await expect(page).toHaveURL(/\/teacher$/)
     await expect(
-      page.getByRole('heading', { name: en.cabinet.teacher }),
+      page.getByRole('heading', { name: en.rail.courses }),
     ).toBeVisible()
   })
 
@@ -158,10 +162,10 @@ test.describe('with a teacher created by the admin', () => {
 
     await page
       .getByRole('button', {
-        name: `${en.titleBar.back}: ${en.cabinet.teacher}`,
+        name: `${en.titleBar.back}: ${en.rail.courses}`,
       })
       .click()
-    await expectFocusedTitle(en.cabinet.teacher)
+    await expectFocusedTitle(en.rail.courses)
   })
 
   test('[web-auth/R5-S10] A logged-in admin uses a teacher link', async ({
@@ -178,7 +182,7 @@ test.describe('with a teacher created by the admin', () => {
 
     await expect(page).toHaveURL(/\/teacher$/)
     await expect(
-      page.getByRole('heading', { name: en.cabinet.teacher }),
+      page.getByRole('heading', { name: en.rail.courses }),
     ).toBeVisible()
     await expectUserName(page, teacher.name)
     // The admin's session has ended: the admin cabinet is not available.

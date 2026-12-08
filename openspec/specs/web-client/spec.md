@@ -339,7 +339,7 @@ nothing and focuses the first field with a hint.
 
 ### Requirement: R17 Backend errors under their fields
 
-The login, set-password, "Add teacher", profile and password forms SHALL show a failed
+The login, set-password, "Add teacher", profile, password, "Add course" and "Rename course" forms SHALL show a failed
 request's field errors (R5) under their fields when every entry names a shown field and
 a code with a field message: the first entry per field counts, each field is marked
 invalid with its message as the description, the focus moves to the topmost such field,
@@ -549,10 +549,10 @@ pixels.
 
 #### Scenario: web-client/R15-S3 Russian pages show Russian text
 - **GIVEN** the UI language is `ru`
-- **WHEN** the login page, the set-password page (with a token, and with an incomplete link), the not-found page, the teacher cabinet, the student cabinet («Кабинет ученика»), the Profile page and the admin teacher list with the create dialog, the deactivate dialog and the issued-link box open are rendered
-- **AND** the message states are rendered: the login banners `login.unreachable` and `login.sessionEnded`; `startup.error`; `header.logoutError`; the admin list load error (an `errors.*` message with `ui.tryAgain`); the status badges `ACTIVE`, `WAITING`, `DEACTIVATED` and «Только что добавлена»; one message of every `errors.*` and `fieldErrors.*` key; the Profile error banners `profile.validationFailed`, `profile.validationFailedTeacher`, `profile.wrongPassword` and `profile.passwordValidationFailed`, and the success states `profile.saved` and `profile.passwordChanged`; `issuedLink.copyByHand` and `issuedLink.copied`; `setPassword.incompleteLink`; `languages.loadFailed`, `languages.required` and the `languages.*` options; `adminTeachers.empty` and `adminTeachers.create.validationFailed`; `password.mismatch`, `password.tooShort` and `password.tooLong`; `ui.tryAgain`, `ui.loading`, `ui.show`, `ui.hide`, `ui.showPassword` and `ui.hidePassword`; `header.backToCabinet`
+- **WHEN** the login page, the set-password page (with a token, and with an incomplete link), the not-found page, the teacher's Courses page with its create and rename dialogs, the student cabinet («Кабинет ученика»), the Profile page and the admin teacher list with the create dialog, the deactivate dialog and the issued-link box open are rendered
+- **AND** the message states are rendered: the login banners `login.unreachable` and `login.sessionEnded`; `startup.error`; `header.logoutError`; the admin list load error (an `errors.*` message with `ui.tryAgain`); the status badges `ACTIVE`, `WAITING`, `DEACTIVATED` and «Только что добавлена»; one message of every `errors.*` and `fieldErrors.*` key; the Profile error banners `profile.validationFailed`, `profile.validationFailedTeacher`, `profile.wrongPassword` and `profile.passwordValidationFailed`, and the success states `profile.saved` and `profile.passwordChanged`; `issuedLink.copyByHand` and `issuedLink.copied`; `setPassword.incompleteLink`; `languages.loadFailed`, `languages.required` and the `languages.*` options; `adminTeachers.empty` and `adminTeachers.create.validationFailed`; every `courses.*` message and `errors.COURSE_LIMIT_REACHED`; `password.mismatch`, `password.tooShort` and `password.tooLong`; `ui.tryAgain`, `ui.loading`, `ui.show`, `ui.hide`, `ui.showPassword` and `ui.hidePassword`; `header.backToCabinet`
 - **THEN** no text on them equals an `en` leaf value, except the values of an allow-list of three: `teachdash`, `English` and `Русский` (`app.name`, `uiLanguage.name.en`, and `languages.ru` together with `uiLanguage.name.ru`, which have the same text in `ru` and `en`); the text compared is the text content of every element and the `aria-label`, `title`, `placeholder` and `alt` attributes, trimmed, against every `en` leaf value minus that set
-- **AND** the page titles are «Вход», «Задайте пароль», «Страница не найдена», «Кабинет учителя», «Ваш профиль» and «Кабинет администратора»
+- **AND** the page titles are «Вход», «Задайте пароль», «Страница не найдена», «Курсы», «Ваш профиль» and «Кабинет администратора»
 
 #### Scenario: web-client/R15-S4 Names and roles keep their case
 - **GIVEN** the UI language is `ru`, a logged-in teacher named "Анна", and an admin teacher list with an active teacher with a password and one without
@@ -572,7 +572,7 @@ pixels.
 
 #### Scenario: web-client/R15-S6 Russian pages fit a phone screen
 - **GIVEN** the local stack is running with an admin, a teacher without a password and a teacher with a password, the browser has a 360-pixel-wide screen and the UI language is `ru`
-- **WHEN** a user opens the login page, the set-password page, the not-found page, and a logged-in teacher and admin open the cabinet, Profile and admin pages
+- **WHEN** a user opens the login page, the set-password page, the not-found page, and a logged-in teacher opens the Courses page, with a course whose title is a 200-letter Cyrillic word and a course with a target language, and then the create dialog (with a field error and the limit banner) and the rename dialog (with the `TITLE_TAKEN` error), and a logged-in teacher and admin open the cabinet, Profile and admin pages
 - **AND** on the admin page the create dialog, the deactivate dialog and the issued-link box are opened in turn, the two longest admin rows are shown (the just-added teacher: name, «Ожидает пароля», «Только что добавлена», «Новое приглашение», «Деактивировать»; and a teacher with a password: «Ссылка для сброса пароля», «Деактивировать»), and the banners are shown (login `login.unreachable` and `login.sessionEnded`, the Profile error banners, the admin load error)
 - **THEN** on every page and dialog `document.documentElement.scrollWidth <= clientWidth` and no element is wider than the viewport
 - **AND** the buttons of the create dialog and of the issued-link box may sit on two lines
@@ -1136,7 +1136,7 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **WHEN** their first page is rendered
 - **THEN** the page has no header and no "Back to cabinet" button
 - **AND** the rail holds the plain-text wordmark "teachdash" with `translate="no"` that is not a link, then a `<nav>` named "Main" (Russian «Главное меню»)
-- **AND** the nav has one link: "Teachers" to `/admin` for the admin, "Teacher cabinet" to `/teacher` for the teacher and "Student cabinet" to `/student` for the student, each with its icon and visible word
+- **AND** the nav has one link: "Teachers" to `/admin` for the admin, "Courses" (Russian «Курсы») to `/teacher` for the teacher and "Student cabinet" to `/student` for the student, each with its icon and visible word
 - **AND** a "Profile" menu button directly below the nav item is the only other rail control, with a muted small chevron to the right of its icon, in the icon row, that marks it as a menu and leaves its word centred under the icon, and the page has one `<main>`
 - **AND** a non-current rail item and the closed Profile button show the pressed fill (`--color-neutral-background`) while pressed
 
@@ -1151,8 +1151,8 @@ For signed-in page scenarios that refer to the former app header, read the accou
 #### Scenario: web-client/R36-S3 The current item is marked, also Profile on its own page
 - **GIVEN** a logged-in teacher in a run below 64rem and a run at 64rem and wider
 - **WHEN** `/teacher` is shown, and then `/profile`, and in a separate run the person opens `/Profile/` directly
-- **THEN** on `/teacher` the cabinet item has `aria-current="page"` and the Profile button has none
-- **AND** on both Profile URLs the Profile button has `aria-current="page"` and the cabinet item has none
+- **THEN** on `/teacher` the role item ("Courses") has `aria-current="page"` and the Profile button has none
+- **AND** on both Profile URLs the Profile button has `aria-current="page"` and the role item has none
 - **AND** the current item has its 3px accent bar at the top on phones and along the start edge on the desktop rail
 - **AND** with the menu open on `/profile` the Profile button keeps that bar and shows the sunken "menu open" fill
 - **AND** the current item's icon is in the accent colour and the Profile button's chevron stays muted
@@ -1218,9 +1218,9 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **AND** the banner is the same on the cabinet, Teachers and Profile pages, and a second attempt hides it first and, if it succeeds, shows the login page
 
 #### Scenario: web-client/R36-S12 Rail labels wrap and the rail stays in view
-- **GIVEN** a logged-in teacher with the UI language `ru`, and a tall page, at 1024 CSS px, 1280 and 1920 wide
+- **GIVEN** a logged-in student with the UI language `ru`, and a logged-in teacher with the UI language `ru`, each on a tall page, at 1024 CSS px, 1280 and 1920 wide
 - **WHEN** the page is rendered and scrolled to the bottom
-- **THEN** the rail item reads «Кабинет учителя» in full, wrapped onto two lines if needed, with nothing truncated or clipped and no horizontal page scroll
+- **THEN** the student's rail item reads «Кабинет ученика» in full, wrapped onto two lines if needed, and the teacher's reads «Курсы» in full on one line, with nothing truncated or clipped and no horizontal page scroll
 - **AND** the rail is `--rail-width` wide, keeps its full viewport height and stays at the top of the viewport while the page scrolls
 - **AND** no tooltip is shown on a rail item on hover or focus
 
@@ -1348,7 +1348,7 @@ The shared data table SHALL be native table elements with explicit ARIA roles (`
 
 ### Requirement: R38 Data table wide layout
 
-At 64rem and wider the data table SHALL be one grid whose first and last tracks are gutters, so dividers and hover fill reach the main area's edge while content stops at 72rem. It SHALL have no outer box, dividers above (owned by the first data row), between and below rows, and surface-coloured rows. Spare width SHALL be shared 2 : 1 : 1 among the primary and two secondary columns after any fit column. The sunken fill SHALL apply only where hover is supported.
+At 64rem and wider the data table SHALL be one grid whose first and last tracks are gutters, so dividers and hover fill reach the main area's edge while content stops at 72rem. It SHALL have no outer box, dividers above (owned by the first data row), between and below rows, and surface-coloured rows. Spare width SHALL be shared 2 : 1 : 1 among the primary and two secondary columns after any fit column; a table with one secondary column (the Courses table: Title, Language, actions) shares it 2 : 1. The sunken fill SHALL apply only where hover is supported.
 
 #### Scenario: web-client/R38-S1 Dividers and fill reach the main edge while content stops at the list width
 - **GIVEN** the table in a browser fixture whose main column is offset by the rail width, in separate runs at 1280 px and at 1920 px, with at least three rows
@@ -1371,9 +1371,15 @@ At 64rem and wider the data table SHALL be one grid whose first and last tracks 
 - **THEN** with a hovering pointer the whole row, its gutters included, takes the sunken fill and the other rows keep the surface fill
 - **AND** without hover support no row takes the sunken fill
 
+#### Scenario: web-client/R38-S4 The Courses table shares spare width 2 : 1
+- **GIVEN** the table with the Courses preset (a primary Title, one secondary Language and a fit actions column) in a browser fixture at 1280 px
+- **WHEN** it is rendered with rows whose content is shorter than every column
+- **THEN** the Title column is twice as wide as the Language column within 1 CSS px
+- **AND** the actions column is as wide as its widest cell, with no wrapping of an English action label beside the title
+
 ### Requirement: R39 Data table narrow layout
 
-Below 64rem each row SHALL be one block layout at every width: the name then the email, the status, the time zone on the email line, and the actions below. The primary cell SHALL span two rows as a subgrid, so the time zone stays on the email line when the name or badge wraps, and keep the name basis width; the track beside it is bounded. Rows and the follow row SHALL have `--space-group` inline padding and edge-to-edge dividers; content SHALL wrap, with no horizontal scroll at 360 CSS px.
+Below 64rem each row SHALL be one block layout at every width: the name then the email, the status, the time zone on the email line, and the actions below; in the Courses table the title, then the language with its target line, and the actions below. The primary cell SHALL span two rows as a subgrid, so the time zone stays on the email line when the name or badge wraps, and keep the name basis width; the track beside it is bounded. Rows and the follow row SHALL have `--space-group` inline padding and edge-to-edge dividers; content SHALL wrap, with no horizontal scroll at 360 CSS px.
 
 #### Scenario: web-client/R39-S1 At 360 px each row is a block with the name, email, status, time zone and actions in their lines
 - **GIVEN** the table in a browser fixture at 360 CSS px with rows holding a name, an email, a status badge, a time zone and two actions
@@ -1398,9 +1404,15 @@ Below 64rem each row SHALL be one block layout at every width: the name then the
 - **AND** each badge keeps its icon and its word on one line
 - **AND** the document has no horizontal scroll
 
+#### Scenario: web-client/R39-S4 The Courses table is a block per row below 64rem
+- **GIVEN** the Courses table in a browser fixture, in separate runs at 360 and 1023 CSS px, with a 200-letter Cyrillic title without spaces, a short title with a target language line, and a "Rename" action
+- **WHEN** it is rendered
+- **THEN** in each row the title is on the first line, the language and its target line below it and the action on its own line below, in that vertical order
+- **AND** the title wraps and is never truncated, the dividers run from the left to the right edge of the main column, and the document has no horizontal scroll
+
 ### Requirement: R40 Russian actions line
 
-In Russian, when the main container is 72rem wide or narrower, the actions of a row at 64rem and wider SHALL take their own line under the name, spanning from the name column to the end, still with icon and word. Above 72rem, and in English at every container width, the actions SHALL stay beside the name. The width is fixed per language, with no measuring script.
+In Russian, when the main container is 72rem wide or narrower, the actions of a row at 64rem and wider SHALL take their own line under the name (the title in the Courses table), spanning from the name column to the end, still with icon and word. Above 72rem, and in English at every container width, the actions SHALL stay beside the name. The width is fixed per language, with no measuring script.
 
 #### Scenario: web-client/R40-S1 Russian actions drop under the name at 72rem and go back above it
 - **GIVEN** the table in a browser fixture with Russian copy and long Russian action labels, with the main column exactly 72rem wide and then 1 CSS px wider, at 64rem and wider
@@ -1414,6 +1426,13 @@ In Russian, when the main container is 72rem wide or narrower, the actions of a 
 - **GIVEN** the table in a browser fixture with English copy and the same long action labels, in separate runs with a main column of 64rem, 72rem and 90rem
 - **WHEN** it is rendered
 - **THEN** the actions sit on the name's line, beside it, in every run
+
+#### Scenario: web-client/R40-S3 Russian actions of the Courses table drop under the title
+- **GIVEN** the Courses table in a browser fixture with Russian copy and the action «Переименовать», with the main column exactly 72rem wide and then 1 CSS px wider, at 64rem and wider, and in further cases with English copy and a 64rem, a 72rem and a 90rem main column
+- **WHEN** it is rendered
+- **THEN** at 72rem the actions of a row sit on a second line directly under the title, starting at the title column's left edge, and the Language column keeps its place beside the title
+- **AND** at 1 CSS px wider, and in English at every width, the actions sit beside the title on the same line
+- **AND** in no run is any label truncated or clipped, and the table's `scrollWidth` equals its `clientWidth`
 
 ### Requirement: R41 Follow row and badge slot
 

@@ -213,3 +213,28 @@ test('WRONG_PASSWORD without an override is unknown', () => {
   const h = setup()
   expect(h.place(problem(['name', 'WRONG_PASSWORD']))).toBe(false)
 })
+
+test('the course codes have field messages without an override', () => {
+  const h = setup()
+  expect(
+    h.place(
+      problem(
+        ['name', 'TITLE_TAKEN'],
+        ['email', 'UNSUPPORTED_COURSE_LANGUAGE'],
+      ),
+    ),
+  ).toBe(true)
+  expect(h.shown()).toEqual({
+    name: en.courses.errors.titleTaken,
+    email: en.courses.errors.languageUnsupported,
+  })
+})
+
+test('a message keyed by field and code overrides only that field', () => {
+  const h = setup({ messages: { 'email:REQUIRED': 'Pick one' } })
+  h.place(problem(['name', 'REQUIRED'], ['email', 'REQUIRED']))
+  expect(h.shown()).toEqual({
+    name: en.fieldErrors.REQUIRED,
+    email: 'Pick one',
+  })
+})

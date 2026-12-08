@@ -129,7 +129,7 @@ export async function loginAsAdminInUi(page: Page) {
 /**
  * Creates a teacher with the given name, gives them a password through the API (the
  * token of the set-password link) and logs in through the login page, ending on the
- * teacher cabinet. Returns the teacher's email and the password for later steps.
+ * Courses page. Returns the teacher's email and the password for later steps.
  */
 export async function createTeacherAndLoginInUi(
   page: Page,

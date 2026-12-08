@@ -80,7 +80,7 @@ function backend(role?: string, routes: Record<string, () => Response> = {}) {
     if (role && path === 'languages') {
       return Promise.resolve(json([{ code: 'en', content: false }]))
     }
-    if (role && path === 'admin/teachers') {
+    if (role && (path === 'admin/teachers' || path === 'teacher/courses')) {
       return Promise.resolve(json([]))
     }
     return Promise.resolve(problem(401, 'UNAUTHENTICATED'))

@@ -1,6 +1,8 @@
 import type { ReactNode, Ref } from 'react'
 import styles from './Page.module.css'
 
+export const MAIN_ID = 'main-content'
+
 export function Page({
   children,
   layout = 'reading',
@@ -9,7 +11,11 @@ export function Page({
   layout?: 'reading' | 'full' | 'form'
 }) {
   return (
-    <main className={styles[layout === 'reading' ? 'page' : layout]}>
+    <main
+      id={MAIN_ID}
+      tabIndex={-1}
+      className={styles[layout === 'reading' ? 'page' : layout]}
+    >
       {children}
     </main>
   )

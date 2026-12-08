@@ -105,7 +105,7 @@ test('[web-profile/R1-S5] Page fits a phone', async ({
     )
   expect(await fits(), '/profile').toBe(true)
   await page
-    .getByRole('button', { name: `${en.titleBar.back}: ${en.cabinet.teacher}` })
+    .getByRole('button', { name: `${en.titleBar.back}: ${en.rail.courses}` })
     .click()
   await expect(page).toHaveURL(/\/teacher$/)
   await expectUserName(page, 'W'.repeat(200))
@@ -128,7 +128,7 @@ test('[web-profile/R1-S4] The localized Back control has a safe tooltip and work
   await page.evaluate(() => localStorage.setItem('teachdash.lang', 'ru'))
   await page.goto('/Profile/')
   const back = page.getByRole('button', {
-    name: `${ru.titleBar.back}: ${ru.cabinet.teacher}`,
+    name: `${ru.titleBar.back}: ${ru.rail.courses}`,
   })
   const tooltip = page.locator('span[aria-hidden="true"]').filter({
     hasText: new RegExp(`^${ru.titleBar.back}$`),
@@ -193,6 +193,8 @@ test('[web-profile/R1-S4] The localized Back control has a safe tooltip and work
     const tooltipHeight = await safeTooltip(firstRow)
     await page.mouse.move(350, 700)
     await expect(tooltip).toBeHidden()
+    // The skip link is the first Tab stop, the Back button the second
+    await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
     await expect(back).toBeFocused()
     await safeTooltip(firstRow)
@@ -243,6 +245,6 @@ test('[web-profile/R1-S4] The localized Back control has a safe tooltip and work
 
   await expect(page).toHaveURL(/\/teacher$/)
   await expect(
-    page.getByRole('heading', { name: ru.cabinet.teacher }),
+    page.getByRole('heading', { name: ru.rail.courses }),
   ).toBeFocused()
 })
