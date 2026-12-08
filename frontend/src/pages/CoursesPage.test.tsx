@@ -32,6 +32,10 @@ function json(body: unknown, status = 200) {
   })
 }
 
+function jsonPage(items: unknown[]) {
+  return json({ items, total: items.length })
+}
+
 function problem(status: number, code: string, errors?: unknown[]) {
   return new Response(JSON.stringify({ status, code, errors }), {
     status,
@@ -68,7 +72,7 @@ const contentLanguages = [
 // Answers by "METHOD path" (a PATCH on a course is "PATCH teacher/courses/<id>").
 function backend(routes: Record<string, Route> = {}) {
   fetchMock.mockImplementation((url: string, init: RequestInit = {}) => {
-    const key = `${init.method ?? 'GET'} ${String(url).replace('/api/', '')}`
+    const key = `${init.method ?? 'GET'} ${String(url).replace('/api/', '').split('?')[0]}`
     if (routes[key]) {
       return Promise.resolve(routes[key](init))
     }
@@ -79,7 +83,7 @@ function backend(routes: Record<string, Route> = {}) {
       return Promise.resolve(json(contentLanguages))
     }
     if (key === 'GET teacher/courses') {
-      return Promise.resolve(json([course()]))
+      return Promise.resolve(jsonPage([course()]))
     }
     return Promise.resolve(problem(500, 'INTERNAL_ERROR'))
   })
@@ -88,7 +92,7 @@ function backend(routes: Record<string, Route> = {}) {
 function calls(method: string, path: string) {
   return fetchMock.mock.calls.filter(
     (call: unknown[]) =>
-      String(call[0]) === `/api/${path}` &&
+      String(call[0]).split('?')[0] === `/api/${path}` &&
       ((call[1] as RequestInit | undefined)?.method ?? 'GET') === method,
   )
 }
@@ -159,7 +163,7 @@ test('[web-content-structure/R1-S1] Each course is shown with its title and lang
   setWide(true)
   backend({
     'GET teacher/courses': () =>
-      json([
+      jsonPage([
         course(),
         course({
           id: '101',
@@ -246,7 +250,7 @@ test('[web-content-structure/R5-S1] A course title opens the course page', async
 })
 
 test('[web-content-structure/R1-S3] No courses yet', async () => {
-  backend({ 'GET teacher/courses': () => json([]) })
+  backend({ 'GET teacher/courses': () => jsonPage([]) })
   open()
 
   expect(await screen.findByText(en.courses.empty)).toBeTruthy()
@@ -264,7 +268,7 @@ test('[web-content-structure/R1-S4] Loading and a failed load', async () => {
   expect(await screen.findByText(en.ui.loading)).toBeTruthy()
   expect(await addButton()).toBeTruthy()
   expect(screen.queryByRole('table')).toBeNull()
-  list.release(json([course()]))
+  list.release(jsonPage([course()]))
   await rowTitlesLoaded()
   view.unmount()
   fetchMock.mockReset()
@@ -272,7 +276,7 @@ test('[web-content-structure/R1-S4] Loading and a failed load', async () => {
   let failing = true
   backend({
     'GET teacher/courses': () =>
-      failing ? problem(500, 'INTERNAL_ERROR') : json([course()]),
+      failing ? problem(500, 'INTERNAL_ERROR') : jsonPage([course()]),
   })
   open()
   expect((await screen.findByRole('alert')).textContent).toContain(
@@ -387,7 +391,7 @@ test('A course created before the first list answers is not overwritten by the l
     'GET teacher/courses': () =>
       ++lists === 1
         ? first.response
-        : json([course({ id: '102', title: 'Reading club' }), course()]),
+        : jsonPage([course({ id: '102', title: 'Reading club' }), course()]),
     'POST teacher/courses': () =>
       json(course({ id: '102', title: 'Reading club' }), 201),
   })
@@ -397,7 +401,7 @@ test('A course created before the first list answers is not overwritten by the l
   type(en.courses.create.language, 'en')
   submitCreate()
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  first.release(json([course()]))
+  first.release(jsonPage([course()]))
 
   await waitFor(() =>
     expect(rowTitles()).toEqual(['Reading club', 'English B1']),
@@ -413,7 +417,7 @@ test('A course created after a failed first load reloads the list instead of sho
     'GET teacher/courses': () =>
       ++lists === 1
         ? problem(500, 'INTERNAL_ERROR')
-        : json([course({ id: '102', title: 'Reading club' }), course()]),
+        : jsonPage([course({ id: '102', title: 'Reading club' }), course()]),
     'POST teacher/courses': () =>
       json(course({ id: '102', title: 'Reading club' }), 201),
   })
@@ -548,7 +552,7 @@ test('[web-content-structure/R2-S7] The course limit is shown as a banner', asyn
     course({ id: String(index), title: `Course ${index + 1}` }),
   )
   backend({
-    'GET teacher/courses': () => json(twenty),
+    'GET teacher/courses': () => jsonPage(twenty),
     'POST teacher/courses': () => problem(409, 'COURSE_LIMIT_REACHED'),
   })
   open()
@@ -706,7 +710,7 @@ function submitRename() {
 test('[web-content-structure/R3-S1] The rename dialog starts with the current title', async () => {
   backend({
     'GET teacher/courses': () =>
-      json([course({ id: '101', title: 'Reading club' }), course()]),
+      jsonPage([course({ id: '101', title: 'Reading club' }), course()]),
   })
   open()
   const { dialog } = await openRename()
@@ -727,7 +731,7 @@ test('[web-content-structure/R3-S1] The rename dialog starts with the current ti
 test('[web-content-structure/R3-S2] A renamed course changes in place', async () => {
   backend({
     'GET teacher/courses': () =>
-      json([course({ id: '101', title: 'Reading club' }), course()]),
+      jsonPage([course({ id: '101', title: 'Reading club' }), course()]),
     'PATCH teacher/courses/100': () => json(course({ title: 'English B2' })),
   })
   open()

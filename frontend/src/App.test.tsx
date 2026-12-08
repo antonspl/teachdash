@@ -220,7 +220,7 @@ test('[web-client/R31-S4] A startup retry stays outside its alert and repeats th
   fetchMock
     .mockResolvedValueOnce(problem(500, 'INTERNAL_ERROR'))
     .mockResolvedValueOnce(userResponse('TEACHER'))
-    .mockResolvedValueOnce(Response.json([]))
+    .mockResolvedValueOnce(Response.json({ items: [], total: 0 }))
 
   // when
   open('/teacher')

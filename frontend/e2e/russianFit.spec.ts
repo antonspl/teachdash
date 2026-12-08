@@ -4,9 +4,13 @@ import {
   createTeacherAndLoginInUi,
   fillLoginForm,
   loginAsAdminInUi,
+  pageOf,
 } from './accounts'
 import { holdRequest } from './hold'
 import { settle } from './layout'
+
+// The courses list (a GET with a query) and a create (a POST without one) share a handler.
+const coursesRoute = (url: URL) => url.pathname === '/api/teacher/courses'
 
 const STORAGE_KEY = 'teachdash.lang'
 
@@ -158,11 +162,11 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the Courses page, it
     ],
     [409, { status: 409, code: 'COURSE_LIMIT_REACHED' }],
   ]
-  await page.route('**/api/teacher/courses', (route) => {
+  await page.route(coursesRoute, (route) => {
     const request = route.request()
     if (request.method() === 'GET') {
       return route.fulfill({
-        json: [
+        json: pageOf([
           {
             id: '1',
             title: 'Я'.repeat(200),
@@ -175,7 +179,7 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the Courses page, it
             instructionLanguage: 'ru',
             targetLanguage: 'de',
           },
-        ],
+        ]),
       })
     }
     const [status, body] = created.shift() ?? created[0]
@@ -235,7 +239,7 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the Courses page, it
   await courseDialog
     .getByRole('button', { name: ru.courses.create.cancel })
     .click()
-  await page.unroute('**/api/teacher/courses')
+  await page.unroute(coursesRoute)
   await page.unroute('**/api/teacher/courses/1')
 
   await page.goto('/nowhere')
@@ -482,7 +486,7 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the admin page, its 
   ).toBeVisible()
 
   // the load error banner
-  await page.route('**/api/admin/teachers', (route) =>
+  await page.route('**/api/admin/teachers?*', (route) =>
     route.fulfill(problem(500, 'INTERNAL_ERROR')),
   )
   await page.reload()
@@ -491,8 +495,8 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the admin page, its 
   await expectFits(page, 'admin load error')
 
   // the session ended: the login page with its banner
-  await page.unroute('**/api/admin/teachers')
-  await page.route('**/api/admin/teachers', (route) =>
+  await page.unroute('**/api/admin/teachers?*')
+  await page.route('**/api/admin/teachers?*', (route) =>
     route.fulfill(problem(401, 'UNAUTHENTICATED')),
   )
   await page.reload()

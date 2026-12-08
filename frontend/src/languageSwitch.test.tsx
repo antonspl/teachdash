@@ -60,7 +60,7 @@ function problem(status: number, code: string) {
 // when `role` is undefined.
 function backend(role?: string, routes: Record<string, () => Response> = {}) {
   fetchMock.mockImplementation((url: string) => {
-    const path = String(url).replace('/api/', '')
+    const path = String(url).replace('/api/', '').split('?')[0]
     if (routes[path]) {
       return Promise.resolve(routes[path]())
     }
@@ -81,7 +81,7 @@ function backend(role?: string, routes: Record<string, () => Response> = {}) {
       return Promise.resolve(json([{ code: 'en', content: false }]))
     }
     if (role && (path === 'admin/teachers' || path === 'teacher/courses')) {
-      return Promise.resolve(json([]))
+      return Promise.resolve(json({ items: [], total: 0 }))
     }
     return Promise.resolve(problem(401, 'UNAUTHENTICATED'))
   })

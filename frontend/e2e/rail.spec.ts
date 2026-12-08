@@ -5,6 +5,7 @@ import {
   createTeacher,
   createTeacherAndLoginInUi,
   loginAsAdminInUi,
+  pageOf,
 } from './accounts'
 import { settle, stableBox } from './layout'
 
@@ -952,17 +953,19 @@ test('[web-client/R36-S24] The last page control clears the phone bar during Tab
   await expect(page.getByText(en.profile.passwordChanged)).toBeVisible()
 
   await page.context().clearCookies()
-  await page.route('**/api/admin/teachers', (route) =>
+  await page.route('**/api/admin/teachers?*', (route) =>
     route.fulfill({
-      json: Array.from({ length: 8 }, (_, index) => ({
-        id: String(index + 1),
-        name: `Teacher ${index + 1}`,
-        email: `teacher-${index + 1}@example.com`,
-        role: 'TEACHER',
-        timeZone: 'UTC',
-        active: true,
-        hasPassword: true,
-      })),
+      json: pageOf(
+        Array.from({ length: 8 }, (_, index) => ({
+          id: String(index + 1),
+          name: `Teacher ${index + 1}`,
+          email: `teacher-${index + 1}@example.com`,
+          role: 'TEACHER',
+          timeZone: 'UTC',
+          active: true,
+          hasPassword: true,
+        })),
+      ),
     }),
   )
   await loginAsAdminInUi(page)

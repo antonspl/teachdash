@@ -129,7 +129,7 @@ type Route = (init: RequestInit) => Response | Promise<Response>
 // Answers by "METHOD path"; `routes` override the defaults. `role` undefined is anonymous.
 function backend(role?: string, routes: Record<string, Route> = {}) {
   fetchMock.mockImplementation((url: string, init: RequestInit = {}) => {
-    const path = String(url).replace('/api/', '')
+    const path = String(url).replace('/api/', '').split('?')[0]
     const key = `${init.method ?? 'GET'} ${path}`
     if (routes[key]) {
       return Promise.resolve(routes[key](init))
@@ -140,10 +140,10 @@ function backend(role?: string, routes: Record<string, Route> = {}) {
       )
     }
     if (key === 'GET admin/teachers') {
-      return Promise.resolve(json(teachers))
+      return Promise.resolve(json({ items: teachers, total: teachers.length }))
     }
     if (key === 'GET teacher/courses') {
-      return Promise.resolve(json([]))
+      return Promise.resolve(json({ items: [], total: 0 }))
     }
     if (key === 'GET languages') {
       return Promise.resolve(
@@ -266,7 +266,7 @@ test('[web-client/R15-S3] Russian pages show Russian text: the Courses page and 
   }
   let attempt = 0
   backend('TEACHER', {
-    'GET teacher/courses': () => json([course]),
+    'GET teacher/courses': () => json({ items: [course], total: 1 }),
     'GET languages': () =>
       json(['de', 'ru'].map((code) => ({ code, content: true }))),
     'POST teacher/courses': () => {
@@ -382,7 +382,7 @@ test('[web-content-structure/R4-S1] The page and dialogs read in Russian', async
   }
   let attempt = 0
   backend('TEACHER', {
-    'GET teacher/courses': () => json([course]),
+    'GET teacher/courses': () => json({ items: [course], total: 1 }),
     'GET languages': () =>
       json(['de', 'ru'].map((code) => ({ code, content: true }))),
     'POST teacher/courses': () => {
@@ -480,7 +480,9 @@ test('[web-client/R15-S3] Russian pages show Russian text: the admin list and it
   view.unmount()
 
   // empty list
-  backend('ADMIN', { 'GET admin/teachers': () => json([]) })
+  backend('ADMIN', {
+    'GET admin/teachers': () => json({ items: [], total: 0 }),
+  })
   const empty = open('/admin')
   expect(await screen.findByText(ru.adminTeachers.empty)).toBeTruthy()
   expectNoEnglish('admin empty')
@@ -510,7 +512,7 @@ test('[web-client/R15-S3] Russian pages show Russian text: the admin list and it
 test('[web-client/R15-S3] Russian pages show Russian text: the create and deactivate dialogs and the issued-link box', async () => {
   const listed = [...teachers]
   backend('ADMIN', {
-    'GET admin/teachers': () => json(listed),
+    'GET admin/teachers': () => json({ items: listed, total: listed.length }),
     'POST admin/teachers': () => {
       listed.push({
         id: '9',
@@ -854,7 +856,8 @@ test('[web-client/R15-S4] Names and roles keep their case', async () => {
   const withoutPassword = { ...teachers[0], name: 'Анна' }
   const withPassword = { ...teachers[1], name: 'Вера' }
   backend('ADMIN', {
-    'GET admin/teachers': () => json([withoutPassword, withPassword]),
+    'GET admin/teachers': () =>
+      json({ items: [withoutPassword, withPassword], total: 2 }),
     'POST admin/users/2/reset-link': () => json({ link: 'http://x/#token=t' }),
   })
   open('/admin', false)
