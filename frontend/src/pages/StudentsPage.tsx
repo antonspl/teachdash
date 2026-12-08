@@ -24,8 +24,10 @@ import {
 } from '../ui/IssuedLink'
 import { Page, PageContent } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
+import { StatusBadge } from '../ui/StatusBadge'
 import { StatusMessage } from '../ui/StatusMessage'
 import { Text } from '../ui/Text'
+import { AddStudentDialog, type AddedStudent } from './AddStudentDialog'
 
 type ShownLink = {
   id: string
@@ -37,6 +39,7 @@ type ShownLink = {
 
 function StudentRow({
   student,
+  justAdded,
   busy,
   pressed,
   refocus,
@@ -45,6 +48,7 @@ function StudentRow({
   onLink,
 }: {
   student: Student
+  justAdded: boolean
   // Any row's request is running: every row action is disabled.
   busy: boolean
   // This row's request is the one running: only its button shows the busy label.
@@ -72,6 +76,13 @@ function StudentRow({
   return (
     <DataTableRow
       name={student.name}
+      badge={
+        justAdded ? (
+          <StatusBadge tone="neutral" icon="check" wrapLabelOnNarrow>
+            {t('students.justAdded')}
+          </StatusBadge>
+        ) : undefined
+      }
       detail={student.email}
       cells={[
         student.nativeLanguage
@@ -129,6 +140,8 @@ export function StudentsPage() {
   const [students, setStudents] = useState<Student[]>()
   const [loadError, setLoadError] = useState(false)
   const [shownLink, setShownLink] = useState<ShownLink>()
+  const [adding, setAdding] = useState<{ opener: HTMLButtonElement }>()
+  const [pinnedId, setPinnedId] = useState<string>()
   const [busyId, setBusyId] = useState<string>()
   const [actionError, setActionError] = useState<string>()
   const [refocusId, setRefocusId] = useState<string>()
@@ -198,6 +211,20 @@ export function StudentsPage() {
     }
   }
 
+  function onAdded(added: AddedStudent) {
+    if (!mounted.current) {
+      return
+    }
+    // A new link starts with a fresh copy status and no remembered focus.
+    setLinkCopy('idle')
+    linkFocus.current = null
+    // No issuing action: Close returns focus to "Add student".
+    setShownLink(added)
+    setPinnedId(added.id)
+    setAdding(undefined)
+    void load()
+  }
+
   function closeLink(issuer?: HTMLButtonElement) {
     setShownLink(undefined)
     if (issuer?.isConnected && !issuer.disabled) {
@@ -207,13 +234,20 @@ export function StudentsPage() {
     }
   }
 
-  const linkRowShown =
-    shownLink !== undefined &&
-    students?.some((item) => item.id === shownLink.id)
+  // The new student's row goes first until the page is reloaded.
+  const shown = students
+    ? [
+        ...students.filter((item) => item.id === pinnedId),
+        ...students.filter((item) => item.id !== pinnedId),
+      ]
+    : undefined
+  // The stored name wins over the entered one for an account that already existed.
+  const linkStudent = shown?.find((item) => item.id === shownLink?.id)
+  const linkRowShown = linkStudent !== undefined
   const linkBox = shownLink ? (
     <IssuedLink
       key={`${shownLink.id}:${shownLink.link}`}
-      name={shownLink.name}
+      name={linkStudent?.name ?? shownLink.name}
       link={shownLink.link}
       copy={linkCopy}
       onCopyChange={setLinkCopy}
@@ -233,8 +267,11 @@ export function StudentsPage() {
         phoneTitleBar
         count={count}
         action={
-          // The add dialog arrives with the next slice.
-          <Button ref={addStudent} icon="plus">
+          <Button
+            ref={addStudent}
+            icon="plus"
+            onClick={(event) => setAdding({ opener: event.currentTarget })}
+          >
             {t('students.add')}
           </Button>
         }
@@ -252,24 +289,25 @@ export function StudentsPage() {
             onRetry={() => void load()}
           />
         ) : null}
-        {students === undefined ? (
+        {shown === undefined ? (
           loadError ? null : (
             <Text>{t('ui.loading')}</Text>
           )
-        ) : students.length === 0 ? (
+        ) : shown.length === 0 ? (
           <Text>{t('students.empty')}</Text>
         ) : null}
       </PageContent>
-      {students && students.length > 0 ? (
+      {shown && shown.length > 0 ? (
         <DataTable
           label={t('students.table')}
           columns={columns}
           equalNarrowTracks
         >
-          {students.map((student) => (
+          {shown.map((student) => (
             <StudentRow
               key={student.id}
               student={student}
+              justAdded={student.id === pinnedId}
               busy={busyId !== undefined}
               pressed={busyId === student.id}
               refocus={student.id === refocusId}
@@ -279,6 +317,13 @@ export function StudentsPage() {
             />
           ))}
         </DataTable>
+      ) : null}
+      {adding ? (
+        <AddStudentDialog
+          opener={adding.opener}
+          onCancel={() => setAdding(undefined)}
+          onAdded={onAdded}
+        />
       ) : null}
     </Page>
   )

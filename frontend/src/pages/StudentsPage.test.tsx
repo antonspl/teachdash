@@ -692,3 +692,521 @@ test.each(['NOT_FOUND', 'TARGET_ACCOUNT_DEACTIVATED'] as const)(
     await waitFor(() => expect(calls(LIST)).toHaveLength(2))
   },
 )
+
+// ---- Add student (R2, and the add-flow cases of R3) ----
+
+const ADD = 'POST teacher/students'
+const LANGUAGES = 'GET languages'
+
+function languages(codes = ['de', 'en', 'ru']) {
+  return json(codes.map((code) => ({ code, content: false })))
+}
+
+const create = en.students.create
+
+function addButton() {
+  return screen.findByRole<HTMLButtonElement>('button', {
+    name: en.students.add,
+  })
+}
+
+async function openDialog() {
+  fireEvent.click(await addButton())
+  return screen.findByRole('dialog')
+}
+
+const nameField = () => screen.getByLabelText<HTMLInputElement>(create.name)
+const emailField = () => screen.getByLabelText<HTMLInputElement>(create.email)
+const zoneField = () =>
+  screen.getByLabelText<HTMLSelectElement>(create.timeZone)
+const languageField = () =>
+  screen.getByLabelText<HTMLSelectElement>(create.nativeLanguage)
+// The header button has the same name, so look inside the dialog.
+const submitButton = () =>
+  within(screen.getByRole('dialog')).getByRole<HTMLButtonElement>('button', {
+    name: create.submit,
+  })
+const busySubmit = () =>
+  screen.getByRole<HTMLButtonElement>('button', { name: create.submitting })
+
+async function fillForm(
+  name = 'Zoe Young',
+  email = 'zoe@example.com',
+  language = 'de',
+) {
+  await openDialog()
+  fireEvent.change(nameField(), { target: { value: name } })
+  fireEvent.change(emailField(), { target: { value: email } })
+  if (language !== '') {
+    await screen.findByRole('option', { name: 'German' })
+    fireEvent.change(languageField(), { target: { value: language } })
+  }
+}
+
+function sentBody() {
+  return JSON.parse((calls(ADD)[0][1] as RequestInit).body as string) as Record<
+    string,
+    unknown
+  >
+}
+
+function validationFailed(errors: { field: string; code: string }[]) {
+  return new Response(
+    JSON.stringify({ status: 400, code: 'VALIDATION_FAILED', errors }),
+    { status: 400, headers: { 'Content-Type': 'application/problem+json' } },
+  )
+}
+
+const ZOE_LINK = 'https://x.test/set#token=zoe'
+
+// The list holds Anna first; once the add succeeds Zoe is added, last by name.
+function addWorld(extra: Record<string, Handler> = {}) {
+  let added = false
+  backend({
+    [LIST]: () =>
+      json(
+        added
+          ? [student(), student({ id: '30', name: 'Zoe Young' })]
+          : [student()],
+      ),
+    [LANGUAGES]: () => languages(),
+    [ADD]: () => {
+      added = true
+      return json({ id: '30', setPasswordLink: ZOE_LINK }, 201)
+    },
+    ...extra,
+  })
+}
+
+function tableRows() {
+  const table = screen.getByRole('table', { name: en.students.table })
+  return Array.from(table.querySelectorAll('tbody > tr')).filter(
+    (row) => (row as HTMLTableRowElement).cells.length === 4,
+  ) as HTMLTableRowElement[]
+}
+
+test('[web-teacher-students/R2-S1] The teacher adds a student', async () => {
+  // given
+  addWorld()
+  open()
+  await rowOf('Anna Smith')
+  await fillForm()
+  fireEvent.change(zoneField(), { target: { value: 'Europe/Berlin' } })
+
+  // when
+  fireEvent.click(submitButton())
+
+  // then
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(sentBody()).toEqual({
+    name: 'Zoe Young',
+    email: 'zoe@example.com',
+    timeZone: 'Europe/Berlin',
+    nativeLanguage: 'de',
+  })
+  const rows = tableRows()
+  expect(rows[0].textContent).toContain('Zoe Young')
+  expect(rows[0].textContent).toContain(en.students.justAdded)
+  expect(
+    followAfter(studentRow('Zoe Young')).getByDisplayValue(ZOE_LINK),
+  ).toBeTruthy()
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: en.students.add }),
+  )
+})
+
+test('[web-teacher-students/R2-S2] The dialog starts empty with the browser time zone', async () => {
+  // given
+  const real = Intl.DateTimeFormat
+  vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(((
+    ...args: ConstructorParameters<typeof Intl.DateTimeFormat>
+  ) => {
+    const format = new real(...args)
+    return {
+      resolvedOptions: () => ({
+        ...format.resolvedOptions(),
+        timeZone: 'Europe/Moscow',
+      }),
+    }
+  }) as unknown as typeof Intl.DateTimeFormat)
+  addWorld()
+  open()
+
+  // when
+  const dialog = await openDialog()
+  await screen.findByRole('option', { name: 'German' })
+
+  // then
+  const labels = Array.from(dialog.querySelectorAll('label')).map(
+    (label) => label.textContent,
+  )
+  expect(labels).toEqual([
+    create.name,
+    create.email,
+    create.timeZone,
+    create.nativeLanguage,
+  ])
+  expect(zoneField().value).toBe('Europe/Moscow')
+  expect(
+    within(zoneField())
+      .getAllByRole('option')
+      .map((option) => option.textContent),
+  ).toContain('UTC')
+  expect(languageField().value).toBe('')
+  expect(
+    within(languageField())
+      .getAllByRole('option')
+      .filter((option) => !(option as HTMLOptionElement).hidden)
+      .map((option) => option.textContent),
+  ).toEqual(['German', 'English', 'Russian'])
+  const hint = screen.getByText(create.languageHint)
+  expect(
+    languageField().getAttribute('aria-describedby')?.split(' '),
+  ).toContain(hint.id)
+  expect(nameField().hasAttribute('autocomplete')).toBe(false)
+  expect(emailField().hasAttribute('autocomplete')).toBe(false)
+  expect(document.activeElement).toBe(nameField())
+})
+
+test('[web-teacher-students/R2-S3] No language, no request', async () => {
+  // given
+  addWorld()
+  open()
+  await fillForm('Zoe Young', 'zoe@example.com', '')
+
+  // when
+  fireEvent.click(submitButton())
+
+  // then
+  const message = await screen.findByText(en.languages.required)
+  expect(calls(ADD)).toHaveLength(0)
+  const described = languageField().getAttribute('aria-describedby')!
+  expect(described.split(' ')).toContain(message.id)
+  expect(described.split(' ')).toContain(
+    screen.getByText(create.languageHint).id,
+  )
+  await waitFor(() => expect(document.activeElement).toBe(languageField()))
+})
+
+test('[web-teacher-students/R2-S4] The language list does not load', async () => {
+  // given
+  let attempt = 0
+  addWorld({
+    [LANGUAGES]: () =>
+      attempt++ === 0 ? problem(500, 'INTERNAL_ERROR') : languages(),
+  })
+  open()
+  await fillForm('Zoe Young', 'zoe@example.com', '')
+  const dialog = within(screen.getByRole('dialog'))
+  const alert = await dialog.findByRole('alert')
+  expect(alert.textContent).toBe(en.languages.loadFailed)
+  const retry = dialog.getByRole('button', { name: en.ui.tryAgain })
+
+  // when
+  fireEvent.click(submitButton())
+  await screen.findByText(en.languages.required)
+  expect(calls(ADD)).toHaveLength(0)
+  fireEvent.click(retry)
+
+  // then
+  await screen.findByRole('option', { name: 'German' })
+  expect(screen.queryByText(en.languages.loadFailed)).toBeNull()
+  expect(nameField().value).toBe('Zoe Young')
+  expect(emailField().value).toBe('zoe@example.com')
+})
+
+test('[web-teacher-students/R2-S5] The backend rejects fields', async () => {
+  // given
+  addWorld({
+    [ADD]: () =>
+      validationFailed([
+        { field: 'nativeLanguage', code: 'INVALID_FORMAT' },
+        { field: 'email', code: 'INVALID_FORMAT' },
+      ]),
+  })
+  open()
+  await fillForm()
+  submitButton().focus()
+
+  // when
+  fireEvent.click(submitButton())
+
+  // then
+  await waitFor(() =>
+    expect(screen.getAllByText(en.fieldErrors.INVALID_FORMAT)).toHaveLength(2),
+  )
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  expect(nameField().value).toBe('Zoe Young')
+  expect(emailField().value).toBe('zoe@example.com')
+  expect(languageField().value).toBe('de')
+  expect(emailField().getAttribute('aria-invalid')).toBe('true')
+  expect(languageField().getAttribute('aria-invalid')).toBe('true')
+  await waitFor(() => expect(document.activeElement).toBe(emailField()))
+})
+
+test.each(['EMAIL_TAKEN', 'ALREADY_ENROLLED', 'STUDENT_EXISTS'] as const)(
+  '[web-teacher-students/R2-S6] Enrolment conflict %s',
+  async (code) => {
+    // given
+    addWorld({ [ADD]: () => problem(409, code) })
+    open()
+    await fillForm()
+    // A browser drops the focus of the submit button once it is disabled.
+    submitButton().blur()
+
+    // when
+    fireEvent.click(submitButton())
+
+    // then
+    const form = screen.getByRole('dialog').querySelector('form')!
+    const alert = await within(form).findByRole('alert')
+    expect(alert.textContent).toBe(en.errors[code])
+    expect(nameField().value).toBe('Zoe Young')
+    expect(emailField().value).toBe('zoe@example.com')
+    await waitFor(() => expect(document.activeElement).toBe(nameField()))
+    expect(alert.textContent).not.toMatch(/join/i)
+  },
+)
+
+test('[web-teacher-students/R2-S6] The conflict messages are in both languages', () => {
+  // then
+  expect(en.errors.ALREADY_ENROLLED).toMatch(/already in your list/)
+  expect(en.errors.STUDENT_EXISTS).toMatch(/password or another teacher/)
+  expect(ru.errors.ALREADY_ENROLLED).toBeTruthy()
+  expect(ru.errors.STUDENT_EXISTS).toBeTruthy()
+})
+
+test('[web-teacher-students/R2-S7] The form is not sent twice', async () => {
+  // given
+  addWorld({ [ADD]: () => new Promise<Response>(() => {}) })
+  open()
+  await fillForm()
+  const form = submitButton().closest('form')!
+
+  // when
+  fireEvent.submit(form)
+  await waitFor(() => expect(busySubmit().disabled).toBe(true))
+  fireEvent.submit(form)
+  fireEvent.click(busySubmit())
+  fireEvent(
+    screen.getByRole('dialog'),
+    new Event('cancel', { cancelable: true }),
+  )
+
+  // then
+  expect(calls(ADD)).toHaveLength(1)
+  expect(busySubmit().getAttribute('aria-busy')).toBe('true')
+  expect(
+    screen.getByRole<HTMLButtonElement>('button', { name: create.cancel })
+      .disabled,
+  ).toBe(true)
+  expect(screen.getByRole('dialog')).toBeTruthy()
+})
+
+test('[web-teacher-students/R2-S8] Network failure on add', async () => {
+  // given
+  addWorld({
+    [ADD]: () => {
+      throw new TypeError('Failed to fetch')
+    },
+  })
+  open()
+  await fillForm()
+
+  // when
+  fireEvent.click(submitButton())
+
+  // then
+  const form = screen.getByRole('dialog').querySelector('form')!
+  expect((await within(form).findByRole('alert')).textContent).toBe(
+    en.errors.generic,
+  )
+  expect(nameField().value).toBe('Zoe Young')
+  expect(emailField().value).toBe('zoe@example.com')
+  expect(languageField().value).toBe('de')
+  expect(submitButton().disabled).toBe(false)
+})
+
+test('[web-teacher-students/R2-S9] Cancelling the dialog', async () => {
+  // given
+  addWorld()
+  open()
+  await rowOf('Anna Smith')
+  const opener = await addButton()
+  for (const cancel of [
+    (dialog: HTMLElement) =>
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: create.cancel }),
+      ),
+    (dialog: HTMLElement) =>
+      fireEvent(dialog, new Event('cancel', { cancelable: true })),
+  ]) {
+    const dialog = await openDialog()
+    fireEvent.change(nameField(), { target: { value: 'Typed Name' } })
+
+    // when
+    cancel(dialog)
+
+    // then
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(calls(ADD)).toHaveLength(0)
+    expect(document.activeElement).toBe(opener)
+    await openDialog()
+    expect(nameField().value).toBe('')
+    fireEvent(
+      screen.getByRole('dialog'),
+      new Event('cancel', { cancelable: true }),
+    )
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  }
+})
+
+test('[web-teacher-students/R2-S10] The new student stays first until a reload', async () => {
+  // given the backend sorts by name, so Zoe comes last
+  addWorld()
+  open()
+  await rowOf('Anna Smith')
+  await fillForm()
+
+  // when
+  fireEvent.click(submitButton())
+
+  // then
+  await waitFor(() => expect(calls(LIST)).toHaveLength(2))
+  const rows = tableRows()
+  expect(rows.map((row) => row.querySelector('th, td')?.textContent)).toEqual([
+    expect.stringContaining('Zoe Young'),
+    expect.stringContaining('Anna Smith'),
+  ])
+  const badge = within(rows[0]).getByText(en.students.justAdded)
+  expect(
+    badge.parentElement?.querySelector('svg')?.getAttribute('aria-hidden'),
+  ).toBe('true')
+  expect(within(rows[1]).queryByText(en.students.justAdded)).toBeNull()
+  cleanup()
+  open()
+  await rowOf('Anna Smith')
+  expect(screen.queryByText(en.students.justAdded)).toBeNull()
+  expect(
+    tableRows().map((row) => row.querySelector('th, td')?.textContent),
+  ).toEqual([
+    expect.stringContaining('Anna Smith'),
+    expect.stringContaining('Zoe Young'),
+  ])
+})
+
+test('[web-teacher-students/R2-S11] An existing student without a teacher is assigned', async () => {
+  // given the stored name differs from the entered one
+  let added = false
+  backend({
+    [LIST]: () =>
+      json(
+        added
+          ? [student(), student({ id: '30', name: 'Zoe Stored' })]
+          : [student()],
+      ),
+    [LANGUAGES]: () => languages(),
+    [ADD]: () => {
+      added = true
+      return json({ id: '30', setPasswordLink: ZOE_LINK }, 201)
+    },
+  })
+  open()
+  await rowOf('Anna Smith')
+  await fillForm('Zoe Entered', 'zoe@example.com')
+
+  // when
+  fireEvent.click(submitButton())
+
+  // then
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await screen.findByText('Zoe Stored', { exact: true })
+  expect(screen.queryByText('Zoe Entered')).toBeNull()
+  expect(tableRows()[0].textContent).toContain('Zoe Stored')
+  expect(tableRows()[0].textContent).toContain(en.students.justAdded)
+  const link = followAfter(studentRow('Zoe Stored'))
+  expect(link.getByDisplayValue(ZOE_LINK)).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('[web-teacher-students/R3-S8] A just-added link stays when the list fails to reload', async () => {
+  // given
+  let added = false
+  backend({
+    [LIST]: () => (added ? problem(500, 'INTERNAL_ERROR') : json([student()])),
+    [LANGUAGES]: () => languages(),
+    [ADD]: () => {
+      added = true
+      return json({ id: '30', setPasswordLink: ZOE_LINK }, 201)
+    },
+  })
+  open()
+  await rowOf('Anna Smith')
+  await fillForm()
+
+  // when
+  fireEvent.click(submitButton())
+
+  // then the link is above the list with the list's error
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe(en.students.loadFailed)
+  expect(
+    screen.getByLabelText(linkLabel('Zoe Young')) as HTMLInputElement,
+  ).toBeTruthy()
+  expect(screen.getByDisplayValue(ZOE_LINK)).toBeTruthy()
+  expect(screen.queryByText(en.students.justAdded)).toBeNull()
+
+  // when the retry works, the link moves to the new student's row
+  added = false
+  backend({
+    [LIST]: () => json([student(), student({ id: '30', name: 'Zoe Young' })]),
+  })
+  fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
+  await rowOf('Zoe Young')
+  expect(
+    followAfter(studentRow('Zoe Young')).getByDisplayValue(ZOE_LINK),
+  ).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('[web-teacher-students/R3-S5] Closing the link of an added student focuses Add student', async () => {
+  // given
+  addWorld()
+  open()
+  await rowOf('Anna Smith')
+  await fillForm()
+  fireEvent.click(submitButton())
+  const close = await screen.findByRole('button', { name: en.issuedLink.close })
+  await screen.findByText('Zoe Young', { exact: true })
+  close.focus()
+
+  // when
+  fireEvent.click(close)
+
+  // then
+  expect(screen.queryByDisplayValue(ZOE_LINK)).toBeNull()
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: en.students.add }),
+  )
+})
+
+test('[web-teacher-students/R2-S1] The add dialog texts exist in both languages', () => {
+  // then
+  for (const copy of [en, ru]) {
+    for (const key of [
+      'title',
+      'name',
+      'email',
+      'timeZone',
+      'nativeLanguage',
+      'languageHint',
+      'cancel',
+      'submit',
+      'submitting',
+    ] as const) {
+      expect(copy.students.create[key]).toBeTruthy()
+    }
+    expect(copy.students.justAdded).toBeTruthy()
+  }
+  expect(ru.students.justAdded).toBe('Только что добавлен')
+})

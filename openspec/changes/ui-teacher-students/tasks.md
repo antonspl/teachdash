@@ -24,11 +24,11 @@ Slice run: Vitest for the page and targeted Playwright (desktop-chromium, `--gre
 
 ## 3. Add student dialog (frontend/)
 
-- [ ] 3.1 The dialog: Name, Email (no autocomplete token), Time zone (browser zone preselected, `UTC`), Native language (`LanguageSelect`, empty start, hint, `languages.required` before any request, retry on language-list failure), `useSubmit` busy state, Cancel and Escape focus rule
-- [ ] 3.2 Success: close, new student first with "Just added" (`students.justAdded`), link row after it, list reload, link kept above the list if the reload fails (moves to the row after a retry)
-- [ ] 3.3 Errors: 400 field errors placed by `useFieldErrors` with focus on the topmost invalid field; 409 `EMAIL_TAKEN`, `ALREADY_ENROLLED`, `STUDENT_EXISTS` as a form banner; generic error banner
-- [ ] 3.4 i18n: `students.create.*`, `students.justAdded`, `errors.ALREADY_ENROLLED`, `errors.STUDENT_EXISTS` (en and ru)
-- [ ] 3.5 Tests: [web-teacher-students/R2-S1] to [web-teacher-students/R2-S11] and, here, the tests of [web-teacher-students/R3-S8] and of the add-flow focus cases (R2-S1 focus on "Add student", R3-S5)
+- [x] 3.1 The dialog: Name, Email (no autocomplete token), Time zone (browser zone preselected, `UTC`), Native language (`LanguageSelect`, empty start, hint, `languages.required` before any request, retry on language-list failure), `useSubmit` busy state, Cancel and Escape focus rule
+- [x] 3.2 Success: close, new student first with "Just added" (`students.justAdded`), link row after it, list reload, link kept above the list if the reload fails (moves to the row after a retry)
+- [x] 3.3 Errors: 400 field errors placed by `useFieldErrors` with focus on the topmost invalid field; 409 `EMAIL_TAKEN`, `ALREADY_ENROLLED`, `STUDENT_EXISTS` as a form banner; generic error banner
+- [x] 3.4 i18n: `students.create.*`, `students.justAdded`, `errors.ALREADY_ENROLLED`, `errors.STUDENT_EXISTS` (en and ru)
+- [x] 3.5 Tests: [web-teacher-students/R2-S1] to [web-teacher-students/R2-S11] and, here, the tests of [web-teacher-students/R3-S8] and of the add-flow focus cases (R2-S1 focus on "Add student", R3-S5)
 
 Slice run: targeted Playwright (desktop-chromium, `--grep-invert zshots`) for R2 and the 360 px case of [web-teacher-students/R1-S7], then `scripts/check-scenario-coverage.sh`.
 

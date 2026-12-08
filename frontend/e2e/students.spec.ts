@@ -84,3 +84,175 @@ test('[web-teacher-students/R1-S7] The page fits a 360 px screen with a link sho
     }
   }
 })
+
+const zoeLink = 'https://teachdash.example/set-password#token=zoe'
+
+// The list answers Anna first; once Zoe is added she is last, as the backend sorts by name.
+async function mockAdd(page: Page, post: { status: number; json: unknown }) {
+  let added = false
+  await page.route('**/api/teacher/students', (route) => {
+    if (route.request().method() === 'POST') {
+      if (post.status < 400) added = true
+      return route.fulfill({
+        status: post.status,
+        contentType:
+          post.status < 400 ? 'application/json' : 'application/problem+json',
+        body: JSON.stringify(post.json),
+      })
+    }
+    return route.fulfill({
+      json: [
+        {
+          id: '1',
+          name: 'Anna Smith',
+          email: 'anna@example.com',
+          timeZone: 'Europe/Berlin',
+          active: true,
+          nativeLanguage: 'en',
+        },
+        ...(added
+          ? [
+              {
+                id: '3',
+                name: 'Zoe Young',
+                email: 'zoe@example.com',
+                timeZone: 'Europe/Berlin',
+                active: true,
+                nativeLanguage: 'de',
+              },
+            ]
+          : []),
+      ],
+    })
+  })
+}
+
+async function fillAddDialog(page: Page, copy: typeof en) {
+  await page.getByRole('button', { name: copy.students.add }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByLabel(copy.students.create.name)).toBeFocused()
+  await dialog.getByLabel(copy.students.create.name).fill('Zoe Young')
+  await dialog.getByLabel(copy.students.create.email).fill('zoe@example.com')
+  await dialog
+    .getByLabel(copy.students.create.nativeLanguage)
+    .selectOption('de')
+  return dialog
+}
+
+test('[web-teacher-students/R2-S1] After adding, focus is on Add student and Tab reaches the link box after the new row', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Tina')
+  await mockAdd(page, {
+    status: 201,
+    json: { id: '3', setPasswordLink: zoeLink },
+  })
+  await page.goto('/teacher/students')
+  await expect(page.getByText('Anna Smith')).toBeVisible()
+  const dialog = await fillAddDialog(page, en)
+
+  await dialog.getByRole('button', { name: en.students.create.submit }).click()
+
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: en.students.add }),
+  ).toBeFocused()
+  const field = page.getByLabel(
+    en.issuedLink.label.replace('{{name}}', 'Zoe Young'),
+  )
+  await expect(field).toHaveValue(zoeLink)
+  await expect(
+    page
+      .getByRole('table', { name: en.students.table })
+      .getByRole('row')
+      .nth(1),
+  ).toContainText(en.students.justAdded)
+  // The new row's own action comes first in the page order, then the link box after the row.
+  await page.keyboard.press('Tab')
+  await expect(
+    page.getByRole('button', {
+      name: en.students.resetLink.aria.replace('{{name}}', 'Zoe Young'),
+    }),
+  ).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(field).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(
+    page.getByRole('button', { name: en.issuedLink.copy }),
+  ).toBeFocused()
+})
+
+test('[web-teacher-students/R2-S6] A conflict banner puts focus on the Name field', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Tina')
+  await mockAdd(page, {
+    status: 409,
+    json: { status: 409, code: 'STUDENT_EXISTS' },
+  })
+  await page.goto('/teacher/students')
+  const dialog = await fillAddDialog(page, en)
+
+  await dialog.getByRole('button', { name: en.students.create.submit }).click()
+
+  await expect(dialog.getByRole('alert')).toHaveText(en.errors.STUDENT_EXISTS)
+  await expect(dialog.getByLabel(en.students.create.name)).toBeFocused()
+  await expect(dialog.getByLabel(en.students.create.name)).toHaveValue(
+    'Zoe Young',
+  )
+})
+
+test('[web-teacher-students/R2-S9] Escape closes the dialog and focus returns to Add student', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Tina')
+  await mockStudents(page)
+  await page.goto('/teacher/students')
+  await page.getByRole('button', { name: en.students.add }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+
+  await page.keyboard.press('Escape')
+
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: en.students.add }),
+  ).toBeFocused()
+})
+
+test('[web-teacher-students/R1-S7] The Add student dialog fits a 360 px screen', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Tina')
+  await mockStudents(page)
+  for (const code of ['en', 'ru'] as const) {
+    if (code === 'ru') await chooseLanguage(page, 'ru')
+    const copy = code === 'ru' ? ru : en
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto('/teacher/students')
+    await page.getByRole('button', { name: copy.students.add }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
+    for (const target of [
+      dialog.getByLabel(copy.students.create.name),
+      dialog.getByLabel(copy.students.create.email),
+      dialog.getByLabel(copy.students.create.timeZone),
+      dialog.getByLabel(copy.students.create.nativeLanguage),
+      dialog.getByRole('button', { name: copy.students.create.cancel }),
+      dialog.getByRole('button', { name: copy.students.create.submit }),
+    ]) {
+      const box = await stableBox(target)
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(360)
+    }
+    await page.keyboard.press('Escape')
+  }
+})
