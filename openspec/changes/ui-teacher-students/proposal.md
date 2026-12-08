@@ -22,6 +22,7 @@ Source: issue #35 (redesign step, the teacher's students page) with the language
 16. New ru key for students' "Just added": «Только что добавлен» (the existing feminine one stays for accounts).
 17. No autocomplete tokens on the student's Name and Email, as in the admin dialog.
 18. Copy: drafted by the spec writer by the design-code copy rules; the engineer reviews it at the spec gate (design.md "UI design", Copy).
+19. Focus after success: after a successful add the dialog closes and focus returns to the "Add student" button; after a successful row password-link action focus stays on that row's action button, the issued link appears in the row below and the next Tab reaches its Copy.
 
 ## Research angles
 

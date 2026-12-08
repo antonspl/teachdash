@@ -4,7 +4,9 @@
 
 ### Requirement: R36 Desktop rail and Profile menu
 
-A signed-in page SHALL show a sticky rail at 64rem and wider, or a fixed bottom tab bar and an in-flow title bar below 64rem. Both navigation layouts SHALL offer the role's links (one for the admin and the student, Courses and Students for the teacher) and the same Profile menu. A role link is current on its own routes only, so at most one role link is current at a time. The main app column SHALL remain the `main` size container. A user-initiated view change SHALL focus the destination h1. Log out SHALL focus the Profile button while pending, then the login h1 on success or session end. A failure SHALL show an alert under the current h1.
+A signed-in page SHALL show a sticky rail at 64rem and wider, or a fixed bottom tab bar and an in-flow title bar below 64rem. Both navigation layouts SHALL offer the role's links (one for the admin and the student, Courses and Students for the teacher) and the same Profile menu. A role link is current on its own routes only, so at most one role link is current at a time. The main app column SHALL remain the `main` size container. A user-initiated view change SHALL focus the destination h1.
+
+Log out SHALL focus the Profile button while pending, then the login h1 on success or session end. A failure SHALL show an alert under the current h1.
 
 For signed-in page scenarios that refer to the former app header, read the account name from the open Profile menu head (web-auth R5-S10, web-profile R2 and web-client R17-S7). Read the Russian name and role on separate lines in that head (web-client R15-S4). The localized Back control in web-profile R1-S4 supplies the Back copy for web-client R15-S3. Signed-in logout feedback follows R36-S11 (web-client R31-S2).
 
@@ -24,11 +26,11 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **AND** the rail, wordmark, old header controls and signed-in interface language select are absent
 - **AND** there is exactly one role link for the admin and the student, exactly two for the teacher (Courses, Students, then Profile), and one Profile menu button, and the page has one `<main>`
 - **AND** the teacher's three items share the bar's width equally and are on one row at 360 and at 320 CSS px in English and Russian
-- **AND** the full labels are visible and the page has no horizontal scroll
+- **AND** the full labels (including «Ученики» in Russian) are visible, nothing is clipped, and the page has no horizontal scroll
 
 #### Scenario: web-client/R36-S3 The current item is marked, also Profile on its own page
 - **GIVEN** a logged-in teacher in a run below 64rem and a run at 64rem and wider
-- **WHEN** `/teacher` is shown, then `/teacher/students`, then `/profile`, and in a separate run the person opens `/Profile/` directly
+- **WHEN** `/teacher` is shown, then `/teacher/students`, then `/teacher/courses/<id>`, then `/profile`, and in a separate run the person opens `/Profile/` directly
 - **THEN** on `/teacher` the role item ("Courses") has `aria-current="page"` and "Students" and the Profile button have none
 - **AND** on `/teacher/students` "Students" has `aria-current="page"` and "Courses" and the Profile button have none, and on `/teacher/courses/<id>` "Courses" is current and "Students" is not
 - **AND** on both Profile URLs the Profile button has `aria-current="page"` and the role items have none
@@ -186,9 +188,9 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **AND** the current marker remains fully visible
 
 #### Scenario: web-client/R36-S26 Phone press gives visible feedback without sticky hover
-- **GIVEN** the role link and Profile menu button in the narrow layout with a touch primary input, and the desktop role link and closed Profile button in separate runs
-- **WHEN** the user holds a press and then releases, with a run that requests reduced motion
-- **THEN** the narrow pressed control's computed fill resolves to `--color-tabbar-pressed` (`#c5d7e0`) while held, with no layout shift
+- **GIVEN** the role links (for the teacher Courses and Students) and Profile menu button in the narrow layout with a touch primary input, and the desktop role links and closed Profile button in separate runs
+- **WHEN** the user holds a press on one control and then releases, with a run that requests reduced motion
+- **THEN** the narrow pressed control's computed fill resolves to `--color-tabbar-pressed` (`#c5d7e0`) while held, with no layout shift, and only the pressed role link takes it: pressing Courses does not fill Students, and the other link keeps its resting or current look
 - **AND** the held desktop role link and closed Profile button retain the existing `--color-neutral-background` fill
 - **AND** the current marker remains visible where present and the control uses its appropriate resting, current, open or pointer hover appearance on release, with no retained hover fill after touch
 - **AND** with reduced motion the feedback is immediate

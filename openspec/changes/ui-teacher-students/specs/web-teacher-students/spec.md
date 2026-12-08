@@ -66,6 +66,7 @@
 - **WHEN** the teacher presses "Add student", enters a name, a new email, a time zone and a native language, and submits
 - **THEN** `POST /api/teacher/students` carries name, email, `timeZone` and `nativeLanguage` (for example "de" for "German"), the dialog closes and the new student is the first row with a "Just added" badge beside the name
 - **AND** the set-password link is shown in a full-span row immediately after that student
+- **AND** focus is on the "Add student" button, and the next Tab reaches the link box's field and then its Copy
 
 #### Scenario: web-teacher-students/R2-S2 The dialog's starting state
 - **GIVEN** the browser's time zone is "Europe/Moscow" and the backend lists the languages "de", "en" and "ru"
@@ -77,7 +78,7 @@
 #### Scenario: web-teacher-students/R2-S3 No language, no request
 - **GIVEN** the dialog with a name, an email and a time zone filled in and no language chosen
 - **WHEN** the teacher submits
-- **THEN** no request is sent, the translated `languages.required` message is shown at the language select and focus is on it
+- **THEN** no request is sent, the translated `languages.required` message is shown at the language select, the hint stays in the select's `aria-describedby` next to the error, and focus is on the select
 
 #### Scenario: web-teacher-students/R2-S4 The language list does not load
 - **GIVEN** loading the languages fails with a server error, and then succeeds
@@ -92,7 +93,7 @@
 #### Scenario: web-teacher-students/R2-S6 Enrolment conflicts
 - **GIVEN** the backend answers the add request, in separate runs, with 409 `EMAIL_TAKEN`, 409 `ALREADY_ENROLLED` and 409 `STUDENT_EXISTS`
 - **WHEN** the teacher submits
-- **THEN** the dialog stays open with an alert banner holding the translated message of that code, the entered values stay and focus stays in the dialog
+- **THEN** the dialog stays open with an alert banner holding the translated message of that code, the entered values stay and focus is on the dialog's title (the refocus after the disabled submit button lost it, `useRefocusAfterError`)
 - **AND** the `ALREADY_ENROLLED` message says the student is already in the teacher's list, the `STUDENT_EXISTS` message says the email already belongs to a student with a password or another teacher and that they cannot be added here, and neither mentions a join link
 
 #### Scenario: web-teacher-students/R2-S7 The form is not sent twice
@@ -136,6 +137,7 @@ Each student row SHALL have a quiet "Password reset link" action, for students w
 - **GIVEN** the backend answers `POST /api/teacher/students/{id}/reset-link` with 201 and a link
 - **WHEN** the teacher presses the row action of "Anna Smith"
 - **THEN** exactly one request is sent and the link is shown in a full-span row immediately after her row, without a "Just added" badge
+- **AND** after the link appears focus is still on that row's "Password reset link" button, and the next Tab reaches the link box's field and then its Copy
 - **AND** while the request runs the button shows its busy label (`students.resetLink.busy`, web-client R29) with `aria-busy="true"` and every row action is disabled
 
 #### Scenario: web-teacher-students/R3-S3 The link is text with a role-neutral note

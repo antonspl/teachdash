@@ -50,7 +50,7 @@ Desktop (1280):
 - Dialog, empty: language empty at `languages.choose`, time zone the browser's zone; the hint visible.
 - Dialog, error: field error (danger border, alert icon, text under the field, `aria-invalid`, `aria-describedby`; hint stays in the description) or the form banner for 409 and generic errors; the language-list failure is `ErrorWithRetry` in the form.
 - Dialog, busy: submit shows "Adding…" with `aria-busy="true"` and a kept minimum width; Cancel disabled; Escape ignored.
-- Success: the dialog closes, focus goes to the link box as in the admin page's rule (R3-S5), the new row first with the "Just added" badge and the link row.
+- Success: the dialog closes and focus returns to the "Add student" button (the opener rule); the new row first with the "Just added" badge and the link row after it, reached by the next Tab. After a row action succeeds, focus stays on that row's action button and the next Tab reaches the link row's Copy (decision 19).
 - Row action busy: "Creating link…" on that button, every row action disabled.
 
 ### Copy (i18n keys and text; the engineer reviews it at the spec gate)
@@ -124,7 +124,7 @@ Left out by name: Students page at 1920 (same as admin, left-aligned), the ru 72
 - `/teacher/students`, teacher, ru 1280 and 1100 px: row actions (24-character «Ссылка для сброса пароля») under the name at main width <= 72rem; reason: language not shot.
 - Add dialog, teacher, en/ru, 360: hint wraps, native select and time zone select show inset arrows, footer buttons stacked, keyboard on a phone does not hide the focused field; ru hint length.
 - Add dialog, keyboard-only and a screen reader (VoiceOver): Tab order Name, Email, Time zone, Native language, Cancel, Add student (close button skipped at open); Escape closes and focus returns to "Add student"; field-error focus goes to the topmost invalid field; the hint is read with the select.
-- After add and after reset link at 360 en/ru: the link row wraps, Copy/Close stack or sit side by side without touching; Close returns focus to the issuing button (or "Add student").
+- After add and after reset link at 360 en/ru: the link row wraps, Copy/Close stack or sit side by side without touching; Close returns focus to the issuing button (or "Add student"); after add, focus is on "Add student", and after a row action it stays on that row's button.
 - 409 `STUDENT_EXISTS` / `ALREADY_ENROLLED` / `EMAIL_TAKEN` banners in ru (long) in the dialog at 360 and 1280.
 - Empty list and load-error with retry, teacher, en/ru, 360; a list of 50 students scrolls without the tab bar covering the last row's actions.
 - 200% zoom and `prefers-reduced-motion` pass on the dialog; Windows high-contrast for the native selects.
@@ -164,8 +164,10 @@ Crops:
 5. Rail crop on `/teacher/students` (three items, Students current) and a "before" crop of the rail on `/teacher` from `main` (the look of the rail changes: one more item).
 6. Empty state crop (header + sentence, no table).
 7. Load error crop (banner + "Try again").
-8. Row crop with the reset-link link row open under an existing student (no badge) and the row's busy label state ("Creating reset link…") as a second crop.
-Reason for each is the state it proves; no more shots unless a written reason is added.
+8. Row crop with the reset-link link row open under an existing student (no badge) and the row's busy label state ("Creating link…") as a second crop.
+9. Add student dialog crop in the busy state ("Adding…", Cancel disabled): the busy label and kept minimum width.
+10. Add student dialog crop with the language-list-failed state (`ErrorWithRetry` in the form).
+Reason for each is the state it proves; shots 9 and 10 are element crops of states of the changed dialog (the source allows crops for states); the full screens stay at 4. No more shots unless a written reason is added.
 
 ## Risks
 
