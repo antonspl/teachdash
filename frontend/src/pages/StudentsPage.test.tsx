@@ -14,7 +14,7 @@ import i18next from 'i18next'
 import en from '../i18n/en.json'
 import ru from '../i18n/ru.json'
 import buttonStyles from '../ui/Button.module.css'
-import iconStyles from '../ui/icons.module.css'
+import badgeStyles from '../ui/StatusBadge.module.css'
 
 const fetchMock = vi.fn()
 
@@ -198,7 +198,15 @@ test('[web-teacher-students/R1-S1] Each student is shown', async () => {
       .getByRole('link', { name: en.rail.courses })
       .getAttribute('aria-current'),
   ).toBeNull()
-  expect(current.querySelector('path')?.getAttribute('d')).toBeTruthy()
+  expect(current.querySelector('path')?.getAttribute('d')).toBe(
+    'M3 15.5c.4-2.3 2.2-3.8 4.5-3.8s4.1 1.5 4.5 3.8',
+  )
+  expect(
+    within(rail)
+      .getByRole('link', { name: en.rail.courses })
+      .querySelector('path')
+      ?.getAttribute('d'),
+  ).not.toBe(current.querySelector('path')?.getAttribute('d'))
 })
 
 test('[web-teacher-students/R1-S2] No students yet', async () => {
@@ -336,12 +344,12 @@ test('[web-teacher-students/R1-S6] A student without a language, and a code with
 })
 
 test.each([
-  ['STUDENT', { ...teacherUser, role: 'STUDENT' }],
-  ['ADMIN', { ...teacherUser, role: 'ADMIN' }],
-  ['signed out', null],
+  ['STUDENT', { ...teacherUser, role: 'STUDENT' }, en.cabinet.student],
+  ['ADMIN', { ...teacherUser, role: 'ADMIN' }, en.rail.teachers],
+  ['signed out', null, en.login.title],
 ])(
   '[web-teacher-students/R1-S8] Only a teacher reaches the page (%s)',
-  async (_who, user) => {
+  async (_who, user, title) => {
     // given
     backend({ [LIST]: () => json([student()]) }, user)
 
@@ -349,15 +357,14 @@ test.each([
     open()
 
     // then
-    await waitFor(() => {
-      expect(screen.queryByText(en.ui.loading)).toBeNull()
-      expect(
-        screen.queryByRole('table', { name: en.students.table }),
-      ).toBeNull()
-      expect(
-        screen.queryByRole('heading', { name: en.rail.students }),
-      ).toBeNull()
-    })
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 1, name: title },
+        { timeout: 3000 },
+      ),
+    ).toBeTruthy()
+    expect(screen.queryByRole('table', { name: en.students.table })).toBeNull()
     expect(calls(LIST)).toHaveLength(0)
   },
 )
@@ -448,9 +455,6 @@ test.each([
       expect(button.querySelector('svg')?.getAttribute('aria-hidden')).toBe(
         'true',
       )
-      expect(
-        button.querySelector('svg')?.classList.contains(iconStyles.small),
-      ).toBeDefined()
       expect(button.querySelector('path')?.getAttribute('d')).toBe(
         'M8.5 11.5l3-3M9 6.5l1.5-1.5a3 3 0 0 1 4.2 4.2l-1.5 1.5M11 13.5l-1.5 1.5a3 3 0 0 1-4.2-4.2l1.5-1.5',
       )
@@ -1079,9 +1083,14 @@ test('[web-teacher-students/R2-S10] The new student stays first until a reload',
     expect.stringContaining('Anna Smith'),
   ])
   const badge = within(rows[0]).getByText(en.students.justAdded)
-  expect(
-    badge.parentElement?.querySelector('svg')?.getAttribute('aria-hidden'),
-  ).toBe('true')
+  expect(badge.parentElement?.classList.contains(badgeStyles.neutral)).toBe(
+    true,
+  )
+  const checkIcon = badge.parentElement?.querySelector('svg')
+  expect(checkIcon?.getAttribute('aria-hidden')).toBe('true')
+  expect(checkIcon?.querySelector('path')?.getAttribute('d')).toBe(
+    'M4.5 10.5l3.5 3.5 7.5-8',
+  )
   expect(within(rows[1]).queryByText(en.students.justAdded)).toBeNull()
   cleanup()
   open()

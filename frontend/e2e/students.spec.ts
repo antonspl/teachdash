@@ -262,3 +262,67 @@ test('[web-teacher-students/R1-S7] The Add student dialog fits a 360 px screen',
     await page.keyboard.press('Escape')
   }
 })
+
+test('[web-teacher-students/R3-S2] After a link is issued, focus stays on the row button and Tab reaches the link box', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Tina')
+  await mockStudents(page)
+  await page.goto('/teacher/students')
+  const table = page.getByRole('table', { name: en.students.table })
+  const button = table.getByRole('button', {
+    name: en.students.resetLink.aria.replace('{{name}}', 'Anna Smith'),
+  })
+
+  // Keyboard activation: WebKit does not focus a button on a mouse click.
+  await button.focus()
+  await page.keyboard.press('Enter')
+
+  const field = page.getByLabel(
+    en.issuedLink.label.replace('{{name}}', 'Anna Smith'),
+  )
+  await expect(field).toBeVisible()
+  await expect(button).toBeEnabled()
+  await expect(button).toBeFocused()
+  // macOS WebKit needs Option+Tab to visit all controls (same as R2-S1).
+  const isMacWebKit = browserName === 'webkit' && process.platform === 'darwin'
+  const tab = isMacWebKit ? 'Alt+Tab' : 'Tab'
+  await page.keyboard.press(tab)
+  await expect(field).toBeFocused()
+  await page.keyboard.press(tab)
+  await expect(
+    page.getByRole('button', { name: en.issuedLink.copy }),
+  ).toBeFocused()
+})
+
+test('[web-teacher-students/R3-S7] After a refused link request, focus is back on the row button', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Tina')
+  await mockStudents(page)
+  await page.route('**/api/teacher/students/1/reset-link', (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: 'application/problem+json',
+      body: JSON.stringify({ status: 404, code: 'NOT_FOUND' }),
+    }),
+  )
+  await page.goto('/teacher/students')
+  const button = page
+    .getByRole('table', { name: en.students.table })
+    .getByRole('button', {
+      name: en.students.resetLink.aria.replace('{{name}}', 'Anna Smith'),
+    })
+
+  await button.focus()
+  await page.keyboard.press('Enter')
+
+  await expect(page.getByRole('alert')).toHaveText(en.errors.NOT_FOUND)
+  await expect(button).toBeEnabled()
+  await expect(button).toBeFocused()
+})
