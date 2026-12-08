@@ -20,6 +20,7 @@ export type DataTableColumn = {
 const presets = {
   'primary-secondary-secondary-fit': styles.shapePrimarySecondarySecondaryFit,
   'primary-secondary-fit': styles.shapePrimarySecondaryFit,
+  'primary-fit': styles.shapePrimaryFit,
 } as const
 type Shape = keyof typeof presets
 
@@ -113,16 +114,19 @@ export function CellDetail({ children }: { children: ReactNode }) {
   return <div className={styles.cellDetail}>{children}</div>
 }
 
-// One data row: the primary cell from `name`, `badge` (on the name line, after the name) and
+// One data row: the primary cell from `position` (a muted number before the name, for the
+// Title and Actions shape), `name`, `badge` (on the name line, after the name) and
 // `detail` (the line under it), then `cells` for the other columns in column order. `follow`
 // renders its own row right after this one, one cell spanning every column.
 export function DataTableRow({
+  position,
   name,
   badge,
   detail,
   cells,
   follow,
 }: {
+  position?: ReactNode
   name: ReactNode
   badge?: ReactNode
   detail?: ReactNode
@@ -135,7 +139,12 @@ export function DataTableRow({
     <>
       <tr role="row" className={cx(styles.row, !!follow && styles.hasFollow)}>
         <td role="cell" className={cx(styles.primary, areas[primary.narrow])}>
-          <div className={styles.nameLine}>
+          <div
+            className={cx(styles.nameLine, position != null && styles.numbered)}
+          >
+            {position != null ? (
+              <span className={styles.position}>{position}</span>
+            ) : null}
             <span className={styles.name}>{name}</span>
             {badge}
           </div>

@@ -16,6 +16,7 @@ import { Page, PageContent } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
 import { StatusMessage } from '../ui/StatusMessage'
 import { Text } from '../ui/Text'
+import { TextLink } from '../ui/TextLink'
 import { CreateCourseDialog, RenameCourseDialog } from './CourseDialogs'
 
 type Status = { kind: 'created' | 'renamed'; title: string }
@@ -158,7 +159,14 @@ export function CoursesPage() {
           {courses.map((course) => (
             <DataTableRow
               key={course.id}
-              name={course.title}
+              name={
+                <TextLink
+                  to={`/teacher/courses/${encodeURIComponent(course.id)}`}
+                  state={{ title: course.title }}
+                >
+                  {course.title}
+                </TextLink>
+              }
               cells={[
                 <>
                   {t(`languages.${course.instructionLanguage}`, {

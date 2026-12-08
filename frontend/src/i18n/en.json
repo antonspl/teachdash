@@ -23,7 +23,8 @@
     "WRONG_PASSWORD": "The password is incorrect.",
     "INVALID_CREDENTIALS": "The email and password do not match.",
     "TARGET_ACCOUNT_DEACTIVATED": "This account has been deactivated, so a reset link cannot be created. Reload the list to see the current status.",
-    "COURSE_LIMIT_REACHED": "You have reached the course limit."
+    "COURSE_LIMIT_REACHED": "You have reached the course limit.",
+    "LESSON_LIMIT_REACHED": "You have reached the lesson limit."
   },
   "fieldErrors": {
     "REQUIRED": "Please fill this in.",
@@ -224,6 +225,55 @@
       "titleTaken": "You already have a course with this title. Choose a different title.",
       "languageRequired": "Choose the language of the course.",
       "languageUnsupported": "This language cannot be used for a course. Choose another one."
+    }
+  },
+  "lessons": {
+    "pageTitleFallback": "Course",
+    "add": "Add lesson",
+    "tableLabel": "Lessons",
+    "columns": {
+      "title": "Title",
+      "actions": "Actions"
+    },
+    "empty": "No lessons yet. Use the button above to add the first one.",
+    "loadFailed": "The lessons could not be loaded.",
+    "courseNotFound": "This course could not be found. Go back to your courses and pick another one.",
+    "toCourses": "Go to courses",
+    "create": {
+      "title": "Add a lesson",
+      "titleLabel": "Title",
+      "submit": "Create lesson",
+      "submitting": "Creating…",
+      "cancel": "Cancel"
+    },
+    "rename": {
+      "title": "Rename lesson",
+      "action": "Rename",
+      "actionFor": "Rename: {{title}}",
+      "submit": "Rename",
+      "submitting": "Renaming…"
+    },
+    "move": {
+      "up": "Up",
+      "upFor": "Up: {{title}}",
+      "down": "Down",
+      "downFor": "Down: {{title}}"
+    },
+    "delete": {
+      "action": "Delete",
+      "actionFor": "Delete: {{title}}",
+      "title": "Delete “{{title}}”?",
+      "body": "The lesson and everything in it are deleted. This cannot be undone.",
+      "confirm": "Delete lesson",
+      "confirming": "Deleting…",
+      "cancel": "Keep lesson"
+    },
+    "created": "Lesson “{{title}}” added.",
+    "renamed": "Lesson renamed to “{{title}}”.",
+    "deleted": "Lesson “{{title}}” deleted.",
+    "moved": "“{{title}}” moved to position {{position}} of {{total}}.",
+    "errors": {
+      "gone": "This lesson no longer exists. The list has been updated."
     }
   }
 }

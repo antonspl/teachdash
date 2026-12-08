@@ -127,3 +127,38 @@ test('[web-client/R41-S2] The badge sits on the name line after the name', () =>
   expect(name.parentElement).toBe(badge.parentElement)
   expect(name.parentElement!.contains(email)).toBe(false)
 })
+
+test('[web-client/R37-S1] The Title and Actions shape keeps the roles and puts the position before the name', () => {
+  render(
+    <DataTable
+      label="Lessons"
+      columns={
+        [
+          { header: 'Title', size: 'primary', narrow: 'primary' },
+          {
+            header: 'Actions',
+            size: 'fit',
+            narrow: 'full',
+            kind: 'actions',
+          },
+        ] as const
+      }
+    >
+      <DataTableRow
+        position={1}
+        name="Greetings"
+        cells={[<button key="a">Rename</button>]}
+      />
+    </DataTable>,
+  )
+  const grid = screen.getByRole('table', { name: 'Lessons' })
+  expect(
+    within(grid)
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent),
+  ).toEqual(['Title', 'Actions'])
+  const cells = within(within(grid).getAllByRole('row')[1]).getAllByRole('cell')
+  expect(cells).toHaveLength(2)
+  expect(cells[0].textContent).toBe('1Greetings')
+  expect(within(cells[1]).getByRole('button', { name: 'Rename' })).toBeTruthy()
+})

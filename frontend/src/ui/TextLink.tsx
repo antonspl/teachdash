@@ -4,13 +4,15 @@ import styles from './TextLink.module.css'
 
 export function TextLink({
   to,
+  state,
   children,
 }: {
   to: string
+  state?: unknown
   children: ReactNode
 }) {
   return (
-    <Link to={to} className={styles.link}>
+    <Link to={to} state={state} className={styles.link}>
       {children}
     </Link>
   )

@@ -20,6 +20,13 @@
     var(--list-gutter);
 }
 
+.shapePrimaryFit {
+  /* The lessons table: the title takes the spare width, the actions fit. */
+  grid-template-columns:
+    var(--space-page) minmax(0, 1fr) auto
+    var(--list-gutter);
+}
+
 .head,
 .body,
 .headRow,
@@ -117,6 +124,24 @@
   font-weight: var(--weight-strong);
 }
 
+/* A numbered name: the muted number keeps its width (tabular figures), the title wraps beside
+   it and never under it. */
+.nameLine.numbered {
+  flex-wrap: nowrap;
+}
+
+.numbered .name {
+  min-inline-size: 0;
+  font-weight: var(--weight-regular);
+}
+
+.position {
+  flex: none;
+  min-inline-size: var(--space-section);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .detail {
   color: var(--color-text-muted);
 }
@@ -154,6 +179,12 @@
     :root:lang(ru) .shapePrimarySecondaryFit {
       grid-template-columns:
         var(--space-page) minmax(0, 2fr) minmax(0, 1fr)
+        var(--list-gutter);
+    }
+
+    :root:lang(ru) .shapePrimaryFit {
+      grid-template-columns:
+        var(--space-page) minmax(0, 1fr)
         var(--list-gutter);
     }
 
@@ -279,5 +310,23 @@
 
   .shapePrimarySecondaryFit .areaFull {
     grid-area: 3 / 1;
+  }
+
+  /* The lessons table: the title, then the actions on their own line. */
+  .shapePrimaryFit .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shapePrimaryFit .primary {
+    min-inline-size: 0;
+  }
+
+  .shapePrimaryFit .areaPrimary {
+    display: block;
+    grid-area: 1 / 1;
+  }
+
+  .shapePrimaryFit .areaFull {
+    grid-area: 2 / 1;
   }
 }

@@ -21,8 +21,18 @@ export function Page({
   )
 }
 
-export function PageContent({ children }: { children: ReactNode }) {
-  return <div className={styles.content}>{children}</div>
+export function PageContent({
+  children,
+  ref,
+}: {
+  children: ReactNode
+  ref?: Ref<HTMLDivElement>
+}) {
+  return (
+    <div ref={ref} className={styles.content}>
+      {children}
+    </div>
+  )
 }
 
 export function PageIntro({

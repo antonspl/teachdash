@@ -12,6 +12,7 @@ import { AppFrame } from './ui/AppFrame'
 import { PublicFrame } from './ui/PublicFrame'
 import { AdminTeachersPage } from './pages/AdminTeachersPage'
 import { CabinetPage } from './pages/CabinetPage'
+import { CoursePage } from './pages/CoursePage'
 import { CoursesPage } from './pages/CoursesPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -54,6 +55,14 @@ export function App() {
             element={
               <RequireRole role="TEACHER">
                 <CoursesPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/teacher/courses/:courseId"
+            element={
+              <RequireRole role="TEACHER">
+                <CoursePage />
               </RequireRole>
             }
           />
