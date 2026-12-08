@@ -150,6 +150,53 @@ test('[web-client/R45-S2] Login and set-password do not shift', async ({
   }
 })
 
+// A long Russian phrase; the test uses the first of its word prefixes that plain wrap sets
+// unevenly. Which prefix that is depends on the font, which differs between platforms.
+const LONG_PHRASE =
+  'Основы русской грамматики для начинающих и продолжающих учеников и всех желающих изучить язык'
+
+// Picks the first word prefix of the phrase that `text-wrap: wrap` sets in 2 to 4 lines with the last line
+// far shorter than the longest one, measured on a clone of the heading (same styles and
+// width) so the page keeps its balanced heading. Line widths come from a Range over the
+// text; the Range rects hold no trailing space.
+async function pickUnevenTitle(heading: Locator) {
+  return heading.evaluate((element, phrase) => {
+    const widths = (node: Element) => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const lines = new Map<number, { left: number; right: number }>()
+      for (const rect of Array.from(range.getClientRects())) {
+        if (rect.width === 0) continue
+        const key = Math.round(rect.top)
+        const line = lines.get(key)
+        lines.set(key, {
+          left: Math.min(line?.left ?? rect.left, rect.left),
+          right: Math.max(line?.right ?? rect.right, rect.right),
+        })
+      }
+      return Array.from(lines.values()).map((line) => line.right - line.left)
+    }
+    const clone = element.cloneNode(false) as HTMLElement
+    clone.removeAttribute('id')
+    clone.style.textWrap = 'wrap'
+    element.after(clone)
+    let picked: string | null = null
+    const words = phrase.split(' ')
+    for (let count = 4; count <= words.length; count++) {
+      const title = words.slice(0, count).join(' ')
+      clone.textContent = title
+      const lines = widths(clone)
+      const ratio = Math.min(...lines) / Math.max(...lines)
+      if (lines.length >= 2 && lines.length <= 4 && ratio < 0.45) {
+        picked = title
+        break
+      }
+    }
+    clone.remove()
+    return picked
+  }, LONG_PHRASE)
+}
+
 // The widths of the lines of a heading's text, from a Range over it.
 async function lineWidths(heading: Locator) {
   return heading.evaluate((element) => {
@@ -175,7 +222,7 @@ test('[web-client/R46-S2] A long Russian title wraps evenly on a phone', async (
   baseURL,
 }) => {
   await page.setViewportSize({ width: 360, height: 800 })
-  const title = 'Основы русской грамматики для начинающих и продолжающих'
+  let title = LONG_PHRASE
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
   await page.route('**/api/teacher/courses/1', (route) =>
     route.fulfill({
@@ -192,6 +239,16 @@ test('[web-client/R46-S2] A long Russian title wraps evenly on a phone', async (
   )
   await page.evaluate(([key]) => localStorage.setItem(key, 'ru'), [STORAGE_KEY])
   await page.goto('/teacher/courses/1')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await settle(page)
+  // Chromium balances the lines by its own search, so it only beats plain wrap when plain
+  // wrap is uneven. The fonts differ between platforms: pick a title that is uneven here.
+  const picked = await pickUnevenTitle(
+    page.getByRole('heading', { level: 1, name: title }),
+  )
+  expect(picked).not.toBeNull()
+  title = picked as string
+  await page.reload()
   const heading = page.getByRole('heading', { level: 1, name: title })
   await expect(heading).toBeVisible()
   await settle(page)
