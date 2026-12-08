@@ -282,15 +282,21 @@ only_bookkeeping() {
 # ci_read <pr> <sha>: prints one line `<bucket>\t<job>` per CI job of the head, in the
 # buckets gh pr checks used (pass, fail, pending, skipping). It reads the newest
 # `pull_request` run of ci.yml for the sha (a workflow_dispatch run is not considered).
+# A cancelled run is skipped when a non-cancelled run has a higher id (it was superseded),
+# and a createdAt tie goes to the higher id.
 # No run, or a run expected after the PR's latest ready_for_review event and not
 # listed yet, gives the single line `pending<TAB>ci-ok`; a run that is not completed
 # gives every job pending plus ci-ok; a completed run maps its own jobs, and one without
 # a ci-ok job gets `fail<TAB>ci-ok`. Returns 1 with a message when gh fails.
 ci_read() {
   local pr=$1 sha=$2 run id status created ready jobs
+  # shellcheck disable=SC2016 # $live is a jq variable
   run=$(gh run list --workflow ci.yml --commit "$sha" --event pull_request \
     --json databaseId,status,conclusion,createdAt \
-    --jq 'sort_by(.createdAt) | last // empty | [.databaseId, .status, .createdAt] | @tsv') ||
+    --jq '(map(select(.conclusion != "cancelled") | .databaseId) | max // 0) as $live
+      | map(select(.conclusion != "cancelled" or .databaseId > $live))
+      | sort_by([.createdAt, .databaseId]) | last // empty
+      | [.databaseId, .status, .createdAt] | @tsv') ||
     { echo "could not read the CI runs (gh run list failed)" >&2; return 1; }
   ready=$(gh api --paginate "repos/{owner}/{repo}/issues/$pr/timeline" \
     --jq '.[] | select(.event == "ready_for_review") | .created_at') ||

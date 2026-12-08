@@ -1418,6 +1418,19 @@ if [ "$have_jq" = 1 ]; then
   out=$(ci_code)
   check "ci reader: the ready event on a later page is found" 1 "$(gc_has 'rc=3$' "$out")"
   ci_clean
+  # Same createdAt: a cancelled run with the lower id is superseded by the real one.
+  ci_runs "$(ci_run 5 completed $ci_t2 ',"conclusion":"success"')" "$(ci_run 4 completed $ci_t2 ',"conclusion":"cancelled"')"
+  ci_jobs 5 "${ci_green[@]}"
+  ci_jobs 4 backend=cancelled frontend=cancelled ci-ok=cancelled
+  out=$(ci_code)
+  check "ci reader: a cancelled run tied on createdAt does not hide the real run" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
+  ci_clean
+  # A lone cancelled run still fails.
+  ci_runs "$(ci_run 4 completed $ci_t2 ',"conclusion":"cancelled"')"
+  ci_jobs 4 backend=cancelled frontend=cancelled ci-ok=cancelled
+  out=$(ci_code)
+  check "ci reader: a lone cancelled run exits 1" 1 "$(gc_has 'rc=1$' "$out")"
+  ci_clean
   ci_runs "$(ci_run 1 completed $ci_t1)"
   ci_jobs 1 "${ci_green[@]}"
   ci_events '[{"event":"labeled","created_at":"'$ci_t2'"}]'
