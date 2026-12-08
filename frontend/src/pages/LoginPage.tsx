@@ -7,7 +7,6 @@ import { useAuth } from '../auth/AuthProvider'
 import { cabinetPath } from '../auth/guards'
 import { Button } from '../ui/Button'
 import { Form } from '../ui/Form'
-import { LanguageRow } from '../ui/LanguageRow'
 import { Page } from '../ui/Page'
 import { PasswordInput } from '../ui/PasswordInput'
 import { StatusMessage } from '../ui/StatusMessage'
@@ -88,8 +87,7 @@ export function LoginPage() {
   }
 
   return (
-    <Page>
-      <LanguageRow />
+    <Page layout="form">
       <Title ref={titleRef} tabIndex={-1}>
         {t('login.title')}
       </Title>

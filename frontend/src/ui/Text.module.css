@@ -1,6 +1,7 @@
 .text {
   margin: 0 0 var(--space-block);
   color: var(--color-text-muted);
+  text-wrap: pretty;
 }
 
 .wrap {

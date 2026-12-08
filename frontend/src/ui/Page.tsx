@@ -8,13 +8,13 @@ export function Page({
   layout = 'reading',
 }: {
   children: ReactNode
-  layout?: 'reading' | 'full'
+  layout?: 'reading' | 'full' | 'form'
 }) {
   return (
     <main
       id={MAIN_ID}
       tabIndex={-1}
-      className={layout === 'full' ? styles.full : styles.page}
+      className={styles[layout === 'reading' ? 'page' : layout]}
     >
       {children}
     </main>

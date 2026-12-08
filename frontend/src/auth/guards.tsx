@@ -12,20 +12,23 @@ export const cabinetPath: Record<Role, string> = {
   STUDENT: '/student',
 }
 
-function Loading() {
+type Layout = 'reading' | 'form'
+
+// The login page passes 'form', so the text sits where the form will be.
+function Loading({ layout = 'reading' }: { layout?: Layout }) {
   const { t } = useTranslation()
   return (
-    <Page>
+    <Page layout={layout}>
       <Text>{t('ui.loading')}</Text>
     </Page>
   )
 }
 
-function StartupError() {
+function StartupError({ layout = 'reading' }: { layout?: Layout }) {
   const { t } = useTranslation()
   const { retry } = useAuth()
   return (
-    <Page>
+    <Page layout={layout}>
       <ErrorWithRetry message={t('startup.error')} onRetry={retry} />
     </Page>
   )
@@ -81,10 +84,10 @@ export function AnonymousOnly({ children }: { children: ReactNode }) {
   }
 
   if (state.status === 'loading') {
-    return <Loading />
+    return <Loading layout="form" />
   }
   if (state.status === 'error') {
-    return <StartupError />
+    return <StartupError layout="form" />
   }
   if (state.status === 'user' && !sawAnonymous) {
     return <Navigate to={cabinetPath[state.user.role]} replace />

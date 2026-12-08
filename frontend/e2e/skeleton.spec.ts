@@ -53,6 +53,8 @@ async function expectFitsPhoneScreen(
 async function expectAllPagesFit(page: Page, expectedWidth: number) {
   await expectFitsPhoneScreen(page, '/login', expectedWidth)
   await expectFitsPhoneScreen(page, '/set-password#token=abc', expectedWidth)
+  // not found: the bare page while anonymous, the framed page once signed in
+  await expectFitsPhoneScreen(page, '/no-such-page', expectedWidth)
   await loginAsAdmin(page.request)
   await expectFitsPhoneScreen(page, '/admin', expectedWidth)
   await expectFitsPhoneScreen(page, '/no-such-page', expectedWidth)

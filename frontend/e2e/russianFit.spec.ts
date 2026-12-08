@@ -231,6 +231,15 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the Courses page, it
   await page.unroute('**/api/teacher/courses')
   await page.unroute('**/api/teacher/courses/1')
 
+  await page.goto('/nowhere')
+  await expect(
+    page.getByRole('heading', { name: ru.notFound.title }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('navigation', { name: ru.rail.label }),
+  ).toBeVisible()
+  await expectFits(page, 'not found, signed in')
+
   await page.goto('/profile')
   await expect(
     page.getByRole('heading', { name: ru.profile.title }),

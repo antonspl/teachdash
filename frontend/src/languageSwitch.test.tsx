@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react'
 import i18next from 'i18next'
 import { MemoryRouter } from 'react-router'
@@ -104,10 +105,8 @@ test('[web-client/R20-S1] Public pages have a select and signed-in pages offer l
     for (const path of ['/login', '/set-password']) {
       backend()
       const view = open(path, wide)
-      expect(
-        await screen.findByRole('combobox', { name: selectName }),
-        path,
-      ).toBeTruthy()
+      const select = await screen.findByRole('combobox', { name: selectName })
+      expect(select.closest('header'), path).toBe(screen.getByRole('banner'))
       view.unmount()
     }
 
@@ -140,6 +139,14 @@ test('[web-client/R20-S2] The switch is absent where it should not be', async ()
   backend()
   let view = open('/no-such-page')
   await screen.findByRole('heading', { name: en.notFound.title })
+  expect(screen.queryByRole('combobox')).toBeNull()
+  view.unmount()
+
+  // not-found route for a signed-in user, in the frame
+  backend('TEACHER')
+  view = open('/no-such-page')
+  await screen.findByRole('heading', { name: en.notFound.title })
+  await screen.findByRole('navigation', { name: en.rail.label })
   expect(screen.queryByRole('combobox')).toBeNull()
   view.unmount()
 
@@ -184,8 +191,66 @@ test('[web-client/R20-S3] The switch sits at its place on the page', async () =>
     ).filter((el) => !el.hasAttribute('disabled'))
     expect(stops[0], path).toBe(lang)
     expect(lang.closest('form'), path).toBeNull()
+    // the band is the banner landmark, before <main>; the select is outside <main>
+    const band = screen.getByRole('banner')
+    const main = screen.getByRole('main')
+    expect(band.contains(lang), path).toBe(true)
+    expect(
+      band.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING,
+      path,
+    ).toBeTruthy()
+    expect(main.contains(lang), path).toBe(false)
     view.unmount()
   }
+})
+
+test('[web-client/R43-S1] The band is a banner landmark before main with a plain wordmark', async () => {
+  for (const code of ['en', 'ru']) {
+    await i18next.changeLanguage(code)
+    const bundle = code === 'en' ? en : ru
+    for (const [path, title] of [
+      ['/login', bundle.login.title],
+      ['/set-password', bundle.setPassword.title],
+    ]) {
+      backend()
+      const view = open(path)
+      await screen.findByRole('heading', { name: title })
+      const bands = screen.getAllByRole('banner')
+      expect(bands, path).toHaveLength(1)
+      const band = bands[0]
+      const main = screen.getByRole('main')
+      expect(band.parentElement, path).toBe(main.parentElement)
+      expect(band.closest('main'), path).toBeNull()
+      expect(
+        band.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING,
+        path,
+      ).toBeTruthy()
+      const wordmark = within(band).getByText(bundle.app.name)
+      expect(wordmark.getAttribute('translate'), path).toBe('no')
+      expect(wordmark.closest('a'), path).toBeNull()
+      expect(within(band).queryByRole('heading'), path).toBeNull()
+      expect(screen.getAllByRole('heading'), path).toHaveLength(1)
+      view.unmount()
+    }
+  }
+})
+
+test('[web-client/R43-S1] The Tab order starts with the select on login', async () => {
+  backend()
+  open('/login')
+  await screen.findByRole('heading', { name: en.login.title })
+  const stops = Array.from(
+    document.querySelectorAll<HTMLElement>('a[href], button, input, select'),
+  ).filter((el) => !el.hasAttribute('disabled'))
+  expect(
+    stops.map((el) => el.tagName + (el.getAttribute('type') ?? '')),
+  ).toEqual([
+    'SELECT',
+    'INPUTemail',
+    'INPUTpassword',
+    'BUTTONbutton',
+    'BUTTONsubmit',
+  ])
 })
 
 test('[web-client/R20-S5] Choosing Russian changes the page at once', async () => {

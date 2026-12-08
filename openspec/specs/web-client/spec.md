@@ -250,7 +250,7 @@ the arrow SHALL reach the field, as a click on its text does.
 - **THEN** the arrow is visible at the same position
 
 #### Scenario: web-client/R13-S5 The icon-led select has equal gaps for the icon and the arrow
-- **GIVEN** the UI language select on the login page (in `<main>`, above the title) on the desktop and the 360-pixel phone projects, in `en` and in `ru`
+- **GIVEN** the UI language select on the login page (in the page's top band, outside `<main>`, R43) on the desktop and the 360-pixel phone projects, in `en` and in `ru`
 - **WHEN** the select is shown
 - **THEN** it has a globe icon that is `aria-hidden="true"`, is not inside the `[data-select-arrow]` element, and is muted like the arrow; the `[data-select-arrow]` element still holds only the chevron
 - **AND** the distance from the icon's left edge to the inner edge of the left border equals the distance from the arrow's right edge to the inner edge of the right border, within 1 pixel, and both are `--space-group`
@@ -454,9 +454,12 @@ start and after every change.
 ### Requirement: R20 UI language switch
 
 The login and set-password pages SHALL show a native language select with a visually
-hidden label and the options "English" and "Русский", each with its own `lang`.
-Logged-in pages SHALL offer the interface language only through the Profile menu at
-every width (R36). The not-found and loading pages SHALL NOT show the select.
+hidden label and the options "English" and "Русский", each with its own `lang`, in the
+public band above `<main>` (R43). The select SHALL also show while `/login` waits for
+the session check or shows the startup error. Logged-in pages SHALL offer the interface
+language only through the Profile menu at every width (R36). The not-found page, the
+loading and error states of the signed-in guards and the `HomeRedirect` state SHALL NOT
+show the select.
 Choosing a language SHALL re-render at once, keep focus on the select or return it
 to the Profile button when chosen in the menu, store the
 choice and set `<html lang>`, with no reload and no toast. An error already on screen
@@ -465,18 +468,19 @@ SHALL NOT change language by itself (R20-S7). The select SHALL fit a 360-pixel s
 #### Scenario: web-client/R20-S1 The switch is on the pages that should have it
 - **GIVEN** an anonymous user, a logged-in teacher, student and admin
 - **WHEN** the routes `/login`, `/set-password`, `/admin`, `/teacher`, `/student` and `/profile` are rendered for the users that may open them
-- **THEN** `/login` and `/set-password` show the language select at every width
+- **THEN** `/login` and `/set-password` show the language select in the band at every width
 - **AND** each signed-in page offers the language choices in the Profile menu and has no interface language select at either width
 
 #### Scenario: web-client/R20-S2 The switch is absent where it should not be
 - **GIVEN** the app is rendered
-- **WHEN** the not-found route (`*`), the loading and guard states and the `HomeRedirect` state are shown
+- **WHEN** the not-found route (`*`) for an anonymous and for a signed-in user, the loading and error states of the signed-in guards and the `HomeRedirect` state are shown
 - **THEN** none of them shows the language select
 
 #### Scenario: web-client/R20-S3 The switch sits at its place on the page
 - **GIVEN** an anonymous user on `/login` and on `/set-password`
 - **WHEN** the pages are rendered
-- **THEN** the select comes before the page title in the DOM, is the first tab stop, and is outside the form
+- **THEN** the select is inside the banner landmark (the band), which comes before `<main>` in the DOM; the select is outside `<main>` and outside the form
+- **AND** the select is the first tab stop, before the page title's controls and the form
 
 #### Scenario: web-client/R20-S4 The select shows endonyms with their own language
 - **GIVEN** the UI language is `en`
@@ -515,6 +519,12 @@ SHALL NOT change language by itself (R20-S7). The select SHALL fit a 360-pixel s
 - **GIVEN** the local stack is running, the browser has a 360-pixel-wide screen and the UI language is `ru`
 - **WHEN** an anonymous user opens the login page, and in another run a logged-in user opens the Profile menu
 - **THEN** the public language select and the signed-in language options are reachable and inside the viewport in their respective runs, and neither page has horizontal scrolling
+
+#### Scenario: web-client/R20-S10 The select shows while the login page waits or fails to start
+- **GIVEN** a held current-user request, and in another run a failed one, on `/login`, in `en` and in `ru`
+- **WHEN** the route starts and the loading text or the startup error is shown
+- **THEN** the band with the language select is shown above `<main>` and the choice works as in R20-S5
+- **AND** the band does not move when the loading text is replaced by the form
 
 ### Requirement: R15 Russian strings
 
@@ -1306,9 +1316,10 @@ For signed-in page scenarios that refer to the former app header, read the accou
 
 #### Scenario: web-client/R36-S27 Signed-in navigation appears only on signed-in pages
 - **GIVEN** a viewport below 64rem
-- **WHEN** the login page, set-password page, not-found page, startup loading or startup error is shown
+- **WHEN** the login page, set-password page, the not-found page for an anonymous user, startup loading or startup error is shown
 - **THEN** the phone title and tab bars are absent
-- **AND** the public login and set-password pages still have their own titles and interface language selects
+- **AND** the public login and set-password pages still have their own titles and interface language selects, in the band (R43)
+- **AND** the not-found page for a signed-in user is not in this list: it is a signed-in page with the title and tab bars (R44-S1)
 
 ### Requirement: R37 Data table semantics
 
@@ -1483,3 +1494,90 @@ The page header SHALL be one row: the title and a muted count on the left, the a
 - **THEN** the plain title's bottom margin equals the block space token
 - **AND** the title inside the page header has no bottom margin
 - **AND** the page header itself has a computed bottom margin of 0 and a bottom padding equal to the block space token
+
+### Requirement: R43 Public frame and form layout
+
+The login and set-password pages SHALL share one public frame: a banner-landmark band above `<main>` with the wordmark and the interface language select (R20), and below it a centred `--form-width` form column that starts `--login-top-offset` under the band from 40rem and `--space-section` under it below 40rem. The band SHALL stay while `/login` shows its loading text or startup error. The form SHALL NOT be vertically centred, so a banner grows it downward only.
+
+#### Scenario: web-client/R43-S1 The band is a banner landmark before main with a plain wordmark
+- **GIVEN** an anonymous user on `/login` and on `/set-password` in `en` and in `ru`
+- **WHEN** the page is rendered
+- **THEN** one top-level `<header>` with the banner role, filled with `--color-rail`, comes before the one `<main>` in the DOM, and holds the wordmark "teachdash" as plain text with `translate="no"` that is not a link, and the language select
+- **AND** the band holds no heading and the page's only heading is the title in `<main>`
+- **AND** the Tab order starts with the select, then the email field, the password field, its Show button and the submit button on `/login`
+
+#### Scenario: web-client/R43-S2 The band keeps its look and height
+- **GIVEN** the local stack is running, `/login` and `/set-password` at 1280 and at 360 CSS pixels, in `en` and in `ru`
+- **WHEN** the band is measured and its rules are read
+- **THEN** its fill is `--color-rail`, it has a `--color-divider` line below it and no shadow, and its height equals `--topbar-height` at 360 and at 1280 (at least that when the content wraps)
+- **AND** the wordmark is at the start and the select at the end, both inside the viewport, and the document has no horizontal scrolling
+- **AND** at 320 CSS pixels or with large text the select drops below the wordmark inside the band, with no overflow or clipped focus ring
+
+#### Scenario: web-client/R43-S3 The form column is narrow and centred
+- **GIVEN** `/login` at 1280 and at 360 CSS pixels, and `/set-password` at 1280
+- **WHEN** the form's fields are measured
+- **THEN** at 1280 the form column is `--form-width` wide and centred, and each input is `--form-width` wide, never wider than the screen minus `--space-group` on each side
+- **AND** at 360 each input is the screen width minus `--space-group` on each side
+- **AND** the submit button width follows R27-S9
+
+#### Scenario: web-client/R43-S4 The form top is measured from the band and does not move
+- **GIVEN** `/login` at 1280x800, at 600 CSS pixels wide, and in a 1280x400 window, in separate runs
+- **WHEN** the top of the title is measured from the bottom edge of the band
+- **THEN** at 1280 wide it equals `--login-top-offset`, and at 600 wide, below 40rem (640 CSS pixels), it equals `--space-section`; in the 400-pixel-high window it is still below the band and the submit button can be reached by scrolling
+- **AND** after a failed login, or with the unreachable or session-ended banner shown, the title's top is at the same position and only the content below it moves down
+- **AND** the page is not vertically centred
+
+#### Scenario: web-client/R43-S5 Set-password uses the same frame and offset
+- **GIVEN** `/set-password` with a link token, one with a rejected password hint and a form-level error, and one without a token, at 1280 and at 360 CSS pixels
+- **WHEN** each page is rendered
+- **THEN** each has the band, and the title is at the same offset from the band as on `/login` at the same width
+- **AND** with a hint and a form-level error the form grows downward and the page scrolls on a short window, with the submit button reachable
+- **AND** without a token the title and its alert show in the same frame and no form is shown
+
+#### Scenario: web-client/R43-S6 The banner under the title keeps its gap above the first field
+- **GIVEN** `/login` with the unreachable banner, then with the session-ended banner, then with both, at 1280 and at 360 CSS pixels, in `en` and in `ru`, and `Page.module.css` read as text
+- **WHEN** the banners and the first field's label are measured
+- **THEN** the bottom of each banner is at least `--space-block` above the top of the next banner or of the label, and the banners come directly after the title
+- **AND** the rule that sets that gap in `Page.module.css` lists the new form layout's class as well as the existing ones, so login leaving the reading layout does not remove it
+
+#### Scenario: web-client/R43-S7 The login help line wraps without a lone last word
+- **GIVEN** `/login` at 1280 and at 360 CSS pixels in `ru`, and in `en`, and `Text.module.css` read as text
+- **WHEN** the help line under the form is rendered
+- **THEN** the shared `Text` rule has `text-wrap: pretty` and the help line text is unchanged
+- **AND** where the browser supports it, the last line of the Russian line at 360 holds more than one word
+
+### Requirement: R44 Not-found page
+
+The not-found page SHALL offer a link to the start page. For a signed-in user it SHALL be a page inside the signed-in frame (R36), leaving for `/login` when the user logs out or the session ends (R44-S5). While the session check loads it SHALL show only plain loading text. For an anonymous user, and when the session check failed, it SHALL be a bare text page that never depends on the backend.
+
+#### Scenario: web-client/R44-S1 A signed-in user sees not found inside the frame
+- **GIVEN** a logged-in teacher, in separate runs at 1280 and at 360 CSS pixels, in `en` and in `ru`
+- **WHEN** `/no-such-page` is opened directly, and in another run reached by in-app navigation (a test reaches a dead path by a history push to `/no-such-page` followed by a `popstate` event, since no in-app link leads to an unknown path)
+- **THEN** at 1280 the rail with the Profile menu is shown (`--content-width` page, a failed Log out as an alert under the h1), and at 360 the title bar and the fixed tab bar are shown
+- **AND** the page's h1 is the not-found title, followed by the message and the link to the start page, and the content is at most `--content-width` wide
+- **AND** after in-app navigation the focus is on that h1, and the page has no interface language select and no horizontal scrolling
+
+#### Scenario: web-client/R44-S2 A failed Log out shows an alert on the signed-in not-found page
+- **GIVEN** a logged-in teacher on `/no-such-page` and a logout request that fails
+- **WHEN** the teacher chooses Log out in the Profile menu
+- **THEN** the danger alert is shown under the h1 and the teacher stays on the page, with the same text as R36-S11
+
+#### Scenario: web-client/R44-S3 An anonymous user sees the bare page
+- **GIVEN** an anonymous user, and in another run a failed session check, at 1280 and at 360 CSS pixels, in `en` and in `ru`
+- **WHEN** `/no-such-page` is opened directly
+- **THEN** the page is the not-found title, the message and the link to the start page in a `<main>`, without the band, the rail, the title or tab bar, or a language select
+- **AND** the link goes to `/`, and the page has no horizontal scrolling
+- **AND** the page is shown although the backend is not reachable (R11-S2)
+
+#### Scenario: web-client/R44-S4 Not found waits for the session check
+- **GIVEN** a held current-user request on `/no-such-page`, in `en` and in `ru`
+- **WHEN** the route starts
+- **THEN** the page body shows `ui.loading` in plain text, without the rail, the bars, the band, the select or the not-found text; the plain text is not a banner or status message
+- **AND** when the request returns, the signed-in or the bare version replaces it as R44-S1 or R44-S3 says
+
+#### Scenario: web-client/R44-S5 Log out success or session end leaves the signed-in not-found page
+- **GIVEN** a logged-in teacher on `/no-such-page`, in separate runs with a Log out request that succeeds, one that returns 401 `UNAUTHENTICATED`, and a session end reported by the app's shared 401 handler (a request of the app answers 401 `UNAUTHENTICATED`; the page sends no request of its own)
+- **WHEN** the teacher chooses Log out in the Profile menu, or the shared 401 handler reports the session end
+- **THEN** the app goes to `/login` and the history entry of `/no-such-page` is replaced, so Back does not return to it
+- **AND** after a Log out, whether it succeeded or returned 401, the login h1 has focus (R36-S10), and after a session end reported by the 401 handler the session-ended message is shown and focus is not moved (R36-S17)
+- **AND** the signed-in navigation is gone, and the page is not left as a bare not-found page

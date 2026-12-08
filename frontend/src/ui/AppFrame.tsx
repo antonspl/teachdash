@@ -95,17 +95,21 @@ export function AppFrame() {
 
   return (
     <LogoutFailed value={logoutMessage}>
-      <a
-        href={`#${MAIN_ID}`}
-        className={styles.skipLink}
-        onClick={(event) => {
-          // Move focus without adding a hash to the router's URL.
-          event.preventDefault()
-          document.getElementById(MAIN_ID)?.focus()
-        }}
-      >
-        {t('frame.skipToMain')}
-      </a>
+      {/* Only the signed-in frame has navigation to skip; the anonymous and loading
+          not-found pages stay bare (web-client R44). */}
+      {user ? (
+        <a
+          href={`#${MAIN_ID}`}
+          className={styles.skipLink}
+          onClick={(event) => {
+            // Move focus without adding a hash to the router's URL.
+            event.preventDefault()
+            document.getElementById(MAIN_ID)?.focus()
+          }}
+        >
+          {t('frame.skipToMain')}
+        </a>
+      ) : null}
       <div className={user && (wide ? styles.withRail : styles.withTabs)}>
         {wide ? navigation : null}
         <div ref={column} className={styles.column}>

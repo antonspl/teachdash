@@ -526,3 +526,58 @@ test('[web-client/R36-S2] Only the rail layout takes the full viewport height', 
   expect(rule(css, '.withRail')).toContain('min-height: 100vh;')
   expect(squash(css).match(/min-height/g)).toHaveLength(1)
 })
+
+test('[web-client/R43-S2] The band rules', () => {
+  // given PublicFrame.module.css
+  const css = ui('PublicFrame')
+
+  // when the band rule is read
+  const band = rule(css, '.band')
+
+  // then it is the rail fill with a divider below, no shadow, a minimum height of the
+  // top bar, and it wraps
+  expect(band).toContain('background: var(--color-rail);')
+  expect(band).toContain(
+    'border-block-end: var(--border-width) solid var(--color-divider);',
+  )
+  expect(band).toContain('min-block-size: var(--topbar-height);')
+  expect(band).toContain('flex-wrap: wrap;')
+  expect(band).toContain('padding: var(--space-adjacent) var(--space-group);')
+  expect(css).not.toContain('shadow')
+})
+
+test('[web-client/R43-S4] The form layout offsets the title from the band', () => {
+  // given Page.module.css
+  const css = ui('Page')
+
+  // when the form rule and its wide variant are read
+  const form = rule(css, '.form')
+
+  // then the offset is --space-section below 40rem and --login-top-offset from 40rem
+  expect(form).toContain('padding-block-start: var(--space-section);')
+  expect(form).toContain(
+    'inline-size: min(var(--form-width), 100% - 2 * var(--space-group));',
+  )
+  expect(squash(css)).toMatch(
+    /@media \(min-width: 40rem\) \{[^@]*\.form \{ padding-block-start: var\(--login-top-offset\);/,
+  )
+  // and nothing centres it vertically
+  expect(css).not.toMatch(/\.form[^}]*(min-block-size|min-height|100vh)/)
+})
+
+test('[web-client/R43-S6] The banner gap rule lists the form layout', () => {
+  // given Page.module.css
+  const css = squash(ui('Page'))
+
+  // when the banner gap rule is read
+  // then it lists the form class beside the reading and intro ones
+  expect(css).toContain(
+    ":is(.page, .form, .intro) > :is([role='status'], [role='alert']) { margin-bottom: var(--space-block); }",
+  )
+})
+
+test('[web-client/R43-S7] The shared Text rule wraps lines prettily', () => {
+  // given Text.module.css
+  // when the .text rule is read, then it has text-wrap: pretty
+  expect(rule(ui('Text'), '.text')).toContain('text-wrap: pretty;')
+})
