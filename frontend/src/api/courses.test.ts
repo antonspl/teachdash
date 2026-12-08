@@ -28,7 +28,7 @@ const valid = {
   targetLanguage: null,
 }
 
-test('a course list answer that is not a list is rejected', async () => {
+test('a course list answer that is not a page is rejected', async () => {
   answer({ courses: [] })
   await expect(listCourses()).rejects.toThrow('not a page')
 })

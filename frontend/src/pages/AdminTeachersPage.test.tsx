@@ -2217,11 +2217,16 @@ test('[web-admin-teachers/R1-S8] A refresh whose later page fails keeps the prev
     if (path === 'admin/teachers' && method === 'GET') {
       const page = Number(new URLSearchParams(query).get('page') ?? '0')
       if (!issued) {
-        return Promise.resolve(jsonPage([teacher()]))
+        return Promise.resolve(
+          jsonPage([teacher(), teacher({ id: '11', name: 'Boris Berg' })]),
+        )
       }
       return Promise.resolve(
         page === 0
-          ? json({ items: [teacher()], total: 2 })
+          ? json({
+              items: [teacher({ id: '12', name: 'Clara Cox' })],
+              total: 3,
+            })
           : problem(500, 'INTERNAL_ERROR'),
       )
     }
@@ -2236,6 +2241,9 @@ test('[web-admin-teachers/R1-S8] A refresh whose later page fails keeps the prev
 
   const alert = await screen.findByRole('alert')
   expect(alert.textContent).toBe(en.errors.INTERNAL_ERROR)
-  expect(pageHeader().getByText('1', { exact: true })).toBeTruthy()
-  expect(teacherRows()).toHaveLength(1)
+  expect(pageHeader().getByText('2', { exact: true })).toBeTruthy()
+  expect(teacherRows()).toHaveLength(2)
+  expect(screen.getByText('Anna Smith')).toBeTruthy()
+  expect(screen.getByText('Boris Berg')).toBeTruthy()
+  expect(screen.queryByText('Clara Cox')).toBeNull()
 })
