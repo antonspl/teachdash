@@ -30,7 +30,7 @@ Decided by the main agent on the engineer's delegation (unattended run: "impleme
 - D15. A refresh that fails on a later page behaves as a failed refresh does today (web-admin-teachers R1-S8): the previous full list and count stay, with the error alert and Try again, and no partial list replaces them. Reason: follow the existing failed-refresh behaviour (decided by the main agent on the engineer's delegation).
 - D16. Pass 1 (tests phase): accounts R4-S11 spies the new paged query instead of the old `findByRoleOrderByName`; pass 1 added the only stub, `TeacherListRepository` (`findTeachersPage`, `countTeachers`), implemented in pass 2. Reason: the old method no longer serves the list. Undo: rename in pass 2 with the approved test's spy.
 - D17. Code review F3 (marked "issue") is fixed in this PR: the search term is lowered and ё-folded in SQL on both sides (`translate(lower(:pattern), 'ё', 'е')`), not in Java, so Java and PostgreSQL folding cannot differ. Reason: the project rule to fix review follow-ups in the same PR. Undo: fold the term in Java again. Report: code-gate-reviewer-1.md.
-- D18. A `q` with a NUL character or a lone surrogate gives 400 `INVALID_FORMAT` on field `q` (api-errors R1), without echoing the value, instead of a 500. Reason: code review F1; PostgreSQL rejects zero bytes. Undo: relax the check in `LikePattern.forSearch`. Report: code-gate-reviewer-1.md.
+- D18. A `q` with a NUL character or a lone surrogate gives 400 `VALIDATION_FAILED` with `errors` `[{q, INVALID_FORMAT}]` (api-errors R1, R2), without echoing the value, instead of a 500. Reason: code review F1; PostgreSQL rejects zero bytes. Undo: relax the check in `LikePattern.forSearch`. Report: code-gate-reviewer-1.md.
 
 ## Research
 
