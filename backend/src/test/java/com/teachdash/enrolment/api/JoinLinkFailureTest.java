@@ -52,6 +52,6 @@ class JoinLinkFailureTest extends ApiTest {
 		assertNull(visitor.cookie("SESSION"));
 		assertEquals(sessionsBefore, jdbc.sql("select count(*) from spring_session").query(Long.class).single());
 		// and teacher A's list is empty
-		teacher.get("/api/teacher/students").then().statusCode(200).body("$", empty());
+		teacher.get("/api/teacher/students").then().statusCode(200).body("items", empty());
 	}
 }

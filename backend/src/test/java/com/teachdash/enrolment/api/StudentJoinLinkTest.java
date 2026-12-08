@@ -59,8 +59,8 @@ class StudentJoinLinkTest extends ApiTest {
 		response.then().statusCode(200).body("teacherId", equalTo(teacherA.toString()));
 		// and the student is in teacher A's list with the name "Анна"
 		teacher.get(STUDENTS).then().statusCode(200)
-				.body("id", contains(student.toString()))
-				.body("name", contains("Анна"));
+				.body("items.id", contains(student.toString()))
+				.body("items.name", contains("Анна"));
 		// and the email and time zone are unchanged
 		var stored = jdbc.sql("select email || '|' || time_zone from users where id = :id")
 				.param("id", student)
@@ -92,8 +92,8 @@ class StudentJoinLinkTest extends ApiTest {
 		// then the response is 409 with code STUDENT_EXISTS
 		response.then().statusCode(409).body("code", equalTo("STUDENT_EXISTS"));
 		// and the student is still in teacher B's list, and teacher A's list is empty
-		loggedInAs("b@example.com").get(STUDENTS).then().statusCode(200).body("id", contains(student.toString()));
-		loggedInAs("a@example.com").get(STUDENTS).then().statusCode(200).body("$", empty());
+		loggedInAs("b@example.com").get(STUDENTS).then().statusCode(200).body("items.id", contains(student.toString()));
+		loggedInAs("a@example.com").get(STUDENTS).then().statusCode(200).body("items", empty());
 	}
 
 	@Test
@@ -137,7 +137,7 @@ class StudentJoinLinkTest extends ApiTest {
 		// then the join response is 200
 		response.then().statusCode(200);
 		// and the student is in teacher A's list
-		teacher.get(STUDENTS).then().statusCode(200).body("id", contains(student.toString()));
+		teacher.get(STUDENTS).then().statusCode(200).body("items.id", contains(student.toString()));
 	}
 
 	@Test

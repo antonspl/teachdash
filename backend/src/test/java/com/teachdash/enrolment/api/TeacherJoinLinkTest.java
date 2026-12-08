@@ -148,8 +148,8 @@ class TeacherJoinLinkTest extends ApiTest {
 		assertNotEquals(viewA.<String>path("link"), viewB.<String>path("link"));
 		// and the new student is in teacher B's list and not in teacher A's
 		join.then().statusCode(201);
-		b.get(STUDENTS).then().statusCode(200).body("id", contains(join.<String>path("studentId")));
-		a.get(STUDENTS).then().statusCode(200).body("$", empty());
+		b.get(STUDENTS).then().statusCode(200).body("items.id", contains(join.<String>path("studentId")));
+		a.get(STUDENTS).then().statusCode(200).body("items", empty());
 	}
 
 	@Test

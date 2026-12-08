@@ -261,8 +261,8 @@ class UnassignCourseTest extends ApiTest {
 		// and teacher A can log in again, has both courses, has no student, and the lists of the students of both courses are empty
 		TestClient teacher = newClient();
 		teacher.login("a@example.com", "teacher-pass-1").then().statusCode(200);
-		teacher.get("/api/teacher/courses").then().statusCode(200).body("size()", equalTo(2));
-		teacher.get("/api/teacher/students").then().statusCode(200).body("$", empty());
+		teacher.get("/api/teacher/courses").then().statusCode(200).body("total", equalTo(2));
+		teacher.get("/api/teacher/students").then().statusCode(200).body("items", empty());
 		for (UUID course : List.of(english, literature)) {
 			teacher.get("/api/teacher/courses/" + course + "/students").then().statusCode(200).body("$", empty());
 		}

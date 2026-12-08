@@ -40,6 +40,6 @@ class TeacherDeactivationFailureTest extends ApiTest {
 		// and teacher A can log in
 		newClient().login("a@example.com", "teacher-pass-1").then().statusCode(200);
 		// and the student is still in teacher A's list
-		teacher.get("/api/teacher/students").then().statusCode(200).body("id", contains(student.toString()));
+		teacher.get("/api/teacher/students").then().statusCode(200).body("items.id", contains(student.toString()));
 	}
 }
