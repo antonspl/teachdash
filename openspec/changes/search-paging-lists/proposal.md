@@ -9,6 +9,7 @@ Source: issue #204 and its Clarify comment. The engineer's decisions, as given:
 3. Search fields: teachers and students by name and email; courses by title.
 4. Teacher scoping: a teacher's search and paging return only that teacher's students and courses; tests cover another teacher's data (issue Decisions).
 5. Question (AskUserQuestion): "May the change add a PostgreSQL extension (pg_trgm/unaccent)?" Chosen option: "No extension (Recommended)". The search is plain `lower()`/`ILIKE` matching, with no new PostgreSQL extension.
+6. The engineer's own decision (session 2026-12-08), answering "Убрать эти 5 фронтовых сценариев из спеки и продолжить без тебя?": "да. и запиши это решение". The scenarios `web-admin-teachers/R1-S10`, `R1-S11`, `R1-S12` and `web-content-structure/R1-S8`, `R1-S9` are dropped from the spec deltas. The frontend shape fix (`listTeachers`/`listCourses` read `{items, total}`, fetch all pages, throw on a non-page body) has no visible change; it stays in the change and is proven by Vitest in task 4.1 without scenario IDs. The existing scenarios describe the visible behaviour. Reason: frontend scenarios cannot be covered by tests in pass 1 (frontend tests belong to pass 2), so the delegated tests gate cannot pass (`gate-check tests` failed only on `coverage` red, CI run 48091360200), and an invisible adaptation needs no scenario.
 
 Decided by the main agent on the engineer's delegation (unattended run: "implement #204 in the delegation mode. Do everything yourself"); each is the option easiest to undo, and the engineer can overrule any of them at a gate:
 
@@ -43,7 +44,7 @@ The three lists are unpaged and unsearchable, which does not scale to about 1000
 - `GET /api/admin/teachers`, `GET /api/teacher/students` and `GET /api/teacher/courses` accept `page`, `size` and `q` and return `{items, total}` (list-paging R1, accounts R12, student-enrolment R2, courses R3).
 - Search is a case-insensitive substring match for Latin and Cyrillic text, with ё and е equal and the LIKE wildcards literal.
 - Teachers are ordered by name and then `id` (the same name order the student list uses); students and courses keep their order, and all three get an `id` tie-breaker.
-- The admin teachers page and the Courses page load every page (size 100) and look the same as before; a body that is not a page shows the load-error state (web-admin-teachers R1, web-content-structure R1).
+- The admin teachers page and the Courses page load every page (size 100) and look the same as before; a body that is not a page shows the load-error state. Proven by Vitest, no new scenarios (decision 6; web-admin-teachers R1, web-content-structure R1 only get the added AND of R1-S8).
 
 ## Capabilities
 
@@ -56,8 +57,8 @@ The three lists are unpaged and unsearchable, which does not scale to about 1000
 - `accounts` R12 (teacher list: shape, search, order).
 - `courses` R3 (course list: shape, search, paging).
 - `student-enrolment` R2 (student list: shape, search, paging; the admin's per-teacher list stays unpaged).
-- `web-admin-teachers` R1 (loads every page, load-error on a non-page).
-- `web-content-structure` R1 (the same for the Courses page).
+- `web-admin-teachers` R1 (loads every page, load-error on a non-page; proven by Vitest, no new scenarios; one added AND on R1-S8).
+- `web-content-structure` R1 (the same for the Courses page; no new scenarios).
 
 `api-errors` needs no delta: R1-S9 already pins `REQUIRED`, `INVALID_TYPE` and `TOO_LONG` for query parameters, and a range violation uses the existing `INVALID_FORMAT` mapping (list-paging R1-S4).
 
