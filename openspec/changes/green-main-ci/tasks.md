@@ -31,7 +31,7 @@ Each group fixes only reads right after `goto`, `setViewportSize`, `click` or `w
 
 ## 5. Proofs (PR block "Proofs")
 
-- [ ] 5.1 20 repeats of `menu.spec.ts` R35-S5, `menu.spec.ts:301` and `selectArrow.spec.ts` R13-S5 on phone-chrome and phone-safari (locally; local WebKit differs from CI WebKit, so 5.2 is the decisive proof). If R35-S5 fails, read the trace and fix it in this change; if not, list it as unexplained with the run links.
+- [x] 5.1 20 repeats of `menu.spec.ts` R35-S5, `menu.spec.ts:301` and `selectArrow.spec.ts` R13-S5 on phone-chrome and phone-safari (locally; local WebKit differs from CI WebKit, so 5.2 is the decisive proof). If R35-S5 fails, read the trace and fix it in this change; if not, list it as unexplained with the run links.
 - [ ] 5.2 Ten serial `gh workflow run ci.yml --ref green-main-ci` runs on the final head (all 3 projects, all jobs green), started one after another; record the run links. Any new flake found is fixed or listed with its run link.
 - [ ] 5.3 Note in the PR: the explanation of merge-while-red and follow-up issue #310; the local 3,000-teacher failures logged and not fixed.
 
