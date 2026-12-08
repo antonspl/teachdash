@@ -137,7 +137,7 @@
 
 .position {
   flex: none;
-  min-inline-size: 3ch;
+  min-inline-size: var(--space-section);
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }

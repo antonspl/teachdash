@@ -20,6 +20,10 @@
   gap: var(--space-inline) var(--space-button-gap);
 }
 
+.reserved {
+  block-size: var(--control-height);
+}
+
 .count {
   color: var(--color-text-muted);
   font-size: var(--text-base);

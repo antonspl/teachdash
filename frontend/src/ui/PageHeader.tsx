@@ -10,12 +10,16 @@ export function PageHeader({
   title,
   count,
   action,
+  reserveAction,
   phoneTitleBar,
   back,
 }: {
   title: string
   count?: string
   action?: ReactNode
+  // Keeps the action's height while it is not there yet (below 64rem it is a row of its own),
+  // so its arrival moves nothing below the header.
+  reserveAction?: boolean
   phoneTitleBar?: boolean
   // The phone title bar's back button and parent line; pass it only below 64rem.
   back?: Back
@@ -33,10 +37,14 @@ export function PageHeader({
           {title}
         </Title>
       )}
-      {count || action ? (
+      {count || action || reserveAction ? (
         <div className={styles.rest}>
           {count ? <span className={styles.count}>{count}</span> : null}
-          {action ? <div className={styles.action}>{action}</div> : null}
+          {action ? (
+            <div className={styles.action}>{action}</div>
+          ) : reserveAction ? (
+            <div className={`${styles.action} ${styles.reserved}`} />
+          ) : null}
         </div>
       ) : null}
     </div>

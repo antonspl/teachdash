@@ -40,6 +40,38 @@ test('[web-content-structure/R5-S9] The page fits a 360 px screen', async ({
   baseURL,
 }) => {
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  // The header reserves the action's row: the text that replaces "Loading" starts at the same y.
+  let answer: () => void = () => undefined
+  const gate = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  const heldLessons = '**/api/teacher/courses/c1/lessons'
+  await page.route(heldLessons, async (route) => {
+    await gate
+    await route.fulfill({ json: [] })
+  })
+  await page.route('**/api/teacher/courses/c1', (route) =>
+    route.fulfill({
+      json: {
+        id: 'c1',
+        title: 'English B1',
+        instructionLanguage: 'en',
+        targetLanguage: null,
+      },
+    }),
+  )
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.goto('/teacher/courses/c1')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    en.lessons.pageTitleFallback,
+  )
+  await expect(page.getByText(en.ui.loading)).toBeVisible()
+  const loadingBox = (await page.getByText(en.ui.loading).boundingBox())!
+  answer()
+  await expect(page.getByText(en.lessons.empty)).toBeVisible()
+  const emptyBox = (await page.getByText(en.lessons.empty).boundingBox())!
+  expect(emptyBox.y).toBe(loadingBox.y)
+  await page.unroute(heldLessons)
   await mockCoursePage(page)
   for (const code of ['en', 'ru'] as const) {
     if (code === 'ru') await chooseLanguage(page, 'ru')
@@ -305,6 +337,32 @@ async function focusedName(page: Page) {
     return el.getAttribute('aria-label') ?? el.textContent?.trim() ?? el.tagName
   })
 }
+
+test('[web-content-structure/R7-S1] A disabled Up or Down shows at the disabled opacity', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockCourse(page, ['Greetings', 'Short'])
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/teacher/courses/c1')
+  const up = page.getByRole('button', { name: 'Up: Greetings' })
+  await expect(up).toBeDisabled()
+  const [token, opacity, enabled] = await Promise.all([
+    page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue(
+        '--opacity-disabled',
+      ),
+    ),
+    up.evaluate((node) => getComputedStyle(node).opacity),
+    page
+      .getByRole('button', { name: 'Down: Greetings' })
+      .evaluate((node) => getComputedStyle(node).opacity),
+  ])
+  expect(Number(opacity)).toBe(Number(token))
+  expect(enabled).toBe('1')
+})
 
 test('[web-content-structure/R8-S3] Keyboard order, Escape and focus return', async ({
   page,

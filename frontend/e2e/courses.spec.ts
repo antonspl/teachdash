@@ -541,6 +541,7 @@ test('[web-content-structure/R5-S1] A course title opens the course page', async
   await expect(heading).toHaveCount(1)
   await expect(heading).toHaveText('English B1')
   await expect(heading).toBeFocused()
+  await expect(page.getByRole('button', { name: en.lessons.add })).toBeVisible()
   await expect(
     page.getByRole('navigation').getByRole('link', { name: en.rail.courses }),
   ).toHaveAttribute('aria-current', 'page')

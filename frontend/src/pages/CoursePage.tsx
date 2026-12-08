@@ -141,7 +141,11 @@ function CourseView({ courseId }: { courseId: string }) {
       pendingFocus.current()?.focus()
       pendingFocus.current = undefined
     }
-  }, [creating, renaming, deleting, settled])
+    // A reload that finds the course gone removes the focused button: the h1 takes focus.
+    if (notFound && document.activeElement === document.body) {
+      ;(document.querySelector('main h1') as HTMLElement | null)?.focus()
+    }
+  }, [creating, renaming, deleting, settled, notFound])
 
   function rowButton(kind: RowButton, id: string) {
     return rowButtons.get(`${kind}:${id}`)
@@ -243,6 +247,8 @@ function CourseView({ courseId }: { courseId: string }) {
     const gone = failure !== undefined && isNotFound(failure)
     if (gone) {
       dropGone(lesson.id)
+      // The pressed row is gone: focus moves to its neighbour now, not after the reload.
+      setSettled((count) => count + 1)
     } else if (failure !== undefined) {
       setStatus({ kind: 'error' })
     }
@@ -316,6 +322,7 @@ function CourseView({ courseId }: { courseId: string }) {
       <PageHeader
         title={title}
         phoneTitleBar
+        reserveAction={!loaded && !notFound}
         back={
           wide
             ? undefined
@@ -365,9 +372,9 @@ function CourseView({ courseId }: { courseId: string }) {
             <StatusMessage tone="danger">
               {t('lessons.courseNotFound')}
             </StatusMessage>
-            <p>
+            <Text>
               <TextLink to="/teacher">{t('lessons.toCourses')}</TextLink>
-            </p>
+            </Text>
           </>
         ) : loadError ? (
           <ErrorWithRetry
@@ -402,7 +409,6 @@ function CourseView({ courseId }: { courseId: string }) {
                     <Button
                       ref={button('rename')}
                       variant="muted"
-                      rowAction
                       ariaLabel={t('lessons.rename.actionFor', {
                         title: lesson.title,
                       })}
@@ -419,7 +425,6 @@ function CourseView({ courseId }: { courseId: string }) {
                     <Button
                       ref={button('up')}
                       variant="muted"
-                      rowAction
                       disabled={index === 0}
                       ariaLabel={t('lessons.move.upFor', {
                         title: lesson.title,
@@ -431,7 +436,6 @@ function CourseView({ courseId }: { courseId: string }) {
                     <Button
                       ref={button('down')}
                       variant="muted"
-                      rowAction
                       disabled={index === lessons.length - 1}
                       ariaLabel={t('lessons.move.downFor', {
                         title: lesson.title,
@@ -443,7 +447,6 @@ function CourseView({ courseId }: { courseId: string }) {
                     <Button
                       ref={button('delete')}
                       variant="muted"
-                      rowAction
                       ariaLabel={t('lessons.delete.actionFor', {
                         title: lesson.title,
                       })}

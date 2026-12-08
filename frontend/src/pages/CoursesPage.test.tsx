@@ -220,7 +220,10 @@ test('[web-content-structure/R1-S1] Each course is shown with its title and lang
 
 test('[web-content-structure/R5-S1] A course title opens the course page', async () => {
   setWide(true)
-  backend()
+  backend({
+    'GET teacher/courses/100': () => json(course()),
+    'GET teacher/courses/100/lessons': () => json([]),
+  })
   open()
 
   const link = await screen.findByRole('link', { name: 'English B1' })
@@ -232,6 +235,9 @@ test('[web-content-structure/R5-S1] A course title opens the course page', async
   })
   expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
   await waitFor(() => expect(document.activeElement).toBe(heading))
+  expect(
+    await screen.findByRole('button', { name: en.lessons.add }),
+  ).toBeTruthy()
   expect(
     screen
       .getByRole('link', { name: en.rail.courses })
