@@ -1,6 +1,7 @@
 package com.teachdash.enrolment.api;
 
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
@@ -52,6 +53,6 @@ class JoinLinkFailureTest extends ApiTest {
 		assertNull(visitor.cookie("SESSION"));
 		assertEquals(sessionsBefore, jdbc.sql("select count(*) from spring_session").query(Long.class).single());
 		// and teacher A's list is empty
-		teacher.get("/api/teacher/students").then().statusCode(200).body("items", empty());
+		teacher.get("/api/teacher/students").then().statusCode(200).body("items", empty()).body("total", equalTo(0));
 	}
 }

@@ -359,7 +359,7 @@ class JoinLinkTest extends ApiTest {
 		}
 		// and no account is created, and teacher A's list is empty
 		assertEquals(usersBefore, userCount());
-		teacherA2.get(STUDENTS).then().statusCode(200).body("items", empty());
+		teacherA2.get(STUDENTS).then().statusCode(200).body("items", empty()).body("total", equalTo(0));
 	}
 
 	@Test

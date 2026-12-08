@@ -40,7 +40,9 @@ class StudentRemovalTest extends ApiTest {
 
 		// then the response is 204, the student is not in teacher A's list, teacher A is not in the student's list
 		response.then().statusCode(204);
-		teacher.get(STUDENTS).then().statusCode(200).body("items.id", not(hasItem(student.toString())));
+		teacher.get(STUDENTS).then().statusCode(200)
+				.body("items.id", not(hasItem(student.toString())))
+				.body("total", equalTo(0));
 		studentClient.get(TEACHERS).then().statusCode(200).body("id", not(hasItem(teacherA.toString())));
 		// and the student can still log in
 		newClient().login("student@example.com", "student-pass-1").then().statusCode(200);
