@@ -238,3 +238,23 @@ test('a message keyed by field and code overrides only that field', () => {
     email: 'Pick one',
   })
 })
+
+test('[web-profile/R5-S7] A remembered element that left the page gets no restore while the hook stays mounted', () => {
+  // given: the focus is on the email field when the request starts
+  const h = setup()
+  const email = screen.getByLabelText('email')
+  email.focus()
+  act(() => h.api().rememberFocus(email.closest('form') as HTMLFormElement))
+  const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+
+  // when: the field is removed while the request runs, then the request ends
+  h.update({ showEmail: false })
+  act(() => h.api().endRequest())
+  h.update({ showEmail: false, disabled: false })
+
+  // then
+  expect(email.isConnected).toBe(false)
+  expect(focus).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(document.body)
+  focus.mockRestore()
+})

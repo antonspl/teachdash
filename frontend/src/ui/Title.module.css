@@ -6,6 +6,7 @@
   font-size: var(--text-title);
   font-weight: var(--weight-strong);
   line-height: var(--line-height-tight);
+  text-wrap: balance;
 }
 
 .noMargin {

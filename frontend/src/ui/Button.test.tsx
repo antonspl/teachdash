@@ -152,3 +152,63 @@ test('[web-client/R29-S2] the CSS puts both labels in one grid cell, rendered on
   expect(css).toMatch(/\.label,\s*\.inactive\s*\{[^}]*grid-area:\s*1\s*\/\s*1/)
   expect(css).toMatch(/\.inactive\s*\{[^}]*visibility:\s*hidden/)
 })
+
+test('[web-client/R45-S4] the reserve option holds both labels in one cell, the other one hidden, and a plain button renders as before', () => {
+  render(
+    <Button reserveLabel="Hide" ariaLabel="Show password">
+      Show
+    </Button>,
+  )
+  const button = screen.getByRole('button', { name: 'Show password' })
+  const reserve = button.querySelector('[data-label]')
+  expect(reserve?.getAttribute('data-label')).toBe('Hide')
+  expect(reserve?.getAttribute('aria-hidden')).toBe('true')
+  expect(reserve?.className).toContain('reserve')
+  expect(button.textContent).toBe('Show')
+  expect(button.querySelector('span > span')?.textContent).toBe('Show')
+  cleanup()
+  render(<Button reserveLabel="Hide">Show</Button>)
+  expect(screen.getByRole('button', { name: 'Show' })).toBeTruthy()
+  cleanup()
+  render(<Button>Show</Button>)
+  expect(screen.getByRole('button', { name: 'Show' }).children).toHaveLength(0)
+  const css = readFileSync(`${import.meta.dirname}/Button.module.css`, 'utf8')
+  expect(css).toMatch(/\.reserve\s*\{[^}]*visibility: hidden;/)
+  expect(css).toMatch(/\.reserve::before\s*\{[^}]*content: attr\(data-label\)/)
+})
+
+test('[web-client/R45-S4] with the option and a busy label the busy grid is the only one rendered', () => {
+  render(
+    <Button busy busyLabel="Saving…" reserveLabel="Hide">
+      Save
+    </Button>,
+  )
+  const button = screen.getByRole('button', { name: 'Saving…' })
+  expect(button.querySelector('[data-label]')).toBeNull()
+  expect(button.textContent).toBe('SaveSaving…')
+})
+
+test('[web-client/R45-S4] with the option and busy but no busy label the reserve grid stays and the button is disabled', () => {
+  render(
+    <Button busy reserveLabel="Hide" ariaLabel="Show password">
+      Show
+    </Button>,
+  )
+  const button = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'Show password',
+  })
+  expect(button.disabled).toBe(true)
+  expect(button.getAttribute('aria-busy')).toBe('true')
+  expect(button.querySelector('[data-label="Hide"]')).not.toBeNull()
+})
+
+test('[web-client/R45-S4] with the option and rowAction the rowAction branch wins', () => {
+  render(
+    <Button rowAction reserveLabel="Hide">
+      Show
+    </Button>,
+  )
+  const button = screen.getByRole('button', { name: 'Show' })
+  expect(button.querySelector('[data-label="Hide"]')).toBeNull()
+  expect(button.className).toContain('rowAction')
+})

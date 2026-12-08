@@ -37,6 +37,7 @@ export function PasswordForm({
     [
       { key: 'current', backend: 'currentPassword', ref: currentInput },
       { key: 'next', backend: 'newPassword', ref: nextInput },
+      { key: 'repeat', backend: 'repeatPassword', ref: repeatInput },
     ],
     { WRONG_PASSWORD: t('profile.wrongPassword') },
   )
@@ -49,28 +50,46 @@ export function PasswordForm({
   ) {
     return (value: string) => {
       setMessage(undefined)
-      if (key !== 'repeat') {
-        fieldErrors.clear(key)
-      }
+      fieldErrors.clear(key)
       set(value)
     }
   }
 
   const hints = passwordHints(next, repeat)
 
-  async function onSubmit(event: FormEvent) {
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (inFlight.current) {
       return
     }
     setMessage(undefined)
     fieldErrors.clearAll()
-    const problem = passwordProblem(next, repeat)
-    if (problem) {
-      // The hint is the message: focusing its field makes assistive technology read it.
-      ;(hints.password ? nextInput : repeatInput).current?.focus()
+    // An empty field always shows REQUIRED; the mismatch hint needs a non-empty repeat,
+    // so the two never show together.
+    const missing: Partial<Record<'current' | 'next' | 'repeat', string>> = {}
+    if (current === '') {
+      missing.current = t('fieldErrors.REQUIRED')
+    }
+    if (next === '') {
+      missing.next = t('fieldErrors.REQUIRED')
+    }
+    if (repeat === '') {
+      missing.repeat = t('fieldErrors.REQUIRED')
+    }
+    // The first field from the top with a message, from the hook or from the hints;
+    // focusing it makes assistive technology read it.
+    const first = (['current', 'next', 'repeat'] as const).find((key) =>
+      key === 'next'
+        ? missing.next !== undefined || hints.password !== undefined
+        : key === 'repeat'
+          ? missing.repeat !== undefined || hints.repeat !== undefined
+          : missing.current !== undefined,
+    )
+    if (first !== undefined || passwordProblem(next, repeat)) {
+      fieldErrors.show(missing, first ?? (hints.password ? 'next' : 'repeat'))
       return
     }
+    fieldErrors.rememberFocus(event.currentTarget)
     inFlight.current = true
     setSubmitting(true)
     onSendingChange?.(true)
@@ -80,6 +99,8 @@ export function PasswordForm({
       setNext('')
       setRepeat('')
       setRound((current) => current + 1)
+      // The fields are remounted: focus goes to the button.
+      fieldErrors.endRequest(true)
       setMessage({ tone: 'success', text: t('profile.passwordChanged') })
     } catch (failure) {
       if (failure instanceof ApiError && fieldErrors.place(failure)) {
@@ -103,6 +124,7 @@ export function PasswordForm({
         })
       }
     } finally {
+      fieldErrors.endRequest()
       inFlight.current = false
       setSubmitting(false)
       onSendingChange?.(false)
@@ -110,7 +132,7 @@ export function PasswordForm({
   }
 
   return (
-    <Form onSubmit={(event) => void onSubmit(event)}>
+    <Form noValidate onSubmit={(event) => void onSubmit(event)}>
       <PasswordInput
         key={`currentPassword-${round}`}
         label={t('profile.currentPassword')}
@@ -140,7 +162,7 @@ export function PasswordForm({
         required
         disabled={submitting}
         inputRef={repeatInput}
-        error={hints.repeat ? t(hints.repeat) : undefined}
+        error={hints.repeat ? t(hints.repeat) : errors.repeat}
         value={repeat}
         onChange={edit('repeat', setRepeat)}
       />

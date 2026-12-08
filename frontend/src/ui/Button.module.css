@@ -56,13 +56,16 @@
   justify-items: start;
 }
 
-/* Reserve the longer busy copy before a request so the table columns stay in place. */
-.busyReserve {
+/* Reserve the longer busy copy before a request so the table columns stay in place;
+   the toggle reserves its other word the same way. */
+.busyReserve,
+.reserve {
   grid-area: 1 / 1;
   visibility: hidden;
 }
 
-.busyReserve::before {
+.busyReserve::before,
+.reserve::before {
   content: attr(data-label);
 }
 

@@ -125,3 +125,40 @@ test('[web-client/R30-S8] The toggle is natively disabled with the field', () =>
     ).disabled,
   ).toBe(true)
 })
+
+test('[web-client/R45-S3] The toggle keeps its name, state and disabled behaviour with the reserved width', () => {
+  // given a password field, hidden and shown
+  render(<PasswordInput label="Secret" value="" onChange={() => {}} />)
+  const showName = en.ui.showPassword.replace('{{label}}', 'Secret')
+  const hideName = en.ui.hidePassword.replace('{{label}}', 'Secret')
+  const toggle = screen.getByRole('button', { name: showName })
+
+  // then it reserves the other word, hidden from the tree, and is not pressed
+  expect(toggle.querySelector('[data-label]')?.getAttribute('data-label')).toBe(
+    en.ui.hide,
+  )
+  expect(toggle.getAttribute('aria-pressed')).toBe('false')
+  expect(screen.getByLabelText('Secret', { exact: true })).toHaveProperty(
+    'type',
+    'password',
+  )
+
+  // and pressed it reserves the other word again, and the field shows the text
+  fireEvent.click(toggle)
+  const pressed = screen.getByRole('button', { name: hideName })
+  expect(
+    pressed.querySelector('[data-label]')?.getAttribute('data-label'),
+  ).toBe(en.ui.show)
+  expect(pressed.getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByLabelText('Secret', { exact: true })).toHaveProperty(
+    'type',
+    'text',
+  )
+
+  // and a disabled field disables the toggle
+  cleanup()
+  render(<PasswordInput label="Secret" value="" onChange={() => {}} disabled />)
+  expect(
+    screen.getByRole<HTMLButtonElement>('button', { name: showName }).disabled,
+  ).toBe(true)
+})

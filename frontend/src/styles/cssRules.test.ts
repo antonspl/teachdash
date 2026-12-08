@@ -66,6 +66,13 @@ test('[web-client/R24-S3] Headings use the type tokens', () => {
   }
 })
 
+test('[web-client/R46-S1] The heading rules balance wrapped lines', () => {
+  // given the CSS of Title and Section, when the .title and .heading rules are read
+  // then each contains text-wrap: balance
+  expect(rule(ui('Title'), '.title')).toContain('text-wrap: balance;')
+  expect(rule(ui('Section'), '.heading')).toContain('text-wrap: balance;')
+})
+
 test('[web-client/R24-S4] Page padding follows the space roles', () => {
   // given the CSS of Page
   const page = ui('Page')
