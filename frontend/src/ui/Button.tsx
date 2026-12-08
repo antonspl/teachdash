@@ -10,6 +10,7 @@ export function Button({
   disabled,
   busy,
   busyLabel,
+  reserveLabel,
   icon,
   rowAction,
   fullWidth,
@@ -28,6 +29,10 @@ export function Button({
   // so the button never gets narrower and grows only when the busy label is longer.
   busy?: boolean
   busyLabel?: string
+  // The label this button shows at other times (a toggle's other word). It shares one
+  // grid cell with the shown label (hidden, as generated text), so the button keeps the width of the longer.
+  // For a button that is never busy with a busyLabel; rowAction and the busy label win.
+  reserveLabel?: string
   icon?: IconName
   rowAction?: boolean
   fullWidth?: boolean
@@ -70,6 +75,15 @@ export function Button({
               data-label={busyLabel}
             />
           )}
+        </span>
+      ) : reserveLabel !== undefined ? (
+        <span className={styles.labels}>
+          <span className={styles.label}>{children}</span>
+          <span
+            aria-hidden="true"
+            className={styles.reserve}
+            data-label={reserveLabel}
+          />
         </span>
       ) : (
         children

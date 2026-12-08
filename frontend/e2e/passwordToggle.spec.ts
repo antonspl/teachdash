@@ -1,0 +1,221 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import en from '../src/i18n/en.json' with { type: 'json' }
+import ru from '../src/i18n/ru.json' with { type: 'json' }
+import { createTeacherAndLoginInUi, goToProfile } from './accounts'
+import { settle } from './layout'
+
+const STORAGE_KEY = 'teachdash.lang'
+const sizes = [
+  { width: 1280, height: 800 },
+  { width: 360, height: 800 },
+]
+const languages = [
+  { code: 'ru', words: [ru.ui.show, ru.ui.hide] },
+  { code: 'en', words: [en.ui.show, en.ui.hide] },
+] as const
+
+async function chooseUiLanguage(page: Page, code: 'en' | 'ru') {
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [STORAGE_KEY, code],
+  )
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('lang', code)
+}
+
+// The toggle's box and the input's left edge and width, and the width of an offscreen
+// probe button with the toggle's classes and font that holds the longer word.
+async function measure(input: Locator, toggle: Locator, words: string[]) {
+  const toggleWidth = async () => (await toggle.boundingBox())!.width
+  const inputBox = async () => (await input.boundingBox())!
+  const before = { toggle: await toggleWidth(), input: await inputBox() }
+  const probe = await toggle.evaluate((button, texts) => {
+    const widths = texts.map((text) => {
+      const clone = button.cloneNode(false) as HTMLButtonElement
+      clone.removeAttribute('aria-label')
+      clone.textContent = text
+      clone.style.position = 'absolute'
+      clone.style.left = '-9999px'
+      document.body.appendChild(clone)
+      const width = clone.getBoundingClientRect().width
+      clone.remove()
+      return width
+    })
+    return Math.max(...widths)
+  }, words)
+  return { ...before, probe }
+}
+
+async function expectSteadyToggle(
+  page: Page,
+  input: Locator,
+  toggle: Locator,
+  words: string[],
+  where: string,
+) {
+  await settle(page)
+  const hidden = await measure(input, toggle, words)
+  await toggle.click()
+  await settle(page)
+  const shown = await measure(input, toggle, words)
+  await toggle.click()
+  await settle(page)
+  const again = await measure(input, toggle, words)
+  for (const state of [shown, again]) {
+    expect(state.toggle, `${where}: toggle width`).toBeCloseTo(hidden.toggle, 1)
+    expect(state.input.x, `${where}: input left edge`).toBeCloseTo(
+      hidden.input.x,
+      1,
+    )
+    expect(state.input.width, `${where}: input width`).toBeCloseTo(
+      hidden.input.width,
+      1,
+    )
+  }
+  for (const state of [hidden, shown, again]) {
+    expect(
+      state.toggle,
+      `${where}: toggle holds the longer word`,
+    ).toBeGreaterThanOrEqual(state.probe - 0.5)
+  }
+  const scroll = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    client: document.documentElement.clientWidth,
+  }))
+  expect(scroll.scroll, `${where}: horizontal scroll`).toBeLessThanOrEqual(
+    scroll.client,
+  )
+}
+
+function toggleOf(input: Locator) {
+  return input.locator('xpath=following-sibling::button')
+}
+
+test('[web-client/R45-S1] The profile password fields do not shift', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await goToProfile(page)
+  for (const language of languages) {
+    await chooseUiLanguage(page, language.code)
+    const text = language.code === 'ru' ? ru : en
+    for (const size of sizes) {
+      await page.setViewportSize(size)
+      const input = page.getByLabel(text.profile.newPassword, { exact: true })
+      await expectSteadyToggle(
+        page,
+        input,
+        toggleOf(input),
+        [...language.words],
+        `profile ${language.code} ${size.width}`,
+      )
+    }
+  }
+})
+
+test('[web-client/R45-S2] Login and set-password do not shift', async ({
+  page,
+}) => {
+  for (const language of languages) {
+    const text = language.code === 'ru' ? ru : en
+    for (const size of sizes) {
+      await page.setViewportSize(size)
+      await page.goto('/login')
+      await chooseUiLanguage(page, language.code)
+      const login = page.getByLabel(text.login.password, { exact: true })
+      await expectSteadyToggle(
+        page,
+        login,
+        toggleOf(login),
+        [...language.words],
+        `login ${language.code} ${size.width}`,
+      )
+      await page.goto('/set-password#token=abc')
+      for (const label of [
+        text.setPassword.password,
+        text.setPassword.confirm,
+      ]) {
+        const input = page.getByLabel(label, { exact: true })
+        await expectSteadyToggle(
+          page,
+          input,
+          toggleOf(input),
+          [...language.words],
+          `set-password ${label} ${language.code} ${size.width}`,
+        )
+      }
+    }
+  }
+})
+
+// The widths of the lines of a heading's text, from a Range over it.
+async function lineWidths(heading: Locator) {
+  return heading.evaluate((element) => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    const lines = new Map<number, { left: number; right: number }>()
+    for (const rect of Array.from(range.getClientRects())) {
+      if (rect.width === 0) continue
+      const key = Math.round(rect.top)
+      const line = lines.get(key)
+      lines.set(key, {
+        left: Math.min(line?.left ?? rect.left, rect.left),
+        right: Math.max(line?.right ?? rect.right, rect.right),
+      })
+    }
+    return Array.from(lines.values()).map((line) => line.right - line.left)
+  })
+}
+
+test('[web-client/R46-S2] A long Russian title wraps evenly on a phone', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  const title = 'Основы русской грамматики для начинающих и продолжающих'
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await page.route('**/api/teacher/courses/1', (route) =>
+    route.fulfill({
+      json: {
+        id: '1',
+        title,
+        instructionLanguage: 'ru',
+        targetLanguage: null,
+      },
+    }),
+  )
+  await page.route('**/api/teacher/courses/1/lessons', (route) =>
+    route.fulfill({ json: [] }),
+  )
+  await page.evaluate(([key]) => localStorage.setItem(key, 'ru'), [STORAGE_KEY])
+  await page.goto('/teacher/courses/1')
+  const heading = page.getByRole('heading', { level: 1, name: title })
+  await expect(heading).toBeVisible()
+  await settle(page)
+
+  expect(
+    await heading.evaluate(
+      (element) => getComputedStyle(element).textWrapStyle,
+    ),
+  ).toBe('balance')
+  const balanced = await lineWidths(heading)
+  expect(balanced.length).toBeGreaterThan(1)
+  await expect(heading).toHaveText(title)
+  const scroll = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    client: document.documentElement.clientWidth,
+  }))
+  expect(scroll.scroll).toBeLessThanOrEqual(scroll.client)
+
+  await heading.evaluate((element) => {
+    element.style.textWrap = 'wrap'
+  })
+  await settle(page)
+  const plain = await lineWidths(heading)
+  const ratio = (widths: number[]) => Math.min(...widths) / Math.max(...widths)
+  expect(plain.length).toBe(balanced.length)
+  expect(ratio(balanced)).toBeGreaterThanOrEqual(ratio(plain))
+})

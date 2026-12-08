@@ -38,6 +38,7 @@ export function PasswordInput({
       adornment={
         <Button
           variant="secondary"
+          reserveLabel={shown ? t('ui.show') : t('ui.hide')}
           disabled={disabled}
           ariaPressed={shown}
           ariaLabel={t(shown ? 'ui.hidePassword' : 'ui.showPassword', {
