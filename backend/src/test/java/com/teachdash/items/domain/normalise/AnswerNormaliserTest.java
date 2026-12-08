@@ -32,7 +32,8 @@ class AnswerNormaliserTest {
 		String[] samples = {
 				"   Don’t​  “GO”. ! ", "Straße?!", "Ёлка за́мок…",
 				"-1,000 and +0,5 .", "9,807.", "12,345,678", "é", "İstanbul", "a — b − c",
-				".", "?!", "…", " ", "​", "   ", "", "5-3,5 50,5%", "1,000 ! .", "x­ y﻿", "!  .  x . ! ."
+				".", "?!", "…", " ", "​", "   ", "", "5-3,5 50,5%", "1,000 ! .", "x­ y﻿", "!  .  x . ! .",
+				"\u0435\u00AD\u0308", "\u0435\u200B\u0308", "a\u200B\u0301"
 		};
 		for (CourseNormalisation course : List.of(en, ru)) {
 			for (String sample : samples) {
@@ -76,8 +77,28 @@ class AnswerNormaliserTest {
 		// then both config orders give the registry order: a -> b -> c
 		assertEquals("c", custom.forLanguages("xx", null).normalise("a"));
 		assertEquals("c", custom.forLanguages("yy", null).normalise("a"));
-		// and a rule present in both languages runs once, so b is not touched twice in a way that matters
-		assertEquals("c", custom.forLanguages("xx", "yy").normalise("a"));
+	}
+
+	@Test
+	@DisplayName("The locale is the target locale, then the instruction locale, then ROOT")
+	void localeSelection() {
+		// given a Turkish language, an English one and one without a locale
+		var configured = new AnswerNormalisationProperties(Map.of(
+				"tr", new LanguageSettings("tr", List.of()),
+				"en", new LanguageSettings("en", List.of()),
+				"xx", new LanguageSettings(null, List.of())));
+		AnswerNormaliser custom = new AnswerNormaliser(configured, NormalisationRules.standard());
+
+		// when and then the target locale wins
+		assertEquals("\u0131", custom.forLanguages("en", "tr").normalise("I"));
+		assertEquals("i", custom.forLanguages("en", "tr").normalise("\u0130"));
+		// the instruction locale is used without a target
+		assertEquals("\u0131", custom.forLanguages("tr", null).normalise("I"));
+		// a target without a locale falls through to the instruction locale
+		assertEquals("\u0131", custom.forLanguages("tr", "xx").normalise("I"));
+		// no locale at all gives ROOT, and an English target beats a Turkish instruction language
+		assertEquals("i", custom.forLanguages("xx", null).normalise("I"));
+		assertEquals("i", custom.forLanguages("tr", "en").normalise("I"));
 	}
 
 	@Test

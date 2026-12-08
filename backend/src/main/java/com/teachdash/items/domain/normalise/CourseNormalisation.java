@@ -21,6 +21,7 @@ public class CourseNormalisation {
 	public String normalise(String text) {
 		String result = nfc(text);
 		result = step(result, CourseNormalisation::spaces);
+		result = nfc(result);
 		result = step(result, CourseNormalisation::quotesAndDashes);
 		result = step(result, this::fold);
 		for (NormalisationRule rule : rules) {
