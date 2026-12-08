@@ -7,7 +7,11 @@ import {
 } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { createTeacherAndLoginInUi, loginAsAdminInUi } from './accounts'
+import {
+  createTeacherAndLoginInUi,
+  fillLoginForm,
+  loginAsAdminInUi,
+} from './accounts'
 import { holdRequest } from './hold'
 import { settle, stableBox } from './layout'
 
@@ -120,10 +124,7 @@ test('[web-client/R29-S2] The login button never gets narrower while the request
   for (const [code, t] of LANGUAGES) {
     await page.goto('/login')
     await switchLanguage(page, code)
-    await page.getByLabel(t.login.email).fill('nobody@example.com')
-    await page
-      .getByLabel(t.login.password, { exact: true })
-      .fill('wrong-pass-1')
+    await fillLoginForm(page, 'nobody@example.com', 'wrong-pass-1', t.login)
     const hold = await holdRequest(page, '**/api/auth/login', 'POST')
     await expectNotNarrower(
       page,

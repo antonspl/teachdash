@@ -4,6 +4,7 @@ import ru from '../src/i18n/ru.json' with { type: 'json' }
 import {
   createTeacherAndLoginInUi,
   expectUserName,
+  fillLoginForm,
   goToProfile,
   logOut,
 } from './accounts'
@@ -65,10 +66,7 @@ test('[web-profile/R3-S1] Password change keeps the user logged in', async ({
   await logOut(page)
   await expect(page).toHaveURL(/\/login$/)
 
-  await page.getByLabel(en.login.email).fill(email)
-  await page
-    .getByLabel(en.login.password, { exact: true })
-    .fill('teacher-pass-1')
+  await fillLoginForm(page, email, 'teacher-pass-1')
   await page.getByRole('button', { name: en.login.submit }).click()
   await expect(page.getByText(en.errors.INVALID_CREDENTIALS)).toBeVisible()
   await expect(page).toHaveURL(/\/login$/)

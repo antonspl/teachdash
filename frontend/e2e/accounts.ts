@@ -116,12 +116,30 @@ export function linkPath(setPasswordLink: string) {
   return url.pathname + url.search + url.hash
 }
 
+/**
+ * Fills the login form once the page has hydrated: a fill before that is lost and the
+ * submit goes nowhere, so each value is checked after it is typed.
+ */
+export async function fillLoginForm(
+  page: Page,
+  email: string,
+  password: string,
+  labels: { email: string; password: string } = en.login,
+) {
+  const emailField = page.getByLabel(labels.email)
+  await expect(emailField).toBeVisible()
+  await emailField.fill(email)
+  await expect(emailField).toHaveValue(email)
+  const passwordField = page.getByLabel(labels.password, { exact: true })
+  await passwordField.fill(password)
+  await expect(passwordField).toHaveValue(password)
+}
+
 /** Logs in as the admin through the login page and waits for the admin cabinet. */
 export async function loginAsAdminInUi(page: Page) {
   const admin = adminCredentials()
   await page.goto('/login')
-  await page.getByLabel(en.login.email).fill(admin.email)
-  await page.getByLabel(en.login.password, { exact: true }).fill(admin.password)
+  await fillLoginForm(page, admin.email, admin.password)
   await page.getByRole('button', { name: en.login.submit }).click()
   await expect(page).toHaveURL(/\/admin$/)
 }
@@ -156,8 +174,7 @@ export async function createTeacherAndLoginInUi(
   await anonymous.dispose()
 
   await page.goto('/login')
-  await page.getByLabel(en.login.email).fill(teacher.email)
-  await page.getByLabel(en.login.password, { exact: true }).fill(password)
+  await fillLoginForm(page, teacher.email, password)
   await page.getByRole('button', { name: en.login.submit }).click()
   await expect(page).toHaveURL(/\/teacher$/)
   return { email: teacher.email, password }

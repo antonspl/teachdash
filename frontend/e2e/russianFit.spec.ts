@@ -1,6 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { createTeacherAndLoginInUi, loginAsAdminInUi } from './accounts'
+import {
+  createTeacherAndLoginInUi,
+  fillLoginForm,
+  loginAsAdminInUi,
+} from './accounts'
 import { holdRequest } from './hold'
 import { settle } from './layout'
 
@@ -440,8 +444,7 @@ test('[web-client/R29-S6] Russian busy labels fit a phone screen: login, set-pas
 
   await page.goto('/login')
   await useRussian(page)
-  await page.getByLabel(ru.login.email).fill('nobody@example.com')
-  await page.getByLabel(ru.login.password, { exact: true }).fill('wrong-pass-1')
+  await fillLoginForm(page, 'nobody@example.com', 'wrong-pass-1', ru.login)
   const login = await holdRequest(page, '**/api/auth/login', 'POST')
   await page.getByRole('button', { name: ru.login.submit }).click()
   await expect(
