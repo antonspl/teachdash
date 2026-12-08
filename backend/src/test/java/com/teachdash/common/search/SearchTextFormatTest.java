@@ -1,8 +1,9 @@
 package com.teachdash.common.search;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.hasSize;
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.hamcrest.Matchers.not;
 
 import java.util.List;
 import java.util.Map;
@@ -34,10 +35,10 @@ class SearchTextFormatTest extends ApiTest {
 
 			response.then().statusCode(400)
 					.body("code", equalTo("INVALID_FORMAT"))
-					.body("errors", hasSize(1))
-					.body("errors[0].field", equalTo("q"))
-					.body("errors[0].code", equalTo("INVALID_FORMAT"));
-			assertEquals(false, response.asString().contains(NUL));
+					.body("errors", equalTo(List.of(Map.of("field", "q", "code", "INVALID_FORMAT"))));
+			assertThat(response.asString(), not(containsString("rejectedValue")));
+			assertThat(response.asString(), not(containsString("a\\u0000b")));
+			assertThat(response.asString(), not(containsString(NUL)));
 		}
 	}
 }
