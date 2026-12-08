@@ -51,6 +51,7 @@ The admin page SHALL show one localized Teachers heading, the count from the las
 - **WHEN** the refresh fails
 - **THEN** the last successful list and its teacher count stay visible while an error alert and secondary Try again action appear in the list area
 - **AND** the issued link is visible in a separate follow row after its teacher, and that additional row is excluded from the count
+- **AND** the same holds when the refresh's first page succeeds and a later page fails: the previous full list and count stay, and no partial list replaces them
 
 #### Scenario: web-admin-teachers/R1-S9 Long Russian badges fit the narrow table
 - **GIVEN** the Russian admin page is 360 CSS px wide in desktop Chromium on Linux, with a long name, email and time zone on a newly created Waiting for password teacher and with ordinary Active and Deactivated rows

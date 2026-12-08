@@ -26,6 +26,7 @@ Decided by the main agent on the engineer's delegation (unattended run: "impleme
 - D12. `frontend-researcher-1` read only part of the design sources because nothing visible changes; accepted.
 - D13. Out-of-range `page`/`size` use the existing error codes: `INVALID_FORMAT` for a value out of range, `INVALID_TYPE` for a non-integer. Reason: existing convention, no new code.
 - D14. A failed later page in the fetch-all loop shows the load-error state, with no partial list. Reason: follows from D4 (the client throws).
+- D15. A refresh that fails on a later page behaves as a failed refresh does today (web-admin-teachers R1-S8): the previous full list and count stay, with the error alert and Try again, and no partial list replaces them. Reason: follow the existing failed-refresh behaviour (decided by the main agent on the engineer's delegation).
 
 ## Research
 
