@@ -1,9 +1,10 @@
 package com.teachdash.common.search;
 
-import org.springframework.http.HttpStatus;
+import java.util.List;
 
 import com.teachdash.common.ApiException;
 import com.teachdash.common.FieldErrorCodes;
+import com.teachdash.common.FieldErrorDetail;
 import com.teachdash.common.validation.Normalize;
 
 /** Builds the bound pattern for a "contains" search; the SQL side says {@code escape '\'}. */
@@ -54,6 +55,6 @@ public final class LikePattern {
 	}
 
 	private static ApiException invalid() {
-		return ApiException.field(HttpStatus.BAD_REQUEST, FieldErrorCodes.INVALID_FORMAT, "q");
+		return ApiException.fields(List.of(new FieldErrorDetail("q", FieldErrorCodes.INVALID_FORMAT)));
 	}
 }

@@ -34,7 +34,7 @@ class SearchTextFormatTest extends ApiTest {
 			Response response = call.getKey().getWithQuery(call.getValue(), "q", "a" + NUL + "b");
 
 			response.then().statusCode(400)
-					.body("code", equalTo("INVALID_FORMAT"))
+					.body("code", equalTo("VALIDATION_FAILED"))
 					.body("errors", equalTo(List.of(Map.of("field", "q", "code", "INVALID_FORMAT"))));
 			assertThat(response.asString(), not(containsString("rejectedValue")));
 			assertThat(response.asString(), not(containsString("a\\u0000b")));
