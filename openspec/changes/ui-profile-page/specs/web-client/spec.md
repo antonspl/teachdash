@@ -27,6 +27,7 @@ The Show/Hide toggle of `PasswordInput` SHALL be as wide in "Show" as in "Hide",
 - **GIVEN** a `Button` rendered with the reserve option and two labels of different length (a unit test in `Button.test.tsx`), and one rendered without the option
 - **WHEN** each is read
 - **THEN** the button with the option holds both labels in one cell, the shown one visible and the other hidden from the accessibility tree (`aria-hidden`, `visibility: hidden`), its accessible name is the `ariaLabel` or the shown label only, and the button without the option renders exactly its label as before (web-client R29 stays green)
+- **AND** with the option and `busy` set together, `busy` wins and the busy grid is the only one rendered (one test line)
 
 ### Requirement: R46 Headings balance their lines
 

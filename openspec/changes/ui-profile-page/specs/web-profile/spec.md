@@ -38,9 +38,10 @@ When a form request ends, focus SHALL return to the form control that had it at 
 - **AND** the same end state holds in `desktop-chromium`, `phone-chrome` and `phone-safari`
 
 #### Scenario: web-profile/R5-S6 A click that does not focus the button still ends on it
-- **GIVEN** a logged-in teacher on `/profile` in the `phone-safari` project (WebKit), where a click leaves `document.activeElement` on `<body>`, and the save request is held
+- **GIVEN** a logged-in teacher on `/profile` in any of the three Playwright projects, with the test making sure no control is focused at submit (it blurs the button or prevents the focus on `mousedown`, and asserts `document.activeElement` is `<body>` when the request starts), and the save request is held
 - **WHEN** the "Save" button is clicked and the request ends
 - **THEN** `document.activeElement` is "Save" and the success message is shown; the same run for "Change password" with a 400 `WRONG_PASSWORD` ends on "Change password"
+- **AND** the same branch holds in a Vitest case: a submit via `fireEvent.submit` with `<body>` active ends on the submit button
 
 #### Scenario: web-profile/R5-S7 A form that is gone gets no restore
 - **GIVEN** `ProfilePage` rendered with a held save request
@@ -49,7 +50,7 @@ When a form request ends, focus SHALL return to the form control that had it at 
 
 ### Requirement: R6 Empty password fields show inline errors
 
-The password form SHALL have `noValidate` and `repeat` among its `useFieldErrors` keys. After a submit an empty field SHALL show the translated `fieldErrors.REQUIRED` as its description (web-client R30), ahead of the "passwords don't match" hint in the repeat slot. No request SHALL be sent while a field is empty or has a hint; the first field from the top with any error SHALL take focus. A message goes away when its field is edited. Login and set-password keep browser validation (#165).
+The password form SHALL have `noValidate` and a `repeat` key in `useFieldErrors`. After a submit an empty field SHALL show `fieldErrors.REQUIRED` as its description (web-client R30), never together with the mismatch hint. No request SHALL be sent while a field is empty or has a hint, and the first field with any error (hook or hint) SHALL take focus. Editing a field clears its message. Login and set-password are unchanged (#165).
 
 #### Scenario: web-profile/R6-S1 An empty submit marks all three fields
 - **GIVEN** a logged-in teacher on `/profile` with the three password fields empty, in `en` and in `ru`
