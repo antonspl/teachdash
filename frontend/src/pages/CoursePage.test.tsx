@@ -716,3 +716,601 @@ test('[web-content-structure/R6-S15] "Add lesson" is offered only once the list 
   fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
   expect(await addButton()).toBeTruthy()
 })
+
+const three = [greetings, market, past]
+
+function rowButtonFor(kind: string, title: string) {
+  return screen.getByRole<HTMLButtonElement>('button', {
+    name: `${kind}: ${title}`,
+  })
+}
+
+function press(kind: string, title: string) {
+  fireEvent.click(rowButtonFor(kind, title))
+}
+
+// A list that answers with the first entry once, then with the next ones.
+function lists(...answers: Array<unknown[] | number>) {
+  let index = 0
+  return () => {
+    const answer = answers[Math.min(index++, answers.length - 1)]
+    return typeof answer === 'number'
+      ? problem(answer, 'INTERNAL_ERROR')
+      : json(answer)
+  }
+}
+
+test('[web-content-structure/R7-S1] The first row cannot move up and the last cannot move down', async () => {
+  backend({ [`GET ${LESSONS}`]: () => json(three) })
+  open()
+  await tableLoaded()
+
+  expect(rowButtonFor('Up', 'Greetings').disabled).toBe(true)
+  expect(rowButtonFor('Down', 'Greetings').disabled).toBe(false)
+  expect(rowButtonFor('Up', 'At the market').disabled).toBe(false)
+  expect(rowButtonFor('Down', 'At the market').disabled).toBe(false)
+  expect(rowButtonFor('Up', 'Past simple').disabled).toBe(false)
+  expect(rowButtonFor('Down', 'Past simple').disabled).toBe(true)
+  cleanup()
+  fetchMock.mockReset()
+
+  backend({ [`GET ${LESSONS}`]: () => json([greetings]) })
+  open()
+  await tableLoaded()
+  expect(rowButtonFor('Up', 'Greetings').disabled).toBe(true)
+  expect(rowButtonFor('Down', 'Greetings').disabled).toBe(true)
+})
+
+test('[web-content-structure/R7-S2] A lesson moves down by one position', async () => {
+  backend({
+    [`GET ${LESSONS}`]: lists(three, [
+      greetings,
+      lesson('l3', 'Past simple', 2),
+      lesson('l2', 'At the market', 3),
+    ]),
+    [`PATCH ${LESSONS}/l2/position`]: () =>
+      json(lesson('l2', 'At the market', 3)),
+  })
+  open()
+  await tableLoaded()
+  press('Down', 'At the market')
+
+  await waitFor(() =>
+    expect(rowTitles()).toEqual([
+      '1Greetings',
+      '2Past simple',
+      '3At the market',
+    ]),
+  )
+  expect(bodyOf(calls('PATCH', `${LESSONS}/l2/position`)[0])).toEqual({
+    position: 3,
+  })
+  expect(calls('GET', LESSONS)).toHaveLength(2)
+  expect(screen.getByRole('status').textContent).toBe(
+    '“At the market” moved to position 3 of 3.',
+  )
+  // "Down" is now disabled, so focus is on "Up".
+  expect(document.activeElement).toBe(rowButtonFor('Up', 'At the market'))
+})
+
+test('[web-content-structure/R7-S3] A lesson moves up and focus follows the enabled button', async () => {
+  backend({
+    [`GET ${LESSONS}`]: lists(
+      [greetings, market],
+      [lesson('l2', 'At the market', 1), lesson('l1', 'Greetings', 2)],
+    ),
+    [`PATCH ${LESSONS}/l2/position`]: () =>
+      json(lesson('l2', 'At the market', 1)),
+  })
+  open()
+  await tableLoaded()
+  press('Up', 'At the market')
+
+  await waitFor(() =>
+    expect(rowTitles()).toEqual(['1At the market', '2Greetings']),
+  )
+  expect(bodyOf(calls('PATCH', `${LESSONS}/l2/position`)[0])).toEqual({
+    position: 1,
+  })
+  expect(rowButtonFor('Up', 'At the market').disabled).toBe(true)
+  expect(screen.getByRole('status').textContent).toBe(
+    '“At the market” moved to position 1 of 2.',
+  )
+  expect(document.activeElement).toBe(rowButtonFor('Down', 'At the market'))
+})
+
+test('[web-content-structure/R7-S4] Repeated presses while a move runs are ignored', async () => {
+  const move = held()
+  const reload = held()
+  let listCalls = 0
+  backend({
+    [`GET ${LESSONS}`]: () =>
+      ++listCalls === 1 ? json(three) : reload.response,
+    [`PATCH ${LESSONS}/l1/position`]: () => move.response,
+  })
+  open()
+  await tableLoaded()
+
+  const attempts = () => {
+    press('Down', 'Greetings')
+    press('Down', 'At the market')
+    press('Up', 'Past simple')
+    press('Rename', 'At the market')
+    press('Delete', 'At the market')
+    fireEvent.click(screen.getByRole('button', { name: en.lessons.add }))
+  }
+  attempts()
+  expect(rowButtonFor('Down', 'Greetings').disabled).toBe(false)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(
+    fetchMock.mock.calls.filter((call) => call[1]?.method === 'PATCH'),
+  ).toHaveLength(1)
+
+  move.release(json(lesson('l1', 'Greetings', 2)))
+  await waitFor(() => expect(calls('GET', LESSONS)).toHaveLength(2))
+  attempts()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(
+    fetchMock.mock.calls.filter((call) => call[1]?.method === 'PATCH'),
+  ).toHaveLength(1)
+
+  reload.release(
+    json(
+      [market, lesson('l1', 'Greetings', 2), past].map((item, index) => ({
+        ...item,
+        position: index + 1,
+      })),
+    ),
+  )
+  await waitFor(() =>
+    expect(screen.getByRole('status').textContent).toBe(
+      '“Greetings” moved to position 2 of 3.',
+    ),
+  )
+  expect(screen.getAllByRole('status')).toHaveLength(1)
+  expect(document.activeElement).toBe(rowButtonFor('Down', 'Greetings'))
+  fireEvent.click(rowButtonFor('Rename', 'Past simple'))
+  expect(await screen.findByRole('dialog')).toBeTruthy()
+})
+
+test('[web-content-structure/R7-S5] A failed move shows an alert and reloads the list', async () => {
+  backend({
+    [`GET ${LESSONS}`]: () => json(three),
+    [`PATCH ${LESSONS}/l2/position`]: () => problem(500, 'INTERNAL_ERROR'),
+  })
+  open()
+  await tableLoaded()
+  const pressed = rowButtonFor('Down', 'At the market')
+  pressed.focus()
+  fireEvent.click(pressed)
+
+  await waitFor(() => expect(calls('GET', LESSONS)).toHaveLength(2))
+  expect((await screen.findByRole('alert')).textContent).toBe(en.errors.generic)
+  expect(rowTitles()).toEqual(['1Greetings', '2At the market', '3Past simple'])
+  await waitFor(() => expect(document.activeElement).toBe(pressed))
+  cleanup()
+  fetchMock.mockReset()
+
+  backend({
+    [`GET ${LESSONS}`]: lists(three, [
+      greetings,
+      lesson('l3', 'Past simple', 2),
+    ]),
+    [`PATCH ${LESSONS}/l2/position`]: () => problem(404, 'NOT_FOUND'),
+  })
+  open()
+  await tableLoaded()
+  press('Down', 'At the market')
+  await waitFor(() => expect(calls('GET', LESSONS)).toHaveLength(2))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    en.lessons.errors.gone,
+  )
+  await waitFor(() =>
+    expect(rowTitles()).toEqual(['1Greetings', '2Past simple']),
+  )
+  await waitFor(() =>
+    expect(document.activeElement).toBe(rowButtonFor('Rename', 'Past simple')),
+  )
+})
+
+async function openDelete(title: string) {
+  const opener = await screen.findByRole<HTMLButtonElement>('button', {
+    name: `Delete: ${title}`,
+  })
+  fireEvent.click(opener)
+  return { dialog: await screen.findByRole('dialog'), opener }
+}
+
+function confirmDelete() {
+  fireEvent.click(
+    screen.getByRole('button', { name: en.lessons.delete.confirm }),
+  )
+}
+
+test('[web-content-structure/R7-S6] The delete dialog asks first and puts the safe choice first', async () => {
+  backend({ [`GET ${LESSONS}`]: () => json([past]) })
+  open()
+  const { dialog } = await openDelete('Past simple')
+
+  expect(
+    within(dialog).getByRole('heading', { name: 'Delete “Past simple”?' }),
+  ).toBeTruthy()
+  expect(within(dialog).getByText(en.lessons.delete.body)).toBeTruthy()
+  const buttons = within(dialog)
+    .getAllByRole('button')
+    .map((button) => button.textContent)
+    .filter((text) => text !== '' && text !== 'Close')
+  expect(buttons.slice(-2)).toEqual([
+    en.lessons.delete.cancel,
+    en.lessons.delete.confirm,
+  ])
+  expect(document.activeElement).toBe(
+    within(dialog).getByRole('button', { name: en.lessons.delete.cancel }),
+  )
+  expect(calls('DELETE', `${LESSONS}/l3`)).toHaveLength(0)
+})
+
+test('[web-content-structure/R7-S7] Keeping the lesson closes the dialog without a request', async () => {
+  backend({ [`GET ${LESSONS}`]: () => json(three) })
+  open()
+  const first = await openDelete('Past simple')
+  fireEvent.click(
+    screen.getByRole('button', { name: en.lessons.delete.cancel }),
+  )
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(document.activeElement).toBe(first.opener)
+
+  const second = await openDelete('Past simple')
+  fireEvent(second.dialog, new Event('cancel', { cancelable: true }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(document.activeElement).toBe(second.opener)
+  expect(
+    fetchMock.mock.calls.filter((call) => call[1]?.method === 'DELETE'),
+  ).toHaveLength(0)
+  expect(rowTitles()).toEqual(['1Greetings', '2At the market', '3Past simple'])
+})
+
+test('[web-content-structure/R7-S8] A deleted lesson is removed and focus moves on', async () => {
+  const reload = held()
+  let listCalls = 0
+  backend({
+    [`GET ${LESSONS}`]: () =>
+      ++listCalls === 1 ? json(three) : reload.response,
+    [`DELETE ${LESSONS}/l2`]: () => new Response(null, { status: 204 }),
+  })
+  open()
+  await openDelete('At the market')
+  confirmDelete()
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(rowTitles()).toEqual(['1Greetings', '2Past simple'])
+  expect(screen.getByRole('status').textContent).toBe(
+    'Lesson “At the market” deleted.',
+  )
+  expect(calls('DELETE', `${LESSONS}/l2`)).toHaveLength(1)
+  expect(document.activeElement).toBe(rowButtonFor('Rename', 'Past simple'))
+  reload.release(json([greetings, lesson('l3', 'Past simple', 2)]))
+  await waitFor(() => expect(calls('GET', LESSONS)).toHaveLength(2))
+  expect(rowTitles()).toEqual(['1Greetings', '2Past simple'])
+  cleanup()
+  fetchMock.mockReset()
+
+  backend({
+    [`GET ${LESSONS}`]: lists(three, [greetings, market]),
+    [`DELETE ${LESSONS}/l3`]: () => new Response(null, { status: 204 }),
+  })
+  open()
+  await openDelete('Past simple')
+  confirmDelete()
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(document.activeElement).toBe(rowButtonFor('Rename', 'At the market'))
+  cleanup()
+  fetchMock.mockReset()
+
+  backend({
+    [`GET ${LESSONS}`]: lists([greetings], []),
+    [`DELETE ${LESSONS}/l1`]: () => new Response(null, { status: 204 }),
+  })
+  open()
+  await openDelete('Greetings')
+  confirmDelete()
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(screen.getByText(en.lessons.empty)).toBeTruthy()
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: en.lessons.add }),
+  )
+})
+
+test('[web-content-structure/R7-S9] The delete dialog is locked while the request runs and failures stay in it', async () => {
+  const pending = held()
+  backend({
+    [`GET ${LESSONS}`]: () => json(three),
+    [`DELETE ${LESSONS}/l3`]: () => pending.response,
+  })
+  open()
+  const { dialog } = await openDelete('Past simple')
+  confirmDelete()
+
+  const busy = await within(dialog).findByRole<HTMLButtonElement>('button', {
+    name: en.lessons.delete.confirming,
+  })
+  expect(busy.disabled).toBe(true)
+  expect(busy.getAttribute('aria-busy')).toBe('true')
+  expect(
+    within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: en.lessons.delete.cancel,
+    }).disabled,
+  ).toBe(true)
+  fireEvent(dialog, new Event('cancel', { cancelable: true }))
+  expect(screen.queryByRole('dialog')).toBeTruthy()
+  pending.release(problem(500, 'INTERNAL_ERROR'))
+
+  expect(await within(dialog).findByRole('alert')).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeTruthy()
+  expect(rowTitles()).toEqual(['1Greetings', '2At the market', '3Past simple'])
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+test('[web-content-structure/R7-S10] A lesson that is already gone', async () => {
+  backend({
+    [`GET ${LESSONS}`]: lists(three, [
+      greetings,
+      lesson('l3', 'Past simple', 2),
+    ]),
+    [`DELETE ${LESSONS}/l2`]: () => problem(404, 'NOT_FOUND'),
+  })
+  open()
+  await openDelete('At the market')
+  confirmDelete()
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    en.lessons.errors.gone,
+  )
+  await waitFor(() => expect(calls('GET', LESSONS)).toHaveLength(2))
+  expect(rowTitles()).toEqual(['1Greetings', '2Past simple'])
+  expect(document.activeElement).toBe(rowButtonFor('Rename', 'Past simple'))
+})
+
+test('[web-content-structure/R7-S11] A failed reload keeps the rows and focus', async () => {
+  backend({
+    [`GET ${LESSONS}`]: lists(three, 500, three),
+    [`PATCH ${LESSONS}/l2/position`]: () =>
+      json(lesson('l2', 'At the market', 3)),
+  })
+  open()
+  await tableLoaded()
+  press('Down', 'At the market')
+
+  const alert = await screen.findByText(en.lessons.loadFailed)
+  expect(alert).toBeTruthy()
+  expect(rowTitles()).toEqual(['1Greetings', '2At the market', '3Past simple'])
+  expect(screen.queryByText(en.ui.loading)).toBeNull()
+  await waitFor(() =>
+    expect(document.activeElement).toBe(rowButtonFor('Down', 'At the market')),
+  )
+  fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
+  await waitFor(() =>
+    expect(screen.queryByText(en.lessons.loadFailed)).toBeNull(),
+  )
+  cleanup()
+  fetchMock.mockReset()
+
+  backend({
+    [`GET ${LESSONS}`]: lists(three, 500, three),
+    [`DELETE ${LESSONS}/l2`]: () => new Response(null, { status: 204 }),
+  })
+  open()
+  await openDelete('At the market')
+  confirmDelete()
+  await screen.findByText(en.lessons.loadFailed)
+  expect(rowTitles()).toEqual(['1Greetings', '2Past simple'])
+  expect(screen.queryByText(en.ui.loading)).toBeNull()
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(document.activeElement).toBe(rowButtonFor('Rename', 'Past simple'))
+  fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
+  await waitFor(() =>
+    expect(rowTitles()).toEqual([
+      '1Greetings',
+      '2At the market',
+      '3Past simple',
+    ]),
+  )
+})
+
+test('[web-content-structure/R8-S1] The page and dialogs read in Russian', async () => {
+  const { default: i18n } = await import('../i18n')
+  await i18n.changeLanguage('ru')
+  try {
+    const first = lesson('l1', 'Приветствия', 1)
+    const second = lesson('l2', 'На рынке', 2)
+    let list = [first, second]
+    backend({
+      'GET teacher/courses/c1': () =>
+        json({ ...course, title: 'Английский B1' }),
+      [`GET ${LESSONS}`]: () => json(list),
+      [`PATCH ${LESSONS}/l1/position`]: () => {
+        list = [lesson('l2', 'На рынке', 1), lesson('l1', 'Приветствия', 2)]
+        return json(lesson('l1', 'Приветствия', 2))
+      },
+      [`DELETE ${LESSONS}/l2`]: () => new Response(null, { status: 204 }),
+    })
+    setWide(false)
+    open()
+
+    await screen.findByRole('button', { name: 'Добавить урок' })
+    expect(heading().textContent).toBe('Английский B1')
+    expect(screen.getByRole('button', { name: /Назад/ })).toBeTruthy()
+    expect(screen.getAllByText('Курсы').length).toBeGreaterThan(0)
+    const table = screen.getByRole('table', { name: 'Уроки' })
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent),
+    ).toEqual(['Название', 'Действия'])
+    for (const name of [
+      'Переименовать: Приветствия',
+      'Вверх: Приветствия',
+      'Вниз: Приветствия',
+      'Удалить: Приветствия',
+    ]) {
+      expect(within(table).getByRole('button', { name })).toBeTruthy()
+    }
+    expect(
+      within(table)
+        .getAllByRole('button')
+        .slice(0, 4)
+        .map((button) => button.textContent),
+    ).toEqual(['Переименовать', 'Вверх', 'Вниз', 'Удалить'])
+
+    // create: a REQUIRED error, then the limit banner
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить урок' }))
+    const createDialog = await screen.findByRole('dialog')
+    expect(
+      within(createDialog).getByRole('heading', { name: 'Новый урок' }),
+    ).toBeTruthy()
+    expect(within(createDialog).getByLabelText(/Название/)).toBeTruthy()
+    expect(
+      within(createDialog).getByRole('button', { name: 'Отмена' }),
+    ).toBeTruthy()
+    fetchMock.mockImplementationOnce(() =>
+      Promise.resolve(
+        problem(400, 'VALIDATION_FAILED', [
+          { field: 'title', code: 'REQUIRED' },
+        ]),
+      ),
+    )
+    fireEvent.click(
+      within(createDialog).getByRole('button', { name: 'Создать урок' }),
+    )
+    expect(
+      await within(createDialog).findByText('Заполните это поле.'),
+    ).toBeTruthy()
+    fetchMock.mockImplementationOnce(() =>
+      Promise.resolve(problem(409, 'LESSON_LIMIT_REACHED')),
+    )
+    fireEvent.click(
+      within(createDialog).getByRole('button', { name: 'Создать урок' }),
+    )
+    expect(
+      await within(createDialog).findByText('Достигнут предел числа уроков.'),
+    ).toBeTruthy()
+    fireEvent.click(
+      within(createDialog).getByRole('button', { name: 'Отмена' }),
+    )
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    // rename
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Переименовать: Приветствия' }),
+    )
+    const renameDialog = await screen.findByRole('dialog')
+    expect(
+      within(renameDialog).getByRole('heading', { name: 'Переименовать урок' }),
+    ).toBeTruthy()
+    expect(
+      within(renameDialog).getByRole('button', { name: 'Переименовать' }),
+    ).toBeTruthy()
+    fireEvent.click(
+      within(renameDialog).getByRole('button', { name: 'Отмена' }),
+    )
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    // move
+    fireEvent.click(screen.getByRole('button', { name: 'Вниз: Приветствия' }))
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe(
+        'Урок «Приветствия» перемещён на позицию 2 из 2.',
+      ),
+    )
+
+    // delete
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить: На рынке' }))
+    const deleteDialog = await screen.findByRole('dialog')
+    expect(
+      within(deleteDialog).getByRole('heading', {
+        name: 'Удалить «На рынке»?',
+      }),
+    ).toBeTruthy()
+    expect(
+      within(deleteDialog).getByText(
+        'Урок и всё его содержимое будут удалены. Это действие нельзя отменить.',
+      ),
+    ).toBeTruthy()
+    expect(
+      within(deleteDialog).getByRole('button', { name: 'Оставить урок' }),
+    ).toBeTruthy()
+    fireEvent.click(
+      within(deleteDialog).getByRole('button', { name: 'Удалить урок' }),
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe(
+        'Урок «На рынке» удалён.',
+      ),
+    )
+    expect(document.body.textContent).not.toMatch(/Lesson|Delete|Rename/)
+  } finally {
+    await i18n.changeLanguage('en')
+  }
+})
+
+test('[web-content-structure/R8-S1] The Russian status, gone, empty and not-found texts', async () => {
+  const { default: i18n } = await import('../i18n')
+  await i18n.changeLanguage('ru')
+  try {
+    backend({
+      [`GET ${LESSONS}`]: () => json([]),
+      [`POST ${LESSONS}`]: () => json(lesson('l9', 'Прошедшее время', 1), 201),
+    })
+    open()
+    expect(
+      await screen.findByText(
+        'Уроков пока нет. Добавьте первый урок кнопкой выше.',
+      ),
+    ).toBeTruthy()
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Добавить урок' }),
+    )
+    fireEvent.change(await screen.findByLabelText(/Название/), {
+      target: { value: 'Прошедшее время' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Создать урок' }))
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe(
+        'Урок «Прошедшее время» добавлен.',
+      ),
+    )
+    cleanup()
+    fetchMock.mockReset()
+
+    backend({
+      'GET teacher/courses/c1': () => problem(404, 'NOT_FOUND'),
+    })
+    open()
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Курс не найден. Вернитесь к списку курсов и выберите другой.',
+    )
+    expect(screen.getByRole('link', { name: 'К списку курсов' })).toBeTruthy()
+    cleanup()
+    fetchMock.mockReset()
+
+    backend({
+      [`GET ${LESSONS}`]: () => json([lesson('l1', 'Приветствия', 1)]),
+      [`PATCH ${LESSONS}/l1`]: () => problem(404, 'NOT_FOUND'),
+    })
+    open()
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Переименовать: Приветствия' }),
+    )
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: 'Переименовать',
+      }),
+    )
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Этого урока больше нет. Список обновлён.',
+    )
+  } finally {
+    await i18n.changeLanguage('en')
+  }
+})

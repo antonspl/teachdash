@@ -1,11 +1,17 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../api/client'
-import { createLesson, renameLesson, type Lesson } from '../api/lessons'
+import {
+  createLesson,
+  deleteLesson,
+  renameLesson,
+  type Lesson,
+} from '../api/lessons'
 import { Button } from '../ui/Button'
 import { Dialog, DialogActions } from '../ui/Dialog'
 import { Form } from '../ui/Form'
 import { StatusMessage } from '../ui/StatusMessage'
+import { Text } from '../ui/Text'
 import { TextInput } from '../ui/TextInput'
 import { useFieldErrors } from '../ui/useFieldErrors'
 import { useRefocusAfterError, useSubmit } from './useSubmit'
@@ -155,5 +161,79 @@ export function RenameLessonDialog({
       onCancel={onCancel}
       onNotFound={onGone}
     />
+  )
+}
+
+export function DeleteLessonDialog({
+  courseId,
+  lesson,
+  opener,
+  onCancel,
+  onDeleted,
+  onGone,
+}: {
+  courseId: string
+  lesson: Lesson
+  opener: HTMLElement
+  onCancel: () => void
+  onDeleted: () => void
+  onGone: () => void
+}) {
+  const { t } = useTranslation()
+  const keep = useRef<HTMLButtonElement>(null)
+  const { error, submitting, inFlight, run } = useSubmit()
+  // The delete button leaves focus when it is disabled; bring it back into the dialog.
+  useRefocusAfterError(keep, error, submitting)
+
+  function onConfirm() {
+    void run(
+      async () => {
+        await deleteLesson(courseId, lesson.id)
+        onDeleted()
+      },
+      (failure) => {
+        if (failure instanceof ApiError && failure.status === 404) {
+          onGone()
+          return true
+        }
+        return false
+      },
+    )
+  }
+
+  return (
+    <Dialog
+      title={t('lessons.delete.title', { title: lesson.title })}
+      returnFocusTo={opener}
+      initialFocus={keep}
+      onCancel={() => {
+        if (!inFlight.current) {
+          onCancel()
+        }
+      }}
+      onClose={onCancel}
+      busy={submitting}
+    >
+      <Text>{t('lessons.delete.body')}</Text>
+      {error ? <StatusMessage tone="danger">{error}</StatusMessage> : null}
+      <DialogActions>
+        <Button
+          ref={keep}
+          variant="secondary"
+          disabled={submitting}
+          onClick={onCancel}
+        >
+          {t('lessons.delete.cancel')}
+        </Button>
+        <Button
+          variant="danger"
+          busy={submitting}
+          busyLabel={t('lessons.delete.confirming')}
+          onClick={onConfirm}
+        >
+          {t('lessons.delete.confirm')}
+        </Button>
+      </DialogActions>
+    </Dialog>
   )
 }

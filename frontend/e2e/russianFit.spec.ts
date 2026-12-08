@@ -279,6 +279,71 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the Courses page, it
   await expectFits(page, 'profile password validation banner')
 })
 
+test('[web-client/R15-S6] Russian pages fit a phone screen: the course page and its dialogs', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Анна')
+  await useRussian(page)
+  const longTitle = 'Я'.repeat(200)
+  await page.route('**/api/teacher/courses/c1', (route) =>
+    route.fulfill({
+      json: {
+        id: 'c1',
+        title: 'Английский язык для начинающих',
+        instructionLanguage: 'ru',
+        targetLanguage: null,
+      },
+    }),
+  )
+  await page.route('**/api/teacher/courses/c1/lessons', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({
+          json: [
+            { id: 'l1', title: longTitle, position: 1 },
+            { id: 'l2', title: 'На рынке', position: 2 },
+          ],
+        })
+      : route.fulfill({
+          status: 409,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ status: 409, code: 'LESSON_LIMIT_REACHED' }),
+        }),
+  )
+  await page.goto('/teacher/courses/c1')
+  await expect(
+    page.getByRole('table', { name: ru.lessons.tableLabel }),
+  ).toBeVisible()
+  await expectFits(page, 'course page')
+
+  await page.getByRole('button', { name: ru.lessons.add }).click()
+  const dialog = page.getByRole('dialog')
+  await expectFits(page, 'create lesson dialog')
+  await dialog.getByLabel(ru.lessons.create.titleLabel).fill('Урок')
+  await dialog.getByRole('button', { name: ru.lessons.create.submit }).click()
+  await expect(dialog.getByText(ru.errors.LESSON_LIMIT_REACHED)).toBeVisible()
+  await expectFits(page, 'create lesson dialog with the limit banner')
+  await dialog.getByRole('button', { name: ru.lessons.create.cancel }).click()
+
+  await page
+    .getByRole('button', {
+      name: `${ru.lessons.rename.action}: ${longTitle}`,
+    })
+    .click()
+  await expectFits(page, 'rename lesson dialog')
+  await dialog.getByRole('button', { name: ru.lessons.create.cancel }).click()
+
+  await page
+    .getByRole('button', { name: `${ru.lessons.delete.action}: ${longTitle}` })
+    .click()
+  await expectFits(page, 'delete lesson dialog')
+  await expect(
+    dialog.getByRole('button', { name: ru.lessons.delete.cancel }),
+  ).toBeVisible()
+})
+
 test('[web-client/R15-S6] Russian pages fit a phone screen: the admin page, its dialogs and banners, and 768 px', async ({
   page,
   playwright,

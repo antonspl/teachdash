@@ -8,7 +8,7 @@ import {
 } from 'react-router'
 import { ApiError } from '../api/client'
 import { getCourse } from '../api/courses'
-import { listLessons, type Lesson } from '../api/lessons'
+import { listLessons, moveLesson, type Lesson } from '../api/lessons'
 import { FrameBanner } from '../ui/AppFrame'
 import { Button } from '../ui/Button'
 import { ButtonRow } from '../ui/ButtonRow'
@@ -19,7 +19,11 @@ import { PageHeader } from '../ui/PageHeader'
 import { StatusMessage } from '../ui/StatusMessage'
 import { Text } from '../ui/Text'
 import { TextLink } from '../ui/TextLink'
-import { CreateLessonDialog, RenameLessonDialog } from './LessonDialogs'
+import {
+  CreateLessonDialog,
+  DeleteLessonDialog,
+  RenameLessonDialog,
+} from './LessonDialogs'
 
 // The title the Courses list passes in the link state, so the h1 exists at navigation time.
 function stateTitle(state: unknown): string | undefined {
@@ -27,7 +31,20 @@ function stateTitle(state: unknown): string | undefined {
   return typeof title === 'string' && title !== '' ? title : undefined
 }
 
-type Status = { kind: 'created' | 'renamed'; title: string } | { kind: 'gone' }
+type Status =
+  | { kind: 'created' | 'renamed' | 'deleted'; title: string }
+  | { kind: 'moved'; title: string; position: number; total: number }
+  | { kind: 'gone' }
+  | { kind: 'error' }
+
+type RowButton = 'rename' | 'up' | 'down' | 'delete'
+
+// The backend numbers positions 1..n without gaps, so a local removal renumbers the rest.
+function without(list: Lesson[], goneId: string) {
+  return list
+    .filter((lesson) => lesson.id !== goneId)
+    .map((lesson, index) => ({ ...lesson, position: index + 1 }))
+}
 
 function isNotFound(failure: unknown) {
   return failure instanceof ApiError && failure.status === 404
@@ -63,10 +80,19 @@ function CourseView({ courseId }: { courseId: string }) {
     lesson: Lesson
     opener: HTMLButtonElement
   }>()
+  const [deleting, setDeleting] = useState<{
+    lesson: Lesson
+    opener: HTMLButtonElement
+  }>()
+  // Bumped when a reload has answered, so the pending focus runs after its render.
+  const [settled, setSettled] = useState(0)
+  // Set from a move press, or a delete answer, until the reload that follows has answered.
+  const actionLock = useRef(false)
   const mounted = useRef(false)
   const loadSeq = useRef(0)
   const addButton = useRef<HTMLButtonElement>(null)
-  const renameButtons = useRef(new Map<string, HTMLButtonElement>())
+  // The row buttons by kind and lesson id, to give them focus.
+  const [rowButtons] = useState(() => new Map<string, HTMLButtonElement>())
   const content = useRef<HTMLDivElement>(null)
   // Focus to give once the dialog that is closing has put its own focus back.
   const pendingFocus = useRef<() => HTMLElement | null | undefined>(undefined)
@@ -74,7 +100,7 @@ function CourseView({ courseId }: { courseId: string }) {
   // The course and the lessons load together; a 404 from either one is the not-found
   // state, any other failure of either one is the load error. Only the newest load may
   // change the state, and none after unmount.
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<boolean> => {
     const seq = ++loadSeq.current
     setLoadError(false)
     const [course, list] = await Promise.allSettled([
@@ -82,7 +108,7 @@ function CourseView({ courseId }: { courseId: string }) {
       listLessons(courseId),
     ])
     if (!mounted.current || seq !== loadSeq.current) {
-      return
+      return true
     }
     if (course.status === 'fulfilled') {
       setCourseTitle(course.value.title)
@@ -97,6 +123,7 @@ function CourseView({ courseId }: { courseId: string }) {
     } else {
       setLessons(list.value)
     }
+    return course.status === 'fulfilled' && list.status === 'fulfilled'
   }, [courseId])
 
   useEffect(() => {
@@ -110,18 +137,21 @@ function CourseView({ courseId }: { courseId: string }) {
 
   // Runs after the dialog that closed in the same render has returned its focus.
   useEffect(() => {
-    if (!creating && !renaming && pendingFocus.current) {
+    if (!creating && !renaming && !deleting && pendingFocus.current) {
       pendingFocus.current()?.focus()
       pendingFocus.current = undefined
     }
-  }, [creating, renaming])
+  }, [creating, renaming, deleting, settled])
+
+  function rowButton(kind: RowButton, id: string) {
+    return rowButtons.get(`${kind}:${id}`)
+  }
 
   function focusAfterGone(list: Lesson[], goneId: string) {
     const index = list.findIndex((lesson) => lesson.id === goneId)
     const neighbour = list[index + 1] ?? list[index - 1]
     pendingFocus.current = () =>
-      (neighbour && renameButtons.current.get(neighbour.id)) ||
-      addButton.current
+      (neighbour && rowButton('rename', neighbour.id)) || addButton.current
   }
 
   function onCreated(created: Lesson) {
@@ -170,11 +200,108 @@ function CourseView({ courseId }: { courseId: string }) {
     if (!mounted.current || lessons === undefined) {
       return
     }
-    focusAfterGone(lessons, goneId)
-    setLessons(lessons.filter((lesson) => lesson.id !== goneId))
-    setStatus({ kind: 'gone' })
+    dropGone(goneId)
     setRenaming(undefined)
     void load()
+  }
+
+  function blocked() {
+    return actionLock.current
+  }
+
+  // Removes a lesson that the backend no longer has and reloads the list under the message.
+  function dropGone(goneId: string) {
+    if (lessons === undefined) {
+      return
+    }
+    focusAfterGone(lessons, goneId)
+    setLessons(without(lessons, goneId))
+    setStatus({ kind: 'gone' })
+  }
+
+  async function onMove(lesson: Lesson, direction: 'up' | 'down') {
+    if (blocked() || lessons === undefined) {
+      return
+    }
+    actionLock.current = true
+    setStatus(undefined)
+    const total = lessons.length
+    let moved: Lesson | undefined
+    let failure: unknown
+    try {
+      moved = await moveLesson(
+        courseId,
+        lesson.id,
+        lesson.position + (direction === 'up' ? -1 : 1),
+      )
+    } catch (caught) {
+      failure = caught
+    }
+    if (!mounted.current) {
+      return
+    }
+    const gone = failure !== undefined && isNotFound(failure)
+    if (gone) {
+      dropGone(lesson.id)
+    } else if (failure !== undefined) {
+      setStatus({ kind: 'error' })
+    }
+    const loaded = await load()
+    if (!mounted.current) {
+      return
+    }
+    if (moved && loaded) {
+      setStatus({
+        kind: 'moved',
+        title: moved.title,
+        position: moved.position,
+        total,
+      })
+    }
+    if (!gone) {
+      // The pressed button, else the other one when the move disabled it.
+      const other = direction === 'up' ? 'down' : 'up'
+      pendingFocus.current = () => {
+        const pressed = rowButton(direction, lesson.id)
+        return pressed && !pressed.disabled
+          ? pressed
+          : rowButton(other, lesson.id)
+      }
+    }
+    actionLock.current = false
+    setSettled((count) => count + 1)
+  }
+
+  function onDeleted(deleted: Lesson) {
+    if (!mounted.current || lessons === undefined) {
+      return
+    }
+    actionLock.current = true
+    focusAfterGone(lessons, deleted.id)
+    setLessons(without(lessons, deleted.id))
+    setStatus({ kind: 'deleted', title: deleted.title })
+    setDeleting(undefined)
+    void load().then((loaded) => {
+      if (!mounted.current) {
+        return
+      }
+      if (!loaded) {
+        setStatus(undefined)
+      }
+      actionLock.current = false
+    })
+  }
+
+  function onDeleteGone(goneId: string) {
+    if (!mounted.current) {
+      return
+    }
+    actionLock.current = true
+    dropGone(goneId)
+    setDeleting(undefined)
+    void load().then(() => {
+      actionLock.current = false
+    })
   }
 
   const title = notFound
@@ -204,6 +331,9 @@ function CourseView({ courseId }: { courseId: string }) {
               ref={addButton}
               icon="plus"
               onClick={(event) => {
+                if (blocked()) {
+                  return
+                }
                 setStatus(undefined)
                 setCreating({ opener: event.currentTarget })
               }}
@@ -216,18 +346,17 @@ function CourseView({ courseId }: { courseId: string }) {
       <PageContent ref={content}>
         <FrameBanner />
         {status && !notFound ? (
-          status.kind === 'gone' ? (
+          status.kind === 'gone' || status.kind === 'error' ? (
             <StatusMessage tone="danger">
-              {t('lessons.errors.gone')}
+              {status.kind === 'gone'
+                ? t('lessons.errors.gone')
+                : t('errors.generic')}
             </StatusMessage>
           ) : (
             <StatusMessage tone="success">
-              {t(
-                status.kind === 'created'
-                  ? 'lessons.created'
-                  : 'lessons.renamed',
-                { title: status.title },
-              )}
+              {status.kind === 'moved'
+                ? t('lessons.moved', status)
+                : t(`lessons.${status.kind}`, { title: status.title })}
             </StatusMessage>
           )
         ) : null}
@@ -254,62 +383,85 @@ function CourseView({ courseId }: { courseId: string }) {
       </PageContent>
       {loaded && lessons.length > 0 ? (
         <DataTable label={t('lessons.tableLabel')} columns={columns}>
-          {lessons.map((lesson) => (
-            <DataTableRow
-              key={lesson.id}
-              position={lesson.position}
-              name={lesson.title}
-              cells={[
-                <ButtonRow key="actions" flush>
-                  <Button
-                    ref={(element) => {
-                      if (element) {
-                        renameButtons.current.set(lesson.id, element)
-                      } else {
-                        renameButtons.current.delete(lesson.id)
-                      }
-                    }}
-                    variant="muted"
-                    rowAction
-                    ariaLabel={t('lessons.rename.actionFor', {
-                      title: lesson.title,
-                    })}
-                    onClick={(event) => {
-                      setStatus(undefined)
-                      setRenaming({ lesson, opener: event.currentTarget })
-                    }}
-                  >
-                    {t('lessons.rename.action')}
-                  </Button>
-                  <Button
-                    variant="muted"
-                    rowAction
-                    ariaLabel={t('lessons.move.upFor', { title: lesson.title })}
-                  >
-                    {t('lessons.move.up')}
-                  </Button>
-                  <Button
-                    variant="muted"
-                    rowAction
-                    ariaLabel={t('lessons.move.downFor', {
-                      title: lesson.title,
-                    })}
-                  >
-                    {t('lessons.move.down')}
-                  </Button>
-                  <Button
-                    variant="muted"
-                    rowAction
-                    ariaLabel={t('lessons.delete.actionFor', {
-                      title: lesson.title,
-                    })}
-                  >
-                    {t('lessons.delete.action')}
-                  </Button>
-                </ButtonRow>,
-              ]}
-            />
-          ))}
+          {lessons.map((lesson, index) => {
+            const button =
+              (kind: RowButton) => (element: HTMLButtonElement | null) => {
+                if (element) {
+                  rowButtons.set(`${kind}:${lesson.id}`, element)
+                } else {
+                  rowButtons.delete(`${kind}:${lesson.id}`)
+                }
+              }
+            return (
+              <DataTableRow
+                key={lesson.id}
+                position={lesson.position}
+                name={lesson.title}
+                cells={[
+                  <ButtonRow key="actions" flush>
+                    <Button
+                      ref={button('rename')}
+                      variant="muted"
+                      rowAction
+                      ariaLabel={t('lessons.rename.actionFor', {
+                        title: lesson.title,
+                      })}
+                      onClick={(event) => {
+                        if (blocked()) {
+                          return
+                        }
+                        setStatus(undefined)
+                        setRenaming({ lesson, opener: event.currentTarget })
+                      }}
+                    >
+                      {t('lessons.rename.action')}
+                    </Button>
+                    <Button
+                      ref={button('up')}
+                      variant="muted"
+                      rowAction
+                      disabled={index === 0}
+                      ariaLabel={t('lessons.move.upFor', {
+                        title: lesson.title,
+                      })}
+                      onClick={() => void onMove(lesson, 'up')}
+                    >
+                      {t('lessons.move.up')}
+                    </Button>
+                    <Button
+                      ref={button('down')}
+                      variant="muted"
+                      rowAction
+                      disabled={index === lessons.length - 1}
+                      ariaLabel={t('lessons.move.downFor', {
+                        title: lesson.title,
+                      })}
+                      onClick={() => void onMove(lesson, 'down')}
+                    >
+                      {t('lessons.move.down')}
+                    </Button>
+                    <Button
+                      ref={button('delete')}
+                      variant="muted"
+                      rowAction
+                      ariaLabel={t('lessons.delete.actionFor', {
+                        title: lesson.title,
+                      })}
+                      onClick={(event) => {
+                        if (blocked()) {
+                          return
+                        }
+                        setStatus(undefined)
+                        setDeleting({ lesson, opener: event.currentTarget })
+                      }}
+                    >
+                      {t('lessons.delete.action')}
+                    </Button>
+                  </ButtonRow>,
+                ]}
+              />
+            )
+          })}
         </DataTable>
       ) : null}
       {creating ? (
@@ -329,6 +481,16 @@ function CourseView({ courseId }: { courseId: string }) {
           onCancel={() => setRenaming(undefined)}
           onRenamed={onRenamed}
           onGone={() => onRenameGone(renaming.lesson.id)}
+        />
+      ) : null}
+      {deleting ? (
+        <DeleteLessonDialog
+          courseId={courseId}
+          lesson={deleting.lesson}
+          opener={deleting.opener}
+          onCancel={() => setDeleting(undefined)}
+          onDeleted={() => onDeleted(deleting.lesson)}
+          onGone={() => onDeleteGone(deleting.lesson.id)}
         />
       ) : null}
     </Page>

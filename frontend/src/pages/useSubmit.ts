@@ -51,7 +51,7 @@ export function useSubmit() {
 
 // After a form-level error, put focus back inside when disabling the submit button moved it out.
 export function useRefocusAfterError(
-  titleRef: RefObject<HTMLInputElement | null>,
+  titleRef: RefObject<HTMLElement | null>,
   error: string | undefined,
   submitting: boolean,
 ) {

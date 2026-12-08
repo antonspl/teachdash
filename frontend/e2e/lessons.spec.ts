@@ -131,3 +131,295 @@ test('[web-content-structure/R6-S5] A lesson title may repeat, against the real 
   await expect(cells).toHaveText(['1Greetings', '2Greetings'])
   await expect(page.locator('body')).not.toContainText(/taken/i)
 })
+
+async function mockCourse(page: Page, titles: string[]) {
+  await page.route('**/api/teacher/courses/c1', (route) =>
+    route.fulfill({
+      json: {
+        id: 'c1',
+        title: 'English B1',
+        instructionLanguage: 'en',
+        targetLanguage: null,
+      },
+    }),
+  )
+  await page.route('**/api/teacher/courses/c1/lessons', (route) => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({
+        json: titles.map((title, index) => ({
+          id: `l${index + 1}`,
+          title,
+          position: index + 1,
+        })),
+      })
+    }
+    return route.fallback()
+  })
+}
+
+function problemBody(status: number, code: string, errors?: unknown[]) {
+  return {
+    status,
+    contentType: 'application/problem+json',
+    body: JSON.stringify({ status, code, errors }),
+  }
+}
+
+// The dialog stays inside the viewport and its buttons are stacked, the first above the second.
+async function expectDialogFits(page: Page, where: string) {
+  const dialog = page.getByRole('dialog')
+  const viewport = page.viewportSize()!
+  const box = (await dialog.boundingBox())!
+  expect(box.x, `${where}: left`).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width, `${where}: right`).toBeLessThanOrEqual(
+    viewport.width,
+  )
+  expect(box.y + box.height, `${where}: bottom`).toBeLessThanOrEqual(
+    viewport.height,
+  )
+  expect(
+    await horizontalOverflow(page),
+    `${where}: page scroll`,
+  ).toBeLessThanOrEqual(0)
+  expect(
+    await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth),
+    `${where}: dialog scroll width`,
+  ).toBe(true)
+}
+
+async function expectStacked(page: Page, first: string, second: string) {
+  const dialog = page.getByRole('dialog')
+  const upper = (await dialog
+    .getByRole('button', { name: first, exact: true })
+    .boundingBox())!
+  const lower = (await dialog
+    .getByRole('button', { name: second, exact: true })
+    .boundingBox())!
+  expect(lower.y).toBeGreaterThanOrEqual(upper.y + upper.height - 1)
+}
+
+test('[web-content-structure/R8-S2] Dialogs and list fit a phone in both languages', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockCourse(page, [longTitle, 'Short'])
+  let created = 0
+  await page.route('**/api/teacher/courses/c1/lessons', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill(
+          ++created === 1
+            ? problemBody(400, 'VALIDATION_FAILED', [
+                { field: 'title', code: 'REQUIRED' },
+              ])
+            : problemBody(409, 'LESSON_LIMIT_REACHED'),
+        )
+      : route.fallback(),
+  )
+  for (const code of ['en', 'ru'] as const) {
+    const copy = code === 'ru' ? ru : en
+    if (code === 'ru') await chooseLanguage(page, 'ru')
+    created = 0
+    await page.setViewportSize({ width: 360, height: 640 })
+    await page.goto('/teacher/courses/c1')
+    const table = page.getByRole('table', { name: copy.lessons.tableLabel })
+    await expect(table).toBeVisible()
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
+
+    // the four row buttons wrap to a second line rather than overflow
+    for (const button of await table.getByRole('button').all()) {
+      const box = (await button.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(360)
+    }
+
+    await page.getByRole('button', { name: copy.lessons.add }).click()
+    await expectDialogFits(page, `${code} create`)
+    const dialog = page.getByRole('dialog')
+    await dialog
+      .getByRole('button', { name: copy.lessons.create.submit })
+      .click()
+    await expect(dialog.getByText(copy.fieldErrors.REQUIRED)).toBeVisible()
+    await expectDialogFits(page, `${code} create with a field error`)
+    await expectStacked(
+      page,
+      copy.lessons.create.cancel,
+      copy.lessons.create.submit,
+    )
+    await dialog.getByLabel(copy.lessons.create.titleLabel).fill(longTitle)
+    await dialog
+      .getByRole('button', { name: copy.lessons.create.submit })
+      .click()
+    await expect(
+      dialog.getByText(copy.errors.LESSON_LIMIT_REACHED),
+    ).toBeVisible()
+    await expectDialogFits(page, `${code} create with the limit banner`)
+    await dialog
+      .getByRole('button', { name: copy.lessons.create.cancel })
+      .click()
+    await expect(dialog).toHaveCount(0)
+
+    await page
+      .getByRole('button', {
+        name: `${copy.lessons.rename.action}: ${longTitle}`,
+      })
+      .click()
+    await expectDialogFits(page, `${code} rename`)
+    await expectStacked(
+      page,
+      copy.lessons.create.cancel,
+      copy.lessons.rename.submit,
+    )
+    await dialog
+      .getByRole('button', { name: copy.lessons.create.cancel })
+      .click()
+    await expect(dialog).toHaveCount(0)
+
+    await page
+      .getByRole('button', {
+        name: `${copy.lessons.delete.action}: ${longTitle}`,
+      })
+      .click()
+    await expectDialogFits(page, `${code} delete`)
+    await expectStacked(
+      page,
+      copy.lessons.delete.cancel,
+      copy.lessons.delete.confirm,
+    )
+    // a long title is shown whole, not cut
+    await expect(dialog.getByRole('heading').first()).toContainText(
+      longTitle.slice(0, 20),
+    )
+    await dialog
+      .getByRole('button', { name: copy.lessons.delete.cancel })
+      .click()
+    await expect(dialog).toHaveCount(0)
+  }
+})
+
+async function focusedName(page: Page) {
+  return page.evaluate(() => {
+    const el = document.activeElement as HTMLElement | null
+    if (!el || el === document.body) return '(none)'
+    return el.getAttribute('aria-label') ?? el.textContent?.trim() ?? el.tagName
+  })
+}
+
+test('[web-content-structure/R8-S3] Keyboard order, Escape and focus return', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+  isMobile,
+}) => {
+  test.skip(
+    browserName === 'webkit' && isMobile,
+    'Mobile WebKit emulation moves no focus with the Tab key',
+  )
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockCourse(page, ['Greetings', 'Short'])
+  for (const wide of [true, false]) {
+    await page.setViewportSize({ width: wide ? 1280 : 800, height: 900 })
+    await page.goto('/teacher/courses/c1')
+    await expect(
+      page.getByRole('table', { name: en.lessons.tableLabel }),
+    ).toBeVisible()
+    await page.evaluate(() => (document.activeElement as HTMLElement)?.blur())
+
+    const order: string[] = []
+    for (let step = 0; step < 24; step++) {
+      await page.keyboard.press('Tab')
+      order.push(await focusedName(page))
+    }
+    const trail = order.join(' | ')
+    const at = (name: string) => order.indexOf(name)
+    expect(at(en.frame.skipToMain), trail).toBe(0)
+    const add = at(en.lessons.add)
+    expect(add, trail).toBeGreaterThan(0)
+    const rows = [
+      'Rename: Greetings',
+      'Down: Greetings',
+      'Delete: Greetings',
+      'Rename: Short',
+      'Up: Short',
+      'Delete: Short',
+    ]
+    expect(order.slice(add + 1, add + 1 + rows.length), trail).toEqual(rows)
+    const railItem = order.findIndex((entry) => entry.includes(en.rail.courses))
+    if (wide) {
+      expect(railItem, trail).toBeGreaterThan(0)
+      expect(railItem, trail).toBeLessThan(add)
+    } else {
+      // the title bar's back button comes first, the tab bar's items after the rows
+      expect(railItem, trail).toBeLessThan(add)
+      const tabBarItem = order.findIndex(
+        (entry, index) =>
+          index > add + rows.length && entry.includes(en.rail.courses),
+      )
+      expect(tabBarItem, trail).toBeGreaterThan(add + rows.length)
+    }
+
+    for (const opener of [
+      page.getByRole('button', { name: en.lessons.add }),
+      page.getByRole('button', { name: 'Rename: Short' }),
+      page.getByRole('button', { name: 'Delete: Short' }),
+    ]) {
+      await opener.focus()
+      await page.keyboard.press('Enter')
+      const dialog = page.getByRole('dialog')
+      await expect(dialog).toBeVisible()
+      for (let step = 0; step < 12; step++) {
+        await page.keyboard.press('Tab')
+        expect(
+          await page.evaluate(
+            () =>
+              document.activeElement === document.body ||
+              document.activeElement?.closest('dialog') !== null,
+          ),
+        ).toBe(true)
+      }
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+      await expect(opener).toBeFocused()
+    }
+  }
+})
+
+test('[web-content-structure/R8-S4] The page works at 200% zoom', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockCourse(page, [longTitle, 'Short'])
+  // 200% zoom of a 1280 px window leaves 640 CSS px; a 1280 px high one leaves 400
+  await page.setViewportSize({ width: 640, height: 400 })
+  await page.goto('/teacher/courses/c1')
+  const table = page.getByRole('table', { name: en.lessons.tableLabel })
+  await expect(table).toBeVisible()
+  expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
+  for (const button of await table.getByRole('button').all()) {
+    const box = (await button.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(640)
+  }
+  for (const opener of [
+    page.getByRole('button', { name: en.lessons.add }),
+    page.getByRole('button', { name: `Rename: ${longTitle}` }),
+    page.getByRole('button', { name: `Delete: ${longTitle}` }),
+  ]) {
+    await opener.click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
+    const box = (await dialog.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(640)
+    expect(box.y + box.height).toBeLessThanOrEqual(400)
+    // a dialog taller than the screen scrolls inside itself, so its last button can be reached
+    const last = dialog.getByRole('button').last()
+    await last.scrollIntoViewIfNeeded()
+    await expect(last).toBeInViewport()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+  }
+})
