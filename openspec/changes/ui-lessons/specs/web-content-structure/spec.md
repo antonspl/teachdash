@@ -216,7 +216,7 @@ The page `/teacher/courses/{courseId}` SHALL list the course's lessons from `GET
 - **WHEN** the teacher presses "Rename"
 - **THEN** the dialog closes, the list is requested again and no longer holds that lesson, and the message "This lesson no longer exists. The list has been updated." is shown above the table as an alert
 - **AND** focus is on the "Rename" button of the next lesson, else the previous one, else on the "Add lesson" button
-- **AND** when the create request is answered with 404 `NOT_FOUND` instead (the course was deleted elsewhere), the dialog closes and the page shows the course not-found state of R5-S6, not the lesson-gone message
+- **AND** when the create request is answered with 404 `NOT_FOUND` instead (the course was deleted elsewhere), the dialog closes and the page shows the course not-found state of R5-S6, not the lesson-gone message, and focus moves to the not-found state's h1
 
 #### Scenario: web-content-structure/R6-S14 The status is replaced by the next action
 - **GIVEN** the status "Lesson “Past simple” added." is shown after a create

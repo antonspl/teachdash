@@ -45,6 +45,7 @@ Each is "decided by the main agent on the engineer's delegation (unattended run)
 26. D26 Ignore window covers the reload (F9). The ignore window of a move covers the move request and its follow-up reload and ends when the reload answers, success or failure. Reason: a dialog opened during the reload would meet the focus step. Undo: end the window at the move answer and skip the focus step when a dialog is open.
 27. D27 Create 404 (F10). The lesson-gone 404 rule applies to rename, move and delete only (as D23). A create answered with 404 means the course is gone: the dialog closes and the page shows the course not-found state (R5-S6). Undo: show the generic banner in the dialog.
 28. D28 Local removal after delete (F11). After a successful delete the row is removed locally at once and the "deleted" status shows; then the list reloads; if the reload fails the remaining rows stay and the error status with "Try again" shows. Focus follows the delete focus rule on the local list. Reason: the deleted lesson must not stay on screen with a live Delete. Undo: keep the row until the reload answers.
+29. D29 Focus after a create 404 (F12, decided by the main agent on the engineer's delegation). When a create is answered with 404 and the not-found state shows, focus moves to its h1, as on any view change. Reason: the "Add lesson" opener is gone, so focus would fall to body. Undo: point focus at the back link instead.
 
 ## Research
 
