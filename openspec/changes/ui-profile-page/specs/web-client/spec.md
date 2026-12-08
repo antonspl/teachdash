@@ -42,4 +42,4 @@ The Show/Hide toggle of `PasswordInput` SHALL be as wide in "Show" as in "Hide",
 - **GIVEN** the UI language is `ru` and a page with a long title at the natural 360 CSS pixel width
 - **WHEN** the page is opened
 - **THEN** the heading's computed `text-wrap-style` is `balance`, the page has no horizontal scroll and the heading is not truncated (its `scrollWidth` does not exceed its `clientWidth`)
-- **AND** in a heading that the test narrows to a width where `text-wrap: wrap` gives an uneven wrap of exactly 2 lines, the balanced lines are strictly more even than with `text-wrap: wrap` set by the test, that is the ratio of the shortest line to the longest line (measured with a `Range` over the heading's text) is greater
+- **AND** in a heading whose text the test sets to a phrase of short words of its own choosing and narrows to a width where `text-wrap: wrap` gives an uneven wrap of exactly 2 lines, the balanced lines are strictly more even than with `text-wrap: wrap` set by the test, that is the ratio of the shortest line to the longest line (measured with a `Range` over the heading's text) is greater
