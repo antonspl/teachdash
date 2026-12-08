@@ -113,8 +113,6 @@ test.describe('Menu fixture', () => {
     const outside = page.getByRole('textbox', { name: 'Before menu' })
     await opener.click()
     await expect(menu).toBeVisible()
-    await settle(page)
-    await stableBox(outside)
     await outside.click()
 
     await expect(menu).toBeHidden()
