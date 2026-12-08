@@ -139,7 +139,7 @@ The page `/teacher/courses/{courseId}` SHALL list the course's lessons from `GET
 
 ### Requirement: R6 Create and rename lessons
 
-"Add lesson" SHALL open a dialog with one Title field and send `POST`; "Rename" SHALL do the same with `PATCH`. The forms SHALL run no title rules, show backend errors under Title and `LESSON_LIMIT_REACHED` as a banner, stay open on failure and lock while a request runs. A created lesson goes where its 201 `position` says. A 404 on any lesson action SHALL show the gone message, reload and focus the next "Rename", else the previous, else "Add lesson".
+"Add lesson" SHALL open a dialog with one Title field and send `POST`; "Rename" SHALL do the same with `PATCH`. The forms SHALL run no title rules, show backend errors under Title and `LESSON_LIMIT_REACHED` as a banner, stay open on failure and lock while a request runs. A created lesson goes where its 201 `position` says. A 404 on rename SHALL show the gone message, reload and focus the next "Rename", else the previous, else "Add lesson" (move and delete follow R7). A create answered with 404 means the course is gone: the dialog closes and the page shows the course not-found state of R5-S6.
 
 #### Scenario: web-content-structure/R6-S1 The create dialog starts empty
 - **GIVEN** a course page with lessons
@@ -216,6 +216,7 @@ The page `/teacher/courses/{courseId}` SHALL list the course's lessons from `GET
 - **WHEN** the teacher presses "Rename"
 - **THEN** the dialog closes, the list is requested again and no longer holds that lesson, and the message "This lesson no longer exists. The list has been updated." is shown above the table as an alert
 - **AND** focus is on the "Rename" button of the next lesson, else the previous one, else on the "Add lesson" button
+- **AND** when the create request is answered with 404 `NOT_FOUND` instead (the course was deleted elsewhere), the dialog closes and the page shows the course not-found state of R5-S6, not the lesson-gone message
 
 #### Scenario: web-content-structure/R6-S14 The status is replaced by the next action
 - **GIVEN** the status "Lesson “Past simple” added." is shown after a create
@@ -231,7 +232,7 @@ The page `/teacher/courses/{courseId}` SHALL list the course's lessons from `GET
 
 ### Requirement: R7 Move and delete lessons
 
-"Up" and "Down" SHALL move a lesson one position with `PATCH` on its `/position`, then reload the list while the rows stay on screen. While a move runs, other row actions and "Add lesson" SHALL be ignored. "Up" SHALL be disabled on the first row and "Down" on the last. "Delete" SHALL open a confirmation dialog with the safe choice first and send `DELETE` only on confirmation, then reload. Focus SHALL never fall to `<body>` after an action.
+"Up" and "Down" SHALL move a lesson one position with `PATCH` on its `/position`, then reload the list while the rows stay on screen. From the moment a move is pressed until its reload answers (success or failure), other row actions and "Add lesson" SHALL be ignored. "Up" SHALL be disabled on the first row and "Down" on the last. "Delete" SHALL open a confirmation dialog with the safe choice first and send `DELETE` only on confirmation, then reload. Focus SHALL never fall to `<body>` after an action.
 
 #### Scenario: web-content-structure/R7-S1 The first row cannot move up and the last cannot move down
 - **GIVEN** a course with three lessons, in a second run with one lesson
@@ -258,7 +259,8 @@ The page `/teacher/courses/{courseId}` SHALL list the course's lessons from `GET
 - **WHEN** the teacher presses "Down" on a row and then presses it or any other move button again, and activates "Rename" or "Delete" of any row and "Add lesson"
 - **THEN** only one position request is sent, and the buttons are not disabled while the request runs
 - **AND** no dialog opens while the move runs and no other request is sent
-- **AND** after the answer the list and the status are updated once, and focus is set as the move rules say
+- **AND** after the position answer the list is requested again, and presses on any row action or "Add lesson" are still ignored until that reload answers, whether it succeeds or fails
+- **AND** after the reload answers the list and the status are updated once, focus is set as the move rules say, and row actions work again
 
 #### Scenario: web-content-structure/R7-S5 A failed move shows an alert and reloads the list
 - **GIVEN** the backend answers the position request with status 500, and in a second run with 404 `NOT_FOUND`
@@ -280,7 +282,7 @@ The page `/teacher/courses/{courseId}` SHALL list the course's lessons from `GET
 #### Scenario: web-content-structure/R7-S8 A deleted lesson is removed and focus moves on
 - **GIVEN** the list holds "Greetings" (1), "At the market" (2) and "Past simple" (3), and the backend answers the delete request with 204
 - **WHEN** the teacher deletes "At the market"
-- **THEN** the request is `DELETE /api/teacher/courses/c1/lessons/{id}`, the dialog closes, the list is requested again and shows "Greetings" (1) and "Past simple" (2), and the status "Lesson “At the market” deleted." is shown
+- **THEN** the request is `DELETE /api/teacher/courses/c1/lessons/{id}`, the dialog closes, the row "At the market" is removed at once, "Greetings" (1) and "Past simple" (2) are shown with the status "Lesson “At the market” deleted.", and the list is then requested again and shows the same rows
 - **AND** focus is on the "Rename" button of "Past simple", the lesson that took its place
 - **AND** after deleting the last row, focus is on the "Rename" button of the lesson before it, and after deleting the only lesson, focus is on the "Add lesson" button and the empty text is shown
 
@@ -299,9 +301,9 @@ The page `/teacher/courses/{courseId}` SHALL list the course's lessons from `GET
 #### Scenario: web-content-structure/R7-S11 A failed reload keeps the rows and focus
 - **GIVEN** the list holds "Greetings" (1), "At the market" (2) and "Past simple" (3), the move or delete request is answered with success, and the following list request fails with status 500
 - **WHEN** the teacher presses "Down" on "At the market", and in a second run deletes "At the market"
-- **THEN** in both runs the rows that were on screen stay in place, the table is not replaced by "Loading…", and an alert "The lessons could not be loaded." with a "Try again" button is shown above the table
+- **THEN** in the move run the rows that were on screen stay in place; in the delete run the deleted row is already removed and the remaining rows stay, with the status "Lesson “At the market” deleted." shown at once, replaced by the alert below when the reload fails; in both runs the table is not replaced by "Loading…", and an alert "The lessons could not be loaded." with a "Try again" button is shown above the table
 - **AND** after the move focus is on the pressed row's "Down" button, or on its "Up" button when "Down" is disabled
-- **AND** after the delete focus is on the "Rename" button of the lesson that was next, else the previous one, else "Add lesson", and never on `<body>`
+- **AND** after the delete focus is on the "Rename" button of the lesson that was next, else the previous one, else "Add lesson", chosen on the local list, and never on `<body>`
 - **AND** pressing "Try again" loads the list and replaces the rows
 
 ### Requirement: R8 The course page in Russian, on phones and by keyboard
