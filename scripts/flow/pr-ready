@@ -12,20 +12,26 @@ guard_branch >/dev/null
 guard_synced >/dev/null
 head=$(git rev-parse HEAD)
 gh pr ready
-pr=$(gh pr view --json number --jq .number) || die "the PR is ready, but the pull request could not be read for CI"
+recheck="gh run list --workflow ci.yml --commit $head --event pull_request"
+# The PR is ready from here on: a failing CI read warns and still exits 0.
+warn_exit() {
+  echo "warning: the PR is ready, but CI could not be read; check again with: $recheck" >&2
+  exit 0
+}
+pr=$(gh pr view --json number --jq .number) || warn_exit
 
 ci_wait=${FLOW_CI_WAIT:-60}
 waited=0
-checks=$(ci_read "$pr" "$head") || die "the PR is ready, but CI could not be read"
+checks=$(ci_read "$pr" "$head") || warn_exit
 while [ "$(printf '%s\n' "$checks" | awk -F'\t' '$2 == "ci-ok" { print $1 }')" = pending ] && [ $((waited + 30)) -le "$ci_wait" ]; do
   sleep 30
   waited=$((waited + 30))
-  checks=$(ci_read "$pr" "$head") || die "the PR is ready, but CI could not be read"
+  checks=$(ci_read "$pr" "$head") || warn_exit
 done
 case $(printf '%s\n' "$checks" | awk -F'\t' '$2 == "ci-ok" { print $1 }') in
   pass) echo "CI: ci-ok is green" ;;
   pending)
-    echo "CI running; check again with: scripts/flow/gate-check archived"
+    echo "CI running; check again with: $recheck"
     ;;
   *)
     echo "CI: not green: $(printf '%s\n' "$checks" | awk -F'\t' '$1 != "pass" && $1 != "skipping" && $1 != "" { printf "%s%s (%s)", sep, $2, $1; sep = ", " }')"
