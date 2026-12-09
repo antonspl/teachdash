@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.teachdash.common.search.PagedResponse;
 import com.teachdash.courses.api.dto.CourseResponse;
@@ -75,9 +74,10 @@ class CourseController {
 		return CourseResponse.from(courses.rename(teacherId, id, request.title()));
 	}
 
-	// STUB: returns 501; pass 2 replaces it with the real delete (courses R6).
 	@DeleteMapping("/api/teacher/courses/{id}")
-	void delete(@PathVariable UUID id) {
-		throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void delete(@PathVariable UUID id, Principal principal) {
+		UUID teacherId = UUID.fromString(principal.getName());
+		courses.delete(teacherId, id);
 	}
 }
