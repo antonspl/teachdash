@@ -1,0 +1,47 @@
+# Tasks
+
+A tooling change with `skip_specs: true`: no "Failing tests" section and no test review task. Each task says how it is proven; the proofs go to the PR block "Proofs" (`scripts/flow/pr-block proofs <file>`). Each group touches `scripts/`, text files or config, never `frontend/` or `backend/`. Before group 1 run the whole `scripts/flow/test` and keep the output as the baseline.
+
+## 1. next-ids (D1)
+
+- [ ] 1.1 Add `report_max_ids <dir> <role>` to `scripts/flow/lib.sh` and the new `scripts/flow/next-ids [<role>...]` (design: next-ids). Proof: cases in `scripts/flow/test` for no report (round 1, F1, Q1), two rounds, a Q number, `frontend-spec-critic` versus `spec-critic`, a half-written report, no argument (every role with a report), and no `gh` call.
+- [ ] 1.2 Text: `report-format.md` (the brief gives the first F and Q, from `next-ids`), `.agents/orchestrator.md` "Review reports" and the scripts list, `.agents/roles/change-orchestrator.md`. Proof: the diff is limited to those places; `scripts/setup-agents --check` is clean after a re-run.
+
+## 2. gate-check duplicate rule (D2)
+
+- [ ] 2.1 Implement the WARN-or-FAIL rule in `scripts/flow/gate-check` (design: gate-check duplicate rule). Proof: cases for a closed duplicate in a superseded round (WARN), an `issue` duplicate (WARN), an open copy (FAIL), an ambiguous `Closes:` (FAIL), a duplicate in the latest round (FAIL), and the round 1/2/3 case with a later `Closes: F1` (FAIL); the existing reuse test (about `scripts/flow/test:1316`) is updated.
+
+## 3. diff-checked record (D3)
+
+- [ ] 3.1 `gate-check` prints `DIFFIDS`, `gate-approve` appends the `diff-checked` clause to its state entry, `gate-check` reads it back (design: Record of --diff-checked). Proof: cases for the record after `--diff-checked`, read-back that keeps the IDs closed on re-approval, no closure with another range start, another gate, or a non-bookkeeping commit after `b`, and an old entry without the clause behaving as before; the existing `--diff-checked` tests (about `scripts/flow/test:1038`) still pass.
+- [ ] 3.2 Text: `openspec/workflow.md` "Gates" (one clause each on the WARN and the record), `.agents/delegated-mode.md` (the `approved` log format and approval step 1). Proof: the diff is limited to those places.
+
+## 4. stubs block (D4)
+
+- [ ] 4.1 Add `stubs` to `scripts/flow/pr-block` (header, usage, `case`, intro comment) and the marker to `.github/pull_request_template.md` under "Pass 1 production code". Proof: cases (fixture from the real template, about `scripts/flow/test:1119`) for replacing the block, appending it to an old PR without the marker, and the unknown-block message listing `stubs`.
+- [ ] 4.2 Text: `.agents/roles/implementer.md` and `frontend-implementer.md` (write `.agents/reports/<change>/stubs.md`), `.agents/roles/change-orchestrator.md` phase (b) and the main agent's rules in `.agents/orchestrator.md` (publish it), the block lists in `.agents/orchestrator.md`, `openspec/workflow.md` "Unattended runs", `.agents/roles/change-orchestrator.md` and `.agents/delegated-mode.md`, `openspec/config.yaml` (tasks template, about line 44) and `CONTRIBUTING.md` (about line 74). Proof: the diff is limited to those places; `openspec validate --all` still passes.
+
+## 5. Skill stops and CI wording (D5, D7)
+
+- [ ] 5.1 Add the rule to `.agents/orchestrator.md` "Before a proposal" and the one-line pointer to `AGENTS.md` "Rules for every agent" (design: Skill stops). Proof: the diff shows the stop list, the pre-authorised steps, and the three named skills (`openspec-propose`, `openspec-update-change`, `openspec-archive-change`); no skill file is changed (`git diff --stat` has none).
+- [ ] 5.2 Drop "or the newest `ci.yml` run for the head" at about line 100 of `.agents/orchestrator.md`. Proof: the diff is limited to those words.
+
+## 6. Permission files (D6)
+
+- [ ] 6.1 Allow `scripts/flow/next-ids` (both spellings) and `openspec validate`, `instructions`, `status`, `list`, `context` in `.claude/settings.json`, `opencode.json` and `.codex/rules/flow.rules`. Proof: the files stay valid (`jq` on the two JSON files); the diff is limited to the new entries; no existing `ask` or `deny` entry changes.
+
+## 7. Proofs (PR block "Proofs")
+
+- [ ] 7.1 Run `scripts/setup-agents` (then `--check`) after the role and snippet edits. Proof: `--check` prints no `stale`.
+- [ ] 7.2 Run the whole `scripts/flow/test` and `shellcheck` on the changed scripts if the repository uses it; record the output next to the baseline. `openspec validate flow-finding-ids-and-prompts --strict` passes.
+
+## Done when
+
+- every cause in issue #325 has a script case or a reviewed text edit named above;
+- `scripts/flow/test` is green, and the baseline cases are unchanged except those named in 2.1 and 3.1.
+
+## Workflow follow-up
+
+- Request the code review gate after independent review and record the proofs in the PR.
+- Archive the change in the same PR after code approval.
+- Mark the PR ready for the final code owner review (the owner approves the `scripts/flow/`, role, permission and config edits there).
