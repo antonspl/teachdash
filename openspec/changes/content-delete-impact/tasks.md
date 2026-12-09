@@ -14,9 +14,8 @@ Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@Display
 
 ## 3. Backend implementation
 
-- [ ] 3.1 Add `DeleteImpactRepository` with the three scoped count queries (design 2) and `DeleteImpactService` (`@Transactional(readOnly = true)`, `ApiException.notFound()` on a miss); verify R1-S1 to R1-S4 and R2-S1 to R2-S4 pass.
-- [ ] 3.2 Replace the stub controller with the three GET mappings and `DeleteImpactResponse` (design 1, 4); verify R1-S5, R1-S6, R2-S5 and R2-S6 pass.
-- [ ] 3.3 Run the full backend test suite and `scripts/check-scenario-coverage.sh`; confirm the response and logs carry no student or content text.
+- [ ] 3.1 Add `DeleteImpactRepository` with the three scoped count queries (design 2), `DeleteImpactService` (`@Transactional(readOnly = true)`, `ApiException.notFound()` on a miss), and replace the stub controller with the three GET mappings and `DeleteImpactResponse` (design 1, 4); verify R1-S1 to R1-S6 and R2-S1 to R2-S6 pass.
+- [ ] 3.2 Run the full backend test suite and `scripts/check-scenario-coverage.sh`; confirm the response and logs carry no student or content text.
 
 ## Workflow follow-up
 
