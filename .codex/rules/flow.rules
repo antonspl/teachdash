@@ -94,11 +94,6 @@ prefix_rule(
     match = ["openspec list my-change"],
 )
 prefix_rule(
-    pattern = ["openspec", "context"],
-    decision = "allow",
-    match = ["openspec context my-change"],
-)
-prefix_rule(
     pattern = ["openspec", "show"],
     decision = "allow",
     match = ["openspec show my-change"],
