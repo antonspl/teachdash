@@ -242,20 +242,22 @@ for path in "$@"; do
     done <<<"$parsed"
     # A reuse of an ID of an earlier round fails in the latest round; in a superseded
     # round it is a WARN when no copy of the ID is open at that point.
-    dup=$(printf '%s\n' "$parsed" | awk '$1 == "F" || $1 == "Q" { if (c[$2]++) { print $2; exit } }')
-    if [ -n "$dup" ]; then
+    dups=$(printf '%s\n' "$parsed" | awk '($1 == "F" || $1 == "Q") && c[$2]++ == 1 { print $2 }')
+    dup_failed=" "
+    for dup in $dups; do
       # In a superseded round a duplicate is harmless when every copy is an issue.
       dup_open=$(printf '%s\n' "$parsed" | awk -v d="$dup" '$2 == d && ($1 == "Q" || ($1 == "F" && $4 != "issue")) { print "x"; exit }')
       if [ "$n" -eq "$round" ] || [ -n "$dup_open" ]; then
         fail "$role-$n.md declares $dup twice; every number is used once"
         broken=1
+        dup_failed="$dup_failed$dup "
       else
         warn "$role-$n.md declares $dup twice; every copy is an issue, so no finding changes"
       fi
-    fi
-    for id in $(printf '%s\n' "$parsed" | awk '$1 == "F" || $1 == "Q" { print $2 }'); do
+    done
+    for id in $(printf '%s\n' "$parsed" | awk '$1 == "F" || $1 == "Q" { print $2 }' | sort -u); do
       case $seen_ids in *" $id "*) ;; *) continue ;; esac
-      [ "$id" != "$dup" ] || continue
+      case $dup_failed in *" $id "*) continue ;; esac
       if [ "$n" -eq "$round" ]; then
         fail "$role-$n.md reuses $id of an earlier round; numbers continue across rounds (the next round starts after the highest number)"
         broken=1
@@ -286,12 +288,16 @@ for path in "$@"; do
         git merge-base --is-ancestor "$full_b" "$head" 2>/dev/null || continue
         closed_lines=$(git diff --numstat "$full_a" "$full_b" | awk '{ s += $1 + $2 } END { print s + 0 }')
         [ "$closed_lines" -le "$max_fix_lines" ] || continue
+        checked=0
         if [ -z "$latest_head" ] || ! git merge-base --is-ancestor "$full_b" "$latest_head" 2>/dev/null; then
           only_bookkeeping "$full_b" "$head" || continue
+          checked=1
         fi
         open_remove "$closure_id"
-        diff_a=$full_a
-        diff_b=$full_b
+        if [ "$checked" = 1 ]; then
+          diff_a=$full_a
+          diff_b=$full_b
+        fi
       done <<<"$closures"
     fi
   done

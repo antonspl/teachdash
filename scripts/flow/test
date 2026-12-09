@@ -1156,6 +1156,12 @@ rc=0" "$out"
   dc_rounds spec-critic 'F1 (low, issue) a' 'F1 (low, issue) again'
   out=$(gc_run spec "$rep"/spec-critic-2.md)
   check "gate-check: a duplicate in the latest round fails" 1 "$(gc_has 'FAIL spec-critic-2.md reuses F1 of an earlier round; numbers continue' "$out")"
+  dc_rounds spec-critic 'F1 (medium, fix-in-pr) a' 'F1 (low, issue) again|F1 (low, issue) twice' 'Closes: F1'
+  out=$(gc_run spec "$rep"/spec-critic-3.md)
+  check "gate-check: an issue pair reusing an open ID fails" 1 "$(gc_has 'FAIL spec-critic-2.md reuses F1 of an earlier round while that copy is still open' "$out")"
+  dc_rounds spec-critic 'F1 (low, issue) a|F1 (low, issue) b|F2 (low, fix-in-pr) c|F2 (low, issue) d' 'x'
+  out=$(gc_run spec "$rep"/spec-critic-2.md)
+  check "gate-check: every duplicated ID of a round is checked" 1 "$(gc_has 'FAIL spec-critic-1.md declares F2 twice' "$out")"
   dc_rounds spec-critic 'F1 (low, issue) a|F1 (low, issue) twice' 'F2 (low, issue) b'
   out=$(gc_run spec "$rep"/spec-critic-2.md)
   check "gate-check: an issue pair in a superseded round is a WARN" 1 "$(gc_has 'WARN spec-critic-1.md declares F1 twice' "$out")"
@@ -1282,6 +1288,15 @@ rc=0" "$out"
   gc_report spec-critic 2 "${dn_a2:0:7}" "$gc_src"
   out=$(gc_run spec "$rep/spec-critic-2.md")
   check "gate-check: a closure is dropped when round 2's Head is before b" 1 "$(gc_has 'rc=2$' "$out")"
+  git -C "$gc" reset -q --hard "$dn_b"
+  git -C "$gc" push -q -f origin chg 2>/dev/null
+  gc_requests
+  # Round 2's Head is b and a code commit follows: the closure must not pass it.
+  gc_report spec-critic 2 "${dn_b:0:7}" "$gc_src"
+  dc_commit dnfix4
+  out=$(gc_run spec "$rep/spec-critic-2.md")
+  check "gate-check: a closure does not pass a code commit after round 2's Head = b" 1 "$(gc_has 'the later commits have no review' "$out")"
+  check "gate-check: a code commit after round 2's Head = b exits 1" 1 "$(gc_has 'rc=1$' "$out")"
   git -C "$gc" reset -q --hard "$dn_b"
   git -C "$gc" push -q -f origin chg 2>/dev/null
   gc_requests
