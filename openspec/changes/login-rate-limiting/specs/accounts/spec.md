@@ -20,13 +20,13 @@ other endpoints SHALL NOT be affected.
 
 #### Scenario: accounts/R14-S3 Limit is per IP and per endpoint
 - **GIVEN** a login IP limit of 2 attempts per 10 minutes, an active teacher with a password, and a client from IP 1 that has used up the limit
-- **WHEN** a client from IP 2 logs in with the correct password, and the client from IP 1 requests the join-link preview
-- **THEN** the login from IP 2 is 200 and the preview from IP 1 is not 429
+- **WHEN** a client from IP 2 logs in with the correct password, the client from IP 1 requests the join-link preview, and then the client from IP 1 logs in with the correct password
+- **THEN** the login from IP 2 is 200, the preview from IP 1 is not 429, and the login from IP 1 is 429 with code `RATE_LIMITED`
 
 #### Scenario: accounts/R14-S4 Limit resets after the window
 - **GIVEN** a login IP limit of 2 attempts per 10 minutes, an active teacher with a password, and a client that has used up the limit
-- **WHEN** 10 minutes pass and the client logs in with the correct password
-- **THEN** the response is 200
+- **WHEN** the client logs in with the correct password before the window ends, then 10 minutes pass and the client logs in with the correct password again
+- **THEN** the first response is 429 with code `RATE_LIMITED` and the second is 200
 
 #### Scenario: accounts/R14-S5 A limited attempt runs no password check
 - **GIVEN** a login IP limit of 2 attempts per 10 minutes, an active teacher with a password, and a client that has used up the limit
@@ -62,8 +62,8 @@ applies). When both limits are hit, the IP 429 and its `Retry-After` are returne
 
 #### Scenario: accounts/R15-S3 A successful login resets the email counter
 - **GIVEN** a login email limit of 3 failures per 15 minutes, a high IP limit, and an active teacher with a password
-- **WHEN** someone logs in twice with a wrong password, then with the correct password, then twice more with a wrong password, and then with the correct password
-- **THEN** the responses are 401, 401, 200, 401, 401 and 200
+- **WHEN** someone logs in twice with a wrong password, then with the correct password, then twice more with a wrong password, and then with the correct password, and then three more times with a wrong password and once with the correct password
+- **THEN** the responses are 401, 401, 200, 401, 401 and 200, and then 401, 401, 401 and 429
 
 #### Scenario: accounts/R15-S4 A limited attempt does not extend the lock
 - **GIVEN** a login email limit of 2 failures per 15 minutes, a high IP limit, an active teacher with a password, and two failed logins at the start of the window
