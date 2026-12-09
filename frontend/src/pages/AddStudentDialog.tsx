@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../api/client'
 import { addStudent } from '../api/teacherStudents'
@@ -11,7 +11,7 @@ import { Select } from '../ui/Select'
 import { StatusMessage } from '../ui/StatusMessage'
 import { TextInput } from '../ui/TextInput'
 import { useFieldErrors } from '../ui/useFieldErrors'
-import { useRefocusAfterError, useSubmit } from './useSubmit'
+import { useSubmit } from './useSubmit'
 
 export type AddedStudent = { id: string; name: string; link: string }
 
@@ -42,8 +42,13 @@ export function AddStudentDialog({
   ])
   const { errors } = fieldErrors
   const { error, submitting, inFlight, run } = useSubmit()
-  // A 409 banner is not a field error: focus goes back to the first field.
-  useRefocusAfterError(nameRef, error, submitting)
+  // A 409 banner is not a field error: focus goes back to the first field, wherever it is
+  // now. WebKit may leave it on the last filled field after a click on Add.
+  useEffect(() => {
+    if (error && !submitting) {
+      nameRef.current?.focus()
+    }
+  }, [error, submitting])
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()

@@ -977,6 +977,22 @@ test.each(['EMAIL_TAKEN', 'ALREADY_ENROLLED', 'STUDENT_EXISTS'] as const)(
   },
 )
 
+test('[web-teacher-students/R2-S6] A conflict banner moves focus to Name from another field', async () => {
+  // given
+  addWorld({ [ADD]: () => problem(409, 'STUDENT_EXISTS') })
+  open()
+  await fillForm()
+  // WebKit does not focus a clicked button: focus stays on the last filled field.
+  emailField().focus()
+
+  // when
+  fireEvent.click(submitButton())
+
+  // then
+  await screen.findByRole('alert')
+  await waitFor(() => expect(document.activeElement).toBe(nameField()))
+})
+
 test('[web-teacher-students/R2-S6] The conflict messages are in both languages', () => {
   // then
   expect(en.errors.ALREADY_ENROLLED).toMatch(/already in your list/)
