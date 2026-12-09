@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -57,10 +58,16 @@ class LoginEmailLimiter {
 				if (current == null && windows.size() >= maxKeys) {
 					return null;
 				}
-				return new Window(now, 1);
+				return new Window(now, 1, new AtomicBoolean());
 			}
-			return new Window(current.start(), current.failures() + 1);
+			return new Window(current.start(), current.failures() + 1, current.hitLogged());
 		});
+	}
+
+	/** True only for the first call per email in a window, so a lockout is logged once. */
+	boolean firstHitInWindow(String email) {
+		Window current = windows.get(key(email));
+		return current != null && current.hitLogged().compareAndSet(false, true);
 	}
 
 	void reset(String email) {
@@ -88,6 +95,7 @@ class LoginEmailLimiter {
 
 	private record Window(
 			Instant start,
-			int failures) {
+			int failures,
+			AtomicBoolean hitLogged) {
 	}
 }

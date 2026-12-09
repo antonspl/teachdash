@@ -3,6 +3,8 @@ package com.teachdash.accounts.domain;
 import java.time.Clock;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -18,6 +20,8 @@ import com.teachdash.common.validation.Utf8;
 
 @Service
 public class AccountService {
+
+	private static final Logger log = LoggerFactory.getLogger(AccountService.class);
 
 	private final UserRepository users;
 	private final PasswordEncoder passwordEncoder;
@@ -120,6 +124,9 @@ public class AccountService {
 	public User authenticate(String email, String password) {
 		long retryAfter = emailLimiter.retryAfterSeconds(email);
 		if (retryAfter > 0) {
+			if (emailLimiter.firstHitInWindow(email)) {
+				log.info("Rate limit hit: login-email");
+			}
 			throw ApiException.rateLimited(retryAfter);
 		}
 		User user = users.findByEmailIgnoreCase(email).orElse(null);

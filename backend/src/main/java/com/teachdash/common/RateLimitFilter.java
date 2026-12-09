@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.slf4j.Logger;
@@ -62,19 +63,28 @@ class RateLimitFilter extends OncePerRequestFilter {
 			chain.doFilter(request, response);
 			return;
 		}
-		long retryAfter = limiter.acquire(request.getRemoteAddr(), clock.instant());
-		if (retryAfter == 0) {
+		Limit limit = limiter.acquire(request.getRemoteAddr(), clock.instant());
+		if (limit.retryAfter() == 0) {
 			chain.doFilter(request, response);
 			return;
 		}
-		log.info("Rate limit hit: {}", request.getServletPath());
+		if (limit.firstHit()) {
+			log.info("Rate limit hit: {}", request.getServletPath());
+		}
+		long retryAfter = limit.retryAfter();
 		response.setHeader("Retry-After", Long.toString(retryAfter));
 		ProblemJson.write(response, 429, "Too Many Requests", "RATE_LIMITED");
 	}
 
 	private record Window(
 			Instant start,
-			int count) {
+			int count,
+			AtomicBoolean hitLogged) {
+	}
+
+	private record Limit(
+			long retryAfter,
+			boolean firstHit) {
 	}
 
 	private static final class Limiter {
@@ -91,24 +101,26 @@ class RateLimitFilter extends OncePerRequestFilter {
 			this.maxKeys = maxKeys;
 		}
 
-		/** Returns 0 when the request is allowed, otherwise the Retry-After seconds. */
-		long acquire(String key, Instant now) {
+		/** Retry-After is 0 when the request is allowed; firstHit is true for the first rejection in a window. */
+		Limit acquire(String key, Instant now) {
 			sweepIfFull(now);
 			long[] retryAfter = { 0 };
+			boolean[] firstHit = { false };
 			windows.compute(key, (k, current) -> {
 				if (current == null || expired(current, now)) {
 					if (current == null && windows.size() >= maxKeys) {
 						retryAfter[0] = clampedSeconds(window.getSeconds());
 						return null;
 					}
-					return new Window(now, 1);
+					return new Window(now, 1, new AtomicBoolean());
 				}
 				if (current.count() >= max) {
 					retryAfter[0] = secondsUntilEnd(current, now);
+					firstHit[0] = current.hitLogged().compareAndSet(false, true);
 				}
-				return new Window(current.start(), current.count() + 1);
+				return new Window(current.start(), current.count() + 1, current.hitLogged());
 			});
-			return retryAfter[0];
+			return new Limit(retryAfter[0], firstHit[0]);
 		}
 
 		private void sweepIfFull(Instant now) {
