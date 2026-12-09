@@ -45,4 +45,4 @@ Slice run: Vitest and targeted Playwright (desktop-chromium, `--grep-invert zsho
 - [x] 6.2 Final shots per the shot list in design.md and the live-check items, then the visual review
 - [x] 6.3 Code review gate
 - [x] 6.4 Archive the change in the same PR (sync `web-admin-teachers` R1, R2, R3, R6, `web-client` R24, R36)
-- [ ] 6.5 Mark the PR ready for the final code owner review
+- [x] 6.5 Mark the PR ready for the final code owner review
