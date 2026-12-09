@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -22,26 +24,32 @@ import jakarta.servlet.http.HttpServletResponse;
 // Runs before the security filter chain, so a limited request gets 429 before CSRF or session checks.
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
-class JoinLinkRateLimitFilter extends OncePerRequestFilter {
+class RateLimitFilter extends OncePerRequestFilter {
 
 	private static final String PREVIEW_PATH = "/api/join-links/preview";
 	private static final Duration SWEEP_INTERVAL = Duration.ofSeconds(1);
 	private static final String JOIN_PATH = "/api/join-links/join";
+	private static final String LOGIN_PATH = "/api/auth/login";
+
+	private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
 
 	private final Clock clock;
 	private final Map<String, Limiter> limiters;
 
-	JoinLinkRateLimitFilter(
+	RateLimitFilter(
 			Clock clock,
 			@Value("${teachdash.rate-limit.preview.max}") int previewMax,
 			@Value("${teachdash.rate-limit.preview.window}") Duration previewWindow,
 			@Value("${teachdash.rate-limit.join.max}") int joinMax,
 			@Value("${teachdash.rate-limit.join.window}") Duration joinWindow,
+			@Value("${teachdash.rate-limit.login-ip.max}") int loginMax,
+			@Value("${teachdash.rate-limit.login-ip.window}") Duration loginWindow,
 			@Value("${teachdash.rate-limit.max-keys}") int maxKeys) {
 		this.clock = clock;
 		this.limiters = Map.of(
 				PREVIEW_PATH, new Limiter(previewMax, previewWindow, maxKeys),
-				JOIN_PATH, new Limiter(joinMax, joinWindow, maxKeys));
+				JOIN_PATH, new Limiter(joinMax, joinWindow, maxKeys),
+				LOGIN_PATH, new Limiter(loginMax, loginWindow, maxKeys));
 	}
 
 	@Override
@@ -59,6 +67,7 @@ class JoinLinkRateLimitFilter extends OncePerRequestFilter {
 			chain.doFilter(request, response);
 			return;
 		}
+		log.info("Rate limit hit: {}", request.getServletPath());
 		response.setHeader("Retry-After", Long.toString(retryAfter));
 		ProblemJson.write(response, 429, "Too Many Requests", "RATE_LIMITED");
 	}
