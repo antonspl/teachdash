@@ -69,6 +69,7 @@ function backend(
     languages: () => Response.json([{ code: 'en', content: false }]),
     'admin/teachers': () => Response.json({ items: [], total: 0 }),
     'teacher/courses': () => Response.json({ items: [], total: 0 }),
+    'teacher/students': () => Response.json({ items: [], total: 0 }),
     ...routes,
   }
   fetchMock.mockImplementation((url: string) => {
@@ -174,11 +175,16 @@ test('[web-client/R36-S1] The rail shows the wordmark, the role item and the Pro
       expect(wordmark.getAttribute('translate')).toBe('no')
       expect(wordmark.closest('a')).toBeNull()
       const links = within(nav).getAllByRole('link')
-      expect(links.map((link) => link.textContent)).toEqual([
-        language === 'en' ? item : cabinets.find((c) => c[0] === role)![3],
-      ])
+      const first =
+        language === 'en' ? item : cabinets.find((c) => c[0] === role)![3]
+      expect(links.map((link) => link.textContent)).toEqual(
+        role === 'TEACHER' ? [first, copy.rail.students] : [first],
+      )
       expect(links[0].getAttribute('href')).toBe(path)
-      expect(links[0].querySelector('svg')).toBeTruthy()
+      if (role === 'TEACHER') {
+        expect(links[1].getAttribute('href')).toBe('/teacher/students')
+      }
+      for (const link of links) expect(link.querySelector('svg')).toBeTruthy()
       const rail = nav.parentElement!
       expect(rail.dataset.frameLayout).toBe('rail')
       expect(nav.previousElementSibling).toBe(wordmark)
@@ -188,7 +194,7 @@ test('[web-client/R36-S1] The rail shows the wordmark, the role item and the Pro
         copy.header.profile,
       ])
       expect(nav.contains(buttons[0])).toBe(true)
-      expect(links[0].nextElementSibling).toBe(buttons[0])
+      expect(links.at(-1)!.nextElementSibling).toBe(buttons[0])
       expect(screen.getAllByRole('main')).toHaveLength(1)
       view.unmount()
     }
@@ -218,7 +224,10 @@ test('[web-client/R36-S2] The tab bar follows main and changes to the rail at 64
       expect(link.querySelector('svg')).toBeTruthy()
       expect(menuButton.querySelector('svg')).toBeTruthy()
       expect(menuButton.getAttribute('aria-haspopup')).toBe('menu')
-      expect(within(nav).getAllByRole('link')).toEqual([link])
+      const links = within(nav).getAllByRole('link')
+      expect(links).toHaveLength(role === 'TEACHER' ? 2 : 1)
+      expect(links[0]).toBe(link)
+      expect(nav.dataset.columns).toBe(role === 'TEACHER' ? '3' : '2')
       expect(within(nav).getAllByRole('button')).toEqual([menuButton])
       expect(screen.queryByRole('banner')).toBeNull()
       expect(screen.queryByText('teachdash')).toBeNull()
@@ -245,26 +254,40 @@ test('[web-client/R36-S2] The tab bar follows main and changes to the rail at 64
 })
 
 test('[web-client/R36-S3] The current item uses the matched route in both layouts', async () => {
+  const cases = [
+    ['/teacher', 'courses'],
+    ['/teacher/students', 'students'],
+    ['/teacher/courses/c1', 'courses'],
+    ['/profile', 'profile'],
+    ['/Profile/', 'profile'],
+  ] as const
   for (const wide of [false, true]) {
-    for (const path of ['/teacher', '/profile', '/Profile/']) {
-      backend('TEACHER')
+    for (const [path, current] of cases) {
+      backend('TEACHER', {
+        'teacher/courses/c1': () => problem(404, 'NOT_FOUND'),
+        'teacher/courses/c1/lessons': () => problem(404, 'NOT_FOUND'),
+      })
       const view = open(path, wide)
       const profile = await profileButton()
-      const role = within(
+      const nav = within(
         screen.getByRole('navigation', { name: en.rail.label }),
-      ).getByRole('link')
-      const onTeacher = path === '/teacher'
-      expect(role.getAttribute('aria-current'), path).toBe(
-        onTeacher ? 'page' : null,
       )
-      expect(profile.getAttribute('aria-current'), path).toBe(
-        onTeacher ? null : 'page',
-      )
+      const courses = nav.getByRole('link', { name: en.rail.courses })
+      const students = nav.getByRole('link', { name: en.rail.students })
+      const states = () => ({
+        courses: courses.getAttribute('aria-current'),
+        students: students.getAttribute('aria-current'),
+        profile: profile.getAttribute('aria-current'),
+      })
+      const expected = {
+        courses: current === 'courses' ? 'page' : null,
+        students: current === 'students' ? 'page' : null,
+        profile: current === 'profile' ? 'page' : null,
+      }
+      expect(states(), path).toEqual(expected)
       fireEvent.click(profile)
       expect(profile.getAttribute('aria-expanded')).toBe('true')
-      expect(profile.getAttribute('aria-current'), path).toBe(
-        onTeacher ? null : 'page',
-      )
+      expect(states(), path).toEqual(expected)
       view.unmount()
     }
   }

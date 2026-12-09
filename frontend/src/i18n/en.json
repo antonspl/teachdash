@@ -16,6 +16,8 @@
     "MALFORMED_REQUEST": "The request could not be understood.",
     "INTERNAL_ERROR": "Something went wrong on our side. Please try again later.",
     "EMAIL_TAKEN": "An account with this email already exists.",
+    "ALREADY_ENROLLED": "This student is already in your list.",
+    "STUDENT_EXISTS": "A student with this email already has a password or another teacher, so you cannot add them here.",
     "NOT_FOUND": "We could not find what you asked for.",
     "LINK_CONFLICT": "This link cannot be used right now. Please try again or ask for a new link.",
     "LINK_INVALID": "This link is not valid or has expired. Please ask for a new one.",
@@ -101,11 +103,40 @@
   },
   "issuedLink": {
     "label": "Link for {{name}}",
-    "note": "You can see this link only now. It works once, within 7 days, and replaces any earlier unused link. Do not open it in this browser, or your admin session will end.",
+    "note": "You can see this link only now. It works once, within 7 days, and replaces any earlier unused link. Do not open it in this browser, or your session will end.",
     "copy": "Copy",
     "close": "Close",
     "copied": "Copied.",
     "copyByHand": "The link could not be copied. It is selected, so you can copy it by hand."
+  },
+  "students": {
+    "add": "Add student",
+    "table": "Students",
+    "columns": {
+      "name": "Name",
+      "nativeLanguage": "Native language",
+      "timeZone": "Time zone",
+      "actions": "Actions"
+    },
+    "empty": "No students yet. Use the button above to add the first one.",
+    "loadFailed": "The students could not be loaded.",
+    "justAdded": "Just added",
+    "create": {
+      "title": "Add a student",
+      "name": "Name",
+      "email": "Email",
+      "timeZone": "Time zone",
+      "nativeLanguage": "Native language",
+      "languageHint": "If the student's language is not listed, choose the language they understand best, usually English.",
+      "cancel": "Cancel",
+      "submit": "Add student",
+      "submitting": "Adding…"
+    },
+    "resetLink": {
+      "label": "Password reset link",
+      "aria": "Password reset link: {{name}}",
+      "busy": "Creating link…"
+    }
   },
   "adminTeachers": {
     "columns": {
@@ -180,7 +211,8 @@
   "rail": {
     "label": "Main",
     "teachers": "Teachers",
-    "courses": "Courses"
+    "courses": "Courses",
+    "students": "Students"
   },
   "uiLanguage": {
     "menuLabel": "Interface language",

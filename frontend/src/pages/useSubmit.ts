@@ -57,11 +57,13 @@ export function useRefocusAfterError(
 ) {
   useEffect(() => {
     const dialog = titleRef.current?.closest('dialog')
+    // Safari leaves focus on the dialog itself after a click on the button; Chrome sends it to the body.
+    const active = document.activeElement
     if (
       error &&
       !submitting &&
       dialog?.open &&
-      !dialog.contains(document.activeElement)
+      (active === dialog || !dialog.contains(active))
     ) {
       titleRef.current?.focus()
     }

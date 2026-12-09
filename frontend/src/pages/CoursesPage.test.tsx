@@ -740,6 +740,8 @@ test('[web-content-structure/R3-S2] A renamed course changes in place', async ()
   submitRename()
 
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  // The dialog leaves the DOM before its effect hands focus back to the opener.
+  await waitFor(() => expect(document.activeElement).toBe(opener))
   expect(bodyOf(calls('PATCH', 'teacher/courses/100')[0])).toEqual({
     title: 'English B2',
   })
