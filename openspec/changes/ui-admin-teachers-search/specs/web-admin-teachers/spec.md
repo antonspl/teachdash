@@ -242,6 +242,7 @@ the teacher's row is not in the shown view (no pin because the lookup failed, fo
 - **WHEN** loading the list again fails
 - **THEN** the teacher's pinned row is shown first with the rows that were on the page before, the link is in the full-span row after the pinned row, and the list's error and "Try again" are shown
 - **AND** pressing "Try again" reloads the view and repeats the lookup, so the pinned row shows current data
+- **AND** if the reload then succeeds and the repeated lookup fails, the pin and the badge end with no error, and focus is on the search field (the Try again rule wins over "Add teacher"), not on `<body>`
 
 #### Scenario: web-admin-teachers/R3-S6 A new link moves to its teacher's row
 - **GIVEN** a link for "Anna Smith" is shown immediately after her teacher row
@@ -417,7 +418,7 @@ The page SHALL show a labelled search field with `q` in the URL (a search replac
 
 #### Scenario: web-admin-teachers/R6-S23 A failed page load removes the stale rows
 - **GIVEN** the admin is on page 1 and the request for page 2 fails with a server error
-- **WHEN** the admin presses Next
+- **WHEN** the admin presses Next with the keyboard
 - **THEN** the rows and the count are gone, the translated error alert with a secondary "Try again" button is shown, the search field is unchanged, and focus is on "Try again"
 - **AND** pressing "Try again" loads page 2, and when it succeeds focus is on the search field, not on `<body>`
 
@@ -459,3 +460,4 @@ The page SHALL show a labelled search field with `q` in the URL (a search replac
 - **WHEN** the response arrives
 - **THEN** "Loading…" replaces the list and both pagers go, and focus is moved to the search field at that moment, not on `<body>`
 - **AND** after the replace to page 1 and its response, focus does not move again
+- **AND** when the same Next was a mouse or touch press that left focus on `<body>`, focus is not moved to the search field
