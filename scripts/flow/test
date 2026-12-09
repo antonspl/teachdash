@@ -1070,6 +1070,208 @@ rc=0" "$out"
   check "gate-approve refuses a fix diff over 150 lines even with --diff-checked" 1 "$(gc_has 're-review is needed' "$out")"
   check "gate-approve on a big fix diff posts nothing" 0 "$(wc -l <"$gc_fix/posted.log" | tr -d ' ')"
 
+  # next-ids: numbers and the next round come from the report files; read-only, no gh.
+  mkdir -p "$work/fakenogh"
+  printf '%s\n' '#!/bin/sh' 'echo "$*" >>"$NOGH_LOG"' 'exit 1' >"$work/fakenogh/gh"
+  chmod +x "$work/fakenogh/gh"
+  : >"$work/nogh.log"
+  ni_run() {
+    local out
+    out=$(cd "$gc" && NOGH_LOG=$work/nogh.log PATH="$work/fakenogh:$PATH" "$here/next-ids" "$@" 2>&1)
+    printf '%s\nrc=%s' "$out" "$?"
+  }
+  rm -f "${rep:?}"/*.md
+  out=$(ni_run spec-critic)
+  check "next-ids: no report starts at round 1, F1 and Q1" "spec-critic: round 1, file .agents/reports/chg/spec-critic-1.md, start at F1 and Q1
+rc=0" "$out"
+  gc_report spec-critic 1 "$(gc_head)" 'F1 (high, fix-in-pr) a' 'F2 (low, issue) b' 'Q1: why?' "$gc_src"
+  gc_report spec-critic 2 "$(gc_head)" 'Closes: F1' 'F3 (low, issue) c' 'Q2: and?' "$gc_src"
+  out=$(ni_run spec-critic)
+  check "next-ids: two rounds continue after the highest F and Q" "spec-critic: round 3, file .agents/reports/chg/spec-critic-3.md, start at F4 and Q3
+rc=0" "$out"
+  gc_report spec-critic 1 "$(gc_head)" '- **F7** (low, issue) bold' '> Q9: quoted' "$gc_src"
+  rm -f "${rep:?}/spec-critic-2.md"
+  out=$(ni_run spec-critic)
+  check "next-ids: a Q number counts and markdown is stripped" "spec-critic: round 2, file .agents/reports/chg/spec-critic-2.md, start at F8 and Q10
+rc=0" "$out"
+  gc_report frontend-spec-critic 1 "$(gc_head)" 'F12 (low, issue) other role' "$gc_src"
+  out=$(ni_run spec-critic frontend-spec-critic)
+  check "next-ids: frontend-spec-critic is not spec-critic" "spec-critic: round 2, file .agents/reports/chg/spec-critic-2.md, start at F8 and Q10
+frontend-spec-critic: round 2, file .agents/reports/chg/frontend-spec-critic-2.md, start at F13 and Q1
+rc=0" "$out"
+  out=$(ni_run)
+  check "next-ids: no argument lists every role with a report" "frontend-spec-critic: round 2, file .agents/reports/chg/frontend-spec-critic-2.md, start at F13 and Q1
+spec-critic: round 2, file .agents/reports/chg/spec-critic-2.md, start at F8 and Q10
+rc=0" "$out"
+  printf '%s\n' 'Head: abc1234' 'F20 (high, fix in PR) old form' 'Q5: half' >"$rep/spec-critic-2.md"
+  out=$(ni_run spec-critic)
+  check "next-ids: a half-written highest round counts and gets the note" "spec-critic: round 3, file .agents/reports/chg/spec-critic-3.md, start at F21 and Q10; note: spec-critic-2.md is incomplete; finish or delete it before gate-check
+rc=0" "$out"
+  check "next-ids: calls no gh" 0 "$(wc -l <"$work/nogh.log" | tr -d ' ')"
+  rm -f "${rep:?}"/*.md
+  git -C "$gc" checkout -q main
+  out=$(ni_run spec-critic)
+  check "next-ids: fails on main" 1 "$(gc_has 'on main, switch to the change branch' "$out")"
+  git -C "$gc" checkout -q --detach
+  out=$(ni_run spec-critic)
+  check "next-ids: fails on a detached HEAD" 1 "$(gc_has 'detached HEAD' "$out")"
+  git -C "$gc" checkout -q chg
+
+  # gate-check: a reuse of a finding number in a superseded round is a WARN only when no
+  # copy is open at that point; WARN keeps exit 0 and gate-approve prints it.
+  ga_reset
+  dc_h=$(gc_head)
+  # dc_rounds <role> <round>...: each argument is one round, its lines separated by "|".
+  dc_rounds() {
+    local role=$1 round=1 spec lines
+    shift
+    rm -f "${rep:?}"/*.md
+    for spec in "$@"; do
+      IFS='|' read -ra lines <<<"$spec"
+      gc_report "$role" "$round" "$dc_h" ${lines[@]+"${lines[@]}"} "$gc_src"
+      round=$((round + 1))
+    done
+  }
+  dc_rounds spec-critic 'F1 (medium, fix-in-pr) a' 'Closes: F1|F1 (low, issue) again' 'x'
+  out=$(gc_run spec "$rep"/spec-critic-3.md)
+  check "gate-check: a closed duplicate in a superseded round is a WARN and passes" 1 "$(gc_has 'WARN spec-critic-2.md reuses F1 of an earlier round' "$out")"
+  check "gate-check: a WARN does not stop the other checks" 1 "$(gc_has 'gate-check spec: PASSED' "$out")"
+  check "gate-check: a WARN exits 0" 1 "$(gc_has 'rc=0$' "$out")"
+  ga_reset
+  out=$(ga_run spec "$rep"/spec-critic-3.md)
+  check "gate-approve prints the WARN line after the approval line" "PR #7: spec approved (${gc_base:0:7}..$dc_h)
+WARN spec-critic-2.md reuses F1 of an earlier round; no copy of it is open at that point, so no finding changes
+rc=0" "$out"
+  dc_rounds spec-critic 'F1 (low, issue) a' 'F1 (low, issue) a again' 'x'
+  out=$(gc_run spec "$rep"/spec-critic-3.md)
+  check "gate-check: an issue duplicate in a superseded round is a WARN" 1 "$(gc_has 'WARN spec-critic-2.md reuses F1' "$out")"
+  dc_rounds spec-critic 'F1 (medium, fix-in-pr) a' 'F1 (low, issue) again' 'Closes: F1'
+  out=$(gc_run spec "$rep"/spec-critic-3.md)
+  check "gate-check: a duplicate while a copy is open fails" 1 "$(gc_has 'FAIL spec-critic-2.md reuses F1 of an earlier round while that copy is still open' "$out")"
+  dc_rounds spec-critic 'F1 (medium, fix-in-pr) a' 'F1 (medium, fix-in-pr) again' 'Closes: F1'
+  out=$(gc_run spec "$rep"/spec-critic-3.md)
+  check "gate-check: Closes: with two copies open is ambiguous" 1 "$(gc_has 'FAIL spec-critic-3.md: Closes: F1 is ambiguous: open in rounds 1 and 2' "$out")"
+  check "gate-check: an ambiguous Closes: exits 1" 1 "$(gc_has 'rc=1$' "$out")"
+  dc_rounds spec-critic 'F1 (low, issue) a' 'F1 (low, issue) again'
+  out=$(gc_run spec "$rep"/spec-critic-2.md)
+  check "gate-check: a duplicate in the latest round fails" 1 "$(gc_has 'FAIL spec-critic-2.md reuses F1 of an earlier round; numbers continue' "$out")"
+  dc_rounds spec-critic 'F1 (low, issue) a|F1 (low, issue) twice'
+  out=$(gc_run spec "$rep"/spec-critic-1.md)
+  check "gate-check: a number declared twice in one round fails" 1 "$(gc_has 'FAIL spec-critic-1.md declares F1 twice' "$out")"
+  dc_rounds spec-critic 'F1 (medium, fix-in-pr) a' 'Closes: F1|F1 (medium, fix-in-pr) restart' 'Closes: F1'
+  out=$(gc_run spec "$rep"/spec-critic-3.md)
+  check "gate-check: a restart at F1 with Closes: in the same round gives a WARN" 1 "$(gc_has 'WARN spec-critic-2.md reuses F1' "$out")"
+  check "gate-check: round 3 Closes: F1 closes the one open copy" 1 "$(gc_has 'gate-check spec: PASSED' "$out")"
+  dc_rounds spec-critic 'F1 (medium, fix-in-pr) a' 'Closes: F1' 'F1 (low, issue) later' 'x'
+  out=$(gc_run spec "$rep"/spec-critic-4.md)
+  check "gate-check: Closes: in an earlier round than the second declaration is a WARN" 1 "$(gc_has 'WARN spec-critic-3.md reuses F1' "$out")"
+  dc_rounds spec-critic 'Q1: why' 'Closes: Q1|Q1: again' 'x'
+  out=$(gc_run spec "$rep"/spec-critic-3.md)
+  check "gate-check: a Q number follows the same WARN rule" 1 "$(gc_has 'WARN spec-critic-2.md reuses Q1' "$out")"
+  dc_rounds spec-critic 'Q1: why' 'Q1: again'
+  out=$(gc_run spec "$rep"/spec-critic-2.md)
+  check "gate-check: a Q reuse in the latest round fails" 1 "$(gc_has 'FAIL spec-critic-2.md reuses Q1' "$out")"
+  dc_rounds spec-critic 'F1 (low, issue) a' 'Q1: why' 'x'
+  out=$(gc_run spec "$rep"/spec-critic-3.md)
+  check "gate-check: F1 and Q1 are separate numbers" 0 "$(gc_has 'reuses' "$out")"
+
+  # --diff-checked record: gate-approve stores the closed ids, gate-check reads them back.
+  dc_commit() {
+    echo "$1" >>"$gc/f.txt"
+    gitc -C "$gc" commit -q -am "$1"
+    git -C "$gc" push -q origin chg 2>/dev/null
+    gc_requests
+  }
+  ga_reset
+  rm -f "${rep:?}"/*.md
+  dc_a=$(git -C "$gc" rev-parse HEAD)
+  gc_report spec-critic 1 "${dc_a:0:7}" 'F1 (low, fix-in-spec) wording' 'F2 (low, fix-in-pr) other' "$gc_src"
+  dc_commit dcfix
+  dc_b=$(git -C "$gc" rev-parse HEAD)
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check prints DIFFIDS after the CHECK diff line" 1 "$(gc_has "^DIFFIDS spec-critic F1 F2 $dc_a\.\.$dc_b" "$out")"
+  out=$(ga_run spec --diff-checked "${dc_a:0:7}..${dc_b:0:7}" "$rep/spec-critic-1.md")
+  check "gate-approve --diff-checked approves" 1 "$(gc_has 'PR #7: spec approved' "$out")"
+  check "gate-approve records the closed ids in the approved entry" 1 "$(state_get "$gc_state" 7 approved | grep -c "^spec: approved .* 20[0-9-]* diff-checked $dc_a\.\.$dc_b spec-critic:F1,F2\$")"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check keeps the recorded ids closed on read-back" 1 "$(gc_has 'gate-check spec: PASSED' "$out")"
+  check "gate-check read-back says the fixes were diff-checked" 1 "$(gc_has 'were diff-checked' "$out")"
+  # A re-approval after a newer request approves again without another --diff-checked.
+  gc_requests "$dc_b" ',{"user":{"login":"alice"},"created_at":"2999-01-01T00:00:00Z","body":"<!-- flow --> Spec gate: please review `'"${gc_base:0:7}..${dc_b:0:7}"'`"}'
+  out=$(ga_run spec "$rep/spec-critic-1.md")
+  check "gate-approve re-approves a gate without another --diff-checked" 1 "$(gc_has 'PR #7: spec approved' "$out")"
+  gc_requests
+  saved_state=$(cat "$gc_state")
+  # Another gate, another range start, an old entry, a later non-bookkeeping commit: no closure.
+  sed 's/^approved: spec:/approved: tests:/' "$gc_state" >"$work/dc-state" && cp "$work/dc-state" "$gc_state"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: a record of another gate closes nothing" 1 "$(gc_has 'rc=2$' "$out")"
+  printf '%s\n' "$saved_state" >"$gc_state"
+  state_set "$gc_state" 7 approved "spec: approved x..y 2026-12-01 diff-checked $dc_b..$dc_b spec-critic:F1,F2"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: another range start closes nothing" 1 "$(gc_has 'rc=2$' "$out")"
+  printf '%s\n' "$saved_state" >"$gc_state"
+  gc_report spec-critic 1 "${dc_a:0:7}" 'F1 (low, fix-in-spec) wording' 'F2 (low, fix-in-pr) other' "$gc_src"
+  sed 's/ diff-checked .*$//' "$gc_state" >"$work/dc-state" && cp "$work/dc-state" "$gc_state"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: an old entry without the clause closes nothing" 1 "$(gc_has 'rc=2$' "$out")"
+  printf '%s\n' "$saved_state" >"$gc_state"
+  dc_commit dcmore
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: a non-bookkeeping commit after b closes nothing" 1 "$(gc_has 'rc=2$' "$out")"
+  git -C "$gc" reset -q --hard "$dc_b"
+  git -C "$gc" push -q -f origin chg 2>/dev/null
+  gc_requests
+  # The finding rewritten to medium or engineer-decision: no closure.
+  gc_report spec-critic 1 "${dc_a:0:7}" 'F1 (medium, fix-in-spec) wording' 'F2 (low, fix-in-pr) other' "$gc_src"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: a finding rewritten to medium is not closed" 1 "$(gc_has 'FAIL spec-critic-1.md: open: F1 \(reviewed' "$out")"
+  gc_report spec-critic 1 "${dc_a:0:7}" 'F1 (low, engineer-decision) wording' 'F2 (low, fix-in-pr) other' "$gc_src"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: a finding rewritten to engineer-decision is not closed" 1 "$(gc_has 'FAIL spec-critic-1.md: open: F1 \(reviewed' "$out")"
+  # A closed range over 150 lines on read-back closes nothing.
+  seq 1 200 >"$gc/big3.txt"
+  git -C "$gc" add big3.txt
+  gitc -C "$gc" commit -q -m big3
+  git -C "$gc" push -q origin chg 2>/dev/null
+  gc_requests
+  dc_c=$(git -C "$gc" rev-parse HEAD)
+  gc_report spec-critic 1 "${dc_b:0:7}" 'F1 (low, fix-in-spec) wording' "$gc_src"
+  state_set "$gc_state" 7 approved "spec: approved x..y 2026-12-01 diff-checked $dc_b..$dc_c spec-critic:F1"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "gate-check: a closed range over 150 lines on read-back closes nothing" 1 "$(gc_has 'FAIL spec-critic-1.md: open: F1' "$out")"
+  git -C "$gc" reset -q --hard "$dc_b"
+  git -C "$gc" push -q -f origin chg 2>/dev/null
+  gc_requests
+
+  # A closure survives a newer round of the same role.
+  ga_reset
+  rm -f "${rep:?}"/*.md
+  dn_a1=$(git -C "$gc" rev-parse HEAD)
+  gc_report spec-critic 1 "${dn_a1:0:7}" 'F1 (low, fix-in-pr) a' "$gc_src"
+  dc_commit dnfix1
+  dn_a2=$(git -C "$gc" rev-parse HEAD)
+  gc_report spec-critic 2 "${dn_a2:0:7}" "$gc_src"
+  dc_commit dnfix2
+  dn_b=$(git -C "$gc" rev-parse HEAD)
+  out=$(ga_run spec --diff-checked "${dn_a2:0:7}..${dn_b:0:7}" "$rep/spec-critic-2.md")
+  check "gate-approve --diff-checked approves with the latest round's Head as a" 1 "$(gc_has 'PR #7: spec approved' "$out")"
+  out=$(gc_run spec "$rep/spec-critic-2.md")
+  check "gate-check: an ID of round 1 stays closed when a = round 2's Head" 1 "$(gc_has 'gate-check spec: PASSED' "$out")"
+  state_set "$gc_state" 7 approved "spec: approved x..y 2026-12-01 diff-checked $dn_a1..$dn_b spec-critic:F1"
+  out=$(gc_run spec "$rep/spec-critic-2.md")
+  check "gate-check: an ID stays closed when a = round 1's Head" 1 "$(gc_has 'gate-check spec: PASSED' "$out")"
+  # Round 2 written after the approval (it declares a new low issue and ends at the head).
+  gc_report spec-critic 2 "${dn_b:0:7}" 'F2 (low, issue) later' "$gc_src"
+  out=$(gc_run spec "$rep/spec-critic-2.md")
+  check "gate-check: a round written after the approval keeps the closure" 1 "$(gc_has 'gate-check spec: PASSED' "$out")"
+  # A newer round that declares the ID as open again reopens it.
+  gc_report spec-critic 2 "${dn_b:0:7}" 'F1 (low, fix-in-pr) reopened' "$gc_src"
+  gc_report spec-critic 3 "${dn_b:0:7}" "$gc_src"
+  out=$(gc_run spec "$rep/spec-critic-3.md")
+  check "gate-check: a newer round that re-declares the ID as open reopens it" 1 "$(gc_has 'FAIL spec-critic-3.md: open: F1' "$out")"
+  rm -f "${rep:?}"/*.md
+
   # set_box
   sb_in=$(printf '%s\n' '- [ ] Spec approved by @' '```' '- [ ] Tests approved by @' '```' '<!--' '- [ ] Tests approved by @' '-->' '- [ ] Tests approved by @' '- [ ] Code approved by @')
   check "set_box ticks the first real box only" "- [ ] Spec approved by @
