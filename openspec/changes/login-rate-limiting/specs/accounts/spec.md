@@ -94,3 +94,74 @@ applies). When both limits are hit, the IP 429 and its `Retry-After` are returne
 - **GIVEN** a login email limit of 2 failures per 15 minutes, `teachdash.rate-limit.max-keys` of 1, a login IP limit of 4 attempts per 10 minutes, an active teacher with a password, and one failed login from the same IP for another email that fills the store
 - **WHEN** a client logs in three times with the teacher's email and a wrong password, and then once more
 - **THEN** the first three responses are 401 with code `INVALID_CREDENTIALS` (the failures are not counted for the email) and the fourth is 429 with code `RATE_LIMITED` from the IP limit
+
+## MODIFIED Requirements
+
+### Requirement: R2 Login with email and password
+The system SHALL sign in an active account with a matching email and password and
+start a session. Email matching MUST be case-insensitive. A failed login MUST return
+401 with code `INVALID_CREDENTIALS`, whether the email has no account, the password is
+wrong, or the account has no password, and whether or not the account is active. The only
+exception is a deactivated account given its correct password, which gets
+`ACCOUNT_DEACTIVATED`. A login rejected by the login rate limits gets 429 `RATE_LIMITED` instead (R14, R15).
+A password over 72 bytes is a wrong password, however it is encoded. A JSON string field containing a NUL character
+MUST be rejected with 400 `VALIDATION_FAILED` on every endpoint.
+
+#### Scenario: accounts/R2-S1 Valid credentials start a session
+- **GIVEN** an active teacher account
+- **WHEN** the teacher logs in with the correct email and password
+- **THEN** the response is 200 and the current-user endpoint returns the teacher's id, name, email, role and time zone
+
+#### Scenario: accounts/R2-S2 Wrong password is rejected
+- **GIVEN** an active teacher account
+- **WHEN** someone logs in with the teacher's email and a wrong password
+- **THEN** the response is 401 with code `INVALID_CREDENTIALS` and no session is started
+
+#### Scenario: accounts/R2-S3 Unknown email is reported
+- **WHEN** someone logs in with an email that has no account
+- **THEN** the response is 401 with code `INVALID_CREDENTIALS`
+
+#### Scenario: accounts/R2-S4 Email is case-insensitive
+- **GIVEN** an account with email "anna@example.com"
+- **WHEN** the user logs in with "Anna@Example.COM" and the correct password
+- **THEN** the response is 200
+
+#### Scenario: accounts/R2-S5 Deactivated account cannot log in
+- **GIVEN** a deactivated teacher account
+- **WHEN** the teacher logs in with the correct email and password
+- **THEN** the response is 401 with code `ACCOUNT_DEACTIVATED`
+
+#### Scenario: accounts/R2-S6 NUL character in input is rejected
+- **WHEN** someone logs in with an email containing a NUL character
+- **THEN** the response is 400 with code `VALIDATION_FAILED`
+
+#### Scenario: accounts/R2-S7 Deactivated account with no password
+- **GIVEN** a deactivated teacher who never set a password
+- **WHEN** someone logs in with the teacher's email and any password
+- **THEN** the response is 401 with code `INVALID_CREDENTIALS`
+
+#### Scenario: accounts/R2-S8 An over-long password is a wrong password
+- **GIVEN** an active teacher
+- **WHEN** someone logs in with the teacher's email and a password of 73 ASCII characters
+- **THEN** the response is 401 with code `INVALID_CREDENTIALS`
+
+#### Scenario: accounts/R2-S9 Active account with no password
+- **GIVEN** an active teacher who has not set a password
+- **WHEN** someone logs in with the teacher's email and any password
+- **THEN** the response is 401 with code `INVALID_CREDENTIALS`
+
+#### Scenario: accounts/R2-S10 Deactivated account with a wrong password
+- **GIVEN** a deactivated teacher account with a password
+- **WHEN** someone logs in with the teacher's email and a wrong password
+- **THEN** the response is 401 with code `INVALID_CREDENTIALS`
+
+### Requirement: R10 Login timing does not reveal accounts
+Response time MUST NOT reveal whether an email has an account or whether the account has
+a password. Every login request that passes validation SHALL run exactly one password hash
+check, at the cost used for new passwords, even when there is no stored hash to check,
+except a request rejected by the login rate limits (R14, R15), which runs no hash check.
+
+#### Scenario: accounts/R10-S1 A login with no real hash to check still runs one hash check
+- **GIVEN** an active teacher with a password, an active teacher with no password and a deactivated teacher with no password
+- **WHEN** someone logs in with an email that has no account, with each no-password teacher's email and any password, and with the first teacher's email and a password of 73 ASCII characters
+- **THEN** each login runs exactly one password hash check, at the cost used for new passwords
