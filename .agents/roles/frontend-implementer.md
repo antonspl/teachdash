@@ -102,7 +102,6 @@ Rules:
 - Approved tests: §2 Testing. Change an existing test only where this change's spec changes
   the behaviour it checks; if a test looks wrong otherwise, stop and report it.
 - Tick completed tasks in `tasks.md`.
-- Stubs and migrations you add in pass 1: list each (path, STUB or migration, one line) in `.agents/reports/<change-name>/stubs.md` and commit it; the main agent or orchestrator publishes it with `scripts/flow/pr-block stubs`.
 - No new dependencies.
 - When part of a task turns out unnecessary, reword the task line to say so with the
   reason ("not needed: <reason>") before ticking it, and say so in the report; never

@@ -1156,6 +1156,12 @@ rc=0" "$out"
   dc_rounds spec-critic 'F1 (low, issue) a' 'F1 (low, issue) again'
   out=$(gc_run spec "$rep"/spec-critic-2.md)
   check "gate-check: a duplicate in the latest round fails" 1 "$(gc_has 'FAIL spec-critic-2.md reuses F1 of an earlier round; numbers continue' "$out")"
+  dc_rounds spec-critic 'F1 (low, issue) a|F1 (low, issue) twice' 'F2 (low, issue) b'
+  out=$(gc_run spec "$rep"/spec-critic-2.md)
+  check "gate-check: an issue pair in a superseded round is a WARN" 1 "$(gc_has 'WARN spec-critic-1.md declares F1 twice' "$out")"
+  dc_rounds spec-critic 'F1 (low, fix-in-pr) a|F1 (low, issue) twice' 'F2 (low, issue) b'
+  out=$(gc_run spec "$rep"/spec-critic-2.md)
+  check "gate-check: an open pair in a superseded round fails" 1 "$(gc_has 'FAIL spec-critic-1.md declares F1 twice' "$out")"
   dc_rounds spec-critic 'F1 (low, issue) a|F1 (low, issue) twice'
   out=$(gc_run spec "$rep"/spec-critic-1.md)
   check "gate-check: a number declared twice in one round fails" 1 "$(gc_has 'FAIL spec-critic-1.md declares F1 twice' "$out")"
@@ -1266,6 +1272,19 @@ rc=0" "$out"
   gc_report spec-critic 2 "${dn_b:0:7}" 'F2 (low, issue) later' "$gc_src"
   out=$(gc_run spec "$rep/spec-critic-2.md")
   check "gate-check: a round written after the approval keeps the closure" 1 "$(gc_has 'gate-check spec: PASSED' "$out")"
+  # Round 2 reviews a head after b without Closes: the closure stays.
+  dc_commit dnfix3
+  dn_c=$(git -C "$gc" rev-parse HEAD)
+  gc_report spec-critic 2 "${dn_c:0:7}" "$gc_src"
+  out=$(gc_run spec "$rep/spec-critic-2.md")
+  check "gate-check: a closure stays when round 2 reviews a head after b" 1 "$(gc_has 'gate-check spec: PASSED' "$out")"
+  # Round 2's Head is before b: a non-bookkeeping commit after b still drops the closure.
+  gc_report spec-critic 2 "${dn_a2:0:7}" "$gc_src"
+  out=$(gc_run spec "$rep/spec-critic-2.md")
+  check "gate-check: a closure is dropped when round 2's Head is before b" 1 "$(gc_has 'rc=2$' "$out")"
+  git -C "$gc" reset -q --hard "$dn_b"
+  git -C "$gc" push -q -f origin chg 2>/dev/null
+  gc_requests
   # A newer round that declares the ID as open again reopens it.
   gc_report spec-critic 2 "${dn_b:0:7}" 'F1 (low, fix-in-pr) reopened' "$gc_src"
   gc_report spec-critic 3 "${dn_b:0:7}" "$gc_src"
