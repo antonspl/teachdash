@@ -1072,6 +1072,7 @@ rc=0" "$out"
 
   # next-ids: numbers and the next round come from the report files; read-only, no gh.
   mkdir -p "$work/fakenogh"
+  # shellcheck disable=SC2016  # $* and $NOGH_LOG must expand in the fake gh, not here
   printf '%s\n' '#!/bin/sh' 'echo "$*" >>"$NOGH_LOG"' 'exit 1' >"$work/fakenogh/gh"
   chmod +x "$work/fakenogh/gh"
   : >"$work/nogh.log"
