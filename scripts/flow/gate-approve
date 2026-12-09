@@ -8,6 +8,9 @@
 # running (exit 3) is passed through: run again. Never prints the PR description.
 # A gate whose request is newer than its approval (a re-approval) is approved again:
 # the comment is posted, an already ticked box stays as it is.
+# The approved entry records the closed finding ids as `diff-checked <a>..<b> <role>:<ids>`
+# (from the DIFFIDS lines of gate-check), so a re-approval keeps them closed. The WARN lines
+# of gate-check are printed after the approval line.
 # Usage: scripts/flow/gate-approve <spec|tests|code> [--diff-checked <a..b>]... <report-file>...
 #        scripts/flow/gate-approve archived
 # FLOW_STATE_FILE overrides the state file path (tests). The hook
@@ -48,6 +51,7 @@ if [[ $status == *"approved by"* && $status == *"; box ticked"* && $status != *S
 fi
 
 rc=0
+clauses=""
 out=$("$here/gate-check" "$gate" ${reports[@]+"${reports[@]}"} 2>&1) || rc=$?
 if [ "$rc" -eq 3 ]; then
   printf '%s\n' "$out"
@@ -59,7 +63,13 @@ if [ "$rc" -eq 2 ]; then
   # diff must be small. Compared as full commit ids.
   rx_check='^CHECK diff ([0-9a-f]+)\.\.([0-9a-f]+) '
   seen=0
+  rx_ids='^DIFFIDS ([^ ]+) (.+) ([0-9a-f]+\.\.[0-9a-f]+)$'
   while IFS= read -r line; do
+    if [[ $line =~ $rx_ids ]]; then
+      ids_list=${BASH_REMATCH[2]}
+      clauses="$clauses diff-checked ${BASH_REMATCH[3]} ${BASH_REMATCH[1]}:${ids_list// /,}"
+      continue
+    fi
     [[ $line =~ $rx_check ]] || continue
     seen=1
     a=$(git rev-parse --verify -q "${BASH_REMATCH[1]}^{commit}") || die "unknown commit in the CHECK diff line"
@@ -117,7 +127,8 @@ if [ "$new" != "$body" ]; then
     die "PR #$pr: the approval comment was posted but the box was not ticked"
 fi
 
-entry="$gate: approved $range $(date -u +%F)"
+entry="$gate: approved $range $(date -u +%F)$clauses"
 if old=$(state_get "$state_file" "$issue" approved) && [ -n "$old" ]; then entry="$old; $entry"; fi
 state_set "$state_file" "$issue" approved "$entry"
 echo "PR #$pr: $gate approved${range:+ ($range)}"
+printf '%s\n' "$out" | grep '^WARN ' || true

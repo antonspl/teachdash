@@ -17,6 +17,10 @@
 # Report format: a finding, Q, Closes:, Sources skipped:, Red: or Head: line may start
 # with markdown (#, -, *, >, **); Head:/Range: may be any of the first 10 lines;
 # finding and Q numbers continue across rounds of one role.
+# A WARN line (a reuse of a finding number that cannot change which findings are open)
+# does not change the exit code; gate-approve prints it on its pass path.
+# After each CHECK diff line a DIFFIDS line (role, finding ids, full range) is printed;
+# gate-approve records it in the state file and the next gate-check reads it back.
 # FLOW_STATE_FILE overrides the state file path (tests).
 set -euo pipefail
 # shellcheck source=lib.sh
@@ -37,6 +41,9 @@ top=$(git rev-parse --show-toplevel)
 state_file=${FLOW_STATE_FILE:-$top/.agents/reports/delegated-mode.md}
 pr=$(gh pr view --json number --jq .number) || die "could not read the pull request"
 body=$(gh pr view "$pr" --json body --jq .body) || die "could not read the PR description"
+issue=""
+rx_issue='Closes #([0-9]+)'
+[[ $body =~ $rx_issue ]] && issue=${BASH_REMATCH[1]}
 
 errf=$(mktemp) || die "could not create a temporary file"
 trap 'rm -f "$errf"' EXIT
@@ -47,6 +54,7 @@ fail() {
   printf 'FAIL %s\n' "$*"
   fails=$((fails + 1))
 }
+warn() { printf 'WARN %s\n' "$*"; }
 
 # (1) The latest request and its range.
 requests=$(gh api --paginate "repos/{owner}/{repo}/issues/$pr/comments" \
@@ -123,6 +131,49 @@ parse_report() {
   [ "$sources" = 1 ] || { echo "no Sources skipped: line" >&2; return 1; }
 }
 
+# The diff-checked closures recorded by gate-approve for this gate: lines
+# "<role> <id> <a> <b>" with full commit ids (the `diff-checked <a>..<b> <role>:<ids>`
+# clauses of the `approved` entries of this gate).
+closures=""
+if [ -n "$issue" ] && approved_log=$(state_get "$state_file" "$issue" approved 2>/dev/null); then
+  while IFS= read -r approved_entry; do
+    case $approved_entry in "$gate: approved"*) ;; *) continue ;; esac
+    read -ra words <<<"$approved_entry"
+    for ((wi = 0; wi < ${#words[@]}; wi++)); do
+      [ "${words[wi]}" = diff-checked ] || continue
+      word_range=${words[wi + 1]:-}
+      word_ids=${words[wi + 2]:-}
+      [[ $word_range =~ ^([0-9a-f]+)\.\.([0-9a-f]+)$ ]] || continue
+      short_a=${BASH_REMATCH[1]}
+      short_b=${BASH_REMATCH[2]}
+      [[ $word_ids =~ ^([^:]+):(.+)$ ]] || continue
+      closure_role=${BASH_REMATCH[1]}
+      closure_ids=${BASH_REMATCH[2]}
+      full_a=$(git rev-parse --verify -q "$short_a^{commit}" || true)
+      full_b=$(git rev-parse --verify -q "$short_b^{commit}" || true)
+      [ -n "$full_a" ] && [ -n "$full_b" ] || continue
+      for closure_id in ${closure_ids//,/ }; do
+        closures="$closures$closure_role $closure_id $full_a $full_b"$'\n'
+      done
+    done
+  done < <(printf '%s\n' "$approved_log" | sed 's/; /\n/g')
+fi
+
+# open_remove <id>: drops the open copies of an id from $open.
+open_remove() {
+  local kept="" entry
+  for entry in $open; do [ "${entry%%/*}" = "$1" ] || kept="$kept$entry "; done
+  open=$kept
+}
+
+# open_rounds <id>: prints the rounds of the open copies of an id, one per line.
+open_rounds() {
+  local entry
+  for entry in $open; do
+    [ "${entry%%/*}" != "$1" ] || printf '%s\n' "${entry##*/}"
+  done
+}
+
 expected_dir=$(cd "$top/.agents/reports/$change" 2>/dev/null && pwd -P || true)
 roles=" "
 has_red=0
@@ -162,6 +213,8 @@ for path in "$@"; do
   reviewed=""
   broken=0
   seen_ids=" "
+  diff_a=""
+  diff_b=""
   for n in $(printf '%s' "$rounds" | tr ' ' '\n' | sort -n); do
     f=$expected_dir/$role-$n.md
     if ! parsed=$(parse_report "$f" 2>"$errf"); then
@@ -170,30 +223,66 @@ for path in "$@"; do
       break
     fi
     # Numbers continue across the rounds of a role, so a Closes: ID names one finding.
-    reused=$(printf '%s\n' "$parsed" | awk -v seen="$seen_ids" '$1 == "F" || $1 == "Q" { if (index(seen, " " $2 " ")) { print $2; exit } }')
-    if [ -n "$reused" ]; then
-      fail "$role-$n.md reuses $reused of an earlier round; numbers continue across rounds (the next round starts after the highest number)"
-      broken=1
-      break
-    fi
-    # Closes first: they refer to findings of earlier rounds.
+    # Closes first: they refer to findings of earlier rounds. A Closes: closes the one
+    # open copy of its ID; two open copies at once make it ambiguous.
     while read -r tag rest; do
       [ "$tag" = C ] || continue
       for id in $rest; do
-        kept=""
-        for entry in $open; do [ "${entry%%/*}" = "$id" ] || kept="$kept$entry "; done
-        open=$kept
+        copies=$(open_rounds "$id" | wc -l | tr -d ' ')
+        if [ "$copies" -gt 1 ]; then
+          fail "$role-$n.md: Closes: $id is ambiguous: open in rounds $(open_rounds "$id" | paste -sd, - | sed 's/,/ and /g')"
+          broken=1
+        elif [ "$copies" = 1 ]; then
+          open_remove "$id"
+        fi
       done
     done <<<"$parsed"
+    # A reuse of an ID of an earlier round fails in the latest round; in a superseded
+    # round it is a WARN when no copy of the ID is open at that point.
+    dup=$(printf '%s\n' "$parsed" | awk '$1 == "F" || $1 == "Q" { if (c[$2]++) { print $2; exit } }')
+    if [ -n "$dup" ]; then
+      fail "$role-$n.md declares $dup twice; every number is used once"
+      broken=1
+    fi
+    for id in $(printf '%s\n' "$parsed" | awk '$1 == "F" || $1 == "Q" { print $2 }'); do
+      case $seen_ids in *" $id "*) ;; *) continue ;; esac
+      [ "$id" != "$dup" ] || continue
+      if [ "$n" -eq "$round" ]; then
+        fail "$role-$n.md reuses $id of an earlier round; numbers continue across rounds (the next round starts after the highest number)"
+        broken=1
+        break 2
+      elif [ -n "$(open_rounds "$id")" ]; then
+        fail "$role-$n.md reuses $id of an earlier round while that copy is still open; numbers continue across rounds"
+        broken=1
+      else
+        warn "$role-$n.md reuses $id of an earlier round; no copy of it is open at that point, so no finding changes"
+      fi
+    done
     seen_ids="$seen_ids$(printf '%s\n' "$parsed" | awk '$1 == "F" || $1 == "Q" { printf "%s ", $2 }')"
     while read -r tag a b c; do
       case $tag in
-        F) case $c in issue) ;; *) open="$open$a/$b/$c " ;; esac ;;
-        Q) open="$open$a/-/question " ;;
+        F) case $c in issue) ;; *) open="$open$a/$b/$c/$n " ;; esac ;;
+        Q) open="$open$a/-/question/$n " ;;
         H) reviewed=$a ;;
         R) [ "$n" -ne "$round" ] || has_red=1 ;;
       esac
     done <<<"$parsed"
+    # The recorded diff-checked closures of this round's Head (see gate-approve).
+    round_head=$(git rev-parse --verify -q "$reviewed^{commit}" || true)
+    if [ -n "$closures" ] && [ -n "$round_head" ]; then
+      while read -r closure_role closure_id full_a full_b; do
+        [ "$closure_role" = "$role" ] && [ "$full_a" = "$round_head" ] || continue
+        case $open in *" $closure_id/low/fix-in-pr/"* | "$closure_id/low/fix-in-pr/"* | *" $closure_id/low/fix-in-spec/"* | "$closure_id/low/fix-in-spec/"*) ;; *) continue ;; esac
+        [ "$(open_rounds "$closure_id" | wc -l | tr -d ' ')" = 1 ] || continue
+        git merge-base --is-ancestor "$full_b" "$head" 2>/dev/null || continue
+        closed_lines=$(git diff --numstat "$full_a" "$full_b" | awk '{ s += $1 + $2 } END { print s + 0 }')
+        [ "$closed_lines" -le "$max_fix_lines" ] || continue
+        only_bookkeeping "$full_b" "$head" || continue
+        open_remove "$closure_id"
+        diff_a=$full_a
+        diff_b=$full_b
+      done <<<"$closures"
+    fi
   done
   [ "$broken" = 0 ] || continue
 
@@ -206,7 +295,7 @@ for path in "$@"; do
   all_low_fix=1
   for entry in $open; do
     ids="$ids${entry%%/*} "
-    case $entry in */low/fix-in-pr | */low/fix-in-spec) ;; *) all_low_fix=0 ;; esac
+    case $entry in */low/fix-in-pr/* | */low/fix-in-spec/*) ;; *) all_low_fix=0 ;; esac
   done
   if [ "$reviewed_full" = "$head" ]; then
     if [ -n "$open" ]; then
@@ -221,10 +310,13 @@ for path in "$@"; do
     if [ -n "$open" ] && [ "$all_low_fix" = 1 ] && [ "$lines" -le "$max_fix_lines" ]; then
       check_diff=1
       echo "CHECK diff ${reviewed_full:0:7}..${head:0:7} ($lines changed lines): ${ids% } low, fixed without a re-review; read the diff"
+      echo "DIFFIDS $role ${ids% } $reviewed_full..$head"
     elif [ -n "$open" ]; then
       fail "$base: open: ${ids% } (reviewed ${reviewed_full:0:7}, head ${head:0:7}, $lines changed lines; a re-review is needed)"
     elif [ "$others" = 0 ]; then
       pass "$base: no open finding; later commits touch only task ticks, the archive move, the spec sync or reports"
+    elif [ -n "$diff_b" ]; then
+      pass "$base: no open finding; the fixes in ${diff_a:0:7}..${diff_b:0:7} were diff-checked, later commits touch only bookkeeping files"
     else
       fail "$base reviewed ${reviewed_full:0:7} but the head is ${head:0:7}; the later commits have no review"
     fi
@@ -358,9 +450,6 @@ case $gate in
 esac
 
 # (4) State file against the PR Delegation line, the branch and the gate.
-issue=""
-rx_issue='Closes #([0-9]+)'
-[[ $body =~ $rx_issue ]] && issue=${BASH_REMATCH[1]}
 pr_deleg=$(printf '%s\n' "$body" | sed -n 's/\r$//; s/^Delegation: //p' | head -n 1)
 if [ -z "$issue" ]; then
   fail "the PR description has no 'Closes #<issue>'"

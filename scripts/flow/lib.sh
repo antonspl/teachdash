@@ -326,3 +326,32 @@ ci_read() {
   [ -z "$jobs" ] || printf '%s\n' "$jobs"
   printf '%s\n' "$jobs" | awk -F'\t' '$2 == "ci-ok" { f = 1 } END { exit f ? 0 : 1 }' || printf 'fail\tci-ok\n'
 }
+
+# report_max_ids <dir> <role>: prints "<highest F number> <highest Q number>" over the
+# rounds of the role in the directory (0 when there is none). The role match is exact
+# (frontend-spec-critic is not spec-critic). Lenient on purpose: a line counts when it
+# starts with F<n> or Q<n> after the markdown that gate-check strips (list prefix, #, >,
+# a table bar, bold), so half-written and unparseable reports count too.
+report_max_ids() {
+  local dir=$1 role=$2 f base files=()
+  for f in "$dir"/*.md; do
+    [ -f "$f" ] || continue
+    base=$(basename "$f")
+    [[ $base =~ ^(.+)-([0-9]+)\.md$ ]] || continue
+    [ "${BASH_REMATCH[1]}" = "$role" ] || continue
+    files+=("$f")
+  done
+  [ "${#files[@]}" -gt 0 ] || { echo "0 0"; return 0; }
+  awk '
+    {
+      sub(/\r$/, "")
+      gsub(/\*\*/, "")
+      sub(/^[ \t#>*|-]+/, "")
+      if (match($0, /^[FQ][0-9]+/)) {
+        n = substr($0, 2, RLENGTH - 1) + 0
+        if (substr($0, 1, 1) == "F") { if (n > f) f = n } else if (n > q) q = n
+      }
+    }
+    END { print f + 0, q + 0 }
+  ' "${files[@]}"
+}

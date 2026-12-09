@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Prints the next review round and the first finding and question numbers per role, from
+# the report files in .agents/reports/<change>/. Every review brief copies its line, so
+# F and Q numbers continue across rounds (gate-check fails a reuse in the latest round).
+# Read-only: no gh, no sync check; the change is the current branch (not main, not detached).
+# Usage: scripts/flow/next-ids [<role>...]    (no role: every role that has a report)
+# Line: spec-critic: round 3, file .agents/reports/<change>/spec-critic-3.md, start at F8 and Q4
+# The line ends with a note when the highest existing round has no Head/Range or no
+# Sources skipped line: gate-check fails UNPARSEABLE on it until it is finished or deleted.
+set -euo pipefail
+# shellcheck source=lib.sh
+. "$(dirname "$0")/lib.sh"
+
+change=$(guard_branch)
+top=$(git rev-parse --show-toplevel)
+dir=$top/.agents/reports/$change
+
+roles=("$@")
+for role in ${roles[@]+"${roles[@]}"}; do
+  require_name "$role"
+done
+if [ ${#roles[@]} -eq 0 ]; then
+  for f in "$dir"/*.md; do
+    [ -f "$f" ] || continue
+    [[ $(basename "$f") =~ ^(.+)-([0-9]+)\.md$ ]] || continue
+    case " ${roles[*]-} " in *" ${BASH_REMATCH[1]} "*) ;; *) roles+=("${BASH_REMATCH[1]}") ;; esac
+  done
+fi
+
+for role in ${roles[@]+"${roles[@]}"}; do
+  highest=0
+  highest_file=""
+  for f in "$dir"/*.md; do
+    [ -f "$f" ] || continue
+    [[ $(basename "$f") =~ ^(.+)-([0-9]+)\.md$ ]] || continue
+    [ "${BASH_REMATCH[1]}" = "$role" ] || continue
+    n=$((10#${BASH_REMATCH[2]}))
+    if [ "$n" -gt "$highest" ]; then
+      highest=$n
+      highest_file=$f
+    fi
+  done
+  read -r max_f max_q < <(report_max_ids "$dir" "$role")
+  note=""
+  if [ -n "$highest_file" ]; then
+    has_head=$(head -n 10 "$highest_file" | tr -d '\r' | sed -E 's/\*\*//g; s/^[[:space:]#>*-]+//' | grep -cE '^(Head|Range): ' || true)
+    has_sources=$(tr -d '\r' <"$highest_file" | sed -E 's/\*\*//g; s/^[[:space:]#>*-]+//' | grep -c '^Sources skipped:' || true)
+    if [ "$has_head" = 0 ] || [ "$has_sources" = 0 ]; then
+      note="; note: $(basename "$highest_file") is incomplete; finish or delete it before gate-check"
+    fi
+  fi
+  next=$((highest + 1))
+  printf '%s: round %s, file .agents/reports/%s/%s-%s.md, start at F%s and Q%s%s\n' \
+    "$role" "$next" "$change" "$role" "$next" "$((max_f + 1))" "$((max_q + 1))" "$note"
+done
