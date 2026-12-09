@@ -173,6 +173,8 @@ test('[web-admin-teachers/R1-S9] Long Russian badges fit the narrow admin table'
   await page.context().clearCookies()
   await page.setViewportSize({ width: 360, height: 800 })
   await loginAsAdminInUi(page)
+  // all three teachers carry the suffix in their name or email: one search finds them
+  await page.goto(`/admin?q=${encodeURIComponent(suffix)}`)
   await chooseLanguage(page, 'ru')
 
   const table = page.getByRole('table')

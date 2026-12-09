@@ -1345,7 +1345,10 @@ test('[web-client/R36-S19] Below 64rem the loaded count and Add teacher follow t
   request,
 }) => {
   await page.setViewportSize({ width: 360, height: 800 })
-  const { name } = await createTeacher(request, 'Phone title band teacher')
+  const { name, email } = await createTeacher(
+    request,
+    'Phone title band teacher',
+  )
   await loginAsAdminInUi(page)
   const main = page.getByRole('main')
   const table = main.getByRole('table')
@@ -1357,7 +1360,7 @@ test('[web-client/R36-S19] Below 64rem the loaded count and Add teacher follow t
       (code) => localStorage.setItem('teachdash.lang', code),
       language,
     )
-    await page.goto('/admin')
+    await page.goto(`/admin?q=${encodeURIComponent(email)}`)
     const title = main.getByRole('heading', {
       level: 1,
       name: copy.rail.teachers,

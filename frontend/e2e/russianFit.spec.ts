@@ -376,6 +376,7 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the admin page, its 
   await createTeacherAndLoginInUi(page, playwright, baseURL, withPassword)
   await page.context().clearCookies()
   await loginAsAdminInUi(page)
+  await page.goto(`/admin?q=${encodeURIComponent(unique)}`)
   await useRussian(page)
   await expect(
     page.getByRole('heading', { name: ru.rail.teachers }),
@@ -591,6 +592,7 @@ test('[web-client/R29-S6] Russian busy labels fit a phone screen: the admin dial
   await createTeacherAndLoginInUi(page, playwright, baseURL, withPassword)
   await page.context().clearCookies()
   await loginAsAdminInUi(page)
+  await page.goto(`/admin?q=${encodeURIComponent(unique)}`)
   await useRussian(page)
   const passwordRow = page
     .locator('tbody')

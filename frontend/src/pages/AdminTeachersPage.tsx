@@ -83,6 +83,9 @@ function readPage(raw: string | null): number {
 // What the last successful response showed: the rows, the total and the view they belong to.
 type Loaded = { teachers: Teacher[]; total: number; q: string; page: number }
 
+// The just-created teacher kept first in the view it was looked up for, with the lookup's data.
+type Pin = { teacher: Teacher; q: string; page: number }
+
 type ShownLink = {
   id: string
   name: string
@@ -209,7 +212,12 @@ function CreateDialog({
   opener: HTMLElement
   fallbackFocus: RefObject<HTMLElement | null>
   onCancel: () => void
-  onCreated: (created: { id: string; name: string; link: string }) => void
+  onCreated: (created: {
+    id: string
+    name: string
+    email: string
+    link: string
+  }) => void
 }) {
   const { t } = useTranslation()
   const [name, setName] = useState('')
@@ -290,7 +298,7 @@ function CreateDialog({
     const submitted = { name, email, timeZone, nativeLanguage }
     try {
       const { id, link } = await createTeacher(submitted)
-      onCreated({ id, name: submitted.name, link })
+      onCreated({ id, name: submitted.name, email: submitted.email, link })
     } catch (failure) {
       if (!mounted.current) {
         return
@@ -432,7 +440,7 @@ export function AdminTeachersPage() {
   const [loadError, setLoadError] = useState<string>()
   const [shownLink, setShownLink] = useState<ShownLink>()
   const [creating, setCreating] = useState<{ opener: HTMLButtonElement }>()
-  const [pinnedId, setPinnedId] = useState<string>()
+  const [pin, setPin] = useState<Pin>()
   const [busyActions, setBusyActions] = useState<Record<string, RowAction>>({})
   const [confirming, setConfirming] = useState<{
     id: string
@@ -448,6 +456,12 @@ export function AdminTeachersPage() {
   const busyRef = useRef(new Map<string, RowAction>())
   const mounted = useRef(false)
   const loadSeq = useRef(0)
+  // The pin lookup's own sequence, never shared with `loadSeq`.
+  const pinSeq = useRef(0)
+  // The pin as `load()` reads it (state is for the render).
+  const pinRef = useRef<Pin | undefined>(undefined)
+  // The pin ended because its repeated lookup failed: focus lost with its row goes to Add teacher.
+  const pinLost = useRef(false)
   const searchField = useRef<HTMLInputElement>(null)
   // The view in the URL now: a load reads it when it is sent, not when the action began.
   const viewRef = useRef({ q, page })
@@ -474,12 +488,92 @@ export function AdminTeachersPage() {
     setParamsRef.current = setSearchParams
   })
 
+  const setPinTo = useCallback((next: Pin | undefined) => {
+    pinRef.current = next
+    setPin(next)
+  }, [])
+
+  // One lookup of the teacher by email: the item with the created id, or undefined when the
+  // lookup is not sent, fails, finds no such id or answers for another view. A 401 is handled
+  // by the API client (session ended).
+  const lookUp = useCallback(async function lookUp(
+    id: string,
+    email: string,
+    view: { q: string; page: number },
+    seq: number,
+  ): Promise<Teacher | undefined> {
+    if (email.length > MAX_QUERY) {
+      return undefined
+    }
+    try {
+      const result = await listTeachersPage({ page: 0, size: 100, q: email })
+      const now = viewRef.current
+      if (
+        !mounted.current ||
+        seq !== pinSeq.current ||
+        now.q !== view.q ||
+        now.page !== view.page
+      ) {
+        return undefined
+      }
+      return result.items.find((item) => item.id === id)
+    } catch {
+      return undefined
+    }
+  }, [])
+
+  // Each reload while a pin lasts repeats the lookup; a failure or a missing id ends the pin.
+  const repeatLookup = useCallback(
+    async function repeatLookup(current: Pin) {
+      const seq = ++pinSeq.current
+      const found = await lookUp(
+        current.teacher.id,
+        current.teacher.email,
+        current,
+        seq,
+      )
+      if (!mounted.current || seq !== pinSeq.current) {
+        return
+      }
+      const now = viewRef.current
+      if (now.q !== current.q || now.page !== current.page) {
+        return
+      }
+      if (found) {
+        setPinTo({ ...current, teacher: found })
+      } else {
+        pinLost.current = true
+        setRefocusId(undefined)
+        setPinTo(undefined)
+      }
+    },
+    [lookUp, setPinTo],
+  )
+
+  // After a create: one lookup, then the pin in the view that was current when it was sent.
+  async function pinCreated(id: string, email: string) {
+    const view = viewRef.current
+    const seq = ++pinSeq.current
+    const found = await lookUp(id, email, view, seq)
+    if (found) {
+      setPinTo({ teacher: found, ...view })
+    }
+  }
+
   // Only the newest load may change the state, and none after unmount.
   const load = useCallback(async () => {
     const seq = ++loadSeq.current
     const view = viewRef.current
     setLoadError(undefined)
     setLoading(true)
+    const pinned = pinRef.current
+    if (pinned && (pinned.q !== view.q || pinned.page !== view.page)) {
+      // A search or page change ends the pin (the link stays).
+      pinSeq.current++
+      setPinTo(undefined)
+    } else if (pinned) {
+      void repeatLookup(pinned)
+    }
     if (announce.current) {
       // Cleared first, so a result with the same text is announced again.
       setStatus('')
@@ -559,7 +653,7 @@ export function AdminTeachersPage() {
         )
       }
     }
-  }, [t, i18n])
+  }, [t, i18n, repeatLookup, setPinTo])
 
   useEffect(() => {
     mounted.current = true
@@ -793,16 +887,24 @@ export function AdminTeachersPage() {
   }
 
   function onCreated(
-    created: { id: string; name: string; link: string },
+    created: { id: string; name: string; email: string; link: string },
     issuer: HTMLButtonElement,
   ) {
     if (!mounted.current) {
       return
     }
-    showLink({ ...created, issuer })
-    setPinnedId(created.id)
+    showLink({
+      id: created.id,
+      name: created.name,
+      link: created.link,
+      issuer,
+    })
     setCreating(undefined)
+    // An earlier pin ends with the new create; the lookup below may pin the new teacher.
+    pinSeq.current++
+    setPinTo(undefined)
     void load()
+    void pinCreated(created.id, created.email.trim())
   }
 
   function closeLink(issuer?: HTMLButtonElement) {
@@ -814,14 +916,29 @@ export function AdminTeachersPage() {
     }
   }
 
-  // The new teacher's row goes first until the page is reloaded.
+  // The new teacher's row goes first, with the lookup's data, until the next search or page
+  // change (a pin made for another view is not shown).
+  const pinned =
+    pin && pin.q === q && pin.page === page ? pin.teacher : undefined
+  const pinnedId = pinned?.id
   const teachers = loaded?.teachers
   const shown = teachers
     ? [
-        ...teachers.filter((item) => item.id === pinnedId),
+        ...(pinned ? [pinned] : []),
         ...teachers.filter((item) => item.id !== pinnedId),
       ]
     : undefined
+
+  // The pin ended because its lookup failed: focus that fell to the body with its row goes
+  // to Add teacher, unless a Try again press is about to place it on the search field.
+  useLayoutEffect(() => {
+    if (!pin && pinLost.current) {
+      pinLost.current = false
+      if (document.activeElement === document.body && !retryPressed.current) {
+        addTeacher.current?.focus()
+      }
+    }
+  }, [pin])
 
   const linkRowShown =
     shownLink !== undefined && shown?.some((item) => item.id === shownLink.id)
