@@ -15,6 +15,8 @@ prod environments only.
 - One VPS, Docker Compose, Caddy (automatic HTTPS).
 - GitHub Actions on push to `main`: tests → build images → push to GHCR → SSH to
   server → `docker compose pull && docker compose up -d`.
+- Production never loads the root `compose.yaml` or `infra/docker-compose.dev.yml`:
+  the dev file lifts the login rate limits for e2e.
 
 ## Backups
 
