@@ -26,6 +26,8 @@ Decided by the main agent on the engineer's delegation (unattended run):
 - D13 A locked email returns 429 even for a deactivated account with the correct password; this hides `ACCOUNT_DEACTIVATED` during the lock (accepted).
 - D14 When both limits are hit by one request, the IP 429 and its `Retry-After` are returned (IP is checked first).
 - D15 Pass-1 review F1: scenarios R14-S3, R14-S4 and R15-S3 state the extra steps their tests assert so the tests are red; decided by the main agent on the engineer's delegation.
+- D16 The e2e suite signs in many times from one IP, so `infra/docker-compose.dev.yml` (dev and CI only, not production) raises `login-ip.max` and `login-email.max` to 1000000 through environment variables; the local dev stack therefore has no practical login limit. Options: raise them in the dev compose (chosen, easiest to undo), a separate e2e-only compose file, or changing the e2e specs. Undo: remove the two variables. Decided by the orchestrator in the unattended run on the engineer's delegation.
+- D17 A limit hit is logged at INFO once per key per window (and a full IP store at most once per second), with the limit kind only (code review rounds 2-4, F3-F5). Decided by the orchestrator in the unattended run on the engineer's delegation.
 
 ## Research
 
