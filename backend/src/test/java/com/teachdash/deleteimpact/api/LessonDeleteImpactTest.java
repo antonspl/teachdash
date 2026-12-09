@@ -49,6 +49,8 @@ class LessonDeleteImpactTest extends DeleteImpactApiTest {
 		createAnswer(students.get(0), item);
 		createAnswer(students.get(2), item);
 		TestClient teacher = loggedInAs("a@example.com");
+		createAccess(english, students.get(2), greetings);
+		close(teacher, english, students.get(2), greetings).then().statusCode(204);
 
 		// when teacher A reads the delete impact of "Greetings", of "Food" and of "Басни Крылова"
 		var greetingsResponse = lessonImpact(teacher, english, greetings);

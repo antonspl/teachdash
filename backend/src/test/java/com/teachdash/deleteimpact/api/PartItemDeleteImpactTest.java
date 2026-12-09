@@ -55,6 +55,8 @@ class PartItemDeleteImpactTest extends DeleteImpactApiTest {
 		createAnswer(students.get(0), warmUpItem);
 		createAnswer(students.get(2), warmUpItem);
 		TestClient teacher = loggedInAs("a@example.com");
+		createAccess(english, students.get(2), greetings);
+		close(teacher, english, students.get(2), greetings).then().statusCode(204);
 
 		// when teacher A reads the delete impact of both parts and both items of "Greetings", and of "Разминка" and "Стрекоза"
 		var warmUpResponse = partImpact(teacher, english, greetings, warmUp);

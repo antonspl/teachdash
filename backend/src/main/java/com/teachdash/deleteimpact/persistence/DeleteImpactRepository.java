@@ -9,7 +9,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class DeleteImpactRepository {
 
-	private static final String COUNT = "(select count(*) from lesson_access la where la.lesson_id = l.id)";
+	private static final String COUNT = "(select count(*) from lesson_access la where la.lesson_id = l.id and la.course_id = l.course_id)";
 
 	private final JdbcClient jdbc;
 
