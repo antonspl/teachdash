@@ -33,7 +33,8 @@ class AnswerNormaliserTest {
 				"   Don’t​  “GO”. ! ", "Straße?!", "Ёлка за́мок…",
 				"-1,000 and +0,5 .", "9,807.", "12,345,678", "é", "İstanbul", "a — b − c",
 				".", "?!", "…", " ", "​", "   ", "", "5-3,5 50,5%", "1,000 ! .", "x­ y﻿", "!  .  x . ! .",
-				"\u0435\u00AD\u0308", "\u0435\u200B\u0308", "a\u200B\u0301"
+				"\u0435\u00AD\u0308", "\u0435\u200B\u0308", "a\u200B\u0301",
+				"\u0435\u0301\u0308\u043B\u043A\u0430", "\u0415\u0301\u0308\u043B\u043A\u0430"
 		};
 		for (CourseNormalisation course : List.of(en, ru)) {
 			for (String sample : samples) {
@@ -42,6 +43,19 @@ class AnswerNormaliserTest {
 				// then
 				assertEquals(once, course.normalise(once), "not idempotent for: " + sample.codePoints().boxed().toList());
 			}
+		}
+	}
+
+	@Test
+	@DisplayName("A stress mark between the letter and the diaeresis still folds yo")
+	void stressMarkBeforeDiaeresisFoldsYo() {
+		// given the diaeresis separated from its letter by a stress mark, lower and upper case
+		String lower = "\u0435\u0301\u0308\u043B\u043A\u0430";
+		String upper = "\u0415\u0301\u0308\u043B\u043A\u0430";
+		// when and then both equal the plain accepted answer
+		for (String sample : List.of(lower, upper)) {
+			assertEquals(ru.normalise("\u0451\u043B\u043A\u0430"), ru.normalise(sample));
+			assertEquals(ru.normalise("\u0435\u043B\u043A\u0430"), ru.normalise(sample));
 		}
 	}
 

@@ -25,9 +25,8 @@ public class CourseNormalisation {
 		result = step(result, CourseNormalisation::quotesAndDashes);
 		result = step(result, this::fold);
 		for (NormalisationRule rule : rules) {
-			result = step(result, rule::apply);
+			result = nfc(step(result, rule::apply));
 		}
-		result = nfc(result);
 		result = step(result, CourseNormalisation::trailingPunctuation);
 		return decimals(result);
 	}
