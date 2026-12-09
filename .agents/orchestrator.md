@@ -92,7 +92,7 @@ agents' commits after reading the report (the flow scripts push too).
   overwrites the report the fix round reads. Every review role writes its full report to
   `.agents/reports/<change-name>/<role>-<round>.md` and returns a short summary (the finding
   count, one line per finding, one `Sources skipped:` line); the role files give the exact
-  form. The fix-round agent reads the report file in full; the main agent opens it only for
+  form. Before each review brief run `scripts/flow/next-ids <role>` and copy its line (the round, the file and the first `F` and `Q` number) into the brief; the numbers continue from the files, never from memory. If the line ends with a note (the highest round lacks `Head:` or `Sources skipped:`), finish or delete that report first: `gate-check` fails UNPARSEABLE on it for good. The fix-round agent reads the report file in full; the main agent opens it only for
   a disputed finding. At a delegated gate `scripts/flow/gate-check` reads the report files (open findings, severities, `Sources skipped:`) and the main agent reads only its output. A block by the guard hook (it only stops a subagent from running `gate-approve`) or a refusal by a flow script is a stop: never retry with another spelling of the command or look for another way; an orchestrator returns `BLOCKED`.
 
   Test results for reviews: the backend slice `reviewer` reads the test command and
@@ -160,6 +160,7 @@ stopped). It does not reread earlier phases' diffs.
 - Use the scripts in `scripts/flow/` for git steps: `issue-brief` (read the issue),
   `change-start` (branch and new change), `pr-draft` (push and open the draft PR),
   `gate-request` (post the commit range), `gate-status` (check approvals),
+  `next-ids` (the next review round and the first F and Q numbers per role),
   `pr-ready` (mark ready), `pr-block` (the PR blocks: live-check, proofs, decisions, lessons, parked). They print a few lines only.
 
 ## Per-tool notes
