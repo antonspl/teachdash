@@ -4,9 +4,9 @@
 
 Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@DisplayName("[<scenario ID>] ...")`, with `// given`, `// when`, `// then`. Follow `JoinLinkRateLimitTest`: limits through `@TestPropertySource`, the client IP through `X-Forwarded-For`, windows moved with `testClock`; create accounts directly in SQL. Limiter counters survive across test methods in a context, so each test method uses its own distinct `X-Forwarded-For` IP and its own distinct email, and every GIVEN "used up the limit" is on that fresh key. Add the four login properties (very high IP max, high email max) to `backend/src/test/resources/application-test.properties` in this pass, as for join and preview; the new tests override them with `@TestPropertySource`. Red rules of constitution section 2 apply: each test fails at its THEN step (a missing 429), not in setup.
 
-- [ ] 1.1 `accounts/R14-S1` to `R14-S6` in `LoginIpRateLimitTest` (package `com.teachdash.accounts.api`); S5 counts password hash checks the way `LoginTimingTest` does. Verify each fails at its THEN step.
-- [ ] 1.2 `accounts/R15-S1` to `R15-S9` in `LoginEmailRateLimitTest`, with a high IP limit set in the test properties; S5 counts hash checks as in 1.1. Verify each fails at its THEN step.
-- [ ] 1.3 Add no stub unless a test cannot compile without one; run the backend tests and `scripts/check-scenario-coverage.sh`. Push and stop for test review.
+- [x] 1.1 `accounts/R14-S1` to `R14-S6` in `LoginIpRateLimitTest` (package `com.teachdash.accounts.api`); S5 counts password hash checks the way `LoginTimingTest` does. Verify each fails at its THEN step.
+- [x] 1.2 `accounts/R15-S1` to `R15-S9` in `LoginEmailRateLimitTest`, with a high IP limit set in the test properties (S3 needs a limit of 3 and S9 a store of one key, so they are in `LoginEmailResetTest` and `LoginEmailFullStoreTest`, each with its own context); S5 counts hash checks as in 1.1. Verify each fails at its THEN step.
+- [x] 1.3 Add no stub unless a test cannot compile without one; run the backend tests and `scripts/check-scenario-coverage.sh`. Push and stop for test review.
 
 ## 2. Engineer approves tests in the PR
 
