@@ -25,6 +25,7 @@ Decided by the main agent on the engineer's delegation (unattended run):
 - D12 Both 429s (IP from the filter, email from the exception handler) share status 429, code `RATE_LIMITED` and a `Retry-After` header; scenarios assert those, not the full body (the email 429 may include `instance`).
 - D13 A locked email returns 429 even for a deactivated account with the correct password; this hides `ACCOUNT_DEACTIVATED` during the lock (accepted).
 - D14 When both limits are hit by one request, the IP 429 and its `Retry-After` are returned (IP is checked first).
+- D15 Pass-1 review F1: scenarios R14-S3, R14-S4 and R15-S3 state the extra steps their tests assert so the tests are red; decided by the main agent on the engineer's delegation.
 
 ## Research
 
