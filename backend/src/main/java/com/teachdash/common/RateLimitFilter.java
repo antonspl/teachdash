@@ -94,6 +94,7 @@ class RateLimitFilter extends OncePerRequestFilter {
 		private final int maxKeys;
 		private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
 		private final AtomicReference<Instant> lastSweep = new AtomicReference<>(Instant.MIN);
+		private final AtomicReference<Instant> lastFullLog = new AtomicReference<>(Instant.MIN);
 
 		Limiter(int max, Duration window, int maxKeys) {
 			this.max = max;
@@ -110,6 +111,7 @@ class RateLimitFilter extends OncePerRequestFilter {
 				if (current == null || expired(current, now)) {
 					if (current == null && windows.size() >= maxKeys) {
 						retryAfter[0] = clampedSeconds(window.getSeconds());
+						firstHit[0] = mapFullLogDue(now);
 						return null;
 					}
 					return new Window(now, 1, new AtomicBoolean());
@@ -121,6 +123,11 @@ class RateLimitFilter extends OncePerRequestFilter {
 				return new Window(current.start(), current.count() + 1, current.hitLogged());
 			});
 			return new Limit(retryAfter[0], firstHit[0]);
+		}
+
+		private boolean mapFullLogDue(Instant now) {
+			Instant last = lastFullLog.get();
+			return now.isAfter(last.plus(SWEEP_INTERVAL)) && lastFullLog.compareAndSet(last, now);
 		}
 
 		private void sweepIfFull(Instant now) {
