@@ -17,6 +17,18 @@ public class DeleteImpactRepository {
 		this.jdbc = jdbc;
 	}
 
+	public Optional<Integer> countForCourse(UUID teacherId, UUID courseId) {
+		return jdbc.sql("""
+				select (select count(distinct la.student_id) from lesson_access la where la.course_id = c.id)
+				from courses c
+				where c.id = :courseId and c.teacher_id = :teacherId
+				""")
+				.param("teacherId", teacherId)
+				.param("courseId", courseId)
+				.query(Integer.class)
+				.optional();
+	}
+
 	public Optional<Integer> countForLesson(UUID teacherId, UUID courseId, UUID lessonId) {
 		return jdbc.sql("""
 				select %s
