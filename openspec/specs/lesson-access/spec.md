@@ -111,5 +111,5 @@ Access SHALL exist only while the student is assigned to the course and the less
 
 #### Scenario: lesson-access/R3-S5 Deleting a course deletes the access to its lessons
 - **GIVEN** a logged-in teacher A with the courses "English B1" (lesson "Greetings") and "Литература 9 класс" (lesson "Басни Крылова"), the student "Anna" assigned to both with both lessons open, and teacher B with a course, a lesson and the student "Глеб" with the lesson open
-- **WHEN** the course "English B1" is deleted (there is no course delete endpoint yet; the course row is deleted directly)
+- **WHEN** the course "English B1" is deleted (the course row may be deleted directly; the endpoint is covered by courses R6)
 - **THEN** no access to "Greetings" is stored, "Anna" still has "Басни Крылова" open, and "Глеб" still has the lesson open
