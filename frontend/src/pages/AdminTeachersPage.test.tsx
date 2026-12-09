@@ -4036,9 +4036,11 @@ test('[web-admin-teachers/R3-S10] Both the lookup and the reload fail', async ()
 
   // and Try again reloads the view only, with no lookup
   viewLoads = 0
+  all.push(people(4)[3])
   const lookups = lookupRequests().length
   fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
-  await screen.findByText('Person 01')
+  // the fourth person shows only when the reload itself succeeded
+  await screen.findByText('Person 04')
   expect(screen.queryByRole('alert')).toBeNull()
   expect(lookupRequests()).toHaveLength(lookups)
   expect(screen.getByDisplayValue(ZOE_LINK).closest('table')).toBeNull()
