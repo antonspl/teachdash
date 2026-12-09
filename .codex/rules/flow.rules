@@ -67,6 +67,42 @@ prefix_rule(
     decision = "allow",
     match = ["./scripts/flow/test"],
 )
+prefix_rule(pattern = ["scripts/flow/next-ids"], decision = "allow")
+prefix_rule(
+    pattern = ["./scripts/flow/next-ids"],
+    decision = "allow",
+    match = ["./scripts/flow/next-ids"],
+)
+prefix_rule(
+    pattern = ["openspec", "validate"],
+    decision = "allow",
+    match = ["openspec validate my-change"],
+)
+prefix_rule(
+    pattern = ["openspec", "instructions"],
+    decision = "allow",
+    match = ["openspec instructions my-change"],
+)
+prefix_rule(
+    pattern = ["openspec", "status"],
+    decision = "allow",
+    match = ["openspec status my-change"],
+)
+prefix_rule(
+    pattern = ["openspec", "list"],
+    decision = "allow",
+    match = ["openspec list my-change"],
+)
+prefix_rule(
+    pattern = ["openspec", "context"],
+    decision = "allow",
+    match = ["openspec context my-change"],
+)
+prefix_rule(
+    pattern = ["openspec", "show"],
+    decision = "allow",
+    match = ["openspec show my-change"],
+)
 prefix_rule(
     pattern = ["python3", ".agents/design/ui-ux-pro-max/scripts/search.py"],
     decision = "allow",

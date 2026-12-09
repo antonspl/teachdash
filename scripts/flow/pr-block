@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Replaces one marked block of the PR description with the content of a file.
-# Blocks are <!-- block:<name> --> ... <!-- /block --> (names: live-check,
-# proofs, decisions, lessons, parked); a missing block is added at the end. Refuses
+# Blocks are <!-- block:<name> --> ... <!-- /block --> (names: stubs,
+# live-check, proofs, decisions, lessons, parked); a missing block is added at the end. Refuses
 # a file with a block marker in it, any result in which the gate box lines or the
 # `Delegation:` line differ from before, and a block whose end marker is missing
 # before the next `<!-- block:` line.
@@ -10,12 +10,12 @@ set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
 
-[ $# -eq 2 ] || die "usage: pr-block <live-check|proofs|decisions|lessons|parked> <file>"
+[ $# -eq 2 ] || die "usage: pr-block <stubs|live-check|proofs|decisions|lessons|parked> <file>"
 name=$1
 file=$2
 case $name in
-  live-check | proofs | decisions | lessons | parked) ;;
-  *) die "unknown block '$name' (live-check, proofs, decisions, lessons, parked)" ;;
+  stubs | live-check | proofs | decisions | lessons | parked) ;;
+  *) die "unknown block '$name' (stubs, live-check, proofs, decisions, lessons, parked)" ;;
 esac
 [ -f "$file" ] || die "no such file: $file"
 

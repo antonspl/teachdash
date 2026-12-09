@@ -41,7 +41,7 @@ operations:
   apply:
     guidance:
       - 'Work in two passes. Pass 1 - complete only the "Failing tests" section, run the tests and scripts/check-scenario-coverage.sh, confirm every test fails at its THEN step (not in setup), then push and STOP: ask for test review in the PR with the commit range of pass 1.'
-      - 'Pass 1 follows the Red rules of constitution section 2 ("Red (pass 1)"): stubs and schema migrations only, no setup through unimplemented endpoints. List stubs and migrations in the PR description.'
+      - 'Pass 1 follows the Red rules of constitution section 2 ("Red (pass 1)"): stubs and schema migrations only, no setup through unimplemented endpoints. List stubs and migrations in the PR description: the implementer writes .agents/reports/<change-name>/stubs.md and the flow publishes it with scripts/flow/pr-block stubs.'
       - 'Pass 2 starts only after the engineer approves the tests in the PR. Approved tests: constitution section 2 ("Approved tests").'
       - Finish pass 2 only when the full test suite is green.
       - 'A frontend-only change has one pass: no test review stop (constitution section 2). Write tests and code together and finish when the slice test commands and scripts/check-scenario-coverage.sh pass; for a change touching frontend/, the slice runs targeted Playwright (desktop-chromium) and the test-runner role runs the full suite on all 3 projects after the last slice, not the implementer.'

@@ -15,6 +15,22 @@ agents' commits after reading the report (the flow scripts push too).
   and agrees them with the engineer. Explore is optional: never ask the engineer to
   run it first. The research rules of `openspec/workflow.md` step 2 apply, including
   the `frontend-researcher` rule.
+  Generic OpenSpec skills (`openspec-propose`, `openspec-update-change`,
+  `openspec-archive-change`, `openspec-apply-change`, `openspec-explore`,
+  `openspec-sync-specs`) run under the workflow's gates and stop list; their own stops
+  do not apply. `/openspec-propose <issue>` runs from Clarify to the spec gate request:
+  research, `spec-writer`, `pr-draft`, `spec-critic`, a fix round with the engineer's
+  answers to the critic's questions, `gate-request`. The only stops before the spec gate
+  are the Clarify questions and research angles, new decisions from research and the
+  critic's open design questions, asked in one batch. The `scripts/flow/` steps and the
+  review roles the workflow requires are pre-authorised. For `openspec-propose`, "After
+  the planning artifacts are complete, stop" (its "Planning boundary") means only: no
+  tests or code before the spec gate; the Clarify answers satisfy its ambiguity question,
+  its store and project checks and the "ask the user to clarify" in its artifact loop.
+  For `openspec-update-change`, fix rounds go to the `spec-writer`: no "select one" and no
+  per-edit confirmation. For `openspec-archive-change`, no confirmation prompt for
+  incomplete tasks, warnings or sync in the archive phase and no "Cancel" prompt.
+  `openspec-apply-change`, `openspec-explore` and `openspec-sync-specs` follow the same rule.
 - **Investigation** (tracing behaviour, comparing options, web research): the
   `researcher` agent (medium model class), one per angle. Angles about the UI
   (screens, components, frontend behaviour) go to the `frontend-researcher` agent
@@ -47,7 +63,10 @@ agents' commits after reading the report (the flow scripts push too).
 - **Implementation** (tests in pass 1, code in pass 2): the `implementer` agent
   (medium class). Give it one coherent slice of `tasks.md` at a time, not the whole
   change. Implementation slices that touch `frontend/` go to the
-  `frontend-implementer` agent (medium class) instead.
+  `frontend-implementer` agent (medium class) instead. When a slice has stubs or
+  migrations, the implementer writes them to `.agents/reports/<change-name>/stubs.md`;
+  the main agent publishes the file with `scripts/flow/pr-block stubs <file>` (an old PR
+  without the marker gets the block at the end of the description).
 - **Review**: the `reviewer` agent (medium class). A change touching `frontend/` or a tooling
   change (`skip_specs: true`) has no slice review; only the PR-level review runs. For any other change, run the `reviewer`:
   - after every implementation slice (pass 2);
@@ -97,7 +116,7 @@ agents' commits after reading the report (the flow scripts push too).
 
   Test results for reviews: the backend slice `reviewer` reads the test command and
   counts from the `implementer`'s report. The `code-gate-reviewer` reads the CI result
-  from its brief. The main agent reads CI itself with `scripts/flow/gate-check` (or the newest `ci.yml` run for the head) and puts the result (check
+  from its brief. The main agent reads CI itself with `scripts/flow/gate-check` and puts the result (check
   names and pass or fail, a few lines) in that brief, including the brief of a
   re-review after a fix push. When CI is pending or red, or the branch is not pushed,
   the brief says so.
@@ -128,7 +147,7 @@ agents' commits after reading the report (the flow scripts push too).
     working shots (`frontend/screenshots/<change-name>/working/`, from the
     `frontend-implementer`'s report).
   - After the final screenshot set, before the PR-level reviews, whoever runs the flow writes
-    the PR "Live check" block (the PR template has it; whoever runs the flow writes it, the orchestrator in orchestrator mode, with `scripts/flow/pr-block live-check <file>`) from the live-check items in `design.md`, updated from the
+    the PR "Live check" block (the PR template has it; whoever runs the flow writes it, the orchestrator in orchestrator mode, with `scripts/flow/pr-block live-check <file>`; the stubs and migrations of pass 1 go to the "Pass 1 production code" block with `scripts/flow/pr-block stubs <file>`, from the implementer's `.agents/reports/<change-name>/stubs.md`) from the live-check items in `design.md`, updated from the
     `frontend-implementer`'s final-run report (live-check update and per-state coverage).
     It quotes the block verbatim in the `code-gate-reviewer`'s brief.
 
@@ -161,7 +180,7 @@ stopped). It does not reread earlier phases' diffs.
   `change-start` (branch and new change), `pr-draft` (push and open the draft PR),
   `gate-request` (post the commit range), `gate-status` (check approvals),
   `next-ids` (the next review round and the first F and Q numbers per role),
-  `pr-ready` (mark ready), `pr-block` (the PR blocks: live-check, proofs, decisions, lessons, parked). They print a few lines only.
+  `pr-ready` (mark ready), `pr-block` (the PR blocks: stubs, live-check, proofs, decisions, lessons, parked). They print a few lines only.
 
 ## Per-tool notes
 

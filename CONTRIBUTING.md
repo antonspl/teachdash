@@ -73,7 +73,7 @@ button is used only for the final review. Request changes the usual way.
 THEN step, never in setup. Setup creates data and sessions directly, not through
 endpoints that do not exist yet. Production code in pass 1 is limited to stubs
 returning 501 (marked `STUB`) and schema migrations; the PR description lists
-both. Migrations are permanent — review them as production code. Before asking
+both (the "Pass 1 production code" block, written with `scripts/flow/pr-block stubs`). Migrations are permanent — review them as production code. Before asking
 for the tests review, check that `scripts/check-scenario-coverage.sh` passes. CI runs it; for a hand
 run, do `npm ci` in `frontend/` first.
 
