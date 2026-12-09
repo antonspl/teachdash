@@ -15,8 +15,8 @@ Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@Display
 ## 3. Backend implementation
 
 - [x] 3.1 Add the `/api/auth/login` path and the two IP properties to the filter (design 1, 6); verify R14-S1 to R14-S6 pass.
-- [ ] 3.2 Add `LoginEmailLimiter`, the `ApiException` rate-limited factory with the `Retry-After` header in `ApiExceptionHandler`, and the flow in `AccountService.authenticate` (design 2 to 5); verify R15-S1 to R15-S9 pass.
-- [ ] 3.3 Run the full backend suite: `LoginTest`, `LoginTimingTest` and other login-heavy tests stay green with the raised limits from `application-test.properties` (design 11); run `scripts/check-scenario-coverage.sh`; confirm no email, password or IP is logged.
+- [x] 3.2 Add `LoginEmailLimiter`, the `ApiException` rate-limited factory with the `Retry-After` header in `ApiExceptionHandler`, and the flow in `AccountService.authenticate` (design 2 to 5); verify R15-S1 to R15-S9 pass.
+- [x] 3.3 Run the full backend suite: `LoginTest`, `LoginTimingTest` and other login-heavy tests stay green with the raised limits from `application-test.properties` (design 11); run `scripts/check-scenario-coverage.sh`; confirm no email, password or IP is logged.
 
 ## Workflow follow-up
 

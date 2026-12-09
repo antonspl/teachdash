@@ -57,7 +57,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		if (e.limitBytes() != null) {
 			problem.setProperty("limitBytes", e.limitBytes());
 		}
-		return ResponseEntity.status(e.status()).body(problem);
+		ResponseEntity.BodyBuilder response = ResponseEntity.status(e.status());
+		if (e.retryAfterSeconds() != null) {
+			response.header(HttpHeaders.RETRY_AFTER, e.retryAfterSeconds().toString());
+		}
+		return response.body(problem);
 	}
 
 	/** An unreadable multipart body, such as a missing boundary; the size limit has its own handler. */

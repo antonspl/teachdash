@@ -23,6 +23,7 @@ public class AccountService {
 	private final PasswordEncoder passwordEncoder;
 	private final PasswordLinkService links;
 	private final Clock clock;
+	private final LoginEmailLimiter emailLimiter;
 	private final TransactionTemplate transaction;
 	private final String dummyHash;
 
@@ -31,11 +32,13 @@ public class AccountService {
 			PasswordEncoder passwordEncoder,
 			PasswordLinkService links,
 			Clock clock,
+			LoginEmailLimiter emailLimiter,
 			PlatformTransactionManager transactionManager) {
 		this.users = users;
 		this.passwordEncoder = passwordEncoder;
 		this.links = links;
 		this.clock = clock;
+		this.emailLimiter = emailLimiter;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
 	}
@@ -110,8 +113,15 @@ public class AccountService {
 		return new PasswordChanged(user, newSessionVersion);
 	}
 
-	/** Always runs one password check, so response time does not reveal an account. */
+	/**
+	 * A locked email gets 429 before any password check. Otherwise it runs one password check, so response
+	 * time does not reveal an account; a wrong password counts toward the email limit and a correct one resets it.
+	 */
 	public User authenticate(String email, String password) {
+		long retryAfter = emailLimiter.retryAfterSeconds(email);
+		if (retryAfter > 0) {
+			throw ApiException.rateLimited(retryAfter);
+		}
 		User user = users.findByEmailIgnoreCase(email).orElse(null);
 		boolean canCheckRealHash = user != null
 				&& user.getPasswordHash() != null
@@ -120,11 +130,13 @@ public class AccountService {
 		boolean passwordMatched = passwordEncoder.matches(password, hashToCheck);
 		// The dummy check's result must never count as a match.
 		if (!canCheckRealHash || !passwordMatched) {
+			emailLimiter.recordFailure(email);
 			throw unauthorized("INVALID_CREDENTIALS");
 		}
 		if (!user.isActive()) {
 			throw unauthorized("ACCOUNT_DEACTIVATED");
 		}
+		emailLimiter.reset(email);
 		return user;
 	}
 

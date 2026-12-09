@@ -14,6 +14,7 @@ public class ApiException extends RuntimeException {
 	private final String code;
 	private final List<FieldErrorDetail> errors;
 	private final Long limitBytes;
+	private final Long retryAfterSeconds;
 
 	public ApiException(HttpStatus status, String code) {
 		this(status, code, List.of(), null);
@@ -24,7 +25,17 @@ public class ApiException extends RuntimeException {
 	}
 
 	private ApiException(HttpStatus status, String code, List<FieldErrorDetail> errors, Long limitBytes) {
+		this(status, code, errors, limitBytes, null);
+	}
+
+	private ApiException(
+			HttpStatus status,
+			String code,
+			List<FieldErrorDetail> errors,
+			Long limitBytes,
+			Long retryAfterSeconds) {
 		super(code);
+		this.retryAfterSeconds = retryAfterSeconds;
 		this.status = status;
 		this.code = code;
 		this.errors = errors;
@@ -74,6 +85,10 @@ public class ApiException extends RuntimeException {
 		return new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE", List.of(), limitBytes);
 	}
 
+	public static ApiException rateLimited(long retryAfterSeconds) {
+		return new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", List.of(), null, retryAfterSeconds);
+	}
+
 	public static ApiException unsupportedFileType() {
 		return new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_FILE_TYPE");
 	}
@@ -113,5 +128,10 @@ public class ApiException extends RuntimeException {
 	/** The limit that was exceeded, or null for errors that have none. */
 	public Long limitBytes() {
 		return limitBytes;
+	}
+
+	/** The Retry-After seconds for a rate-limited error, or null for other errors. */
+	public Long retryAfterSeconds() {
+		return retryAfterSeconds;
 	}
 }
