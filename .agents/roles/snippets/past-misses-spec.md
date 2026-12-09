@@ -6,3 +6,4 @@ Past misses to look for:
 - Answer-key leakage to the student: a view, error, log or flag that reveals the correct answer or the pairing.
 - Legal stored values taken as corrupt: an optional field, such as a null item title, that a new read rejects; list what the write side may store.
 - Access conditions without a case of their own: every hidden read in the scenario also fails on another condition, so a query without the owner check passes.
+- Allow-list entries taken as read-only by name: a command added to a permission file can still write through a flag (for example `openspec context --code-workspace --force`); check its flags.
