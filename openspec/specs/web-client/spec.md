@@ -688,7 +688,7 @@ type tokens and `--weight-strong`, not raw sizes or weights, and the Page paddin
 follow the space roles (scenarios).
 
 #### Scenario: web-client/R24-S1 tokens.css declares exactly the token names
-- **GIVEN** `frontend/src/styles/tokens.css`, read as text, and a literal list of 92 design-code token names copied by hand from the "Tokens" tables (including `--color-tabbar-pressed`, `--tabbar-occupied-height` and `--button-icon-inset` in "Controls and icons"; a row such as `--color-neutral-background` / `-text`, `--color-danger-action` / `-hover`, `--weight-regular` / `--weight-strong`, `--border-width` / `--border-width-strong` or `--side-panel-min` / `--side-panel-max` gives two names)
+- **GIVEN** `frontend/src/styles/tokens.css`, read as text, and a literal list of 93 design-code token names copied by hand from the "Tokens" tables (including `--color-tabbar-pressed`, `--tabbar-occupied-height` and `--button-icon-inset` in "Controls and icons" and `--search-width` in "Layout"; a row such as `--color-neutral-background` / `-text`, `--color-danger-action` / `-hover`, `--weight-regular` / `--weight-strong`, `--border-width` / `--border-width-strong` or `--side-panel-min` / `--side-panel-max` gives two names)
 - **WHEN** its custom property definitions are listed
 - **THEN** every name of the list is defined
 - **AND** no other name is defined
@@ -696,7 +696,7 @@ follow the space roles (scenarios).
 #### Scenario: web-client/R24-S2 tokens.css has the design-code values
 - **GIVEN** `frontend/src/styles/tokens.css`, read as text, and a literal list of the design-code values copied by hand, including `--control-height` and `--row-action-size` under `@media (pointer: fine)` and `--type-label-width` under `:root:lang(ru)`
 - **WHEN** each token's value is read
-- **THEN** it equals the list's value, with `--radius` `0.25rem`, `--text-large` `1.25rem`, `--text-title` `1.5rem`, `--line-height` `1.45`, `--line-height-tight` `1.2`, `--control-height` `2.75rem` (`2.5rem` under `@media (pointer: fine)`), `--button-icon-inset` `0.1875rem` and `--lang-select-width` `10.5rem`
+- **THEN** it equals the list's value, with `--radius` `0.25rem`, `--text-large` `1.25rem`, `--text-title` `1.5rem`, `--line-height` `1.45`, `--line-height-tight` `1.2`, `--control-height` `2.75rem` (`2.5rem` under `@media (pointer: fine)`), `--button-icon-inset` `0.1875rem`, `--search-width` `22rem` and `--lang-select-width` `10.5rem`
 
 #### Scenario: web-client/R24-S3 Headings use the type tokens
 - **GIVEN** the CSS of Title, Section and Dialog, read as text
@@ -1127,7 +1127,7 @@ A shared menu SHALL have a native opener and an accessible name from its noninte
 
 ### Requirement: R36 Desktop rail and Profile menu
 
-A signed-in page SHALL show a sticky rail at 64rem and wider, or a fixed bottom tab bar and an in-flow title bar below 64rem. Both navigation layouts SHALL offer the role's links (one for the admin and the student, Courses and Students for the teacher) and the same Profile menu. A role link is current on its own routes only, so at most one role link is current at a time. The main app column SHALL remain the `main` size container. A user-initiated view change SHALL focus the destination h1.
+A signed-in page SHALL show a sticky rail at 64rem and wider, or a fixed bottom tab bar and an in-flow title bar below 64rem. Both navigation layouts SHALL offer the role's links (one for the admin and the student, Courses and Students for the teacher) and the same Profile menu. A role link is current on its own routes only, so at most one role link is current at a time. The main app column SHALL remain the `main` size container. A user-initiated view change SHALL focus the destination h1. A change of the query string alone, made by a page's own controls (a pager press, a search, "Clear search") or by Back or Forward between such states of the same path, SHALL NOT move focus; a link to that same path, such as the rail link, is a view change and focuses the h1.
 
 Log out SHALL focus the Profile button while pending, then the login h1 on success or session end. A failure SHALL show an alert under the current h1.
 
@@ -1203,6 +1203,7 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **WHEN** the student activates the role link "Student cabinet", then presses the browser's Back button, then Forward
 - **THEN** after each step the new page's h1 is focused (`/student`, then `/profile`, then `/student`)
 - **AND** a first load of any logged-in page does not move focus to the h1
+- **AND** a change of the query string alone made by a page's own control, and Back or Forward between such states, does not move focus (web-admin-teachers R6)
 - **AND** the h1 has `tabindex="-1"` and is not in the tab order
 - **AND** the focused h1 hugs its text, so its focus ring wraps the heading only, not the content column
 
@@ -1324,6 +1325,12 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **THEN** the phone title and tab bars are absent
 - **AND** the public login and set-password pages still have their own titles and interface language selects, in the band (R43)
 - **AND** the not-found page for a signed-in user is not in this list: it is a signed-in page with the title and tab bars (R44-S1)
+
+#### Scenario: web-client/R36-S28 A link to the same path with a different query focuses the h1
+- **GIVEN** a logged-in admin on `/admin?page=3` reached by the pager, with focus on the pager's Next button
+- **WHEN** the admin activates the rail link "Teachers", which opens `/admin`
+- **THEN** the page's h1 is focused, as for any other view change, and the page shows page 1
+- **AND** a pager press from that page, which changes only the query string, leaves focus on the pager button
 
 ### Requirement: R37 Data table semantics
 

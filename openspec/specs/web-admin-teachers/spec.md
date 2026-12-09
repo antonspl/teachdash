@@ -9,7 +9,7 @@ links.
 
 ### Requirement: R1 Teacher list
 
-The admin page SHALL show one localized Teachers heading, the count from the last successful teacher list, and a named table listing every teacher with name, email, time zone and status. The page SHALL load the teachers from `GET /api/admin/teachers?page=&size=100` (the page size at its maximum) page by page until it holds as many teachers as the response's `total`, and show them all as one list, with the count equal to the number of rows; a failed request or a response that is not a page `{items, total}` SHALL show the load-error state, never an empty list. UI text SHALL come from translation resources. Status badges SHALL pair text with decorative icons. The page SHALL fit a phone screen without horizontal scrolling. A 401 on any of its requests SHALL go through the session-ended flow (web-auth R6). Loading SHALL show plain localized text.
+The admin page SHALL show one localized Teachers heading, the count from the last successful teacher list response, the search field (R6), the pager (R6) and a named table listing the teachers of the current page with name, email, time zone and status. The page SHALL load them from `GET /api/admin/teachers?page=&size=20&q=`, one page per request and never the whole list, with `page` 0-based and `q` and the page taken from the URL (R6), and the count SHALL be the response's `total` for the current search, not the number of rows; a failed request or a response that is not a page `{items, total}` SHALL show the load-error state, never an empty list. Every later load of the list (after a row action, after create, on Try again) SHALL use the `q` and page in the URL at the moment the request is sent, not those of the moment the action started (R1-S12). UI text SHALL come from translation resources. Status badges SHALL pair text with decorative icons. The page SHALL fit a phone screen without horizontal scrolling. A 401 on any of its requests SHALL go through the session-ended flow (web-auth R6). Loading SHALL show plain localized text.
 
 #### Scenario: web-admin-teachers/R1-S1 Each teacher is shown with their status
 - **GIVEN** the backend returns an active teacher with a password, an active teacher without a password and a deactivated teacher
@@ -22,13 +22,13 @@ The admin page SHALL show one localized Teachers heading, the count from the las
 #### Scenario: web-admin-teachers/R1-S2 No teachers yet
 - **GIVEN** the backend returns a page with no items and `total` 0
 - **WHEN** the admin opens `/admin`
-- **THEN** the localized heading shows count 0 and the primary "Add teacher" button, and the list area shows a translated "no teachers yet" message without an empty table
+- **THEN** the localized heading shows count 0 and the primary "Add teacher" button, and the list area shows a translated "no teachers yet" message without an empty table, and the search field is shown and no pager
 
 #### Scenario: web-admin-teachers/R1-S3 List fails to load
 - **GIVEN** loading the list fails with a server error
 - **WHEN** the admin opens `/admin`
-- **THEN** the heading has no count yet, "Add teacher" remains available, and the list area shows a translated error alert with a separate secondary "Try again" button
-- **AND** pressing it loads the list again and shows the teachers
+- **THEN** the heading has no count yet, "Add teacher" remains available, and the list area shows a translated error alert with a separate secondary "Try again" button, and the search field is shown
+- **AND** pressing it loads the list again and shows the teachers, and focus is on the search field, not on `<body>`
 
 #### Scenario: web-admin-teachers/R1-S4 The page fits a phone screen
 - **GIVEN** a teacher with a long email exists and a link has just been issued for them
@@ -46,10 +46,11 @@ The admin page SHALL show one localized Teachers heading, the count from the las
 - **GIVEN** the first teacher list response is held
 - **WHEN** the admin opens `/admin`
 - **THEN** the list area shows plain localized loading text, no count appears yet, and the Add teacher action remains available
+- **AND** the search field is shown and no pager
 - **AND** the empty message appears only if the response has no items
 
 #### Scenario: web-admin-teachers/R1-S7 The new teacher's badge is neutral
-- **GIVEN** the admin has just created a teacher and the refreshed list includes them
+- **GIVEN** the admin has just created a teacher and their row is pinned first (R2)
 - **WHEN** the teacher's row is shown
 - **THEN** the translated Just added badge uses the neutral tone and decorative check icon in the name cell with the teacher's name
 
@@ -58,15 +59,31 @@ The admin page SHALL show one localized Teachers heading, the count from the las
 - **WHEN** the refresh fails
 - **THEN** the last successful list and its teacher count stay visible while an error alert and secondary Try again action appear in the list area
 - **AND** the issued link is visible in a separate follow row after its teacher, and that additional row is excluded from the count
-- **AND** the same holds when the refresh's first page succeeds and a later page fails: the previous full list and count stay, and no partial list replaces them
 
 #### Scenario: web-admin-teachers/R1-S9 Long Russian badges fit the narrow table
 - **GIVEN** the Russian admin page is 360 CSS px wide in desktop Chromium on Linux, with a long name, email and time zone on a newly created Waiting for password teacher and with ordinary Active and Deactivated rows
-- **WHEN** the refreshed list includes the newly created teacher
+- **WHEN** the newly created teacher's pinned row is shown
 - **THEN** its full «Только что добавлена» and «Ожидает пароля» badges are visible with their respective icons, and the overlong Just added label wraps onto multiple lines at word boundaries
 - **AND** each badge fits inside its assigned track, and the full label and icon fit inside their badge without clipping or overlap
 - **AND** the status badges start at the same horizontal position on every row, the time zones align with their emails, and row actions remain visible below
 - **AND** neither the table nor the document scrolls horizontally
+
+#### Scenario: web-admin-teachers/R1-S10 The list is one page and the count is the total
+- **GIVEN** the backend has 25 teachers and answers `page=0&size=20` with 20 items and `total` 25
+- **WHEN** the admin opens `/admin`
+- **THEN** exactly one list request is sent, with `page=0`, `size=20` and no `q`
+- **AND** the table has 20 rows and the heading's count is 25
+
+#### Scenario: web-admin-teachers/R1-S11 A reload keeps the current search and page
+- **GIVEN** `/admin?q=an&page=2` is shown, so the last list request had `q=an` and `page=1`
+- **WHEN** the admin issues a new link for a teacher in the list, or presses Deactivate and confirms, or the request fails and the admin presses Try again
+- **THEN** every list request that follows carries `q=an`, `page=1` and `size=20`, and the URL does not change
+
+#### Scenario: web-admin-teachers/R1-S12 A reload after a view change carries the new view
+- **GIVEN** `/admin?page=1` shows teachers and the admin presses "New link" (or "Reactivate") on a row, and the request is held
+- **WHEN** the admin presses Next, so the URL is `?page=2`, and then the held request ends
+- **THEN** the list request that follows the action carries `page=1` (the second page), `size=20` and no `q`, the URL stays `?page=2`, and page 2's rows are not replaced by page 1's
+- **AND** the same holds for the reload after create, for Try again, and for a search typed while the action runs (the reload carries the new `q`)
 
 ### Requirement: R2 Create a teacher
 
@@ -77,13 +94,12 @@ be a required select with no language preselected, whose options are the codes r
 by `GET /api/languages`, shown with names from the translation resources (a code with no name is shown as the code itself). Nothing SHALL
 be sent until a language is chosen; if the list cannot be loaded, the dialog SHALL show a
 translated error with a "Try again" button. On success the dialog SHALL close, the
-link SHALL be shown (R3) and the list SHALL load again with the new teacher first until
-the page is reloaded. On failure the dialog SHALL stay open with the entered values.
+link SHALL be shown (R3), and the page SHALL send one lookup of the new teacher with `q` set to their email, `page=0` and `size=100`, pin the item whose `id` equals the created id first in the view that was current (the `q` and page in the URL) when the lookup was sent, whatever that `q` and page are and without changing them, with a translated Just added badge, and load the list again with that `q` and page; the pinned row appears once and the view may then hold one row more than the page size. The lookup matches a substring of name or email, so other teachers may come back; only the item with the created id is pinned. The lookup has its own request sequence and never cancels, or is cancelled by, the list load. If the lookup is not sent (an email longer than 200 characters, counted as the backend counts them, in UTF-16 units), fails, answers without the created id, or answers after the view changed, there SHALL be no pin, no badge and no error, and the link is shown above the list (R3); a 401 is the exception and ends the session as for any request (R1). While the pin lasts, each reload of the view, Try again included, repeats the lookup, so the pinned row shows current data and actions; if a repeated lookup fails or no longer finds the created id while the pin lasts, the pin and the badge end, with no error, and focus that was on the pinned row, or would otherwise be lost, goes to "Add teacher". The pin SHALL end, and the badge with it, at the next search or page change. On failure of the create the dialog SHALL stay open with the entered values.
 
 #### Scenario: web-admin-teachers/R2-S1 Admin creates a teacher
 - **GIVEN** a logged-in admin on `/admin`
 - **WHEN** the admin presses "Add teacher", enters a name, a new email, a time zone and a native language, and submits
-- **THEN** the dialog closes and the new teacher is the first row of the list
+- **THEN** the dialog closes and the new teacher is the first row of the list; the lookup request carried `q` equal to the new email, `page=0` and `size=100`
 - **AND** the set-password link is shown in a separate adjacent table row immediately after the new teacher, in one cell spanning all table columns
 
 #### Scenario: web-admin-teachers/R2-S2 The browser's time zone is preselected
@@ -123,7 +139,7 @@ the page is reloaded. On failure the dialog SHALL stay open with the entered val
 - **GIVEN** the backend returns the list sorted by name, with the new teacher "Zoe Young" last
 - **WHEN** the admin creates "Zoe Young"
 - **THEN** "Zoe Young" is the first row and is marked with a translated "Just added" badge beside the name
-- **AND** after the page is reloaded the list is in the backend's order without the label
+- **AND** a row action or another reload of the same view keeps "Zoe Young" first with the label, and after a reload of the page, or the next search or page change, the list is in the backend's order without the label
 
 #### Scenario: web-admin-teachers/R2-S9 The language select starts empty
 - **GIVEN** the backend lists the languages "de", "en" and "ru"
@@ -155,13 +171,57 @@ the page is reloaded. On failure the dialog SHALL stay open with the entered val
 - **WHEN** the admin opens the "Add teacher" dialog
 - **THEN** the language select offers "German" and "sv"
 
+#### Scenario: web-admin-teachers/R2-S15 Adding a teacher keeps the search and the page
+- **GIVEN** `/admin?q=an&page=2` is shown and the backend has no "Zoe Young" among its results for that search, and the lookup for her email returns her
+- **WHEN** the admin creates "Zoe Young" with the email "zoe@example.com"
+- **THEN** the URL is still `?q=an&page=2`, the search field still holds "an", and the pager still reads "Page 2 of" the same total
+- **AND** "Zoe Young" is the first row with the Just added badge, followed by the rows of the response for `q=an` page 2, and the heading's count is that response's `total`
+
+#### Scenario: web-admin-teachers/R2-S16 The pin ends on the next search or page change
+- **GIVEN** "Zoe Young" is pinned first with the Just added badge and her link is shown after her row
+- **WHEN** the admin changes the search or presses the pager's Next
+- **THEN** the list shows the response's rows only and no row carries the Just added badge
+
+#### Scenario: web-admin-teachers/R2-S17 A row action on the pinned row shows its new data
+- **GIVEN** "Zoe Young" is pinned first and her row is not in the response for the current view, and her Deactivate is available
+- **WHEN** the admin deactivates her and the list reloads, with the lookup repeated
+- **THEN** her pinned row shows "Deactivated" with the Reactivate action, still first and without having doubled, and focus is on her Reactivate button, not on `<body>`
+
+#### Scenario: web-admin-teachers/R2-S18 A lookup that fails or finds nothing leaves no pin and no error
+- **GIVEN** the create succeeds and the list reload succeeds
+- **WHEN** the lookup fails with a server error, or answers 200 without an item whose `id` is the created id
+- **THEN** no row carries the Just added badge, no error alert is shown, and the issued link is shown above the list with its note
+- **AND** the list is the response of the view only, and "Try again" is not shown
+- **AND** if the lookup answers 401 instead, the login page is shown with the "your session has ended" message, as for any request
+
+#### Scenario: web-admin-teachers/R2-S19 A colliding email pins the created teacher only
+- **GIVEN** the teachers "Joann Lee" with "joann+1@x.com" exists, and the admin creates "Ann Fox" with "ann+1@x.com"
+- **WHEN** the lookup with `q=ann+1@x.com` (the `+` encoded as `%2B`) returns both teachers
+- **THEN** "Ann Fox" is pinned first with the badge and the issued link after her row, and "Joann Lee" is not pinned and has no badge
+
+#### Scenario: web-admin-teachers/R2-S20 A very long email is not looked up
+- **GIVEN** the admin creates a teacher whose email is 250 characters long
+- **WHEN** the create succeeds and the list reloads
+- **THEN** no lookup request is sent, no error is shown, and the issued link is shown above the list
+
+#### Scenario: web-admin-teachers/R2-S21 A search before the lookup answers drops the pin
+- **GIVEN** the create succeeded and the lookup response is held
+- **WHEN** the admin types a new search text so that the URL changes, and then the lookup answers with the created teacher
+- **THEN** the teacher is not pinned and has no badge, the view shows the rows of the new search only, and the issued link is shown above the list
+
+#### Scenario: web-admin-teachers/R2-S22 A repeated lookup that fails ends the pin
+- **GIVEN** "Zoe Young" is pinned first and her row is not in the response for the current view, her Deactivate is available and has focus
+- **WHEN** the admin deactivates her, the list reload succeeds and the repeated lookup fails with a server error
+- **THEN** her pinned row and the Just added badge are gone, no error alert is shown, the list is the response of the view only, and focus is on "Add teacher", not on `<body>`
+- **AND** her issued link, if shown, is above the list (R3-S9)
+
 ### Requirement: R3 Issued link
 
 A link SHALL be shown once in a separate full-span table row immediately after its teacher, as plain text and not as a link,
 with "Copy" and "Close" and a note: shown only now, works once within 7 days, replaces
 any earlier unused link, not to be opened in this browser. Only one link SHALL be
 shown: a new one closes the old one. Only "Close" or a new link SHALL remove it. If
-the teacher's row is not in the list, the link SHALL be shown above the list. Close SHALL restore focus to the available issuing action or Add teacher.
+the teacher's row is not in the shown view (no pin because the lookup failed, found nothing or was not sent (R2); a search or page change that ended the pin), the link SHALL be shown above the list. Close SHALL restore focus to the available issuing action or Add teacher.
 
 #### Scenario: web-admin-teachers/R3-S1 Link is shown as text with a note
 - **GIVEN** the backend returned a set-password link for "Anna Smith"
@@ -185,9 +245,11 @@ the teacher's row is not in the list, the link SHALL be shown above the list. Cl
 - **THEN** the link is no longer on the page and keyboard focus returns to the issuing action
 
 #### Scenario: web-admin-teachers/R3-S5 Link stays when the list fails to reload
-- **GIVEN** the create request succeeds with a link
+- **GIVEN** the create request succeeds with a link and the lookup returns the teacher
 - **WHEN** loading the list again fails
-- **THEN** the link is still shown with the teacher's name above the list, together with the list's error and "Try again"
+- **THEN** the teacher's pinned row is shown first with the rows that were on the page before, the link is in the full-span row after the pinned row, and the list's error and "Try again" are shown
+- **AND** pressing "Try again" reloads the view and repeats the lookup, so the pinned row shows current data
+- **AND** if the reload then succeeds and the repeated lookup fails, the pin and the badge end with no error, and focus is on the search field (the Try again rule wins over "Add teacher"), not on `<body>`
 
 #### Scenario: web-admin-teachers/R3-S6 A new link moves to its teacher's row
 - **GIVEN** a link for "Anna Smith" is shown immediately after her teacher row
@@ -202,12 +264,24 @@ the teacher's row is not in the list, the link SHALL be shown above the list. Cl
 - **THEN** the link is removed and keyboard focus goes to Add teacher
 
 #### Scenario: web-admin-teachers/R3-S8 A standalone link keeps its state when its teacher arrives
-- **GIVEN** a just-created teacher is absent while the list is refreshing and their issued link is shown above the list, with its Copy feedback visible and focus within the box
-- **AND** in a separate run the admin deliberately moves focus to the available Add teacher button during the held refresh
-- **WHEN** the refresh succeeds and returns that teacher
-- **THEN** the same active link appears once, in the full-span row immediately after the teacher
+- **GIVEN** a just-created teacher's by-email lookup request is held (the list reload has already answered without them), so their issued link is shown above the list, with its Copy feedback visible and focus within the box
+- **AND** in a separate run the admin deliberately moves focus to the available Add teacher button during the held lookup
+- **WHEN** the held lookup succeeds and returns that teacher
+- **THEN** the same active link appears once, in the full-span row immediately after the pinned teacher
 - **AND** the Copy feedback persists, with focus restored to the equivalent control in the moved box if focus was still inside it
 - **AND** in the separate run Add teacher retains focus
+
+#### Scenario: web-admin-teachers/R3-S9 The link stays when the pin ends
+- **GIVEN** a link was issued by creating "Zoe Young", whose row is pinned first with the link after it
+- **WHEN** the admin changes the search or the page and the response does not hold "Zoe Young"
+- **THEN** the Just added badge is gone and the same link box, with its Copy feedback, is shown above the list until "Close" or a new link
+- **AND** if the response does hold "Zoe Young", the link box is in the full-span row after her row
+
+#### Scenario: web-admin-teachers/R3-S10 Both the lookup and the reload fail
+- **GIVEN** the create request succeeds with a link
+- **WHEN** the lookup fails and loading the list again fails
+- **THEN** the link is shown above the list with the teacher's name, together with the list's error and "Try again", and no row carries the badge
+- **AND** pressing "Try again" reloads the view only, sends no lookup because no pin lasts, and the link stays above the list
 
 ### Requirement: R4 Deactivate and reactivate
 
@@ -291,3 +365,188 @@ for a row is in progress, none of that row's buttons SHALL send another.
 - **GIVEN** the backend answers the reset link request with 403 `CSRF_INVALID`
 - **WHEN** the admin presses the row's link button
 - **THEN** the translated `CSRF_INVALID` message is shown, no link is shown and the row's buttons work again
+
+### Requirement: R6 Search and pager
+
+The page SHALL show a labelled search field with `q` in the URL (a search replaces the entry and drops `page`) and, above and below the table when there are over 20 teachers, a pager with `page` in the URL (a press pushes). Old rows stay with `aria-busy` while loading; a failed change removes them and shows "Try again". The field follows the URL; a pager press cancels a pending search. Focus stays on a named control; each change, Back and Forward included, is announced once (web-client R36).
+
+#### Scenario: web-admin-teachers/R6-S1 The search field is labelled and has an icon
+- **GIVEN** the admin opens `/admin`
+- **WHEN** the page is loaded
+- **THEN** there is a landmark with role `search` holding a text field whose accessible name is "Search by name or email", with no placeholder and `maxLength` 200
+- **AND** the label is visible above the field, the search icon is inside the field and decorative, and the typed text does not run under the icon
+
+#### Scenario: web-admin-teachers/R6-S2 Typing searches after a pause
+- **GIVEN** the list is shown and a request for the typed text is not yet sent
+- **WHEN** the admin types "ann" one character at a time faster than 300 ms apart, then pauses
+- **THEN** exactly one list request is sent, with `q=ann` and `page=0`, once the pause passes 300 ms
+- **AND** the URL is `?q=ann` and the browser history has no extra entry for it
+
+#### Scenario: web-admin-teachers/R6-S3 Enter searches at once
+- **GIVEN** the admin has typed "ann" in the field and the timer has not fired
+- **WHEN** the admin presses Enter
+- **THEN** a list request with `q=ann` is sent at once, no second request follows when the timer would have fired, and the page did not reload
+- **AND** focus is still in the field
+
+#### Scenario: web-admin-teachers/R6-S4 The search is kept in the URL
+- **GIVEN** the admin searched "ann", and then opened `/admin?q=ann` again by reloading, and by going Back to it
+- **WHEN** the page loads
+- **THEN** the field holds "ann", the list request carries `q=ann`, and the rows are those of that search
+
+#### Scenario: web-admin-teachers/R6-S5 The search text is cleaned
+- **GIVEN** the admin opens `/admin?q=%20%20`, then `/admin?q=` followed by 250 letters, and then `/admin?q=` followed by 199 letters and an emoji
+- **WHEN** the page loads
+- **THEN** for the blank value no `q` is sent, the field is empty and the URL has no `q`
+- **AND** for the long value the request carries the first 200 characters (UTF-16 units, as the backend counts them), the field holds them and the URL is rewritten with replace, with no error text
+- **AND** for the emoji value the cut would fall inside the emoji's surrogate pair, so the request carries the 199 letters only, never half of the emoji and never more than 200 units
+
+#### Scenario: web-admin-teachers/R6-S6 The field stays when there are no teachers or the load fails
+- **GIVEN** the backend answers with no items and `total` 0, and in a separate run with a server error
+- **WHEN** the admin opens `/admin`
+- **THEN** the search field is shown in the "No teachers yet" state and in the error state
+- **AND** with no teachers no "No teachers match" text is shown
+
+#### Scenario: web-admin-teachers/R6-S7 A search with no result
+- **GIVEN** the list is shown and the backend answers `q=zzz` with no items and `total` 0
+- **WHEN** the admin types "zzz"
+- **THEN** the list area shows "No teachers match “zzz”." and a secondary "Clear search" button, with no table and no pager, and the heading's count is 0
+- **AND** "No teachers yet" is not shown
+
+#### Scenario: web-admin-teachers/R6-S8 Clear search
+- **GIVEN** the no-match state for `/admin?q=zzz&page=2`
+- **WHEN** the admin presses "Clear search"
+- **THEN** the field is empty and has focus, the URL has no `q` and no `page`, and the list of page 1 without a search is loaded
+- **AND** the "Clear search" button is gone, and the status region reads "N teachers found" for the whole list when the response arrives
+
+#### Scenario: web-admin-teachers/R6-S9 A search is announced once
+- **GIVEN** the page is loaded and the status region is empty
+- **WHEN** the admin searches and the response has 3 teachers, and then searches again with no result
+- **THEN** the status region reads "3 teachers found", and then "No teachers match the search"
+- **AND** it stayed empty after the first load, after a row action and after Try again, and it is not an ancestor of the visible count or the no-match text
+- **AND** in Russian the region reads «Найдено 3 учителя» for 3, «Найден 1 учитель» for 1 and «Найдено 5 учителей» for 5
+- **AND** two searches in a row with the same result text announce it twice (the region is cleared between them), and a search that fails leaves the region empty
+
+#### Scenario: web-admin-teachers/R6-S10 Old content stays while a new search loads
+- **GIVEN** the list is shown and the response to a new search is held
+- **WHEN** the admin types a new search text
+- **THEN** the previous rows and count stay, the list area has `aria-busy="true"`, and no spinner, loading text or dimming appears
+- **AND** when the response arrives the rows and count are replaced and `aria-busy` is removed
+- **AND** when the previous state was the no-match text, it stays with its old query and "Clear search" while the response is held, with `aria-busy` on the same area
+
+#### Scenario: web-admin-teachers/R6-S11 A failed search removes the stale rows
+- **GIVEN** the list is shown and the next search request fails with a server error
+- **WHEN** the admin searches
+- **THEN** the old rows and the count are gone, a translated error alert with a secondary "Try again" button is shown, and the field keeps the typed text
+- **AND** pressing "Try again" loads the list for that search, and when it succeeds focus is on the search field, not on `<body>`
+
+#### Scenario: web-admin-teachers/R6-S12 Searching does not move focus to the heading
+- **GIVEN** the admin has focus in the search field with a list shown
+- **WHEN** the admin types a search text and presses Enter
+- **THEN** focus stays in the field and the page heading does not take focus
+
+#### Scenario: web-admin-teachers/R6-S13 The search fits a phone screen in both languages
+- **GIVEN** `/admin` is shown 360 pixels wide in English and in Russian
+- **WHEN** the page is loaded
+- **THEN** the label (which may wrap in Russian) sits above a full-width field, and the page has no horizontal scroll
+- **AND** with a 200-character search with no result the "No teachers match" text wraps and the page still does not scroll horizontally
+
+#### Scenario: web-admin-teachers/R6-S14 The pager shows the page and is hidden for one page
+- **GIVEN** the backend has 45 teachers
+- **WHEN** the admin opens `/admin`, and then searches for text with 3 results
+- **THEN** with 45 teachers two pagers (above and below the table) read "Page 1 of 3", Previous is disabled and Next is enabled
+- **AND** with 3 results no pager is shown and no space is kept for it
+
+#### Scenario: web-admin-teachers/R6-S15 Next shows the next page and the URL follows
+- **GIVEN** the backend has 45 teachers and the admin is on page 1
+- **WHEN** the admin presses Next in the top pager
+- **THEN** a list request with `page=1` and `size=20` is sent, the URL is `?page=2`, the pager text reads "Page 2 of 3" at once, and the old rows stay with `aria-busy="true"` until the response replaces them
+- **AND** pressing the browser's Back button shows page 1 again, with the URL without `page`
+
+#### Scenario: web-admin-teachers/R6-S16 The buttons are disabled at the ends and keep focus
+- **GIVEN** the admin is on page 2 of 3 and presses Next with the keyboard
+- **WHEN** the new page is requested
+- **THEN** at once Next is disabled with the pager text "Page 3 of 3", and focus is on Previous of the same pager, not on the page body
+- **AND** pressing Previous with the keyboard from page 3 to page 2 leaves focus on Previous, which is still enabled; from page 2 to page 1 Previous is disabled and focus is on Next
+- **AND** when the pressed button had no focus (a mouse click in a browser that does not focus a clicked button) nothing moves focus
+
+#### Scenario: web-admin-teachers/R6-S17 A bottom pager press scrolls to the list top
+- **GIVEN** the list of 20 rows is scrolled so that the bottom pager is in view and the top is not
+- **WHEN** the admin presses Next in the bottom pager
+- **THEN** the top of the list is scrolled into view with no animation
+- **AND** when the press was made with the keyboard, focus stays on the pressed button
+
+#### Scenario: web-admin-teachers/R6-S18 A page change does not move focus to the heading
+- **GIVEN** the admin is on page 1 with focus on Next
+- **WHEN** the admin presses Next, and then goes Back
+- **THEN** the page heading does not take focus in either step (web-client R36)
+- **AND** a navigation to another page path, such as `/profile`, still focuses that page's heading (web-client R36)
+
+#### Scenario: web-admin-teachers/R6-S19 A page change is announced
+- **GIVEN** the admin is on page 1 of 5 and the status region is empty
+- **WHEN** the admin presses Next and the response arrives
+- **THEN** the status region reads "Page 2 of 5", and in Russian «Страница 2 из 5»
+- **AND** a row action afterwards leaves the region unchanged
+
+#### Scenario: web-admin-teachers/R6-S20 A new search goes back to page 1
+- **GIVEN** the admin is on `/admin?page=3`
+- **WHEN** the admin types a search text
+- **THEN** the URL is `?q=<text>` with no `page` and the request carries `page=0`
+
+#### Scenario: web-admin-teachers/R6-S21 An invalid page reads as page 1
+- **GIVEN** the admin opens `/admin?page=abc`, then `?page=0`, `?page=-1`, `?page=1.5`, `?page=%2B2`, `?page=02`, `?page=%202`, `?page=1e2` and `?page=1234567`
+- **WHEN** each page loads
+- **THEN** each request carries `page=0`, the URL is rewritten without `page` (replace, so Back does not return to the bad value) and no error text is shown
+- **AND** `?page=2` and `?page=999999` are valid and are sent as `page=1` and `page=999998`
+
+#### Scenario: web-admin-teachers/R6-S22 A page past the end goes to the last page
+- **GIVEN** the backend has 45 teachers and answers `page=8` with empty items and `total` 45
+- **WHEN** the admin opens `/admin?page=9`
+- **THEN** "Loading…" is shown and "No teachers" and "No teachers match" are never shown
+- **AND** the URL is replaced with `?page=3`, the request for `page=2` is sent and the last page is shown with no message
+
+#### Scenario: web-admin-teachers/R6-S23 A failed page load removes the stale rows
+- **GIVEN** the admin is on page 1 and the request for page 2 fails with a server error
+- **WHEN** the admin presses Next with the keyboard
+- **THEN** the rows and the count are gone, the translated error alert with a secondary "Try again" button is shown, the search field is unchanged, and focus is on "Try again"
+- **AND** pressing "Try again" loads page 2, and when it succeeds focus is on the search field, not on `<body>`
+
+#### Scenario: web-admin-teachers/R6-S24 The pager fits a phone screen
+- **GIVEN** the backend has 45 teachers and `/admin` is shown 360 pixels wide, in English and in Russian
+- **WHEN** the page is loaded
+- **THEN** each pager is a full-width row with Previous at the start, the text "Page 1 of 3" centred and Next at the end, each button at least as tall as the control height, and no horizontal scroll
+
+#### Scenario: web-admin-teachers/R6-S25 Back and Forward keep focus in the pager
+- **GIVEN** the admin pressed Next to page 2 of 3 and then Next to page 3 with the keyboard, so focus is on Previous of that pager
+- **WHEN** the admin goes Back to page 2 with the browser's Back, and then Back to page 1
+- **THEN** after the second Back Previous is disabled and focus is on Next of the same pager, not on `<body>`
+- **AND** after the first Back focus is still on Previous, which is enabled
+- **AND** each Back is announced once after its response: the status region reads "Page 2 of 3" after the first and "Page 1 of 3" after the second (a Back or Forward between searches reads "N teachers found", like a search)
+
+#### Scenario: web-admin-teachers/R6-S26 A pager press or Back during the typing pause wins
+- **GIVEN** the backend has 45 teachers, the admin is on page 1, types "ann" in the field and the 300 ms pause has not passed
+- **WHEN** the admin presses Next, and in a separate run goes Back (or follows the rail link) instead
+- **THEN** after Next the pending search is cancelled, the URL is `?page=2`, the field returns to the URL's `q` (empty) and no request with `q=ann` is sent
+- **AND** after Back or the rail link the pending search is cancelled too and the URL is the one navigated to
+
+#### Scenario: web-admin-teachers/R6-S27 The field follows the URL and its own commit leaves it alone
+- **GIVEN** the admin searched "ann" and then opened the rail link "Teachers" to `/admin`, and in a separate run typed "ann " and, after the commit, went on typing "smith"
+- **WHEN** the location changes
+- **THEN** after the rail link or Back to a URL without `q` the field is empty, and after Forward it holds "ann" again
+- **AND** the commit of "ann " as `q=ann` does not trim or replace the text in the field, so "ann smith" is kept as typed
+
+#### Scenario: web-admin-teachers/R6-S28 A search equal to the URL does nothing
+- **GIVEN** `/admin?q=ann&page=3` is shown
+- **WHEN** the admin presses Enter with "ann" in the field, or types a character and deletes it again within the pause
+- **THEN** no list request is sent and the URL and the page stay as they are
+
+#### Scenario: web-admin-teachers/R6-S29 A page past the end with no total shows the empty state
+- **GIVEN** the backend answers `/admin?page=3&q=zzz` and `/admin?page=3` with empty items and `total` 0
+- **WHEN** each page loads
+- **THEN** the URL is replaced without `page`, page 1 is requested, and the page shows "No teachers match “zzz”." with "Clear search" for the first and "No teachers yet" for the second
+
+#### Scenario: web-admin-teachers/R6-S30 The pager disappears with a named focus
+- **GIVEN** the admin presses Next on page 1 of 2 with the keyboard and the answer for page 2 has empty `items` and a `total` of 20, which fits one page
+- **WHEN** the response arrives
+- **THEN** "Loading…" replaces the list and both pagers go, and focus is moved to the search field at that moment, not on `<body>`
+- **AND** after the replace to page 1 and its response, focus does not move again
+- **AND** when the same Next was a mouse or touch press that left focus on `<body>`, focus is not moved to the search field
