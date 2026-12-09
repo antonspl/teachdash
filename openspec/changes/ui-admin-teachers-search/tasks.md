@@ -2,11 +2,11 @@
 
 Each task lands its tests with "[<scenario ID>]" at the start of the title where a scenario applies; component-only behaviour gets Vitest tests that the page tests in groups 2 and 3 rely on. Targeted Playwright: desktop-chromium, `--grep-invert zshots`.
 
-- [ ] 1.1 `src/ui/SearchField` (a `<form role="search">`, labelled `type="search"` input with the icon inset past which the text is padded, `maxLength` 200, native cancel button hidden, Enter submits without reload), its CSS and the token `--search-width: 22rem` in `styles/tokens.css` (role-named, listed in design.md); a token check test if the project has one for new tokens
-- [ ] 1.2 `src/ui/Pager` (`<nav>` named by a label, Previous and Next `IconButton`s with accessible names and tooltips, native `disabled` at the ends, "Page n of m" with `Intl.NumberFormat`, wide row and the 360 px row with the text centred) and `src/ui/LiveStatus` (always rendered, visually hidden `role="status"`)
-- [ ] 1.3 `useDebouncedCallback` hook (300 ms; `flush` for Enter cancels the timer and runs at once; `cancel` for a location change the search did not make and for a pager press; cleared on unmount)
-- [ ] 1.4 i18n: `adminTeachers.search.*` and `adminTeachers.pager.*` (en and ru, plural forms `_one/_few/_many/_other` where needed) as in design.md; `i18n/parity.ts` check passes
-- [ ] 1.5 Tests: [web-admin-teachers/R6-S1] (field and label), [web-admin-teachers/R6-S24] (pager row at 360, en and ru, a Playwright test on `/admin`, which may wait for group 2's page), Vitest for `Pager` (disabled ends, names) and the hook (one call per pause, Enter flush, cancel)
+- [x] 1.1 `src/ui/SearchField` (a `<form role="search">`, labelled `type="search"` input with the icon inset past which the text is padded, `maxLength` 200, native cancel button hidden, Enter submits without reload), its CSS and the token `--search-width: 22rem` in `styles/tokens.css` (role-named, listed in design.md); a token check test if the project has one for new tokens
+- [x] 1.2 `src/ui/Pager` (`<nav>` named by a label, Previous and Next `IconButton`s with accessible names and tooltips, native `disabled` at the ends, "Page n of m" with `Intl.NumberFormat`, wide row and the 360 px row with the text centred) and `src/ui/LiveStatus` (always rendered, visually hidden `role="status"`)
+- [x] 1.3 `useDebouncedCallback` hook (300 ms; `flush` for Enter cancels the timer and runs at once; `cancel` for a location change the search did not make and for a pager press; cleared on unmount)
+- [x] 1.4 i18n: `adminTeachers.search.*` and `adminTeachers.pager.*` (en and ru, plural forms `_one/_few/_many/_other` where needed) as in design.md; `i18n/parity.ts` check passes
+- [x] 1.5 Tests: [web-admin-teachers/R6-S1] (field and label), [web-admin-teachers/R6-S24] (pager row at 360, en and ru, a Playwright test on `/admin`: not done here, moved to task 3.3 because `/admin` shows no pager before group 3), Vitest for `Pager` (disabled ends, names) and the hook (one call per pause, Enter flush, cancel)
 
 Slice run: `cd frontend && npx vitest run` and targeted Playwright for the new ui pieces if any, then `npx tsc --noEmit`.
 

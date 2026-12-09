@@ -79,6 +79,7 @@ const tokens: Record<string, string> = {
   '--list-width': '72rem',
   '--home-width': '44rem',
   '--form-width': '22rem',
+  '--search-width': '22rem',
   '--dialog-width': '28rem',
   '--picker-width': '20rem',
   '--menu-width': '15rem',
@@ -139,8 +140,8 @@ const fine = definitions(fineMatch?.[1] ?? '')
 const russianNames = definitions(russianMatch?.[1] ?? '')
 
 test('[web-client/R24-S1] tokens.css declares exactly the token names', () => {
-  // given the literal list of 92 names, and tokens.css read as text
-  expect(Object.keys(tokens)).toHaveLength(92)
+  // given the literal list of 93 names, and tokens.css read as text
+  expect(Object.keys(tokens)).toHaveLength(93)
 
   // when its custom property definitions are listed
   const defined = Object.keys({ ...baseNames, ...fine, ...russianNames })
