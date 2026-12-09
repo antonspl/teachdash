@@ -10,12 +10,12 @@ Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@Display
 
 ## 2. Engineer approves tests in the PR
 
-- [ ] 2.1 Engineer approves tests in the PR (hard stop). Approved tests must not be changed.
+- [x] 2.1 Engineer approves tests in the PR (hard stop). Approved tests must not be changed.
 
 ## 3. Backend implementation
 
-- [ ] 3.1 Add `DeleteImpactRepository` with the three scoped count queries (design 2), `DeleteImpactService` (`@Transactional(readOnly = true)`, `ApiException.notFound()` on a miss), and replace the stub controller with the three GET mappings and `DeleteImpactResponse` (design 1, 4); verify R1-S1 to R1-S6 and R2-S1 to R2-S6 pass.
-- [ ] 3.2 Run the full backend test suite and `scripts/check-scenario-coverage.sh`; confirm the response and logs carry no student or content text.
+- [x] 3.1 Add `DeleteImpactRepository` with the three scoped count queries (design 2), `DeleteImpactService` (`@Transactional(readOnly = true)`, `ApiException.notFound()` on a miss), and replace the stub controller with the three GET mappings and `DeleteImpactResponse` (design 1, 4); verify R1-S1 to R1-S6 and R2-S1 to R2-S6 pass.
+- [x] 3.2 Run the full backend test suite and `scripts/check-scenario-coverage.sh`; confirm the response and logs carry no student or content text.
 
 ## Workflow follow-up
 
