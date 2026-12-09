@@ -28,6 +28,7 @@ Decided by the main agent on the engineer's delegation (unattended run):
 - D15 Pass-1 review F1: scenarios R14-S3, R14-S4 and R15-S3 state the extra steps their tests assert so the tests are red; decided by the main agent on the engineer's delegation.
 - D16 The e2e suite signs in many times from one IP, so `infra/docker-compose.dev.yml` (dev and CI only, not production) raises `login-ip.max` and `login-email.max` to 1000000 through environment variables; the local dev stack therefore has no practical login limit. Options: raise them in the dev compose (chosen, easiest to undo), a separate e2e-only compose file, or changing the e2e specs. Undo: remove the two variables. Decided by the orchestrator in the unattended run on the engineer's delegation.
 - D17 A limit hit is logged at INFO once per key per window (and a full IP store at most once per second), with the limit kind only (code review rounds 2-4, F3-F5). Decided by the orchestrator in the unattended run on the engineer's delegation.
+- D18 Code-gate review F1 (the login IP limiter fails closed when its key map is full, as design decision 5 accepted) goes to issue #338 rather than this PR: every fix changes R14 or decision 5, and failing open weakens the brute-force protection, so the engineer chooses. Undo: fix it here instead. Decided by the orchestrator in the unattended run on the engineer's delegation.
 
 ## Research
 
