@@ -18,22 +18,22 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 
 ## 4. stubs block (D4)
 
-- [ ] 4.1 Add `stubs` to `scripts/flow/pr-block` (header, usage, `case`, intro comment) and the marker to `.github/pull_request_template.md` under "Pass 1 production code". Proof: cases (fixture from the real template, about `scripts/flow/test:1119`) for replacing the block, appending it to an old PR without the marker (at the end of the description), and the unknown-block message listing `stubs`.
-- [ ] 4.2 Text: `.agents/roles/implementer.md` and `frontend-implementer.md` (write `.agents/reports/<change>/stubs.md`), `.agents/roles/change-orchestrator.md` phase (b) and the main agent's rules in `.agents/orchestrator.md` (publish it), the block lists in `.agents/orchestrator.md`, `openspec/workflow.md` "Unattended runs", `.agents/roles/change-orchestrator.md` and `.agents/delegated-mode.md`, `openspec/config.yaml` (tasks template, about line 44) and `CONTRIBUTING.md` (about line 74). Also the live-check line of `.agents/orchestrator.md` (about line 131). Proof: the diff is limited to those places; `grep -l stubs` finds every file of the block lists (`.agents/orchestrator.md`, `openspec/workflow.md`, `.agents/roles/change-orchestrator.md`, `.agents/delegated-mode.md`, `scripts/flow/pr-block`); `openspec validate --all` still passes.
+- [x] 4.1 Add `stubs` to `scripts/flow/pr-block` (header, usage, `case`, intro comment) and the marker to `.github/pull_request_template.md` under "Pass 1 production code". Proof: cases (fixture from the real template, about `scripts/flow/test:1119`) for replacing the block, appending it to an old PR without the marker (at the end of the description), and the unknown-block message listing `stubs`.
+- [x] 4.2 Text: `.agents/roles/implementer.md` and `frontend-implementer.md` (write `.agents/reports/<change>/stubs.md`), `.agents/roles/change-orchestrator.md` phase (b) and the main agent's rules in `.agents/orchestrator.md` (publish it), the block lists in `.agents/orchestrator.md`, `openspec/workflow.md` "Unattended runs", `.agents/roles/change-orchestrator.md` and `.agents/delegated-mode.md`, `openspec/config.yaml` (tasks template, about line 44) and `CONTRIBUTING.md` (about line 74). Also the live-check line of `.agents/orchestrator.md` (about line 131). Proof: the diff is limited to those places; `grep -l stubs` finds every file of the block lists (`.agents/orchestrator.md`, `openspec/workflow.md`, `.agents/roles/change-orchestrator.md`, `.agents/delegated-mode.md`, `scripts/flow/pr-block`); `openspec validate --all` still passes.
 
 ## 5. Skill stops and CI wording (D5, D7)
 
-- [ ] 5.1 Add the rule to `.agents/orchestrator.md` "Before a proposal" and the one-line pointer to `AGENTS.md` "Rules for every agent" (design: Skill stops). Proof: the diff shows the stop list, the pre-authorised steps, the three named skills (`openspec-propose`, `openspec-update-change`, `openspec-archive-change`) and the line that covers `openspec-apply-change`, `openspec-explore` and `openspec-sync-specs`; no skill file is changed (`git diff --stat` has none).
-- [ ] 5.2 Drop "or the newest `ci.yml` run for the head" at about line 100 of `.agents/orchestrator.md`. Proof: the diff is limited to those words.
+- [x] 5.1 Add the rule to `.agents/orchestrator.md` "Before a proposal" and the one-line pointer to `AGENTS.md` "Rules for every agent" (design: Skill stops). Proof: the diff shows the stop list, the pre-authorised steps, the three named skills (`openspec-propose`, `openspec-update-change`, `openspec-archive-change`) and the line that covers `openspec-apply-change`, `openspec-explore` and `openspec-sync-specs`; no skill file is changed (`git diff --stat` has none).
+- [x] 5.2 Drop "or the newest `ci.yml` run for the head" at about line 100 of `.agents/orchestrator.md`. Proof: the diff is limited to those words.
 
 ## 6. Permission files (D6)
 
-- [ ] 6.1 Allow `scripts/flow/next-ids` (both spellings) and `openspec validate`, `instructions`, `status`, `list`, `context`, `show` in `.claude/settings.json`, `opencode.json` and `.codex/rules/flow.rules`. Proof: the files stay valid (`jq` on the two JSON files); the diff is limited to the new entries; no existing `ask` or `deny` entry changes; the codex rule `match` examples pass `codex execpolicy check` if available.
+- [x] 6.1 Allow `scripts/flow/next-ids` (both spellings) and `openspec validate`, `instructions`, `status`, `list`, `context`, `show` in `.claude/settings.json`, `opencode.json` and `.codex/rules/flow.rules`. Proof: the files stay valid (`jq` on the two JSON files); the diff is limited to the new entries; no existing `ask` or `deny` entry changes; the codex rule `match` examples pass `codex execpolicy check` if available.
 
 ## 7. Proofs (PR block "Proofs")
 
-- [ ] 7.1 Run `scripts/setup-agents` (then `--check`) after the role and snippet edits. Proof: `--check` prints no `stale`.
-- [ ] 7.2 Run the whole `scripts/flow/test` and `shellcheck` on the changed scripts if the repository uses it; record the output next to the baseline. `openspec validate flow-finding-ids-and-prompts --strict` passes.
+- [x] 7.1 Run `scripts/setup-agents` (then `--check`) after the role and snippet edits. Proof: `--check` prints no `stale`.
+- [x] 7.2 Run the whole `scripts/flow/test` and `shellcheck` on the changed scripts if the repository uses it; record the output next to the baseline. `openspec validate flow-finding-ids-and-prompts --strict` passes.
 
 ## Done when
 
