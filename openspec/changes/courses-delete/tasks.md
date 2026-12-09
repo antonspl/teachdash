@@ -2,8 +2,8 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Backend tests, one per scenario of courses R6 and R7, JUnit 5, Testcontainers, RestAssured, `@DisplayName("[<scenario ID>] ...")`, with `// given`, `// when`, `// then`: R6-S1 to R6-S7 in `DeleteCourseTest` (package `com.teachdash.courses.api`) and R7-S1 to R7-S6 in `CourseDeleteImpactTest` (package `com.teachdash.deleteimpact.api`). R6-S7 uses the `pg_blocking_pids` pattern of answers R6-S1. Create the data directly in SQL, not through the endpoints under test; use the Anna / Борис / teacher B pattern with Cyrillic data. Verify each test fails at its THEN step (constitution section 2) and `scripts/check-scenario-coverage.sh` passes for R6 and R7.
-- [ ] 1.2 Add only the stubs the tests need to compile (the DELETE and GET mappings returning 501, each marked `STUB`), no migration; run the backend tests; list the stubs in the PR description. Push and stop for test review.
+- [x] 1.1 Backend tests, one per scenario of courses R6 and R7, JUnit 5, Testcontainers, RestAssured, `@DisplayName("[<scenario ID>] ...")`, with `// given`, `// when`, `// then`: R6-S1 to R6-S7 in `DeleteCourseTest` (package `com.teachdash.courses.api`) and R7-S1 to R7-S6 in `CourseDeleteImpactTest` (package `com.teachdash.deleteimpact.api`). R6-S7 uses the `pg_blocking_pids` pattern of answers R6-S1. Create the data directly in SQL, not through the endpoints under test; use the Anna / Борис / teacher B pattern with Cyrillic data. Verify each test fails at its THEN step (constitution section 2) and `scripts/check-scenario-coverage.sh` passes for R6 and R7.
+- [x] 1.2 Add only the stubs the tests need to compile (the DELETE and GET mappings returning 501, each marked `STUB`), no migration; run the backend tests; list the stubs in the PR description. Push and stop for test review.
 
 ## 2. Engineer approves tests in the PR
 
