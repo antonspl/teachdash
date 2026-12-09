@@ -254,7 +254,7 @@ class NumericPayloadTest extends ItemApiTest {
 		// when teacher A adds items with one question each, whose answer is one of the bad values of the scenario
 		List<String> answers = List.of(
 				"1,5", "1e3", "1E-3", "+1", " 1", "1 ", "1 000", ".5", "5.", "1/2", "0x10", "NaN", "Infinity",
-				"--1", "1.5.2", "-", "١٢", "1234567890123456", "1.12345678901", "1\n", "abc");
+				"--1", "1.5.2", "-", "١٢", "1234567890123456", "1.12345678901", "1\n", "xyz-not-a-number");
 		Map<String, Response> responses = new LinkedHashMap<>();
 		for (String answer : answers) {
 			responses.put(answer, add(setup, payload(withAnswer(answer))));
@@ -265,7 +265,7 @@ class NumericPayloadTest extends ItemApiTest {
 		responses.forEach((answer, response) ->
 				expectValidation(response, error("payload.questions[0].answer", "INVALID_FORMAT")));
 		// and no body contains a sent value (only distinctive values are checked: a short one could appear by chance)
-		for (String answer : List.of("1 000", "Infinity", "NaN", "0x10", "1.5.2", "1234567890123456", "1.12345678901", "abc")) {
+		for (String answer : List.of("1 000", "Infinity", "NaN", "0x10", "1.5.2", "1234567890123456", "1.12345678901", "xyz-not-a-number")) {
 			assertNoEcho(responses.get(answer), answer);
 		}
 		// and the part has no item
