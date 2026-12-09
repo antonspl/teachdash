@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -6,11 +7,20 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
-import { BrowserRouter, MemoryRouter } from 'react-router'
+import {
+  BrowserRouter,
+  MemoryRouter,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+  type NavigateFunction,
+} from 'react-router'
+import { useEffect } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import '../i18n'
+import i18n from '../i18n'
 import { App } from '../App'
 import en from '../i18n/en.json'
+import ru from '../i18n/ru.json'
 import buttonStyles from '../ui/Button.module.css'
 import iconStyles from '../ui/icons.module.css'
 import badgeStyles from '../ui/StatusBadge.module.css'
@@ -291,6 +301,10 @@ test('[web-admin-teachers/R1-S2] No teachers yet', async () => {
   expect(add.classList.contains(buttonStyles.primary)).toBe(true)
   expect(pageHeader().getByText('0', { exact: true })).toBeTruthy()
   expect(screen.queryByRole('table')).toBeNull()
+  expect(screen.getByRole('search')).toBeTruthy()
+  expect(
+    screen.queryByRole('navigation', { name: en.adminTeachers.pager.label }),
+  ).toBeNull()
 })
 
 test('[web-admin-teachers/R1-S3] List fails to load', async () => {
@@ -312,9 +326,11 @@ test('[web-admin-teachers/R1-S3] List fails to load', async () => {
   expect(retry.classList.contains(buttonStyles.secondary)).toBe(true)
   expect((await addButton()).disabled).toBe(false)
   expect(pageHeader().queryByText(/^\d+$/)).toBeNull()
+  expect(screen.getByRole('search')).toBeTruthy()
   fireEvent.click(retry)
   expect(await screen.findByText('Anna Smith')).toBeTruthy()
   expect(screen.queryByText(en.errors.INTERNAL_ERROR)).toBeNull()
+  expect(document.activeElement).toBe(searchBox())
 })
 
 test.each([true, false])(
@@ -339,6 +355,10 @@ test.each([true, false])(
     expect(add.disabled).toBe(false)
     expect(pageHeader().queryByText(/^\d+$/)).toBeNull()
     expect(main.queryByText(en.adminTeachers.empty)).toBeNull()
+    expect(main.getByRole('search')).toBeTruthy()
+    expect(
+      main.queryByRole('navigation', { name: en.adminTeachers.pager.label }),
+    ).toBeNull()
     resolveList(jsonPage(empty ? [] : [teacher()]))
     if (empty) {
       expect(await main.findByText(en.adminTeachers.empty)).toBeTruthy()
@@ -1009,9 +1029,10 @@ test('[web-admin-teachers/R1-S5] Session ends during an action', async () => {
   )
 
   // then
-  expect((await screen.findByRole('status')).textContent).toBe(
-    en.login.sessionEnded,
-  )
+  // the page's own (empty) status region is gone with the page; the login message is one
+  expect(
+    (await screen.findByText(en.login.sessionEnded)).closest('[role="status"]'),
+  ).toBeTruthy()
   fireEvent.change(screen.getByLabelText(en.login.email), {
     target: { value: 'admin@example.com' },
   })
@@ -2151,48 +2172,8 @@ test('[web-client/R29-S4] Confirm shows its busy label, Cancel keeps its label a
   expect(cancel.getAttribute('aria-busy')).toBeNull()
 })
 
-// A list stub that answers by the `page` query: `pages[n]` is the body of page n.
-function pagedList(pages: (() => Response)[], onList?: (page: number) => void) {
-  fetchMock.mockImplementation((url: string) => {
-    const [path, query = ''] = url.replace('/api/', '').split('?')
-    if (path === 'me') {
-      return Promise.resolve(json(admin))
-    }
-    if (path === 'admin/teachers') {
-      const page = Number(new URLSearchParams(query).get('page') ?? '0')
-      onList?.(page)
-      return Promise.resolve(pages[page]())
-    }
-    return Promise.resolve(problem(404, 'NOT_FOUND'))
-  })
-}
-
-test('A two-page teacher list shows every row and the count equals the rows', async () => {
-  const requested: string[] = []
-  pagedList(
-    [
-      () =>
-        json({ items: [teacher({ id: '1', name: 'Anna Smith' })], total: 2 }),
-      () =>
-        json({ items: [teacher({ id: '2', name: 'Boris Brown' })], total: 2 }),
-    ],
-    (page) => requested.push(String(page)),
-  )
-  open()
-
-  await rowOf('Boris Brown')
-  expect(teacherRows()).toHaveLength(2)
-  expect(pageHeader().getByText('2', { exact: true })).toBeTruthy()
-  expect(requested).toEqual(['0', '1'])
-  expect(
-    fetchMock.mock.calls.some((call: unknown[]) =>
-      String(call[0]).endsWith('/api/admin/teachers?page=1&size=100'),
-    ),
-  ).toBe(true)
-})
-
 test('A bare-array teacher list answer shows the load-error state, not the empty state', async () => {
-  pagedList([() => json([teacher()])])
+  listBody(() => json([teacher()]))
   open()
 
   expect(await screen.findByRole('alert')).toBeTruthy()
@@ -2200,50 +2181,730 @@ test('A bare-array teacher list answer shows the load-error state, not the empty
   expect(screen.getByRole('button', { name: en.ui.tryAgain })).toBeTruthy()
 })
 
-test('[web-admin-teachers/R1-S8] A refresh whose later page fails keeps the previous list and count', async () => {
-  let issued = false
+// A list stub that answers every list request with `body`.
+function listBody(body: () => Response) {
+  fetchMock.mockImplementation((url: string) => {
+    const path = url.replace('/api/', '').split('?')[0]
+    if (path === 'me') {
+      return Promise.resolve(json(admin))
+    }
+    if (path === 'admin/teachers') {
+      return Promise.resolve(body())
+    }
+    return Promise.resolve(problem(404, 'NOT_FOUND'))
+  })
+}
+
+// ---- Search and the page in the URL (R1-S10 to R1-S12, R6) ----
+
+let navigateTo: NavigateFunction
+
+// Shows the location and how it was reached, and lets a test navigate (Back is `-1`).
+function Probe() {
+  const location = useLocation()
+  const type = useNavigationType()
+  const navigate = useNavigate()
+  useEffect(() => {
+    navigateTo = navigate
+  })
+  return (
+    <output data-testid="location">{`${location.pathname}${location.search}|${type}`}</output>
+  )
+}
+
+function openAt(entries: string[], index = entries.length - 1) {
+  return render(
+    <MemoryRouter initialEntries={entries} initialIndex={index}>
+      <App />
+      <Probe />
+    </MemoryRouter>,
+  )
+}
+
+function here() {
+  return screen.getByTestId('location').textContent
+}
+
+async function go(to: string | number) {
+  await act(async () => {
+    void (typeof to === 'number' ? navigateTo(to) : navigateTo(to))
+  })
+}
+
+type ListHandler = (params: URLSearchParams) => Response | Promise<Response>
+
+// Answers /api/me as the admin and every list request from `list` (by its query), and other
+// requests from `others` (keyed "METHOD path"), else 404.
+function listBackend(list: ListHandler, others: Record<string, Handler> = {}) {
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const [path, query = ''] = url.replace('/api/', '').split('?')
     if (path === 'me') {
       return Promise.resolve(json(admin))
     }
-    if (path === 'admin/users/10/reset-link' && method === 'POST') {
-      issued = true
-      return Promise.resolve(
-        json({ link: 'https://x.test/set#token=anna' }, 201),
-      )
+    if (path === 'languages') {
+      return Promise.resolve(languagesResponse())
+    }
+    const other = others[`${method} ${path}`]
+    if (other) {
+      return Promise.resolve(other())
     }
     if (path === 'admin/teachers' && method === 'GET') {
-      const page = Number(new URLSearchParams(query).get('page') ?? '0')
-      if (!issued) {
-        return Promise.resolve(
-          jsonPage([teacher(), teacher({ id: '11', name: 'Boris Berg' })]),
-        )
-      }
-      return Promise.resolve(
-        page === 0
-          ? json({
-              items: [teacher({ id: '12', name: 'Clara Cox' })],
-              total: 3,
-            })
-          : problem(500, 'INTERNAL_ERROR'),
-      )
+      return Promise.resolve(list(new URLSearchParams(query)))
     }
     return Promise.resolve(problem(404, 'NOT_FOUND'))
   })
-  open()
-  const anna = await rowOf('Anna Smith')
+}
 
-  fireEvent.click(
-    anna.getByRole('button', { name: en.adminTeachers.actions.resetLink }),
+function listRequests() {
+  return calls('GET').map(
+    (call) => new URLSearchParams(String(call[0]).split('?')[1] ?? ''),
+  )
+}
+
+function lastRequest() {
+  return listRequests().at(-1)!
+}
+
+function people(count: number, prefix = 'Person') {
+  return Array.from({ length: count }, (_, index) =>
+    teacher({
+      id: String(100 + index),
+      name: `${prefix} ${String(index + 1).padStart(2, '0')}`,
+      email: `${prefix.toLowerCase()}${index + 1}@example.com`,
+    }),
+  )
+}
+
+// A backend with `all` teachers that pages and filters by `q` (name or email) like the real one.
+function searchable(all: ReturnType<typeof teacher>[]) {
+  return (params: URLSearchParams) => {
+    const q = (params.get('q') ?? '').toLowerCase()
+    const matching = all.filter(
+      (item) =>
+        q === '' ||
+        String(item.name).toLowerCase().includes(q) ||
+        String(item.email).toLowerCase().includes(q),
+    )
+    const size = Number(params.get('size'))
+    const from = Number(params.get('page')) * size
+    return json({
+      items: matching.slice(from, from + size),
+      total: matching.length,
+    })
+  }
+}
+
+function searchBox() {
+  return screen.getByLabelText<HTMLInputElement>(en.adminTeachers.search.label)
+}
+
+function type(text: string) {
+  fireEvent.change(searchBox(), { target: { value: text } })
+}
+
+function enter() {
+  return fireEvent.submit(searchBox().closest('form')!)
+}
+
+function pause(ms = 400) {
+  return act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+}
+
+// The page's own status region (the frame has others).
+function statusRegion() {
+  return within(screen.getByRole('main')).getByRole('status')
+}
+
+function listArea() {
+  return screen.getByRole('table').parentElement!
+}
+
+test('[web-admin-teachers/R1-S10] The list is one page and the count is the total', async () => {
+  // given 25 teachers
+  listBackend(searchable(people(25)))
+
+  // when
+  openAt(['/admin'])
+  await screen.findByText('Person 01')
+
+  // then one request for the first page, 20 rows, the total as the count
+  expect(listRequests()).toHaveLength(1)
+  expect(lastRequest().get('page')).toBe('0')
+  expect(lastRequest().get('size')).toBe('20')
+  expect(lastRequest().has('q')).toBe(false)
+  expect(teacherRows()).toHaveLength(20)
+  expect(pageHeader().getByText('25', { exact: true })).toBeTruthy()
+})
+
+test.each(['reset link', 'deactivate', 'try again'] as const)(
+  '[web-admin-teachers/R1-S11] A reload keeps the current search and page (%s)',
+  async (how) => {
+    // given /admin?q=an&page=2
+    let failing = false
+    listBackend(
+      () =>
+        failing
+          ? problem(500, 'INTERNAL_ERROR')
+          : json({ items: [teacher()], total: 25 }),
+      {
+        [RESET]: () => {
+          failing = how === 'try again'
+          return json({ link: 'https://x.test/set#token=anna' }, 201)
+        },
+        [DEACTIVATE]: () => json({}, 204),
+      },
+    )
+    openAt(['/admin?q=an&page=2'])
+    const anna = await rowOf('Anna Smith')
+
+    // when
+    if (how === 'deactivate') {
+      fireEvent.click(deactivateButton(anna))
+      fireEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', {
+          name: en.adminTeachers.deactivate.confirm,
+        }),
+      )
+    } else {
+      fireEvent.click(
+        anna.getByRole('button', { name: en.adminTeachers.actions.resetLink }),
+      )
+    }
+    if (how === 'try again') {
+      await screen.findByRole('alert')
+      failing = false
+      fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
+    }
+
+    // then every list request carries the view and the URL is unchanged
+    await waitFor(() => expect(listRequests().length).toBeGreaterThan(1))
+    await pause(50)
+    for (const params of listRequests()) {
+      expect(params.get('q')).toBe('an')
+      expect(params.get('page')).toBe('1')
+      expect(params.get('size')).toBe('20')
+    }
+    expect(here()).toBe('/admin?q=an&page=2|POP')
+  },
+)
+
+test.each([
+  ['reset link', 'view'],
+  ['create', 'view'],
+  ['reset link', 'search'],
+] as const)(
+  '[web-admin-teachers/R1-S12] A reload after a view change carries the new view (%s, %s)',
+  async (action, change) => {
+    // given an action held while the page is page 1
+    let release!: (response: Response) => void
+    const held = new Promise<Response>((resolve) => {
+      release = resolve
+    })
+    const all = people(45)
+    const answer = searchable(all)
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET'
+      const [path, query = ''] = url.replace('/api/', '').split('?')
+      if (path === 'me') return Promise.resolve(json(admin))
+      if (path === 'languages') return Promise.resolve(languagesResponse())
+      if (path === 'admin/teachers' && method === 'POST') return held
+      if (path.endsWith('reset-link')) return held
+      if (path === 'admin/teachers') {
+        return Promise.resolve(answer(new URLSearchParams(query)))
+      }
+      return Promise.resolve(problem(404, 'NOT_FOUND'))
+    })
+    openAt(['/admin?page=1'])
+    await screen.findByText('Person 01')
+    if (action === 'create') {
+      await fillForm('Zoe Young', 'zoe@example.com')
+      fireEvent.click(submitButton())
+    } else {
+      fireEvent.click(
+        (await rowOf('Person 01')).getByRole('button', {
+          name: en.adminTeachers.actions.resetLink,
+        }),
+      )
+    }
+
+    // when the view changes and then the held request ends
+    if (change === 'view') {
+      await go('/admin?page=2')
+      await screen.findByText('Person 21')
+    } else {
+      type('person 3')
+      await waitFor(() => expect(here()).toContain('q=person+3'))
+    }
+    const before = listRequests().length
+    release(
+      action === 'create'
+        ? json({ id: '999', setPasswordLink: 'https://x.test/s#t=1' }, 201)
+        : json({ link: 'https://x.test/set#token=1' }, 201),
+    )
+
+    // then the reload that follows carries the new view
+    await waitFor(() => expect(listRequests().length).toBeGreaterThan(before))
+    const reload = lastRequest()
+    expect(reload.get('size')).toBe('20')
+    if (change === 'view') {
+      expect(reload.get('page')).toBe('1')
+      expect(reload.has('q')).toBe(false)
+      expect(here()).toBe('/admin?page=2|PUSH')
+      expect(await screen.findByText('Person 21')).toBeTruthy()
+      expect(screen.queryByText('Person 01')).toBeNull()
+    } else {
+      expect(reload.get('q')).toBe('person 3')
+      expect(reload.get('page')).toBe('0')
+    }
+  },
+)
+
+test('[web-admin-teachers/R6-S2] Typing searches after a pause', async () => {
+  // given
+  listBackend(searchable(people(30)))
+  openAt(['/admin'])
+  await screen.findByText('Person 01')
+
+  // when the admin types "ann" one character at a time, then pauses
+  type('a')
+  await pause(100)
+  type('an')
+  await pause(100)
+  type('ann')
+  expect(listRequests()).toHaveLength(1)
+  await waitFor(() => expect(listRequests()).toHaveLength(2))
+  await pause()
+
+  // then one request, with q and page 0, and the URL replaced
+  expect(listRequests()).toHaveLength(2)
+  expect(lastRequest().get('q')).toBe('ann')
+  expect(lastRequest().get('page')).toBe('0')
+  expect(here()).toBe('/admin?q=ann|REPLACE')
+})
+
+test('[web-admin-teachers/R6-S3] Enter searches at once', async () => {
+  // given
+  listBackend(searchable(people(30)))
+  openAt(['/admin'])
+  await screen.findByText('Person 01')
+  searchBox().focus()
+  type('ann')
+
+  // when
+  const notPrevented = enter()
+
+  // then the request is sent at once, once, and focus stays in the field
+  expect(notPrevented).toBe(false)
+  await waitFor(() => expect(listRequests()).toHaveLength(2))
+  expect(lastRequest().get('q')).toBe('ann')
+  await pause()
+  expect(listRequests()).toHaveLength(2)
+  expect(document.activeElement).toBe(searchBox())
+})
+
+test('[web-admin-teachers/R6-S4] The search is kept in the URL', async () => {
+  // given a search that was left by going forward
+  listBackend(searchable(people(30)))
+
+  // when the page is opened with it (a reload), and by going Back to it
+  openAt(['/admin?q=person+1', '/admin'], 1)
+  await screen.findByText('Person 02')
+  await go(-1)
+
+  // then the field holds the text, the request carries it and the rows are its rows
+  await waitFor(() => expect(searchBox().value).toBe('person 1'))
+  await waitFor(() => expect(lastRequest().get('q')).toBe('person 1'))
+  expect(await screen.findByText('Person 10')).toBeTruthy()
+  expect(screen.queryByText('Person 02')).toBeNull()
+})
+
+test.each([
+  ['a blank value', '?q=%20%20', '', '/admin'],
+  [
+    '250 letters',
+    `?q=${'a'.repeat(250)}`,
+    'a'.repeat(200),
+    `/admin?q=${'a'.repeat(200)}`,
+  ],
+  [
+    '199 letters and an emoji',
+    `?q=${'a'.repeat(199)}%F0%9F%98%80`,
+    'a'.repeat(199),
+    `/admin?q=${'a'.repeat(199)}`,
+  ],
+])(
+  '[web-admin-teachers/R6-S5] The search text is cleaned (%s)',
+  async (_name, query, sent, url) => {
+    // given
+    listBackend(() => json({ items: [teacher()], total: 1 }))
+
+    // when
+    openAt([`/admin${query}`])
+    await screen.findByText('Anna Smith')
+
+    // then
+    expect(listRequests()).toHaveLength(1)
+    expect(lastRequest().get('q') ?? '').toBe(sent)
+    expect(lastRequest().has('q')).toBe(sent !== '')
+    expect(searchBox().value).toBe(sent)
+    await waitFor(() => expect(here()).toBe(`${url}|REPLACE`))
+    expect(screen.queryByRole('alert')).toBeNull()
+  },
+)
+
+test.each(['empty', 'error'] as const)(
+  '[web-admin-teachers/R6-S6] The field stays when there are no teachers or the load fails (%s)',
+  async (state) => {
+    // given
+    listBackend(() =>
+      state === 'empty'
+        ? json({ items: [], total: 0 })
+        : problem(500, 'INTERNAL_ERROR'),
+    )
+
+    // when
+    openAt(['/admin'])
+
+    // then
+    if (state === 'empty') {
+      await screen.findByText(en.adminTeachers.empty)
+    } else {
+      await screen.findByRole('alert')
+    }
+    expect(
+      within(screen.getByRole('search')).getByLabelText(
+        en.adminTeachers.search.label,
+      ),
+    ).toBeTruthy()
+    expect(screen.queryByText(/^No teachers match/)).toBeNull()
+  },
+)
+
+test('[web-admin-teachers/R6-S7] A search with no result', async () => {
+  // given
+  listBackend(searchable(people(5)))
+  openAt(['/admin'])
+  await screen.findByText('Person 01')
+
+  // when
+  type('zzz')
+
+  // then
+  const message = await screen.findByText('No teachers match “zzz”.')
+  const clear = screen.getByRole('button', {
+    name: en.adminTeachers.search.clear,
+  })
+  expect(clear.classList.contains(buttonStyles.secondary)).toBe(true)
+  expect(message.closest('[aria-busy]')).toBe(clear.closest('[aria-busy]'))
+  expect(screen.queryByRole('table')).toBeNull()
+  expect(screen.queryByText(en.adminTeachers.empty)).toBeNull()
+  expect(pageHeader().getByText('0', { exact: true })).toBeTruthy()
+})
+
+test('[web-admin-teachers/R6-S8] Clear search', async () => {
+  // given the no-match state of /admin?q=zzz&page=2
+  listBackend(searchable(people(5)))
+  openAt(['/admin?q=zzz&page=2'])
+  const clear = await screen.findByRole('button', {
+    name: en.adminTeachers.search.clear,
+  })
+
+  // when
+  fireEvent.click(clear)
+
+  // then the field is empty and focused, the URL has neither, page 1 without a search loads
+  expect(searchBox().value).toBe('')
+  expect(document.activeElement).toBe(searchBox())
+  await screen.findByText('Person 01')
+  expect(here()).toBe('/admin|REPLACE')
+  expect(lastRequest().has('q')).toBe(false)
+  expect(lastRequest().get('page')).toBe('0')
+  expect(
+    screen.queryByRole('button', { name: en.adminTeachers.search.clear }),
+  ).toBeNull()
+  expect(statusRegion().textContent).toBe('5 teachers found')
+})
+
+test('[web-admin-teachers/R6-S9] A search is announced once', async () => {
+  // given a loaded page with an empty status region
+  // a response takes a moment, as on a network: the clear and the message are separate renders
+  const answer = searchable(people(8, 'Ann'))
+  listBackend(
+    (params) =>
+      new Promise<Response>((resolve) =>
+        setTimeout(() => resolve(answer(params)), 20),
+      ),
+    {
+      'POST admin/users/100/reset-link': () =>
+        json({ link: 'https://x.test/set#token=1' }, 201),
+    },
+  )
+  openAt(['/admin'])
+  await screen.findByText('Ann 01')
+  const region = statusRegion()
+  const seen: string[] = []
+  new MutationObserver(() => seen.push(region.textContent ?? '')).observe(
+    region,
+    {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    },
+  )
+  expect(region.textContent).toBe('')
+  expect(region.contains(pageHeader().getByText('8', { exact: true }))).toBe(
+    false,
   )
 
+  // when a row action runs, nothing is announced
+  fireEvent.click(
+    (await rowOf('Ann 01')).getByRole('button', {
+      name: en.adminTeachers.actions.resetLink,
+    }),
+  )
+  await screen.findByDisplayValue('https://x.test/set#token=1')
+  expect(region.textContent).toBe('')
+
+  // and a search with 3 results is announced, then one with none
+  type('ann 0')
+  await waitFor(() => expect(region.textContent).toBe('8 teachers found'))
+  type('zzz')
+  await waitFor(() =>
+    expect(region.textContent).toBe(en.adminTeachers.search.noMatchStatus),
+  )
+  const noMatch = screen.getByText('No teachers match “zzz”.')
+  expect(region.contains(noMatch)).toBe(false)
+
+  // and the same result twice announces twice
+  type('yyy')
+  await waitFor(() =>
+    expect(
+      seen.filter((text) => text === en.adminTeachers.search.noMatchStatus),
+    ).toHaveLength(2),
+  )
+  expect(seen).toContain('')
+})
+
+test('[web-admin-teachers/R6-S9] A failed search leaves the region empty and the plural forms follow the language', async () => {
+  // given a backend that answers a search by the number of teachers its text names
+  const counts: Record<string, number> = {
+    one: 1,
+    few: 3,
+    many: 5,
+    twentyone: 21,
+  }
+  listBackend((params) => {
+    const q = params.get('q') ?? ''
+    if (q === 'bad') return problem(500, 'INTERNAL_ERROR')
+    const items = people(q in counts ? counts[q] : 21)
+    return json({ items, total: items.length })
+  })
+  openAt(['/admin'])
+  await screen.findByText('Person 01')
+
+  // when a search fails
+  type('bad')
+  await screen.findByRole('alert')
+
+  // then the region is empty
+  expect(statusRegion().textContent).toBe('')
+
+  // and in Russian the plural forms of 1, 3, 5 and 21 are used
+  await act(async () => {
+    await i18n.changeLanguage('ru')
+  })
+  try {
+    const expected: [string, string][] = [
+      ['one', 'Найден 1 учитель'],
+      ['few', 'Найдено 3 учителя'],
+      ['many', 'Найдено 5 учителей'],
+      ['twentyone', 'Найден 21 учитель'],
+    ]
+    for (const [text, message] of expected) {
+      fireEvent.change(
+        screen.getByLabelText<HTMLInputElement>(ru.adminTeachers.search.label),
+        { target: { value: text } },
+      )
+      await waitFor(() => expect(statusRegion().textContent).toBe(message))
+    }
+  } finally {
+    await act(async () => {
+      await i18n.changeLanguage('en')
+    })
+  }
+})
+
+test('[web-admin-teachers/R6-S10] Old content stays while a new search loads', async () => {
+  // given the list is shown and the response to a new search is held
+  let release!: (response: Response) => void
+  const held = new Promise<Response>((resolve) => {
+    release = resolve
+  })
+  const answer = searchable(people(5))
+  listBackend((params) =>
+    params.get('q') === 'person 3' ? held : answer(params),
+  )
+  openAt(['/admin'])
+  await screen.findByText('Person 01')
+
+  // when
+  type('person 3')
+  await waitFor(() => expect(listRequests()).toHaveLength(2))
+
+  // then the rows and count stay, busy, with no spinner or loading text
+  await waitFor(() => expect(listArea().getAttribute('aria-busy')).toBe('true'))
+  expect(teacherRows()).toHaveLength(5)
+  expect(pageHeader().getByText('5', { exact: true })).toBeTruthy()
+  expect(screen.queryByText(en.ui.loading)).toBeNull()
+
+  // and the response replaces them
+  release(json({ items: [people(5)[2]], total: 1 }))
+  await waitFor(() => expect(teacherRows()).toHaveLength(1))
+  expect(pageHeader().getByText('1', { exact: true })).toBeTruthy()
+  expect(document.querySelector('[aria-busy]')).toBeNull()
+})
+
+test('[web-admin-teachers/R6-S10] The no-match text stays with its old query while a new search loads', async () => {
+  // given the no-match state and a held next search
+  let release!: (response: Response) => void
+  const held = new Promise<Response>((resolve) => {
+    release = resolve
+  })
+  listBackend((params) =>
+    params.get('q') === 'yyy' ? held : json({ items: [], total: 0 }),
+  )
+  openAt(['/admin?q=zzz'])
+  await screen.findByText('No teachers match “zzz”.')
+
+  // when
+  type('yyy')
+  await waitFor(() => expect(listRequests()).toHaveLength(2))
+
+  // then
+  const message = screen.getByText('No teachers match “zzz”.')
+  expect(message.closest('[aria-busy]')?.getAttribute('aria-busy')).toBe('true')
+  expect(
+    screen.getByRole('button', { name: en.adminTeachers.search.clear }),
+  ).toBeTruthy()
+  release(json({ items: [], total: 0 }))
+  expect(await screen.findByText('No teachers match “yyy”.')).toBeTruthy()
+})
+
+test('[web-admin-teachers/R6-S11] A failed search removes the stale rows', async () => {
+  // given
+  let failing = true
+  const answer = searchable(people(5))
+  listBackend((params) =>
+    params.get('q') === 'person 03' && failing
+      ? problem(500, 'INTERNAL_ERROR')
+      : answer(params),
+  )
+  openAt(['/admin'])
+  await screen.findByText('Person 01')
+
+  // when the search fails
+  type('person 03')
   const alert = await screen.findByRole('alert')
+
+  // then the rows and count are gone and the field keeps the text
   expect(alert.textContent).toBe(en.errors.INTERNAL_ERROR)
-  expect(pageHeader().getByText('2', { exact: true })).toBeTruthy()
-  expect(teacherRows()).toHaveLength(2)
-  expect(screen.getByText('Anna Smith')).toBeTruthy()
-  expect(screen.getByText('Boris Berg')).toBeTruthy()
-  expect(screen.queryByText('Clara Cox')).toBeNull()
+  expect(screen.queryByRole('table')).toBeNull()
+  expect(pageHeader().queryByText(/^\d+$/)).toBeNull()
+  expect(searchBox().value).toBe('person 03')
+
+  // and Try again loads the search and moves focus to the field
+  failing = false
+  fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
+  await screen.findByText('Person 03')
+  expect(lastRequest().get('q')).toBe('person 03')
+  expect(document.activeElement).toBe(searchBox())
+})
+
+test('[web-admin-teachers/R6-S12] Searching does not move focus to the heading', async () => {
+  // given
+  listBackend(searchable(people(5)))
+  openAt(['/admin'])
+  await screen.findByText('Person 01')
+  searchBox().focus()
+
+  // when
+  type('person 02')
+  enter()
+  await waitFor(() => expect(listRequests()).toHaveLength(2))
+  await waitFor(() => expect(teacherRows()).toHaveLength(1))
+
+  // then
+  expect(document.activeElement).toBe(searchBox())
+  expect(document.activeElement).not.toBe(
+    screen.getByRole('heading', { level: 1 }),
+  )
+})
+
+test('[web-admin-teachers/R6-S26] Back or the rail link during the typing pause wins', async () => {
+  // given the admin types "ann" and the pause has not passed
+  listBackend(searchable(people(5)))
+  openAt(['/admin?q=person+2', '/admin'], 1)
+  await screen.findByText('Person 01')
+  type('ann')
+
+  // when the admin goes Back
+  await go(-1)
+  await pause()
+
+  // then no request with q=ann is sent, the URL is the one navigated to, the field follows
+  expect(listRequests().some((params) => params.get('q') === 'ann')).toBe(false)
+  expect(here()).toBe('/admin?q=person+2|POP')
+  expect(searchBox().value).toBe('person 2')
+
+  // and the rail link cancels it too
+  type('bob')
+  await go('/admin')
+  await pause()
+  expect(listRequests().some((params) => params.get('q') === 'bob')).toBe(false)
+  expect(here()).toBe('/admin|PUSH')
+  expect(searchBox().value).toBe('')
+})
+
+test('[web-admin-teachers/R6-S27] The field follows the URL and its own commit leaves it alone', async () => {
+  // given a search kept in history
+  listBackend(searchable(people(5)))
+  openAt(['/admin', '/admin?q=person'], 1)
+  await waitFor(() => expect(searchBox().value).toBe('person'))
+
+  // when Back goes to a URL without q, and Forward returns
+  await go(-1)
+  await waitFor(() => expect(searchBox().value).toBe(''))
+  await go(1)
+
+  // then the field follows
+  await waitFor(() => expect(searchBox().value).toBe('person'))
+
+  // and the commit of "person " does not trim the text the admin goes on typing
+  type('person ')
+  await waitFor(() =>
+    expect(listRequests().some((p) => p.get('q') === 'person')).toBe(true),
+  )
+  type('person 3')
+  await pause()
+  expect(searchBox().value).toBe('person 3')
+  expect(lastRequest().get('q')).toBe('person 3')
+})
+
+test('[web-admin-teachers/R6-S28] A search equal to the URL does nothing', async () => {
+  // given
+  listBackend(searchable(people(60, 'Ann')))
+  openAt(['/admin?q=ann&page=3'])
+  await screen.findByText('Ann 41')
+  const requests = listRequests().length
+
+  // when Enter is pressed with "ann", and a character is typed and deleted
+  enter()
+  type('anna')
+  type('ann')
+  await pause()
+
+  // then nothing is sent and the URL stays
+  expect(listRequests()).toHaveLength(requests)
+  expect(here()).toBe('/admin?q=ann&page=3|POP')
 })

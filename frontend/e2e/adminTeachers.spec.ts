@@ -358,8 +358,12 @@ test('[web-admin-teachers/R2-S1] Admin creates a teacher', async ({ page }) => {
 
   // when the admin enters a name, a new email and a time zone, and submits
   await page.getByRole('button', { name: en.adminTeachers.add }).click()
-  const nameField = page.getByLabel(en.adminTeachers.create.name)
-  const emailField = page.getByLabel(en.adminTeachers.create.email)
+  const nameField = page.getByLabel(en.adminTeachers.create.name, {
+    exact: true,
+  })
+  const emailField = page.getByLabel(en.adminTeachers.create.email, {
+    exact: true,
+  })
   await nameField.fill(name)
   await emailField.fill(email)
   await page
@@ -391,3 +395,57 @@ test('[web-admin-teachers/R2-S1] Admin creates a teacher', async ({ page }) => {
   await expect(row).toContainText(name)
   await expect(row).toContainText(en.adminTeachers.justAdded)
 })
+
+for (const [code, texts] of [
+  ['en', en],
+  ['ru', ru],
+] as const) {
+  test(`[web-admin-teachers/R6-S13] The search fits a phone screen (${code})`, async ({
+    page,
+  }) => {
+    // given the admin page 360 pixels wide
+    await page.setViewportSize({ width: 360, height: 800 })
+    await loginAsAdminInUi(page)
+    if (code === 'ru') {
+      await chooseLanguage(page, 'ru')
+    }
+
+    // when the page is loaded
+    const label = page.getByText(texts.adminTeachers.search.label, {
+      exact: true,
+    })
+    const field = page.getByLabel(texts.adminTeachers.search.label)
+    await expect(field).toBeVisible()
+    await settle(page)
+
+    // then the label sits above a full-width field
+    const labelBox = await stableBox(label)
+    const fieldBox = await stableBox(field)
+    expect(labelBox.y + labelBox.height).toBeLessThanOrEqual(fieldBox.y + 1)
+    // (the Russian label may wrap onto a second line; it never leaves the screen)
+    expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(360)
+    expect(fieldBox.x).toBeGreaterThanOrEqual(0)
+    expect(fieldBox.x + fieldBox.width).toBeLessThanOrEqual(360)
+    expect(fieldBox.width).toBeGreaterThan(360 - 2 * 24 - 8)
+
+    // and with a 200-character search with no result the text wraps and nothing scrolls
+    await field.fill('я'.repeat(200))
+    await field.press('Enter')
+    const none = page.getByText(
+      texts.adminTeachers.search.noMatch
+        .replace('{{query}}', 'я'.repeat(200))
+        .replace(/[“”«»]/g, (mark) => mark),
+      { exact: true },
+    )
+    await expect(none).toBeVisible()
+    await settle(page)
+    const widths = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      viewport: document.documentElement.clientWidth,
+    }))
+    expect(widths.scroll).toBeLessThanOrEqual(widths.viewport)
+    expect(
+      (await stableBox(none)).x + (await stableBox(none)).width,
+    ).toBeLessThanOrEqual(360)
+  })
+}

@@ -8,11 +8,12 @@ import {
   type RefObject,
 } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation, useSearchParams } from 'react-router'
 import {
   createTeacher,
   deactivateTeacher,
   issueResetLink,
-  listTeachers,
+  listTeachersPage,
   reactivateTeacher,
   teacherStatus,
   type Teacher,
@@ -35,11 +36,15 @@ import {
 } from '../ui/IssuedLink'
 import { Page, PageContent } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
+import { SearchField } from '../ui/SearchField'
 import { Select } from '../ui/Select'
 import { StatusBadge } from '../ui/StatusBadge'
 import { StatusMessage, type StatusTone } from '../ui/StatusMessage'
 import { Text } from '../ui/Text'
 import { TextInput } from '../ui/TextInput'
+import { Toolbar } from '../ui/Toolbar'
+import { LiveStatus } from '../ui/LiveStatus'
+import { useDebouncedCallback } from '../ui/useDebouncedCallback'
 import { useFieldErrors } from '../ui/useFieldErrors'
 import type { IconName } from '../ui/icons'
 
@@ -48,6 +53,33 @@ const badges: Record<TeacherStatus, { tone: StatusTone; icon: IconName }> = {
   WAITING: { tone: 'neutral', icon: 'clock' },
   DEACTIVATED: { tone: 'neutral', icon: 'ban' },
 }
+
+const PAGE_SIZE = 20
+// The backend's `q` limit, in UTF-16 units (`String.length`).
+const MAX_QUERY = 200
+// A page number is 1 to 999999 in ASCII digits; anything else reads as page 1.
+const PAGE_PATTERN = /^[1-9][0-9]{0,5}$/
+
+// Trimmed and cut to 200 UTF-16 units, never in the middle of a surrogate pair.
+function readQuery(raw: string | null): string {
+  let text = (raw ?? '').trim()
+  if (text.length > MAX_QUERY) {
+    text = text.slice(0, MAX_QUERY)
+    const last = text.charCodeAt(text.length - 1)
+    if (last >= 0xd800 && last <= 0xdbff) {
+      text = text.slice(0, -1)
+    }
+    text = text.trimEnd()
+  }
+  return text
+}
+
+function readPage(raw: string | null): number {
+  return raw !== null && PAGE_PATTERN.test(raw) ? Number(raw) : 1
+}
+
+// What the last successful response showed: the rows, the total and the view they belong to.
+type Loaded = { teachers: Teacher[]; total: number; q: string; page: number }
 
 type ShownLink = {
   id: string
@@ -385,7 +417,16 @@ export function AdminTeachersPage() {
       kind: 'actions',
     },
   ] as const satisfies readonly DataTableColumn[]
-  const [teachers, setTeachers] = useState<Teacher[]>()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const location = useLocation()
+  const rawQ = searchParams.get('q')
+  const rawPage = searchParams.get('page')
+  const q = readQuery(rawQ)
+  const page = readPage(rawPage)
+  const [draft, setDraft] = useState(q)
+  const [loaded, setLoaded] = useState<Loaded>()
+  const [loading, setLoading] = useState(false)
+  const [status, setStatus] = useState('')
   const [loadError, setLoadError] = useState<string>()
   const [shownLink, setShownLink] = useState<ShownLink>()
   const [creating, setCreating] = useState<{ opener: HTMLButtonElement }>()
@@ -405,19 +446,96 @@ export function AdminTeachersPage() {
   const busyRef = useRef(new Map<string, RowAction>())
   const mounted = useRef(false)
   const loadSeq = useRef(0)
+  const searchField = useRef<HTMLInputElement>(null)
+  // The view in the URL now: a load reads it when it is sent, not when the action began.
+  const viewRef = useRef({ q, page })
+  const setParamsRef = useRef(setSearchParams)
+  // The next location change is this page's own (a search commit, the past-the-end replace):
+  // the draft and the typing timer are left alone.
+  const ownChange = useRef(false)
+  // The next response is the answer to a search: it is announced (not a first load, a row
+  // action or a retry).
+  const announce = useRef(false)
+  const retryPressed = useRef(false)
+
+  useEffect(() => {
+    viewRef.current = { q, page }
+    setParamsRef.current = setSearchParams
+  })
 
   // Only the newest load may change the state, and none after unmount.
   const load = useCallback(async () => {
     const seq = ++loadSeq.current
+    const view = viewRef.current
     setLoadError(undefined)
+    setLoading(true)
+    if (announce.current) {
+      // Cleared first, so a result with the same text is announced again.
+      setStatus('')
+    }
     try {
-      const list = await listTeachers()
-      if (mounted.current && seq === loadSeq.current) {
-        setTeachers(list)
+      const result = await listTeachersPage({
+        page: view.page - 1,
+        size: PAGE_SIZE,
+        q: view.q,
+      })
+      if (!mounted.current || seq !== loadSeq.current) {
+        return
+      }
+      const now = viewRef.current
+      if (
+        result.items.length === 0 &&
+        view.page > 1 &&
+        now.q === view.q &&
+        now.page === view.page
+      ) {
+        // Past the end: "Loading…" until the replace to the last page (or page 1) has loaded.
+        const last = Math.ceil(result.total / PAGE_SIZE)
+        setLoaded(undefined)
+        ownChange.current = true
+        setParamsRef.current(
+          (previous) => {
+            const next = new URLSearchParams(previous)
+            if (last > 1) {
+              next.set('page', String(last))
+            } else {
+              next.delete('page')
+            }
+            return next
+          },
+          { replace: true },
+        )
+        return
+      }
+      setLoading(false)
+      setLoaded({ teachers: result.items, total: result.total, ...view })
+      if (announce.current) {
+        announce.current = false
+        setStatus(
+          result.total === 0 && view.q !== ''
+            ? t('adminTeachers.search.noMatchStatus')
+            : t('adminTeachers.search.found', { count: result.total }),
+        )
+      }
+      if (retryPressed.current) {
+        retryPressed.current = false
+        if (document.activeElement === document.body) {
+          searchField.current?.focus()
+        }
       }
     } catch (failure) {
       if (mounted.current && seq === loadSeq.current) {
+        announce.current = false
+        retryPressed.current = false
+        setStatus('')
+        setLoading(false)
         setRefocusId(undefined)
+        // A failed refresh of the same view keeps its rows; a failed view change removes them.
+        setLoaded((previous) =>
+          previous && previous.q === view.q && previous.page === view.page
+            ? previous
+            : undefined,
+        )
         setLoadError(
           failure instanceof ApiError ? failure.message : t('errors.generic'),
         )
@@ -427,12 +545,84 @@ export function AdminTeachersPage() {
 
   useEffect(() => {
     mounted.current = true
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch
-    void load()
     return () => {
       mounted.current = false
     }
-  }, [load])
+  }, [])
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch for the URL's view
+    void load()
+  }, [load, q, page])
+
+  // An invalid `page`, a blank or over-long `q` in the URL is rewritten (replace).
+  useEffect(() => {
+    const badQuery = rawQ !== null && (q === '' || rawQ !== q)
+    const badPage = rawPage !== null && !PAGE_PATTERN.test(rawPage)
+    if (badQuery || badPage) {
+      setSearchParams(
+        (previous) => {
+          const next = new URLSearchParams(previous)
+          if (badQuery) {
+            if (q === '') {
+              next.delete('q')
+            } else {
+              next.set('q', q)
+            }
+          }
+          if (badPage) {
+            next.delete('page')
+          }
+          return next
+        },
+        { replace: true },
+      )
+    }
+  }, [rawQ, rawPage, q, setSearchParams])
+
+  // A search that differs from the URL's `q` replaces the entry and drops `page`.
+  function commitSearch(text: string) {
+    const next = readQuery(text)
+    if (next === viewRef.current.q) {
+      return
+    }
+    announce.current = true
+    ownChange.current = true
+    setParamsRef.current(
+      (previous) => {
+        const params = new URLSearchParams(previous)
+        if (next === '') {
+          params.delete('q')
+        } else {
+          params.set('q', next)
+        }
+        params.delete('page')
+        return params
+      },
+      { replace: true },
+    )
+  }
+
+  const search = useDebouncedCallback(commitSearch)
+  const cancelSearch = search.cancel
+
+  // The field follows the URL on every location change the page did not make (Back,
+  // Forward, the rail link); a pending search is dropped with it.
+  useEffect(() => {
+    if (ownChange.current) {
+      ownChange.current = false
+      return
+    }
+    cancelSearch()
+    setDraft(q)
+  }, [location.key, q, cancelSearch])
+
+  function clearSearch() {
+    cancelSearch()
+    setDraft('')
+    searchField.current?.focus()
+    commitSearch('')
+  }
 
   // A new link starts with a fresh copy status and no remembered focus.
   function showLink(next: ShownLink) {
@@ -521,6 +711,7 @@ export function AdminTeachersPage() {
   }
 
   // The new teacher's row goes first until the page is reloaded.
+  const teachers = loaded?.teachers
   const shown = teachers
     ? [
         ...teachers.filter((item) => item.id === pinnedId),
@@ -542,8 +733,8 @@ export function AdminTeachersPage() {
     />
   ) : null
 
-  const count = teachers
-    ? new Intl.NumberFormat(i18n.resolvedLanguage).format(teachers.length)
+  const count = loaded
+    ? new Intl.NumberFormat(i18n.resolvedLanguage).format(loaded.total)
     : undefined
 
   return (
@@ -568,52 +759,88 @@ export function AdminTeachersPage() {
         {actionError ? (
           <StatusMessage tone="danger">{actionError}</StatusMessage>
         ) : null}
-        {loadError ? (
-          <ErrorWithRetry
-            message={loadError}
-            retryVariant="secondary"
-            onRetry={() => void load()}
-          />
-        ) : null}
-        {shown === undefined ? (
-          loadError ? null : (
-            <Text>{t('ui.loading')}</Text>
-          )
-        ) : shown.length === 0 ? (
-          <Text>{t('adminTeachers.empty')}</Text>
-        ) : null}
       </PageContent>
-      {shown && shown.length > 0 ? (
-        <DataTable label={title} columns={columns} equalNarrowTracks>
-          {shown.map((teacher) => (
-            <TeacherRow
-              key={teacher.id}
-              teacher={teacher}
-              busyAction={busyActions[teacher.id]}
-              justAdded={teacher.id === pinnedId}
-              linkBox={shownLink?.id === teacher.id ? linkBox : undefined}
-              refocus={teacher.id === refocusId && !confirming}
-              onRefocused={clearRefocus}
-              onDeactivate={(opener) =>
-                setConfirming({ id: teacher.id, name: teacher.name, opener })
-              }
-              onReactivate={() =>
-                void runRowAction(teacher, 'reactivate', () =>
-                  reactivateTeacher(teacher.id),
-                )
-              }
-              onLink={(issuer) =>
-                void runRowAction(
-                  teacher,
-                  teacher.hasPassword ? 'reset' : 'invite',
-                  () => issueResetLink(teacher.id),
-                  issuer,
-                )
-              }
+      <Toolbar>
+        <SearchField
+          label={t('adminTeachers.search.label')}
+          value={draft}
+          inputRef={searchField}
+          onChange={(value) => {
+            setDraft(value)
+            search.schedule(value)
+          }}
+          onSubmit={() => {
+            cancelSearch()
+            commitSearch(draft)
+          }}
+        />
+      </Toolbar>
+      <div aria-busy={loading && loaded !== undefined ? true : undefined}>
+        <PageContent>
+          {loadError ? (
+            <ErrorWithRetry
+              message={loadError}
+              retryVariant="secondary"
+              onRetry={() => {
+                retryPressed.current = true
+                void load()
+              }}
             />
-          ))}
-        </DataTable>
-      ) : null}
+          ) : null}
+          {shown === undefined ? (
+            loadError ? null : (
+              <Text>{t('ui.loading')}</Text>
+            )
+          ) : shown.length === 0 ? (
+            loaded && loaded.q !== '' ? (
+              <>
+                <Text>
+                  {t('adminTeachers.search.noMatch', { query: loaded.q })}
+                </Text>
+                <ButtonRow flush>
+                  <Button variant="secondary" onClick={clearSearch}>
+                    {t('adminTeachers.search.clear')}
+                  </Button>
+                </ButtonRow>
+              </>
+            ) : (
+              <Text>{t('adminTeachers.empty')}</Text>
+            )
+          ) : null}
+        </PageContent>
+        {shown && shown.length > 0 ? (
+          <DataTable label={title} columns={columns} equalNarrowTracks>
+            {shown.map((teacher) => (
+              <TeacherRow
+                key={teacher.id}
+                teacher={teacher}
+                busyAction={busyActions[teacher.id]}
+                justAdded={teacher.id === pinnedId}
+                linkBox={shownLink?.id === teacher.id ? linkBox : undefined}
+                refocus={teacher.id === refocusId && !confirming}
+                onRefocused={clearRefocus}
+                onDeactivate={(opener) =>
+                  setConfirming({ id: teacher.id, name: teacher.name, opener })
+                }
+                onReactivate={() =>
+                  void runRowAction(teacher, 'reactivate', () =>
+                    reactivateTeacher(teacher.id),
+                  )
+                }
+                onLink={(issuer) =>
+                  void runRowAction(
+                    teacher,
+                    teacher.hasPassword ? 'reset' : 'invite',
+                    () => issueResetLink(teacher.id),
+                    issuer,
+                  )
+                }
+              />
+            ))}
+          </DataTable>
+        ) : null}
+      </div>
+      <LiveStatus message={status} />
       {confirming ? (
         <Dialog
           title={t('adminTeachers.deactivate.title', { name: confirming.name })}
