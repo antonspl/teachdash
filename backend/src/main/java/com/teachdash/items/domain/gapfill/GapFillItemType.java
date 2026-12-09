@@ -100,6 +100,11 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 	}
 
 	@Override
+	public boolean comparesText() {
+		return true;
+	}
+
+	@Override
 	public AnswerValidation validateAnswer(GapFillPayload payload, JsonNode body, AnswerContext context) {
 		List<FieldErrorDetail> errors = new ArrayList<>();
 		JsonNode answer = body == null || !body.isObject() ? null : body.get("answer");

@@ -81,11 +81,13 @@ public class AnswerService {
 		if (!answers.lockOpenLesson(studentId, courseId, lessonId)) {
 			throw ApiException.notFound();
 		}
-		CourseLanguages languages = answers.findCourseLanguages(courseId);
-		CourseNormalisation normalisation = normaliser.forLanguages(
-				languages.instructionLanguage(), languages.targetLanguage());
 		AnswerableItem item = answers.findItemInLesson(lessonId, itemId).orElseThrow(ApiException::notFound);
 		ItemType<?> type = registry.find(item.type()).filter(ItemType::answerable).orElseThrow(ApiException::notFound);
+		CourseNormalisation normalisation = null;
+		if (type.comparesText()) {
+			CourseLanguages languages = answers.findCourseLanguages(courseId);
+			normalisation = normaliser.forLanguages(languages.instructionLanguage(), languages.targetLanguage());
+		}
 		return submit(studentId, courseId, item, type, parse(body), normalisation);
 	}
 
