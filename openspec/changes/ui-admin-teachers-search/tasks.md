@@ -41,7 +41,7 @@ Slice run: Vitest and targeted Playwright (desktop-chromium, `--grep-invert zsho
 
 ## 6. Workflow follow-up
 
-- [ ] 6.1 The test-runner runs the full suite on desktop-chromium, phone-chrome and phone-safari after the last slice
+- [x] 6.1 The test-runner runs the full suite on desktop-chromium, phone-chrome and phone-safari after the last slice
 - [ ] 6.2 Final shots per the shot list in design.md and the live-check items, then the visual review
 - [ ] 6.3 Code review gate
 - [ ] 6.4 Archive the change in the same PR (sync `web-admin-teachers` R1, R2, R3, R6, `web-client` R24, R36)
