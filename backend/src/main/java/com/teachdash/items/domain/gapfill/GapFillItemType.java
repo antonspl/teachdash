@@ -14,6 +14,7 @@ import com.teachdash.items.domain.AnswerContext;
 import com.teachdash.items.domain.AnswerResult;
 import com.teachdash.items.domain.AnswerValidation;
 import com.teachdash.items.domain.ItemType;
+import com.teachdash.items.domain.normalise.CourseNormalisation;
 
 import tools.jackson.databind.JsonNode;
 
@@ -99,6 +100,11 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 	}
 
 	@Override
+	public boolean comparesText() {
+		return true;
+	}
+
+	@Override
 	public AnswerValidation validateAnswer(GapFillPayload payload, JsonNode body, AnswerContext context) {
 		List<FieldErrorDetail> errors = new ArrayList<>();
 		JsonNode answer = body == null || !body.isObject() ? null : body.get("answer");
@@ -162,8 +168,15 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 		if (answer.size() != gaps.size()) {
 			return AnswerResult.WRONG;
 		}
+		CourseNormalisation normalisation = context.normalisation();
+		if (normalisation == null) {
+			throw new IllegalStateException("Item type gap-fill compares text but the answer context has no normalisation");
+		}
 		for (int i = 0; i < gaps.size(); i++) {
-			if (!gaps.get(i).answers().contains(answer.get(i).asString())) {
+			String given = normalisation.normalise(answer.get(i).asString());
+			boolean accepted = gaps.get(i).answers().stream()
+					.anyMatch(candidate -> normalisation.normalise(candidate).equals(given));
+			if (!accepted) {
 				return AnswerResult.WRONG;
 			}
 		}

@@ -11,12 +11,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.teachdash.answers.persistence.AnswerRepository;
 import com.teachdash.answers.persistence.AnswerRepository.AnswerableItem;
+import com.teachdash.answers.persistence.AnswerRepository.CourseLanguages;
 import com.teachdash.common.ApiException;
 import com.teachdash.items.domain.AnswerContext;
 import com.teachdash.items.domain.AnswerResult;
 import com.teachdash.items.domain.AnswerValidation;
 import com.teachdash.items.domain.ItemType;
 import com.teachdash.items.domain.ItemTypeRegistry;
+import com.teachdash.items.domain.normalise.AnswerNormaliser;
+import com.teachdash.items.domain.normalise.CourseNormalisation;
 import com.teachdash.media.domain.AnswerMediaService;
 
 import tools.jackson.core.JacksonException;
@@ -44,17 +47,21 @@ public class AnswerService {
 
 	private final AnswerMediaService answerMedia;
 
+	private final AnswerNormaliser normaliser;
+
 	AnswerService(
 			AnswerRepository answers,
 			ItemTypeRegistry registry,
 			ObjectMapper mapper,
 			Clock clock,
-			AnswerMediaService answerMedia) {
+			AnswerMediaService answerMedia,
+			AnswerNormaliser normaliser) {
 		this.answers = answers;
 		this.registry = registry;
 		this.mapper = mapper;
 		this.clock = clock;
 		this.answerMedia = answerMedia;
+		this.normaliser = normaliser;
 	}
 
 	@Transactional
@@ -76,13 +83,19 @@ public class AnswerService {
 		}
 		AnswerableItem item = answers.findItemInLesson(lessonId, itemId).orElseThrow(ApiException::notFound);
 		ItemType<?> type = registry.find(item.type()).filter(ItemType::answerable).orElseThrow(ApiException::notFound);
-		return submit(studentId, courseId, item, type, parse(body));
+		CourseNormalisation normalisation = null;
+		if (type.comparesText()) {
+			CourseLanguages languages = answers.findCourseLanguages(courseId);
+			normalisation = normaliser.forLanguages(languages.instructionLanguage(), languages.targetLanguage());
+		}
+		return submit(studentId, courseId, item, type, parse(body), normalisation);
 	}
 
-	private <P> Submitted submit(UUID studentId, UUID courseId, AnswerableItem item, ItemType<P> type, JsonNode body) {
+	private <P> Submitted submit(UUID studentId, UUID courseId, AnswerableItem item, ItemType<P> type, JsonNode body,
+			CourseNormalisation normalisation) {
 		JsonNode storedPayload = mapper.readTree(item.payload());
 		P payload = mapper.convertValue(storedPayload, type.payloadClass());
-		AnswerContext context = new AnswerContext(studentId, courseId, item.id(), answerMedia);
+		AnswerContext context = new AnswerContext(studentId, courseId, item.id(), answerMedia, normalisation);
 		AnswerValidation validation = type.validateAnswer(payload, body, context);
 		if (!validation.errors().isEmpty()) {
 			throw ApiException.fields(validation.errors());
