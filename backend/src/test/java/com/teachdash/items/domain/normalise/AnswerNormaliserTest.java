@@ -35,7 +35,9 @@ class AnswerNormaliserTest {
 				".", "?!", "…", " ", "​", "   ", "", "5-3,5 50,5%", "1,000 ! .", "x­ y﻿", "!  .  x . ! .",
 				"\u0435\u00AD\u0308", "\u0435\u200B\u0308", "a\u200B\u0301",
 				"\u0435\u0301\u0308\u043B\u043A\u0430", "\u0415\u0301\u0308\u043B\u043A\u0430",
-				"\u0451\u0308", "\u0435\u0308\u0308", "\u0451\u0308\u043B\u043A\u0430", "\u03AA\u0301", "\u0390"
+				"\u0451\u0308", "\u0435\u0308\u0308", "\u0451\u0308\u043B\u043A\u0430", "\u03AA\u0301", "\u0390",
+				"\u0451\u0323\u0308", "\u0435\u0323\u0308", "\u0435\u0308\u0323\u0308", "\u0451\u0301\u0323\u0308",
+				"\u0435\u0323\u0301\u0308", "\u0435\u0308\u0323\u0301\u0308\u0308", "\u0415\u0323\u0308\u0308"
 		};
 		for (CourseNormalisation course : List.of(en, ru)) {
 			for (String sample : samples) {
@@ -44,6 +46,18 @@ class AnswerNormaliserTest {
 				// then
 				assertEquals(once, course.normalise(once), "not idempotent for: " + sample.codePoints().boxed().toList());
 			}
+		}
+	}
+
+	@Test
+	@DisplayName("A diaeresis after e across other combining marks folds away and the other marks stay")
+	void diaeresisAcrossOtherMarksFolds() {
+		// given e or yo with a dot below and a diaeresis, in different mark orders, with and without stress
+		String plain = ru.normalise("\u0435\u0323");
+		// when and then each equals the e with the dot below
+		for (String sample : List.of("\u0451\u0323\u0308", "\u0435\u0323\u0308", "\u0435\u0308\u0323\u0308",
+				"\u0451\u0301\u0323\u0308", "\u0435\u0323\u0301\u0308", "\u0435\u0308\u0323\u0301\u0308\u0308")) {
+			assertEquals(plain, ru.normalise(sample), "for: " + sample.codePoints().boxed().toList());
 		}
 	}
 

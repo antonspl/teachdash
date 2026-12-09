@@ -29,8 +29,31 @@ public class NormalisationRules {
 		LinkedHashMap<String, NormalisationRule> rules = new LinkedHashMap<>();
 		// Stress first: removing it lets the NFC pass after the rule compose е + diaeresis into ё for yo-fold.
 		rules.put(STRIP_STRESS, text -> text.replace("́", ""));
-		rules.put(YO_FOLD, text -> text.replace('ё', 'е').replaceAll("е\u0308+", "е"));
+		rules.put(YO_FOLD, NormalisationRules::foldYo);
 		return new NormalisationRules(rules);
+	}
+
+	/** Maps ё to е, then drops every diaeresis in the run of combining marks after an е, keeping the other marks. */
+	private static String foldYo(String text) {
+		StringBuilder result = new StringBuilder(text.length());
+		boolean afterE = false;
+		for (int i = 0; i < text.length(); i++) {
+			char c = text.charAt(i);
+			if (c == 'ё') {
+				c = 'е';
+			} else if (c == 'Ё') {
+				c = 'Е';
+			}
+			if (c == 'е' || c == 'Е') {
+				afterE = true;
+			} else if (Character.getType(c) != Character.NON_SPACING_MARK) {
+				afterE = false;
+			} else if (afterE && c == '\u0308') {
+				continue;
+			}
+			result.append(c);
+		}
+		return result.toString();
 	}
 
 	/** Whether the shipped registry knows the name; used to validate the configuration at startup. */
