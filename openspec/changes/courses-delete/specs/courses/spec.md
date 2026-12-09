@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R6 A teacher deletes a course
-`DELETE /api/teacher/courses/{courseId}` SHALL delete the caller's course and return 204 with no body, with its lessons, parts, items, assignments, lesson access, answers and file links. Students, teacher-student links and stored files stay (media-cleanup R1 removes unreferenced files). The title and the R1 limit slot are free at once. A second delete, a foreign, unknown or malformed id give 404 `NOT_FOUND` naming no resource. Checks: CSRF and role (403), session (401), then 404.
+`DELETE /api/teacher/courses/{courseId}` SHALL delete the caller's course with its lessons, parts, items, assignments, access, answers and file links, and return 204. Students, teacher-student links and files stay (media-cleanup R1). Title and R1 slot are free. A second delete, a foreign, unknown or malformed id give 404 `NOT_FOUND`. Checks: CSRF and role (403), session (401), then 404. A submit racing the delete ends with 200 or the uniform 404, never a 500 (as answers R6).
 
 #### Scenario: courses/R6-S1 Deleting a course deletes everything under it, in en and ru courses
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") with a lesson, a part and an item, the course "Литература 9 класс" (instruction "ru", no target) with a lesson "Басни Крылова", a part "Разминка" and an item "Стрекоза", and a course "Maths" with a lesson; the students "Anna" and "Борис" assigned to "English B1" and "Борис" also to "Литература 9 класс", the lessons open for them, and answers of both in the items; and teacher B with a course with a lesson, an assigned student, access and an answer
@@ -24,17 +24,22 @@
 - **THEN** all three responses are 404 with code `NOT_FOUND` and no `errors` property, none contains "Грамматика" or "Падежи", and both of teacher A's courses and all of teacher B's data are still stored
 
 #### Scenario: courses/R6-S5 Only active teachers delete courses, and role and session errors come first
-- **GIVEN** a course of teacher A, a logged-in admin, a logged-in student, a logged-in teacher A who is then deactivated, a client with a CSRF cookie and no session, and a logged-in teacher B
-- **WHEN** the admin, the student, teacher A and the client each delete the course, teacher B deletes it without a CSRF token, and the admin and teacher A each delete the course id "not-a-uuid"
-- **THEN** the admin's and the student's responses are 403 with code `FORBIDDEN`, the deactivated teacher's and the client's are 401 with code `UNAUTHENTICATED`, teacher B's is 403 with code `CSRF_INVALID`, for the malformed id the admin's response is 403 and teacher A's is 401 (neither is a 404), and the course is still stored
+- **GIVEN** a course of teacher A, a logged-in admin, a logged-in student, a logged-in teacher A who is then deactivated, a client with a CSRF cookie and no session, a client with neither session nor CSRF token, and a logged-in teacher B
+- **WHEN** the admin, the student, teacher A and the client each delete the course, the client with neither session nor CSRF token deletes it, teacher B deletes it without a CSRF token, and the admin and teacher A each delete the course id "not-a-uuid"
+- **THEN** the admin's and the student's responses are 403 with code `FORBIDDEN`, the deactivated teacher's and the client's are 401 with code `UNAUTHENTICATED`, teacher B's and the client's with neither session nor CSRF token are 403 with code `CSRF_INVALID` (the CSRF filter runs before the authorization, `SecurityConfig`), for the malformed id the admin's response is 403 and teacher A's is 401 (neither is a 404), and the course is still stored
 
 #### Scenario: courses/R6-S6 A second delete is not found
 - **GIVEN** a logged-in teacher A with a course and a student assigned to it
 - **WHEN** teacher A deletes the course twice
 - **THEN** the first response is 204 and the second is 404 with code `NOT_FOUND` and no `errors` property
 
+#### Scenario: courses/R6-S7 A submit arriving during a course delete
+- **GIVEN** a logged-in student "Anna Smith" and a student "Борис" assigned to the course "English B1" (instruction "en", target "en") of teacher A, the lesson "Greetings" open for both, holding the gap-fill item "Cats" with the gap ("cat"), Борис's stored answer ["dog"], no answer of Anna in this course, and a stored answer of Anna in a second course of teacher A; the test holds the item row `FOR UPDATE` in its own transaction
+- **WHEN** Anna submits ["cat"], the test waits until the submit waits on that lock (`pg_blocking_pids`, no sleep), teacher A deletes "English B1", the test waits until that request waits too (directly or through the submit), and the test releases the lock; then Anna submits ["cat"] again
+- **THEN** the first submit is 200 or the uniform 404 (never a 500), the delete is 204, no answer, `lesson_access` row or assignment of the course exists, the second submit is the uniform 404, and Anna's answer in the second course is unchanged
+
 ### Requirement: R7 A teacher reads how many students a course delete affects
-`GET /api/teacher/courses/{courseId}/delete-impact` SHALL return 200 with `{ "affectedStudents": n }`, n being the number of distinct students with at least one lesson of the caller's course open (lesson-access R1, R3). A student with several lessons open counts once; students only assigned and answers do not count. It MUST change nothing. A foreign, unknown or malformed id gives 404 `NOT_FOUND` naming no resource. Checks: role (403), session (401), then 404; no CSRF token is needed.
+`GET /api/teacher/courses/{courseId}/delete-impact` SHALL return 200 with `{ "affectedStudents": n }`, n being the number of distinct students with at least one lesson of the caller's course open (lesson-access R1, R3). A student with several lessons open counts once; students only assigned and answers do not. It MUST change nothing. A foreign, unknown or malformed id gives 404 `NOT_FOUND`. Checks: role (403), session (401), then 404, no CSRF token. Same rules as content-delete-impact R1.
 
 #### Scenario: courses/R7-S1 Students with a lesson open are counted once, in en and ru courses
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") with the lessons "Greetings", "Food" and "Travel", ten students assigned, "Greetings" open for "Anna" and "Борис", "Food" open for "Anna" and "Вера", and "Travel" open for nobody; and the course "Литература 9 класс" (instruction "ru", no target) with the lesson "Басни Крылова" open for "Анна Иванова" only, and "Борис" assigned to it with no lesson open; and answers: "Anna" has answers in "Greetings", "Борис" has none, and "Дина" has answers in "Food" but has had the access removed
