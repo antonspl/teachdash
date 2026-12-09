@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import '../i18n'
 import en from '../i18n/en.json'
+import fieldStyles from './Field.module.css'
 import { SearchField } from './SearchField'
 
 afterEach(cleanup)
@@ -39,7 +40,8 @@ test('[web-admin-teachers/R6-S1] The search field is labelled and has an icon', 
   const icon = field.nextElementSibling!
   expect(icon.getAttribute('aria-hidden')).toBe('true')
   expect(icon.querySelector('svg')).not.toBeNull()
-  // the text starts past the icon: group padding + icon + inline gap
+  // the text starts past the icon: the field has the class whose rule is: group padding + icon + inline gap
+  expect(field.classList.contains(fieldStyles.selectWithIcon)).toBe(true)
   const css = readFileSync(`${import.meta.dirname}/Field.module.css`, 'utf8')
   const rule = /\.selectWithIcon\s*\{([^}]*)\}/
     .exec(css)![1]

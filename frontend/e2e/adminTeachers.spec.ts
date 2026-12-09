@@ -567,6 +567,37 @@ test('[web-admin-teachers/R6-S16] The pager keeps focus at the ends, and R6-S17 
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(200)
 })
 
+test('[web-admin-teachers/R6-S17] The bottom Next to the last page keeps the list top in view', async ({
+  page,
+}) => {
+  // given 45 teachers, the admin on page 2 with the keyboard on the bottom Next
+  await stub45Teachers(page)
+  await page.setViewportSize({ width: 1280, height: 600 })
+  await loginAsAdminInUi(page)
+  await page.goto('/admin?page=2')
+  const bars = page.getByRole('navigation', {
+    name: en.adminTeachers.pager.label,
+  })
+  const bottomNext = bars.last().getByRole('button', {
+    name: en.adminTeachers.pager.next,
+  })
+  await expect(page.getByText('Pager Person 21')).toBeVisible()
+  await bottomNext.scrollIntoViewIfNeeded()
+  await bottomNext.focus()
+
+  // when Enter is pressed
+  await page.keyboard.press('Enter')
+
+  // then the last page shows, focus is on the bottom Previous and the list top stays in view
+  await expect(page.getByText('Pager Person 41')).toBeVisible()
+  await expect(bottomNext).toBeDisabled()
+  await expect(
+    bars.last().getByRole('button', { name: en.adminTeachers.pager.previous }),
+  ).toBeFocused()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(200)
+  await expect(bars.first()).toBeInViewport()
+})
+
 test('[web-admin-teachers/R6-S18] A pager press keeps focus off the heading and [web-client/R36-S28] the rail link focuses it', async ({
   page,
 }) => {

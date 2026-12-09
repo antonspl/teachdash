@@ -186,10 +186,10 @@
       "label": "Поиск по имени или электронной почте",
       "noMatch": "Учителей по запросу «{{query}}» не найдено.",
       "clear": "Сбросить поиск",
-      "found_one": "Найден {{count}} учитель",
-      "found_few": "Найдено {{count}} учителя",
-      "found_many": "Найдено {{count}} учителей",
-      "found_other": "Найдено {{count}} учителя",
+      "found_one": "Найден {{count, number}} учитель",
+      "found_few": "Найдено {{count, number}} учителя",
+      "found_many": "Найдено {{count, number}} учителей",
+      "found_other": "Найдено {{count, number}} учителя",
       "noMatchStatus": "По запросу учителей не найдено"
     },
     "pager": {

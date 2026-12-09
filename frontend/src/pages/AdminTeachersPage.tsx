@@ -9,7 +9,7 @@ import {
   type RefObject,
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useSearchParams } from 'react-router'
+import { useLocation, useNavigationType, useSearchParams } from 'react-router'
 import {
   createTeacher,
   deactivateTeacher,
@@ -473,6 +473,10 @@ export function AdminTeachersPage() {
   // action or a retry).
   const announce = useRef<'search' | 'page' | false>(false)
   const retryPressed = useRef(false)
+  // A retry failed: the new "Try again" takes the focus the pressed one lost.
+  const focusRetry = useRef(false)
+  const navigationType = useNavigationType()
+  const lastLocation = useRef({ key: location.key, q, page })
   const listArea = useRef<HTMLDivElement>(null)
   const errorBox = useRef<HTMLDivElement>(null)
   const topPrevious = useRef<HTMLButtonElement>(null)
@@ -638,6 +642,7 @@ export function AdminTeachersPage() {
     } catch (failure) {
       if (mounted.current && seq === loadSeq.current) {
         announce.current = false
+        focusRetry.current = retryPressed.current
         retryPressed.current = false
         setStatus('')
         setLoading(false)
@@ -661,6 +666,33 @@ export function AdminTeachersPage() {
       mounted.current = false
     }
   }, [])
+
+  // Back and Forward within the page are announced once after their response, like the change
+  // they restore. A layout effect, so it runs before the load effect reads `announce`.
+  useLayoutEffect(() => {
+    const last = lastLocation.current
+    if (last.key === location.key) {
+      return
+    }
+    lastLocation.current = { key: location.key, q, page }
+    if (navigationType === 'POP' && !ownChange.current) {
+      if (last.q !== q) {
+        announce.current = 'search'
+      } else if (last.page !== page) {
+        announce.current = 'page'
+      }
+    }
+  }, [location.key, q, page, navigationType])
+
+  // After a failed retry the new "Try again" takes the focus the pressed one lost.
+  useLayoutEffect(() => {
+    if (loadError && focusRetry.current) {
+      focusRetry.current = false
+      if (document.activeElement === document.body) {
+        errorBox.current?.querySelector('button')?.focus()
+      }
+    }
+  }, [loadError])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch for the URL's view
@@ -786,7 +818,7 @@ export function AdminTeachersPage() {
     if (!showPager) {
       pagerFocus.current = null
       const retry = errorBox.current?.querySelector('button')
-      ;(retry ?? searchField.current)?.focus()
+      ;(retry ?? searchField.current)?.focus({ preventScroll: true })
       return
     }
     if (at.current?.disabled) {
@@ -798,7 +830,7 @@ export function AdminTeachersPage() {
             : at === bottomPrevious
               ? bottomNext
               : bottomPrevious
-      other.current?.focus()
+      other.current?.focus({ preventScroll: true })
     }
   }, [showPager, page, pageCount, loadError])
 

@@ -186,8 +186,8 @@
       "label": "Search by name or email",
       "noMatch": "No teachers match “{{query}}”.",
       "clear": "Clear search",
-      "found_one": "{{count}} teacher found",
-      "found_other": "{{count}} teachers found",
+      "found_one": "{{count, number}} teacher found",
+      "found_other": "{{count, number}} teachers found",
       "noMatchStatus": "No teachers match the search"
     },
     "pager": {

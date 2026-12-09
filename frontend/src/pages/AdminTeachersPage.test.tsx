@@ -2656,6 +2656,7 @@ test('[web-admin-teachers/R6-S9] A search is announced once', async () => {
 
 test('[web-admin-teachers/R6-S9] A failed search leaves the region empty and the plural forms follow the language', async () => {
   // given a backend that answers a search by the number of teachers its text names
+  let failing = true
   const counts: Record<string, number> = {
     one: 1,
     few: 3,
@@ -2664,7 +2665,7 @@ test('[web-admin-teachers/R6-S9] A failed search leaves the region empty and the
   }
   listBackend((params) => {
     const q = params.get('q') ?? ''
-    if (q === 'bad') return problem(500, 'INTERNAL_ERROR')
+    if (q === 'bad' && failing) return problem(500, 'INTERNAL_ERROR')
     const items = people(q in counts ? counts[q] : 21)
     return json({ items, total: items.length })
   })
@@ -2676,6 +2677,12 @@ test('[web-admin-teachers/R6-S9] A failed search leaves the region empty and the
   await screen.findByRole('alert')
 
   // then the region is empty
+  expect(statusRegion().textContent).toBe('')
+
+  // and it stays empty after Try again succeeds
+  failing = false
+  fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
+  await screen.findByText('Person 01')
   expect(statusRegion().textContent).toBe('')
 
   // and in Russian the plural forms of 1, 3, 5 and 21 are used
@@ -3097,6 +3104,37 @@ test('[web-admin-teachers/R6-S19] A page change is announced', async () => {
   }
 })
 
+test('[web-admin-teachers/R6-S19] Back and Forward between pages are announced once', async () => {
+  // given page 2 reached with Next
+  listBackend(searchable(people(100)))
+  openAt(['/admin'])
+  await screen.findByText('Person 01')
+  expect(statusRegion().textContent).toBe('')
+  press(pagerButton(0, 'next'))
+  await screen.findByText('Person 21')
+  await waitFor(() => expect(statusRegion().textContent).toBe('Page 2 of 5'))
+  const region = statusRegion()
+  const seen: string[] = []
+  new MutationObserver(() => seen.push(region.textContent ?? '')).observe(
+    region,
+    { childList: true, characterData: true, subtree: true },
+  )
+
+  // when Back goes to page 1
+  await go(-1)
+  await screen.findByText('Person 01')
+
+  // then the region reads "Page 1 of 5" once, after being cleared
+  await waitFor(() => expect(region.textContent).toBe('Page 1 of 5'))
+  expect(seen.filter((text) => text === 'Page 1 of 5')).toHaveLength(1)
+  expect(seen).toContain('')
+
+  // and Forward reads "Page 2 of 5"
+  await go(1)
+  await screen.findByText('Person 21')
+  await waitFor(() => expect(region.textContent).toBe('Page 2 of 5'))
+})
+
 test('[web-admin-teachers/R6-S20] A new search goes back to page 1', async () => {
   // given
   listBackend(searchable(people(60)))
@@ -3168,7 +3206,16 @@ test('[web-admin-teachers/R6-S22] A page past the end goes to the last page', as
       : answer(params),
   )
 
-  // when the admin opens /admin?page=9
+  // when the admin opens /admin?page=9, watching the page for an empty state at any moment
+  let emptyShown = false
+  const watcher = new MutationObserver(() => {
+    if (/No teachers/.test(document.body.textContent ?? '')) emptyShown = true
+  })
+  watcher.observe(document.body, {
+    childList: true,
+    characterData: true,
+    subtree: true,
+  })
   openAt(['/admin?page=9'])
   await waitFor(() => expect(listRequests()).toHaveLength(1))
 
@@ -3178,6 +3225,8 @@ test('[web-admin-teachers/R6-S22] A page past the end goes to the last page', as
   await screen.findByText('Person 41')
   expect(screen.queryByText(en.adminTeachers.empty)).toBeNull()
   expect(screen.queryByText(/No teachers match/)).toBeNull()
+  watcher.disconnect()
+  expect(emptyShown).toBe(false)
 
   // and the URL is replaced with ?page=3, page=2 was requested and the last page shows
   expect(here()).toBe('/admin?page=3|REPLACE')
@@ -3217,6 +3266,39 @@ test('[web-admin-teachers/R6-S23] A failed page load removes the stale rows', as
   expect(document.activeElement).toBe(searchBox())
 })
 
+test('[web-admin-teachers/R6-S23] Focus stays on Try again when the retry fails too', async () => {
+  // given page 2 fails and keeps failing
+  const answer = searchable(people(45))
+  listBackend((params) =>
+    params.get('page') === '1'
+      ? problem(500, 'INTERNAL_ERROR')
+      : answer(params),
+  )
+  openAt(['/admin'])
+  await screen.findByText('Person 01')
+  press(pagerButton(0, 'next'))
+  await screen.findByRole('alert')
+  const first = screen.getByRole<HTMLButtonElement>('button', {
+    name: en.ui.tryAgain,
+  })
+  expect(document.activeElement).toBe(first)
+
+  // when Try again is pressed with the keyboard and fails again
+  const before = listRequests().length
+  press(first)
+  await waitFor(() => expect(listRequests().length).toBe(before + 1))
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: en.ui.tryAgain })).not.toBe(
+      first,
+    ),
+  )
+
+  // then focus is on the new Try again, not on the body
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: en.ui.tryAgain }),
+  )
+})
+
 test('[web-admin-teachers/R6-S25] Back and Forward keep focus in the pager', async () => {
   // given Next pressed twice with the keyboard, so focus is on Previous of page 3
   listBackend(searchable(people(45)))
@@ -3232,15 +3314,44 @@ test('[web-admin-teachers/R6-S25] Back and Forward keep focus in the pager', asy
   await go(-1)
   await screen.findByText('Person 21')
 
-  // then focus is still on the enabled Previous
+  // then focus is still on the enabled Previous, and the region says "Page 2 of 3"
   expect(pagerButton(0, 'previous').disabled).toBe(false)
   expect(document.activeElement).toBe(pagerButton(0, 'previous'))
+  await waitFor(() => expect(statusRegion().textContent).toBe('Page 2 of 3'))
 
   // and Back to page 1 disables it and focus is on Next of the same pager
   await go(-1)
   await screen.findByText('Person 01')
   expect(pagerButton(0, 'previous').disabled).toBe(true)
   expect(document.activeElement).toBe(pagerButton(0, 'next'))
+  await waitFor(() => expect(statusRegion().textContent).toBe('Page 1 of 3'))
+})
+
+test('[web-admin-teachers/R6-S25] Back between searches is announced', async () => {
+  // given a search view, then the list without a search (30 teachers, a search for "person 2")
+  listBackend(searchable(people(30)))
+  openAt(['/admin'])
+  await screen.findByText('Person 01')
+  expect(statusRegion().textContent).toBe('')
+  await go('/admin?q=person+2')
+  await screen.findByText('Person 20')
+
+  // when Back goes to the list without a search
+  await go(-1)
+  await screen.findByText('Person 01')
+
+  // then "30 teachers found" is announced
+  await waitFor(() =>
+    expect(statusRegion().textContent).toBe('30 teachers found'),
+  )
+
+  // and Forward is announced for the search view
+  await go(1)
+  await screen.findByText('Person 20')
+  await waitFor(() =>
+    expect(statusRegion().textContent).toMatch(/teachers? found$/),
+  )
+  expect(statusRegion().textContent).not.toBe('30 teachers found')
 })
 
 test('[web-admin-teachers/R6-S26] A pager press during the typing pause wins', async () => {
@@ -3757,6 +3868,43 @@ test('[web-admin-teachers/R3-S5] Link stays when the list fails to reload', asyn
   expect(screen.getByDisplayValue(ZOE_LINK).closest('table')).toBeNull()
 })
 
+test('[web-admin-teachers/R3-S5] Try again repeats the lookup and the pinned row shows current data', async () => {
+  // given the reload after the create fails, and the repeated lookup finds her deactivated
+  let viewLoads = 0
+  let lookups = 0
+  const all = people(3)
+  pinBackend(() => all, {
+    list: (params) =>
+      viewLoads++ === 0
+        ? searchable(all)(params)
+        : problem(500, 'INTERNAL_ERROR'),
+    lookup: () =>
+      json(
+        {
+          items: [lookups++ === 0 ? ZOE() : { ...ZOE(), active: false }],
+          total: 1,
+        },
+        200,
+      ),
+  })
+  openAt(['/admin'])
+  await screen.findByText('Person 01')
+  await createZoe()
+  await screen.findByRole('alert')
+  await zoeFirst()
+
+  // when Try again succeeds
+  viewLoads = 0
+  press(screen.getByRole<HTMLButtonElement>('button', { name: en.ui.tryAgain }))
+
+  // then the pinned row shows the current data
+  await within(teacherRows()[0]).findByRole('button', {
+    name: en.adminTeachers.actions.reactivate,
+  })
+  expect(lookupRequests()).toHaveLength(2)
+  expect(screen.getAllByText('Zoe Young')).toHaveLength(1)
+})
+
 test('[web-admin-teachers/R3-S8] A standalone link keeps its state when its teacher arrives', async () => {
   // given the lookup is held, so the link is above the list, with Copied shown and focus in it
   const gate = held()
@@ -3887,10 +4035,11 @@ test('[web-admin-teachers/R3-S10] Both the lookup and the reload fail', async ()
   expect(screen.queryByText(en.adminTeachers.justAdded)).toBeNull()
 
   // and Try again reloads the view only, with no lookup
-  viewLoads = -1
+  viewLoads = 0
   const lookups = lookupRequests().length
   fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
-  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  await screen.findByText('Person 01')
+  expect(screen.queryByRole('alert')).toBeNull()
   expect(lookupRequests()).toHaveLength(lookups)
   expect(screen.getByDisplayValue(ZOE_LINK).closest('table')).toBeNull()
 })
