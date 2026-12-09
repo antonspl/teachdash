@@ -38,6 +38,13 @@ public class CourseRepository {
 				.isPresent();
 	}
 
+	public void delete(UUID courseId, UUID teacherId) {
+		jdbc.sql("delete from courses where id = :courseId and teacher_id = :teacherId")
+				.param("courseId", courseId)
+				.param("teacherId", teacherId)
+				.update();
+	}
+
 	public void insert(Course course) {
 		jdbc.sql("""
 				insert into courses (

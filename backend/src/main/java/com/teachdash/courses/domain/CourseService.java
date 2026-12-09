@@ -89,6 +89,17 @@ public class CourseService {
 		return courses.findByIdAndTeacher(id, teacherId).orElseThrow(ApiException::notFound);
 	}
 
+	@Transactional
+	public void delete(UUID teacherId, UUID id) {
+		// The user row is locked before the course row, as in rename, to avoid a deadlock.
+		users.findActiveByIdForUpdate(teacherId)
+				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
+		if (!courses.lockCourse(id, teacherId)) {
+			throw ApiException.notFound();
+		}
+		courses.delete(id, teacherId);
+	}
+
 	@Transactional(readOnly = true)
 	public PagedResponse<Course> listPage(UUID teacherId, String q, int page, int size) {
 		String pattern = LikePattern.forSearch(q);
