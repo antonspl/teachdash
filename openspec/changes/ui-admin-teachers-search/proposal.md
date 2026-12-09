@@ -24,12 +24,13 @@ Source: issue #319 (redesign, admin teachers page: search and paging; plan step 
 18. (Q9) During a new load the old rows stay, with `aria-busy`, no spinner or dimming; the pager text updates at once.
 19. (O1, option b) After Add teacher the page fetches the new teacher by `q=<email>` and pins that row at the top of the current view with the badge and the issued link under it. This changes `web-admin-teachers` R2 and R3 scenarios.
 20. (O3) When the pin clears, the badge goes; the issued-link box stays, shown above the list when its row is not in the view (as R3 already says).
-21. (O2) The `list-paging` R1 text names the fields matched: name or email (backend `TeacherListRepository.java:27-28`). A one-line modification of that requirement in this change.
+21. (O2) The `list-paging` R1 text names the fields matched: name or email (backend `TeacherListRepository.java:27-28`). A one-line modification of that requirement in this change. Moved to #327 (see decision 27).
 22. (F8) The `AppFrame` rule that a navigation changing only the query string does not move focus to the h1 goes into a `web-client` delta: MODIFIED R36 and R36-S9, plus the scenario R36-S28 that the rail link from `/admin?page=3` to `/admin` (path the same, query changes) still focuses the h1 as R36 says. The duplicate rule is removed from `web-admin-teachers` (kept as a reference to web-client R36). Task 5.1 also updates the `design-code.md` Accessibility focus rule.
 23. (Q1) Search text (`q`, a name or an email) in the page URL and in API request query strings is accepted. Recorded in design.md: today nothing logs request URLs (`infra/Caddyfile` has no `log` directive; no Tomcat access log); whoever adds access logging must strip or redact `q` (constitution §5: no full personal data in logs). The admin's own browser history keeps it.
 24. (F2, F5) The pin lookup after create sends `q=<email>`, `page=0`, `size=100` and pins the item whose `id` equals the created id. If the lookup fails, or finds no matching id, while the list reload succeeds: no error, no badge, the issued link shows above the list. If the email is longer than 200 characters, the lookup is not sent and the result is the same. The combinations of list reload and lookup outcomes are covered by scenarios; R3-S5 is about the list reload failing; R3-S8 names the held request (the by-email lookup).
 25. (Q2) A pager press during the typing pause cancels the pending search: the field returns to the URL's `q` and the pager moves.
 26. (F16) When a repeated pin lookup fails while the pin lasts, the pin ends and focus moves to "Add teacher" (when focus was on the pinned row or would otherwise be lost); a scenario covers it (R2-S22).
+27. To stay within 6 requirements, the change adds a MODIFIED `web-client` R24 (R24-S1: 93 names, naming `--search-width` in the list; R24-S2: the value list carries `--search-width` `22rem`; the rest of R24 copied unchanged) in the existing `web-client` delta file, and drops the `list-paging` R1 delta (decision 21: naming name and email as the matched fields) from this change; decision 21 is moved to #327.
 
 ## Research angles
 
@@ -44,7 +45,8 @@ The admin teachers page loads every teacher at once and has no search. With abou
 
 - `web-admin-teachers`: R1 (paged list, count is `total`), R2 and R3 (the new teacher is pinned into the current view) are modified; new R6 (search and pager, one requirement because of the limit of 6 requirements).
 - `web-client` R36 and R36-S9: a query-only change made by a page's own controls does not move focus to the h1; new scenario R36-S28 (decision 22).
-- `list-paging` R1: the text names the matched fields, name or email. No scenario changes.
+- `web-client` R24: R24-S1 now lists 93 token names and R24-S2 the value of the new token `--search-width` (decision 27).
+- `list-paging` R1 is not changed here; naming the matched fields is moved to #327 (decisions 21, 27).
 - Frontend only: `listTeachersPage`, URL state for `q` and `page`, a debounce hook, `SearchField`, `Pager` and a visually hidden live status in `src/ui`, the token `--search-width`, i18n (en and ru), `AppFrame` skips the h1 focus for the page's own query-only navigation, design-code docs.
 
 ## Out of scope
@@ -53,4 +55,4 @@ Search and paging for the teacher's students and courses pages (#327); #73 and #
 
 ## Impact
 
-Specs: `web-admin-teachers` R1, R2, R3 modified and R6 added; `web-client` R36 modified; `list-paging` R1 modified (6 requirements in total). Tests: `AdminTeachersPage.test.tsx` ("A two-page teacher list shows every row…" is replaced) and `adminTeachers.spec.ts` change; stubs match `/api/admin/teachers` by path, so most stay valid. Design docs: `.agents/design/design-code.md` (Data table, Deferred, Fields, Accessibility).
+Specs: `web-admin-teachers` R1, R2, R3 modified and R6 added; `web-client` R36 and R24 modified (6 requirements in total). Tests: `AdminTeachersPage.test.tsx` ("A two-page teacher list shows every row…" is replaced) and `adminTeachers.spec.ts` change; stubs match `/api/admin/teachers` by path, so most stay valid. Design docs: `.agents/design/design-code.md` (Data table, Deferred, Fields, Accessibility).

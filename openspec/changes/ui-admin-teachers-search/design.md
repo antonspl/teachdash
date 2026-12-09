@@ -17,7 +17,7 @@ The backend pages and searches the teacher list already (`list-paging` R1). The 
 
 - Request logging (decision 23): the search text, a name or an email, is in the page URL and in `GET /api/admin/teachers?q=` query strings, and the pin lookup sends the full email as `q`. Today nothing logs request URLs: `infra/Caddyfile` has no `log` directive and Tomcat has no access log. Whoever adds access logging must strip or redact `q` (constitution §5: no full personal data in logs). The admin's own browser history keeps the search text.
 - Scenario titles: the validator refuses a renamed or dropped scenario in a MODIFIED requirement, so R2-S8 keeps the title "The new teacher stays first until a reload" and R3-S5 "Link stays when the list fails to reload"; their text is the current rule (the pin ends at the next search or page change; the list reload failing with the pin shown).
-- `list-paging` and the other `web-admin-teachers` pieces are as in the proposal; R6 holds search and pager together because of the limit of 6 requirements (R7 of the first draft is now R6-S14 to R6-S24).
+- `list-paging` is not changed in this change (naming the matched fields moved to #327); the other `web-admin-teachers` pieces are as in the proposal; `web-client` R24 follows the new token (93 names); R6 holds search and pager together because of the limit of 6 requirements (R7 of the first draft is now R6-S14 to R6-S24).
 
 ## UI design
 

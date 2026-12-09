@@ -7,6 +7,7 @@ Each task lands its tests with "[<scenario ID>]" at the start of the title where
 - [x] 1.3 `useDebouncedCallback` hook (300 ms; `flush` for Enter cancels the timer and runs at once; `cancel` for a location change the search did not make and for a pager press; cleared on unmount)
 - [x] 1.4 i18n: `adminTeachers.search.*` and `adminTeachers.pager.*` (en and ru, plural forms `_one/_few/_many/_other` where needed) as in design.md; `i18n/parity.ts` check passes
 - [x] 1.5 Tests: [web-admin-teachers/R6-S1] (field and label), [web-admin-teachers/R6-S24] (pager row at 360, en and ru, a Playwright test on `/admin`: not done here, moved to task 3.3 because `/admin` shows no pager before group 3), Vitest for `Pager` (disabled ends, names) and the hook (one call per pause, Enter flush, cancel)
+- [x] 1.6 [web-client/R24-S1] `styles/tokens.test.ts`: the literal token list gains `--search-width` `22rem` (93 names), so R24-S1 and R24-S2 hold
 
 Slice run: `cd frontend && npx vitest run` and targeted Playwright for the new ui pieces if any, then `npx tsc --noEmit`.
 
@@ -36,12 +37,12 @@ Slice run: Vitest and targeted Playwright (desktop-chromium, `--grep-invert zsho
 
 ## 5. Design docs (docs only)
 
-- [ ] 5.1 Update `.agents/design/design-code.md`: "Components/Data table" (search and pager are shipped, with the toolbar row), "Deferred" (remove admin search and paging), "Components/Fields" (the search field), "Buttons, icons and tooltips" (the pager's icon-only chevrons), "Accessibility" (the focus rule: a view change focuses the heading, but a query-only change made by a page's own controls does not; a link to the same path does), the token `--search-width` in the token list; `.agents/design/index.md` only if a heading changes
+- [ ] 5.1 Update `.agents/design/design-code.md`: "Components/Data table" (search and pager are shipped, with the toolbar row), "Deferred" (remove admin search and paging), "Components/Fields" (the search field), "Buttons, icons and tooltips" (the pager's icon-only chevrons), "Accessibility" (the focus rule: a view change focuses the heading, but a query-only change made by a page's own controls does not; a link to the same path does), the token `--search-width` (`22rem`, "search field width") as a new row of the "Layout" table under "Tokens", so that web-client R24's "exactly the design-code token tables" holds; `.agents/design/index.md` only if a heading changes
 
 ## 6. Workflow follow-up
 
 - [ ] 6.1 The test-runner runs the full suite on desktop-chromium, phone-chrome and phone-safari after the last slice
 - [ ] 6.2 Final shots per the shot list in design.md and the live-check items, then the visual review
 - [ ] 6.3 Code review gate
-- [ ] 6.4 Archive the change in the same PR (sync `web-admin-teachers` R1, R2, R3, R6, `web-client` R36 and `list-paging` R1)
+- [ ] 6.4 Archive the change in the same PR (sync `web-admin-teachers` R1, R2, R3, R6, `web-client` R24, R36)
 - [ ] 6.5 Mark the PR ready for the final code owner review
