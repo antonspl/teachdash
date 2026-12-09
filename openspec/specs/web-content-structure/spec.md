@@ -7,7 +7,7 @@ The teacher's Courses page in the web client: listing the teacher's courses, cre
 
 ### Requirement: R1 Course list
 
-The teacher's page `/teacher` SHALL be the Courses page: the `h1` "Courses", the primary "Add course" in the page header and the teacher's own courses from `GET /api/teacher/courses` in a named table (Title, Language, Actions), newest first, each title a link to the course page `/teacher/courses/{id}`, with a "Rename" row action. It SHALL show loading, empty and error states, fit a phone without horizontal scroll, wrap long titles, and take its text from the translation resources in `en` and `ru`.
+The teacher's page `/teacher` SHALL be the Courses page: the `h1` "Courses", the primary "Add course" in the page header and the teacher's own courses from `GET /api/teacher/courses` in a named table (Title, Language, Actions), newest first, each title a link to the course page `/teacher/courses/{id}`, with a "Rename" row action. The page SHALL load the courses with `?page=&size=100` page by page until it holds as many courses as the response's `total` and show them all in the order received; a failed request or a response that is not a page `{items, total}` SHALL show the error state, never an empty list. It SHALL show loading, empty and error states, fit a phone without horizontal scroll, wrap long titles, and take its text from the translation resources in `en` and `ru`.
 
 #### Scenario: web-content-structure/R1-S1 Each course is shown with its title and language
 - **GIVEN** the backend returns, newest first, the course "English B1" (instruction language `en`, no target language) and the course "Russian for beginners" (instruction language `en`, target language `ru`)
@@ -25,7 +25,7 @@ The teacher's page `/teacher` SHALL be the Courses page: the `h1` "Courses", the
 - **AND** the admin and the student see no "Courses" item in the rail or the phone tab bar, and a student opening `/teacher` is sent to `/student` as web-auth R2-S4 says
 
 #### Scenario: web-content-structure/R1-S3 No courses yet
-- **GIVEN** the backend returns an empty list
+- **GIVEN** the backend returns a page with no items and `total` 0
 - **WHEN** the teacher opens `/teacher`
 - **THEN** the header shows the h1 and the primary "Add course" button, and the page body shows the text "No courses yet. Use the button above to add the first one." (Russian «Курсов пока нет. Добавьте первый курс кнопкой выше.») with no table and no second "Add course" button
 

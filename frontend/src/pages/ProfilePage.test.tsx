@@ -138,7 +138,8 @@ test("[web-profile/R1-S4] Profile Back has a localized label and opens the user'
       for (const path of ['/profile', '/Profile/']) {
         fetchMock.mockImplementation((url: string) => {
           if (url === '/api/me') return userResponse(role)
-          if (url === '/api/admin/teachers') return Response.json([])
+          if (url.startsWith('/api/admin/teachers'))
+            return Response.json({ items: [], total: 0 })
           return languagesResponse()
         })
         const view = open(path)

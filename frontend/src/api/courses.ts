@@ -1,4 +1,5 @@
 import { apiRequest } from './client'
+import { fetchAllPages } from './pages'
 
 export type Course = {
   id: string
@@ -33,12 +34,7 @@ function toCourse(raw: unknown): Course {
 
 // The backend returns the newest course first.
 export async function listCourses(signal?: AbortSignal): Promise<Course[]> {
-  const response = await apiRequest('teacher/courses', { signal })
-  const body = (await response.json()) as unknown
-  if (!Array.isArray(body)) {
-    throw new Error('Response is not a list')
-  }
-  return body.map(toCourse)
+  return fetchAllPages('teacher/courses', toCourse, signal)
 }
 
 export async function createCourse(course: NewCourse): Promise<Course> {

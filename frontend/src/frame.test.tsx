@@ -67,13 +67,13 @@ function backend(
   const all: Record<string, Handler> = {
     me: () => userResponse(role, name),
     languages: () => Response.json([{ code: 'en', content: false }]),
-    'admin/teachers': () => Response.json([]),
-    'teacher/courses': () => Response.json([]),
-    'teacher/students': () => Response.json([]),
+    'admin/teachers': () => Response.json({ items: [], total: 0 }),
+    'teacher/courses': () => Response.json({ items: [], total: 0 }),
+    'teacher/students': () => Response.json({ items: [], total: 0 }),
     ...routes,
   }
   fetchMock.mockImplementation((url: string) => {
-    const handler = all[url.replace('/api/', '')]
+    const handler = all[url.replace('/api/', '').split('?')[0]]
     return Promise.resolve(
       handler ? handler() : problem(401, 'UNAUTHENTICATED'),
     )
@@ -82,7 +82,7 @@ function backend(
 
 function calls(path: string) {
   return fetchMock.mock.calls.filter(
-    (call) => String(call[0]) === `/api/${path}`,
+    (call) => String(call[0]).split('?')[0] === `/api/${path}`,
   )
 }
 

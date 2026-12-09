@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { chooseLanguage, createTeacherAndLoginInUi } from './accounts'
+import { chooseLanguage, createTeacherAndLoginInUi, pageOf } from './accounts'
 import { settle, stableBox } from './layout'
 
 const longTitle = 'Я'.repeat(200)
@@ -28,10 +28,10 @@ async function rowTitles(page: Page) {
 }
 
 async function mockCourses(page: Page) {
-  await page.route('**/api/teacher/courses', (route) =>
+  await page.route('**/api/teacher/courses?*', (route) =>
     route.request().method() === 'GET'
       ? route.fulfill({
-          json: [
+          json: pageOf([
             {
               id: '1',
               title: longTitle,
@@ -44,7 +44,7 @@ async function mockCourses(page: Page) {
               instructionLanguage: 'en',
               targetLanguage: 'ru',
             },
-          ],
+          ]),
         })
       : route.fallback(),
   )
@@ -396,10 +396,10 @@ test('[web-content-structure/R4-S3] Keyboard order, Escape and focus return', as
     'Mobile WebKit emulation moves no focus with the Tab key',
   )
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
-  await page.route('**/api/teacher/courses', (route) =>
+  await page.route('**/api/teacher/courses?*', (route) =>
     route.request().method() === 'GET'
       ? route.fulfill({
-          json: [
+          json: pageOf([
             {
               id: '1',
               title: 'English B1',
@@ -412,7 +412,7 @@ test('[web-content-structure/R4-S3] Keyboard order, Escape and focus return', as
               instructionLanguage: 'en',
               targetLanguage: 'ru',
             },
-          ],
+          ]),
         })
       : route.fallback(),
   )
@@ -511,17 +511,17 @@ test('The skip link moves focus to the main area without outlining it', async ({
 })
 
 async function mockOneCourse(page: Page) {
-  await page.route('**/api/teacher/courses', (route) =>
+  await page.route('**/api/teacher/courses?*', (route) =>
     route.request().method() === 'GET'
       ? route.fulfill({
-          json: [
+          json: pageOf([
             {
               id: 'c1',
               title: 'English B1',
               instructionLanguage: 'en',
               targetLanguage: null,
             },
-          ],
+          ]),
         })
       : route.fallback(),
   )

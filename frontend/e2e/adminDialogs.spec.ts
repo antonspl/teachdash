@@ -13,6 +13,8 @@ import { holdRequest } from './hold'
 import { stableBox } from './layout'
 
 const TEACHERS = '**/api/admin/teachers'
+// The list refresh is a GET with a query; the create is a POST on the bare path.
+const TEACHERS_LIST = '**/api/admin/teachers?*'
 const DEACTIVATE = '**/api/admin/teachers/*/deactivate'
 
 async function openAdminWithTeacher(page: Page, name = 'Anna Petrova') {
@@ -201,7 +203,7 @@ test('[web-client/R32-S4] Reactivate receives replacement focus unless the admin
       await refresh
       await route.continue()
     }
-    await page.route(TEACHERS, holdRefresh)
+    await page.route(TEACHERS_LIST, holdRefresh)
     try {
       const dialog = page.getByRole('dialog')
       await button(dialog, en.adminTeachers.deactivate.confirm).click()
@@ -214,7 +216,7 @@ test('[web-client/R32-S4] Reactivate receives replacement focus unless the admin
     const reactivate = button(row, en.adminTeachers.actions.reactivate)
     await expect(reactivate).toBeVisible()
     await expect(moveFocus ? add : reactivate).toBeFocused()
-    await page.unroute(TEACHERS, holdRefresh)
+    await page.unroute(TEACHERS_LIST, holdRefresh)
   }
 })
 

@@ -1,4 +1,5 @@
 import { apiRequest } from './client'
+import { fetchAllPages } from './pages'
 
 export type TeacherStatus = 'ACTIVE' | 'WAITING' | 'DEACTIVATED'
 
@@ -61,9 +62,7 @@ export function teacherStatus(teacher: Teacher): TeacherStatus {
 }
 
 export async function listTeachers(signal?: AbortSignal): Promise<Teacher[]> {
-  const response = await apiRequest('admin/teachers', { signal })
-  const body = await readJson(response)
-  return Array.isArray(body) ? body.map(toTeacher) : []
+  return fetchAllPages('admin/teachers', toTeacher, signal)
 }
 
 // Returns the new teacher's id and the set-password link.

@@ -396,8 +396,8 @@ class StudentLanguageTest extends ApiTest {
 
 		// then the list shows the native languages and the details show "ru"
 		list.then().statusCode(200)
-				.body("find { it.id == '" + anna + "' }.nativeLanguage", equalTo("ru"))
-				.body("find { it.id == '" + ben + "' }.nativeLanguage", equalTo("en"));
+				.body("items.find { it.id == '" + anna + "' }.nativeLanguage", equalTo("ru"))
+				.body("items.find { it.id == '" + ben + "' }.nativeLanguage", equalTo("en"));
 		details.then().statusCode(200).body("nativeLanguage", equalTo("ru"));
 	}
 

@@ -1,5 +1,6 @@
 package com.teachdash.accounts.api;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.lessThan;
@@ -45,7 +46,7 @@ class TeacherManagementTest extends ApiTest {
 		response.then().body("$", not(hasKey("nativeLanguage")));
 		// and the teacher's list item has nativeLanguage "pl"
 		list.then().statusCode(200)
-				.body("find { it.email == 'anna@example.com' }.nativeLanguage", equalTo("pl"));
+				.body("items.find { it.email == 'anna@example.com' }.nativeLanguage", equalTo("pl"));
 		// and a login before the password is set gets 401 with code INVALID_CREDENTIALS
 		login.then().statusCode(401).body("code", equalTo("INVALID_CREDENTIALS"));
 	}
@@ -176,8 +177,8 @@ class TeacherManagementTest extends ApiTest {
 		// then each list item has an active field with the right value
 		response.then()
 				.statusCode(200)
-				.body("find { it.email == 'active@example.com' }.active", equalTo(true))
-				.body("find { it.email == 'inactive@example.com' }.active", equalTo(false));
+				.body("items.find { it.email == 'active@example.com' }.active", equalTo(true))
+				.body("items.find { it.email == 'inactive@example.com' }.active", equalTo(false));
 	}
 
 	@Test
@@ -195,7 +196,7 @@ class TeacherManagementTest extends ApiTest {
 		created.then().statusCode(201);
 		response.then()
 				.statusCode(200)
-				.body("find { it.email == 'anna@example.com' }.hasPassword", equalTo(false));
+				.body("items.find { it.email == 'anna@example.com' }.hasPassword", equalTo(false));
 	}
 
 	@Test
@@ -217,9 +218,9 @@ class TeacherManagementTest extends ApiTest {
 		linkUsed.then().statusCode(200);
 		response.then()
 				.statusCode(200)
-				.body("find { it.email == 'anna@example.com' }.hasPassword", equalTo(true));
+				.body("items.find { it.email == 'anna@example.com' }.hasPassword", equalTo(true));
 		// and its fields are exactly id, name, email, role, timeZone, nativeLanguage, active and hasPassword
-		Map<String, Object> item = response.path("find { it.email == 'anna@example.com' }");
+		Map<String, Object> item = response.path("items.find { it.email == 'anna@example.com' }");
 		assertEquals(
 				Set.of("id", "name", "email", "role", "timeZone", "nativeLanguage", "active", "hasPassword"),
 				item.keySet());
@@ -239,8 +240,50 @@ class TeacherManagementTest extends ApiTest {
 		// then hasPassword is true for the first teacher and false for the second
 		response.then()
 				.statusCode(200)
-				.body("find { it.email == 'with@example.com' }.hasPassword", equalTo(true))
-				.body("find { it.email == 'without@example.com' }.hasPassword", equalTo(false));
+				.body("items.find { it.email == 'with@example.com' }.hasPassword", equalTo(true))
+				.body("items.find { it.email == 'without@example.com' }.hasPassword", equalTo(false));
+	}
+
+	@Test
+	@DisplayName("[accounts/R12-S4] Admin searches teachers by name or email")
+	void adminSearchesTeachersByNameOrEmail() {
+		// given a logged-in admin and the teachers "Анна Петрова" (anna@example.com), "Boris Smith" (petrov.b@example.com) and "Clara Jones" (clara@example.com)
+		TestClient admin = loggedInAdmin();
+		createUser("TEACHER", "Анна Петрова", "anna@example.com", "teacher-pass-1", true);
+		createUser("TEACHER", "Boris Smith", "petrov.b@example.com", "teacher-pass-1", true);
+		createUser("TEACHER", "Clara Jones", "clara@example.com", "teacher-pass-1", true);
+
+		// when the admin lists teachers with q "петр", and then with q "PETROV.B@"
+		var byName = admin.getWithQuery("/api/admin/teachers", "q", "петр");
+		var byEmail = admin.getWithQuery("/api/admin/teachers", "q", "PETROV.B@");
+
+		// then the first response is 200 with items "Анна Петрова" only and total 1, the second is 200 with items "Boris Smith" only and total 1, and the admin account is in neither
+		byName.then().statusCode(200)
+				.body("items.name", contains("Анна Петрова"))
+				.body("total", equalTo(1));
+		byEmail.then().statusCode(200)
+				.body("items.name", contains("Boris Smith"))
+				.body("total", equalTo(1));
+	}
+
+	@Test
+	@DisplayName("[accounts/R12-S5] Teachers are ordered by name across alphabets")
+	void teachersAreOrderedByNameAcrossAlphabets() {
+		// given a logged-in admin and the teachers "Boris", "anna", "Ёлка", "Анна" and "яна"
+		TestClient admin = loggedInAdmin();
+		createUser("TEACHER", "Boris", "t1@example.com", "teacher-pass-1", true);
+		createUser("TEACHER", "anna", "t2@example.com", "teacher-pass-1", true);
+		createUser("TEACHER", "Ёлка", "t3@example.com", "teacher-pass-1", true);
+		createUser("TEACHER", "Анна", "t4@example.com", "teacher-pass-1", true);
+		createUser("TEACHER", "яна", "t5@example.com", "teacher-pass-1", true);
+
+		// when the admin lists teachers
+		var response = admin.get("/api/admin/teachers");
+
+		// then the names in items are "anna", "Boris", "Анна", "Ёлка", "яна" in that order, and total is 5
+		response.then().statusCode(200)
+				.body("items.name", contains("anna", "Boris", "Анна", "Ёлка", "яна"))
+				.body("total", equalTo(5));
 	}
 
 	@Test

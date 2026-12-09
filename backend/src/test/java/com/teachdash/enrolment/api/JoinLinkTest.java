@@ -86,7 +86,7 @@ class JoinLinkTest extends ApiTest {
 		// and the next request is not rejected for CSRF
 		nextRequest.then().statusCode(200);
 		// and the student is in teacher A's list, and teacher A is the student's only teacher
-		teacher.get(STUDENTS).then().statusCode(200).body("id", contains(studentId));
+		teacher.get(STUDENTS).then().statusCode(200).body("items.id", contains(studentId));
 		visitor.get("/api/student/teachers").then().statusCode(200).body("id", contains(teacherA.toString()));
 		// and the student logs in with "new-password-1" and has the role student
 		TestClient loggedIn = newClient();
@@ -359,7 +359,7 @@ class JoinLinkTest extends ApiTest {
 		}
 		// and no account is created, and teacher A's list is empty
 		assertEquals(usersBefore, userCount());
-		teacherA2.get(STUDENTS).then().statusCode(200).body("$", empty());
+		teacherA2.get(STUDENTS).then().statusCode(200).body("items", empty()).body("total", equalTo(0));
 	}
 
 	@Test

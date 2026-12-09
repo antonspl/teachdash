@@ -40,7 +40,9 @@ class StudentRemovalTest extends ApiTest {
 
 		// then the response is 204, the student is not in teacher A's list, teacher A is not in the student's list
 		response.then().statusCode(204);
-		teacher.get(STUDENTS).then().statusCode(200).body("id", not(hasItem(student.toString())));
+		teacher.get(STUDENTS).then().statusCode(200)
+				.body("items.id", not(hasItem(student.toString())))
+				.body("total", equalTo(0));
 		studentClient.get(TEACHERS).then().statusCode(200).body("id", not(hasItem(teacherA.toString())));
 		// and the student can still log in
 		newClient().login("student@example.com", "student-pass-1").then().statusCode(200);
@@ -89,7 +91,7 @@ class StudentRemovalTest extends ApiTest {
 		// then both responses are 404 with code NOT_FOUND, the student is still in teacher B's list, and the link still sets the password
 		foreign.then().statusCode(404).body("code", equalTo("NOT_FOUND"));
 		unknown.then().statusCode(404).body("code", equalTo("NOT_FOUND"));
-		b.get(STUDENTS).then().statusCode(200).body("id", hasItem(student.toString()));
+		b.get(STUDENTS).then().statusCode(200).body("items.id", hasItem(student.toString()));
 		newClient().post("/api/password-links", Map.of("token", token, "password", "new-password-1"))
 				.then().statusCode(200);
 	}
@@ -193,7 +195,7 @@ class StudentRemovalTest extends ApiTest {
 		// and the join response is 200
 		join.then().statusCode(200);
 		// and the student is in teacher A's list
-		teacher.get(STUDENTS).then().statusCode(200).body("id", contains(student.toString()));
+		teacher.get(STUDENTS).then().statusCode(200).body("items.id", contains(student.toString()));
 	}
 
 	@Test
@@ -256,8 +258,8 @@ class StudentRemovalTest extends ApiTest {
 		join.then().statusCode(200);
 		byA.then().statusCode(409).body("code", equalTo("STUDENT_EXISTS"));
 		// and the student is in teacher B's list and not in teacher A's
-		b.get(STUDENTS).then().statusCode(200).body("id", hasItem(student.toString()));
-		a.get(STUDENTS).then().statusCode(200).body("id", not(hasItem(student.toString())));
+		b.get(STUDENTS).then().statusCode(200).body("items.id", hasItem(student.toString()));
+		a.get(STUDENTS).then().statusCode(200).body("items.id", not(hasItem(student.toString())));
 		// and teacher B's request for the student's details returns 200 and teacher A's returns 404
 		b.get(STUDENTS + "/" + student).then().statusCode(200);
 		a.get(STUDENTS + "/" + student).then().statusCode(404);
@@ -283,7 +285,7 @@ class StudentRemovalTest extends ApiTest {
 		// then both responses are 403, and the student is still in teacher A's list
 		byStudent.then().statusCode(403);
 		byAdmin.then().statusCode(403);
-		teacher.get(STUDENTS).then().statusCode(200).body("id", hasItem(student.toString()));
+		teacher.get(STUDENTS).then().statusCode(200).body("items.id", hasItem(student.toString()));
 	}
 
 	@Test
@@ -301,7 +303,7 @@ class StudentRemovalTest extends ApiTest {
 
 		// then the response is 401 with code UNAUTHENTICATED, and the student is still in teacher A's list
 		response.then().statusCode(401).body("code", equalTo("UNAUTHENTICATED"));
-		teacher.get(STUDENTS).then().statusCode(200).body("id", hasItem(student.toString()));
+		teacher.get(STUDENTS).then().statusCode(200).body("items.id", hasItem(student.toString()));
 	}
 
 	@Test
@@ -318,7 +320,7 @@ class StudentRemovalTest extends ApiTest {
 
 		// then the response is 403 with code CSRF_INVALID, and the student is still in teacher A's list
 		response.then().statusCode(403).body("code", equalTo("CSRF_INVALID"));
-		teacher.get(STUDENTS).then().statusCode(200).body("id", hasItem(student.toString()));
+		teacher.get(STUDENTS).then().statusCode(200).body("items.id", hasItem(student.toString()));
 	}
 
 	@Test
@@ -337,6 +339,6 @@ class StudentRemovalTest extends ApiTest {
 
 		// then the response is 204, and teacher A's list contains S2 only
 		response.then().statusCode(204);
-		teacher.get(STUDENTS).then().statusCode(200).body("id", contains(s2.toString()));
+		teacher.get(STUDENTS).then().statusCode(200).body("items.id", contains(s2.toString()));
 	}
 }

@@ -57,7 +57,7 @@ class TeacherDeactivationTest extends ApiTest {
 		// and the response for S2's link is 410 with code LINK_INVALID
 		linkS2.then().statusCode(410).body("code", equalTo("LINK_INVALID"));
 		// and S3 is still in teacher B's list, and S3 logs in with "new-password-3"
-		teacherBClient.get(STUDENTS).then().statusCode(200).body("id", contains(s3.toString()));
+		teacherBClient.get(STUDENTS).then().statusCode(200).body("items.id", contains(s3.toString()));
 		linkS3.then().statusCode(200);
 		newClient().login("s3@example.com", "new-password-3").then().statusCode(200);
 	}
@@ -87,7 +87,7 @@ class TeacherDeactivationTest extends ApiTest {
 		// and the join response is 200
 		join.then().statusCode(200);
 		// and the student is in teacher B's list
-		b.get(STUDENTS).then().statusCode(200).body("id", contains(student.toString()));
+		b.get(STUDENTS).then().statusCode(200).body("items.id", contains(student.toString()));
 		// and teacher B is the only entry in the student's list of teachers
 		studentClient.get(TEACHERS).then().statusCode(200).body("id", contains(teacherB.toString()));
 	}
@@ -178,7 +178,7 @@ class TeacherDeactivationTest extends ApiTest {
 		first.then().statusCode(204);
 		second.then().statusCode(204);
 		// and the student is still in teacher B's list
-		b.get(STUDENTS).then().statusCode(200).body("id", contains(student.toString()));
+		b.get(STUDENTS).then().statusCode(200).body("items.id", contains(student.toString()));
 	}
 
 	@Test

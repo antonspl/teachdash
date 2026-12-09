@@ -3,7 +3,6 @@ package com.teachdash.courses.domain;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 import java.util.UUID;
 
 import org.postgresql.util.PSQLException;
@@ -15,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.teachdash.accounts.persistence.UserRepository;
 import com.teachdash.common.ApiException;
+import com.teachdash.common.search.LikePattern;
+import com.teachdash.common.search.PagedResponse;
 import com.teachdash.courses.persistence.CourseRepository;
 
 @Service
@@ -89,8 +90,12 @@ public class CourseService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<Course> list(UUID teacherId) {
-		return courses.findByTeacher(teacherId);
+	public PagedResponse<Course> listPage(UUID teacherId, String q, int page, int size) {
+		String pattern = LikePattern.forSearch(q);
+		long offset = (long) page * size;
+		return new PagedResponse<>(
+				courses.findPageByTeacher(teacherId, pattern, size, offset),
+				courses.countPageByTeacher(teacherId, pattern));
 	}
 
 	@Transactional(readOnly = true)

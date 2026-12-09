@@ -1,7 +1,6 @@
 package com.teachdash.enrolment.api;
 
 import java.security.Principal;
-import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -11,10 +10,12 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.teachdash.accounts.api.dto.LinkResponse;
+import com.teachdash.common.search.PagedResponse;
 import com.teachdash.enrolment.api.dto.RegisterStudentRequest;
 import com.teachdash.enrolment.api.dto.RegisteredStudent;
 import com.teachdash.enrolment.api.dto.UpdateStudentLanguageRequest;
@@ -24,8 +25,12 @@ import com.teachdash.enrolment.domain.StudentLanguageService;
 import com.teachdash.enrolment.domain.StudentRegistrationService;
 import com.teachdash.enrolment.domain.StudentRemovalService;
 import com.teachdash.enrolment.domain.StudentResetLinkService;
+import com.teachdash.enrolment.domain.UserSummary;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 
 @RestController
 class TeacherStudentController {
@@ -65,9 +70,14 @@ class TeacherStudentController {
 	}
 
 	@GetMapping("/api/teacher/students")
-	List<UserSummaryResponse> listStudents(Principal principal) {
+	PagedResponse<UserSummaryResponse> listStudents(
+			@RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+			@RequestParam(required = false) @Size(max = 200) String q,
+			Principal principal) {
 		UUID teacherId = UUID.fromString(principal.getName());
-		return UserSummaryResponse.from(queries.studentsOfTeacher(teacherId));
+		PagedResponse<UserSummary> result = queries.studentsPageOfTeacher(teacherId, q, page, size);
+		return new PagedResponse<>(UserSummaryResponse.from(result.items()), result.total());
 	}
 
 	@GetMapping("/api/teacher/students/{id}")
