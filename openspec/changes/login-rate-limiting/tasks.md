@@ -2,10 +2,10 @@
 
 ## 1. Failing tests
 
-Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@DisplayName("[<scenario ID>] ...")`, with `// given`, `// when`, `// then`. Follow `JoinLinkRateLimitTest`: limits through `@TestPropertySource`, the client IP through `X-Forwarded-For`, windows moved with `testClock`; create accounts directly in SQL. Red rules of constitution section 2 apply: each test fails at its THEN step (a missing 429), not in setup.
+Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@DisplayName("[<scenario ID>] ...")`, with `// given`, `// when`, `// then`. Follow `JoinLinkRateLimitTest`: limits through `@TestPropertySource`, the client IP through `X-Forwarded-For`, windows moved with `testClock`; create accounts directly in SQL. Limiter counters survive across test methods in a context, so each test method uses its own distinct `X-Forwarded-For` IP and its own distinct email, and every GIVEN "used up the limit" is on that fresh key. Add the four login properties (very high IP max, high email max) to `backend/src/test/resources/application-test.properties` in this pass, as for join and preview; the new tests override them with `@TestPropertySource`. Red rules of constitution section 2 apply: each test fails at its THEN step (a missing 429), not in setup.
 
-- [ ] 1.1 `accounts/R14-S1` to `R14-S5` in `LoginIpRateLimitTest` (package `com.teachdash.accounts.api`); S5 counts password hash checks the way `LoginTimingTest` does. Verify each fails at its THEN step.
-- [ ] 1.2 `accounts/R15-S1` to `R15-S8` in `LoginEmailRateLimitTest`, with a high IP limit set in the test properties; S5 counts hash checks as in 1.1. Verify each fails at its THEN step.
+- [ ] 1.1 `accounts/R14-S1` to `R14-S6` in `LoginIpRateLimitTest` (package `com.teachdash.accounts.api`); S5 counts password hash checks the way `LoginTimingTest` does. Verify each fails at its THEN step.
+- [ ] 1.2 `accounts/R15-S1` to `R15-S9` in `LoginEmailRateLimitTest`, with a high IP limit set in the test properties; S5 counts hash checks as in 1.1. Verify each fails at its THEN step.
 - [ ] 1.3 Add no stub unless a test cannot compile without one; run the backend tests and `scripts/check-scenario-coverage.sh`. Push and stop for test review.
 
 ## 2. Engineer approves tests in the PR
@@ -14,9 +14,9 @@ Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@Display
 
 ## 3. Backend implementation
 
-- [ ] 3.1 Add the `/api/auth/login` path and the two IP properties to the filter (design 1, 6); verify R14-S1 to R14-S5 pass.
-- [ ] 3.2 Add `LoginEmailLimiter`, the `ApiException` rate-limited factory with the `Retry-After` header in `ApiExceptionHandler`, and the flow in `AccountService.authenticate` (design 2 to 5); verify R15-S1 to R15-S8 pass.
-- [ ] 3.3 Run the full backend suite: `LoginTest`, `LoginTimingTest` and other login-heavy tests stay green with the default limits (design 11); run `scripts/check-scenario-coverage.sh`; confirm no email, password or IP is logged.
+- [ ] 3.1 Add the `/api/auth/login` path and the two IP properties to the filter (design 1, 6); verify R14-S1 to R14-S6 pass.
+- [ ] 3.2 Add `LoginEmailLimiter`, the `ApiException` rate-limited factory with the `Retry-After` header in `ApiExceptionHandler`, and the flow in `AccountService.authenticate` (design 2 to 5); verify R15-S1 to R15-S9 pass.
+- [ ] 3.3 Run the full backend suite: `LoginTest`, `LoginTimingTest` and other login-heavy tests stay green with the raised limits from `application-test.properties` (design 11); run `scripts/check-scenario-coverage.sh`; confirm no email, password or IP is logged.
 
 ## Workflow follow-up
 
