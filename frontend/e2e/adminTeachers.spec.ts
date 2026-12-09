@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import {
@@ -449,3 +449,157 @@ for (const [code, texts] of [
     ).toBeLessThanOrEqual(360)
   })
 }
+
+// ---- The pager (R6-S16 to R6-S18, R6-S24, web-client R36-S28) ----
+
+// The backend has 45 teachers: the list answers by its page (20 rows a page).
+async function stub45Teachers(page: Page) {
+  await page.route('**/api/admin/teachers?*', (route) => {
+    const params = new URL(route.request().url()).searchParams
+    const from = Number(params.get('page')) * Number(params.get('size'))
+    const items = Array.from({ length: 45 }, (_, index) => ({
+      id: String(900 + index),
+      name: `Pager Person ${String(index + 1).padStart(2, '0')}`,
+      email: `pager${index + 1}@example.com`,
+      role: 'TEACHER',
+      timeZone: 'UTC',
+      active: true,
+      hasPassword: true,
+    })).slice(from, from + 20)
+    return route.fulfill({ json: { items, total: 45 } })
+  })
+}
+
+for (const [code, texts] of [
+  ['en', en],
+  ['ru', ru],
+] as const) {
+  test(`[web-admin-teachers/R6-S24] The pager fits a phone screen (${code})`, async ({
+    page,
+  }) => {
+    // given 45 teachers and the admin page 360 pixels wide
+    await stub45Teachers(page)
+    await page.setViewportSize({ width: 360, height: 800 })
+    await loginAsAdminInUi(page)
+    if (code === 'ru') {
+      await chooseLanguage(page, 'ru')
+    }
+
+    // when the page is loaded
+    const pagers = page.getByRole('navigation', {
+      name: texts.adminTeachers.pager.label,
+    })
+    await expect(pagers).toHaveCount(2)
+    await settle(page)
+
+    // then each pager is a full-width row: Previous at the start, the text centred, Next at
+    // the end, each button at least as tall as the control height
+    const text = texts.adminTeachers.pager.page
+      .replace('{{page}}', '1')
+      .replace('{{pages}}', '3')
+    for (const index of [0, 1]) {
+      const pager = pagers.nth(index)
+      const row = await stableBox(pager)
+      const previous = await stableBox(
+        pager.getByRole('button', { name: texts.adminTeachers.pager.previous }),
+      )
+      const next = await stableBox(
+        pager.getByRole('button', { name: texts.adminTeachers.pager.next }),
+      )
+      const label = await stableBox(pager.getByText(text, { exact: true }))
+      expect(row.width).toBeGreaterThan(360 - 2 * 24 - 8)
+      expect(previous.x - row.x).toBeLessThanOrEqual(1)
+      expect(row.x + row.width - (next.x + next.width)).toBeLessThanOrEqual(1)
+      expect(
+        Math.abs(label.x + label.width / 2 - (row.x + row.width / 2)),
+      ).toBeLessThanOrEqual(2)
+      expect(previous.height).toBeGreaterThanOrEqual(40)
+      expect(next.height).toBeGreaterThanOrEqual(40)
+    }
+    const widths = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      viewport: document.documentElement.clientWidth,
+    }))
+    expect(widths.scroll).toBeLessThanOrEqual(widths.viewport)
+  })
+}
+
+test('[web-admin-teachers/R6-S16] The pager keeps focus at the ends, and R6-S17 the bottom press scrolls to the list', async ({
+  page,
+}) => {
+  // given 45 teachers and the admin on page 2 with the keyboard on Next
+  await stub45Teachers(page)
+  await page.setViewportSize({ width: 1280, height: 600 })
+  await loginAsAdminInUi(page)
+  await page.goto('/admin?page=2')
+  const top = page.getByRole('navigation', {
+    name: en.adminTeachers.pager.label,
+  })
+  const next = top.first().getByRole('button', {
+    name: en.adminTeachers.pager.next,
+  })
+  const previous = top.first().getByRole('button', {
+    name: en.adminTeachers.pager.previous,
+  })
+  await expect(page.getByText('Pager Person 21')).toBeVisible()
+  await next.focus()
+
+  // when Enter is pressed
+  await page.keyboard.press('Enter')
+
+  // then Next is disabled and focus is on Previous
+  await expect(next).toBeDisabled()
+  await expect(previous).toBeFocused()
+  await expect(top.first()).toContainText('Page 3 of 3')
+
+  // and the bottom pager's Previous scrolls the list top into view without moving focus
+  await expect(page.getByText('Pager Person 41')).toBeVisible()
+  const bottomPrevious = top.last().getByRole('button', {
+    name: en.adminTeachers.pager.previous,
+  })
+  await bottomPrevious.scrollIntoViewIfNeeded()
+  await bottomPrevious.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Pager Person 21')).toBeVisible()
+  await expect(bottomPrevious).toBeFocused()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(200)
+})
+
+test('[web-admin-teachers/R6-S18] A pager press keeps focus off the heading and [web-client/R36-S28] the rail link focuses it', async ({
+  page,
+}) => {
+  // given 45 teachers and the admin on page 1 with Next focused
+  await stub45Teachers(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await loginAsAdminInUi(page)
+  const heading = page.getByRole('heading', { level: 1 })
+  const next = page
+    .getByRole('navigation', { name: en.adminTeachers.pager.label })
+    .first()
+    .getByRole('button', { name: en.adminTeachers.pager.next })
+  await expect(page.getByText('Pager Person 01')).toBeVisible()
+  await next.focus()
+
+  // when Next is pressed, then Back
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\?page=2$/)
+  await expect(page.getByText('Pager Person 21')).toBeVisible()
+
+  // then the heading did not take focus and the button kept it
+  await expect(heading).not.toBeFocused()
+  await expect(next).toBeFocused()
+  await page.goBack()
+  await expect(page.getByText('Pager Person 01')).toBeVisible()
+  await expect(heading).not.toBeFocused()
+
+  // and the rail link to /admin from ?page=2 focuses the heading
+  await next.focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\?page=2$/)
+  await page
+    .getByRole('navigation', { name: en.rail.label })
+    .getByRole('link', { name: en.rail.teachers })
+    .click()
+  await expect(page).toHaveURL(/\/admin$/)
+  await expect(heading).toBeFocused()
+})

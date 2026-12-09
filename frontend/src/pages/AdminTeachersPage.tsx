@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -21,7 +22,7 @@ import {
 } from '../api/adminTeachers'
 import { ApiError } from '../api/client'
 import { timeZoneOptions, defaultTimeZone } from '../timeZones'
-import { FrameBanner } from '../ui/AppFrame'
+import { FrameBanner, OWN_QUERY_CHANGE } from '../ui/AppFrame'
 import { Button } from '../ui/Button'
 import { ButtonRow } from '../ui/ButtonRow'
 import { DataTable, DataTableRow, type DataTableColumn } from '../ui/DataTable'
@@ -36,6 +37,7 @@ import {
 } from '../ui/IssuedLink'
 import { Page, PageContent } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
+import { Pager } from '../ui/Pager'
 import { SearchField } from '../ui/SearchField'
 import { Select } from '../ui/Select'
 import { StatusBadge } from '../ui/StatusBadge'
@@ -455,8 +457,17 @@ export function AdminTeachersPage() {
   const ownChange = useRef(false)
   // The next response is the answer to a search: it is announced (not a first load, a row
   // action or a retry).
-  const announce = useRef(false)
+  const announce = useRef<'search' | 'page' | false>(false)
   const retryPressed = useRef(false)
+  const listArea = useRef<HTMLDivElement>(null)
+  const errorBox = useRef<HTMLDivElement>(null)
+  const topPrevious = useRef<HTMLButtonElement>(null)
+  const topNext = useRef<HTMLButtonElement>(null)
+  const bottomPrevious = useRef<HTMLButtonElement>(null)
+  const bottomNext = useRef<HTMLButtonElement>(null)
+  // The pager button that has focus now, if any; kept when a press disables it, so the
+  // focus rule can move on from it.
+  const pagerFocus = useRef<RefObject<HTMLButtonElement | null> | null>(null)
 
   useEffect(() => {
     viewRef.current = { q, page }
@@ -510,12 +521,19 @@ export function AdminTeachersPage() {
       setLoading(false)
       setLoaded({ teachers: result.items, total: result.total, ...view })
       if (announce.current) {
-        announce.current = false
+        const pages = Math.ceil(result.total / PAGE_SIZE)
+        const format = new Intl.NumberFormat(i18n.resolvedLanguage)
         setStatus(
-          result.total === 0 && view.q !== ''
-            ? t('adminTeachers.search.noMatchStatus')
-            : t('adminTeachers.search.found', { count: result.total }),
+          announce.current === 'page' && pages > 1
+            ? t('adminTeachers.pager.page', {
+                page: format.format(view.page),
+                pages: format.format(pages),
+              })
+            : result.total === 0 && view.q !== ''
+              ? t('adminTeachers.search.noMatchStatus')
+              : t('adminTeachers.search.found', { count: result.total }),
         )
+        announce.current = false
       }
       if (retryPressed.current) {
         retryPressed.current = false
@@ -541,7 +559,7 @@ export function AdminTeachersPage() {
         )
       }
     }
-  }, [t])
+  }, [t, i18n])
 
   useEffect(() => {
     mounted.current = true
@@ -586,7 +604,7 @@ export function AdminTeachersPage() {
     if (next === viewRef.current.q) {
       return
     }
-    announce.current = true
+    announce.current = 'search'
     ownChange.current = true
     setParamsRef.current(
       (previous) => {
@@ -616,6 +634,92 @@ export function AdminTeachersPage() {
     cancelSearch()
     setDraft(q)
   }, [location.key, q, cancelSearch])
+
+  // A pager press pushes `?page=` (absent for page 1). The field and the typing timer follow
+  // the new location like for Back, so a pending search is dropped.
+  function goToPage(target: number, bottom: boolean) {
+    announce.current = 'page'
+    setSearchParams(
+      (previous) => {
+        const params = new URLSearchParams(previous)
+        if (target <= 1) {
+          params.delete('page')
+        } else {
+          params.set('page', String(target))
+        }
+        return params
+      },
+      { state: OWN_QUERY_CHANGE },
+    )
+    if (bottom) {
+      listArea.current?.scrollIntoView({ behavior: 'auto', block: 'start' })
+    }
+  }
+
+  const pageCount = loaded ? Math.ceil(loaded.total / PAGE_SIZE) : 0
+  const showPager = pageCount > 1
+
+  // Which pager button has focus: a button that is disabled or gone keeps counting, because
+  // that is the case the rule below is for; a real move of focus elsewhere clears it.
+  useEffect(() => {
+    const buttons = [topPrevious, topNext, bottomPrevious, bottomNext]
+    const onIn = (event: FocusEvent) => {
+      pagerFocus.current =
+        buttons.find((button) => button.current === event.target) ?? null
+    }
+    const onOut = (event: FocusEvent) => {
+      const target = event.target as HTMLButtonElement
+      if (target.isConnected && !target.disabled) {
+        pagerFocus.current = null
+      }
+    }
+    document.addEventListener('focusin', onIn)
+    document.addEventListener('focusout', onOut)
+    return () => {
+      document.removeEventListener('focusin', onIn)
+      document.removeEventListener('focusout', onOut)
+    }
+  }, [])
+
+  // Focus never falls to the body from a pager: a pressed button that became disabled hands
+  // focus to the other chevron of its pager; a pager that is gone hands it to "Try again" or
+  // the search field. Without focus in the pager (a click that did not focus) nothing moves.
+  useLayoutEffect(() => {
+    const at = pagerFocus.current
+    if (!at) {
+      return
+    }
+    if (!showPager) {
+      pagerFocus.current = null
+      const retry = errorBox.current?.querySelector('button')
+      ;(retry ?? searchField.current)?.focus()
+      return
+    }
+    if (at.current?.disabled) {
+      const other =
+        at === topPrevious
+          ? topNext
+          : at === topNext
+            ? topPrevious
+            : at === bottomPrevious
+              ? bottomNext
+              : bottomPrevious
+      other.current?.focus()
+    }
+  }, [showPager, page, pageCount, loadError])
+
+  function pager(bottom: boolean) {
+    return (
+      <Pager
+        page={page}
+        pages={pageCount}
+        previousRef={bottom ? bottomPrevious : topPrevious}
+        nextRef={bottom ? bottomNext : topNext}
+        onPrevious={() => goToPage(page - 1, bottom)}
+        onNext={() => goToPage(page + 1, bottom)}
+      />
+    )
+  }
 
   function clearSearch() {
     cancelSearch()
@@ -774,18 +878,24 @@ export function AdminTeachersPage() {
             commitSearch(draft)
           }}
         />
+        {showPager ? pager(false) : null}
       </Toolbar>
-      <div aria-busy={loading && loaded !== undefined ? true : undefined}>
+      <div
+        ref={listArea}
+        aria-busy={loading && loaded !== undefined ? true : undefined}
+      >
         <PageContent>
           {loadError ? (
-            <ErrorWithRetry
-              message={loadError}
-              retryVariant="secondary"
-              onRetry={() => {
-                retryPressed.current = true
-                void load()
-              }}
-            />
+            <div ref={errorBox}>
+              <ErrorWithRetry
+                message={loadError}
+                retryVariant="secondary"
+                onRetry={() => {
+                  retryPressed.current = true
+                  void load()
+                }}
+              />
+            </div>
           ) : null}
           {shown === undefined ? (
             loadError ? null : (
@@ -840,6 +950,7 @@ export function AdminTeachersPage() {
           </DataTable>
         ) : null}
       </div>
+      {showPager ? <Toolbar end>{pager(true)}</Toolbar> : null}
       <LiveStatus message={status} />
       {confirming ? (
         <Dialog

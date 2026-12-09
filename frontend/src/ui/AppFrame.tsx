@@ -29,19 +29,31 @@ export function FrameBanner() {
   )
 }
 
+// A page marks a push that changes only its query string (a pager press) with this state, so
+// the frame does not treat it as a view change (web-client R36).
+export const OWN_QUERY_CHANGE = { ownQueryChange: true } as const
+
 // After a view change the new page's h1 gets focus. Not on the first render, and not on
 // REPLACE: redirects, signing in and first loads are not a view change the person made.
-// The last handled key (not "first run") keeps StrictMode's second effect run quiet.
+// Not either when only the query string changed and that was a Back or Forward or the page's
+// own push; a link to the same path with another query is still a view change.
+// The last handled key and path (not "first run") keep StrictMode's second effect run quiet.
 function useFocusHeadingOnNavigation(column: RefObject<HTMLElement | null>) {
   const location = useLocation()
   const navigationType = useNavigationType()
   const handledKey = useRef(location.key)
+  const handledPath = useRef(location.pathname)
+  const ownQuery =
+    (location.state as typeof OWN_QUERY_CHANGE | null)?.ownQueryChange === true
   useEffect(() => {
     if (handledKey.current === location.key) return
     handledKey.current = location.key
+    const samePath = handledPath.current === location.pathname
+    handledPath.current = location.pathname
     if (navigationType === 'REPLACE') return
+    if (samePath && (navigationType === 'POP' || ownQuery)) return
     column.current?.querySelector('h1')?.focus()
-  }, [location.key, navigationType, column])
+  }, [location.key, location.pathname, navigationType, ownQuery, column])
 }
 
 export function AppFrame() {

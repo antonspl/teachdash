@@ -2908,3 +2908,457 @@ test('[web-admin-teachers/R6-S28] A search equal to the URL does nothing', async
   expect(listRequests()).toHaveLength(requests)
   expect(here()).toBe('/admin?q=ann&page=3|POP')
 })
+
+// ---- The pager (R6-S14 to R6-S25, R6-S29, R6-S30) ----
+
+function pagers() {
+  return screen.queryAllByRole('navigation', {
+    name: en.adminTeachers.pager.label,
+  })
+}
+
+function pagerButton(bar: 0 | 1, which: 'previous' | 'next') {
+  return within(pagers()[bar]).getByRole<HTMLButtonElement>('button', {
+    name: en.adminTeachers.pager[which],
+  })
+}
+
+function press(button: HTMLButtonElement, focused = true) {
+  if (focused) button.focus()
+  fireEvent.click(button)
+}
+
+function held() {
+  let release!: () => void
+  const promise = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return { promise, release }
+}
+
+test('[web-admin-teachers/R6-S14] The pager shows the page and is hidden for one page', async () => {
+  // given 45 teachers
+  listBackend(searchable(people(45)))
+
+  // when the admin opens /admin
+  openAt(['/admin'])
+  await screen.findByText('Person 01')
+
+  // then two pagers read "Page 1 of 3", Previous is disabled and Next is enabled
+  expect(pagers()).toHaveLength(2)
+  for (const bar of [0, 1] as const) {
+    expect(pagers()[bar].textContent).toContain('Page 1 of 3')
+    expect(pagerButton(bar, 'previous').disabled).toBe(true)
+    expect(pagerButton(bar, 'next').disabled).toBe(false)
+  }
+
+  // and a search with 6 results shows no pager
+  type('person 4')
+  enter()
+  await waitFor(() => expect(teacherRows()).toHaveLength(6))
+  expect(pagers()).toHaveLength(0)
+  expect(screen.queryByText(/Page 1 of/)).toBeNull()
+})
+
+test('[web-admin-teachers/R6-S15] Next shows the next page and the URL follows', async () => {
+  // given the response for page 2 is held
+  const gate = held()
+  const answer = searchable(people(45))
+  listBackend((params) =>
+    params.get('page') === '1'
+      ? gate.promise.then(() => answer(params))
+      : answer(params),
+  )
+  openAt(['/admin'])
+  await screen.findByText('Person 01')
+
+  // when Next is pressed in the top pager
+  press(pagerButton(0, 'next'))
+
+  // then the request, the URL and the text follow at once, and the old rows stay busy
+  await waitFor(() => expect(lastRequest().get('page')).toBe('1'))
+  expect(lastRequest().get('size')).toBe('20')
+  expect(here()).toBe('/admin?page=2|PUSH')
+  expect(pagers()[0].textContent).toContain('Page 2 of 3')
+  expect(listArea().getAttribute('aria-busy')).toBe('true')
+  expect(screen.getByText('Person 01')).toBeTruthy()
+  await act(async () => gate.release())
+  expect(await screen.findByText('Person 21')).toBeTruthy()
+  expect(screen.queryByText('Person 01')).toBeNull()
+
+  // and Back shows page 1 with the URL without page
+  await go(-1)
+  expect(await screen.findByText('Person 01')).toBeTruthy()
+  expect(here()).toBe('/admin|POP')
+})
+
+test('[web-admin-teachers/R6-S16] The buttons are disabled at the ends and keep focus', async () => {
+  // given page 2 of 3
+  listBackend(searchable(people(45)))
+  openAt(['/admin?page=2'])
+  await screen.findByText('Person 21')
+
+  // when Next is pressed with the keyboard
+  press(pagerButton(0, 'next'))
+
+  // then at once Next is disabled with the new text and focus is on Previous
+  expect(pagerButton(0, 'next').disabled).toBe(true)
+  expect(pagers()[0].textContent).toContain('Page 3 of 3')
+  expect(document.activeElement).toBe(pagerButton(0, 'previous'))
+  await screen.findByText('Person 41')
+
+  // and Previous from page 3 to 2 keeps focus on it, from page 2 to 1 focus goes to Next
+  press(pagerButton(0, 'previous'))
+  expect(document.activeElement).toBe(pagerButton(0, 'previous'))
+  await screen.findByText('Person 21')
+  press(pagerButton(0, 'previous'))
+  expect(pagerButton(0, 'previous').disabled).toBe(true)
+  expect(document.activeElement).toBe(pagerButton(0, 'next'))
+  await screen.findByText('Person 01')
+
+  // and a press that left no focus on the button moves nothing
+  ;(document.activeElement as HTMLElement).blur()
+  press(pagerButton(0, 'next'), false)
+  press(pagerButton(0, 'next'), false)
+  await screen.findByText('Person 41')
+  expect(pagerButton(0, 'next').disabled).toBe(true)
+  expect(document.activeElement).toBe(document.body)
+})
+
+test('[web-admin-teachers/R6-S17] A bottom pager press scrolls to the list top', async () => {
+  // given
+  const scroll = vi.fn()
+  Object.defineProperty(Element.prototype, 'scrollIntoView', {
+    configurable: true,
+    value: scroll,
+  })
+  try {
+    listBackend(searchable(people(45)))
+    openAt(['/admin'])
+    await screen.findByText('Person 01')
+
+    // when Next is pressed in the bottom pager with the keyboard
+    press(pagerButton(1, 'next'))
+
+    // then the list top is scrolled into view with no animation, and focus stays
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect(scroll).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' })
+    expect(scroll.mock.contexts[0]).toBe(listArea())
+    expect(document.activeElement).toBe(pagerButton(1, 'next'))
+
+    // and a top press scrolls nothing
+    press(pagerButton(0, 'next'))
+    expect(scroll).toHaveBeenCalledTimes(1)
+  } finally {
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+  }
+})
+
+test('[web-admin-teachers/R6-S18] A page change does not move focus to the heading', async () => {
+  // given
+  listBackend(searchable(people(45)))
+  openAt(['/admin'])
+  await screen.findByText('Person 01')
+  const heading = screen.getByRole('heading', { level: 1 })
+
+  // when Next is pressed, and then Back
+  press(pagerButton(0, 'next'))
+  await screen.findByText('Person 21')
+  expect(document.activeElement).not.toBe(heading)
+  await go(-1)
+  await screen.findByText('Person 01')
+
+  // then the heading never took focus
+  expect(document.activeElement).not.toBe(heading)
+
+  // and another page path focuses its heading
+  await go('/profile')
+  const profile = await screen.findByRole('heading', { level: 1 })
+  await waitFor(() => expect(document.activeElement).toBe(profile))
+  expect(profile).not.toBe(heading)
+})
+
+test('[web-admin-teachers/R6-S19] A page change is announced', async () => {
+  // given page 1 of 5 and an empty status region
+  listBackend(searchable(people(100)), {
+    'POST admin/users/120/reset-link': () =>
+      json({ link: 'https://x.test/set#token=1' }, 201),
+  })
+  openAt(['/admin'])
+  await screen.findByText('Person 01')
+  expect(statusRegion().textContent).toBe('')
+
+  // when Next is pressed and the response arrives
+  press(pagerButton(0, 'next'))
+  await screen.findByText('Person 21')
+
+  // then the region reads "Page 2 of 5"
+  await waitFor(() => expect(statusRegion().textContent).toBe('Page 2 of 5'))
+
+  // and a row action afterwards leaves it unchanged
+  fireEvent.click(
+    (await rowOf('Person 21')).getByRole('button', {
+      name: en.adminTeachers.actions.resetLink,
+    }),
+  )
+  await waitFor(() =>
+    expect(actionCalls('POST admin/users/120/reset-link')).toHaveLength(1),
+  )
+  await pause(100)
+  expect(statusRegion().textContent).toBe('Page 2 of 5')
+
+  // and in Russian it reads «Страница 3 из 5»
+  await act(async () => {
+    await i18n.changeLanguage('ru')
+  })
+  try {
+    press(
+      within(
+        screen.getAllByRole('navigation', {
+          name: ru.adminTeachers.pager.label,
+        })[0],
+      ).getByRole('button', { name: ru.adminTeachers.pager.next }),
+    )
+    await waitFor(() =>
+      expect(statusRegion().textContent).toBe('Страница 3 из 5'),
+    )
+  } finally {
+    await act(async () => {
+      await i18n.changeLanguage('en')
+    })
+  }
+})
+
+test('[web-admin-teachers/R6-S20] A new search goes back to page 1', async () => {
+  // given
+  listBackend(searchable(people(60)))
+  openAt(['/admin?page=3'])
+  await screen.findByText('Person 41')
+
+  // when the admin types a search text
+  type('person 1')
+  await waitFor(() => expect(here()).toBe('/admin?q=person+1|REPLACE'))
+
+  // then the request carries page=0
+  await waitFor(() => expect(lastRequest().get('q')).toBe('person 1'))
+  expect(lastRequest().get('page')).toBe('0')
+})
+
+test.each([
+  '?page=abc',
+  '?page=0',
+  '?page=-1',
+  '?page=1.5',
+  '?page=%2B2',
+  '?page=02',
+  '?page=%202',
+  '?page=1e2',
+  '?page=1234567',
+])(
+  '[web-admin-teachers/R6-S21] An invalid page reads as page 1 (%s)',
+  async (query) => {
+    // given
+    listBackend(searchable(people(45)))
+
+    // when
+    openAt([`/admin${query}`])
+    await screen.findByText('Person 01')
+
+    // then page 1 is requested, the URL is rewritten by replace and no error shows
+    expect(listRequests()[0].get('page')).toBe('0')
+    await waitFor(() => expect(here()).toBe('/admin|REPLACE'))
+    expect(screen.queryByRole('alert')).toBeNull()
+  },
+)
+
+test.each([
+  ['2', '1'],
+  ['999999', '999998'],
+])(
+  '[web-admin-teachers/R6-S21] A valid page %s is sent as page=%s',
+  async (page, sent) => {
+    // given
+    listBackend(searchable(people(45)))
+
+    // when
+    openAt([`/admin?page=${page}`])
+    await waitFor(() => expect(listRequests().length).toBeGreaterThan(0))
+
+    // then
+    expect(listRequests()[0].get('page')).toBe(sent)
+    expect(screen.queryByRole('alert')).toBeNull()
+  },
+)
+
+test('[web-admin-teachers/R6-S22] A page past the end goes to the last page', async () => {
+  // given page 8 answers with no rows and a total of 45, held
+  const gate = held()
+  const answer = searchable(people(45))
+  listBackend((params) =>
+    params.get('page') === '8'
+      ? gate.promise.then(() => answer(params))
+      : answer(params),
+  )
+
+  // when the admin opens /admin?page=9
+  openAt(['/admin?page=9'])
+  await waitFor(() => expect(listRequests()).toHaveLength(1))
+
+  // then "Loading…" shows, and the empty states never do
+  expect(screen.getByText(en.ui.loading)).toBeTruthy()
+  await act(async () => gate.release())
+  await screen.findByText('Person 41')
+  expect(screen.queryByText(en.adminTeachers.empty)).toBeNull()
+  expect(screen.queryByText(/No teachers match/)).toBeNull()
+
+  // and the URL is replaced with ?page=3, page=2 was requested and the last page shows
+  expect(here()).toBe('/admin?page=3|REPLACE')
+  expect(listRequests().map((params) => params.get('page'))).toEqual(['8', '2'])
+  expect(pagers()[0].textContent).toContain('Page 3 of 3')
+  expect(statusRegion().textContent).toBe('')
+})
+
+test('[web-admin-teachers/R6-S23] A failed page load removes the stale rows', async () => {
+  // given page 2 fails
+  let failing = true
+  const answer = searchable(people(45))
+  listBackend((params) =>
+    failing && params.get('page') === '1'
+      ? problem(500, 'INTERNAL_ERROR')
+      : answer(params),
+  )
+  openAt(['/admin'])
+  await screen.findByText('Person 01')
+
+  // when Next is pressed with the keyboard
+  press(pagerButton(0, 'next'))
+
+  // then rows and count are gone, the alert and Try again show, and focus is on Try again
+  await screen.findByRole('alert')
+  expect(screen.queryByText('Person 01')).toBeNull()
+  expect(screen.queryByText('45')).toBeNull()
+  expect(pagers()).toHaveLength(0)
+  expect(searchBox().value).toBe('')
+  const retry = screen.getByRole('button', { name: en.ui.tryAgain })
+  expect(document.activeElement).toBe(retry)
+
+  // and Try again loads page 2 and focus goes to the search field
+  failing = false
+  fireEvent.click(retry)
+  await screen.findByText('Person 21')
+  expect(document.activeElement).toBe(searchBox())
+})
+
+test('[web-admin-teachers/R6-S25] Back and Forward keep focus in the pager', async () => {
+  // given Next pressed twice with the keyboard, so focus is on Previous of page 3
+  listBackend(searchable(people(45)))
+  openAt(['/admin'])
+  await screen.findByText('Person 01')
+  press(pagerButton(0, 'next'))
+  await screen.findByText('Person 21')
+  press(pagerButton(0, 'next'))
+  await screen.findByText('Person 41')
+  expect(document.activeElement).toBe(pagerButton(0, 'previous'))
+
+  // when Back goes to page 2
+  await go(-1)
+  await screen.findByText('Person 21')
+
+  // then focus is still on the enabled Previous
+  expect(pagerButton(0, 'previous').disabled).toBe(false)
+  expect(document.activeElement).toBe(pagerButton(0, 'previous'))
+
+  // and Back to page 1 disables it and focus is on Next of the same pager
+  await go(-1)
+  await screen.findByText('Person 01')
+  expect(pagerButton(0, 'previous').disabled).toBe(true)
+  expect(document.activeElement).toBe(pagerButton(0, 'next'))
+})
+
+test('[web-admin-teachers/R6-S26] A pager press during the typing pause wins', async () => {
+  // given the admin types "ann" and the pause has not passed
+  listBackend(searchable(people(45)))
+  openAt(['/admin'])
+  await screen.findByText('Person 01')
+  type('ann')
+
+  // when Next is pressed
+  fireEvent.click(pagerButton(0, 'next'))
+  await screen.findByText('Person 21')
+  await pause()
+
+  // then the search is cancelled, the URL is ?page=2 and the field is back to the URL's q
+  expect(here()).toBe('/admin?page=2|PUSH')
+  expect(searchBox().value).toBe('')
+  expect(listRequests().some((params) => params.get('q') === 'ann')).toBe(false)
+})
+
+test.each([
+  ['/admin?page=3&q=zzz', 'zzz'],
+  ['/admin?page=3', ''],
+])(
+  '[web-admin-teachers/R6-S29] A page past the end with no total shows the empty state (%s)',
+  async (url, query) => {
+    // given the backend answers no rows and a total of 0
+    listBackend(() => json({ items: [], total: 0 }))
+
+    // when
+    openAt([url])
+
+    // then the URL is replaced without page, page 1 is requested and the empty state shows
+    if (query) {
+      expect(
+        await screen.findByText(`No teachers match “${query}”.`),
+      ).toBeTruthy()
+      expect(
+        screen.getByRole('button', { name: en.adminTeachers.search.clear }),
+      ).toBeTruthy()
+      expect(here()).toBe('/admin?q=zzz|REPLACE')
+    } else {
+      expect(await screen.findByText(en.adminTeachers.empty)).toBeTruthy()
+      expect(here()).toBe('/admin|REPLACE')
+    }
+    expect(listRequests().map((params) => params.get('page'))).toEqual([
+      '2',
+      '0',
+    ])
+  },
+)
+
+test.each([true, false])(
+  '[web-admin-teachers/R6-S30] The pager disappears with a named focus (keyboard press: %s)',
+  async (keyboard) => {
+    // given page 1 of 2, and the answer for page 2 empty with a total of 20, held
+    const gate = held()
+    const again = held()
+    let firstPage = true
+    listBackend((params) => {
+      if (params.get('page') === '1') {
+        return gate.promise.then(() => json({ items: [], total: 20 }))
+      }
+      if (firstPage) {
+        firstPage = false
+        return json({ items: people(20), total: 40 })
+      }
+      return again.promise.then(() => json({ items: people(20), total: 20 }))
+    })
+    openAt(['/admin'])
+    await screen.findByText('Person 01')
+
+    // when Next is pressed and the response arrives
+    press(pagerButton(0, 'next'), keyboard)
+    await act(async () => gate.release())
+
+    // then "Loading…" replaces the list, both pagers go, and focus is on the field only
+    // when the press had focus
+    await screen.findByText(en.ui.loading)
+    expect(pagers()).toHaveLength(0)
+    expect(document.activeElement).toBe(keyboard ? searchBox() : document.body)
+
+    // and after the replace to page 1 focus does not move again
+    await act(async () => again.release())
+    await screen.findByText('Person 01')
+    expect(here()).toBe('/admin|REPLACE')
+    expect(document.activeElement).toBe(keyboard ? searchBox() : document.body)
+  },
+)

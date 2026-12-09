@@ -16,3 +16,14 @@
     padding-inline: var(--space-page) var(--list-gutter);
   }
 }
+
+/* Below the list: the same gutters, the space on its other side. */
+.end {
+  padding-block: var(--space-block);
+}
+
+@media (min-width: 64rem) {
+  .end {
+    justify-content: flex-end;
+  }
+}
