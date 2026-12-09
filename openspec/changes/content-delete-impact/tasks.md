@@ -4,9 +4,9 @@
 
 Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@DisplayName("[<scenario ID>] ...")`, with `// given`, `// when`, `// then`. Create data directly in SQL (as `ListLessonAccessTest` and its `LessonAccessApiTest` base do), not through the endpoints under test; use the Anna / Борис / teacher B pattern with Cyrillic data. Red rules of constitution section 2 apply: each test fails at its THEN step.
 
-- [ ] 1.1 `content-delete-impact/R1-S1` to `R1-S6` in `LessonDeleteImpactTest` (package `com.teachdash.deleteimpact.api`); verify each fails at its THEN step with the scripts/check-scenario-coverage.sh passing for R1.
-- [ ] 1.2 `content-delete-impact/R2-S1` to `R2-S6` in `PartItemDeleteImpactTest`, with the same helpers; verify each fails at its THEN step.
-- [ ] 1.3 Add only the stubs the tests need to compile (the controller returning 501, each marked `STUB`), no migration; run the backend tests and `scripts/check-scenario-coverage.sh`; list the stubs in the PR description. Push and stop for test review.
+- [x] 1.1 `content-delete-impact/R1-S1` to `R1-S6` in `LessonDeleteImpactTest` (package `com.teachdash.deleteimpact.api`); verify each fails at its THEN step with the scripts/check-scenario-coverage.sh passing for R1.
+- [x] 1.2 `content-delete-impact/R2-S1` to `R2-S6` in `PartItemDeleteImpactTest`, with the same helpers; verify each fails at its THEN step.
+- [x] 1.3 Add only the stubs the tests need to compile (the controller returning 501, each marked `STUB`), no migration; run the backend tests and `scripts/check-scenario-coverage.sh`; list the stubs in the PR description. Push and stop for test review.
 
 ## 2. Engineer approves tests in the PR
 
