@@ -34,7 +34,8 @@ class AnswerNormaliserTest {
 				"-1,000 and +0,5 .", "9,807.", "12,345,678", "é", "İstanbul", "a — b − c",
 				".", "?!", "…", " ", "​", "   ", "", "5-3,5 50,5%", "1,000 ! .", "x­ y﻿", "!  .  x . ! .",
 				"\u0435\u00AD\u0308", "\u0435\u200B\u0308", "a\u200B\u0301",
-				"\u0435\u0301\u0308\u043B\u043A\u0430", "\u0415\u0301\u0308\u043B\u043A\u0430"
+				"\u0435\u0301\u0308\u043B\u043A\u0430", "\u0415\u0301\u0308\u043B\u043A\u0430",
+				"\u0451\u0308", "\u0435\u0308\u0308", "\u0451\u0308\u043B\u043A\u0430", "\u03AA\u0301", "\u0390"
 		};
 		for (CourseNormalisation course : List.of(en, ru)) {
 			for (String sample : samples) {
@@ -57,6 +58,29 @@ class AnswerNormaliserTest {
 			assertEquals(ru.normalise("\u0451\u043B\u043A\u0430"), ru.normalise(sample));
 			assertEquals(ru.normalise("\u0435\u043B\u043A\u0430"), ru.normalise(sample));
 		}
+	}
+
+	@Test
+	@DisplayName("A repeated diaeresis after yo still folds to the plain letter")
+	void repeatedDiaeresisFoldsYo() {
+		// given yo followed by one more diaeresis, and e followed by two
+		String yoDiaeresis = "\u0451\u0308\u043B\u043A\u0430";
+		String eTwoDiaeresis = "\u0435\u0308\u0308\u043B\u043A\u0430";
+		// when and then both equal the plain accepted answer
+		for (String sample : List.of(yoDiaeresis, eTwoDiaeresis)) {
+			assertEquals(ru.normalise("\u0451\u043B\u043A\u0430"), ru.normalise(sample));
+		}
+	}
+
+	@Test
+	@DisplayName("Canonically equal text is equal in a course without rules")
+	void nfcAfterFoldWithoutRules() {
+		// given a Greek answer that case folding decomposes, and its precomposed form
+		String accepted = "\u0390";
+		String answer = "\u03AA\u0301";
+		// when and then they are equal and the result is stable
+		assertEquals(en.normalise(accepted), en.normalise(answer));
+		assertEquals(en.normalise(answer), en.normalise(en.normalise(answer)));
 	}
 
 	@Test

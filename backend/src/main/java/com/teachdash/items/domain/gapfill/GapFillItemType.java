@@ -169,6 +169,9 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 			return AnswerResult.WRONG;
 		}
 		CourseNormalisation normalisation = context.normalisation();
+		if (normalisation == null) {
+			throw new IllegalStateException("Item type gap-fill compares text but the answer context has no normalisation");
+		}
 		for (int i = 0; i < gaps.size(); i++) {
 			String given = normalisation.normalise(answer.get(i).asString());
 			boolean accepted = gaps.get(i).answers().stream()

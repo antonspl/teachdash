@@ -29,7 +29,7 @@ public class NormalisationRules {
 		LinkedHashMap<String, NormalisationRule> rules = new LinkedHashMap<>();
 		// Stress first: removing it lets the NFC pass after the rule compose е + diaeresis into ё for yo-fold.
 		rules.put(STRIP_STRESS, text -> text.replace("́", ""));
-		rules.put(YO_FOLD, text -> text.replace('ё', 'е'));
+		rules.put(YO_FOLD, text -> text.replace('ё', 'е').replaceAll("е\u0308+", "е"));
 		return new NormalisationRules(rules);
 	}
 
