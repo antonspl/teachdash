@@ -18,6 +18,10 @@ public class DeleteImpactService {
 		this.impact = impact;
 	}
 
+	public int forCourse(UUID teacherId, UUID courseId) {
+		return impact.countForCourse(teacherId, courseId).orElseThrow(ApiException::notFound);
+	}
+
 	public int forLesson(UUID teacherId, UUID courseId, UUID lessonId) {
 		return impact.countForLesson(teacherId, courseId, lessonId).orElseThrow(ApiException::notFound);
 	}

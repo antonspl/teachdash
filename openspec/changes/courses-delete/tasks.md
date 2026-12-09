@@ -12,8 +12,8 @@
 ## 3. Backend implementation
 
 - [x] 3.1 Add the delete: `CourseController` DELETE mapping (204), `CourseService.delete` (`@Transactional`, lock the active teacher then the course, `ApiException.notFound()` on a miss) and the repository delete (design 1, 2); verify R6-S1 to R6-S7 pass.
-- [ ] 3.2 Add the count: `DeleteImpactRepository` course count query, `DeleteImpactService` method and the GET mapping replacing the stub (design 4); verify R7-S1 to R7-S6 pass.
-- [ ] 3.3 Run the full backend test suite and `scripts/check-scenario-coverage.sh`; check that lesson-access R3-S5 still passes with the reworded note; confirm the responses and logs carry no student or content text.
+- [x] 3.2 Add the count: `DeleteImpactRepository` course count query, `DeleteImpactService` method and the GET mapping replacing the stub (design 4); verify R7-S1 to R7-S6 pass.
+- [x] 3.3 Run the full backend test suite and `scripts/check-scenario-coverage.sh`; check that lesson-access R3-S5 still passes with the reworded note; confirm the responses and logs carry no student or content text.
 
 ## Workflow follow-up
 
