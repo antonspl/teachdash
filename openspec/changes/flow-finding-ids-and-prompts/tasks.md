@@ -19,7 +19,7 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 ## 4. stubs block (D4)
 
 - [x] 4.1 Add `stubs` to `scripts/flow/pr-block` (header, usage, `case`, intro comment) and the marker to `.github/pull_request_template.md` under "Pass 1 production code". Proof: cases (fixture from the real template, about `scripts/flow/test:1119`) for replacing the block, appending it to an old PR without the marker (at the end of the description), and the unknown-block message listing `stubs`.
-- [x] 4.2 Text: `.agents/roles/implementer.md` and `frontend-implementer.md` (write `.agents/reports/<change>/stubs.md`), `.agents/roles/change-orchestrator.md` phase (b) and the main agent's rules in `.agents/orchestrator.md` (publish it), the block lists in `.agents/orchestrator.md`, `openspec/workflow.md` "Unattended runs", `.agents/roles/change-orchestrator.md` and `.agents/delegated-mode.md`, `openspec/config.yaml` (tasks template, about line 44) and `CONTRIBUTING.md` (about line 74). Also the live-check line of `.agents/orchestrator.md` (about line 131). Proof: the diff is limited to those places; `grep -l stubs` finds every file of the block lists (`.agents/orchestrator.md`, `openspec/workflow.md`, `.agents/roles/change-orchestrator.md`, `.agents/delegated-mode.md`, `scripts/flow/pr-block`); `openspec validate --all` still passes.
+- [x] 4.2 Text: `.agents/roles/implementer.md` (write `.agents/reports/<change>/stubs.md`, not committed; no line in `frontend-implementer.md`), `.agents/roles/change-orchestrator.md` phase (b) and the main agent's rules in `.agents/orchestrator.md` (publish it), the block lists in `.agents/orchestrator.md`, `openspec/workflow.md` "Unattended runs", `.agents/roles/change-orchestrator.md` and `.agents/delegated-mode.md`, `openspec/config.yaml` (tasks template, about line 44) and `CONTRIBUTING.md` (about line 74). Also the live-check line of `.agents/orchestrator.md` (about line 131). Proof: the diff is limited to those places; `grep -l stubs` finds every file of the block lists (`.agents/orchestrator.md`, `openspec/workflow.md`, `.agents/roles/change-orchestrator.md`, `.agents/delegated-mode.md`, `scripts/flow/pr-block`); `openspec validate --all` still passes.
 
 ## 5. Skill stops and CI wording (D5, D7)
 
@@ -28,7 +28,7 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 
 ## 6. Permission files (D6)
 
-- [x] 6.1 Allow `scripts/flow/next-ids` (both spellings) and `openspec validate`, `instructions`, `status`, `list`, `context`, `show` in `.claude/settings.json`, `opencode.json` and `.codex/rules/flow.rules`. Proof: the files stay valid (`jq` on the two JSON files); the diff is limited to the new entries; no existing `ask` or `deny` entry changes; the codex rule `match` examples pass `codex execpolicy check` if available.
+- [x] 6.1 Allow `scripts/flow/next-ids` (both spellings) and `openspec validate`, `instructions`, `status`, `list`, `show` (not `context`) in `.claude/settings.json`, `opencode.json` and `.codex/rules/flow.rules`. Proof: the files stay valid (`jq` on the two JSON files); the diff is limited to the new entries; no existing `ask` or `deny` entry changes; the codex rule `match` examples pass `codex execpolicy check` if available.
 
 ## 7. Proofs (PR block "Proofs")
 
