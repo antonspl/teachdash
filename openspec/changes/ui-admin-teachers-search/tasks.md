@@ -37,7 +37,7 @@ Slice run: Vitest and targeted Playwright (desktop-chromium, `--grep-invert zsho
 
 ## 5. Design docs (docs only)
 
-- [ ] 5.1 Update `.agents/design/design-code.md`: "Components/Data table" (search and pager are shipped, with the toolbar row), "Deferred" (remove admin search and paging), "Components/Fields" (the search field), "Buttons, icons and tooltips" (the pager's icon-only chevrons), "Accessibility" (the focus rule: a view change focuses the heading, but a query-only change made by a page's own controls does not; a link to the same path does), the token `--search-width` (`22rem`, "search field width") as a new row of the "Layout" table under "Tokens", so that web-client R24's "exactly the design-code token tables" holds; `.agents/design/index.md` only if a heading changes
+- [x] 5.1 Update `.agents/design/design-code.md`: "Components/Data table" (search and pager are shipped, with the toolbar row), "Deferred" (remove admin search and paging), "Components/Fields" (the search field), "Buttons, icons and tooltips" (the pager's icon-only chevrons), "Accessibility" (the focus rule: a view change focuses the heading, but a query-only change made by a page's own controls does not; a link to the same path does), the token `--search-width` (`22rem`, "search field width") as a new row of the "Layout" table under "Tokens", so that web-client R24's "exactly the design-code token tables" holds; `.agents/design/index.md` only if a heading changes
 
 ## 6. Workflow follow-up
 
