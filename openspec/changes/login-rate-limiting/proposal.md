@@ -49,12 +49,13 @@ None.
 
 ### Modified Capabilities
 
-- `accounts`: R14 login limit per IP, R15 login failure limit per email. `api-errors` lists no per-status codes, so it gets no delta.
+- `accounts`: R14 login limit per IP, R15 login failure limit per email; R2 (a rate-limited login gets 429) and R10 (no hash check for a rate-limited request) modified. `api-errors` lists no per-status codes, so it gets no delta.
 
 ## Impact
 
 - Backend: `common/JoinLinkRateLimitFilter` (third path), a small email-failure limiter in `accounts`, `AuthController`/`AccountService` and the 429 header in the error handler; `application.properties` (four properties).
-- Specs referenced, not changed: accounts R2 and R10, student-enrolment R11.
+- Specs modified: accounts R2 (cross-reference to 429) and R10 (exception for rate-limited requests).
+- Specs referenced, not changed: student-enrolment R11.
 
 ## Out of scope
 
