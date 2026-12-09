@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { chooseLanguage, createTeacherAndLoginInUi } from './accounts'
+import { chooseLanguage, createTeacherAndLoginInUi, pageOf } from './accounts'
 import { settle, stableBox } from './layout'
 
 declare const process: { platform: string }
@@ -10,10 +10,10 @@ const longEmail = `${'a'.repeat(28)}@example.com`.slice(0, 40)
 const longZone = 'America/Argentina/ComodRivadavia'
 
 async function mockStudents(page: Page) {
-  await page.route('**/api/teacher/students', (route) =>
+  await page.route('**/api/teacher/students?*', (route) =>
     route.request().method() === 'GET'
       ? route.fulfill({
-          json: [
+          json: pageOf([
             {
               id: '1',
               name: 'Anna Smith',
@@ -29,7 +29,7 @@ async function mockStudents(page: Page) {
               timeZone: 'Europe/Moscow',
               active: true,
             },
-          ],
+          ]),
         })
       : route.fallback(),
   )
@@ -92,7 +92,7 @@ const zoeLink = 'https://teachdash.example/set-password#token=zoe'
 // The list answers Anna first; once Zoe is added she is last, as the backend sorts by name.
 async function mockAdd(page: Page, post: { status: number; json: unknown }) {
   let added = false
-  await page.route('**/api/teacher/students', (route) => {
+  await page.route(/\/api\/teacher\/students(\?.*)?$/, (route) => {
     if (route.request().method() === 'POST') {
       if (post.status < 400) added = true
       return route.fulfill({
@@ -103,7 +103,7 @@ async function mockAdd(page: Page, post: { status: number; json: unknown }) {
       })
     }
     return route.fulfill({
-      json: [
+      json: pageOf([
         {
           id: '1',
           name: 'Anna Smith',
@@ -124,7 +124,7 @@ async function mockAdd(page: Page, post: { status: number; json: unknown }) {
               },
             ]
           : []),
-      ],
+      ]),
     })
   })
 }

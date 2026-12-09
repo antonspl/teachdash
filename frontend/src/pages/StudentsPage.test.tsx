@@ -37,6 +37,10 @@ function json(body: unknown, status = 200) {
   })
 }
 
+function jsonPage(items: unknown[]) {
+  return json({ items, total: items.length })
+}
+
 function problem(status: number, code: string) {
   return new Response(JSON.stringify({ status, code }), {
     status,
@@ -72,7 +76,7 @@ const RESET = 'POST teacher/students/10/reset-link'
 // Answers by "METHOD path"; /api/me is the teacher.
 function backend(routes: Record<string, Handler>, user: unknown = teacherUser) {
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
-    const key = `${init?.method ?? 'GET'} ${url.replace('/api/', '')}`
+    const key = `${init?.method ?? 'GET'} ${url.replace('/api/', '').split('?')[0]}`
     if (key === 'GET me') {
       return Promise.resolve(
         user ? json(user) : problem(401, 'UNAUTHENTICATED'),
@@ -86,7 +90,7 @@ function backend(routes: Record<string, Handler>, user: unknown = teacherUser) {
 function calls(key: string) {
   return fetchMock.mock.calls.filter(
     (call: unknown[]) =>
-      `${(call[1] as RequestInit | undefined)?.method ?? 'GET'} ${String(call[0]).replace('/api/', '')}` ===
+      `${(call[1] as RequestInit | undefined)?.method ?? 'GET'} ${String(call[0]).replace('/api/', '').split('?')[0]}` ===
       key,
   )
 }
@@ -136,7 +140,7 @@ test('[web-teacher-students/R1-S1] Each student is shown', async () => {
   // given
   backend({
     [LIST]: () =>
-      json([
+      jsonPage([
         student({ id: '1' }),
         student({
           id: '2',
@@ -211,7 +215,7 @@ test('[web-teacher-students/R1-S1] Each student is shown', async () => {
 
 test('[web-teacher-students/R1-S2] No students yet', async () => {
   // given
-  backend({ [LIST]: () => json([]) })
+  backend({ [LIST]: () => jsonPage([]) })
 
   // when
   open()
@@ -248,7 +252,7 @@ test.each([true, false])(
       screen.getByRole<HTMLButtonElement>('button', { name: en.students.add })
         .disabled,
     ).toBe(false)
-    resolveList(json(empty ? [] : [student()]))
+    resolveList(jsonPage(empty ? [] : [student()]))
     if (empty) {
       expect(await screen.findByText(en.students.empty)).toBeTruthy()
     } else {
@@ -263,7 +267,7 @@ test('[web-teacher-students/R1-S4] The list fails to load', async () => {
   let attempt = 0
   backend({
     [LIST]: () =>
-      attempt++ === 0 ? problem(500, 'INTERNAL_ERROR') : json([student()]),
+      attempt++ === 0 ? problem(500, 'INTERNAL_ERROR') : jsonPage([student()]),
   })
 
   // when
@@ -289,7 +293,8 @@ test('[web-teacher-students/R1-S5] A failed refresh keeps the last list and coun
   // given
   let issued = false
   backend({
-    [LIST]: () => (issued ? problem(500, 'INTERNAL_ERROR') : json([student()])),
+    [LIST]: () =>
+      issued ? problem(500, 'INTERNAL_ERROR') : jsonPage([student()]),
     [RESET]: () => {
       issued = true
       return json({ link: 'https://x.test/set#token=anna' }, 201)
@@ -326,7 +331,7 @@ test('[web-teacher-students/R1-S6] A student without a language, and a code with
   // given
   backend({
     [LIST]: () =>
-      json([
+      jsonPage([
         student({ id: '1', name: 'Anna Smith', nativeLanguage: undefined }),
         student({ id: '2', name: 'Sven Berg', nativeLanguage: 'sv' }),
       ]),
@@ -351,7 +356,7 @@ test.each([
   '[web-teacher-students/R1-S8] Only a teacher reaches the page (%s)',
   async (_who, user, title) => {
     // given
-    backend({ [LIST]: () => json([student()]) }, user)
+    backend({ [LIST]: () => jsonPage([student()]) }, user)
 
     // when
     open()
@@ -373,7 +378,7 @@ test('[web-teacher-students/R1-S9] Session ends during an action', async () => {
   // given
   let ended = false
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
-    const key = `${init?.method ?? 'GET'} ${url.replace('/api/', '')}`
+    const key = `${init?.method ?? 'GET'} ${url.replace('/api/', '').split('?')[0]}`
     if (key === 'POST auth/login') {
       ended = false
       return Promise.resolve(json(teacherUser))
@@ -386,7 +391,7 @@ test('[web-teacher-students/R1-S9] Session ends during an action', async () => {
     }
     if (key === LIST) {
       return Promise.resolve(
-        json([student(), student({ id: '11', name: 'Boris Ivanov' })]),
+        jsonPage([student(), student({ id: '11', name: 'Boris Ivanov' })]),
       )
     }
     if (key === RESET) {
@@ -436,7 +441,7 @@ test.each([
     await i18next.changeLanguage(code)
     backend({
       [LIST]: () =>
-        json([
+        jsonPage([
           student({ id: '1' }),
           student({ id: '2', name: 'Boris Ivanov' }),
         ]),
@@ -468,7 +473,7 @@ test('[web-teacher-students/R3-S2] Issuing a link for an existing student', asyn
   let finish!: () => void
   backend({
     [LIST]: () =>
-      json([
+      jsonPage([
         student({ id: '10' }),
         student({ id: '11', name: 'Boris Ivanov' }),
       ]),
@@ -513,7 +518,7 @@ test('[web-teacher-students/R3-S2] Issuing a link for an existing student', asyn
 test('[web-teacher-students/R3-S3] The link is text with a role-neutral note', async () => {
   // given
   backend({
-    [LIST]: () => json([student()]),
+    [LIST]: () => jsonPage([student()]),
     [RESET]: () => json({ link: 'https://x.test/set#token=anna' }, 201),
   })
   open()
@@ -548,7 +553,7 @@ test('[web-teacher-students/R3-S3] The link is text with a role-neutral note', a
 test('[web-teacher-students/R3-S4] Copy puts the link on the clipboard', async () => {
   // given
   backend({
-    [LIST]: () => json([student()]),
+    [LIST]: () => jsonPage([student()]),
     [RESET]: () => json({ link: 'https://x.test/set#token=anna' }, 201),
   })
   const writeText = vi.fn().mockResolvedValue(undefined)
@@ -570,7 +575,7 @@ test('[web-teacher-students/R3-S4] Copy puts the link on the clipboard', async (
 test('[web-teacher-students/R3-S4] A refused clipboard asks to copy by hand', async () => {
   // given
   backend({
-    [LIST]: () => json([student()]),
+    [LIST]: () => jsonPage([student()]),
     [RESET]: () => json({ link: 'https://x.test/set#token=anna' }, 201),
   })
   vi.stubGlobal('navigator', {
@@ -594,7 +599,7 @@ test('[web-teacher-students/R3-S4] A refused clipboard asks to copy by hand', as
 test('[web-teacher-students/R3-S5] Closing the link focuses the issuing action', async () => {
   // given
   backend({
-    [LIST]: () => json([student()]),
+    [LIST]: () => jsonPage([student()]),
     [RESET]: () => json({ link: 'https://x.test/set#token=anna' }, 201),
   })
   open()
@@ -616,7 +621,7 @@ test('[web-teacher-students/R3-S5] Closing the link falls back to Add student wh
   let issued = false
   backend({
     [LIST]: () =>
-      json(
+      jsonPage(
         issued ? [student({ id: '11', name: 'Boris Ivanov' })] : [student()],
       ),
     [RESET]: () => {
@@ -642,7 +647,7 @@ test('[web-teacher-students/R3-S6] A new link replaces the old one', async () =>
   // given
   backend({
     [LIST]: () =>
-      json([
+      jsonPage([
         student({ id: '10' }),
         student({ id: '11', name: 'Boris Ivanov' }),
       ]),
@@ -680,7 +685,7 @@ test.each(['NOT_FOUND', 'TARGET_ACCOUNT_DEACTIVATED'] as const)(
   async (code) => {
     // given
     backend({
-      [LIST]: () => json([student()]),
+      [LIST]: () => jsonPage([student()]),
       [RESET]: () => problem(code === 'NOT_FOUND' ? 404 : 409, code),
     })
     open()
@@ -768,7 +773,7 @@ function addWorld(extra: Record<string, Handler> = {}) {
   let added = false
   backend({
     [LIST]: () =>
-      json(
+      jsonPage(
         added
           ? [student(), student({ id: '30', name: 'Zoe Young' })]
           : [student()],
@@ -1109,7 +1114,7 @@ test('[web-teacher-students/R2-S11] An existing student without a teacher is ass
   let added = false
   backend({
     [LIST]: () =>
-      json(
+      jsonPage(
         added
           ? [student(), student({ id: '30', name: 'Zoe Stored' })]
           : [student()],
@@ -1142,7 +1147,8 @@ test('[web-teacher-students/R3-S8] A just-added link stays when the list fails t
   // given
   let added = false
   backend({
-    [LIST]: () => (added ? problem(500, 'INTERNAL_ERROR') : json([student()])),
+    [LIST]: () =>
+      added ? problem(500, 'INTERNAL_ERROR') : jsonPage([student()]),
     [LANGUAGES]: () => languages(),
     [ADD]: () => {
       added = true
@@ -1168,7 +1174,8 @@ test('[web-teacher-students/R3-S8] A just-added link stays when the list fails t
   // when the retry works, the link moves to the new student's row
   added = false
   backend({
-    [LIST]: () => json([student(), student({ id: '30', name: 'Zoe Young' })]),
+    [LIST]: () =>
+      jsonPage([student(), student({ id: '30', name: 'Zoe Young' })]),
   })
   fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
   await rowOf('Zoe Young')
@@ -1218,4 +1225,41 @@ test('[web-teacher-students/R2-S1] The add dialog texts exist in both languages'
     expect(copy.students.justAdded).toBeTruthy()
   }
   expect(ru.students.justAdded).toBe('Только что добавлен')
+})
+
+test('A two-page student list shows every row', async () => {
+  const requested: string[] = []
+  fetchMock.mockImplementation((url: string) => {
+    const [path, query = ''] = String(url).replace('/api/', '').split('?')
+    if (path === 'me') {
+      return Promise.resolve(json(teacherUser))
+    }
+    if (path === 'teacher/students') {
+      const page = new URLSearchParams(query).get('page') ?? '0'
+      requested.push(page)
+      return Promise.resolve(
+        page === '0'
+          ? json({ items: [student()], total: 2 })
+          : json({
+              items: [student({ id: '11', name: 'Boris Ivanov' })],
+              total: 2,
+            }),
+      )
+    }
+    return Promise.resolve(problem(500, 'INTERNAL_ERROR'))
+  })
+  open()
+
+  expect(await screen.findByText('Anna Smith')).toBeTruthy()
+  expect(await screen.findByText('Boris Ivanov')).toBeTruthy()
+  expect(requested).toEqual(['0', '1'])
+})
+
+test('A bare-array student list answer shows the load-error state, not the empty state', async () => {
+  backend({ [LIST]: () => json([student()]) })
+  open()
+
+  expect(await screen.findByText(en.students.loadFailed)).toBeTruthy()
+  expect(screen.queryByText(en.students.empty)).toBeNull()
+  expect(screen.getByRole('button', { name: en.ui.tryAgain })).toBeTruthy()
 })

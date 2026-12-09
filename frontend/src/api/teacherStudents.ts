@@ -1,4 +1,5 @@
 import { apiRequest } from './client'
+import { fetchAllPages } from './pages'
 
 export type Student = {
   id: string
@@ -46,9 +47,7 @@ function toStudent(raw: unknown): Student {
 
 // The teacher's own students, in the backend's order.
 export async function listStudents(signal?: AbortSignal): Promise<Student[]> {
-  const response = await apiRequest('teacher/students', { signal })
-  const body = await readJson(response)
-  return Array.isArray(body) ? body.map(toStudent) : []
+  return fetchAllPages('teacher/students', toStudent, signal)
 }
 
 // Returns the student's id and the set-password link.
