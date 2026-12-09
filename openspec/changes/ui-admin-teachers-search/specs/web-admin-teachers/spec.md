@@ -280,7 +280,7 @@ the teacher's row is not in the shown view (no pin because the lookup failed, fo
 
 ### Requirement: R6 Search and pager
 
-The page SHALL show a labelled search field with `q` in the URL (a search replaces the history entry and drops `page`) and, above and below the table when there is more than one page of 20, a pager with `page` in the URL (a press pushes). Old rows stay with `aria-busy` while a view loads; a failed change removes them and shows "Try again". The field follows the URL; a pager press cancels a pending search. Focus stays on a named control and each change is announced once (web-client R36).
+The page SHALL show a labelled search field with `q` in the URL (a search replaces the entry and drops `page`) and, above and below the table when there are over 20 teachers, a pager with `page` in the URL (a press pushes). Old rows stay with `aria-busy` while loading; a failed change removes them and shows "Try again". The field follows the URL; a pager press cancels a pending search. Focus stays on a named control; each change, Back and Forward included, is announced once (web-client R36).
 
 #### Scenario: web-admin-teachers/R6-S1 The search field is labelled and has an icon
 - **GIVEN** the admin opens `/admin`
@@ -359,7 +359,7 @@ The page SHALL show a labelled search field with `q` in the URL (a search replac
 #### Scenario: web-admin-teachers/R6-S13 The search fits a phone screen in both languages
 - **GIVEN** `/admin` is shown 360 pixels wide in English and in Russian
 - **WHEN** the page is loaded
-- **THEN** the label (wrapping onto two lines in Russian) sits above a full-width field, and the page has no horizontal scroll
+- **THEN** the label (which may wrap in Russian) sits above a full-width field, and the page has no horizontal scroll
 - **AND** with a 200-character search with no result the "No teachers match" text wraps and the page still does not scroll horizontally
 
 #### Scenario: web-admin-teachers/R6-S14 The pager shows the page and is hidden for one page
@@ -432,6 +432,7 @@ The page SHALL show a labelled search field with `q` in the URL (a search replac
 - **WHEN** the admin goes Back to page 2 with the browser's Back, and then Back to page 1
 - **THEN** after the second Back Previous is disabled and focus is on Next of the same pager, not on `<body>`
 - **AND** after the first Back focus is still on Previous, which is enabled
+- **AND** each Back is announced once after its response: the status region reads "Page 2 of 3" after the first and "Page 1 of 3" after the second (a Back or Forward between searches reads "N teachers found", like a search)
 
 #### Scenario: web-admin-teachers/R6-S26 A pager press or Back during the typing pause wins
 - **GIVEN** the backend has 45 teachers, the admin is on page 1, types "ann" in the field and the 300 ms pause has not passed
