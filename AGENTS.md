@@ -24,6 +24,7 @@ the sections it reads, by their headings. Do not read the constitution all at on
 ## Rules for every agent
 
 - Agents do not push: the main agent pushes their commits. In orchestrator mode the `change-orchestrator` pushes its own change branch, opens the draft PR, posts gate requests and marks the PR ready (`pr-ready`) through `scripts/flow/`.
+- Generic OpenSpec skills (`/openspec-propose` and the others) run under the workflow's gates and stop list, not their own stops; `/openspec-propose` runs to the spec gate request (`.agents/orchestrator.md`, "Before a proposal").
 - Never merge PRs, never push to `main`, never force-push a shared branch.
 - Everything written to the repo (artifacts, code, comments, commit messages) is in English.
 - Do not change `scripts/flow/`, `scripts/setup-agents`, `.agents/roles/`, `.agents/design/` or the

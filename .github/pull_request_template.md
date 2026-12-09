@@ -7,8 +7,11 @@ Closes #
 
 ## Pass 1 production code
 
-<!-- Stubs (temporary, marked STUB, rewritten in pass 2) and migrations (permanent,
-     review as production code). -->
+<!-- The block holds stubs (temporary, marked STUB, rewritten in pass 2) and migrations
+     (permanent, review as production code); edited only by `scripts/flow/pr-block stubs`. -->
+
+<!-- block:stubs -->
+<!-- /block -->
 
 ## Review ranges
 

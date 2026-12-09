@@ -1375,6 +1375,26 @@ new
   printf 'x\n' >"$work/pb.txt"
   out=$(pb_run bogus "$work/pb.txt")
   check "pr-block refuses an unknown block" 1 "$(gc_has "unknown block 'bogus'" "$out")"
+  pb_reset
+  printf 'STUB one\nmigration two\n' >"$work/pb.txt"
+  out=$(pb_run stubs "$work/pb.txt")
+  check "pr-block stubs replaces the block of the real template" "<!-- block:stubs -->
+STUB one
+migration two
+<!-- /block -->" "$(ga_body | sed -n '/<!-- block:stubs -->/,/<!-- \/block -->/p')"
+  check "pr-block stubs keeps the block under Pass 1 production code" 1 "$(ga_body | awk '/^## /{h=$0} /<!-- block:stubs -->/{print h}' | grep -c '^## Pass 1 production code$')"
+  printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"old PR\\n- [ ] Spec approved by @"}\n' >"$gc_fix/pr.json"
+  out=$(pb_run stubs "$work/pb.txt")
+  check "pr-block stubs appends the block to an old PR without the marker" "old PR
+- [ ] Spec approved by @
+
+<!-- block:stubs -->
+STUB one
+migration two
+<!-- /block -->" "$(ga_body)"
+  pb_reset
+  out=$(pb_run bogus "$work/pb.txt")
+  check "pr-block unknown-block message lists stubs" 1 "$(gc_has 'unknown block .bogus. \(stubs, ' "$out")"
   # A block whose end marker is gone cannot be replaced.
   printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"<!-- block:parked -->\\nold\\n- [ ] Spec approved by @"}\n' >"$gc_fix/pr.json"
   out=$(pb_run parked "$work/pb.txt")
