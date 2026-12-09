@@ -1,0 +1,25 @@
+# Tasks
+
+## 1. Failing tests
+
+Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@DisplayName("[<scenario ID>] ...")`, with `// given`, `// when`, `// then`. Follow `JoinLinkRateLimitTest`: limits through `@TestPropertySource`, the client IP through `X-Forwarded-For`, windows moved with `testClock`; create accounts directly in SQL. Red rules of constitution section 2 apply: each test fails at its THEN step (a missing 429), not in setup.
+
+- [ ] 1.1 `accounts/R14-S1` to `R14-S5` in `LoginIpRateLimitTest` (package `com.teachdash.accounts.api`); S5 counts password hash checks the way `LoginTimingTest` does. Verify each fails at its THEN step.
+- [ ] 1.2 `accounts/R15-S1` to `R15-S8` in `LoginEmailRateLimitTest`, with a high IP limit set in the test properties; S5 counts hash checks as in 1.1. Verify each fails at its THEN step.
+- [ ] 1.3 Add no stub unless a test cannot compile without one; run the backend tests and `scripts/check-scenario-coverage.sh`. Push and stop for test review.
+
+## 2. Engineer approves tests in the PR
+
+- [ ] 2.1 Engineer approves tests in the PR (hard stop). Approved tests must not be changed.
+
+## 3. Backend implementation
+
+- [ ] 3.1 Add the `/api/auth/login` path and the two IP properties to the filter (design 1, 6); verify R14-S1 to R14-S5 pass.
+- [ ] 3.2 Add `LoginEmailLimiter`, the `ApiException` rate-limited factory with the `Retry-After` header in `ApiExceptionHandler`, and the flow in `AccountService.authenticate` (design 2 to 5); verify R15-S1 to R15-S8 pass.
+- [ ] 3.3 Run the full backend suite: `LoginTest`, `LoginTimingTest` and other login-heavy tests stay green with the default limits (design 11); run `scripts/check-scenario-coverage.sh`; confirm no email, password or IP is logged.
+
+## Workflow follow-up
+
+- Run the code review gate.
+- Archive the change in the same PR after code approval; sync the delta (accounts R14, R15 added) and verify scenario coverage. The PR closes #12.
+- Mark the PR ready for the final code owner review.
