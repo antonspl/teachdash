@@ -65,6 +65,36 @@ export async function listTeachers(signal?: AbortSignal): Promise<Teacher[]> {
   return fetchAllPages('admin/teachers', toTeacher, signal)
 }
 
+// One page of the list: `page` is 0-based, `q` (a name or an email) is left out when empty.
+// A body that is not `{items, total}` throws, so it is never read as an empty list.
+export async function listTeachersPage({
+  page,
+  size,
+  q,
+  signal,
+}: {
+  page: number
+  size: number
+  q?: string
+  signal?: AbortSignal
+}): Promise<{ items: Teacher[]; total: number }> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) })
+  if (q) {
+    params.set('q', q)
+  }
+  const response = await apiRequest(`admin/teachers?${params.toString()}`, {
+    signal,
+  })
+  const body = (await readJson(response)) as {
+    items?: unknown
+    total?: unknown
+  } | null
+  if (!Array.isArray(body?.items) || typeof body.total !== 'number') {
+    throw new Error('Response is not a page')
+  }
+  return { items: body.items.map(toTeacher), total: body.total }
+}
+
 // Returns the new teacher's id and the set-password link.
 export async function createTeacher(
   teacher: NewTeacher,

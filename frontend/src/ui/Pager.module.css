@@ -1,0 +1,26 @@
+/* Wide: the row hugs the end of its container; the owner aligns it. Below the frame's 64rem
+   split it is a full-width row: Previous at the start, the text centred, Next at the end. */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-inline);
+}
+
+.text {
+  color: var(--color-text-muted);
+  font-size: var(--text-base);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+@media (width < 64rem) {
+  .pager {
+    inline-size: 100%;
+    justify-content: space-between;
+  }
+
+  .text {
+    flex: 1;
+  }
+}

@@ -229,6 +229,20 @@
       "confirm": "Deactivate",
       "confirming": "Deactivating…",
       "cancel": "Keep active"
+    },
+    "search": {
+      "label": "Search by name or email",
+      "noMatch": "No teachers match “{{query}}”.",
+      "clear": "Clear search",
+      "found_one": "{{count, number}} teacher found",
+      "found_other": "{{count, number}} teachers found",
+      "noMatchStatus": "No teachers match the search"
+    },
+    "pager": {
+      "label": "Pages",
+      "previous": "Previous page",
+      "next": "Next page",
+      "page": "Page {{page}} of {{pages}}"
     }
   },
   "profile": {
