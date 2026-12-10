@@ -6,6 +6,9 @@ import { chooseLanguage, createTeacherAndLoginInUi } from './accounts'
 const longTitle = 'Я'.repeat(200)
 
 async function mockCoursePage(page: Page) {
+  await page.route('**/api/teacher/courses/c1/students', (route) =>
+    route.fulfill({ json: [] }),
+  )
   await page.route('**/api/teacher/courses/c1', (route) =>
     route.fulfill({
       json: {
@@ -50,6 +53,9 @@ test('[web-content-structure/R5-S9] The page fits a 360 px screen', async ({
     await gate
     await route.fulfill({ json: [] })
   })
+  await page.route('**/api/teacher/courses/c1/students', (route) =>
+    route.fulfill({ json: [] }),
+  )
   await page.route('**/api/teacher/courses/c1', (route) =>
     route.fulfill({
       json: {
@@ -165,6 +171,9 @@ test('[web-content-structure/R6-S5] A lesson title may repeat, against the real 
 })
 
 async function mockCourse(page: Page, titles: string[]) {
+  await page.route('**/api/teacher/courses/c1/students', (route) =>
+    route.fulfill({ json: [] }),
+  )
   await page.route('**/api/teacher/courses/c1', (route) =>
     route.fulfill({
       json: {

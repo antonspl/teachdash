@@ -308,6 +308,9 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the course page and 
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Анна')
   await useRussian(page)
   const longTitle = 'Я'.repeat(200)
+  await page.route('**/api/teacher/courses/c1/students', (route) =>
+    route.fulfill({ json: [] }),
+  )
   await page.route('**/api/teacher/courses/c1', (route) =>
     route.fulfill({
       json: {

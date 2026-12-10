@@ -383,5 +383,46 @@
     "errors": {
       "gone": "This lesson no longer exists. The list has been updated."
     }
+  },
+  "courseStudents": {
+    "title": "Students",
+    "assign": "Assign student",
+    "tableLabel": "Assigned students",
+    "columns": {
+      "name": "Name",
+      "actions": "Actions"
+    },
+    "assignedOn": "Assigned {{date}}",
+    "empty": "No students assigned yet. Use the button above to assign the first one.",
+    "loadFailed": "The assigned students could not be loaded.",
+    "assignDialog": {
+      "title": "Assign a student",
+      "field": "Student",
+      "placeholder": "Choose a student…",
+      "required": "Choose a student.",
+      "submit": "Assign",
+      "submitting": "Assigning…",
+      "cancel": "Cancel",
+      "none": "You have no students yet. Add a student on the Students page first.",
+      "toStudents": "Go to students",
+      "allAssigned": "All your students are already assigned to this course.",
+      "close": "Close",
+      "loadFailed": "Your students could not be loaded.",
+      "gone": "This student no longer exists. The list has been updated."
+    },
+    "unassign": {
+      "action": "Unassign",
+      "actionFor": "Unassign: {{name}}",
+      "title": "Unassign {{name}}?",
+      "body": "The student no longer sees the course, and the lessons opened for them are closed. Assigning the course again starts with all lessons closed.",
+      "keep": "Keep student",
+      "confirm": "Unassign student",
+      "confirming": "Unassigning…"
+    },
+    "assigned": "{{name}} is assigned to this course.",
+    "unassigned": "{{name}} is unassigned from this course.",
+    "errors": {
+      "notAssigned": "This student is no longer assigned. The list has been updated."
+    }
   }
 }
