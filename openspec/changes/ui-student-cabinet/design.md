@@ -76,7 +76,7 @@ Phone (360), admin teacher page:
 
 ### States per screen
 
-- Student: loading text "Loading…" in the page body; empty one `Text` (no box, no action); error `ErrorWithRetry` (danger banner plus secondary "Try again", which stays while a retry is pending, keeps its label, is `aria-disabled="true"` and ignores presses; decision 27); success the name line. After a successful retry the h1 has focus; after a failed one the button.
+- Student: loading text "Loading…" in the page body; empty one `Text` (no box, no action); error `ErrorWithRetry` (danger banner plus secondary "Try again", which stays while a retry is pending, keeps its label, is `aria-disabled="true"` (no `aria-busy`, decision 29) and ignores presses; decision 27; look per decision 30: label and edge dimmed with `--opacity-disabled`, focus ring at full contrast, cursor `not-allowed`, no hover or press fill, still takes pointer events so a second click keeps focus); success the name line. After a successful retry the h1 has focus; after a failed one the button.
 - Admin teacher page: loading "Loading…", no count (also while the list is empty and the lookup is pending); empty `Text` under the header with the count "0 students"; deactivated teacher the same place with its own sentence; load error `ErrorWithRetry` with `students.loadFailed` and no count; not found a danger `StatusMessage` (`role="alert"`), a link "Back to Teachers" and the title "Teacher"; success the table with the count.
 - No disabled states and no form or row action; the only pending state is the pressed "Try again": `aria-disabled="true"`, not a web-client R29 busy button (decision 27).
 
@@ -107,7 +107,7 @@ Existing keys reused: `students.table`, `students.columns.name`, `.nativeLanguag
 
 ### Components and tokens
 
-Reused as is: `Page`, `TitleBar`, `PageHeader`, `DataTable`, `StatusMessage`, `TextLink`, `LiveStatus`, icons `people`, `home`, `chevLeft`. Adapted: `Text` (new optional `strong` prop); `ErrorWithRetry` (new optional `busy` and `retryRef` props; `busy` is the `aria-disabled` pending state of decision 27); `Rail.tsx` (student items, `end: true` on the cabinet match); `DataTable` (one preset `primary-secondary-secondary` in `presets` and CSS, no Russian actions re-placing). New components: none. New tokens: none (no colour, radius, shadow, size or dependency).
+Reused as is: `Page`, `TitleBar`, `PageHeader`, `DataTable`, `StatusMessage`, `TextLink`, `LiveStatus`, icons `people`, `home`, `chevLeft`. Adapted: `Button` (new optional `ariaDisabled` prop and the pending-state CSS of decision 30); `Text` (new optional `strong` prop); `ErrorWithRetry` (new optional `busy` and `retryRef` props; `busy` is the `aria-disabled` pending state of decision 27); `Rail.tsx` (student items, `end: true` on the cabinet match); `DataTable` (one preset `primary-secondary-secondary` in `presets` and CSS, no Russian actions re-placing). New components: none. New tokens: none (no colour, radius, shadow, size or dependency).
 
 ### Visual plan
 
@@ -117,7 +117,7 @@ Student `/student/teachers`, populated (wide and phone)
 - Tokens: existing only. New: none. Density: one line, calm; no count, no card.
 
 Student empty / error / loading
-- Empty: one `Text` (`--text-base`, the muted `Text` default as the neighbouring pages' empty and loading texts) under the title, no box, no action. Error: `ErrorWithRetry` (danger banner, secondary "Try again", gap `--space-block`, as the shared `ErrorWithRetry` has everywhere). Loading: `Text` "Loading…", same height class as the name line to avoid a jump. After retry: focus on the h1.
+- Empty: one `Text` (`--text-base`, the muted `Text` default as the neighbouring pages' empty and loading texts) under the title, no box, no action. Error: `ErrorWithRetry` (danger banner, secondary "Try again", gap `--space-block`, as the shared `ErrorWithRetry` has everywhere). Pending "Try again" (decision 30): label and edge dimmed with `--opacity-disabled`, focus ring at full contrast (WCAG 1.4.11, 3:1), cursor `not-allowed`, no hover or press fill, pointer events kept so a second click keeps focus on it; `aria-disabled="true"` only, no `aria-busy` (decision 29). Loading: `Text` "Loading…", same height class as the name line to avoid a jump. After retry: focus on the h1.
 
 Rail and tab bar (student)
 - Items: cabinet (`home`), Teachers (`people`), Profile; wide items `--rail-item-height`; current = white tab plus 3px accent bar, `aria-current="page"`; phone `data-columns="3"`, labels wrap («Кабинет ученика»). No new token.
