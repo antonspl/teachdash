@@ -3,11 +3,11 @@
 Each task lands its tests with "[<scenario ID>]" at the start of the title. Targeted Playwright: desktop-chromium, `--grep-invert zshots`.
 
 - [ ] 1.1 `api/studentTeachers.ts` (`listMyTeachers`, `Array.isArray` check) and the route `/student/teachers` under `RequireRole` STUDENT in `AppFrame`
-- [ ] 1.2 `StudentTeachersPage`: reading `TitleBar` with the h1 `rail.teachers`, `List` with one `ListItem`, loading, empty and load-error states with `ErrorWithRetry`, h1 focus after a successful retry, `LiveStatus` ("Teacher: {{name}}" or the empty text)
+- [ ] 1.2 `StudentTeachersPage`: reading `TitleBar` with the h1 `rail.teachers`, `<FrameBanner />` under it, the teacher's name as one plain `Text` line (no `List` or `ListItem` card), loading, empty and load-error states with `ErrorWithRetry` (error and busy "Try again" stay while a retry is pending, focus on the button after a failed retry, on the h1 after a successful one), a non-list 200 as a load error, `LiveStatus` ("Teacher: {{name}}" or the empty text)
 - [ ] 1.3 `Rail.tsx`: the student's items cabinet (`home`, match `/student` with `end: true`), Teachers (`people`, `rail.teachers`, `/student/teachers`), Profile; three tab-bar columns by item count; one `aria-current` at most
 - [ ] 1.4 i18n: `studentTeachers.empty`, `.loadFailed`, `.announce` (en and ru)
 - [ ] 1.5 Update the tests that name the student's single item or two columns: `src/frame.test.tsx`, `e2e/rail.spec.ts` (ru label fit, role link counts), `src/App.test.tsx`, `src/ruPages.test.tsx`, to the modified web-client R36-S1, S2, S12, S26
-- [ ] 1.6 Tests: [web-student-teachers/R1-S1] to [web-student-teachers/R1-S8], [web-client/R36-S1], [web-client/R36-S2] (three items on one row at 360 and 320, en and ru), [web-client/R36-S12], [web-client/R36-S26], [web-client/R36-S29]
+- [ ] 1.6 Tests: [web-student-teachers/R1-S1] to [web-student-teachers/R1-S10], [web-client/R36-S1], [web-client/R36-S2] (three items on one row at 360 and 320, en and ru), [web-client/R36-S12], [web-client/R36-S26], [web-client/R36-S29]
 - [ ] 1.7 Add `web-student-teachers` to `FRONTEND_CAPABILITIES` in `scripts/check-scenario-coverage.sh`
 
 Slice run: `cd frontend && npx vitest run` and `npx playwright test --project=desktop-chromium --grep-invert zshots rail`, then `scripts/check-scenario-coverage.sh`.
@@ -21,18 +21,18 @@ Slice run: Vitest for the DataTable and targeted Playwright (desktop-chromium, `
 
 ## 3. Admin's teacher page and the name link (frontend/)
 
-- [ ] 3.1 `api/adminTeachers.ts`: `listTeacherStudents(id)` with `encodeURIComponent` and an `Array.isArray` check; `active` on the student type; no `fetchAllPages`
-- [ ] 3.2 `AdminTeachersPage`: the teacher's name is a `TextLink` to `/admin/teachers/<id>` with state `{title, active, from}` (`from` is the `/admin` query string); row actions, "Just added" and the issued-link row unchanged
-- [ ] 3.3 `AdminTeacherPage` and the route `/admin/teachers/:teacherId` under `RequireRole` ADMIN: `PageHeader` with the count phrase, the table of the new shape with the "Deactivated" badge, title from state or the parallel `listTeachers()` lookup (fallback "Teacher"), back button below 64rem to `/admin${from}`, the students 404 as the only not-found signal, loading, empty, deactivated-teacher, load-error and not-found states, h1 focus after a successful retry, `LiveStatus`
+- [ ] 3.1 `api/adminTeachers.ts`: `listTeacherStudents(id)` with `encodeURIComponent` and an `Array.isArray` check; `active` listed on the student response type in this file (a contract field the page does not use); no `fetchAllPages`
+- [ ] 3.2 `AdminTeachersPage`: the teacher's name is a `TextLink` to `/admin/teachers/<id>` with state `{title, from}` (`from` is the `/admin` query string; no active flag); row actions, "Just added" and the issued-link row unchanged
+- [ ] 3.3 `AdminTeacherPage` and the route `/admin/teachers/:teacherId` under `RequireRole` ADMIN: `PageHeader` with the count phrase (number and word joined by U+00A0) and `<FrameBanner />` under the h1, the table of the new shape (no badge or status), title from state or the parallel `listTeachers()` lookup (fallback "Teacher"), the lookup also when the students list is empty, for the active flag (loading text and no announcement while it is pending), back button below 64rem to `/admin${from}` only when `from` starts with `?`, else `/admin`, the students 404 as the only not-found signal (also on a retry), a non-list 200 as a load error, loading, empty, deactivated-teacher, load-error and not-found states, retry paths (pending keeps the error and a busy button, failed retry focus on "Try again", success or 404 focus on the h1, retry resends the lookup when title or flag is unknown), `LiveStatus`
 - [ ] 3.4 i18n: `adminTeacher.*` with the count plurals (en `_one`, `_other`; ru `_one`, `_few`, `_many`, `_other`) as in design.md "Copy"
-- [ ] 3.5 Tests: [web-admin-teachers/R1-S1] (update for the link), [web-admin-teachers/R7-S1] to [web-admin-teachers/R7-S15]; update the `AdminTeachersPage` tests and `e2e/adminTeachers.spec.ts` for the link and the Tab order
+- [ ] 3.5 Tests: [web-admin-teachers/R1-S1] (update for the link), [web-admin-teachers/R7-S1] to [web-admin-teachers/R7-S15], and [web-client/R36-S11] on both new pages (a test in each page); update the `AdminTeachersPage` tests and `e2e/adminTeachers.spec.ts` for the link and the Tab order
 
 Slice run: Vitest for both admin pages and targeted Playwright (desktop-chromium, `--grep-invert zshots`) for the admin teacher page (open from the row, back keeps q and page, reload and direct open, 404, ru 1024 and 1232), then `scripts/check-scenario-coverage.sh`.
 
 ## 4. Design docs and visual review (frontend/)
 
-- [ ] 4.1 Edit `.agents/design/design-code.md` (decision 19): "Components/Rail and phone tab bar" (the student's items cabinet, Teachers, Profile; Teachers by #36; the tab-bar columns follow the item count, 3 for the teacher and the student, 2 for the admin), "Components/Data table" (the shape `primary-secondary-secondary`: no fit or actions column, 2 : 1 : 1, no Russian actions line), and the Russian rail labels line if it changes; `.agents/design/index.md` only if a heading changes. No token, radius or shadow changes
-- [ ] 4.2 The final shot set of design.md "Shot list" (10 shots at 1280x800) for the visual review; the live-check items 1-10 are done by the visual reviewer or listed for the engineer
+- [ ] 4.1 Edit `.agents/design/design-code.md` (decision 19): "Components/Rail and phone tab bar" (the student's items cabinet, Teachers, Profile; Teachers by #36; the tab-bar columns follow the item count, 3 for the teacher and the student, 2 for the admin), "Components/Data table" (the shape `primary-secondary-secondary`: no fit or actions column, 2 : 1 : 1, no Russian actions line), "Components/Rail" (the student cabinet title "is not a rail item" line), and the Russian rail labels line if it changes; no Badge or Copy line (decision 21); `.agents/design/index.md` only if a heading changes. No token, radius or shadow changes
+- [ ] 4.2 The final shot set of design.md "Shot list" (10 shots at 1280x800) for the visual review; the live-check items 1-10 go to the PR "Live check" block written by the orchestrator after the final shot set; a person does them before or at the final review, the visual-reviewer covers the shots (decision 26)
 
 ## 5. Workflow follow-up
 

@@ -4,33 +4,34 @@
 
 ### Requirement: R1 The student's teachers page
 
-`/student/teachers`, opened by students from the Teachers item (web-client R36), SHALL show one main heading "Teachers" and the student's teacher from `GET /api/student/teachers` (a list of at most one entry with id and name) as the one row of a list, with no count, email, action or back button. The scenarios give the empty, loading and error states, focus, announcements, phone fit and the access rules. The cabinet at `/student` is unchanged.
+`/student/teachers`, opened by students from the Teachers item (web-client R36), SHALL show the heading "Teachers" and the teacher from `GET /api/student/teachers` (at most one entry with id and name) as one plain line of text with no box, count, email, action or back button. It SHALL render the logout-error banner under the heading (web-client R36-S11); a response that is not a list is a load error. The cabinet at `/student` is unchanged.
 
 #### Scenario: web-student-teachers/R1-S1 The student's teacher is shown
 - **GIVEN** the backend returns `[{id, name: "Anna Smith"}]` for a logged-in student
 - **WHEN** the student presses the Teachers item in the rail or the tab bar
-- **THEN** `/student/teachers` shows one main heading "Teachers" (Russian «Учителя») and one list row with "Anna Smith", with no count, email, button or back button
+- **THEN** `/student/teachers` shows one main heading "Teachers" (Russian «Учителя») and the teacher's name "Anna Smith" as one plain line with no box, and with no count, email, button or back button
 - **AND** the page's h1 is focused after the press and is not focused after a first load of the URL
 - **AND** exactly one `GET /api/student/teachers` request is sent, and the Teachers item has `aria-current="page"` (web-client R36-S29)
 
 #### Scenario: web-student-teachers/R1-S2 The student has no teacher
 - **GIVEN** the backend returns `[]`, as for a student who has not joined, whose teacher removed them or whose teacher was deactivated
 - **WHEN** the student opens `/student/teachers`
-- **THEN** the page shows "You do not have a teacher. To join one, open the link the teacher gave you." (Russian «У вас нет учителя. Чтобы присоединиться, откройте ссылку, которую вам дал учитель.») under the heading, with no list row, no button and no word "yet"
+- **THEN** the page shows "You do not have a teacher. To join one, open the link the teacher gave you." (Russian «У вас нет учителя. Чтобы присоединиться, откройте ссылку, которую вам дал учитель.») under the heading, with no name line, no button and no word "yet"
 - **AND** the status region announces that text once
 
 #### Scenario: web-student-teachers/R1-S3 The teacher is loading
 - **GIVEN** the teacher response is held
 - **WHEN** the student opens `/student/teachers`
-- **THEN** the heading is shown with plain localized loading text under it and no list row
+- **THEN** the heading is shown with plain localized loading text under it and no name line
 - **AND** the empty text appears only if the response is an empty list
 
 #### Scenario: web-student-teachers/R1-S4 The teacher fails to load and Try again works
 - **GIVEN** the request fails with a server error
 - **WHEN** the student opens `/student/teachers`
 - **THEN** an alert "Your teacher could not be loaded." (Russian «Не удалось загрузить учителя.») and a separate secondary "Try again" button are shown under the heading
-- **AND** pressing it loads the teacher again, shows the row or the empty text, and moves focus to the h1, not to `<body>`
-- **AND** a failed second try keeps the alert and the button, and focus stays on that button
+- **AND** while the retry is pending the alert and the "Try again" button stay on the page, the button is busy (web-client R29), and focus stays on that same button
+- **AND** a successful retry shows the name or the empty text and moves focus to the h1, not to `<body>`
+- **AND** a failed retry keeps the alert and the button, and focus is on "Try again", not on `<body>`
 
 #### Scenario: web-student-teachers/R1-S5 The result is announced
 - **GIVEN** a polite status region present from the first render
@@ -40,7 +41,7 @@
 #### Scenario: web-student-teachers/R1-S6 The page fits a phone screen
 - **GIVEN** a teacher name of 200 characters without spaces
 - **WHEN** `/student/teachers` is shown 360 and 320 CSS px wide in English and Russian, with the tab bar below
-- **THEN** the name wraps inside its row, the title bar shows the heading, the page has no horizontal scroll, and the bar's three items are each complete on one row (web-client R36-S2)
+- **THEN** the name wraps inside its line, the title bar shows the heading, the page has no horizontal scroll, and the bar's three items are each complete on one row (web-client R36-S2)
 
 #### Scenario: web-student-teachers/R1-S7 Only a student reaches the page
 - **GIVEN** a logged-in admin, a logged-in teacher and a signed-out visitor, one at a time
@@ -51,3 +52,13 @@
 - **GIVEN** the Teachers page is shown with a load error
 - **WHEN** the student presses "Try again" and the request gets 401
 - **THEN** the login page is shown with the translated "your session has ended" message
+
+#### Scenario: web-student-teachers/R1-S9 A response that is not a list is a load error
+- **GIVEN** the backend answers 200 with a body that is not a list
+- **WHEN** the student opens `/student/teachers`
+- **THEN** the page shows the load-error alert and "Try again" of R1-S4, never the empty text or a name
+
+#### Scenario: web-student-teachers/R1-S10 A failed Log out shows the banner on the page
+- **GIVEN** the Teachers page is shown and the logout request fails
+- **WHEN** the student chooses "Log out" in the Profile menu
+- **THEN** the danger banner of web-client R36-S11 is shown under the h1, and focus is on the Profile button

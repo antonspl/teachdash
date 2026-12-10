@@ -97,7 +97,7 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **WHEN** the teacher chooses "Log out" in the Profile menu
 - **THEN** the menu is closed, the page stays, and a danger banner with `role="alert"` and the translated text "Could not log out. Please try again." (Russian from `header.logoutError`) is shown inside the page's `<main>`, under the h1
 - **AND** focus is on the Profile button
-- **AND** the banner is the same on the cabinet, Teachers and Profile pages, and a second attempt hides it first and, if it succeeds, shows the login page
+- **AND** the banner is the same on the cabinet, Teachers and Profile pages, on the student's `/student/teachers` and on the admin's `/admin/teachers/<id>`, and a second attempt hides it first and, if it succeeds, shows the login page
 
 #### Scenario: web-client/R36-S12 Rail labels wrap and the rail stays in view
 - **GIVEN** a logged-in student with the UI language `ru`, and a logged-in teacher with the UI language `ru`, each on a tall page, at 1024 CSS px, 1280 and 1920 wide
