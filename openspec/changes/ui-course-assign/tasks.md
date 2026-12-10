@@ -16,7 +16,7 @@ Slice run: `cd frontend && npx vitest run` and `npx playwright test --project=de
 ## 2. Working shots and visual review (frontend/)
 
 - [x] 2.1 Working shots early, right after the main UI slice (1.1-1.6): the full screens 1-5 of design.md "Shot list" (the shot list has 5 full screens and 14 crops, 19 shots and the before shot) at 1280x800, for the engineer's look before the whole set is built; one capture method for the whole set
-- [ ] 2.2 The final shot set covers every state of design.md "UI design" (the full screens and every crop of the shot list), taken with that one method; after each fix a pixel diff against the previous set shows only the intended change
+- [x] 2.2 The final shot set covers every state of design.md "UI design" (the full screens and every crop of the shot list), taken with that one method; after each fix a pixel diff against the previous set shows only the intended change
 - [ ] 2.3 When a reviewer proposes a fix, quote it verbatim in the decision and in the fix brief; walk focus and keyboard rules case by case (design.md "A11y"), never bundled
 - [ ] 2.4 The live-check items of design.md go to the PR "Live check" block written by the orchestrator after the final shot set
 
