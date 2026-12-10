@@ -1124,7 +1124,7 @@ A shared menu SHALL have a native opener and an accessible name from its noninte
 
 ### Requirement: R36 Desktop rail and Profile menu
 
-A signed-in page SHALL show a sticky rail at 64rem and wider, or a fixed bottom tab bar and an in-flow title bar below 64rem. Both navigation layouts SHALL offer the role's links (one for the admin and the student, Courses and Students for the teacher) and the same Profile menu. A role link is current on its own routes only, so at most one role link is current at a time. The main app column SHALL remain the `main` size container. A user-initiated view change SHALL focus the destination h1. A change of the query string alone, made by a page's own controls (a pager press, a search, "Clear search") or by Back or Forward between such states of the same path, SHALL NOT move focus; a link to that same path, such as the rail link, is a view change and focuses the h1.
+A signed-in page SHALL show a sticky rail at 64rem and wider, or a fixed bottom tab bar and an in-flow title bar below 64rem. Both navigation layouts SHALL offer the role's links (one for the admin, Courses and Students for the teacher, and the cabinet and Teachers for the student) and the same Profile menu. A role link is current on its own routes only, so at most one role link is current at a time; the student's cabinet link is current on `/student` exactly and the student's Teachers link on `/student/teachers`. The main app column SHALL remain the `main` size container. A user-initiated view change SHALL focus the destination h1. A change of the query string alone, made by a page's own controls (a pager press, a search, "Clear search") or by Back or Forward between such states of the same path, SHALL NOT move focus; a link to that same path, such as the rail link, is a view change and focuses the h1.
 
 Log out SHALL focus the Profile button while pending, then the login h1 on success or session end. A failure SHALL show an alert under the current h1.
 
@@ -1135,7 +1135,7 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **WHEN** their first page is rendered
 - **THEN** the page has no header and no "Back to cabinet" button
 - **AND** the rail holds the plain-text wordmark "teachdash" with `translate="no"` that is not a link, then a `<nav>` named "Main" (Russian «Главное меню»)
-- **AND** the nav has one link for the admin and the student and two for the teacher: "Teachers" to `/admin` for the admin, "Courses" (Russian «Курсы») to `/teacher` then "Students" (Russian «Ученики») to `/teacher/students` for the teacher and "Student cabinet" to `/student` for the student, each with its icon and visible word
+- **AND** the nav has one link for the admin, two for the teacher and two for the student: "Teachers" to `/admin` for the admin, "Courses" (Russian «Курсы») to `/teacher` then "Students" (Russian «Ученики») to `/teacher/students` for the teacher, and "Student cabinet" (Russian «Кабинет ученика») to `/student` then "Teachers" (Russian «Учителя», the `people` icon) to `/student/teachers` for the student, each with its icon and visible word
 - **AND** a "Profile" menu button directly below the last nav item is the only other rail control, with a muted small chevron to the right of its icon, in the icon row, that marks it as a menu and leaves its word centred under the icon, and the page has one `<main>`
 - **AND** a non-current rail item and the closed Profile button show the pressed fill (`--color-neutral-background`) while pressed
 
@@ -1144,9 +1144,9 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **WHEN** the corresponding landing page or `/profile` is rendered
 - **THEN** the fixed bottom bar exposes a named Main navigation with the same localized role links as desktop and an adjacent native Profile menu button, both with visible icon and text
 - **AND** the rail, wordmark, old header controls and signed-in interface language select are absent
-- **AND** there is exactly one role link for the admin and the student, exactly two for the teacher (Courses, Students, then Profile), and one Profile menu button, and the page has one `<main>`
-- **AND** the teacher's three items share the bar's width equally and are on one row at 360 and at 320 CSS px in English and Russian
-- **AND** the full labels (including «Ученики» in Russian) are visible, nothing is clipped, and the page has no horizontal scroll
+- **AND** there is exactly one role link for the admin, exactly two for the teacher (Courses, Students, then Profile), exactly two for the student (the cabinet, Teachers, then Profile), and one Profile menu button, and the page has one `<main>`
+- **AND** the teacher's three items and the student's three items each share the bar's width equally (the bar has three columns) and are on one row at 360 and at 320 CSS px in English and Russian
+- **AND** the full labels (including «Ученики», «Учителя» and «Кабинет ученика» in Russian) are visible, nothing is clipped, and the page has no horizontal scroll
 
 #### Scenario: web-client/R36-S3 The current item is marked, also Profile on its own page
 - **GIVEN** a logged-in teacher in a run below 64rem and a run at 64rem and wider
@@ -1217,12 +1217,12 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **WHEN** the teacher chooses "Log out" in the Profile menu
 - **THEN** the menu is closed, the page stays, and a danger banner with `role="alert"` and the translated text "Could not log out. Please try again." (Russian from `header.logoutError`) is shown inside the page's `<main>`, under the h1
 - **AND** focus is on the Profile button
-- **AND** the banner is the same on the cabinet, Teachers and Profile pages, and a second attempt hides it first and, if it succeeds, shows the login page
+- **AND** the banner is the same on the cabinet, Teachers and Profile pages, on the student's `/student/teachers` and on the admin's `/admin/teachers/<id>`, and a second attempt hides it first and, if it succeeds, shows the login page
 
 #### Scenario: web-client/R36-S12 Rail labels wrap and the rail stays in view
 - **GIVEN** a logged-in student with the UI language `ru`, and a logged-in teacher with the UI language `ru`, each on a tall page, at 1024 CSS px, 1280 and 1920 wide
 - **WHEN** the page is rendered and scrolled to the bottom
-- **THEN** the student's rail item reads «Кабинет ученика» in full, wrapped onto two lines if needed, and the teacher's reads «Курсы» in full on one line, with nothing truncated or clipped and no horizontal page scroll
+- **THEN** the student's cabinet rail item reads «Кабинет ученика» in full, wrapped onto two lines if needed, the student's Teachers item reads «Учителя» in full, and the teacher's reads «Курсы» in full on one line, with nothing truncated or clipped and no horizontal page scroll
 - **AND** the rail is `--rail-width` wide, keeps its full viewport height and stays at the top of the viewport while the page scrolls
 - **AND** no tooltip is shown on a rail item on hover or focus
 
@@ -1309,9 +1309,9 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **AND** the current marker remains fully visible
 
 #### Scenario: web-client/R36-S26 Phone press gives visible feedback without sticky hover
-- **GIVEN** the role links (for the teacher Courses and Students) and Profile menu button in the narrow layout with a touch primary input, and the desktop role links and closed Profile button in separate runs
+- **GIVEN** the role links (for the teacher Courses and Students, for the student the cabinet and Teachers) and Profile menu button in the narrow layout with a touch primary input, and the desktop role links and closed Profile button in separate runs
 - **WHEN** the user holds a press on one control and then releases, with a run that requests reduced motion
-- **THEN** the narrow pressed control's computed fill resolves to `--color-tabbar-pressed` (`#c5d7e0`) while held, with no layout shift, and only the pressed role link takes it: pressing Courses does not fill Students, and the other link keeps its resting or current look
+- **THEN** the narrow pressed control's computed fill resolves to `--color-tabbar-pressed` (`#c5d7e0`) while held, with no layout shift, and only the pressed role link takes it: pressing Courses does not fill Students (nor the student's cabinet link the Teachers link), and the other link keeps its resting or current look
 - **AND** the held desktop role link and closed Profile button retain the existing `--color-neutral-background` fill
 - **AND** the current marker remains visible where present and the control uses its appropriate resting, current, open or pointer hover appearance on release, with no retained hover fill after touch
 - **AND** with reduced motion the feedback is immediate
@@ -1328,6 +1328,15 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **WHEN** the admin activates the rail link "Teachers", which opens `/admin`
 - **THEN** the page's h1 is focused, as for any other view change, and the page shows page 1
 - **AND** a pager press from that page, which changes only the query string, leaves focus on the pager button
+
+#### Scenario: web-client/R36-S29 The student's two role links are current on their own routes
+- **GIVEN** a logged-in student, in a run below 64rem and a run at 64rem and wider, and in separate runs in English and Russian at 1024 CSS px
+- **WHEN** `/student` is shown, then `/student/teachers`, then `/profile`
+- **THEN** on `/student` the cabinet link has `aria-current="page"` and the Teachers link and the Profile button have none
+- **AND** on `/student/teachers` the Teachers link has `aria-current="page"` and the cabinet link and the Profile button have none, so never two role links are current at once
+- **AND** on `/profile` the Profile button is current and the two role links are not
+- **AND** the current link has its 3px accent bar at the top on phones and along the start edge on the rail, and in Russian at 1024 px the labels «Кабинет ученика» and «Учителя» are complete, with no clipping and no horizontal page scroll
+- **AND** activating the Teachers link from `/student` focuses the new page's h1 (the view-change rule above)
 
 ### Requirement: R37 Data table semantics
 
@@ -1356,7 +1365,7 @@ The shared data table SHALL be native table elements with explicit ARIA roles (`
 
 ### Requirement: R38 Data table wide layout
 
-At 64rem and wider the data table SHALL be one grid whose first and last tracks are gutters, so dividers and hover fill reach the main area's edge while content stops at 72rem. It SHALL have no outer box, dividers above (owned by the first data row), between and below rows, and surface-coloured rows. Spare width SHALL be shared 2 : 1 : 1 among the primary and two secondary columns after any fit column; a table with one secondary column (the Courses table: Title, Language, actions) shares it 2 : 1. The sunken fill SHALL apply only where hover is supported.
+At 64rem and wider the data table SHALL be one grid whose first and last tracks are gutters, so dividers and hover fill reach the main area's edge while content stops at 72rem. It SHALL have no outer box, dividers above (owned by the first data row), between and below rows, and surface-coloured rows. Spare width SHALL be shared 2 : 1 : 1 among the primary and two secondary columns after any fit column; a table with one secondary column (the Courses table: Title, Language, actions) shares it 2 : 1, and a table with a primary and two secondary columns and no fit or actions column (the teacher page's students table) shares it 2 : 1 : 1 and ends at its last secondary column, with no Russian actions line (R40) to apply. The sunken fill SHALL apply only where hover is supported.
 
 #### Scenario: web-client/R38-S1 Dividers and fill reach the main edge while content stops at the list width
 - **GIVEN** the table in a browser fixture whose main column is offset by the rail width, in separate runs at 1280 px and at 1920 px, with at least three rows
@@ -1384,6 +1393,18 @@ At 64rem and wider the data table SHALL be one grid whose first and last tracks 
 - **WHEN** it is rendered with rows whose content is shorter than every column
 - **THEN** the Title column is twice as wide as the Language column within 1 CSS px
 - **AND** the actions column is as wide as its widest cell, with no wrapping of an English action label beside the title
+
+#### Scenario: web-client/R38-S5 A table with no actions column shares its width 2 : 1 : 1
+- **GIVEN** the table with a primary column and two secondary columns, no fit column and no actions column, in a browser fixture at 1280 px
+- **WHEN** it is rendered with rows whose content is shorter than every column
+- **THEN** the primary column is twice as wide as each secondary column within 1 CSS px, and the two secondary columns have equal width
+- **AND** the dividers and hover fill reach the main column's edge as in R38-S1, and the header has no empty or hidden actions cell
+
+#### Scenario: web-client/R38-S6 The no-actions table keeps its three columns in Russian at 64rem to 72rem
+- **GIVEN** the table of R38-S5 with Russian copy and a long Russian time zone cell, in a browser fixture whose main column is exactly 64rem, 72rem and 1 CSS px wider than 72rem (a viewport of about 1024 to 1232 px with the rail)
+- **WHEN** it is rendered
+- **THEN** in every run the name, language and time zone cells stay in three columns on the row's lines (the name cell's email line under the name), with none moved under the name by the Russian actions rule (R40)
+- **AND** no cell is truncated or clipped, and the table's `scrollWidth` equals its `clientWidth`
 
 ### Requirement: R39 Data table narrow layout
 

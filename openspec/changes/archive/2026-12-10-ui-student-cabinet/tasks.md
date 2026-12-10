@@ -40,6 +40,6 @@ Slice run: Vitest for both admin pages and targeted Playwright (desktop-chromium
 
 - [x] 5.1 The test-runner runs the full suite on desktop-chromium, phone-chrome and phone-safari after the last slice
 - [x] 5.2 Visual review of the agreed shot list and the live-check items
-- [ ] 5.3 Code review gate
-- [ ] 5.4 Archive the change in the same PR (sync `web-client` R36 and R38, `web-admin-teachers` R1 and R7, and the new `web-student-teachers` spec)
+- [x] 5.3 Code review gate
+- [x] 5.4 Archive the change in the same PR (sync `web-client` R36 and R38, `web-admin-teachers` R1 and R7, and the new `web-student-teachers` spec)
 - [ ] 5.5 Mark the PR ready for the final code owner review
