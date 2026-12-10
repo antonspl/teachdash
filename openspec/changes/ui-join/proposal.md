@@ -50,7 +50,7 @@ A teacher has no way to see, create, replace or turn off their join link in the 
 - `web-auth` R7 and R8: the `/join` page for a visitor and for a signed-in person.
 - `web-client` R43 and R20 (modified): the public frame also serves the join page, and R20 lets the band language select show on `/join` for a signed-in person.
 - `web-client` R27 (modified, decision 25): the full-width button variant is also used by the join page's submit and its "Join {teacher}" button (R27-S9).
-- Frontend only: `api/joinLink.ts`, `JoinPage`, `joinWithLink` in `AuthProvider`, `StudentsPage` header and panel, generalised `IssuedLink`, `src/ui/Panel` (decision 27), `CabinetPage` one-time status, route `/join`, i18n (`students.joinLink.*`, `join.*`, `errors.RATE_LIMITED`), the design-code updates of task 1.5 in `.agents/design/design-code.md` (Icons `link`, Page header, Data table note, Login and set-password) and its `Panel` entry (decision 27), an e2e helper for a teacher's join link.
+- Frontend only: `api/joinLink.ts`, `JoinPage`, `joinWithLink` in `AuthProvider`, `StudentsPage` header and panel, generalised `IssuedLink`, `src/ui/Panel` (decision 27), `CabinetPage` one-time status, route `/join`, i18n (`students.joinLink.*`, `join.*`, `errors.RATE_LIMITED`), the design-code updates of task 1.5 in `.agents/design/design-code.md` (Icons `link`, Page header, Data table note, Login and set-password) and its `Panel` entry (decision 27; the entry is in place), an e2e helper for a teacher's join link.
 
 ## Out of scope
 
