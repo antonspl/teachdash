@@ -453,23 +453,14 @@ start and after every change.
 
 ### Requirement: R20 UI language switch
 
-The login and set-password pages SHALL show a native language select with a visually
-hidden label and the options "English" and "Русский", each with its own `lang`, in the
-public band above `<main>` (R43). The select SHALL also show while `/login` waits for
-the session check or shows the startup error. Logged-in pages SHALL offer the interface
-language only through the Profile menu at every width (R36). The not-found page, the
-loading and error states of the signed-in guards and the `HomeRedirect` state SHALL NOT
-show the select.
-Choosing a language SHALL re-render at once, keep focus on the select or return it
-to the Profile button when chosen in the menu, store the
-choice and set `<html lang>`, with no reload and no toast. An error already on screen
-SHALL NOT change language by itself (R20-S7). The select SHALL fit a 360-pixel screen.
+The login, set-password and join pages SHALL show a native language select with a visually hidden label and the options "English" and "Русский", each with its own `lang`, in the public band (R43), also while `/login` waits or fails to start. `/join` SHALL show it to a signed-in person too, as it has no Profile menu; other logged-in pages SHALL offer the language only in the Profile menu at every width (R36). The not-found page, guard states and `HomeRedirect` SHALL NOT show it. A choice SHALL re-render at once, keep focus on the select or return it to the Profile button when chosen in the menu, be stored and set `<html lang>`, with no reload or toast; an error on screen keeps its language (R20-S7). The select SHALL fit 360 pixels.
 
 #### Scenario: web-client/R20-S1 The switch is on the pages that should have it
 - **GIVEN** an anonymous user, a logged-in teacher, student and admin
-- **WHEN** the routes `/login`, `/set-password`, `/admin`, `/teacher`, `/student` and `/profile` are rendered for the users that may open them
+- **WHEN** the routes `/login`, `/set-password`, `/join#token=abc`, `/admin`, `/teacher`, `/student` and `/profile` are rendered for the users that may open them (`/join` for the anonymous user and for each logged-in role)
 - **THEN** `/login` and `/set-password` show the language select in the band at every width
-- **AND** each signed-in page offers the language choices in the Profile menu and has no interface language select at either width
+- **AND** `/join` shows the language select in the band at every width for the anonymous user and for the signed-in student, teacher and admin
+- **AND** each signed-in page other than `/join` offers the language choices in the Profile menu and has no interface language select at either width
 
 #### Scenario: web-client/R20-S2 The switch is absent where it should not be
 - **GIVEN** the app is rendered
@@ -477,7 +468,7 @@ SHALL NOT change language by itself (R20-S7). The select SHALL fit a 360-pixel s
 - **THEN** none of them shows the language select
 
 #### Scenario: web-client/R20-S3 The switch sits at its place on the page
-- **GIVEN** an anonymous user on `/login` and on `/set-password`
+- **GIVEN** an anonymous user on `/login` and on `/set-password`, and an anonymous user and a signed-in student on `/join#token=abc`
 - **WHEN** the pages are rendered
 - **THEN** the select is inside the banner landmark (the band), which comes before `<main>` in the DOM; the select is outside `<main>` and outside the form
 - **AND** the select is the first tab stop, before the page title's controls and the form
@@ -525,6 +516,12 @@ SHALL NOT change language by itself (R20-S7). The select SHALL fit a 360-pixel s
 - **WHEN** the route starts and the loading text or the startup error is shown
 - **THEN** the band with the language select is shown above `<main>` and the choice works as in R20-S5
 - **AND** the band does not move when the loading text is replaced by the form
+
+#### Scenario: web-client/R20-S11 Choosing a language in the Profile menu returns focus to the Profile button
+- **GIVEN** the UI language is `en`, and in separate runs a logged-in teacher, student and admin with the Profile menu open
+- **WHEN** the user chooses "Русский" in the menu
+- **THEN** the page re-renders in `ru` at once, and the focus is on the Profile button, not on `<body>`
+- **AND** `teachdash.lang` holds `ru` and `document.documentElement.lang` is `ru`
 
 ### Requirement: R15 Russian strings
 
@@ -770,7 +767,7 @@ use `dangerText`. The confirmation dialog's "Deactivate" button SHALL use `dange
 variant SHALL have `--color-text` text. Every variant SHALL have hover (only under `@media (hover: hover)`), disabled and focus states, and an active state except the danger fill, made only of design tokens. The `icon` prop SHALL accept any icon of the
 shared set, and a button that leads with an icon SHALL start its padding
 `--button-icon-inset` closer to the edge than `--space-group`. A full-width variant for
-phones SHALL be used only by the lone submit button of the login and set-password pages.
+phones SHALL be used only by a submit of the public pages (R43) and "Join {teacher}".
 
 #### Scenario: web-client/R27-S1 Add teacher and Create teacher are the accent primary
 - **GIVEN** a logged-in admin on `/admin`
@@ -824,7 +821,7 @@ phones SHALL be used only by the lone submit button of the login and set-passwor
 - **GIVEN** `Button.module.css` and the TSX files under `frontend/src`, read as text
 - **WHEN** the full-width rule and its uses are read
 - **THEN** the rule is inside `@media (max-width: 63.999rem)` and makes the button fill its row, and above that width the button keeps its natural width
-- **AND** only the submit buttons of `LoginPage` and `SetPasswordPage` use it, and the `ButtonRow` rules do not set a width
+- **AND** only the submit buttons of `LoginPage`, `SetPasswordPage` and `JoinPage` and the "Join {teacher}" button of `JoinPage` use it, so the files that use it are exactly `LoginPage.tsx`, `SetPasswordPage.tsx` and `JoinPage.tsx`, and the `ButtonRow` rules do not set a width
 
 ### Requirement: R28 No card shadows, shared select chevron
 
@@ -1508,7 +1505,7 @@ The page header SHALL be one row: the title and a muted count on the left, the a
 
 ### Requirement: R43 Public frame and form layout
 
-The login and set-password pages SHALL share one public frame: a banner-landmark band above `<main>` with the wordmark and the interface language select (R20), and below it a centred `--form-width` form column that starts `--login-top-offset` under the band from 40rem and `--space-section` under it below 40rem. The band SHALL stay while `/login` shows its loading text or startup error. The form SHALL NOT be vertically centred, so a banner grows it downward only.
+The login, set-password and join pages SHALL share one public frame: a banner-landmark band above `<main>` with the wordmark and the interface language select (R20), and below it a centred `--form-width` form column that starts `--login-top-offset` under the band from 40rem and `--space-section` under it below 40rem. The band SHALL stay while `/login` shows its loading text or startup error. The form SHALL NOT be vertically centred, so a banner grows it downward only.
 
 #### Scenario: web-client/R43-S1 The band is a banner landmark before main with a plain wordmark
 - **GIVEN** an anonymous user on `/login` and on `/set-password` in `en` and in `ru`
@@ -1556,6 +1553,15 @@ The login and set-password pages SHALL share one public frame: a banner-landmark
 - **WHEN** the help line under the form is rendered
 - **THEN** the shared `Text` rule has `text-wrap: pretty` and the help line text is unchanged
 - **AND** where the browser supports it, the last line of the Russian line at 360 holds more than one word
+
+#### Scenario: web-client/R43-S8 The join page uses the same frame and offset
+- **GIVEN** `/join#token=abc` for an anonymous visitor, in its checking state, with the visitor form and with the invalid-link banner, at 1280 and at 360 CSS pixels, in `en` and in `ru`
+- **WHEN** each state is rendered
+- **THEN** each has the band as in R43-S1 and the one heading in `<main>` is the title, at the same offset from the band as on `/login` at the same width
+- **AND** the language select is the first tab stop, before the form's fields
+- **AND** the visitor form is `--form-width` wide and centred (R43-S3), grows downward only, and the page scrolls on a short window with the submit button reachable
+- **AND** for a signed-in student, teacher and admin on `/join#token=abc` the band and the language select are the same (R20), and the select is the first tab stop
+- **AND** the document has no horizontal scrolling at 360
 
 ### Requirement: R44 Not-found page
 

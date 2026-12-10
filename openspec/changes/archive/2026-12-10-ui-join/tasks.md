@@ -48,8 +48,8 @@ Slice run: Vitest and targeted Playwright (desktop-chromium, `--grep-invert zsho
 ## 5. Workflow follow-up
 
 - [x] 5.1 The test-runner runs the full suite on desktop-chromium, phone-chrome and phone-safari after the last slice
-- [ ] 5.2 Visual review of the agreed shot list and the live-check items
-- [ ] 5.3 Code review gate
-- [ ] 5.4 Archive the change in the same PR (sync the 6 requirements: `web-teacher-students` R4, `web-auth` R7 and R8, `web-client` R43, R20 and R27)
+- [x] 5.2 Visual review of the agreed shot list and the live-check items
+- [x] 5.3 Code review gate
+- [x] 5.4 Archive the change in the same PR (sync the 6 requirements: `web-teacher-students` R4, `web-auth` R7 and R8, `web-client` R43, R20 and R27)
 - [ ] 5.5 Mark the PR ready for the final code owner review
 - [ ] 5.6 Follow-ups, not in this change: file the issue for returning to the join page after login (decision 4); add the join page to `web-client` R36-S27 after PR #328 merges and `main` is merged in; remove the temporary zshots spec when the flow says so
