@@ -28,6 +28,6 @@ Slice run: `cd frontend && npx vitest run` and `npx playwright test --project=de
 
 - [x] 4.1 The test-runner runs the full suite on desktop-chromium, phone-chrome and phone-safari after the last slice
 - [x] 4.2 Visual review of the agreed shot list and the live-check items
-- [ ] 4.3 Code review gate
-- [ ] 4.4 Archive the change in the same PR (the new `web-course-students` spec)
+- [x] 4.3 Code review gate
+- [x] 4.4 Archive the change in the same PR (the new `web-course-students` spec)
 - [ ] 4.5 Mark the PR ready for the final code owner review
