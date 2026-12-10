@@ -10,6 +10,7 @@ import { ApiError } from '../api/client'
 import { getCourse } from '../api/courses'
 import { listCourseStudents, type CourseStudent } from '../api/courseStudents'
 import { listLessons, moveLesson, type Lesson } from '../api/lessons'
+import type { Student } from '../api/teacherStudents'
 import { FrameBanner } from '../ui/AppFrame'
 import { Button } from '../ui/Button'
 import { ButtonRow } from '../ui/ButtonRow'
@@ -31,6 +32,7 @@ import {
   DeleteLessonDialog,
   RenameLessonDialog,
 } from './LessonDialogs'
+import { AssignStudentDialog } from './AssignStudentDialog'
 import { UnassignStudentDialog } from './UnassignStudentDialog'
 
 // The title the Courses list passes in the link state, so the h1 exists at navigation time.
@@ -117,6 +119,11 @@ function CourseView({ courseId }: { courseId: string }) {
     student: CourseStudent
     opener: HTMLButtonElement
   }>()
+  // The ids assigned when the dialog opened: the picker lists the teacher's other students.
+  const [assigning, setAssigning] = useState<{
+    opener: HTMLButtonElement
+    assignedIds: string[]
+  }>()
   // Bumped when a reload has answered, so the pending focus runs after its render.
   const [settled, setSettled] = useState(0)
   // Set from a move press, or a delete answer, until the reload that follows has answered.
@@ -133,6 +140,7 @@ function CourseView({ courseId }: { courseId: string }) {
   const acted = useRef(false)
   const addButton = useRef<HTMLButtonElement>(null)
   const assignButton = useRef<HTMLButtonElement>(null)
+  const studentsRetry = useRef<HTMLButtonElement>(null)
   // The row buttons by kind and lesson id, to give them focus.
   const [rowButtons] = useState(() => new Map<string, HTMLButtonElement>())
   const content = useRef<HTMLDivElement>(null)
@@ -141,10 +149,10 @@ function CourseView({ courseId }: { courseId: string }) {
 
   // A 404 here replaces the page at once, over an open lesson dialog or a running move too.
   const loadStudents = useCallback(
-    async (byRetry: boolean) => {
+    async (mode: 'first' | 'retry' | 'assigned', assignedName = '') => {
       studentsStarted.current = true
       const seq = ++studentsSeq.current
-      if (byRetry) {
+      if (mode === 'retry') {
         setStudentsRetrying(true)
       }
       let list: CourseStudent[] | undefined
@@ -161,7 +169,12 @@ function CourseView({ courseId }: { courseId: string }) {
       if (list) {
         setStudents(list)
         setStudentsError(false)
-        if (byRetry) {
+        if (mode === 'assigned') {
+          // The assign dialog stays open until here; its close puts focus on the opener.
+          setStudentStatus({ kind: 'assigned', name: assignedName })
+          setAssigning(undefined)
+        }
+        if (mode !== 'first') {
           pendingFocus.current = () => assignButton.current
           setSettled((count) => count + 1)
         }
@@ -176,9 +189,16 @@ function CourseView({ courseId }: { courseId: string }) {
         setRenaming(undefined)
         setDeleting(undefined)
         setUnassigning(undefined)
+        setAssigning(undefined)
         setNotFound(true)
       } else {
         setStudentsError(true)
+        if (mode === 'assigned') {
+          // The assignment is kept: the section's retry shows it.
+          setAssigning(undefined)
+          pendingFocus.current = () => studentsRetry.current
+          setSettled((count) => count + 1)
+        }
       }
     },
     [courseId],
@@ -214,7 +234,7 @@ function CourseView({ courseId }: { courseId: string }) {
       } else {
         setLessons(list.value)
         if (!studentsStarted.current) {
-          void loadStudents(false)
+          void loadStudents('first')
         }
       }
       return course.status === 'fulfilled' && list.status === 'fulfilled'
@@ -238,6 +258,7 @@ function CourseView({ courseId }: { courseId: string }) {
       !renaming &&
       !deleting &&
       !unassigning &&
+      !assigning &&
       pendingFocus.current
     ) {
       pendingFocus.current()?.focus()
@@ -248,7 +269,7 @@ function CourseView({ courseId }: { courseId: string }) {
     if (notFound && acted.current && document.activeElement === document.body) {
       ;(document.querySelector('main h1') as HTMLElement | null)?.focus()
     }
-  }, [creating, renaming, deleting, unassigning, settled, notFound])
+  }, [creating, renaming, deleting, unassigning, assigning, settled, notFound])
 
   function rowButton(kind: RowButton, id: string) {
     return rowButtons.get(`${kind}:${id}`)
@@ -425,13 +446,36 @@ function CourseView({ courseId }: { courseId: string }) {
     })
   }
 
-  // The "Assign student" press: slice 2 opens the dialog here; it never starts while any
-  // lessons or students request runs.
-  function onAssign() {
-    if (blocked()) {
+  // The "Assign student" press never starts while any lessons or students request runs.
+  function onAssign(opener: HTMLButtonElement) {
+    if (blocked() || students === undefined) {
       return
     }
     clearStatuses()
+    setAssigning({ opener, assignedIds: students.map((item) => item.id) })
+  }
+
+  // The PUT answered 204: the dialog stays open and the lock stays held until the re-read of
+  // the assigned list settles (success, load error or not-found).
+  async function onAssigned(student: Student) {
+    actionLock.current = true
+    try {
+      await loadStudents('assigned', student.name)
+    } finally {
+      actionLock.current = false
+    }
+  }
+
+  // The PUT answered 404 and the course check too: the page is the not-found state.
+  function onAssignCourseGone() {
+    if (!mounted.current) {
+      return
+    }
+    loadSeq.current++
+    pendingFocus.current = () =>
+      document.querySelector('main h1') as HTMLElement
+    setNotFound(true)
+    setAssigning(undefined)
   }
 
   // The unassigned row goes at once, with no reload; a 404 means it was already gone.
@@ -629,7 +673,8 @@ function CourseView({ courseId }: { courseId: string }) {
                 message={t('courseStudents.loadFailed')}
                 retryVariant="secondary"
                 busy={studentsRetrying}
-                onRetry={() => void loadStudents(true)}
+                retryRef={studentsRetry}
+                onRetry={() => void loadStudents('retry')}
               />
             ) : students === undefined ? (
               <Text reserveControl>{t('ui.loading')}</Text>
@@ -638,7 +683,7 @@ function CourseView({ courseId }: { courseId: string }) {
                 ref={assignButton}
                 variant="quiet"
                 icon="plus"
-                onClick={onAssign}
+                onClick={(event) => onAssign(event.currentTarget)}
               >
                 {t('courseStudents.assign')}
               </Button>
@@ -735,6 +780,16 @@ function CourseView({ courseId }: { courseId: string }) {
           onCancel={() => setDeleting(undefined)}
           onDeleted={() => onDeleted(deleting.lesson)}
           onGone={() => onDeleteGone(deleting.lesson.id)}
+        />
+      ) : null}
+      {assigning ? (
+        <AssignStudentDialog
+          courseId={courseId}
+          assignedIds={assigning.assignedIds}
+          opener={assigning.opener}
+          onCancel={() => setAssigning(undefined)}
+          onAssigned={onAssigned}
+          onCourseGone={onAssignCourseGone}
         />
       ) : null}
       {unassigning ? (
