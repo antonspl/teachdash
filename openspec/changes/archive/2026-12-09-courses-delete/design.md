@@ -21,7 +21,7 @@ See proposal.md (Why, Clarifications). lesson-access R3 is modified only in the 
 
 ## Risks / Trade-offs
 
-- [A student's submit racing the delete] -> the cascade takes the same locks as the unassign (answers R6); R6-S7 tests it.
+- [A student's submit racing the delete] -> the FK cascade alone would lock lessons before course_assignments, the opposite of the submit's order (assignment -> lesson_access -> item), and could deadlock. The delete therefore first deletes the course's assignments (cascading to access and answers), in the submit's order, then the course (answers R6); R6-S7 tests the race.
 - [The count is a snapshot, not atomic with the delete: access may be given between the read and the confirm] -> Accepted for a warning; the DELETE does not take the count.
 - [Files of a deleted course stay until the cleanup job runs] -> Decision 3; the links are gone at once, so no student or teacher can reach them.
 - [No backup before the delete] -> Engineer decision (#128): this change does not wait for #11 and #234.
