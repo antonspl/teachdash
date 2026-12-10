@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { ApiError, apiRequest, setUnauthorizedHandler } from '../api/client'
+import { joinWithToken, type JoinDetails } from '../api/joinLink'
 import { updateProfile as sendProfile } from '../api/profile'
 
 export type Role = 'ADMIN' | 'TEACHER' | 'STUDENT'
@@ -38,6 +39,8 @@ export type AuthContextValue = {
   logout: () => Promise<void>
   clearLoggedOut: () => void
   setPasswordWithLink: (token: string, password: string) => Promise<User>
+  // Joins a teacher by a link, then loads the person; resolves with the user.
+  joinWithLink: (token: string, details?: JoinDetails) => Promise<User>
   updateProfile: (
     name: string,
     timeZone: string,
@@ -118,6 +121,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   )
 
+  const joinWithLink = useCallback(
+    async (token: string, details?: JoinDetails) => {
+      await joinWithToken(token, details)
+      // The join answers with an id only. When /me fails now, the account and the
+      // session exist, so the status becomes `error` and `retry` loads them.
+      try {
+        const user = await readUser(await apiRequest('me'))
+        setState({ status: 'user', user })
+        return user
+      } catch (error) {
+        setState({ status: 'error' })
+        throw error
+      }
+    },
+    [],
+  )
+
   const updateProfile = useCallback(
     async (name: string, timeZone: string, nativeLanguage?: string) => {
       const user = await sendProfile({ name, timeZone, nativeLanguage })
@@ -161,6 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       clearLoggedOut,
       setPasswordWithLink,
+      joinWithLink,
       updateProfile,
       retry,
     }),
@@ -170,6 +191,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       clearLoggedOut,
       setPasswordWithLink,
+      joinWithLink,
       updateProfile,
       retry,
     ],

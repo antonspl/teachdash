@@ -21,6 +21,7 @@
     "NOT_FOUND": "We could not find what you asked for.",
     "LINK_CONFLICT": "This link cannot be used right now. Please try again or ask for a new link.",
     "LINK_INVALID": "This link is not valid or has expired. Please ask for a new one.",
+    "RATE_LIMITED": "Too many requests. Try again in a few minutes.",
     "ACCOUNT_DEACTIVATED": "This account is deactivated.",
     "WRONG_PASSWORD": "The password is incorrect.",
     "INVALID_CREDENTIALS": "The email and password do not match.",
@@ -98,6 +99,31 @@
     "submitting": "Setting password…",
     "incompleteLink": "This link is incomplete. Please use the full link you were given or ask for a new one."
   },
+  "join": {
+    "title": "Join your teacher",
+    "intro": "Create an account to join {{teacher}}.",
+    "name": "Name",
+    "email": "Email",
+    "timeZone": "Time zone",
+    "nativeLanguage": "Native language",
+    "password": "Password",
+    "confirm": "Repeat the password",
+    "languageHint": "If your language is not listed, choose the one you understand best, usually English.",
+    "submit": "Create account and join",
+    "submitting": "Creating account…",
+    "haveAccount": "Already have an account?",
+    "signIn": "Sign in",
+    "emailTaken": "An account with this email already exists. Sign in, then open this link again to join {{teacher}}, or use another email.",
+    "linkIncomplete": "This link is incomplete. Ask your teacher for a new link.",
+    "signedInAs": "You are signed in as {{name}}.",
+    "joinButton": "Join {{teacher}}",
+    "joining": "Joining…",
+    "alreadyEnrolled": "You are already a student of {{teacher}}.",
+    "studentExists": "You already have a teacher. A student can have only one teacher, so you cannot join another.",
+    "staff": "Teacher and administrator accounts cannot join a teacher. To join as a student, log out in your cabinet and open the link again.",
+    "cabinet": "Go to your cabinet",
+    "joined": "You joined {{teacher}}."
+  },
   "startup": {
     "error": "We could not load your session. Check the connection and try again."
   },
@@ -136,6 +162,28 @@
       "label": "Password reset link",
       "aria": "Password reset link: {{name}}",
       "busy": "Creating link…"
+    },
+    "joinLink": {
+      "open": "Join link",
+      "label": "Join link",
+      "create": "Create link",
+      "creating": "Creating…",
+      "replace": "Replace link",
+      "replacing": "Replacing…",
+      "turnOff": "Turn off",
+      "turningOff": "Turning off…",
+      "none": "You have no active join link. Create one and send it to students, so they can sign up with you.",
+      "note": "Works until {{date}}. Anyone with the link can sign up as your student. A replacement stops this link.",
+      "replaced": "The link was replaced. The previous link no longer works.",
+      "off": "The join link is turned off.",
+      "confirm": {
+        "title": "Turn off the join link?",
+        "body": "Nobody can join with it any more. Students already in your list stay. You can create a new link at any time.",
+        "keep": "Keep link",
+        "submit": "Turn off link"
+      },
+      "created": "The join link is created.",
+      "loadFailed": "The join link could not be loaded."
     }
   },
   "adminTeachers": {

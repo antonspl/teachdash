@@ -185,6 +185,125 @@ export async function createTeacherAndLoginInUi(
   return { email: teacher.email, password }
 }
 
+type Playwright = PlaywrightWorkerArgs['playwright']
+
+function tokenOf(link: string) {
+  const token = new URLSearchParams(new URL(link).hash.slice(1)).get('token')
+  expect(token, 'the link has a token').toBeTruthy()
+  return token!
+}
+
+/** Sets the password of an account with the token of its set-password link. */
+async function setPasswordWithLink(
+  playwright: Playwright,
+  baseURL: string | undefined,
+  setPasswordLink: string,
+  password: string,
+) {
+  const anonymous = await playwright.request.newContext({ baseURL })
+  const set = await anonymous.post('/api/password-links', {
+    headers: await csrfHeaders(anonymous),
+    data: { token: tokenOf(setPasswordLink), password },
+  })
+  expect(set.status(), 'setting the password with the link').toBe(200)
+  await anonymous.dispose()
+}
+
+/** A request context logged in as the given teacher or student; the caller disposes it. */
+async function loginContext(
+  playwright: Playwright,
+  baseURL: string | undefined,
+  email: string,
+  password: string,
+) {
+  const context = await playwright.request.newContext({ baseURL })
+  const login = await context.post('/api/auth/login', {
+    headers: await csrfHeaders(context),
+    data: { email, password },
+  })
+  expect(login.status(), 'the login').toBe(200)
+  return context
+}
+
+/**
+ * A teacher with a password and an active join link, made through the API. Returns the
+ * credentials, the link (a full URL; open `joinLinkPath`) and its token.
+ */
+export async function createTeacherWithJoinLink(
+  playwright: Playwright,
+  baseURL: string | undefined,
+  name = 'E2E Teacher',
+  password = 'teacher-pass-1',
+) {
+  const admin = await playwright.request.newContext({ baseURL })
+  const teacher = await createTeacher(admin, name)
+  await admin.dispose()
+  await setPasswordWithLink(
+    playwright,
+    baseURL,
+    teacher.setPasswordLink,
+    password,
+  )
+  const context = await loginContext(
+    playwright,
+    baseURL,
+    teacher.email,
+    password,
+  )
+  const created = await context.post('/api/teacher/join-link', {
+    headers: await csrfHeaders(context),
+  })
+  expect(created.status(), 'creating the join link').toBe(200)
+  const { link } = (await created.json()) as { link: string }
+  await context.dispose()
+  return {
+    name,
+    email: teacher.email,
+    password,
+    link,
+    token: tokenOf(link),
+    joinLinkPath: linkPath(link),
+  }
+}
+
+/**
+ * A student with a password. By default the student is in the teacher's list; with
+ * `withTeacher: false` the teacher removes them, so the account has no teacher.
+ */
+export async function createStudent(
+  playwright: Playwright,
+  baseURL: string | undefined,
+  teacher: { email: string; password: string },
+  options: { name?: string; password?: string; withTeacher?: boolean } = {},
+) {
+  const { name = 'E2E Student', password = 'student-pass-1' } = options
+  const context = await loginContext(
+    playwright,
+    baseURL,
+    teacher.email,
+    teacher.password,
+  )
+  const email = `e2e-student-${Date.now()}-${counter++}-${Math.random().toString(36).slice(2, 8)}@example.com`
+  const created = await context.post('/api/teacher/students', {
+    headers: await csrfHeaders(context),
+    data: { name, email, timeZone: 'UTC', nativeLanguage: 'en' },
+  })
+  expect(created.status(), 'adding a student').toBe(201)
+  const { id, setPasswordLink } = (await created.json()) as {
+    id: string
+    setPasswordLink: string
+  }
+  await setPasswordWithLink(playwright, baseURL, setPasswordLink, password)
+  if (options.withTeacher === false) {
+    const removed = await context.delete(`/api/teacher/students/${id}`, {
+      headers: await csrfHeaders(context),
+    })
+    expect(removed.status(), 'removing the student').toBe(204)
+  }
+  await context.dispose()
+  return { name, email, password }
+}
+
 async function openProfileMenu(page: Page) {
   await page
     .getByRole('button', {
