@@ -273,6 +273,9 @@ test('[web-client/R46-S2] A long Russian title wraps evenly on a phone', async (
   await page.route('**/api/teacher/courses/1/lessons', (route) =>
     route.fulfill({ json: [] }),
   )
+  await page.route('**/api/teacher/courses/1/students', (route) =>
+    route.fulfill({ json: [] }),
+  )
   await page.evaluate(([key]) => localStorage.setItem(key, 'ru'), [STORAGE_KEY])
   await page.goto('/teacher/courses/1')
   const heading = page.getByRole('heading', { level: 1 })
