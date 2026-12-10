@@ -204,6 +204,7 @@ test('[web-client/R29-S2] Create teacher and a row button never get narrower whi
   await createTeacherAndLoginInUi(page, playwright, baseURL, name)
   await page.context().clearCookies()
   await loginAsAdminInUi(page)
+  await page.goto(`/admin?q=${encodeURIComponent(unique)}`)
 
   for (const [code, t] of LANGUAGES) {
     await switchLanguage(page, code)

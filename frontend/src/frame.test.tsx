@@ -1414,3 +1414,114 @@ test('[web-content-structure/R4-S3] The skip link is the first focusable element
   await act(() => setUiLanguage('ru'))
   expect(screen.getByRole('link', { name: ru.frame.skipToMain })).toBeTruthy()
 })
+
+// A backend with 60 teachers that answers every page with 20 rows.
+function sixtyTeachers() {
+  return backend('ADMIN', {
+    'admin/teachers': () =>
+      Response.json({
+        items: Array.from({ length: 20 }, (_, index) => ({
+          id: String(100 + index),
+          name: `Person ${index + 1}`,
+          email: `person${index + 1}@example.com`,
+          role: 'TEACHER',
+          timeZone: 'UTC',
+          active: true,
+          hasPassword: true,
+        })),
+        total: 60,
+      }),
+  })
+}
+
+const pagerNext = async () =>
+  within(
+    (
+      await screen.findAllByRole('navigation', {
+        name: en.adminTeachers.pager.label,
+      })
+    )[0],
+  ).getByRole<HTMLButtonElement>('button', {
+    name: en.adminTeachers.pager.next,
+  })
+
+test.each([true, false])(
+  '[web-client/R36-S9] A query-only change by a page control, and Back or Forward between such states, does not move focus (wide=%s)',
+  async (wide) => {
+    // given an admin on /admin with the pager's Next focused
+    sixtyTeachers()
+    open('/admin', wide)
+    const title = await heading(en.rail.teachers)
+    const next = await pagerNext()
+    next.focus()
+
+    // when Next is pressed
+    fireEvent.click(next)
+
+    // then the h1 does not take focus and the button keeps it
+    await screen.findAllByText('Page 2 of 3', { exact: false })
+    expect(document.activeElement).not.toBe(title)
+    expect(document.activeElement).toBe(await pagerNext())
+
+    // when Back, then Forward
+    fireEvent.click(screen.getByRole('button', { name: 'test-back' }))
+    await screen.findAllByText('Page 1 of 3', { exact: false })
+    expect(document.activeElement).not.toBe(title)
+    fireEvent.click(screen.getByRole('button', { name: 'test-forward' }))
+    await screen.findAllByText('Page 2 of 3', { exact: false })
+
+    // then still no h1 focus
+    expect(document.activeElement).not.toBe(title)
+  },
+)
+
+test('[web-client/R36-S28] A link to the same path with a different query focuses the h1', async () => {
+  // given an admin on /admin?page=3 reached by the pager, with focus on Next
+  sixtyTeachers()
+  open('/admin', true)
+  const title = await heading(en.rail.teachers)
+  let next = await pagerNext()
+  next.focus()
+  fireEvent.click(next)
+  await screen.findAllByText('Page 2 of 3', { exact: false })
+  next = await pagerNext()
+  fireEvent.click(next)
+  await screen.findAllByText('Page 3 of 3', { exact: false })
+  expect(document.activeElement).not.toBe(title)
+
+  // when the rail link "Teachers" opens /admin
+  fireEvent.click(
+    within(screen.getByRole('navigation', { name: en.rail.label })).getByRole(
+      'link',
+      { name: en.rail.teachers },
+    ),
+  )
+
+  // then the h1 is focused and page 1 shows
+  await screen.findAllByText('Page 1 of 3', { exact: false })
+  expect(document.activeElement).toBe(title)
+
+  // and a pager press from there leaves focus on the pager button
+  next = await pagerNext()
+  next.focus()
+  fireEvent.click(next)
+  await screen.findAllByText('Page 2 of 3', { exact: false })
+  expect(document.activeElement).toBe(await pagerNext())
+})
+
+test('[web-client/R36-S9] A path change, Back to another path and a replace follow the old rule', async () => {
+  // given an admin on /admin?page=2 (a replace-free entry) and then /profile
+  sixtyTeachers()
+  open('/admin?page=2', true)
+  const title = await heading(en.rail.teachers)
+  await screen.findAllByText('Page 2 of 3', { exact: false })
+  expect(document.activeElement).not.toBe(title)
+
+  // when the Profile page is opened and the person goes Back
+  fireEvent.click(await openMenuItem(en.header.profile))
+  expect(document.activeElement).toBe(await heading(en.profile.title))
+  fireEvent.click(screen.getByRole('button', { name: 'test-back' }))
+
+  // then the path changed, so /admin's h1 is focused
+  expect(document.activeElement).toBe(await heading(en.rail.teachers))
+})
