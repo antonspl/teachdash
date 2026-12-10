@@ -37,6 +37,7 @@ The course page (web-content-structure R5) SHALL show, once the course and lesso
 - **WHEN** the teacher opens the course page
 - **THEN** the `h1` reads "Course", even though the lessons table was shown a moment before, the page shows the message and the "Go to courses" link of web-content-structure R5-S6 and no "Add lesson" button, no lessons table and no section
 - **AND** a 401 on that request runs the session-ended flow of web-auth R6
+- **AND** in a second run the 404 arrives while a lesson dialog (rename or delete) is open or a lesson move is held: the not-found state replaces the page at once, the open dialog is gone, the late answer of the lesson request changes nothing, and focus is on the `h1` "Course" (web-content-structure R5-S6, as R1-S7)
 
 #### Scenario: web-course-students/R1-S6 The assign dialog offers only students who are not assigned
 - **GIVEN** the teacher has the students "Anna Smith", "Boris Ivanov", "Zed" and "Zed" (two students with the same name and the emails "zed1@example.com" and "zed2@example.com"), and "Anna Smith" is assigned to the course
@@ -49,9 +50,9 @@ The course page (web-content-structure R5) SHALL show, once the course and lesso
 #### Scenario: web-course-students/R1-S7 A student is assigned
 - **GIVEN** the assign dialog is open and the backend answers the `PUT` with 204 and then the students list with the new student included
 - **WHEN** the teacher chooses "Boris Ivanov" and presses "Assign"
-- **THEN** the request is `PUT /api/teacher/courses/c1/students/{id}` with no body, the dialog closes and the row "Boris Ivanov" is in the table in name order
+- **THEN** the request is `PUT /api/teacher/courses/c1/students/{id}` with no body; after the 204 the dialog stays open with "Assign" busy (as R1-S9) and the page's lock stays held until the re-`GET` of the assigned list answers, then the dialog closes and the row "Boris Ivanov" is in the table in name order
 - **AND** the status "Boris Ivanov is assigned to this course." (Russian «Ученик прикреплён к курсу: Boris Ivanov.») is shown above the table with `role="status"`, and focus returns to "Assign student"
-- **AND** in a second run the `PUT` answers 204 and the students re-`GET` fails with status 500: the dialog closes, the status "Boris Ivanov is assigned to this course." is not shown, the section shows its load error with "Try again" (the assignment is not lost, the retry shows it), and focus is on "Try again"
+- **AND** in a second run the `PUT` answers 204 and the students re-`GET` fails with status 500: the dialog closes when the re-`GET` answers, the status "Boris Ivanov is assigned to this course." is not shown, the section shows its load error with "Try again" (the assignment is not lost, the retry shows it), and focus is on "Try again"
 - **AND** in a third run where the re-`GET` answers 404 `NOT_FOUND` the dialog closes and the page shows the not-found state of R1-S5
 
 #### Scenario: web-course-students/R1-S8 Assigning without a choice is refused
@@ -119,10 +120,11 @@ The course page (web-content-structure R5) SHALL show, once the course and lesso
 - **AND** focus is on the "Unassign" button of the next row, else the previous row, else "Assign student"
 
 #### Scenario: web-course-students/R1-S18 Row actions are ignored while a request runs
-- **GIVEN** a lesson position request (a move or a delete of a lesson) is held, and in a second run the unassign request or the assign request is held
-- **WHEN** in the first run the teacher presses "Assign student" or a row's "Unassign", and in the second run presses a lesson's "Up", "Down", "Delete" or "Rename", another row's "Unassign" or "Assign student"
-- **THEN** no dialog opens and no second request is sent, and the buttons are not disabled
-- **AND** the lessons and the students share the same lock (the one `actionLock` ref of the page), so a dialog of the students section can never overlap a lesson action, and a lesson action never starts while a students request runs
+- **GIVEN** a lesson position request (a move or a delete of a lesson) is held, and in a second run the `PUT` of an assignment answered 204 and the re-`GET` of the assigned list is held
+- **WHEN** in the first run the teacher presses "Assign student" or a row's "Unassign"; in the second run the teacher looks at the page
+- **THEN** in the first run no dialog opens and no second request is sent, and the buttons are not disabled
+- **AND** in the second run the assign dialog is still open with "Assign" busy, "Cancel" and the close control disabled and Escape doing nothing (R1-S9), and the page behind it is inert, so no lesson button, "Assign student" or "Unassign" can be pressed until the re-`GET` settles (rows, load error or not-found as R1-S7)
+- **AND** the lessons and the students share the same lock (the one `actionLock` ref of the page), so a dialog of the students section can never overlap a lesson action, and the lock stays held from the `PUT` until the re-`GET` settles
 
 #### Scenario: web-course-students/R1-S19 The status of the section is replaced by the next action
 - **GIVEN** the status "Boris Ivanov is assigned to this course." is shown in the section
@@ -130,7 +132,7 @@ The course page (web-content-structure R5) SHALL show, once the course and lesso
 - **THEN** in the first run the status of the section is cleared when the press opens the dialog, as for the lessons (web-content-structure R6-S14), and a later status or alert (including the alert of R1-S17) replaces the earlier one, so the page never shows two messages of the section and the lessons status at once
 - **AND** in the second run the section's status is cleared and the lessons status shows
 - **AND** in the third run the lesson reload does not request the students again: the rows, the status and the section's state are unchanged
-- **AND** with no table the status sits between the button and the empty text, with a table above the table
+- **AND** with a table the status sits above the table, with no table it sits between the button and the empty text
 
 #### Scenario: web-course-students/R1-S20 The session ends during a request
 - **GIVEN** a logged-in teacher with the assign dialog open, and in a second run the unassign dialog open
