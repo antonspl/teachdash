@@ -4,6 +4,8 @@ import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { chooseLanguage, createTeacherAndLoginInUi, pageOf } from './accounts'
 import { settle, stableBox } from './layout'
 
+declare const process: { platform: string }
+
 const longLink = `https://teachdash.example/join#token=${'abcdef0123456789'.repeat(6)}`
 const expiresAt = '2026-12-17T14:05:00Z'
 
@@ -113,6 +115,7 @@ test('[web-teacher-students/R4-S8] The keyboard walks the panel and Escape retur
   page,
   playwright,
   baseURL,
+  browserName,
 }) => {
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Tina')
   await page.goto('/teacher/students')
@@ -127,6 +130,9 @@ test('[web-teacher-students/R4-S8] The keyboard walks the panel and Escape retur
   )
 
   // Tab order: Join link, Add student, then the panel (field, Copy, Replace, Turn off)
+  // macOS WebKit needs Option+Tab to visit all controls (same as students.spec.ts R2-S1).
+  const isMacWebKit = browserName === 'webkit' && process.platform === 'darwin'
+  const tab = isMacWebKit ? 'Alt+Tab' : 'Tab'
   await toggle.focus()
   const order = [
     en.students.add,
@@ -136,7 +142,7 @@ test('[web-teacher-students/R4-S8] The keyboard walks the panel and Escape retur
     en.students.joinLink.turnOff,
   ]
   for (const name of order) {
-    await page.keyboard.press('Tab')
+    await page.keyboard.press(tab)
     await expect(
       name === null ? field : page.getByRole('button', { name }),
     ).toBeFocused()
