@@ -1,0 +1,51 @@
+# Join link: teacher's panel and public join page (issue #37)
+
+## Clarifications
+
+Source: issue #37 (redesign step, the join link on both sides) with the join-form language part of #144 folded in. The engineer's decisions, as given:
+
+1. One change for both screens (the teacher's join link on `/teacher/students` and the public join page `/join`); split only if it has more than 6 requirements.
+2. The join-form native-language part of #144 is in this change: required, no preselected value, with a hint. The other parts of #144 stay open.
+3. A signed-in student with no teacher joins only by pressing a "Join" button, never when the page opens.
+4. `EMAIL_TAKEN`: a danger banner with a "Sign in" link and the copy "sign in, then open this link again". Returning to the join page after login is not in this change; a follow-up issue is filed for it.
+5. A signed-in teacher or admin on `/join`: a message and a link to their own cabinet, no form, no Log out on the page (option (a); the frontend researcher preferred (b), the engineer chose (a)).
+6. The teacher's link on `/teacher/students`: a quiet "Join link" page-header button (icon `link`; the Icons table line in `design-code.md` is updated) opens an inline disclosure panel under the header with the link, Copy, Replace link and Turn off.
+7. Only "Turn off" confirms, in a Dialog ("Keep link" first, danger "Turn off link"). "Replace link" has no confirmation: a visible note that the old link stops working, the secondary variant and a status message after.
+8. Labels: "Create link", "Replace link", "Turn off", "Copy"; ru «Создать ссылку», «Заменить ссылку», «Отключить», «Скопировать».
+9. Panel component: `IssuedLink` is generalised (optional Close, its own note with the expiry through `Intl.DateTimeFormat`, an actions slot); no "shown only now" note. An expired link shows as no link.
+10. The join page heading is the constant "Join your teacher"; the teacher's name is in a muted line below it.
+11. The repeat-password field stays (as on set-password).
+12. The `#token=` fragment stays in the address bar (reload and copy work); the join token is a shared invite, unlike the set-password token.
+13. After a successful join: a one-time status "You joined {teacher}." on the student cabinet (a small edit of the `CabinetPage` stub).
+14. A student who already has a teacher: after the press, the Join button is replaced by a message and a cabinet link and focus goes to the heading; `ALREADY_ENROLLED` is a neutral banner, `STUDENT_EXISTS` a danger banner. The join page has its own message keys (the existing `errors.*` texts are written for the teacher).
+15. The native-language hint is reworded for the student (`join.languageHint`): "If your language is not listed, choose the one you understand best, usually English."
+16. 429: a new `errors.RATE_LIMITED` text. A failed preview shows `ErrorWithRetry`. A failed join shows a danger banner and keeps the entered values.
+17. The nine points that the design sources settle (frontend-researcher-1, "Decided by sources" D1 to D9) are accepted as they are.
+18. Spec placement: the teacher's link in `web-teacher-students` (next requirement R4), the join page in `web-auth` (next requirement R7), and `web-client` R43 for the public frame. `web-client` R36 is NOT modified (PR #328 rewrites it); R36-S27 gets the join page after #328 merges and `main` is merged in (follow-up, see Out of scope). No new design tokens (they would conflict with #328's token list). New frame tests are not appended at the end of `frontend/src/frame.test.tsx`, and new i18n keys are not placed between `adminTeachers` and `profile` (merge-conflict avoidance with #328).
+
+## Research angles
+
+- UI (`frontend-researcher-1`, `.agents/reports/ui-join/frontend-researcher-1.md`): the layout of the teacher's link (disclosure panel in the page, the `IssuedLink` box generalised), the join page states, copy, the confirmations, `EMAIL_TAKEN` and the missing login return address. Conclusion: all of it is built from existing components and tokens; new are one header button, the generalised `IssuedLink`, the join page and its i18n keys.
+- Backend and code facts (researcher): `GET/POST /api/teacher/join-link` answer 200 `{link, expiresAt}` (both null when none) and `DELETE` answers 204; the link is `<APP_BASE_URL>/join#token=<token>`. `POST /api/join-links/preview {token}` answers 200 `{teacherName}`, 410 `LINK_INVALID`, 403 for a teacher or admin, and needs the CSRF token (a signed-in student may preview). `POST /api/join-links/join` answers 201 `{studentId}` with a new session and a new XSRF cookie for a visitor, and 200 `{teacherId}` or 409 `ALREADY_ENROLLED` / `STUDENT_EXISTS` or 410 for a signed-in student. 429 `RATE_LIMITED` with `Retry-After` comes from the rate-limit filter and the frontend has no handling for it. `AuthProvider` has no way to reload `/me`; login has no return address.
+
+## Why
+
+A teacher has no way to see, create, replace or turn off their join link in the web client, and a visitor who gets such a link has no page to open. The backend (student-enrolment R8 to R11) serves both already.
+
+## What changes
+
+- `web-teacher-students` R4: the "Join link" button and panel on `/teacher/students`.
+- `web-auth` R7 and R8: the `/join` page for a visitor and for a signed-in person.
+- `web-client` R43 (modified): the public frame also serves the join page.
+- Frontend only: `api/joinLink.ts`, `JoinPage`, `joinWithLink` in `AuthProvider`, `StudentsPage` header and panel, generalised `IssuedLink`, `CabinetPage` one-time status, route `/join`, i18n (`students.joinLink.*`, `join.*`, `errors.RATE_LIMITED`), the `link` line of the Icons table in `.agents/design/design-code.md`, an e2e helper for a teacher's join link.
+
+## Out of scope
+
+- Returning to the join page after login (a follow-up issue is filed); until then `EMAIL_TAKEN` tells the person to open the link again.
+- The other parts of #144 (changing a student's language and the rest).
+- Updating `web-client` R36-S27 with the join page: after PR #328 merges and `main` is merged in (follow-up).
+- Any backend change; a mention of the join link in the empty Students text; a "Log out" button on the join page; a changed token or link lifetime.
+
+## Impact
+
+Specs: `web-teacher-students` R4 (new), `web-auth` R7 and R8 (new), `web-client` R43 (modified); 4 requirements in total. Design docs: `.agents/design/design-code.md` (Icons: `link` also names the teacher's "Join link" button; the Public frame line names the join page). Tests: new Vitest and Playwright tests only; `frontend/e2e/accounts.ts` gets a join-link helper.
