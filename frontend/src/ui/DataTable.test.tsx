@@ -162,3 +162,33 @@ test('[web-client/R37-S1] The Title and Actions shape keeps the roles and puts t
   expect(cells[0].textContent).toBe('1Greetings')
   expect(within(cells[1]).getByRole('button', { name: 'Rename' })).toBeTruthy()
 })
+
+test('[web-client/R38-S5] The shape with a primary and two secondary columns renders three cells and no actions header', () => {
+  const studentColumns = [
+    { header: 'Name', size: 'primary', narrow: 'primary' },
+    { header: 'Language', size: 'secondary', narrow: 'end-top' },
+    { header: 'Time zone', size: 'secondary', narrow: 'end-bottom' },
+  ] as const
+  render(
+    <DataTable label="Students" columns={studentColumns}>
+      <DataTableRow
+        name="Anna Smith"
+        detail="anna@example.com"
+        cells={['English', 'Europe/Berlin']}
+      />
+    </DataTable>,
+  )
+  const grid = screen.getByRole('table', { name: 'Students' })
+  expect(
+    within(grid)
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent),
+  ).toEqual(['Name', 'Language', 'Time zone'])
+  const cells = within(within(grid).getAllByRole('row')[1]).getAllByRole('cell')
+  expect(cells.map((cell) => cell.textContent)).toEqual([
+    'Anna Smithanna@example.com',
+    'English',
+    'Europe/Berlin',
+  ])
+  expect(grid.className).toMatch(/shapePrimarySecondarySecondary(?!Fit)/)
+})

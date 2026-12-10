@@ -18,6 +18,7 @@ export type DataTableColumn = {
 // The tracks come from a preset class picked by joining the columns' `size` values. Only the
 // shapes with a preset in the CSS module compile.
 const presets = {
+  'primary-secondary-secondary': styles.shapePrimarySecondarySecondary,
   'primary-secondary-secondary-fit': styles.shapePrimarySecondarySecondaryFit,
   'primary-secondary-fit': styles.shapePrimarySecondaryFit,
   'primary-fit': styles.shapePrimaryFit,

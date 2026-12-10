@@ -1,7 +1,12 @@
 import type { Page } from '@playwright/test'
 import { build } from 'vite'
 import { settle } from '../layout'
-import type { CourseFixtureRow, FixtureConfig, FixtureRow } from './dataTable'
+import type {
+  CourseFixtureRow,
+  FixtureConfig,
+  FixtureRow,
+  StudentFixtureRow,
+} from './dataTable'
 
 let bundle: Promise<{ css: string; script: string }> | undefined
 
@@ -44,6 +49,27 @@ export const defaultCourses: CourseFixtureRow[] = [
   },
 ]
 
+export const defaultStudents: StudentFixtureRow[] = [
+  {
+    name: 'Anna Smith',
+    email: 'anna@example.com',
+    language: 'English',
+    timeZone: 'Europe/Berlin',
+  },
+  {
+    name: 'Ben Jones',
+    email: 'ben@example.com',
+    language: 'German',
+    timeZone: 'Asia/Tokyo',
+  },
+  {
+    name: 'Carla Diaz',
+    email: 'carla@example.com',
+    language: 'Spanish',
+    timeZone: 'America/Bogota',
+  },
+]
+
 export const defaultRows: FixtureRow[] = [
   {
     name: 'Anna Smith',
@@ -71,6 +97,7 @@ export async function mountDataTable(
     lang = 'en',
     rows = defaultRows,
     courses,
+    students,
     count = '12',
     action = 'Add teacher',
     plainTitle = false,
@@ -83,7 +110,14 @@ export async function mountDataTable(
 ) {
   bundle ??= buildDataTable()
   const { css, script } = await bundle
-  const config: FixtureConfig = { rows, courses, count, action, plainTitle }
+  const config: FixtureConfig = {
+    rows,
+    courses,
+    students,
+    count,
+    action,
+    plainTitle,
+  }
   await page.setContent(`<!doctype html>
     <html lang="${lang}">
       <head><meta name="viewport" content="width=device-width, initial-scale=1" /></head>
