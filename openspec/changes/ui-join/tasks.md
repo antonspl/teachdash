@@ -24,13 +24,13 @@ Slice run: Vitest for the page and targeted Playwright (desktop-chromium, `--gre
 
 ## 3. Join page for a visitor (frontend/)
 
-- [ ] 3.1 Route `/join` in the `PublicFrame` layout route with no guard; `JoinPage` waits for the auth status, reads the token with the existing fragment parser and keeps the fragment
-- [ ] 3.2 States: waiting, startup error (`startup.error` with `retry`, R7-S15), no token (visitor: "Sign in" link; signed in: cabinet link; the token check before the role check, R7-S3), checking, invalid, check failed (`ErrorWithRetry`), visitor form; a ref marks a running or finished join so the user change after `joinWithLink` does not show the student view (R7-S1, R7-S16); constant h1 with `tabIndex=-1`, the teacher's name in a muted line
-- [ ] 3.3 The form: name, email, time zone (browser zone preselected), native language (`LanguageSelect`, no preselected value, `join.languageHint`, `languages.required` before any request), password and repeat with the R14 hints, autocomplete tokens, busy submit, `useFieldErrors`; the language select shows its own error and "Try again" when the list fails (R7-S17); banners for `EMAIL_TAKEN` (with the "Sign in" link, focus on email), 410, 429 and other errors, values kept; "Already have an account? Sign in"
-- [ ] 3.4 Success: `joinWithLink`, navigate to `/student` with the one-time state (also after the retry of R7-S16); `CabinetPage` copies the state in a `useState` initialiser and shows "You joined {teacher}." once and replaces the history entry without the state
-- [ ] 3.5 Tests: [web-auth/R7-S1] to [web-auth/R7-S17], [web-client/R43-S8] and the join cases of [web-client/R20-S1] and [web-client/R20-S3] (frame tests in a new test file, not at the end of `frame.test.tsx`)
+- [x] 3.1 Route `/join` in the `PublicFrame` layout route with no guard; `JoinPage` waits for the auth status, reads the token with the existing fragment parser and keeps the fragment
+- [x] 3.2 States: waiting, startup error (`startup.error` with `retry`, R7-S15), no token (visitor: "Sign in" link; signed in: cabinet link; the token check before the role check, R7-S3), checking, invalid, check failed (`ErrorWithRetry`), visitor form; a ref marks a running or finished join so the user change after `joinWithLink` does not show the student view (R7-S1, R7-S16); constant h1 with `tabIndex=-1`, the teacher's name in a muted line
+- [x] 3.3 The form: name, email, time zone (browser zone preselected), native language (`LanguageSelect`, no preselected value, `join.languageHint`, `languages.required` before any request), password and repeat with the R14 hints, autocomplete tokens, busy submit, `useFieldErrors`; the language select shows its own error and "Try again" when the list fails (R7-S17); banners for `EMAIL_TAKEN` (with the "Sign in" link, focus on email), 410, 429 and other errors, values kept; "Already have an account? Sign in"
+- [x] 3.4 Success: `joinWithLink`, navigate to `/student` with the one-time state (also after the retry of R7-S16); `CabinetPage` copies the state in a `useState` initialiser and shows "You joined {teacher}." once and replaces the history entry without the state
+- [x] 3.5 Tests: [web-auth/R7-S1] to [web-auth/R7-S17], [web-client/R43-S8] and the join cases of [web-client/R20-S1] and [web-client/R20-S3] (frame tests in a new test file, not at the end of `frame.test.tsx`)
 
-- [ ] 3.6 Add the join-page and cabinet shots to the zshots spec: `join-visitor-form-en`, `join-invalid-en`, `join-no-token-en`, `join-visitor-errors-en`, `student-joined-en` (shot list)
+- [x] 3.6 Add the join-page and cabinet shots to the zshots spec: `join-visitor-form-en`, `join-invalid-en`, `join-no-token-en`, `join-visitor-errors-en`, `student-joined-en` (shot list)
 
 Slice run: Vitest for `JoinPage` and targeted Playwright (desktop-chromium, `--grep-invert zshots`) for the frame and the focus cases, then `scripts/check-scenario-coverage.sh`.
 

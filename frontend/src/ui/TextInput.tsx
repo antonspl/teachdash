@@ -11,6 +11,11 @@ export type TextInputProps = {
   error?: string
   required?: boolean
   disabled?: boolean
+  // Turns off spell checking, for an email address.
+  spellCheck?: boolean
+  // Marks the field invalid with a message shown elsewhere, and the id of that message.
+  invalid?: boolean
+  describedBy?: string
   // Extra control shown beside the input (used by PasswordInput).
   adornment?: ReactNode
   // Lets a form move the focus to the input.
@@ -26,6 +31,9 @@ export function TextInput({
   error,
   required,
   disabled,
+  spellCheck,
+  invalid,
+  describedBy,
   adornment,
   inputRef,
 }: TextInputProps) {
@@ -40,14 +48,19 @@ export function TextInput({
         <input
           ref={inputRef}
           id={id}
-          className={`${styles.input} ${error ? styles.invalid : ''}`}
+          className={`${styles.input} ${error || invalid ? styles.invalid : ''}`}
           type={type}
           value={value}
           autoComplete={autoComplete}
           required={required}
           disabled={disabled}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
+          spellCheck={spellCheck}
+          aria-invalid={error || invalid ? true : undefined}
+          aria-describedby={
+            [error ? errorId : undefined, describedBy]
+              .filter(Boolean)
+              .join(' ') || undefined
+          }
           onChange={(event) => onChange(event.target.value)}
         />
         {adornment}

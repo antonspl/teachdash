@@ -8,14 +8,18 @@ const toneIcon = { neutral: InfoIcon, success: CheckIcon, danger: AlertIcon }
 
 export function StatusMessage({
   tone,
+  id,
   children,
 }: {
   tone: StatusTone
+  // For a field that names the message in `aria-describedby`.
+  id?: string
   children: ReactNode
 }) {
   const Icon = toneIcon[tone]
   return (
     <p
+      id={id}
       role={tone === 'danger' ? 'alert' : 'status'}
       className={`${styles.status} ${styles[tone]}`}
     >
