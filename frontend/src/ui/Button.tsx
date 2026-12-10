@@ -10,6 +10,7 @@ export function Button({
   disabled,
   busy,
   busyLabel,
+  ariaDisabled,
   reserveLabel,
   icon,
   rowAction,
@@ -31,6 +32,9 @@ export function Button({
   // so the button never gets narrower and grows only when the busy label is longer.
   busy?: boolean
   busyLabel?: string
+  // Not natively disabled, so focus stays on the button: dimmed and aria-disabled (no aria-busy);
+  // the caller ignores the presses.
+  ariaDisabled?: boolean
   // The label this button shows at other times (a toggle's other word). It shares one
   // grid cell with the shown label (hidden, as generated text), so the button keeps the width of the longer.
   // For a button that is never busy with a busyLabel; rowAction and the busy label win.
@@ -57,6 +61,7 @@ export function Button({
       className={classes.join(' ')}
       disabled={disabled || busy}
       aria-busy={busy ? true : undefined}
+      aria-disabled={ariaDisabled ? true : undefined}
       aria-label={showBusyLabel ? undefined : ariaLabel}
       aria-pressed={ariaPressed}
       aria-expanded={ariaExpanded}
@@ -91,6 +96,8 @@ export function Button({
             data-label={reserveLabel}
           />
         </span>
+      ) : ariaDisabled ? (
+        <span className={styles.dimmed}>{children}</span>
       ) : (
         children
       )}

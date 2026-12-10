@@ -44,6 +44,7 @@ import { StatusBadge } from '../ui/StatusBadge'
 import { StatusMessage, type StatusTone } from '../ui/StatusMessage'
 import { Text } from '../ui/Text'
 import { TextInput } from '../ui/TextInput'
+import { TextLink } from '../ui/TextLink'
 import { Toolbar } from '../ui/Toolbar'
 import { LiveStatus } from '../ui/LiveStatus'
 import { useDebouncedCallback } from '../ui/useDebouncedCallback'
@@ -99,6 +100,7 @@ type RowAction = 'invite' | 'reset' | 'reactivate' | 'deactivate'
 
 function TeacherRow({
   teacher,
+  from,
   busyAction,
   justAdded,
   linkBox,
@@ -109,6 +111,8 @@ function TeacherRow({
   onLink,
 }: {
   teacher: Teacher
+  // The list's query string (`?q=an&page=2` or empty): the teacher page's back button returns to it.
+  from: string
   busyAction: RowAction | undefined
   justAdded: boolean
   linkBox?: ReactNode
@@ -182,7 +186,14 @@ function TeacherRow({
 
   return (
     <DataTableRow
-      name={teacher.name}
+      name={
+        <TextLink
+          to={`/admin/teachers/${encodeURIComponent(teacher.id)}`}
+          state={{ title: teacher.name, from }}
+        >
+          {teacher.name}
+        </TextLink>
+      }
       badge={
         justAdded ? (
           <StatusBadge tone="neutral" icon="check" wrapLabelOnNarrow>
@@ -1073,6 +1084,7 @@ export function AdminTeachersPage() {
               <TeacherRow
                 key={teacher.id}
                 teacher={teacher}
+                from={location.search}
                 busyAction={busyActions[teacher.id]}
                 justAdded={teacher.id === pinnedId}
                 linkBox={shownLink?.id === teacher.id ? linkBox : undefined}

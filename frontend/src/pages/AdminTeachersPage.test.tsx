@@ -23,6 +23,7 @@ import en from '../i18n/en.json'
 import ru from '../i18n/ru.json'
 import buttonStyles from '../ui/Button.module.css'
 import iconStyles from '../ui/icons.module.css'
+import linkStyles from '../ui/TextLink.module.css'
 import badgeStyles from '../ui/StatusBadge.module.css'
 import { readFileSync } from 'node:fs'
 
@@ -286,6 +287,16 @@ test('[web-admin-teachers/R1-S1] Each teacher is shown with their status', async
     })
     expectBadge(row.getByText(label), tone, path)
   })
+
+  // and each name is a link to the teacher's page, named by the name, first in the row's tab order
+  const ids = ['1', '2', '3']
+  const names = ['Anna Smith', 'Boris Brown', 'Clara Cole']
+  rows.forEach((row, index) => {
+    const link = within(row).getByRole('link', { name: names[index] })
+    expect(link.getAttribute('href')).toBe(`/admin/teachers/${ids[index]}`)
+    expect(link.classList.contains(linkStyles.link)).toBe(true)
+    expect(row.querySelector('a, button')).toBe(link)
+  })
 })
 
 test('[web-admin-teachers/R1-S2] No teachers yet', async () => {
@@ -392,7 +403,8 @@ test('[web-admin-teachers/R1-S7] The new teacher has a neutral badge', async () 
   const justAdded = within(nameCell).getByText(en.adminTeachers.justAdded)
   expectBadge(justAdded, badgeStyles.neutral, 'M4.5 10.5l3.5 3.5 7.5-8')
   expect(justAdded.parentElement?.parentElement).toBe(
-    within(nameCell).getByText('Anna Smith').parentElement,
+    // the name is a link inside the name span
+    within(nameCell).getByText('Anna Smith').parentElement?.parentElement,
   )
   expect(
     within(statusCell).getByText(en.adminTeachers.status.WAITING),

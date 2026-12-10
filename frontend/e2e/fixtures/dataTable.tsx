@@ -32,10 +32,19 @@ export type CourseFixtureRow = {
   target?: string
 }
 
+export type StudentFixtureRow = {
+  name: string
+  email: string
+  language: string
+  timeZone: string
+}
+
 export type FixtureConfig = {
   rows: FixtureRow[]
   // Renders the Courses table (Title, Language, actions) in place of the teachers table.
   courses?: CourseFixtureRow[]
+  // Renders the students table (Name, Language, Time zone; no actions) in place of the teachers table.
+  students?: StudentFixtureRow[]
   count: string
   // The page action's label; empty for a header with no action.
   action: string
@@ -58,6 +67,7 @@ const copy =
         name: 'Имя',
         status: 'Статус',
         timeZone: 'Часовой пояс',
+        language: 'Язык',
         actions: 'Действия',
         reset: ru.adminTeachers.actions.resetLink,
         deactivate: ru.adminTeachers.actions.deactivate,
@@ -68,6 +78,7 @@ const copy =
         name: 'Name',
         status: 'Status',
         timeZone: 'Time zone',
+        language: 'Language',
         actions: 'Actions',
         reset: en.adminTeachers.actions.resetLink,
         deactivate: en.adminTeachers.actions.deactivate,
@@ -92,10 +103,23 @@ const courseColumns = [
   { header: copy.actions, size: 'fit', narrow: 'full', kind: 'actions' },
 ] as const
 
+const studentColumns = [
+  { header: copy.name, size: 'primary', narrow: 'primary' },
+  { header: copy.language, size: 'secondary', narrow: 'end-top' },
+  { header: copy.timeZone, size: 'secondary', narrow: 'end-bottom' },
+] as const
+
 const rename =
   lang === 'ru' ? ru.courses.rename.action : en.courses.rename.action
 
-function Fixture({ rows, courses, count, action, plainTitle }: FixtureConfig) {
+function Fixture({
+  rows,
+  courses,
+  students,
+  count,
+  action,
+  plainTitle,
+}: FixtureConfig) {
   return (
     <I18nextProvider i18n={i18n}>
       <div className={styles.column} data-fixture-column>
@@ -110,7 +134,18 @@ function Fixture({ rows, courses, count, action, plainTitle }: FixtureConfig) {
             count={count || undefined}
             action={action ? <Button icon="plus">{action}</Button> : undefined}
           />
-          {courses ? (
+          {students ? (
+            <DataTable label={copy.label} columns={studentColumns}>
+              {students.map((student) => (
+                <DataTableRow
+                  key={student.email}
+                  name={student.name}
+                  detail={student.email}
+                  cells={[student.language, student.timeZone]}
+                />
+              ))}
+            </DataTable>
+          ) : courses ? (
             <DataTable label="Courses" columns={courseColumns}>
               {courses.map((course) => (
                 <DataTableRow

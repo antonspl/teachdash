@@ -13,6 +13,14 @@
     var(--list-gutter);
 }
 
+.shapePrimarySecondarySecondary {
+  /* The teacher page's students table: no fit or actions track, so the row ends at its last
+     secondary column and the Russian actions rule below leaves it alone. */
+  grid-template-columns:
+    var(--space-page) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr)
+    var(--list-gutter);
+}
+
 .shapePrimarySecondaryFit {
   /* The Courses table: spare width goes 2 : 1 to the title and the language. */
   grid-template-columns:

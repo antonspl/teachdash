@@ -10,6 +10,7 @@ import {
 } from './auth/guards'
 import { AppFrame } from './ui/AppFrame'
 import { PublicFrame } from './ui/PublicFrame'
+import { AdminTeacherPage } from './pages/AdminTeacherPage'
 import { AdminTeachersPage } from './pages/AdminTeachersPage'
 import { CabinetPage } from './pages/CabinetPage'
 import { CoursePage } from './pages/CoursePage'
@@ -20,6 +21,7 @@ import { NotFoundPage } from './pages/NotFoundPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { SetPasswordPage } from './pages/SetPasswordPage'
 import { StudentsPage } from './pages/StudentsPage'
+import { StudentTeachersPage } from './pages/StudentTeachersPage'
 
 export function App() {
   const { t } = useTranslation()
@@ -54,6 +56,14 @@ export function App() {
             }
           />
           <Route
+            path="/admin/teachers/:teacherId"
+            element={
+              <RequireRole role="ADMIN">
+                <AdminTeacherPage />
+              </RequireRole>
+            }
+          />
+          <Route
             path="/teacher"
             element={
               <RequireRole role="TEACHER">
@@ -82,6 +92,14 @@ export function App() {
             element={
               <RequireRole role="STUDENT">
                 <CabinetPage role="STUDENT" />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/student/teachers"
+            element={
+              <RequireRole role="STUDENT">
+                <StudentTeachersPage />
               </RequireRole>
             }
           />

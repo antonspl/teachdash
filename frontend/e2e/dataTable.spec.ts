@@ -4,6 +4,7 @@ import ru from '../src/i18n/ru.json' with { type: 'json' }
 import {
   defaultCourses,
   defaultRows,
+  defaultStudents,
   mountDataTable,
 } from './fixtures/mountDataTable'
 import { settle, stableBox } from './layout'
@@ -1053,5 +1054,106 @@ test.describe('Courses table', () => {
         expect(await tracks(page)).toBe(5)
       }
     })
+  })
+})
+
+test.describe('Students table, no actions column', () => {
+  test.skip(({ isMobile }) => isMobile, 'Sets its own viewport')
+
+  test('[web-client/R38-S5] A table with no actions column shares its width 2 : 1 : 1', async ({
+    page,
+  }) => {
+    test.skip(
+      test.info().project.name !== 'desktop-chromium',
+      'Sets its own viewport',
+    )
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await mountDataTable(page, { students: defaultStudents })
+    const row = bodyRows(page).first()
+    const [name, language, zone] = await Promise.all(
+      [0, 1, 2].map((index) => box(row.getByRole('cell').nth(index))),
+    )
+    expect(Math.abs(name.width - 2 * language.width)).toBeLessThanOrEqual(1)
+    expect(Math.abs(language.width - zone.width)).toBeLessThanOrEqual(1)
+    expect(sameLine(name, zone)).toBe(true)
+    // The header has three cells and none is hidden.
+    const headers = page.getByRole('columnheader')
+    await expect(headers).toHaveCount(3)
+    for (const header of await headers.all()) {
+      expect((await box(header)).width).toBeGreaterThan(1)
+    }
+    // The grid is gutters plus three tracks, and rows and dividers reach the main edge.
+    const tracks = await page
+      .getByRole('table')
+      .evaluate(
+        (node) => getComputedStyle(node).gridTemplateColumns.split(' ').length,
+      )
+    expect(tracks).toBe(5)
+    const main = await box(page.locator('main'))
+    const table = await box(page.getByRole('table'))
+    const rowBox = await box(row)
+    expect(Math.abs(rowBox.x - main.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(rowBox.width - table.width)).toBeLessThanOrEqual(1)
+    expect(
+      Math.abs(rowBox.x + rowBox.width - (main.x + main.width)),
+    ).toBeLessThanOrEqual(1)
+  })
+
+  const zone = 'America/Argentina/ComodRivadavia'
+  const students = [
+    {
+      name: 'Анастасия Константинопольская',
+      email: 'anastasiya.konstantinopolskaya@example.com',
+      language: 'Португальский',
+      timeZone: zone,
+    },
+    ...defaultStudents.map((student) => ({ ...student, timeZone: zone })),
+  ]
+
+  test('[web-client/R38-S6] The no-actions table keeps its three columns in Russian at 64rem to 72rem', async ({
+    page,
+  }) => {
+    test.skip(
+      test.info().project.name !== 'desktop-chromium',
+      'Sets its own viewport',
+    )
+    await page.setViewportSize({ width: 1600, height: 800 })
+    await mountDataTable(page, { lang: 'ru', students })
+    const cap = await px(page, '--list-width')
+    for (const width of [1024, 1152, 1153]) {
+      await mountDataTable(page, { lang: 'ru', students, columnWidth: width })
+      const rows = bodyRows(page)
+      for (const row of await rows.all()) {
+        const cells = row.getByRole('cell')
+        await expect(cells).toHaveCount(3)
+        const [name, language, tz] = await Promise.all(
+          [0, 1, 2].map((index) => box(cells.nth(index))),
+        )
+        // Three columns on the row's lines: nothing moved under the name.
+        expect(sameLine(name, language)).toBe(true)
+        expect(sameLine(name, tz)).toBe(true)
+        expect(language.x).toBeGreaterThanOrEqual(name.x + name.width - 1)
+        expect(tz.x).toBeGreaterThanOrEqual(language.x + language.width - 1)
+        // The email stays on the name cell's second line.
+        const email = await box(cells.first().locator('div').nth(1))
+        expect(email.y).toBeGreaterThan(name.y)
+        expect(email.y).toBeLessThan(name.y + name.height)
+      }
+      const clipped = await page.evaluate(() => {
+        const table = document.querySelector('table')!
+        const limit = table.getBoundingClientRect().right
+        const cells = [...document.querySelectorAll('tbody td')].filter(
+          (node) =>
+            node.scrollWidth > node.clientWidth + 1 ||
+            node.getBoundingClientRect().right > limit + 0.5,
+        )
+        return {
+          cells: cells.length,
+          scroll: table.scrollWidth - table.clientWidth,
+        }
+      })
+      expect(clipped).toEqual({ cells: 0, scroll: 0 })
+    }
+    expect(cap).toBe(1152)
   })
 })

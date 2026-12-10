@@ -49,6 +49,26 @@ async function lineCount(link: ReturnType<Page['locator']>) {
   })
 }
 
+// The signed-in teacher's session is shown as a student with one teacher.
+async function actAsStudent(page: Page) {
+  await page.route('**/api/me', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({
+          json: {
+            id: '1',
+            name: 'Anna Smith',
+            email: 'anna@example.com',
+            role: 'STUDENT',
+            timeZone: 'UTC',
+          },
+        })
+      : route.fallback(),
+  )
+  await page.route('**/api/student/teachers', (route) =>
+    route.fulfill({ json: [{ id: '7', name: 'Tina Teacher' }] }),
+  )
+}
+
 test('[web-client/R36-S4] The menu has its head, labelled items and room in both layouts', async ({
   page,
   playwright,
@@ -428,38 +448,34 @@ test.describe('Desktop rail', () => {
       expect(clipped, `${width}: label clipped`).toBe(false)
       expect(await lineCount(link), `${width}: teacher label lines`).toBe(1)
 
-      // the student's longer label is shown in full, wrapped if needed
-      await page.route('**/api/me', (route) =>
-        route.request().method() === 'GET'
-          ? route.fulfill({
-              json: {
-                id: '1',
-                name: 'Anna Smith',
-                email: 'anna@example.com',
-                role: 'STUDENT',
-                timeZone: 'UTC',
-              },
-            })
-          : route.fallback(),
-      )
+      // the student's longer label is shown in full, wrapped if needed, and the
+      // Teachers label beside it is complete too
+      await actAsStudent(page)
       await page.goto('/profile')
-      const studentLink = page
-        .getByRole('navigation', { name: ru.rail.label })
-        .getByRole('link')
-      await expect(studentLink).toHaveText(ru.cabinet.student)
+      const studentNav = page.getByRole('navigation', { name: ru.rail.label })
+      await expect(studentNav.getByRole('link')).toHaveText([
+        ru.cabinet.student,
+        ru.rail.teachers,
+      ])
       await settle(page)
+      for (const studentLink of await studentNav.getByRole('link').all()) {
+        expect(
+          await studentLink.evaluate(
+            (node) =>
+              node.scrollWidth > node.clientWidth ||
+              node.scrollHeight > node.clientHeight,
+          ),
+          `${width}: student label clipped`,
+        ).toBe(false)
+      }
       expect(
-        await studentLink.evaluate(
-          (node) =>
-            node.scrollWidth > node.clientWidth ||
-            node.scrollHeight > node.clientHeight,
-        ),
-        `${width}: student label clipped`,
-      ).toBe(false)
-      expect(
-        await lineCount(studentLink),
+        await lineCount(studentNav.getByRole('link').first()),
         `${width}: student label lines`,
       ).toBeLessThanOrEqual(2)
+      expect(
+        await lineCount(studentNav.getByRole('link').last()),
+        `${width}: student Teachers label lines`,
+      ).toBe(1)
       expect(
         await page.evaluate(
           () =>
@@ -469,6 +485,7 @@ test.describe('Desktop rail', () => {
         `${width}: student page scroll`,
       ).toBe(true)
       await page.unroute('**/api/me')
+      await page.unroute('**/api/student/teachers')
       await page.goto('/profile')
       await page.getByRole('button', { name: ru.header.profile }).waitFor()
       await settle(page)
@@ -785,6 +802,154 @@ test('[web-client/R36-S2] At 360 and 320 px the three tabs share one row in Engl
         expect(noScroll).toBe(true)
       }
     }
+  }
+})
+
+test('[web-client/R36-S2] The student three tabs share one row at 360 and 320 px in English and Russian', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
+  await actAsStudent(page)
+
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    for (const [language, copy] of [
+      ['en', en],
+      ['ru', ru],
+    ] as const) {
+      await page.evaluate(
+        (code) => localStorage.setItem('teachdash.lang', code),
+        language,
+      )
+      for (const path of ['/student', '/student/teachers', '/profile']) {
+        await page.goto(path)
+        const nav = page.getByRole('navigation', { name: copy.rail.label })
+        await expect(nav).toHaveAttribute('data-columns', '3')
+        await expect(nav.getByRole('link')).toHaveText([
+          copy.cabinet.student,
+          copy.rail.teachers,
+        ])
+        await expect(nav.getByRole('button')).toHaveCount(1)
+        await settle(page)
+        const boxes = []
+        for (const item of [
+          nav.getByRole('link').first(),
+          nav.getByRole('link').last(),
+          nav.getByRole('button', { name: copy.header.profile }),
+        ]) {
+          await expect(item.locator('svg').first()).toBeVisible()
+          await expect(item).toBeInViewport({ ratio: 1 })
+          const fits = await item.evaluate(
+            (el) => el.scrollWidth <= el.clientWidth,
+          )
+          expect(fits, `${width} ${language} ${path}`).toBe(true)
+          boxes.push(await stableBox(item))
+        }
+        // one row, equal widths
+        expect(new Set(boxes.map((box) => Math.round(box.y))).size).toBe(1)
+        for (const box of boxes) {
+          expect(Math.abs(box.width - boxes[0].width)).toBeLessThan(1)
+        }
+        await expect(page.getByRole('main')).toHaveCount(1)
+        expect(
+          await page.evaluate(
+            () =>
+              document.documentElement.scrollWidth <=
+              document.documentElement.clientWidth,
+          ),
+        ).toBe(true)
+      }
+    }
+  }
+})
+
+test('[web-client/R36-S29] The student two role links are current on their own routes', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
+  await actAsStudent(page)
+  const accent = await tokenOf(page, 'background-color', '--color-accent')
+
+  const runs = [
+    { width: 360, language: 'en', copy: en },
+    { width: 1280, language: 'en', copy: en },
+    { width: 1024, language: 'ru', copy: ru },
+  ] as const
+  for (const { width, language, copy } of runs) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.evaluate(
+      (code) => localStorage.setItem('teachdash.lang', code),
+      language,
+    )
+    const label = `${width} ${language}`
+    const nav = page.getByRole('navigation', { name: copy.rail.label })
+    const cabinet = nav.getByRole('link', { name: copy.cabinet.student })
+    const teachers = nav.getByRole('link', { name: copy.rail.teachers })
+    const profile = nav.getByRole('button', { name: copy.header.profile })
+    const barColour = (item: Locator) =>
+      item.evaluate(
+        (node) => getComputedStyle(node, '::before').backgroundColor,
+      )
+    const current = async (expected: [boolean, boolean, boolean]) => {
+      for (const [item, on] of [
+        [cabinet, expected[0]],
+        [teachers, expected[1]],
+        [profile, expected[2]],
+      ] as const) {
+        if (on) await expect(item).toHaveAttribute('aria-current', 'page')
+        else await expect(item).not.toHaveAttribute('aria-current', 'page')
+      }
+    }
+
+    await page.goto('/student')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      copy.cabinet.student,
+    )
+    await current([true, false, false])
+    expect(await barColour(cabinet), `${label}: cabinet bar`).toBe(accent)
+    expect(await barColour(teachers), `${label}: no Teachers bar`).not.toBe(
+      accent,
+    )
+
+    // activating Teachers focuses the new h1
+    await teachers.click()
+    const h1 = page.getByRole('heading', { level: 1, name: copy.rail.teachers })
+    await expect(h1).toBeFocused()
+    await current([false, true, false])
+    expect(await barColour(teachers), `${label}: Teachers bar`).toBe(accent)
+    expect(await barColour(cabinet), `${label}: no cabinet bar`).not.toBe(
+      accent,
+    )
+
+    await page.goto('/profile')
+    await current([false, false, true])
+
+    // the labels are complete and the page does not scroll sideways
+    await settle(page)
+    for (const item of [cabinet, teachers]) {
+      expect(
+        await item.evaluate(
+          (node) =>
+            node.scrollWidth > node.clientWidth ||
+            node.scrollHeight > node.clientHeight,
+        ),
+        `${label}: clipped`,
+      ).toBe(false)
+    }
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth <=
+          document.documentElement.clientWidth,
+      ),
+      `${label}: page scroll`,
+    ).toBe(true)
   }
 })
 
@@ -1508,4 +1673,45 @@ test('[web-client/R36-S26] A touch press on Courses does not fill Students', asy
   expect(await fill(students)).toBe(before)
   await touch('pointerup')
   await expect.poll(() => fill(courses)).not.toBe(pressed)
+})
+
+test("[web-client/R36-S26] A touch press on the student's cabinet link does not fill Teachers", async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
+  await actAsStudent(page)
+  await page.goto('/student/teachers')
+  const nav = page.getByRole('navigation', { name: en.rail.label })
+  const cabinet = nav.getByRole('link', { name: en.cabinet.student })
+  const teachers = nav.getByRole('link', { name: en.rail.teachers })
+  const pressed = await tokenOf(
+    page,
+    'background-color',
+    '--color-tabbar-pressed',
+  )
+  const fill = (item: Locator) =>
+    item.evaluate((node) => getComputedStyle(node).backgroundColor)
+  const touch = (type: string) =>
+    cabinet.evaluate(
+      (node, kind) =>
+        node.dispatchEvent(
+          new PointerEvent(kind, {
+            bubbles: true,
+            pointerType: 'touch',
+            isPrimary: true,
+          }),
+        ),
+      type,
+    )
+  await expect(cabinet).toBeVisible()
+  await page.mouse.move(0, 0)
+  const before = await fill(teachers)
+  await touch('pointerdown')
+  await expect.poll(() => fill(cabinet)).toBe(pressed)
+  expect(await fill(teachers)).toBe(before)
+  await touch('pointerup')
+  await expect.poll(() => fill(cabinet)).not.toBe(pressed)
 })
