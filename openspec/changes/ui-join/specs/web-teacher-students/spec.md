@@ -13,6 +13,7 @@
 - **THEN** the header shows "Join link" (quiet, `link` icon) and then "Add student" (the only primary button), and the panel is absent with `aria-expanded="false"` on "Join link"
 - **AND** after the first press the panel is shown, `aria-expanded="true"` and `aria-controls` names the panel, and after the second press the panel is gone and focus is on "Join link"
 - **AND** no request for the link was sent before the first press, and each opening sends one request
+- **AND** while a request of the panel runs (load, create, replace or turn off) "Join link" is disabled (R4-S13)
 
 #### Scenario: web-teacher-students/R4-S2 Loading, then no link
 - **GIVEN** `GET /api/teacher/join-link` answers 200 with no link, and the answer is held
@@ -23,13 +24,13 @@
 - **GIVEN** the panel is open with no link, and `POST /api/teacher/join-link` answers 200 with a link and an expiry
 - **WHEN** the teacher presses "Create link"
 - **THEN** exactly one request is sent and, while it runs, the button shows its busy label ("Creating…", Russian «Создание…») with `aria-busy="true"`
-- **AND** then the link is shown in the panel as in R4-S4, and focus is on "Copy"
+- **AND** then the link is shown in the panel as in R4-S4, focus is on the link field (its label and value are read) and a success status "The join link is created." (Russian «Ссылка для присоединения создана.») is shown below the buttons
 
 #### Scenario: web-teacher-students/R4-S4 An active link is shown as text with its expiry
 - **GIVEN** the backend answers 200 with the link `https://teachdash.test/join#token=abc` and an expiry of 2026-12-17T14:05:00Z, and the browser zone is `Europe/Berlin`
 - **WHEN** the teacher opens the panel in `en` and in `ru`
 - **THEN** the link is in a labelled, selectable, read-only field and no element with role `link` holds it
-- **AND** a note says that the link works until the expiry written with `Intl.DateTimeFormat` for the interface language and the browser zone (for example "17 December 2026 at 15:05" in English and «17 декабря 2026 г. в 15:05» in Russian), that anyone with the link can sign up as the teacher's student and that a replacement stops this link
+- **AND** a note says that the link works until the expiry written with `Intl.DateTimeFormat` with `dateStyle: 'long'` and `timeStyle: 'short'` for the interface language in the browser's time zone, with no time zone option (for example "December 17, 2026 at 3:05 PM" in English and «17 декабря 2026 г. в 15:05» in Russian; a test compares the note with the formatter's own output, not with a typed string), that anyone with the link can sign up as the teacher's student and that a replacement stops this link
 - **AND** the panel shows "Copy" as the primary button, then "Replace link" and "Turn off" as secondary buttons, no "Close" button and no text that the link is shown only once
 
 #### Scenario: web-teacher-students/R4-S5 An expired or disabled link is shown as no link
@@ -79,3 +80,9 @@
 - **GIVEN** `/teacher/students` at 360 CSS pixels, in `en` and in `ru`, with the panel open and a link shown
 - **WHEN** the page is measured
 - **THEN** the header buttons wrap under the title without overlap, the panel is as wide as the page minus `--space-group` on each side, the link field scrolls inside itself, the buttons wrap onto more lines and keep their full labels, and the document has no horizontal scrolling
+
+#### Scenario: web-teacher-students/R4-S13 The header button is disabled while a request runs
+- **GIVEN** the panel is open and a request of the panel is held, in separate runs for the load, "Create link", "Replace link" and "Turn off link"
+- **WHEN** the request runs and the teacher tries to press "Join link"
+- **THEN** "Join link" is disabled, the panel stays open with its busy button, and no second request (no GET while a POST runs) is sent
+- **AND** when the answer arrives it is shown in the panel and "Join link" is enabled again

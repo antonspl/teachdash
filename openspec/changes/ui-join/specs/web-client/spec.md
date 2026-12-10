@@ -59,4 +59,71 @@ The login, set-password and join pages SHALL share one public frame: a banner-la
 - **THEN** each has the band as in R43-S1 and the one heading in `<main>` is the title, at the same offset from the band as on `/login` at the same width
 - **AND** the language select is the first tab stop, before the form's fields
 - **AND** the visitor form is `--form-width` wide and centred (R43-S3), grows downward only, and the page scrolls on a short window with the submit button reachable
+- **AND** for a signed-in student, teacher and admin on `/join#token=abc` the band and the language select are the same (R20), and the select is the first tab stop
 - **AND** the document has no horizontal scrolling at 360
+
+### Requirement: R20 UI language switch
+
+The login, set-password and join pages SHALL show a language select ("English", "Русский", each with its own `lang`) in the public band (R43), also while `/login` waits or fails to start. `/join` SHALL show it to a signed-in person too, as it has no Profile menu; other logged-in pages SHALL use only the Profile menu (R36). The not-found page, guard states and `HomeRedirect` SHALL NOT show it. A choice SHALL re-render at once, keep focus, be stored and set `<html lang>`, with no reload or toast; an error on screen keeps its language (R20-S7). The select SHALL fit 360 pixels.
+
+#### Scenario: web-client/R20-S1 The switch is on the pages that should have it
+- **GIVEN** an anonymous user, a logged-in teacher, student and admin
+- **WHEN** the routes `/login`, `/set-password`, `/join#token=abc`, `/admin`, `/teacher`, `/student` and `/profile` are rendered for the users that may open them (`/join` for the anonymous user and for each logged-in role)
+- **THEN** `/login` and `/set-password` show the language select in the band at every width
+- **AND** `/join` shows the language select in the band at every width for the anonymous user and for the signed-in student, teacher and admin
+- **AND** each signed-in page other than `/join` offers the language choices in the Profile menu and has no interface language select at either width
+
+#### Scenario: web-client/R20-S2 The switch is absent where it should not be
+- **GIVEN** the app is rendered
+- **WHEN** the not-found route (`*`) for an anonymous and for a signed-in user, the loading and error states of the signed-in guards and the `HomeRedirect` state are shown
+- **THEN** none of them shows the language select
+
+#### Scenario: web-client/R20-S3 The switch sits at its place on the page
+- **GIVEN** an anonymous user on `/login` and on `/set-password`, and an anonymous user and a signed-in student on `/join#token=abc`
+- **WHEN** the pages are rendered
+- **THEN** the select is inside the banner landmark (the band), which comes before `<main>` in the DOM; the select is outside `<main>` and outside the form
+- **AND** the select is the first tab stop, before the page title's controls and the form
+
+#### Scenario: web-client/R20-S4 The select shows endonyms with their own language
+- **GIVEN** the UI language is `en`
+- **WHEN** the login page is rendered
+- **THEN** the select has the accessible name "Language" and the options "English" and "Русский"
+- **AND** the option "English" has `lang` `en` and the option "Русский" has `lang` `ru`
+- **AND** the option texts are the same when the UI language is `ru`, where the accessible name is "Язык"
+
+#### Scenario: web-client/R20-S5 Choosing Russian changes the page at once
+- **GIVEN** the UI language is `en`, the login page is shown, and the `ru` resources are a test bundle that holds `uiLanguage.*` and lacks `login.title`
+- **WHEN** the user picks "Русский" in the select
+- **THEN** the select's accessible name is "Язык" and the focus stays on the select
+- **AND** the page title still reads the `en` value of `login.title`, because the test bundle has no such key (per-key fallback)
+- **AND** `teachdash.lang` holds `ru` and `document.documentElement.lang` is `ru`
+
+#### Scenario: web-client/R20-S6 Choosing English changes the page back
+- **GIVEN** the UI language is `ru`
+- **WHEN** the user picks "English" in the select
+- **THEN** the select's accessible name is "Language"
+- **AND** `teachdash.lang` holds `en` and `document.documentElement.lang` is `en`
+
+#### Scenario: web-client/R20-S7 A message on screen keeps its language until the next action
+- **GIVEN** the login page shows the error for a failed login in `en`
+- **WHEN** the user picks "Русский" in the select
+- **THEN** the error text is unchanged
+- **AND** the next failed login shows the error in the language then active
+- **AND** on a page that reloads its data when the language changes (the admin teacher list), an error on screen may instead be cleared by that reload; it is never shown in the new language without a new action
+
+#### Scenario: web-client/R20-S8 The stored choice is used after a reload
+- **GIVEN** the local stack is running and `teachdash.lang` holds `ru`
+- **WHEN** a user opens the login page
+- **THEN** the select shows "Русский"
+- **AND** `document.documentElement.lang` is `ru`
+
+#### Scenario: web-client/R20-S9 The switch fits a phone screen
+- **GIVEN** the local stack is running, the browser has a 360-pixel-wide screen and the UI language is `ru`
+- **WHEN** an anonymous user opens the login page, and in another run a logged-in user opens the Profile menu
+- **THEN** the public language select and the signed-in language options are reachable and inside the viewport in their respective runs, and neither page has horizontal scrolling
+
+#### Scenario: web-client/R20-S10 The select shows while the login page waits or fails to start
+- **GIVEN** a held current-user request, and in another run a failed one, on `/login`, in `en` and in `ru`
+- **WHEN** the route starts and the loading text or the startup error is shown
+- **THEN** the band with the language select is shown above `<main>` and the choice works as in R20-S5
+- **AND** the band does not move when the loading text is replaced by the form

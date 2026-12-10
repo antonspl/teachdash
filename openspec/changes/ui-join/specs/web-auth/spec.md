@@ -11,14 +11,16 @@
 - **WHEN** the visitor enters a name, an email, a time zone, the language "English" and the password "student-pass-1" twice, and submits
 - **THEN** the join request carries the token "abc", the entered values (the email as typed) and the chosen language, and `/student` is shown for the new student
 - **AND** a neutral status "You joined Мария." (Russian «Вы присоединились к учителю: Мария.») is shown under the cabinet title, and it is gone after the page is reloaded
+- **AND** exactly one preview request and one join request were sent, and the signed-in student view of R8-S1 (the "You are signed in as" line and the "Join" button) was never shown between the answer and `/student`
 
 #### Scenario: web-auth/R7-S2 The token stays in the address bar
 - **WHEN** `/join#token=abc` is opened, with the page rendered in React strict mode, and then reloaded
 - **THEN** the address bar still shows `/join#token=abc`, and before and after the reload the preview request carries the token "abc"
 
 #### Scenario: web-auth/R7-S3 A link without a token
-- **WHEN** `/join` is opened without a token in the fragment, or with an empty one
-- **THEN** the title and a translated message that the link is incomplete are shown, with a "Sign in" link, no form is shown and no request is sent
+- **WHEN** `/join` is opened without a token in the fragment, or with an empty one, by a visitor, and in a second run by a signed-in teacher
+- **THEN** for the visitor the title and a translated message that the link is incomplete are shown, with a "Sign in" link, no form is shown and no request is sent
+- **AND** for the signed-in teacher the title and the same message are shown with a "Go to your cabinet" link to `/teacher` and no "Sign in" link, the staff message of R8-S6 is not shown, and no request is sent (the token check comes before the role check, for every role)
 
 #### Scenario: web-auth/R7-S4 The check waits for the session check
 - **GIVEN** the first `/api/me` request is held
@@ -67,7 +69,7 @@
 - **AND** pressing "Try again" asks again and, when the answer is 200, the form is shown
 
 #### Scenario: web-auth/R7-S12 A failed join keeps the entered values
-- **GIVEN** the form is filled and the join answers 429 `RATE_LIMITED`, in a second run 500
+- **GIVEN** the form is filled and the join request itself fails: it answers 429 `RATE_LIMITED`, in a second run 500 (a failure of the session load after a successful join is R7-S16)
 - **WHEN** the visitor submits
 - **THEN** a danger banner (`role="alert"`) above the submit shows the translated message, every entered value is kept, the form is enabled again and a second submit sends a new request
 
@@ -81,9 +83,27 @@
 - **WHEN** the page is read
 - **THEN** a muted line under the form reads "Already have an account? Sign in", with "Sign in" a link to `/login`
 
+#### Scenario: web-auth/R7-S15 The session check fails
+- **GIVEN** the first `/api/me` request fails with a network error, and in a second run with a 500
+- **WHEN** `/join#token=abc` is opened
+- **THEN** the band, the title and the startup error with a "Try again" button (web-auth R2-S7) are shown, no form, no teacher name and no preview request
+- **AND** after the backend recovers, pressing "Try again" shows the form for a visitor (one preview request)
+
+#### Scenario: web-auth/R7-S16 A join that worked but the session load fails
+- **GIVEN** the form is filled, the join answers 201 and the following `/api/me` fails
+- **WHEN** the visitor submits
+- **THEN** the title and the startup error with "Try again" are shown, the join form is never shown again and no second join request is sent
+- **AND** after the backend recovers, pressing "Try again" loads the new student and opens `/student` with the status "You joined Мария."
+
+#### Scenario: web-auth/R7-S17 The language list fails or is slow
+- **GIVEN** the form is shown and `/api/languages` is held, and in a second run it fails
+- **WHEN** the form is read
+- **THEN** while the list is held the language select shows only its first option and the other fields work
+- **AND** when it fails the form shows the select's own error "The list of languages could not be loaded." with a secondary "Try again" (`languages.loadFailed`), submitting sends no request and shows `languages.required` under the select, and pressing "Try again" loads the list again and the select offers the languages
+
 ### Requirement: R8 Join page for a signed-in person
 
-A signed-in student with no teacher SHALL see a "Join {teacher}" button on `/join` and join only by pressing it. A student who already has a teacher SHALL get a message and a cabinet link after the press, and a teacher or admin SHALL get a message and a cabinet link and no form. No signed-in person gets the visitor form.
+A signed-in student SHALL see a "Join {teacher}" button on `/join` and join only by pressing it. A student who already has a teacher SHALL get a message and a cabinet link after the press, and a teacher or admin SHALL get a message and a cabinet link and no form. No signed-in person gets the visitor form.
 
 
 #### Scenario: web-auth/R8-S1 A signed-in student joins only by pressing the button
@@ -121,6 +141,7 @@ A signed-in student with no teacher SHALL see a "Join {teacher}" button on `/joi
 - **WHEN** the page is shown, in `en` and in `ru`
 - **THEN** the title, a neutral status that teacher and administrator accounts cannot join a teacher and a link to the person's own cabinet (`/teacher` or `/admin`) are shown
 - **AND** no form, no "Log out" button and no preview or join request are present
+- **AND** with no token the incomplete-link message of R7-S3 is shown instead
 
 #### Scenario: web-auth/R8-S7 The status shows once
 - **GIVEN** a student has just joined and `/student` shows "You joined Мария."

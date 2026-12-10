@@ -22,6 +22,12 @@ Source: issue #37 (redesign step, the join link on both sides) with the join-for
 16. 429: a new `errors.RATE_LIMITED` text. A failed preview shows `ErrorWithRetry`. A failed join shows a danger banner and keeps the entered values.
 17. The nine points that the design sources settle (frontend-researcher-1, "Decided by sources" D1 to D9) are accepted as they are.
 18. Spec placement: the teacher's link in `web-teacher-students` (next requirement R4), the join page in `web-auth` (next requirement R7), and `web-client` R43 for the public frame. `web-client` R36 is NOT modified (PR #328 rewrites it); R36-S27 gets the join page after #328 merges and `main` is merged in (follow-up, see Out of scope). No new design tokens (they would conflict with #328's token list). New frame tests are not appended at the end of `frontend/src/frame.test.tsx`, and new i18n keys are not placed between `adminTeachers` and `profile` (merge-conflict avoidance with #328).
+19. A signed-in person on `/join` keeps the band language select (the page has no Profile menu). `web-client` R20 is modified in the delta (a clause for the public `/join` page and the join cases in R20-S1 and R20-S3), and the `design-code.md` wording of "Login and set-password" is updated in task 1.5.
+20. After "Create link" succeeds, focus goes to the link field and a status message announces the new link (not focus on "Copy").
+21. The expiry date is shown in the browser's time zone (`Intl.DateTimeFormat` default, no time zone option); the `en` example is the formatter's own output ("December 17, 2026 at 3:05 PM"). Decided by the main agent: the engineer answered "per recommendations" and the frontend has no earlier precedent for showing dates.
+22. The drafted `join.staff` copy (tells staff to log out in their cabinet and open the link again) is accepted.
+23. A signed-in student with an invalid link sees the invalid banner and a "Go to your cabinet" link, no "Sign in" link (R8-S4).
+24. The one-time "You joined" status is passed as navigation state and cleared by replacing the history entry (R8-S7); `CabinetPage` copies it in a `useState` initialiser, so React strict mode does not lose it.
 
 ## Research angles
 
@@ -36,8 +42,8 @@ A teacher has no way to see, create, replace or turn off their join link in the 
 
 - `web-teacher-students` R4: the "Join link" button and panel on `/teacher/students`.
 - `web-auth` R7 and R8: the `/join` page for a visitor and for a signed-in person.
-- `web-client` R43 (modified): the public frame also serves the join page.
-- Frontend only: `api/joinLink.ts`, `JoinPage`, `joinWithLink` in `AuthProvider`, `StudentsPage` header and panel, generalised `IssuedLink`, `CabinetPage` one-time status, route `/join`, i18n (`students.joinLink.*`, `join.*`, `errors.RATE_LIMITED`), the `link` line of the Icons table in `.agents/design/design-code.md`, an e2e helper for a teacher's join link.
+- `web-client` R43 and R20 (modified): the public frame also serves the join page, and R20 lets the band language select show on `/join` for a signed-in person.
+- Frontend only: `api/joinLink.ts`, `JoinPage`, `joinWithLink` in `AuthProvider`, `StudentsPage` header and panel, generalised `IssuedLink`, `CabinetPage` one-time status, route `/join`, i18n (`students.joinLink.*`, `join.*`, `errors.RATE_LIMITED`), the design-code updates of task 1.5 in `.agents/design/design-code.md` (Icons `link`, Page header, Data table note, Login and set-password), an e2e helper for a teacher's join link.
 
 ## Out of scope
 
@@ -48,4 +54,4 @@ A teacher has no way to see, create, replace or turn off their join link in the 
 
 ## Impact
 
-Specs: `web-teacher-students` R4 (new), `web-auth` R7 and R8 (new), `web-client` R43 (modified); 4 requirements in total. Design docs: `.agents/design/design-code.md` (Icons: `link` also names the teacher's "Join link" button; the Public frame line names the join page). Tests: new Vitest and Playwright tests only; `frontend/e2e/accounts.ts` gets a join-link helper.
+Specs: `web-teacher-students` R4 (new), `web-auth` R7 and R8 (new), `web-client` R43 and R20 (modified); 5 requirements in total. Design docs: `.agents/design/design-code.md` (Icons: `link` also names the teacher's "Join link" button; Page header: a quiet button may sit beside the primary action; Data table: the issued-link box note and the inline join-link panel; Login and set-password: the join page uses the same frame, and the signed-in `/join` page keeps the band select). Tests: new Vitest and Playwright tests only; `frontend/e2e/accounts.ts` gets a join-link helper.

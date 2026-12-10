@@ -6,16 +6,17 @@ The backend serves the join link and the join already (student-enrolment R8 to R
 
 ## Decisions
 
-- API: `api/joinLink.ts` holds `getJoinLink`, `createJoinLink` (both `{link, expiresAt}`, both null when none), `turnOffJoinLink` (204), `previewJoinLink(token)` (`{teacherName}`) and `joinWithToken(...)`, all through `api/client.ts` (CSRF, 401 flow). A 429 is an `ApiError` with code `RATE_LIMITED`; `messageForCode` finds the new `errors.RATE_LIMITED` text. `expiresAt` is an ISO instant, formatted with `Intl.DateTimeFormat(resolvedLanguage, {dateStyle: 'long', timeStyle: 'short'})` in the browser zone.
-- `AuthProvider` gets `joinWithLink`: it posts the join, then loads `/me` and sets the user (the join returns only an id), so the same function serves the visitor (201) and the signed-in student (200). The XSRF cookie of a visitor's first `/me` is needed by the preview, so `JoinPage` waits until the auth status is not `loading` before it asks for the preview.
-- `/join` is a route inside the `PublicFrame` layout route in `App.tsx` with no guard: `AnonymousOnly` would send a signed-in person away, and the page must serve them. The page reads the token with the existing fragment parser and does NOT remove the fragment (decision 12; `SetPasswordPage` removes it, `JoinPage` does not). A page state machine: `waiting` (auth loading), `noToken`, `checking`, `invalid`, `checkFailed`, `form` (visitor), `student` (signed in student with no teacher), `staff`, with `refused` results (`alreadyEnrolled`, `studentExists`) after a press. A signed-in teacher or admin sends no preview.
-- A student with no teacher joins only on the press. After a 409 the button is replaced (no retry of a refused action) and focus moves to the heading (`tabIndex=-1`).
-- Success navigates to `/student` with a one-time navigation state `{joined: teacherName}`. `CabinetPage` copies it into its own state once and replaces the history entry without it, so a reload or a return by the Back button does not show the status again.
+- API: `api/joinLink.ts` holds `getJoinLink`, `createJoinLink` (both `{link, expiresAt}`, both null when none), `turnOffJoinLink` (204), `previewJoinLink(token)` (`{teacherName}`) and `joinWithToken(...)`, all through `api/client.ts` (CSRF, 401 flow). A 429 is an `ApiError` with code `RATE_LIMITED`; `messageForCode` finds the new `errors.RATE_LIMITED` text. `expiresAt` is an ISO instant, formatted with `Intl.DateTimeFormat(resolvedLanguage, {dateStyle: 'long', timeStyle: 'short'})` in the browser's time zone (no time zone option, decision 21; the `en` output is for example "December 17, 2026 at 3:05 PM" and a test compares with the formatter's own output).
+- `AuthProvider` gets `joinWithLink`: it posts the join, then loads `/me` and sets the user (the join returns only an id), so the same function serves the visitor (201) and the signed-in student (200). When `/me` fails after the join answered, the auth status becomes `error` (the account and session exist): `JoinPage` shows the startup error with "Try again" (`retry`), never the join form; `JoinPage` keeps a ref set before the join request, so the user change that follows the answer neither shows the signed-in student view nor sends a second preview, and after a successful retry it navigates to `/student` with the one-time status (R7-S1, R7-S16). The XSRF cookie of a visitor's first `/me` is needed by the preview, so `JoinPage` waits until the auth status is not `loading` before it asks for the preview.
+- `/join` is a route inside the `PublicFrame` layout route in `App.tsx` with no guard: `AnonymousOnly` would send a signed-in person away, and the page must serve them. The page reads the token with the existing fragment parser and does NOT remove the fragment (decision 12; `SetPasswordPage` removes it, `JoinPage` does not). A page state machine: `waiting` (auth loading), `error` (the session check failed: startup error and "Try again", R7-S15), `noToken` (checked before the role: a visitor gets the "Sign in" link, a signed-in person the cabinet link, R7-S3), `checking`, `invalid`, `checkFailed`, `form` (visitor), `student` (signed in student with no teacher), `staff`, with `refused` results (`alreadyEnrolled`, `studentExists`) after a press. A signed-in teacher or admin sends no preview.
+- A student with no teacher joins only on the press. The page cannot know whether a signed-in student has a teacher (`/me` has no such field), so every signed-in student sees the button. After a 409 the button is replaced (no retry of a refused action) and focus moves to the heading (`tabIndex=-1`).
+- Success navigates to `/student` with a one-time navigation state `{joined: teacherName}`. `CabinetPage` copies it into its own state in a `useState` initialiser (so React strict mode's second render does not lose it) and replaces the history entry without it, so a reload or a return by the Back button does not show the status again.
 - `IssuedLink` is generalised, its existing look and tests unchanged: `onClose` optional (no Close button without it), `note` and `label` given by the owner (the existing one-time note stays the default for the password links), an `actions` slot after Copy. The join panel passes its own label, expiry note, no Close and the Replace and Turn off buttons. No new `src/ui` component.
-- Panel state lives in `StudentsPage` (or a small component it owns): closed on arrival, loads on each opening, one request in flight at a time, all panel buttons disabled while one runs. Turn off uses `Dialog` with the safe choice first (the Deactivate dialog is the model), stays open on failure, and on success focus goes to "Create link". After "Create link" focus goes to "Copy" (the button that was pressed is gone).
+- Panel state lives in `StudentsPage` (or a small component it owns): closed on arrival, loads on each opening, one request in flight at a time, all panel buttons and the header toggle disabled while one runs (closing the panel mid-request would drop the answer and a reopening would send a GET beside the POST; the `busyRef` pattern of `StudentsPage` row actions, R4-S13). Turn off uses `Dialog` with the safe choice first (the Deactivate dialog is the model), stays open on failure, and on success focus goes to "Create link". After "Create link" focus goes to the link field and a success status announces the new link (decision 20; the button that was pressed is gone).
 - The join form reuses `SetPasswordPage`'s structure, `passwordRules`/`passwordHints`, `PasswordInput`, `LanguageSelect` (with its hint prop and `languages.required`), the time zone `Select` and `timeZoneOptions`/`defaultTimeZone`, `useFieldErrors` and `useSubmit`. `EMAIL_TAKEN`, 429 and other join errors are a form-level banner because `useFieldErrors.place` handles only the 400 field list.
 - The join page has its own message keys for `ALREADY_ENROLLED` and `STUDENT_EXISTS` (the existing `errors.*` texts are written for the teacher). `LINK_INVALID` keeps its existing text.
 - Tests: Vitest per page state with a mocked client, Playwright for the frame, focus, 360 and keyboard cases, and an e2e helper in `frontend/e2e/accounts.ts` style that makes a teacher with a join link. New frame tests are not appended at the end of `frontend/src/frame.test.tsx`; new i18n keys are not placed between `adminTeachers` and `profile` (both avoid merge conflicts with PR #328).
+- `web-client` R20 is modified in the delta (decision 19): the band select also shows on `/join` for a signed-in person, because the page has no Profile menu; R20-S1 and R20-S3 get the join cases and R43-S8 the signed-in clause.
 - `web-client` R36 is untouched; R36-S27 (the public pages that have no rail) gets the join page in a follow-up after #328 merges.
 
 ## UI design
@@ -25,7 +26,7 @@ The backend serves the join link and the join already (student-enrolment R8 to R
 - Changed: `/teacher/students` (a "Join link" header button and an inline panel under the header, a Turn off dialog).
 - New: `/join` (public, in the `PublicFrame`), in states checking, no token, invalid, check failed, visitor form, signed-in student, student refused, teacher or admin.
 - Changed: the student cabinet (`/student`) shows a one-time "You joined {teacher}." status; the generalised `IssuedLink` is used by the password-link row, `/admin` and the new panel.
-- Docs: `.agents/design/design-code.md` Icons (`link` also names the teacher's "Join link" button) and Public frame (the join page).
+- Docs, all in task 1.5: `.agents/design/design-code.md` Icons (`link` also names the teacher's "Join link" button), Components/Page header (a quiet button beside the primary action), Components/Data table (the issued-link box note and the inline panel), Components/Login and set-password (the join page, and the signed-in language-select exception on `/join`).
 
 ### Layout
 
@@ -38,7 +39,7 @@ The backend serves the join link and the join already (student-enrolment R8 to R
 |      | +------------------------------------------------------------+ |
 |      | | Join link                                                  | |
 |      | | [ https://.../join#token=...                    (read-only)] | |
-|      | | Works until 17 December 2026 at 15:05. Anyone with the link | |
+|      | | Works until December 17, 2026 at 3:05 PM. Anyone with the link | |
 |      | | can sign up as your student. A replacement stops this link. | |
 |      | | [Copy]  [Replace link]  [Turn off]                          | |
 |      | | Copied.                                                     | |
@@ -70,7 +71,7 @@ The backend serves the join link and the join already (student-enrolment R8 to R
             Already have an account? Sign in
 ```
 
-- `Page layout="form"`: the `--form-width` column centred, top `--login-top-offset` under the band (`--space-section` below 40rem). Fields `--space-block` apart, labels above, one full-width primary button. Banners are direct children of the page and sit above the submit inside the form. The submit may be below the fold at 1280x800 (estimate); the page scrolls (R43-S4 accepts it).
+- `Page layout="form"`: the `--form-width` column centred, top `--login-top-offset` under the band (`--space-section` below 40rem). Fields `--space-block` apart, labels above, one full-width primary button. Form banners sit inside the form above the submit; in the form-less states (invalid, no token, staff, refused) they are direct children of `Page`. The submit may be below the fold at 1280x800 (estimate); the page scrolls (R43-S4 accepts it).
 - Signed-in student: title, muted "You are signed in as Anna." and a full-width primary "Join Мария". Student refused: banner then "Go to your cabinet" link. Teacher or admin: neutral banner and the cabinet link.
 
 ### States per screen
@@ -82,7 +83,8 @@ Teacher panel:
 - Open, load error: `ErrorWithRetry` (danger banner + secondary "Try again").
 - Open, no link: muted text and one primary "Create link".
 - Open, link: field, expiry note, Copy (primary), Replace link and Turn off (secondary); "Copied." or the manual-copy status below the buttons.
-- Busy: the pressed button shows its busy label, every panel button is disabled and keeps its width.
+- Busy: the pressed button shows its busy label, every panel button and the header toggle are disabled and keep their width.
+- After create: success status "The join link is created." and focus on the link field.
 - After replace: success status "The link was replaced. The previous link no longer works."; after turn off: neutral status "The join link is turned off."; cleared on the next action.
 - Action error: danger `StatusMessage` in the panel, buttons enabled, focus on the pressed button.
 - Turn off dialog: title, one muted paragraph, "Keep link" (secondary, first, focused) then danger "Turn off link"; stays open on error; Escape and Keep disabled while the request runs.
@@ -90,13 +92,15 @@ Teacher panel:
 Join page:
 
 - Waiting for auth or checking: title and "Loading…" muted, layout space kept.
-- No token: title and the "link is incomplete" message, "Sign in" link, no form.
+- Startup error (the session check failed, or `/me` failed after a successful join): title and `ErrorWithRetry` with `startup.error`, no form.
+- No token: title and the "link is incomplete" message, no form; a visitor gets the "Sign in" link, a signed-in person the "Go to your cabinet" link.
 - Invalid (410 on preview or join): title, danger banner `errors.LINK_INVALID`, muted "Sign in" link (a signed-in student gets the cabinet link instead).
 - Check failed (network, 5xx, 429): `ErrorWithRetry` with the mapped message.
 - Visitor form: fields as in R7-S5; field errors under fields (danger border, icon, text, `aria-invalid`, `aria-describedby`), focus on the topmost; form banners (EMAIL_TAKEN with "Sign in" link, 429, generic) above the submit; submit busy "Creating account…".
 - Signed-in student: button "Join {teacher}", busy "Joining…"; a failed join shows a danger alert above the button.
 - Refused: neutral banner (`ALREADY_ENROLLED`) or danger banner (`STUDENT_EXISTS`) with the cabinet link, focus on h1.
 - Teacher or admin: neutral banner and the cabinet link.
+- Language list failed: the select's own `languages.loadFailed` error with "Try again" in the form; while loading the select shows its first option.
 - Success: `/student` with a neutral status under the title.
 
 ### Copy (i18n keys and text; the engineer reviews it at the spec gate)
@@ -114,7 +118,8 @@ Join page:
 | `students.joinLink.off` | The join link is turned off. | Ссылка для присоединения отключена. |
 | `students.joinLink.confirm.title` | Turn off the join link? | Отключить ссылку для присоединения? |
 | `students.joinLink.confirm.body` | Nobody can join with it any more. Students already in your list stay. You can create a new link at any time. | По ней больше нельзя присоединиться. Ученики из вашего списка остаются. Новую ссылку можно создать в любое время. |
-| `students.joinLink.confirm.keep` / `.confirm` | Keep link / Turn off link | Оставить ссылку / Отключить ссылку |
+| `students.joinLink.confirm.keep` / `.confirm.submit` | Keep link / Turn off link | Оставить ссылку / Отключить ссылку |
+| `students.joinLink.created` | The join link is created. | Ссылка для присоединения создана. |
 | `students.joinLink.loadFailed` | The join link could not be loaded. | Не удалось загрузить ссылку для присоединения. |
 | `join.title` | Join your teacher | Присоединение к учителю |
 | `join.intro` | Create an account to join {{teacher}}. | Создайте учётную запись, чтобы присоединиться к учителю: {{teacher}}. |
@@ -134,14 +139,15 @@ Join page:
 | `join.joined` | You joined {{teacher}}. | Вы присоединились к учителю: {{teacher}}. |
 | `errors.RATE_LIMITED` | Too many requests. Try again in a few minutes. | Слишком много запросов. Попробуйте через несколько минут. |
 
-Existing keys reused: `issuedLink.copy`, `issuedLink.copied`, `issuedLink.copyByHand`, `languages.required`, `languages.choose`, `errors.LINK_INVALID`, the loading text, `errors.generic`, `login.*`/`setPassword.*` password hints. Copy follows `design-code.md` "Copy and languages": the UI says "Sign in" (not "log in"), ru formal «вы», infinitive buttons, nouns for busy labels, names after a colon.
+The dialog's busy label is `students.joinLink.turningOff`. Existing keys reused: `startup.error`, `languages.loadFailed`, `issuedLink.copy`, `issuedLink.copied`, `issuedLink.copyByHand`, `languages.required`, `languages.choose`, `errors.LINK_INVALID`, the loading text, `errors.generic`, `login.*`/`setPassword.*` password hints. Copy follows `design-code.md` "Copy and languages": the UI says "Sign in" (not "log in"), ru formal «вы», infinitive buttons, nouns for busy labels, names after a colon.
 
 ### A11y
 
 - Header button: `aria-expanded` and `aria-controls` (the panel's id); Tab order: Join link, Add student, then the panel (field, Copy, Replace link, Turn off) when open. The field has a visible label. Statuses are `role="status"`, errors `role="alert"`, so each is announced once.
-- Turn off dialog: native `<dialog>`, first focus on "Keep link", Escape closes and returns focus to "Turn off" (guard on open/isConnected, not a flag). After a confirmed turn off the opener is gone: focus goes to "Create link". After Create focus goes to "Copy".
-- Join page: h1 constant with `tabIndex=-1`; after a refused join (409) focus moves to the h1; after a failed field check focus goes to the topmost field with a message; after `EMAIL_TAKEN` to the email field. The language select of the band is the first tab stop. Autocomplete: `name`, `email`, `new-password` on both password fields; none on the time zone and the language; email `spellCheck={false}`.
-- Banners: danger `role="alert"`, neutral and success `role="status"`, direct children of `Page`.
+- Turn off dialog: native `<dialog>`, first focus on "Keep link", Escape closes and returns focus to "Turn off" (guard on open/isConnected, not a flag). After a confirmed turn off the opener is gone: focus goes to "Create link". After Create focus goes to the link field (its label and value are read) and the status "The join link is created." is announced (decision 20). The header toggle is disabled while a panel request runs.
+- Join page: h1 constant with `tabIndex=-1`; after a refused join (409) focus moves to the h1; after a failed field check focus goes to the topmost field with a message; after `EMAIL_TAKEN` to the email field, which gets `aria-invalid="true"` and `aria-describedby` naming the banner, so the message is read with the field. The language select of the band is the first tab stop. Autocomplete: `name`, `email`, `new-password` on both password fields; none on the time zone and the language; email `spellCheck={false}`.
+- Banners: danger `role="alert"`, neutral and success `role="status"`; inside the form above the submit in the form states, direct children of `Page` in the form-less states.
+- The one-time "You joined" status on the cabinet is present on mount, so a screen reader may not announce it as a live region; focus goes to the h1 (R36-S9) and the status is the next text in reading order. Accepted: it is not relied on as an announcement.
 
 ### Components and tokens
 
@@ -174,9 +180,9 @@ Screen 2. `/join#token=...` (public, 1280 and 360)
 - *360.* Same column at screen width minus `--space-group` each side; band select drops under the wordmark at 320; long time zone names stay inside the select; long teacher names wrap (`Text wrap`).
 - *Density.* Same as login/set-password: same gaps, no card around the form (`design-code.md#Space and shape`).
 
-Left out of the plan by name: dark mode (out of scope), a "just replaced" highlight on the link (not proposed), the `/student` landing message (Q12, one neutral banner under the cabinet title if accepted).
+Left out of the plan by name: dark mode (out of scope), a "just replaced" highlight on the link (not proposed).
 
-Changes to the researcher's plan, by the engineer's decisions: the teacher/admin state has the cabinet link and no "Log out" (decision 5); the repeat-password field stays (decision 11); the `/student` landing message is accepted (decision 13).
+Changes to the researcher's plan, by the engineer's decisions: the teacher/admin state has the cabinet link and no "Log out" (decision 5); the repeat-password field stays (decision 11); the `/student` landing message is accepted (decision 13), shown as shot 5.
 
 ### Live-check items
 
@@ -188,11 +194,16 @@ Changes to the researcher's plan, by the engineer's decisions: the teacher/admin
 | 4 | `/join#token=...`, student with a teacher (same, other), en | after Join: neutral and danger banner, focus on h1 | many states, only main ones shot |
 | 5 | `/join#token=...`, teacher then admin, en | message, cabinet link, no Log out, no preview request (network panel) | role variants |
 | 6 | `/join#token=...`, anonymous, en | 429 on preview and on join (limit lowered in the local stack), values kept | needs a stack with a low limit |
-| 7 | `/teacher/students`, teacher, ru, 1280 and 64rem to 72rem | expiry date format «до 17 декабря 2026 г.», header buttons do not wrap into the title | date locale, width band |
+| 7 | `/teacher/students`, teacher, ru, 1280 and 64rem to 72rem | expiry note «Действует до 17 декабря 2026 г. в 15:05» (browser zone), header buttons do not wrap into the title | date locale, width band |
 | 8 | `/join` with a very long teacher name and long time zone, 360 | wraps, no overflow | extreme content |
 | 9 | `/teacher/students`, teacher, en, keyboard | Tab: Join link, Add student, panel (field, Copy, Replace, Turn off); Escape in dialog returns focus; after Turn off focus on Create link; VoiceOver announces statuses once | keyboard and AT pass |
 | 10 | Copy in Safari/WebKit, `manual` fallback | clipboard denied: field selected, neutral message | browser-specific |
-| 11 | `/join#token=...`, reload, back/forward (Other open question 1) | token survives or not as decided | behaviour |
+| 11 | `/join#token=...`, reload, back/forward | the token survives (decision 12) | behaviour |
+| 12 | `/student` after a join, en and ru, 1280 and 360 | the one-time status under the title, gone on return and reload, focus on the h1 | changed screen, one state |
+| 13 | `/teacher/students`, teacher, en, held and stubbed answers | panel loading (height kept), busy button, header toggle disabled, "created", "turned off" and manual-copy statuses, action error | needs held or stubbed requests |
+| 14 | `/join#token=...`, anonymous, en, stubbed answers | no token, startup error, check failed, visitor busy, language list failed with "Try again" | needs stubs |
+| 15 | `/admin` and the password-link row on `/teacher/students`, en | `IssuedLink` after the generalisation: label, one-time note, Close, Copy unchanged | regression of a shared component |
+| 16 | `/join#token=...`, signed-in student, en and ru | the band select is shown and works | R20 clause |
 
 Item 11 answers decision 12: the token survives reload and back/forward.
 
@@ -210,6 +221,7 @@ Valid for this change only; on a conflict `design-code.md` wins.
 - Banner: "Error banners are `role="alert"`; success and neutral banners are `role="status"`." (`design-code.md#Components/Banner`)
 - Dialog: "The safe choice comes first. First focus ... goes to the first field, or to the safe choice when there are no fields." Closing returns focus to the opener unless the confirmed action removed it; then a named target, "never `<body>`". (`design-code.md#Components/Dialog`, `#Accessibility`)
 - Public frame: "A band at the top (`--color-rail`, `--topbar-height`...): the wordmark ... and the language select... The form is centred, `--form-width` wide, with its top at `--login-top-offset`... labelled fields, one primary button, the help line muted." (`design-code.md#Components/Login and set-password`; `web-client` R43)
+- Language select: signed-in pages offer the interface language in the Profile menu; `/join` has no Profile menu and keeps the band select for a signed-in person (decision 19; `web-client` R20; updated in `design-code.md#Components/Login and set-password`).
 - Layout: "At 360 every page fits without horizontal scroll." "Russian runs 20 to 40 percent longer: layouts absorb it with wrapping ... not by truncating." Page header: title + count left, action right; below `64rem` the action sits under the title bar. (`design-code.md#Layout and screens`, `#Components/Page header`)
 - Disclosure: "`aria-expanded` and `aria-controls` on every disclosure." (`design-code.md#Accessibility`)
 - Focus: `:focus-visible` outline always; "a view change focuses the new view's heading" (h1 `tabindex="-1"`); focus on a failed submit goes to the topmost field with a message, no error summary (`design-code.md#States`, `#Accessibility`; `web-client` R14-S12, R17-S3; C12).
@@ -226,18 +238,20 @@ Valid for this change only; on a conflict `design-code.md` wins.
 
 Desktop 1280x800, en (phone, ru and other widths are in the live-check list).
 
-Full screens (4):
+Full screens (5):
 1. `students-join-link-open-en.png`: teacher with 3 students, panel open with an active link (the changed main screen).
 2. `join-visitor-form-en.png`: anonymous, empty visitor form, viewport only (submit may be below the fold; see Risks).
 3. `join-student-en.png`: signed-in student with no teacher, "Join <teacher>" button.
 4. `join-invalid-en.png`: unknown token, danger banner and sign-in link.
+5. `student-joined-en.png`: `/student` right after a join, with the one-time status.
 Before shot (look changes): `before/students-list-en-1280.png` (header gains a button); one only.
 Crops (element, each a changed-component state):
 - `students-join-link-none-en` (panel, no link); `students-join-link-replaced-en` (panel with success status); `students-join-link-turnoff-dialog-en` (dialog); `students-join-link-error-en` (panel load error, stubbed response, named as such).
-- `join-visitor-errors-en` (form with field errors and the `EMAIL_TAKEN` banner); `join-student-already-enrolled-en`, `join-student-exists-en` (the two 409 results); `join-staff-en` (teacher message).
-Not shot, unreachable without a stub or a low limit: 429 states, checking state (needs a held request; may use `e2e/hold.ts`). Listed in the live check.
+- `students-join-link-off-en` (panel after turn off, neutral status); `students-password-link-en` (the password-link row, regression of the generalised `IssuedLink`);
+- `join-no-token-en` (incomplete-link message); `join-visitor-errors-en` (form with field errors and the `EMAIL_TAKEN` banner); `join-student-already-enrolled-en`, `join-student-exists-en` (the two 409 results); `join-staff-en` (teacher message).
+Not shot, unreachable without a stub, a held request or a low limit: 429 states, checking and loading states, busy states, startup error, check failed, language list failed, manual-copy status. Listed in the live check (items 13 and 14).
 
-Reason for each: the changed main screen (1), the new public form (2), the signed-in state (3) and the invalid state (4); each crop is one state of a changed component. No more shots unless a written reason is added.
+Reason for each: the changed main screen (1), the new public form (2), the signed-in state (3) and the invalid state (4); the cabinet status (5) is a changed screen; each crop is one state of a changed or generalised component. No more shots unless a written reason is added.
 
 ## Risks
 
@@ -246,4 +260,5 @@ Reason for each: the changed main screen (1), the new public form (2), the signe
 - A person who has an account must sign in and then open the link again; there is no return address until the follow-up issue.
 - The token stays in the address bar and the browser history (decision 12); it is a shared invite, never sent in a request line or Referer.
 - One IP shared by a school can hit 429 on the preview for many students at once (R11 limits per IP); the general message only, for now.
-- A signed-in person on `/join` sees the band's language select (the public frame as is); web-client R20 names the signed-in pages' language choice in the Profile menu, so the engineer should confirm the join page is a public-frame page there.
+- A signed-in person on `/join` sees the band's language select; decided (decision 19): R20 is modified to allow it.
+- A join that worked while the following `/me` failed leaves an account and a session; the page shows the startup error and the retry opens `/student` (R7-S16).
