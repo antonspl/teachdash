@@ -32,7 +32,7 @@ Slice run: Vitest for both admin pages and targeted Playwright (desktop-chromium
 ## 4. Design docs and visual review (frontend/)
 
 - [x] 4.1 Edit `.agents/design/design-code.md` (decision 19): "Components/Rail and phone tab bar" (the student's items cabinet, Teachers, Profile; Teachers by #36; the tab-bar columns follow the item count, 3 for the teacher and the student, 2 for the admin), "Components/Data table" (the shape `primary-secondary-secondary`: no fit or actions column, 2 : 1 : 1, no Russian actions line), "Components/Rail" (the student cabinet title "is not a rail item" line), and the Russian rail labels line if it changes; no Badge or Copy line (decision 21); `.agents/design/index.md` only if a heading changes. No token, radius or shadow changes
-- [ ] 4.2 The final shot set of design.md "Shot list" (10 shots at 1280x800) for the visual review; the live-check items 1-10 go to the PR "Live check" block written by the orchestrator after the final shot set; a person does them before or at the final review, the visual-reviewer covers the shots (decision 26)
+- [x] 4.2 The final shot set of design.md "Shot list" (10 shots at 1280x800) for the visual review; the live-check items 1-10 go to the PR "Live check" block written by the orchestrator after the final shot set; a person does them before or at the final review, the visual-reviewer covers the shots (decision 26)
 
 ## 5. Workflow follow-up
 
