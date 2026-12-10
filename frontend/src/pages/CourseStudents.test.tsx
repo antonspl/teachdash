@@ -313,6 +313,34 @@ test('[web-course-students/R1-S4] A failed load of the students can be retried',
   await waitFor(() => expect(document.activeElement).toBe(assignButton()))
 })
 
+test('[web-course-students/R1-S4] A retry that answers under an open lesson dialog leaves the focus to the dialog opener', async () => {
+  const retry = held()
+  let calls1 = 0
+  backend({
+    [`GET ${STUDENTS}`]: () =>
+      ++calls1 === 1 ? problem(500, 'INTERNAL_ERROR') : retry.response,
+  })
+  open()
+  await screen.findByRole('alert')
+  fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
+  await waitFor(() => expect(calls('GET', STUDENTS)).toHaveLength(2))
+  const rename = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'Rename: Greetings',
+  })
+  rename.focus()
+  fireEvent.click(rename)
+  const dialog = await screen.findByRole('dialog')
+
+  retry.release(json(three))
+  await studentsLoaded()
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: en.lessons.create.cancel }),
+  )
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitFor(() => expect(document.activeElement).toBe(rename))
+  expect(document.activeElement).not.toBe(assignButton())
+})
+
 test('[web-course-students/R1-S5] A 404 on the students request is the not-found state', async () => {
   backend({ [`GET ${STUDENTS}`]: () => problem(404, 'NOT_FOUND') })
   open()
@@ -352,17 +380,25 @@ test('[web-course-students/R1-S5] A 404 on the students request is the not-found
     [`PATCH ${LESSONS}/l1/position`]: () => move.response,
   })
   open()
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Down: Greetings' }),
-  )
+  const down = await screen.findByRole<HTMLButtonElement>('button', {
+    name: 'Down: Greetings',
+  })
+  down.focus()
+  fireEvent.click(down)
   await waitFor(() =>
     expect(calls('PATCH', `${LESSONS}/l1/position`)).toHaveLength(1),
   )
   students2.release(problem(404, 'NOT_FOUND'))
   expect(await screen.findByText(en.lessons.courseNotFound)).toBeTruthy()
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 1 }),
+    ),
+  )
+  const lessonGets = calls('GET', LESSONS).length
   move.release(json(lesson('l1', 'Greetings', 2)))
-  await waitFor(() => expect(calls('GET', LESSONS).length).toBeGreaterThan(0))
   await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(calls('GET', LESSONS)).toHaveLength(lessonGets)
   expect(screen.getByText(en.lessons.courseNotFound)).toBeTruthy()
   expect(screen.queryByRole('table')).toBeNull()
   expect(screen.queryByRole('status')).toBeNull()

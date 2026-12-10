@@ -174,7 +174,14 @@ function CourseView({ courseId }: { courseId: string }) {
           setStudentStatus({ kind: 'assigned', name: assignedName })
           setAssigning(undefined)
         }
-        if (mode !== 'first') {
+        // A retry answering under an open lesson dialog must not take focus from that
+        // dialog's opener: only focus on the retry button, the body or nothing moves.
+        const active = document.activeElement
+        const unmoved =
+          !active ||
+          active === document.body ||
+          active === studentsRetry.current
+        if (mode === 'assigned' || (mode === 'retry' && unmoved)) {
           pendingFocus.current = () => assignButton.current
           setSettled((count) => count + 1)
         }

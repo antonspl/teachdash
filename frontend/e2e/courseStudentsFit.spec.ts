@@ -398,6 +398,22 @@ for (const lang of ['en', 'ru'] as const) {
     expect(selectBox.x + selectBox.width).toBeLessThanOrEqual(
       dialogBox.x + dialogBox.width,
     )
+    // the arrow of the native select is inset like the text: the group space
+    const gaps = await select.evaluate((element) => {
+      const el = element as HTMLSelectElement
+      const style = getComputedStyle(el)
+      const box = el.getBoundingClientRect()
+      const arrow = el.parentElement!.querySelector('[data-select-arrow] svg')!
+      return {
+        arrow:
+          box.right -
+          parseFloat(style.borderRightWidth) -
+          arrow.getBoundingClientRect().right,
+        text: parseFloat(style.paddingLeft),
+      }
+    })
+    expect(Math.abs(gaps.arrow - gaps.text)).toBeLessThanOrEqual(1)
+    expect(Math.abs(gaps.text - 12)).toBeLessThanOrEqual(1)
     await dialog.getByRole('button', { name: c.assignDialog.submit }).click()
     await expect(dialog.getByText(c.assignDialog.required)).toBeVisible()
     await expectDialogFits(page, `${lang} assign with the field error`)
