@@ -14,7 +14,7 @@ The backend serves both views already (student-enrolment R3, R5). The change is 
 - Rail: the student's items are the cabinet (`home`, match `/student` with `end: true`), Teachers (`people`, `rail.teachers`, `/student/teachers`), then Profile. `data-columns` follows the item count, so it is 3 and `.tabBar[data-columns='3']` already exists.
 - DataTable gets the shape `primary-secondary-secondary` (name 2 : language 1 : time zone 1, no fit track; the narrow areas `primary`, `end-top`, `end-bottom` already exist). The Russian `@container main (max-width: 72rem)` rule assumes a last actions column and must not touch this shape (web-client R38-S6).
 - The count phrase is `adminTeacher.count` with plural suffixes (`_one`, `_other` in en; `_one`, `_few`, `_many`, `_other` in ru), the number through `Intl.NumberFormat` (`{{count, number}}`), joined to the word by U+00A0 in both languages (decision 25).
-- Focus: the h1 takes focus on arrival (the frame, existing) and after a successful retry or a retry that answers 404; while a retry is pending and after a failed retry the error and the busy "Try again" stay and focus stays on that button (decision 23). A `LiveStatus` is always rendered and announces the result once per load or retry.
+- Focus: the h1 takes focus on arrival (the frame, existing) and after a successful retry or a retry that answers 404; while a retry is pending and after a failed retry the error and "Try again" stay, the button keeps its label and is `aria-disabled="true"` (not natively disabled, presses ignored), and focus stays on that button (decisions 23, 27). A `LiveStatus` is always rendered and announces the result once per load or retry.
 - Both pages render `<FrameBanner />` under the h1, as the other framed pages do (web-client R36-S11).
 - Student page body: the teacher's name as a plain `Text` line (weight 600) on the page background, no `List` or `ListItem` card (decision 22).
 
@@ -76,9 +76,9 @@ Phone (360), admin teacher page:
 
 ### States per screen
 
-- Student: loading text "Loading…" in the page body; empty one `Text` (no box, no action); error `ErrorWithRetry` (danger banner plus secondary "Try again", which stays and is busy while a retry is pending); success the name line. After a successful retry the h1 has focus; after a failed one the button.
+- Student: loading text "Loading…" in the page body; empty one `Text` (no box, no action); error `ErrorWithRetry` (danger banner plus secondary "Try again", which stays while a retry is pending, keeps its label, is `aria-disabled="true"` and ignores presses; decision 27); success the name line. After a successful retry the h1 has focus; after a failed one the button.
 - Admin teacher page: loading "Loading…", no count (also while the list is empty and the lookup is pending); empty `Text` under the header with the count "0 students"; deactivated teacher the same place with its own sentence; load error `ErrorWithRetry` with `students.loadFailed` and no count; not found a danger `StatusMessage` (`role="alert"`), a link "Back to Teachers" and the title "Teacher"; success the table with the count.
-- No disabled states and no form or row action; the only busy state is the pressed "Try again" (web-client R29).
+- No disabled states and no form or row action; the only pending state is the pressed "Try again": `aria-disabled="true"`, not a web-client R29 busy button (decision 27).
 
 ### Copy (i18n keys and text; the engineer's delegation decided the wording, decisions 13-16)
 
@@ -102,12 +102,12 @@ Existing keys reused: `students.table`, `students.columns.name`, `.nativeLanguag
 
 - Rail: one `aria-current="page"` among the role items and Profile; on `/student/teachers` only Teachers, on `/student` only the cabinet (`end: true`). Tab order: page controls, cabinet, Teachers, Profile.
 - `/admin` row: Tab order name link, then the row's actions; the link's accessible name is the visible name (WCAG 2.5.3); Cmd/Ctrl-click opens a new tab, which has no state and takes the lookup path.
-- Both pages: arrival from a link or the rail focuses the h1 (frame, `tabindex="-1"`); after a successful "Try again" or a retry that answers 404 the h1 takes focus (the pressed button is gone, never `<body>`); while a retry is pending and after a failed one the error and the button stay and focus is on "Try again". A `LiveStatus` (`aria-live="polite"`) is rendered from the first render and announces the count text or the empty text once per load or retry, nothing while loading (a pending lookup with an empty list included) or on error. Errors are `role="alert"`.
+- Both pages: arrival from a link or the rail focuses the h1 (frame, `tabindex="-1"`); after a successful "Try again" or a retry that answers 404 the h1 takes focus (the pressed button is gone, never `<body>`); while a retry is pending (the button keeps its label, `aria-disabled="true"`, focusable, presses ignored; decision 27) and after a failed one the error and the button stay and focus is on "Try again". A `LiveStatus` (`aria-live="polite"`) is rendered from the first render and announces the count text or the empty text once per load or retry, nothing while loading (a pending lookup with an empty list included) or on error. Errors are `role="alert"`.
 - The table has explicit ARIA roles (web-client R37); a 401 goes through the existing session-ended flow.
 
 ### Components and tokens
 
-Reused as is: `Page`, `TitleBar`, `PageHeader`, `DataTable`, `ErrorWithRetry`, `StatusMessage`, `TextLink`, `Text`, `LiveStatus`, icons `people`, `home`, `chevLeft`. Adapted: `Rail.tsx` (student items, `end: true` on the cabinet match); `DataTable` (one preset `primary-secondary-secondary` in `presets` and CSS, no Russian actions re-placing). New components: none. New tokens: none (no colour, radius, shadow, size or dependency).
+Reused as is: `Page`, `TitleBar`, `PageHeader`, `DataTable`, `StatusMessage`, `TextLink`, `LiveStatus`, icons `people`, `home`, `chevLeft`. Adapted: `Text` (new optional `strong` prop); `ErrorWithRetry` (new optional `busy` and `retryRef` props; `busy` is the `aria-disabled` pending state of decision 27); `Rail.tsx` (student items, `end: true` on the cabinet match); `DataTable` (one preset `primary-secondary-secondary` in `presets` and CSS, no Russian actions re-placing). New components: none. New tokens: none (no colour, radius, shadow, size or dependency).
 
 ### Visual plan
 
@@ -117,7 +117,7 @@ Student `/student/teachers`, populated (wide and phone)
 - Tokens: existing only. New: none. Density: one line, calm; no count, no card.
 
 Student empty / error / loading
-- Empty: one `Text` (`--text-base`, `--color-text`) under the title, no box, no action. Error: `ErrorWithRetry` (danger banner, secondary "Try again", gap `--space-inline`). Loading: `Text` "Loading…", same height class as the name line to avoid a jump. After retry: focus on the h1.
+- Empty: one `Text` (`--text-base`, the muted `Text` default as the neighbouring pages' empty and loading texts) under the title, no box, no action. Error: `ErrorWithRetry` (danger banner, secondary "Try again", gap `--space-block`, as the shared `ErrorWithRetry` has everywhere). Loading: `Text` "Loading…", same height class as the name line to avoid a jump. After retry: focus on the h1.
 
 Rail and tab bar (student)
 - Items: cabinet (`home`), Teachers (`people`), Profile; wide items `--rail-item-height`; current = white tab plus 3px accent bar, `aria-current="page"`; phone `data-columns="3"`, labels wrap («Кабинет ученика»). No new token.
@@ -187,6 +187,7 @@ Crops (each proves one state of a changed component):
 8. Admin teacher page not found.
 9. Admin teacher page empty for an active teacher (the other sentence).
 10. The rail with Teachers current (rail crop).
+11. `ErrorWithRetry` with the retry request held: "Try again" pending (admin teacher page load error).
 
 ## Risks
 

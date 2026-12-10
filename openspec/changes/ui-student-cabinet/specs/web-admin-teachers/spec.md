@@ -140,7 +140,7 @@ The admin page SHALL show one localized Teachers heading, the count from the las
 - **GIVEN** the students request fails with a server error and the heading shows the teacher's name
 - **WHEN** the admin opens the teacher page
 - **THEN** the heading has no count and the list area shows the alert "The students could not be loaded." with a separate secondary "Try again" button
-- **AND** while the retry is pending the alert and "Try again" stay, the button is busy (web-client R29), and focus stays on that same button
+- **AND** while the retry is pending the alert and "Try again" stay, the button keeps its label, is marked `aria-disabled="true"` (not natively disabled), a press sends no second request, and focus stays on that same button
 - **AND** a successful retry shows the table and the count, or the empty text when the list is empty, and moves focus to the h1, not to `<body>`
 - **AND** a failed retry keeps the alert and "Try again", and focus is on "Try again", not on `<body>`
 - **AND** a retry that answers 404 shows the not-found state of R7-S9 and moves focus to the h1

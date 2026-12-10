@@ -29,7 +29,7 @@
 - **GIVEN** the request fails with a server error
 - **WHEN** the student opens `/student/teachers`
 - **THEN** an alert "Your teacher could not be loaded." (Russian «Не удалось загрузить учителя.») and a separate secondary "Try again" button are shown under the heading
-- **AND** while the retry is pending the alert and the "Try again" button stay on the page, the button is busy (web-client R29), and focus stays on that same button
+- **AND** while the retry is pending the alert and the "Try again" button stay on the page, the button keeps its label, is marked `aria-disabled="true"` (not natively disabled), a press sends no second request, and focus stays on that same button
 - **AND** a successful retry shows the name or the empty text and moves focus to the h1, not to `<body>`
 - **AND** a failed retry keeps the alert and the button, and focus is on "Try again", not on `<body>`
 
