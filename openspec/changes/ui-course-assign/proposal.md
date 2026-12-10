@@ -33,6 +33,8 @@ Decided by the main agent on the engineer's delegation (reason for each: the opt
 22. (D17, decided by the main agent on the engineer's delegation) The assigned date is `Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'long' })` in the browser zone, as `JoinLinkPanel`; tests fix the zone to UTC. Undo: change the `dateStyle` option.
 23. (D18, decided by the main agent on the engineer's delegation) The Russian date line is «Дата прикрепления: {{date}}», neutral for a student of any gender; the English line stays "Assigned {{date}}". Undo: change the `ru` string.
 24. (D19, decided by the main agent on the engineer's delegation) The single «Открепить» button follows the written `primary-fit` rule as it is: under the name in Russian when the main container is 72rem or less; no shape change. Undo: change the shape rule.
+25. (D20, decided by the main agent on the engineer's delegation) After the assign `PUT` answers 204, the dialog stays open with its busy "Assign" button and the shared `actionLock` stays held until the re-`GET` of the assigned list settles (success, 500 or 404, R1-S7), so no other action can start in that window (R1-S18). Undo: close the dialog on the 204 and specify the window.
+26. (D21, decided by the main agent on the engineer's delegation) A students `GET` 404 that arrives while a lesson dialog is open or a lesson move runs replaces the page with the not-found state at once, as for the lessons request: the dialog goes with it, the late lesson answer is ignored, focus goes to the `h1` (R1-S5). Undo: defer the not-found state until the lesson action ends.
 
 ## Research angles
 
