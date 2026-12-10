@@ -64,7 +64,7 @@ The login, set-password and join pages SHALL share one public frame: a banner-la
 
 ### Requirement: R20 UI language switch
 
-The login, set-password and join pages SHALL show a language select ("English", "Русский", each with its own `lang`) in the public band (R43), also while `/login` waits or fails to start. `/join` SHALL show it to a signed-in person too, as it has no Profile menu; other logged-in pages SHALL use only the Profile menu (R36). The not-found page, guard states and `HomeRedirect` SHALL NOT show it. A choice SHALL re-render at once, keep focus, be stored and set `<html lang>`, with no reload or toast; an error on screen keeps its language (R20-S7). The select SHALL fit 360 pixels.
+The login, set-password and join pages SHALL show a native language select with a visually hidden label ("English", "Русский", each with its own `lang`) in the public band (R43), also while `/login` waits or fails to start. `/join` SHALL show it to a signed-in person too, as it has no Profile menu; other logged-in pages SHALL offer the language only in the Profile menu at every width (R36). The not-found page, guard states and `HomeRedirect` SHALL NOT show it. A choice SHALL re-render at once, keep focus on the select or return it to the Profile button when chosen in the menu, be stored and set `<html lang>`, with no reload or toast; an error on screen keeps its language (R20-S7). The select SHALL fit 360 pixels.
 
 #### Scenario: web-client/R20-S1 The switch is on the pages that should have it
 - **GIVEN** an anonymous user, a logged-in teacher, student and admin
@@ -127,3 +127,9 @@ The login, set-password and join pages SHALL show a language select ("English", 
 - **WHEN** the route starts and the loading text or the startup error is shown
 - **THEN** the band with the language select is shown above `<main>` and the choice works as in R20-S5
 - **AND** the band does not move when the loading text is replaced by the form
+
+#### Scenario: web-client/R20-S11 Choosing a language in the Profile menu returns focus to the Profile button
+- **GIVEN** a logged-in teacher, student or admin, and the Profile menu is open
+- **WHEN** the user chooses "Русский" in the menu
+- **THEN** the page re-renders in `ru` at once, and the focus is on the Profile button, not on `<body>`
+- **AND** `teachdash.lang` holds `ru` and `document.documentElement.lang` is `ru`
