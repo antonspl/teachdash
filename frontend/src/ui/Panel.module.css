@@ -1,0 +1,38 @@
+.box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-inline);
+  max-inline-size: var(--content-width);
+  margin: 0;
+  padding: var(--space-group);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-divider);
+  border-radius: var(--radius);
+}
+
+/* Keeps the height of the state that follows: the hidden copy of its text wraps like the
+   real one, and the room of the button below it is added. */
+.reserve {
+  display: grid;
+}
+
+.reserve > *,
+.reserve::after {
+  grid-area: 1 / 1;
+}
+
+.reserve::after {
+  content: attr(data-reserve);
+  display: block;
+  visibility: hidden;
+  text-wrap: pretty;
+  /* The text's own bottom margin, the gap, then the button. */
+  padding-block-end: calc(
+    var(--space-block) + var(--space-inline) + var(--control-height)
+  );
+}
+
+.reserve > p {
+  margin: 0;
+}

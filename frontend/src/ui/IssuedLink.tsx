@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -29,6 +30,9 @@ export function IssuedLink({
   note,
   onClose,
   actions,
+  disabled,
+  focusOnMount,
+  children,
   copy: givenCopy,
   onCopyChange,
   focusMemoryRef,
@@ -39,6 +43,12 @@ export function IssuedLink({
   note?: string
   onClose?: () => void
   actions?: ReactNode
+  // Copy is disabled while the owner has a request running.
+  disabled?: boolean
+  // The field takes focus when the box appears (after the owner created the link).
+  focusOnMount?: boolean
+  // Owner statuses and alerts, after the copy status.
+  children?: ReactNode
   copy?: CopyStatus
   onCopyChange?: (copy: CopyStatus) => void
   focusMemoryRef?: RefObject<IssuedLinkFocus | null>
@@ -53,6 +63,10 @@ export function IssuedLink({
     setOwnCopy(next)
     onCopyChange?.(next)
   }
+
+  useEffect(() => {
+    if (focusOnMount) input.current?.focus()
+  }, [focusOnMount])
 
   useLayoutEffect(() => {
     const element = box.current
@@ -103,7 +117,9 @@ export function IssuedLink({
       />
       <p className={styles.note}>{note ?? t('issuedLink.note')}</p>
       <ButtonRow>
-        <Button onClick={() => void onCopy()}>{t('issuedLink.copy')}</Button>
+        <Button disabled={disabled} onClick={() => void onCopy()}>
+          {t('issuedLink.copy')}
+        </Button>
         {actions}
         {onClose ? (
           <Button variant="secondary" onClick={onClose}>
@@ -119,6 +135,7 @@ export function IssuedLink({
           {t('issuedLink.copyByHand')}
         </StatusMessage>
       ) : null}
+      {children}
     </section>
   )
 }

@@ -16,6 +16,8 @@ export function Button({
   fullWidth,
   ariaLabel,
   ariaPressed,
+  ariaExpanded,
+  ariaControls,
   ref,
 }: {
   children: ReactNode
@@ -38,6 +40,8 @@ export function Button({
   fullWidth?: boolean
   ariaLabel?: string
   ariaPressed?: boolean
+  ariaExpanded?: boolean
+  ariaControls?: string
   ref?: Ref<HTMLButtonElement>
 }) {
   const Icon = icon ? icons[icon] : null
@@ -55,6 +59,8 @@ export function Button({
       aria-busy={busy ? true : undefined}
       aria-label={showBusyLabel ? undefined : ariaLabel}
       aria-pressed={ariaPressed}
+      aria-expanded={ariaExpanded}
+      aria-controls={ariaControls}
       onClick={onClick}
     >
       {Icon && <Icon />}

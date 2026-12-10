@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -15,6 +16,7 @@ import {
 } from '../api/teacherStudents'
 import { FrameBanner } from '../ui/AppFrame'
 import { Button } from '../ui/Button'
+import { ButtonRow } from '../ui/ButtonRow'
 import { DataTable, DataTableRow, type DataTableColumn } from '../ui/DataTable'
 import { ErrorWithRetry } from '../ui/ErrorWithRetry'
 import {
@@ -28,6 +30,7 @@ import { StatusBadge } from '../ui/StatusBadge'
 import { StatusMessage } from '../ui/StatusMessage'
 import { Text } from '../ui/Text'
 import { AddStudentDialog, type AddedStudent } from './AddStudentDialog'
+import { JoinLinkPanel } from './JoinLinkPanel'
 
 type ShownLink = {
   id: string
@@ -150,6 +153,11 @@ export function StudentsPage() {
   const [actionError, setActionError] = useState<string>()
   const [refocusId, setRefocusId] = useState<string>()
   const [linkCopy, setLinkCopy] = useState<CopyStatus>('idle')
+  const [joinOpen, setJoinOpen] = useState(false)
+  const [joinBusy, setJoinBusy] = useState(false)
+  const joinPanelId = useId()
+  const joinToggle = useRef<HTMLButtonElement>(null)
+  const refocusJoin = useRef(false)
   const addStudent = useRef<HTMLButtonElement>(null)
   const linkFocus = useRef<IssuedLinkFocus | null>(null)
   const busyRef = useRef(false)
@@ -180,6 +188,16 @@ export function StudentsPage() {
       mounted.current = false
     }
   }, [load])
+
+  // The toggle was disabled while the panel loaded, which took focus away: give it back,
+  // unless the panel moved focus to one of its own controls.
+  useLayoutEffect(() => {
+    if (joinBusy || !refocusJoin.current) return
+    refocusJoin.current = false
+    if (!(document.activeElement?.matches(CONTROL) ?? false)) {
+      joinToggle.current?.focus()
+    }
+  }, [joinBusy])
 
   const clearRefocus = useCallback(() => setRefocusId(undefined), [])
 
@@ -271,17 +289,36 @@ export function StudentsPage() {
         phoneTitleBar
         count={count}
         action={
-          <Button
-            ref={addStudent}
-            icon="plus"
-            onClick={(event) => setAdding({ opener: event.currentTarget })}
-          >
-            {t('students.add')}
-          </Button>
+          <ButtonRow flush>
+            <Button
+              ref={joinToggle}
+              variant="quiet"
+              icon="link"
+              ariaExpanded={joinOpen}
+              ariaControls={joinOpen ? joinPanelId : undefined}
+              disabled={joinBusy}
+              onClick={() => {
+                refocusJoin.current = !joinOpen
+                setJoinOpen(!joinOpen)
+              }}
+            >
+              {t('students.joinLink.open')}
+            </Button>
+            <Button
+              ref={addStudent}
+              icon="plus"
+              onClick={(event) => setAdding({ opener: event.currentTarget })}
+            >
+              {t('students.add')}
+            </Button>
+          </ButtonRow>
         }
       />
       <PageContent>
         <FrameBanner />
+        {joinOpen ? (
+          <JoinLinkPanel id={joinPanelId} onBusyChange={setJoinBusy} />
+        ) : null}
         {!linkRowShown ? linkBox : null}
         {actionError ? (
           <StatusMessage tone="danger">{actionError}</StatusMessage>
