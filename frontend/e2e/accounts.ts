@@ -140,6 +140,18 @@ export async function fillLoginForm(
   await expect(passwordField).toHaveValue(password)
 }
 
+/** Logs in through the login page with an account's credentials and waits for `cabinet`. */
+export async function loginInUi(
+  page: Page,
+  account: { email: string; password: string },
+  cabinet: RegExp,
+) {
+  await page.goto('/login')
+  await fillLoginForm(page, account.email, account.password)
+  await page.getByRole('button', { name: en.login.submit }).click()
+  await expect(page).toHaveURL(cabinet)
+}
+
 /** Logs in as the admin through the login page and waits for the admin cabinet. */
 export async function loginAsAdminInUi(page: Page) {
   const admin = adminCredentials()

@@ -37,6 +37,9 @@ type Check =
   | { kind: 'failed'; message: string }
   | { kind: 'ready'; teacher: string }
 
+// A signed-in student's press the backend refused (409): the button gives way to a message.
+type Refusal = { code: 'ALREADY_ENROLLED' | 'STUDENT_EXISTS'; teacher: string }
+
 // The public join page. It keeps the token in the address bar, so a reload asks again.
 export function JoinPage() {
   const { t } = useTranslation()
@@ -45,15 +48,25 @@ export function JoinPage() {
   const [token] = useState(readToken)
   const [check, setCheck] = useState<Check>({ kind: 'checking' })
   const [attempt, setAttempt] = useState(0)
-  // The teacher's name once a join has started, set before the request is sent, so the
-  // user change that follows the answer neither shows another view nor asks for a second
-  // preview. It lives in this page's memory only.
+  // The teacher's name once a join has started: a visitor's is set before the request is
+  // sent, so the user change that follows the answer neither shows another view nor asks
+  // for a second preview; a signed-in student's once the join has answered. It lives in
+  // this page's memory only.
   const [joined, setJoined] = useState<string>()
+  const [refusal, setRefusal] = useState<Refusal>()
+  const [buttonGone, setButtonGone] = useState(false)
   const navigated = useRef(false)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  // A teacher or admin sends no preview; a visitor and a signed-in student do.
+  const role = state.status === 'user' ? state.user.role : undefined
+  const asks =
+    state.status === 'anonymous' ||
+    (state.status === 'user' && role === 'STUDENT')
 
-  // Ask for the link's teacher once the session check is over and nobody is signed in.
+  // Ask for the link's teacher once the session check is over, never again after a join
+  // has started (the visitor's sign-in that follows it is not a reason to ask).
   useEffect(() => {
-    if (token === undefined || state.status !== 'anonymous') {
+    if (token === undefined || !asks || joined !== undefined) {
       return
     }
     const controller = new AbortController()
@@ -81,7 +94,7 @@ export function JoinPage() {
       },
     )
     return () => controller.abort()
-  }, [token, state.status, attempt, t])
+  }, [token, asks, joined, attempt, t])
 
   // A finished join, also after the retry of a failed session load: open the cabinet.
   useEffect(() => {
@@ -93,6 +106,13 @@ export function JoinPage() {
       })
     }
   }, [state, joined, navigate])
+
+  // After a refusal or a spent link the pressed Join button is gone: focus the heading.
+  useEffect(() => {
+    if (buttonGone) {
+      titleRef.current?.focus()
+    }
+  }, [buttonGone])
 
   function retryCheck() {
     setCheck({ kind: 'checking' })
@@ -121,9 +141,30 @@ export function JoinPage() {
         </>
       )
     }
-    if (state.status === 'user') {
-      // The signed-in views of the page.
-      return null
+    if (state.status === 'user' && state.user.role !== 'STUDENT') {
+      // Teacher and admin accounts cannot join: no form, no request.
+      return (
+        <>
+          <StatusMessage tone="neutral">{t('join.staff')}</StatusMessage>
+          <SignInLink />
+        </>
+      )
+    }
+    if (refusal !== undefined) {
+      return (
+        <>
+          {refusal.code === 'ALREADY_ENROLLED' ? (
+            <StatusMessage tone="neutral">
+              {t('join.alreadyEnrolled', { teacher: refusal.teacher })}
+            </StatusMessage>
+          ) : (
+            <StatusMessage tone="danger">
+              {t('join.studentExists')}
+            </StatusMessage>
+          )}
+          <SignInLink />
+        </>
+      )
     }
     switch (check.kind) {
       case 'checking':
@@ -146,6 +187,25 @@ export function JoinPage() {
           />
         )
       case 'ready':
+        if (state.status === 'user') {
+          return (
+            <StudentJoin
+              token={token}
+              teacher={check.teacher}
+              name={state.user.name}
+              onJoined={setJoined}
+              onRefused={(code) => {
+                setRefusal({ code, teacher: check.teacher })
+                setButtonGone(true)
+              }}
+              onInvalid={() => {
+                setCheck({ kind: 'invalid' })
+                setButtonGone(true)
+              }}
+              joinWithLink={joinWithLink}
+            />
+          )
+        }
         return (
           <JoinForm
             token={token}
@@ -160,7 +220,9 @@ export function JoinPage() {
 
   return (
     <Page layout="form">
-      <Title tabIndex={-1}>{t('join.title')}</Title>
+      <Title tabIndex={-1} ref={titleRef}>
+        {t('join.title')}
+      </Title>
       {body()}
     </Page>
   )
@@ -179,6 +241,72 @@ function SignInLink() {
         <TextLink to="/login">{t('join.signIn')}</TextLink>
       )}
     </Text>
+  )
+}
+
+type StudentJoinProps = {
+  token: string
+  teacher: string
+  name: string
+  onJoined: (teacher: string) => void
+  onRefused: (code: Refusal['code']) => void
+  onInvalid: () => void
+  joinWithLink: ReturnType<typeof useAuth>['joinWithLink']
+}
+
+// A signed-in student joins only by pressing the button, never when the page opens. The
+// page cannot know whether they already have a teacher, so every student sees it.
+function StudentJoin({
+  token,
+  teacher,
+  name,
+  onJoined,
+  onRefused,
+  onInvalid,
+  joinWithLink,
+}: StudentJoinProps) {
+  const { t } = useTranslation()
+  const { error, submitting, run } = useSubmit()
+
+  function join() {
+    void run(
+      async () => {
+        await joinWithLink(token)
+        onJoined(teacher)
+      },
+      (failure) => {
+        if (!(failure instanceof ApiError)) {
+          return false
+        }
+        if (failure.status === 410) {
+          onInvalid()
+          return true
+        }
+        if (
+          failure.code === 'ALREADY_ENROLLED' ||
+          failure.code === 'STUDENT_EXISTS'
+        ) {
+          onRefused(failure.code)
+          return true
+        }
+        return false
+      },
+    )
+  }
+
+  return (
+    <>
+      <Text wrap>{t('join.signedInAs', { name })}</Text>
+      {error ? <StatusMessage tone="danger">{error}</StatusMessage> : null}
+      <Button
+        busy={submitting}
+        busyLabel={t('join.joining')}
+        fullWidth
+        onClick={join}
+      >
+        {t('join.joinButton', { teacher })}
+      </Button>
+    </>
   )
 }
 

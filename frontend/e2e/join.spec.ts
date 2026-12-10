@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
-import { createTeacherWithJoinLink } from './accounts'
+import {
+  createStudent,
+  createTeacherWithJoinLink,
+  goToProfile,
+  loginInUi,
+} from './accounts'
 
 test('[web-auth/R7-S1] A visitor joins with a real link and lands in the student cabinet', async ({
   page,
@@ -62,4 +67,58 @@ test('[web-auth/R7-S2] The token stays in the address bar after a reload', async
   // then
   expect(page.url()).toMatch(/\/join#token=abc$/)
   expect(previews).toEqual(['{"token":"abc"}', '{"token":"abc"}'])
+})
+
+test('[web-auth/R8-S7] The status shows once', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given a student with no teacher who has just joined with a real link
+  const teacher = await createTeacherWithJoinLink(
+    playwright,
+    baseURL,
+    'Maria Teacher',
+  )
+  const former = await createTeacherWithJoinLink(playwright, baseURL)
+  const student = await createStudent(playwright, baseURL, former, {
+    withTeacher: false,
+  })
+  await loginInUi(page, student, /\/student$/)
+  await page.goto(teacher.joinLinkPath)
+  await page
+    .getByRole('button', {
+      name: en.join.joinButton.replace('{{teacher}}', teacher.name),
+    })
+    .click()
+  await expect(page).toHaveURL(/\/student$/)
+  const status = page.getByText(
+    en.join.joined.replace('{{teacher}}', teacher.name),
+  )
+  await expect(status).toBeVisible()
+  const cabinet = page.getByRole('heading', { name: en.cabinet.student })
+
+  // when the student goes to the profile page and back with the Back button
+  await goToProfile(page)
+  await page.goBack()
+
+  // then the status is not shown again
+  await expect(cabinet).toBeVisible()
+  await expect(status).toHaveCount(0)
+
+  // when the student goes to the profile page and back with the navigation
+  await goToProfile(page)
+  await page
+    .getByRole('navigation', { name: en.rail.label })
+    .getByRole('link', { name: en.cabinet.student })
+    .click()
+
+  // then
+  await expect(cabinet).toBeVisible()
+  await expect(status).toHaveCount(0)
+
+  // when the page is reloaded, then
+  await page.reload()
+  await expect(cabinet).toBeVisible()
+  await expect(status).toHaveCount(0)
 })

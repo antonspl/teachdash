@@ -662,3 +662,261 @@ test('[web-auth/R7-S17] The language list fails or is slow', async () => {
   await waitFor(() => expect(form.language().options).toHaveLength(2))
   expect(screen.queryByText(en.languages.loadFailed)).toBeNull()
 })
+
+const joinButton = (copy = en) =>
+  copy.join.joinButton.replace('{{teacher}}', 'Мария')
+
+test('[web-auth/R8-S1] A signed-in student joins only by pressing the button', async () => {
+  // given a signed-in student with no teacher and a held join
+  const join = held()
+  backend({ 'join-links/join': () => join.gate }, 'STUDENT')
+  open()
+
+  // when the page is shown
+  const button = await screen.findByRole('button', { name: joinButton() })
+
+  // then the title, the signed-in line and the button, no form and no join yet
+  expect(screen.getByRole('heading', { name: en.join.title })).toBeTruthy()
+  expect(
+    screen.getByText(en.join.signedInAs.replace('{{name}}', 'Anna')),
+  ).toBeTruthy()
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(screen.queryByLabelText(en.join.password)).toBeNull()
+  expect(calls('join-links/join')).toHaveLength(0)
+
+  // when the button is pressed, twice
+  fireEvent.click(button)
+
+  // then it is busy and disabled while the request runs
+  const busy = await screen.findByRole('button', { name: en.join.joining })
+  expect(busy.getAttribute('aria-busy')).toBe('true')
+  expect((busy as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(busy)
+
+  // when the join answers 200
+  join.release(json({ teacherId: '2' }))
+
+  // then exactly one join with the token only, and the cabinet with the status
+  expect(
+    await screen.findByText(en.join.joined.replace('{{teacher}}', 'Мария')),
+  ).toBeTruthy()
+  expect(
+    screen.getByRole('heading', { level: 1, name: en.cabinet.student }),
+  ).toBeTruthy()
+  expect(calls('join-links/join')).toHaveLength(1)
+  expect(bodyOf(calls('join-links/join')[0])).toEqual({ token: 'abc' })
+  expect(calls('join-links/preview')).toHaveLength(1)
+  cleanup()
+
+  // given the same in Russian
+  await setUiLanguage('ru')
+  const ruJoin = held()
+  backend({ 'join-links/join': () => ruJoin.gate }, 'STUDENT')
+  open()
+
+  // when
+  fireEvent.click(await screen.findByRole('button', { name: joinButton(ru) }))
+
+  // then
+  const ruBusy = await screen.findByRole('button', { name: ru.join.joining })
+  expect(ruBusy.getAttribute('aria-busy')).toBe('true')
+  ruJoin.release(json({ teacherId: '2' }))
+  expect(
+    await screen.findByText(ru.join.joined.replace('{{teacher}}', 'Мария')),
+  ).toBeTruthy()
+})
+
+test('[web-auth/R8-S2] A student already with this teacher', async () => {
+  // given
+  backend(
+    { 'join-links/join': () => problem(409, 'ALREADY_ENROLLED') },
+    'STUDENT',
+  )
+  open()
+
+  // when
+  fireEvent.click(await screen.findByRole('button', { name: joinButton() }))
+
+  // then the button gives way to a neutral status and the cabinet link
+  const status = await screen.findByRole('status')
+  expect(status.textContent).toBe(
+    en.join.alreadyEnrolled.replace('{{teacher}}', 'Мария'),
+  )
+  expect(screen.queryByRole('button', { name: joinButton() })).toBeNull()
+  const link = screen.getByRole('link', { name: en.join.cabinet })
+  expect(link.getAttribute('href')).toBe('/student')
+  expect(
+    status.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+
+  // and focus is on the page title
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { name: en.join.title }),
+    ),
+  )
+})
+
+test('[web-auth/R8-S3] A student with another teacher', async () => {
+  // given
+  backend(
+    { 'join-links/join': () => problem(409, 'STUDENT_EXISTS') },
+    'STUDENT',
+  )
+  open()
+
+  // when
+  fireEvent.click(await screen.findByRole('button', { name: joinButton() }))
+
+  // then a danger alert of the join page and the cabinet link
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe(en.join.studentExists)
+  expect(alert.textContent).not.toBe(en.errors.STUDENT_EXISTS)
+  expect(screen.queryByText(en.errors.ALREADY_ENROLLED)).toBeNull()
+  expect(screen.queryByRole('button', { name: joinButton() })).toBeNull()
+  const link = screen.getByRole('link', { name: en.join.cabinet })
+  expect(link.getAttribute('href')).toBe('/student')
+  expect(
+    alert.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+
+  // and focus is on the page title
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { name: en.join.title }),
+    ),
+  )
+})
+
+test('[web-auth/R8-S4] A link that does not work for a student', async () => {
+  const runs: Array<Record<string, Handler>> = [
+    { 'join-links/preview': () => problem(410, 'LINK_INVALID') },
+    { 'join-links/join': () => problem(410, 'LINK_INVALID') },
+  ]
+  for (const [index, custom] of runs.entries()) {
+    // given a signed-in student with no teacher
+    backend(custom, 'STUDENT')
+    const view = open()
+
+    // when the preview answers 410, or the join does after the press
+    if (index === 1) {
+      fireEvent.click(await screen.findByRole('button', { name: joinButton() }))
+    }
+
+    // then the invalid banner and the cabinet link, no button and no Sign in link
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      en.errors.LINK_INVALID,
+    )
+    expect(screen.queryByRole('button', { name: joinButton() })).toBeNull()
+    expect(screen.queryByRole('link', { name: en.join.signIn })).toBeNull()
+    expect(
+      screen.getByRole('link', { name: en.join.cabinet }).getAttribute('href'),
+    ).toBe('/student')
+    view.unmount()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-auth/R8-S5] A failed join of a signed-in student can be repeated', async () => {
+  const runs = [
+    { status: 429, code: 'RATE_LIMITED', text: en.errors.RATE_LIMITED },
+    { status: 500, code: 'INTERNAL_ERROR', text: en.errors.INTERNAL_ERROR },
+  ]
+  for (const run of runs) {
+    // given a join that fails
+    backend(
+      { 'join-links/join': () => problem(run.status, run.code) },
+      'STUDENT',
+    )
+    const view = open()
+
+    // when the student presses the button
+    fireEvent.click(await screen.findByRole('button', { name: joinButton() }))
+
+    // then a danger alert above the button, which is enabled again
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toBe(run.text)
+    const button = await screen.findByRole('button', { name: joinButton() })
+    expect((button as HTMLButtonElement).disabled).toBe(false)
+    expect(
+      alert.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+
+    // when it is pressed again, then a new request is sent
+    fireEvent.click(button)
+    await waitFor(() => expect(calls('join-links/join')).toHaveLength(2))
+    view.unmount()
+    fetchMock.mockReset()
+  }
+
+  // given a failed preview
+  let failing = true
+  backend(
+    {
+      'join-links/preview': () =>
+        failing ? problem(429, 'RATE_LIMITED') : json({ teacherName: 'Мария' }),
+    },
+    'STUDENT',
+  )
+  open()
+
+  // then the alert and Try again of R7-S11, no button
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    en.errors.RATE_LIMITED,
+  )
+  expect(screen.queryByRole('button', { name: joinButton() })).toBeNull()
+
+  // when Try again is pressed and the check answers
+  failing = false
+  fireEvent.click(screen.getByRole('button', { name: en.ui.tryAgain }))
+
+  // then the button follows
+  expect(await screen.findByRole('button', { name: joinButton() })).toBeTruthy()
+})
+
+test('[web-auth/R8-S6] A teacher or admin on the join page', async () => {
+  for (const [role, cabinet] of [
+    ['TEACHER', '/teacher'],
+    ['ADMIN', '/admin'],
+  ] as const) {
+    for (const [language, copy] of [
+      ['en', en],
+      ['ru', ru],
+    ] as const) {
+      // given
+      await setUiLanguage(language)
+      backend({}, role)
+
+      // when the page is shown
+      const view = open()
+
+      // then the title, the neutral staff status and the person's own cabinet link
+      expect(
+        await screen.findByRole('heading', { name: copy.join.title }),
+      ).toBeTruthy()
+      expect((await screen.findByRole('status')).textContent).toBe(
+        copy.join.staff,
+      )
+      const link = screen.getByRole('link', { name: copy.join.cabinet })
+      expect(link.getAttribute('href')).toBe(cabinet)
+
+      // and no form, no button (so no Log out) and no preview or join request
+      expect(screen.queryByRole('textbox')).toBeNull()
+      expect(screen.queryAllByRole('button')).toHaveLength(0)
+      expect(calls('join-links/preview')).toHaveLength(0)
+      expect(calls('join-links/join')).toHaveLength(0)
+      view.unmount()
+      fetchMock.mockReset()
+    }
+  }
+
+  // and with no token the incomplete-link message of R7-S3 instead
+  await setUiLanguage('en')
+  backend({}, 'ADMIN')
+  open('/join')
+  expect(await screen.findByText(en.join.linkIncomplete)).toBeTruthy()
+  expect(screen.queryByText(en.join.staff)).toBeNull()
+  expect(
+    screen.getByRole('link', { name: en.join.cabinet }).getAttribute('href'),
+  ).toBe('/admin')
+})

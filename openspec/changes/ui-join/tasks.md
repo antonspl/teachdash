@@ -36,12 +36,12 @@ Slice run: Vitest for `JoinPage` and targeted Playwright (desktop-chromium, `--g
 
 ## 4. Join page for a signed-in person (frontend/)
 
-- [ ] 4.1 Signed-in student (the page cannot know whether they have a teacher): "You are signed in as {name}." and the full-width "Join {teacher}" button (R27-S9), no join on page open, busy label, failed join alert
-- [ ] 4.2 After a refused press (`ALREADY_ENROLLED` neutral, `STUDENT_EXISTS` danger): the button replaced by the message and the cabinet link, focus on the h1; 410 shows the invalid banner with the cabinet link
-- [ ] 4.3 Teacher or admin: neutral message and the cabinet link (`/teacher` or `/admin`), no form, no Log out, no preview request
-- [ ] 4.4 Tests: [web-auth/R8-S1] to [web-auth/R8-S7]; extend the kept [web-client/R27-S9] test in `frontend/src/styles/cssRules.test.ts` to count the `fullWidth` uses per file (`JoinPage.tsx` 2, `LoginPage.tsx` 1, `SetPasswordPage.tsx` 1), in addition to its file-list assertion, which stays (the count regex must still match a multi-line `<Button ... fullWidth>`)
-- [ ] 4.5 Add the signed-in shots to the zshots spec: `join-student-en`, `join-student-already-enrolled-en`, `join-student-exists-en`, `join-staff-en`
-- [ ] 4.6 Profile menu language choice (decision 26): choosing a language in the Profile menu re-renders at once and returns focus to the Profile button, never `<body>`; test [web-client/R20-S11] for a signed-in teacher, student and admin, each starting in `en` (Playwright, desktop-chromium, `--grep-invert zshots`)
+- [x] 4.1 Signed-in student (the page cannot know whether they have a teacher): "You are signed in as {name}." and the full-width "Join {teacher}" button (R27-S9), no join on page open, busy label, failed join alert
+- [x] 4.2 After a refused press (`ALREADY_ENROLLED` neutral, `STUDENT_EXISTS` danger): the button replaced by the message and the cabinet link, focus on the h1; 410 shows the invalid banner with the cabinet link
+- [x] 4.3 Teacher or admin: neutral message and the cabinet link (`/teacher` or `/admin`), no form, no Log out, no preview request
+- [x] 4.4 Tests: [web-auth/R8-S1] to [web-auth/R8-S7]; extend the kept [web-client/R27-S9] test in `frontend/src/styles/cssRules.test.ts` to count the `fullWidth` uses per file (`JoinPage.tsx` 2, `LoginPage.tsx` 1, `SetPasswordPage.tsx` 1), in addition to its file-list assertion, which stays (the count regex must still match a multi-line `<Button ... fullWidth>`)
+- [x] 4.5 Add the signed-in shots to the zshots spec: `join-student-en`, `join-student-already-enrolled-en`, `join-student-exists-en`, `join-staff-en`
+- [x] 4.6 Profile menu language choice (decision 26): choosing a language in the Profile menu re-renders at once and returns focus to the Profile button, never `<body>` (production code not needed: the Profile menu already does this for every role, R36-S6); test [web-client/R20-S11] for a signed-in teacher, student and admin, each starting in `en` (Playwright, desktop-chromium, `--grep-invert zshots`)
 
 Slice run: Vitest and targeted Playwright (desktop-chromium, `--grep-invert zshots`), then `scripts/check-scenario-coverage.sh`.
 
