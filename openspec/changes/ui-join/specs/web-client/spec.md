@@ -144,7 +144,7 @@ use `dangerText`. The confirmation dialog's "Deactivate" button SHALL use `dange
 variant SHALL have `--color-text` text. Every variant SHALL have hover (only under `@media (hover: hover)`), disabled and focus states, and an active state except the danger fill, made only of design tokens. The `icon` prop SHALL accept any icon of the
 shared set, and a button that leads with an icon SHALL start its padding
 `--button-icon-inset` closer to the edge than `--space-group`. A full-width variant for
-phones SHALL be used only by the lone primary button of the public pages (R43).
+phones SHALL be used only by a submit of the public pages (R43) and "Join {teacher}".
 
 #### Scenario: web-client/R27-S1 Add teacher and Create teacher are the accent primary
 - **GIVEN** a logged-in admin on `/admin`
