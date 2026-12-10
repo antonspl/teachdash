@@ -97,6 +97,8 @@ public class CourseService {
 		if (!courses.lockCourse(id, teacherId)) {
 			throw ApiException.notFound();
 		}
+		// Assignments first, so locks follow the answer submit order (assignment, access, item).
+		courses.deleteAssignments(id);
 		courses.delete(id, teacherId);
 	}
 
