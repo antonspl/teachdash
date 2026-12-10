@@ -219,10 +219,13 @@ test('[web-student-teachers/R1-S4] The teacher fails to load and Try again works
     fireEvent.click(button())
 
     // then the error and the button stay: same label, aria-disabled, focused, one request
-    await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('true'))
+    await waitFor(() =>
+      expect(button().getAttribute('aria-disabled')).toBe('true'),
+    )
     expect(screen.getByRole('alert')).toBeTruthy()
     expect(button().getAttribute('aria-disabled')).toBe('true')
     expect(button().disabled).toBe(false)
+    expect(button().getAttribute('aria-busy')).toBeNull()
     expect(document.activeElement).toBe(button())
     const sent = calls('student/teachers').length
     fireEvent.click(button())
@@ -233,7 +236,9 @@ test('[web-student-teachers/R1-S4] The teacher fails to load and Try again works
     held.finish(failing())
 
     // then focus is on the button
-    await waitFor(() => expect(button().getAttribute('aria-busy')).toBeNull())
+    await waitFor(() =>
+      expect(button().getAttribute('aria-disabled')).toBeNull(),
+    )
     expect(button().getAttribute('aria-disabled')).toBeNull()
     expect(screen.getByRole('alert')).toBeTruthy()
     expect(document.activeElement).toBe(button())

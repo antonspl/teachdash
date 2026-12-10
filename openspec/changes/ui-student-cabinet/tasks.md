@@ -27,7 +27,7 @@ Slice run: Vitest for the DataTable and targeted Playwright (desktop-chromium, `
 - [x] 3.4 i18n: `adminTeacher.*` with the count plurals (en `_one`, `_other`; ru `_one`, `_few`, `_many`, `_other`) as in design.md "Copy"
 - [x] 3.5 Tests: [web-admin-teachers/R1-S1] (update for the link), [web-admin-teachers/R7-S1] to [web-admin-teachers/R7-S15], and [web-client/R36-S11] on both new pages (a test in each page); update the `AdminTeachersPage` tests for the link; the link and Tab-order checks are in the new `e2e/adminTeacher.spec.ts` and `e2e/adminTeachers.spec.ts` needed no change
 - [x] 3.6 Fix round after the PR-level reviews: code-gate-reviewer-1 F1, F3-F6, F9 and visual-reviewer-1 F1, F2, F5; final set retaken
-- [ ] 3.7 Fix round 2 after the PR-level reviews: code-gate-reviewer-2 F6/F14, F13, F15, F16, F17, F19 and visual-reviewer-2 F7, F8; crop 11 and the set retaken
+- [x] 3.7 Fix round 2 after the PR-level reviews: code-gate-reviewer-2 F6/F14, F13, F15, F16, F17, F19 and visual-reviewer-2 F7, F8; crop 11 and the set retaken
 
 Slice run: Vitest for both admin pages and targeted Playwright (desktop-chromium, `--grep-invert zshots`) for the admin teacher page (open from the row, back keeps q and page, reload and direct open, 404, ru 1024 and 1232), then `scripts/check-scenario-coverage.sh`.
 

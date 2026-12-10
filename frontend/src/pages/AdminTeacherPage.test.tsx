@@ -7,7 +7,12 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
-import { MemoryRouter, useLocation, useNavigate } from 'react-router'
+import {
+  BrowserRouter,
+  MemoryRouter,
+  useLocation,
+  useNavigate,
+} from 'react-router'
 import { useEffect } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
@@ -553,10 +558,13 @@ test('[web-admin-teachers/R7-S8] The students fail to load and Try again works',
     fireEvent.click(button())
 
     // then the error and the button stay: aria-disabled, not native, one request, focus kept
-    await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('true'))
+    await waitFor(() =>
+      expect(button().getAttribute('aria-disabled')).toBe('true'),
+    )
     expect(screen.getByRole('alert')).toBeTruthy()
     expect(button().getAttribute('aria-disabled')).toBe('true')
     expect(button().disabled).toBe(false)
+    expect(button().getAttribute('aria-busy')).toBeNull()
     const sent = calls('students').length
     fireEvent.click(button())
     expect(calls('students')).toHaveLength(sent)
@@ -566,7 +574,9 @@ test('[web-admin-teachers/R7-S8] The students fail to load and Try again works',
     held.finish(failing())
 
     // then focus is on "Try again"
-    await waitFor(() => expect(button().getAttribute('aria-busy')).toBeNull())
+    await waitFor(() =>
+      expect(button().getAttribute('aria-disabled')).toBeNull(),
+    )
     expect(screen.getByRole('alert')).toBeTruthy()
     expect(document.activeElement).toBe(button())
 
@@ -886,9 +896,15 @@ test('[web-admin-teachers/R7-S14] Only an admin reaches the page', async () => {
 })
 
 test('[web-admin-teachers/R7-S15] Session ends on the teacher page', async () => {
-  // given a failed load, then Try again gets 401
+  // given a failed load, then Try again gets 401 (a real browser history, as the remembered path is read from it)
   backend(failing)
-  open()
+  setWide(true)
+  window.history.pushState({}, '', `/admin/teachers/${ENCODED}`)
+  render(
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>,
+  )
   await screen.findByRole('alert')
   let ended = true
   backend(
@@ -910,7 +926,7 @@ test('[web-admin-teachers/R7-S15] Session ends on the teacher page', async () =>
   expect(await heading(en.login.title)).toBeTruthy()
   expect(await screen.findByText(en.login.sessionEnded)).toBeTruthy()
 
-  // and after logging in again the admin's page is shown
+  // and after logging in again the teacher page is shown, at its path
   fireEvent.change(screen.getByLabelText(en.login.email), {
     target: { value: 'a@example.com' },
   })
@@ -918,8 +934,10 @@ test('[web-admin-teachers/R7-S15] Session ends on the teacher page', async () =>
     target: { value: 'secret-pass' },
   })
   fireEvent.click(screen.getByRole('button', { name: en.login.submit }))
-  expect(await heading(en.rail.teachers)).toBeTruthy()
+  expect(await heading('Anna Smith')).toBeTruthy()
+  expect(window.location.pathname).toBe(`/admin/teachers/${ENCODED}`)
   cleanup()
+  window.history.pushState({}, '', '/')
 
   // and a reload that gets 401 does the same
   backend(() => problem(401, 'UNAUTHENTICATED'), list(teacher()))

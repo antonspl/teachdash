@@ -66,7 +66,19 @@ test('[web-student-teachers/R1-S4] Focus stays on Try again while the retry is h
   // and a second press sends no second request
   await page.keyboard.press('Enter')
   await page.keyboard.press('Space')
+  // and a second mouse click keeps the focus on it (not <body>) and sends nothing
+  if (test.info().project.name === 'desktop-chromium') {
+    // a real mouse press at the button's centre (Playwright's click waits for "enabled")
+    const box = (await button.boundingBox())!
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    expect(
+      await page.evaluate(() => document.activeElement === document.body),
+    ).toBe(false)
+  }
   await expect(button).toBeFocused()
+  await expect(button).toHaveCSS('cursor', 'not-allowed')
+  // a request that would still arrive has a short window to do so
+  await page.waitForTimeout(300)
   expect(requests).toBe(2)
 
   // when the held retry fails, the button is back to normal and still focused

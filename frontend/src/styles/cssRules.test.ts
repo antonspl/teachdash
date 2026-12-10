@@ -280,19 +280,19 @@ test('[web-client/R27-S5] The new variants have their own look', () => {
   expect(quiet).toContain('color: var(--color-text);')
   expect(quiet).toContain('background: transparent;')
   expect(squash(css)).toMatch(
-    /\.quiet:hover:not\(:disabled\) \{ background: var\(--color-surface-sunken\); \}/,
+    /\.quiet:hover:not\(:disabled\):not\(\[aria-disabled='true'\]\) \{ background: var\(--color-surface-sunken\); \}/,
   )
 
   // and dangerText is danger text with a danger background hover
   expect(dangerText).toContain('color: var(--color-danger-text);')
   expect(squash(css)).toMatch(
-    /\.dangerText:hover:not\(:disabled\) \{ background: var\(--color-danger-background\); \}/,
+    /\.dangerText:hover:not\(:disabled\):not\(\[aria-disabled='true'\]\) \{ background: var\(--color-danger-background\); \}/,
   )
 
   // and muted is muted text that goes to the text colour on hover
   expect(muted).toContain('color: var(--color-text-muted);')
   expect(squash(css)).toMatch(
-    /\.muted:hover:not\(:disabled\) \{ color: var\(--color-text\); \}/,
+    /\.muted:hover:not\(:disabled\):not\(\[aria-disabled='true'\]\) \{ color: var\(--color-text\); \}/,
   )
 
   // and the three have the neutral background as their active fill
@@ -348,13 +348,13 @@ test('[web-client/R27-S7] Every button state is a token', () => {
   expect(media).not.toBeNull()
   const hover = media![1]
   expect(hover).toMatch(
-    /\.primary:hover:not\(:disabled\) \{ background: var\(--color-accent-hover\); border-color: var\(--color-accent-hover\); \}/,
+    /\.primary:hover:not\(:disabled\):not\(\[aria-disabled='true'\]\) \{ background: var\(--color-accent-hover\); border-color: var\(--color-accent-hover\); \}/,
   )
   expect(hover).toMatch(
-    /\.secondary:hover:not\(:disabled\), \.quiet:hover:not\(:disabled\) \{ background: var\(--color-surface-sunken\); \}/,
+    /\.secondary:hover:not\(:disabled\):not\(\[aria-disabled='true'\]\), \.quiet:hover:not\(:disabled\):not\(\[aria-disabled='true'\]\) \{ background: var\(--color-surface-sunken\); \}/,
   )
   expect(hover).toMatch(
-    /\.danger:hover:not\(:disabled\) \{ background: var\(--color-danger-action-hover\); border-color: var\(--color-danger-action-hover\); \}/,
+    /\.danger:hover:not\(:disabled\):not\(\[aria-disabled='true'\]\) \{ background: var\(--color-danger-action-hover\); border-color: var\(--color-danger-action-hover\); \}/,
   )
   expect(
     css.replace(/@media \(hover: hover\) \{.*?\} \.primary:active/, ''),
@@ -362,10 +362,10 @@ test('[web-client/R27-S7] Every button state is a token', () => {
 
   // and active is a token step, with none for the danger fill
   expect(css).toMatch(
-    /\.primary:active:not\(:disabled\) \{ background: var\(--color-accent-active\); border-color: var\(--color-accent-active\); \}/,
+    /\.primary:active:not\(:disabled\):not\(\[aria-disabled='true'\]\) \{ background: var\(--color-accent-active\); border-color: var\(--color-accent-active\); \}/,
   )
   expect(css).toMatch(
-    /\.secondary:active:not\(:disabled\), \.quiet:active:not\(:disabled\), \.dangerText:active:not\(:disabled\), \.muted:active:not\(:disabled\) \{ background: var\(--color-neutral-background\); \}/,
+    /\.secondary:active:not\(:disabled\):not\(\[aria-disabled='true'\]\), \.quiet:active:not\(:disabled\):not\(\[aria-disabled='true'\]\), \.dangerText:active:not\(:disabled\):not\(\[aria-disabled='true'\]\), \.muted:active:not\(:disabled\):not\(\[aria-disabled='true'\]\) \{ background: var\(--color-neutral-background\); \}/,
   )
   expect(css).not.toContain('.danger:active')
 

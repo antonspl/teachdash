@@ -110,39 +110,39 @@
 }
 
 @media (hover: hover) {
-  .primary:hover:not(:disabled) {
+  .primary:hover:not(:disabled):not([aria-disabled='true']) {
     background: var(--color-accent-hover);
     border-color: var(--color-accent-hover);
   }
 
-  .secondary:hover:not(:disabled),
-  .quiet:hover:not(:disabled) {
+  .secondary:hover:not(:disabled):not([aria-disabled='true']),
+  .quiet:hover:not(:disabled):not([aria-disabled='true']) {
     background: var(--color-surface-sunken);
   }
 
-  .dangerText:hover:not(:disabled) {
+  .dangerText:hover:not(:disabled):not([aria-disabled='true']) {
     background: var(--color-danger-background);
   }
 
-  .muted:hover:not(:disabled) {
+  .muted:hover:not(:disabled):not([aria-disabled='true']) {
     color: var(--color-text);
   }
 
-  .danger:hover:not(:disabled) {
+  .danger:hover:not(:disabled):not([aria-disabled='true']) {
     background: var(--color-danger-action-hover);
     border-color: var(--color-danger-action-hover);
   }
 }
 
-.primary:active:not(:disabled) {
+.primary:active:not(:disabled):not([aria-disabled='true']) {
   background: var(--color-accent-active);
   border-color: var(--color-accent-active);
 }
 
-.secondary:active:not(:disabled),
-.quiet:active:not(:disabled),
-.dangerText:active:not(:disabled),
-.muted:active:not(:disabled) {
+.secondary:active:not(:disabled):not([aria-disabled='true']),
+.quiet:active:not(:disabled):not([aria-disabled='true']),
+.dangerText:active:not(:disabled):not([aria-disabled='true']),
+.muted:active:not(:disabled):not([aria-disabled='true']) {
   background: var(--color-neutral-background);
 }
 
@@ -151,10 +151,31 @@
   cursor: not-allowed;
 }
 
-/* Pending but still focusable: dimmed like a disabled button, with no hover or press fill. */
+/* Pending but still focusable (the secondary "Try again"): its label and edge are dimmed with
+   --opacity-disabled, not the element, so the focus ring keeps full contrast; no hover or press
+   fill (the selectors above exclude it); pointer events stay so a second click keeps the focus. */
 .button[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+
+.secondary[aria-disabled='true'] {
+  position: relative;
+  border-color: transparent;
+}
+
+/* The edge is drawn on its own layer, so it can be dimmed without the focus ring. */
+.secondary[aria-disabled='true']::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--border-width));
+  border: var(--border-width) solid var(--color-control-border);
+  border-radius: inherit;
   opacity: var(--opacity-disabled);
   pointer-events: none;
+}
+
+.dimmed {
+  opacity: var(--opacity-disabled);
 }
 
 @media (max-width: 63.999rem) {
