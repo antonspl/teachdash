@@ -18,8 +18,9 @@ import { Text } from '../ui/Text'
 type Request = 'load' | 'create' | 'replace' | 'off'
 type Message = { tone: 'success' | 'neutral' | 'danger'; text: string }
 // The control that takes focus when the running request ends (the pressed button, which was
-// disabled meanwhile, or the one that replaces it).
-type FocusTarget = 'create' | 'replace' | 'off'
+// disabled meanwhile, or the one that replaces it). `loaded` is set by "Try again", which gives
+// way to "Loading…": the first control of the state that follows takes focus.
+type FocusTarget = 'create' | 'replace' | 'off' | 'retry' | 'loaded'
 
 // The teacher's join link, in the panel under the page header. It mounts when the panel
 // opens and loads the link then; `onBusyChange` tells the page a request is running.
@@ -36,7 +37,8 @@ export function JoinLinkPanel({
   const [running, setRunning] = useState<Request | undefined>('load')
   const [message, setMessage] = useState<Message>()
   const [copy, setCopy] = useState<CopyStatus>('idle')
-  const [created, setCreated] = useState(false)
+  // The link field takes focus when it appears: after "Create link" or a retried load.
+  const [focusField, setFocusField] = useState(false)
   const [confirming, setConfirming] = useState<{ opener: HTMLButtonElement }>()
   const [dialogError, setDialogError] = useState<string>()
   const busyRef = useRef(false)
@@ -47,6 +49,7 @@ export function JoinLinkPanel({
   const offButton = useRef<HTMLButtonElement>(null)
   const keepButton = useRef<HTMLButtonElement>(null)
   const offDialogButton = useRef<HTMLButtonElement>(null)
+  const root = useRef<HTMLDivElement>(null)
   const busy = running !== undefined
 
   useEffect(() => {
@@ -61,10 +64,18 @@ export function JoinLinkPanel({
       const loaded = await getJoinLink(signal)
       if (mounted.current && !signal?.aborted) {
         setLink(loaded)
+        if (focusTarget.current === 'loaded') {
+          // A retried load: the link field, or "Create link" when there is no link.
+          focusTarget.current = loaded === null ? 'create' : undefined
+          setFocusField(loaded !== null)
+        }
       }
     } catch {
       if (mounted.current && !signal?.aborted) {
         setLoadFailed(true)
+        if (focusTarget.current === 'loaded') {
+          focusTarget.current = 'retry'
+        }
       }
     } finally {
       if (mounted.current && !signal?.aborted) {
@@ -95,7 +106,10 @@ export function JoinLinkPanel({
         ? createButton.current
         : target === 'replace'
           ? replaceButton.current
-          : offDialogButton.current
+          : target === 'retry'
+            ? // the new "Try again", the only button of the load error
+              root.current?.querySelector('button')
+            : offDialogButton.current
     control?.focus()
   }, [running])
 
@@ -105,7 +119,7 @@ export function JoinLinkPanel({
     setRunning(pressed)
     setMessage(undefined)
     setCopy('idle')
-    setCreated(false)
+    setFocusField(false)
     focusTarget.current = pressed
     try {
       const next = await createJoinLink()
@@ -114,7 +128,7 @@ export function JoinLinkPanel({
         if (pressed === 'create') {
           // The pressed button is gone: the link field gets focus, with the status.
           focusTarget.current = undefined
-          setCreated(true)
+          setFocusField(true)
         }
         setMessage({
           tone: 'success',
@@ -153,7 +167,7 @@ export function JoinLinkPanel({
         setLink(null)
         setConfirming(undefined)
         setCopy('idle')
-        setCreated(false)
+        setFocusField(false)
         setMessage({ tone: 'neutral', text: t('students.joinLink.off') })
         focusTarget.current = 'create'
       }
@@ -182,7 +196,10 @@ export function JoinLinkPanel({
         <ErrorWithRetry
           message={t('students.joinLink.loadFailed')}
           retryVariant="secondary"
-          onRetry={() => void load()}
+          onRetry={() => {
+            focusTarget.current = 'loaded'
+            void load()
+          }}
         />
       </Panel>
     )
@@ -219,7 +236,7 @@ export function JoinLinkPanel({
         label={t('students.joinLink.label')}
         note={t('students.joinLink.note', { date })}
         disabled={busy}
-        focusOnMount={created}
+        focusOnMount={focusField}
         copy={copy}
         onCopyChange={(next) => {
           setCopy(next)
@@ -257,7 +274,7 @@ export function JoinLinkPanel({
   }
 
   return (
-    <div id={id}>
+    <div id={id} ref={root}>
       {content}
       {confirming ? (
         <Dialog

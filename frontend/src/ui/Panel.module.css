@@ -11,6 +11,12 @@
   border-radius: var(--radius);
 }
 
+/* Statuses and alerts take the box's width, as in the issued-link box; buttons keep their
+   natural width. */
+.box > :is([role='status'], [role='alert']) {
+  align-self: stretch;
+}
+
 /* Keeps the height of the state that follows: the hidden copy of its text wraps like the
    real one, and the room of the button below it is added. */
 .reserve {

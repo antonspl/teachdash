@@ -503,11 +503,13 @@ test('[web-teacher-students/R4-S9] Turning off disables the link', async () => {
 })
 
 test('[web-teacher-students/R4-S10] A failed load shows an alert and a retry', async () => {
-  // given
-  let attempt = 0
-  backend({
-    [GET_LINK]: () => (++attempt === 1 ? problem(500, 'INTERNAL') : json(L1)),
-  })
+  // given a load that fails twice, then answers with a link
+  let answers: Handler[] = [
+    () => problem(500, 'INTERNAL_ERROR'),
+    () => problem(500, 'INTERNAL_ERROR'),
+    () => json(L1),
+  ]
+  backend({ [GET_LINK]: () => (answers.shift() as Handler)() })
   open()
 
   // when
@@ -520,12 +522,78 @@ test('[web-teacher-students/R4-S10] A failed load shows an alert and a retry', a
   const retry = screen.getByRole('button', { name: en.ui.tryAgain })
   expect(/secondary/.test(retry.className)).toBe(true)
 
-  // when
+  // when Try again is pressed and the load fails again
   fireEvent.click(retry)
 
-  // then
-  await screen.findByDisplayValue(L1.link)
-  expect(calls(GET_LINK)).toHaveLength(2)
+  // then the new Try again has focus
+  await waitFor(() => expect(calls(GET_LINK)).toHaveLength(2))
+  const second = await screen.findByRole('button', { name: en.ui.tryAgain })
+  await waitFor(() => expect(document.activeElement).toBe(second))
+
+  // when it is pressed and the link loads
+  fireEvent.click(second)
+
+  // then the link field has focus
+  const field = await screen.findByDisplayValue(L1.link)
+  expect(calls(GET_LINK)).toHaveLength(3)
+  await waitFor(() => expect(document.activeElement).toBe(field))
+
+  // given the panel reopened, a failed load, then no link
+  answers = [() => problem(500, 'INTERNAL_ERROR'), () => json(NO_LINK)]
+  fireEvent.click(await toggle())
+  fireEvent.click(await toggle())
+
+  // when Try again is pressed and the teacher has no link
+  fireEvent.click(await screen.findByRole('button', { name: en.ui.tryAgain }))
+
+  // then "Create link" has focus
+  const create = await screen.findByRole('button', {
+    name: en.students.joinLink.create,
+  })
+  await waitFor(() => expect(document.activeElement).toBe(create))
+})
+
+test('[web-teacher-students/R4-S10] A 401 goes to the session-ended flow', async () => {
+  const runs: Array<{ routes: Record<string, Handler>; press?: string }> = [
+    { routes: { [GET_LINK]: () => problem(401, 'UNAUTHENTICATED') } },
+    {
+      routes: {
+        [GET_LINK]: () => json(NO_LINK),
+        [POST_LINK]: () => problem(401, 'UNAUTHENTICATED'),
+      },
+      press: en.students.joinLink.create,
+    },
+    {
+      routes: {
+        [GET_LINK]: () => json(L1),
+        [DELETE_LINK]: () => problem(401, 'UNAUTHENTICATED'),
+      },
+      press: en.students.joinLink.turnOff,
+    },
+  ]
+  for (const run of runs) {
+    // given
+    backend(run.routes)
+    const view = open()
+
+    // when the load, "Create link" or "Turn off link" answers 401
+    await openPanel()
+    if (run.press) {
+      fireEvent.click(await screen.findByRole('button', { name: run.press }))
+    }
+    if (run.press === en.students.joinLink.turnOff) {
+      fireEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', {
+          name: en.students.joinLink.confirm.submit,
+        }),
+      )
+    }
+
+    // then the login page with the session-ended message
+    expect(await screen.findByText(en.login.sessionEnded)).toBeTruthy()
+    view.unmount()
+    fetchMock.mockReset()
+  }
 })
 
 test('[web-teacher-students/R4-S10] A failed create or replace is an alert in the panel', async () => {
@@ -533,7 +601,10 @@ test('[web-teacher-students/R4-S10] A failed create or replace is an alert in th
   let link: unknown = NO_LINK
   backend({
     [GET_LINK]: () => json(link),
-    [POST_LINK]: () => problem(500, 'INTERNAL'),
+    [POST_LINK]: () =>
+      link === NO_LINK
+        ? problem(429, 'RATE_LIMITED')
+        : problem(500, 'INTERNAL_ERROR'),
   })
   open()
   await openPanel()
@@ -544,9 +615,9 @@ test('[web-teacher-students/R4-S10] A failed create or replace is an alert in th
   // when
   fireEvent.click(create)
 
-  // then
-  expect((await screen.findByRole('alert')).textContent).toContain(
-    en.errors.generic,
+  // then the translated message of the error code
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    en.errors.RATE_LIMITED,
   )
   await waitFor(() => expect(document.activeElement).toBe(create))
   expect(create.hasAttribute('disabled')).toBe(false)
@@ -561,8 +632,8 @@ test('[web-teacher-students/R4-S10] A failed create or replace is an alert in th
   fireEvent.click(replace)
 
   // then
-  expect((await screen.findByRole('alert')).textContent).toContain(
-    en.errors.generic,
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    en.errors.INTERNAL_ERROR,
   )
   await waitFor(() => expect(document.activeElement).toBe(replace))
   expect(screen.getByDisplayValue(L1.link)).toBeTruthy()
@@ -573,7 +644,7 @@ test('[web-teacher-students/R4-S10] A failed turn off is an alert in the open di
   // given
   backend({
     [GET_LINK]: () => json(L1),
-    [DELETE_LINK]: () => problem(500, 'INTERNAL'),
+    [DELETE_LINK]: () => problem(500, 'INTERNAL_ERROR'),
   })
   open()
   await openPanel()
@@ -591,8 +662,8 @@ test('[web-teacher-students/R4-S10] A failed turn off is an alert in the open di
   )
 
   // then
-  expect((await within(dialog).findByRole('alert')).textContent).toContain(
-    en.errors.generic,
+  expect((await within(dialog).findByRole('alert')).textContent).toBe(
+    en.errors.INTERNAL_ERROR,
   )
   expect(screen.getByRole('dialog')).toBe(dialog)
   for (const name of [

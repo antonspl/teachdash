@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { useAuth, type Role } from '../auth/AuthProvider'
@@ -32,12 +32,21 @@ export function CabinetPage({ role }: { role: Extract<Role, 'STUDENT'> }) {
       })
     }
   }, [location, navigate])
+  // The join page's button is gone and the frame does not focus on a replace: the h1 takes
+  // focus, and the status is the next text in reading order.
+  const title = useRef<HTMLHeadingElement>(null)
+  const signedIn = state.status === 'user'
+  useEffect(() => {
+    if (joined !== undefined && signedIn) {
+      title.current?.focus()
+    }
+  }, [joined, signedIn])
   if (state.status !== 'user') {
     return null
   }
   return (
     <Page>
-      <TitleBar title={t(cabinetTitle[role])} reading />
+      <TitleBar title={t(cabinetTitle[role])} reading titleRef={title} />
       {joined === undefined ? null : (
         <StatusMessage tone="neutral">
           {t('join.joined', { teacher: joined })}

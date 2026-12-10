@@ -218,3 +218,75 @@ test('[web-client/R43-S8] The join page uses the same frame and offset', async (
     }
   }
 })
+
+// Fills the visitor form with values the browser accepts.
+async function fillForm(page: Page) {
+  await page.getByLabel(en.join.name).fill('Anna')
+  await page.getByLabel(en.join.email).fill('anna@example.com')
+  await page.getByLabel(en.join.nativeLanguage).selectOption({ index: 1 })
+  await page
+    .getByLabel(en.join.password, { exact: true })
+    .fill('student-pass-1')
+  await page.getByLabel(en.join.confirm, { exact: true }).fill('student-pass-1')
+}
+
+test('[web-auth/R7-S5] The submit is in the full-width variant', async ({
+  page,
+}) => {
+  // given a visitor and a working link
+  await stubSession(page)
+  await stubPreview(page)
+  for (const width of [360, 1280]) {
+    // when the form is shown
+    await page.setViewportSize({ width, height: 800 })
+    await openJoin(page)
+    const submit = page.getByRole('button', { name: en.join.submit })
+    await expect(submit).toBeVisible()
+
+    // then full width below 64rem and its natural width from 64rem (web-client R27-S9,
+    // decision 29)
+    const column = await boxOf(page.locator('form'))
+    const button = await boxOf(submit)
+    if (width === 360) {
+      expect(button.width, 'full width at 360').toBeCloseTo(column.width, 0)
+    } else {
+      expect(button.width, 'natural width at 1280').toBeLessThan(
+        column.width - 1,
+      )
+    }
+  }
+})
+
+test('[web-auth/R7-S13] The busy submit keeps its minimum width', async ({
+  page,
+}) => {
+  // given a visitor, a working link and a held join, at a width where the button has
+  // its natural width
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await stubSession(page)
+  await stubPreview(page)
+  let release: () => void = () => undefined
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/join-links/join', async (route) => {
+    await gate
+    await route.fulfill({
+      status: 429,
+      contentType: 'application/problem+json',
+      body: JSON.stringify({ status: 429, code: 'RATE_LIMITED' }),
+    })
+  })
+  await openJoin(page)
+  await fillForm(page)
+  const idle = await boxOf(page.getByRole('button', { name: en.join.submit }))
+
+  // when the visitor submits
+  await page.getByRole('button', { name: en.join.submit }).click()
+
+  // then the busy button is no narrower than the idle one
+  const busy = page.getByRole('button', { name: en.join.submitting })
+  await expect(busy).toBeDisabled()
+  const busyBox = await boxOf(busy)
+  expect(busyBox.width).toBeGreaterThanOrEqual(idle.width - 0.5)
+  release()
+  await expect(page.getByRole('alert')).toBeVisible()
+})

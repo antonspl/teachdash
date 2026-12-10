@@ -39,8 +39,13 @@ export type AuthContextValue = {
   logout: () => Promise<void>
   clearLoggedOut: () => void
   setPasswordWithLink: (token: string, password: string) => Promise<User>
-  // Joins a teacher by a link, then loads the person; resolves with the user.
-  joinWithLink: (token: string, details?: JoinDetails) => Promise<User>
+  // Joins a teacher by a link, then loads the person; resolves with the user, or with
+  // undefined when the join worked but loading the person failed (status `error`). It
+  // rejects only when the join itself failed.
+  joinWithLink: (
+    token: string,
+    details?: JoinDetails,
+  ) => Promise<User | undefined>
   updateProfile: (
     name: string,
     timeZone: string,
@@ -125,14 +130,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (token: string, details?: JoinDetails) => {
       await joinWithToken(token, details)
       // The join answers with an id only. When /me fails now, the account and the
-      // session exist, so the status becomes `error` and `retry` loads them.
+      // session exist, so the status becomes `error` and `retry` loads them; the join is
+      // done, so this is not a failure of the join.
       try {
         const user = await readUser(await apiRequest('me'))
         setState({ status: 'user', user })
         return user
-      } catch (error) {
+      } catch {
         setState({ status: 'error' })
-        throw error
+        return undefined
       }
     },
     [],

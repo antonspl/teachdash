@@ -107,16 +107,24 @@ export function JoinPage() {
     }
   }, [state, joined, navigate])
 
-  // After a refusal or a spent link the pressed Join button is gone: focus the heading.
+  // After a refusal or a spent link the pressed Join or submit button is gone: focus the
+  // heading.
   useEffect(() => {
     if (buttonGone) {
       titleRef.current?.focus()
     }
   }, [buttonGone])
 
+  // "Try again" gives way to "Loading…": the heading takes focus, whatever the answer is.
   function retryCheck() {
+    titleRef.current?.focus()
     setCheck({ kind: 'checking' })
     setAttempt((value) => value + 1)
+  }
+
+  function retrySession() {
+    titleRef.current?.focus()
+    retry()
   }
 
   function body(): ReactNode {
@@ -124,7 +132,9 @@ export function JoinPage() {
       return <Text>{t('ui.loading')}</Text>
     }
     if (state.status === 'error') {
-      return <ErrorWithRetry message={t('startup.error')} onRetry={retry} />
+      return (
+        <ErrorWithRetry message={t('startup.error')} onRetry={retrySession} />
+      )
     }
     if (state.status === 'user' && joined !== undefined) {
       // The join is done and the cabinet is opening: no other view in between.
@@ -211,7 +221,10 @@ export function JoinPage() {
             token={token}
             teacher={check.teacher}
             onJoin={setJoined}
-            onInvalid={() => setCheck({ kind: 'invalid' })}
+            onInvalid={() => {
+              setCheck({ kind: 'invalid' })
+              setButtonGone(true)
+            }}
             joinWithLink={joinWithLink}
           />
         )
@@ -271,6 +284,8 @@ function StudentJoin({
   function join() {
     void run(
       async () => {
+        // It resolves once the join answered, also when loading the person then failed:
+        // the join is done, so the retry of that load opens the cabinet.
         await joinWithLink(token)
         onJoined(teacher)
       },

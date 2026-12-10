@@ -42,6 +42,10 @@ test('[web-auth/R7-S1] A visitor joins with a real link and lands in the student
   await expect(
     page.getByText(en.join.joined.replace('{{teacher}}', teacher.name)),
   ).toBeVisible()
+  // the pressed submit is gone: focus is on the cabinet title (design.md A11y)
+  await expect(
+    page.getByRole('heading', { level: 1, name: en.cabinet.student }),
+  ).toBeFocused()
   await page.reload()
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expect(page.getByText(/You joined/)).toHaveCount(0)
@@ -97,6 +101,8 @@ test('[web-auth/R8-S7] The status shows once', async ({
   )
   await expect(status).toBeVisible()
   const cabinet = page.getByRole('heading', { name: en.cabinet.student })
+  // the pressed Join button is gone: focus is on the cabinet title (design.md A11y)
+  await expect(cabinet).toBeFocused()
 
   // when the student goes to the profile page and back with the Back button
   await goToProfile(page)
