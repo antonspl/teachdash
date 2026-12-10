@@ -178,11 +178,18 @@ test('[web-client/R36-S1] The rail shows the wordmark, the role item and the Pro
       const first =
         language === 'en' ? item : cabinets.find((c) => c[0] === role)![3]
       expect(links.map((link) => link.textContent)).toEqual(
-        role === 'TEACHER' ? [first, copy.rail.students] : [first],
+        role === 'TEACHER'
+          ? [first, copy.rail.students]
+          : role === 'STUDENT'
+            ? [first, copy.rail.teachers]
+            : [first],
       )
       expect(links[0].getAttribute('href')).toBe(path)
       if (role === 'TEACHER') {
         expect(links[1].getAttribute('href')).toBe('/teacher/students')
+      }
+      if (role === 'STUDENT') {
+        expect(links[1].getAttribute('href')).toBe('/student/teachers')
       }
       for (const link of links) expect(link.querySelector('svg')).toBeTruthy()
       const rail = nav.parentElement!
@@ -225,9 +232,9 @@ test('[web-client/R36-S2] The tab bar follows main and changes to the rail at 64
       expect(menuButton.querySelector('svg')).toBeTruthy()
       expect(menuButton.getAttribute('aria-haspopup')).toBe('menu')
       const links = within(nav).getAllByRole('link')
-      expect(links).toHaveLength(role === 'TEACHER' ? 2 : 1)
+      expect(links).toHaveLength(role === 'ADMIN' ? 1 : 2)
       expect(links[0]).toBe(link)
-      expect(nav.dataset.columns).toBe(role === 'TEACHER' ? '3' : '2')
+      expect(nav.dataset.columns).toBe(role === 'ADMIN' ? '2' : '3')
       expect(within(nav).getAllByRole('button')).toEqual([menuButton])
       expect(screen.queryByRole('banner')).toBeNull()
       expect(screen.queryByText('teachdash')).toBeNull()
@@ -516,6 +523,7 @@ test.each([false, true])(
     fireEvent.click(
       within(screen.getByRole('navigation', { name: en.rail.label })).getByRole(
         'link',
+        { name: en.cabinet.student },
       ),
     )
 
@@ -1091,7 +1099,7 @@ test('[web-profile/R1-S8] The rail item replaces Back to cabinet at 64rem and wi
     // then
     expect(screen.queryByRole('banner')).toBeNull()
     expect(screen.queryByRole('button', { name: /^Back:/ })).toBeNull()
-    const item = within(nav).getByRole('link')
+    const item = within(nav).getByRole('link', { name: title })
     expect(item.getAttribute('href')).toBe(target)
 
     // when

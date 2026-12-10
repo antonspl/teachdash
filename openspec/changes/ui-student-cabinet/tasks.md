@@ -2,13 +2,13 @@
 
 Each task lands its tests with "[<scenario ID>]" at the start of the title. Targeted Playwright: desktop-chromium, `--grep-invert zshots`.
 
-- [ ] 1.1 `api/studentTeachers.ts` (`listMyTeachers`, `Array.isArray` check) and the route `/student/teachers` under `RequireRole` STUDENT in `AppFrame`
-- [ ] 1.2 `StudentTeachersPage`: reading `TitleBar` with the h1 `rail.teachers`, `<FrameBanner />` under it, the teacher's name as one plain `Text` line (no `List` or `ListItem` card), loading, empty and load-error states with `ErrorWithRetry` (error and busy "Try again" stay while a retry is pending, focus on the button after a failed retry, on the h1 after a successful one), a non-list 200 as a load error, `LiveStatus` ("Teacher: {{name}}" or the empty text)
-- [ ] 1.3 `Rail.tsx`: the student's items cabinet (`home`, match `/student` with `end: true`), Teachers (`people`, `rail.teachers`, `/student/teachers`), Profile; three tab-bar columns by item count; one `aria-current` at most
-- [ ] 1.4 i18n: `studentTeachers.empty`, `.loadFailed`, `.announce` (en and ru)
-- [ ] 1.5 Update the tests that name the student's single item or two columns: `src/frame.test.tsx`, `e2e/rail.spec.ts` (ru label fit, role link counts), `src/App.test.tsx`, `src/ruPages.test.tsx`, to the modified web-client R36-S1, S2, S12, S26
-- [ ] 1.6 Tests: [web-student-teachers/R1-S1] to [web-student-teachers/R1-S10], [web-client/R36-S1], [web-client/R36-S2] (three items on one row at 360 and 320, en and ru), [web-client/R36-S12], [web-client/R36-S26], [web-client/R36-S29]
-- [ ] 1.7 Add `web-student-teachers` to `FRONTEND_CAPABILITIES` in `scripts/check-scenario-coverage.sh`
+- [x] 1.1 `api/studentTeachers.ts` (`listMyTeachers`, `Array.isArray` check) and the route `/student/teachers` under `RequireRole` STUDENT in `AppFrame`
+- [x] 1.2 `StudentTeachersPage`: reading `TitleBar` with the h1 `rail.teachers`, `<FrameBanner />` under it, the teacher's name as one plain `Text` line (no `List` or `ListItem` card), loading, empty and load-error states with `ErrorWithRetry` (error and busy "Try again" stay while a retry is pending, focus on the button after a failed retry, on the h1 after a successful one), a non-list 200 as a load error, `LiveStatus` ("Teacher: {{name}}" or the empty text)
+- [x] 1.3 `Rail.tsx`: the student's items cabinet (`home`, match `/student` with `end: true`), Teachers (`people`, `rail.teachers`, `/student/teachers`), Profile; three tab-bar columns by item count; one `aria-current` at most
+- [x] 1.4 i18n: `studentTeachers.empty`, `.loadFailed`, `.announce` (en and ru)
+- [x] 1.5 Update the tests that name the student's single item or two columns: `src/frame.test.tsx`, `e2e/rail.spec.ts` (ru label fit; `src/App.test.tsx` and `src/ruPages.test.tsx` not needed: they name no student item count and still pass), to the modified web-client R36-S1, S2, S12, S26
+- [x] 1.6 Tests: [web-student-teachers/R1-S1] to [web-student-teachers/R1-S10], [web-client/R36-S1], [web-client/R36-S2] (three items on one row at 360 and 320, en and ru), [web-client/R36-S12], [web-client/R36-S26], [web-client/R36-S29]
+- [x] 1.7 Add `web-student-teachers` to `FRONTEND_CAPABILITIES` in `scripts/check-scenario-coverage.sh`
 
 Slice run: `cd frontend && npx vitest run` and `npx playwright test --project=desktop-chromium --grep-invert zshots rail`, then `scripts/check-scenario-coverage.sh`.
 

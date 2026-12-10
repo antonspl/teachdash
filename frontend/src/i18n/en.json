@@ -135,6 +135,11 @@
     "copied": "Copied.",
     "copyByHand": "The link could not be copied. It is selected, so you can copy it by hand."
   },
+  "studentTeachers": {
+    "empty": "You do not have a teacher. To join one, open the link the teacher gave you.",
+    "loadFailed": "Your teacher could not be loaded.",
+    "announce": "Teacher: {{name}}"
+  },
   "students": {
     "add": "Add student",
     "table": "Students",
