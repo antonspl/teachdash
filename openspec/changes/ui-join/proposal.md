@@ -29,6 +29,12 @@ Source: issue #37 (redesign step, the join link on both sides) with the join-for
 23. A signed-in student with an invalid link sees the invalid banner and a "Go to your cabinet" link, no "Sign in" link (R8-S4).
 24. The one-time "You joined" status is passed as navigation state and cleared by replacing the history entry (R8-S7); `CabinetPage` copies it in a `useState` initialiser, so React strict mode does not lose it.
 
+Engineer decisions of 2026-12-10, after seeing slices 1-3:
+
+25. Slice 3 changed the existing `[web-client/R27-S9]` test (`frontend/src/styles/cssRules.test.ts`: `JoinPage` added to the `fullWidth` users). Keep it and make the spec match: `web-client` R27 is modified in the delta, with R27-S9 listing `JoinPage`, plus the slice-4 "Join {teacher}" button, which `design.md` "UI design" gives as full width. Reason: the join page reuses the login form layout with its full-width button, and spec and test must agree. This makes 6 requirements, the limit.
+26. `[web-client/R20-S11]` (the Profile-menu language choice returns focus to the Profile button) gets a task and its test in slice 4 (task 4.6). Reason: the scenario was added to the delta without a task or a test.
+27. Slice 2 added `src/ui/Panel` (the box of the join-link panel's states with no link in it): keep it, record it in `design.md` and in `.agents/design/design-code.md`. Reason: the loading, load error and no-link states need the issued-link box look without a link, and the reserved height keeps the content below from jumping.
+
 ## Research angles
 
 - UI (`frontend-researcher-1`, `.agents/reports/ui-join/frontend-researcher-1.md`): the layout of the teacher's link (disclosure panel in the page, the `IssuedLink` box generalised), the join page states, copy, the confirmations, `EMAIL_TAKEN` and the missing login return address. Conclusion: all of it is built from existing components and tokens; new are one header button, the generalised `IssuedLink`, the join page and its i18n keys.
@@ -43,7 +49,8 @@ A teacher has no way to see, create, replace or turn off their join link in the 
 - `web-teacher-students` R4: the "Join link" button and panel on `/teacher/students`.
 - `web-auth` R7 and R8: the `/join` page for a visitor and for a signed-in person.
 - `web-client` R43 and R20 (modified): the public frame also serves the join page, and R20 lets the band language select show on `/join` for a signed-in person.
-- Frontend only: `api/joinLink.ts`, `JoinPage`, `joinWithLink` in `AuthProvider`, `StudentsPage` header and panel, generalised `IssuedLink`, `CabinetPage` one-time status, route `/join`, i18n (`students.joinLink.*`, `join.*`, `errors.RATE_LIMITED`), the design-code updates of task 1.5 in `.agents/design/design-code.md` (Icons `link`, Page header, Data table note, Login and set-password), an e2e helper for a teacher's join link.
+- `web-client` R27 (modified, decision 25): the full-width button variant is also used by the join page's submit and its "Join {teacher}" button (R27-S9).
+- Frontend only: `api/joinLink.ts`, `JoinPage`, `joinWithLink` in `AuthProvider`, `StudentsPage` header and panel, generalised `IssuedLink`, `src/ui/Panel` (decision 27), `CabinetPage` one-time status, route `/join`, i18n (`students.joinLink.*`, `join.*`, `errors.RATE_LIMITED`), the design-code updates of task 1.5 in `.agents/design/design-code.md` (Icons `link`, Page header, Data table note, Login and set-password) and its `Panel` entry (decision 27), an e2e helper for a teacher's join link.
 
 ## Out of scope
 
@@ -54,4 +61,4 @@ A teacher has no way to see, create, replace or turn off their join link in the 
 
 ## Impact
 
-Specs: `web-teacher-students` R4 (new), `web-auth` R7 and R8 (new), `web-client` R43 and R20 (modified); 5 requirements in total. Design docs: `.agents/design/design-code.md` (Icons: `link` also names the teacher's "Join link" button; Page header: a quiet button may sit beside the primary action; Data table: the issued-link box note and the inline join-link panel; Login and set-password: the join page uses the same frame, and the signed-in `/join` page keeps the band select). Tests: new Vitest and Playwright tests only; `frontend/e2e/accounts.ts` gets a join-link helper.
+Specs: `web-teacher-students` R4 (new), `web-auth` R7 and R8 (new), `web-client` R43, R20 and R27 (modified); 6 requirements in total. Design docs: `.agents/design/design-code.md` (Icons: `link` also names the teacher's "Join link" button; Page header: a quiet button may sit beside the primary action; Data table: the issued-link box note, the inline join-link panel and `Panel` for its states with no link; Login and set-password: the join page uses the same frame, and the signed-in `/join` page keeps the band select). Tests: new Vitest and Playwright tests, and the existing `[web-client/R27-S9]` test in `frontend/src/styles/cssRules.test.ts` lists `JoinPage` among the full-width users (decision 25); `frontend/e2e/accounts.ts` gets a join-link helper.

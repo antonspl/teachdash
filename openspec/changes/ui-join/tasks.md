@@ -28,7 +28,7 @@ Slice run: Vitest for the page and targeted Playwright (desktop-chromium, `--gre
 - [x] 3.2 States: waiting, startup error (`startup.error` with `retry`, R7-S15), no token (visitor: "Sign in" link; signed in: cabinet link; the token check before the role check, R7-S3), checking, invalid, check failed (`ErrorWithRetry`), visitor form; a ref marks a running or finished join so the user change after `joinWithLink` does not show the student view (R7-S1, R7-S16); constant h1 with `tabIndex=-1`, the teacher's name in a muted line
 - [x] 3.3 The form: name, email, time zone (browser zone preselected), native language (`LanguageSelect`, no preselected value, `join.languageHint`, `languages.required` before any request), password and repeat with the R14 hints, autocomplete tokens, busy submit, `useFieldErrors`; the language select shows its own error and "Try again" when the list fails (R7-S17); banners for `EMAIL_TAKEN` (with the "Sign in" link, focus on email), 410, 429 and other errors, values kept; "Already have an account? Sign in"
 - [x] 3.4 Success: `joinWithLink`, navigate to `/student` with the one-time state (also after the retry of R7-S16); `CabinetPage` copies the state in a `useState` initialiser and shows "You joined {teacher}." once and replaces the history entry without the state
-- [x] 3.5 Tests: [web-auth/R7-S1] to [web-auth/R7-S17], [web-client/R43-S8] and the join cases of [web-client/R20-S1] and [web-client/R20-S3] (frame tests in a new test file, not at the end of `frame.test.tsx`)
+- [x] 3.5 Tests: [web-auth/R7-S1] to [web-auth/R7-S17], [web-client/R43-S8] and the join cases of [web-client/R20-S1] and [web-client/R20-S3] (frame tests in a new test file, not at the end of `frame.test.tsx`); the existing [web-client/R27-S9] test lists `JoinPage` among the full-width users (decision 25)
 
 - [x] 3.6 Add the join-page and cabinet shots to the zshots spec: `join-visitor-form-en`, `join-invalid-en`, `join-no-token-en`, `join-visitor-errors-en`, `student-joined-en` (shot list)
 
@@ -36,11 +36,12 @@ Slice run: Vitest for `JoinPage` and targeted Playwright (desktop-chromium, `--g
 
 ## 4. Join page for a signed-in person (frontend/)
 
-- [ ] 4.1 Signed-in student (the page cannot know whether they have a teacher): "You are signed in as {name}." and the "Join {teacher}" button, no join on page open, busy label, failed join alert
+- [ ] 4.1 Signed-in student (the page cannot know whether they have a teacher): "You are signed in as {name}." and the full-width "Join {teacher}" button (R27-S9), no join on page open, busy label, failed join alert
 - [ ] 4.2 After a refused press (`ALREADY_ENROLLED` neutral, `STUDENT_EXISTS` danger): the button replaced by the message and the cabinet link, focus on the h1; 410 shows the invalid banner with the cabinet link
 - [ ] 4.3 Teacher or admin: neutral message and the cabinet link (`/teacher` or `/admin`), no form, no Log out, no preview request
 - [ ] 4.4 Tests: [web-auth/R8-S1] to [web-auth/R8-S7]
 - [ ] 4.5 Add the signed-in shots to the zshots spec: `join-student-en`, `join-student-already-enrolled-en`, `join-student-exists-en`, `join-staff-en`
+- [ ] 4.6 Profile menu language choice (decision 26): choosing a language in the Profile menu re-renders at once and returns focus to the Profile button, never `<body>`; test [web-client/R20-S11] for a signed-in teacher, student and admin (Playwright, desktop-chromium, `--grep-invert zshots`)
 
 Slice run: Vitest and targeted Playwright (desktop-chromium, `--grep-invert zshots`), then `scripts/check-scenario-coverage.sh`.
 
@@ -49,6 +50,6 @@ Slice run: Vitest and targeted Playwright (desktop-chromium, `--grep-invert zsho
 - [ ] 5.1 The test-runner runs the full suite on desktop-chromium, phone-chrome and phone-safari after the last slice
 - [ ] 5.2 Visual review of the agreed shot list and the live-check items
 - [ ] 5.3 Code review gate
-- [ ] 5.4 Archive the change in the same PR (sync `web-client` R43, `web-auth` R7 and R8 and `web-teacher-students` R4)
+- [ ] 5.4 Archive the change in the same PR (sync the 6 requirements: `web-teacher-students` R4, `web-auth` R7 and R8, `web-client` R43, R20 and R27)
 - [ ] 5.5 Mark the PR ready for the final code owner review
 - [ ] 5.6 Follow-ups, not in this change: file the issue for returning to the join page after login (decision 4); add the join page to `web-client` R36-S27 after PR #328 merges and `main` is merged in; remove the temporary zshots spec when the flow says so

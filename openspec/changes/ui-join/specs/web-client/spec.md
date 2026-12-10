@@ -133,3 +133,69 @@ The login, set-password and join pages SHALL show a native language select with 
 - **WHEN** the user chooses "Русский" in the menu
 - **THEN** the page re-renders in `ru` at once, and the focus is on the Profile button, not on `<body>`
 - **AND** `teachdash.lang` holds `ru` and `document.documentElement.lang` is `ru`
+
+### Requirement: R27 Button roles and states
+
+`Button` SHALL have the variants `primary`, `secondary`, `quiet`, `dangerText`, `muted`
+and `danger`, and no green variant. "Add teacher" (with its plus icon) and "Create
+teacher" SHALL be the primary variant (accent fill with `--color-on-accent` text). The
+danger variant SHALL fill with `--color-danger-action`. The row "Deactivate" button SHALL
+use `dangerText`. The confirmation dialog's "Deactivate" button SHALL use `danger`. The secondary
+variant SHALL have `--color-text` text. Every variant SHALL have hover (only under `@media (hover: hover)`), disabled and focus states, and an active state except the danger fill, made only of design tokens. The `icon` prop SHALL accept any icon of the
+shared set, and a button that leads with an icon SHALL start its padding
+`--button-icon-inset` closer to the edge than `--space-group`. A full-width variant for
+phones SHALL be used only by the lone primary button of the public pages (R43).
+
+#### Scenario: web-client/R27-S1 Add teacher and Create teacher are the accent primary
+- **GIVEN** a logged-in admin on `/admin`
+- **WHEN** the "Add teacher" button and, in the open dialog, the "Create teacher" button are read by role and name
+- **THEN** each has the primary class of `Button`, and not any other variant class
+- **AND** the primary rule fills with `--color-accent` and sets `--color-on-accent` text
+
+#### Scenario: web-client/R27-S2 There is no success variant
+- **GIVEN** `Button.tsx` and `Button.module.css`, read as text
+- **WHEN** the variants are read
+- **THEN** the variant type is `'primary' | 'secondary' | 'quiet' | 'dangerText' | 'muted' | 'danger'`
+- **AND** the CSS has no `.success` rule and no token starting `--color-action-success`
+
+#### Scenario: web-client/R27-S3 The danger rule fills with the danger action colour
+- **GIVEN** `Button.module.css`, read as text
+- **WHEN** the `.danger` rule is read
+- **THEN** it fills and edges with `--color-danger-action` and sets `--color-on-accent` text
+
+#### Scenario: web-client/R27-S4 The row Deactivate button stays a danger button
+- **GIVEN** an admin page with an active teacher
+- **WHEN** the row "Deactivate" button is read by role and name, and the confirmation dialog is opened to read its "Deactivate" button
+- **THEN** the row button has the `dangerText` class of `Button` and the dialog button has the `danger` class
+
+#### Scenario: web-client/R27-S5 The new variants have their own look
+- **GIVEN** `Button.tsx` and `Button.module.css`, read as text, and a `Button` rendered with each of `quiet`, `dangerText` and `muted` in a unit test
+- **WHEN** each button's classes and the CSS rules are read
+- **THEN** each carries its own variant class and no other, and the label is shown
+- **AND** `quiet` is transparent with `--color-text` text and the `--color-surface-sunken` hover fill, `dangerText` has `--color-danger-text` text and a `--color-danger-background` hover fill, and `muted` has `--color-text-muted` text that goes to `--color-text` on hover; both have an active fill of `--color-neutral-background`
+
+#### Scenario: web-client/R27-S6 The secondary button has text colour
+- **GIVEN** `Button.module.css`, read as text
+- **WHEN** the `.secondary` rule is read
+- **THEN** its text colour is `--color-text`, its fill `--color-surface` and its border `--color-control-border`
+- **AND** no rule of a variant other than `primary` uses `--color-accent` as a text colour
+
+#### Scenario: web-client/R27-S7 Every button state is a token
+- **GIVEN** `Button.module.css`, read as text
+- **WHEN** the base, hover, active and disabled rules are read
+- **THEN** the base has `min-height: var(--control-height)`, `padding: 0 var(--space-group)`, `font-weight: var(--weight-strong)` and `line-height: var(--line-height-tight)`
+- **AND** hover (on an enabled button only) is `--color-accent-hover` for primary, `--color-surface-sunken` for secondary and quiet, and `--color-danger-action-hover` for danger; active is `--color-accent-active` for primary and `--color-neutral-background` for secondary, quiet, `dangerText` and `muted`, and the danger fill has no active step; primary and danger change fill and border together on hover and active, and every hover rule is inside `@media (hover: hover)`
+- **AND** disabled is `opacity: var(--opacity-disabled)` with `cursor: not-allowed`, and the transitions use `--duration-fast` on `background-color`, `border-color`, `color` and `opacity` only
+
+#### Scenario: web-client/R27-S8 The icon prop takes any icon and insets an icon-led button
+- **GIVEN** `Button` rendered with `icon` set to the plus and to other icons of the shared set (a unit test), and `Button.module.css` read as text
+- **WHEN** the markup and the rules are read
+- **THEN** each icon is the first child, `aria-hidden="true"` and `focusable="false"`, with its own path from the icon table, and the button has the icon-led class; a button without an icon has no such class
+- **AND** the icon-led rule has `padding-inline-start: calc(var(--space-group) - var(--button-icon-inset))`, written with logical properties and without `:has`, and the gap stays `--space-inline`
+- **AND** "Add teacher" has the icon-led class and "Create teacher" does not
+
+#### Scenario: web-client/R27-S9 The full-width variant is for the lone submit on phones
+- **GIVEN** `Button.module.css` and the TSX files under `frontend/src`, read as text
+- **WHEN** the full-width rule and its uses are read
+- **THEN** the rule is inside `@media (max-width: 63.999rem)` and makes the button fill its row, and above that width the button keeps its natural width
+- **AND** only the submit buttons of `LoginPage`, `SetPasswordPage` and `JoinPage` and the "Join {teacher}" button of `JoinPage` use it, so the files that use it are exactly `LoginPage.tsx`, `SetPasswordPage.tsx` and `JoinPage.tsx`, and the `ButtonRow` rules do not set a width
