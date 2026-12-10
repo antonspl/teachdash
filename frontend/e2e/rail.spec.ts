@@ -1674,3 +1674,44 @@ test('[web-client/R36-S26] A touch press on Courses does not fill Students', asy
   await touch('pointerup')
   await expect.poll(() => fill(courses)).not.toBe(pressed)
 })
+
+test("[web-client/R36-S26] A touch press on the student's cabinet link does not fill Teachers", async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
+  await actAsStudent(page)
+  await page.goto('/student/teachers')
+  const nav = page.getByRole('navigation', { name: en.rail.label })
+  const cabinet = nav.getByRole('link', { name: en.cabinet.student })
+  const teachers = nav.getByRole('link', { name: en.rail.teachers })
+  const pressed = await tokenOf(
+    page,
+    'background-color',
+    '--color-tabbar-pressed',
+  )
+  const fill = (item: Locator) =>
+    item.evaluate((node) => getComputedStyle(node).backgroundColor)
+  const touch = (type: string) =>
+    cabinet.evaluate(
+      (node, kind) =>
+        node.dispatchEvent(
+          new PointerEvent(kind, {
+            bubbles: true,
+            pointerType: 'touch',
+            isPrimary: true,
+          }),
+        ),
+      type,
+    )
+  await expect(cabinet).toBeVisible()
+  await page.mouse.move(0, 0)
+  const before = await fill(teachers)
+  await touch('pointerdown')
+  await expect.poll(() => fill(cabinet)).toBe(pressed)
+  expect(await fill(teachers)).toBe(before)
+  await touch('pointerup')
+  await expect.poll(() => fill(cabinet)).not.toBe(pressed)
+})

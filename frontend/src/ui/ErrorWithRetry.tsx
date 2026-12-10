@@ -14,7 +14,8 @@ export function ErrorWithRetry({
   message: string
   onRetry: () => void
   retryVariant?: 'primary' | 'secondary'
-  // A retry is pending: the error and the button stay, the button is busy.
+  // A retry is pending: the error and the button stay, the button keeps its label and focus, is
+  // aria-disabled (not native disabled, which drops focus to <body>) and ignores presses.
   busy?: boolean
   // For a page that puts focus back on the button after a failed retry.
   retryRef?: Ref<HTMLButtonElement>
@@ -26,8 +27,10 @@ export function ErrorWithRetry({
       <Button
         ref={retryRef}
         variant={retryVariant}
-        busy={busy}
-        onClick={onRetry}
+        ariaDisabled={busy}
+        onClick={() => {
+          if (!busy) onRetry()
+        }}
       >
         {t('ui.tryAgain')}
       </Button>

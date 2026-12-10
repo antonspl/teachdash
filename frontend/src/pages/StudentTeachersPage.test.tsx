@@ -218,16 +218,23 @@ test('[web-student-teachers/R1-S4] The teacher fails to load and Try again works
     button().focus()
     fireEvent.click(button())
 
-    // then the error and the busy button stay
+    // then the error and the button stay: same label, aria-disabled, focused, one request
     await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('true'))
     expect(screen.getByRole('alert')).toBeTruthy()
+    expect(button().getAttribute('aria-disabled')).toBe('true')
+    expect(button().disabled).toBe(false)
+    expect(document.activeElement).toBe(button())
+    const sent = calls('student/teachers').length
+    fireEvent.click(button())
+    expect(calls('student/teachers')).toHaveLength(sent)
+    expect(document.activeElement).toBe(button())
 
     // when the retry fails
     held.finish(failing())
 
     // then focus is on the button
-    await waitFor(() => expect(button().disabled).toBe(false))
-    expect(button().getAttribute('aria-busy')).toBeNull()
+    await waitFor(() => expect(button().getAttribute('aria-busy')).toBeNull())
+    expect(button().getAttribute('aria-disabled')).toBeNull()
     expect(screen.getByRole('alert')).toBeTruthy()
     expect(document.activeElement).toBe(button())
 
@@ -289,9 +296,21 @@ test('[web-student-teachers/R1-S5] The result is announced', async () => {
   open()
   await screen.findByRole('alert')
   expect(status().textContent).toBe('')
+  const texts: string[] = []
+  const observer = new MutationObserver(() =>
+    texts.push(status().textContent ?? ''),
+  )
+  observer.observe(status(), {
+    childList: true,
+    characterData: true,
+    subtree: true,
+  })
   backend(anna)
   fireEvent.click(tryAgain())
   await waitFor(() => expect(status().textContent).toBe('Teacher: Anna Smith'))
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  observer.disconnect()
+  expect(texts.filter((text) => text !== '')).toEqual(['Teacher: Anna Smith'])
 })
 
 test('[web-student-teachers/R1-S6] The name wraps inside its line', async () => {

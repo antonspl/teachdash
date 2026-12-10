@@ -207,7 +207,6 @@ function TeacherView({ teacherId }: { teacherId: string }) {
       />
       <PageContent ref={content}>
         <FrameBanner />
-        <LiveStatus message={announce} />
         {notFound ? (
           <>
             <StatusMessage tone="danger">
@@ -234,6 +233,7 @@ function TeacherView({ teacherId }: { teacherId: string }) {
           <Text>{emptyText}</Text>
         ) : null}
       </PageContent>
+      <LiveStatus message={announce} />
       {shown && students && students.length > 0 ? (
         <DataTable label={t('students.table')} columns={columns}>
           {students.map((student) => (

@@ -552,9 +552,14 @@ test('[web-admin-teachers/R7-S8] The students fail to load and Try again works',
     button().focus()
     fireEvent.click(button())
 
-    // then the error and the busy button stay, focus stays on the button
+    // then the error and the button stay: aria-disabled, not native, one request, focus kept
     await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('true'))
     expect(screen.getByRole('alert')).toBeTruthy()
+    expect(button().getAttribute('aria-disabled')).toBe('true')
+    expect(button().disabled).toBe(false)
+    const sent = calls('students').length
+    fireEvent.click(button())
+    expect(calls('students')).toHaveLength(sent)
     expect(document.activeElement).toBe(button())
 
     // when the retry fails
@@ -885,9 +890,18 @@ test('[web-admin-teachers/R7-S15] Session ends on the teacher page', async () =>
   backend(failing)
   open()
   await screen.findByRole('alert')
-  backend(() => problem(401, 'UNAUTHENTICATED'), list(teacher()), {
-    me: () => problem(401, 'UNAUTHENTICATED'),
-  })
+  let ended = true
+  backend(
+    () => (ended ? problem(401, 'UNAUTHENTICATED') : some()),
+    list(teacher()),
+    {
+      me: () => (ended ? problem(401, 'UNAUTHENTICATED') : user('ADMIN')),
+      'auth/login': () => {
+        ended = false
+        return user('ADMIN')
+      },
+    },
+  )
 
   // when
   fireEvent.click(tryAgain())
@@ -895,6 +909,16 @@ test('[web-admin-teachers/R7-S15] Session ends on the teacher page', async () =>
   // then
   expect(await heading(en.login.title)).toBeTruthy()
   expect(await screen.findByText(en.login.sessionEnded)).toBeTruthy()
+
+  // and after logging in again the admin's page is shown
+  fireEvent.change(screen.getByLabelText(en.login.email), {
+    target: { value: 'a@example.com' },
+  })
+  fireEvent.change(screen.getByLabelText(en.login.password), {
+    target: { value: 'secret-pass' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: en.login.submit }))
+  expect(await heading(en.rail.teachers)).toBeTruthy()
   cleanup()
 
   // and a reload that gets 401 does the same

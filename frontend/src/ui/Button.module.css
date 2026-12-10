@@ -151,6 +151,12 @@
   cursor: not-allowed;
 }
 
+/* Pending but still focusable: dimmed like a disabled button, with no hover or press fill. */
+.button[aria-disabled='true'] {
+  opacity: var(--opacity-disabled);
+  pointer-events: none;
+}
+
 @media (max-width: 63.999rem) {
   .fullWidth {
     width: 100%;
