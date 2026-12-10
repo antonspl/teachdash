@@ -119,6 +119,12 @@ public class CourseRepository {
 				.update();
 	}
 
+	public void deleteAssignments(UUID courseId) {
+		jdbc.sql("delete from course_assignments where course_id = :courseId")
+				.param("courseId", courseId)
+				.update();
+	}
+
 	private static Course mapCourse(ResultSet rs, int rowNum) throws SQLException {
 		return new Course(
 				rs.getObject("id", UUID.class),
