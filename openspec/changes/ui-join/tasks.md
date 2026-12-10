@@ -14,11 +14,11 @@ Slice run: `cd frontend && npx vitest run` and the existing `IssuedLink` and adm
 
 ## 2. Teacher's join link panel (frontend/)
 
-- [ ] 2.1 `StudentsPage` header: `ButtonRow` with the quiet "Join link" (icon `link`, `aria-expanded`, `aria-controls`, disabled while a panel request runs) then "Add student"; the panel state (closed on arrival, load on each opening, one request at a time; the disabled toggle and the busy-disable pattern of `StudentsPage` row actions)
-- [ ] 2.2 Panel states: loading, load error with "Try again", no link with "Create link", the link with Copy, "Replace link" (no confirm, visible note, success status), "Turn off"; expiry note through `Intl.DateTimeFormat`; busy labels, all panel buttons disabled while one request runs; focus after Create (the link field, with the status "The join link is created."), Replace (stays), Turn off (Create link)
-- [ ] 2.3 Turn off `Dialog`: "Keep link" first and focused, danger "Turn off link", busy and error states, Escape rules
-- [ ] 2.4 Tests: [web-teacher-students/R4-S1] to [web-teacher-students/R4-S13] (R4-S12 and the keyboard cases in Playwright at 360 and 1280; the rest in Vitest or Playwright, one test per scenario)
-- [ ] 2.5 Add the job to the zshots spec for the teacher shots (the temporary `frontend/e2e/zshots.spec.ts` of `.agents/zshots.md`): `students-join-link-open-en`, the crops, the `IssuedLink` regression crop and the before shot in the shot list
+- [x] 2.1 `StudentsPage` header: `ButtonRow` with the quiet "Join link" (icon `link`, `aria-expanded`, `aria-controls`, disabled while a panel request runs) then "Add student"; the panel state (closed on arrival, load on each opening, one request at a time; the disabled toggle and the busy-disable pattern of `StudentsPage` row actions)
+- [x] 2.2 Panel states: loading, load error with "Try again", no link with "Create link", the link with Copy, "Replace link" (no confirm, visible note, success status), "Turn off"; expiry note through `Intl.DateTimeFormat`; busy labels, all panel buttons disabled while one request runs; focus after Create (the link field, with the status "The join link is created."), Replace (stays), Turn off (Create link)
+- [x] 2.3 Turn off `Dialog`: "Keep link" first and focused, danger "Turn off link", busy and error states, Escape rules
+- [x] 2.4 Tests: [web-teacher-students/R4-S1] to [web-teacher-students/R4-S13] (R4-S12 and the keyboard cases in Playwright at 360 and 1280; the rest in Vitest or Playwright, one test per scenario)
+- [x] 2.5 Add the job to the zshots spec for the teacher shots (the temporary `frontend/e2e/zshots.spec.ts` of `.agents/zshots.md`): `students-join-link-open-en`, the crops, the `IssuedLink` regression crop and the before shot in the shot list
 
 Slice run: Vitest for the page and targeted Playwright (desktop-chromium, `--grep-invert zshots`) for the panel, then `scripts/check-scenario-coverage.sh`.
 
