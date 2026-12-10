@@ -33,11 +33,11 @@ The course page (web-content-structure R5) SHALL show, once the course and lesso
 - **AND** while the retry is pending the button is busy and keeps focus, and after the answer the table and the "Assign student" button are shown and focus is on "Assign student"
 
 #### Scenario: web-course-students/R1-S5 A 404 on the students request is the not-found state
-- **GIVEN** the course and the lesson requests answer 200 and `GET /api/teacher/courses/c1/students` answers 404 `NOT_FOUND` after the lessons were shown
+- **GIVEN** the course and the lesson requests answer 200 and `GET /api/teacher/courses/c1/students` answers 404 `NOT_FOUND` after the lessons were shown, and in a second run the students request is held until a lesson dialog (rename or delete) is open or a lesson move request is held, then answers 404 `NOT_FOUND`
 - **WHEN** the teacher opens the course page
 - **THEN** the `h1` reads "Course", even though the lessons table was shown a moment before, the page shows the message and the "Go to courses" link of web-content-structure R5-S6 and no "Add lesson" button, no lessons table and no section
 - **AND** a 401 on that request runs the session-ended flow of web-auth R6
-- **AND** in a second run the 404 arrives while a lesson dialog (rename or delete) is open or a lesson move is held: the not-found state replaces the page at once, the open dialog is gone, the late answer of the lesson request changes nothing, and focus is on the `h1` "Course" (web-content-structure R5-S6, as R1-S7)
+- **AND** in the second run the not-found state replaces the page at once, the open dialog is gone, the late answer of the lesson request changes nothing, and focus is on the `h1` "Course" (web-content-structure R5-S6, as R1-S7)
 
 #### Scenario: web-course-students/R1-S6 The assign dialog offers only students who are not assigned
 - **GIVEN** the teacher has the students "Anna Smith", "Boris Ivanov", "Zed" and "Zed" (two students with the same name and the emails "zed1@example.com" and "zed2@example.com"), and "Anna Smith" is assigned to the course
