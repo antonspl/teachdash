@@ -81,6 +81,9 @@ function backend(routes: Record<string, Route> = {}) {
     if (key === 'GET teacher/courses/c1/lessons') {
       return Promise.resolve(json([greetings, market]))
     }
+    if (key === 'GET teacher/courses/c1/students') {
+      return Promise.resolve(json([]))
+    }
     return Promise.resolve(problem(500, 'INTERNAL_ERROR'))
   })
 }

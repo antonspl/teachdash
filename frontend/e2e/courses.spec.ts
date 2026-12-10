@@ -551,6 +551,9 @@ test('[web-content-structure/R5-S1] A course title opens the course page', async
 })
 
 async function mockCoursePage(page: Page) {
+  await page.route('**/api/teacher/courses/c1/students', (route) =>
+    route.fulfill({ json: [] }),
+  )
   await page.route('**/api/teacher/courses/c1', (route) =>
     route.fulfill({
       json: {

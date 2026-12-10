@@ -42,3 +42,22 @@ test('[web-client/R29-S5] A busy label mirrors the name of the idle action it re
   expect(ru.adminTeachers.busy.reactivate).toBe('Повторная активация…')
   expect(ru.setPassword.submitting).toBe('Сохранение пароля…')
 })
+
+test('[web-course-students/R1-S16] The assign and unassign busy labels are nouns that end with the single ellipsis', () => {
+  const keys = [
+    'courseStudents.assignDialog.submitting',
+    'courseStudents.unassign.confirming',
+  ]
+  for (const key of keys) {
+    const english = enLeaves.get(key)
+    const russian = ruLeaves.get(key)
+    for (const text of [english, russian]) {
+      expect(text, key).toBeTruthy()
+      expect(text!.indexOf('…'), key).toBe(text!.length - 1)
+      expect(text!.endsWith('...'), key).toBe(false)
+    }
+    expect(russian, key).not.toBe(english)
+  }
+  expect(ru.courseStudents.assignDialog.submitting).toBe('Прикрепление…')
+  expect(ru.courseStudents.unassign.confirming).toBe('Открепление…')
+})

@@ -8,14 +8,21 @@ import {
 } from 'react-router'
 import { ApiError } from '../api/client'
 import { getCourse } from '../api/courses'
+import { listCourseStudents, type CourseStudent } from '../api/courseStudents'
 import { listLessons, moveLesson, type Lesson } from '../api/lessons'
 import { FrameBanner } from '../ui/AppFrame'
 import { Button } from '../ui/Button'
 import { ButtonRow } from '../ui/ButtonRow'
-import { DataTable, DataTableRow, type DataTableColumn } from '../ui/DataTable'
+import {
+  CellDetail,
+  DataTable,
+  DataTableRow,
+  type DataTableColumn,
+} from '../ui/DataTable'
 import { ErrorWithRetry } from '../ui/ErrorWithRetry'
 import { Page, PageContent } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
+import { Section } from '../ui/Section'
 import { StatusMessage } from '../ui/StatusMessage'
 import { Text } from '../ui/Text'
 import { TextLink } from '../ui/TextLink'
@@ -24,6 +31,7 @@ import {
   DeleteLessonDialog,
   RenameLessonDialog,
 } from './LessonDialogs'
+import { UnassignStudentDialog } from './UnassignStudentDialog'
 
 // The title the Courses list passes in the link state, so the h1 exists at navigation time.
 function stateTitle(state: unknown): string | undefined {
@@ -36,6 +44,9 @@ type Status =
   | { kind: 'moved'; title: string; position: number; total: number }
   | { kind: 'gone' }
   | { kind: 'error' }
+
+type StudentStatus =
+  { kind: 'assigned' | 'unassigned'; name: string } | { kind: 'notAssigned' }
 
 type RowButton = 'rename' | 'up' | 'down' | 'delete'
 
@@ -57,7 +68,7 @@ export function CoursePage() {
 }
 
 function CourseView({ courseId }: { courseId: string }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const location = useLocation()
   const navigate = useNavigate()
   const wide = useOutletContext<boolean>()
@@ -65,6 +76,19 @@ function CourseView({ courseId }: { courseId: string }) {
     { header: t('lessons.columns.title'), size: 'primary', narrow: 'primary' },
     {
       header: t('lessons.columns.actions'),
+      size: 'fit',
+      narrow: 'full',
+      kind: 'actions',
+    },
+  ] as const satisfies readonly DataTableColumn[]
+  const studentColumns = [
+    {
+      header: t('courseStudents.columns.name'),
+      size: 'primary',
+      narrow: 'primary',
+    },
+    {
+      header: t('courseStudents.columns.actions'),
       size: 'fit',
       narrow: 'full',
       kind: 'actions',
@@ -84,21 +108,81 @@ function CourseView({ courseId }: { courseId: string }) {
     lesson: Lesson
     opener: HTMLButtonElement
   }>()
+  // The assigned students are a request of their own: the lessons show while it is pending.
+  const [students, setStudents] = useState<CourseStudent[]>()
+  const [studentsError, setStudentsError] = useState(false)
+  const [studentsRetrying, setStudentsRetrying] = useState(false)
+  const [studentStatus, setStudentStatus] = useState<StudentStatus>()
+  const [unassigning, setUnassigning] = useState<{
+    student: CourseStudent
+    opener: HTMLButtonElement
+  }>()
   // Bumped when a reload has answered, so the pending focus runs after its render.
   const [settled, setSettled] = useState(0)
   // Set from a move press, or a delete answer, until the reload that follows has answered.
   const actionLock = useRef(false)
   const mounted = useRef(false)
   const loadSeq = useRef(0)
+  const studentsSeq = useRef(0)
+  // The students load once, after the course and the lessons have answered, and on their Retry.
+  const studentsStarted = useRef(false)
+  // Set when the students answer 404: the page is replaced and late answers change nothing.
+  const pageGone = useRef(false)
   // Set once the person has acted (an action or Retry) and so a not-found that follows
   // is a view change under them; a first load is not.
   const acted = useRef(false)
   const addButton = useRef<HTMLButtonElement>(null)
+  const assignButton = useRef<HTMLButtonElement>(null)
   // The row buttons by kind and lesson id, to give them focus.
   const [rowButtons] = useState(() => new Map<string, HTMLButtonElement>())
   const content = useRef<HTMLDivElement>(null)
   // Focus to give once the dialog that is closing has put its own focus back.
   const pendingFocus = useRef<() => HTMLElement | null | undefined>(undefined)
+
+  // A 404 here replaces the page at once, over an open lesson dialog or a running move too.
+  const loadStudents = useCallback(
+    async (byRetry: boolean) => {
+      studentsStarted.current = true
+      const seq = ++studentsSeq.current
+      if (byRetry) {
+        setStudentsRetrying(true)
+      }
+      let list: CourseStudent[] | undefined
+      let failure: unknown
+      try {
+        list = await listCourseStudents(courseId)
+      } catch (caught) {
+        failure = caught
+      }
+      if (!mounted.current || seq !== studentsSeq.current) {
+        return
+      }
+      setStudentsRetrying(false)
+      if (list) {
+        setStudents(list)
+        setStudentsError(false)
+        if (byRetry) {
+          pendingFocus.current = () => assignButton.current
+          setSettled((count) => count + 1)
+        }
+      } else if (isNotFound(failure)) {
+        // A late answer of a lesson request must not bring the page back.
+        pageGone.current = true
+        loadSeq.current++
+        acted.current = true
+        pendingFocus.current = () =>
+          document.querySelector('main h1') as HTMLElement
+        setCreating(undefined)
+        setRenaming(undefined)
+        setDeleting(undefined)
+        setUnassigning(undefined)
+        setNotFound(true)
+      } else {
+        setStudentsError(true)
+      }
+    },
+    [courseId],
+  )
 
   // The course and the lessons load together; a 404 from either one is the not-found
   // state, any other failure of either one is the load error. Only the newest load may
@@ -129,10 +213,13 @@ function CourseView({ courseId }: { courseId: string }) {
         setLoadError(true)
       } else {
         setLessons(list.value)
+        if (!studentsStarted.current) {
+          void loadStudents(false)
+        }
       }
       return course.status === 'fulfilled' && list.status === 'fulfilled'
     },
-    [courseId],
+    [courseId, loadStudents],
   )
 
   useEffect(() => {
@@ -146,7 +233,13 @@ function CourseView({ courseId }: { courseId: string }) {
 
   // Runs after the dialog that closed in the same render has returned its focus.
   useEffect(() => {
-    if (!creating && !renaming && !deleting && pendingFocus.current) {
+    if (
+      !creating &&
+      !renaming &&
+      !deleting &&
+      !unassigning &&
+      pendingFocus.current
+    ) {
       pendingFocus.current()?.focus()
       pendingFocus.current = undefined
     }
@@ -155,7 +248,7 @@ function CourseView({ courseId }: { courseId: string }) {
     if (notFound && acted.current && document.activeElement === document.body) {
       ;(document.querySelector('main h1') as HTMLElement | null)?.focus()
     }
-  }, [creating, renaming, deleting, settled, notFound])
+  }, [creating, renaming, deleting, unassigning, settled, notFound])
 
   function rowButton(kind: RowButton, id: string) {
     return rowButtons.get(`${kind}:${id}`)
@@ -169,7 +262,7 @@ function CourseView({ courseId }: { courseId: string }) {
   }
 
   function onCreated(created: Lesson) {
-    if (!mounted.current || lessons === undefined) {
+    if (stale() || lessons === undefined) {
       return
     }
     // A load that started earlier must not bring the old list back.
@@ -199,7 +292,7 @@ function CourseView({ courseId }: { courseId: string }) {
   }
 
   function onRenamed(renamed: Lesson) {
-    if (!mounted.current) {
+    if (stale()) {
       return
     }
     loadSeq.current++
@@ -211,7 +304,7 @@ function CourseView({ courseId }: { courseId: string }) {
   }
 
   function onRenameGone(goneId: string) {
-    if (!mounted.current || lessons === undefined) {
+    if (stale() || lessons === undefined) {
       return
     }
     dropGone(goneId)
@@ -221,6 +314,18 @@ function CourseView({ courseId }: { courseId: string }) {
 
   function blocked() {
     return actionLock.current
+  }
+
+  // The page is gone (unmounted, or replaced by the students' 404): a late answer does nothing.
+  function stale() {
+    return !mounted.current || pageGone.current
+  }
+
+  // The lessons' and the students' status never show together: any press that starts an
+  // action clears both.
+  function clearStatuses() {
+    setStatus(undefined)
+    setStudentStatus(undefined)
   }
 
   // Removes a lesson that the backend no longer has and reloads the list under the message.
@@ -238,7 +343,7 @@ function CourseView({ courseId }: { courseId: string }) {
       return
     }
     actionLock.current = true
-    setStatus(undefined)
+    clearStatuses()
     const total = lessons.length
     let moved: Lesson | undefined
     let failure: unknown
@@ -251,7 +356,7 @@ function CourseView({ courseId }: { courseId: string }) {
     } catch (caught) {
       failure = caught
     }
-    if (!mounted.current) {
+    if (stale()) {
       return
     }
     const gone = failure !== undefined && isNotFound(failure)
@@ -263,7 +368,7 @@ function CourseView({ courseId }: { courseId: string }) {
       setStatus({ kind: 'error' })
     }
     const loaded = await load()
-    if (!mounted.current) {
+    if (stale()) {
       return
     }
     if (moved && loaded) {
@@ -289,7 +394,7 @@ function CourseView({ courseId }: { courseId: string }) {
   }
 
   function onDeleted(deleted: Lesson) {
-    if (!mounted.current || lessons === undefined) {
+    if (stale() || lessons === undefined) {
       return
     }
     actionLock.current = true
@@ -309,7 +414,7 @@ function CourseView({ courseId }: { courseId: string }) {
   }
 
   function onDeleteGone(goneId: string) {
-    if (!mounted.current) {
+    if (stale()) {
       return
     }
     actionLock.current = true
@@ -318,6 +423,45 @@ function CourseView({ courseId }: { courseId: string }) {
     void load().then(() => {
       actionLock.current = false
     })
+  }
+
+  // The "Assign student" press: slice 2 opens the dialog here; it never starts while any
+  // lessons or students request runs.
+  function onAssign() {
+    if (blocked()) {
+      return
+    }
+    clearStatuses()
+  }
+
+  // The unassigned row goes at once, with no reload; a 404 means it was already gone.
+  function onUnassigned(student: CourseStudent, alreadyGone: boolean) {
+    if (stale() || students === undefined) {
+      return
+    }
+    const index = students.findIndex((item) => item.id === student.id)
+    const neighbour = students[index + 1] ?? students[index - 1]
+    pendingFocus.current = () =>
+      (neighbour && rowButtons.get(`unassign:${neighbour.id}`)) ||
+      assignButton.current
+    setStudents(students.filter((item) => item.id !== student.id))
+    setStudentStatus(
+      alreadyGone
+        ? { kind: 'notAssigned' }
+        : { kind: 'unassigned', name: student.name },
+    )
+    setUnassigning(undefined)
+  }
+
+  const assignedDate = new Intl.DateTimeFormat(i18n.resolvedLanguage, {
+    dateStyle: 'long',
+  })
+
+  function assignedLine(student: CourseStudent) {
+    const date = new Date(student.assignedAt)
+    return Number.isNaN(date.getTime())
+      ? undefined
+      : t('courseStudents.assignedOn', { date: assignedDate.format(date) })
   }
 
   const title = notFound
@@ -351,7 +495,7 @@ function CourseView({ courseId }: { courseId: string }) {
                 if (blocked()) {
                   return
                 }
-                setStatus(undefined)
+                clearStatuses()
                 setCreating({ opener: event.currentTarget })
               }}
             >
@@ -426,7 +570,7 @@ function CourseView({ courseId }: { courseId: string }) {
                         if (blocked()) {
                           return
                         }
-                        setStatus(undefined)
+                        clearStatuses()
                         setRenaming({ lesson, opener: event.currentTarget })
                       }}
                     >
@@ -464,11 +608,98 @@ function CourseView({ courseId }: { courseId: string }) {
                         if (blocked()) {
                           return
                         }
-                        setStatus(undefined)
+                        clearStatuses()
                         setDeleting({ lesson, opener: event.currentTarget })
                       }}
                     >
                       {t('lessons.delete.action')}
+                    </Button>
+                  </ButtonRow>,
+                ]}
+              />
+            )
+          })}
+        </DataTable>
+      ) : null}
+      {loaded ? (
+        <PageContent>
+          <Section title={t('courseStudents.title')}>
+            {studentsError ? (
+              <ErrorWithRetry
+                message={t('courseStudents.loadFailed')}
+                retryVariant="secondary"
+                busy={studentsRetrying}
+                onRetry={() => void loadStudents(true)}
+              />
+            ) : students === undefined ? (
+              <Text reserveControl>{t('ui.loading')}</Text>
+            ) : (
+              <Button
+                ref={assignButton}
+                variant="quiet"
+                icon="plus"
+                onClick={onAssign}
+              >
+                {t('courseStudents.assign')}
+              </Button>
+            )}
+          </Section>
+          {students !== undefined && !studentsError && studentStatus ? (
+            studentStatus.kind === 'notAssigned' ? (
+              <StatusMessage tone="danger">
+                {t('courseStudents.errors.notAssigned')}
+              </StatusMessage>
+            ) : (
+              <StatusMessage tone="success">
+                {t(`courseStudents.${studentStatus.kind}`, {
+                  name: studentStatus.name,
+                })}
+              </StatusMessage>
+            )
+          ) : null}
+          {students?.length === 0 && !studentsError ? (
+            <Text>{t('courseStudents.empty')}</Text>
+          ) : null}
+        </PageContent>
+      ) : null}
+      {loaded && students && students.length > 0 && !studentsError ? (
+        <DataTable
+          label={t('courseStudents.tableLabel')}
+          columns={studentColumns}
+        >
+          {students.map((student) => {
+            const line = assignedLine(student)
+            return (
+              <DataTableRow
+                key={student.id}
+                name={student.name}
+                detail={line ? <CellDetail>{line}</CellDetail> : undefined}
+                cells={[
+                  <ButtonRow key="actions" flush>
+                    <Button
+                      ref={(element: HTMLButtonElement | null) => {
+                        if (element) {
+                          rowButtons.set(`unassign:${student.id}`, element)
+                        } else {
+                          rowButtons.delete(`unassign:${student.id}`)
+                        }
+                      }}
+                      variant="muted"
+                      ariaLabel={t('courseStudents.unassign.actionFor', {
+                        name: student.name,
+                      })}
+                      onClick={(event) => {
+                        if (blocked()) {
+                          return
+                        }
+                        clearStatuses()
+                        setUnassigning({
+                          student,
+                          opener: event.currentTarget,
+                        })
+                      }}
+                    >
+                      {t('courseStudents.unassign.action')}
                     </Button>
                   </ButtonRow>,
                 ]}
@@ -504,6 +735,16 @@ function CourseView({ courseId }: { courseId: string }) {
           onCancel={() => setDeleting(undefined)}
           onDeleted={() => onDeleted(deleting.lesson)}
           onGone={() => onDeleteGone(deleting.lesson.id)}
+        />
+      ) : null}
+      {unassigning ? (
+        <UnassignStudentDialog
+          courseId={courseId}
+          student={unassigning.student}
+          opener={unassigning.opener}
+          onCancel={() => setUnassigning(undefined)}
+          onUnassigned={() => onUnassigned(unassigning.student, false)}
+          onGone={() => onUnassigned(unassigning.student, true)}
         />
       ) : null}
     </Page>
