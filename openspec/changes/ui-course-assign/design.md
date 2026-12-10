@@ -222,11 +222,12 @@ Crops (states of the changed components):
 17. `assign-dialog-error-en.png`: the generic failure banner of the assign dialog (500) with the choice kept.
 18. `unassign-dialog-error-en.png`: the failure banner of the unassign dialog (500).
 19. `students-section-status-en.png`: the section after an assign, the success status above the table with the new row.
+21. `students-section-status-empty-en.png`: the section after unassigning the only student: the h2, "Assign student", the success status "<name> is unassigned from this course.", then the empty text (the status with no table).
 
 Before shot (the look changes):
 20. `before/course-page-en.png`: the course page from `main`, lessons only.
 
-Fourteen crops are small (the numbers 6-19 are crops); each state needs its own crop because the states differ in text and structure. No phone or Russian shots (assertions and the live check cover them).
+Fifteen crops are small (the numbers 6-19 and 21 are crops; 21 was added after visual review round 1, F1); each state needs its own crop because the states differ in text and structure. No phone or Russian shots (assertions and the live check cover them).
 
 ## Risks
 
