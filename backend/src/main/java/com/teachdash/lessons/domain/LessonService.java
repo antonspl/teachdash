@@ -86,6 +86,8 @@ public class LessonService {
 	@Transactional
 	public void delete(UUID teacherId, UUID courseId, UUID lessonId) {
 		lockForWrite(teacherId, courseId);
+		// Access rows first, so locks follow the answer submit order (assignment, access, item).
+		lessons.deleteAccess(lessonId, courseId);
 		int old = lessons.deleteReturningPosition(lessonId, courseId, teacherId).orElseThrow(ApiException::notFound);
 		lessons.closeGap(courseId, old);
 	}

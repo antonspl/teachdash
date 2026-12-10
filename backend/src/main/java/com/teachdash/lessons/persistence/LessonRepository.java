@@ -129,6 +129,13 @@ public class LessonRepository {
 				.update();
 	}
 
+	public void deleteAccess(UUID lessonId, UUID courseId) {
+		jdbc.sql("delete from lesson_access where lesson_id = :lessonId and course_id = :courseId")
+				.param("lessonId", lessonId)
+				.param("courseId", courseId)
+				.update();
+	}
+
 	public Optional<Integer> deleteReturningPosition(UUID lessonId, UUID courseId, UUID teacherId) {
 		return jdbc.sql("""
 				delete from lessons
