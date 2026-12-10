@@ -14,6 +14,7 @@ import { AdminTeachersPage } from './pages/AdminTeachersPage'
 import { CabinetPage } from './pages/CabinetPage'
 import { CoursePage } from './pages/CoursePage'
 import { CoursesPage } from './pages/CoursesPage'
+import { JoinPage } from './pages/JoinPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { ProfilePage } from './pages/ProfilePage'
@@ -41,6 +42,7 @@ export function App() {
             }
           />
           <Route path="/set-password" element={<SetPasswordPage />} />
+          <Route path="/join" element={<JoinPage />} />
         </Route>
         <Route element={<AppFrame />}>
           <Route

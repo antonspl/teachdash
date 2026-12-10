@@ -401,13 +401,31 @@ test('[web-client/R27-S9] The full-width variant is for the lone submit on phone
     /@media \(max-width: 63\.999rem\) \{ \.fullWidth \{ width: 100%; \} \}/,
   )
 
-  // and only the two submit buttons use it
+  // and only the submit buttons of the login, set-password and join pages use it
   const users = nonTestSources
     .filter((file) => file.endsWith('.tsx'))
     .filter((file) => /<Button[^>]*\bfullWidth\b/s.test(read(file)))
     .map((file) => file.slice(srcDir.length + 1))
     .sort()
-  expect(users).toEqual(['pages/LoginPage.tsx', 'pages/SetPasswordPage.tsx'])
+  expect(users).toEqual([
+    'pages/JoinPage.tsx',
+    'pages/LoginPage.tsx',
+    'pages/SetPasswordPage.tsx',
+  ])
+
+  // and each file uses it as often as it has such buttons: the join page's submit and its
+  // "Join {teacher}" button, one submit on each of the others (a tag may span lines)
+  const uses = Object.fromEntries(
+    users.map((file) => [
+      file,
+      read(join(srcDir, file)).match(/<Button[^>]*\bfullWidth\b/g)?.length ?? 0,
+    ]),
+  )
+  expect(uses).toEqual({
+    'pages/JoinPage.tsx': 2,
+    'pages/LoginPage.tsx': 1,
+    'pages/SetPasswordPage.tsx': 1,
+  })
 
   // and the ButtonRow rules are unchanged
   expect(ui('ButtonRow')).not.toContain('width')

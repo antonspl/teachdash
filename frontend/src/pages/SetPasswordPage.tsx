@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { cabinetPath } from '../auth/guards'
+import { readToken } from '../auth/linkToken'
 import { passwordHints, passwordProblem } from '../passwordRules'
 import { Button } from '../ui/Button'
 import { Form } from '../ui/Form'
@@ -13,13 +14,7 @@ import { StatusMessage } from '../ui/StatusMessage'
 import { Title } from '../ui/Title'
 import { useFieldErrors } from '../ui/useFieldErrors'
 
-// Read without side effects in a useState initialiser, so a repeated render or effect
-// under React strict mode cannot lose it; the fragment is removed in a layout effect.
-function readToken(): string | undefined {
-  const token = new URLSearchParams(window.location.hash.slice(1)).get('token')
-  return token ? token : undefined
-}
-
+// The fragment is removed in a layout effect, after `readToken` has read it in the initialiser.
 function removeFragment() {
   if (window.location.hash) {
     window.history.replaceState(
