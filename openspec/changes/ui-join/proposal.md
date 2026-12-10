@@ -36,6 +36,11 @@ Engineer decisions of 2026-12-10, after seeing slices 1-3:
 27. Slice 2 added `src/ui/Panel` (the box of the join-link panel's states with no link in it): keep it, record it in `design.md` and in `.agents/design/design-code.md`. Reason: the loading, load error and no-link states need the issued-link box look without a link, and the reserved height keeps the content below from jumping.
 28. `[web-client/R20-S11]` repeats main `[web-client/R36-S6]`, which is already tested: drop R20-S11, decision 26 and task 4.6 and reference R36-S6, or keep them? Keep them (with the starting language `en` and all three roles in the R20-S11 GIVEN). Decided by the main agent on the engineer's delegation. Reason: the engineer's written decision 26 asks for the task and the test of R20-S11, and dropping them would contradict it; the overlap with R36-S6 costs one extra test. To undo: remove R20-S11 and task 4.6 and write "(R36-S6)" after the R20 focus clause.
 
+Decisions after the code-gate reviews (code-gate-reviewer-1, visual-reviewer-1):
+
+29. The reviewers ask to reword `[web-auth/R7-S5]` "the submit button is full width" to "full width below 64rem (R27-S9)"; edit the approved scenario or not? Options: (a) edit R7-S5 and request the spec gate again; (b) leave R7-S5 and say in `design.md` that "full width" in R7-S5 means the full-width variant of `web-client` R27 (R27-S9: full width below 64rem, natural width above). Choice (b). Decided by the main agent on the engineer's delegation. Reason: the approved scenario text stays, R27-S9 already defines the variant and the code and tests follow it, and (b) is the easier to undo. To undo: reword R7-S5 in the delta (or in `openspec/specs/web-auth/spec.md` after the archive) and request the spec gate again.
+30. Add rows to `.agents/design/index.md` in this PR (for the join page and the join-link panel / `Panel`)? Options: (a) add the rows now; (b) leave `index.md` and file a follow-up issue. Choice (b), issue #345. Decided by the main agent on the engineer's delegation. Reason: the engineer's written permission for `.agents/design/` covered `design-code.md` only, and an unattended run does not go beyond a written engineer decision. To undo: add the two rows (issue #345).
+
 ## Research angles
 
 - UI (`frontend-researcher-1`, `.agents/reports/ui-join/frontend-researcher-1.md`): the layout of the teacher's link (disclosure panel in the page, the `IssuedLink` box generalised), the join page states, copy, the confirmations, `EMAIL_TAKEN` and the missing login return address. Conclusion: all of it is built from existing components and tokens; new are one header button, the generalised `IssuedLink`, the join page and its i18n keys.
@@ -55,10 +60,19 @@ A teacher has no way to see, create, replace or turn off their join link in the 
 
 ## Out of scope
 
-- Returning to the join page after login (a follow-up issue is filed); until then `EMAIL_TAKEN` tells the person to open the link again.
+- Returning to the join page after login (issue #340, decision 4); until then `EMAIL_TAKEN` tells the person to open the link again.
 - The other parts of #144 (changing a student's language and the rest).
-- Updating `web-client` R36-S27 with the join page: after PR #328 merges and `main` is merged in (follow-up).
+- Updating `web-client` R36-S27 with the join page: after PR #328 merges and `main` is merged in (issue #341).
 - Any backend change; a mention of the join link in the empty Students text; a "Log out" button on the join page; a changed token or link lifetime.
+
+Follow-up issues filed:
+
+- #340: return to the join page after login (decision 4).
+- #341: the join page in `web-client` R36-S27.
+- #342: flaky e2e login fill (`[web-admin-teachers/R1-S9]`).
+- #343: join page follow-ups from the code review: the token re-read on a hash change, the `EMAIL_TAKEN` mark cleared on typing, a long unbroken teacher name in the "Join {teacher}" button.
+- #344: one text measure for the issued-link box.
+- #345: `.agents/design/index.md` rows for the join page and the join-link panel / `Panel` (decision 30).
 
 ## Impact
 
