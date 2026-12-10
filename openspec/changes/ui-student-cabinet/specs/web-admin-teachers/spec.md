@@ -108,7 +108,7 @@ The admin page SHALL show one localized Teachers heading, the count from the las
 - **THEN** next to the heading on wide screens, and under the title on phones, the count reads "1 student", "2 students", "5 students", "21 students", "0 students" in English
 - **AND** in Russian it reads «1 ученик», «2 ученика», «5 учеников», «21 ученик», «0 учеников»
 - **AND** the number and the word are joined by U+00A0 (the test compares the exact text, «21 ученик» included)
-- **AND** the count is the number of students returned, appears only after a successful load and is absent while loading and on a load error
+- **AND** the count is the number of students returned, appears only after a successful load and, for an empty list, after the lookup settles (R7-S6), and is absent while loading and on a load error
 
 #### Scenario: web-admin-teachers/R7-S4 A response that is not a list is a load error
 - **GIVEN** the students request answers 200 with a body that is not a list
