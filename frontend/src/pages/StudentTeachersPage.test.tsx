@@ -379,3 +379,40 @@ test('[web-student-teachers/R1-S10] A failed Log out shows the banner on the pag
     view.unmount()
   }
 })
+
+test('[web-client/R36-S11] A failed Log out shows an error on the student Teachers page', async () => {
+  const failures: Array<[string, Handler]> = [
+    ['network error', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['500', failing],
+  ]
+  for (const wide of [true, false]) {
+    for (const [name, fail] of failures) {
+      // given
+      backend(anna, { 'auth/logout': fail })
+      const view = open('/student/teachers', wide)
+      await screen.findByText('Anna Smith')
+      const trigger = await screen.findByRole('button', {
+        name: en.header.profile,
+      })
+      fireEvent.click(trigger)
+      const menu = screen.getByRole('menu')
+
+      // when
+      fireEvent.click(
+        within(menu).getByRole('menuitem', { name: en.header.logout }),
+      )
+
+      // then
+      const main = screen.getByRole('main')
+      const alert = await within(main).findByRole('alert')
+      expect(alert.textContent, name).toBe(en.header.logoutError)
+      const h1 = within(main).getByRole('heading', { level: 1 })
+      expect(
+        h1.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+      expect(menu.hidden).toBe(true)
+      expect(document.activeElement).toBe(trigger)
+      view.unmount()
+    }
+  }
+})

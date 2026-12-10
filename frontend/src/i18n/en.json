@@ -135,6 +135,15 @@
     "copied": "Copied.",
     "copyByHand": "The link could not be copied. It is selected, so you can copy it by hand."
   },
+  "adminTeacher": {
+    "titleFallback": "Teacher",
+    "count_one": "{{count, number}}\u00a0student",
+    "count_other": "{{count, number}}\u00a0students",
+    "empty": "This teacher has no students yet.",
+    "emptyDeactivated": "This teacher is deactivated and has no students.",
+    "notFound": "This teacher could not be found.",
+    "toTeachers": "Back to Teachers"
+  },
   "studentTeachers": {
     "empty": "You do not have a teacher. To join one, open the link the teacher gave you.",
     "loadFailed": "Your teacher could not be loaded.",

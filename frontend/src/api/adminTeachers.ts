@@ -61,6 +61,32 @@ export function teacherStatus(teacher: Teacher): TeacherStatus {
   return teacher.hasPassword ? 'ACTIVE' : 'WAITING'
 }
 
+// One student of a teacher, for the admin's teacher page. `active` is a contract field the
+// page does not use (no backend path deactivates an enrolled student).
+export type TeacherStudent = {
+  id: string
+  name: string
+  email: string
+  timeZone: string
+  active: boolean
+  // Missing when the backend has none stored.
+  nativeLanguage?: string
+}
+
+function toTeacherStudent(raw: unknown): TeacherStudent {
+  const item = raw as Record<string, unknown>
+  const language = item.nativeLanguage
+  return {
+    id: String(item.id),
+    name: String(item.name),
+    email: String(item.email),
+    timeZone: String(item.timeZone),
+    active: item.active === true,
+    nativeLanguage:
+      typeof language === 'string' && language !== '' ? language : undefined,
+  }
+}
+
 export async function listTeachers(signal?: AbortSignal): Promise<Teacher[]> {
   return fetchAllPages('admin/teachers', toTeacher, signal)
 }
@@ -135,4 +161,21 @@ export async function issueResetLink(id: string): Promise<string> {
     { method: 'POST' },
   )
   return requireLink(await readJson(response), 'link')
+}
+
+// The teacher's students in the backend's order: a plain list, not paged. A body that is not a
+// list throws, so it is never read as "no students". A 404 is an ApiError.
+export async function listTeacherStudents(
+  id: string,
+  signal?: AbortSignal,
+): Promise<TeacherStudent[]> {
+  const response = await apiRequest(
+    `admin/teachers/${encodeURIComponent(id)}/students`,
+    { signal },
+  )
+  const body = await readJson(response)
+  if (!Array.isArray(body)) {
+    throw new Error('Response is not a list')
+  }
+  return body.map(toTeacherStudent)
 }

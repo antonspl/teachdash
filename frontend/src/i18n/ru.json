@@ -135,6 +135,17 @@
     "copied": "Скопировано.",
     "copyByHand": "Не удалось скопировать ссылку. Она выделена, скопируйте её вручную."
   },
+  "adminTeacher": {
+    "titleFallback": "Учитель",
+    "count_one": "{{count, number}}\u00a0ученик",
+    "count_few": "{{count, number}}\u00a0ученика",
+    "count_many": "{{count, number}}\u00a0учеников",
+    "count_other": "{{count, number}}\u00a0ученика",
+    "empty": "У учителя пока нет учеников.",
+    "emptyDeactivated": "Учитель деактивирован, учеников у него нет.",
+    "notFound": "Учитель не найден.",
+    "toTeachers": "К списку учителей"
+  },
   "studentTeachers": {
     "empty": "У вас нет учителя. Чтобы присоединиться, откройте ссылку, которую вам дал учитель.",
     "loadFailed": "Не удалось загрузить учителя.",

@@ -10,6 +10,7 @@ import {
 } from './auth/guards'
 import { AppFrame } from './ui/AppFrame'
 import { PublicFrame } from './ui/PublicFrame'
+import { AdminTeacherPage } from './pages/AdminTeacherPage'
 import { AdminTeachersPage } from './pages/AdminTeachersPage'
 import { CabinetPage } from './pages/CabinetPage'
 import { CoursePage } from './pages/CoursePage'
@@ -51,6 +52,14 @@ export function App() {
             element={
               <RequireRole role="ADMIN">
                 <AdminTeachersPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/admin/teachers/:teacherId"
+            element={
+              <RequireRole role="ADMIN">
+                <AdminTeacherPage />
               </RequireRole>
             }
           />
