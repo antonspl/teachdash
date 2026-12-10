@@ -18,9 +18,9 @@ Decided by the main agent on the engineer's delegation (reason for each: the opt
 7. (D2) Assign is a `Dialog` with a native `Select`, one student at a time. No bulk assign. Undo: replace the dialog body with a multi-select.
 8. (D3) A quiet plus "Assign student" button under the h2 at every width. Undo: move the button into a header row.
 9. (D4) Unassign asks in a confirmation dialog: the safe "Keep student" first, the danger "Unassign student" second; the body says the opened lessons close again (lesson-access R3: assigning again starts with all lessons closed). The UI only calls the existing backend unassign of #122; no backend change. Undo: drop the dialog and call `DELETE` directly.
-10. (D5) A muted line "Assigned <date>" under the student's name. Undo: remove the line.
+10. (D5) A muted line "Assigned <date>" (Russian «Дата прикрепления: <date>», see 23) under the student's name. Undo: remove the line.
 11. (D6) Russian verbs «Прикрепить ученика» and «Открепить», neutral tone. Undo: change the `ru` strings.
-12. (D7) The student list loads when the dialog opens: the existing `listStudents()` (all pages) minus the assigned ids on the client; focus moves to the select only if it is still on Cancel. Undo: load with the page.
+12. (D7) The student list loads when the dialog opens: the existing `listStudents()` (all pages) minus the assigned ids on the client; focus moves to the select only if it is on Cancel or on the removed "Try again" button. Undo: load with the page.
 13. (D8) Empty states: in the dialog a neutral `role="status"` banner, with a "Go to students" link when the teacher has no students and a line when all students are already assigned, and a "Close" button; in the section plain text like `lessons.empty` when no student is assigned. Undo: change the copy or the banner.
 14. (D9) `.agents/design/design-code.md` is updated in this PR, only the two stale places (the course screen line, "The course screen ... is the lesson list", and the Data table shapes list), by the smallest edit that makes them true; no token, radius or shadow change. This change's task 3.1 requires this edit of `.agents/design/`, so the reviewer sees it is intended. Undo: revert the lines.
 15. (D10) A 404 from `GET /api/teacher/courses/{id}/students` gives the page's not-found state, stated in `web-course-students` R1 (R1-S5); web-content-structure R5-S6 is not modified. Undo: show an inline error instead.
@@ -29,6 +29,10 @@ Decided by the main agent on the engineer's delegation (reason for each: the opt
 18. (D13) The select label adds the email only for students whose name is repeated. Undo: drop the email.
 19. (D14) A `PUT` 404: reload the student list in the dialog and check the course; a second 404 for the course opens the page's not-found state. Undo: show a generic error.
 20. (D15) R1 is assign and unassign (list, dialog, confirmation, errors); R2 is Russian, phones, keyboard and 200% zoom, modelled on web-content-structure R8 (S1-S4). Undo: merge into one requirement.
+21. (D16, decided by the main agent on the engineer's delegation) The students list is a separate request with its own state, started after the course and the lessons answer (not in their `Promise.allSettled`); a 404 on it flips the page to not-found after the lessons were shown (R1-S5). Lesson reloads do not request the students. Undo: merge the request back into `allSettled`.
+22. (D17, decided by the main agent on the engineer's delegation) The assigned date is `Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'long' })` in the browser zone, as `JoinLinkPanel`; tests fix the zone to UTC. Undo: change the `dateStyle` option.
+23. (D18, decided by the main agent on the engineer's delegation) The Russian date line is «Дата прикрепления: {{date}}», neutral for a student of any gender; the English line stays "Assigned {{date}}". Undo: change the `ru` string.
+24. (D19, decided by the main agent on the engineer's delegation) The single «Открепить» button follows the written `primary-fit` rule as it is: under the name in Russian when the main container is 72rem or less; no shape change. Undo: change the shape rule.
 
 ## Research angles
 
@@ -51,4 +55,4 @@ Bulk assign; a search or a pager in the picker; an undo of an unassign; opening 
 
 ## Impact
 
-Specs: new `web-course-students` (2 requirements); web-content-structure R5-R8 and web-client are referenced and not modified. `scripts/check-scenario-coverage.sh`: add `web-course-students` to `FRONTEND_CAPABILITIES`. Design docs: `.agents/design/design-code.md` (the course screen paragraph and the Data table shapes), which the task list requires. No phase `tests` (frontend only).
+Specs: new `web-course-students` (2 requirements); web-content-structure R5-R8 and web-client are referenced and not modified. `scripts/check-scenario-coverage.sh`: add `web-course-students` to `FRONTEND_CAPABILITIES`. Design docs: `.agents/design/design-code.md` (the course screen bullet under "Components/Builder" and the Data table shapes, the fifth shape with an optional position slot), which the task list requires. No phase `tests` (frontend only).
