@@ -647,8 +647,9 @@ test('[web-course-students/R1-S19] The status of the section is replaced by the 
   expect(calls('GET', STUDENTS)).toHaveLength(1)
   expect(rowNames()).toEqual(['ZedAssigned December 5, 2026'])
 
-  // "Assign student" clears the status too (the dialog arrives with slice 2).
+  // "Assign student" clears the status too.
   fireEvent.click(assignButton())
+  await screen.findByRole('dialog')
   expect(screen.queryByRole('status')).toBeNull()
 })
 
@@ -665,6 +666,643 @@ test('[web-course-students/R1-S20] The session ends during a request', async () 
       await studentsLoaded()
       await openUnassign('Anna Smith')
       confirmUnassign()
+    }
+    expect(
+      await screen.findByRole('heading', { name: en.login.title }),
+    ).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+// The teacher's own students, as the picker's request returns them.
+function teacherStudent(id: string, name: string, email: string) {
+  return { id, name, email, timeZone: 'UTC' }
+}
+const LIST = 'teacher/students?page=0&size=100'
+const LIST_2 = 'teacher/students?page=1&size=100'
+const everyone = [
+  teacherStudent('s1', 'Anna Smith', 'anna@example.com'),
+  teacherStudent('s2', 'Boris Ivanov', 'boris@example.com'),
+  teacherStudent('s3', 'Zed', 'zed1@example.com'),
+  teacherStudent('s4', 'Zed', 'zed2@example.com'),
+]
+function page(items: unknown[], total = items.length) {
+  return json({ items, total })
+}
+const ad = c.assignDialog
+
+async function openAssign() {
+  const opener = assignButton()
+  fireEvent.click(opener)
+  return { dialog: await screen.findByRole('dialog'), opener }
+}
+
+function picker() {
+  return screen.getByRole<HTMLSelectElement>('combobox', { name: ad.field })
+}
+
+function offered() {
+  return [...picker().options]
+    .filter((option) => option.value !== '')
+    .map((option) => option.textContent)
+}
+
+function choose(id: string) {
+  fireEvent.change(picker(), { target: { value: id } })
+}
+
+function press(name: string) {
+  fireEvent.click(screen.getByRole('button', { name }))
+}
+
+// The course page with Anna assigned and the four students of the teacher.
+function assignBackend(routes: Record<string, Route> = {}) {
+  backend({
+    [`GET ${STUDENTS}`]: () => json([anna]),
+    [`GET ${LIST}`]: () => page(everyone),
+    ...routes,
+  })
+}
+
+function isNotFoundPage() {
+  return screen.findByText(en.lessons.courseNotFound)
+}
+
+test('[web-course-students/R1-S6] The assign dialog offers only students who are not assigned', async () => {
+  const list = held()
+  assignBackend({ [`GET ${LIST}`]: () => list.response })
+  open()
+  await studentsLoaded()
+  const { dialog } = await openAssign()
+
+  expect(within(dialog).getByRole('heading', { name: ad.title })).toBeTruthy()
+  expect(calls('GET', LIST)).toHaveLength(1)
+  // Loading: "Loading…", Assign disabled, focus on Cancel.
+  expect(within(dialog).getByText(en.ui.loading)).toBeTruthy()
+  expect(
+    within(dialog).getByRole<HTMLButtonElement>('button', { name: ad.submit })
+      .disabled,
+  ).toBe(true)
+  const cancel = within(dialog).getByRole('button', { name: ad.cancel })
+  expect(document.activeElement).toBe(cancel)
+  list.release(page(everyone))
+
+  await waitFor(() => expect(document.activeElement).toBe(picker()))
+  expect(
+    within(dialog)
+      .getAllByRole('button')
+      .map((button) => button.textContent),
+  ).toEqual(['', ad.cancel, ad.submit])
+  expect(picker().options[0].textContent).toBe(ad.placeholder)
+  expect(picker().value).toBe('')
+  expect(offered()).toEqual([
+    'Boris Ivanov',
+    'Zed (zed1@example.com)',
+    'Zed (zed2@example.com)',
+  ])
+  cleanup()
+  fetchMock.mockReset()
+
+  // 120 students in two pages: every one that is not assigned is offered.
+  const many = Array.from({ length: 120 }, (_, index) =>
+    teacherStudent(
+      `m${index}`,
+      `Student ${String(index).padStart(3, '0')}`,
+      `m${index}@example.com`,
+    ),
+  )
+  assignBackend({
+    [`GET ${LIST}`]: () => page(many.slice(0, 100), 120),
+    [`GET ${LIST_2}`]: () => page(many.slice(100), 120),
+  })
+  open()
+  await studentsLoaded()
+  await openAssign()
+  await waitFor(() => expect(offered()).toHaveLength(120))
+})
+
+test('[web-course-students/R1-S6] Focus stays where the person moved it when the list arrives', async () => {
+  const list = held()
+  assignBackend({ [`GET ${LIST}`]: () => list.response })
+  open()
+  await studentsLoaded()
+  const { dialog } = await openAssign()
+  const close = within(dialog).getByRole('button', { name: en.ui.closeDialog })
+  close.focus()
+  list.release(page(everyone))
+  await waitFor(() => expect(offered()).toHaveLength(3))
+  expect(document.activeElement).toBe(close)
+})
+
+test('[web-course-students/R1-S7] A student is assigned', async () => {
+  const reread = held()
+  let reads = 0
+  assignBackend({
+    [`GET ${STUDENTS}`]: () => (++reads === 1 ? json([anna]) : reread.response),
+    [`PUT ${STUDENTS}/s2`]: () => new Response(null, { status: 204 }),
+  })
+  open()
+  await studentsLoaded()
+  const { dialog } = await openAssign()
+  await waitFor(() => expect(offered()).toHaveLength(3))
+  choose('s2')
+  press(ad.submit)
+
+  // The 204 keeps the dialog open and busy, with the page's lock held, until the re-read.
+  await waitFor(() => expect(calls('GET', STUDENTS)).toHaveLength(2))
+  const put = calls('PUT', `${STUDENTS}/s2`)
+  expect(put).toHaveLength(1)
+  expect((put[0][1] as RequestInit).body).toBeUndefined()
+  const busy = within(dialog).getByRole<HTMLButtonElement>('button', {
+    name: ad.submitting,
+  })
+  expect(busy.disabled).toBe(true)
+  expect(screen.getByRole('dialog')).toBe(dialog)
+  fireEvent.click(lessonButton('Down', 'Greetings'))
+  fireEvent.click(unassignButton('Anna Smith'))
+  expect(calls('PATCH', `${LESSONS}/l1/position`)).toHaveLength(0)
+  reread.release(json([anna, boris]))
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(rowNames()).toEqual([
+    'Anna SmithAssigned December 1, 2026',
+    'Boris IvanovAssigned December 3, 2026',
+  ])
+  const status = screen.getByRole('status')
+  expect(status.textContent).toBe('Boris Ivanov is assigned to this course.')
+  expect(
+    status.compareDocumentPosition(
+      screen.getByRole('table', { name: c.tableLabel }),
+    ) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(assignButton()))
+  cleanup()
+  fetchMock.mockReset()
+
+  // The re-read fails with 500: the dialog closes, no status, the section's load error.
+  let again = 0
+  assignBackend({
+    [`GET ${STUDENTS}`]: () =>
+      ++again === 1 ? json([anna]) : problem(500, 'INTERNAL_ERROR'),
+    [`PUT ${STUDENTS}/s2`]: () => new Response(null, { status: 204 }),
+  })
+  open()
+  await studentsLoaded()
+  await openAssign()
+  await waitFor(() => expect(offered()).toHaveLength(3))
+  choose('s2')
+  press(ad.submit)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect((await screen.findByRole('alert')).textContent).toBe(c.loadFailed)
+  expect(screen.queryByRole('status')).toBeNull()
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: en.ui.tryAgain }),
+    ),
+  )
+  cleanup()
+  fetchMock.mockReset()
+
+  // The re-read answers 404: the not-found state with the h1 focused.
+  let third = 0
+  assignBackend({
+    [`GET ${STUDENTS}`]: () =>
+      ++third === 1 ? json([anna]) : problem(404, 'NOT_FOUND'),
+    [`PUT ${STUDENTS}/s2`]: () => new Response(null, { status: 204 }),
+  })
+  open()
+  await studentsLoaded()
+  await openAssign()
+  await waitFor(() => expect(offered()).toHaveLength(3))
+  choose('s2')
+  press(ad.submit)
+  await isNotFoundPage()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 1 }),
+    ),
+  )
+})
+
+test('[web-course-students/R1-S8] Assigning without a choice is refused', async () => {
+  assignBackend()
+  open()
+  await studentsLoaded()
+  await openAssign()
+  await waitFor(() => expect(offered()).toHaveLength(3))
+  press(ad.submit)
+  expect(calls('PUT', `${STUDENTS}/s2`)).toHaveLength(0)
+  expect(fetchMock.mock.calls.some((call) => call[1]?.method === 'PUT')).toBe(
+    false,
+  )
+  expect(screen.getByText(ad.required)).toBeTruthy()
+  expect(picker().getAttribute('aria-invalid')).toBe('true')
+  expect(picker().getAttribute('aria-describedby')).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(picker()))
+})
+
+test('[web-course-students/R1-S9] The assign dialog is locked while the request runs and failures stay in it', async () => {
+  const pending = held()
+  assignBackend({ [`PUT ${STUDENTS}/s2`]: () => pending.response })
+  open()
+  await studentsLoaded()
+  const { dialog } = await openAssign()
+  await waitFor(() => expect(offered()).toHaveLength(3))
+  choose('s2')
+  within(dialog).getByRole('button', { name: ad.submit }).focus()
+  press(ad.submit)
+
+  const busy = await within(dialog).findByRole<HTMLButtonElement>('button', {
+    name: ad.submitting,
+  })
+  expect(busy.disabled).toBe(true)
+  expect(busy.getAttribute('aria-busy')).toBe('true')
+  expect(busy.querySelector('[aria-hidden="true"]')?.textContent).toBe(
+    ad.submit,
+  )
+  expect(
+    within(dialog).getByRole<HTMLButtonElement>('button', { name: ad.cancel })
+      .disabled,
+  ).toBe(true)
+  expect(
+    within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: en.ui.closeDialog,
+    }).disabled,
+  ).toBe(true)
+  fireEvent(dialog, new Event('cancel', { cancelable: true }))
+  expect(screen.queryByRole('dialog')).toBeTruthy()
+  pending.release(problem(500, 'INTERNAL_ERROR'))
+
+  expect((await within(dialog).findByRole('alert')).textContent).toBe(
+    en.errors.INTERNAL_ERROR,
+  )
+  expect(screen.queryByRole('dialog')).toBeTruthy()
+  expect(picker().value).toBe('s2')
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole('button', { name: ad.submit }),
+    ),
+  )
+  fireEvent.click(within(dialog).getByRole('button', { name: ad.cancel }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(studentRows()).toHaveLength(1)
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+test('[web-course-students/R1-S10] The student list of the dialog cannot be loaded or is empty', async () => {
+  // A failed list, a retry that fails, then a retry that works.
+  let reads = 0
+  const retry = held()
+  assignBackend({
+    [`GET ${LIST}`]: () => {
+      reads++
+      return reads === 1
+        ? problem(500, 'INTERNAL_ERROR')
+        : reads === 2
+          ? retry.response
+          : page(everyone)
+    },
+  })
+  open()
+  await studentsLoaded()
+  const { dialog } = await openAssign()
+  expect((await within(dialog).findByRole('alert')).textContent).toBe(
+    ad.loadFailed,
+  )
+  expect(
+    within(dialog)
+      .getAllByRole('button')
+      .map((button) => button.textContent),
+  ).toEqual(['', en.ui.tryAgain, ad.cancel])
+  const again = within(dialog).getByRole<HTMLButtonElement>('button', {
+    name: en.ui.tryAgain,
+  })
+  again.focus()
+  fireEvent.click(again)
+  expect(again.getAttribute('aria-disabled')).toBe('true')
+  expect(document.activeElement).toBe(again)
+  retry.release(problem(500, 'INTERNAL_ERROR'))
+  await waitFor(() => expect(again.getAttribute('aria-disabled')).toBeNull())
+  expect(document.activeElement).toBe(again)
+  fireEvent.click(again)
+  await waitFor(() => expect(offered()).toHaveLength(3))
+  expect(document.activeElement).toBe(picker())
+  cleanup()
+  fetchMock.mockReset()
+
+  // No students at all.
+  assignBackend({ [`GET ${LIST}`]: () => page([]) })
+  open()
+  await studentsLoaded()
+  const none = await openAssign()
+  const banner = await within(none.dialog).findByRole('status')
+  expect(banner.textContent).toBe(ad.none)
+  const link = within(none.dialog).getByRole('link', { name: ad.toStudents })
+  expect(link.getAttribute('href')).toBe('/teacher/students')
+  expect(
+    within(none.dialog)
+      .getAllByRole('button')
+      .map((button) => button.textContent),
+  ).toEqual(['', ad.close])
+  expect(within(none.dialog).queryByRole('combobox')).toBeNull()
+  expect(
+    within(none.dialog).queryByRole('button', { name: ad.submit }),
+  ).toBeNull()
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      within(none.dialog).getByRole('button', { name: ad.close }),
+    ),
+  )
+  cleanup()
+  fetchMock.mockReset()
+
+  // Everyone is assigned already; the list arrives after a retry.
+  let tries = 0
+  assignBackend({
+    [`GET ${STUDENTS}`]: () => json([anna, boris]),
+    [`GET ${LIST}`]: () =>
+      ++tries === 1
+        ? problem(500, 'INTERNAL_ERROR')
+        : page(everyone.slice(0, 2)),
+  })
+  open()
+  await studentsLoaded()
+  const all = await openAssign()
+  fireEvent.click(
+    await within(all.dialog).findByRole('button', { name: en.ui.tryAgain }),
+  )
+  const note = await within(all.dialog).findByRole('status')
+  expect(note.textContent).toBe(ad.allAssigned)
+  expect(within(all.dialog).queryByRole('link')).toBeNull()
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      within(all.dialog).getByRole('button', { name: ad.close }),
+    ),
+  )
+  fireEvent.click(within(all.dialog).getByRole('button', { name: ad.close }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(document.activeElement).toBe(assignButton())
+})
+
+test('[web-course-students/R1-S11] A student that no longer exists', async () => {
+  const gone = () => problem(404, 'NOT_FOUND')
+  let lists = 0
+  assignBackend({
+    [`GET ${LIST}`]: () =>
+      page(++lists === 1 ? everyone : [everyone[0], everyone[2], everyone[3]]),
+    [`PUT ${STUDENTS}/s2`]: gone,
+  })
+  open()
+  await studentsLoaded()
+  const { dialog } = await openAssign()
+  await waitFor(() => expect(offered()).toHaveLength(3))
+  choose('s2')
+  press(ad.submit)
+  expect((await within(dialog).findByRole('alert')).textContent).toBe(ad.gone)
+  expect(screen.queryByRole('dialog')).toBeTruthy()
+  await waitFor(() =>
+    expect(offered()).toEqual([
+      'Zed (zed1@example.com)',
+      'Zed (zed2@example.com)',
+    ]),
+  )
+  expect(calls('GET', LIST)).toHaveLength(2)
+  expect(calls('GET', 'teacher/courses/c1')).toHaveLength(2)
+  expect(picker().value).toBe('')
+  await waitFor(() => expect(document.activeElement).toBe(picker()))
+  cleanup()
+  fetchMock.mockReset()
+
+  // The course is gone too: the not-found state with the h1 focused.
+  let checks = 0
+  assignBackend({
+    'GET teacher/courses/c1': () =>
+      ++checks === 1 ? json(course) : problem(404, 'NOT_FOUND'),
+    [`PUT ${STUDENTS}/s2`]: gone,
+  })
+  open()
+  await studentsLoaded()
+  await openAssign()
+  await waitFor(() => expect(offered()).toHaveLength(3))
+  choose('s2')
+  press(ad.submit)
+  await isNotFoundPage()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 1 }),
+    ),
+  )
+  cleanup()
+  fetchMock.mockReset()
+
+  // The course check fails with 500: the generic banner, the choice cleared.
+  let third = 0
+  assignBackend({
+    'GET teacher/courses/c1': () =>
+      ++third === 1 ? json(course) : problem(500, 'INTERNAL_ERROR'),
+    [`PUT ${STUDENTS}/s2`]: gone,
+  })
+  open()
+  await studentsLoaded()
+  const last = await openAssign()
+  await waitFor(() => expect(offered()).toHaveLength(3))
+  choose('s2')
+  press(ad.submit)
+  expect((await within(last.dialog).findByRole('alert')).textContent).toBe(
+    en.errors.INTERNAL_ERROR,
+  )
+  expect(screen.queryByText(ad.gone)).toBeNull()
+  expect(picker().value).toBe('')
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      within(last.dialog).getByRole('button', { name: ad.submit }),
+    ),
+  )
+})
+
+test('[web-course-students/R1-S12] Cancel and Escape close the assign dialog without a request', async () => {
+  assignBackend()
+  open()
+  await studentsLoaded()
+
+  let { dialog, opener } = await openAssign()
+  await waitFor(() => expect(offered()).toHaveLength(3))
+  fireEvent.click(within(dialog).getByRole('button', { name: ad.cancel }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(document.activeElement).toBe(opener)
+
+  ;({ dialog, opener } = await openAssign())
+  fireEvent(dialog, new Event('cancel', { cancelable: true }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(document.activeElement).toBe(opener)
+
+  // A second Escape: Chrome closes the dialog by itself, which the guard ignores once
+  // the dialog is gone; the page stays usable.
+  ;({ dialog, opener } = await openAssign())
+  fireEvent(dialog, new Event('cancel', { cancelable: true }))
+  fireEvent(dialog, new Event('close'))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(document.activeElement).toBe(opener)
+  fireEvent.click(unassignButton('Anna Smith'))
+  expect(await screen.findByRole('dialog')).toBeTruthy()
+  expect(fetchMock.mock.calls.some((call) => call[1]?.method === 'PUT')).toBe(
+    false,
+  )
+  expect(studentRows()).toHaveLength(1)
+})
+
+test('[web-course-students/R1-S12] A late list answer after close or reopen changes nothing', async () => {
+  const first = held()
+  const second = held()
+  let reads = 0
+  assignBackend({
+    [`GET ${LIST}`]: () => (++reads === 1 ? first.response : second.response),
+  })
+  open()
+  await studentsLoaded()
+  const { dialog } = await openAssign()
+  fireEvent.click(within(dialog).getByRole('button', { name: ad.cancel }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+  // Reopened: only the answer of its own request shows.
+  const reopened = await openAssign()
+  first.release(page([teacherStudent('x1', 'Earlier list', 'x@example.com')]))
+  await Promise.resolve()
+  expect(within(reopened.dialog).getByText(en.ui.loading)).toBeTruthy()
+  second.release(page(everyone))
+  await waitFor(() => expect(offered()).toHaveLength(3))
+  expect(offered()).not.toContain('Earlier list')
+  fireEvent.click(
+    within(reopened.dialog).getByRole('button', { name: ad.cancel }),
+  )
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  cleanup()
+  fetchMock.mockReset()
+
+  // A late failure after the close shows no error anywhere.
+  const late = held()
+  assignBackend({ [`GET ${LIST}`]: () => late.response })
+  open()
+  await studentsLoaded()
+  const closing = await openAssign()
+  fireEvent(closing.dialog, new Event('cancel', { cancelable: true }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  late.release(problem(500, 'INTERNAL_ERROR'))
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(document.activeElement).toBe(assignButton())
+})
+
+test('[web-course-students/R1-S18] The assign dialog holds the page until the assigned list is re-read', async () => {
+  const reread = held()
+  let reads = 0
+  assignBackend({
+    [`GET ${STUDENTS}`]: () => (++reads === 1 ? json([anna]) : reread.response),
+    [`PUT ${STUDENTS}/s2`]: () => new Response(null, { status: 204 }),
+  })
+  open()
+  await studentsLoaded()
+  const { dialog } = await openAssign()
+  await waitFor(() => expect(offered()).toHaveLength(3))
+  choose('s2')
+  press(ad.submit)
+  await waitFor(() => expect(calls('GET', STUDENTS)).toHaveLength(2))
+
+  // Dialog still open and busy; no page action can start.
+  const busy = within(dialog).getByRole<HTMLButtonElement>('button', {
+    name: ad.submitting,
+  })
+  expect(busy.disabled).toBe(true)
+  expect(
+    within(dialog).getByRole<HTMLButtonElement>('button', { name: ad.cancel })
+      .disabled,
+  ).toBe(true)
+  fireEvent(dialog, new Event('cancel', { cancelable: true }))
+  expect(screen.queryByRole('dialog')).toBe(dialog)
+  fireEvent.click(lessonButton('Down', 'Greetings'))
+  fireEvent.click(lessonButton('Delete', 'Greetings'))
+  fireEvent.click(assignButton())
+  fireEvent.click(unassignButton('Anna Smith'))
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  expect(calls('PATCH', `${LESSONS}/l1/position`)).toHaveLength(0)
+  expect(calls('GET', LIST)).toHaveLength(1)
+
+  reread.release(json([anna, boris]))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  // The lock is free again.
+  fireEvent.click(unassignButton('Boris Ivanov'))
+  expect(await screen.findByRole('dialog')).toBeTruthy()
+})
+
+test('[web-course-students/R1-S19] The assigned status is replaced by the next action', async () => {
+  let reads = 0
+  assignBackend({
+    [`GET ${STUDENTS}`]: () => json(++reads === 1 ? [anna] : [anna, boris]),
+    [`PUT ${STUDENTS}/s2`]: () => new Response(null, { status: 204 }),
+    [`PATCH ${LESSONS}/l1/position`]: () => json(lesson('l1', 'Greetings', 2)),
+  })
+  open()
+  await studentsLoaded()
+  await openAssign()
+  await waitFor(() => expect(offered()).toHaveLength(3))
+  choose('s2')
+  press(ad.submit)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(screen.getByRole('status').textContent).toBe(
+    'Boris Ivanov is assigned to this course.',
+  )
+
+  // A lesson reload does not request the students again, and the lessons status replaces it.
+  fireEvent.click(lessonButton('Down', 'Greetings'))
+  await waitFor(() =>
+    expect(screen.getByRole('status').textContent).toContain(
+      'moved to position',
+    ),
+  )
+  expect(screen.getAllByRole('status')).toHaveLength(1)
+  expect(calls('GET', STUDENTS)).toHaveLength(2)
+  expect(rowNames()).toHaveLength(2)
+  cleanup()
+  fetchMock.mockReset()
+
+  // Pressing "Assign student" clears the status when the dialog opens.
+  let again = 0
+  assignBackend({
+    [`GET ${STUDENTS}`]: () => json(++again === 1 ? [anna] : [anna, boris]),
+    [`PUT ${STUDENTS}/s2`]: () => new Response(null, { status: 204 }),
+  })
+  open()
+  await studentsLoaded()
+  await openAssign()
+  await waitFor(() => expect(offered()).toHaveLength(3))
+  choose('s2')
+  press(ad.submit)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(screen.getByRole('status')).toBeTruthy()
+  fireEvent.click(assignButton())
+  await screen.findByRole('dialog')
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+test('[web-course-students/R1-S20] The session ends during an assign request', async () => {
+  const unauthenticated = () => problem(401, 'UNAUTHENTICATED')
+  const runs: Record<string, Route>[] = [
+    { [`PUT ${STUDENTS}/s2`]: unauthenticated },
+    { [`GET ${LIST}`]: unauthenticated },
+  ]
+  for (const [index, routes] of runs.entries()) {
+    assignBackend(routes)
+    open()
+    await studentsLoaded()
+    await openAssign()
+    if (index === 0) {
+      await waitFor(() => expect(offered()).toHaveLength(3))
+      choose('s2')
+      press(ad.submit)
     }
     expect(
       await screen.findByRole('heading', { name: en.login.title }),
