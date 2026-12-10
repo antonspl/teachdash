@@ -14,8 +14,8 @@ Slice run: `cd frontend && npx vitest run` and `npx playwright test --project=de
 
 ## 2. DataTable shape without actions (frontend/)
 
-- [ ] 2.1 `DataTable`: the shape `primary-secondary-secondary` (name 2 : language 1 : time zone 1, no fit or actions track) in `presets` and `DataTable.module.css`; the Russian `@container main (max-width: 72rem)` rule leaves it alone; narrow areas `primary`, `end-top`, `end-bottom`; no new token
-- [ ] 2.2 Tests: a DataTable unit test for the shape, [web-client/R38-S5], [web-client/R38-S6] (browser fixture at main widths 64rem, 72rem and just above, Russian copy), and re-check [web-client/R38-S2], [web-client/R38-S4], [web-client/R40-S1] still hold
+- [x] 2.1 `DataTable`: the shape `primary-secondary-secondary` (name 2 : language 1 : time zone 1, no fit or actions track) in `presets` and `DataTable.module.css`; the Russian `@container main (max-width: 72rem)` rule leaves it alone; narrow areas `primary`, `end-top`, `end-bottom`; no new token
+- [x] 2.2 Tests: a DataTable unit test for the shape, [web-client/R38-S5], [web-client/R38-S6] (browser fixture at main widths 64rem, 72rem and just above, Russian copy), and re-check [web-client/R38-S2], [web-client/R38-S4], [web-client/R40-S1] still hold
 
 Slice run: Vitest for the DataTable and targeted Playwright (desktop-chromium, `--grep-invert zshots`) for the data table fixtures, then `scripts/check-scenario-coverage.sh`.
 
@@ -31,7 +31,7 @@ Slice run: Vitest for both admin pages and targeted Playwright (desktop-chromium
 
 ## 4. Design docs and visual review (frontend/)
 
-- [ ] 4.1 Edit `.agents/design/design-code.md` (decision 19): "Components/Rail and phone tab bar" (the student's items cabinet, Teachers, Profile; Teachers by #36; the tab-bar columns follow the item count, 3 for the teacher and the student, 2 for the admin), "Components/Data table" (the shape `primary-secondary-secondary`: no fit or actions column, 2 : 1 : 1, no Russian actions line), "Components/Rail" (the student cabinet title "is not a rail item" line), and the Russian rail labels line if it changes; no Badge or Copy line (decision 21); `.agents/design/index.md` only if a heading changes. No token, radius or shadow changes
+- [x] 4.1 Edit `.agents/design/design-code.md` (decision 19): "Components/Rail and phone tab bar" (the student's items cabinet, Teachers, Profile; Teachers by #36; the tab-bar columns follow the item count, 3 for the teacher and the student, 2 for the admin), "Components/Data table" (the shape `primary-secondary-secondary`: no fit or actions column, 2 : 1 : 1, no Russian actions line), "Components/Rail" (the student cabinet title "is not a rail item" line), and the Russian rail labels line if it changes; no Badge or Copy line (decision 21); `.agents/design/index.md` only if a heading changes. No token, radius or shadow changes
 - [ ] 4.2 The final shot set of design.md "Shot list" (10 shots at 1280x800) for the visual review; the live-check items 1-10 go to the PR "Live check" block written by the orchestrator after the final shot set; a person does them before or at the final review, the visual-reviewer covers the shots (decision 26)
 
 ## 5. Workflow follow-up
