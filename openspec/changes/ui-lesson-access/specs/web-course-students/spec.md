@@ -65,7 +65,7 @@ Each student's name in the course page's Students section (R1) SHALL link to `/t
 - **GIVEN** the lessons request answers 404 `NOT_FOUND` (the student was unassigned, the course or the student does not exist, or the id is malformed such as `not-a-uuid`)
 - **WHEN** the teacher opens the page, and in a second run presses "Open" on a row, the `PUT` answers 404 and the reload of the list answers 404
 - **THEN** in every run the page shows the alert "This student is no longer assigned to this course." and the link "Go to the course" to `/teacher/courses/c1`, with no table and no "Open" or "Close" button
-- **AND** in the second run the table is replaced and focus is on the `h1`; in a first-load run the `h1` has focus as on any new view
+- **AND** in the second run the table is replaced and focus is on the `h1`; in a first-load run (a pasted address or a reload) the app moves no focus, as web-client R36-S17 says, while a view change from the name link focuses the `h1`
 - **AND** the `h1` shows the student's name when it is known and "Lessons" otherwise, never another name
 
 #### Scenario: web-course-students/R3-S10 A lesson that no longer exists

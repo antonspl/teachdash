@@ -14,7 +14,7 @@ The backend serves the feature already (lesson-access R1-R3, closed). The change
 - A press is not retried on its own. A failure other than 404 shows the translated error as a danger banner and keeps the row; a 404 reloads the list: a 404 there is the not-assigned state, a 200 shows the new rows and the "lesson gone" banner (`lessons.errors.gone`), and a failing reload shows the translated generic error and keeps the rows. Late answers (leaving the page, a new student id) are ignored through a request sequence, as `CoursePage` does with `loadSeq`.
 - One status line above the table, `role="status"` for the success text and `role="alert"` for the danger banner, one at a time: the next press clears it when it starts (decision 9).
 - The students table on `CoursePage`: only the name cell changes, `TextLink` with `to` the new route and `state={{title: name, courseTitle}}`; the date line, the "Unassign" button, the shape and the lock are unchanged (decision 15).
-- Back (decision 8): below 64rem `PageHeader` gets `back` with the course title as its label (the state's `courseTitle`, else the existing `lessons.pageTitleFallback` "Course") leading to `/teacher/courses/:courseId`; at 64rem and wider no back control. The new view's `h1` takes focus on arrival, as every view change does.
+- Back (decision 8): below 64rem `PageHeader` gets `back` with the course title as its label (the state's `courseTitle`, else the existing `lessons.pageTitleFallback` "Course") leading to `/teacher/courses/:courseId`; at 64rem and wider no back control. The new view's `h1` takes focus on a view change within the app (arrival from the name link), not on a first load by a pasted address or a reload (web-client R36-S17, proposal decision 30).
 - Table (proposal decision 19): the fifth `DataTable` shape, the one of the course screen's lesson list and of the Students section (`design-code.md#Components/Data table`): Lesson (the optional muted position slot, then the title) and Actions (one muted word button). The "Closed" badge sits on the title line after the title, as "Just added" sits on the name line; an open row has the visually hidden word "Open" after the title (decision 24). No Access column, no new shape, no design-code edit. The Russian rule of the shape (the actions under the title when the main container is 72rem or less) applies as it is.
 - The page reads and writes nothing else; no per-student summary is added to the course page (decision 12).
 
@@ -91,10 +91,10 @@ The researcher's `columns.access` and the button busy labels are dropped (no Acc
 
 Focus walks, one case at a time (sources: `design-code.md#Accessibility`, `#States`):
 
-- Arrive from the name link (Enter or click): the view changes and the `h1` takes focus. Arrive from a pasted address: the same.
+- Arrive from the name link (Enter or click): the view changes and the `h1` takes focus. First load by a pasted address or a reload: the app moves no focus (web-client R36-S17), and so the `h1` is not focused there; the same holds for the not-assigned state on a first load.
 - Press "Open" or "Close": the button stays focused (`aria-disabled`, not natively disabled), the status line announces "Opening <title>…" or "Closing <title>…"; after the 204 focus is on the same row's button (its word flipped) and the status is announced once (`role="status"`). A repeated Enter or Space during the wait is ignored and moves nothing.
 - Press fails (not 404): the danger banner (`role="alert"`) above the table, the row unchanged, focus on the same row's button.
-- Press answered 404: the list reloads. Not assigned: the table goes and the `h1` takes focus. Lesson gone: the pressed row may be gone; focus goes to the same position's button (the next row, else the previous), else the `h1` when no row is left. A failing reload: focus on the pressed button.
+- Press answered 404: the list reloads. Not assigned after a press: the table goes and the `h1` takes focus (on a first load no focus moves, R36-S17). Lesson gone: the pressed row may be gone; focus goes to the same position's button (the next row, else the previous), else the `h1` when no row is left. A failing reload: focus on the pressed button.
 - Load error (the lessons or, without link state, the students lookup): `ErrorWithRetry`; "Try again" is busy and keeps focus while pending (`aria-disabled`, no native `disabled`); after success focus goes to the `h1`, after failure it stays.
 - Phone back button: to the course page, whose `h1` takes focus (view change).
 - A second press while a request runs does nothing and moves no focus.
@@ -105,7 +105,7 @@ Tab order: the app frame controls, the row buttons in order, the tab bar below 6
 
 ### Components and tokens
 
-Reused as is: `Page`, `PageContent`, `PageHeader`, `DataTable` (the fifth shape, the optional position slot; the badge after the title), `StatusBadge` (neutral, `lock`), `Button` (`variant="muted"`, `ariaDisabled`, `rowAction`; reused with one small edit, proposal decision 29: when `ariaDisabled` is set, `Button` dims the shown label in the `rowAction` and `reserveLabel` branches too, as in its plain branch, with a unit test; the row buttons do not use `reserveLabel`), `StatusMessage`, `ErrorWithRetry`, `Text`, `TextLink`. New components: none; the hidden word uses the visually hidden rule the components already carry (`--size-visually-hidden`; a page imports no CSS, so it sits in the table's title cell content through an existing `src/ui` part or a copy of the rule beside it, as `DataTable` and `Field` do). New tokens: none (all of `--space-block`, `--text-title`, `--text-small`, `--weight-strong`, `--color-text`, `--color-text-muted`, `--color-neutral-*`, `--color-divider`, `--color-surface-sunken` exist). New dependency: none. `.agents/design/` is not edited.
+Reused as is: `Page`, `PageContent`, `PageHeader`, `DataTable` (the fifth shape, the optional position slot; the badge after the title), `StatusBadge` (neutral, `lock`), `Button` (`variant="muted"`, `ariaDisabled`; the row buttons drop `rowAction` (proposal decision 31), so their words render at `--text-base` like the course page's muted words in the same fifth shape and `Button`'s plain branch dims the label while a request runs; the `Button` edit of decision 29 stays, as a fix of `Button`'s own documented contract with its unit test, but this page no longer relies on it; the row buttons do not use `reserveLabel`), `StatusMessage`, `ErrorWithRetry`, `Text`, `TextLink`. Two `src/ui` edits in `DataTable` (proposal decision 32): (a) numbered rows wrap the title and the badge in a `.titleGroup` flex-wrap span so the badge wraps under a long title (no token, radius or shadow change; non-numbered rows are unchanged; the course page lesson list, the other numbered caller, looks unchanged); (b) a new exported `CellHiddenText` in `DataTable.tsx` for the visually hidden word, with its own visually hidden class beside it (a copy of the rule, as `DataTable` and `Field` do) and not the header's `.hidden`, which carries a header-only Russian grid rule. No other new components. New tokens: none (all of `--space-block`, `--text-title`, `--text-small`, `--weight-strong`, `--color-text`, `--color-text-muted`, `--color-neutral-*`, `--color-divider`, `--color-surface-sunken` exist). New dependency: none. `.agents/design/` is not edited.
 
 ### Visual plan per screen and state
 
@@ -117,7 +117,7 @@ Route `/teacher/courses/:courseId/students/:studentId`, desktop 1280, the same s
 - Tokens: `--space-block`, `--text-title`, `--text-small`, `--weight-strong`, `--color-text`, `--color-text-muted`, `--color-neutral-*`, `--color-divider`, `--color-surface-sunken`. Density: the lessons table's, one line per row.
 - 360 px: block rows: the title with its number and the badge after it (wrapping under the title), the word button on its own line; the Russian wide rule: the button under the title at a main container of 72rem or less (the existing rule).
 
-**Pending row.** That row's button keeps its word, dimmed, `aria-disabled="true"` and focused (every other row button is `aria-disabled` too); the status line above the table reads "Opening <title>…" or "Closing <title>…"; the badge is unchanged until the answer; the dimmed look comes from the `Button` edit (decision 29: `ariaDisabled` dims the label in the `rowAction` branch), the row buttons do not use `reserveLabel`, and the words Open and Close are close in width in en and ru, so the row does not visibly shift.
+**Pending row.** That row's button keeps its word, dimmed, `aria-disabled="true"` and focused (every other row button is `aria-disabled` too); the status line above the table reads "Opening <title>…" or "Closing <title>…"; the badge is unchanged until the answer; the dimmed look comes from `Button`'s plain branch (the row buttons have no `rowAction`, decision 31; no `reserveLabel`), and the words Open and Close are close in width in en and ru, so the row does not visibly shift.
 
 **After success.** On "Open" the badge disappears and the word becomes "Close"; on "Close" the badge "Closed" appears and the word becomes "Open"; a success `StatusMessage` ("<title> is open." or "<title> is closed.") replaces the pending status above the table; focus on the row's button. The row's height is the same with and without the badge (one line; the badge may wrap under a long title).
 
@@ -131,7 +131,7 @@ Route `/teacher/courses/:courseId/students/:studentId`, desktop 1280, the same s
 
 **Empty (no lessons).** `Text` "This course has no lessons yet. Add a lesson on the course page." and a `TextLink` "Go to the course"; no table, no button.
 
-**Not assigned.** The danger banner "This student is no longer assigned to this course." and the link "Go to the course"; the `h1` takes focus; no table.
+**Not assigned.** The danger banner "This student is no longer assigned to this course." and the link "Go to the course"; the `h1` takes focus when the state follows a view change or a press, and none on a first load (web-client R36-S17); no table.
 
 **Course page, Students table (changed look).** The name is accent link text with `--underline-offset` (as the Courses titles); the muted date line and the muted "Unassign" are unchanged. Before shot only for this table.
 
@@ -195,6 +195,7 @@ Crops (states of the changed components):
 8. `lesson-access-load-error-en.png`: `ErrorWithRetry`.
 9. `lesson-access-row-focus-en.png`: a row's Open or Close button with the focus ring.
 10. `lesson-access-gone-en.png`: the "lesson gone" line above the table.
+11. `lesson-access-long-title-en.png`: a closed row with a long title that wraps, the "Closed" badge wrapping under it (the `.titleGroup` state; decision 33).
 
 Before shot (the look changes): `before/course-students-en.png`: the Students table from `main` (a crop of shot 3). No phone or Russian shots (assertions and the live check).
 
