@@ -118,12 +118,25 @@ public class MediaCopier {
 	}
 
 	private FileStorage.Stored stream(MediaFile source, String key) {
-		try (InputStream in = storage.open(source.storageKey(), 0, source.sizeBytes())) {
-			return storage.put(key, in);
+		InputStream in;
+		try {
+			in = storage.open(source.storageKey(), 0, source.sizeBytes());
 		}
 		catch (NoSuchFileException e) {
 			log.warn("The bytes of media file {} are missing from the storage", source.id());
 			throw ApiException.notFound();
+		}
+		catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+		try (in) {
+			FileStorage.Stored stored = storage.put(key, in);
+			if (stored.sizeBytes() != source.sizeBytes()) {
+				log.error("The copy of media file {} has {} bytes, expected {}", source.id(), stored.sizeBytes(),
+						source.sizeBytes());
+				throw new IllegalStateException("The copied media file differs in size from its source");
+			}
+			return stored;
 		}
 		catch (IOException e) {
 			throw new UncheckedIOException(e);
