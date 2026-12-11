@@ -392,10 +392,17 @@ test('[web-content-structure/R8-S3] Keyboard order, Escape and focus return', as
     await expect(
       page.getByRole('table', { name: en.lessons.tableLabel }),
     ).toBeVisible()
+    // R5-S2: each title is a link to its lesson page (the page itself arrives with the builder).
+    const link = page.getByRole('link', { name: 'Greetings' })
+    await expect(link).toHaveAttribute('href', '/teacher/courses/c1/lessons/l1')
+    await expect(page.getByRole('link', { name: 'Short' })).toHaveAttribute(
+      'href',
+      '/teacher/courses/c1/lessons/l2',
+    )
     await page.evaluate(() => (document.activeElement as HTMLElement)?.blur())
 
     const order: string[] = []
-    for (let step = 0; step < 24; step++) {
+    for (let step = 0; step < 28; step++) {
       await page.keyboard.press('Tab')
       order.push(await focusedName(page))
     }
@@ -404,10 +411,13 @@ test('[web-content-structure/R8-S3] Keyboard order, Escape and focus return', as
     expect(at(en.frame.skipToMain), trail).toBe(0)
     const add = at(en.lessons.add)
     expect(add, trail).toBeGreaterThan(0)
+    // The title link comes first in its row, then the row's buttons.
     const rows = [
+      'Greetings',
       'Rename: Greetings',
       'Down: Greetings',
       'Delete: Greetings',
+      'Short',
       'Rename: Short',
       'Up: Short',
       'Delete: Short',

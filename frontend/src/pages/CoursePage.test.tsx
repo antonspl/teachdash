@@ -198,7 +198,10 @@ test('[web-content-structure/R5-S2] Each lesson is shown in order with its posit
     ['Down', 'Down: Greetings'],
     ['Delete', 'Delete: Greetings'],
   ])
-  expect(within(first).queryByRole('link')).toBeNull()
+  // The title is the only link of the row: it opens the lesson page.
+  const links = within(first).getAllByRole('link')
+  expect(links.map((link) => link.textContent)).toEqual(['Greetings'])
+  expect(links[0].getAttribute('href')).toBe('/teacher/courses/c1/lessons/l1')
   expect(heading().textContent).toBe('English B1')
   expect(screen.queryByText(/\b3\b/, { selector: 'h1 *' })).toBeNull()
 })
