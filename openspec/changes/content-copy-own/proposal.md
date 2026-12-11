@@ -16,7 +16,7 @@ Issue #372. The engineer's decisions, written in the issue:
 10. No migration is expected; if one turns out to be needed, the Flyway version is assigned at merge.
 11. Requirement IDs: only the reserved range `content-copy` R1-R2.
 
-Decisions D1-D9 below were each decided by the main agent on the engineer's delegation (unattended run; the engineer's words: "сделай всё сам #370, #371, #372"); the option easiest to undo, none is a stop-list item. Full log: `.agents/reports/content-copy-own/clarify.md`.
+Decisions D1-D12 below were each decided by the main agent on the engineer's delegation (unattended run; the engineer's words: "сделай всё сам #370, #371, #372"); the option easiest to undo, none is a stop-list item. Full log: `.agents/reports/content-copy-own/clarify.md`.
 
 12. (D1) Endpoint: `POST /api/teacher/courses/{targetCourseId}/lessons/copy` with `{"sourceLessonId": uuid}`, 201 with the same `LessonResponse` as lesson create. Alternative: `/courses/{src}/lessons/{id}/copy` with `{targetCourseId}`. Reason: the target course is what is locked and limited, same family as create. Undo: one controller mapping.
 13. (D2) A language pair mismatch gives 409 with the new code `LANGUAGE_PAIR_MISMATCH`. Alternative: 400. Reason: valid input in a conflicting state, like the other 409 domain codes. Undo: change one code and status.
@@ -27,6 +27,9 @@ Decisions D1-D9 below were each decided by the main agent on the engineer's dele
 18. (D7) Locks: user row, then the courses involved in a fixed order (by id; one lock when source and target course are the same), then the source lesson; all in one transaction.
 19. (D8) Requirements: `content-copy` R1 (copy an own lesson) and R2 (refusals and checks). `en` and `ru` content in scenarios.
 20. (D9) The spec-critic's F6 is decided as: no `MediaMapping` hook (it would be an identity-only interface that #373 cannot use as is). `LessonCopier` keeps the boundary: an authorised source lesson, the source teacher, the target course, the target teacher; media is reused. #373 extends the signature with media remapping and payload rewriting. Alternative: keep the hook. Undo: #373 adds what it needs. Decided by the main agent on the engineer's delegation.
+21. (D10, tests phase) R2-S7 test: every refusal (403, 401, 403 without CSRF) passes against the 501 stub because the security filters answer first, so its THEN ends with the same copy by teacher A with the token returning 201. Alternative: leave R2-S7 green in pass 1. Reason: §2 needs every test red, and the step is not weaker than the scenario (pass-1 reviewer F3). Undo: drop the closing step.
+22. (D11, tests phase) R1-S5 test runs its two cases on two copies of one original, the copy-side edits and delete first, then the original's rename and delete, since deleting the original ends the first case. Alternative: two originals. Reason: the cases stay independent (pass-1 reviewer F3). Undo: reorder the test.
+23. (D12, tests phase) The pass-1 copy stub takes the body as `@RequestBody(required = false) String` without `@Valid`, so the R2-S2 input tests are red; pass 2 restores `@Valid @RequestBody CopyLessonRequest`. Undo: none needed, the stub is replaced in pass 2.
 
 Open: none.
 
