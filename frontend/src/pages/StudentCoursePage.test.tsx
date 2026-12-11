@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -158,6 +159,11 @@ test('[web-student-content/R2-S1] Open and closed lessons are marked', async () 
     expect(rows[0].querySelector('svg')).toBeNull()
     expect(rows[1].querySelector('svg')).not.toBeNull()
     expect(rows[2].querySelector('svg')).toBeNull()
+    // the closed row alone is muted (the row element is the one holding the state word)
+    const muted = rows.map((row) =>
+      row.firstElementChild!.className.includes('muted'),
+    )
+    expect(muted).toEqual([false, true, false])
     view.unmount()
     fetchMock.mockReset()
   }
@@ -241,15 +247,21 @@ test('[web-student-content/R2-S5] The title falls back to "Course"', async () =>
     failing,
     () => Response.json([{ id: '99', title: 'X' }]),
   ]) {
-    // given a lookup that fails or lacks the id
-    backend(lessons, { 'student/courses': lookup })
+    // given a lookup that is held, then answers with a failure or without the id
+    const held = pending()
+    backend(lessons, { 'student/courses': () => held.promise })
 
     // when
     const view = open(direct)
+    await screen.findByRole('list', { name: en.studentLessons.listLabel })
+    const answer = lookup()
+    held.finish(answer)
+    await answer.clone().text()
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
 
     // then
-    await screen.findByRole('list', { name: en.studentLessons.listLabel })
-    await waitFor(() => expect(calls('student/courses')).toHaveLength(1))
     expect(
       screen.getByRole('heading', { name: en.lessons.pageTitleFallback }),
     ).toBeTruthy()

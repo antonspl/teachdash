@@ -16,7 +16,7 @@
   align-items: center;
   gap: var(--space-inline);
   min-block-size: var(--control-height);
-  padding: var(--space-adjacent)
+  padding: var(--space-group)
     max(var(--space-group), (100cqi - var(--home-width)) / 2);
 }
 
@@ -28,6 +28,7 @@
 
 .link {
   color: var(--color-accent);
+  text-decoration: none;
   font-weight: var(--weight-strong);
 }
 
