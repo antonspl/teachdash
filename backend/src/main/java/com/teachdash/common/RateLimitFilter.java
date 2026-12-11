@@ -34,6 +34,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 	private static final String JOIN_PATH = "/api/join-links/join";
 	private static final String SHARE_PREVIEW_PATH = "/api/teacher/share/preview";
 	private static final String SHARE_PREVIEW_LESSON_PATH = "/api/teacher/share/preview/lesson";
+	private static final String SHARE_COPY_PATH = "/api/teacher/share/copy";
 	private static final String LOGIN_PATH = "/api/auth/login";
 	private static final Duration FULL_MAP_WARN_INTERVAL = Duration.ofMinutes(1);
 
@@ -54,11 +55,12 @@ public class RateLimitFilter extends OncePerRequestFilter {
 			@Value("${teachdash.rate-limit.login-ip.window}") Duration loginWindow,
 			@Value("${teachdash.rate-limit.max-keys}") int maxKeys) {
 		this.clock = clock;
-		// Both share preview endpoints spend one per-IP budget.
+		// Both share preview endpoints and the share copy spend one per-IP budget.
 		Limiter sharePreview = new Limiter(sharePreviewMax, sharePreviewWindow, maxKeys, false);
 		this.limiters = Map.of(
 				SHARE_PREVIEW_PATH, sharePreview,
 				SHARE_PREVIEW_LESSON_PATH, sharePreview,
+				SHARE_COPY_PATH, sharePreview,
 				PREVIEW_PATH, new Limiter(previewMax, previewWindow, maxKeys, false),
 				JOIN_PATH, new Limiter(joinMax, joinWindow, maxKeys, false),
 				LOGIN_PATH, new Limiter(loginMax, loginWindow, maxKeys, true));
