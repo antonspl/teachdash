@@ -4,8 +4,8 @@
 
 Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@DisplayName("[<scenario ID>] ...")`, with `// given`, `// when`, `// then`. Create data and sessions directly in SQL or through the session repository (not through the endpoints under test); use Cyrillic data and teacher B (and C) for the foreign cases.
 
-- [ ] 1.1 `content-sharing/R7-S1` to `R7-S9` in `ShareCopyTest` (package `com.teachdash.sharelinks.api`); verify each fails at its THEN step.
-- [ ] 1.2 `content-sharing/R8-S1` to `R8-S6`, `R8-S13` and `R8-S14` in `ShareCopyRefusalTest`; verify each fails at its THEN step (the 404 parts that a stub 501 does not give fail as well).
+- [x] 1.1 `content-sharing/R7-S1` to `R7-S9` in `ShareCopyTest` (package `com.teachdash.sharelinks.api`); verify each fails at its THEN step.
+- [x] 1.2 `content-sharing/R8-S1` to `R8-S6`, `R8-S13` and `R8-S14` in `ShareCopyRefusalTest`; verify each fails at its THEN step (the 404 parts that a stub 501 does not give fail as well).
 - [ ] 1.3 `content-sharing/R8-S7` to `R8-S10` in `ShareCopyMediaTest` (recording and failing `FileStorage` in a test configuration, `support/Parallel` for R8-S10); verify each fails at its THEN step.
 - [ ] 1.4 `content-sharing/R8-S11` and `R8-S12` in `ShareCopySecurityTest` and `ShareCopyRateLimitTest` (limit properties overridden as in `SharePreviewRateLimitTest`); verify each fails at its THEN step (the 403/401/CSRF parts may already pass against the stub; keep them as guards and say so in the PR).
 - [ ] 1.5 Add only what the tests need to compile: the stub `ShareCopyController` returning 501 (marked `STUB`); run the backend tests and `scripts/check-scenario-coverage.sh`; list the stubs in the PR description (no migration). The push and the test review stop belong to the main agent.
