@@ -70,6 +70,7 @@ test('[web-content-structure/R9-S1] A lesson title on the course page opens the 
 }) => {
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
   await mockLessonPage(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/teacher/courses/c1')
 
   await page.getByRole('link', { name: 'Greetings' }).click()
@@ -116,7 +117,13 @@ test('[web-content-structure/R9-S11] Between 64rem and 80rem the tree is a drawe
   page,
   playwright,
   baseURL,
+  browserName,
+  isMobile,
 }) => {
+  test.skip(
+    browserName === 'webkit' && isMobile,
+    'Mobile WebKit emulation moves no focus with the Tab key',
+  )
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
   await mockLessonPage(page)
   await page.setViewportSize({ width: 1024, height: 800 })

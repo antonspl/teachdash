@@ -106,3 +106,83 @@ test('[web-client/R27-S9] The login submit fills the form width on a phone and k
     expect(button.width).toBeLessThan(input.width / 2)
   }
 })
+
+test('[web-content-structure/R9-S10] The lesson tree buttons, the part word buttons and "Show lessons" have the common keyboard focus ring', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+}) => {
+  // given a signed-in teacher on a lesson page with two parts, the tree in place
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
+  await page.route('**/api/teacher/courses/c1/students', (route) =>
+    route.fulfill({ json: [] }),
+  )
+  await page.route('**/api/teacher/courses/c1', (route) =>
+    route.fulfill({
+      json: {
+        id: 'c1',
+        title: 'English B1',
+        instructionLanguage: 'en',
+        targetLanguage: null,
+      },
+    }),
+  )
+  await page.route('**/api/teacher/courses/c1/lessons', (route) =>
+    route.fulfill({
+      json: [{ id: 'l1', title: 'Greetings', position: 1 }],
+    }),
+  )
+  await page.route('**/api/teacher/courses/c1/lessons/l1/parts', (route) =>
+    route.fulfill({
+      json: [
+        { id: 'p1', title: 'Vocabulary', position: 1 },
+        { id: 'p2', title: 'Dialogues', position: 2 },
+      ],
+    }),
+  )
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/teacher/courses/c1/lessons/l1')
+  await expect(page.getByRole('button', { name: en.parts.add })).toBeVisible()
+
+  const isMacWebKit = browserName === 'webkit' && process.platform === 'darwin'
+  const tab = isMacWebKit ? 'Alt+Tab' : 'Tab'
+  async function expectRingAfterTabbingTo(control: Locator, offset = '2px') {
+    for (let step = 0; step < 40; step++) {
+      await page.keyboard.press(tab)
+      if (await control.evaluate((el) => el === document.activeElement)) break
+    }
+    await expect(control).toBeFocused()
+    await expect(control).toHaveCSS('outline-width', '2px')
+    await expect(control).toHaveCSS('outline-style', 'solid')
+    await expect(control).toHaveCSS('outline-offset', offset)
+  }
+
+  // when the keyboard reaches each control, then its ring is the common one
+  const tree = page.getByRole('navigation', { name: en.tree.label })
+  const list = page.getByRole('list', { name: en.parts.listLabel })
+  await expectRingAfterTabbingTo(
+    tree.getByRole('button', { name: en.tree.hide }),
+  )
+  await expectRingAfterTabbingTo(
+    tree.getByRole('button', {
+      name: en.tree.toggleFor.replace('{{title}}', 'Greetings'),
+    }),
+    // the tree's own controls sit in clipped rows: their ring is drawn inside
+    '-2px',
+  )
+  for (const word of [
+    `${en.parts.delete.action}: Vocabulary`,
+    `${en.parts.rename.action}: Vocabulary`,
+    `${en.parts.move.down}: Vocabulary`,
+  ]) {
+    await expectRingAfterTabbingTo(list.getByRole('button', { name: word }))
+  }
+
+  // and "Show lessons", which shows below 80rem
+  await page.setViewportSize({ width: 1024, height: 800 })
+  const show = page.getByRole('button', { name: en.tree.show })
+  await expect(show).toBeVisible()
+  await page.evaluate(() => (document.activeElement as HTMLElement)?.blur())
+  await expectRingAfterTabbingTo(show)
+})

@@ -881,3 +881,277 @@ test('[web-client/R15-S4] Names and roles keep their case', async () => {
     await screen.findByRole('dialog', { name: 'Деактивировать: Анна?' }),
   ).toBeTruthy()
 })
+
+// The lesson page at 80rem and wider (tree in place) and its three dialogs in Russian.
+// `matchMedia` answers the 64rem and 80rem queries like a 1280 px window.
+function installWideWindow() {
+  const real = window.matchMedia
+  window.matchMedia = ((query: string) => {
+    const rem = Number(/min-width: (\d+)rem/.exec(query)?.[1] ?? NaN)
+    return {
+      media: query,
+      onchange: null,
+      matches: !Number.isNaN(rem) && 1280 >= rem * 16,
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent: () => false,
+      addListener() {},
+      removeListener() {},
+    }
+  }) as unknown as typeof window.matchMedia
+  Element.prototype.scrollIntoView = vi.fn()
+  window.scrollTo = vi.fn()
+  return () => {
+    window.matchMedia = real
+  }
+}
+
+type PartItem = { id: string; title: string; position: number }
+
+function lessonBackend(
+  parts: () => PartItem[],
+  routes: Record<string, Route> = {},
+) {
+  backend('TEACHER', {
+    'GET teacher/courses/c1': () =>
+      json({
+        id: 'c1',
+        title: 'Английский B1',
+        instructionLanguage: 'ru',
+        targetLanguage: null,
+      }),
+    'GET teacher/courses/c1/lessons': () =>
+      json([
+        { id: 'l1', title: 'Приветствия', position: 1 },
+        { id: 'l2', title: 'На рынке', position: 2 },
+      ]),
+    'GET teacher/courses/c1/lessons/l1/parts': () => json(parts()),
+    'GET teacher/courses/c1/lessons/l2/parts': () => json([]),
+    ...routes,
+  })
+}
+
+const lexicon = { id: 'p1', title: 'Лексика', position: 1 }
+const dialogues = { id: 'p2', title: 'Диалоги', position: 2 }
+const LESSON = '/teacher/courses/c1/lessons/l1'
+
+test('[web-content-structure/R9-S15] The lesson page reads in Russian', async () => {
+  const restore = installWideWindow()
+  try {
+    lessonBackend(() => [lexicon, dialogues])
+    let view = open(LESSON, true)
+    const outline = await screen.findByRole('list', { name: 'Части' })
+    expect(ru.parts.listLabel).toBe('Части')
+    expect(
+      screen.getByRole('button', { name: 'Добавить часть' }).textContent,
+    ).toBe('Добавить часть')
+    for (const [label, name, word] of [
+      ['Переименовать', 'Лексика', 'Переименовать'],
+      ['Вверх', 'Диалоги', 'Вверх'],
+      ['Вниз', 'Лексика', 'Вниз'],
+      ['Удалить', 'Диалоги', 'Удалить'],
+    ]) {
+      expect(
+        within(outline).getByRole('button', { name: `${label}: ${name}` })
+          .textContent,
+      ).toBe(word)
+    }
+
+    // the tree: «Курс», «Скрыть», a chevron per lesson, «Загрузка…» and the empty text
+    const tree = screen.getByRole('navigation', { name: 'Уроки' })
+    expect(within(tree).getByText('Английский B1')).toBeTruthy()
+    expect(within(tree).getByRole('button', { name: 'Скрыть' })).toBeTruthy()
+    fireEvent.click(
+      within(tree).getByRole('button', { name: 'Показать части: На рынке' }),
+    )
+    expect(await within(tree).findByText('Частей пока нет.')).toBeTruthy()
+    expect(ru.tree.loading).toBe('Загрузка…')
+    expect(ru.tree.course).toBe('Курс')
+    expectNoEnglish('lesson page')
+
+    // the drawer below 80rem: «Показать уроки», its name «Уроки» and «Закрыть список уроков»
+    fireEvent.click(within(tree).getByRole('button', { name: 'Скрыть' }))
+    expect(screen.getByRole('button', { name: 'Показать уроки' })).toBeTruthy()
+    expect(ru.tree.close).toBe('Закрыть список уроков')
+    expect(ru.tree.label).toBe('Уроки')
+    view.unmount()
+    cleanup()
+
+    // the empty list and the failed load
+    lessonBackend(() => [])
+    view = open(LESSON, true)
+    expect(
+      await screen.findByText(
+        'Частей пока нет. Добавьте первую часть кнопкой ниже.',
+      ),
+    ).toBeTruthy()
+    expectNoEnglish('lesson page, no parts')
+    view.unmount()
+    cleanup()
+
+    lessonBackend(() => [], {
+      'GET teacher/courses/c1/lessons/l1/parts': () =>
+        problem(500, 'INTERNAL_ERROR'),
+    })
+    view = open(LESSON, true)
+    const alerts = await screen.findAllByRole('alert')
+    expect(alerts.map((alert) => alert.textContent).join(' ')).toContain(
+      'Не удалось загрузить части.',
+    )
+    expectNoEnglish('lesson page, load failed')
+    view.unmount()
+    cleanup()
+
+    // the lesson that is not there
+    lessonBackend(() => [], {
+      'GET teacher/courses/c1/lessons/l1/parts': () =>
+        problem(404, 'NOT_FOUND'),
+    })
+    open(LESSON, true)
+    expect(
+      await screen.findByText(
+        'Урок не найден. Вернитесь к курсу и выберите другой урок.',
+      ),
+    ).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'К курсу' })).toBeTruthy()
+    expectNoEnglish('lesson page, not found')
+  } finally {
+    restore()
+  }
+})
+
+test('[web-content-structure/R10-S11] The create dialog reads in Russian', async () => {
+  const restore = installWideWindow()
+  try {
+    lessonBackend(() => [lexicon], {
+      'POST teacher/courses/c1/lessons/l1/parts': () =>
+        problem(409, 'PART_LIMIT_REACHED'),
+    })
+    open(LESSON, true)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Добавить часть' }),
+    )
+    const dialog = await screen.findByRole('dialog', { name: 'Новая часть' })
+    expect(within(dialog).getByLabelText('Название')).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Отмена' })).toBeTruthy()
+    expectNoEnglish('create part dialog')
+    type('Название', 'Диалоги')
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Создать часть' }),
+    )
+    expect(
+      await within(dialog).findByText('Достигнут предел числа частей.'),
+    ).toBeTruthy()
+    expectNoEnglish('create part dialog, limit')
+    expect(ru.parts.create.submitting).toBe('Создание…')
+    expect(ru.parts.created).toBe('Часть «{{title}}» добавлена.')
+  } finally {
+    restore()
+  }
+})
+
+test('[web-content-structure/R10-S11] A created part is announced in Russian', async () => {
+  const restore = installWideWindow()
+  try {
+    const list = [lexicon]
+    lessonBackend(() => list, {
+      'POST teacher/courses/c1/lessons/l1/parts': () => {
+        list.push(dialogues)
+        return json(dialogues, 201)
+      },
+    })
+    open(LESSON, true)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Добавить часть' }),
+    )
+    await screen.findByRole('dialog', { name: 'Новая часть' })
+    type('Название', 'Диалоги')
+    fireEvent.click(screen.getByRole('button', { name: 'Создать часть' }))
+    expect(await screen.findByText('Часть «Диалоги» добавлена.')).toBeTruthy()
+    expectNoEnglish('part created')
+  } finally {
+    restore()
+  }
+})
+
+test('[web-content-structure/R11-S13] The rename dialog and the move statuses read in Russian', async () => {
+  const restore = installWideWindow()
+  try {
+    let list = [lexicon, dialogues, { id: 'p3', title: 'Тест', position: 3 }]
+    lessonBackend(() => list, {
+      'PATCH teacher/courses/c1/lessons/l1/parts/p1': () =>
+        json({ ...lexicon, title: 'Слова' }),
+      'PATCH teacher/courses/c1/lessons/l1/parts/p2/position': () => {
+        list = [list[0], list[2], list[1]]
+        return json({ ...dialogues, position: 3 })
+      },
+    })
+    open(LESSON, true)
+    await screen.findByRole('list', { name: 'Части' })
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Переименовать: Лексика' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Переименовать часть',
+    })
+    expect(within(dialog).getByLabelText('Название')).toBeTruthy()
+    expect(
+      within(dialog).getByRole('button', { name: 'Переименовать' }),
+    ).toBeTruthy()
+    expect(ru.parts.rename.submitting).toBe('Переименование…')
+    expectNoEnglish('rename part dialog')
+    type('Название', 'Слова')
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Переименовать' }),
+    )
+    expect(
+      await screen.findByText('Часть переименована: «Слова».'),
+    ).toBeTruthy()
+    expectNoEnglish('part renamed')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Вниз: Диалоги' }))
+    expect(
+      await screen.findByText('Часть «Диалоги» перемещена на позицию 3 из 3.'),
+    ).toBeTruthy()
+    expectNoEnglish('part moved')
+    expect(ru.parts.errors.gone).toBe('Этой части больше нет. Список обновлён.')
+  } finally {
+    restore()
+  }
+})
+
+test('[web-content-structure/R12-S9] The delete dialog reads in Russian', async () => {
+  const restore = installWideWindow()
+  try {
+    let list = [lexicon, dialogues]
+    lessonBackend(() => list, {
+      'DELETE teacher/courses/c1/lessons/l1/parts/p2': () => {
+        list = [lexicon]
+        return new Response(null, { status: 204 })
+      },
+    })
+    open(LESSON, true)
+    await screen.findByRole('list', { name: 'Части' })
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить: Диалоги' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Удалить «Диалоги»?',
+    })
+    expect(
+      within(dialog).getByText(
+        'Часть и всё её содержимое будут удалены. Это действие нельзя отменить.',
+      ),
+    ).toBeTruthy()
+    expect(
+      within(dialog).getByRole('button', { name: 'Оставить часть' }),
+    ).toBeTruthy()
+    expect(ru.parts.delete.confirming).toBe('Удаление…')
+    expectNoEnglish('delete part dialog')
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Удалить часть' }),
+    )
+    expect(await screen.findByText('Часть «Диалоги» удалена.')).toBeTruthy()
+    expectNoEnglish('part deleted')
+  } finally {
+    restore()
+  }
+})

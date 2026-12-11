@@ -7,14 +7,23 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
 import en from '../i18n/en.json'
+import { AppFrame } from '../ui/AppFrame'
+import { LessonPage } from './LessonPage'
 import { LoginPage } from './LoginPage'
 
+// Anonymous unless a test sets a person: the lesson page test below is signed in.
+const auth = vi.hoisted(() => ({ state: { status: 'anonymous' } as unknown }))
+
 vi.mock('../auth/AuthProvider', () => ({
-  useAuth: () => ({ state: { status: 'anonymous' }, login: vi.fn() }),
+  useAuth: () => ({
+    state: auth.state,
+    login: vi.fn(),
+    logout: vi.fn(),
+  }),
 }))
 
 const fetchMock = vi.fn()
@@ -553,3 +562,93 @@ async function waitForCalls(count: number) {
     expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(count),
   )
 }
+
+test('[web-content-structure/R9-S1] The lesson page has one h1, its landmarks, the skip target and the builder layout', async () => {
+  auth.state = {
+    status: 'user',
+    user: {
+      id: '1',
+      name: 'Anna Smith',
+      email: 'anna@example.com',
+      role: 'TEACHER',
+      timeZone: 'UTC',
+    },
+  }
+  const real = window.matchMedia
+  window.matchMedia = ((query: string) => {
+    const rem = Number(/min-width: (\d+)rem/.exec(query)?.[1] ?? NaN)
+    return {
+      media: query,
+      onchange: null,
+      matches: !Number.isNaN(rem) && 1280 >= rem * 16,
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent: () => false,
+      addListener() {},
+      removeListener() {},
+    }
+  }) as unknown as typeof window.matchMedia
+  Element.prototype.scrollIntoView = vi.fn()
+  const json = (body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  fetchMock.mockImplementation((url: string) => {
+    const path = String(url).replace('/api/', '')
+    if (path === 'teacher/courses/c1') {
+      return Promise.resolve(
+        json({
+          id: 'c1',
+          title: 'English B1',
+          instructionLanguage: 'en',
+          targetLanguage: null,
+        }),
+      )
+    }
+    if (path === 'teacher/courses/c1/lessons') {
+      return Promise.resolve(
+        json([{ id: 'l1', title: 'Greetings', position: 1 }]),
+      )
+    }
+    return Promise.resolve(
+      json([{ id: 'p1', title: 'Vocabulary', position: 1 }]),
+    )
+  })
+  try {
+    render(
+      <MemoryRouter initialEntries={['/teacher/courses/c1/lessons/l1']}>
+        <Routes>
+          <Route element={<AppFrame />}>
+            <Route
+              path="/teacher/courses/:courseId/lessons/:lessonId"
+              element={<LessonPage />}
+            />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    )
+    await screen.findByRole('list', { name: en.parts.listLabel })
+
+    // one h1, in the main landmark; the skip link points at it
+    const headings = screen.getAllByRole('heading', { level: 1 })
+    expect(headings).toHaveLength(1)
+    const main = screen.getByRole('main')
+    expect(main.contains(headings[0])).toBe(true)
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    const skip = screen.getByRole('link', { name: en.frame.skipToMain })
+    expect(skip.getAttribute('href')).toBe(`#${main.id}`)
+    expect(main.getAttribute('tabindex')).toBe('-1')
+
+    // two panes: the tree is a navigation beside the main landmark, not inside it
+    const tree = screen.getByRole('navigation', { name: en.tree.label })
+    expect(main.contains(tree)).toBe(false)
+    expect(tree.parentElement).toBe(main.parentElement)
+    expect(
+      tree.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  } finally {
+    window.matchMedia = real
+    auth.state = { status: 'anonymous' }
+  }
+})
