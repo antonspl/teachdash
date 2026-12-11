@@ -10,7 +10,7 @@ Each task lands its tests with "[<scenario ID>]" at the start of the title (no "
 - [x] 1.5 i18n: the `lessonAccess` namespace in `en` and `ru` as in design.md "Copy"; check `parity.test.ts`, `copyRules.test.ts` and `busyLabels.test.ts` (the keys are the pending statuses `opening` and `closing` and the hidden `state.open`; there are no button busy labels)
 - [x] 1.6 Tests: [web-course-students/R3-S1] to [web-course-students/R3-S14], [web-course-students/R4-S1] to [web-course-students/R4-S4] and the changed [web-course-students/R2-S3]; the 360 px, Russian and 200% zoom scenarios as Playwright (the browser zone fixed to UTC where a date shows), the rest as Vitest where a component test is enough
 - [x] 1.7 `scripts/check-scenario-coverage.sh` already lists `web-course-students` in `FRONTEND_CAPABILITIES`; run it after the tests are in place and expect every R3 and R4 scenario to be found
-- [ ] 1.8 Code review fix round 1: code-gate-reviewer F1, F3, F4, F5, F6 (own class for `CellHiddenText`), F7; visual-reviewer F1, F4 (decisions 30-33)
+- [x] 1.8 Code review fix round 1: code-gate-reviewer F1, F3, F4, F5, F6 (own class for `CellHiddenText`), F7; visual-reviewer F1, F4 (decisions 30-33)
 
 Slice run: `cd frontend && npx vitest run` and `npx playwright test --project=desktop-chromium --grep-invert zshots` on the new page specs and the course page specs, then `scripts/check-scenario-coverage.sh`.
 
