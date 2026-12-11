@@ -49,6 +49,8 @@ function backend(startAs: string, loginAs: string) {
     if (url === '/api/auth/login') {
       return Promise.resolve(userResponse(loginAs))
     }
+    if (url === '/api/student/courses')
+      return Promise.resolve(Response.json([]))
     sessionEnded = true
     return Promise.resolve(problem(401, 'UNAUTHENTICATED'))
   })
