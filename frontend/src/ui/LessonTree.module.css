@@ -143,6 +143,13 @@
     calc(var(--row-action-size) / 2);
 }
 
+/* The failed message is compact in the narrow pane: the small size and less padding. */
+.error > [role='alert'] {
+  padding: var(--space-inline);
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+}
+
 @media (hover: hover) {
   .chevron:hover,
   .lessonLink:hover,
