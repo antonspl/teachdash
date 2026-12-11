@@ -27,4 +27,4 @@ Slice run: `cd frontend && npx vitest run` and `npx playwright test --project=de
 - [x] 3.2 Visual review of the agreed shot list and the live-check items
 - [x] 3.3 Code review gate
 - [x] 3.4 Archive the change in the same PR (the `web-course-students` R3 and R4 merge into the main spec)
-- [ ] 3.5 Mark the PR ready for the final code owner review
+- [x] 3.5 Mark the PR ready for the final code owner review
