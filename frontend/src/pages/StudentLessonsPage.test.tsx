@@ -297,6 +297,36 @@ test('[web-course-students/R3-S4] The lessons are loading, or cannot be loaded a
   await screen.findByRole('table', { name: a.tableLabel })
   expect(screen.queryByRole('alert')).toBeNull()
   expect(document.activeElement).toBe(h1())
+  cleanup()
+  fetchMock.mockReset()
+
+  // given in more runs a malformed body (not a list, an item without `open`) answers the load
+  for (const body of [{}, [{ id: 'l1', title: 'Greetings', position: 1 }]]) {
+    backend({ [LESSONS]: () => json(body) })
+    open(linkState)
+
+    // then it is the load error and no table shows
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      a.loadFailed,
+    )
+    expect(screen.queryByRole('table')).toBeNull()
+    cleanup()
+    fetchMock.mockReset()
+  }
+
+  // and a malformed body on the reload after a 404 shows the generic alert, rows kept
+  let reads = 0
+  backend({
+    [PUT_L1]: () => problem(404, 'NOT_FOUND'),
+    [LESSONS]: () => (reads++ === 0 ? json(lessonList) : json({})),
+  })
+  open(linkState)
+  fireEvent.click(await rowButton('Open lesson: Greetings'))
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    en.errors.generic,
+  )
+  expect(screen.getByRole('table', { name: a.tableLabel })).toBeTruthy()
+  expect(screen.getByText('Greetings')).toBeTruthy()
 })
 
 test('[web-course-students/R3-S5] A course without lessons', async () => {
@@ -419,6 +449,16 @@ test('[web-course-students/R3-S13] The session ends during a request', async () 
 
   // then the session-ended flow runs and the login page shows
   expect(await heading(en.login.title)).toBeTruthy()
+  cleanup()
+  fetchMock.mockReset()
+
+  // given in a second run the table loads and the PUT of a row answers 401
+  backend({ [PUT_L1]: () => problem(401, 'UNAUTHENTICATED') })
+  open(linkState)
+  fireEvent.click(await rowButton('Open lesson: Greetings'))
+
+  // then the session-ended flow runs and the login page shows
+  expect(await heading(en.login.title)).toBeTruthy()
 })
 
 test('[web-course-students/R3-S14] Only a teacher gets the page', async () => {
@@ -536,6 +576,7 @@ test('[web-course-students/R3-S6] A closed lesson is opened after the backend an
   expect(button.getAttribute('aria-disabled')).toBe('true')
   expect(button.hasAttribute('disabled')).toBe(false)
   expect(document.activeElement).toBe(button)
+  expect(button.querySelector('[class*="dimmed"]')).not.toBeNull()
   expect(within(rowOf('Greetings')).getByText(a.state.closed)).toBeTruthy()
   const status = screen.getByRole('status')
   expect(status.textContent).toBe('Opening Greetings…')
@@ -560,6 +601,27 @@ test('[web-course-students/R3-S6] A closed lesson is opened after the backend an
   expect(within(rowOf('At the market')).queryByText(a.state.closed)).toBeNull()
   expect(calls(LESSONS)).toHaveLength(1)
   document.cookie = 'XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT'
+  cleanup()
+  fetchMock.mockReset()
+
+  // given in a second run the PUT is held and the teacher moves focus to another row
+  const slow = held()
+  backend({ [PUT_L1]: () => slow.response as unknown as Response })
+  open(linkState)
+  const pressed = await rowButton('Open lesson: Greetings')
+  pressed.focus()
+  fireEvent.click(pressed)
+  await waitFor(() => expect(calls(PUT_L1)).toHaveLength(1))
+  const elsewhere = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'Open lesson: Past simple',
+  })
+  elsewhere.focus()
+
+  // when the 204 arrives, focus stays where the teacher put it
+  slow.release(noContent())
+  await rowButton('Close lesson: Greetings')
+  expect(screen.getByRole('status').textContent).toBe('Greetings is open.')
+  expect(document.activeElement).toBe(elsewhere)
 })
 
 test('[web-course-students/R3-S7] An open lesson is closed after the backend answers', async () => {
@@ -578,6 +640,7 @@ test('[web-course-students/R3-S7] An open lesson is closed after the backend ans
   expect(button.getAttribute('aria-disabled')).toBe('true')
   expect(button.hasAttribute('disabled')).toBe(false)
   expect(document.activeElement).toBe(button)
+  expect(button.querySelector('[class*="dimmed"]')).not.toBeNull()
   expect(within(rowOf('At the market')).queryByText(a.state.closed)).toBeNull()
   expect(screen.getByRole('status').textContent).toBe('Closing At the market…')
 
@@ -609,13 +672,16 @@ test('[web-course-students/R3-S8] Only one request runs at a time and the next p
   fireEvent.click(first)
   await waitFor(() => expect(calls(PUT_L1)).toHaveLength(1))
 
-  // when the teacher presses two other rows
+  // when the teacher focuses a row button and presses two other rows
+  const focused = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'Close lesson: At the market',
+  })
+  focused.focus()
   fireEvent.click(
     screen.getByRole('button', { name: 'Open lesson: Past simple' }),
   )
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Close lesson: At the market' }),
-  )
+  fireEvent.click(focused)
+  expect(document.activeElement).toBe(focused)
 
   // then every button is aria-disabled, none is natively disabled, and no request is sent
   for (const button of rowButtons()) {
@@ -783,8 +849,12 @@ test('[web-course-students/R3-S10] A lesson that no longer exists', async () => 
 test('[web-course-students/R3-S11] A failed press changes nothing', async () => {
   // given the PUT for "Greetings" fails with 500
   let fail = true
+  const next = held()
   backend({
-    [PUT_L1]: () => (fail ? problem(500, 'INTERNAL_ERROR') : noContent()),
+    [PUT_L1]: () =>
+      fail
+        ? problem(500, 'INTERNAL_ERROR')
+        : (next.response as unknown as Response),
     [DELETE_L2]: () => problem(403, 'CSRF_INVALID'),
   })
   open(linkState)
@@ -814,9 +884,13 @@ test('[web-course-students/R3-S11] A failed press changes nothing', async () => 
   fail = false
   fireEvent.click(button)
   await waitFor(() => expect(calls(PUT_L1)).toHaveLength(2))
-  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
-  expect((await screen.findByRole('status')).textContent).toBe(
-    'Greetings is open.',
+
+  // and the banner is already gone, with the pending status shown, while the request is held
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByRole('status').textContent).toBe('Opening Greetings…')
+  next.release(noContent())
+  await waitFor(() =>
+    expect(screen.getByRole('status').textContent).toBe('Greetings is open.'),
   )
 
   // and in a second run the DELETE answered 403 CSRF_INVALID shows its translated error

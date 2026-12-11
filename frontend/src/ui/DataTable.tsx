@@ -115,10 +115,10 @@ export function CellDetail({ children }: { children: ReactNode }) {
   return <div className={styles.cellDetail}>{children}</div>
 }
 
-// A word for a screen reader after the name, not seen (a state that has no badge). It uses the
-// visually hidden rule of this table, so a page imports no CSS.
+// A word for a screen reader after the name, not seen (a state that has no badge). It has its own
+// visually hidden class, so a page imports no CSS and the header's rule stays the header's.
 export function CellHiddenText({ children }: { children: ReactNode }) {
-  return <span className={styles.hidden}>{children}</span>
+  return <span className={styles.hiddenText}>{children}</span>
 }
 
 // One data row: the primary cell from `position` (a muted number before the name, for the

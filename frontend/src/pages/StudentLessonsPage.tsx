@@ -195,9 +195,13 @@ function LessonsView({
       focusRequest.row === undefined
         ? (document.querySelector('main h1') as HTMLElement | null)
         : rowButtons.current.get(focusRequest.row)
-    // A row button that stayed mounted keeps focus by itself; this puts it back when the
-    // button was remounted or the browser never focused it on the click.
-    if (target && document.activeElement !== target) {
+    // Focus moves only when it has nowhere to be (the focused row was removed or remounted, so
+    // it is on the body); a user who tabbed elsewhere while the request ran keeps their place.
+    const active = document.activeElement
+    if (
+      target &&
+      (!active || active === document.body || !active.isConnected)
+    ) {
       target.focus()
     }
   }, [focusRequest])
@@ -415,7 +419,6 @@ function LessonsView({
                       }
                     }}
                     variant="muted"
-                    rowAction
                     ariaDisabled={busy}
                     ariaLabel={t(
                       lesson.open

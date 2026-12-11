@@ -157,6 +157,15 @@ function gate(state: Backend) {
   }
 }
 
+// No Latin letter is left in the page body (the course title "English B1" may show).
+async function expectNoEnglish(page: Page, where: string) {
+  const text = (await page.locator('main').innerText()).replace(
+    'English B1',
+    '',
+  )
+  expect(text, `${where}: no English`).not.toMatch(/[A-Za-z]/)
+}
+
 test('[web-course-students/R4-S1] The page reads in Russian', async ({
   page,
   playwright,
@@ -187,6 +196,7 @@ test('[web-course-students/R4-S1] The page reads in Russian', async ({
   ).toBeVisible()
   const table = page.getByRole('table', { name: c.tableLabel })
   await expect(table).toBeVisible()
+  await expectNoEnglish(page, 'loaded')
   await expect(
     table.getByRole('columnheader', { name: c.columns.title }),
   ).toHaveCount(1)
@@ -225,6 +235,7 @@ test('[web-course-students/R4-S1] The page reads in Russian', async ({
   await expect(
     page.getByText('Урок открыт: Приветствия.', { exact: true }),
   ).toBeVisible()
+  await expectNoEnglish(page, 'opened')
   release = gate(state)
   await table
     .getByRole('button', {
@@ -238,6 +249,7 @@ test('[web-course-students/R4-S1] The page reads in Russian', async ({
   await expect(
     page.getByText('Урок закрыт: На рынке.', { exact: true }),
   ).toBeVisible()
+  await expectNoEnglish(page, 'closed')
 
   // a failed press, then the gone alert
   state.putStatus = 500
@@ -247,6 +259,7 @@ test('[web-course-students/R4-S1] The page reads in Russian', async ({
     })
     .click()
   await expect(page.getByRole('alert').first()).toBeVisible()
+  await expectNoEnglish(page, 'failed press')
   state.putStatus = 404
   state.lessons = state.lessons.filter((lesson) => lesson.id !== 'l3')
   await table
@@ -255,6 +268,7 @@ test('[web-course-students/R4-S1] The page reads in Russian', async ({
     })
     .click()
   await expect(page.getByText(ru.lessons.errors.gone)).toBeVisible()
+  await expectNoEnglish(page, 'gone')
   state.putStatus = 204
 
   // the load error, the empty course and the not-assigned state
@@ -262,23 +276,28 @@ test('[web-course-students/R4-S1] The page reads in Russian', async ({
   await page.reload()
   await expect(page.getByText(c.loadFailed)).toBeVisible()
   await expect(page.getByRole('button', { name: ru.ui.tryAgain })).toBeVisible()
+  await expectNoEnglish(page, 'load error')
   state.lessonsStatus = 200
   state.lessons = []
   await page.reload()
   await expect(page.getByText(c.empty)).toBeVisible()
   await expect(page.getByRole('link', { name: c.toCourse })).toBeVisible()
+  await expectNoEnglish(page, 'empty')
+  // a direct visit from another address keeps no link state (a same-address visit would keep
+  // history.state), so the h1 has no name
   state.students = []
   state.lessonsStatus = 404
-  await page.reload()
+  await page.goto('/teacher')
+  await page.goto('/teacher/courses/c1/students/s1')
   await expect(page.getByText(c.notAssigned)).toBeVisible()
   await expect(
-    page.getByRole('heading', { level: 1, name: c.titleFallback }),
+    page.getByRole('heading', {
+      level: 1,
+      name: c.titleFallback,
+      exact: true,
+    }),
   ).toBeVisible()
-
-  // no English is left on the page
-  const text = await page.locator('main').innerText()
-  expect(text).not.toContain(en.lessonAccess.toCourse)
-  expect(text).not.toContain(en.lessonAccess.notAssigned)
+  await expectNoEnglish(page, 'not assigned')
 })
 
 for (const lang of ['en', 'ru'] as const) {

@@ -184,6 +184,18 @@
   white-space: nowrap;
 }
 
+/* The visually hidden rule, copied: a word read after a cell's name (`CellHiddenText`). */
+.hiddenText {
+  position: absolute;
+  inline-size: var(--size-visually-hidden);
+  block-size: var(--size-visually-hidden);
+  margin: calc(-1 * var(--size-visually-hidden));
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
 /* Russian: the actions take their own line under the name when the main container is 72rem
    or less. The track goes from the template, and the hidden actions header is placed
    explicitly so that it leaves no implicit column. English is untouched. */
