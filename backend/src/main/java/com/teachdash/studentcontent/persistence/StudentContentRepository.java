@@ -3,6 +3,7 @@ package com.teachdash.studentcontent.persistence;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -33,6 +34,28 @@ public class StudentContentRepository {
 			boolean open) {
 	}
 
+	private static final String LESSON_SELECT = """
+			select l.id as lesson_id, l.title as lesson_title,
+			       p.id as part_id, p.title as part_title,
+			       i.id as item_id, i.type, i.title as item_title, i.payload::text as payload
+			from lessons l
+			""";
+
+	private static final String LESSON_PARTS = """
+			left join parts p on p.lesson_id = l.id
+			left join items i on i.part_id = p.id
+			""";
+
+	private static final RowMapper<LessonRow> LESSON_ROW = (rs, rowNum) -> new LessonRow(
+			rs.getObject("lesson_id", UUID.class),
+			rs.getString("lesson_title"),
+			rs.getObject("part_id", UUID.class),
+			rs.getString("part_title"),
+			rs.getObject("item_id", UUID.class),
+			rs.getString("type"),
+			rs.getString("item_title"),
+			rs.getString("payload"));
+
 	private final JdbcClient jdbc;
 
 	StudentContentRepository(JdbcClient jdbc) {
@@ -44,29 +67,28 @@ public class StudentContentRepository {
 	 * a part without items one row with a null item. No rows: the lesson is not open to the student.
 	 */
 	public List<LessonRow> findOpenLesson(UUID studentId, UUID courseId, UUID lessonId) {
-		return jdbc.sql("""
-				select l.id as lesson_id, l.title as lesson_title,
-				       p.id as part_id, p.title as part_title,
-				       i.id as item_id, i.type, i.title as item_title, i.payload::text as payload
-				from lesson_access a
-				join lessons l on l.id = a.lesson_id and l.course_id = a.course_id
-				left join parts p on p.lesson_id = l.id
-				left join items i on i.part_id = p.id
+		return jdbc.sql(LESSON_SELECT + """
+				join lesson_access a on a.lesson_id = l.id and l.course_id = a.course_id
+				""" + LESSON_PARTS + """
 				where a.course_id = :courseId and a.student_id = :studentId and a.lesson_id = :lessonId
 				order by p.position, i.position
 				""")
 				.param("courseId", courseId)
 				.param("studentId", studentId)
 				.param("lessonId", lessonId)
-				.query((rs, rowNum) -> new LessonRow(
-						rs.getObject("lesson_id", UUID.class),
-						rs.getString("lesson_title"),
-						rs.getObject("part_id", UUID.class),
-						rs.getString("part_title"),
-						rs.getObject("item_id", UUID.class),
-						rs.getString("type"),
-						rs.getString("item_title"),
-						rs.getString("payload")))
+				.query(LESSON_ROW)
+				.list();
+	}
+
+	/** The same rows as findOpenLesson for a lesson of the course, whatever its student access. */
+	public List<LessonRow> findLesson(UUID courseId, UUID lessonId) {
+		return jdbc.sql(LESSON_SELECT + LESSON_PARTS + """
+				where l.course_id = :courseId and l.id = :lessonId
+				order by p.position, i.position
+				""")
+				.param("courseId", courseId)
+				.param("lessonId", lessonId)
+				.query(LESSON_ROW)
 				.list();
 	}
 
