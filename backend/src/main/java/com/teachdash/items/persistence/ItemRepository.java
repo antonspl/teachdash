@@ -2,7 +2,9 @@ package com.teachdash.items.persistence;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -272,6 +274,57 @@ public class ItemRepository {
 				.param("newLessonId", newLessonId)
 				.param("sourceLessonId", sourceLessonId)
 				.param("sourceTeacherId", sourceTeacherId)
+				.update();
+	}
+
+	/** The items of a lesson with their stored payloads. */
+	public List<Item> findByLesson(UUID lessonId, UUID teacherId) {
+		return jdbc.sql("""
+				select i.id, i.type, i.title, i.payload::text as payload, i.position, i.version, i.created_at, i.updated_at
+				from items i
+				join parts p on p.id = i.part_id and p.teacher_id = i.teacher_id
+				where p.lesson_id = :lessonId and p.teacher_id = :teacherId
+				""")
+				.param("lessonId", lessonId)
+				.param("teacherId", teacherId)
+				.query((rs, rowNum) -> toItem(rs))
+				.list();
+	}
+
+	/** Replaces the payload of a just-copied item; the version stays as the copy made it. */
+	public void setPayload(UUID itemId, UUID teacherId, String payloadJson) {
+		jdbc.sql("update items set payload = cast(:payload as jsonb) where id = :itemId and teacher_id = :teacherId")
+				.param("payload", payloadJson)
+				.param("itemId", itemId)
+				.param("teacherId", teacherId)
+				.update();
+	}
+
+	/**
+	 * Like {@link #copyMediaForLesson(UUID, UUID, UUID, UUID)}, with the media id of every row replaced through the
+	 * map from the source id to the new id. A row whose media id has no map entry would get a null id and fails on the
+	 * not null constraint, so the source id is never kept.
+	 */
+	public int copyMediaForLesson(UUID sourceLessonId, UUID sourceTeacherId, UUID newLessonId, UUID targetTeacherId,
+			Map<UUID, UUID> mediaIds) {
+		Map<String, String> idsByText = new HashMap<>();
+		mediaIds.forEach((from, to) -> idsByText.put(from.toString(), to.toString()));
+		return jdbc.sql("""
+				insert into item_media (item_id, media_id)
+				select ni.id, cast(m.value as uuid)
+				from item_media im
+				join items oi on oi.id = im.item_id
+				join parts op on op.id = oi.part_id and op.teacher_id = oi.teacher_id
+				join parts np on np.lesson_id = :newLessonId and np.teacher_id = :targetTeacherId and np.position = op.position
+				join items ni on ni.part_id = np.id and ni.teacher_id = :targetTeacherId and ni.position = oi.position
+				left join jsonb_each_text(cast(:mediaIds as jsonb)) m on m.key = cast(im.media_id as text)
+				where op.lesson_id = :sourceLessonId and op.teacher_id = :sourceTeacherId
+				""")
+				.param("targetTeacherId", targetTeacherId)
+				.param("newLessonId", newLessonId)
+				.param("sourceLessonId", sourceLessonId)
+				.param("sourceTeacherId", sourceTeacherId)
+				.param("mediaIds", mapper.writeValueAsString(idsByText))
 				.update();
 	}
 }
