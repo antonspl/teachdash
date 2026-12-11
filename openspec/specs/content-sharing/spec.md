@@ -1,7 +1,7 @@
 # content-sharing Specification
 
 ## Purpose
-Lets a teacher read, create and disable one share link for each own course and lesson. A link is stored hashed, never expires, ends with its owner or target, and can be looked up by its token. A signed-in teacher previews a shared course or lesson and copies a shared lesson into an own course.
+Lets a teacher read, create and disable one share link for each own course and lesson. A link is stored hashed, never expires, ends with its owner or target, and can be looked up by its token. A signed-in teacher previews a shared course or lesson, copies a shared lesson into an own course, and copies a shared course as a new own course.
 
 ## Requirements
 
@@ -161,7 +161,7 @@ A share link SHALL be stored only as the SHA-256 hash of its token, have no expi
 - **THEN** the first response is 200 with the old title and the second is 200 with the new title
 
 ### Requirement: R6 One error for every invalid link, teachers only, and a shared rate limit
-Both preview endpoints SHALL answer every invalid link, and a lesson not belonging to the link, with one identical 404 `NOT_FOUND`; a blank, missing or oversized token, or a missing or malformed `lessonId`, is 400 `VALIDATION_FAILED`. Student and admin get 403, anonymous and deactivated teachers 401, no CSRF token 403. The two previews and the lesson copy share one per-IP budget (accounts R14 key); over it: 429 `RATE_LIMITED` with `Retry-After`; other IPs are unaffected.
+Both preview endpoints SHALL answer every invalid link, and a lesson not belonging to the link, with one identical 404 `NOT_FOUND`; a blank, missing or oversized token, or a missing or malformed `lessonId`, is 400 `VALIDATION_FAILED`. Student and admin get 403, anonymous and deactivated teachers 401, no CSRF token 403. The two previews, the lesson copy and the course copy share one per-IP budget (accounts R14 key); over it: 429 `RATE_LIMITED` with `Retry-After`; other IPs are unaffected.
 
 #### Scenario: content-sharing/R6-S1 Every invalid link gives the identical 404 on both endpoints
 - **GIVEN** teacher A with a course link C0 (then regenerated to C1, so C0 is old), a lesson link L1 (then disabled), a course link C2 of teacher D who is then deactivated, a valid course link C3 whose lesson "Greetings" is used for the lesson endpoint, and a logged-in teacher B
