@@ -1,6 +1,8 @@
 package com.teachdash.items.domain;
 
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
@@ -20,6 +22,21 @@ public class ItemMediaRewriter {
 	ItemMediaRewriter(ItemTypeRegistry types, JsonMapper mapper) {
 		this.types = types;
 		this.mapper = mapper;
+	}
+
+	/** The media ids a stored payload references, through the media refs of its item type. */
+	public Set<UUID> mediaIds(String typeCode, JsonNode payload) {
+		ItemType<?> type = types.find(typeCode)
+				.orElseThrow(() -> new IllegalStateException("Unknown item type " + typeCode));
+		return mediaIds(type, payload);
+	}
+
+	private <P> Set<UUID> mediaIds(ItemType<P> type, JsonNode payload) {
+		Set<UUID> ids = new HashSet<>();
+		for (MediaRef ref : type.mediaRefs(mapper.convertValue(payload, type.payloadClass()))) {
+			ids.add(ref.id());
+		}
+		return ids;
 	}
 
 	/** A copy of the payload with every media id replaced; throws when an id has no entry in the map. */
