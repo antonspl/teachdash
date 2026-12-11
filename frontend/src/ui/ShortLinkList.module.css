@@ -1,5 +1,5 @@
 /* The band runs to the edges of the main area below 64rem; the row text keeps the
-   page's left edge (the gutter of the centred Page layout `home`). */
+   page's left edge (the gutter of the Page layout `home`). */
 .list {
   margin: 0 calc(-1 * max(var(--space-group), (100cqi - var(--home-width)) / 2))
     var(--space-block);
