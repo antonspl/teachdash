@@ -165,4 +165,12 @@ public class LessonRepository {
 				rs.getTimestamp("created_at").toInstant(),
 				rs.getTimestamp("updated_at").toInstant());
 	}
+
+	public Optional<String> findTitle(UUID lessonId, UUID teacherId) {
+		return jdbc.sql("select title from lessons where id = :lessonId and teacher_id = :teacherId")
+				.param("lessonId", lessonId)
+				.param("teacherId", teacherId)
+				.query(String.class)
+				.optional();
+	}
 }
