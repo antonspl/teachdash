@@ -41,6 +41,11 @@ Fix round decisions D16-D20 (spec-critic-1), each decided by the main agent on t
 - D19 (F4) Independence is split by concern: R9-S5 (original renamed, edited, unlinked), R9-S6 (original deleted, cleanup, student read), R9-S7 (a second copy changed or deleted). Each "unchanged" THEN compares a named snapshot taken in the GIVEN. No clock jump: the file age for the cleanup is set in the database, and Mila logs in before. No scenario reads state after the test deleted it, and none asserts "nothing written" after a valid write the test made. Undo: merge the scenarios.
 - D20 (F5) D3 is kept and written into R9: the copy keeps the source languages as stored, with no languages-list re-check (the course stays editable). Undo: add the check later (a new error and scenario).
 
+Pass-1 decisions D21-D22, each decided by the main agent on the engineer's delegation (unattended run; option easiest to undo):
+
+- D21 R9-S5 to R9-S9 make "teacher B's copy" through the copy-course endpoint in the WHEN, not in SQL (a copy built in SQL would pass against the stub), as #373 R7-S5 did; the THEN starts with the 201 check. Undo: build the copy in SQL in pass 2's tests of a later change.
+- D22 reviewer-1 F2 (low, issue): R9-S7's "P and P' still stored" stays as the scenario says, although course deletion never removes bytes; the real risk is covered by R9-S6 (cleanup) and R9-S1 (new storage keys). Undo: add a cleanup step to R9-S7 in a spec change.
+
 Scenario rules recorded with D14: a scenario never reads state after its own deletion and never asserts "nothing written" after a valid write the scenario made itself (the counts are asserted before that write, as #373 D20); every "nothing written" names what is counted.
 
 ## Research
