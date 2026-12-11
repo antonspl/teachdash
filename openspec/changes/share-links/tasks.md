@@ -4,10 +4,10 @@
 
 Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@DisplayName("[<scenario ID>] ...")`, with `// given`, `// when`, `// then`. Create data and sessions directly in SQL (not through the endpoints under test); use Cyrillic data and teacher B for the foreign cases. The lookup tests (R3) call the lookup service method directly in an integration test, since it has no HTTP endpoint. Red rules of constitution section 2 apply: each test fails at its THEN step.
 
-- [ ] 1.1 `content-sharing/R1-S1` to `R1-S6` in `CourseShareLinkTest` (package `com.teachdash.sharelinks.api`); verify each fails at its THEN step.
-- [ ] 1.2 `content-sharing/R2-S1` to `R2-S6` in `LessonShareLinkTest`; verify each fails at its THEN step.
-- [ ] 1.3 `content-sharing/R3-S1` to `R3-S8` in `ShareLinkLifetimeTest` and `ShareLinkLookupTest`; verify each fails at its THEN step.
-- [ ] 1.4 Add only what the tests need to compile: the stub controller returning 501 and the stub lookup (each marked `STUB`), and the `V26__share_links.sql` migration (design 4); run the backend tests and `scripts/check-scenario-coverage.sh`; list the stubs and the migration in the PR description. Push and stop for test review.
+- [x] 1.1 `content-sharing/R1-S1` to `R1-S6` in `CourseShareLinkTest` (package `com.teachdash.sharelinks.api`); verify each fails at its THEN step.
+- [x] 1.2 `content-sharing/R2-S1` to `R2-S6` in `LessonShareLinkTest`; verify each fails at its THEN step.
+- [x] 1.3 `content-sharing/R3-S1` to `R3-S8` in `ShareLinkLifetimeTest` and `ShareLinkLookupTest`; verify each fails at its THEN step.
+- [x] 1.4 Add only what the tests need to compile: the stub controller returning 501 and the stub lookup (each marked `STUB`), and the `V26__share_links.sql` migration (design 4); run the backend tests and `scripts/check-scenario-coverage.sh`; list the stubs and the migration in the PR description. The push and the test review stop belong to the main agent.
 
 ## 2. Engineer approves tests in the PR
 
