@@ -1,9 +1,10 @@
-import { useId, type MouseEvent, type Ref } from 'react'
+import { useEffect, useId, useRef, type MouseEvent, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Button } from './Button'
 import { ChevRightIcon } from './icons'
 import styles from './LessonTree.module.css'
+import { scrollCurrentIntoView } from './scrollToCurrent'
 import { StatusMessage } from './StatusMessage'
 
 export type TreeLesson = { id: string; title: string }
@@ -55,6 +56,16 @@ export function LessonTree({
 }) {
   const { t } = useTranslation()
   const prefix = useId()
+  const root = useRef<HTMLDivElement>(null)
+
+  // The current lesson is in view when the tree shows its lessons and when it changes.
+  // The drawer is not open yet when this runs, so it scrolls again itself.
+  useEffect(() => {
+    if (lessonsStatus !== 'ok') return
+    scrollCurrentIntoView(
+      root.current?.querySelector<HTMLElement>('[aria-current="page"]') ?? null,
+    )
+  }, [lessonsStatus, currentId])
 
   function pressed(action: () => void) {
     return (event: MouseEvent) => {
@@ -74,7 +85,7 @@ export function LessonTree({
   }
 
   return (
-    <div className={styles.content}>
+    <div ref={root} className={styles.content}>
       {onHide ? (
         <div className={styles.hide}>
           <Button
