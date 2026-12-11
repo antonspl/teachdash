@@ -690,6 +690,6 @@ an in-memory store is full, the entry whose window ends soonest among the entrie
 - **THEN** exactly 3 responses are 401 with code `INVALID_CREDENTIALS` and exactly 17 are 429 with code `RATE_LIMITED`
 
 #### Scenario: accounts/R15-S17 An email rejection does not count for the pair
-- **GIVEN** an email limit of 2 and a login pair limit of 3 failures per 15 minutes, a high IP limit, and an active teacher with a password
-- **WHEN** a client from IP 1 logs in three times with the teacher's email and a wrong password
-- **THEN** the responses are 401, 401 and 429 with code `RATE_LIMITED`, and the failure counter of the pair (that email, IP 1) is 2, not 3
+- **GIVEN** a login email limit of 2 failures per 5 minutes, a login pair limit of 3 failures per 15 minutes, a high IP limit, and an active teacher with a password
+- **WHEN** a client from IP 1 logs in three times with the teacher's email and a wrong password, and after 5 minutes twice more with a wrong password
+- **THEN** the responses are 401, 401 and 429 with code `RATE_LIMITED`, then 401 and 429 with code `RATE_LIMITED` (the pair has 3 failures, the rejected attempt not among them)
