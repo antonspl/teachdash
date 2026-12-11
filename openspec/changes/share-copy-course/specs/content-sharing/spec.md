@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R9 A signed-in teacher copies a shared course as a new own course
-`POST /api/teacher/share/copy-course` with `{token, title}` SHALL deep-copy the course of a valid course link with all lessons, parts and items into a new course of the caller with that title (rules of `courses` R1) and the source's languages, and return 201 with the course-create body. Lessons keep their order. Each distinct library file is copied once, bytes included, into a new file of the caller, counted against their quota. No student data or share link is copied.
+`POST /api/teacher/share/copy-course` with `{token, title}` SHALL deep-copy the course of a valid course link, with all lessons (in order), parts and items, into a new course of the caller with that title (rules of `courses` R1) and the source's languages as stored (no languages-list re-check), and return 201 with the course-create body. Each distinct library file is copied once, bytes included, into a new file of the caller, counted against their quota. No student data or share link is copied.
 
 #### Scenario: content-sharing/R9-S1 Teacher B copies an English course with two lessons, image and audio, the bytes are copied
 - **GIVEN** teacher A with the course "English B1" (instruction "en", target "en") with the lessons "Greetings" (part "Hello" holding a gap-fill item with the stored answer "ZXQ-answer" and an image item with a title and the image file P, PNG, 300 bytes) and "Food" (part "Listen" holding an audio item with the audio file S, MP3, 500 bytes, and a hidden script), with a course link, and a logged-in teacher B with a library of 1000 bytes and one other course
@@ -20,36 +20,51 @@
 
 #### Scenario: content-sharing/R9-S4 Nothing of the course level is copied or readable through the link
 - **GIVEN** teacher A with the course "English B1" assigned to the students "Анна Иванова" and "Borys", with the lesson "Greetings" open for both, stored answers and results of both, an answer file of "Borys" in A's library, a course link and a lesson link, and a logged-in teacher B
-- **WHEN** teacher B copies the course with the title "English copy" and reads the new course and its lessons
-- **THEN** the response is 201, its body and the reads contain no student name, id, email, answer, result or assignment, the new course has no `course_assignments` row, its lessons have no `lesson_access` row, no answer, no answer file and no `share_links` row for the new course or its lessons, teacher B's library holds no file with a student, teacher A's assignments, access rows, answers, results, answer file and links are unchanged, and no new file of teacher B has the SHA-256 of the answer file
+- **WHEN** teacher B copies the course with the title "English copy" and reads the new course (`GET /api/teacher/courses/{id}`) and its lessons (`GET /api/teacher/courses/{id}/lessons`)
+- **THEN** the response is 201, its body and the two reads contain no student name, id, email, answer, result or assignment, the new course has no `course_assignments` row, its lessons have no `lesson_access` row, no answer, no answer file and no `share_links` row for the new course or its lessons, teacher B's library holds no file with a student, teacher A's assignments, access rows, answers, results, answer file and links are unchanged, and no new file of teacher B has the SHA-256 of the answer file
 
-#### Scenario: content-sharing/R9-S5 The copy and its files survive every change of the original, and the original survives the copy's changes
-- **GIVEN** teacher A with the course "English B1" with the lesson "Greetings" with an image item (file P, created longer ago than the cleanup grace) and a course link, teacher B's copy "My English" of it with a student Mila of teacher B assigned and the lesson open for her, the copy's file P' owned by teacher B, and teacher C with a second copy of the same course with the file P'' and no later change
-- **WHEN** teacher A renames the course and "Greetings", edits its item, regenerates then disables the link, deletes the course, the clock passes the grace period and media cleanup runs, and then Mila requests `GET /api/media/{P'}`; and teacher C renames the second copy, edits its item and deletes it
-- **THEN** teacher B's copy keeps its title, lessons, parts, items and payloads, file P' is still stored and linked, Mila's request is 200 with the bytes of P, teacher A's file P is removed by the cleanup while P' stays, and teacher B's copy is the same as before teacher C's changes
+#### Scenario: content-sharing/R9-S5 Renaming, editing and unlinking the original does not change the copy
+- **GIVEN** teacher A with the course "English B1" with the lesson "Greetings" with an image item (file P) and a course link, and teacher B's copy "My English" of it with the file P' owned by teacher B; a snapshot S0 of the copy is taken (the titles of its course, lesson, part and item, the payload JSON of the item, the ids of its rows and the storage key and bytes of P')
+- **WHEN** teacher A renames the course and "Greetings", edits the item, regenerates the course link and then disables it
+- **THEN** a new snapshot of the copy is equal to S0 (titles, payload, row ids, storage key and bytes of P')
 
-#### Scenario: content-sharing/R9-S6 The copy is readable only by its owner, at every level
-- **GIVEN** teacher A with the course "English B1" with a lesson, a part, an image item (file P) and a course link, teacher B's copy "My English" with the copy's lesson, part, item and file P', teacher C, and the three teachers logged in
-- **WHEN** teacher B, teacher A and teacher C each read the copy's course, its lesson, its part, its item and `GET /api/media/{P'}`, and teacher A and teacher C try to rename the copy's course and delete its lesson
-- **THEN** all five reads of teacher B are 200 (the media read with the bytes of P), all reads of teacher A and teacher C are 404 with code `NOT_FOUND` and no `errors` property, bodies equal apart from `instance` and containing none of the copy's titles, both writes are 404, and the copy is unchanged
+#### Scenario: content-sharing/R9-S6 Deleting the original and cleaning up its media keeps the copy's file and its student reads
+- **GIVEN** teacher A with the course "English B1" with the lesson "Greetings" with an image item (file P, 100 bytes, created longer ago than the cleanup grace in the database) and a course link, teacher B's copy "My English" of it with the file P' and a student Mila of teacher B assigned and the lesson open for her, and Mila logged in; a snapshot S0 of the copy is taken (titles, payload JSON, row ids, storage key and bytes of P')
+- **WHEN** teacher A deletes the course and media cleanup runs (no clock change: the files are already older than the grace), and then Mila requests `GET /api/media/{P'}`
+- **THEN** teacher A's file P is removed by the cleanup, P' is still stored and linked, Mila's request is 200 with the bytes of P, and a new snapshot of the copy is equal to S0
 
-#### Scenario: content-sharing/R9-S7 The owner copies their own shared course
+#### Scenario: content-sharing/R9-S7 Changing or deleting a second copy does not change the original or the first copy
+- **GIVEN** teacher A with the course "English B1" with the lesson "Greetings" with an image item (file P) and a course link, teacher B's copy "My English" of it with the file P', and teacher C's copy of it with the file P''; snapshots of the original (with P) and of teacher B's copy (with P') are taken, each with the titles, the payload JSON, the row ids and the storage key and bytes of its file
+- **WHEN** teacher C renames the second copy and its lesson, edits its item and deletes its course
+- **THEN** a new snapshot of the original and a new snapshot of teacher B's copy are each equal to the one taken in the GIVEN, and P and P' are still stored
+
+#### Scenario: content-sharing/R9-S8 Only the owner reads the copy, at every level
+- **GIVEN** teacher A with the course "English B1" with a lesson, a part, an image item (file P) and a course link, teacher B's copy "My English" with the copy's course c', lesson l', part p', item i' and file P', teacher A's own course a and teacher C's own course g each with a lesson, a part and an item, and the three teachers logged in
+- **WHEN** teacher B reads `GET /api/teacher/courses/{c'}`, `.../{c'}/lessons`, `.../{c'}/lessons/{l'}/parts`, `.../{c'}/lessons/{l'}/parts/{p'}/items` and `GET /api/media/{P'}`; and teacher A and teacher C each read the same five URLs and, with their own course id and the copy's ids, `.../{own course}/lessons/{l'}/parts` and `.../{own course}/lessons/{l'}/parts/{p'}/items`
+- **THEN** all five reads of teacher B are 200 (the media read with the bytes of P), and all other reads of teacher A and teacher C are 404 with code `NOT_FOUND` and no `errors` property, bodies equal apart from `instance` and containing none of the copy's titles
+
+#### Scenario: content-sharing/R9-S9 Only the owner changes the copy, at every level
+- **GIVEN** the copy c', l', p', i' of teacher B and the courses of teachers A and C as in R9-S8, the three teachers logged in, and a snapshot S0 of the copy (titles, payload JSON, row ids)
+- **WHEN** teacher A and teacher C each rename the copy's course (`PATCH /api/teacher/courses/{c'}`), delete the copy's lesson (`DELETE /api/teacher/courses/{c'}/lessons/{l'}`), and with their own course id edit the copy's part (`PATCH .../{own course}/lessons/{l'}/parts/{p'}`) and the copy's item (`PATCH .../{own course}/lessons/{l'}/parts/{p'}/items/{i'}`)
+- **THEN** all eight writes are 404 with code `NOT_FOUND` and no `errors` property, and a new snapshot of the copy is equal to S0
+
+#### Scenario: content-sharing/R9-S10 The owner copies their own shared course
 - **GIVEN** teacher A with the course "Литература 9 класс" with the lesson "Басни Крылова" with an image item (file P, 100 bytes), a course link and a library of 100 bytes
 - **WHEN** teacher A copies the course with the link and the title "Литература 9 класс (копия)"
 - **THEN** the response is 201 with exactly that title, the new course has the lesson "Басни Крылова" at position 1 whose image item refers to a new file of teacher A with the bytes of P (not the file P), `usedBytes` is 200, and the course "Литература 9 класс" is unchanged
 
-#### Scenario: content-sharing/R9-S8 A course with no lessons is copied with no quota room
+#### Scenario: content-sharing/R9-S11 A course with no lessons is copied with no quota room
 - **GIVEN** teacher A with the empty course "Draft" (instruction "en", target "en") with a course link, and a logged-in teacher B whose library already holds the whole quota (5000 bytes in the test profile)
 - **WHEN** teacher B copies the course with the title "Draft copy"
 - **THEN** the response is 201 with the title "Draft copy", `instructionLanguage` "en" and `targetLanguage` "en", the new course has no lesson, no file is stored, and `usedBytes` is still 5000
 
-#### Scenario: content-sharing/R9-S9 Reaching the quota exactly is accepted
+#### Scenario: content-sharing/R9-S12 Reaching the quota exactly is accepted
 - **GIVEN** a course link to a course whose lessons use the image file P of 60 bytes in two lessons and the file Q of 40 bytes, and a logged-in teacher B whose library holds 4900 bytes (the quota is 5000 in the test profile)
 - **WHEN** teacher B copies the course with the title "Exact fit"
 - **THEN** the response is 201, exactly two new files are stored (P once and Q once), and `usedBytes` is exactly 5000
 
 ### Requirement: R10 A course share copy is refused as a whole, teachers only, with the shared rate limit
-The course copy endpoint SHALL refuse a request as a whole, writing nothing (no row, no stored file), in this order: 429 (the budget of R6), 403, 401, 400, the identical 404 `NOT_FOUND` of R6 (also for a lesson link), 409 `COURSE_LIMIT_REACHED`, 409 `TITLE_TAKEN`, 409 `MEDIA_QUOTA_EXCEEDED`, then 404 for a source file with missing bytes or not an owner library file. A failure while copying rolls back and deletes the new files.
+The course copy endpoint SHALL refuse a request as a whole, writing nothing (no row, no stored file), in this order: 429 (the budget of R6), 403, 401, 400, the identical 404 `NOT_FOUND` of R6 (also for a lesson link), 409 `COURSE_LIMIT_REACHED`, 409 `TITLE_TAKEN`, the same 404 for a reference to a file that is not an owner library file, 409 `MEDIA_QUOTA_EXCEEDED`, then 404 for a source file with missing bytes. A failure while copying rolls back and deletes the new files.
 
 #### Scenario: content-sharing/R10-S1 Every invalid link gives the identical 404 and writes nothing
 - **GIVEN** teacher A with the course "English B1" with the lesson "Greetings", a course link C0 (then regenerated to C1, so C0 is old), a second course "Food course" with a course link F1 (then disabled), teacher D with the course "Курс D" with a course link C2 (D is then deactivated), and a logged-in teacher B with two courses
@@ -102,9 +117,9 @@ The course copy endpoint SHALL refuse a request as a whole, writing nothing (no 
 - **THEN** the response is 500 with code `INTERNAL_ERROR` and no internal details in the body, teacher B still has two courses, no new lesson, part, item, `item_media` or `media_files` row exists, no new stored file remains in the storage (the one written before the failure is deleted), and a later copy with the same title and a working storage is 201
 
 #### Scenario: content-sharing/R10-S11 A reference to a file that is not the owner's library file refuses the copy
-- **GIVEN** teacher A with a course "Mixed" with a lesson "Good" with an image item (file P) and a lesson "Bad" with a second image item whose payload and `item_media` row (written directly in SQL) refer to teacher C's file X, and a course link; a course "Quiz" whose item refers in the same way to an answer file R of a student of A, with a course link; a course "Payload" whose item has X only in its payload (its `item_media` row is P); a course "Rows" whose item has X only in an `item_media` row (its payload refers to P), each with a course link; and a logged-in teacher B with two courses
-- **WHEN** teacher B copies each of the four courses with a new title
-- **THEN** all four responses are 404 with code `NOT_FOUND` and no `errors` property, bodies equal apart from `instance`, none contains a title, a name or a language, teacher B still has exactly two courses, nothing else is written (no lesson, part, item, `item_media` or `media_files` row, no stored file, `usedBytes` unchanged), so no payload id or `item_media` row of B equals X, R or any file that was not copied
+- **GIVEN** teacher A with a course "Mixed" with a lesson "Good" with an image item (file P) and a lesson "Bad" with a second image item whose payload and `item_media` row (written directly in SQL) refer to teacher C's file X, and a course link; a course "Quiz" whose item refers in the same way to an answer file R of a student of A, with a course link; a course "Payload" whose item has X only in its payload (its `item_media` row is P); a course "Rows" whose item has X only in an `item_media` row (its payload refers to P), each with a course link; a course "Overflow" with an image item (file P, 300 bytes) and a second item that refers to X (the 404 case) with a course link; and a logged-in teacher B with two courses and a library of 4900 bytes (the quota is 5000, so the copy would also exceed it)
+- **WHEN** teacher B copies each of the five courses with a new title
+- **THEN** all five responses are 404 with code `NOT_FOUND` and no `errors` property, bodies equal apart from `instance`, none contains a title, a name or a language, teacher B still has exactly two courses, nothing else is written (no lesson, part, item, `item_media` or `media_files` row, no stored file, `usedBytes` still 4900; the "Overflow" course gives 404, not `MEDIA_QUOTA_EXCEEDED`), so no payload id or `item_media` row of B equals X, R or any file that was not copied
 
 #### Scenario: content-sharing/R10-S12 The checks run in the documented order
 - **GIVEN** teacher A with a course link C to the course "Greetings course" (en, en) with the image file P of 300 bytes, and a course link C2 to a course with the image file M of 300 bytes whose stored bytes are missing, teacher B with 20 courses including one titled "Taken" and a library of 4900 bytes (the quota is 5000), and teacher E with 2 courses including one titled "Taken" and a library of 4900 bytes
