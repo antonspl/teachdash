@@ -27,6 +27,7 @@ class LoginEmailLimiter {
 	private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
 	private final AtomicReference<Instant> lastSweep = new AtomicReference<>(Instant.MIN);
 
+	@org.springframework.beans.factory.annotation.Autowired
 	LoginEmailLimiter(
 			Clock clock,
 			@Value("${teachdash.rate-limit.login-email.max}") int max,
@@ -36,6 +37,31 @@ class LoginEmailLimiter {
 		this.max = max;
 		this.window = window;
 		this.maxKeys = maxKeys;
+	}
+
+	// STUB (login-rate-limiting 4.1): pass 2 builds the pair counter from these arguments; the pair part is ignored for now.
+	LoginEmailLimiter(
+			Clock clock,
+			int emailIpMax,
+			Duration emailIpWindow,
+			int emailMax,
+			Duration emailWindow,
+			int maxKeys) {
+		this(clock, emailMax, emailWindow, maxKeys);
+	}
+
+	// STUB (login-rate-limiting 4.1): pass 2 implements the atomic pair and email reserve (D22, D23, D27).
+	Reservation reserve(String email, String ipKey) {
+		return new Reservation(0, false);
+	}
+
+	// STUB (login-rate-limiting 4.1): pass 2 gives the slot back, only in the window it was reserved in (D27).
+	void release(Reservation reservation) {
+	}
+
+	record Reservation(
+			long retryAfterSeconds,
+			boolean firstHit) {
 	}
 
 	/** Returns 0 when a login may proceed, otherwise the Retry-After seconds. Does not count. */

@@ -159,4 +159,23 @@ class LoginIpRateLimitTest extends ApiTest {
 		response.then().statusCode(429).body("code", equalTo("RATE_LIMITED"));
 		assertRetryAfterBetween(response.header("Retry-After"), 1, 600);
 	}
+
+	@Test
+	@DisplayName("[accounts/R14-S7] An IPv6 client is limited by its /64 prefix")
+	void anIpv6ClientIsLimitedByItsPrefix() {
+		// given a login IP limit of 2 attempts per 10 minutes and an active teacher with a password
+		createTeacher("r14s7@example.com", PASSWORD);
+
+		// when a client logs in twice from one IPv6 address, then from another address in the same /64, and then from an address in a different /64, all with the correct password
+		var first = clientFrom("2001:db8:7:1::1").login("r14s7@example.com", PASSWORD);
+		var second = clientFrom("2001:db8:7:1::1").login("r14s7@example.com", PASSWORD);
+		var third = clientFrom("2001:db8:7:1:aaaa:bbbb:cccc:dddd").login("r14s7@example.com", PASSWORD);
+		var fourth = clientFrom("2001:db8:7:2::1").login("r14s7@example.com", PASSWORD);
+
+		// then the first two responses are 200, the third is 429 with code RATE_LIMITED, and the fourth is 200
+		first.then().statusCode(200);
+		second.then().statusCode(200);
+		third.then().statusCode(429).body("code", equalTo("RATE_LIMITED"));
+		fourth.then().statusCode(200);
+	}
 }
