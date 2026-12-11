@@ -174,11 +174,26 @@ test('[web-content-structure/R9-S1] A lesson title on the course page opens the 
   open('/teacher/courses/c1')
   await screen.findByRole('heading', { level: 1 })
 
-  // when the teacher activates the title link
+  // when the teacher activates the title link while the lesson page's requests are held
+  const gate = held(() => json(course))
+  backend({
+    'teacher/courses/c1': gate.route,
+    'teacher/courses/c1/lessons': held(() => json(lessonList)).route,
+    'teacher/courses/c1/lessons/l1/parts': held(() => json(partsOfL1)).route,
+  })
   fireEvent.click(await screen.findByRole('link', { name: 'Greetings' }))
 
-  // then the address is the lesson page, the h1 reads the title and has focus
+  // then the lesson and course titles arrive in the router state: the h1 and the tree's
+  // course name read them before any request has answered
   await waitFor(() => expect(h1().textContent).toBe('Greetings'))
+  expect(within(tree()).getByText('English B1')).toBeTruthy()
+  expect(seen.location?.state).toMatchObject({
+    title: 'Greetings',
+    courseTitle: 'English B1',
+  })
+  gate.release()
+
+  // and the address is the lesson page, the h1 has focus
   expect(seen.location?.pathname).toBe(lessonPath)
   await waitFor(() => expect(document.activeElement).toBe(h1()))
   // and the rail item Courses is current and there is no back button
@@ -262,6 +277,7 @@ test('[web-content-structure/R9-S5] A failed load can be retried', async () => {
     expect(h1().textContent).toBe('Greetings')
     const retry = within(main()).getByRole('button', { name: en.ui.tryAgain })
     expect(screen.queryByRole('list', { name: en.parts.listLabel })).toBeNull()
+    expect(screen.queryByRole('button', { name: en.parts.add })).toBeNull()
     // the tree keeps the course name and its controls
     expect(within(tree()).getByText('English B1')).toBeTruthy()
     expect(treeButton(en.tree.hide)).toBeTruthy()
@@ -296,6 +312,7 @@ test('[web-content-structure/R9-S5] A failed load can be retried', async () => {
       state ? 'Greetings' : en.parts.pageTitleFallback,
     )
     expect(screen.queryByRole('list', { name: en.parts.listLabel })).toBeNull()
+    expect(screen.queryByRole('button', { name: en.parts.add })).toBeNull()
     // the tree shows only the course name and "Hide"
     expect(within(tree()).queryByRole('list')).toBeNull()
     expect(treeButton(en.tree.hide)).toBeTruthy()
@@ -310,9 +327,46 @@ test('[web-content-structure/R9-S5] A failed load can be retried', async () => {
     await screen.findByRole('list', { name: en.parts.listLabel }),
   ).toBeTruthy()
   expect(h1().textContent).toBe('Greetings')
+  expect(
+    within(main()).getByRole('button', { name: en.parts.add }),
+  ).toBeTruthy()
   expect(within(tree()).getAllByText(en.tree.course)).toHaveLength(2)
   expect(within(tree()).getAllByRole('listitem').length).toBeGreaterThan(0)
   expect(within(main()).queryByRole('alert')).toBeNull()
+  cleanup()
+
+  // run 4: "Try again" pressed while focus is elsewhere (a Safari or touch press): focus
+  // stays on the h1
+  let broken = true
+  backend({
+    'teacher/courses/c1/lessons/l1/parts': () =>
+      broken ? problem(500, 'INTERNAL_ERROR') : json(partsOfL1),
+  })
+  open(lessonPath, linkState)
+  await screen.findByRole('heading', { level: 1 })
+  const again = await within(main()).findByRole('button', {
+    name: en.ui.tryAgain,
+  })
+  h1().focus()
+  broken = false
+  fireEvent.click(again)
+  await screen.findByRole('list', { name: en.parts.listLabel })
+  expect(document.activeElement).toBe(h1())
+  cleanup()
+
+  // run 5: the tree's own "Try again" for the current lesson keeps focus in the tree, on
+  // that lesson's chevron
+  broken = true
+  open(lessonPath, linkState)
+  await screen.findByRole('heading', { level: 1 })
+  const inTree = await within(tree()).findByRole('button', {
+    name: en.ui.tryAgain,
+  })
+  inTree.focus()
+  broken = false
+  fireEvent.click(inTree)
+  await screen.findByRole('list', { name: en.parts.listLabel })
+  expect(document.activeElement).toBe(treeButton('Show parts: Greetings'))
 })
 
 test('[web-content-structure/R9-S5] On a phone the parent line reads "Course" when only the course request fails', async () => {
@@ -464,10 +518,15 @@ test('[web-content-structure/R9-S9] The tree shows loading and error states per 
   const failed = await within(tree()).findByRole('alert')
   expect(failed.textContent).toBe(en.tree.loadFailed)
   broken = false
-  fireEvent.click(within(tree()).getByRole('button', { name: en.ui.tryAgain }))
+  const again = within(tree()).getByRole('button', { name: en.ui.tryAgain })
+  again.focus()
+  fireEvent.click(again)
+  // the button is gone with the row: focus is on that lesson's chevron, not <body>
+  expect(document.activeElement).toBe(treeButton('Show parts: At the market'))
   expect(
     await within(tree()).findByRole('link', { name: 'Prices' }),
   ).toBeTruthy()
+  expect(document.activeElement).toBe(treeButton('Show parts: At the market'))
   second.unmount()
 
   // run 3: no parts
@@ -516,6 +575,25 @@ test('[web-content-structure/R9-S10] "Hide" collapses the tree and "Show lessons
   await screen.findByRole('heading', { level: 1 })
   await screen.findByRole('list', { name: en.parts.listLabel })
   expect(tree()).toBeTruthy()
+})
+
+test('[web-content-structure/R9-S10] "Show lessons" with the lessons failed or loading focuses "Hide"', async () => {
+  // given the lessons request fails, so the tree has no current link
+  backend({
+    'teacher/courses/c1/lessons': () => problem(500, 'INTERNAL_ERROR'),
+  })
+  open(lessonPath, linkState)
+  await screen.findByRole('heading', { level: 1 })
+  await within(main()).findByRole('alert')
+
+  // when the teacher hides the tree and shows it again
+  fireEvent.click(treeButton(en.tree.hide))
+  fireEvent.click(await screen.findByRole('button', { name: en.tree.show }))
+
+  // then focus is on "Hide", not <body>
+  await waitFor(() =>
+    expect(document.activeElement).toBe(treeButton(en.tree.hide)),
+  )
 })
 
 test('[web-content-structure/R9-S11] Between 64rem and 80rem the tree is a drawer', async () => {
@@ -592,6 +670,27 @@ test('[web-content-structure/R9-S11] Between 64rem and 80rem the tree is a drawe
   await waitFor(() => expect(h1().textContent).toBe('At the market'))
   expect(screen.queryByRole('dialog', { name: en.tree.label })).toBeNull()
   await waitFor(() => expect(document.activeElement).toBe(h1()))
+  cleanup()
+
+  // and the drawer band left with the drawer open, by widening or by narrowing: the drawer
+  // is gone, the h1 takes the focus, and turning back does not reopen it
+  for (const width of [1300, 768]) {
+    setViewport(1024)
+    backend()
+    open(lessonPath, linkState)
+    await screen.findByRole('heading', { level: 1 })
+    await screen.findByRole('list', { name: en.parts.listLabel })
+    fireEvent.click(screen.getByRole('button', { name: en.tree.show }))
+    expect(screen.getByRole('dialog', { name: en.tree.label })).toBeTruthy()
+    setViewport(width)
+    expect(screen.queryByRole('dialog', { name: en.tree.label })).toBeNull()
+    await waitFor(() =>
+      expect(document.activeElement, String(width)).toBe(h1()),
+    )
+    setViewport(1024)
+    expect(screen.queryByRole('dialog', { name: en.tree.label })).toBeNull()
+    cleanup()
+  }
 })
 
 test('[web-content-structure/R9-S12] Picking a part scrolls the outline to it and focuses its head', async () => {
