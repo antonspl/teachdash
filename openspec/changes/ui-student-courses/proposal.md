@@ -22,6 +22,7 @@ Decided by the main agent on the engineer's delegation (each takes the option ea
 14. `web-student-content` is not in `FRONTEND_CAPABILITIES` in `scripts/check-scenario-coverage.sh`, although the issue says it is pre-registered; this change adds it (a task), as `ui-student-cabinet` did for `web-student-teachers`.
 15. The open, non-link lesson row uses regular weight (not 600) at `--text-base`: decided by the orchestrator on the engineer's delegation (unattended run). Reason: a non-interactive row must not look like a link before #135; #135 restyles the row when it becomes a link. Undo: weight 600.
 16. Spec critique round 1 (F1-F7): fixed as the critic proposed. The title on the lesson page is taken from the router state only when it is a non-empty string (else the lookup runs); on a lessons 404 the h1 is the fallback "Course" whatever the state; the lessons response alone ends loading and the lookup only fills the title. The Profile page's Back label for a student stays "Student cabinet" (`cabinetTitle.STUDENT`, `ProfilePage.tsx`), while the rail says "Home"; kept.
+17. Engineer's decision (2026-12-11, answering the question the code phase was parked on): `/student` now requests `/api/student/courses`, so the fetch fixtures of exactly `frontend/src/App.test.tsx`, `frontend/src/languageSwitch.test.tsx` and `frontend/src/pages/StudentTeachersPage.test.tsx` each get one line answering that route with `[]`; no assertion, scenario or other existing test changes.
 
 ## Research angles
 
