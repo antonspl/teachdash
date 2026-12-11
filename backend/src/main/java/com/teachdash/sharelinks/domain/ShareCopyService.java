@@ -16,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.teachdash.accounts.persistence.UserRepository;
 import com.teachdash.common.ApiException;
+import com.teachdash.courses.domain.Course;
+import com.teachdash.courses.domain.CourseService;
 import com.teachdash.items.domain.Item;
 import com.teachdash.items.domain.ItemMediaRewriter;
 import com.teachdash.items.persistence.ItemRepository;
@@ -27,7 +29,7 @@ import com.teachdash.media.domain.MediaFile;
 import com.teachdash.media.persistence.MediaFileRepository;
 import com.teachdash.sharelinks.persistence.ShareLinkRepository;
 
-/** Copies a lesson shared by link into an own course: files and rows in one transaction, all or nothing. */
+/** Copies a lesson or a whole course shared by link: files and rows in one transaction, all or nothing. */
 @Service
 public class ShareCopyService {
 
@@ -42,6 +44,7 @@ public class ShareCopyService {
 	private final MediaFileRepository files;
 	private final MediaCopier mediaCopier;
 	private final LessonCopier lessonCopier;
+	private final CourseService courseService;
 	private final int maxPerCourse;
 	private final long quotaBytes;
 
@@ -55,6 +58,7 @@ public class ShareCopyService {
 			MediaFileRepository files,
 			MediaCopier mediaCopier,
 			LessonCopier lessonCopier,
+			CourseService courseService,
 			@Value("${teachdash.lessons.max-per-course}") int maxPerCourse,
 			@Value("${teachdash.media.quota-bytes}") long quotaBytes) {
 		this.users = users;
@@ -66,6 +70,7 @@ public class ShareCopyService {
 		this.files = files;
 		this.mediaCopier = mediaCopier;
 		this.lessonCopier = lessonCopier;
+		this.courseService = courseService;
 		this.maxPerCourse = maxPerCourse;
 		this.quotaBytes = quotaBytes;
 	}
@@ -111,6 +116,35 @@ public class ShareCopyService {
 		return copy;
 	}
 
+	/** Copies the whole shared course into a new course of the copier; the language pair is taken as stored. */
+	@Transactional
+	public Course copyCourse(UUID teacherId, String token, String title) {
+		users.findActiveByIdForUpdate(teacherId)
+				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
+		ShareTarget target = links.findByToken(token).orElseThrow(ApiException::notFound);
+		if (target.kind() != ShareTarget.Kind.COURSE) {
+			throw ApiException.notFound();
+		}
+		UUID ownerId = target.teacherId();
+		UUID sourceCourseId = target.courseId();
+		if (!lessons.lockCourse(sourceCourseId, ownerId) || !shareLinks.ownerActive(ownerId)) {
+			throw ApiException.notFound();
+		}
+		ShareLinkRepository.SharedCourseRow source = shareLinks.findCourse(sourceCourseId, ownerId)
+				.orElseThrow(ApiException::notFound);
+		Course course = courseService.createLocked(
+				teacherId, title, source.instructionLanguage(), source.targetLanguage());
+		List<MediaFile> sources = mediaCopier.sourceFilesOfCourse(
+				sourceCourseId, ownerId, payloadMediaIdsOfCourse(sourceCourseId, ownerId));
+		if (files.usedBytes(teacherId) + MediaCopier.totalBytes(sources) > quotaBytes) {
+			throw ApiException.mediaQuotaExceeded(quotaBytes);
+		}
+		mediaCopier.requireBytes(sources);
+		Map<UUID, UUID> mediaIds = mediaCopier.copy(sources, teacherId);
+		lessonCopier.copyCourse(sourceCourseId, ownerId, course.id(), teacherId, mediaIds);
+		return course;
+	}
+
 	/** Courses are locked in id order; the source course is the owner's, the target the copier's, one lock if equal. */
 	private void lockCourses(UUID ownerId, UUID sourceCourseId, UUID teacherId, UUID targetCourseId) {
 		List<UUID[]> locks = new ArrayList<>();
@@ -128,6 +162,19 @@ public class ShareCopyService {
 
 	private Set<UUID> payloadMediaIds(UUID lessonId, UUID ownerId) {
 		Set<UUID> ids = new HashSet<>();
+		addPayloadMediaIds(ids, lessonId, ownerId);
+		return ids;
+	}
+
+	private Set<UUID> payloadMediaIdsOfCourse(UUID courseId, UUID ownerId) {
+		Set<UUID> ids = new HashSet<>();
+		for (Lesson lesson : lessons.findByCourse(courseId, ownerId)) {
+			addPayloadMediaIds(ids, lesson.id(), ownerId);
+		}
+		return ids;
+	}
+
+	private void addPayloadMediaIds(Set<UUID> ids, UUID lessonId, UUID ownerId) {
 		for (Item item : items.findByLesson(lessonId, ownerId)) {
 			try {
 				ids.addAll(rewriter.mediaIds(item.type(), item.payload()));
@@ -139,6 +186,5 @@ public class ShareCopyService {
 				throw ApiException.notFound();
 			}
 		}
-		return ids;
 	}
 }
