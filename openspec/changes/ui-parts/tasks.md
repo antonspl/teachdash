@@ -42,7 +42,7 @@ Test files. New: `frontend/src/api/parts.test.ts`, `frontend/src/pages/LessonPag
 
 ## 5. Russian, phone and keyboard
 
-- [ ] 5.1 Check the Russian copy and the 360 px layout of the lesson page and its three dialogs, keyboard order (part head: Delete, Rename, Up, Down), Escape and focus return, 200% zoom, and the drawer's focus rules. Cover the Russian, phone and keyboard scenarios inside R9 to R12 (R9-S13 to R9-S15, R10-S11, R11-S13, R12-S9; Vitest for strings, Playwright for widths and focus, on the phone projects too) and add the lesson page and its dialogs to the Russian fit spec (`russianFit.spec.ts`, `ruPages.test.tsx`, `focusRing.spec.ts`, `pages.test.tsx`).
+- [x] 5.1 Check the Russian copy and the 360 px layout of the lesson page and its three dialogs, keyboard order (part head: Delete, Rename, Up, Down), Escape and focus return, 200% zoom, and the drawer's focus rules. Cover the Russian, phone and keyboard scenarios inside R9 to R12 (R9-S13 to R9-S15, R10-S11, R11-S13, R12-S9; Vitest for strings, Playwright for widths and focus, on the phone projects too) and add the lesson page and its dialogs to the Russian fit spec (`russianFit.spec.ts`, `ruPages.test.tsx`, `focusRing.spec.ts`, `pages.test.tsx`).
 
 ## 6. Verification and evidence
 
@@ -51,7 +51,7 @@ Test files. New: `frontend/src/api/parts.test.ts`, `frontend/src/pages/LessonPag
 
 ## 7. Design code
 
-- [ ] 7.1 The frontend-implementer updates `.agents/design/design-code.md` in the code phase (D15): close the item "Open, decided in builder issue #116/#117" (the empty lesson and empty course in the tree, the tree's loading and disabled states) with what was built, and add the builder decisions of this change (two panes before #118, every part head showing its actions while parts have no items, the delete focus target, the part-row pick) as `.agents/design/index.md` requires; the fifth table shape and the course screen paragraph say the lesson title is a `TextLink` to the lesson page; run `scripts/check-design-index`. Proof: the diff of the file and a line in the PR description.
+- [x] 7.1 The frontend-implementer updates `.agents/design/design-code.md` in the code phase (D15): close the item "Open, decided in builder issue #116/#117" (the empty lesson and empty course in the tree, the tree's loading and disabled states) with what was built, and add the builder decisions of this change (two panes before #118, every part head showing its actions while parts have no items, the delete focus target, the part-row pick) as `.agents/design/index.md` requires; the fifth table shape and the course screen paragraph say the lesson title is a `TextLink` to the lesson page; run `scripts/check-design-index`. Proof: the diff of the file and a line in the PR description.
 
 ## Workflow follow-up
 
