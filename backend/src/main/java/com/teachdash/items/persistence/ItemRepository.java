@@ -237,4 +237,41 @@ public class ItemRepository {
 					.update();
 		}
 	}
+
+	/** Copies the items of the source lesson into the parts of the new lesson; parts are paired by position. */
+	public int copyForLesson(UUID sourceLessonId, UUID sourceTeacherId, UUID newLessonId, UUID targetTeacherId, Instant now) {
+		return jdbc.sql("""
+				insert into items (id, teacher_id, part_id, type, title, payload, version, position, created_at, updated_at)
+				select gen_random_uuid(), :targetTeacherId, np.id, i.type, i.title, i.payload, 1, i.position, :now, :now
+				from items i
+				join parts op on op.id = i.part_id and op.teacher_id = i.teacher_id
+				join parts np on np.lesson_id = :newLessonId and np.teacher_id = :targetTeacherId and np.position = op.position
+				where op.lesson_id = :sourceLessonId and op.teacher_id = :sourceTeacherId
+				""")
+				.param("targetTeacherId", targetTeacherId)
+				.param("newLessonId", newLessonId)
+				.param("now", Timestamp.from(now))
+				.param("sourceLessonId", sourceLessonId)
+				.param("sourceTeacherId", sourceTeacherId)
+				.update();
+	}
+
+	/** Copies the item_media rows of the source lesson's items to the matching new items; pairing as in copyForLesson. */
+	public int copyMediaForLesson(UUID sourceLessonId, UUID sourceTeacherId, UUID newLessonId, UUID targetTeacherId) {
+		return jdbc.sql("""
+				insert into item_media (item_id, media_id)
+				select ni.id, im.media_id
+				from item_media im
+				join items oi on oi.id = im.item_id
+				join parts op on op.id = oi.part_id and op.teacher_id = oi.teacher_id
+				join parts np on np.lesson_id = :newLessonId and np.teacher_id = :targetTeacherId and np.position = op.position
+				join items ni on ni.part_id = np.id and ni.teacher_id = :targetTeacherId and ni.position = oi.position
+				where op.lesson_id = :sourceLessonId and op.teacher_id = :sourceTeacherId
+				""")
+				.param("targetTeacherId", targetTeacherId)
+				.param("newLessonId", newLessonId)
+				.param("sourceLessonId", sourceLessonId)
+				.param("sourceTeacherId", sourceTeacherId)
+				.update();
+	}
 }

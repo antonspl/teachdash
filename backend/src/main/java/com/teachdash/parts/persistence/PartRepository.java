@@ -178,4 +178,19 @@ public class PartRepository {
 				rs.getTimestamp("created_at").toInstant(),
 				rs.getTimestamp("updated_at").toInstant());
 	}
+
+	public int copyForLesson(UUID sourceLessonId, UUID sourceTeacherId, UUID newLessonId, UUID targetTeacherId, Instant now) {
+		return jdbc.sql("""
+				insert into parts (id, teacher_id, lesson_id, title, position, created_at, updated_at)
+				select gen_random_uuid(), :targetTeacherId, :newLessonId, title, position, :now, :now
+				from parts
+				where lesson_id = :sourceLessonId and teacher_id = :sourceTeacherId
+				""")
+				.param("targetTeacherId", targetTeacherId)
+				.param("newLessonId", newLessonId)
+				.param("now", Timestamp.from(now))
+				.param("sourceLessonId", sourceLessonId)
+				.param("sourceTeacherId", sourceTeacherId)
+				.update();
+	}
 }
