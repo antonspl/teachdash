@@ -231,6 +231,8 @@ class MediaReadTest extends MediaApiTest {
 		UUID teacherB = createTeacher("b@example.com", "teacher-pass-1");
 		TestClient teacherBClient = loggedInAs("b@example.com");
 		TestClient admin = loggedInAdmin();
+		// and a separate library file F0 of teacher A that no item references
+		MediaRow file0 = createImageFile(teacherA, randomBytes(100), "image/png");
 		// and a student of teacher A with no open lesson using F: F unreferenced
 		UUID courseFree = createCourse(teacherA, "Free", "en", "en");
 		UUID lessonFree = createLesson(teacherA, courseFree, "Free lesson", 1);
@@ -270,7 +272,6 @@ class MediaReadTest extends MediaApiTest {
 		Map<String, Response> denied = new java.util.LinkedHashMap<>();
 		Map<String, TestClient> clients = new java.util.LinkedHashMap<>();
 		clients.put("teacher B", teacherBClient);
-		clients.put("admin", admin);
 		clients.put("unreferenced", loggedInAs("free@example.com"));
 		clients.put("closed lesson", loggedInAs("closed@example.com"));
 		clients.put("removed", loggedInAs("removed@example.com"));
@@ -279,6 +280,8 @@ class MediaReadTest extends MediaApiTest {
 			denied.put(entry.getKey(), entry.getValue().get(MEDIA + file.id()));
 			denied.put(entry.getKey() + " with If-None-Match", get(entry.getValue(), file, "If-None-Match", etag));
 		}
+		denied.put("admin (F0)", admin.get(MEDIA + file0.id()));
+		denied.put("admin (F0) with If-None-Match", get(admin, file0, "If-None-Match", "\"" + file0.sha256() + "\""));
 		TestClient free2 = clients.get("unreferenced");
 		denied.put("file G of teacher B", free2.get(MEDIA + fileG.id()));
 		denied.put("file G with If-None-Match", get(free2, fileG, "If-None-Match", "\"" + fileG.sha256() + "\""));
