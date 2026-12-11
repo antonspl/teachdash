@@ -30,6 +30,7 @@ Decisions D1-D13 (decided by the main agent on the engineer's delegation, easies
 - D11 The response carries no title; scenarios still use one `en` and one `ru` course and lesson.
 - D12 Course link and lesson links are independent: disabling or regenerating a course link does not touch the lesson links of that course, and the other way round.
 - D13 Out of scope: delete-impact counts, rate limits on teacher endpoints, opening links (#371), frontend.
+- D14 (tests phase) R1-S5, R1-S6, R2-S5 and R2-S6 pass in pass 1: the existing 403/401/CSRF filters and the malformed-id 404 handler already give their outcomes, so they cannot honestly fail at THEN; kept unchanged as guards of the check order in pass 2 (reviewer-1, Doubt 1). Undo: rewrite them if the engineer wants them red.
 
 ## Research
 
