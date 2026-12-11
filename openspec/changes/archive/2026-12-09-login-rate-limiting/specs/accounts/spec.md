@@ -1,11 +1,12 @@
 ## ADDED Requirements
 
 ### Requirement: R14 Login is rate limited per client IP
-`POST /api/auth/login` SHALL be limited per client IP to a configurable number of attempts
-per configurable window (defaults: 30 per 10 minutes). Every attempt counts, whatever its
+`POST /api/auth/login` SHALL be limited per client IP key to a configurable number of attempts
+per configurable window (defaults: 30 per 10 minutes). The key is the full address for IPv4 (and
+IPv4-mapped IPv6) and the /64 prefix for IPv6, the same for every IP limiter of the app. Every attempt counts, whatever its
 response, including attempts rejected by the limit. An attempt over the limit MUST get
 429 with code `RATE_LIMITED` and a `Retry-After` header in whole seconds until the window
-ends, before any password check, and start no session. The IP limit runs before CSRF and request validation, so an attempt over the limit gets 429 even without a CSRF token or with an invalid body. Requests from other IPs and to
+ends, before any password check, and start no session. The IP limit runs before CSRF and request validation, so an attempt over the limit gets 429 even without a CSRF token or with an invalid body. When the key store is full, an attempt from a new key is let through uncounted. Requests from other IP keys and to
 other endpoints SHALL NOT be affected.
 
 #### Scenario: accounts/R14-S1 Attempt over the limit is rejected
@@ -38,62 +39,90 @@ other endpoints SHALL NOT be affected.
 - **WHEN** the client sends a login request without a CSRF token
 - **THEN** the response is 429 with code `RATE_LIMITED` and a `Retry-After` header between 1 and 600
 
-### Requirement: R15 Failed logins are limited per email
-`POST /api/auth/login` SHALL count failed logins per normalised email (stripped,
-lower-cased with `Locale.ROOT`), from any IP. After the IP limit, CSRF and request
-validation (a request rejected there is not counted for the email), a login for an email
-at the limit (defaults: 10 per 15 minutes) MUST get 429 `RATE_LIMITED` with `Retry-After`
-in seconds, even with the correct password and even for a deactivated account, with no
-password check and no count; concurrent in-flight attempts MAY exceed the limit by their
-number. Only `INVALID_CREDENTIALS` counts; success resets; `ACCOUNT_DEACTIVATED` does
-neither. The 429 has the same status, code and `Retry-After` header for any email. When
-the in-memory store is full, a failure of a new email is not counted (the IP limit still
-applies). When both limits are hit, the IP 429 and its `Retry-After` are returned.
+#### Scenario: accounts/R14-S7 An IPv6 client is limited by its /64 prefix
+- **GIVEN** a login IP limit of 2 attempts per 10 minutes and an active teacher with a password
+- **WHEN** a client logs in twice from one IPv6 address, then from another address in the same /64, and then from an address in a different /64, all with the correct password
+- **THEN** the first two responses are 200, the third is 429 with code `RATE_LIMITED`, and the fourth is 200
 
-#### Scenario: accounts/R15-S1 Failures lock the email, from any IP
-- **GIVEN** a login email limit of 2 failures per 15 minutes, a high IP limit, and two active teachers with passwords
-- **WHEN** a client from IP 1 logs in twice with the first teacher's email and a wrong password, and then a client from IP 2 logs in with that email and the correct password, and with the second teacher's email and the correct password
-- **THEN** the first two responses are 401 with code `INVALID_CREDENTIALS`, the third is 429 with code `RATE_LIMITED` and a `Retry-After` header between 1 and 900, and the fourth is 200
+#### Scenario: accounts/R14-S8 A full IP store lets a new IP through
+- **GIVEN** a login IP limit of 2 attempts per 10 minutes, `teachdash.rate-limit.max-keys` of 1, an active teacher with a password, and a client from IP 1 that has filled the store
+- **WHEN** a client from IP 2 logs in with the correct password
+- **THEN** the response is 200, not 429
+
+### Requirement: R15 Failed logins are limited per email and IP
+`POST /api/auth/login` SHALL count failed logins per pair of normalised email (stripped,
+lower-cased with `Locale.ROOT`) and client IP key (R14), and per email from any IP. After the IP limit, CSRF and request
+validation (a request rejected there is not counted), a login MUST get 429 `RATE_LIMITED`
+with `Retry-After` in seconds (the longer one when both apply) when its pair is at the pair limit (defaults: 10 per 15 minutes; blocks only that pair) or its
+email is at the email limit (defaults: 100 per 15 minutes; blocks every IP), even with the correct password and even for a deactivated account, with no
+password check and no count. The check MUST reserve a slot atomically before the password check and give it back on success and on `ACCOUNT_DEACTIVATED`, so parallel attempts cannot exceed a limit. Only `INVALID_CREDENTIALS` counts; success resets the pair and the email counter; `ACCOUNT_DEACTIVATED` does
+neither. The 429 has the same status, code and `Retry-After` header for any email. When
+an in-memory store is full, the entry whose window ends soonest is evicted, so a new failure is still counted. When both the IP limit and an email limit are hit, the IP 429 and its `Retry-After` are returned.
+
+#### Scenario: accounts/R15-S1 Failures lock the pair, not other IPs
+- **GIVEN** a login pair limit of 2 failures per 15 minutes, a high email limit and IP limit, and two active teachers with passwords
+- **WHEN** a client from IP 1 logs in twice with the first teacher's email and a wrong password, and then with that email and the correct password, and then a client from IP 2 logs in with that email and the correct password, and with the second teacher's email and the correct password from IP 1
+- **THEN** the first two responses are 401 with code `INVALID_CREDENTIALS`, the third is 429 with code `RATE_LIMITED` and a `Retry-After` header between 1 and 900, and the fourth and fifth are 200
 
 #### Scenario: accounts/R15-S2 An unregistered email gets the same 429
-- **GIVEN** a login email limit of 2 failures per 15 minutes, a high IP limit, and an active teacher with a password
+- **GIVEN** a login email limit of 2 failures per 15 minutes, a high pair limit and IP limit, and an active teacher with a password
 - **WHEN** a client logs in three times with the teacher's email and a wrong password, and three times with an email that has no account
 - **THEN** the third response for each email is 429 with code `RATE_LIMITED`, with the same status, code and a `Retry-After` header between 1 and 900
 
 #### Scenario: accounts/R15-S3 A successful login resets the email counter
-- **GIVEN** a login email limit of 3 failures per 15 minutes, a high IP limit, and an active teacher with a password
+- **GIVEN** a login email limit of 3 failures per 15 minutes, a high pair limit and IP limit, and an active teacher with a password
 - **WHEN** someone logs in twice with a wrong password, then with the correct password, then twice more with a wrong password, and then with the correct password, and then three more times with a wrong password and once with the correct password
 - **THEN** the responses are 401, 401, 200, 401, 401 and 200, and then 401, 401, 401 and 429
 
 #### Scenario: accounts/R15-S4 A limited attempt does not extend the lock
-- **GIVEN** a login email limit of 2 failures per 15 minutes, a high IP limit, an active teacher with a password, and two failed logins at the start of the window
+- **GIVEN** a login email limit of 2 failures per 15 minutes, a high pair limit and IP limit, an active teacher with a password, and two failed logins at the start of the window
 - **WHEN** a login with the correct password is sent after 10 minutes, and another one after 15 minutes
 - **THEN** the first is 429 with code `RATE_LIMITED` and a `Retry-After` header between 250 and 300, and the second is 200
 
 #### Scenario: accounts/R15-S5 A limited attempt runs no password check
-- **GIVEN** a login email limit of 2 failures per 15 minutes, a high IP limit, an active teacher with a password, and two failed logins
+- **GIVEN** a login email limit of 2 failures per 15 minutes, a high pair limit and IP limit, an active teacher with a password, and two failed logins
 - **WHEN** someone logs in with the teacher's email and the correct password
 - **THEN** the response is 429 with code `RATE_LIMITED` and no password hash check runs
 
 #### Scenario: accounts/R15-S6 The email key ignores case and surrounding spaces
-- **GIVEN** a login email limit of 2 failures per 15 minutes, a high IP limit, and an active teacher "anna@example.com" with a password
+- **GIVEN** a login email limit of 2 failures per 15 minutes, a high pair limit and IP limit, and an active teacher "anna@example.com" with a password
 - **WHEN** someone logs in with a wrong password as "Anna@Example.com", then as " anna@example.com ", and then as "ANNA@example.com" with the correct password
 - **THEN** the first two responses are 401 and the third is 429 with code `RATE_LIMITED`
 
 #### Scenario: accounts/R15-S7 A deactivated account's correct password neither counts nor resets
-- **GIVEN** a login email limit of 2 failures per 15 minutes, a high IP limit, and a deactivated teacher with a password
+- **GIVEN** a login email limit of 2 failures per 15 minutes, a high pair limit and IP limit, and a deactivated teacher with a password
 - **WHEN** someone logs in with a wrong password, then three times with the correct password, then with a wrong password twice more
 - **THEN** the responses are 401 `INVALID_CREDENTIALS`, three times 401 `ACCOUNT_DEACTIVATED`, then 401 `INVALID_CREDENTIALS` and 429 `RATE_LIMITED`
 
 #### Scenario: accounts/R15-S8 A locked email gets 429 even for a deactivated account
-- **GIVEN** a login email limit of 2 failures per 15 minutes, a high IP limit, and a deactivated teacher with a password who has two failed logins
+- **GIVEN** a login email limit of 2 failures per 15 minutes, a high pair limit and IP limit, and a deactivated teacher with a password who has two failed logins
 - **WHEN** someone logs in with the teacher's email and the correct password
 - **THEN** the response is 429 with code `RATE_LIMITED`, not `ACCOUNT_DEACTIVATED`
 
-#### Scenario: accounts/R15-S9 A full store does not record a new email
-- **GIVEN** a login email limit of 2 failures per 15 minutes, `teachdash.rate-limit.max-keys` of 1, a login IP limit of 4 attempts per 10 minutes, an active teacher with a password, and one failed login from the same IP for another email that fills the store
-- **WHEN** a client logs in three times with the teacher's email and a wrong password, and then once more
-- **THEN** the first three responses are 401 with code `INVALID_CREDENTIALS` (the failures are not counted for the email) and the fourth is 429 with code `RATE_LIMITED` from the IP limit
+#### Scenario: accounts/R15-S9 A full store still records a new email
+- **GIVEN** a login email limit of 2 failures per 15 minutes, a high pair limit, `teachdash.rate-limit.max-keys` of 1, a login IP limit of 4 attempts per 10 minutes, an active teacher with a password, and one failed login from the same IP for another email that fills the store
+- **WHEN** a client logs in twice with the teacher's email and a wrong password, and then once more
+- **THEN** the first two responses are 401 with code `INVALID_CREDENTIALS` and the third is 429 with code `RATE_LIMITED`
+
+#### Scenario: accounts/R15-S10 The email limit blocks every IP
+- **GIVEN** a login pair limit of 2 and an email limit of 4 failures per 15 minutes, a high IP limit, and an active teacher with a password
+- **WHEN** clients from IP 1 and from IP 2 each log in twice with the teacher's email and a wrong password, and then a client from IP 3 logs in with that email and the correct password
+- **THEN** the four failures are 401 with code `INVALID_CREDENTIALS` and the last response is 429 with code `RATE_LIMITED` and a `Retry-After` header between 1 and 900
+
+#### Scenario: accounts/R15-S11 Parallel failures cannot exceed the limit
+- **GIVEN** a login email limit of 3 failures per 15 minutes, a high pair limit, an IP limit no request exceeds, and an active teacher with a password
+- **WHEN** 20 logins with the teacher's email and a wrong password are sent in parallel from distinct IPs
+- **THEN** at most 3 responses are 401 with code `INVALID_CREDENTIALS` and all others are 429 with code `RATE_LIMITED`
+
+#### Scenario: accounts/R15-S12 A successful login resets the pair counter
+- **GIVEN** a login pair limit of 2 failures per 15 minutes, a high email limit and IP limit, and an active teacher with a password
+- **WHEN** a client from one IP logs in with a wrong password, then with the correct password, then twice with a wrong password, and then with the correct password
+- **THEN** the responses are 401, 200, 401, 401 and 429 with code `RATE_LIMITED`
+
+#### Scenario: accounts/R15-S13 The longer Retry-After wins
+- **GIVEN** a login pair limit of 2 and an email limit of 3 failures per 15 minutes, a high IP limit, and an active teacher with a password
+- **WHEN** a client from IP 2 logs in once with a wrong password, 10 minutes pass, a client from IP 1 logs in twice with a wrong password, and then logs in with the correct password
+- **THEN** the last response is 429 with code `RATE_LIMITED` and a `Retry-After` header between 850 and 900
 
 ## MODIFIED Requirements
 
