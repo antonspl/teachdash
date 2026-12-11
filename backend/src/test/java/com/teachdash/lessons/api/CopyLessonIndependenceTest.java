@@ -47,6 +47,8 @@ class CopyLessonIndependenceTest extends LessonCopyApiTest {
 		}
 		long linksBeforeDeletion = links(file.id());
 		int filesBeforeDeletion = mediaRows().size();
+		long copyLinksBeforeDeletion = itemMediaOfLesson(copyId);
+		byte[] bytesBeforeDeletion = storedBytes(file.storageKey());
 		// and teacher A deletes the original, the clock passes the grace period, cleanup runs and Mila reads the file
 		teacher.delete(lessonPath(source, original)).then().statusCode(204);
 		advance(GRACE.plusDays(1));
@@ -64,11 +66,11 @@ class CopyLessonIndependenceTest extends LessonCopyApiTest {
 		// and before the deletion the copy's item had its own item_media row for M and no new file was stored
 		assertEquals(2, linksBeforeDeletion);
 		assertEquals(1, filesBeforeDeletion);
-		assertEquals(1, itemMediaOfLesson(copyId));
+		assertEquals(1, copyLinksBeforeDeletion);
 		// and after the cleanup file M is still stored and Mila reads the bytes
 		assertTrue(keptAfterFirstCleanup);
 		assertEquals(200, read.statusCode());
-		assertArrayEquals(storedBytes(file.storageKey()), read.asByteArray());
+		assertArrayEquals(bytesBeforeDeletion, read.asByteArray());
 		// and once the copy is deleted too and cleanup runs again, file M is removed
 		assertFalse(rowExists(file.id()));
 		assertFalse(bytesExist(file.storageKey()));
