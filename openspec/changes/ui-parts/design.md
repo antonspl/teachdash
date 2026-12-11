@@ -166,7 +166,7 @@ Desktop 1280x800 (the drawer shot 1024x800), English, teacher account (final set
 2. `lesson-empty.png`: a lesson with no parts (empty states in the outline and the tree).
 3. `lesson-after-move.png`: after a move, the success status, the first part's "Up" and the last part's "Down" disabled.
 4. `course-lesson-link.png`: the course page with lesson titles as links (with a "before" crop of one row from `main`).
-5. `lesson-drawer.png: the drawer open at a 1024x800 viewport (the shot test calls `setViewportSize`, as `adminTeacher.spec.ts` does for other widths).
+5. `lesson-drawer.png`: the drawer open at a 1024x800 viewport (the shot test calls `setViewportSize`, as `adminTeacher.spec.ts` does for other widths).
 
 Crops: `lesson-tree-collapsed.png` (the tree hidden and "Show lessons" shown), `part-create-dialog.png` (field error), `part-rename-dialog.png`, `part-delete-dialog.png` (safe choice and danger button), `lesson-loading.png`, `lesson-load-error.png`, `lesson-not-found.png`, the part action row, `tree-states.png` (one lesson loading, one failed with "Try again", one empty), `move-failed.png` (the failed-move alert), `reload-failed.png` (the failed-reload alert with the rows kept) and `part-limit-banner.png` (the limit banner in the create dialog). Phone and Russian are not shot (D19); the live check and the phone Playwright assertions cover them.
 
