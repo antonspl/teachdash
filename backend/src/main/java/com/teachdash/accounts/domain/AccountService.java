@@ -130,6 +130,7 @@ public class AccountService {
 			}
 			throw ApiException.rateLimited(reservation.retryAfterSeconds());
 		}
+		boolean keepSlot = false;
 		try {
 			User user = users.findByEmailIgnoreCase(email).orElse(null);
 			boolean canCheckRealHash = user != null
@@ -139,19 +140,19 @@ public class AccountService {
 			boolean passwordMatched = passwordEncoder.matches(password, hashToCheck);
 			// The dummy check's result must never count as a match.
 			if (!canCheckRealHash || !passwordMatched) {
+				keepSlot = true;
 				throw unauthorized("INVALID_CREDENTIALS");
 			}
 			if (!user.isActive()) {
-				emailLimiter.release(reservation);
 				throw unauthorized("ACCOUNT_DEACTIVATED");
 			}
+			keepSlot = true;
 			emailLimiter.reset(email, ipKey);
 			return user;
-		} catch (ApiException e) {
-			throw e;
-		} catch (RuntimeException e) {
-			emailLimiter.release(reservation);
-			throw e;
+		} finally {
+			if (!keepSlot) {
+				emailLimiter.release(reservation);
+			}
 		}
 	}
 

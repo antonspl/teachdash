@@ -38,4 +38,11 @@ class RateLimitFilterIpKeyTest {
 		assertDoesNotThrow(() -> RateLimitFilter.ipKey("not-an-ip"));
 		assertEquals("not-an-ip", RateLimitFilter.ipKey("not-an-ip"));
 	}
+
+	@Test
+	@DisplayName("A string with a colon that is not an address is keyed by its raw string without a lookup")
+	void aNonAddressWithAColonIsKeyedByItsRawString() {
+		assertEquals("g::1", RateLimitFilter.ipKey("g::1"));
+		assertEquals("host:80", RateLimitFilter.ipKey("host:80"));
+	}
 }

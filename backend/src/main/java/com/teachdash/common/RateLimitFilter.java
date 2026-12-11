@@ -67,11 +67,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
 		if (ipv4 != null) {
 			return (ipv4[0] & 0xff) + "." + (ipv4[1] & 0xff) + "." + (ipv4[2] & 0xff) + "." + (ipv4[3] & 0xff);
 		}
-		if (address.indexOf(':') < 0) {
+		if (address.indexOf(':') < 0 || !address.matches("[0-9A-Fa-f:.]+")) {
 			return remoteAddress;
 		}
 		try {
-			// A string with a colon is parsed as an IPv6 literal and never resolved through DNS.
+			// Only hex digits, ':' and '.' reach getByName, so it parses a literal and never asks DNS.
 			byte[] bytes = InetAddress.getByName(address).getAddress();
 			if (bytes.length == 4) {
 				return ipKey(InetAddress.getByAddress(bytes).getHostAddress());

@@ -162,7 +162,10 @@ class LoginEmailLimiter {
 			if (entries.size() < maxKeys) {
 				return;
 			}
-			entries.values().removeIf(entry -> expired(entry, now));
+			Iterator<Entry> oldest = entries.values().iterator();
+			while (oldest.hasNext() && expired(oldest.next(), now)) {
+				oldest.remove();
+			}
 			if (entries.size() < maxKeys) {
 				return;
 			}
