@@ -57,9 +57,14 @@ public class ItemMediaRewriter {
 
 	private static JsonNode child(JsonNode node, String segment) {
 		int bracket = segment.indexOf('[');
-		JsonNode child = bracket < 0
-				? node.get(segment)
-				: node.get(segment.substring(0, bracket)).get(Integer.parseInt(segment.substring(bracket + 1, segment.length() - 1)));
+		JsonNode child;
+		if (bracket < 0) {
+			child = node.get(segment);
+		}
+		else {
+			JsonNode array = node.get(segment.substring(0, bracket));
+			child = array == null ? null : array.get(Integer.parseInt(segment.substring(bracket + 1, segment.length() - 1)));
+		}
 		if (child == null) {
 			throw new IllegalStateException("Media path not found in the payload");
 		}
