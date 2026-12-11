@@ -6,7 +6,11 @@ import { settle, stableBox } from './layout'
 
 // The signed-in teacher's session is shown as a student; the courses request is answered
 // with `courses`.
-async function actAsStudent(page: Page, courses: unknown[]) {
+async function actAsStudent(
+  page: Page,
+  courses: unknown[],
+  lessons: unknown[] = [],
+) {
   await page.route('**/api/me', (route) =>
     route.request().method() === 'GET'
       ? route.fulfill({
@@ -24,7 +28,7 @@ async function actAsStudent(page: Page, courses: unknown[]) {
     route.fulfill({ json: courses }),
   )
   await page.route('**/api/student/courses/*/lessons', (route) =>
-    route.fulfill({ json: [] }),
+    route.fulfill({ json: lessons }),
   )
 }
 
@@ -208,6 +212,147 @@ for (const [code, texts] of [
         ys.add(Math.round((await stableBox(item)).y))
       }
       expect(ys.size).toBe(1)
+    }
+  })
+}
+
+const lessonRows = [
+  { id: '1', title: 'Greetings', open: true },
+  { id: '2', title: 'Numbers', open: false },
+  { id: '3', title: 'Colours', open: true },
+]
+
+test('[web-student-content/R2-S2] No lesson row is a tab stop and a row has the default cursor', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
+  await actAsStudent(page, ordinary, lessonRows)
+  await page.goto('/student/courses/11')
+  const list = page.getByRole('list', { name: en.studentLessons.listLabel })
+  await expect(list.getByRole('listitem')).toHaveCount(3)
+  await settle(page)
+
+  // when Tab walks the page, focus never enters the list
+  await page.getByRole('heading', { level: 1 }).focus()
+  for (let step = 0; step < 14; step += 1) {
+    await page.keyboard.press('Tab')
+    const inside = await page.evaluate(
+      () => document.activeElement?.closest('ul[aria-label]') !== null,
+    )
+    expect(inside, `Tab ${step + 1}`).toBe(false)
+  }
+
+  // a click does nothing, the cursor is not a pointer, a row reads as title then word
+  for (const row of await list.getByRole('listitem').all()) {
+    await expect(row).not.toHaveCSS('cursor', 'pointer')
+    await row.click()
+  }
+  await expect(page).toHaveURL(/\/student\/courses\/11$/)
+  await expect(list.getByRole('listitem').nth(1)).toHaveText(
+    `Numbers${en.lessonAccess.state.closed}`,
+  )
+})
+
+test('[web-student-content/R2-S11] The wide page has no back button and Home is current', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
+  await actAsStudent(page, ordinary, lessonRows)
+  await page.goto('/student/courses/11')
+  const list = page.getByRole('list', { name: en.studentLessons.listLabel })
+  await expect(list.getByRole('listitem')).toHaveCount(3)
+  await settle(page)
+
+  const nav = page.getByRole('navigation', { name: en.rail.label })
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(1)
+  await expect(nav.locator('[aria-current="page"]')).toHaveText(en.rail.home)
+  await expect(page.locator('[data-frame-back]')).toHaveCount(0)
+  const home = parseFloat(await tokenOf(page, 'width', '--home-width'))
+  const group = parseFloat(await tokenOf(page, 'width', '--space-group'))
+  const box = await stableBox(list)
+  expect(box.width).toBeLessThanOrEqual(home + 2 * group + 1)
+})
+
+for (const [code, texts] of [
+  ['en', en],
+  ['ru', ru],
+] as const) {
+  test(`[web-student-content/R2-S10] A long title wraps beside a back button at 360 and 320 px (${code})`, async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
+    const long = 'Н'.repeat(100) + 'N'.repeat(100)
+    const longLesson = 'Н'.repeat(50) + 'N'.repeat(50)
+    await actAsStudent(
+      page,
+      [course('11', long)],
+      [
+        { id: '1', title: longLesson, open: true },
+        { id: '2', title: longLesson + 'x', open: false },
+        { id: '3', title: 'Colours', open: true },
+      ],
+    )
+    await page.evaluate(
+      (language) => localStorage.setItem('teachdash.lang', language),
+      code,
+    )
+    for (const width of [360, 320]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/student/courses/11')
+      const h1 = page.getByRole('heading', { level: 1 })
+      await expect(h1).toHaveText(long)
+      const list = page.getByRole('list', {
+        name: texts.studentLessons.listLabel,
+      })
+      await expect(list.getByRole('listitem')).toHaveCount(3)
+      await settle(page)
+      const label = `${width} ${code}`
+
+      // no horizontal scroll
+      const widths = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth,
+        viewport: document.documentElement.clientWidth,
+      }))
+      expect(widths.scroll, label).toBeLessThanOrEqual(widths.viewport)
+
+      // back button, parent line "Home", the wrapping title without an ellipsis
+      const back = page.locator('[data-frame-back]')
+      await expect(back).toBeVisible()
+      await expect(
+        page.locator('main p').filter({ hasText: texts.rail.home }),
+      ).toHaveText(texts.rail.home)
+      await expect(h1).toHaveCSS('text-overflow', 'clip')
+      const h1Box = await stableBox(h1)
+      expect(h1Box.x, label).toBeGreaterThanOrEqual(0)
+      expect(h1Box.x + h1Box.width, label).toBeLessThanOrEqual(width)
+      expect(h1Box.height, label).toBeGreaterThan(40)
+
+      // a lesson title wraps first and the state word stays whole beside it
+      for (const row of await list.getByRole('listitem').all()) {
+        const name = await stableBox(row.locator('span').nth(1))
+        const state = await stableBox(row.locator('span').last())
+        expect(name.x + name.width, label).toBeLessThanOrEqual(state.x + 1)
+        expect(state.x + state.width, label).toBeLessThanOrEqual(width)
+        expect(state.height, label).toBeLessThan(40)
+      }
+
+      // the tab bar has Home current
+      const nav = page.getByRole('navigation', { name: texts.rail.label })
+      await expect(nav.locator('[aria-current="page"]')).toHaveText(
+        texts.rail.home,
+      )
+
+      // the back button goes to /student
+      await back.click()
+      await expect(page).toHaveURL(/\/student$/)
     }
   })
 }
