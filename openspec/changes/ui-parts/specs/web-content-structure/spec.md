@@ -30,10 +30,11 @@ The page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson'
 - **AND** the tree shows one muted row "No parts yet." under the current lesson
 
 #### Scenario: web-content-structure/R9-S5 A failed load can be retried
-- **GIVEN** the parts request fails with a server error, and in a second run the lessons request fails with a server error
+- **GIVEN** the parts request fails with a server error, in a second run the lessons request fails with a server error, and in a third run only the course request fails with a server error
 - **WHEN** the teacher opens the lesson page, by the title link in one check of each run and by typing the address in another
 - **THEN** in the first run the `h1` reads the lesson title and an alert "The parts could not be loaded." with a separate secondary "Try again" button is shown in the outline, with no "Add part" button and no list, and the tree keeps the course name and its controls
-- **AND** in the second run the `h1` reads the link state title when opened by the link and "Lesson" when typed, and the same alert with "Try again" is shown in the outline
+- **AND** in the second run the `h1` reads the link state title when opened by the link and "Lesson" when typed, and the same alert with "Try again" is shown in the outline, with no list and no "Add part" button, and the tree shows only the course name and "Hide"
+- **AND** in the third run the page is not an error page: the `h1` reads the lesson title, the parts and "Add part" are shown, the tree lists the lessons, and the tree's course name and, at 360 px, the parent line read "Course" in place of the course name
 - **AND** after the backend recovers, pressing "Try again" loads the lessons and the parts, shows the list and "Add part", and focus stays on the `h1`, or on "Add part" when focus was on "Try again"
 
 #### Scenario: web-content-structure/R9-S6 An unknown or foreign lesson is not found
@@ -44,13 +45,13 @@ The page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson'
 
 #### Scenario: web-content-structure/R9-S7 The session ends during a request
 - **GIVEN** a logged-in teacher
-- **WHEN** the lessons request, the parts request, or a create, rename, move or delete request of a part is answered with 401, one per run
+- **WHEN** the lessons request, the parts request, the list request after a create, move or delete, or a create, rename, move or delete request of a part is answered with 401, one per run
 - **THEN** in every run the session-ended flow of web-auth R6 runs and the login page is shown
 
 #### Scenario: web-content-structure/R9-S8 The tree at 80rem and wider lists the lessons and expands them
 - **GIVEN** the course "English B1" has the lessons "Greetings" (current), "At the market" and "Past simple", and the parts of "Greetings" are loaded
 - **WHEN** the teacher opens the lesson page at 80rem and wider, and then presses the chevron of "At the market"
-- **THEN** the tree shows the muted label "Course" over the course name, the button "Hide" with the sidebar icon on its own line above them, and the lessons in position order, each with a chevron button that has `aria-expanded` and `aria-controls`
+- **THEN** the tree shows the muted label "Course" over the course name, the button "Hide" with the sidebar icon on its own line above them, and the lessons in position order, each with a chevron button that has `aria-expanded` and `aria-controls`, and the accessible name "Show parts: " followed by the lesson title
 - **AND** "Greetings" is expanded, shown as the current lesson with `aria-current="page"`, with its parts listed under it
 - **AND** pressing the chevron of "At the market" requests its parts, shows "Loading…" with `aria-busy="true"` under it until they answer, then lists them, and sets `aria-expanded="true"`; pressing it again collapses it
 - **AND** the lesson rows show no count and the tree has no "Add lesson" button
@@ -67,19 +68,23 @@ The page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson'
 - **WHEN** the teacher presses "Hide", and then presses "Show lessons"
 - **THEN** after "Hide" the tree is gone, the button "Show lessons" with the sidebar icon is shown above the lesson title, and focus is on "Show lessons"
 - **AND** after "Show lessons" the tree is shown again with the current lesson expanded and focus is on the current lesson's link
+- **AND** the Hide state belongs to the page: after "Hide", leaving to the course page and opening a lesson again shows the tree
 
 #### Scenario: web-content-structure/R9-S11 Between 64rem and 80rem the tree is a drawer
 - **GIVEN** the lesson page at 1024 CSS px
 - **WHEN** the teacher presses "Show lessons", and then closes the drawer in each of four runs: with Escape, with a click on the backdrop, with its close icon button named "Close the lessons", and by picking a part of the current lesson
-- **THEN** the drawer is a modal `<dialog>` of the tree's width over a backdrop, the page behind it is inert, and opening it puts focus on the current lesson's link
+- **THEN** the drawer is a modal `<dialog>` named "Lessons" of the tree's width over a backdrop, the page behind it is inert, and opening it puts focus on the current lesson's link
 - **AND** in every run the drawer closes and focus returns to "Show lessons"
+- **AND** picking a part of the current lesson closes the drawer with focus on "Show lessons" and does not scroll the outline (only focus moves, D5)
 - **AND** picking another lesson in the drawer opens that lesson's page, the drawer is closed, and the new page's `h1` has focus
+- **AND** picking a part of another lesson in the drawer follows R9-S12, with the drawer closed
 
 #### Scenario: web-content-structure/R9-S12 Picking a part scrolls the outline to it and focuses its head
 - **GIVEN** the lesson "Greetings" with twelve parts, at 80rem and wider, and the tree shows all of them
 - **WHEN** the teacher activates the tree row "Quiz", the eleventh part
 - **THEN** the outline scrolls so that the head of "Quiz" is visible and focus is on that heading, and no bar or `aria-current` marks the part
 - **AND** activating a part row of another lesson opens that lesson's page, and once its parts have loaded the outline scrolls to that part and focuses its heading
+- **AND** when the part is not in the loaded list (deleted meanwhile) focus is on the `h1` and no message is shown, and the router state is cleared after use so Back or a reload does not scroll again
 
 #### Scenario: web-content-structure/R9-S13 On phones there is no tree and the back button leads to the course
 - **GIVEN** a logged-in teacher on the lesson page at 360 CSS px
@@ -97,8 +102,8 @@ The page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson'
 - **GIVEN** the UI language is `ru`, the course "Английский B1" with the lessons "Приветствия" and "На рынке" and the parts "Лексика" and "Диалоги"
 - **WHEN** the teacher opens the lesson page at 80rem and wider, and tabs from the top of the page
 - **THEN** the list is named «Части», the buttons read «Добавить часть», «Переименовать», «Вверх», «Вниз» and «Удалить» with the accessible names «Переименовать: », «Вверх: », «Вниз: » and «Удалить: » and the part title, the empty text reads «Частей пока нет. Добавьте первую часть кнопкой ниже.», the load error reads «Не удалось загрузить части.» and the not-found text reads «Урок не найден. Вернитесь к курсу и выберите другой урок.» with the link «К курсу»
-- **AND** the tree reads «Курс», «Скрыть», «Показать уроки», «Закрыть список уроков», «Загрузка…» and «Частей пока нет.», and no text is English
-- **AND** the tab order is the skip link, the rail item, the tree (its "Hide" button, then each lesson's chevron and link and the part links of an expanded lesson), then the outline, where each part's buttons come in the order "Rename", "Up", "Down", "Delete" and then "Add part", with a disabled button skipped
+- **AND** the tree reads «Курс», «Скрыть», «Показать уроки», «Закрыть список уроков», «Загрузка…» and «Частей пока нет.», each chevron is named «Показать части: » and the lesson title, the drawer is named «Уроки», and no text is English
+- **AND** the tab order is the skip link, the rail item, the tree (its "Hide" button, then each lesson's chevron and link and the part links of an expanded lesson), then the outline, where each part's buttons come in the visual order "Delete", "Rename", "Up", "Down" (the name heading is not a tab stop) and then "Add part", with a disabled button skipped
 - **AND** at 200% browser zoom the page has no horizontal scroll and no control or text is clipped
 
 ### Requirement: R10 Create a part
@@ -166,7 +171,7 @@ The page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson'
 
 ### Requirement: R11 Rename and move a part
 
-"Rename" SHALL open a dialog with the Title field holding the current title and send `PATCH` on the part. "Up" and "Down" SHALL move a part one position with `PATCH` on its `/position`, then request the list again while the rows stay on screen. Until the reload answers, other part actions and "Add part" SHALL be ignored. "Up" SHALL be disabled on the first part and "Down" on the last. Focus SHALL never fall to `<body>` after an action.
+"Rename" SHALL open a dialog with the Title field holding the current title and send `PATCH` on the part. "Up" and "Down" SHALL move a part by one position from its index in the shown list, with `PATCH` on its `/position`, then request the list again while the rows stay on screen. Other part actions and "Add part" SHALL be ignored until a reload after a move, delete or create answers. "Up" SHALL be disabled on the first part and "Down" on the last. Focus SHALL never fall to `<body>`.
 
 #### Scenario: web-content-structure/R11-S1 The rename dialog starts with the current title
 - **GIVEN** the list holds the part "Dialogues"
@@ -234,6 +239,7 @@ The page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson'
 - **WHEN** the teacher presses "Down" on a part
 - **THEN** in the first run the translated generic error is shown above the list as an alert, the list is requested again, and focus stays on the pressed button
 - **AND** in the second run the message "This part no longer exists. The list has been updated." is shown as an alert, the reloaded list no longer holds the part, and focus is on the head of the next part, else the previous part's head, else "Add part"
+- **AND** when the reloaded list request answers 404 (the lesson was deleted meanwhile) the page shows the lesson not-found state of R9-S6 with focus on its `h1`
 
 #### Scenario: web-content-structure/R11-S12 A failed reload after a move keeps the rows and focus
 - **GIVEN** the move request is answered with success and the following list request fails with status 500
@@ -246,7 +252,13 @@ The page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson'
 - **WHEN** the teacher opens the rename dialog, moves a part, and tabs through a part head
 - **THEN** in Russian the dialog reads «Переименовать часть», «Название», «Отмена», «Переименовать», «Переименование…», the statuses read «Часть переименована: «…».» and «Часть «…» перемещена на позицию 2 из 3.», and the gone message reads «Этой части больше нет. Список обновлён.»
 - **AND** at 360 px the dialog fits the screen with stacked buttons, the four Russian words wrap to a second line rather than overflow and no text is truncated
-- **AND** Tab reaches "Rename", "Up", "Down" and "Delete" in that order inside each head, the name heading is not a tab stop, and after Escape in the rename dialog focus returns to that part's "Rename" button
+- **AND** Tab reaches "Delete", "Rename", "Up" and "Down" in that order inside each head (the visual order), the name heading is not a tab stop, and after Escape in the rename dialog focus returns to that part's "Rename" button
+
+#### Scenario: web-content-structure/R11-S14 The move target comes from the shown list, not from the stored position
+- **GIVEN** the list holds "Vocabulary" (1), "Dialogues" (2) and "Quiz" (3), the delete of "Dialogues" is answered with 204, and the list reload after it is held
+- **WHEN** the teacher deletes "Dialogues" and, while the reload is held, presses "Up" on "Quiz", which took its place
+- **THEN** the press is ignored, no position request is sent and no status is shown for it
+- **AND** in a second run where the reload fails with status 500 and the rows stay, pressing "Up" on "Quiz" sends the body `{"position": 1}`, computed from its index in the shown list (2) minus one, and not from its stored position (3)
 
 ### Requirement: R12 Delete a part
 
@@ -290,6 +302,7 @@ The page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson'
 - **WHEN** the teacher confirms the deletion
 - **THEN** the dialog closes, the part is gone from the list after it is requested again, and the message "This part no longer exists. The list has been updated." is shown above the list as an alert
 - **AND** focus is on the name heading of the next part, else the previous part's, else "Add part"
+- **AND** when the reloaded list request answers 404 the page shows the lesson not-found state of R9-S6 with focus on its `h1`
 
 #### Scenario: web-content-structure/R12-S8 A failed reload after a delete keeps the rows and focus
 - **GIVEN** the list holds "Vocabulary" (1), "Dialogues" (2) and "Quiz" (3), the delete request is answered with 204, and the following list request fails with status 500
