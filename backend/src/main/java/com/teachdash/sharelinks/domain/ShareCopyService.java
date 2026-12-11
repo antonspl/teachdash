@@ -141,7 +141,9 @@ public class ShareCopyService {
 		}
 		mediaCopier.requireBytes(sources);
 		Map<UUID, UUID> mediaIds = mediaCopier.copy(sources, teacherId);
-		lessonCopier.copyCourse(sourceCourseId, ownerId, course.id(), teacherId, mediaIds);
+		int lessonCount = lessonCopier.copyCourse(sourceCourseId, ownerId, course.id(), teacherId, mediaIds);
+		log.info("Course copied: copier={} source={} new={} lessons={} files={} bytes={}", teacherId,
+				sourceCourseId, course.id(), lessonCount, sources.size(), MediaCopier.totalBytes(sources));
 		return course;
 	}
 
