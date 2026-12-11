@@ -214,7 +214,14 @@ test('[web-content-structure/R9-S7] A 401 on a request of the lesson page ends t
 })
 
 test('[web-content-structure/R9-S7] A 401 on a part action or the reload after it ends the session', async () => {
-  const actions = ['create', 'rename', 'move', 'delete', 'reload']
+  const actions = [
+    'create',
+    'rename',
+    'move',
+    'delete',
+    'reload',
+    'reloadAfterDelete',
+  ]
   for (const failing of actions) {
     // given a teacher on the lesson page whose one request answers 401
     let sessionEnded = false
@@ -245,11 +252,17 @@ test('[web-content-structure/R9-S7] A 401 on a part action or the reload after i
       }
       if (key === `GET ${partsPath}`) {
         listCalls++
-        if (failing === 'reload' && listCalls > 1) {
+        if (
+          (failing === 'reload' || failing === 'reloadAfterDelete') &&
+          listCalls > 1
+        ) {
           sessionEnded = true
           return Promise.resolve(problem(401, 'UNAUTHENTICATED'))
         }
         return Promise.resolve(Response.json([part, second]))
+      }
+      if (key === `DELETE ${partsPath}/p1`) {
+        return Promise.resolve(new Response(null, { status: 204 }))
       }
       if (key === `PATCH ${partsPath}/p1/position`) {
         return Promise.resolve(Response.json({ ...part, position: 2 }))
@@ -286,7 +299,7 @@ test('[web-content-structure/R9-S7] A 401 on a part action or the reload after i
       fireEvent.click(
         screen.getByRole('button', { name: en.parts.rename.submit }),
       )
-    } else if (failing === 'delete') {
+    } else if (failing === 'delete' || failing === 'reloadAfterDelete') {
       fireEvent.click(
         screen.getByRole('button', { name: 'Delete: Vocabulary' }),
       )
