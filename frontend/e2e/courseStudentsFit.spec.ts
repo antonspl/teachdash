@@ -570,7 +570,7 @@ test('[web-course-students/R2-S3] Keyboard order, Escape and focus return', asyn
     await page.evaluate(() => (document.activeElement as HTMLElement)?.blur())
 
     const order: string[] = []
-    for (let step = 0; step < 30; step++) {
+    for (let step = 0; step < 36; step++) {
       await page.keyboard.press('Tab')
       order.push(await focusedName(page))
     }
@@ -590,15 +590,17 @@ test('[web-course-students/R2-S3] Keyboard order, Escape and focus return', asyn
     ).toEqual(lessonRows)
     const assign = order.indexOf(c.assign)
     expect(assign, trail).toBe(addLesson + 1 + lessonRows.length)
-    expect(order.slice(assign + 1, assign + 3), trail).toEqual([
+    expect(order.slice(assign + 1, assign + 5), trail).toEqual([
+      'Anna Smith',
       `${c.unassign.action}: Anna Smith`,
+      'Boris Ivanov',
       `${c.unassign.action}: Boris Ivanov`,
     ])
     if (!wide) {
       const tabBarItem = order.findIndex(
-        (entry, index) => index > assign + 2 && entry.includes(en.rail.courses),
+        (entry, index) => index > assign + 4 && entry.includes(en.rail.courses),
       )
-      expect(tabBarItem, trail).toBe(assign + 3)
+      expect(tabBarItem, trail).toBe(assign + 5)
     }
 
     // the assign dialog: close control, select, Cancel, Assign; Tab does not leave it

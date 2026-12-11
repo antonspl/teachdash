@@ -61,3 +61,18 @@ test('[web-course-students/R1-S16] The assign and unassign busy labels are nouns
   expect(ru.courseStudents.assignDialog.submitting).toBe('Прикрепление…')
   expect(ru.courseStudents.unassign.confirming).toBe('Открепление…')
 })
+
+test('[web-course-students/R4-S1] The pending statuses of the lessons page are nouns with one closing ellipsis, in both languages', () => {
+  for (const key of ['lessonAccess.opening', 'lessonAccess.closing']) {
+    const english = enLeaves.get(key)
+    const russian = ruLeaves.get(key)
+    for (const text of [english, russian]) {
+      expect(text, key).toBeTruthy()
+      expect(text!.indexOf('…'), key).toBe(text!.length - 1)
+      expect(text!.endsWith('...'), key).toBe(false)
+    }
+    expect(russian, key).not.toBe(english)
+  }
+  expect(ru.lessonAccess.opening).toBe('Открытие урока: {{title}}…')
+  expect(ru.lessonAccess.closing).toBe('Закрытие урока: {{title}}…')
+})

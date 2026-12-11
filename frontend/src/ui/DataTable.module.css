@@ -138,6 +138,17 @@
   flex-wrap: nowrap;
 }
 
+/* The title and its badge share the space beside the number: the badge sits after the title
+   and wraps under it when the title fills the line. */
+.titleGroup {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-inline);
+  min-inline-size: 0;
+}
+
 .numbered .name {
   min-inline-size: 0;
   font-weight: var(--weight-regular);
@@ -163,6 +174,18 @@
 
 /* The visually hidden rule, copied: the actions column's header at every width. */
 .hidden {
+  position: absolute;
+  inline-size: var(--size-visually-hidden);
+  block-size: var(--size-visually-hidden);
+  margin: calc(-1 * var(--size-visually-hidden));
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+/* The visually hidden rule, copied: a word read after a cell's name (`CellHiddenText`). */
+.hiddenText {
   position: absolute;
   inline-size: var(--size-visually-hidden);
   block-size: var(--size-visually-hidden);

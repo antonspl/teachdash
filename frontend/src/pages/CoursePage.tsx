@@ -724,7 +724,14 @@ function CourseView({ courseId }: { courseId: string }) {
             return (
               <DataTableRow
                 key={student.id}
-                name={student.name}
+                name={
+                  <TextLink
+                    to={`/teacher/courses/${encodeURIComponent(courseId)}/students/${encodeURIComponent(student.id)}`}
+                    state={{ title: student.name, courseTitle }}
+                  >
+                    {student.name}
+                  </TextLink>
+                }
                 detail={line ? <CellDetail>{line}</CellDetail> : undefined}
                 cells={[
                   <ButtonRow key="actions" flush>

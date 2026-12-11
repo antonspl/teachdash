@@ -115,6 +115,12 @@ export function CellDetail({ children }: { children: ReactNode }) {
   return <div className={styles.cellDetail}>{children}</div>
 }
 
+// A word for a screen reader after the name, not seen (a state that has no badge). It has its own
+// visually hidden class, so a page imports no CSS and the header's rule stays the header's.
+export function CellHiddenText({ children }: { children: ReactNode }) {
+  return <span className={styles.hiddenText}>{children}</span>
+}
+
 // One data row: the primary cell from `position` (a muted number before the name, for the
 // Title and Actions shape), `name`, `badge` (on the name line, after the name) and
 // `detail` (the line under it), then `cells` for the other columns in column order. `follow`
@@ -146,8 +152,17 @@ export function DataTableRow({
             {position != null ? (
               <span className={styles.position}>{position}</span>
             ) : null}
-            <span className={styles.name}>{name}</span>
-            {badge}
+            {position != null ? (
+              <span className={styles.titleGroup}>
+                <span className={styles.name}>{name}</span>
+                {badge}
+              </span>
+            ) : (
+              <>
+                <span className={styles.name}>{name}</span>
+                {badge}
+              </>
+            )}
           </div>
           {detail ? <div className={styles.detail}>{detail}</div> : null}
         </td>

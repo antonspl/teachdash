@@ -54,6 +54,10 @@ export function Button({
   if (Icon) classes.push(styles.withIcon)
   if (rowAction) classes.push(styles.rowAction)
   if (fullWidth) classes.push(styles.fullWidth)
+  // The shown label of the grid branches dims with the aria-disabled button, as the plain one.
+  const dimmedLabel = ariaDisabled
+    ? `${styles.label} ${styles.dimmed}`
+    : styles.label
   return (
     <button
       ref={ref}
@@ -78,7 +82,7 @@ export function Button({
         </span>
       ) : rowAction ? (
         <span className={styles.labels}>
-          <span className={styles.label}>{children}</span>
+          <span className={dimmedLabel}>{children}</span>
           {busyLabel && (
             <span
               aria-hidden="true"
@@ -89,7 +93,7 @@ export function Button({
         </span>
       ) : reserveLabel !== undefined ? (
         <span className={styles.labels}>
-          <span className={styles.label}>{children}</span>
+          <span className={dimmedLabel}>{children}</span>
           <span
             aria-hidden="true"
             className={styles.reserve}
