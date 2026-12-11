@@ -10,7 +10,8 @@
 
 .name {
   display: flex;
-  align-items: flex-start;
+  /* "Delete" sits on the first line of the name, even when the name wraps. */
+  align-items: baseline;
   justify-content: space-between;
   gap: var(--space-inline);
 }

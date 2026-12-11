@@ -1,9 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
-import { createTeacherAndLoginInUi } from './accounts'
+import ru from '../src/i18n/ru.json' with { type: 'json' }
+import { ACCEPT } from '../src/api/headers'
+import { chooseLanguage, createTeacherAndLoginInUi } from './accounts'
 
 // The lesson page against mocked answers: its layout, tree and focus rules are browser
-// behaviour. The flows against the real backend come with the part actions.
+// behaviour. The part actions at the end run against the real backend.
 
 const lessons = [
   { id: 'l1', title: 'Greetings', position: 1 },
@@ -230,4 +232,273 @@ test('[web-content-structure/R9-S13] On phones there is no tree and the back but
   await back.click()
   await expect(page).toHaveURL(/\/teacher\/courses\/c1$/)
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+})
+
+const longTitle = 'Я'.repeat(200)
+
+async function overflow(page: Page) {
+  return page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  )
+}
+
+test('[web-content-structure/R9-S14] The page fits a 360 px screen in both languages', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockLessonPage(page)
+  await page.route('**/api/teacher/courses/c1/lessons/l1/parts', (route) =>
+    route.fulfill({
+      json: [
+        { id: 'p1', title: longTitle, position: 1 },
+        { id: 'p2', title: 'Short', position: 2 },
+      ],
+    }),
+  )
+  for (const code of ['en', 'ru'] as const) {
+    if (code === 'ru') await chooseLanguage(page, 'ru')
+    const copy = code === 'ru' ? ru : en
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto('/teacher/courses/c1/lessons/l1')
+    const list = page.getByRole('list', { name: copy.parts.listLabel })
+    await expect(list).toBeVisible()
+    expect(await overflow(page)).toBeLessThanOrEqual(0)
+
+    // the long title wraps and is never cut
+    const long = list.getByRole('heading', { level: 2 }).first()
+    const longBox = (await long.boundingBox())!
+    expect(longBox.x + longBox.width).toBeLessThanOrEqual(360)
+    expect(longBox.height).toBeGreaterThan(40)
+    expect(
+      await long.evaluate((node) => node.scrollWidth <= node.clientWidth),
+    ).toBe(true)
+
+    // "Delete" stays at the right of the first line, the others are on the next line
+    for (const title of [longTitle, 'Short']) {
+      const name = (await list
+        .getByRole('heading', { level: 2, name: title })
+        .boundingBox())!
+      const word = async (label: string) =>
+        (await list
+          .getByRole('button', { name: `${label}: ${title}` })
+          .boundingBox())!
+      const [del, rename, up, down] = [
+        await word(copy.parts.delete.action),
+        await word(copy.parts.rename.action),
+        await word(copy.parts.move.up),
+        await word(copy.parts.move.down),
+      ]
+      expect(del.y).toBeLessThan(name.y + name.height)
+      expect(del.x).toBeGreaterThan(name.x)
+      expect(del.x + del.width).toBeLessThanOrEqual(360)
+      expect(rename.y).toBeGreaterThanOrEqual(name.y + name.height - 1)
+      for (const box of [rename, up, down]) {
+        expect(box.x + box.width).toBeLessThanOrEqual(360)
+        expect(box.y).toBeGreaterThan(del.y + del.height - 1)
+      }
+    }
+
+    // "Add part" has the row height and the last element clears the fixed tab bar
+    const add = page.getByRole('button', { name: copy.parts.add })
+    expect((await add.boundingBox())!.height).toBeGreaterThanOrEqual(40)
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+    const tabBar = page.getByRole('navigation', { name: copy.rail.label })
+    const addBox = (await add.boundingBox())!
+    const tabBox = (await tabBar.boundingBox())!
+    expect(addBox.y + addBox.height).toBeLessThanOrEqual(tabBox.y + 1)
+    expect(await overflow(page)).toBeLessThanOrEqual(0)
+  }
+})
+
+// The part actions against the real backend: a teacher, a course and a lesson made through
+// the API, then the lesson page driven in the browser.
+
+async function csrf(page: Page) {
+  const cookie = (await page.context().cookies()).find(
+    (item) => item.name === 'XSRF-TOKEN',
+  )
+  expect(cookie, 'the backend sets the XSRF-TOKEN cookie').toBeTruthy()
+  return { Accept: ACCEPT, 'X-XSRF-TOKEN': cookie!.value }
+}
+
+async function post(page: Page, path: string, data: unknown) {
+  const response = await page.request.post(`/api/${path}`, {
+    headers: await csrf(page),
+    data,
+  })
+  expect(response.status(), path).toBe(201)
+  return (await response.json()) as { id: string | number }
+}
+
+async function realLesson(
+  page: Page,
+  playwright: Parameters<typeof createTeacherAndLoginInUi>[1],
+  baseURL: string | undefined,
+  partTitles: string[],
+) {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  const course = await post(page, 'teacher/courses', {
+    title: 'English B1',
+    instructionLanguage: 'en',
+    targetLanguage: null,
+  })
+  const base = `teacher/courses/${course.id}/lessons`
+  const lesson = await post(page, base, { title: 'Greetings' })
+  for (const title of partTitles) {
+    await post(page, `${base}/${lesson.id}/parts`, { title })
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto(`/teacher/courses/${course.id}`)
+  await page.getByRole('link', { name: 'Greetings' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Greetings')
+  await expect(page.getByRole('button', { name: en.parts.add })).toBeVisible()
+}
+
+const partTitles = (page: Page) =>
+  page
+    .getByRole('list', { name: en.parts.listLabel })
+    .getByRole('heading', { level: 2 })
+    .allTextContents()
+
+test('[web-content-structure/R10-S2] A part is created against the real backend and appears last', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await realLesson(page, playwright, baseURL, [])
+  await expect(page.getByText(en.parts.empty)).toBeVisible()
+
+  const add = page.getByRole('button', { name: en.parts.add })
+  await add.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByLabel(en.parts.create.titleLabel)).toBeFocused()
+  await dialog.getByLabel(en.parts.create.titleLabel).fill('Vocabulary')
+  await dialog.getByRole('button', { name: en.parts.create.submit }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(add).toBeFocused()
+  await add.click()
+  await dialog.getByLabel(en.parts.create.titleLabel).fill('Dialogues')
+  await dialog.getByRole('button', { name: en.parts.create.submit }).click()
+
+  await expect(page.getByRole('status')).toHaveText('Part “Dialogues” added.')
+  expect(await partTitles(page)).toEqual(['Vocabulary', 'Dialogues'])
+  await expect(add).toBeFocused()
+  await page.reload()
+  await expect.poll(() => partTitles(page)).toEqual(['Vocabulary', 'Dialogues'])
+})
+
+test('[web-content-structure/R11-S2] A part is renamed and moved against the real backend', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await realLesson(page, playwright, baseURL, [
+    'Vocabulary',
+    'Dialogues',
+    'Quiz',
+  ])
+
+  // rename: the row changes in place and focus returns to "Rename"
+  await page.getByRole('button', { name: 'Rename: Dialogues' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByLabel(en.parts.create.titleLabel)).toHaveValue(
+    'Dialogues',
+  )
+  await dialog.getByLabel(en.parts.create.titleLabel).fill('Roleplay')
+  await dialog.getByRole('button', { name: en.parts.rename.submit }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(await partTitles(page)).toEqual(['Vocabulary', 'Roleplay', 'Quiz'])
+  await expect(
+    page.getByRole('button', { name: 'Rename: Roleplay' }),
+  ).toBeFocused()
+
+  // Down: the list is reloaded in the new order and focus goes to "Up" (Down is disabled)
+  await page.getByRole('button', { name: 'Down: Roleplay' }).click()
+  await expect
+    .poll(() => partTitles(page))
+    .toEqual(['Vocabulary', 'Quiz', 'Roleplay'])
+  await expect(page.getByRole('status')).toHaveText(
+    '“Roleplay” moved to position 3 of 3.',
+  )
+  await expect(page.getByRole('button', { name: 'Up: Roleplay' })).toBeFocused()
+  await expect(
+    page.getByRole('button', { name: 'Down: Roleplay' }),
+  ).toBeDisabled()
+
+  // Up on the second part moves it to the first position; focus goes to its "Down"
+  await page.getByRole('button', { name: 'Up: Quiz' }).click()
+  await expect
+    .poll(() => partTitles(page))
+    .toEqual(['Quiz', 'Vocabulary', 'Roleplay'])
+  await expect(page.getByRole('button', { name: 'Down: Quiz' })).toBeFocused()
+  await page.reload()
+  await expect
+    .poll(() => partTitles(page))
+    .toEqual(['Quiz', 'Vocabulary', 'Roleplay'])
+})
+
+test('[web-content-structure/R12-S3] A part is deleted against the real backend and focus moves on', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await realLesson(page, playwright, baseURL, [
+    'Vocabulary',
+    'Dialogues',
+    'Quiz',
+  ])
+  const heading = (name: string) =>
+    page.getByRole('heading', { level: 2, name })
+
+  // the middle part: focus goes to the next head
+  await page.getByRole('button', { name: 'Delete: Dialogues' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(
+    dialog.getByRole('button', { name: en.parts.delete.cancel }),
+  ).toBeFocused()
+  await dialog.getByRole('button', { name: en.parts.delete.confirm }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(heading('Quiz')).toBeFocused()
+  await expect(page.getByRole('status')).toHaveText('Part “Dialogues” deleted.')
+  await expect.poll(() => partTitles(page)).toEqual(['Vocabulary', 'Quiz'])
+
+  // the last part: the previous head
+  await page.getByRole('button', { name: 'Delete: Quiz' }).click()
+  await dialog.getByRole('button', { name: en.parts.delete.confirm }).click()
+  await expect(heading('Vocabulary')).toBeFocused()
+
+  // the only part: "Add part"
+  await page.getByRole('button', { name: 'Delete: Vocabulary' }).click()
+  await dialog.getByRole('button', { name: en.parts.delete.confirm }).click()
+  await expect(page.getByText(en.parts.empty)).toBeVisible()
+  await expect(page.getByRole('button', { name: en.parts.add })).toBeFocused()
+})
+
+test('[web-content-structure/R10-S5] The part limit is shown as a banner against the real backend', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const twenty = Array.from({ length: 20 }, (_, index) => `Part ${index + 1}`)
+  await realLesson(page, playwright, baseURL, twenty)
+
+  await page.getByRole('button', { name: en.parts.add }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel(en.parts.create.titleLabel).fill('One too many')
+  await dialog.getByRole('button', { name: en.parts.create.submit }).click()
+
+  await expect(dialog.getByRole('alert')).toHaveText(
+    en.errors.PART_LIMIT_REACHED,
+  )
+  await expect(
+    dialog.getByRole('button', { name: en.parts.create.submit }),
+  ).toBeEnabled()
+  await expect(
+    dialog.getByLabel(en.parts.create.titleLabel),
+  ).not.toHaveAttribute('aria-invalid', 'true')
+  expect(await partTitles(page)).toHaveLength(20)
 })
