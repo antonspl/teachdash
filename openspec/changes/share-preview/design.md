@@ -1,6 +1,6 @@
 ## Context
 
-See proposal.md (Clarifications D1-D8). `share-links` (#370) stores each link as a SHA-256 hash and gives `ShareLinkService.findByToken(String)`, which returns the target (kind, course id, lesson id, owner teacher id) or nothing for a blank, unknown, regenerated, disabled or inactive-owner token. The student lesson read (`StudentLessonService.read`) joins `lesson_access`; the mapping from rows to the student lesson needs no student. `/api/teacher/**` already requires an active teacher with CSRF. `RateLimitFilter` matches an exact servlet path, POST only, per IP key. Sessions are Spring Session JDBC (server side). `Cache-Control: no-store` comes from Spring Security's default headers; the media read overrides it with `private, no-cache`.
+See proposal.md (Clarifications D1-D12). `share-links` (#370) stores each link as a SHA-256 hash and gives `ShareLinkService.findByToken(String)`, which returns the target (kind, course id, lesson id, owner teacher id) or nothing for a blank, unknown, regenerated, disabled or inactive-owner token. The student lesson read (`StudentLessonService.read`) joins `lesson_access`; the mapping from rows to the student lesson needs no student. `/api/teacher/**` already requires an active teacher with CSRF. `RateLimitFilter` matches an exact servlet path, POST only, per IP key. Sessions are Spring Session JDBC (server side). `Cache-Control: no-store` comes from Spring Security's default headers; the media read overrides it with `private, no-cache`.
 
 ## Goals / Non-Goals
 
