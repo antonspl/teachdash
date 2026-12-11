@@ -80,12 +80,13 @@ public class StudentContentRepository {
 				.list();
 	}
 
-	/** The same rows as findOpenLesson for a lesson of the course, whatever its student access. */
-	public List<LessonRow> findLesson(UUID courseId, UUID lessonId) {
+	/** The same rows as findOpenLesson for a lesson of the course, whatever its student access, owned by the teacher. */
+	public List<LessonRow> findLesson(UUID teacherId, UUID courseId, UUID lessonId) {
 		return jdbc.sql(LESSON_SELECT + LESSON_PARTS + """
-				where l.course_id = :courseId and l.id = :lessonId
+				where l.teacher_id = :teacherId and l.course_id = :courseId and l.id = :lessonId
 				order by p.position, i.position
 				""")
+				.param("teacherId", teacherId)
 				.param("courseId", courseId)
 				.param("lessonId", lessonId)
 				.query(LESSON_ROW)
