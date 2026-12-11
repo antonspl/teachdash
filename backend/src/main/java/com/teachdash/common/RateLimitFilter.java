@@ -53,6 +53,11 @@ class RateLimitFilter extends OncePerRequestFilter {
 				LOGIN_PATH, new Limiter(loginMax, loginWindow, maxKeys));
 	}
 
+	// STUB (login-rate-limiting 4.1): pass 2 reduces an IPv6 address to its /64 prefix.
+	static String ipKey(String remoteAddress) {
+		return remoteAddress;
+	}
+
 	@Override
 	protected void doFilterInternal(
 			HttpServletRequest request,

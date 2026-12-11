@@ -125,4 +125,41 @@ class JoinLinkRateLimitTest extends ApiTest {
 		assertEquals(0L, jdbc.sql("select count(*) from users where email = :email")
 				.param("email", "nina@example.com").query(Long.class).single());
 	}
+
+	@Test
+	@DisplayName("[student-enrolment/R11-S5] An IPv6 client is limited by its /64 prefix")
+	void anIpv6ClientIsLimitedByItsPrefix() {
+		// given a join limit of 2 requests per 10 minutes, and teacher A with a join link
+		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
+		createJoinLink(teacherA);
+
+		// when a client joins through the link with an unknown token twice from one IPv6 address, then from another address in the same /64, and then from an address in a different /64
+		var first = clientFrom("2001:db8:11:1::1").post(JOIN, joinBody("unknown-token-value", "x@example.com"));
+		var second = clientFrom("2001:db8:11:1::1").post(JOIN, joinBody("unknown-token-value", "x@example.com"));
+		var third = clientFrom("2001:db8:11:1:aaaa:bbbb:cccc:dddd").post(JOIN, joinBody("unknown-token-value", "x@example.com"));
+		var fourth = clientFrom("2001:db8:11:2::1").post(JOIN, joinBody("unknown-token-value", "x@example.com"));
+
+		// then the first two responses are 410, the third is 429 with code RATE_LIMITED, and the fourth is 410
+		first.then().statusCode(410);
+		second.then().statusCode(410);
+		third.then().statusCode(429).body("code", equalTo("RATE_LIMITED"));
+		fourth.then().statusCode(410);
+	}
+
+	@Test
+	@DisplayName("Preview uses the same IPv6 /64 key as join (accounts/R14 key rule, D19)")
+	void previewUsesTheSameIpv6PrefixKey() {
+		// given a preview limit of 2 requests per 10 minutes
+		// when a client requests the preview twice from one IPv6 address, then from another address in the same /64, and then from a different /64
+		var first = clientFrom("2001:db8:12:1::1").post(PREVIEW, Map.of("token", "unknown-token-value"));
+		var second = clientFrom("2001:db8:12:1::1").post(PREVIEW, Map.of("token", "unknown-token-value"));
+		var third = clientFrom("2001:db8:12:1:aaaa:bbbb:cccc:dddd").post(PREVIEW, Map.of("token", "unknown-token-value"));
+		var fourth = clientFrom("2001:db8:12:2::1").post(PREVIEW, Map.of("token", "unknown-token-value"));
+
+		// then the third is 429 with code RATE_LIMITED and the others are not
+		first.then().statusCode(org.hamcrest.Matchers.not(equalTo(429)));
+		second.then().statusCode(org.hamcrest.Matchers.not(equalTo(429)));
+		third.then().statusCode(429).body("code", equalTo("RATE_LIMITED"));
+		fourth.then().statusCode(org.hamcrest.Matchers.not(equalTo(429)));
+	}
 }

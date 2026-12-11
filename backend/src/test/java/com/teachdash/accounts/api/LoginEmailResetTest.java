@@ -13,6 +13,7 @@ import com.teachdash.support.TestClient;
 
 /** R15-S3. Own context: it needs an email limit of 3 where the other R15 scenarios use 2. */
 @TestPropertySource(properties = {
+		"teachdash.rate-limit.login-email-ip.max=1000000",
 		"teachdash.rate-limit.login-email.max=3",
 		"teachdash.rate-limit.login-email.window=15m",
 		"teachdash.rate-limit.login-ip.max=1000000" })
@@ -21,7 +22,7 @@ class LoginEmailResetTest extends ApiTest {
 	@Test
 	@DisplayName("[accounts/R15-S3] A successful login resets the email counter")
 	void aSuccessfulLoginResetsTheEmailCounter() {
-		// given a login email limit of 3 failures per 15 minutes, a high IP limit, and an active teacher with a password
+		// given a login email limit of 3 failures per 15 minutes, a high pair limit and IP limit, and an active teacher with a password
 		createTeacher("r15s3@example.com", "teacher-pass-1");
 		TestClient client = newClient();
 
