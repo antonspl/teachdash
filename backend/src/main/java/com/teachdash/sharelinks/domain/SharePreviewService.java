@@ -80,9 +80,6 @@ public class SharePreviewService {
 	}
 
 	private StudentLesson lesson(ShareTarget target, UUID lessonId) {
-		if (!repository.lessonExists(target.courseId(), lessonId, target.teacherId())) {
-			throw ApiException.notFound();
-		}
-		return lessons.readUnrestricted(target.courseId(), lessonId);
+		return lessons.readUnrestricted(target.teacherId(), target.courseId(), lessonId);
 	}
 }

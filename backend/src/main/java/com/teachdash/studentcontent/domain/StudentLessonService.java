@@ -54,9 +54,9 @@ public class StudentLessonService {
 		return toStudentLesson(content.findOpenLesson(studentId, courseId, lessonId));
 	}
 
-	/** The lesson of the course in the student projection, whatever its student access; the caller checks ownership. */
-	public StudentLesson readUnrestricted(UUID courseId, UUID lessonId) {
-		return toStudentLesson(content.findLesson(courseId, lessonId));
+	/** The lesson of the course in the student projection, whatever its student access; of the given teacher. */
+	public StudentLesson readUnrestricted(UUID teacherId, UUID courseId, UUID lessonId) {
+		return toStudentLesson(content.findLesson(teacherId, courseId, lessonId));
 	}
 
 	private StudentLesson toStudentLesson(List<LessonRow> rows) {
