@@ -7,6 +7,7 @@ import java.nio.file.NoSuchFileException;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -252,9 +253,13 @@ public class MediaService implements UploadLimit {
 				quotaBytes);
 	}
 
-	/** The file for its owner teacher or an entitled student; any other user gets the same 404 as for an unknown id. */
-	public MediaFile findReadable(UUID userId, UUID id) {
-		return files.findReadable(id, userId).orElseThrow(ApiException::notFound);
+	/** The file for its owner teacher, an entitled student or a teacher holding a live share link grant that covers it; any other user gets the same 404 as for an unknown id. */
+	public MediaFile findReadable(UUID userId, UUID id, List<String> shareGrants) {
+		Optional<MediaFile> own = files.findReadable(id, userId);
+		if (own.isEmpty() && !shareGrants.isEmpty()) {
+			own = files.findShared(id, shareGrants);
+		}
+		return own.orElseThrow(ApiException::notFound);
 	}
 
 	/** A row without bytes (for example after a restore without the media volume) looks like an unknown id. */

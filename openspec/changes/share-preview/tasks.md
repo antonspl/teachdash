@@ -20,8 +20,8 @@ Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@Display
 - [x] 3.1 Projection split: add `findLesson(courseId, lessonId)` without `lesson_access`, extract the rows-to-student-lesson mapping and the response mapping into a shared mapper, keep the student path unchanged (design 3); verify the existing student-content tests still pass.
 - [x] 3.2 Preview endpoints: `SharePreviewService`, DTOs, the course lesson list, the uniform 404, `no-store`, replace the stub controller (design 1, 2, 4); verify R4-S1 to R4-S5, R5-S1 to R5-S3, R6-S1 to R6-S3 pass.
 - [x] 3.3 Rate limit: two `RateLimitFilter` entries sharing one limiter, the properties and the test profile (design 5); verify R6-S4 and R6-S5 pass.
-- [ ] 3.4 Media grant: store the token hash in the session on a successful preview, the grant check in the media read before the conditional headers (design 6); verify R3-S20 to R3-S25 and the existing media R3 tests pass.
-- [ ] 3.5 Run the full backend test suite and `scripts/check-scenario-coverage.sh`; confirm no log line or exception message carries a token, a hash or a link.
+- [x] 3.4 Media grant: store the token hash in the session on a successful preview, the grant check in the media read before the conditional headers (design 6); verify R3-S20 to R3-S25 and the existing media R3 tests pass.
+- [x] 3.5 Run the full backend test suite and `scripts/check-scenario-coverage.sh`; confirm no log line or exception message carries a token, a hash or a link.
 
 ## Workflow follow-up
 

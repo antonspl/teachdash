@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
@@ -14,6 +15,7 @@ import org.springframework.http.HttpRange;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -30,6 +32,7 @@ import com.teachdash.media.api.dto.LimitsResponse;
 import com.teachdash.media.api.dto.UploadResponse;
 import com.teachdash.media.domain.MediaFile;
 import com.teachdash.media.domain.MediaService;
+import com.teachdash.sharelinks.domain.ShareGrants;
 
 @RestController
 class MediaController {
@@ -78,8 +81,13 @@ class MediaController {
 			@RequestHeader(value = HttpHeaders.IF_RANGE, required = false) String ifRange,
 			@RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch,
 			@RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
-			Principal principal) throws IOException {
-		MediaFile file = media.findReadable(UUID.fromString(principal.getName()), parseId(id));
+			Authentication authentication,
+			HttpSession session) throws IOException {
+		boolean teacher = authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_TEACHER"));
+		MediaFile file = media.findReadable(
+				UUID.fromString(authentication.getName()),
+				parseId(id),
+				teacher ? ShareGrants.read(session) : List.of());
 		media.requireBytes(file);
 		String etag = "\"" + file.sha256() + "\"";
 		HttpHeaders headers = new HttpHeaders();

@@ -16,6 +16,10 @@ import com.teachdash.sharelinks.domain.SharePreviewService.LessonPreview;
 import com.teachdash.sharelinks.domain.SharePreviewService.Preview;
 import com.teachdash.studentcontent.api.StudentLessonMapper;
 
+import com.teachdash.common.TokenHash;
+import com.teachdash.sharelinks.domain.ShareGrants;
+
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 
 /** POST keeps the token out of URLs and logs; the paths are fixed for the exact-path rate limiter. */
@@ -30,13 +34,21 @@ class ShareController {
 	}
 
 	@PostMapping("/preview")
-	ResponseEntity<SharePreviewResponse> preview(@Valid @RequestBody SharePreviewRequest request) {
-		return noStore(toResponse(previews.preview(request.token())));
+	ResponseEntity<SharePreviewResponse> preview(
+			@Valid @RequestBody SharePreviewRequest request,
+			HttpSession session) {
+		SharePreviewResponse body = toResponse(previews.preview(request.token()));
+		ShareGrants.add(session, TokenHash.sha256Hex(request.token()));
+		return noStore(body);
 	}
 
 	@PostMapping("/preview/lesson")
-	ResponseEntity<SharePreviewResponse> previewLesson(@Valid @RequestBody SharePreviewLessonRequest request) {
-		return noStore(toResponse(previews.previewLesson(request.token(), request.lessonId())));
+	ResponseEntity<SharePreviewResponse> previewLesson(
+			@Valid @RequestBody SharePreviewLessonRequest request,
+			HttpSession session) {
+		SharePreviewResponse body = toResponse(previews.previewLesson(request.token(), request.lessonId()));
+		ShareGrants.add(session, TokenHash.sha256Hex(request.token()));
+		return noStore(body);
 	}
 
 	private static ResponseEntity<SharePreviewResponse> noStore(SharePreviewResponse body) {
