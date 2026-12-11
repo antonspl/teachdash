@@ -46,8 +46,8 @@ Test files. New: `frontend/src/api/parts.test.ts`, `frontend/src/pages/LessonPag
 
 ## 6. Verification and evidence
 
-- [ ] 6.1 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh --strict`; run the targeted Playwright specs (`parts`, `lessons`, `rail`, `dataTable`, `russianFit`, `focusRing`, `fieldErrors`). Have the test-runner role run the full Playwright suite on `desktop-chromium`, `phone-chrome` and `phone-safari` after the last slice and record the result.
-- [ ] 6.2 Capture the shot list of design.md (five full screens, among them the drawer at a 1024x800 viewport, and the crops, among them the collapsed tree and the tree states, the failed-move and failed-reload alerts and the limit banner) in `frontend/screenshots/ui-parts/`, covering every state named in "UI design" that the desktop shots can show, and carry out the live-check items; record each state exercised, each not exercised and why.
+- [x] 6.1 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh --strict`; run the targeted Playwright specs (`parts`, `lessons`, `rail`, `dataTable`, `russianFit`, `focusRing`, `fieldErrors`). Have the test-runner role run the full Playwright suite on `desktop-chromium`, `phone-chrome` and `phone-safari` after the last slice and record the result.
+- [x] 6.2 Capture the shot list of design.md (five full screens, among them the drawer at a 1024x800 viewport, and the crops, among them the collapsed tree and the tree states, the failed-move and failed-reload alerts and the limit banner) in `frontend/screenshots/ui-parts/`, covering every state named in "UI design" that the desktop shots can show, and carry out the live-check items; record each state exercised, each not exercised and why.
 
 ## 7. Design code
 
