@@ -4,14 +4,15 @@ import java.security.Principal;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.teachdash.courses.api.dto.CourseResponse;
 import com.teachdash.lessons.api.dto.LessonResponse;
+import com.teachdash.sharelinks.api.dto.ShareCopyCourseRequest;
 import com.teachdash.sharelinks.api.dto.ShareCopyRequest;
 import com.teachdash.sharelinks.domain.ShareCopyService;
 
@@ -36,10 +37,10 @@ class ShareCopyController {
 				copies.copy(teacherId, request.token(), request.lessonId(), request.targetCourseId()));
 	}
 
-	/** STUB: returns 501 until the course copy is implemented (change share-copy-course, pass 2 rewrites it). */
 	@PostMapping("/copy-course")
-	ResponseEntity<Void> copyCourse() {
-		// STUB
-		return ResponseEntity.status(501).build();
+	@ResponseStatus(HttpStatus.CREATED)
+	CourseResponse copyCourse(@Valid @RequestBody ShareCopyCourseRequest request, Principal principal) {
+		UUID teacherId = UUID.fromString(principal.getName());
+		return CourseResponse.from(copies.copyCourse(teacherId, request.token(), request.title()));
 	}
 }
