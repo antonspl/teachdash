@@ -884,14 +884,14 @@ test('[web-client/R15-S4] Names and roles keep their case', async () => {
 
 // The lesson page at 80rem and wider (tree in place) and its three dialogs in Russian.
 // `matchMedia` answers the 64rem and 80rem queries like a 1280 px window.
-function installWideWindow() {
+function installWideWindow(width = 1280) {
   const real = window.matchMedia
   window.matchMedia = ((query: string) => {
     const rem = Number(/min-width: (\d+)rem/.exec(query)?.[1] ?? NaN)
     return {
       media: query,
       onchange: null,
-      matches: !Number.isNaN(rem) && 1280 >= rem * 16,
+      matches: !Number.isNaN(rem) && width >= rem * 16,
       addEventListener() {},
       removeEventListener() {},
       dispatchEvent: () => false,
@@ -1015,6 +1015,34 @@ test('[web-content-structure/R9-S15] The lesson page reads in Russian', async ()
     ).toBeTruthy()
     expect(screen.getByRole('link', { name: 'К курсу' })).toBeTruthy()
     expectNoEnglish('lesson page, not found')
+    cleanup()
+
+    // the drawer at 1024 px: its name «Уроки», «Закрыть список уроков» and «Загрузка…»
+    installWideWindow(1024)
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    lessonBackend(() => [lexicon], {
+      'GET teacher/courses/c1/lessons/l2/parts': async () => {
+        await gate
+        return json([])
+      },
+    })
+    open(LESSON, true)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Показать уроки' }),
+    )
+    const drawer = await screen.findByRole('dialog', { name: 'Уроки' })
+    expect(
+      within(drawer).getByRole('button', { name: 'Закрыть список уроков' }),
+    ).toBeTruthy()
+    fireEvent.click(
+      within(drawer).getByRole('button', { name: 'Показать части: На рынке' }),
+    )
+    expect(await within(drawer).findByText('Загрузка…')).toBeTruthy()
+    expectNoEnglish('lesson page, drawer')
+    release()
   } finally {
     restore()
   }
