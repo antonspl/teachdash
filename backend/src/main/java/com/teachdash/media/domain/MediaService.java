@@ -324,7 +324,7 @@ public class MediaService implements UploadLimit {
 		}
 	}
 
-	private static String storageKey(UUID id) {
+	static String storageKey(UUID id) {
 		String text = id.toString();
 		return text.substring(0, 2) + "/" + text.substring(2, 4) + "/" + text;
 	}

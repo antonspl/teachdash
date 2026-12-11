@@ -160,7 +160,8 @@ public class MediaFileRepository {
 				join items i on i.id = im.item_id
 				join parts p on p.id = i.part_id
 				join media_files m on m.id = im.media_id
-				where p.lesson_id = :lesson and m.teacher_id = :owner and m.student_id is null
+				where p.lesson_id = :lesson and p.teacher_id = :owner and i.teacher_id = p.teacher_id
+				  and m.teacher_id = :owner and m.student_id is null
 				""")
 				.param("lesson", lessonId)
 				.param("owner", ownerId)
@@ -169,15 +170,16 @@ public class MediaFileRepository {
 	}
 
 	/** The distinct ids linked through item_media by the items of the lesson, whoever owns the files. */
-	public List<UUID> linkedMediaIdsOfLesson(UUID lessonId) {
+	public List<UUID> linkedMediaIdsOfLesson(UUID lessonId, UUID ownerId) {
 		return jdbc.sql("""
 				select distinct im.media_id
 				from item_media im
 				join items i on i.id = im.item_id
 				join parts p on p.id = i.part_id
-				where p.lesson_id = :lesson
+				where p.lesson_id = :lesson and p.teacher_id = :owner and i.teacher_id = p.teacher_id
 				""")
 				.param("lesson", lessonId)
+				.param("owner", ownerId)
 				.query(UUID.class)
 				.list();
 	}

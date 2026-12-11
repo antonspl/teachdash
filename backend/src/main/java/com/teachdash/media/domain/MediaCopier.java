@@ -53,7 +53,7 @@ public class MediaCopier {
 		for (MediaFile file : library) {
 			allowed.add(file.id());
 		}
-		if (!allowed.containsAll(files.linkedMediaIdsOfLesson(lessonId)) || !allowed.containsAll(payloadMediaIds)) {
+		if (!allowed.containsAll(files.linkedMediaIdsOfLesson(lessonId, ownerId)) || !allowed.containsAll(payloadMediaIds)) {
 			throw ApiException.notFound();
 		}
 		return library;
@@ -97,7 +97,7 @@ public class MediaCopier {
 		Map<UUID, UUID> copies = new LinkedHashMap<>();
 		for (MediaFile source : sources) {
 			UUID id = UUID.randomUUID();
-			String key = storageKey(UUID.randomUUID());
+			String key = MediaService.storageKey(UUID.randomUUID());
 			// Registered before the write: a write that fails half-way is removed too.
 			newKeys.add(key);
 			FileStorage.Stored stored = stream(source, key);
@@ -148,12 +148,7 @@ public class MediaCopier {
 			storage.delete(key);
 		}
 		catch (IOException | RuntimeException e) {
-			log.warn("Could not delete media bytes {} after a failed copy", key);
+			log.warn("Could not delete media bytes {} after a failed copy", key, e);
 		}
-	}
-
-	private static String storageKey(UUID id) {
-		String text = id.toString();
-		return text.substring(0, 2) + "/" + text.substring(2, 4) + "/" + text;
 	}
 }
