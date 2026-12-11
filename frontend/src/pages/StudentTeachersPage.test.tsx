@@ -76,6 +76,7 @@ function backend(
     me: () => user(role),
     languages: () => Response.json([{ code: 'en', content: false }]),
     'student/teachers': teachers,
+    'student/courses': none,
     ...routes,
   }
   fetchMock.mockImplementation((url: string) => {
