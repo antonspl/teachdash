@@ -570,15 +570,17 @@ test('[web-course-students/R2-S3] Keyboard order, Escape and focus return', asyn
     await page.evaluate(() => (document.activeElement as HTMLElement)?.blur())
 
     const order: string[] = []
-    for (let step = 0; step < 36; step++) {
+    for (let step = 0; step < 38; step++) {
       await page.keyboard.press('Tab')
       order.push(await focusedName(page))
     }
     const trail = order.join(' | ')
     const lessonRows = [
+      'Greetings',
       'Rename: Greetings',
       'Down: Greetings',
       'Delete: Greetings',
+      'Short',
       'Rename: Short',
       'Up: Short',
       'Delete: Short',
