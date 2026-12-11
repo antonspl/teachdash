@@ -101,15 +101,15 @@ class SharedMediaReadTest extends MediaApiTest {
 	}
 
 	/** Every response is a 404 NOT_FOUND equal apart from instance to the 404 of an unknown id, naming no file bytes. */
-	private void assertUniformNotFound(TestClient reader, Map<String, Response> denied, MediaRow... files) {
+	private void assertUniformNotFound(TestClient reader, Map<String, Response> denied, String... contentTypes) {
 		Response unknown = reader.get(MEDIA + UUID.randomUUID());
 		assertNotFound(unknown, "unknown id");
 		for (Map.Entry<String, Response> entry : denied.entrySet()) {
 			Response response = entry.getValue();
 			assertNotFound(response, entry.getKey());
 			assertEquals(withoutInstance(unknown), withoutInstance(response), entry.getKey());
-			for (MediaRow file : files) {
-				assertFalse(response.asString().contains(file.contentType()), entry.getKey());
+			for (String contentType : contentTypes) {
+				assertFalse(response.asString().contains(contentType), entry.getKey());
 			}
 		}
 	}
@@ -216,7 +216,8 @@ class SharedMediaReadTest extends MediaApiTest {
 		}
 
 		// then every response is the uniform 404 and F1 is still 200
-		assertUniformNotFound(reader, denied, f4, f5, f6, f8);
+		assertUniformNotFound(reader, denied, f4.contentType(), f5.contentType(), f6.contentType(), f7.contentType(),
+				f8.contentType());
 		assertEquals(200, reader.get(MEDIA + f1.id()).statusCode());
 	}
 
@@ -250,7 +251,7 @@ class SharedMediaReadTest extends MediaApiTest {
 		// then B, C in the new session and D get the uniform 404, and the ended session gets 401
 		assertEquals(404, unknownPreview.statusCode());
 		assertUniformNotFound(teacherB,
-				Map.of("B", bRead, "B with If-None-Match", bReadMatching, "C new session", newCRead, "D", dRead), f1);
+				Map.of("B", bRead, "B with If-None-Match", bReadMatching, "C new session", newCRead, "D", dRead), f1.contentType());
 		assertEquals(401, endedSession.statusCode());
 		assertEquals("UNAUTHENTICATED", endedSession.jsonPath().getString("code"));
 	}

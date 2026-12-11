@@ -7,11 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.sql.Timestamp;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -20,6 +15,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
+
 import io.restassured.response.Response;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -27,7 +26,6 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import com.teachdash.answers.support.AnswersApiTest;
-import com.teachdash.common.TokenGenerator;
 import com.teachdash.support.TestClient;
 
 /**
@@ -54,28 +52,22 @@ public abstract class SharePreviewApiTest extends AnswersApiTest {
 		return createUser("TEACHER", name, email, TEACHER_PASSWORD, true);
 	}
 
+	@Autowired
+	private JdbcIndexedSessionRepository sessions;
+
+	private ShareFixtures shares;
+
+	@BeforeEach
+	void shareFixtures() {
+		shares = new ShareFixtures(jdbc, clock, sessions);
+	}
+
 	protected String insertCourseLink(UUID teacherId, UUID courseId) {
-		return insertLink(teacherId, courseId, null);
+		return shares.courseLink(teacherId, courseId);
 	}
 
 	protected String insertLessonLink(UUID teacherId, UUID lessonId) {
-		return insertLink(teacherId, null, lessonId);
-	}
-
-	private String insertLink(UUID teacherId, UUID courseId, UUID lessonId) {
-		String token = TokenGenerator.generate();
-		jdbc.sql("""
-				insert into share_links (id, teacher_id, course_id, lesson_id, token_hash, created_at)
-				values (:id, :teacher, :course, :lesson, :hash, :now)
-				""")
-				.param("id", UUID.randomUUID())
-				.param("teacher", teacherId)
-				.param("course", courseId)
-				.param("lesson", lessonId)
-				.param("hash", sha256Hex(token))
-				.param("now", Timestamp.from(Instant.now(clock)))
-				.update();
-		return token;
+		return shares.lessonLink(teacherId, lessonId);
 	}
 
 	protected static Response preview(TestClient client, String token) {
@@ -211,15 +203,6 @@ public abstract class SharePreviewApiTest extends AnswersApiTest {
 	protected static void assertNoText(Response response, String... texts) {
 		for (String text : texts) {
 			assertFalse(response.asString().contains(text), "body has " + text);
-		}
-	}
-
-	protected static String sha256Hex(String value) {
-		try {
-			return java.util.HexFormat.of().formatHex(
-					MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-		} catch (NoSuchAlgorithmException e) {
-			throw new IllegalStateException(e);
 		}
 	}
 }
