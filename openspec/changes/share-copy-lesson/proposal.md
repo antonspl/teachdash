@@ -32,6 +32,7 @@ Decisions D1-D18, decided by the main agent on the engineer's delegation (unatte
 - D17 After the locks the copy re-checks that the source lesson still exists in the linked scope and its owner is active (as `copyOwn` re-checks the lesson); otherwise 404 `NOT_FOUND`, nothing written. Design only, no scenario (the race cannot be tested without sleeps).
 - D18 The order sentence of R8 states only observable steps: 429 first, then auth, 400, the 404 cases, language pair, lesson limit, quota, missing bytes; `R8-S13` proves pair before limit, limit before quota and quota before the missing-bytes 404.
 - D19 (tests phase, decided by the main agent on the engineer's delegation) `R7-S5` regenerates then disables the link before the lesson is deleted: the link is deleted with the lesson, so the earlier order exercised no link change (reviewer-1 F1). Undo: restore the old WHEN order.
+- D20 (code phase, engineer decision via the main agent) The approved test `R8-S1` made the valid C1 copy before asserting that the target course gained no lesson, so the correct copy made the count 1. The engineer chose to move that copy to just after the count assertion, nothing else changed (commit 2694e471); the tests gate is re-requested and re-approved by the engineer. Undo: move the line back.
 
 ## Research
 
