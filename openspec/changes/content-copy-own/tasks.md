@@ -18,8 +18,8 @@
 ## 3. Implementation (backend)
 
 - [x] 3.1 `LessonCopier` in `lessons` (lesson insert, orchestration in one transaction), a parts repository method copying a lesson's parts and an items repository method copying items and their `item_media` rows, each in its own feature with its part of the column list of design D5 (design D3, D5, D6); verify R1-S1 to R1-S6 pass at the domain level
-- [ ] 3.2 `LessonService.copyOwn` with the lock order, the scoped lookups, the re-read of the source lesson after the locks (404 when gone), the language pair compare and the limit check (design D2, D4), the `LANGUAGE_PAIR_MISMATCH` code, and the `copy` mapping in `LessonController` with `CopyLessonRequest`; verify R1-S1 to R2-S8 pass
-- [ ] 3.3 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
+- [x] 3.2 `LessonService.copyOwn` with the lock order, the scoped lookups, the re-read of the source lesson after the locks (404 when gone), the language pair compare and the limit check (design D2, D4), the `LANGUAGE_PAIR_MISMATCH` code, and the `copy` mapping in `LessonController` with `CopyLessonRequest`; verify R1-S1 to R2-S8 pass
+- [x] 3.3 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## Workflow follow-up
 
