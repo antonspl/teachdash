@@ -38,7 +38,7 @@ Test files. New: `frontend/src/api/parts.test.ts`, `frontend/src/pages/LessonPag
 
 ## 4. Course page link
 
-- [ ] 4.1 The lesson title on the course page becomes a `TextLink` to the lesson page with `{title, courseTitle}` in the router state; update the plain-text assumptions in `CoursePage.test.tsx` and `lessons.spec.ts` (`dataTable.spec.ts`: not needed, it mounts its own fixtures and never renders the course page). Cover web-content-structure/R5-S2 and R8-S3 (modified) and the click from the course page in R9-S1.
+- [x] 4.1 The lesson title on the course page becomes a `TextLink` to the lesson page with `{title, courseTitle}` in the router state; update the plain-text assumptions in `CoursePage.test.tsx` and `lessons.spec.ts` (`dataTable.spec.ts`: not needed, it mounts its own fixtures and never renders the course page). Cover web-content-structure/R5-S2 and R8-S3 (modified) and the click from the course page in R9-S1.
 
 ## 5. Russian, phone and keyboard
 
