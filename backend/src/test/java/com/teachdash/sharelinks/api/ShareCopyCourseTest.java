@@ -40,7 +40,7 @@ class ShareCopyCourseTest extends ShareCopyCourseApiTest {
 		MediaRow fileS = audio(teacherA, 500, 2);
 		UUID hello = createPart(teacherA, greetings, "Hello", 1);
 		createItem(teacherA, hello, "gap-fill", null,
-				"{\"segments\":[{\"type\":\"text\",\"text\":\"Hello, \"},{\"type\":\"gap\",\"answers\":[\"ZXQ-answer\"]}]}", 1, 1);
+				"{\"segments\":[{\"type\":\"text\",\"text\":\"Hello, \"},{\"type\":\"gap\",\"answers\":[\"ZXQ-answer\"]}]}", 11, 3);
 		captionedImage(teacherA, hello, fileP.id(), "Greeting card", "Welcome", 2);
 		// and the lesson "Food" with the part "Listen" holding an audio item with a hidden script
 		UUID food = createLesson(teacherA, english, "Food", 2);
@@ -117,7 +117,7 @@ class ShareCopyCourseTest extends ShareCopyCourseApiTest {
 		// and a part "Разминка" with a free-text item with Russian text and a picture item with a Russian title and the file P
 		UUID warmUp = createPart(teacherA, fables, "Разминка", 1);
 		createItem(teacherA, warmUp, "free-text", null,
-				"{\"prompt\":\"Прочитайте басню «Ворона и лисица» и ответьте: кто хитрее?\"}", 1, 1);
+				"{\"prompt\":\"Прочитайте басню «Ворона и лисица» и ответьте: кто хитрее?\"}", 11, 2);
 		MediaRow fileP = image(teacherA, 200, 4);
 		captionedImage(teacherA, warmUp, fileP.id(), "Ворона на ёлке", "Картина к басне", 2);
 		// and a course link
