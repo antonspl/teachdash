@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R1 An admin lists a teacher's courses and reads one course
-Under `/api/admin/teachers/{teacherId}`, `GET /courses` SHALL return that teacher's courses only, as a page `{items, total}` with the fields, order and limits of `courses` R3 and `list-paging` R1, and `GET /courses/{courseId}` the course with the fields of `courses` R4. For every route here: read-only; admin only (no session 401, teacher and student 403 `FORBIDDEN`); an unknown, malformed, admin or student `teacherId`, or an unknown, malformed or foreign id below it, is 404 `NOT_FOUND`; a deactivated teacher is readable; no student data.
+Under `/api/admin/teachers/{teacherId}`, `GET /courses` SHALL return that teacher's courses only, as a page `{items, total}` with the fields, order and limits of `courses` R3 and `list-paging` R1, and `GET /courses/{courseId}` the course (`courses` R4). For every route here: read-only; admin only (no session 401, teacher and student 403); a non-teacher `teacherId`, or an unknown, malformed or foreign id below it, is 404 `NOT_FOUND`; a deactivated teacher is readable; no student data.
 
 #### Scenario: admin-content/R1-S1 The admin lists a teacher's courses, in en and ru
 - **GIVEN** a logged-in admin, teacher A with the courses "Литература 9 класс" (instruction "ru", no target) created at a middle time, "English B1" (instruction "en", target "en") at the oldest time and "Maths" (instruction "en", no target) at the newest time
