@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.teachdash.accounts.domain.Role;
 import com.teachdash.accounts.persistence.UserRepository;
@@ -61,6 +62,7 @@ public class AdminContentService {
 		return lessons.list(teacherId, courseId);
 	}
 
+	@Transactional(readOnly = true)
 	public LessonWithParts lesson(UUID teacherId, UUID courseId, UUID lessonId) {
 		requireTeacher(teacherId);
 		Lesson lesson = lessons.list(teacherId, courseId).stream()
