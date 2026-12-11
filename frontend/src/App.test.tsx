@@ -155,6 +155,19 @@ test("[web-auth/R2-S4] Another role's cabinet sends the user to their own", asyn
   expect(screen.queryByText(en.rail.teachers)).toBeNull()
 })
 
+test("[web-auth/R2-S4] A student on the lesson page's address is sent to the student cabinet", async () => {
+  // given
+  fetchMock.mockResolvedValue(userResponse('STUDENT'))
+
+  // when
+  open('/teacher/courses/c1/lessons/l1')
+
+  // then
+  expect(
+    await screen.findByRole('heading', { name: en.cabinet.student }),
+  ).toBeTruthy()
+})
+
 test('[web-auth/R2-S5] Logged-in user opening login goes to the cabinet', async () => {
   // given
   fetchMock.mockResolvedValue(userResponse('STUDENT'))

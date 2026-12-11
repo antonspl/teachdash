@@ -289,6 +289,7 @@ test('[web-client/R36-S3] The current item uses the matched route in both layout
     ['/teacher', 'courses'],
     ['/teacher/students', 'students'],
     ['/teacher/courses/c1', 'courses'],
+    ['/teacher/courses/c1/lessons/l1', 'courses'],
     ['/profile', 'profile'],
     ['/Profile/', 'profile'],
   ] as const
@@ -297,6 +298,7 @@ test('[web-client/R36-S3] The current item uses the matched route in both layout
       backend('TEACHER', {
         'teacher/courses/c1': () => problem(404, 'NOT_FOUND'),
         'teacher/courses/c1/lessons': () => problem(404, 'NOT_FOUND'),
+        'teacher/courses/c1/lessons/l1/parts': () => problem(404, 'NOT_FOUND'),
       })
       const view = open(path, wide)
       const profile = await profileButton()

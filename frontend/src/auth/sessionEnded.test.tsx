@@ -160,3 +160,55 @@ test('[web-auth/R6-S4] After a reload the return is not kept', async () => {
   expect(window.location.pathname + window.location.search).toBe('/teacher')
   expect(screen.queryByText(en.login.sessionEnded)).toBeNull()
 })
+
+test('[web-content-structure/R9-S7] A 401 on the lessons or the parts request of the lesson page ends the session', async () => {
+  for (const failing of ['lessons', 'parts']) {
+    // given a teacher on the lesson page whose one request answers 401
+    let sessionEnded = false
+    fetchMock.mockImplementation((url: string) => {
+      const path = url.replace('/api/', '')
+      if (path === 'me') {
+        return Promise.resolve(
+          sessionEnded
+            ? problem(401, 'UNAUTHENTICATED')
+            : userResponse('TEACHER'),
+        )
+      }
+      if (
+        (failing === 'lessons' && path === 'teacher/courses/c1/lessons') ||
+        (failing === 'parts' && path === 'teacher/courses/c1/lessons/l1/parts')
+      ) {
+        sessionEnded = true
+        return Promise.resolve(problem(401, 'UNAUTHENTICATED'))
+      }
+      if (path === 'teacher/courses/c1/lessons') {
+        return Promise.resolve(
+          Response.json([{ id: 'l1', title: 'Greetings', position: 1 }]),
+        )
+      }
+      if (path === 'teacher/courses/c1/lessons/l1/parts') {
+        return Promise.resolve(Response.json([]))
+      }
+      return Promise.resolve(
+        Response.json({
+          id: 'c1',
+          title: 'English B1',
+          instructionLanguage: 'en',
+        }),
+      )
+    })
+
+    // when the page loads
+    const view = open('/teacher/courses/c1/lessons/l1')
+
+    // then the session-ended flow runs and the login page is shown
+    await screen.findByText(en.login.sessionEnded)
+    expect(
+      screen.getByRole('heading', { name: en.login.title }),
+      failing,
+    ).toBeTruthy()
+    expect(window.location.pathname, failing).toBe('/login')
+    view.unmount()
+    cleanup()
+  }
+})
