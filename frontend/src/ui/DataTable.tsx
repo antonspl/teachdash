@@ -152,8 +152,17 @@ export function DataTableRow({
             {position != null ? (
               <span className={styles.position}>{position}</span>
             ) : null}
-            <span className={styles.name}>{name}</span>
-            {badge}
+            {position != null ? (
+              <span className={styles.titleGroup}>
+                <span className={styles.name}>{name}</span>
+                {badge}
+              </span>
+            ) : (
+              <>
+                <span className={styles.name}>{name}</span>
+                {badge}
+              </>
+            )}
           </div>
           {detail ? <div className={styles.detail}>{detail}</div> : null}
         </td>

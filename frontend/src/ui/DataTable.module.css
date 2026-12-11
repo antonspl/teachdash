@@ -138,6 +138,17 @@
   flex-wrap: nowrap;
 }
 
+/* The title and its badge share the space beside the number: the badge sits after the title
+   and wraps under it when the title fills the line. */
+.titleGroup {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-inline);
+  min-inline-size: 0;
+}
+
 .numbered .name {
   min-inline-size: 0;
   font-weight: var(--weight-regular);
