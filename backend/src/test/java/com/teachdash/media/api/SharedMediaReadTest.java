@@ -192,7 +192,7 @@ class SharedMediaReadTest extends MediaApiTest {
 		AnswerFiles.Row f7 = answerFiles().createImage(anna, teacherA, randomBytes(1000, 7), "image/png");
 		jdbc.sql("insert into item_media (item_id, media_id) values (:item, :media)")
 				.param("item", inGreetings.item()).param("media", f7.id()).update();
-		// and a file F8 of a teacher C linked by an item_media row to another image item of "Greetings"
+		// and a file F8 of a third teacher C linked by an item_media row (written directly, item-image refuses it) to another image item of "Greetings"
 		UUID teacherC = createTeacher("c@example.com", "teacher-pass-1");
 		MediaRow f8 = createImageFile(teacherC, randomBytes(1000, 8), "image/png");
 		UUID secondPart = createPart(teacherA, greetings, "Second", 2);
@@ -282,7 +282,11 @@ class SharedMediaReadTest extends MediaApiTest {
 		shares.grant(teacherB, c1, g1, c2);
 		TestClient admin = loggedInAdmin();
 
-		// when teacher A regenerates C1, teacher A disables G1, the admin deactivates teacher D
+		// when teacher B first requests F1, F3 and F9
+		Response firstF1 = teacherB.get(MEDIA + f1.id());
+		Response firstF3 = teacherB.get(MEDIA + f3.id());
+		Response firstF9 = teacherB.get(MEDIA + f9.id());
+		// and teacher A regenerates C1, teacher A disables G1, the admin deactivates teacher D
 		Response regenerated = teacherAClient.post("/api/teacher/courses/" + english + "/share-link");
 		assertEquals(200, regenerated.statusCode());
 		Response afterRegenerate = get(teacherB, f1, "If-None-Match", etagOf(f1));
@@ -304,7 +308,11 @@ class SharedMediaReadTest extends MediaApiTest {
 		Response editedF1 = get(teacherB, f1, "If-None-Match", etagOf(f1));
 		Response editedF10 = teacherB.get(MEDIA + f10.id());
 
-		// then after each step the file is 404 without ETag, after the new preview F1 is 200, after the edit F1 is 404 and F10 is 200
+		// then before the steps F1, F3 and F9 are 200
+		assertEquals(200, firstF1.statusCode(), "first F1");
+		assertEquals(200, firstF3.statusCode(), "first F3");
+		assertEquals(200, firstF9.statusCode(), "first F9");
+		// and after each step the file is 404 without ETag, after the new preview F1 is 200, after the edit F1 is 404 and F10 is 200
 		Map<String, Response> revoked = new LinkedHashMap<>();
 		revoked.put("regenerated", afterRegenerate);
 		revoked.put("disabled", afterDisable);
