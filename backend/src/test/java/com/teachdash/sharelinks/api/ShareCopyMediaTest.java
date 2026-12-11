@@ -1,0 +1,198 @@
+package com.teachdash.sharelinks.api;
+
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import io.restassured.response.Response;
+
+import com.teachdash.sharelinks.support.RecordingFailingStorage;
+import com.teachdash.sharelinks.support.ShareCopyApiTest;
+import com.teachdash.support.Parallel;
+import com.teachdash.support.TestClient;
+
+/** content-sharing R8, media: the quota, the missing bytes, a failing storage and parallel copies. */
+class ShareCopyMediaTest extends ShareCopyApiTest {
+
+	@Test
+	@DisplayName("[content-sharing/R8-S7] A copy over the quota is refused as a whole, with nothing stored")
+	void aCopyOverTheQuotaIsRefusedAsAWholeWithNothingStored() {
+		// given a lesson link to a lesson with the image file P (300 bytes) and the audio file S (500 bytes) in two items
+		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
+		UUID course = createCourse(teacherA, "English B1", "en", "en");
+		UUID lesson = createLesson(teacherA, course, "Greetings", 1);
+		UUID part = createPart(teacherA, lesson, "Look and listen", 1);
+		imageItem(teacherA, part, image(teacherA, 300, 1).id(), 1);
+		audioItem(teacherA, part, audio(teacherA, 500, 2).id(), 2);
+		String token = insertLessonLink(teacherA, lesson);
+		// and a logged-in teacher B whose library holds 4300 bytes (the quota is 5000)
+		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
+		UUID target = createCourse(teacherB, "Мой английский", "en", "en");
+		image(teacherB, 4300, 3);
+		TestClient clientB = loggedInAs("b@example.com");
+		// and a storage that records every write
+		RecordingFailingStorage recording = RecordingFailingStorage.recording(storage.disk());
+		storage.use(recording);
+		Written before = written();
+
+		// when teacher B copies the lesson
+		Response response = copyShared(clientB, token, lesson, target);
+		Written after = written();
+		long used = usedBytes(teacherB);
+
+		// then the response is 409 with code MEDIA_QUOTA_EXCEEDED, limitBytes 5000 and no errors property
+		assertConflict(response, "MEDIA_QUOTA_EXCEEDED");
+		response.then().body("limitBytes", equalTo(5000));
+		// and the storage received no write
+		assertTrue(recording.puts().isEmpty(), "puts " + recording.puts());
+		// and no lesson, part, item, item_media or file row was created
+		assertEquals(before, after);
+		// and usedBytes is still 4300
+		assertEquals(4300, used);
+	}
+
+	@Test
+	@DisplayName("[content-sharing/R8-S8] A source file with missing bytes refuses the whole copy before any write")
+	void aSourceFileWithMissingBytesRefusesTheWholeCopyBeforeAnyWrite() {
+		// given a lesson link to a lesson with the image files P and S in two items
+		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
+		UUID course = createCourse(teacherA, "English B1", "en", "en");
+		UUID lesson = createLesson(teacherA, course, "Greetings", 1);
+		UUID part = createPart(teacherA, lesson, "Look", 1);
+		imageItem(teacherA, part, image(teacherA, 300, 1).id(), 1);
+		MediaRow missing = image(teacherA, 200, 2);
+		imageItem(teacherA, part, missing.id(), 2);
+		String token = insertLessonLink(teacherA, lesson);
+		// where the stored bytes of S are missing from the storage
+		removeBytes(missing.storageKey());
+		// and a logged-in teacher B with a course of the same language pair
+		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
+		UUID target = createCourse(teacherB, "Мой английский", "en", "en");
+		TestClient clientB = loggedInAs("b@example.com");
+		// and a storage that records every write
+		RecordingFailingStorage recording = RecordingFailingStorage.recording(storage.disk());
+		storage.use(recording);
+		long usedBefore = usedBytes(teacherB);
+		Written before = written();
+
+		// when teacher B copies the lesson
+		Response response = copyShared(clientB, token, lesson, target);
+		Written after = written();
+		long usedAfter = usedBytes(teacherB);
+
+		// then the response is 404 with code NOT_FOUND and no errors property
+		response.then().statusCode(404)
+				.body("code", equalTo("NOT_FOUND"))
+				.body("$", not(hasKey("errors")));
+		// and the storage received no write
+		assertTrue(recording.puts().isEmpty(), "puts " + recording.puts());
+		// and no lesson, part, item, item_media or media_files row is created
+		assertEquals(before, after);
+		// and usedBytes is unchanged
+		assertEquals(usedBefore, usedAfter);
+	}
+
+	@Test
+	@DisplayName("[content-sharing/R8-S9] A failure while copying files rolls everything back")
+	void aFailureWhileCopyingFilesRollsEverythingBack() {
+		// given a lesson link to a lesson with two image items (files P and Q)
+		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
+		UUID course = createCourse(teacherA, "English B1", "en", "en");
+		UUID lesson = createLesson(teacherA, course, "Greetings", 1);
+		UUID part = createPart(teacherA, lesson, "Look", 1);
+		imageItem(teacherA, part, image(teacherA, 300, 1).id(), 1);
+		imageItem(teacherA, part, image(teacherA, 200, 2).id(), 2);
+		String token = insertLessonLink(teacherA, lesson);
+		// and a logged-in teacher B with a course of the same language pair
+		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
+		UUID target = createCourse(teacherB, "Мой английский", "en", "en");
+		TestClient clientB = loggedInAs("b@example.com");
+		// and a storage that fails the second file write
+		RecordingFailingStorage failing = RecordingFailingStorage.failingOnPut(storage.disk(), 2);
+		storage.use(failing);
+		Written before = written();
+
+		// when teacher B copies the lesson
+		Response response = copyShared(clientB, token, lesson, target);
+		Written after = written();
+		// and a later copy with a working storage
+		storage.reset();
+		Response later = copyShared(clientB, token, lesson, target);
+
+		// then the response is 500 with code INTERNAL_ERROR and no internal details in the body
+		response.then().statusCode(500).body("code", equalTo("INTERNAL_ERROR"));
+		assertNoText(response, "Exception", "Simulated", "at com.teachdash", "storage");
+		// and no lesson, part, item, item_media or media_files row is created
+		// and no new stored file remains in the storage (the one written before the failure is deleted)
+		assertEquals(before, after);
+		// and the storage saw the first write and its deletion
+		assertEquals(2, failing.puts().size(), "puts " + failing.puts());
+		assertTrue(failing.deletes().contains(failing.puts().get(0)), "deletes " + failing.deletes());
+		// and a later copy with a working storage is 201
+		later.then().statusCode(201);
+	}
+
+	@Test
+	@DisplayName("[content-sharing/R8-S10] Parallel copies cannot exceed the quota")
+	void parallelCopiesCannotExceedTheQuota() throws Exception {
+		// given a lesson link to a lesson with one image of 100 bytes
+		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
+		UUID course = createCourse(teacherA, "English B1", "en", "en");
+		UUID lesson = createLesson(teacherA, course, "Greetings", 1);
+		UUID part = createPart(teacherA, lesson, "Look", 1);
+		imageItem(teacherA, part, image(teacherA, 100, 1).id(), 1);
+		String token = insertLessonLink(teacherA, lesson);
+		// and a logged-in teacher B whose library holds 4750 bytes (the quota is 5000)
+		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
+		image(teacherB, 4750, 2);
+		// and a course of the same language pair with room for 6 lessons
+		UUID target = createCourse(teacherB, "Мой английский", "en", "en");
+		for (int position = 1; position <= 94; position++) {
+			createLesson(teacherB, target, "Урок " + position, position);
+		}
+		TestClient clientB = loggedInAs("b@example.com");
+		Set<String> keysBefore = new HashSet<>(storedKeys());
+
+		// when teacher B copies the lesson 6 times in parallel
+		List<Callable<Response>> calls = new ArrayList<>();
+		for (int i = 0; i < 6; i++) {
+			calls.add(() -> copyShared(clientB, token, lesson, target));
+		}
+		List<Response> responses = Parallel.run(calls);
+		long used = usedBytes(teacherB);
+		List<String> newKeys = storedKeys().stream().filter(key -> !keysBefore.contains(key)).toList();
+
+		// then exactly 2 responses are 201, the other 4 are 409 MEDIA_QUOTA_EXCEEDED, none is 500
+		long created = responses.stream().filter(response -> response.statusCode() == 201).count();
+		long refused = responses.stream().filter(response -> response.statusCode() == 409).count();
+		assertEquals(2, created, statuses(responses));
+		assertEquals(4, refused, statuses(responses));
+		for (Response response : responses) {
+			assertFalse(response.statusCode() == 500, statuses(responses));
+			if (response.statusCode() == 409) {
+				assertConflict(response, "MEDIA_QUOTA_EXCEEDED");
+			}
+		}
+		// and usedBytes is 4950
+		assertEquals(4950, used);
+		// and the storage holds exactly 2 new files
+		assertEquals(2, newKeys.size(), "new keys " + newKeys);
+	}
+
+	private static String statuses(List<Response> responses) {
+		return responses.stream().map(response -> String.valueOf(response.statusCode())).toList().toString();
+	}
+}
