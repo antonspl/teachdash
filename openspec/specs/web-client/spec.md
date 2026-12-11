@@ -1124,7 +1124,7 @@ A shared menu SHALL have a native opener and an accessible name from its noninte
 
 ### Requirement: R36 Desktop rail and Profile menu
 
-A signed-in page SHALL show a sticky rail at 64rem and wider, or a fixed bottom tab bar and an in-flow title bar below 64rem. Both navigation layouts SHALL offer the role's links (one for the admin, Courses and Students for the teacher, and the cabinet and Teachers for the student) and the same Profile menu. A role link is current on its own routes only, so at most one role link is current at a time; the student's cabinet link is current on `/student` exactly and the student's Teachers link on `/student/teachers`. The main app column SHALL remain the `main` size container. A user-initiated view change SHALL focus the destination h1. A change of the query string alone, made by a page's own controls (a pager press, a search, "Clear search") or by Back or Forward between such states of the same path, SHALL NOT move focus; a link to that same path, such as the rail link, is a view change and focuses the h1.
+A signed-in page SHALL show a sticky rail at 64rem and wider, or a fixed bottom tab bar and an in-flow title bar below 64rem. Both navigation layouts SHALL offer the role's links (one for the admin, Courses and Students for the teacher, and Home and Teachers for the student) and the same Profile menu. A role link is current on its own routes only, so at most one role link is current at a time; the student's Home link is current on `/student` and on every `/student/courses/*` route, and the student's Teachers link on `/student/teachers`. The main app column SHALL remain the `main` size container. A user-initiated view change SHALL focus the destination h1. A change of the query string alone, made by a page's own controls (a pager press, a search, "Clear search") or by Back or Forward between such states of the same path, SHALL NOT move focus; a link to that same path, such as the rail link, is a view change and focuses the h1.
 
 Log out SHALL focus the Profile button while pending, then the login h1 on success or session end. A failure SHALL show an alert under the current h1.
 
@@ -1135,7 +1135,7 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **WHEN** their first page is rendered
 - **THEN** the page has no header and no "Back to cabinet" button
 - **AND** the rail holds the plain-text wordmark "teachdash" with `translate="no"` that is not a link, then a `<nav>` named "Main" (Russian «Главное меню»)
-- **AND** the nav has one link for the admin, two for the teacher and two for the student: "Teachers" to `/admin` for the admin, "Courses" (Russian «Курсы») to `/teacher` then "Students" (Russian «Ученики») to `/teacher/students` for the teacher, and "Student cabinet" (Russian «Кабинет ученика») to `/student` then "Teachers" (Russian «Учителя», the `people` icon) to `/student/teachers` for the student, each with its icon and visible word
+- **AND** the nav has one link for the admin, two for the teacher and two for the student: "Teachers" to `/admin` for the admin, "Courses" (Russian «Курсы») to `/teacher` then "Students" (Russian «Ученики») to `/teacher/students` for the teacher, and "Home" (Russian «Главная», the `home` icon) to `/student` then "Teachers" (Russian «Учителя», the `people` icon) to `/student/teachers` for the student, each with its icon and visible word
 - **AND** a "Profile" menu button directly below the last nav item is the only other rail control, with a muted small chevron to the right of its icon, in the icon row, that marks it as a menu and leaves its word centred under the icon, and the page has one `<main>`
 - **AND** a non-current rail item and the closed Profile button show the pressed fill (`--color-neutral-background`) while pressed
 
@@ -1144,9 +1144,9 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **WHEN** the corresponding landing page or `/profile` is rendered
 - **THEN** the fixed bottom bar exposes a named Main navigation with the same localized role links as desktop and an adjacent native Profile menu button, both with visible icon and text
 - **AND** the rail, wordmark, old header controls and signed-in interface language select are absent
-- **AND** there is exactly one role link for the admin, exactly two for the teacher (Courses, Students, then Profile), exactly two for the student (the cabinet, Teachers, then Profile), and one Profile menu button, and the page has one `<main>`
+- **AND** there is exactly one role link for the admin, exactly two for the teacher (Courses, Students, then Profile), exactly two for the student (Home, Teachers, then Profile), and one Profile menu button, and the page has one `<main>`
 - **AND** the teacher's three items and the student's three items each share the bar's width equally (the bar has three columns) and are on one row at 360 and at 320 CSS px in English and Russian
-- **AND** the full labels (including «Ученики», «Учителя» and «Кабинет ученика» in Russian) are visible, nothing is clipped, and the page has no horizontal scroll
+- **AND** the full labels (including «Ученики», «Учителя» and «Главная» in Russian) are visible, nothing is clipped, and the page has no horizontal scroll
 
 #### Scenario: web-client/R36-S3 The current item is marked, also Profile on its own page
 - **GIVEN** a logged-in teacher in a run below 64rem and a run at 64rem and wider
@@ -1197,7 +1197,7 @@ For signed-in page scenarios that refer to the former app header, read the accou
 
 #### Scenario: web-client/R36-S9 A view change moves focus to the new page's h1
 - **GIVEN** a logged-in student on `/profile` in separate runs on phone and desktop
-- **WHEN** the student activates the role link "Student cabinet", then presses the browser's Back button, then Forward
+- **WHEN** the student activates the role link "Home", then presses the browser's Back button, then Forward
 - **THEN** after each step the new page's h1 is focused (`/student`, then `/profile`, then `/student`)
 - **AND** a first load of any logged-in page does not move focus to the h1
 - **AND** a change of the query string alone made by a page's own control, and Back or Forward between such states, does not move focus (web-admin-teachers R6)
@@ -1222,7 +1222,7 @@ For signed-in page scenarios that refer to the former app header, read the accou
 #### Scenario: web-client/R36-S12 Rail labels wrap and the rail stays in view
 - **GIVEN** a logged-in student with the UI language `ru`, and a logged-in teacher with the UI language `ru`, each on a tall page, at 1024 CSS px, 1280 and 1920 wide
 - **WHEN** the page is rendered and scrolled to the bottom
-- **THEN** the student's cabinet rail item reads «Кабинет ученика» in full, wrapped onto two lines if needed, the student's Teachers item reads «Учителя» in full, and the teacher's reads «Курсы» in full on one line, with nothing truncated or clipped and no horizontal page scroll
+- **THEN** the student's Home rail item reads «Главная» in full, the student's Teachers item reads «Учителя» in full, and the teacher's reads «Курсы» in full on one line, with nothing truncated or clipped and no horizontal page scroll
 - **AND** the rail is `--rail-width` wide, keeps its full viewport height and stays at the top of the viewport while the page scrolls
 - **AND** no tooltip is shown on a rail item on hover or focus
 
@@ -1309,9 +1309,9 @@ For signed-in page scenarios that refer to the former app header, read the accou
 - **AND** the current marker remains fully visible
 
 #### Scenario: web-client/R36-S26 Phone press gives visible feedback without sticky hover
-- **GIVEN** the role links (for the teacher Courses and Students, for the student the cabinet and Teachers) and Profile menu button in the narrow layout with a touch primary input, and the desktop role links and closed Profile button in separate runs
+- **GIVEN** the role links (for the teacher Courses and Students, for the student Home and Teachers) and Profile menu button in the narrow layout with a touch primary input, and the desktop role links and closed Profile button in separate runs
 - **WHEN** the user holds a press on one control and then releases, with a run that requests reduced motion
-- **THEN** the narrow pressed control's computed fill resolves to `--color-tabbar-pressed` (`#c5d7e0`) while held, with no layout shift, and only the pressed role link takes it: pressing Courses does not fill Students (nor the student's cabinet link the Teachers link), and the other link keeps its resting or current look
+- **THEN** the narrow pressed control's computed fill resolves to `--color-tabbar-pressed` (`#c5d7e0`) while held, with no layout shift, and only the pressed role link takes it: pressing Courses does not fill Students (nor the student's Home link the Teachers link), and the other link keeps its resting or current look
 - **AND** the held desktop role link and closed Profile button retain the existing `--color-neutral-background` fill
 - **AND** the current marker remains visible where present and the control uses its appropriate resting, current, open or pointer hover appearance on release, with no retained hover fill after touch
 - **AND** with reduced motion the feedback is immediate
@@ -1331,11 +1331,12 @@ For signed-in page scenarios that refer to the former app header, read the accou
 
 #### Scenario: web-client/R36-S29 The student's two role links are current on their own routes
 - **GIVEN** a logged-in student, in a run below 64rem and a run at 64rem and wider, and in separate runs in English and Russian at 1024 CSS px
-- **WHEN** `/student` is shown, then `/student/teachers`, then `/profile`
-- **THEN** on `/student` the cabinet link has `aria-current="page"` and the Teachers link and the Profile button have none
-- **AND** on `/student/teachers` the Teachers link has `aria-current="page"` and the cabinet link and the Profile button have none, so never two role links are current at once
+- **WHEN** `/student` is shown, then `/student/courses/<id>`, then `/student/teachers`, then `/profile`
+- **THEN** on `/student` the Home link has `aria-current="page"` and the Teachers link and the Profile button have none
+- **AND** on `/student/courses/<id>` the Home link is the one current link and has `aria-current="page"`, and the Teachers link and the Profile button have none
+- **AND** on `/student/teachers` the Teachers link has `aria-current="page"` and the Home link and the Profile button have none, so never two role links are current at once
 - **AND** on `/profile` the Profile button is current and the two role links are not
-- **AND** the current link has its 3px accent bar at the top on phones and along the start edge on the rail, and in Russian at 1024 px the labels «Кабинет ученика» and «Учителя» are complete, with no clipping and no horizontal page scroll
+- **AND** the current link has its 3px accent bar at the top on phones and along the start edge on the rail, and in Russian at 1024 px the labels «Главная» and «Учителя» are complete, with no clipping and no horizontal page scroll
 - **AND** activating the Teachers link from `/student` focuses the new page's h1 (the view-change rule above)
 
 ### Requirement: R37 Data table semantics

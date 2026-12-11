@@ -308,7 +308,9 @@ test('[web-auth/R3-S2] The Profile menu link opens the profile', async () => {
 // Answers each API path with the given response factory; anything else is a 401 problem.
 function backend(routes: Record<string, () => Promise<Response> | Response>) {
   fetchMock.mockImplementation((url: string) => {
-    const handler = routes[url.replace('/api/', '')]
+    const handler = { 'student/courses': () => Response.json([]), ...routes }[
+      url.replace('/api/', '')
+    ]
     return Promise.resolve(
       handler ? handler() : problem(401, 'UNAUTHENTICATED'),
     )

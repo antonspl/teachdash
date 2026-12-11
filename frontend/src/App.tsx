@@ -20,6 +20,7 @@ import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { SetPasswordPage } from './pages/SetPasswordPage'
+import { StudentCoursePage } from './pages/StudentCoursePage'
 import { StudentLessonsPage } from './pages/StudentLessonsPage'
 import { StudentsPage } from './pages/StudentsPage'
 import { StudentTeachersPage } from './pages/StudentTeachersPage'
@@ -101,6 +102,14 @@ export function App() {
             element={
               <RequireRole role="STUDENT">
                 <CabinetPage role="STUDENT" />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/student/courses/:courseId"
+            element={
+              <RequireRole role="STUDENT">
+                <StudentCoursePage />
               </RequireRole>
             }
           />

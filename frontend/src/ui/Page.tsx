@@ -8,7 +8,7 @@ export function Page({
   layout = 'reading',
 }: {
   children: ReactNode
-  layout?: 'reading' | 'full' | 'form'
+  layout?: 'reading' | 'full' | 'form' | 'home'
 }) {
   return (
     <main
