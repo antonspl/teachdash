@@ -64,7 +64,7 @@
 
 ### Requirement: R2 The lesson list of one course
 
-`/student/courses/<courseId>` SHALL list the lessons from `GET /api/student/courses/<courseId>/lessons` in the backend's order. A closed lesson has the `lock` icon, muted text and "Closed" and is not a link or focusable; an open lesson is a plain row with "Open" in regular weight at `--text-base`. The h1 is the course title (router state, else a parallel lookup, else "Course"); the lessons response alone ends loading; a 404 shows a not-found state. It SHALL fit 360 and 320 CSS px in `en` and `ru`.
+`/student/courses/<courseId>` SHALL list the lessons from `GET /api/student/courses/<courseId>/lessons` in the backend's order. A closed lesson has the `lock` icon, muted text and "Closed", not a link, not focusable; an open lesson is a plain row with "Open" in regular weight at `--text-base`. The h1 is the course title (router state, else a lookup, else "Course"); the lessons response alone ends loading; a 404 shows a not-found state. It SHALL fit 360 and 320 CSS px in `en` and `ru`.
 
 #### Scenario: web-student-content/R2-S1 Open and closed lessons are marked
 - **GIVEN** the backend returns, in this order, an open lesson "Greetings", a closed lesson "Numbers" and an open lesson "Colours" for a course the student is assigned to
