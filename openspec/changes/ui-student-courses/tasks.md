@@ -21,7 +21,7 @@ Slice run: `cd frontend && npx vitest run` and `npx playwright test --project=de
 
 ## 3. Workflow follow-up
 
-- [ ] 3.1 The test-runner runs the full suite on desktop-chromium, phone-chrome and phone-safari after the last slice
+- [x] 3.1 The test-runner runs the full suite on desktop-chromium, phone-chrome and phone-safari after the last slice
 - [ ] 3.2 Visual review of the agreed shot list and the live-check items
 - [ ] 3.3 Code review gate
 - [ ] 3.4 Archive the change in the same PR (sync `web-client` R36 and the new `web-student-content` spec)
