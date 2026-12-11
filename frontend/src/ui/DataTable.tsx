@@ -115,6 +115,12 @@ export function CellDetail({ children }: { children: ReactNode }) {
   return <div className={styles.cellDetail}>{children}</div>
 }
 
+// A word for a screen reader after the name, not seen (a state that has no badge). It uses the
+// visually hidden rule of this table, so a page imports no CSS.
+export function CellHiddenText({ children }: { children: ReactNode }) {
+  return <span className={styles.hidden}>{children}</span>
+}
+
 // One data row: the primary cell from `position` (a muted number before the name, for the
 // Title and Actions shape), `name`, `badge` (on the name line, after the name) and
 // `detail` (the line under it), then `cells` for the other columns in column order. `follow`

@@ -134,6 +134,24 @@ function held() {
 }
 
 const a = en.lessonAccess
+const PUT_L1 = 'PUT teacher/courses/c1/students/s1/lessons/l1/access'
+const DELETE_L2 = 'DELETE teacher/courses/c1/students/s1/lessons/l2/access'
+const PUT_L3 = 'PUT teacher/courses/c1/students/s1/lessons/l3/access'
+const noContent = () => new Response(null, { status: 204 })
+
+function rowButton(name: string) {
+  return screen.findByRole<HTMLButtonElement>('button', { name })
+}
+
+function rowOf(title: string) {
+  return screen.getByText(title).closest<HTMLElement>('[role="row"]')!
+}
+
+function rowButtons() {
+  return within(screen.getByRole('table')).getAllByRole<HTMLButtonElement>(
+    'button',
+  )
+}
 const linkState = { title: 'Anna Smith', courseTitle: 'English B1' }
 
 function h1() {
@@ -330,6 +348,26 @@ test('[web-course-students/R3-S9] The student is no longer assigned', async () =
   open(undefined, '/teacher/courses/c1/students/not-a-uuid')
   expect(await screen.findByText(a.notAssigned)).toBeTruthy()
   expect(h1().textContent).toBe(a.titleFallback)
+  cleanup()
+  fetchMock.mockReset()
+
+  // and in a second run a press answered 404 whose reload also answers 404 replaces the table
+  // and gives the h1 focus
+  let reads = 0
+  backend({
+    [LESSONS]: () =>
+      reads++ === 0 ? json(lessonList) : problem(404, 'NOT_FOUND'),
+    [PUT_L1]: () => problem(404, 'NOT_FOUND'),
+  })
+  open(linkState)
+  fireEvent.click(await rowButton('Open lesson: Greetings'))
+  const gone = await screen.findByText(a.notAssigned)
+  expect(gone.closest('[role="alert"]')).toBeTruthy()
+  expect(screen.queryByRole('table')).toBeNull()
+  expect(within(screen.getByRole('main')).queryByRole('button')).toBeNull()
+  expect(screen.getByRole('link', { name: a.toCourse })).toBeTruthy()
+  expect(h1().textContent).toBe('Lessons for Anna Smith')
+  await waitFor(() => expect(document.activeElement).toBe(h1()))
 })
 
 test('[web-course-students/R3-S12] The phone back button leads to the course', async () => {
@@ -341,9 +379,12 @@ test('[web-course-students/R3-S12] The phone back button leads to the course', a
 
   // then the title bar shows the back button with the course title as its parent line
   const back = screen.getByRole('button', { name: /^Back/ })
-  expect(within(screen.getByRole('main')).getAllByRole('button')).toHaveLength(
-    1,
-  )
+  // (the row buttons of the table are the only other buttons)
+  expect(
+    within(screen.getByRole('main'))
+      .getAllByRole('button')
+      .filter((button) => !button.closest('table')),
+  ).toHaveLength(1)
   expect(screen.getByText('English B1')).toBeTruthy()
 
   // when it is pressed
@@ -400,4 +441,391 @@ test('[web-course-students/R3-S14] Only a teacher gets the page', async () => {
   expect(await heading(en.login.title)).toBeTruthy()
   expect(calls(LESSONS)).toHaveLength(0)
   expect(calls(STUDENTS)).toHaveLength(0)
+})
+
+test('[web-course-students/R3-S1] The lessons of one student are listed with their access', async () => {
+  // given the course page at 64rem and wider, and the lessons of s1
+  backend()
+  open(undefined, '/teacher/courses/c1')
+
+  // when the teacher activates the name link in the Students table
+  fireEvent.click(await screen.findByRole('link', { name: 'Anna Smith' }))
+
+  // then the lessons request is made and the h1 reads the name and has focus
+  const title = await heading('Lessons for Anna Smith')
+  await waitFor(() => expect(document.activeElement).toBe(title))
+  expect(calls(LESSONS)).toHaveLength(1)
+  const nav = screen.getByRole('navigation', { name: en.rail.label })
+  expect(
+    within(nav)
+      .getByRole('link', { name: en.rail.courses })
+      .getAttribute('aria-current'),
+  ).toBe('page')
+
+  // and the table has the two headers and the rows in the order returned
+  const table = await screen.findByRole('table', { name: a.tableLabel })
+  expect(
+    within(table)
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent),
+  ).toEqual([a.columns.title, a.columns.actions])
+  const rows = within(table).getAllByRole('row').slice(1)
+  expect(rows).toHaveLength(3)
+  expect(rows.map((row) => row.textContent)).toEqual([
+    expect.stringMatching(/^1Greetings.*Closed.*Open$/),
+    expect.stringMatching(/^2At the market.*Close$/),
+    expect.stringMatching(/^3Past simple.*Closed.*Open$/),
+  ])
+
+  // and the closed rows show the badge after the title and the open one the hidden word
+  for (const closed of ['Greetings', 'Past simple']) {
+    const row = rowOf(closed)
+    const badge = within(row).getByText(a.state.closed)
+    expect(
+      screen.getByText(closed).compareDocumentPosition(badge) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(badge.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
+    expect(
+      within(row).getByRole('button', { name: `Open lesson: ${closed}` })
+        .textContent,
+    ).toBe(a.open.action)
+  }
+  const openRow = rowOf('At the market')
+  expect(within(openRow).queryByText(a.state.closed)).toBeNull()
+  const word = within(openRow).getByText(a.state.open)
+  expect(
+    screen.getByText('At the market').compareDocumentPosition(word) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(
+    within(openRow).getByRole('button', { name: 'Close lesson: At the market' })
+      .textContent,
+  ).toBe(a.close.action)
+
+  // and the page has no switch, checkbox, bulk button, count or aria-pressed, and no link back
+  expect(within(screen.getByRole('main')).queryByRole('switch')).toBeNull()
+  expect(within(screen.getByRole('main')).queryByRole('checkbox')).toBeNull()
+  expect(within(screen.getByRole('main')).getAllByRole('button')).toHaveLength(
+    3,
+  )
+  expect(document.querySelector('[aria-pressed]')).toBeNull()
+  expect(within(screen.getByRole('main')).queryByRole('link')).toBeNull()
+})
+
+test('[web-course-students/R3-S6] A closed lesson is opened after the backend answers', async () => {
+  document.cookie = 'XSRF-TOKEN=token'
+  const put = held()
+  backend({ [PUT_L1]: () => put.response as unknown as Response })
+  open(linkState)
+  const button = await rowButton('Open lesson: Greetings')
+  button.focus()
+
+  // when the teacher presses "Open" on the row "Greetings"
+  fireEvent.click(button)
+
+  // then the request has no body and carries the CSRF header
+  await waitFor(() => expect(calls(PUT_L1)).toHaveLength(1))
+  const init = calls(PUT_L1)[0][1] as RequestInit
+  expect(init.body).toBeUndefined()
+  expect((init.headers as Record<string, string>)['X-XSRF-TOKEN']).toBe('token')
+
+  // and while it is held the button keeps its word and focus, is aria-disabled and not
+  // disabled, the row keeps the badge, and the status line says what is going on
+  expect(button.textContent).toBe(a.open.action)
+  expect(button.getAttribute('aria-disabled')).toBe('true')
+  expect(button.hasAttribute('disabled')).toBe(false)
+  expect(document.activeElement).toBe(button)
+  expect(within(rowOf('Greetings')).getByText(a.state.closed)).toBeTruthy()
+  const status = screen.getByRole('status')
+  expect(status.textContent).toBe('Opening Greetings…')
+
+  // when the backend answers 204
+  put.release(noContent())
+
+  // then the badge is gone, the hidden word and the Close button show, and the status
+  // replaces the pending one
+  const closeButton = await rowButton('Close lesson: Greetings')
+  expect(closeButton).toBe(button)
+  expect(closeButton.textContent).toBe(a.close.action)
+  const row = rowOf('Greetings')
+  expect(within(row).queryByText(a.state.closed)).toBeNull()
+  expect(within(row).getByText(a.state.open)).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toBe('Greetings is open.')
+  expect(document.activeElement).toBe(closeButton)
+  expect(button.hasAttribute('aria-disabled')).toBe(false)
+
+  // and the other rows are unchanged and the list is not requested again
+  expect(within(rowOf('Past simple')).getByText(a.state.closed)).toBeTruthy()
+  expect(within(rowOf('At the market')).queryByText(a.state.closed)).toBeNull()
+  expect(calls(LESSONS)).toHaveLength(1)
+  document.cookie = 'XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT'
+})
+
+test('[web-course-students/R3-S7] An open lesson is closed after the backend answers', async () => {
+  const del = held()
+  backend({ [DELETE_L2]: () => del.response as unknown as Response })
+  open(linkState)
+  const button = await rowButton('Close lesson: At the market')
+  button.focus()
+
+  // when the teacher presses "Close"
+  fireEvent.click(button)
+
+  // then while the request is held the button keeps its word, focus and aria-disabled
+  await waitFor(() => expect(calls(DELETE_L2)).toHaveLength(1))
+  expect(button.textContent).toBe(a.close.action)
+  expect(button.getAttribute('aria-disabled')).toBe('true')
+  expect(button.hasAttribute('disabled')).toBe(false)
+  expect(document.activeElement).toBe(button)
+  expect(within(rowOf('At the market')).queryByText(a.state.closed)).toBeNull()
+  expect(screen.getByRole('status').textContent).toBe('Closing At the market…')
+
+  // when the backend answers 204
+  del.release(noContent())
+
+  // then the badge shows, the hidden word is gone and the button reads Open
+  const openButton = await rowButton('Open lesson: At the market')
+  expect(openButton.textContent).toBe(a.open.action)
+  const row = rowOf('At the market')
+  expect(within(row).getByText(a.state.closed)).toBeTruthy()
+  expect(
+    within(row)
+      .queryAllByText(a.state.open)
+      .filter((item) => !item.closest('button')),
+  ).toHaveLength(0)
+  expect(screen.getByRole('status').textContent).toBe(
+    'At the market is closed.',
+  )
+  expect(document.activeElement).toBe(openButton)
+})
+
+test('[web-course-students/R3-S8] Only one request runs at a time and the next press replaces the status', async () => {
+  // given a PUT for the row "Greetings" is held
+  const put = held()
+  backend({ [PUT_L1]: () => put.response as unknown as Response })
+  open(linkState)
+  const first = await rowButton('Open lesson: Greetings')
+  fireEvent.click(first)
+  await waitFor(() => expect(calls(PUT_L1)).toHaveLength(1))
+
+  // when the teacher presses two other rows
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Open lesson: Past simple' }),
+  )
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Close lesson: At the market' }),
+  )
+
+  // then every button is aria-disabled, none is natively disabled, and no request is sent
+  for (const button of rowButtons()) {
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(button.hasAttribute('disabled')).toBe(false)
+  }
+  expect(calls(PUT_L3)).toHaveLength(0)
+  expect(calls(DELETE_L2)).toHaveLength(0)
+  expect(screen.getAllByRole('status')).toHaveLength(1)
+
+  // and after the 204 only the row "Greetings" has changed and no button is aria-disabled
+  put.release(noContent())
+  await rowButton('Close lesson: Greetings')
+  expect(within(rowOf('Past simple')).getByText(a.state.closed)).toBeTruthy()
+  expect(within(rowOf('At the market')).queryByText(a.state.closed)).toBeNull()
+  for (const button of rowButtons()) {
+    expect(button.hasAttribute('aria-disabled')).toBe(false)
+  }
+  cleanup()
+  fetchMock.mockReset()
+
+  // given in a second run the status of an earlier press is shown
+  const second = held()
+  backend({
+    [PUT_L1]: noContent,
+    [PUT_L3]: () => second.response as unknown as Response,
+  })
+  open(linkState)
+  fireEvent.click(await rowButton('Open lesson: Greetings'))
+  expect((await screen.findByRole('status')).textContent).toBe(
+    'Greetings is open.',
+  )
+
+  // when another row is pressed, the earlier status is cleared and the pending one shows
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Open lesson: Past simple' }),
+  )
+  await waitFor(() =>
+    expect(screen.getByRole('status').textContent).toBe('Opening Past simple…'),
+  )
+  expect(screen.getAllByRole('status')).toHaveLength(1)
+  expect(screen.queryByRole('alert')).toBeNull()
+
+  // and the answer shows only its own status
+  second.release(noContent())
+  await waitFor(() =>
+    expect(screen.getByRole('status').textContent).toBe('Past simple is open.'),
+  )
+  expect(screen.getAllByRole('status')).toHaveLength(1)
+})
+
+test('[web-course-students/R3-S10] A lesson that no longer exists', async () => {
+  const reloaded = (...items: ReturnType<typeof lesson>[]) => {
+    let reads = 0
+    return () => (reads++ === 0 ? json(lessonList) : json(items))
+  }
+
+  // given the PUT for "Greetings" answers 404 and the reload lists the others
+  backend({
+    [PUT_L1]: () => problem(404, 'NOT_FOUND'),
+    [LESSONS]: reloaded(
+      lesson('l2', 'At the market', 2, true),
+      lesson('l3', 'Past simple', 3, true),
+    ),
+  })
+  open(linkState)
+  fireEvent.click(await rowButton('Open lesson: Greetings'))
+
+  // then the list is requested again, the row is gone, the others show the reloaded access
+  const alert = await screen.findByText(en.lessons.errors.gone)
+  expect(alert.closest('[role="alert"]')).toBeTruthy()
+  expect(screen.queryByText('Greetings')).toBeNull()
+  expect(calls(LESSONS)).toHaveLength(2)
+  expect(within(rowOf('Past simple')).queryByText(a.state.closed)).toBeNull()
+  expect(screen.queryByRole('status')).toBeNull()
+
+  // and focus is on the button of the row that took its place
+  const next = screen.getByRole('button', {
+    name: 'Close lesson: At the market',
+  })
+  await waitFor(() => expect(document.activeElement).toBe(next))
+  cleanup()
+  fetchMock.mockReset()
+
+  // and for the last row the row before it takes the focus
+  backend({
+    [PUT_L3]: () => problem(404, 'NOT_FOUND'),
+    [LESSONS]: reloaded(lessonList[0], lessonList[1]),
+  })
+  open(linkState)
+  fireEvent.click(await rowButton('Open lesson: Past simple'))
+  await screen.findByText(en.lessons.errors.gone)
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Close lesson: At the market' }),
+    ),
+  )
+  cleanup()
+  fetchMock.mockReset()
+
+  // and with no lesson left the h1 has focus and the empty text shows
+  backend({
+    [PUT_L1]: () => problem(404, 'NOT_FOUND'),
+    [LESSONS]: reloaded(),
+  })
+  open(linkState)
+  fireEvent.click(await rowButton('Open lesson: Greetings'))
+  await screen.findByText(a.empty)
+  expect(screen.getByText(en.lessons.errors.gone)).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(h1()))
+  cleanup()
+  fetchMock.mockReset()
+
+  // and in a second run the DELETE of a closed lesson answers 404 the same way
+  backend({
+    [DELETE_L2]: () => problem(404, 'NOT_FOUND'),
+    [LESSONS]: reloaded(lessonList[0], lessonList[2]),
+  })
+  open(linkState)
+  fireEvent.click(await rowButton('Close lesson: At the market'))
+  await screen.findByText(en.lessons.errors.gone)
+  expect(screen.queryByText('At the market')).toBeNull()
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Open lesson: Past simple' }),
+    ),
+  )
+  cleanup()
+  fetchMock.mockReset()
+
+  // and a reload that fails keeps the rows, shows the generic error and keeps focus
+  let reads = 0
+  backend({
+    [PUT_L1]: () => problem(404, 'NOT_FOUND'),
+    [LESSONS]: () =>
+      reads++ === 0 ? json(lessonList) : problem(500, 'INTERNAL_ERROR'),
+  })
+  open(linkState)
+  const pressed = await rowButton('Open lesson: Greetings')
+  fireEvent.click(pressed)
+  const failure = await screen.findByRole('alert')
+  expect(failure.textContent).toContain(en.errors.generic)
+  expect(screen.getByText('Greetings')).toBeTruthy()
+  expect(rowButtons()).toHaveLength(3)
+  await waitFor(() => expect(document.activeElement).toBe(pressed))
+  cleanup()
+  fetchMock.mockReset()
+
+  // and a reload that still lists the pressed lesson shows the reloaded rows and the generic
+  // error, never "no longer exists"
+  backend({
+    [PUT_L1]: () => problem(404, 'NOT_FOUND'),
+    [LESSONS]: reloaded(lesson('l1', 'Greetings', 1, true), lessonList[1]),
+  })
+  open(linkState)
+  fireEvent.click(await rowButton('Open lesson: Greetings'))
+  const generic = await screen.findByRole('alert')
+  expect(generic.textContent).toContain(en.errors.generic)
+  expect(screen.queryByText(en.lessons.errors.gone)).toBeNull()
+  const kept = await rowButton('Close lesson: Greetings')
+  expect(screen.getByText('Greetings')).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(kept))
+})
+
+test('[web-course-students/R3-S11] A failed press changes nothing', async () => {
+  // given the PUT for "Greetings" fails with 500
+  let fail = true
+  backend({
+    [PUT_L1]: () => (fail ? problem(500, 'INTERNAL_ERROR') : noContent()),
+    [DELETE_L2]: () => problem(403, 'CSRF_INVALID'),
+  })
+  open(linkState)
+  const button = await rowButton('Open lesson: Greetings')
+  button.focus()
+
+  // when it is pressed
+  fireEvent.click(button)
+
+  // then the translated error shows as an alert above the table, the row is unchanged, no
+  // success status shows and focus is on the pressed button
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain(en.errors.INTERNAL_ERROR)
+  expect(
+    alert.compareDocumentPosition(screen.getByRole('table')) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(within(rowOf('Greetings')).getByText(a.state.closed)).toBeTruthy()
+  expect(button.textContent).toBe(a.open.action)
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(document.activeElement).toBe(button)
+
+  // and no button is aria-disabled and a new press sends a new request that clears the banner
+  for (const item of rowButtons()) {
+    expect(item.hasAttribute('aria-disabled')).toBe(false)
+  }
+  fail = false
+  fireEvent.click(button)
+  await waitFor(() => expect(calls(PUT_L1)).toHaveLength(2))
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  expect((await screen.findByRole('status')).textContent).toBe(
+    'Greetings is open.',
+  )
+
+  // and in a second run the DELETE answered 403 CSRF_INVALID shows its translated error
+  const close = await rowButton('Close lesson: At the market')
+  close.focus()
+  fireEvent.click(close)
+  const csrf = await screen.findByRole('alert')
+  expect(csrf.textContent).toContain(en.errors.CSRF_INVALID)
+  expect(within(rowOf('At the market')).queryByText(a.state.closed)).toBeNull()
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(document.activeElement).toBe(close)
 })

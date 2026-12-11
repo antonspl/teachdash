@@ -1348,3 +1348,39 @@ test('[web-course-students/R1-S20] The session ends during an assign request', a
     fetchMock.mockReset()
   }
 })
+
+test('[web-course-students/R3-S2] The student name is a link and nothing else about the row changes', async () => {
+  backend({ [`GET ${STUDENTS}`]: () => json([anna, boris]) })
+  open()
+  await studentsLoaded()
+
+  // then each name is a link to the student's lessons page
+  const table = screen.getByRole('table', { name: c.tableLabel })
+  for (const student of [anna, boris]) {
+    const link = within(table).getByRole('link', { name: student.name })
+    expect(link.getAttribute('href')).toBe(
+      `/teacher/courses/c1/students/${student.id}`,
+    )
+
+    // and the tab order in the row is the name link, then "Unassign"
+    const unassign = within(table).getByRole('button', {
+      name: `${c.unassign.action}: ${student.name}`,
+    })
+    expect(
+      link.compareDocumentPosition(unassign) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  }
+
+  // and the muted date line is unchanged
+  expect(within(table).getByText('Assigned December 1, 2026')).toBeTruthy()
+
+  // and the link carries the name and the course title, so the target page needs no lookup
+  fireEvent.click(within(table).getByRole('link', { name: 'Anna Smith' }))
+  expect(
+    await screen.findByRole('heading', {
+      level: 1,
+      name: 'Lessons for Anna Smith',
+    }),
+  ).toBeTruthy()
+  expect(calls('GET', STUDENTS)).toHaveLength(1)
+})
