@@ -1,6 +1,6 @@
 ## Context
 
-See proposal.md (Clarifications D1-D5). The teacher services `CourseService`, `LessonService`, `PartService` and `ItemService` take a `teacherId` and scope every query by it in SQL; a foreign, unknown or malformed id is 404. `/api/admin/**` already requires the admin role (teacher and student 403, no session 401). `EnrolmentQueryService.studentsOfTeacherForAdmin` shows the pattern: `requireRole(teacherId, TEACHER)` first, then the teacher-scoped query. `GET /api/media/{id}` is open to any signed-in role and `MediaService.findReadable` decides by the user.
+See proposal.md (Clarifications D1-D6). The teacher services `CourseService`, `LessonService`, `PartService` and `ItemService` take a `teacherId` and scope every query by it in SQL; a foreign, unknown or malformed id is 404. `/api/admin/**` already requires the admin role (teacher and student 403, no session 401). `EnrolmentQueryService.studentsOfTeacherForAdmin` shows the pattern: `requireRole(teacherId, TEACHER)` first, then the teacher-scoped query. `GET /api/media/{id}` is open to any signed-in role and `MediaService.findReadable` decides by the user.
 
 ## Goals / Non-Goals
 
