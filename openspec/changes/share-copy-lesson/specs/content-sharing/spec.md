@@ -49,7 +49,7 @@
 - **THEN** teacher A's lesson keeps its title, parts, item and payload, file P is still stored, linked and readable by teacher A, the link still works (the preview is 200), and no row or file of teacher A changed
 
 ### Requirement: R8 A share copy is refused as a whole, teachers only, with a shared rate limit
-The copy endpoint SHALL refuse a request as a whole, writing nothing, in this order: 429 (the budget of R6), 403, 401, 400, the identical 404 `NOT_FOUND` of R6 (link, lesson, target course, lesson gone after the locks), 409 `LANGUAGE_PAIR_MISMATCH`, 409 `LESSON_LIMIT_REACHED`, 409 `MEDIA_QUOTA_EXCEEDED`, then 404 for a source file with missing bytes or not an owner library file. A failure while copying rolls back and deletes the new files.
+The copy endpoint SHALL refuse a request as a whole, writing nothing, in this order: 429 (the budget of R6), 403, 401, 400, the identical 404 `NOT_FOUND` of R6 (link, lesson, target course), 409 `LANGUAGE_PAIR_MISMATCH`, 409 `LESSON_LIMIT_REACHED`, 409 `MEDIA_QUOTA_EXCEEDED`, then 404 for a source file with missing bytes or not an owner library file. A failure while copying rolls back and deletes the new files.
 
 #### Scenario: content-sharing/R8-S1 Every invalid link gives the identical 404 and writes nothing
 - **GIVEN** teacher A with the course "English B1" holding the lessons "Greetings" and "Food", a course link C0 (then regenerated to C1, so C0 is old), a lesson link L1 on "Food" (then disabled), teacher D with the course "Курс D" holding the lesson "Drinks D" and a course link C2 (D is then deactivated), and a logged-in teacher B with a course of the same language pair
