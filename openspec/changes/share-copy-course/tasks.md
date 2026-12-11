@@ -22,9 +22,9 @@ Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@Display
 - [x] 3.1 Course-level file list in `MediaCopier`: the distinct owner library files of all lessons of a course, the same fail-closed check, one `copy` call for the list (design 4); verify R9-S3, R9-S11, R9-S12, R10-S8, R10-S9, R10-S10 and R10-S11 pass at that level.
 - [x] 3.2 Course-copy path in `LessonCopier`: lessons in source order with the source positions, parts and items with the media id map, the #373 lesson copy and the #372 own copy unchanged (design 5); verify R9-S1, R9-S2 and the existing `content-copy` and R7 tests pass.
 - [x] 3.3 Create-within method in `CourseService` (limit, insert, `TITLE_TAKEN` translation without a second lock) used by `create` and by the copy (design 2); verify the existing `courses` R1 tests pass.
-- [ ] 3.4 `ShareCopyService.copyCourse` and the `copyCourse` endpoint: the link inside the transaction (course link only), the lock order, the re-check after the lock, the limit, title and quota checks before any file write, replace the stub (design 1, 2, 3, 6, 7); verify R9-S1 to R9-S12 and R10-S1 to R10-S11 pass.
-- [ ] 3.5 Rate limit: the copy-course path joins the share limiter and the `RateLimitFilter` comment names it (design 8); verify R10-S13 passes and the existing share rate-limit tests still pass.
-- [ ] 3.6 Run the full backend test suite and `scripts/check-scenario-coverage.sh`; confirm no log line or exception message carries a token, a hash, a link, a title or a text.
+- [x] 3.4 `ShareCopyService.copyCourse` and the `copyCourse` endpoint: the link inside the transaction (course link only), the lock order, the re-check after the lock, the limit, title and quota checks before any file write, replace the stub (design 1, 2, 3, 6, 7); verify R9-S1 to R9-S12 and R10-S1 to R10-S11 pass.
+- [x] 3.5 Rate limit: the copy-course path joins the share limiter and the `RateLimitFilter` comment names it (design 8); verify R10-S13 passes and the existing share rate-limit tests still pass.
+- [x] 3.6 Run the full backend test suite and `scripts/check-scenario-coverage.sh`; confirm no log line or exception message carries a token, a hash, a link, a title or a text.
 
 ## Workflow follow-up
 
