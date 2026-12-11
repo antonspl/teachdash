@@ -48,12 +48,27 @@ public class MediaCopier {
 	 */
 	@Transactional(propagation = Propagation.MANDATORY, readOnly = true)
 	public List<MediaFile> sourceFiles(UUID lessonId, UUID ownerId, Set<UUID> payloadMediaIds) {
-		List<MediaFile> library = files.findLibraryFilesOfLesson(lessonId, ownerId);
+		return requireLibrary(
+				files.findLibraryFilesOfLesson(lessonId, ownerId),
+				files.linkedMediaIdsOfLesson(lessonId, ownerId),
+				payloadMediaIds);
+	}
+
+	/** As {@link #sourceFiles}, for all lessons of the course: the files are distinct across lessons. */
+	@Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+	public List<MediaFile> sourceFilesOfCourse(UUID courseId, UUID ownerId, Set<UUID> payloadMediaIds) {
+		return requireLibrary(
+				files.findLibraryFilesOfCourse(courseId, ownerId),
+				files.linkedMediaIdsOfCourse(courseId, ownerId),
+				payloadMediaIds);
+	}
+
+	private static List<MediaFile> requireLibrary(List<MediaFile> library, List<UUID> linked, Set<UUID> payloadMediaIds) {
 		Set<UUID> allowed = new HashSet<>();
 		for (MediaFile file : library) {
 			allowed.add(file.id());
 		}
-		if (!allowed.containsAll(files.linkedMediaIdsOfLesson(lessonId, ownerId)) || !allowed.containsAll(payloadMediaIds)) {
+		if (!allowed.containsAll(linked) || !allowed.containsAll(payloadMediaIds)) {
 			throw ApiException.notFound();
 		}
 		return library;

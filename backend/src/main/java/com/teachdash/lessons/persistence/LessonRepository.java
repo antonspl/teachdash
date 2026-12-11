@@ -65,6 +65,21 @@ public class LessonRepository {
 				.single();
 	}
 
+	public void insertAtPosition(UUID id, UUID teacherId, UUID courseId, String title, int position, Instant now) {
+		jdbc.sql("""
+				insert into lessons (id, teacher_id, title, created_at, updated_at, course_id, position)
+				values (:id, :teacherId, :title, :createdAt, :updatedAt, :courseId, :position)
+				""")
+				.param("id", id)
+				.param("teacherId", teacherId)
+				.param("title", title)
+				.param("createdAt", Timestamp.from(now))
+				.param("updatedAt", Timestamp.from(now))
+				.param("courseId", courseId)
+				.param("position", position)
+				.update();
+	}
+
 	public List<Lesson> findByCourse(UUID courseId, UUID teacherId) {
 		return jdbc.sql("""
 				select id, teacher_id, title, position, created_at, updated_at

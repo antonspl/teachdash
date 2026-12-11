@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.teachdash.accounts.persistence.UserRepository;
@@ -51,6 +52,16 @@ public class CourseService {
 		// The row lock serialises the limit check, so parallel requests cannot pass it together.
 		users.findActiveByIdForUpdate(teacherId)
 				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
+		return createLocked(teacherId, title, instructionLanguage, targetLanguage);
+	}
+
+	/** The limit check and the insert; the caller holds the teacher's user row lock and the transaction. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Course createLocked(
+			UUID teacherId,
+			String title,
+			String instructionLanguage,
+			String targetLanguage) {
 		if (courses.countByTeacher(teacherId) >= maxPerTeacher) {
 			throw new ApiException(HttpStatus.CONFLICT, "COURSE_LIMIT_REACHED");
 		}
