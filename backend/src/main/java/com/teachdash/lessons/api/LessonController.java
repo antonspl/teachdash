@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.teachdash.common.ApiException;
+import com.teachdash.lessons.api.dto.CopyLessonRequest;
 import com.teachdash.lessons.api.dto.CreateLessonRequest;
 import com.teachdash.lessons.api.dto.LessonResponse;
 import com.teachdash.lessons.api.dto.MoveLessonRequest;
@@ -39,6 +41,16 @@ class LessonController {
 			Principal principal) {
 		UUID teacherId = UUID.fromString(principal.getName());
 		return LessonResponse.from(lessons.create(teacherId, courseId, request.title()));
+	}
+
+	// STUB: pass 2 replaces this with the copy of the lesson.
+	@PostMapping("/api/teacher/courses/{courseId}/lessons/copy")
+	@ResponseStatus(HttpStatus.CREATED)
+	LessonResponse copy(
+			@PathVariable UUID courseId,
+			@Valid @RequestBody CopyLessonRequest request,
+			Principal principal) {
+		throw new ApiException(HttpStatus.NOT_IMPLEMENTED, "NOT_IMPLEMENTED");
 	}
 
 	@GetMapping("/api/teacher/courses/{courseId}/lessons")
