@@ -45,7 +45,7 @@ The page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson'
 
 #### Scenario: web-content-structure/R9-S7 The session ends during a request
 - **GIVEN** a logged-in teacher
-- **WHEN** the lessons request, the parts request, the list request after a create, move or delete, or a create, rename, move or delete request of a part is answered with 401, one per run
+- **WHEN** the lessons request, the parts request, the list request after a move or delete, or a create, rename, move or delete request of a part is answered with 401, one per run
 - **THEN** in every run the session-ended flow of web-auth R6 runs and the login page is shown
 
 #### Scenario: web-content-structure/R9-S8 The tree at 80rem and wider lists the lessons and expands them
@@ -75,7 +75,7 @@ The page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson'
 - **WHEN** the teacher presses "Show lessons", and then closes the drawer in each of four runs: with Escape, with a click on the backdrop, with its close icon button named "Close the lessons", and by picking a part of the current lesson
 - **THEN** the drawer is a modal `<dialog>` named "Lessons" of the tree's width over a backdrop, the page behind it is inert, and opening it puts focus on the current lesson's link
 - **AND** in every run the drawer closes and focus returns to "Show lessons"
-- **AND** picking a part of the current lesson closes the drawer with focus on "Show lessons" and does not scroll the outline (only focus moves, D5)
+- **AND** picking a part of the current lesson closes the drawer, the outline scrolls so that the part's head is visible, and focus is on "Show lessons" (D5: the focus target of a drawer pick)
 - **AND** picking another lesson in the drawer opens that lesson's page, the drawer is closed, and the new page's `h1` has focus
 - **AND** picking a part of another lesson in the drawer follows R9-S12, with the drawer closed
 
@@ -171,7 +171,7 @@ The page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson'
 
 ### Requirement: R11 Rename and move a part
 
-"Rename" SHALL open a dialog with the Title field holding the current title and send `PATCH` on the part. "Up" and "Down" SHALL move a part by one position from its index in the shown list, with `PATCH` on its `/position`, then request the list again while the rows stay on screen. Other part actions and "Add part" SHALL be ignored until a reload after a move, delete or create answers. "Up" SHALL be disabled on the first part and "Down" on the last. Focus SHALL never fall to `<body>`.
+"Rename" SHALL open a dialog with the Title field holding the current title and send `PATCH` on the part. "Up" and "Down" SHALL move a part by one position from its index in the shown list, with `PATCH` on its `/position`, then request the list again while the rows stay on screen. After a move every other part action and "Add part" SHALL be ignored until the reload answers; after a delete, "Up" and "Down" SHALL be ignored until the reload answers. "Up" SHALL be disabled on the first part and "Down" on the last. Focus SHALL never fall to `<body>`.
 
 #### Scenario: web-content-structure/R11-S1 The rename dialog starts with the current title
 - **GIVEN** the list holds the part "Dialogues"
@@ -259,6 +259,7 @@ The page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson'
 - **WHEN** the teacher deletes "Dialogues" and, while the reload is held, presses "Up" on "Quiz", which took its place
 - **THEN** the press is ignored, no position request is sent and no status is shown for it
 - **AND** in a second run where the reload fails with status 500 and the rows stay, pressing "Up" on "Quiz" sends the body `{"position": 1}`, computed from its index in the shown list (2) minus one, and not from its stored position (3)
+- **AND** the alert offers "Try again", which reloads the list
 
 ### Requirement: R12 Delete a part
 
