@@ -86,6 +86,7 @@ export function TitleDialog({
         <TextInput
           label={titleLabel}
           required
+          readOnly={submitting}
           value={title}
           onChange={(value) => {
             setTitle(value)

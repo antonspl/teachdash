@@ -36,3 +36,7 @@
   flex-wrap: wrap;
   gap: var(--space-adjacent);
 }
+
+.add {
+  align-self: flex-start;
+}

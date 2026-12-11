@@ -11,6 +11,8 @@ export type TextInputProps = {
   error?: string
   required?: boolean
   disabled?: boolean
+  // Keeps focus and the value but refuses typing, for a form whose request is running.
+  readOnly?: boolean
   // Turns off spell checking, for an email address.
   spellCheck?: boolean
   // Marks the field invalid with a message shown elsewhere, and the id of that message.
@@ -31,6 +33,7 @@ export function TextInput({
   error,
   required,
   disabled,
+  readOnly,
   spellCheck,
   invalid,
   describedBy,
@@ -54,6 +57,7 @@ export function TextInput({
           autoComplete={autoComplete}
           required={required}
           disabled={disabled}
+          readOnly={readOnly}
           spellCheck={spellCheck}
           aria-invalid={error || invalid ? true : undefined}
           aria-describedby={
