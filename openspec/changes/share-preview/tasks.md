@@ -4,12 +4,12 @@
 
 Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@DisplayName("[<scenario ID>] ...")`, with `// given`, `// when`, `// then`. Create data and sessions directly in SQL or through the session repository (not through the endpoints under test); use Cyrillic data and teacher B for the foreign cases. The media tests set the share grant directly (design 7), except R3-S22 teacher D, R3-S24 and R3-S25 first session, which use the real preview endpoint (red in pass 1 against the stub).
 
-- [ ] 1.1 `content-sharing/R4-S1` to `R4-S5` in `CourseSharePreviewTest` (package `com.teachdash.sharelinks.api`); verify each fails at its THEN step.
-- [ ] 1.2 `content-sharing/R5-S1` to `R5-S3` in `LessonSharePreviewTest`; verify each fails at its THEN step.
-- [ ] 1.3 `content-sharing/R6-S1` to `R6-S3` in `SharePreviewErrorTest`; verify each fails at its THEN step (the 403/401/CSRF parts may already pass, as in share-links D14; keep them as guards and say so in the PR).
-- [ ] 1.4 `content-sharing/R6-S4` and `R6-S5` in `SharePreviewRateLimitTest` (as `JoinLinkRateLimitTest`); verify each fails at its THEN step.
-- [ ] 1.5 `media-files/R3-S20` to `R3-S25` in `SharedMediaReadTest` (package `com.teachdash.media.api`); the existing R3-S7 test is unchanged (only its GIVEN text gained "no share grant"); verify each fails at its THEN step.
-- [ ] 1.6 Add only what the tests need to compile: the stub `ShareController` returning 501 and the `shareGrants` session attribute constant (each marked `STUB`); run the backend tests and `scripts/check-scenario-coverage.sh`; list the stubs in the PR description (no migration). The push and the test review stop belong to the main agent.
+- [x] 1.1 `content-sharing/R4-S1` to `R4-S5` in `CourseSharePreviewTest` (package `com.teachdash.sharelinks.api`); verify each fails at its THEN step.
+- [x] 1.2 `content-sharing/R5-S1` to `R5-S3` in `LessonSharePreviewTest`; verify each fails at its THEN step.
+- [x] 1.3 `content-sharing/R6-S1` to `R6-S3` in `SharePreviewErrorTest`; verify each fails at its THEN step (the 403/401/CSRF parts may already pass, as in share-links D14; keep them as guards and say so in the PR).
+- [x] 1.4 `content-sharing/R6-S4` and `R6-S5` in `SharePreviewRateLimitTest` (as `JoinLinkRateLimitTest`); verify each fails at its THEN step.
+- [x] 1.5 `media-files/R3-S20` to `R3-S25` in `SharedMediaReadTest` (package `com.teachdash.media.api`); the existing R3-S7 test is unchanged (only its GIVEN text gained "no share grant"); verify each fails at its THEN step.
+- [x] 1.6 Add only what the tests need to compile: the stub `ShareController` returning 501 and the `shareGrants` session attribute constant (each marked `STUB`); run the backend tests and `scripts/check-scenario-coverage.sh`; list the stubs in the PR description (no migration). The push and the test review stop belong to the main agent.
 
 ## 2. Engineer approves tests in the PR
 
