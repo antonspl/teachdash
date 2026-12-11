@@ -29,14 +29,14 @@ It does not check access: the caller has already authorised the source lesson (h
 
 Order matters only for the checks the spec fixes: the target course is looked up before the source lesson, because it is a path parameter. To lock in id order the service first reads the source lesson's course id with the caller scope, then locks both courses. After the locks the service reads the source lesson again with the caller scope; when it is gone (a delete of the source lesson takes only the course lock and may have run between the read and the lock), the answer is 404 `NOT_FOUND`, not 500 and not an empty copy. The limit is checked after the locks, so parallel copies into a course one below the limit give one 201 and one 409 (R2-S8).
 
-**D5. Copy by SQL.** Set-based `insert ... select` with new ids generated in the statement, kept in step by a temporary mapping from old to new ids, so a lesson of at most 20 parts and 1000 items (50 per part) is copied in a handful of statements:
+**D5. Copy by SQL.** Set-based `insert ... select` with new ids generated in the statement, new rows paired with the old ones by position (part position, then item position within the part), so a lesson of at most 20 parts and 1000 items (50 per part) is copied in a handful of statements:
 
 1. insert the lesson (new id, same title, `insertAtEnd` position, now);
 2. insert the parts: new id, new lesson id, `title` and `position` kept, now (`parts.title` is not null);
 3. insert the items from the old parts with the new part ids: new id, `type`, `title` (null stays null, `insert ... select title`), `payload` unchanged, `version` 1, `position` kept, now;
 4. insert the `item_media` rows for each new item from the old item's rows, with the same media id.
 
-The copied columns are exactly these: lesson `title`; part `title`, `position`; item `type`, `title`, `payload`, `position`. A column added to these tables later makes the copier fail review, because it is not in the list. Old and new ids are kept in step by a temporary mapping (a CTE or a mapping the repository keeps in memory).
+The copied columns are exactly these: lesson `title`; part `title`, `position`; item `type`, `title`, `payload`, `position`. A column added to these tables later makes the copier fail review, because it is not in the list. Old and new rows are paired by (part position, item position), with no id mapping; the pairing is one-to-one only because of the unique constraints `parts_lesson_position_uq` and `items_part_position_uq`, so dropping either breaks the copy.
 
 The unique positions are deferrable, and positions 1..n are copied as they are, so no shifting is needed. `created_at` and `updated_at` come from the injected `Clock`, truncated to milliseconds as in lesson create. The payload is not re-validated: it was valid when stored, and re-validation would make a copy fail after a validator change.
 
