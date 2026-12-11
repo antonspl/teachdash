@@ -357,6 +357,9 @@ test('[web-course-students/R3-S9] The student is no longer assigned', async () =
     // then the alert and the link to the course show, with no table and no button
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toContain(a.notAssigned)
+    // and a first load moves no focus (web-client R36-S17), so the h1 does not have it
+    expect(document.activeElement).toBe(document.body)
+    expect(document.activeElement).not.toBe(h1())
     expect(
       screen.getByRole('link', { name: a.toCourse }).getAttribute('href'),
     ).toBe('/teacher/courses/c1')
@@ -397,6 +400,16 @@ test('[web-course-students/R3-S9] The student is no longer assigned', async () =
   expect(within(screen.getByRole('main')).queryByRole('button')).toBeNull()
   expect(screen.getByRole('link', { name: a.toCourse })).toBeTruthy()
   expect(h1().textContent).toBe('Lessons for Anna Smith')
+  await waitFor(() => expect(document.activeElement).toBe(h1()))
+
+  cleanup()
+  fetchMock.mockReset()
+
+  // and in a third run the name link on the course page leads to the 404 and the h1 takes focus
+  backend({ [LESSONS]: () => problem(404, 'NOT_FOUND') })
+  open(undefined, '/teacher/courses/c1')
+  fireEvent.click(await screen.findByRole('link', { name: 'Anna Smith' }))
+  expect(await screen.findByText(a.notAssigned)).toBeTruthy()
   await waitFor(() => expect(document.activeElement).toBe(h1()))
 })
 
