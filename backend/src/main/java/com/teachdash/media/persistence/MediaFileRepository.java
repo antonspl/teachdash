@@ -111,6 +111,28 @@ public class MediaFileRepository {
 				.optional();
 	}
 
+	/** A library file used by an item of a lesson of its owner teacher, whether or not the owner is active; never an answer file. */
+	public Optional<MediaFile> findForAdmin(UUID id) {
+		return jdbc.sql("""
+				select m.id, m.teacher_id, m.student_id, m.kind, m.content_type, m.size_bytes, m.sha256, m.storage_key,
+				       m.created_at
+				from media_files m
+				where m.id = :id
+				  and m.student_id is null
+				  and exists (
+				    select 1
+				    from item_media im
+				    join items i on i.id = im.item_id
+				    join parts p on p.id = i.part_id
+				    join lessons l on l.id = p.lesson_id
+				    where im.media_id = m.id
+				      and l.teacher_id = m.teacher_id)
+				""")
+				.param("id", id)
+				.query(MEDIA_FILE)
+				.optional();
+	}
+
 	/** A library file used by an item of the course or lesson of a live link, with an active owner, whose token hash is given. */
 	public Optional<MediaFile> findShared(UUID id, Collection<String> tokenHashes) {
 		return jdbc.sql("""
