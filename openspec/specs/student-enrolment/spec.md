@@ -588,7 +588,7 @@ otherwise. An invalid link MUST get 410 with code `LINK_INVALID` and change noth
 - **THEN** both responses are 410 with code `LINK_INVALID`, and the student still has no teacher
 
 ### Requirement: R11 Join endpoints are rate limited
-The join-link preview and join endpoints SHALL be limited per client IP, each with its own
+The join-link preview and join endpoints SHALL be limited per client IP key (accounts R14: the full address for IPv4, the /64 prefix for IPv6), each with its own
 configurable number of requests per configurable window. A request over the limit MUST get
 429 with code `RATE_LIMITED` and a `Retry-After` header in seconds, and change nothing.
 Requests from other IPs and to other endpoints SHALL NOT be affected. Rejected requests
@@ -613,6 +613,11 @@ count towards the limit, whatever their response.
 - **GIVEN** a join limit of 2 requests per 10 minutes, teacher A with a join link, and a client from one IP that has used up the join limit
 - **WHEN** the client joins through the link with a new email, sending the request to the join path with one letter percent-encoded (`/api/join-links/joi%6E`)
 - **THEN** the response is 429 with code `RATE_LIMITED`, and no account is created
+
+#### Scenario: student-enrolment/R11-S5 An IPv6 client is limited by its /64 prefix
+- **GIVEN** a join limit of 2 requests per 10 minutes, and teacher A with a join link
+- **WHEN** a client joins through the link with an unknown token twice from one IPv6 address, then from another address in the same /64, and then from an address in a different /64
+- **THEN** the first two responses are 410, the third is 429 with code `RATE_LIMITED`, and the fourth is 410
 
 ### Requirement: R12 Teacher issues password reset links for own students
 A teacher SHALL be able to issue a password reset link for a student assigned to them,
