@@ -106,6 +106,34 @@ class ShareCopyMediaTest extends ShareCopyApiTest {
 	}
 
 	@Test
+	@DisplayName("[content-sharing/R8-S8] A source file whose stored bytes differ in size from its row is a 404 and leaves no new bytes")
+	void aSourceFileWhoseStoredBytesDifferInSizeIsA404AndLeavesNoNewBytes() throws Exception {
+		// given a lesson link to a lesson with the image files P and S, where the stored bytes of S are shorter than its row says
+		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
+		UUID course = createCourse(teacherA, "English B1", "en", "en");
+		UUID lesson = createLesson(teacherA, course, "Greetings", 1);
+		UUID part = createPart(teacherA, lesson, "Look", 1);
+		imageItem(teacherA, part, image(teacherA, 300, 1).id(), 1);
+		MediaRow truncated = image(teacherA, 200, 2);
+		imageItem(teacherA, part, truncated.id(), 2);
+		String token = insertLessonLink(teacherA, lesson);
+		java.nio.file.Files.write(storageRoot().resolve(truncated.storageKey()), bytes(50, 2));
+		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
+		UUID target = createCourse(teacherB, "Мой английский", "en", "en");
+		TestClient clientB = loggedInAs("b@example.com");
+		Set<String> keysBefore = new HashSet<>(storedKeys());
+		Written before = written();
+
+		// when teacher B copies the lesson
+		Response response = copyShared(clientB, token, lesson, target);
+
+		// then the response is 404 NOT_FOUND, nothing is written and no new stored file remains
+		response.then().statusCode(404).body("code", equalTo("NOT_FOUND")).body("$", not(hasKey("errors")));
+		assertEquals(before, written());
+		assertEquals(keysBefore, new HashSet<>(storedKeys()));
+	}
+
+	@Test
 	@DisplayName("[content-sharing/R8-S9] A failure while copying files rolls everything back")
 	void aFailureWhileCopyingFilesRollsEverythingBack() {
 		// given a lesson link to a lesson with two image items (files P and Q)
