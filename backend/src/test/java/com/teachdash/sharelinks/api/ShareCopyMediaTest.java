@@ -106,7 +106,7 @@ class ShareCopyMediaTest extends ShareCopyApiTest {
 	}
 
 	@Test
-	@DisplayName("[content-sharing/R8-S8] A source file whose stored bytes differ in size from its row is a 404 and leaves no new bytes")
+	@DisplayName("[content-sharing/R8-S16] A source file whose stored bytes differ in size from its row is a 404 and leaves no new bytes")
 	void aSourceFileWhoseStoredBytesDifferInSizeIsA404AndLeavesNoNewBytes() throws Exception {
 		// given a lesson link to a lesson with the image files P and S, where the stored bytes of S are shorter than its row says
 		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
