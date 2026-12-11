@@ -157,11 +157,31 @@ public abstract class ShareCopyCourseApiTest extends ShareCopyApiTest {
 			LessonContent copy = copies.get(i);
 			assertEquals(original.title(), copy.title());
 			assertEquals(original.position(), copy.position());
-			assertEquals(shapeWithMedia(original, newMediaIds), shapeWithMedia(copy, Map.of()));
+			assertEquals(shapeWithMedia(atVersionOne(original), newMediaIds), shapeWithMedia(copy, Map.of()));
 			assertEquals(Set.of(owner), ownersOf(copy));
 			Set<UUID> shared = new HashSet<>(copy.ids());
 			shared.retainAll(originalIds);
 			assertTrue(shared.isEmpty(), "ids shared with the original");
 		}
+	}
+
+	/** The lesson with every item at version 1, as a copied item starts. */
+	private static LessonContent atVersionOne(LessonContent lesson) {
+		List<PartContent> parts = lesson.parts().stream()
+				.map(part -> new PartContent(
+						part.id(),
+						part.title(),
+						part.position(),
+						part.items().stream()
+								.map(item -> new ItemContent(
+										item.id(),
+										item.type(),
+										item.title(),
+										item.payload(),
+										item.position(),
+										1))
+								.toList()))
+				.toList();
+		return new LessonContent(lesson.id(), lesson.title(), lesson.position(), parts);
 	}
 }

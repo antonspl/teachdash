@@ -65,7 +65,6 @@ class ShareCopyCourseRefusalTest extends ShareCopyCourseApiTest {
 				copyCourse(clientB, random43, "Copy"),
 				copyCourse(clientB, random64, "Copy"));
 		CourseWritten after = courseWritten();
-		Response valid = copyCourse(clientB, c1, "Copy");
 
 		// then all five responses are 404 with code NOT_FOUND, no errors property, bodies equal apart from instance, none naming a title, a teacher or a language
 		assertEquals(5, responses.size());
@@ -75,6 +74,7 @@ class ShareCopyCourseRefusalTest extends ShareCopyCourseApiTest {
 		assertEquals(2, countCourses(teacherB));
 		assertEquals(before, after);
 		// and copying with C1 and the title "Copy" is 201
+		Response valid = copyCourse(clientB, c1, "Copy");
 		valid.then().statusCode(201);
 	}
 
