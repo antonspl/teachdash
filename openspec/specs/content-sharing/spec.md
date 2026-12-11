@@ -270,12 +270,12 @@ The copy endpoint SHALL refuse a request as a whole, writing nothing, in this or
 - **THEN** the response is 404 with code `NOT_FOUND` and no `errors` property (not 409 `MEDIA_QUOTA_EXCEEDED`), and nothing is written (no lesson, part, item, `item_media` or `media_files` row, no stored file, `usedBytes` still 4900)
 
 #### Scenario: content-sharing/R8-S16 A source file whose stored bytes differ in size from its row is a 404 and leaves no new bytes
-- **GIVEN** teacher A with a lesson link to a lesson with an image item whose stored bytes are shorter than its `media_files` row says, and a logged-in teacher B with a course of the same language pair
-- **WHEN** teacher B copies the lesson with the link
-- **THEN** the response is 404 with code `NOT_FOUND` and no `errors` property, nothing is written and no new stored file remains (the partly written copy is deleted on rollback)
+- **GIVEN** teacher A with a lesson link to a lesson with an image item whose stored bytes are shorter than its `media_files` row says, a lesson link to a second lesson whose image file's stored bytes are longer than its row says, and a logged-in teacher B with a course of the same language pair
+- **WHEN** teacher B copies each lesson with its link
+- **THEN** each response is 404 with code `NOT_FOUND` and no `errors` property, nothing is written and no new stored file remains (the partly written copy is deleted on rollback)
 
 #### Scenario: content-sharing/R8-S17 An item with a corrupt payload or an unknown type refuses the copy with the uniform 404
-- **GIVEN** teacher A with lessons whose item payload has a `mediaId` that is not a UUID, a null `mediaId`, or an item with an unknown type, a link to each, and a logged-in teacher B with a course of the same language pair
+- **GIVEN** teacher A with lessons whose item payload has a `mediaId` that is not a UUID, a null `mediaId`, a label-pictures item with `"pictures": null` or a null picture element, or an item with an unknown type, a link to each, and a logged-in teacher B with a course of the same language pair
 - **WHEN** teacher B copies each lesson with the link
 - **THEN** each response is the uniform 404 `NOT_FOUND` of R6 and nothing is written
 
