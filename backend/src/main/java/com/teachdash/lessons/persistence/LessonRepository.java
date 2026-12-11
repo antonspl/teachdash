@@ -173,4 +173,34 @@ public class LessonRepository {
 				.query(String.class)
 				.optional();
 	}
+
+	public Optional<UUID> findCourseId(UUID lessonId, UUID teacherId) {
+		return jdbc.sql("select course_id from lessons where id = :lessonId and teacher_id = :teacherId")
+				.param("lessonId", lessonId)
+				.param("teacherId", teacherId)
+				.query(UUID.class)
+				.optional();
+	}
+
+	public boolean lockLesson(UUID lessonId, UUID teacherId) {
+		return jdbc.sql("select id from lessons where id = :lessonId and teacher_id = :teacherId for update")
+				.param("lessonId", lessonId)
+				.param("teacherId", teacherId)
+				.query(UUID.class)
+				.optional()
+				.isPresent();
+	}
+
+	public Optional<Boolean> sameLanguagePair(UUID targetCourseId, UUID sourceCourseId) {
+		return jdbc.sql("""
+				select t.instruction_language = s.instruction_language
+				       and t.target_language is not distinct from s.target_language
+				from courses t, courses s
+				where t.id = :targetCourseId and s.id = :sourceCourseId
+				""")
+				.param("targetCourseId", targetCourseId)
+				.param("sourceCourseId", sourceCourseId)
+				.query(Boolean.class)
+				.optional();
+	}
 }

@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -23,6 +24,8 @@ public class LessonService {
 
 	private final LessonRepository lessons;
 
+	private final LessonCopier copier;
+
 	private final Clock clock;
 
 	private final int maxPerCourse;
@@ -30,10 +33,12 @@ public class LessonService {
 	LessonService(
 			UserRepository users,
 			LessonRepository lessons,
+			LessonCopier copier,
 			Clock clock,
 			@Value("${teachdash.lessons.max-per-course}") int maxPerCourse) {
 		this.users = users;
 		this.lessons = lessons;
+		this.copier = copier;
 		this.clock = clock;
 		this.maxPerCourse = maxPerCourse;
 	}
@@ -53,6 +58,37 @@ public class LessonService {
 		UUID id = UUID.randomUUID();
 		int position = lessons.insertAtEnd(id, teacherId, courseId, title, now);
 		return new Lesson(id, teacherId, title, position, now, now);
+	}
+
+	@Transactional
+	public Lesson copyOwn(UUID teacherId, UUID targetCourseId, UUID sourceLessonId) {
+		users.findActiveByIdForUpdate(teacherId)
+				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
+		if (!lessons.courseExists(targetCourseId, teacherId)) {
+			throw ApiException.notFound();
+		}
+		UUID sourceCourseId = lessons.findCourseId(sourceLessonId, teacherId).orElseThrow(ApiException::notFound);
+		// Courses are locked in id order to avoid a deadlock between two copies in opposite directions.
+		List<UUID> courseIds = sourceCourseId.equals(targetCourseId)
+				? List.of(targetCourseId)
+				: Stream.of(sourceCourseId, targetCourseId).sorted().toList();
+		for (UUID courseId : courseIds) {
+			if (!lessons.lockCourse(courseId, teacherId)) {
+				throw ApiException.notFound();
+			}
+		}
+		// The source lesson may have been deleted between the first read and the locks.
+		if (!lessons.lockLesson(sourceLessonId, teacherId)) {
+			throw ApiException.notFound();
+		}
+		boolean samePair = lessons.sameLanguagePair(targetCourseId, sourceCourseId).orElseThrow(ApiException::notFound);
+		if (!samePair) {
+			throw new ApiException(HttpStatus.CONFLICT, "LANGUAGE_PAIR_MISMATCH");
+		}
+		if (lessons.countInCourse(targetCourseId) >= maxPerCourse) {
+			throw new ApiException(HttpStatus.CONFLICT, "LESSON_LIMIT_REACHED");
+		}
+		return copier.copy(sourceLessonId, teacherId, targetCourseId, teacherId);
 	}
 
 	@Transactional
