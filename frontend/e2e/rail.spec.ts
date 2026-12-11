@@ -1630,6 +1630,7 @@ test('[web-client/R36-S3] Courses and Students are current on their own routes o
   const profile = nav.getByRole('button', { name: en.header.profile })
   for (const [path, current] of [
     ['/teacher', courses],
+    ['/teacher/courses/c1/lessons/l1', courses],
     ['/teacher/students', students],
     ['/profile', profile],
   ] as const) {
