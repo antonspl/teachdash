@@ -22,6 +22,7 @@ class RateLimitFilterIpKeyTest {
 	void anIpv4AddressIsKeyedByTheFullAddress() {
 		assertNotEquals(RateLimitFilter.ipKey("203.0.113.5"), RateLimitFilter.ipKey("203.0.113.6"));
 		assertNotEquals(RateLimitFilter.ipKey("::ffff:203.0.113.5"), RateLimitFilter.ipKey("::ffff:203.0.113.6"));
+		assertEquals(RateLimitFilter.ipKey("203.0.113.5"), RateLimitFilter.ipKey("::ffff:203.0.113.5"));
 	}
 
 	@Test
