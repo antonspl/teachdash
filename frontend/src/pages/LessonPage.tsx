@@ -9,19 +9,24 @@ import {
 import { ApiError } from '../api/client'
 import { getCourse } from '../api/courses'
 import { listLessons, type Lesson } from '../api/lessons'
-import { listParts, type Part } from '../api/parts'
+import { listParts, movePart, type Part } from '../api/parts'
 import { FrameBanner } from '../ui/AppFrame'
 import { BuilderHeader } from '../ui/BuilderHeader'
 import { Button } from '../ui/Button'
 import { ErrorWithRetry } from '../ui/ErrorWithRetry'
 import { LessonTree, type TreeParts } from '../ui/LessonTree'
 import { BuilderBody, Page } from '../ui/Page'
-import { PartHead, PartList } from '../ui/PartOutline'
+import { AddPartRow, PartHead, PartList } from '../ui/PartOutline'
 import { StatusMessage } from '../ui/StatusMessage'
 import { Text } from '../ui/Text'
 import { TextLink } from '../ui/TextLink'
 import { TreeDrawer, TreePane } from '../ui/TreePane'
 import { TREE_IN_PLACE_QUERY, useMediaQuery } from '../ui/useMediaQuery'
+import {
+  CreatePartDialog,
+  DeletePartDialog,
+  RenamePartDialog,
+} from './PartDialogs'
 import { useLessonTree } from './useLessonTree'
 
 // What the link that opened the page passes: the titles, so the h1 and the course name exist
@@ -41,6 +46,21 @@ function readState(state: unknown): LinkState {
 
 function isNotFound(failure: unknown) {
   return failure instanceof ApiError && failure.status === 404
+}
+
+type Status =
+  | { kind: 'created' | 'renamed' | 'deleted'; title: string }
+  | { kind: 'moved'; title: string; position: number; total: number }
+  | { kind: 'gone' }
+  | { kind: 'error' }
+
+type PartButton = 'rename' | 'up' | 'down' | 'delete'
+
+// The backend numbers positions 1..n without gaps, so a local removal renumbers the rest.
+function without(list: Part[], goneId: string) {
+  return list
+    .filter((part) => part.id !== goneId)
+    .map((part, index) => ({ ...part, position: index + 1 }))
 }
 
 export function LessonPage() {
@@ -80,21 +100,43 @@ function LessonView({
   // "Hide" is a state of this page: another lesson or a return starts shown (R9-S10).
   const [hidden, setHidden] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [status, setStatus] = useState<Status>()
+  // The list reload after an action failed: the rows stay and an alert offers "Try again".
+  const [listError, setListError] = useState(false)
+  const [listRetrying, setListRetrying] = useState(false)
+  const [creating, setCreating] = useState<{ opener: HTMLButtonElement }>()
+  const [renaming, setRenaming] = useState<{
+    part: Part
+    opener: HTMLButtonElement
+  }>()
+  const [deleting, setDeleting] = useState<{
+    part: Part
+    opener: HTMLButtonElement
+  }>()
+  // Bumped when focus must be set after the render that follows an answer.
+  const [, setSettled] = useState(0)
 
   const mounted = useRef(false)
   const loadSeq = useRef(0)
+  const partsSeq = useRef(0)
+  // Set from a move press until the list reload that follows it has answered ("move": every
+  // part action is ignored), and from a delete answer until its reload has answered
+  // ("reload": only Up and Down are ignored).
+  const lock = useRef<'move' | 'reload'>(undefined)
   // Set once the person has acted (Try again), so a not-found that follows is a view change.
   const acted = useRef(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const retryButton = useRef<HTMLButtonElement>(null)
-  // Slice 3's "Add part" button takes this ref; until it exists focus falls back to the h1.
   const addButton = useRef<HTMLButtonElement>(null)
+  const listRetry = useRef<HTMLButtonElement>(null)
   const showButton = useRef<HTMLButtonElement>(null)
   const hideButton = useRef<HTMLButtonElement>(null)
   const currentLink = useRef<HTMLAnchorElement>(null)
   const body = useRef<HTMLDivElement>(null)
   // The part heads by id, to scroll to them and focus them.
   const [heads] = useState(() => new Map<string, HTMLHeadingElement>())
+  // The part buttons by kind and part id, to give them focus.
+  const [partButtons] = useState(() => new Map<string, HTMLButtonElement>())
   // Focus to give once the render that follows has finished.
   const pendingFocus = useRef<() => void>(undefined)
 
@@ -162,6 +204,187 @@ function LessonView({
         (addButton.current ?? heading.current)?.focus()
     }
   }
+
+  function partButton(kind: PartButton, id: string) {
+    return partButtons.get(`${kind}:${id}`)
+  }
+
+  // The lesson is gone (a 404 on a create, a part action or a reload): the not-found state
+  // replaces the page and its h1 takes the focus the removed controls leave.
+  function showGone() {
+    acted.current = true
+    loadSeq.current++
+    partsSeq.current++
+    pendingFocus.current = () => heading.current?.focus()
+    setCreating(undefined)
+    setRenaming(undefined)
+    setDeleting(undefined)
+    setGone(true)
+    setSettled((count) => count + 1)
+  }
+
+  // Requests the list again; the rows stay on screen meanwhile. A newer request or an
+  // unmount drops this answer ('stale').
+  async function reloadParts(): Promise<Part[] | 'failed' | 'gone' | 'stale'> {
+    const seq = ++partsSeq.current
+    let list: Part[] | undefined
+    let failure: unknown
+    try {
+      list = await listParts(courseId, lessonId)
+    } catch (caught) {
+      failure = caught
+    }
+    if (!mounted.current || seq !== partsSeq.current) {
+      return 'stale'
+    }
+    if (list) {
+      setParts(list)
+      setListError(false)
+      return list
+    }
+    if (isNotFound(failure)) {
+      showGone()
+      return 'gone'
+    }
+    setListError(true)
+    return 'failed'
+  }
+
+  // The list reload that "Try again" runs under the alert; focus on the button moves to
+  // "Add part" once the alert is gone.
+  async function retryList() {
+    if (listRetrying) return
+    const hadFocus = document.activeElement === listRetry.current
+    setListRetrying(true)
+    const result = await reloadParts()
+    if (!mounted.current) return
+    setListRetrying(false)
+    if (hadFocus && Array.isArray(result)) {
+      pendingFocus.current = () => addButton.current?.focus()
+      setSettled((count) => count + 1)
+    }
+  }
+
+  // After a part is gone: the next part's head, else the previous part's, else "Add part".
+  function focusAfterGone(list: Part[], goneId: string) {
+    const index = list.findIndex((part) => part.id === goneId)
+    const neighbour = list[index + 1] ?? list[index - 1]
+    pendingFocus.current = () =>
+      ((neighbour && heads.get(neighbour.id)) || addButton.current)?.focus()
+  }
+
+  // Removes a part that the backend no longer has and says so; the caller reloads the list.
+  function dropGone(goneId: string) {
+    if (parts === undefined) return
+    focusAfterGone(parts, goneId)
+    setParts(without(parts, goneId))
+    setStatus({ kind: 'gone' })
+  }
+
+  function onCreated(created: Part) {
+    if (!mounted.current) return
+    // A reload that started earlier must not bring the old list back.
+    partsSeq.current++
+    setParts((current) => {
+      const next = [...(current ?? [])]
+      next.splice(
+        Math.max(0, Math.min(created.position - 1, next.length)),
+        0,
+        created,
+      )
+      return next
+    })
+    setStatus({ kind: 'created', title: created.title })
+    setCreating(undefined)
+  }
+
+  function onRenamed(renamed: Part) {
+    if (!mounted.current) return
+    partsSeq.current++
+    setParts((current) =>
+      current?.map((part) => (part.id === renamed.id ? renamed : part)),
+    )
+    setStatus({ kind: 'renamed', title: renamed.title })
+    setRenaming(undefined)
+  }
+
+  // Delete answered 404 or rename answered 404: the part is already gone.
+  function onPartGone(goneId: string, close: () => void) {
+    if (!mounted.current) return
+    lock.current = 'reload'
+    dropGone(goneId)
+    close()
+    void reloadParts().then(() => {
+      lock.current = undefined
+    })
+  }
+
+  function onDeleted(deleted: Part) {
+    if (!mounted.current || parts === undefined) return
+    lock.current = 'reload'
+    focusAfterGone(parts, deleted.id)
+    setParts(without(parts, deleted.id))
+    setStatus({ kind: 'deleted', title: deleted.title })
+    setDeleting(undefined)
+    void reloadParts().then(() => {
+      lock.current = undefined
+    })
+  }
+
+  // The target is the part's index in the shown list plus or minus one, never its stored
+  // position. Every part action is ignored until the reload that follows has answered.
+  async function onMove(part: Part, direction: 'up' | 'down') {
+    if (lock.current || parts === undefined) return
+    lock.current = 'move'
+    setStatus(undefined)
+    const index = parts.findIndex((item) => item.id === part.id)
+    let moved: Part | undefined
+    let failure: unknown
+    try {
+      moved = await movePart(
+        courseId,
+        lessonId,
+        part.id,
+        index + 1 + (direction === 'up' ? -1 : 1),
+      )
+    } catch (caught) {
+      failure = caught
+    }
+    if (!mounted.current) return
+    const partGone = failure !== undefined && isNotFound(failure)
+    if (partGone) {
+      dropGone(part.id)
+      setSettled((count) => count + 1)
+    } else if (failure !== undefined) {
+      setStatus({ kind: 'error' })
+    }
+    const result = await reloadParts()
+    if (!mounted.current) return
+    lock.current = undefined
+    if (result === 'gone') return
+    if (moved && Array.isArray(result)) {
+      setStatus({
+        kind: 'moved',
+        title: moved.title,
+        position: moved.position,
+        total: result.length,
+      })
+    }
+    if (!partGone) {
+      // The pressed button, else the other one when the move disabled it.
+      const other = direction === 'up' ? 'down' : 'up'
+      pendingFocus.current = () => {
+        const pressed = partButton(direction, part.id)
+        ;(pressed && !pressed.disabled
+          ? pressed
+          : (partButton(other, part.id) ?? addButton.current)
+        )?.focus()
+      }
+    }
+    setSettled((count) => count + 1)
+  }
+
+  const moveLocked = () => lock.current === 'move'
 
   const lesson = lessons?.find((item) => item.id === lessonId)
   const notFound = gone || (lessons !== undefined && lesson === undefined)
@@ -368,25 +591,175 @@ function LessonView({
           />
         ) : parts === undefined ? (
           <Text>{t('ui.loading')}</Text>
-        ) : parts.length === 0 ? (
-          <Text>{t('parts.empty')}</Text>
         ) : (
-          <PartList label={t('parts.listLabel')}>
-            {parts.map((part) => (
-              <PartHead
-                key={part.id}
-                title={part.title}
-                headingRef={(element) => {
-                  if (element) {
-                    heads.set(part.id, element)
-                  } else {
-                    heads.delete(part.id)
-                  }
-                }}
+          <>
+            {status &&
+            !(
+              listError &&
+              status.kind !== 'gone' &&
+              status.kind !== 'error'
+            ) ? (
+              status.kind === 'gone' || status.kind === 'error' ? (
+                <StatusMessage tone="danger">
+                  {status.kind === 'gone'
+                    ? t('parts.errors.gone')
+                    : t('errors.generic')}
+                </StatusMessage>
+              ) : (
+                <StatusMessage tone="success">
+                  {status.kind === 'moved'
+                    ? t('parts.moved', status)
+                    : t(`parts.${status.kind}`, { title: status.title })}
+                </StatusMessage>
+              )
+            ) : null}
+            {listError ? (
+              <ErrorWithRetry
+                message={t('parts.loadFailed')}
+                retryVariant="secondary"
+                busy={listRetrying}
+                retryRef={listRetry}
+                onRetry={() => void retryList()}
               />
-            ))}
-          </PartList>
+            ) : null}
+            {parts.length === 0 ? (
+              <Text>{t('parts.empty')}</Text>
+            ) : (
+              <PartList label={t('parts.listLabel')}>
+                {parts.map((part, index) => {
+                  const button =
+                    (kind: PartButton) =>
+                    (element: HTMLButtonElement | null) => {
+                      if (element) {
+                        partButtons.set(`${kind}:${part.id}`, element)
+                      } else {
+                        partButtons.delete(`${kind}:${part.id}`)
+                      }
+                    }
+                  return (
+                    <PartHead
+                      key={part.id}
+                      title={part.title}
+                      headingRef={(element) => {
+                        if (element) {
+                          heads.set(part.id, element)
+                        } else {
+                          heads.delete(part.id)
+                        }
+                      }}
+                      deleteAction={
+                        <Button
+                          ref={button('delete')}
+                          variant="muted"
+                          ariaLabel={t('parts.delete.actionFor', {
+                            title: part.title,
+                          })}
+                          onClick={(event) => {
+                            if (moveLocked()) return
+                            setStatus(undefined)
+                            setDeleting({ part, opener: event.currentTarget })
+                          }}
+                        >
+                          {t('parts.delete.action')}
+                        </Button>
+                      }
+                      actions={
+                        <>
+                          <Button
+                            ref={button('rename')}
+                            variant="muted"
+                            ariaLabel={t('parts.rename.actionFor', {
+                              title: part.title,
+                            })}
+                            onClick={(event) => {
+                              if (moveLocked()) return
+                              setStatus(undefined)
+                              setRenaming({ part, opener: event.currentTarget })
+                            }}
+                          >
+                            {t('parts.rename.action')}
+                          </Button>
+                          <Button
+                            ref={button('up')}
+                            variant="muted"
+                            disabled={index === 0}
+                            ariaLabel={t('parts.move.upFor', {
+                              title: part.title,
+                            })}
+                            onClick={() => void onMove(part, 'up')}
+                          >
+                            {t('parts.move.up')}
+                          </Button>
+                          <Button
+                            ref={button('down')}
+                            variant="muted"
+                            disabled={index === parts.length - 1}
+                            ariaLabel={t('parts.move.downFor', {
+                              title: part.title,
+                            })}
+                            onClick={() => void onMove(part, 'down')}
+                          >
+                            {t('parts.move.down')}
+                          </Button>
+                        </>
+                      }
+                    />
+                  )
+                })}
+              </PartList>
+            )}
+            <AddPartRow>
+              <Button
+                ref={addButton}
+                variant="quiet"
+                icon="plus"
+                onClick={(event) => {
+                  if (moveLocked()) return
+                  setStatus(undefined)
+                  setCreating({ opener: event.currentTarget })
+                }}
+              >
+                {t('parts.add')}
+              </Button>
+            </AddPartRow>
+          </>
         )}
+        {creating ? (
+          <CreatePartDialog
+            courseId={courseId}
+            lessonId={lessonId}
+            opener={creating.opener}
+            onCancel={() => setCreating(undefined)}
+            onCreated={onCreated}
+            onNotFound={showGone}
+          />
+        ) : null}
+        {renaming ? (
+          <RenamePartDialog
+            courseId={courseId}
+            lessonId={lessonId}
+            part={renaming.part}
+            opener={renaming.opener}
+            onCancel={() => setRenaming(undefined)}
+            onRenamed={onRenamed}
+            onGone={() =>
+              onPartGone(renaming.part.id, () => setRenaming(undefined))
+            }
+          />
+        ) : null}
+        {deleting ? (
+          <DeletePartDialog
+            courseId={courseId}
+            lessonId={lessonId}
+            part={deleting.part}
+            opener={deleting.opener}
+            onCancel={() => setDeleting(undefined)}
+            onDeleted={() => onDeleted(deleting.part)}
+            onGone={() =>
+              onPartGone(deleting.part.id, () => setDeleting(undefined))
+            }
+          />
+        ) : null}
         {drawerShown ? (
           <TreeDrawer
             id={treeId}

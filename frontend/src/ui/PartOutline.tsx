@@ -44,3 +44,9 @@ export function PartHead({
     </li>
   )
 }
+
+// The row after the last part (or after the empty text) that holds "Add part": it keeps the
+// button's own width instead of the body's full width.
+export function AddPartRow({ children }: { children: ReactNode }) {
+  return <div className={styles.add}>{children}</div>
+}
