@@ -54,12 +54,13 @@ class CopyLessonIndependenceTest extends LessonCopyApiTest {
 		var read = student.get("/api/media/" + file.id());
 		boolean keptAfterFirstCleanup = rowExists(file.id()) && bytesExist(file.storageKey());
 		// and the copy is deleted too and cleanup runs again
-		teacher.delete(lessonPath(target, copyId));
+		var copyDeletion = teacher.delete(lessonPath(target, copyId));
 		advance(Duration.ofMinutes(1));
 		cleanup.run();
 
 		// then the copy was created
 		response.then().statusCode(201);
+		copyDeletion.then().statusCode(204);
 		// and before the deletion the copy's item had its own item_media row for M and no new file was stored
 		assertEquals(2, linksBeforeDeletion);
 		assertEquals(1, filesBeforeDeletion);
@@ -87,24 +88,26 @@ class CopyLessonIndependenceTest extends LessonCopyApiTest {
 		var secondCopy = copy(teacher, course, original);
 		UUID firstId = copiedId(firstCopy);
 		UUID secondId = copiedId(secondCopy);
+		firstCopy.then().statusCode(201);
+		secondCopy.then().statusCode(201);
 		var originalBefore = readLesson(original);
 		var firstBefore = readLesson(firstId);
 
 		// when teacher A edits the second copy, adds an item to it and deletes it
 		var second = readLesson(secondId);
 		teacher.patch(itemPath(course, secondId, second.firstPartIdOrRandom(), second.firstItemIdOrRandom()),
-				Map.of("version", 1, "payload", Map.of("text", "Changed in the copy")));
+				Map.of("version", 1, "payload", Map.of("text", "Changed in the copy"))).then().statusCode(200);
 		teacher.post(lessonPath(course, secondId) + "/parts/" + second.firstPartIdOrRandom() + "/items",
-				Map.of("type", "test-note", "payload", Map.of("text", "Added to the copy")));
+				Map.of("type", "test-note", "payload", Map.of("text", "Added to the copy"))).then().statusCode(201);
 		var originalAfterCopyEdits = readLesson(original);
-		teacher.delete(lessonPath(course, secondId));
+		teacher.delete(lessonPath(course, secondId)).then().statusCode(204);
 		var originalAfterCopyDelete = readLesson(original);
 		// and renames the original, edits its item, adds a part to it and deletes it
-		teacher.patch(lessonPath(course, original), Map.of("title", "Grammar 1"));
+		teacher.patch(lessonPath(course, original), Map.of("title", "Grammar 1")).then().statusCode(200);
 		teacher.patch(itemPath(course, original, part, originalBefore.firstItemIdOrRandom()),
-				Map.of("version", 1, "payload", Map.of("text", "Changed in the original")));
-		teacher.post(lessonPath(course, original) + "/parts", Map.of("title", "Extra"));
-		teacher.delete(lessonPath(course, original));
+				Map.of("version", 1, "payload", Map.of("text", "Changed in the original"))).then().statusCode(200);
+		teacher.post(lessonPath(course, original) + "/parts", Map.of("title", "Extra")).then().statusCode(201);
+		teacher.delete(lessonPath(course, original)).then().statusCode(204);
 
 		// then both copies were created
 		firstCopy.then().statusCode(201);
@@ -115,7 +118,8 @@ class CopyLessonIndependenceTest extends LessonCopyApiTest {
 		// and the first copy keeps its title, its item and its parts as copied, at the position after the gap closes
 		var firstAfter = readLesson(firstId);
 		assertEquals("Grammar", firstAfter.title());
-		assertEquals(firstBefore, firstAfter);
+		assertEquals(firstBefore.shape(), firstAfter.shape());
+		assertEquals(firstBefore.ids(), firstAfter.ids());
 		assertEquals(originalBefore.shape(), firstAfter.shape());
 		assertEquals(1, firstAfter.position());
 		assertEquals(List.of(1), lessonPositions(course));
