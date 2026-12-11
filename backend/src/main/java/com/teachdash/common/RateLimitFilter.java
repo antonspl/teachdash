@@ -1,6 +1,8 @@
 package com.teachdash.common;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -25,12 +27,13 @@ import jakarta.servlet.http.HttpServletResponse;
 // Runs before the security filter chain, so a limited request gets 429 before CSRF or session checks.
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
-class RateLimitFilter extends OncePerRequestFilter {
+public class RateLimitFilter extends OncePerRequestFilter {
 
 	private static final String PREVIEW_PATH = "/api/join-links/preview";
 	private static final Duration SWEEP_INTERVAL = Duration.ofSeconds(1);
 	private static final String JOIN_PATH = "/api/join-links/join";
 	private static final String LOGIN_PATH = "/api/auth/login";
+	private static final Duration FULL_MAP_WARN_INTERVAL = Duration.ofMinutes(1);
 
 	private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
 
@@ -48,14 +51,55 @@ class RateLimitFilter extends OncePerRequestFilter {
 			@Value("${teachdash.rate-limit.max-keys}") int maxKeys) {
 		this.clock = clock;
 		this.limiters = Map.of(
-				PREVIEW_PATH, new Limiter(previewMax, previewWindow, maxKeys),
-				JOIN_PATH, new Limiter(joinMax, joinWindow, maxKeys),
-				LOGIN_PATH, new Limiter(loginMax, loginWindow, maxKeys));
+				PREVIEW_PATH, new Limiter(previewMax, previewWindow, maxKeys, false),
+				JOIN_PATH, new Limiter(joinMax, joinWindow, maxKeys, false),
+				LOGIN_PATH, new Limiter(loginMax, loginWindow, maxKeys, true));
 	}
 
-	// STUB (login-rate-limiting 4.1): pass 2 reduces an IPv6 address to its /64 prefix.
-	static String ipKey(String remoteAddress) {
-		return remoteAddress;
+	/** IPv4 and IPv4-mapped IPv6 by the address, IPv6 by its /64 prefix, anything else by the raw string. */
+	public static String ipKey(String remoteAddress) {
+		String address = remoteAddress;
+		int zone = address.indexOf('%');
+		if (zone >= 0) {
+			address = address.substring(0, zone);
+		}
+		byte[] ipv4 = parseIpv4(address);
+		if (ipv4 != null) {
+			return (ipv4[0] & 0xff) + "." + (ipv4[1] & 0xff) + "." + (ipv4[2] & 0xff) + "." + (ipv4[3] & 0xff);
+		}
+		if (address.indexOf(':') < 0) {
+			return remoteAddress;
+		}
+		try {
+			// A string with a colon is parsed as an IPv6 literal and never resolved through DNS.
+			byte[] bytes = InetAddress.getByName(address).getAddress();
+			if (bytes.length == 4) {
+				return ipKey(InetAddress.getByAddress(bytes).getHostAddress());
+			}
+			return String.format("%02x%02x:%02x%02x:%02x%02x:%02x%02x::/64",
+					bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]);
+		} catch (UnknownHostException e) {
+			return remoteAddress;
+		}
+	}
+
+	private static byte[] parseIpv4(String address) {
+		String[] parts = address.split("\\.", -1);
+		if (parts.length != 4) {
+			return null;
+		}
+		byte[] bytes = new byte[4];
+		for (int i = 0; i < 4; i++) {
+			if (!parts[i].matches("[0-9]{1,3}")) {
+				return null;
+			}
+			int octet = Integer.parseInt(parts[i]);
+			if (octet > 255) {
+				return null;
+			}
+			bytes[i] = (byte) octet;
+		}
+		return bytes;
 	}
 
 	@Override
@@ -68,8 +112,11 @@ class RateLimitFilter extends OncePerRequestFilter {
 			chain.doFilter(request, response);
 			return;
 		}
-		Limit limit = limiter.acquire(request.getRemoteAddr(), clock.instant());
+		Limit limit = limiter.acquire(ipKey(request.getRemoteAddr()), clock.instant());
 		if (limit.retryAfter() == 0) {
+			if (limit.uncounted() && limit.firstHit()) {
+				log.warn("Login IP rate limit map is full: logins from new clients are not counted");
+			}
 			chain.doFilter(request, response);
 			return;
 		}
@@ -87,9 +134,11 @@ class RateLimitFilter extends OncePerRequestFilter {
 			AtomicBoolean hitLogged) {
 	}
 
+	/** firstHit: log this outcome now. uncounted: a full map let the request through without counting it. */
 	private record Limit(
 			long retryAfter,
-			boolean firstHit) {
+			boolean firstHit,
+			boolean uncounted) {
 	}
 
 	private static final class Limiter {
@@ -97,14 +146,18 @@ class RateLimitFilter extends OncePerRequestFilter {
 		private final int max;
 		private final Duration window;
 		private final int maxKeys;
+		private final boolean failOpenWhenFull;
+		private final Duration fullLogInterval;
 		private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
 		private final AtomicReference<Instant> lastSweep = new AtomicReference<>(Instant.MIN);
 		private final AtomicReference<Instant> lastFullLog = new AtomicReference<>(Instant.MIN);
 
-		Limiter(int max, Duration window, int maxKeys) {
+		Limiter(int max, Duration window, int maxKeys, boolean failOpenWhenFull) {
 			this.max = max;
 			this.window = window;
 			this.maxKeys = maxKeys;
+			this.failOpenWhenFull = failOpenWhenFull;
+			this.fullLogInterval = failOpenWhenFull ? FULL_MAP_WARN_INTERVAL : SWEEP_INTERVAL;
 		}
 
 		/** Retry-After is 0 when the request is allowed; firstHit is true for the first rejection in a window. */
@@ -112,10 +165,15 @@ class RateLimitFilter extends OncePerRequestFilter {
 			sweepIfFull(now);
 			long[] retryAfter = { 0 };
 			boolean[] firstHit = { false };
+			boolean[] uncounted = { false };
 			windows.compute(key, (k, current) -> {
 				if (current == null || expired(current, now)) {
 					if (current == null && windows.size() >= maxKeys) {
-						retryAfter[0] = clampedSeconds(window.getSeconds());
+						if (failOpenWhenFull) {
+							uncounted[0] = true;
+						} else {
+							retryAfter[0] = clampedSeconds(window.getSeconds());
+						}
 						firstHit[0] = mapFullLogDue(now);
 						return null;
 					}
@@ -127,12 +185,12 @@ class RateLimitFilter extends OncePerRequestFilter {
 				}
 				return new Window(current.start(), current.count() + 1, current.hitLogged());
 			});
-			return new Limit(retryAfter[0], firstHit[0]);
+			return new Limit(retryAfter[0], firstHit[0], uncounted[0]);
 		}
 
 		private boolean mapFullLogDue(Instant now) {
 			Instant last = lastFullLog.get();
-			return now.isAfter(last.plus(SWEEP_INTERVAL)) && lastFullLog.compareAndSet(last, now);
+			return !now.isBefore(last.plus(fullLogInterval)) && lastFullLog.compareAndSet(last, now);
 		}
 
 		private void sweepIfFull(Instant now) {

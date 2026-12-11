@@ -118,33 +118,41 @@ public class AccountService {
 	}
 
 	/**
-	 * A locked email gets 429 before any password check. Otherwise it runs one password check, so response
-	 * time does not reveal an account; a wrong password counts toward the email limit and a correct one resets it.
+	 * Reserves a slot at the pair and email limits before any password check; a limit hit gets 429. Otherwise
+	 * it runs one password check, so response time does not reveal an account. A wrong password keeps the
+	 * slot, a correct one resets the counters, and a deactivated account or an unexpected error gives it back.
 	 */
-	public User authenticate(String email, String password) {
-		long retryAfter = emailLimiter.retryAfterSeconds(email);
-		if (retryAfter > 0) {
-			if (emailLimiter.firstHitInWindow(email)) {
+	public User authenticate(String email, String password, String ipKey) {
+		LoginEmailLimiter.Reservation reservation = emailLimiter.reserve(email, ipKey);
+		if (reservation.retryAfterSeconds() > 0) {
+			if (reservation.firstHit()) {
 				log.info("Rate limit hit: login-email");
 			}
-			throw ApiException.rateLimited(retryAfter);
+			throw ApiException.rateLimited(reservation.retryAfterSeconds());
 		}
-		User user = users.findByEmailIgnoreCase(email).orElse(null);
-		boolean canCheckRealHash = user != null
-				&& user.getPasswordHash() != null
-				&& !Utf8.exceeds(password, BcryptPassword.MAX_BYTES);
-		String hashToCheck = canCheckRealHash ? user.getPasswordHash() : dummyHash;
-		boolean passwordMatched = passwordEncoder.matches(password, hashToCheck);
-		// The dummy check's result must never count as a match.
-		if (!canCheckRealHash || !passwordMatched) {
-			emailLimiter.recordFailure(email);
-			throw unauthorized("INVALID_CREDENTIALS");
+		try {
+			User user = users.findByEmailIgnoreCase(email).orElse(null);
+			boolean canCheckRealHash = user != null
+					&& user.getPasswordHash() != null
+					&& !Utf8.exceeds(password, BcryptPassword.MAX_BYTES);
+			String hashToCheck = canCheckRealHash ? user.getPasswordHash() : dummyHash;
+			boolean passwordMatched = passwordEncoder.matches(password, hashToCheck);
+			// The dummy check's result must never count as a match.
+			if (!canCheckRealHash || !passwordMatched) {
+				throw unauthorized("INVALID_CREDENTIALS");
+			}
+			if (!user.isActive()) {
+				emailLimiter.release(reservation);
+				throw unauthorized("ACCOUNT_DEACTIVATED");
+			}
+			emailLimiter.reset(email, ipKey);
+			return user;
+		} catch (ApiException e) {
+			throw e;
+		} catch (RuntimeException e) {
+			emailLimiter.release(reservation);
+			throw e;
 		}
-		if (!user.isActive()) {
-			throw unauthorized("ACCOUNT_DEACTIVATED");
-		}
-		emailLimiter.reset(email);
-		return user;
 	}
 
 	public User get(UUID id) {
