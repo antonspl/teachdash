@@ -1,0 +1,182 @@
+import { useId, type MouseEvent, type Ref } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
+import { Button } from './Button'
+import { ChevRightIcon } from './icons'
+import styles from './LessonTree.module.css'
+import { StatusMessage } from './StatusMessage'
+
+export type TreeLesson = { id: string; title: string }
+export type TreePart = { id: string; title: string }
+
+// What one lesson's list under its chevron shows.
+export type TreeParts =
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'ok'; parts: readonly TreePart[] }
+
+// The lesson tree: the course name, then each lesson with a chevron that opens its parts.
+// The caller owns the data and the focus; this renders the Course label, the lessons and
+// their parts, and calls back on a press. Its text is the tree's own copy.
+export function LessonTree({
+  courseName,
+  lessons,
+  lessonsStatus,
+  currentId,
+  lessonHref,
+  expanded,
+  partsOf,
+  onToggle,
+  onRetry,
+  onPickPart,
+  onPickLesson,
+  onHide,
+  hideRef,
+  currentLinkRef,
+  paneId,
+}: {
+  courseName: string
+  lessons: readonly TreeLesson[] | undefined
+  lessonsStatus: 'loading' | 'error' | 'ok'
+  currentId: string
+  // The address of a lesson's page: the links are real, a press is also handled by the caller.
+  lessonHref: (lessonId: string) => string
+  expanded: ReadonlySet<string>
+  partsOf: (lessonId: string) => TreeParts | undefined
+  onToggle: (lessonId: string) => void
+  onRetry: (lessonId: string) => void
+  onPickPart: (lessonId: string, partId: string) => void
+  onPickLesson: (lessonId: string) => void
+  // The "Hide" button, only where the tree sits in place.
+  onHide?: () => void
+  hideRef?: Ref<HTMLButtonElement>
+  currentLinkRef?: Ref<HTMLAnchorElement>
+  paneId?: string
+}) {
+  const { t } = useTranslation()
+  const prefix = useId()
+
+  function pressed(action: () => void) {
+    return (event: MouseEvent) => {
+      // A plain click is handled here; a modified one (a new tab) is left to the browser.
+      if (
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return
+      }
+      event.preventDefault()
+      action()
+    }
+  }
+
+  return (
+    <div className={styles.content}>
+      {onHide ? (
+        <div className={styles.hide}>
+          <Button
+            ref={hideRef}
+            variant="quiet"
+            icon="sidebar"
+            ariaExpanded
+            ariaControls={paneId}
+            onClick={onHide}
+          >
+            {t('tree.hide')}
+          </Button>
+        </div>
+      ) : null}
+      <div className={styles.course}>
+        <p className={styles.label}>{t('tree.course')}</p>
+        <p className={styles.name}>{courseName}</p>
+      </div>
+      {lessonsStatus === 'loading' ? (
+        <p className={styles.note}>{t('tree.loading')}</p>
+      ) : lessonsStatus === 'ok' && lessons ? (
+        <ul className={styles.lessons}>
+          {lessons.map((lesson) => {
+            const current = lesson.id === currentId
+            const open = expanded.has(lesson.id)
+            const panel = `${prefix}-${lesson.id}`
+            const parts = open ? partsOf(lesson.id) : undefined
+            return (
+              <li
+                key={lesson.id}
+                className={
+                  current ? `${styles.item} ${styles.current}` : styles.item
+                }
+              >
+                <div className={styles.row}>
+                  <button
+                    type="button"
+                    className={
+                      open ? `${styles.chevron} ${styles.open}` : styles.chevron
+                    }
+                    aria-expanded={open}
+                    aria-controls={panel}
+                    aria-label={t('tree.toggleFor', { title: lesson.title })}
+                    onClick={() => onToggle(lesson.id)}
+                  >
+                    <ChevRightIcon />
+                  </button>
+                  <Link
+                    ref={current ? currentLinkRef : undefined}
+                    to={lessonHref(lesson.id)}
+                    aria-current={current ? 'page' : undefined}
+                    className={styles.lessonLink}
+                    onClick={pressed(() => onPickLesson(lesson.id))}
+                  >
+                    {lesson.title}
+                  </Link>
+                </div>
+                <div
+                  id={panel}
+                  hidden={!open}
+                  aria-busy={parts?.status === 'loading' ? true : undefined}
+                  className={styles.parts}
+                >
+                  {parts?.status === 'loading' ? (
+                    <p className={styles.note}>{t('tree.loading')}</p>
+                  ) : parts?.status === 'error' ? (
+                    <div className={styles.error}>
+                      <StatusMessage tone="danger">
+                        {t('tree.loadFailed')}
+                      </StatusMessage>
+                      <Button
+                        variant="secondary"
+                        onClick={() => onRetry(lesson.id)}
+                      >
+                        {t('ui.tryAgain')}
+                      </Button>
+                    </div>
+                  ) : parts?.status === 'ok' && parts.parts.length === 0 ? (
+                    <p className={styles.note}>{t('tree.noParts')}</p>
+                  ) : parts?.status === 'ok' ? (
+                    <ul className={styles.partList}>
+                      {parts.parts.map((part) => (
+                        <li key={part.id}>
+                          <Link
+                            to={lessonHref(lesson.id)}
+                            className={styles.partLink}
+                            onClick={pressed(() =>
+                              onPickPart(lesson.id, part.id),
+                            )}
+                          >
+                            {part.title}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      ) : null}
+    </div>
+  )
+}

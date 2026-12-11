@@ -39,6 +39,27 @@
   outline-color: transparent;
 }
 
+/* The builder: below 64rem the outline alone, its title bar across the width. From 64rem the
+   tree and the outline sit side by side and the outline's content is capped. */
+.builder {
+  padding-block: var(--space-block);
+}
+
+.builder:focus-visible {
+  outline-color: transparent;
+}
+
+.builderBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-block);
+  padding-inline: var(--space-group);
+}
+
+.builderBody > p {
+  margin-block-end: 0;
+}
+
 .content {
   display: flex;
   flex-direction: column;
@@ -73,6 +94,22 @@
 }
 
 @media (min-width: 64rem) {
+  .builderFrame {
+    display: flex;
+    align-items: flex-start;
+  }
+
+  .builder {
+    flex: 1;
+    min-inline-size: 0;
+    max-inline-size: calc(var(--content-width) + 2 * var(--space-block));
+    padding: var(--space-block);
+  }
+
+  .builderBody {
+    padding-inline: 0;
+  }
+
   .full {
     padding-block: var(--space-page);
   }

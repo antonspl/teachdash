@@ -1,0 +1,44 @@
+/* In place: a sticky full-height pane that scrolls alone, beside the outline. */
+.pane {
+  position: sticky;
+  inset-block-start: 0;
+  flex: none;
+  inline-size: var(--tree-width);
+  block-size: 100vh;
+  background: var(--color-rail);
+  border-inline-end: var(--border-width) solid var(--color-divider);
+  overflow-y: auto;
+}
+
+.drawer {
+  /* A drawer at the left edge, the full height, not a centred dialog. */
+  margin: 0;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: var(--tree-width);
+  max-inline-size: 100%;
+  block-size: 100dvh;
+  max-block-size: none;
+  padding: 0;
+  color: var(--color-text);
+  background: var(--color-rail);
+  border: 0;
+  box-shadow: var(--shadow-overlay);
+  overflow-y: auto;
+}
+
+.drawer::backdrop {
+  background: var(--color-backdrop);
+}
+
+.drawerBody,
+.pane {
+  box-sizing: border-box;
+  padding: var(--space-group);
+}
+
+.close {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-end: var(--space-adjacent);
+}
