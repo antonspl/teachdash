@@ -1,12 +1,12 @@
 ## ADDED Requirements
 
 ### Requirement: R1 A teacher copies an own lesson into an own course
-`POST /api/teacher/courses/{courseId}/lessons/copy` with `{sourceLessonId}` SHALL deep-copy one own lesson, with its parts and items in order, to the end of the caller's course (the same course is allowed) and return 201 with the lesson-create body. The copy keeps the title and the item type and payload; ids are new, item version is 1. Media is reused and stays served after the original is deleted. The copy is independent of the original. Nothing student-related is copied.
+`POST /api/teacher/courses/{courseId}/lessons/copy` with `{sourceLessonId}` SHALL deep-copy one own lesson, with its parts and items in order, to the end of the caller's course (the same course is allowed) and return 201 with the lesson-create body. The copy keeps the titles (an item may have none), item type and payload; ids are new, item version is 1. Media is reused and stays served after the original is deleted. The copy is independent of the original. Nothing student-related is copied.
 
 #### Scenario: content-copy/R1-S1 Copy an English lesson into another course
-- **GIVEN** a logged-in teacher A with the courses "English B1" (instruction "en", target "en") and "English B2" (instruction "en", target "en"), where "English B2" has the lesson "Intro", and "English B1" has the lesson "Present Simple" with the part "Warm-up" holding the items "true-false" and "free-text" in this order and the part "Practice" holding one "gap-fill" item, with payloads as stored
+- **GIVEN** a logged-in teacher A with the courses "English B1" (instruction "en", target "en") and "English B2" (instruction "en", target "en"), where "English B2" has the lesson "Intro", and "English B1" has the lesson "Present Simple" with the part "Warm-up" holding the items "true-false" (with the title "Is it true?") and "free-text" (with no title) in this order and the part "Practice" holding one "gap-fill" item, with payloads as stored
 - **WHEN** teacher A copies "Present Simple" into "English B2"
-- **THEN** the response is 201 with a new `id`, the title "Present Simple", `position` 2, `createdAt` and `updatedAt` equal, exactly the lesson-create properties; the copy has the parts "Warm-up" at position 1 and "Practice" at position 2, and the items in the same order with the same type and payload as the original, version 1, all ids different from the original ones; the original lesson, its parts and items are unchanged, and "Intro" is unchanged at position 1
+- **THEN** the response is 201 with a new `id`, the title "Present Simple", `position` 2, `createdAt` and `updatedAt` equal, exactly the lesson-create properties; the copy has the parts "Warm-up" at position 1 and "Practice" at position 2, and the items in the same order with the same type, title ("Is it true?" and none, not an empty string) and payload as the original, version 1, all ids different from the original ones; the original lesson, its parts and items are unchanged, and "Intro" is unchanged at position 1
 
 #### Scenario: content-copy/R1-S2 Copy a Russian lesson into the same course
 - **GIVEN** a logged-in teacher A with the course "Литература 9 класс" (instruction "ru", no target) holding the lessons "Падежи: именительный, родительный?" and "Сказуемое", the first having the part "Разминка" with a "free-text" item whose payload has Russian text
@@ -19,9 +19,9 @@
 - **THEN** both responses are 201 with the same titles and the `position` values 3 and 4, the first copy has no parts, and the second has the part "Notes" with no items
 
 #### Scenario: content-copy/R1-S4 Media is reused and kept after the original is deleted
-- **GIVEN** a logged-in teacher A with a lesson whose "image" item refers to the media file M (stored once, owned by teacher A), and a copy of it made into another course of teacher A
-- **WHEN** teacher A deletes the original lesson and then the copied lesson is read, and media cleanup runs
-- **THEN** the copy has its own media reference to the same media file M (no new media file is stored), file M is still served to teacher A through the copy, and file M is still stored after cleanup; once the copied lesson is deleted too, cleanup removes file M
+- **GIVEN** a logged-in teacher A with a lesson whose "image" item refers to the media file M (stored once, owned by teacher A, created longer ago than the cleanup grace), a copy of it made into another course of teacher A, and a student Mila assigned to that course with the copy open for her
+- **WHEN** teacher A deletes the original lesson, the clock passes the grace period and media cleanup runs, and Mila then requests `GET /api/media/{M}`
+- **THEN** before the deletion the copy's item already has its own `item_media` row for M (no new media file is stored); after the cleanup file M is still stored and Mila's request is 200 with the bytes; once the copied lesson is deleted too and cleanup runs again, file M is removed
 
 #### Scenario: content-copy/R1-S5 The copy and the original are independent
 - **GIVEN** a logged-in teacher A with the lesson "Grammar" with one part and one item, and its copy "Grammar" in the same course
@@ -31,7 +31,7 @@
 #### Scenario: content-copy/R1-S6 Student data and access are not copied
 - **GIVEN** a logged-in teacher A with the course "English B1" assigned to the student Mila, the lesson "Present Simple" open for Mila, and an answer of Mila to one of its items
 - **WHEN** teacher A copies "Present Simple" into "English B1"
-- **THEN** the response is 201, the copy is closed for Mila (no `lesson_access` row for the copy), the copy has no answers and no answer media, the original's access row and answer are unchanged, and the student's lesson list shows only the original
+- **THEN** the response is 201, the copy is closed for Mila (no `lesson_access` row for the copy), the copy has no answers and no answer media, the original's access row and answer are unchanged, and the student's lesson list (`GET /api/student/courses/{courseId}/lessons`) shows both lessons with the title "Present Simple", the original open and the copy closed, and the read of the copy by Mila is 404 `NOT_FOUND` (student-content R4)
 
 ### Requirement: R2 A copy is refused unless the caller owns both ends and the language pairs match
 The copy endpoint SHALL refuse a request without writing anything. Checks run in order: CSRF and role (403), deactivated (401), malformed course id (404), input (400), unknown or foreign target course (404), unknown or foreign source lesson (404), language pair mismatch (409 `LANGUAGE_PAIR_MISMATCH`), target at the lesson limit (409 `LESSON_LIMIT_REACHED`). Pairs match when instruction languages are equal and target languages are equal, two missing targets being equal.
@@ -43,8 +43,8 @@ The copy endpoint SHALL refuse a request without writing anything. Checks run in
 
 #### Scenario: content-copy/R2-S2 Input errors
 - **GIVEN** a logged-in teacher A with the course "English B1" and the lesson "Mine"
-- **WHEN** teacher A copies into "English B1" with the body `{}`, with `{"sourceLessonId": null}`, with `{"sourceLessonId": "abc"}`, with `{"sourceLessonId": 123}` and with no body
-- **THEN** the first and second responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "sourceLessonId", code: "REQUIRED"}]`, the third is `[{field: "sourceLessonId", code: "INVALID_FORMAT"}]`, the fourth is 400 `VALIDATION_FAILED` with `[{field: "sourceLessonId", code: "INVALID_TYPE"}]`, the fifth is 400 with code `MALFORMED_REQUEST` and no `errors` property, and "English B1" still has one lesson
+- **WHEN** teacher A copies into "English B1" with the body `{}`, with `{"sourceLessonId": null}`, with `{"sourceLessonId": "abc"}`, with the uppercase form of a valid lesson id, with `{"sourceLessonId": 123}` and with no body
+- **THEN** the first and second responses are 400 with code `VALIDATION_FAILED` and `errors` exactly `[{field: "sourceLessonId", code: "REQUIRED"}]`, the third and the fourth (the id must be a lowercase, hyphenated UUID, as `CanonicalUuid` says) are `[{field: "sourceLessonId", code: "INVALID_FORMAT"}]`, the fifth is 400 `VALIDATION_FAILED` with `[{field: "sourceLessonId", code: "INVALID_TYPE"}]`, the sixth is 400 with code `MALFORMED_REQUEST` and no `errors` property, and "English B1" still has one lesson
 
 #### Scenario: content-copy/R2-S3 A language pair mismatch is refused
 - **GIVEN** a logged-in teacher A with the lesson "Mine" in the course "English B1" (instruction "en", target "en"), and the courses "Russian for English speakers" (instruction "en", target "ru"), "Английский B1" (instruction "ru", target "en"), "Литература" (instruction "ru", no target) and "Reading" (instruction "en", no target), each holding one lesson
@@ -70,3 +70,8 @@ The copy endpoint SHALL refuse a request without writing anything. Checks run in
 - **GIVEN** a course and a lesson of teacher A, a logged-in student, an admin, and a deactivated teacher with a still valid session
 - **WHEN** the student, the admin and an unauthenticated caller each copy the lesson, teacher A copies it without the CSRF token, and the deactivated teacher copies their own lesson into their own course
 - **THEN** the student and the admin responses are 403, the unauthenticated one is 401, the one without the token is 403, the deactivated teacher's is 401, and no lesson is created in any course
+
+#### Scenario: content-copy/R2-S8 Parallel copies into a course one below the limit
+- **GIVEN** a logged-in teacher A with the course "Almost full" holding 99 lessons and the lesson "Mine" with one part and one item in the course "Other" of the same language pair
+- **WHEN** teacher A sends two copies of "Mine" into "Almost full" at the same time
+- **THEN** one response is 201 with `position` 100 and the other is 409 `LESSON_LIMIT_REACHED`, "Almost full" has 100 lessons with distinct positions 1..100, and exactly one new lesson with one part and one item exists
