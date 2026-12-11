@@ -28,3 +28,7 @@ Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@Display
 - Rebase on `main` first (no migration here, nothing to renumber).
 - Archive the change in the same PR after code approval; sync the delta (content-sharing R7 and R8 added) and verify scenario coverage; extend the Purpose of `content-sharing` at the sync to say a teacher also copies a shared lesson, and change R6's "Both preview endpoints share one per-IP budget" to the three share paths (design 8). The PR closes #373.
 - Mark the PR ready for the final code owner review.
+
+## 4. Final-review fix
+
+- [ ] 4.1 `content-sharing/R8-S15` in `ShareCopyRefusalTest` (a test added after pass 2; it passes against the unchanged code)

@@ -237,7 +237,7 @@ Both preview endpoints SHALL answer every invalid link, and a lesson not belongi
 - **THEN** teacher A's lesson keeps its title, parts, item and payload, file P is still stored, linked and readable by teacher A, the link still works (the preview is 200), and no row or file of teacher A changed
 
 ### Requirement: R8 A share copy is refused as a whole, teachers only, with a shared rate limit
-The copy endpoint SHALL refuse a request as a whole, writing nothing, in this order: 429 (the budget of R6), 403, 401, 400, the identical 404 `NOT_FOUND` of R6 (link, lesson, target course), 409 `LANGUAGE_PAIR_MISMATCH`, 409 `LESSON_LIMIT_REACHED`, 409 `MEDIA_QUOTA_EXCEEDED`, then 404 for a source file with missing bytes or not an owner library file. A failure while copying rolls back and deletes the new files.
+The copy endpoint SHALL refuse a request as a whole, writing nothing, in this order: 429 (the budget of R6), 403, 401, 400, the identical 404 `NOT_FOUND` of R6 (link, lesson, target course), 409 `LANGUAGE_PAIR_MISMATCH`, 409 `LESSON_LIMIT_REACHED`, 404 for a reference to a file that is not an owner library file, 409 `MEDIA_QUOTA_EXCEEDED`, then 404 for a source file with missing bytes. A failure while copying rolls back and deletes the new files.
 
 #### Scenario: content-sharing/R8-S1 Every invalid link gives the identical 404 and writes nothing
 - **GIVEN** teacher A with the course "English B1" holding the lessons "Greetings" and "Food", a course link C0 (then regenerated to C1, so C0 is old), a lesson link L1 on "Food" (then disabled), teacher D with the course "Курс D" holding the lesson "Drinks D" and a course link C2 (D is then deactivated), and a logged-in teacher B with a course of the same language pair
@@ -263,6 +263,11 @@ The copy endpoint SHALL refuse a request as a whole, writing nothing, in this or
 - **GIVEN** teacher A with the lesson "Greetings" with an image item (file P) and a second image item whose payload and `item_media` row (written directly in SQL) refer to teacher C's file X, a lesson "Quiz" whose item refers in the same way to an answer file R of a student of A, a lesson "Payload" whose item has X only in its payload (its `item_media` row is P), a lesson "Rows" whose item has X only in an `item_media` row (its payload refers to P), a course link, and a logged-in teacher B with a course of the same language pair
 - **WHEN** teacher B copies "Greetings", "Quiz", "Payload" and "Rows" with the link
 - **THEN** all four responses are 404 with code `NOT_FOUND` and no `errors` property, bodies equal apart from `instance`, none contains a title, a name or a language, nothing is written (no lesson, part, item, `item_media` or `media_files` row, no stored file, `usedBytes` unchanged), so no payload id or `item_media` row of any copy equals X, R or any file that was not copied
+
+#### Scenario: content-sharing/R8-S15 A reference to a file that is not the owner's library file is refused before the quota
+- **GIVEN** teacher A with a lesson link to the lesson "Greetings" (instruction "en", target "en") with an image item (file P, 300 bytes) and a second image item whose payload and `item_media` row (written directly in SQL) refer to teacher C's file X, and a logged-in teacher B with the course "Free" (en, en) and a library of 4900 bytes (the quota is 5000 in the test profile)
+- **WHEN** teacher B copies "Greetings" with the link into "Free"
+- **THEN** the response is 404 with code `NOT_FOUND` and no `errors` property (not 409 `MEDIA_QUOTA_EXCEEDED`), and nothing is written (no lesson, part, item, `item_media` or `media_files` row, no stored file, `usedBytes` still 4900)
 
 #### Scenario: content-sharing/R8-S5 Input errors
 - **GIVEN** a valid link of teacher A with a lesson, and a logged-in teacher B with the course "My English"
