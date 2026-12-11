@@ -4,14 +4,14 @@
 
 ### Requirement: R3 Open and close lessons for one student
 
-Each student's name in the course page's Students section (R1) SHALL link to `/teacher/courses/{courseId}/students/{studentId}`, a page that lists the course's lessons for that student, each with a "Closed" badge or none, and one word button "Open" or "Close". Pressing it SHALL send `PUT` or `DELETE` on `.../lessons/{lessonId}/access`, one request at a time, and change the row after the 204. The scenarios give the data source, states, errors and focus.
+Each student's name in the course page's Students section (R1) SHALL link to `/teacher/courses/{courseId}/students/{studentId}`, a page that lists the course's lessons for that student, each with a "Closed" badge or the visually hidden word "Open", and one word button "Open" or "Close". The page SHALL list the lessons only when the student's name is known, and a press SHALL send `PUT` or `DELETE`, one request at a time, and change the row after the 204. The scenarios give the details.
 
 #### Scenario: web-course-students/R3-S1 The lessons of one student are listed with their access
 - **GIVEN** the course "English B1" (id `c1`) with the assigned students "Anna Smith" (id `s1`) and "Boris Ivanov", and the backend returns for `s1`, in this order, the lessons "Greetings" (position 1, closed), "At the market" (position 2, open since 2026-12-02T10:00:00Z) and "Past simple" (position 3, closed)
 - **WHEN** the teacher opens `/teacher/courses/c1` at 64rem and wider and activates the link "Anna Smith" in the Students table
 - **THEN** the address is `/teacher/courses/c1/students/s1`, the request is `GET /api/teacher/courses/c1/students/s1/lessons`, the one `h1` reads "Lessons for Anna Smith" and has focus, and the rail item "Courses" has `aria-current="page"`
-- **AND** a table named "Lessons of the course" has the column headers Lesson, Access and Actions and the rows in the order returned; each row shows its position number in muted text before the title
-- **AND** the rows "Greetings" and "Past simple" show the badge "Closed" with the `lock` icon and the button "Open" with the accessible name "Open lesson: " followed by the title; the row "At the market" shows no badge and no state word and the button "Close" with the accessible name "Close lesson: At the market"
+- **AND** a table named "Lessons of the course" has the column headers Lesson and Actions (no Access column) and the rows in the order returned; each row shows its position number in muted text before the title
+- **AND** the rows "Greetings" and "Past simple" show the badge "Closed" with the `lock` icon on the title line after the title and the button "Open" with the accessible name "Open lesson: " followed by the title; the row "At the market" shows no badge, has the visually hidden word "Open" after its title (read by a screen reader, not seen) and the button "Close" with the accessible name "Close lesson: At the market"
 - **AND** the page has no primary button, no switch or checkbox, no "Open all" or "Close all" button, no count of open lessons, and no `aria-pressed` on the row buttons, and on this width no link back to the course is shown in the page body
 
 #### Scenario: web-course-students/R3-S2 The student's name in the Students table is a link and nothing else about the row changes
@@ -23,15 +23,14 @@ Each student's name in the course page's Students section (R1) SHALL link to `/t
 
 #### Scenario: web-course-students/R3-S3 A page opened without the link finds the name itself
 - **GIVEN** the teacher opens `/teacher/courses/c1/students/s1` directly (a pasted address or a reload, so there is no router state), the backend returns "Anna Smith" with id `s1` and "Boris Ivanov" from `GET /api/teacher/courses/c1/students`, and the lessons request answers 200
-- **WHEN** the page loads
-- **THEN** the page requests the course's students once, takes the name from the entry whose id is `s1`, and the `h1` reads "Lessons for Anna Smith" once it is found
-- **AND** until the name is found the `h1` reads "Lessons", never another student's name
-- **AND** in a second run where the students request fails with status 500 the `h1` stays "Lessons", no error is shown for the lookup, and the list works as in R3-S1
-- **AND** in a third run where the students request answers 200 without `s1` and the lessons request answers 200 the page shows the not-assigned state of R3-S9
-- **AND** when the router state holds a name the lookup is not made, and on the phone title bar the parent line and the back button's label are the course title from the state or, without a state, the word "Course"
+- **WHEN** the page loads, with the lessons request answered before the students request in one run
+- **THEN** the page requests the lessons and the course's students once each, together; until both have answered it shows the loading state of R3-S4 (the `h1` reads "Lessons", never another student's name, and no table or row button is shown); then the `h1` reads "Lessons for Anna Smith", taken from the entry whose id is `s1`, and the table is shown
+- **AND** in a second run where the students request fails with status 500 the page shows the load error of R3-S4 with "Try again" and no table, and "Try again" requests both again
+- **AND** in a third run where the students request answers 200 without `s1`, and in a fourth where the students request answers 404 `NOT_FOUND`, the page shows the not-assigned state of R3-S9
+- **AND** when the router state holds a name the students request is not made, and on the phone title bar the parent line and the back button's label are the course title from the state or, without a state, the word "Course"
 
 #### Scenario: web-course-students/R3-S4 The lessons are loading, or cannot be loaded and can be retried
-- **GIVEN** the lessons request is held in one run and fails with status 500 in a second run
+- **GIVEN** the lessons request is held in one run and fails with status 500 in a second run (the students lookup of R3-S3 failing with a status other than 404 gives the same state)
 - **WHEN** the teacher opens the student's lessons page
 - **THEN** in the first run the `h1` and the text "Loading…" in the body are shown, with no table
 - **AND** in the second run an alert "The lessons could not be loaded." is shown with a separate secondary "Try again" button and no table
@@ -46,21 +45,21 @@ Each student's name in the course page's Students section (R1) SHALL link to `/t
 #### Scenario: web-course-students/R3-S6 A closed lesson is opened after the backend answers
 - **GIVEN** the lesson "Greetings" is closed for "Anna Smith" and the `PUT` request is held, then answers 204
 - **WHEN** the teacher presses "Open" on the row "Greetings"
-- **THEN** the request is `PUT /api/teacher/courses/c1/students/s1/lessons/{lessonId}/access` with no body and the CSRF header; while it is held the button reads "Opening…", is disabled, has `aria-busy="true"` and keeps its width, and the row still shows the badge "Closed"
-- **AND** after the 204 the badge is gone, the button reads "Close" with the accessible name "Close lesson: Greetings", the status "Greetings is open." is shown above the table with `role="status"` and the other rows are unchanged
-- **AND** focus is on the button of the same row, not on `<body>`, and the list is not requested again
+- **THEN** the request is `PUT /api/teacher/courses/c1/students/s1/lessons/{lessonId}/access` with no body and the CSRF header; while it is held the pressed button keeps its word "Open" and its focus, has `aria-disabled="true"` (not the native `disabled` attribute) and is dimmed, the row still shows the badge "Closed", and the status line above the table, `role="status"`, reads "Opening Greetings…"
+- **AND** after the 204 the badge is gone, the row has the visually hidden word "Open" after its title, the button reads "Close" with the accessible name "Close lesson: Greetings", the status "Greetings is open." replaces the pending status and the other rows are unchanged
+- **AND** focus is on the button of the same row, never on `<body>` (at no moment during the request), and the list is not requested again
 
 #### Scenario: web-course-students/R3-S7 An open lesson is closed after the backend answers
 - **GIVEN** the lesson "At the market" is open for "Anna Smith" and the `DELETE` request is held, then answers 204
 - **WHEN** the teacher presses "Close" on the row "At the market"
-- **THEN** the request is `DELETE /api/teacher/courses/c1/students/s1/lessons/{lessonId}/access`; while it is held the button reads "Closing…", is disabled, has `aria-busy="true"` and keeps its width, and the row shows no badge
-- **AND** after the 204 the badge "Closed" with the `lock` icon is shown, the button reads "Open" with the accessible name "Open lesson: At the market", the status "At the market is closed." is shown above the table with `role="status"`, and focus is on the button of the same row
+- **THEN** the request is `DELETE /api/teacher/courses/c1/students/s1/lessons/{lessonId}/access`; while it is held the pressed button keeps its word "Close" and its focus, has `aria-disabled="true"` (not native `disabled`) and is dimmed, the row shows no badge, and the status line reads "Closing At the market…" with `role="status"`
+- **AND** after the 204 the badge "Closed" with the `lock` icon is shown after the title, the hidden word "Open" is gone, the button reads "Open" with the accessible name "Open lesson: At the market", the status "At the market is closed." replaces the pending status, and focus is on the button of the same row
 
 #### Scenario: web-course-students/R3-S8 Only one request runs at a time and the next press replaces the status
 - **GIVEN** a `PUT` for the row "Greetings" is held, and in a second run the status "Greetings is open." is shown
-- **WHEN** in the first run the teacher presses "Open" on "Past simple" or "Close" on "At the market" and the held request then answers 204; in the second run the teacher presses a button of another row
-- **THEN** in the first run the second press sends no request and changes nothing, the other buttons are not disabled, and after the 204 only the row "Greetings" has changed
-- **AND** in the second run the earlier status is cleared when the press starts, and the answer shows only its own status, so the page never shows two statuses or a status with a failure banner
+- **WHEN** in the first run the teacher presses "Open" on "Past simple" or "Close" on "At the market" (Enter or Space on a focused button) and the held request then answers 204; in the second run the teacher presses a button of another row
+- **THEN** in the first run every row button has `aria-disabled="true"` and none is natively disabled, the second press sends no request, changes nothing and moves no focus, and after the 204 only the row "Greetings" has changed and no button is `aria-disabled`
+- **AND** in the second run the earlier status is cleared when the press starts, the pending status shows in its place and the answer shows only its own status, so the page never shows two statuses or a status with a failure banner
 
 #### Scenario: web-course-students/R3-S9 The student is no longer assigned
 - **GIVEN** the lessons request answers 404 `NOT_FOUND` (the student was unassigned, the course or the student does not exist, or the id is malformed such as `not-a-uuid`)
@@ -74,13 +73,15 @@ Each student's name in the course page's Students section (R1) SHALL link to `/t
 - **WHEN** the teacher presses "Open" on the row "Greetings"
 - **THEN** the page requests the list again, the row "Greetings" is gone, the other rows show the reloaded access, and the alert "This lesson no longer exists. The list has been updated." is shown above the table with no success status
 - **AND** focus is on the button of the next row that took its place, else of the row before it, else on the `h1` when no lesson is left (the page then shows the text of R3-S5)
-- **AND** in a second run where the reload answers 500 instead, the rows stay as they were, the alert shows the translated generic error, and focus is on the button that was pressed
+- **AND** in a second run where the lesson "At the market" was deleted and the `DELETE` (close) answers 404 `NOT_FOUND`, the outcome is the same as for the `PUT`
+- **AND** in a third run where the reload answers 500 instead, the rows stay as they were, the alert shows the translated generic error, and focus is on the button that was pressed
+- **AND** in a fourth run where the 404 has another cause and the reload answers 200 with the pressed lesson still listed, the rows show the reloaded state, the alert shows the translated generic error (not "This lesson no longer exists"), and focus is on the button that was pressed
 
 #### Scenario: web-course-students/R3-S11 A failed press changes nothing
 - **GIVEN** the `PUT` request for the row "Greetings" fails with status 500, and in a second run the `DELETE` for "At the market" fails with status 403 `CSRF_INVALID`
 - **WHEN** the teacher presses "Open" on "Greetings", and in the second run "Close" on "At the market"
 - **THEN** in each run the page shows the translated error as an alert banner above the table, the row keeps its badge and its button word, no success status is shown, and focus is on the button that was pressed
-- **AND** the button is enabled again and a new press sends a new request; the next press clears the banner when it starts
+- **AND** no row button is `aria-disabled` any more and a new press sends a new request; the next press clears the banner when it starts
 
 #### Scenario: web-course-students/R3-S12 The phone back button leads to the course
 - **GIVEN** the student's lessons page is open below 64rem, reached from the course page's link
@@ -93,6 +94,11 @@ Each student's name in the course page's Students section (R1) SHALL link to `/t
 - **WHEN** the page loads or the teacher presses "Open"
 - **THEN** in both runs the session-ended flow of web-auth R6 runs and the login page is shown
 
+#### Scenario: web-course-students/R3-S14 Only a teacher gets the page
+- **GIVEN** a signed-in admin in one run, a signed-in student in a second run and a signed-out visitor in a third
+- **WHEN** the person opens `/teacher/courses/c1/students/s1`
+- **THEN** as for every route under `/teacher` (web-auth R2-S1 and R2-S4), the admin is sent to `/admin`, the student to `/student` and the visitor to the login page, and no lessons or students request for the course is made in any run
+
 ### Requirement: R4 The student's lessons page in Russian, on phones and by keyboard
 
 With the UI language `ru` the page and its messages SHALL show Russian text that follows `design-code.md` "Copy and languages", in neutral tone. The page and the Students table's name links SHALL fit 360 CSS px in both languages and work at 200% zoom. Every control SHALL be a native element, reachable by keyboard in a meaningful order, with focus visible.
@@ -100,25 +106,60 @@ With the UI language `ru` the page and its messages SHALL show Russian text that
 #### Scenario: web-course-students/R4-S1 The page reads in Russian
 - **GIVEN** the UI language is `ru`, the course "Английский B1" and the student «Анна Иванова» with the lessons «Приветствия» (closed), «На рынке» (open) and «Прошедшее время» (closed), reached from the link on the course page
 - **WHEN** the teacher opens the page, opens «Приветствия», closes «На рынке», and in other runs sees the load error, the empty course, the not-assigned state, the lesson-gone alert and a failed press
-- **THEN** the `h1` reads «Уроки ученика: Анна Иванова» (without the name, «Уроки»), the table is named «Уроки курса» with the columns «Урок», «Доступ» and «Действия», the badge reads «Закрыт», the buttons read «Открыть» and «Закрыть» with the accessible names «Открыть урок: » and «Закрыть урок: » and the lesson title, and the busy labels read «Открытие…» and «Закрытие…»
-- **AND** the statuses read «Урок открыт: Приветствия.» and «Урок закрыт: На рынке.», the load error «Не удалось загрузить уроки.» with «Повторить попытку», the empty text «В курсе пока нет уроков. Добавьте урок на странице курса.» with the link «К курсу», the not-assigned alert «Ученик больше не прикреплён к этому курсу.», and the gone alert «Этого урока больше нет. Список обновлён.»
+- **THEN** the `h1` reads «Уроки ученика: Анна Иванова» (without the name, «Уроки»), the table is named «Уроки курса» with the columns «Урок» and «Действия», the badge reads «Закрыт» after the title, the visually hidden word of an open row reads «Открыт», and the buttons read «Открыть» and «Закрыть» with the accessible names «Открыть урок: » and «Закрыть урок: » and the lesson title
+- **AND** the pending statuses read «Открытие урока: Приветствия…» and «Закрытие урока: На рынке…», the statuses «Урок открыт: Приветствия.» and «Урок закрыт: На рынке.», the load error «Не удалось загрузить уроки.» with «Повторить попытку», the empty text «В курсе пока нет уроков. Добавьте урок на странице курса.» with the link «К курсу», the not-assigned alert «Ученик больше не прикреплён к этому курсу.», and the gone alert «Этого урока больше нет. Список обновлён.»
 - **AND** no text on the page is English
 
 #### Scenario: web-course-students/R4-S2 The page fits a phone in both languages
 - **GIVEN** the UI language is `en` in one run and `ru` in another, at 360 CSS px, with a student whose name is 60 Cyrillic letters without spaces and a lesson whose title is 60 Cyrillic letters without spaces, and the course page's Students table holding that student
 - **WHEN** the teacher opens the course page, follows the student's name link, opens a lesson and closes it, and sees the load error, the empty state and the not-assigned state
-- **THEN** in every case the page has no horizontal scroll, the long name wraps and is never truncated in the Students table, in the `h1`, in the title bar and in the status line, and the long lesson title wraps in its row and in the status and in the button's accessible name
-- **AND** each row is a block: the title with its position number, the badge on its own line when shown, and the word button on its own line, and the button's busy label wraps instead of widening the page
+- **THEN** in every case the page has no horizontal scroll, the long name wraps and is never truncated in the Students table, in the `h1`, in the title bar and in the status line, and the long lesson title wraps in its row and in the pending status and the status and in the button's accessible name
+- **AND** each row is a block: the title with its position number and, when closed, the badge after the title (wrapping under it when narrow), and the word button on its own line, and a long pending status wraps instead of widening the page
 - **AND** the last row is not hidden by the fixed tab bar
 
 #### Scenario: web-course-students/R4-S3 Keyboard order and focus
 - **GIVEN** the student's lessons page with three lessons, at 64rem and wider, and in a second run below 64rem
 - **WHEN** the teacher tabs from the top of the page and presses Enter or Space on a row button
-- **THEN** the order is the page controls of the app frame, then the row buttons from the first row to the last, then the tab bar below 64rem; each button shows the `:focus-visible` outline and is reached by Tab only once
+- **THEN** the order is the page controls of the app frame, then the row buttons from the first row to the last, then the tab bar below 64rem; each button shows the `:focus-visible` outline and is reached by Tab only once, also while another request runs (the buttons are `aria-disabled`, not natively disabled)
 - **AND** pressing Enter or Space on "Open" or "Close" starts one request, and after the answer focus is on the same row's button, so the teacher can press again with the keyboard
 - **AND** after the link on the course page is activated by Enter, focus is on the `h1` of the new page
 
 #### Scenario: web-course-students/R4-S4 The page works at 200% zoom
 - **GIVEN** the student's lessons page with lessons, a status line and an error banner, at 200% browser zoom
 - **WHEN** the teacher uses the page and the Students table's links
+- **THEN** the page has no horizontal scroll and no control or text is clipped
+
+## MODIFIED Requirements
+
+### Requirement: R2 The course students in Russian, on phones and by keyboard
+
+With the UI language `ru` the section, both dialogs and their messages SHALL show Russian text that follows `design-code.md` "Copy and languages", in neutral tone. The section and the dialogs SHALL fit 360 CSS px in both languages and work at 200% zoom. The dialogs SHALL be native `<dialog>` elements, reachable and closable by keyboard, returning focus to their opener, and every control SHALL be reachable by keyboard in a meaningful order. Plural and number forms follow web-client R15 and R16.
+
+#### Scenario: web-course-students/R2-S1 The section and dialogs read in Russian
+- **GIVEN** the UI language is `ru`, the browser time zone fixed to UTC, the course "Английский B1" with the assigned students «Анна Иванова» (`assignedAt` 2026-12-01T10:00:00Z) and «Борис Петров» (2026-12-03T10:00:00Z), and the teacher's student «Вера Сидорова» not assigned
+- **WHEN** the teacher opens the course page, the assign dialog, an assign without a choice, an assign, an unassign dialog, an unassign, an unassign answered with 404, an assign answered with 404, and the empty and all-assigned states of the assign dialog
+- **THEN** the section reads «Ученики», the button «Прикрепить ученика», the table is named «Прикреплённые ученики» with the columns «Имя» and «Действия», each row shows the line «Дата прикрепления: 1 декабря 2026 г.» (and «Дата прикрепления: 3 декабря 2026 г.») and the button «Открепить» with the accessible name «Открепить: » and the student's name
+- **AND** the assign dialog reads «Прикрепление ученика», the field «Ученик» with the placeholder «Выберите ученика…», the error «Выберите ученика.», and the buttons «Отмена» and «Прикрепить», busy «Прикрепление…»
+- **AND** the unassign dialog reads «Открепить ученика: Анна Иванова?» with the text «Ученик больше не видит курс, а открытые для него уроки закрываются. После повторного прикрепления все уроки закрыты.», the buttons «Оставить ученика» and «Открепить ученика», busy «Открепление…»
+- **AND** the statuses read «Ученик прикреплён к курсу: …» and «Ученик откреплён от курса: …», the gone messages «Этого ученика больше нет. Список обновлён.» and «Этот ученик уже не прикреплён. Список обновлён.»
+- **AND** the empty section text reads «Ученики пока не прикреплены. Прикрепите первого кнопкой выше.», the load errors «Не удалось загрузить прикреплённых учеников.» and «Не удалось загрузить список учеников.», the dialog banners «Учеников пока нет. Сначала добавьте ученика на странице «Ученики».» with the link «К списку учеников», «Все ваши ученики уже прикреплены к этому курсу.» with «Закрыть», and no text is English
+
+#### Scenario: web-course-students/R2-S2 The section and dialogs fit a phone in both languages
+- **GIVEN** the UI language is `en` in one run and `ru` in another, at 360 CSS px, with a student whose 60-letter Cyrillic name has no spaces and a student with a short name
+- **WHEN** the teacher opens the course page, the assign dialog with the select open and with a field error, the unassign dialog and the empty and error states of the section and the dialog, after an assign and after an unassign of the long-named student
+- **THEN** in every case the page has no horizontal scroll, the long name wraps and is never truncated, in the table, in the dialog title "Открепить ученика: <name>?" and in the status banner "Ученик откреплён от курса: <name>.", the dialog fits the screen and scrolls inside itself when it is taller than the viewport, and the dialog buttons are stacked with "Cancel" or the safe choice above the primary or danger button
+- **AND** the section is one column with the `h2`, the button under it, and each row shows the name, the date line and then the "Unassign" button on its own line
+- **AND** in `ru` with the main container 72rem or less and the window 64rem or wider, the single «Открепить» button sits under the name (the `primary-fit` shape rule applies as it is, decided), and with a wider main container it sits beside the name
+- **AND** the last row is not hidden by the fixed tab bar, and the arrow of the native select is inset like text
+
+#### Scenario: web-course-students/R2-S3 Keyboard order, Escape and focus return
+- **GIVEN** a teacher on the course page with two lessons and two assigned students, at 64rem and wider, and in a second run below 64rem
+- **WHEN** the teacher tabs from the top of the page, opens each dialog with Enter and closes it with Escape
+- **THEN** the order is the page controls of web-content-structure R8-S3, the lesson rows' buttons, then "Assign student", then each student row's name link and then its "Unassign", then the tab bar below 64rem
+- **AND** in the assign dialog the order is the close control, the select, "Cancel" and "Assign", and focus does not leave an open dialog by Tab
+- **AND** after Escape or "Cancel" focus returns to "Assign student", and after Escape or "Keep student" on the unassign dialog it returns to the "Unassign" button that opened it
+
+#### Scenario: web-course-students/R2-S4 The section works at 200% zoom
+- **GIVEN** a course page with assigned students, at 200% browser zoom
+- **WHEN** the teacher uses the section and opens each dialog
 - **THEN** the page has no horizontal scroll and no control or text is clipped
