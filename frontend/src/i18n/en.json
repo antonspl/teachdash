@@ -27,7 +27,8 @@
     "INVALID_CREDENTIALS": "The email and password do not match.",
     "TARGET_ACCOUNT_DEACTIVATED": "This account has been deactivated, so a reset link cannot be created. Reload the list to see the current status.",
     "COURSE_LIMIT_REACHED": "You have reached the course limit.",
-    "LESSON_LIMIT_REACHED": "You have reached the lesson limit."
+    "LESSON_LIMIT_REACHED": "You have reached the lesson limit.",
+    "PART_LIMIT_REACHED": "You have reached the part limit."
   },
   "fieldErrors": {
     "REQUIRED": "Please fill this in.",
@@ -396,6 +397,62 @@
     "errors": {
       "gone": "This lesson no longer exists. The list has been updated."
     }
+  },
+  "parts": {
+    "pageTitleFallback": "Lesson",
+    "add": "Add part",
+    "listLabel": "Parts",
+    "empty": "No parts yet. Use the button below to add the first one.",
+    "loadFailed": "The parts could not be loaded.",
+    "lessonNotFound": "This lesson could not be found. Go back to the course and pick another lesson.",
+    "toCourse": "Go to the course",
+    "create": {
+      "title": "Add a part",
+      "titleLabel": "Title",
+      "submit": "Create part",
+      "submitting": "Creating…",
+      "cancel": "Cancel"
+    },
+    "rename": {
+      "title": "Rename part",
+      "action": "Rename",
+      "actionFor": "Rename: {{title}}",
+      "submit": "Rename",
+      "submitting": "Renaming…"
+    },
+    "move": {
+      "up": "Up",
+      "upFor": "Up: {{title}}",
+      "down": "Down",
+      "downFor": "Down: {{title}}"
+    },
+    "delete": {
+      "action": "Delete",
+      "actionFor": "Delete: {{title}}",
+      "title": "Delete “{{title}}”?",
+      "body": "The part and everything in it are deleted. This cannot be undone.",
+      "confirm": "Delete part",
+      "confirming": "Deleting…",
+      "cancel": "Keep part"
+    },
+    "created": "Part “{{title}}” added.",
+    "renamed": "Part renamed to “{{title}}”.",
+    "deleted": "Part “{{title}}” deleted.",
+    "moved": "“{{title}}” moved to position {{position}} of {{total}}.",
+    "errors": {
+      "gone": "This part no longer exists. The list has been updated."
+    }
+  },
+  "tree": {
+    "label": "Lessons",
+    "course": "Course",
+    "toggleFor": "Show parts: {{title}}",
+    "hide": "Hide",
+    "show": "Show lessons",
+    "close": "Close the lessons",
+    "noParts": "No parts yet.",
+    "loading": "Loading…",
+    "loadFailed": "The parts could not be loaded."
   },
   "courseStudents": {
     "title": "Students",
