@@ -46,6 +46,10 @@ Pass-1 decisions D21-D22, each decided by the main agent on the engineer's deleg
 - D21 R9-S5 to R9-S9 make "teacher B's copy" through the copy-course endpoint in the WHEN, not in SQL (a copy built in SQL would pass against the stub), as #373 R7-S5 did; the THEN starts with the 201 check. Undo: build the copy in SQL in pass 2's tests of a later change.
 - D22 reviewer-1 F2 (low, issue): R9-S7's "P and P' still stored" stays as the scenario says, although course deletion never removes bytes; the real risk is covered by R9-S6 (cleanup) and R9-S1 (new storage keys). Undo: add a cleanup step to R9-S7 in a spec change.
 
+Pass-2 test fixes D23-D24, each decided by the orchestrator on the engineer's delegation (unattended run; the engineer allowed minimal fixes to approved tests; the tests gate is re-approved by hand):
+- D23 R9-S1 and R9-S2 compared the copy's item versions with the source fixtures (versions 3 and 2), while the scenarios say the copy is at version 1; `assertCopiedLessons` now expects the original's shape with every item at version 1, so the reset to 1 is still proven. Option rejected: set the fixtures to version 1 (would no longer prove the reset). Undo: revert commit 8f660be0's helper change.
+- D24 R10-S1 made the valid C1 copy before asserting that teacher B still has two courses (the scenario's order is: refusals, nothing written, then the valid copy); the valid copy now runs after that assertion, as #373 R8-S1 was fixed. Undo: revert the line move.
+
 Scenario rules recorded with D14: a scenario never reads state after its own deletion and never asserts "nothing written" after a valid write the scenario made itself (the counts are asserted before that write, as #373 D20); every "nothing written" names what is counted.
 
 ## Research
