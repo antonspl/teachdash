@@ -298,14 +298,14 @@ class ShareCopyTest extends ShareCopyApiTest {
 		List<MediaRow> copiedFiles = rowsOf(teacherB);
 		UUID copyFile = copiedFiles.isEmpty() ? UUID.randomUUID() : copiedFiles.get(0).id();
 		String copyKey = copiedFiles.isEmpty() ? "none" : copiedFiles.get(0).storageKey();
-		// and teacher A renames "Greetings", edits its item, deletes the lesson, regenerates then disables the link
+		// and teacher A renames "Greetings", edits its item, regenerates then disables the link, deletes the lesson
 		Response rename = clientA.patch(lessonPath(courseA, original.lesson()), Map.of("title", "Hello"));
 		Response edit = clientA.patch(
 				lessonPath(courseA, original.lesson()) + "/parts/" + original.part() + "/items/" + original.item(),
 				Map.of("version", 1, "payload", ImagePayloads.withCaption(original.file().id(), "Changed")));
+		Response regenerated = clientA.post(lessonLinkPath(courseA, original.lesson()));
+		Response disabled = clientA.delete(lessonLinkPath(courseA, original.lesson()));
 		Response deletion = clientA.delete(lessonPath(courseA, original.lesson()));
-		clientA.post(lessonLinkPath(courseA, original.lesson()));
-		clientA.delete(lessonLinkPath(courseA, original.lesson()));
 		// and the clock passes the grace period and media cleanup runs, and then Mila requests the copy's file
 		advance(GRACE.plusDays(1));
 		cleanup.run();
@@ -315,6 +315,8 @@ class ShareCopyTest extends ShareCopyApiTest {
 		copied.then().statusCode(201);
 		rename.then().statusCode(200);
 		edit.then().statusCode(200);
+		regenerated.then().statusCode(200);
+		disabled.then().statusCode(204);
 		deletion.then().statusCode(204);
 		// and the copy keeps its title, parts, items and payload
 		assertEquals("Greetings", copyBefore.title());
