@@ -54,7 +54,7 @@ Both preview endpoints SHALL answer every invalid link, and a lesson not belongi
 - **WHEN** teacher B previews the tokens of C0, L1, C2, a random 43-character token and a 64-character token not stored, and opens "Greetings" through each of them
 - **THEN** all ten responses are 404 with code `NOT_FOUND`, no `errors` property, bodies equal apart from `instance`, no `ETag`, and none contains a title, a teacher name or a language
 
-#### Scenario: content-sharing/R6-S2 A blank, missing or oversized token is a 400
+#### Scenario: content-sharing/R6-S2 An invalid token or lesson id is a 400
 - **GIVEN** a logged-in teacher B and a valid course link of teacher A
 - **WHEN** teacher B posts the preview with a token that is empty, blank, missing, and 65 characters long, and posts the lesson endpoint with a valid token and no `lessonId`, and with a valid token and the `lessonId` "not-a-uuid"
 - **THEN** all six responses are 400 with code `VALIDATION_FAILED` and an `errors` property naming the field, and none contains content of the link
