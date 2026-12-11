@@ -236,6 +236,13 @@ test('[web-content-structure/R9-S4] A lesson without parts', async () => {
   expect(screen.queryByRole('list', { name: en.parts.listLabel })).toBeNull()
   // and the tree shows one muted row under the current lesson
   expect(within(tree()).getAllByText(en.tree.noParts)).toHaveLength(1)
+  // and the quiet "Add part" follows the text, the one such button on the page
+  const add = within(main()).getAllByRole('button', { name: en.parts.add })
+  expect(add).toHaveLength(1)
+  expect(
+    within(main()).getByText(en.parts.empty).compareDocumentPosition(add[0]) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
 })
 
 test('[web-content-structure/R9-S5] A failed load can be retried', async () => {
@@ -267,7 +274,10 @@ test('[web-content-structure/R9-S5] A failed load can be retried', async () => {
       await screen.findByRole('list', { name: en.parts.listLabel }),
     ).toBeTruthy()
     expect(within(main()).queryByRole('alert')).toBeNull()
-    expect(document.activeElement).toBe(h1())
+    // focus was on "Try again", which is gone: "Add part" takes it
+    expect(document.activeElement).toBe(
+      within(main()).getByRole('button', { name: en.parts.add }),
+    )
     view.unmount()
   }
 

@@ -161,7 +161,7 @@ test('[web-auth/R6-S4] After a reload the return is not kept', async () => {
   expect(screen.queryByText(en.login.sessionEnded)).toBeNull()
 })
 
-test('[web-content-structure/R9-S7] A 401 on the lessons or the parts request of the lesson page ends the session', async () => {
+test('[web-content-structure/R9-S7] A 401 on a request of the lesson page ends the session', async () => {
   for (const failing of ['lessons', 'parts']) {
     // given a teacher on the lesson page whose one request answers 401
     let sessionEnded = false
@@ -207,6 +207,98 @@ test('[web-content-structure/R9-S7] A 401 on the lessons or the parts request of
       screen.getByRole('heading', { name: en.login.title }),
       failing,
     ).toBeTruthy()
+    expect(window.location.pathname, failing).toBe('/login')
+    view.unmount()
+    cleanup()
+  }
+})
+
+test('[web-content-structure/R9-S7] A 401 on a part action or the reload after it ends the session', async () => {
+  const actions = ['create', 'rename', 'move', 'delete', 'reload']
+  for (const failing of actions) {
+    // given a teacher on the lesson page whose one request answers 401
+    let sessionEnded = false
+    let listCalls = 0
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      const path = url.replace('/api/', '')
+      const method = init?.method ?? 'GET'
+      if (path === 'me') {
+        return Promise.resolve(
+          sessionEnded
+            ? problem(401, 'UNAUTHENTICATED')
+            : userResponse('TEACHER'),
+        )
+      }
+      const part = { id: 'p1', title: 'Vocabulary', position: 1 }
+      const second = { id: 'p2', title: 'Quiz', position: 2 }
+      const partsPath = 'teacher/courses/c1/lessons/l1/parts'
+      const key = `${method} ${path}`
+      const answers401: Record<string, string> = {
+        create: `POST ${partsPath}`,
+        rename: `PATCH ${partsPath}/p1`,
+        move: `PATCH ${partsPath}/p1/position`,
+        delete: `DELETE ${partsPath}/p1`,
+      }
+      if (key === answers401[failing]) {
+        sessionEnded = true
+        return Promise.resolve(problem(401, 'UNAUTHENTICATED'))
+      }
+      if (key === `GET ${partsPath}`) {
+        listCalls++
+        if (failing === 'reload' && listCalls > 1) {
+          sessionEnded = true
+          return Promise.resolve(problem(401, 'UNAUTHENTICATED'))
+        }
+        return Promise.resolve(Response.json([part, second]))
+      }
+      if (key === `PATCH ${partsPath}/p1/position`) {
+        return Promise.resolve(Response.json({ ...part, position: 2 }))
+      }
+      if (path === 'teacher/courses/c1/lessons') {
+        return Promise.resolve(
+          Response.json([{ id: 'l1', title: 'Greetings', position: 1 }]),
+        )
+      }
+      return Promise.resolve(
+        Response.json({
+          id: 'c1',
+          title: 'English B1',
+          instructionLanguage: 'en',
+        }),
+      )
+    })
+    const view = open('/teacher/courses/c1/lessons/l1')
+    await screen.findByRole('list', { name: en.parts.listLabel })
+
+    // when the teacher acts
+    if (failing === 'create') {
+      fireEvent.click(screen.getByRole('button', { name: en.parts.add }))
+      fireEvent.change(screen.getByLabelText(en.parts.create.titleLabel), {
+        target: { value: 'Homework' },
+      })
+      fireEvent.click(
+        screen.getByRole('button', { name: en.parts.create.submit }),
+      )
+    } else if (failing === 'rename') {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Rename: Vocabulary' }),
+      )
+      fireEvent.click(
+        screen.getByRole('button', { name: en.parts.rename.submit }),
+      )
+    } else if (failing === 'delete') {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Delete: Vocabulary' }),
+      )
+      fireEvent.click(
+        screen.getByRole('button', { name: en.parts.delete.confirm }),
+      )
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: 'Down: Vocabulary' }))
+    }
+
+    // then the session-ended flow runs and the login page is shown
+    await screen.findByText(en.login.sessionEnded)
     expect(window.location.pathname, failing).toBe('/login')
     view.unmount()
     cleanup()

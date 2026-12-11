@@ -1,0 +1,1197 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import '../i18n'
+import { App } from '../App'
+import en from '../i18n/en.json'
+
+// The part outline and its dialogs: create, rename, move and delete against an in-memory
+// list that the routes change, so the reloads that follow each action answer what it did.
+
+const fetchMock = vi.fn()
+const realMatchMedia = window.matchMedia
+
+function matchMediaStub(query: string): MediaQueryList {
+  const rem = Number(/min-width: (\d+)rem/.exec(query)?.[1] ?? NaN)
+  return {
+    media: query,
+    onchange: null,
+    matches: !Number.isNaN(rem) && 1280 >= rem * 16,
+    addEventListener() {},
+    removeEventListener() {},
+    dispatchEvent: () => false,
+    addListener() {},
+    removeListener() {},
+  } as unknown as MediaQueryList
+}
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', fetchMock)
+  window.matchMedia = matchMediaStub
+  Element.prototype.scrollIntoView = vi.fn()
+  window.scrollTo = vi.fn()
+})
+
+afterEach(() => {
+  cleanup()
+  fetchMock.mockReset()
+  vi.unstubAllGlobals()
+  window.matchMedia = realMatchMedia
+})
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+function problem(
+  status: number,
+  code: string,
+  errors?: Array<{ field: string; code: string }>,
+) {
+  return new Response(JSON.stringify({ status, code, errors }), {
+    status,
+    headers: { 'Content-Type': 'application/problem+json' },
+  })
+}
+
+type Item = {
+  id: string
+  title: string
+  position: number
+  createdAt: string
+  updatedAt: string
+}
+
+function item(id: string, title: string, position: number): Item {
+  return { id, title, position, createdAt: '', updatedAt: '' }
+}
+
+function numbered(list: Item[]) {
+  return list.map((part, index) => ({ ...part, position: index + 1 }))
+}
+
+const teacher = {
+  id: '1',
+  name: 'Anna Smith',
+  email: 'anna@example.com',
+  role: 'TEACHER',
+  timeZone: 'UTC',
+}
+const course = {
+  id: 'c1',
+  title: 'English B1',
+  instructionLanguage: 'en',
+  targetLanguage: null,
+}
+const lessons = [item('l1', 'Greetings', 1), item('l2', 'At the market', 2)]
+
+const PARTS = 'teacher/courses/c1/lessons/l1/parts'
+const vocabulary = () => item('p1', 'Vocabulary', 1)
+const dialogues = () => item('p2', 'Dialogues', 2)
+const quiz = () => item('p3', 'Quiz', 3)
+const review = () => item('p4', 'Review', 4)
+
+// The list the backend holds; the default routes read and change it.
+let stored: Item[] = []
+
+type Route = (init: RequestInit) => Response | Promise<Response>
+
+function backend(routes: Record<string, Route> = {}) {
+  fetchMock.mockClear()
+  fetchMock.mockImplementation((url: string, init: RequestInit = {}) => {
+    const key = `${init.method ?? 'GET'} ${String(url).replace('/api/', '')}`
+    if (routes[key]) {
+      return Promise.resolve(routes[key](init))
+    }
+    if (key === 'GET me') return Promise.resolve(json(teacher))
+    if (key === 'GET teacher/courses/c1') return Promise.resolve(json(course))
+    if (key === 'GET teacher/courses/c1/lessons') {
+      return Promise.resolve(json(lessons))
+    }
+    if (key === `GET ${PARTS}`) return Promise.resolve(json(stored))
+    return Promise.resolve(problem(500, 'INTERNAL_ERROR'))
+  })
+}
+
+function setStored(...list: Item[]) {
+  stored = numbered(list)
+}
+
+function calls(method: string, path: string) {
+  return fetchMock.mock.calls.filter(
+    (call: unknown[]) =>
+      String(call[0]) === `/api/${path}` &&
+      ((call[1] as RequestInit | undefined)?.method ?? 'GET') === method,
+  )
+}
+
+function bodyOf(call: unknown[]) {
+  return JSON.parse((call[1] as RequestInit).body as string) as unknown
+}
+
+function held() {
+  let release: (response: Response) => void = () => undefined
+  const response = new Promise<Response>((resolve) => {
+    release = resolve
+  })
+  return { response, release: (answer: Response) => act(() => release(answer)) }
+}
+
+function open() {
+  window.history.replaceState(null, '', '/teacher/courses/c1/lessons/l1')
+  return render(
+    <MemoryRouter
+      initialEntries={[
+        {
+          pathname: '/teacher/courses/c1/lessons/l1',
+          state: { title: 'Greetings', courseTitle: 'English B1' },
+        },
+      ]}
+    >
+      <App />
+    </MemoryRouter>,
+  )
+}
+
+const main = () => screen.getByRole('main')
+const tree = () => screen.getByRole('navigation', { name: en.tree.label })
+const h1 = () => screen.getByRole('heading', { level: 1 })
+const head = (title: string) =>
+  screen.getByRole('heading', { level: 2, name: title })
+const add = () =>
+  within(main()).getByRole<HTMLButtonElement>('button', { name: en.parts.add })
+const button = (name: string) =>
+  within(main()).getByRole<HTMLButtonElement>('button', { name })
+
+async function outline() {
+  return screen.findByRole('list', { name: en.parts.listLabel })
+}
+
+async function loaded() {
+  await screen.findByRole('button', { name: en.parts.add })
+}
+
+function titles() {
+  return within(screen.getByRole('list', { name: en.parts.listLabel }))
+    .getAllByRole('heading', { level: 2 })
+    .map((heading) => heading.textContent)
+}
+
+function treeTitles() {
+  return within(tree())
+    .getAllByRole('link')
+    .map((link) => link.textContent)
+    .filter((text) => text !== 'Greetings' && text !== 'At the market')
+}
+
+function focused() {
+  return document.activeElement
+}
+
+async function focusIs(element: () => Element | null) {
+  await waitFor(() => expect(focused()).toBe(element()))
+}
+
+function titleField() {
+  return screen.getByLabelText<HTMLInputElement>(en.parts.create.titleLabel)
+}
+
+function type(value: string) {
+  fireEvent.change(titleField(), { target: { value } })
+}
+
+async function openCreate() {
+  await loaded()
+  fireEvent.click(add())
+  return screen.findByRole('dialog')
+}
+
+function submit(name: string) {
+  fireEvent.click(
+    within(screen.getByRole('dialog')).getByRole('button', { name }),
+  )
+}
+
+async function openRename(title: string) {
+  const opener = await screen.findByRole<HTMLButtonElement>('button', {
+    name: `Rename: ${title}`,
+  })
+  fireEvent.click(opener)
+  return { dialog: await screen.findByRole('dialog'), opener }
+}
+
+async function openDelete(title: string) {
+  const opener = await screen.findByRole<HTMLButtonElement>('button', {
+    name: `Delete: ${title}`,
+  })
+  fireEvent.click(opener)
+  return { dialog: await screen.findByRole('dialog'), opener }
+}
+
+function escape() {
+  fireEvent(
+    screen.getByRole('dialog'),
+    new Event('cancel', { cancelable: true }),
+  )
+}
+
+async function noDialog() {
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+}
+
+const PATCH = (id: string) => `PATCH ${PARTS}/${id}`
+const MOVE = (id: string) => `PATCH ${PARTS}/${id}/position`
+const DELETE = (id: string) => `DELETE ${PARTS}/${id}`
+
+// A move that the in-memory list follows.
+function moving(id: string, answerWith?: () => Response): Route {
+  return (init) => {
+    const body = JSON.parse(init.body as string) as { position: number }
+    const index = stored.findIndex((part) => part.id === id)
+    const [moved] = stored.splice(index, 1)
+    stored.splice(body.position - 1, 0, moved)
+    stored = numbered(stored)
+    return answerWith?.() ?? json(stored.find((part) => part.id === id))
+  }
+}
+
+function removing(id: string): Route {
+  return () => {
+    stored = numbered(stored.filter((part) => part.id !== id))
+    return new Response(null, { status: 204 })
+  }
+}
+
+test('[web-content-structure/R9-S2] Each part is shown in order with its actions', async () => {
+  // given three parts
+  setStored(vocabulary(), dialogues(), quiz())
+  backend()
+
+  // when the teacher opens the lesson page at 80rem and wider
+  open()
+  const list = await outline()
+
+  // then the list names the parts in order, each a heading of level 2
+  expect(titles()).toEqual(['Vocabulary', 'Dialogues', 'Quiz'])
+  // and each head holds Delete, Rename, Up and Down in that order with "Word: title" names
+  const first = within(list).getAllByRole('listitem')[0]
+  expect(
+    within(first)
+      .getAllByRole('button')
+      .map((control) => [
+        control.textContent,
+        control.getAttribute('aria-label'),
+      ]),
+  ).toEqual([
+    ['Delete', 'Delete: Vocabulary'],
+    ['Rename', 'Rename: Vocabulary'],
+    ['Up', 'Up: Vocabulary'],
+    ['Down', 'Down: Vocabulary'],
+  ])
+  for (const part of within(list).getAllByRole('listitem')) {
+    expect(within(part).getAllByRole('button')).toHaveLength(4)
+  }
+  // and the name heading is a focus target only, no count or badge shows
+  expect(head('Vocabulary').getAttribute('tabindex')).toBe('-1')
+  expect(first.textContent).toBe('VocabularyDeleteRenameUpDown')
+  // and "Add part" is the last element after the last part
+  const body = list.parentElement!
+  expect(body.lastElementChild!.contains(add())).toBe(true)
+  expect(list.nextElementSibling).toBe(add().parentElement)
+})
+
+test('[web-content-structure/R10-S1] The create dialog starts empty', async () => {
+  setStored(vocabulary(), dialogues(), quiz())
+  backend()
+  open()
+
+  const dialog = await openCreate()
+
+  expect(
+    within(dialog).getByRole('heading', { name: en.parts.create.title }),
+  ).toBeTruthy()
+  expect(titleField().value).toBe('')
+  expect(focused()).toBe(titleField())
+  expect(
+    within(dialog)
+      .getAllByRole('button')
+      .map((control) => control.textContent)
+      .filter((text) => text),
+  ).toEqual([en.parts.create.cancel, en.parts.create.submit])
+  expect(calls('POST', PARTS)).toHaveLength(0)
+})
+
+test('[web-content-structure/R10-S2] A part is created and appears last', async () => {
+  setStored(vocabulary(), dialogues(), quiz())
+  backend({
+    [`POST ${PARTS}`]: () => json(item('p9', 'Homework', 4), 201),
+  })
+  open()
+  await openCreate()
+  type('Homework')
+
+  submit(en.parts.create.submit)
+
+  await noDialog()
+  expect(bodyOf(calls('POST', PARTS)[0])).toEqual({ title: 'Homework' })
+  expect(titles()).toEqual(['Vocabulary', 'Dialogues', 'Quiz', 'Homework'])
+  expect(
+    within(screen.getByRole('list', { name: en.parts.listLabel })).getAllByRole(
+      'listitem',
+    )[3].textContent,
+  ).toBe('HomeworkDeleteRenameUpDown')
+  expect(within(main()).getByRole('status').textContent).toBe(
+    'Part “Homework” added.',
+  )
+  await focusIs(add)
+})
+
+test('[web-content-structure/R10-S3] The first part replaces the empty state', async () => {
+  setStored()
+  backend({
+    [`POST ${PARTS}`]: () => json(item('p1', 'Vocabulary', 1), 201),
+  })
+  open()
+  await screen.findByText(en.parts.empty)
+  expect(within(tree()).getByText(en.tree.noParts)).toBeTruthy()
+  await openCreate()
+  type('Vocabulary')
+
+  submit(en.parts.create.submit)
+
+  await noDialog()
+  expect(screen.queryByText(en.parts.empty)).toBeNull()
+  expect(titles()).toEqual(['Vocabulary'])
+  expect(within(tree()).queryByText(en.tree.noParts)).toBeNull()
+  expect(treeTitles()).toEqual(['Vocabulary'])
+  await focusIs(add)
+})
+
+test('[web-content-structure/R10-S4] Title errors are shown by the backend codes under Title', async () => {
+  const runs = [
+    { code: 'REQUIRED', value: '', message: en.fieldErrors.REQUIRED },
+    { code: 'TOO_LONG', value: 'x', message: en.fieldErrors.TOO_LONG },
+    {
+      code: 'INVALID_FORMAT',
+      value: '!!!',
+      message: en.fieldErrors.INVALID_FORMAT,
+    },
+  ]
+  for (const run of runs) {
+    setStored(vocabulary())
+    backend({
+      [`POST ${PARTS}`]: () =>
+        problem(400, 'VALIDATION_FAILED', [{ field: 'title', code: run.code }]),
+    })
+    const view = open()
+    const dialog = await openCreate()
+    type(run.value)
+
+    submit(en.parts.create.submit)
+
+    const message = await within(dialog).findByText(run.message)
+    expect(titleField().getAttribute('aria-invalid')).toBe('true')
+    expect(titleField().getAttribute('aria-describedby')).toContain(
+      message.closest('[id]')!.id,
+    )
+    await waitFor(() => expect(focused()).toBe(titleField()))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(titles()).toEqual(['Vocabulary'])
+    // the title went to the backend as typed
+    expect(bodyOf(calls('POST', PARTS)[0])).toEqual({ title: run.value })
+    view.unmount()
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R10-S5] The part limit is shown as a banner', async () => {
+  setStored(vocabulary())
+  backend({
+    [`POST ${PARTS}`]: () => problem(409, 'PART_LIMIT_REACHED'),
+  })
+  open()
+  const dialog = await openCreate()
+  type('Homework')
+
+  submit(en.parts.create.submit)
+
+  const banner = await within(dialog).findByRole('alert')
+  expect(banner.textContent).toBe(en.errors.PART_LIMIT_REACHED)
+  expect(titleField().getAttribute('aria-invalid')).not.toBe('true')
+  expect(
+    within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: en.parts.create.submit,
+    }).disabled,
+  ).toBe(false)
+})
+
+test('[web-content-structure/R10-S6] Another failure shows the generic banner', async () => {
+  setStored(vocabulary())
+  backend({ [`POST ${PARTS}`]: () => problem(500, 'INTERNAL_ERROR') })
+  open()
+  const dialog = await openCreate()
+  type('Homework')
+
+  submit(en.parts.create.submit)
+
+  expect((await within(dialog).findByRole('alert')).textContent).toBe(
+    en.errors.INTERNAL_ERROR,
+  )
+  expect(titleField().value).toBe('Homework')
+  expect(titles()).toEqual(['Vocabulary'])
+})
+
+test('[web-content-structure/R10-S7] The dialog is locked while the request runs', async () => {
+  setStored(vocabulary())
+  const create = held()
+  backend({ [`POST ${PARTS}`]: () => create.response as unknown as Response })
+  fetchMock.mockImplementationOnce(fetchMock.getMockImplementation()!)
+  open()
+  const dialog = await openCreate()
+  type('Homework')
+
+  submit(en.parts.create.submit)
+
+  const busy = await within(dialog).findByRole<HTMLButtonElement>('button', {
+    name: en.parts.create.submitting,
+  })
+  expect(busy.disabled).toBe(true)
+  expect(busy.getAttribute('aria-busy')).toBe('true')
+  expect(
+    within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: en.parts.create.cancel,
+    }).disabled,
+  ).toBe(true)
+  expect(
+    within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: en.ui.closeDialog,
+    }).disabled,
+  ).toBe(true)
+  expect(titleField().readOnly).toBe(true)
+  escape()
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  create.release(json(item('p9', 'Homework', 2), 201))
+  await noDialog()
+})
+
+test('[web-content-structure/R10-S8] Cancel and Escape close the dialog without a request', async () => {
+  for (const close of ['cancel', 'escape']) {
+    setStored(vocabulary())
+    backend()
+    const view = open()
+    const dialog = await openCreate()
+    type('Homework')
+
+    if (close === 'cancel') {
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: en.parts.create.cancel }),
+      )
+    } else {
+      escape()
+    }
+
+    await noDialog()
+    expect(calls('POST', PARTS)).toHaveLength(0)
+    expect(titles()).toEqual(['Vocabulary'])
+    await focusIs(add)
+    view.unmount()
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R10-S9] A lesson that is gone when a part is created', async () => {
+  setStored(vocabulary())
+  backend({ [`POST ${PARTS}`]: () => problem(404, 'NOT_FOUND') })
+  open()
+  await openCreate()
+  type('Homework')
+
+  submit(en.parts.create.submit)
+
+  await noDialog()
+  expect(await screen.findByText(en.parts.lessonNotFound)).toBeTruthy()
+  expect(h1().textContent).toBe(en.parts.pageTitleFallback)
+  await focusIs(h1)
+  expect(screen.queryByRole('button', { name: en.parts.add })).toBeNull()
+})
+
+test('[web-content-structure/R10-S10] "Add part" is offered only once the parts have loaded', async () => {
+  // held
+  setStored(vocabulary())
+  const list = held()
+  backend({ [`GET ${PARTS}`]: () => list.response as unknown as Response })
+  const view = open()
+  await screen.findByText(en.ui.loading)
+  expect(screen.queryByRole('button', { name: en.parts.add })).toBeNull()
+  list.release(json(stored))
+  await loaded()
+  view.unmount()
+  cleanup()
+
+  // failed, then retried
+  let broken = true
+  backend({
+    [`GET ${PARTS}`]: () =>
+      broken ? problem(500, 'INTERNAL_ERROR') : json(stored),
+  })
+  open()
+  await waitFor(() =>
+    within(main()).getByRole('button', { name: en.ui.tryAgain }),
+  )
+  expect(screen.queryByRole('button', { name: en.parts.add })).toBeNull()
+  broken = false
+  fireEvent.click(within(main()).getByRole('button', { name: en.ui.tryAgain }))
+  await loaded()
+})
+
+test('[web-content-structure/R11-S1] The rename dialog starts with the current title', async () => {
+  setStored(vocabulary(), dialogues())
+  backend()
+  open()
+  await outline()
+
+  const { dialog } = await openRename('Dialogues')
+
+  expect(
+    within(dialog).getByRole('heading', { name: en.parts.rename.title }),
+  ).toBeTruthy()
+  expect(titleField().value).toBe('Dialogues')
+  expect(focused()).toBe(titleField())
+  expect(
+    within(dialog)
+      .getAllByRole('button')
+      .map((control) => control.textContent)
+      .filter((text) => text),
+  ).toEqual([en.parts.create.cancel, en.parts.rename.submit])
+  expect(calls('PATCH', `${PARTS}/p2`)).toHaveLength(0)
+})
+
+test('[web-content-structure/R11-S2] A renamed part changes in place', async () => {
+  setStored(vocabulary(), dialogues(), quiz())
+  backend({
+    [PATCH('p2')]: () => json(item('p2', 'Dialogues and roleplay', 2)),
+  })
+  open()
+  await outline()
+  const { opener } = await openRename('Dialogues')
+  type('Dialogues and roleplay')
+
+  submit(en.parts.rename.submit)
+
+  await noDialog()
+  expect(bodyOf(calls('PATCH', `${PARTS}/p2`)[0])).toEqual({
+    title: 'Dialogues and roleplay',
+  })
+  expect(titles()).toEqual(['Vocabulary', 'Dialogues and roleplay', 'Quiz'])
+  expect(treeTitles()).toEqual(['Vocabulary', 'Dialogues and roleplay', 'Quiz'])
+  expect(within(main()).getByRole('status').textContent).toBe(
+    'Part renamed to “Dialogues and roleplay”.',
+  )
+  await focusIs(() => opener)
+})
+
+test('[web-content-structure/R11-S3] Cancel and Escape close the rename dialog without a request', async () => {
+  for (const close of ['cancel', 'escape']) {
+    setStored(vocabulary(), dialogues())
+    backend()
+    const view = open()
+    await outline()
+    const { dialog, opener } = await openRename('Dialogues')
+    type('Changed')
+
+    if (close === 'cancel') {
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: en.parts.create.cancel }),
+      )
+    } else {
+      escape()
+    }
+
+    await noDialog()
+    expect(calls('PATCH', `${PARTS}/p2`)).toHaveLength(0)
+    expect(titles()).toEqual(['Vocabulary', 'Dialogues'])
+    await focusIs(() => opener)
+    view.unmount()
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R11-S4] Rename errors and the busy state follow the create dialog', async () => {
+  // a field code
+  setStored(vocabulary(), dialogues())
+  backend({
+    [PATCH('p2')]: () =>
+      problem(400, 'VALIDATION_FAILED', [{ field: 'title', code: 'REQUIRED' }]),
+  })
+  let view = open()
+  await outline()
+  let { dialog } = await openRename('Dialogues')
+  type('')
+  submit(en.parts.rename.submit)
+  expect(await within(dialog).findByText(en.fieldErrors.REQUIRED)).toBeTruthy()
+  await waitFor(() => expect(focused()).toBe(titleField()))
+  view.unmount()
+  cleanup()
+
+  // a server error
+  backend({ [PATCH('p2')]: () => problem(500, 'INTERNAL_ERROR') })
+  view = open()
+  await outline()
+  ;({ dialog } = await openRename('Dialogues'))
+  submit(en.parts.rename.submit)
+  expect((await within(dialog).findByRole('alert')).textContent).toBe(
+    en.errors.INTERNAL_ERROR,
+  )
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  view.unmount()
+  cleanup()
+
+  // held
+  const rename = held()
+  backend({ [PATCH('p2')]: () => rename.response as unknown as Response })
+  open()
+  await outline()
+  ;({ dialog } = await openRename('Dialogues'))
+  submit(en.parts.rename.submit)
+  const busy = await within(dialog).findByRole<HTMLButtonElement>('button', {
+    name: en.parts.rename.submitting,
+  })
+  expect(busy.disabled).toBe(true)
+  expect(busy.getAttribute('aria-busy')).toBe('true')
+  expect(titleField().readOnly).toBe(true)
+  expect(
+    within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: en.parts.create.cancel,
+    }).disabled,
+  ).toBe(true)
+  rename.release(json(item('p2', 'Dialogues', 2)))
+  await noDialog()
+})
+
+test('[web-content-structure/R11-S5] A part that no longer exists', async () => {
+  setStored(vocabulary(), dialogues(), quiz())
+  backend({
+    [PATCH('p2')]: () => {
+      stored = numbered(stored.filter((part) => part.id !== 'p2'))
+      return problem(404, 'NOT_FOUND')
+    },
+  })
+  open()
+  await outline()
+  await openRename('Dialogues')
+
+  submit(en.parts.rename.submit)
+
+  await noDialog()
+  expect((await within(main()).findByRole('alert')).textContent).toBe(
+    en.parts.errors.gone,
+  )
+  await waitFor(() => expect(calls('GET', PARTS)).toHaveLength(2))
+  expect(titles()).toEqual(['Vocabulary', 'Quiz'])
+  await focusIs(() => head('Quiz'))
+})
+
+test('[web-content-structure/R11-S6] The first part cannot move up and the last cannot move down', async () => {
+  setStored(vocabulary(), dialogues(), quiz())
+  backend()
+  const view = open()
+  await outline()
+  const state = () =>
+    ['Up', 'Down'].flatMap((word) =>
+      ['Vocabulary', 'Dialogues', 'Quiz'].map((title) =>
+        button(`${word}: ${title}`).disabled ? `${word}: ${title}` : undefined,
+      ),
+    )
+  expect(state().filter(Boolean)).toEqual(['Up: Vocabulary', 'Down: Quiz'])
+  view.unmount()
+  cleanup()
+
+  setStored(vocabulary())
+  backend()
+  open()
+  await outline()
+  expect(button('Up: Vocabulary').disabled).toBe(true)
+  expect(button('Down: Vocabulary').disabled).toBe(true)
+})
+
+test('[web-content-structure/R11-S7] A part moves down by one position', async () => {
+  setStored(vocabulary(), dialogues(), quiz())
+  backend({ [MOVE('p2')]: moving('p2') })
+  open()
+  await outline()
+
+  fireEvent.click(button('Down: Dialogues'))
+
+  await waitFor(() =>
+    expect(titles()).toEqual(['Vocabulary', 'Quiz', 'Dialogues']),
+  )
+  expect(bodyOf(calls('PATCH', `${PARTS}/p2/position`)[0])).toEqual({
+    position: 3,
+  })
+  expect(calls('GET', PARTS)).toHaveLength(2)
+  expect(treeTitles()).toEqual(['Vocabulary', 'Quiz', 'Dialogues'])
+  expect(within(main()).getByRole('status').textContent).toBe(
+    '“Dialogues” moved to position 3 of 3.',
+  )
+  // "Down" is now disabled, so focus is on "Up"
+  await focusIs(() => button('Up: Dialogues'))
+})
+
+test('[web-content-structure/R11-S8] A part moves up and focus stays on the enabled button', async () => {
+  setStored(vocabulary(), dialogues(), quiz(), review())
+  backend({ [MOVE('p3')]: moving('p3') })
+  open()
+  await outline()
+
+  fireEvent.click(button('Up: Quiz'))
+
+  await waitFor(() =>
+    expect(titles()).toEqual(['Vocabulary', 'Quiz', 'Dialogues', 'Review']),
+  )
+  expect(bodyOf(calls('PATCH', `${PARTS}/p3/position`)[0])).toEqual({
+    position: 2,
+  })
+  expect(within(main()).getByRole('status').textContent).toBe(
+    '“Quiz” moved to position 2 of 4.',
+  )
+  await focusIs(() => button('Up: Quiz'))
+})
+
+test('[web-content-structure/R11-S9] A part moved to the first position moves focus to "Down"', async () => {
+  setStored(vocabulary(), dialogues())
+  backend({ [MOVE('p2')]: moving('p2') })
+  open()
+  await outline()
+
+  fireEvent.click(button('Up: Dialogues'))
+
+  await waitFor(() => expect(titles()).toEqual(['Dialogues', 'Vocabulary']))
+  expect(bodyOf(calls('PATCH', `${PARTS}/p2/position`)[0])).toEqual({
+    position: 1,
+  })
+  expect(button('Up: Dialogues').disabled).toBe(true)
+  expect(within(main()).getByRole('status').textContent).toBe(
+    '“Dialogues” moved to position 1 of 2.',
+  )
+  await focusIs(() => button('Down: Dialogues'))
+})
+
+test('[web-content-structure/R11-S10] Repeated presses while a move runs are ignored', async () => {
+  setStored(vocabulary(), dialogues(), quiz())
+  const position = held()
+  const reload = held()
+  let reloads = 0
+  backend({
+    [MOVE('p2')]: () => position.response as unknown as Response,
+    [`GET ${PARTS}`]: () => {
+      reloads++
+      return reloads === 1
+        ? json(stored)
+        : (reload.response as unknown as Response)
+    },
+  })
+  open()
+  await outline()
+
+  // when the move runs and every action is pressed
+  fireEvent.click(button('Down: Dialogues'))
+  const pressEverything = () => {
+    fireEvent.click(button('Down: Dialogues'))
+    fireEvent.click(button('Up: Quiz'))
+    fireEvent.click(button('Rename: Vocabulary'))
+    fireEvent.click(button('Delete: Quiz'))
+    fireEvent.click(add())
+  }
+  pressEverything()
+
+  // then one request was sent, the buttons are not disabled and no dialog opened
+  expect(calls('PATCH', `${PARTS}/p2/position`)).toHaveLength(1)
+  expect(button('Down: Dialogues').disabled).toBe(false)
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  // and the same holds until the reload answers
+  stored = numbered([vocabulary(), quiz(), dialogues()])
+  position.release(json({ ...dialogues(), position: 3 }))
+  await waitFor(() => expect(reloads).toBe(2))
+  pressEverything()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(calls('PATCH', `${PARTS}/p3/position`)).toHaveLength(0)
+  expect(titles()).toEqual(['Vocabulary', 'Dialogues', 'Quiz'])
+
+  // when the reload answers, the list and the status update once and the actions work
+  reload.release(json(stored))
+  await waitFor(() =>
+    expect(titles()).toEqual(['Vocabulary', 'Quiz', 'Dialogues']),
+  )
+  expect(within(main()).getAllByRole('status')).toHaveLength(1)
+  await focusIs(() => button('Up: Dialogues'))
+  fireEvent.click(add())
+  expect(await screen.findByRole('dialog')).toBeTruthy()
+})
+
+test('[web-content-structure/R11-S11] A failed move shows an alert and reloads the list', async () => {
+  // a server error: the generic alert, a reload, focus on the pressed button
+  setStored(vocabulary(), dialogues(), quiz())
+  backend({ [MOVE('p2')]: () => problem(500, 'INTERNAL_ERROR') })
+  let view = open()
+  await outline()
+  fireEvent.click(button('Down: Dialogues'))
+  expect((await within(main()).findByRole('alert')).textContent).toBe(
+    en.errors.generic,
+  )
+  await waitFor(() => expect(calls('GET', PARTS)).toHaveLength(2))
+  await focusIs(() => button('Down: Dialogues'))
+  view.unmount()
+  cleanup()
+
+  // the part is gone: the message, the part removed, focus on the next head
+  setStored(vocabulary(), dialogues(), quiz())
+  backend({
+    [MOVE('p2')]: () => {
+      stored = numbered(stored.filter((part) => part.id !== 'p2'))
+      return problem(404, 'NOT_FOUND')
+    },
+  })
+  view = open()
+  await outline()
+  fireEvent.click(button('Down: Dialogues'))
+  expect((await within(main()).findByRole('alert')).textContent).toBe(
+    en.parts.errors.gone,
+  )
+  await waitFor(() => expect(calls('GET', PARTS)).toHaveLength(2))
+  await waitFor(() => expect(titles()).toEqual(['Vocabulary', 'Quiz']))
+  await focusIs(() => head('Quiz'))
+  view.unmount()
+  cleanup()
+
+  // the lesson is gone when the list is requested again
+  setStored(vocabulary(), dialogues(), quiz())
+  let lists = 0
+  backend({
+    [MOVE('p2')]: () => problem(500, 'INTERNAL_ERROR'),
+    [`GET ${PARTS}`]: () =>
+      ++lists === 1 ? json(stored) : problem(404, 'NOT_FOUND'),
+  })
+  open()
+  await outline()
+  fireEvent.click(button('Down: Dialogues'))
+  expect(await screen.findByText(en.parts.lessonNotFound)).toBeTruthy()
+  await focusIs(h1)
+})
+
+test('[web-content-structure/R11-S12] A failed reload after a move keeps the rows and focus', async () => {
+  setStored(vocabulary(), dialogues(), quiz())
+  let lists = 0
+  backend({
+    [MOVE('p2')]: moving('p2'),
+    [`GET ${PARTS}`]: () =>
+      ++lists === 2 ? problem(500, 'INTERNAL_ERROR') : json(stored),
+  })
+  open()
+  await outline()
+
+  fireEvent.click(button('Down: Dialogues'))
+
+  const alert = await within(main()).findByRole('alert')
+  expect(alert.textContent).toBe(en.parts.loadFailed)
+  // the rows that were on screen stay, in their old order
+  expect(titles()).toEqual(['Vocabulary', 'Dialogues', 'Quiz'])
+  expect(screen.queryByText(en.ui.loading)).toBeNull()
+  await focusIs(() => button('Down: Dialogues'))
+
+  // "Try again" loads the list and replaces the rows
+  fireEvent.click(within(main()).getByRole('button', { name: en.ui.tryAgain }))
+  await waitFor(() =>
+    expect(titles()).toEqual(['Vocabulary', 'Quiz', 'Dialogues']),
+  )
+  expect(within(main()).queryByRole('alert')).toBeNull()
+})
+
+test('[web-content-structure/R11-S14] The move target comes from the shown list, not from the stored position', async () => {
+  // run 1: the reload after a delete is held, so Up is ignored
+  setStored(vocabulary(), dialogues(), quiz())
+  const reload = held()
+  let lists = 0
+  backend({
+    [DELETE('p2')]: removing('p2'),
+    [`GET ${PARTS}`]: () =>
+      ++lists === 1 ? json(stored) : (reload.response as unknown as Response),
+  })
+  const view = open()
+  await outline()
+  await openDelete('Dialogues')
+  submit(en.parts.delete.confirm)
+  await waitFor(() => expect(titles()).toEqual(['Vocabulary', 'Quiz']))
+  fireEvent.click(button('Up: Quiz'))
+  expect(calls('PATCH', `${PARTS}/p3/position`)).toHaveLength(0)
+  expect(within(main()).queryAllByRole('status')).toHaveLength(1)
+  expect(within(main()).getByRole('status').textContent).toBe(
+    'Part “Dialogues” deleted.',
+  )
+  reload.release(json(stored))
+  view.unmount()
+  cleanup()
+
+  // run 2: the reload fails and the rows stay; Up sends position 1, not the stored 3
+  setStored(vocabulary(), dialogues(), quiz())
+  lists = 0
+  backend({
+    [DELETE('p2')]: removing('p2'),
+    [MOVE('p3')]: moving('p3'),
+    [`GET ${PARTS}`]: () =>
+      ++lists === 1 ? json(stored) : problem(500, 'INTERNAL_ERROR'),
+  })
+  open()
+  await outline()
+  await openDelete('Dialogues')
+  submit(en.parts.delete.confirm)
+  expect((await within(main()).findByRole('alert')).textContent).toBe(
+    en.parts.loadFailed,
+  )
+  expect(
+    within(main()).getByRole('button', { name: en.ui.tryAgain }),
+  ).toBeTruthy()
+  fireEvent.click(button('Up: Quiz'))
+  await waitFor(() =>
+    expect(calls('PATCH', `${PARTS}/p3/position`)).toHaveLength(1),
+  )
+  expect(bodyOf(calls('PATCH', `${PARTS}/p3/position`)[0])).toEqual({
+    position: 1,
+  })
+})
+
+test('[web-content-structure/R12-S1] The delete dialog asks first and puts the safe choice first', async () => {
+  setStored(vocabulary(), quiz())
+  backend()
+  open()
+  await outline()
+
+  const { dialog } = await openDelete('Quiz')
+
+  expect(
+    within(dialog).getByRole('heading', { name: 'Delete “Quiz”?' }),
+  ).toBeTruthy()
+  expect(within(dialog).getByText(en.parts.delete.body)).toBeTruthy()
+  const keep = within(dialog).getByRole('button', {
+    name: en.parts.delete.cancel,
+  })
+  const confirm = within(dialog).getByRole('button', {
+    name: en.parts.delete.confirm,
+  })
+  expect(
+    keep.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(focused()).toBe(keep)
+  expect(calls('DELETE', `${PARTS}/p3`)).toHaveLength(0)
+})
+
+test('[web-content-structure/R12-S2] Keeping the part closes the dialog without a request', async () => {
+  for (const close of ['keep', 'escape']) {
+    setStored(vocabulary(), quiz())
+    backend()
+    const view = open()
+    await outline()
+    const { dialog, opener } = await openDelete('Quiz')
+
+    if (close === 'keep') {
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: en.parts.delete.cancel }),
+      )
+    } else {
+      escape()
+    }
+
+    await noDialog()
+    expect(calls('DELETE', `${PARTS}/p3`)).toHaveLength(0)
+    expect(titles()).toEqual(['Vocabulary', 'Quiz'])
+    await focusIs(() => opener)
+    view.unmount()
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test("[web-content-structure/R12-S3] A deleted part is removed and focus moves to the next part's head", async () => {
+  setStored(vocabulary(), dialogues(), quiz())
+  const reload = held()
+  let lists = 0
+  backend({
+    [DELETE('p2')]: removing('p2'),
+    [`GET ${PARTS}`]: () =>
+      ++lists === 1 ? json(stored) : (reload.response as unknown as Response),
+  })
+  open()
+  await outline()
+  await openDelete('Dialogues')
+
+  submit(en.parts.delete.confirm)
+
+  // removed at once from the list and the tree, with the status, before the reload answers
+  await noDialog()
+  expect(titles()).toEqual(['Vocabulary', 'Quiz'])
+  expect(treeTitles()).toEqual(['Vocabulary', 'Quiz'])
+  expect(within(main()).getByRole('status').textContent).toBe(
+    'Part “Dialogues” deleted.',
+  )
+  await focusIs(() => head('Quiz'))
+  reload.release(json(stored))
+  await waitFor(() => expect(calls('GET', PARTS)).toHaveLength(2))
+  expect(titles()).toEqual(['Vocabulary', 'Quiz'])
+  expect(focused()).toBe(head('Quiz'))
+})
+
+test("[web-content-structure/R12-S4] Deleting the last part moves focus to the previous part's head", async () => {
+  setStored(vocabulary(), quiz())
+  backend({ [DELETE('p3')]: removing('p3') })
+  open()
+  await outline()
+  await openDelete('Quiz')
+
+  submit(en.parts.delete.confirm)
+
+  await noDialog()
+  expect(titles()).toEqual(['Vocabulary'])
+  await focusIs(() => head('Vocabulary'))
+})
+
+test('[web-content-structure/R12-S5] Deleting the only part moves focus to "Add part"', async () => {
+  setStored(vocabulary())
+  backend({ [DELETE('p1')]: removing('p1') })
+  open()
+  await outline()
+  await openDelete('Vocabulary')
+
+  submit(en.parts.delete.confirm)
+
+  await noDialog()
+  expect(await screen.findByText(en.parts.empty)).toBeTruthy()
+  expect(within(tree()).getByText(en.tree.noParts)).toBeTruthy()
+  await focusIs(add)
+})
+
+test('[web-content-structure/R12-S6] The delete dialog is locked while the request runs and failures stay in it', async () => {
+  // held
+  setStored(vocabulary(), quiz())
+  const request = held()
+  backend({ [DELETE('p3')]: () => request.response as unknown as Response })
+  const view = open()
+  await outline()
+  let { dialog } = await openDelete('Quiz')
+  submit(en.parts.delete.confirm)
+  const busy = await within(dialog).findByRole<HTMLButtonElement>('button', {
+    name: en.parts.delete.confirming,
+  })
+  expect(busy.disabled).toBe(true)
+  expect(busy.getAttribute('aria-busy')).toBe('true')
+  expect(
+    within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: en.parts.delete.cancel,
+    }).disabled,
+  ).toBe(true)
+  expect(
+    within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: en.ui.closeDialog,
+    }).disabled,
+  ).toBe(true)
+  escape()
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  request.release(new Response(null, { status: 204 }))
+  await noDialog()
+  view.unmount()
+  cleanup()
+
+  // a server error
+  setStored(vocabulary(), quiz())
+  backend({ [DELETE('p3')]: () => problem(500, 'INTERNAL_ERROR') })
+  open()
+  await outline()
+  ;({ dialog } = await openDelete('Quiz'))
+  submit(en.parts.delete.confirm)
+  expect((await within(dialog).findByRole('alert')).textContent).toBe(
+    en.errors.INTERNAL_ERROR,
+  )
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  expect(titles()).toEqual(['Vocabulary', 'Quiz'])
+  expect(within(main()).queryByRole('status')).toBeNull()
+})
+
+test('[web-content-structure/R12-S7] A part that is already gone', async () => {
+  // the next head takes the focus, and the message is an alert
+  setStored(vocabulary(), dialogues(), quiz())
+  backend({
+    [DELETE('p2')]: () => {
+      stored = numbered(stored.filter((part) => part.id !== 'p2'))
+      return problem(404, 'NOT_FOUND')
+    },
+  })
+  const view = open()
+  await outline()
+  await openDelete('Dialogues')
+  submit(en.parts.delete.confirm)
+  await noDialog()
+  expect((await within(main()).findByRole('alert')).textContent).toBe(
+    en.parts.errors.gone,
+  )
+  await waitFor(() => expect(calls('GET', PARTS)).toHaveLength(2))
+  expect(titles()).toEqual(['Vocabulary', 'Quiz'])
+  await focusIs(() => head('Quiz'))
+  view.unmount()
+  cleanup()
+
+  // the list request answers 404: the lesson is gone
+  setStored(vocabulary(), dialogues())
+  let lists = 0
+  backend({
+    [DELETE('p2')]: () => problem(404, 'NOT_FOUND'),
+    [`GET ${PARTS}`]: () =>
+      ++lists === 1 ? json(stored) : problem(404, 'NOT_FOUND'),
+  })
+  open()
+  await outline()
+  await openDelete('Dialogues')
+  submit(en.parts.delete.confirm)
+  expect(await screen.findByText(en.parts.lessonNotFound)).toBeTruthy()
+  await focusIs(h1)
+})
+
+test('[web-content-structure/R12-S8] A failed reload after a delete keeps the rows and focus', async () => {
+  setStored(vocabulary(), dialogues(), quiz())
+  let lists = 0
+  backend({
+    [DELETE('p2')]: removing('p2'),
+    [`GET ${PARTS}`]: () =>
+      ++lists !== 2 ? json(stored) : problem(500, 'INTERNAL_ERROR'),
+  })
+  open()
+  await outline()
+  await openDelete('Dialogues')
+
+  submit(en.parts.delete.confirm)
+
+  // the rows stay and the alert replaces the status
+  const alert = await within(main()).findByRole('alert')
+  expect(alert.textContent).toBe(en.parts.loadFailed)
+  expect(within(main()).queryByRole('status')).toBeNull()
+  expect(titles()).toEqual(['Vocabulary', 'Quiz'])
+  expect(screen.queryByText(en.ui.loading)).toBeNull()
+  expect(focused()).toBe(head('Quiz'))
+
+  // "Try again" loads the list and replaces the rows
+  fireEvent.click(within(main()).getByRole('button', { name: en.ui.tryAgain }))
+  await waitFor(() => expect(within(main()).queryByRole('alert')).toBeNull())
+  expect(titles()).toEqual(['Vocabulary', 'Quiz'])
+})
