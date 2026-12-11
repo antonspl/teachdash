@@ -424,5 +424,34 @@
     "errors": {
       "notAssigned": "This student is no longer assigned. The list has been updated."
     }
+  },
+  "lessonAccess": {
+    "title": "Lessons for {{name}}",
+    "titleFallback": "Lessons",
+    "tableLabel": "Lessons of the course",
+    "columns": {
+      "title": "Lesson",
+      "actions": "Actions"
+    },
+    "state": {
+      "closed": "Closed",
+      "open": "Open"
+    },
+    "open": {
+      "action": "Open",
+      "actionFor": "Open lesson: {{title}}"
+    },
+    "close": {
+      "action": "Close",
+      "actionFor": "Close lesson: {{title}}"
+    },
+    "opening": "Opening {{title}}…",
+    "closing": "Closing {{title}}…",
+    "opened": "{{title}} is open.",
+    "closed": "{{title}} is closed.",
+    "empty": "This course has no lessons yet. Add a lesson on the course page.",
+    "toCourse": "Go to the course",
+    "loadFailed": "The lessons could not be loaded.",
+    "notAssigned": "This student is no longer assigned to this course."
   }
 }

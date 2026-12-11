@@ -212,3 +212,31 @@ test('[web-client/R45-S4] with the option and rowAction the rowAction branch win
   expect(button.querySelector('[data-label="Hide"]')).toBeNull()
   expect(button.className).toContain('rowAction')
 })
+
+test('[web-course-students/R3-S6] with ariaDisabled the rowAction and reserveLabel labels are dimmed, and without it they are not', () => {
+  const cases = [
+    { rowAction: true },
+    { reserveLabel: 'Close' },
+    { rowAction: true, reserveLabel: 'Close' },
+  ]
+  for (const extra of cases) {
+    const { unmount } = render(
+      <Button ariaDisabled {...extra}>
+        Open
+      </Button>,
+    )
+    const button = screen.getByRole('button', { name: 'Open' })
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect((button as HTMLButtonElement).disabled).toBe(false)
+    const label = [...button.querySelectorAll('span')]
+      .reverse()
+      .find((span) => span.textContent === 'Open')
+    expect(label?.className).toContain('dimmed')
+    unmount()
+    render(<Button {...extra}>Open</Button>)
+    const idle = screen.getByRole('button', { name: 'Open' })
+    expect(idle.getAttribute('aria-disabled')).toBeNull()
+    expect(idle.querySelector('.dimmed, [class*="dimmed"]')).toBeNull()
+    cleanup()
+  }
+})
