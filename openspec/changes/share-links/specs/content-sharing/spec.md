@@ -67,7 +67,7 @@
 - **THEN** the admin's response is 403 with code `FORBIDDEN` and teacher A's is 401 with code `UNAUTHENTICATED`, and teacher B's two responses are 404 with code `NOT_FOUND`
 
 ### Requirement: R3 A share link is stored hashed, never expires, ends with its owner or target, and can be looked up by token
-A share link SHALL be stored only as the SHA-256 hash of its token, have no expiry, and be independent of the links of its course's lessons. It SHALL be deleted with its course or lesson and on teacher deactivation (not restored by reactivation, kept if the deactivation fails). A domain lookup by token (for #371, no endpoint here) SHALL return the target kind, ids and owner, nothing for an unknown, blank, revoked or inactive-owner token, and no student data.
+A share link SHALL be stored only as the SHA-256 hash of its token, have no expiry, and be independent of the links of its course's lessons. It SHALL be deleted with its course or lesson and on teacher deactivation (not restored by reactivation, kept if the deactivation fails). A domain lookup by token (for #371, no endpoint here) SHALL return exactly the target kind, course id, lesson id and owner teacher id, and nothing for an unknown, blank, revoked or inactive-owner token.
 
 #### Scenario: content-sharing/R3-S1 Only the hash of the token is stored
 - **GIVEN** a logged-in teacher A with the course "English B1" and its lesson "Greetings"
@@ -76,7 +76,7 @@ A share link SHALL be stored only as the SHA-256 hash of its token, have no expi
 
 #### Scenario: content-sharing/R3-S2 A link never expires
 - **GIVEN** a logged-in teacher A with the lesson "Басни Крылова" and its link L1 and the course link C1
-- **WHEN** 400 days pass and teacher A reads both links
+- **WHEN** the test sets `created_at` of both link rows back 400 days directly in SQL and teacher A reads both links
 - **THEN** both reads are 200 with `active` true, and the lookup of L1's and C1's tokens still finds the lesson and the course
 
 #### Scenario: content-sharing/R3-S3 The links of a course and of its lessons are independent
@@ -102,9 +102,9 @@ A share link SHALL be stored only as the SHA-256 hash of its token, have no expi
 #### Scenario: content-sharing/R3-S7 The lookup returns the target and its owner for a valid token
 - **GIVEN** teacher A with the course "English B1" (link C1) with the lesson "Greetings" (link G1), the course "Литература 9 класс" with the lesson "Басни Крылова" (link K1), the students "Анна Иванова" and "Борис" assigned with answers and lesson access, and teacher B with a course and a link C2
 - **WHEN** the lookup is run for the tokens of C1, G1, K1 and C2
-- **THEN** C1 gives kind course, the id of "English B1", no lesson id and teacher A; G1 gives kind lesson, the id of "Greetings", the id of "English B1" as the course and teacher A; K1 gives kind lesson, the id of "Басни Крылова", the course "Литература 9 класс" and teacher A; C2 gives teacher B's course and teacher B; and no result carries a student, an answer, an access or an assignment
+- **THEN** C1 gives kind course, the id of "English B1", no lesson id and teacher A; G1 gives kind lesson, the id of "Greetings", the id of "English B1" as the course and teacher A; K1 gives kind lesson, the id of "Басни Крылова", the course "Литература 9 класс" and teacher A; C2 gives teacher B's course and teacher B; and each result has exactly the fields kind, course id, lesson id and owner teacher id
 
-#### Scenario: content-sharing/R3-S8 The lookup finds nothing for an unknown, blank, revoked or ownerless token
+#### Scenario: content-sharing/R3-S8 The lookup finds nothing for an unknown, blank, revoked or inactive-owner token
 - **GIVEN** teacher A with a course link C1 (regenerated once, so C0 is the old one), a lesson link L1 (then disabled), and teacher B who is deactivated with a link row stored directly for them
 - **WHEN** the lookup is run for the tokens of C0, L1 and teacher B's link, for a random 43-character token, for an empty string and for a blank string
 - **THEN** every lookup finds nothing, and C1's token still finds the course
