@@ -15,8 +15,8 @@ Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@Display
 
 ## 3. Backend implementation
 
-- [ ] 3.1 Add `common` `TokenHash.sha256Hex` and `ShareLinkRepository` (upserts by target with the partial index predicate, scoped reads and deletes, the lookup query joining the active owner, delete by teacher; design 4, 5, 7); verify R3-S1, R3-S2, R3-S7 and R3-S8 pass.
-- [ ] 3.2 Add `ShareLinkService` (lock user, course, lesson; create, read, disable; the public lookup; design 6, 7) and `ShareLinkResponse`, and replace the stub controller with the six mappings (design 1, 2, 3); verify R1-S1 to R1-S6 and R2-S1 to R2-S6 pass.
+- [x] 3.1 Add `common` `TokenHash.sha256Hex` and `ShareLinkRepository` (upserts by target with the partial index predicate, scoped reads and deletes, the lookup query joining the active owner, delete by teacher; design 4, 5, 7); verify R3-S1, R3-S2, R3-S7 and R3-S8 pass.
+- [x] 3.2 Add `ShareLinkService` (lock user, course, lesson; create, read, disable; the public lookup; design 6, 7) and `ShareLinkResponse`, and replace the stub controller with the six mappings (design 1, 2, 3); verify R1-S1 to R1-S6 and R2-S1 to R2-S6 pass.
 - [ ] 3.3 Add `ShareLinkDeactivationListener` (design 8); verify R3-S3 to R3-S6 pass.
 - [ ] 3.4 Run the full backend test suite and `scripts/check-scenario-coverage.sh`; confirm no log line or exception message carries a token or a link.
 
