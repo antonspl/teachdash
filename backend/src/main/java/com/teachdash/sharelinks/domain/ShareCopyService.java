@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -28,6 +30,8 @@ import com.teachdash.sharelinks.persistence.ShareLinkRepository;
 /** Copies a lesson shared by link into an own course: files and rows in one transaction, all or nothing. */
 @Service
 public class ShareCopyService {
+
+	private static final Logger log = LoggerFactory.getLogger(ShareCopyService.class);
 
 	private final UserRepository users;
 	private final ShareLinkService links;
@@ -101,7 +105,10 @@ public class ShareCopyService {
 		}
 		mediaCopier.requireBytes(sources);
 		Map<UUID, UUID> mediaIds = mediaCopier.copy(sources, teacherId);
-		return lessonCopier.copy(lessonId, ownerId, targetCourseId, teacherId, mediaIds);
+		Lesson copy = lessonCopier.copy(lessonId, ownerId, targetCourseId, teacherId, mediaIds);
+		log.info("Lesson copied: copier={} source={} target={} new={} files={} bytes={}", teacherId, lessonId,
+				targetCourseId, copy.id(), sources.size(), MediaCopier.totalBytes(sources));
+		return copy;
 	}
 
 	/** Courses are locked in id order; the source course is the owner's, the target the copier's, one lock if equal. */
