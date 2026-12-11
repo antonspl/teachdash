@@ -1,7 +1,7 @@
 # content-copy Specification
 
 ## Purpose
-TBD - created by archiving change content-copy-own. Update Purpose after archive.
+Lets a teacher copy one own lesson, with its parts and items in order, into an own course with the same language pair. The copy is independent of the original, reuses its media and carries nothing student-related.
 
 ## Requirements
 
