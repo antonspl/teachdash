@@ -6,8 +6,8 @@ Stacked on #390 (share-copy-lesson): rebase onto `main` after #390 is merged. Ga
 
 Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@DisplayName("[<scenario ID>] ...")`, with `// given`, `// when`, `// then`. Create data and sessions directly in SQL or through the session repository (not through the endpoints under test); use Cyrillic data and teacher B (and C, E) for the foreign cases; assert "nothing written" counts before any valid write the test makes.
 
-- [ ] 1.1 `content-sharing/R9-S1` to `R9-S5` in `ShareCopyCourseTest` (package `com.teachdash.sharelinks.api`); verify each fails at its THEN step.
-- [ ] 1.2 `content-sharing/R9-S6` to `R9-S9` in `ShareCopyCourseScopeTest`; verify each fails at its THEN step.
+- [ ] 1.1 `content-sharing/R9-S1` to `R9-S7` in `ShareCopyCourseTest` (package `com.teachdash.sharelinks.api`); verify each fails at its THEN step.
+- [ ] 1.2 `content-sharing/R9-S8` to `R9-S12` in `ShareCopyCourseScopeTest`; verify each fails at its THEN step.
 - [ ] 1.3 `content-sharing/R10-S1`, `R10-S2`, `R10-S4`, `R10-S5`, `R10-S6` and `R10-S11` in `ShareCopyCourseRefusalTest`; verify each fails at its THEN step (the 404 parts that a stub 501 does not give fail as well).
 - [ ] 1.4 `content-sharing/R10-S7` to `R10-S10` in `ShareCopyCourseMediaTest` (recording and failing `FileStorage` in a test configuration, `support/Parallel` for R10-S7 and R10-S8); verify each fails at its THEN step.
 - [ ] 1.5 `content-sharing/R10-S3`, `R10-S12` and `R10-S13` in `ShareCopyCourseSecurityTest`, `ShareCopyCourseOrderTest` and `ShareCopyCourseRateLimitTest` (limit properties overridden as in `ShareCopyRateLimitTest`); verify each fails at its THEN step (the 403/401/CSRF parts may already pass against the stub; keep them as guards and say so in the PR).
@@ -22,7 +22,7 @@ Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@Display
 - [ ] 3.1 Course-level file list in `MediaCopier`: the distinct owner library files of all lessons of a course, the same fail-closed check, one `copy` call for the list (design 4); verify R9-S3, R9-S9, R10-S8, R10-S9, R10-S10 and R10-S11 pass at that level.
 - [ ] 3.2 Course-copy path in `LessonCopier`: lessons in source order with the source positions, parts and items with the media id map, the #373 lesson copy and the #372 own copy unchanged (design 5); verify R9-S1, R9-S2 and the existing `content-copy` and R7 tests pass.
 - [ ] 3.3 Create-within method in `CourseService` (limit, insert, `TITLE_TAKEN` translation without a second lock) used by `create` and by the copy (design 2); verify the existing `courses` R1 tests pass.
-- [ ] 3.4 `ShareCopyService.copyCourse` and the `copyCourse` endpoint: the link inside the transaction (course link only), the lock order, the re-check after the lock, the limit, title and quota checks before any file write, replace the stub (design 1, 2, 3, 6, 7); verify R9-S1 to R9-S9 and R10-S1 to R10-S11 pass.
+- [ ] 3.4 `ShareCopyService.copyCourse` and the `copyCourse` endpoint: the link inside the transaction (course link only), the lock order, the re-check after the lock, the limit, title and quota checks before any file write, replace the stub (design 1, 2, 3, 6, 7); verify R9-S1 to R9-S12 and R10-S1 to R10-S11 pass.
 - [ ] 3.5 Rate limit: the copy-course path joins the share limiter and the `RateLimitFilter` comment names it (design 8); verify R10-S13 passes and the existing share rate-limit tests still pass.
 - [ ] 3.6 Run the full backend test suite and `scripts/check-scenario-coverage.sh`; confirm no log line or exception message carries a token, a hash, a link, a title or a text.
 
@@ -30,5 +30,5 @@ Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@Display
 
 - Run the code review gate.
 - Rebase on `main` after #390 is merged (no migration here, nothing to renumber).
-- Archive the change in the same PR after code approval; sync the delta (content-sharing R9 and R10 added) and verify scenario coverage; extend the Purpose of `content-sharing` to say a teacher also copies a shared course, and change R6's "one per-IP budget" sentence to the four share paths (design 8). The PR closes #374.
+- Archive the change in the same PR after code approval; sync the delta (content-sharing R9 and R10 added) and verify scenario coverage; the delta has no MODIFIED R6 (D18), so by hand extend the Purpose of `content-sharing` to say a teacher also copies a shared course and change main R6's "one per-IP budget" sentence to the four share paths (design 8), then diff the sync result to check both edits are there (as #373 did). The PR closes #374.
 - Mark the PR ready for the final code owner review.
