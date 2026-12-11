@@ -9,6 +9,7 @@ import com.teachdash.accounts.api.dto.LoginRequest;
 import com.teachdash.accounts.api.dto.UserResponse;
 import com.teachdash.accounts.domain.AccountService;
 import com.teachdash.accounts.domain.User;
+import com.teachdash.common.RateLimitFilter;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -32,7 +33,7 @@ class AuthController {
 			@Valid @RequestBody LoginRequest request,
 			HttpServletRequest httpRequest,
 			HttpServletResponse httpResponse) {
-		User user = accounts.authenticate(request.email(), request.password());
+		User user = accounts.authenticate(request.email(), request.password(), RateLimitFilter.ipKey(httpRequest.getRemoteAddr()));
 		sessionStarter.start(user, httpRequest, httpResponse);
 		return UserResponse.of(user);
 	}
