@@ -6,12 +6,12 @@ Stacked on #390 (share-copy-lesson): rebase onto `main` after #390 is merged. Ga
 
 Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@DisplayName("[<scenario ID>] ...")`, with `// given`, `// when`, `// then`. Create data and sessions directly in SQL or through the session repository (not through the endpoints under test); use Cyrillic data and teacher B (and C, E) for the foreign cases; assert "nothing written" counts before any valid write the test makes.
 
-- [ ] 1.1 `content-sharing/R9-S1` to `R9-S7` in `ShareCopyCourseTest` (package `com.teachdash.sharelinks.api`); verify each fails at its THEN step.
-- [ ] 1.2 `content-sharing/R9-S8` to `R9-S12` in `ShareCopyCourseScopeTest`; verify each fails at its THEN step.
-- [ ] 1.3 `content-sharing/R10-S1`, `R10-S2`, `R10-S4`, `R10-S5`, `R10-S6` and `R10-S11` in `ShareCopyCourseRefusalTest`; verify each fails at its THEN step (the 404 parts that a stub 501 does not give fail as well).
-- [ ] 1.4 `content-sharing/R10-S7` to `R10-S10` in `ShareCopyCourseMediaTest` (recording and failing `FileStorage` in a test configuration, `support/Parallel` for R10-S7 and R10-S8); verify each fails at its THEN step.
-- [ ] 1.5 `content-sharing/R10-S3`, `R10-S12` and `R10-S13` in `ShareCopyCourseSecurityTest`, `ShareCopyCourseOrderTest` and `ShareCopyCourseRateLimitTest` (limit properties overridden as in `ShareCopyRateLimitTest`); verify each fails at its THEN step (the 403/401/CSRF parts may already pass against the stub; keep them as guards and say so in the PR).
-- [ ] 1.6 Add only what the tests need to compile: the stub `copyCourse` endpoint returning 501 (marked `STUB`); run the backend tests and `scripts/check-scenario-coverage.sh`; list the stubs in the PR description (no migration). The push and the test review stop belong to the main agent.
+- [x] 1.1 `content-sharing/R9-S1` to `R9-S7` in `ShareCopyCourseTest` (package `com.teachdash.sharelinks.api`); verify each fails at its THEN step.
+- [x] 1.2 `content-sharing/R9-S8` to `R9-S12` in `ShareCopyCourseScopeTest`; verify each fails at its THEN step.
+- [x] 1.3 `content-sharing/R10-S1`, `R10-S2`, `R10-S4`, `R10-S5`, `R10-S6` and `R10-S11` in `ShareCopyCourseRefusalTest`; verify each fails at its THEN step (the 404 parts that a stub 501 does not give fail as well).
+- [x] 1.4 `content-sharing/R10-S7` to `R10-S10` in `ShareCopyCourseMediaTest` (recording and failing `FileStorage` in a test configuration, `support/Parallel` for R10-S7 and R10-S8); verify each fails at its THEN step.
+- [x] 1.5 `content-sharing/R10-S3`, `R10-S12` and `R10-S13` in `ShareCopyCourseSecurityTest`, `ShareCopyCourseOrderTest` and `ShareCopyCourseRateLimitTest` (limit properties overridden as in `ShareCopyRateLimitTest`); verify each fails at its THEN step (the 403/401/CSRF parts may already pass against the stub; keep them as guards and say so in the PR).
+- [x] 1.6 Add only what the tests need to compile: the stub `copyCourse` endpoint returning 501 (marked `STUB`); run the backend tests and `scripts/check-scenario-coverage.sh`; list the stubs in the PR description (no migration). The push and the test review stop belong to the main agent.
 
 ## 2. Engineer approves tests in the PR
 
