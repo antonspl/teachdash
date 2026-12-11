@@ -135,7 +135,8 @@ class AdminMediaReadTest extends MediaApiTest {
 		UUID part = createPart(teacherA, lesson, "Part", 1);
 		UUID student = createStudent("anna@example.com", "student-pass-1");
 		assignStudent(teacherA, student);
-		AnswerFiles.Row f5 = answerFiles().create(student, teacherA, randomBytes(1000, 5), "image/png", java.time.Instant.now(clock));
+		byte[] bytes5 = randomBytes(1000, 5);
+		AnswerFiles.Row f5 = answerFiles().create(student, teacherA, bytes5, "image/png", java.time.Instant.now(clock));
 		UUID item = createItem(teacherA, part, "image", "{\"mediaId\":\"" + f5.id() + "\"}", 1);
 		linkMedia(item, f5.id());
 		// and a library file F6 of teacher A that is referenced only by an item of teacher B's lesson "Падежи"
@@ -167,7 +168,9 @@ class AdminMediaReadTest extends MediaApiTest {
 			assertFalse(response.jsonPath().getMap("$").containsKey("errors"));
 			assertNull(response.header("ETag"));
 			assertFalse(response.asString().contains("image/png"));
-			assertFalse(response.asString().contains(new String(bytes4, 0, 50, StandardCharsets.ISO_8859_1)));
+			for (byte[] bytes : List.of(bytes4, bytes5, bytes6)) {
+				assertFalse(response.asString().contains(new String(bytes, 0, 50, StandardCharsets.ISO_8859_1)));
+			}
 		}
 		// and all those bodies are equal apart from instance
 		Map<String, Object> first = withoutInstance(denied.get(0));

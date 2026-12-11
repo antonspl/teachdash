@@ -232,7 +232,7 @@ class MediaReadTest extends MediaApiTest {
 		TestClient teacherBClient = loggedInAs("b@example.com");
 		TestClient admin = loggedInAdmin();
 		// and a separate library file F0 of teacher A that no item references
-		MediaRow file0 = createImageFile(teacherA, randomBytes(100), "image/png");
+		MediaRow file0 = createImageFile(teacherA, randomBytes(101), "image/png");
 		// and a student of teacher A with no open lesson using F: F unreferenced
 		UUID courseFree = createCourse(teacherA, "Free", "en", "en");
 		UUID lessonFree = createLesson(teacherA, courseFree, "Free lesson", 1);

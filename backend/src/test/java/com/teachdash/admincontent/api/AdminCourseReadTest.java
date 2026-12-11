@@ -86,8 +86,12 @@ class AdminCourseReadTest extends AdminContentApiTest {
 		assertEquals(List.of("Ёлка и ёж", "елка").stream().sorted().toList(), foundTitles);
 		// and the 201-character search is 400 with the error q TOO_LONG
 		tooLong.then().statusCode(400);
-		assertEquals("TOO_LONG", tree(tooLong).get("errors").get(0).get("code").asString());
-		assertEquals("q", tree(tooLong).get("errors").get(0).get("field").asString());
+		JsonNode tooLongBody = tree(tooLong);
+		assertEquals("VALIDATION_FAILED", tooLongBody.get("code").asString());
+		assertEquals(1, tooLongBody.get("errors").size());
+		assertEquals("TOO_LONG", tooLongBody.get("errors").get(0).get("code").asString());
+		assertEquals("q", tooLongBody.get("errors").get(0).get("field").asString());
+		assertTrue(!tooLong.asString().contains("Ж"), tooLong.asString());
 	}
 
 	@Test
