@@ -1,0 +1,85 @@
+/* The band runs to the edges of the main area below 64rem; the row text keeps the
+   page's left edge (the gutter of the centred Page layout `home`). */
+.list {
+  margin: 0 calc(-1 * max(var(--space-group), (100cqi - var(--home-width)) / 2))
+    var(--space-block);
+  padding: 0;
+  list-style: none;
+}
+
+.item + .item {
+  border-block-start: var(--border-width) solid var(--color-divider);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-inline);
+  min-block-size: var(--control-height);
+  padding: var(--space-adjacent)
+    max(var(--space-group), (100cqi - var(--home-width)) / 2);
+}
+
+.name {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.link {
+  color: var(--color-accent);
+  font-weight: var(--weight-strong);
+}
+
+.link .name {
+  text-decoration: underline;
+  text-underline-offset: var(--underline-offset);
+}
+
+.link:focus-visible {
+  outline-offset: calc(-1 * var(--border-width-strong));
+}
+
+.slot {
+  display: flex;
+  flex: none;
+  inline-size: var(--icon-size);
+}
+
+.state {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+@media (hover: hover) {
+  .link:hover {
+    background: var(--color-surface-sunken);
+  }
+}
+
+@media (min-width: 40rem) {
+  .list {
+    margin-inline: calc(
+      -1 * max(var(--space-page), (100cqi - var(--home-width)) / 2)
+    );
+  }
+
+  .row {
+    padding-inline: max(var(--space-page), (100cqi - var(--home-width)) / 2);
+  }
+}
+
+@media (min-width: 64rem) {
+  .list {
+    margin-inline: calc(-1 * var(--space-group));
+  }
+
+  .row {
+    padding-inline: var(--space-group);
+    border-radius: var(--radius);
+  }
+}

@@ -31,7 +31,7 @@
 #
 # To add a capability whose tests are frontend tests, put its name in the list below.
 # Forgetting it shows up as MISSING, never as a false pass.
-FRONTEND_CAPABILITIES="web-client web-auth web-admin-teachers web-profile web-content-structure web-teacher-students web-student-teachers web-course-students"
+FRONTEND_CAPABILITIES="web-client web-auth web-admin-teachers web-profile web-content-structure web-teacher-students web-student-teachers web-course-students web-student-content"
 set -euo pipefail
 
 strict="${COVERAGE_STRICT:-}"

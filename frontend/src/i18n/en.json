@@ -149,6 +149,18 @@
     "loadFailed": "Your teacher could not be loaded.",
     "announce": "Teacher: {{name}}"
   },
+  "studentCourses": {
+    "empty": "No courses have been assigned to you yet. Your teacher assigns them.",
+    "loadFailed": "Your courses could not be loaded.",
+    "listLabel": "Your courses"
+  },
+  "studentLessons": {
+    "listLabel": "Lessons of the course",
+    "empty": "This course has no lessons yet.",
+    "loadFailed": "The lessons could not be loaded.",
+    "notFound": "This course could not be found.",
+    "toHome": "Go to Home"
+  },
   "students": {
     "add": "Add student",
     "table": "Students",
@@ -286,6 +298,7 @@
   },
   "rail": {
     "label": "Main",
+    "home": "Home",
     "teachers": "Teachers",
     "courses": "Courses",
     "students": "Students"

@@ -8,6 +8,16 @@
   margin-bottom: var(--space-block);
 }
 
+.home {
+  max-width: calc(var(--home-width) + 2 * var(--space-group));
+  margin: 0 auto;
+  padding: var(--space-block) var(--space-group);
+}
+
+.home > :is([role='status'], [role='alert']) {
+  margin-bottom: var(--space-block);
+}
+
 .form {
   inline-size: min(var(--form-width), 100% - 2 * var(--space-group));
   margin: 0 auto;
@@ -22,6 +32,10 @@
 /* The skip link focuses the whole area: a target, not a control to outline. The colour is
    transparent rather than removing the outline, so forced-colors mode still draws it. */
 :is(.page, .full):focus-visible {
+  outline-color: transparent;
+}
+
+.home:focus-visible {
   outline-color: transparent;
 }
 
@@ -44,6 +58,11 @@
 
 @media (min-width: 40rem) {
   .page {
+    padding: var(--space-page);
+  }
+
+  .home {
+    max-width: calc(var(--home-width) + 2 * var(--space-page));
     padding: var(--space-page);
   }
 
