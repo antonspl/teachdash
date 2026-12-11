@@ -64,13 +64,13 @@
 
 ### Requirement: R2 The lesson list of one course
 
-`/student/courses/<courseId>` SHALL list the lessons from `GET /api/student/courses/<courseId>/lessons` in the backend's order, each with an Open or Closed mark: a closed lesson has the `lock` icon, muted text and the word "Closed" and is not a link or focusable; an open lesson shows the word "Open" as a plain row. The h1 is the course title (router state, else a parallel courses lookup, else "Course"). A 404 shows a not-found state. It SHALL fit 360 and 320 CSS px in `en` and `ru`.
+`/student/courses/<courseId>` SHALL list the lessons from `GET /api/student/courses/<courseId>/lessons` in the backend's order. A closed lesson has the `lock` icon, muted text and the word "Closed" and is not a link or focusable; an open lesson is a plain row with the word "Open" in regular weight at `--text-base`. The h1 is the course title (a non-empty router-state title, else a parallel courses lookup, else "Course"); the lessons response alone ends loading. A 404 shows a not-found state with the h1 "Course". It SHALL fit 360 and 320 CSS px in `en` and `ru`.
 
 #### Scenario: web-student-content/R2-S1 Open and closed lessons are marked
 - **GIVEN** the backend returns, in this order, an open lesson "Greetings", a closed lesson "Numbers" and an open lesson "Colours" for a course the student is assigned to
 - **WHEN** the student opens the course from the course list
 - **THEN** the h1 is the course title and the list shows the three lessons in that order
-- **AND** "Greetings" and "Colours" each show the word "Open" and are plain rows, not links, with no `lock` icon
+- **AND** "Greetings" and "Colours" each show the word "Open" and are plain rows, not links, with no `lock` icon, in regular weight at `--text-base` (not 600, not the accent colour)
 - **AND** "Numbers" shows the `lock` icon, muted text and the word "Closed" (Russian «Открыт» and «Закрыт»), and the state words are at `--text-base`, not smaller
 - **AND** colour is never the only carrier: every row has a word, and the closed row also has the icon
 
@@ -83,13 +83,14 @@
 #### Scenario: web-student-content/R2-S3 The title comes from the router state
 - **GIVEN** the student opened the course from its link on `/student`
 - **WHEN** the lesson page is shown
-- **THEN** the h1 is the course title from the link's state and no second `GET /api/student/courses` request is sent
+- **THEN** the h1 is the course title from the link's state (a non-empty string) and no second `GET /api/student/courses` request is sent
+- **AND** a state without a non-empty string title is ignored and the lookup of R2-S4 runs
 
-#### Scenario: web-student-content/R2-S4 A reload takes the title from a lookup
-- **GIVEN** the student reloads `/student/courses/<id>` or opens it in a new tab, so there is no router state
+#### Scenario: web-student-content/R2-S4 A direct open takes the title from a lookup
+- **GIVEN** the student opens `/student/courses/<id>` directly or in a new tab, so there is no router state (a reload keeps the browser's history state and so the old title, which is accepted)
 - **WHEN** the page loads
 - **THEN** a `GET /api/student/courses` lookup runs in parallel with the lessons request and the h1 becomes the title of the course with that id
-- **AND** while either response is pending the page shows the loading text, and the lessons list appears with the title
+- **AND** only the pending lessons response keeps the loading text; the lessons list appears as soon as it arrives, with the title from the lookup when that has answered and "Course" until then, and a slow or hanging lookup never blocks the list
 
 #### Scenario: web-student-content/R2-S5 The title falls back to "Course"
 - **GIVEN** no router state and a courses lookup that fails or does not contain the id, while the lessons request succeeds
@@ -99,7 +100,7 @@
 #### Scenario: web-student-content/R2-S6 A course that is not the student's is not found
 - **GIVEN** the lessons request answers 404 (a course not assigned to the student, an unknown id or a malformed id)
 - **WHEN** the student opens `/student/courses/<id>`
-- **THEN** the page shows the h1 "Course" (Russian «Курс»), a danger status message "This course could not be found." (Russian «Курс не найден.») with `role="alert"` and a link "Go to Home" (Russian «На главную») to `/student`, and no list
+- **THEN** the page shows the h1 "Course" (Russian «Курс»), also when the student came from the course link with a title in the router state, a danger status message "This course could not be found." (Russian «Курс не найден.») with `role="alert"` and a link "Go to Home" (Russian «На главную») to `/student`, and no list
 - **AND** the same state is shown when a retry answers 404, with focus on the h1
 
 #### Scenario: web-student-content/R2-S7 A course with no lessons

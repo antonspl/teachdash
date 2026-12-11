@@ -8,18 +8,20 @@ Decided by the main agent on the engineer's delegation (each takes the option ea
 
 1. Routes: `/student` becomes the course list and the lesson list of one course is a separate route `/student/courses/:courseId`, under `RequireRole STUDENT` in `AppFrame`. Undo: expand the lessons in place on `/student`.
 2. The h1 of `/student` stays `cabinet.student` ("Student cabinet"); the rail and tab-bar item becomes "Home" (`rail.home`, Russian «Главная»), current on `/student` (exact) and on `/student/courses/*`. Undo: keep the old item label.
-3. An open lesson is a plain row, not a link, until #135 gives lessons a route. Undo: make the row a link in #135.
+3. An open lesson is a plain row, not a link, until #135 gives lessons a route; its text is regular weight at `--text-base` (see decision 15). Undo: make the row a link in #135.
 4. The open mark is the word "Open" only (no new icon); a closed lesson is the `lock` icon, muted text and the word "Closed", not a link and not focusable. The words reuse `lessonAccess.state.open` and `.closed`. Undo: add an `unlock` icon.
 5. Course link style: accent colour, weight 600, the underline offset of the Courses table link. Undo: text colour with a chevron.
 6. Width: both pages are capped at `--home-width` (44rem, an existing token); the issue says "about 44rem".
 7. A course row shows the title only, no language line.
 8. No `LiveStatus`: the h1 takes focus on arrival and after a successful retry, and that is the only announcement. Checked: no web-client requirement or design-code rule demands a load announcement for list pages. Undo: add a count announcement.
 9. The title of the lesson page comes from router state, else a parallel `GET /api/student/courses` lookup, else the fallback "Course" (`lessons.pageTitleFallback`, Russian «Курс»).
-10. An empty course list shows a generic text with no link to Teachers. Undo: add the link.
+10. An empty course list shows a generic text with no link to Teachers, and the empty states of both pages have no `src/ui` action. This departs from C14 ("empty states are text plus a `src/ui` action"), which design-code `#States` allows "where there is one"; it is stated in the design.md "Design rules in play" excerpt, decided on the engineer's delegation (unattended run). A student with no teacher can only wait; accepted. Undo: add the link.
 11. The lesson route for an open lesson is deferred to #135; the rail relabel and its test updates are in this change.
-12. The "no student text at 13px" review item: the state word uses `--text-base`. The single "Short link list" line of `.agents/design/design-code.md` changes from `--text-small` to `--text-base` in this PR; no token, radius or shadow value changes.
+12. The "no student text at 13px" review item: the state word uses `--text-base`. In `.agents/design/design-code.md` the "Short link list" line changes (state at `--text-base`; the closed row regular weight, the open row a non-link plain row, name weight 600 only for a course link) and the rail lines that name the student's cabinet item change to Home (task 2.1); no token, radius or shadow value changes.
 13. The "To-do icon size and alignment" review item belongs to homework status (#135, #56) and is out of scope here.
 14. `web-student-content` is not in `FRONTEND_CAPABILITIES` in `scripts/check-scenario-coverage.sh`, although the issue says it is pre-registered; this change adds it (a task), as `ui-student-cabinet` did for `web-student-teachers`.
+15. The open, non-link lesson row uses regular weight (not 600) at `--text-base`: decided by the orchestrator on the engineer's delegation (unattended run). Reason: a non-interactive row must not look like a link before #135; #135 restyles the row when it becomes a link. Undo: weight 600.
+16. Spec critique round 1 (F1-F7): fixed as the critic proposed. The title on the lesson page is taken from the router state only when it is a non-empty string (else the lookup runs); on a lessons 404 the h1 is the fallback "Course" whatever the state; the lessons response alone ends loading and the lookup only fills the title. The Profile page's Back label for a student stays "Student cabinet" (`cabinetTitle.STUDENT`, `ProfilePage.tsx`), while the rail says "Home"; kept.
 
 ## Research angles
 
@@ -34,7 +36,7 @@ A student has no way to see their courses or lessons: `/student` is only a title
 
 - New capability `web-student-content` (R1 the course list on `/student`, R2 the lesson list on `/student/courses/:courseId`).
 - `web-client` R36 (modified): the student's rail and tab-bar item is "Home" (Russian «Главная»), current on `/student` and `/student/courses/*`.
-- Frontend only: the course list in `CabinetPage`, a lesson list page, two API modules, one route, the Home label, a short link list component, a `Page` layout, i18n, one line of `.agents/design/design-code.md`.
+- Frontend only: the course list in `CabinetPage`, a lesson list page, two API modules, one route, the Home label, a short link list component, a `Page` layout, i18n, a few lines of `.agents/design/design-code.md`.
 
 ## Out of scope
 
@@ -42,4 +44,4 @@ A lesson page and a link from an open lesson (#135); homework status and the To-
 
 ## Impact
 
-Specs: new `web-student-content` (R1, R2); modified `web-client` R36 (3 requirements). Tests that read the old label «Кабинет ученика» / `cabinet.student` as the rail item change (`frontend/src/frame.test.tsx`, `e2e/rail.spec.ts`, `e2e/russianFit.spec.ts`; the h1 references stay valid). `scripts/check-scenario-coverage.sh`: add `web-student-content` to `FRONTEND_CAPABILITIES`. Design docs: `.agents/design/design-code.md`, the "Short link list" line only.
+Specs: new `web-student-content` (R1, R2); modified `web-client` R36 (3 requirements). Every test that reads the rail item by the cabinet name («Кабинет ученика» / `cabinet.student`) changes: `frontend/src/frame.test.tsx` (the tables near lines 152 and 1091), `e2e/rail.spec.ts` (near 457, 832, 892, 912, 1688), `e2e/join.spec.ts` (near 119) and `e2e/russianFit.spec.ts`; the h1 references stay valid. `scripts/check-scenario-coverage.sh`: add `web-student-content` to `FRONTEND_CAPABILITIES`. Design docs: `.agents/design/design-code.md`, the "Short link list" line and the rail lines that name the student's cabinet item (task 2.1).
