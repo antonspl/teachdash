@@ -17,8 +17,11 @@ import { useFieldErrors } from '../ui/useFieldErrors'
 import { useRefocusAfterError, useSubmit } from './useSubmit'
 
 // One Title field and no title rules of its own: the backend's codes are shown under it.
-function LessonTitleDialog({
+// The lesson and the part dialogs share it and pass their own copy.
+export function TitleDialog({
   heading,
+  titleLabel,
+  cancelLabel,
   initialTitle,
   submitLabel,
   busyLabel,
@@ -28,6 +31,8 @@ function LessonTitleDialog({
   onNotFound,
 }: {
   heading: string
+  titleLabel: string
+  cancelLabel: string
   initialTitle: string
   submitLabel: string
   busyLabel: string
@@ -36,7 +41,6 @@ function LessonTitleDialog({
   onCancel: () => void
   onNotFound: () => void
 }) {
-  const { t } = useTranslation()
   const [title, setTitle] = useState(initialTitle)
   const titleRef = useRef<HTMLInputElement>(null)
   const fieldErrors = useFieldErrors([
@@ -80,7 +84,7 @@ function LessonTitleDialog({
     >
       <Form noValidate onSubmit={onSubmit}>
         <TextInput
-          label={t('lessons.create.titleLabel')}
+          label={titleLabel}
           required
           value={title}
           onChange={(value) => {
@@ -93,7 +97,7 @@ function LessonTitleDialog({
         {error ? <StatusMessage tone="danger">{error}</StatusMessage> : null}
         <DialogActions>
           <Button variant="secondary" disabled={submitting} onClick={onCancel}>
-            {t('lessons.create.cancel')}
+            {cancelLabel}
           </Button>
           <Button type="submit" busy={submitting} busyLabel={busyLabel}>
             {submitLabel}
@@ -119,8 +123,10 @@ export function CreateLessonDialog({
 }) {
   const { t } = useTranslation()
   return (
-    <LessonTitleDialog
+    <TitleDialog
       heading={t('lessons.create.title')}
+      titleLabel={t('lessons.create.titleLabel')}
+      cancelLabel={t('lessons.create.cancel')}
       initialTitle=""
       submitLabel={t('lessons.create.submit')}
       busyLabel={t('lessons.create.submitting')}
@@ -149,8 +155,10 @@ export function RenameLessonDialog({
 }) {
   const { t } = useTranslation()
   return (
-    <LessonTitleDialog
+    <TitleDialog
       heading={t('lessons.rename.title')}
+      titleLabel={t('lessons.create.titleLabel')}
+      cancelLabel={t('lessons.create.cancel')}
       initialTitle={lesson.title}
       submitLabel={t('lessons.rename.submit')}
       busyLabel={t('lessons.rename.submitting')}
@@ -161,6 +169,80 @@ export function RenameLessonDialog({
       onCancel={onCancel}
       onNotFound={onGone}
     />
+  )
+}
+
+// A plain confirmation: the safe choice first and focused, the danger button after it.
+export function DeleteDialog({
+  heading,
+  body,
+  keepLabel,
+  confirmLabel,
+  busyLabel,
+  opener,
+  send,
+  onCancel,
+  onGone,
+}: {
+  heading: string
+  body: string
+  keepLabel: string
+  confirmLabel: string
+  busyLabel: string
+  opener: HTMLElement
+  send: () => Promise<void>
+  onCancel: () => void
+  onGone: () => void
+}) {
+  const keep = useRef<HTMLButtonElement>(null)
+  const { error, submitting, inFlight, run } = useSubmit()
+  // The delete button leaves focus when it is disabled; bring it back into the dialog.
+  useRefocusAfterError(keep, error, submitting)
+
+  function onConfirm() {
+    void run(send, (failure) => {
+      if (failure instanceof ApiError && failure.status === 404) {
+        onGone()
+        return true
+      }
+      return false
+    })
+  }
+
+  return (
+    <Dialog
+      title={heading}
+      returnFocusTo={opener}
+      initialFocus={keep}
+      onCancel={() => {
+        if (!inFlight.current) {
+          onCancel()
+        }
+      }}
+      onClose={onCancel}
+      busy={submitting}
+    >
+      <Text>{body}</Text>
+      {error ? <StatusMessage tone="danger">{error}</StatusMessage> : null}
+      <DialogActions>
+        <Button
+          ref={keep}
+          variant="secondary"
+          disabled={submitting}
+          onClick={onCancel}
+        >
+          {keepLabel}
+        </Button>
+        <Button
+          variant="danger"
+          busy={submitting}
+          busyLabel={busyLabel}
+          onClick={onConfirm}
+        >
+          {confirmLabel}
+        </Button>
+      </DialogActions>
+    </Dialog>
   )
 }
 
@@ -180,60 +262,20 @@ export function DeleteLessonDialog({
   onGone: () => void
 }) {
   const { t } = useTranslation()
-  const keep = useRef<HTMLButtonElement>(null)
-  const { error, submitting, inFlight, run } = useSubmit()
-  // The delete button leaves focus when it is disabled; bring it back into the dialog.
-  useRefocusAfterError(keep, error, submitting)
-
-  function onConfirm() {
-    void run(
-      async () => {
+  return (
+    <DeleteDialog
+      heading={t('lessons.delete.title', { title: lesson.title })}
+      body={t('lessons.delete.body')}
+      keepLabel={t('lessons.delete.cancel')}
+      confirmLabel={t('lessons.delete.confirm')}
+      busyLabel={t('lessons.delete.confirming')}
+      opener={opener}
+      send={async () => {
         await deleteLesson(courseId, lesson.id)
         onDeleted()
-      },
-      (failure) => {
-        if (failure instanceof ApiError && failure.status === 404) {
-          onGone()
-          return true
-        }
-        return false
-      },
-    )
-  }
-
-  return (
-    <Dialog
-      title={t('lessons.delete.title', { title: lesson.title })}
-      returnFocusTo={opener}
-      initialFocus={keep}
-      onCancel={() => {
-        if (!inFlight.current) {
-          onCancel()
-        }
       }}
-      onClose={onCancel}
-      busy={submitting}
-    >
-      <Text>{t('lessons.delete.body')}</Text>
-      {error ? <StatusMessage tone="danger">{error}</StatusMessage> : null}
-      <DialogActions>
-        <Button
-          ref={keep}
-          variant="secondary"
-          disabled={submitting}
-          onClick={onCancel}
-        >
-          {t('lessons.delete.cancel')}
-        </Button>
-        <Button
-          variant="danger"
-          busy={submitting}
-          busyLabel={t('lessons.delete.confirming')}
-          onClick={onConfirm}
-        >
-          {t('lessons.delete.confirm')}
-        </Button>
-      </DialogActions>
-    </Dialog>
+      onCancel={onCancel}
+      onGone={onGone}
+    />
   )
 }
