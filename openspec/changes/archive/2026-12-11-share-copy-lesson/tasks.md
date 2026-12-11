@@ -31,4 +31,4 @@ Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@Display
 
 ## 4. Final-review fix
 
-- [ ] 4.1 `content-sharing/R8-S15` in `ShareCopyRefusalTest` (a test added after pass 2; it passes against the unchanged code)
+- [x] 4.1 `content-sharing/R8-S15` in `ShareCopyRefusalTest` (a test added after pass 2; it passes against the unchanged code)
