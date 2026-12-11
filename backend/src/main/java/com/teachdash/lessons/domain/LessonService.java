@@ -81,7 +81,7 @@ public class LessonService {
 		if (!lessons.lockLesson(sourceLessonId, teacherId)) {
 			throw ApiException.notFound();
 		}
-		boolean samePair = lessons.sameLanguagePair(targetCourseId, sourceCourseId).orElseThrow(ApiException::notFound);
+		boolean samePair = lessons.sameLanguagePair(targetCourseId, teacherId, sourceCourseId, teacherId).orElseThrow(ApiException::notFound);
 		if (!samePair) {
 			throw new ApiException(HttpStatus.CONFLICT, "LANGUAGE_PAIR_MISMATCH");
 		}

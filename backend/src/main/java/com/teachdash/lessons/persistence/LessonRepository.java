@@ -191,15 +191,18 @@ public class LessonRepository {
 				.isPresent();
 	}
 
-	public Optional<Boolean> sameLanguagePair(UUID targetCourseId, UUID sourceCourseId) {
+	public Optional<Boolean> sameLanguagePair(UUID targetCourseId, UUID targetTeacherId, UUID sourceCourseId, UUID sourceTeacherId) {
 		return jdbc.sql("""
 				select t.instruction_language = s.instruction_language
 				       and t.target_language is not distinct from s.target_language
 				from courses t, courses s
-				where t.id = :targetCourseId and s.id = :sourceCourseId
+				where t.id = :targetCourseId and t.teacher_id = :targetTeacherId
+				  and s.id = :sourceCourseId and s.teacher_id = :sourceTeacherId
 				""")
 				.param("targetCourseId", targetCourseId)
+				.param("targetTeacherId", targetTeacherId)
 				.param("sourceCourseId", sourceCourseId)
+				.param("sourceTeacherId", sourceTeacherId)
 				.query(Boolean.class)
 				.optional();
 	}
