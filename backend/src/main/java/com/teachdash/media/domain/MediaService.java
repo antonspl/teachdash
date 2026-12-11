@@ -253,7 +253,7 @@ public class MediaService implements UploadLimit {
 				quotaBytes);
 	}
 
-	/** The file for its owner teacher, an entitled student or a teacher holding a live share link grant that covers it; any other user gets the same 404 as for an unknown id. */
+	/** The file for its owner teacher, an entitled student or a teacher holding a live share link grant that covers it, or an admin for a library file that an item of its own teacher's lesson uses; any other user gets the same 404 as for an unknown id. */
 	public MediaFile findReadable(UUID userId, UUID id, List<String> shareGrants, boolean admin) {
 		if (admin) {
 			return files.findForAdmin(id).orElseThrow(ApiException::notFound);
