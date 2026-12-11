@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconButton } from './IconButton'
+import { scrollCurrentIntoView } from './scrollToCurrent'
 import styles from './TreePane.module.css'
 
 // The lesson tree in place: the rail-coloured pane beside the outline, from 80rem.
@@ -42,6 +43,7 @@ export function TreeDrawer({
     const dialog = ref.current
     if (!dialog) return
     dialog.showModal()
+    scrollCurrentIntoView(initialFocus.current)
     initialFocus.current?.focus()
     return () => {
       if (dialog.open) dialog.close()

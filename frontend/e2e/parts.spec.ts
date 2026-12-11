@@ -85,6 +85,52 @@ test('[web-content-structure/R9-S1] A lesson title on the course page opens the 
   await expect(page.getByRole('button', { name: /^Back/ })).toHaveCount(0)
 })
 
+test('[web-content-structure/R9-S8] With 100 lessons the current one, the last, is in view in the tree on open, in place and in the drawer', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockLessonPage(page)
+  const many = Array.from({ length: 100 }, (_, index) => ({
+    id: `m${index + 1}`,
+    title: `Lesson number ${index + 1}`,
+    position: index + 1,
+  }))
+  await page.route('**/api/teacher/courses/c1/lessons', (route) =>
+    route.fulfill({ json: many }),
+  )
+  await page.route('**/api/teacher/courses/c1/lessons/m100/parts', (route) =>
+    route.fulfill({ json: [{ id: 'q1', title: 'Only part', position: 1 }] }),
+  )
+  const current = page
+    .getByRole('navigation', { name: en.tree.label })
+    .or(page.getByRole('dialog', { name: en.tree.label }))
+    .getByRole('link', { name: 'Lesson number 100', exact: true })
+
+  async function inTree() {
+    const link = (await current.boundingBox())!
+    const box = (await current
+      .locator('xpath=ancestor::*[self::nav or self::dialog][1]')
+      .boundingBox())!
+    expect(link.y).toBeGreaterThanOrEqual(box.y)
+    expect(link.y + link.height).toBeLessThanOrEqual(box.y + box.height)
+    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  }
+
+  // in place at 1280 px
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/teacher/courses/c1/lessons/m100')
+  await expect(current).toBeVisible()
+  await inTree()
+
+  // in the drawer at 1024 px
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.getByRole('button', { name: en.tree.show }).click()
+  await expect(page.getByRole('dialog', { name: en.tree.label })).toBeVisible()
+  await inTree()
+})
+
 test('[web-content-structure/R9-S10] "Hide" shows at 80rem and wider, the drawer button below it', async ({
   page,
   playwright,
