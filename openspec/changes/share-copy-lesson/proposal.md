@@ -31,6 +31,7 @@ Decisions D1-D18, decided by the main agent on the engineer's delegation (unatte
 - D16 Fail closed: if any media id referenced by an item of the source lesson (a payload media ref or an `item_media` row) is not a library file of the source owner (`student_id` null, `teacher_id` the owner), the whole copy is refused with 404 `NOT_FOUND` and nothing is written; the copy never holds a payload id or an `item_media` row of a file it did not copy (`R8-S14`). Undo: skip such references later.
 - D17 After the locks the copy re-checks that the source lesson still exists in the linked scope and its owner is active (as `copyOwn` re-checks the lesson); otherwise 404 `NOT_FOUND`, nothing written. Design only, no scenario (the race cannot be tested without sleeps).
 - D18 The order sentence of R8 states only observable steps: 429 first, then auth, 400, the 404 cases, language pair, lesson limit, quota, missing bytes; `R8-S13` proves pair before limit, limit before quota and quota before the missing-bytes 404.
+- D19 (tests phase, decided by the main agent on the engineer's delegation) `R7-S5` regenerates then disables the link before the lesson is deleted: the link is deleted with the lesson, so the earlier order exercised no link change (reviewer-1 F1). Undo: restore the old WHEN order.
 
 ## Research
 
