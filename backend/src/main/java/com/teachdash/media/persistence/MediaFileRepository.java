@@ -111,6 +111,33 @@ public class MediaFileRepository {
 				.optional();
 	}
 
+	/** A library file used by an item of the course or lesson of a live link, with an active owner, whose token hash is given. */
+	public Optional<MediaFile> findShared(UUID id, Collection<String> tokenHashes) {
+		return jdbc.sql("""
+				select m.id, m.teacher_id, m.student_id, m.kind, m.content_type, m.size_bytes, m.sha256, m.storage_key,
+				       m.created_at
+				from media_files m
+				where m.id = :id
+				  and m.student_id is null
+				  and exists (
+				    select 1
+				    from share_links s
+				    join users u on u.id = s.teacher_id and u.active
+				    join item_media im on im.media_id = m.id
+				    join items i on i.id = im.item_id
+				    join parts p on p.id = i.part_id
+				    join lessons l on l.id = p.lesson_id
+				    where s.token_hash = any(:hashes)
+				      and s.teacher_id = m.teacher_id
+				      and l.teacher_id = s.teacher_id
+				      and (l.id = s.lesson_id or l.course_id = s.course_id))
+				""")
+				.param("id", id)
+				.param("hashes", tokenHashes.toArray(String[]::new))
+				.query(MEDIA_FILE)
+				.optional();
+	}
+
 	/** The teacher's files of the given kind among the given ids. */
 	public List<MediaFile> findOwnOfKind(Collection<UUID> ids, UUID teacherId, String kind) {
 		return jdbc.sql("""
