@@ -12,7 +12,7 @@ Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@Display
 
 ## 2. Engineer approves tests in the PR
 
-- [ ] 2.1 Engineer approves tests in the PR (hard stop). Approved tests of this change must not be changed in pass 2 (the R3-S7 test changes in pass 1, task 1.4).
+- [x] 2.1 Engineer approves tests in the PR (hard stop). Approved tests of this change must not be changed in pass 2 (the R3-S7 test changes in pass 1, task 1.4).
 
 ## 3. Backend implementation
 
