@@ -1,0 +1,74 @@
+# Copy a shared course as a new own course
+
+Stacked on #390 (share-copy-lesson); the engineer rebases onto main after #390 is merged.
+
+## Clarifications
+
+Source: issue #374 (epic #95), the engineer's decisions and the run decisions, as given in `.agents/reports/share-copy-course/clarify.md`.
+
+Stacked on #390 (share-copy-lesson); the engineer rebases onto main after #390 is merged.
+
+Engineer decisions:
+
+- E1 Issue decisions: the title comes from the copy dialog, prefilled with the original title, no automatic suffix; a title the copier already uses gives the same conflict error as creating a course (`courses` R1: 409 `TITLE_TAKEN`); all or nothing (a quota or title error leaves no partial course); assignments, students and lesson access are never copied; media copied as in #373 (bytes into new `media_files` rows owned by the copier, quota checked).
+- E2 2026-12-11, engineer at the run start: "Yes, copy bytes (Recommended)" for #373 and #374.
+- E3 Admin, as in #373 (the main agent's reading of "admin also should be able to read the courses"): the copy endpoint is signed-in-teacher-only, admin and student get 403; the admin read of courses is #375.
+- E4 All the issue's "Decisions" bullets apply: teacher scoping at every level (course, lesson, part, item, file, link) with another teacher's access tested at each level the change touches; no student data (constitution section 8); `en` and `ru` content in the scenarios; only `content-sharing` R9-R10; the Flyway version is assigned at merge (no migration expected).
+
+Run decisions D1-D15, each decided by the main agent on the engineer's delegation (unattended run; option easiest to undo):
+
+- D1 Endpoint: `POST /api/teacher/share/copy-course` with `{token, title}` returns 201 with the `courses` R1 create body (the same properties as creating a course). `token` as R7/D1 of #373 (`@NotBlank @Size(max=64)`); `title` follows `courses` R1 (normalised, the same 400 codes). A new path; `/api/teacher/share/copy` and R7-R8 are unchanged. Undo: delete the endpoint.
+- D2 A lesson link given to copy-course gets the uniform 404 `NOT_FOUND` of R6 (as an unknown, regenerated or disabled link or an inactive owner). Undo: accept lesson links later.
+- D3 The new course takes the source course's instruction and target language as stored (the target may be null); no re-check of the languages list, no `LANGUAGE_PAIR_MISMATCH`. Undo: add the check.
+- D4 The copy counts as course creation: a copier with 20 courses gets 409 `COURSE_LIMIT_REACHED` (no `errors`); a title the copier already has (case-insensitive after normalisation, as `courses` R1) gets 409 `TITLE_TAKEN` with `errors` exactly `[{field: "title", code: "TITLE_TAKEN"}]`; an invalid title gets the `courses` R1 400. Implementation: reuse the create rules of `CourseService` (limit, insert, duplicate translation) inside the copy transaction. Undo: a separate create path with its own checks.
+- D5 Observable order: 429 (rate limiter filter) first; then CSRF and role 403; deactivated 401; 400; the identical 404 for the link cases; 409 `COURSE_LIMIT_REACHED`; 409 `TITLE_TAKEN`; 409 `MEDIA_QUOTA_EXCEEDED` with `limitBytes` (the `media-files` R2 body); 404 `NOT_FOUND` for a source file whose bytes are missing; a storage write failure is 500 `INTERNAL_ERROR`. Every refusal writes nothing: no course, lesson, part, item, `item_media` or `media_files` row, no stored file. One scenario proves limit before title before quota before missing bytes. Undo: reorder the checks.
+- D6 Content: the new course is owned by the copier with the requested title, `createdAt` = `updatedAt` = now; it has every source lesson in source order at positions 1..n with the same titles, every part and item in order with new ids, and the full teacher item content (payloads including answer keys and hidden scripts, as #373 D13). The response is the courses create body. Undo: strip the fields.
+- D7 Media: each distinct library file of the source owner (`student_id` null) referenced by any item of the course is copied exactly once into a new `media_files` row of the copier (new id, new `storage_key`, same kind, content type, size, SHA-256), even when several lessons use it; payload media ids and `item_media` rows point to the new rows. Quota: the copier's used bytes plus the sum of the distinct source file sizes above the quota gives 409 `MEDIA_QUOTA_EXCEEDED`, checked under the copier's user-row lock before any write. Fail closed as #373 D16: an item that references a file that is not the owner's library file refuses the whole copy with 404. Answer files are never copied. Undo: copy per lesson.
+- D8 Never copied: course assignments, lesson access, answers, answer files, results, students, share links (the new course and its lessons have no share link). Undo: none needed; copying more is a new decision.
+- D9 The same teacher copying their own shared course is allowed (with a title they do not use yet); the bytes are copied into new rows too. Undo: special-case later.
+- D10 A source course with no lessons is copied as a course with no lessons (no quota room needed).
+- D11 One transaction: lock the copier's user row, resolve the link, lock the source course; after the lock re-check that the course still exists in the link and the owner is active (404; design only, no scenario). New stored files are deleted on rollback; crash leftovers are removed by `media-cleanup` R2 (unchanged). A link disabled while a copy runs is an accepted race (#373 D10). Risk (design.md): a large course holds the source course lock while the bytes are copied, accepted as #373 D8.
+- D12 Rate limit: copy-course joins the shared share per-IP budget (one budget for all share paths; 429 `RATE_LIMITED` with `Retry-After` as R6). No new properties. Undo: drop the path from the limiter map.
+- D13 Independence: after the copy, editing or deleting the source course, its lessons, its media or its link does not change the copy and its files, and the other way round; media cleanup of the owner never removes the copier's files.
+- D14 Layout: R9 "A signed-in teacher copies a shared course as a new own course" (success with `en` and `ru` content, order and positions, full content, media copied once per distinct file, nothing of the course level copied, independence, same teacher, empty course, scoping: the copy is readable by the copier and not by the source owner or a third teacher at course, lesson, part, item and file level); R10 "A course share copy is refused as a whole, teachers only, with the shared rate limit" (link cases including a lesson link, roles and auth, 400 title and token, course limit, title taken including case-insensitive, parallel copies with one new title give one 201 and the rest 409 `TITLE_TAKEN`, quota, missing bytes, storage failure 500, order). 22 scenarios in total.
+- D15 PR note: "Stacked on #390; the engineer rebases onto main after #390 is merged." Gate ranges start after `2c7da5bd`.
+
+Scenario rules recorded with D14: a scenario never reads state after its own deletion and never asserts "nothing written" after a valid write the scenario made itself (the counts are asserted before that write, as #373 D20); every "nothing written" names what is counted.
+
+## Research
+
+Two angles, agreed by the main agent under the delegation; the evidence is in design.md "Context" and "Decisions".
+
+- **Course creation contract (researcher-1).** `POST /api/teacher/courses` normalises and validates the title (1-200 characters, a letter or digit), returns 409 `TITLE_TAKEN` from the unique index on `(teacher_id, lower(title))`, 409 `COURSE_LIMIT_REACHED` at 20 courses under the user-row lock, and checks the languages list; assignments, lesson access, answers, answer files and share links are the course-level rows a copy must not carry.
+- **Reuse of #373 (researcher-2).** `MediaCopier.copy` takes a list of files, so a course-level distinct list copies a file used in several lessons once; `LessonCopier` appends at the end, so the course copy needs lesson positions 1..n; `CourseService.create` holds the limit and title rules to reuse inside the transaction; `RateLimitFilter` matches exact paths, so the new path is one map entry.
+
+## Why
+
+A teacher who gets a course share link (#370) and previews it (#371) should be able to take the whole course as a new course of their own, not lesson by lesson (#373). Constitution section 8 allows the copy and requires it to be independent and owned by the copier.
+
+## What Changes
+
+- A signed-in teacher with a valid course link copies the shared course, with all lessons, parts and items, as a new course with a title they choose (`content-sharing` R9).
+- The media bytes are copied once per distinct file into new files owned by the copier and counted against their quota; the copy is all or nothing (R9).
+- Every refusal is one whole refusal that writes nothing, with the uniform 404 for link problems, the course limit and title rules of `courses` R1, the roles allowed and the shared rate limit (R10).
+- No Flyway migration, no frontend, no new dependency.
+
+## Capabilities
+
+### New Capabilities
+
+None.
+
+### Modified Capabilities
+
+- `content-sharing`: adds R9 (copy a shared course) and R10 (refusals, roles, rate limit). No change to `courses`, `content-copy` or `media-files`.
+
+## Impact
+
+- Backend: a course copy method and endpoint in `com.teachdash.sharelinks` next to the lesson copy; a course-level source file list for the `MediaCopier` of #373; a course-copy variant in the lesson copier; a create-within method in `CourseService`; a `RateLimitFilter` map entry.
+- Specs referenced, not changed: courses R1, content-copy R1-R2, media-files R2 and R3, media-cleanup R1-R2, content-sharing R3-R8, api-errors, accounts R14.
+
+## Out of scope
+
+- Copying a lesson (R7-R8), any frontend or copy dialog, the admin read of courses (#375), accepting a lesson link on the course copy.
+- Sharing one stored file between several rows; link expiry; a Flyway migration.
