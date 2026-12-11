@@ -129,7 +129,15 @@ public class ShareCopyService {
 	private Set<UUID> payloadMediaIds(UUID lessonId, UUID ownerId) {
 		Set<UUID> ids = new HashSet<>();
 		for (Item item : items.findByLesson(lessonId, ownerId)) {
-			ids.addAll(rewriter.mediaIds(item.type(), item.payload()));
+			try {
+				ids.addAll(rewriter.mediaIds(item.type(), item.payload()));
+			}
+			catch (IllegalStateException | IllegalArgumentException | tools.jackson.core.JacksonException e) {
+				// D16: an item that cannot be read (corrupt payload, unknown type) fails closed; ids only in the log.
+				log.warn("Item {} of lesson {} cannot be read for a share copy: {}", item.id(), lessonId,
+						e.getClass().getSimpleName());
+				throw ApiException.notFound();
+			}
 		}
 		return ids;
 	}

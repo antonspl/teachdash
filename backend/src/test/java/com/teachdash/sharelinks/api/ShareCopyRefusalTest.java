@@ -415,6 +415,36 @@ class ShareCopyRefusalTest extends ShareCopyApiTest {
 	}
 
 	@Test
+	@DisplayName("[content-sharing/R8-S14] An item with a corrupt payload or an unknown type refuses the copy with the uniform 404")
+	void anItemWithACorruptPayloadOrAnUnknownTypeRefusesTheCopyWithTheUniform404() {
+		// given teacher A with lessons whose item payload has a mediaId that is not a UUID, a null mediaId, and an unknown item type
+		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
+		UUID course = createCourse(teacherA, "English B1", "en", "en");
+		UUID notUuid = createLesson(teacherA, course, "Not a UUID", 1);
+		createItem(teacherA, createPart(teacherA, notUuid, "Part", 1), "image", "{\"mediaId\":\"not-a-uuid\"}", 1);
+		UUID nullId = createLesson(teacherA, course, "Null id", 2);
+		createItem(teacherA, createPart(teacherA, nullId, "Part", 1), "image", "{\"mediaId\":null}", 1);
+		UUID unknown = createLesson(teacherA, course, "Unknown type", 3);
+		UUID unknownItem = createItem(teacherA, createPart(teacherA, unknown, "Part", 1), "image", "{}", 1);
+		jdbc.sql("update items set type = 'no-such-type' where id = :id").param("id", unknownItem).update();
+		String token = insertCourseLink(teacherA, course);
+		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
+		UUID target = createCourse(teacherB, "My English", "en", "en");
+		TestClient clientB = loggedInAs("b@example.com");
+		Written before = written();
+
+		// when teacher B copies each lesson
+		List<Response> responses = List.of(
+				copyShared(clientB, token, notUuid, target),
+				copyShared(clientB, token, nullId, target),
+				copyShared(clientB, token, unknown, target));
+
+		// then each response is the uniform 404 and nothing is written
+		assertUniformNotFound(responses);
+		assertEquals(before, written());
+	}
+
+	@Test
 	@DisplayName("[content-sharing/R8-S15] A reference to a file that is not the owner's library file is refused before the quota")
 	void aReferenceToAFileThatIsNotTheOwnersLibraryFileIsRefusedBeforeTheQuota() {
 		// given teacher A with a lesson link to "Greetings" with an image item (file P, 300 bytes) and a second image item whose payload and item_media row refer to teacher C's file X

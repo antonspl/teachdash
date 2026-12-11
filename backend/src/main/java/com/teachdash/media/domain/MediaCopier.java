@@ -85,7 +85,7 @@ public class MediaCopier {
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public Map<UUID, UUID> copy(List<MediaFile> sources, UUID targetTeacherId) {
-		List<String> newKeys = new ArrayList<>();
+		List<Written> newKeys = new ArrayList<>();
 		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
 			@Override
 			public void afterCompletion(int status) {
@@ -99,7 +99,7 @@ public class MediaCopier {
 			UUID id = UUID.randomUUID();
 			String key = MediaService.storageKey(UUID.randomUUID());
 			// Registered before the write: a write that fails half-way is removed too.
-			newKeys.add(key);
+			newKeys.add(new Written(source.id(), id, key));
 			FileStorage.Stored stored = stream(source, key);
 			files.insert(new MediaFile(
 					id,
@@ -132,9 +132,10 @@ public class MediaCopier {
 		try (in) {
 			FileStorage.Stored stored = storage.put(key, in);
 			if (stored.sizeBytes() != source.sizeBytes()) {
-				log.error("The copy of media file {} has {} bytes, expected {}", source.id(), stored.sizeBytes(),
+				log.warn("The copy of media file {} has {} bytes, expected {}", source.id(), stored.sizeBytes(),
 						source.sizeBytes());
-				throw new IllegalStateException("The copied media file differs in size from its source");
+				// Treated like missing bytes (D9); the partly written key is already in newKeys and is deleted on rollback.
+				throw ApiException.notFound();
 			}
 			return stored;
 		}
@@ -143,12 +144,17 @@ public class MediaCopier {
 		}
 	}
 
-	private void deleteQuietly(String key) {
+	/** A new storage key and the ids of the file it is a copy of; the key itself is never logged. */
+	private record Written(UUID sourceId, UUID newId, String key) {
+	}
+
+	private void deleteQuietly(Written written) {
 		try {
-			storage.delete(key);
+			storage.delete(written.key());
 		}
 		catch (IOException | RuntimeException e) {
-			log.warn("Could not delete media bytes {} after a failed copy", key, e);
+			log.warn("Could not delete the bytes of the new media file {} (copy of {}) after a failed copy", written.newId(),
+					written.sourceId(), e);
 		}
 	}
 }
