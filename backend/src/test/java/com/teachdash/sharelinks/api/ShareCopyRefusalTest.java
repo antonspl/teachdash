@@ -413,4 +413,38 @@ class ShareCopyRefusalTest extends ShareCopyApiTest {
 		// and nothing is written
 		assertEquals(before, written());
 	}
+
+	@Test
+	@DisplayName("[content-sharing/R8-S15] A reference to a file that is not the owner's library file is refused before the quota")
+	void aReferenceToAFileThatIsNotTheOwnersLibraryFileIsRefusedBeforeTheQuota() {
+		// given teacher A with a lesson link to "Greetings" with an image item (file P, 300 bytes) and a second image item whose payload and item_media row refer to teacher C's file X
+		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
+		UUID english = createCourse(teacherA, "English B1", "en", "en");
+		UUID teacherC = namedTeacher("Вера Кузнецова", "c@example.com");
+		MediaRow fileX = image(teacherC, 90, 31);
+		MediaRow fileP = image(teacherA, 300, 32);
+		UUID greetings = createLesson(teacherA, english, "Greetings", 1);
+		UUID part = createPart(teacherA, greetings, "Hello", 1);
+		imageItem(teacherA, part, fileP.id(), 1);
+		imageItem(teacherA, part, fileX.id(), 2);
+		String token = insertLessonLink(teacherA, greetings);
+		// and a logged-in teacher B with the course "Free" (en, en) and a library of 4900 bytes
+		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
+		UUID free = createCourse(teacherB, "Free", "en", "en");
+		image(teacherB, 4900, 41);
+		TestClient clientB = loggedInAs("b@example.com");
+		Written before = written();
+		long usedBefore = usedBytes(teacherB);
+
+		// when teacher B copies "Greetings" with the link into "Free"
+		Response response = copyShared(clientB, token, greetings, free);
+
+		// then the response is 404 NOT_FOUND with no errors property, not 409 MEDIA_QUOTA_EXCEEDED
+		assertUniformNotFound(List.of(response), "Greetings", "English B1", "Ольга", "Вера");
+		// and nothing is written (no lesson, part, item, item_media or media_files row, no stored file) and usedBytes is still 4900
+		assertEquals(before, written());
+		assertEquals(0, countLessons(free));
+		assertEquals(4900, usedBytes(teacherB));
+		assertEquals(usedBefore, usedBytes(teacherB));
+	}
 }
