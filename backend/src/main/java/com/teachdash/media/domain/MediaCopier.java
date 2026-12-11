@@ -120,7 +120,8 @@ public class MediaCopier {
 	private FileStorage.Stored stream(MediaFile source, String key) {
 		InputStream in;
 		try {
-			in = storage.open(source.storageKey(), 0, source.sizeBytes());
+			// One byte more than the row says, so that stored bytes longer than the row show up as a size mismatch.
+			in = storage.open(source.storageKey(), 0, source.sizeBytes() + 1);
 		}
 		catch (NoSuchFileException e) {
 			log.warn("The bytes of media file {} are missing from the storage", source.id());
@@ -154,7 +155,7 @@ public class MediaCopier {
 		}
 		catch (IOException | RuntimeException e) {
 			log.warn("Could not delete the bytes of the new media file {} (copy of {}) after a failed copy", written.newId(),
-					written.sourceId(), e);
+					written.sourceId(), e.getClass().getSimpleName());
 		}
 	}
 }

@@ -72,7 +72,7 @@ public class LabelPicturesItemType implements ItemType<LabelPicturesPayload> {
 	}
 
 	private static UUID parsedMediaId(LabelPicture picture) {
-		if (picture.mediaId() == null) {
+		if (picture == null || picture.mediaId() == null) {
 			throw new IllegalStateException(CORRUPT);
 		}
 		return CanonicalUuidValidator.parse(picture.mediaId())
@@ -112,6 +112,9 @@ public class LabelPicturesItemType implements ItemType<LabelPicturesPayload> {
 
 	@Override
 	public List<MediaRef> mediaRefs(LabelPicturesPayload payload) {
+		if (payload == null || payload.pictures() == null) {
+			throw new IllegalStateException(CORRUPT);
+		}
 		List<MediaRef> refs = new ArrayList<>();
 		for (int i = 0; i < payload.pictures().size(); i++) {
 			refs.add(new MediaRef("pictures[" + i + "].mediaId", parsedMediaId(payload.pictures().get(i))));
