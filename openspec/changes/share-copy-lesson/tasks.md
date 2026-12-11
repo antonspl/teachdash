@@ -1,0 +1,30 @@
+# Tasks
+
+## 1. Failing tests
+
+Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@DisplayName("[<scenario ID>] ...")`, with `// given`, `// when`, `// then`. Create data and sessions directly in SQL or through the session repository (not through the endpoints under test); use Cyrillic data and teacher B (and C) for the foreign cases.
+
+- [ ] 1.1 `content-sharing/R7-S1` to `R7-S8` in `ShareCopyTest` (package `com.teachdash.sharelinks.api`); verify each fails at its THEN step.
+- [ ] 1.2 `content-sharing/R8-S1` to `R8-S6` and `R8-S13` in `ShareCopyRefusalTest`; verify each fails at its THEN step (the 404 parts that a stub 501 does not give fail as well).
+- [ ] 1.3 `content-sharing/R8-S7` to `R8-S10` in `ShareCopyMediaTest` (recording and failing `FileStorage` in a test configuration, `support/Parallel` for R8-S10); verify each fails at its THEN step.
+- [ ] 1.4 `content-sharing/R8-S11` and `R8-S12` in `ShareCopySecurityTest` and `ShareCopyRateLimitTest` (limit properties overridden as in `SharePreviewRateLimitTest`); verify each fails at its THEN step (the 403/401/CSRF parts may already pass against the stub; keep them as guards and say so in the PR).
+- [ ] 1.5 Add only what the tests need to compile: the stub `ShareCopyController` returning 501 (marked `STUB`); run the backend tests and `scripts/check-scenario-coverage.sh`; list the stubs in the PR description (no migration). The push and the test review stop belong to the main agent.
+
+## 2. Engineer approves tests in the PR
+
+- [ ] 2.1 Engineer approves tests in the PR (hard stop). Approved tests must not be changed.
+
+## 3. Backend implementation
+
+- [ ] 3.1 Media copier in `com.teachdash.media`: the distinct owner library files of a lesson, new rows, streamed bytes, deletion of the new keys on rollback, the missing-bytes 404 (design 5, 7); verify R7-S1, R7-S3, R8-S4, R8-S8 and R8-S9 pass at that level.
+- [ ] 3.2 Copier variant in `LessonCopier`: a media id map, the payload rewrite and the `item_media` rows with the new ids; the #372 own copy unchanged (design 4); verify R7-S2, R7-S3 and the existing `content-copy` tests pass.
+- [ ] 3.3 `ShareCopyService` and `ShareCopyController`: the link inside the transaction, the lock order, the checks and the quota before any write, replace the stub (design 1, 2, 3, 6); verify R7-S1 to R7-S8, R8-S1 to R8-S3, R8-S5 to R8-S7, R8-S10, R8-S11 and R8-S13 pass.
+- [ ] 3.4 Rate limit: the copy path joins the share-preview limiter (design 8); verify R8-S12 passes and the existing preview rate-limit tests still pass.
+- [ ] 3.5 Run the full backend test suite and `scripts/check-scenario-coverage.sh`; confirm no log line or exception message carries a token, a hash, a link, a title or a text.
+
+## Workflow follow-up
+
+- Run the code review gate.
+- Rebase on `main` first (no migration here, nothing to renumber).
+- Archive the change in the same PR after code approval; sync the delta (content-sharing R7 and R8 added) and verify scenario coverage; extend the Purpose of `content-sharing` at the sync to say a teacher also copies a shared lesson. The PR closes #373.
+- Mark the PR ready for the final code owner review.
