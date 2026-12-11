@@ -70,6 +70,7 @@ function backend(
     'admin/teachers': () => Response.json({ items: [], total: 0 }),
     'teacher/courses': () => Response.json({ items: [], total: 0 }),
     'teacher/students': () => Response.json({ items: [], total: 0 }),
+    'student/courses': () => Response.json([]),
     ...routes,
   }
   fetchMock.mockImplementation((url: string) => {
@@ -146,10 +147,32 @@ function watchClicks() {
   }
 }
 
+// The role item's label and the page h1 (the student's rail says Home, the h1 stays the cabinet).
 const cabinets = [
-  ['ADMIN', '/admin', en.rail.teachers, ru.rail.teachers],
-  ['TEACHER', '/teacher', en.rail.courses, ru.rail.courses],
-  ['STUDENT', '/student', en.cabinet.student, ru.cabinet.student],
+  [
+    'ADMIN',
+    '/admin',
+    en.rail.teachers,
+    ru.rail.teachers,
+    en.rail.teachers,
+    ru.rail.teachers,
+  ],
+  [
+    'TEACHER',
+    '/teacher',
+    en.rail.courses,
+    ru.rail.courses,
+    en.rail.courses,
+    ru.rail.courses,
+  ],
+  [
+    'STUDENT',
+    '/student',
+    en.rail.home,
+    ru.rail.home,
+    en.cabinet.student,
+    ru.cabinet.student,
+  ],
 ] as const
 
 test('[web-client/R36-S1] The rail shows the wordmark, the role item and the Profile button', async () => {
@@ -212,11 +235,12 @@ test('[web-client/R36-S2] The tab bar follows main and changes to the rail at 64
   for (const language of ['en', 'ru'] as const) {
     const copy = language === 'en' ? en : ru
     await setUiLanguage(language)
-    for (const [role, path, enLabel, ruLabel] of cabinets) {
+    for (const [role, path, enLabel, ruLabel, enTitle, ruTitle] of cabinets) {
       backend(role)
       const view = open(path)
       const label = language === 'en' ? enLabel : ruLabel
-      const title = await heading(label)
+      const headingName = language === 'en' ? enTitle : ruTitle
+      const title = await heading(headingName)
       const nav = screen.getByRole('navigation', { name: copy.rail.label })
       const main = screen.getByRole('main')
 
@@ -249,12 +273,12 @@ test('[web-client/R36-S2] The tab bar follows main and changes to the rail at 64
       expect(
         rail.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
-      expect(screen.getByRole('heading', { name: label })).toBe(title)
+      expect(screen.getByRole('heading', { name: headingName })).toBe(title)
 
       act(() => setWide(false))
       const tabs = screen.getByRole('navigation', { name: copy.rail.label })
       expect(tabs.dataset.frameLayout).toBe('tabs')
-      expect(screen.getByRole('heading', { name: label })).toBe(title)
+      expect(screen.getByRole('heading', { name: headingName })).toBe(title)
       view.unmount()
     }
   }
@@ -523,7 +547,7 @@ test.each([false, true])(
     fireEvent.click(
       within(screen.getByRole('navigation', { name: en.rail.label })).getByRole(
         'link',
-        { name: en.cabinet.student },
+        { name: en.rail.home },
       ),
     )
 
@@ -1087,9 +1111,9 @@ test('[web-client/R36-S27] Public and unresolved pages omit signed-in navigation
 })
 
 test('[web-profile/R1-S8] The rail item replaces Back to cabinet at 64rem and wider', async () => {
-  for (const [role, target, title] of [
-    ['STUDENT', '/student', en.cabinet.student],
-    ['ADMIN', '/admin', en.rail.teachers],
+  for (const [role, target, label, title] of [
+    ['STUDENT', '/student', en.rail.home, en.cabinet.student],
+    ['ADMIN', '/admin', en.rail.teachers, en.rail.teachers],
   ] as const) {
     // given
     backend(role)
@@ -1099,7 +1123,7 @@ test('[web-profile/R1-S8] The rail item replaces Back to cabinet at 64rem and wi
     // then
     expect(screen.queryByRole('banner')).toBeNull()
     expect(screen.queryByRole('button', { name: /^Back:/ })).toBeNull()
-    const item = within(nav).getByRole('link', { name: title })
+    const item = within(nav).getByRole('link', { name: label })
     expect(item.getAttribute('href')).toBe(target)
 
     // when
