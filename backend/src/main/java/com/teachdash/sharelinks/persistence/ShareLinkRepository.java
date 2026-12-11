@@ -2,6 +2,7 @@ package com.teachdash.sharelinks.persistence;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -134,6 +135,54 @@ public class ShareLinkRepository {
 					}
 					return new ShareTarget(ShareTarget.Kind.LESSON, rs.getObject("lesson_course_id", UUID.class), lessonId, teacherId);
 				})
+				.optional();
+	}
+
+	public record SharedCourseRow(
+			String title,
+			String instructionLanguage,
+			String targetLanguage) {
+	}
+
+	public record SharedLessonRow(
+			UUID id,
+			String title,
+			int position) {
+	}
+
+	public Optional<SharedCourseRow> findCourse(UUID courseId, UUID teacherId) {
+		return jdbc.sql("""
+				select title, instruction_language, target_language from courses
+				where id = :courseId and teacher_id = :teacherId
+				""")
+				.param("courseId", courseId)
+				.param("teacherId", teacherId)
+				.query((rs, i) -> new SharedCourseRow(
+						rs.getString("title"),
+						rs.getString("instruction_language"),
+						rs.getString("target_language")))
+				.optional();
+	}
+
+	public List<SharedLessonRow> findLessons(UUID courseId, UUID teacherId) {
+		return jdbc.sql("""
+				select id, title, position from lessons
+				where course_id = :courseId and teacher_id = :teacherId
+				order by position
+				""")
+				.param("courseId", courseId)
+				.param("teacherId", teacherId)
+				.query((rs, i) -> new SharedLessonRow(
+						rs.getObject("id", UUID.class),
+						rs.getString("title"),
+						rs.getInt("position")))
+				.list();
+	}
+
+	public Optional<String> findTeacherName(UUID teacherId) {
+		return jdbc.sql("select name from users where id = :teacherId")
+				.param("teacherId", teacherId)
+				.query(String.class)
 				.optional();
 	}
 }

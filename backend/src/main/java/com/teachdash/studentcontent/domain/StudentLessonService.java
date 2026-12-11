@@ -51,7 +51,15 @@ public class StudentLessonService {
 	}
 
 	public StudentLesson read(UUID studentId, UUID courseId, UUID lessonId) {
-		List<LessonRow> rows = content.findOpenLesson(studentId, courseId, lessonId);
+		return toStudentLesson(content.findOpenLesson(studentId, courseId, lessonId));
+	}
+
+	/** The lesson of the course in the student projection, whatever its student access; the caller checks ownership. */
+	public StudentLesson readUnrestricted(UUID courseId, UUID lessonId) {
+		return toStudentLesson(content.findLesson(courseId, lessonId));
+	}
+
+	private StudentLesson toStudentLesson(List<LessonRow> rows) {
 		if (rows.isEmpty()) {
 			throw ApiException.notFound();
 		}

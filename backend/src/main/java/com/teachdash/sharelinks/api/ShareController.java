@@ -1,22 +1,67 @@
 package com.teachdash.sharelinks.api;
 
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
-import org.springframework.http.HttpStatus;
 
+import com.teachdash.sharelinks.api.dto.SharePreviewLessonRequest;
+import com.teachdash.sharelinks.api.dto.SharePreviewRequest;
+import com.teachdash.sharelinks.api.dto.SharePreviewResponse;
+import com.teachdash.sharelinks.domain.SharePreviewService;
+import com.teachdash.sharelinks.domain.SharePreviewService.CoursePreview;
+import com.teachdash.sharelinks.domain.SharePreviewService.LessonPreview;
+import com.teachdash.sharelinks.domain.SharePreviewService.Preview;
+import com.teachdash.studentcontent.api.StudentLessonMapper;
+
+import jakarta.validation.Valid;
+
+/** POST keeps the token out of URLs and logs; the paths are fixed for the exact-path rate limiter. */
 @RestController
+@RequestMapping("/api/teacher/share")
 class ShareController {
 
-	// STUB: both mappings return 501; pass 2 replaces them with the real preview (content-sharing R4-R6).
-	@PostMapping("/api/teacher/share/preview")
-	void preview() {
-		throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+	private final SharePreviewService previews;
+
+	ShareController(SharePreviewService previews) {
+		this.previews = previews;
 	}
 
-	// STUB: see above.
-	@PostMapping("/api/teacher/share/preview/lesson")
-	void previewLesson() {
-		throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+	@PostMapping("/preview")
+	ResponseEntity<SharePreviewResponse> preview(@Valid @RequestBody SharePreviewRequest request) {
+		return noStore(toResponse(previews.preview(request.token())));
+	}
+
+	@PostMapping("/preview/lesson")
+	ResponseEntity<SharePreviewResponse> previewLesson(@Valid @RequestBody SharePreviewLessonRequest request) {
+		return noStore(toResponse(previews.previewLesson(request.token(), request.lessonId())));
+	}
+
+	private static ResponseEntity<SharePreviewResponse> noStore(SharePreviewResponse body) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+	}
+
+	private static SharePreviewResponse toResponse(Preview preview) {
+		return switch (preview) {
+			case CoursePreview course -> new SharePreviewResponse.Course(
+					"course",
+					course.title(),
+					course.instructionLanguage(),
+					course.targetLanguage(),
+					course.teacherName(),
+					course.lessons().stream()
+							.map(l -> new SharePreviewResponse.LessonSummary(l.id(), l.title(), l.position()))
+							.toList());
+			case LessonPreview lesson -> toResponse(lesson);
+		};
+	}
+
+	private static SharePreviewResponse.Lesson toResponse(LessonPreview preview) {
+		return new SharePreviewResponse.Lesson(
+				"lesson",
+				preview.teacherName(),
+				StudentLessonMapper.toResponse(preview.lesson()));
 	}
 }
