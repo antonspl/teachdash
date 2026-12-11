@@ -151,6 +151,37 @@ public class MediaFileRepository {
 				.list();
 	}
 
+	/** The distinct library files of the owner that the items of the lesson link through item_media. */
+	public List<MediaFile> findLibraryFilesOfLesson(UUID lessonId, UUID ownerId) {
+		return jdbc.sql("""
+				select distinct m.id, m.teacher_id, m.student_id, m.kind, m.content_type, m.size_bytes, m.sha256,
+				       m.storage_key, m.created_at
+				from item_media im
+				join items i on i.id = im.item_id
+				join parts p on p.id = i.part_id
+				join media_files m on m.id = im.media_id
+				where p.lesson_id = :lesson and m.teacher_id = :owner and m.student_id is null
+				""")
+				.param("lesson", lessonId)
+				.param("owner", ownerId)
+				.query(MEDIA_FILE)
+				.list();
+	}
+
+	/** The distinct ids linked through item_media by the items of the lesson, whoever owns the files. */
+	public List<UUID> linkedMediaIdsOfLesson(UUID lessonId) {
+		return jdbc.sql("""
+				select distinct im.media_id
+				from item_media im
+				join items i on i.id = im.item_id
+				join parts p on p.id = i.part_id
+				where p.lesson_id = :lesson
+				""")
+				.param("lesson", lessonId)
+				.query(UUID.class)
+				.list();
+	}
+
 	/** The teachers with at least one unreferenced file created before the cutoff. */
 	public List<UUID> teachersWithCandidates(Instant cutoff) {
 		return jdbc.sql("""
