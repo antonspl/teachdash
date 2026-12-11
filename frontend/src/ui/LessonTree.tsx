@@ -158,7 +158,19 @@ export function LessonTree({
                       </StatusMessage>
                       <Button
                         variant="secondary"
-                        onClick={() => onRetry(lesson.id)}
+                        onClick={(event) => {
+                          // The button goes when the row changes: focus moves to this
+                          // lesson's chevron, which stays.
+                          if (document.activeElement === event.currentTarget) {
+                            event.currentTarget
+                              .closest('li')
+                              ?.querySelector<HTMLButtonElement>(
+                                `.${styles.chevron}`,
+                              )
+                              ?.focus()
+                          }
+                          onRetry(lesson.id)
+                        }}
                       >
                         {t('ui.tryAgain')}
                       </Button>
