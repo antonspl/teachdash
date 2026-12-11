@@ -184,12 +184,30 @@ test('[web-content-structure/R9-S11] Between 64rem and 80rem the tree is a drawe
   const width = (await drawer.boundingBox())!.width
   expect(width).toBeGreaterThan(200)
   expect(width).toBeLessThan(300)
-  // the page behind is inert: Tab stays inside the drawer
-  for (let step = 0; step < 8; step++) {
+  // the drawer is a modal dialog, so the page behind is inert: a control behind it takes no
+  // focus, and Tab (more presses than the drawer has stops) never lands on it
+  expect(await drawer.evaluate((element) => element.matches(':modal'))).toBe(
+    true,
+  )
+  const behind = await page.evaluate(() => {
+    const button = document.querySelector<HTMLElement>(
+      '[aria-label="Delete: Quiz"]',
+    )
+    button?.focus()
+    return {
+      found: button !== null,
+      focused: document.activeElement === button,
+      inDialog: document.activeElement?.closest('dialog') !== null,
+    }
+  })
+  expect(behind).toEqual({ found: true, focused: false, inDialog: true })
+  for (let step = 0; step < 40; step++) {
     await page.keyboard.press('Tab')
     expect(
       await page.evaluate(
-        () => document.activeElement?.closest('dialog') !== null,
+        () =>
+          document.activeElement === document.body ||
+          document.activeElement?.closest('dialog') !== null,
       ),
     ).toBe(true)
   }
