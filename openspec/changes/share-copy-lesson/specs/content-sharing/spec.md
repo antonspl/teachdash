@@ -25,7 +25,7 @@
 
 #### Scenario: content-sharing/R7-S5 The copy and its files survive every change of the original and of the link
 - **GIVEN** teacher A with a lesson "Greetings" with an image item (file P, created longer ago than the cleanup grace) and a lesson link, teacher B's copy of it in the course "My English" with a student Mila of teacher B assigned and the copy open for her, and the copy's file P' owned by teacher B
-- **WHEN** teacher A renames "Greetings", edits its item, deletes the lesson, regenerates then disables the link, the clock passes the grace period and media cleanup runs, and then Mila requests `GET /api/media/{P'}`
+- **WHEN** teacher A renames "Greetings", edits its item, regenerates then disables the link, deletes the lesson, the clock passes the grace period and media cleanup runs, and then Mila requests `GET /api/media/{P'}`
 - **THEN** the copy keeps its title, parts, items and payload, file P' is still stored and linked, Mila's request is 200 with the bytes of P, and teacher A's file P is removed by the cleanup while P' stays
 
 #### Scenario: content-sharing/R7-S6 A lesson with no media needs no quota room
