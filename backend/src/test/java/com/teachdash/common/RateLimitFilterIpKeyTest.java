@@ -44,5 +44,6 @@ class RateLimitFilterIpKeyTest {
 	void aNonAddressWithAColonIsKeyedByItsRawString() {
 		assertEquals("g::1", RateLimitFilter.ipKey("g::1"));
 		assertEquals("host:80", RateLimitFilter.ipKey("host:80"));
+		assertEquals(".:1", RateLimitFilter.ipKey(".:1"));
 	}
 }

@@ -67,7 +67,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 		if (ipv4 != null) {
 			return (ipv4[0] & 0xff) + "." + (ipv4[1] & 0xff) + "." + (ipv4[2] & 0xff) + "." + (ipv4[3] & 0xff);
 		}
-		if (address.indexOf(':') < 0 || !address.matches("[0-9A-Fa-f:.]+")) {
+		if (address.indexOf(':') < 0 || !address.matches("[0-9A-Fa-f:][0-9A-Fa-f:.]*")) {
 			return remoteAddress;
 		}
 		try {
