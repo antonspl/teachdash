@@ -16,10 +16,10 @@ Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@Display
 
 ## 3. Backend implementation
 
-- [ ] 3.1 Media copier in `com.teachdash.media`: the distinct owner library files of a lesson, new rows, streamed bytes, deletion of the new keys on rollback, the up-front check of every source file (owner library, bytes present) with the 404 before any write (design 5, 7); verify R7-S1, R7-S3, R8-S4, R8-S8, R8-S9 and R8-S14 pass at that level.
-- [ ] 3.2 Copier variant in `LessonCopier`: a media id map, the payload rewrite and the `item_media` rows with the new ids; the fail-closed rewrite and the #372 own copy unchanged (design 4); verify R7-S2, R7-S3 and the existing `content-copy` tests pass.
-- [ ] 3.3 `ShareCopyService` and `ShareCopyController`: the link inside the transaction, the lock order, the re-check of the lesson and owner after the locks, the checks and the quota before any write, replace the stub (design 1, 2, 3, 6); verify R7-S1 to R7-S9, R8-S1 to R8-S3, R8-S5 to R8-S7, R8-S10, R8-S11, R8-S13 and R8-S14 pass.
-- [ ] 3.4 Rate limit: the copy path joins the share-preview limiter and the `RateLimitFilter` comment is updated to name the copy path (design 8); verify R8-S12 passes and the existing preview rate-limit tests still pass.
+- [x] 3.1 Media copier in `com.teachdash.media`: the distinct owner library files of a lesson, new rows, streamed bytes, deletion of the new keys on rollback, the up-front check of every source file (owner library, bytes present) with the 404 before any write (design 5, 7); verify R7-S1, R7-S3, R8-S4, R8-S8, R8-S9 and R8-S14 pass at that level.
+- [x] 3.2 Copier variant in `LessonCopier`: a media id map, the payload rewrite and the `item_media` rows with the new ids; the fail-closed rewrite and the #372 own copy unchanged (design 4); verify R7-S2, R7-S3 and the existing `content-copy` tests pass.
+- [x] 3.3 `ShareCopyService` and `ShareCopyController`: the link inside the transaction, the lock order, the re-check of the lesson and owner after the locks, the checks and the quota before any write, replace the stub (design 1, 2, 3, 6); verify R7-S1 to R7-S9, R8-S1 to R8-S3, R8-S5 to R8-S7, R8-S10, R8-S11, R8-S13 and R8-S14 pass.
+- [x] 3.4 Rate limit: the copy path joins the share-preview limiter and the `RateLimitFilter` comment is updated to name the copy path (design 8); verify R8-S12 passes and the existing preview rate-limit tests still pass.
 - [ ] 3.5 Run the full backend test suite and `scripts/check-scenario-coverage.sh`; confirm no log line or exception message carries a token, a hash, a link, a title or a text.
 
 ## Workflow follow-up
