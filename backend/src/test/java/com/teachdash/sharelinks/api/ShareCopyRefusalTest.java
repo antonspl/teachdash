@@ -427,6 +427,12 @@ class ShareCopyRefusalTest extends ShareCopyApiTest {
 		UUID unknown = createLesson(teacherA, course, "Unknown type", 3);
 		UUID unknownItem = createItem(teacherA, createPart(teacherA, unknown, "Part", 1), "image", "{}", 1);
 		jdbc.sql("update items set type = 'no-such-type' where id = :id").param("id", unknownItem).update();
+		UUID nullPictures = createLesson(teacherA, course, "Null pictures", 4);
+		createItem(teacherA, createPart(teacherA, nullPictures, "Part", 1), "label-pictures",
+				"{\"mode\":\"pick\",\"pictures\":null}", 1);
+		UUID nullPicture = createLesson(teacherA, course, "Null picture", 5);
+		createItem(teacherA, createPart(teacherA, nullPicture, "Part", 1), "label-pictures",
+				"{\"mode\":\"pick\",\"pictures\":[null]}", 1);
 		String token = insertCourseLink(teacherA, course);
 		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
 		UUID target = createCourse(teacherB, "My English", "en", "en");
@@ -437,7 +443,9 @@ class ShareCopyRefusalTest extends ShareCopyApiTest {
 		List<Response> responses = List.of(
 				copyShared(clientB, token, notUuid, target),
 				copyShared(clientB, token, nullId, target),
-				copyShared(clientB, token, unknown, target));
+				copyShared(clientB, token, unknown, target),
+				copyShared(clientB, token, nullPictures, target),
+				copyShared(clientB, token, nullPicture, target));
 
 		// then each response is the uniform 404 and nothing is written
 		assertUniformNotFound(responses);

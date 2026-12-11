@@ -118,6 +118,13 @@ class ShareCopyMediaTest extends ShareCopyApiTest {
 		imageItem(teacherA, part, truncated.id(), 2);
 		String token = insertLessonLink(teacherA, lesson);
 		java.nio.file.Files.write(storageRoot().resolve(truncated.storageKey()), bytes(50, 2));
+		// and a second lesson whose file has stored bytes longer than its row says
+		UUID longLesson = createLesson(teacherA, course, "Long bytes", 2);
+		UUID longPart = createPart(teacherA, longLesson, "Look", 1);
+		MediaRow longer = image(teacherA, 200, 3);
+		imageItem(teacherA, longPart, longer.id(), 1);
+		String longToken = insertLessonLink(teacherA, longLesson);
+		java.nio.file.Files.write(storageRoot().resolve(longer.storageKey()), bytes(260, 3));
 		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
 		UUID target = createCourse(teacherB, "Мой английский", "en", "en");
 		TestClient clientB = loggedInAs("b@example.com");
@@ -126,9 +133,12 @@ class ShareCopyMediaTest extends ShareCopyApiTest {
 
 		// when teacher B copies the lesson
 		Response response = copyShared(clientB, token, lesson, target);
+		// and the lesson with the longer bytes
+		Response longResponse = copyShared(clientB, longToken, longLesson, target);
 
-		// then the response is 404 NOT_FOUND, nothing is written and no new stored file remains
+		// then each response is 404 NOT_FOUND, nothing is written and no new stored file remains
 		response.then().statusCode(404).body("code", equalTo("NOT_FOUND")).body("$", not(hasKey("errors")));
+		longResponse.then().statusCode(404).body("code", equalTo("NOT_FOUND")).body("$", not(hasKey("errors")));
 		assertEquals(before, written());
 		assertEquals(keysBefore, new HashSet<>(storedKeys()));
 	}
