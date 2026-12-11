@@ -10,6 +10,7 @@ Test files. New: `frontend/src/api/parts.test.ts`, `frontend/src/pages/LessonPag
 - `frontend/e2e/rail.spec.ts`: the rail's current item on sub-routes; one line for the lesson page.
 - `frontend/e2e/russianFit.spec.ts`: the Russian fit list of pages and dialogs (web-client R15-S6); the lesson page and its dialogs are added.
 - `frontend/src/ruPages.test.tsx`: renders the pages in Russian and checks no English text; the lesson page is added.
+- `frontend/e2e/courseStudentsFit.spec.ts`: R2-S3 lists the course page's keyboard order; the two lesson title links are added to `lessonRows` and the Tab loop is raised to reach them (modified R8-S3). Added on the engineer's decision of 2026-12-11, after the spec gate.
 - `frontend/src/i18n/busyLabels.test.ts`: asserts an exact `BUSY_KEYS` count; the new busy labels (`parts.*.submitting`, `parts.delete.confirming`) raise it.
 - `frontend/src/App.test.tsx`: the route table and the role guard; one line for the new teacher route.
 - `frontend/src/auth/sessionEnded.test.tsx`: the 401 flow per request (R9-S7); the parts requests are added.
