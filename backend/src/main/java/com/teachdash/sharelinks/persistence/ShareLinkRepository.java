@@ -29,6 +29,14 @@ public class ShareLinkRepository {
 				.isPresent();
 	}
 
+	public boolean ownerActive(UUID teacherId) {
+		return jdbc.sql("select id from users where id = :teacherId and active")
+				.param("teacherId", teacherId)
+				.query(UUID.class)
+				.optional()
+				.isPresent();
+	}
+
 	public boolean lessonExists(UUID courseId, UUID lessonId, UUID teacherId) {
 		return jdbc.sql("""
 				select id from lessons

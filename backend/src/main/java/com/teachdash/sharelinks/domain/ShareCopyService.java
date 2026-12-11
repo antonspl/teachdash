@@ -1,0 +1,129 @@
+package com.teachdash.sharelinks.domain;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.teachdash.accounts.persistence.UserRepository;
+import com.teachdash.common.ApiException;
+import com.teachdash.items.domain.Item;
+import com.teachdash.items.domain.ItemMediaRewriter;
+import com.teachdash.items.persistence.ItemRepository;
+import com.teachdash.lessons.domain.Lesson;
+import com.teachdash.lessons.domain.LessonCopier;
+import com.teachdash.lessons.persistence.LessonRepository;
+import com.teachdash.media.domain.MediaCopier;
+import com.teachdash.media.domain.MediaFile;
+import com.teachdash.media.persistence.MediaFileRepository;
+import com.teachdash.sharelinks.persistence.ShareLinkRepository;
+
+/** Copies a lesson shared by link into an own course: files and rows in one transaction, all or nothing. */
+@Service
+public class ShareCopyService {
+
+	private final UserRepository users;
+	private final ShareLinkService links;
+	private final ShareLinkRepository shareLinks;
+	private final LessonRepository lessons;
+	private final ItemRepository items;
+	private final ItemMediaRewriter rewriter;
+	private final MediaFileRepository files;
+	private final MediaCopier mediaCopier;
+	private final LessonCopier lessonCopier;
+	private final int maxPerCourse;
+	private final long quotaBytes;
+
+	ShareCopyService(
+			UserRepository users,
+			ShareLinkService links,
+			ShareLinkRepository shareLinks,
+			LessonRepository lessons,
+			ItemRepository items,
+			ItemMediaRewriter rewriter,
+			MediaFileRepository files,
+			MediaCopier mediaCopier,
+			LessonCopier lessonCopier,
+			@Value("${teachdash.lessons.max-per-course}") int maxPerCourse,
+			@Value("${teachdash.media.quota-bytes}") long quotaBytes) {
+		this.users = users;
+		this.links = links;
+		this.shareLinks = shareLinks;
+		this.lessons = lessons;
+		this.items = items;
+		this.rewriter = rewriter;
+		this.files = files;
+		this.mediaCopier = mediaCopier;
+		this.lessonCopier = lessonCopier;
+		this.maxPerCourse = maxPerCourse;
+		this.quotaBytes = quotaBytes;
+	}
+
+	@Transactional
+	public Lesson copy(UUID teacherId, String token, UUID lessonId, UUID targetCourseId) {
+		// Same lock order as copyOwn and the uploads: the copier's user row first, so parallel copies serialise.
+		users.findActiveByIdForUpdate(teacherId)
+				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
+		ShareTarget target = links.findByToken(token).orElseThrow(ApiException::notFound);
+		if (target.kind() == ShareTarget.Kind.LESSON && !lessonId.equals(target.lessonId())) {
+			throw ApiException.notFound();
+		}
+		UUID ownerId = target.teacherId();
+		UUID sourceCourseId = target.courseId();
+		if (!lessons.courseExists(targetCourseId, teacherId)) {
+			throw ApiException.notFound();
+		}
+		lockCourses(ownerId, sourceCourseId, teacherId, targetCourseId);
+		// The lesson may have been deleted, moved or its owner deactivated since the link was read.
+		if (!lessons.lockLesson(lessonId, ownerId)
+				|| !shareLinks.lessonExists(sourceCourseId, lessonId, ownerId)
+				|| !shareLinks.ownerActive(ownerId)) {
+			throw ApiException.notFound();
+		}
+		boolean samePair = lessons.sameLanguagePair(targetCourseId, teacherId, sourceCourseId, ownerId)
+				.orElseThrow(ApiException::notFound);
+		if (!samePair) {
+			throw new ApiException(HttpStatus.CONFLICT, "LANGUAGE_PAIR_MISMATCH");
+		}
+		if (lessons.countInCourse(targetCourseId) >= maxPerCourse) {
+			throw new ApiException(HttpStatus.CONFLICT, "LESSON_LIMIT_REACHED");
+		}
+		List<MediaFile> sources = mediaCopier.sourceFiles(lessonId, ownerId, payloadMediaIds(lessonId, ownerId));
+		if (files.usedBytes(teacherId) + MediaCopier.totalBytes(sources) > quotaBytes) {
+			throw ApiException.mediaQuotaExceeded(quotaBytes);
+		}
+		mediaCopier.requireBytes(sources);
+		Map<UUID, UUID> mediaIds = mediaCopier.copy(sources, teacherId);
+		return lessonCopier.copy(lessonId, ownerId, targetCourseId, teacherId, mediaIds);
+	}
+
+	/** Courses are locked in id order; the source course is the owner's, the target the copier's, one lock if equal. */
+	private void lockCourses(UUID ownerId, UUID sourceCourseId, UUID teacherId, UUID targetCourseId) {
+		List<UUID[]> locks = new ArrayList<>();
+		locks.add(new UUID[] { sourceCourseId, ownerId });
+		if (!sourceCourseId.equals(targetCourseId)) {
+			locks.add(new UUID[] { targetCourseId, teacherId });
+		}
+		locks.sort((a, b) -> a[0].compareTo(b[0]));
+		for (UUID[] lock : locks) {
+			if (!lessons.lockCourse(lock[0], lock[1])) {
+				throw ApiException.notFound();
+			}
+		}
+	}
+
+	private Set<UUID> payloadMediaIds(UUID lessonId, UUID ownerId) {
+		Set<UUID> ids = new HashSet<>();
+		for (Item item : items.findByLesson(lessonId, ownerId)) {
+			ids.addAll(rewriter.mediaIds(item.type(), item.payload()));
+		}
+		return ids;
+	}
+}
