@@ -79,4 +79,21 @@ class LoginPairLimitTest extends ApiTest {
 		assertEquals(401, fourth.statusCode());
 		fifth.then().statusCode(429).body("code", equalTo("RATE_LIMITED"));
 	}
+
+	@Test
+	@DisplayName("D19: addresses in one IPv6 /64 share the pair counter")
+	void addressesInOneIpv6PrefixShareThePairCounter() {
+		// given a login pair limit of 2 failures per 15 minutes and an active teacher with a password
+		createTeacher("d19-pair@example.com", PASSWORD);
+
+		// when clients from three different addresses in one /64 log in with that email: two wrong passwords, then the correct one
+		var first = clientFrom("2001:db8:19:1::1").login("d19-pair@example.com", WRONG);
+		var second = clientFrom("2001:db8:19:1::2").login("d19-pair@example.com", WRONG);
+		var third = clientFrom("2001:db8:19:1:aaaa:bbbb:cccc:dddd").login("d19-pair@example.com", PASSWORD);
+
+		// then the first two are 401 and the third is 429 with code RATE_LIMITED
+		first.then().statusCode(401);
+		second.then().statusCode(401);
+		third.then().statusCode(429).body("code", equalTo("RATE_LIMITED"));
+	}
 }
