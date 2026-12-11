@@ -65,7 +65,7 @@ Phone (360), lesson page:
 +---------------------------------------+
 ```
 
-- Wide: `Page` layout `home` (centred, `--home-width` plus `--space-group` each side), `TitleBar reading` or `PageHeader` (no count, no action, no back button), `FrameBanner`, then the list. 360: full-width band with dividers, no radius, `--space-group` gutters; the lesson page has a title bar with back and the parent line "Home".
+- Wide: `Page` layout `home` (left-aligned beside the rail, as every framed page, `--home-width` plus `--space-group` each side), `TitleBar reading` or `PageHeader` (no count, no action, no back button), `FrameBanner`, then the list. 360: full-width band with dividers, no radius, `--space-group` gutters; the lesson page has a title bar with back and the parent line "Home".
 - Row: `[icon slot] name ... state word`; min height `--control-height`, `--space-group` padding, `--space-inline` between icon and name; long titles wrap (`overflow-wrap: anywhere`, `min-width: 0`) before the state word does.
 
 ### States per screen
@@ -174,12 +174,13 @@ Crops (each proves one state of a changed component; 3 full screens plus the cro
 7. A closed row and an open row, close crop (lock, muted, regular weight, word).
 8. A course row with the keyboard focus ring (wide), crop; and a course row with hover (wide), crop (required, not optional).
 9. The lesson list empty state and the lesson list load error with "Try again", two crops.
+10. The join status above the course list on `/student` with the first rows (`student-home-joined.png`, web-student-content R1-S7), crop.
 
 ## Risks
 
 - Renaming the rail label breaks web-client R36 scenarios and the tests that read «Кабинет ученика» as the rail item: the MODIFIED R36 and the test tasks cover them.
 - A dead link: open lessons are not links until #135 adds a route, so no student lands on the not-found page.
 - Tab label "Home" against the h1 "Student cabinet" differ; kept by the design code and decision 2 of the proposal.
-- Page width: `/student` at 44rem against `/student/teachers` at 40rem moves the left edge by 2rem when switching tabs.
+- Page width: `/student` (44rem) and `/student/teachers` (40rem) start at the same left edge beside the rail; only the right edge differs.
 - A student unassigned while the lesson page is open: the next load answers 404 and shows the not-found state, not an empty list (R2-S6).
 - 20 courses and 100 lessons: short lists, no paging, rows are cheap.

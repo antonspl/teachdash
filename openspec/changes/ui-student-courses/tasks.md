@@ -17,7 +17,7 @@ Slice run: `cd frontend && npx vitest run` and `npx playwright test --project=de
 ## 2. Design docs and visual review (frontend/)
 
 - [x] 2.1 Edit `.agents/design/design-code.md` (definite): the "Short link list" line (state `--text-small` to `--text-base`; name 600 for a course link; closed row regular weight; open row a non-link plain row in regular weight until #135); the "Rail and phone tab bar" lines that name the student's cabinet item: line 304 (the student's item on `/student` and `/student/courses/*`), line 306 (Student: Home, `home` icon, `rail.home`; "Home (student) comes with #134" becomes done) and the 5a text at line 440 ("the cabinet item for teacher and student"). The Profile page's Back label for the student stays "Student cabinet". No token, radius or shadow value changes anywhere
-- [x] 2.2 The final shot set of design.md "Shot list" (3 full screens and 8 crops at 1280x800) for the visual review; the live-check items 1-12 go to the PR "Live check" block written by the orchestrator after the final shot set; a person does them before or at the final review, the visual-reviewer covers the shots
+- [x] 2.2 The final shot set of design.md "Shot list" (3 full screens and 9 crops at 1280x800) for the visual review; the live-check items 1-12 go to the PR "Live check" block written by the orchestrator after the final shot set; a person does them before or at the final review, the visual-reviewer covers the shots
 
 ## 3. Workflow follow-up
 
