@@ -49,6 +49,7 @@ Pass-1 decisions D21-D22, each decided by the main agent on the engineer's deleg
 Pass-2 test fixes D23-D24, each decided by the orchestrator on the engineer's delegation (unattended run; the engineer allowed minimal fixes to approved tests; the tests gate is re-approved by hand):
 - D23 R9-S1 and R9-S2 compared the copy's item versions with the source fixtures (versions 3 and 2), while the scenarios say the copy is at version 1; `assertCopiedLessons` now expects the original's shape with every item at version 1, so the reset to 1 is still proven. Option rejected: set the fixtures to version 1 (would no longer prove the reset). Undo: revert commit 8f660be0's helper change.
 - D24 R10-S1 made the valid C1 copy before asserting that teacher B still has two courses (the scenario's order is: refusals, nothing written, then the valid copy); the valid copy now runs after that assertion, as #373 R8-S1 was fixed. Undo: revert the line move.
+- D25 R9-S1 and R9-S2 put the text item of the first part at position 11, after the image at position 2, while the scenarios list the text item first and the assertions read the image as the second item; the text item is now at position 1 (592a5ad0). Option rejected: read the image at index 0 (diverges from the scenario order). Undo: revert 592a5ad0.
 
 Scenario rules recorded with D14: a scenario never reads state after its own deletion and never asserts "nothing written" after a valid write the scenario made itself (the counts are asserted before that write, as #373 D20); every "nothing written" names what is counted.
 
