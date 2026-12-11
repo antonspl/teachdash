@@ -23,6 +23,7 @@ Decisions D1-D12, decided by the main agent on the engineer's delegation (unatte
 - D10 The main `content-sharing` R3 ("no endpoint here") is not modified; only the Purpose is extended at archive sync (tasks, archive step). Reason: keeps the delta within R4-R6. Undo: add R3 as MODIFIED.
 - D11 A malformed `lessonId` is a 400 `VALIDATION_FAILED` (R6-S2), an unknown UUID is the 404. Reason: an input-shape error, as for the token; the JSON parser already answers so. Undo: map the parse error to 404.
 - D12 A repeated preview moves the hash to the newest position (media-files R3-S25). Reason: an active link is not dropped. Undo: keep the first position.
+- D13 Found in test pass 1: (1) content-sharing R4-S2 and R5-S1 put "ZXQ-верно" as the correct option of a test item, but option texts are part of the student view, so no correct implementation could pass; the "ZXQ-верно" string is now the stored answer of a gap-fill item next to the test item, and the ban on it and on any answer key stays. (2) R6-S5 uses a limit of 3 requests per 10 minutes, as R6-S4, because both tests share one rate-limit test profile. Decided by the change-orchestrator on the engineer's unattended delegation. Undo: revert the wording.
 
 ## Research
 
