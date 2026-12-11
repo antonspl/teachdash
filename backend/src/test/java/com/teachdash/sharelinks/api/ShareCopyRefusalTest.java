@@ -415,7 +415,7 @@ class ShareCopyRefusalTest extends ShareCopyApiTest {
 	}
 
 	@Test
-	@DisplayName("[content-sharing/R8-S14] An item with a corrupt payload or an unknown type refuses the copy with the uniform 404")
+	@DisplayName("[content-sharing/R8-S17] An item with a corrupt payload or an unknown type refuses the copy with the uniform 404")
 	void anItemWithACorruptPayloadOrAnUnknownTypeRefusesTheCopyWithTheUniform404() {
 		// given teacher A with lessons whose item payload has a mediaId that is not a UUID, a null mediaId, and an unknown item type
 		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
