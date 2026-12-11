@@ -16,6 +16,7 @@ import { CabinetPage } from './pages/CabinetPage'
 import { CoursePage } from './pages/CoursePage'
 import { CoursesPage } from './pages/CoursesPage'
 import { JoinPage } from './pages/JoinPage'
+import { LessonPage } from './pages/LessonPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { ProfilePage } from './pages/ProfilePage'
@@ -78,6 +79,14 @@ export function App() {
             element={
               <RequireRole role="TEACHER">
                 <CoursePage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/teacher/courses/:courseId/lessons/:lessonId"
+            element={
+              <RequireRole role="TEACHER">
+                <LessonPage />
               </RequireRole>
             }
           />

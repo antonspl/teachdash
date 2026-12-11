@@ -1,0 +1,30 @@
+/* Below 64rem the title bar is the whole header and spans the width. */
+.header {
+  display: contents;
+}
+
+.tree {
+  display: flex;
+}
+
+.course {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 64rem) {
+  .header {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-adjacent);
+    margin-block-end: var(--space-block);
+  }
+
+  .tree {
+    margin-block-end: var(--space-adjacent);
+  }
+}

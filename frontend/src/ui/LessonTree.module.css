@@ -1,0 +1,156 @@
+/* The tree's pane (in place or in the drawer) is styled by its owner; this is its content:
+   the Course label and name, then the lessons with their parts. */
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-group);
+}
+
+.hide {
+  display: flex;
+}
+
+.course {
+  padding-inline: var(--space-adjacent);
+}
+
+.label {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+}
+
+.name {
+  margin: 0;
+  font-size: var(--text-large);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-height-large);
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin: 0;
+  padding-inline: var(--space-adjacent);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+}
+
+.lessons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-adjacent);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The current lesson is an expanded white tab. */
+.current {
+  background: var(--color-surface);
+  border-radius: var(--radius);
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+}
+
+.chevron {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--row-action-size);
+  block-size: var(--row-action-size);
+  padding: 0;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.chevron svg {
+  inline-size: var(--icon-size-small);
+  block-size: var(--icon-size-small);
+}
+
+.open svg {
+  transform: rotate(90deg);
+}
+
+.chevron:focus-visible,
+.lessonLink:focus-visible,
+.partLink:focus-visible {
+  outline-offset: calc(-1 * var(--border-width-strong));
+}
+
+.lessonLink,
+.partLink {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: var(--row-action-size);
+  padding-inline: var(--space-adjacent);
+  color: var(--color-text);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.current .lessonLink {
+  font-weight: var(--weight-strong);
+}
+
+.parts {
+  /* The guide line sits under the chevron's centre; part names start where the lesson
+     name starts. */
+  margin-inline-start: var(--tree-indent);
+  border-inline-start: var(--border-width) solid var(--color-tree-guide);
+}
+
+.parts[hidden] {
+  display: none;
+}
+
+.partList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.partLink {
+  display: flex;
+  padding-inline-start: calc(var(--row-action-size) / 2);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+}
+
+.parts > .note {
+  padding-block: var(--space-adjacent);
+  padding-inline-start: calc(var(--row-action-size) / 2);
+}
+
+.error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-inline);
+  padding: var(--space-adjacent) var(--space-adjacent) var(--space-adjacent)
+    calc(var(--row-action-size) / 2);
+}
+
+@media (hover: hover) {
+  .chevron:hover,
+  .lessonLink:hover,
+  .partLink:hover {
+    background: var(--color-surface-sunken);
+  }
+
+  .partLink:hover {
+    color: var(--color-text);
+  }
+}

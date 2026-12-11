@@ -1,0 +1,38 @@
+/* Parts are a section apart; no divider between them, the spacing carries the grouping. */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-section);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.name {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-inline);
+}
+
+.title {
+  /* The focus ring of the heading wraps its text; a long word breaks, nothing is cut. */
+  min-inline-size: 0;
+  margin: 0;
+  padding-block: var(--space-adjacent);
+  font-size: var(--text-base);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-height);
+  overflow-wrap: anywhere;
+  scroll-margin-block: var(--space-block);
+}
+
+.delete {
+  flex: none;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-adjacent);
+}
