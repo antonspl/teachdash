@@ -84,10 +84,12 @@ class MediaController {
 			Authentication authentication,
 			HttpSession session) throws IOException {
 		boolean teacher = authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_TEACHER"));
+		boolean admin = authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
 		MediaFile file = media.findReadable(
 				UUID.fromString(authentication.getName()),
 				parseId(id),
-				teacher ? ShareGrants.read(session) : List.of());
+				teacher ? ShareGrants.read(session) : List.of(),
+				admin);
 		media.requireBytes(file);
 		String etag = "\"" + file.sha256() + "\"";
 		HttpHeaders headers = new HttpHeaders();

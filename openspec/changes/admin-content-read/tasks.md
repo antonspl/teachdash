@@ -18,7 +18,7 @@ Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@Display
 
 - [x] 3.1 Admin course reads: `AdminContentController`, `AdminContentService` with the teacher-role check, the course list and one course (design 1, 2); verify `admin-content` R1-S1 to R1-S8 pass.
 - [x] 3.2 Admin lessons: the lesson list and the aggregate lesson with parts and items, `AdminLessonResponse`, `AdminPartResponse` (design 3); verify R2-S1, R2-S2 and R3-S1 to R3-S4 pass.
-- [ ] 3.3 Admin media: `MediaFileRepository.findForAdmin`, the admin branch in `MediaService.findReadable` and `MediaController.read` (design 4); verify `media-files` R3-S26 to R3-S28 and all existing media R3 tests pass.
+- [x] 3.3 Admin media: `MediaFileRepository.findForAdmin`, the admin branch in `MediaService.findReadable` and `MediaController.read` (design 4); verify `media-files` R3-S26 to R3-S28 and all existing media R3 tests pass.
 - [ ] 3.4 Run the full backend test suite and `scripts/check-scenario-coverage.sh`; confirm the answer-file case R3-S27 and the foreign-teacher cases are green.
 
 ## Workflow follow-up

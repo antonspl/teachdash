@@ -254,7 +254,10 @@ public class MediaService implements UploadLimit {
 	}
 
 	/** The file for its owner teacher, an entitled student or a teacher holding a live share link grant that covers it; any other user gets the same 404 as for an unknown id. */
-	public MediaFile findReadable(UUID userId, UUID id, List<String> shareGrants) {
+	public MediaFile findReadable(UUID userId, UUID id, List<String> shareGrants, boolean admin) {
+		if (admin) {
+			return files.findForAdmin(id).orElseThrow(ApiException::notFound);
+		}
 		Optional<MediaFile> own = files.findReadable(id, userId);
 		if (own.isEmpty() && !shareGrants.isEmpty()) {
 			own = files.findShared(id, shareGrants);
