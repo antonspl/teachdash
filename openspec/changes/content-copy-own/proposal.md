@@ -1,0 +1,67 @@
+# Proposal
+
+## Clarifications
+
+Issue #372. The engineer's decisions, written in the issue:
+
+1. Scope: a teacher copies one own lesson into one own course with the same language pair (constitution section 9), the same course included. A course with no target language matches only a course with the same instruction language and no target.
+2. Deep copy: the lesson, its parts and items in order; the copy goes to the end of the target course.
+3. Media of the copied items is reused (the same `media_files` rows, same teacher), as epic #55 decided.
+4. The copy is independent: later edits or deletes of the original do not change the copy, and the other way round.
+5. Nothing student-related is copied (lesson access, answers, assignments).
+6. The deep-copy code is a separate first step; #373 reuses it for copies between teachers.
+7. The copied lesson title is the original title (lesson titles are not unique, lessons R1-S7).
+8. Teacher scoping at every level the change touches; tests of another teacher's access at each level (target course, source lesson).
+9. Scenarios cover `en` and `ru` content.
+10. No migration is expected; if one turns out to be needed, the Flyway version is assigned at merge.
+11. Requirement IDs: only the reserved range `content-copy` R1-R2.
+
+Decisions D1-D8 below were each decided by the main agent on the engineer's delegation (unattended run; the engineer's words: "сделай всё сам #370, #371, #372"); the option easiest to undo, none is a stop-list item. Full log: `.agents/reports/content-copy-own/clarify.md`.
+
+12. (D1) Endpoint: `POST /api/teacher/courses/{targetCourseId}/lessons/copy` with `{"sourceLessonId": uuid}`, 201 with the same `LessonResponse` as lesson create. Alternative: `/courses/{src}/lessons/{id}/copy` with `{targetCourseId}`. Reason: the target course is what is locked and limited, same family as create. Undo: one controller mapping.
+13. (D2) A language pair mismatch gives 409 with the new code `LANGUAGE_PAIR_MISMATCH`. Alternative: 400. Reason: valid input in a conflicting state, like the other 409 domain codes. Undo: change one code and status.
+14. (D3) A foreign or unknown `sourceLessonId` gives 404 `NOT_FOUND` (no reveal); a missing one gives 400 `REQUIRED`, a malformed one 400 `INVALID_FORMAT` (body field, api-errors R1). A foreign, unknown or malformed target course gives 404.
+15. (D4) Check order: CSRF and role (403), deactivated (401), malformed course id (404), input (400), foreign or unknown target course (404), foreign or unknown source lesson (404), language pair (409), lesson limit (409 `LESSON_LIMIT_REACHED`).
+16. (D5) Copied content: the title is kept; parts and items keep their order (positions 1..n), item type and payload as stored (no re-validation); item version 1; new ids; `created_at` and `updated_at` are now; the lesson is appended at the end. Each copied item gets its own `item_media` rows for the same media files, which keeps the media alive after the original is deleted and keeps the student media read working. No `lesson_access`, answers, assignments or share-link rows.
+17. (D6) Reuse for #373: a `LessonCopier` service takes an already authorised source lesson with its teacher, a target course with its teacher, and a media mapping hook (identity in this change). Rewriting media ids in payloads for remapped media is left to #373. Access checks stay in the caller. Undo: one class.
+18. (D7) Locks: user row, then the courses involved in a fixed order (by id; one lock when source and target course are the same), then the source lesson; all in one transaction.
+19. (D8) Requirements: `content-copy` R1 (copy an own lesson) and R2 (refusals and checks). `en` and `ru` content in scenarios.
+
+Open: none.
+
+## Research angles
+
+Agreed by the orchestrator on the engineer's delegation:
+
+1. Backend data model and existing behaviour (lesson, part, item and `item_media` storage, ordering, media cleanup, teacher scoping, title uniqueness, language pair, student rows, endpoint and error conventions). Conclusion: items hold a jsonb payload and a version; `item_media` rows are derived from the payload and media cleanup deletes a file only with no `item_media` and no `answer_media` rows, so the copy must write its own `item_media` rows; positions are appended under the course lock; no compare of language pairs and no error code for a mismatch exist yet; titles are not unique; limits are 100 lessons per course, 20 parts per lesson, 50 items per part.
+2. Reuse for #373 and API shape. Conclusion: a `LessonCopier` domain service over an already authorised source lesson; the endpoint on the target course; share links (#370, not on main) have no column on content tables, so a new lesson id has no link row and no migration is needed.
+
+## Why
+
+A teacher who builds a course has to retype a lesson they want in another course or want to vary in the same course. A deep copy removes that work. The deep-copy code is built here so #373 can reuse it for copies between teachers.
+
+## What Changes
+
+- New endpoint `POST /api/teacher/courses/{courseId}/lessons/copy`.
+- New `LessonCopier` service in the `lessons` feature that deep-copies a lesson, its parts, items and `item_media` rows.
+- New error code `LANGUAGE_PAIR_MISMATCH` (409).
+
+## Capabilities
+
+### New Capabilities
+- `content-copy`: copy of an own lesson into an own course (R1 the copy, R2 refusals and checks).
+
+### Modified Capabilities
+None. `api-errors` does not list domain codes centrally, so `LANGUAGE_PAIR_MISMATCH` stays in `content-copy`.
+
+## Impact
+
+Backend only: `lessons` feature (controller mapping, request record, `LessonCopier`, repository queries). No migration. No frontend.
+
+## Out of scope
+
+- Copies between teachers and share links (#373, #370); the copy creates no share-link rows.
+- Copying a whole course.
+- A UI for the copy.
+- Rewriting media ids when media is not shared (#373).
+- Copying students' data: lesson access, answers, assignments.
