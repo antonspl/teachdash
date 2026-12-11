@@ -3,6 +3,7 @@ package com.teachdash.lessons.domain;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -64,14 +65,37 @@ public class LessonCopier {
 	public Lesson copy(UUID sourceLessonId, UUID sourceTeacherId, UUID targetCourseId, UUID targetTeacherId,
 			Map<UUID, UUID> mediaIds) {
 		Lesson lesson = copyContent(sourceLessonId, sourceTeacherId, targetCourseId, targetTeacherId);
-		for (Item item : items.findByLesson(lesson.id(), targetTeacherId)) {
+		remapMedia(sourceLessonId, sourceTeacherId, lesson.id(), targetTeacherId, mediaIds);
+		return lesson;
+	}
+
+	/**
+	 * Copies every lesson of a course into a new course of the target teacher, in the source order with the source
+	 * positions and titles. {@code mediaIds} is as in the lesson copy and serves all lessons.
+	 */
+	@Transactional
+	public int copyCourse(UUID sourceCourseId, UUID sourceTeacherId, UUID targetCourseId, UUID targetTeacherId,
+			Map<UUID, UUID> mediaIds) {
+		List<Lesson> sources = lessons.findByCourse(sourceCourseId, sourceTeacherId);
+		for (Lesson source : sources) {
+			Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+			UUID id = UUID.randomUUID();
+			lessons.insertAtPosition(id, targetTeacherId, targetCourseId, source.title(), source.position(), now);
+			copyChildren(source.id(), sourceTeacherId, id, targetTeacherId, now);
+			remapMedia(source.id(), sourceTeacherId, id, targetTeacherId, mediaIds);
+		}
+		return sources.size();
+	}
+
+	private void remapMedia(UUID sourceLessonId, UUID sourceTeacherId, UUID newLessonId, UUID targetTeacherId,
+			Map<UUID, UUID> mediaIds) {
+		for (Item item : items.findByLesson(newLessonId, targetTeacherId)) {
 			JsonNode rewritten = rewriter.rewrite(item.type(), item.payload(), mediaIds);
 			if (!rewritten.equals(item.payload())) {
 				items.setPayload(item.id(), targetTeacherId, mapper.writeValueAsString(rewritten));
 			}
 		}
-		items.copyMediaForLesson(sourceLessonId, sourceTeacherId, lesson.id(), targetTeacherId, mediaIds);
-		return lesson;
+		items.copyMediaForLesson(sourceLessonId, sourceTeacherId, newLessonId, targetTeacherId, mediaIds);
 	}
 
 	private Lesson copyContent(UUID sourceLessonId, UUID sourceTeacherId, UUID targetCourseId, UUID targetTeacherId) {
@@ -79,8 +103,13 @@ public class LessonCopier {
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
 		UUID id = UUID.randomUUID();
 		int position = lessons.insertAtEnd(id, targetTeacherId, targetCourseId, title, now);
-		parts.copyForLesson(sourceLessonId, sourceTeacherId, id, targetTeacherId, now);
-		items.copyForLesson(sourceLessonId, sourceTeacherId, id, targetTeacherId, now);
+		copyChildren(sourceLessonId, sourceTeacherId, id, targetTeacherId, now);
 		return new Lesson(id, targetTeacherId, title, position, now, now);
+	}
+
+	private void copyChildren(UUID sourceLessonId, UUID sourceTeacherId, UUID newLessonId, UUID targetTeacherId,
+			Instant now) {
+		parts.copyForLesson(sourceLessonId, sourceTeacherId, newLessonId, targetTeacherId, now);
+		items.copyForLesson(sourceLessonId, sourceTeacherId, newLessonId, targetTeacherId, now);
 	}
 }
