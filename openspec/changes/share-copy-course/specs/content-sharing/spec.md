@@ -45,7 +45,7 @@
 
 #### Scenario: content-sharing/R9-S9 Only the owner changes the copy, at every level
 - **GIVEN** the copy c', l', p', i' of teacher B and the courses of teachers A and C as in R9-S8, the three teachers logged in, and a snapshot S0 of the copy (titles, payload JSON, row ids)
-- **WHEN** teacher A and teacher C each rename the copy's course (`PATCH /api/teacher/courses/{c'}`), delete the copy's lesson (`DELETE /api/teacher/courses/{c'}/lessons/{l'}`), and with their own course id edit the copy's part (`PATCH .../{own course}/lessons/{l'}/parts/{p'}`) and the copy's item (`PATCH .../{own course}/lessons/{l'}/parts/{p'}/items/{i'}`)
+- **WHEN** teacher A and teacher C each, with a valid body in every request, rename the copy's course (`PATCH /api/teacher/courses/{c'}`), delete the copy's lesson (`DELETE /api/teacher/courses/{c'}/lessons/{l'}`), and with their own course id edit the copy's part (`PATCH .../{own course}/lessons/{l'}/parts/{p'}`) and the copy's item (`PATCH .../{own course}/lessons/{l'}/parts/{p'}/items/{i'}`)
 - **THEN** all eight writes are 404 with code `NOT_FOUND` and no `errors` property, and a new snapshot of the copy is equal to S0
 
 #### Scenario: content-sharing/R9-S10 The owner copies their own shared course
