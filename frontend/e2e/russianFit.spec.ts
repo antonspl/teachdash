@@ -367,6 +367,71 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the course page and 
   ).toBeVisible()
 })
 
+test('[web-client/R15-S6] Russian pages fit a phone screen: the lesson page and its dialogs', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Анна')
+  await useRussian(page)
+  const longTitle = 'Я'.repeat(200)
+  await page.route('**/api/teacher/courses/c1/students', (route) =>
+    route.fulfill({ json: [] }),
+  )
+  await page.route('**/api/teacher/courses/c1', (route) =>
+    route.fulfill({
+      json: {
+        id: 'c1',
+        title: 'Английский язык для начинающих',
+        instructionLanguage: 'ru',
+        targetLanguage: null,
+      },
+    }),
+  )
+  await page.route('**/api/teacher/courses/c1/lessons', (route) =>
+    route.fulfill({ json: [{ id: 'l1', title: longTitle, position: 1 }] }),
+  )
+  await page.route('**/api/teacher/courses/c1/lessons/l1/parts', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({
+          json: [
+            { id: 'p1', title: longTitle, position: 1 },
+            { id: 'p2', title: 'Диалоги', position: 2 },
+          ],
+        })
+      : route.fulfill(problem(409, 'PART_LIMIT_REACHED')),
+  )
+  await page.goto('/teacher/courses/c1/lessons/l1')
+  await expect(
+    page.getByRole('list', { name: ru.parts.listLabel }),
+  ).toBeVisible()
+  await expectFits(page, 'lesson page')
+
+  const dialog = page.getByRole('dialog')
+  await page.getByRole('button', { name: ru.parts.add }).click()
+  await expectFits(page, 'create part dialog')
+  await dialog.getByLabel(ru.parts.create.titleLabel).fill('Часть')
+  await dialog.getByRole('button', { name: ru.parts.create.submit }).click()
+  await expect(dialog.getByText(ru.errors.PART_LIMIT_REACHED)).toBeVisible()
+  await expectFits(page, 'create part dialog with the limit banner')
+  await dialog.getByRole('button', { name: ru.parts.create.cancel }).click()
+
+  await page
+    .getByRole('button', { name: `${ru.parts.rename.action}: ${longTitle}` })
+    .click()
+  await expectFits(page, 'rename part dialog')
+  await dialog.getByRole('button', { name: ru.parts.create.cancel }).click()
+
+  await page
+    .getByRole('button', { name: `${ru.parts.delete.action}: ${longTitle}` })
+    .click()
+  await expectFits(page, 'delete part dialog')
+  await expect(
+    dialog.getByRole('button', { name: ru.parts.delete.cancel }),
+  ).toBeVisible()
+})
+
 test('[web-client/R15-S6] Russian pages fit a phone screen: the admin page, its dialogs and banners, and 768 px', async ({
   page,
   playwright,
