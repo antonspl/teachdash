@@ -16,6 +16,7 @@ Decisions D1-D5, decided by the main agent on the engineer's delegation (unatten
 5. D3 The admin media read goes into the existing `GET /api/media/{id}` (modifies `media-files` R3, the reserved slot). The admin may read only library files (`student_id` is null) that an item uses (`item_media`); answer files and unused uploads stay 404. Alternative: `/api/admin/media/{id}` (needs a 4th `admin-content` requirement, outside the reserved range). Undo: remove the admin branch and the R3 delta.
 6. D4 Deactivated teachers: the admin still reads their content and the item media of it (constitution section 8; reads ignore `active` today). Undo: add an active check.
 7. D5 An unknown, non-teacher or malformed `teacherId` gives 404 `NOT_FOUND`, as `/api/admin/teachers/{id}/students`.
+8. D6 (decided by the main agent on the engineer's delegation, unattended run): the approved `MediaReadTest.nonOwnersGet404` (`media-files` R3-S7) changes in pass 1 of this change: the admin line uses a separate unreferenced library file F0; the changed test is reviewed and approved at this change's tests gate ("approved tests must not change" binds pass 2). Alternative: drop the admin from R3-S7 and rely on R3-S27. Undo: revert the test line.
 
 ## Research
 

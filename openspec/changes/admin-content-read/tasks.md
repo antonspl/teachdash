@@ -7,12 +7,12 @@ Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@Display
 - [ ] 1.1 `admin-content/R1-S1` to `R1-S8` in `AdminCourseReadTest`, `AdminContentErrorTest` (R1-S4 to R1-S6) and `AdminContentReadOnlyTest` (R1-S8), package `com.teachdash.admincontent.api`; verify each fails at its THEN step (the 401/403 parts of R1-S6 may already pass, keep them as guards and say so in the PR).
 - [ ] 1.2 `admin-content/R2-S1` and `R2-S2` in `AdminLessonListTest`; verify each fails at its THEN step.
 - [ ] 1.3 `admin-content/R3-S1` to `R3-S4` in `AdminLessonReadTest`; verify each fails at its THEN step.
-- [ ] 1.4 `media-files/R3-S26` to `R3-S28` in `AdminMediaReadTest` (package `com.teachdash.media.api`); the existing R3-S7 test changes only in that the admin requests the unreferenced file F (its text was reworded); verify each fails at its THEN step.
+- [ ] 1.4 `media-files/R3-S26` to `R3-S28` in `AdminMediaReadTest` (package `com.teachdash.media.api`); the approved `MediaReadTest.nonOwnersGet404` (R3-S7) changes in this pass: the admin leaves the shared `clients` loop and requests a new unreferenced library file F0 of teacher A (own `ETag`, `If-None-Match` call, 404 body equal apart from `instance`); F and the other callers stay as they are; verify each fails at its THEN step.
 - [ ] 1.5 Add only what the tests need to compile (stub `AdminContentController` returning 501, each marked `STUB`); run the backend tests and `scripts/check-scenario-coverage.sh`; list the stubs in the PR description (no migration). The push and the test review stop belong to the main agent.
 
 ## 2. Engineer approves tests in the PR
 
-- [ ] 2.1 Engineer approves tests in the PR (hard stop). Approved tests must not be changed.
+- [ ] 2.1 Engineer approves tests in the PR (hard stop). Approved tests of this change must not be changed in pass 2 (the R3-S7 test changes in pass 1, task 1.4).
 
 ## 3. Backend implementation
 
