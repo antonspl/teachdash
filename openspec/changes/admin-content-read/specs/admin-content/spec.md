@@ -25,13 +25,13 @@ Under `/api/admin/teachers/{teacherId}`, `GET /courses` SHALL return that teache
 
 #### Scenario: admin-content/R1-S5 Another teacher's course is not found under the given teacher
 - **GIVEN** a logged-in admin, teacher A with the course "English B1" and teacher B with the course "Грамматика" with the lesson "Падежи"
-- **WHEN** the admin lists the courses of teacher A, reads "Грамматика" under teacher A, lists its lessons under teacher A, and reads "Падежи" under teacher A
-- **THEN** the list is 200 and holds only "English B1" with `total` 1, the other three responses are 404 `NOT_FOUND` without `errors`, equal apart from `instance`, and none contains "Грамматика" or "Падежи"
+- **WHEN** the admin lists the courses of teacher A, reads "Грамматика" under teacher A, lists its lessons under teacher A, reads "Падежи" under teacher A, and reads one course under teacher A by an unknown uuid and by the malformed `courseId` "not-a-uuid"
+- **THEN** the list is 200 and holds only "English B1" with `total` 1, the other five responses are 404 `NOT_FOUND` without `errors`, equal apart from `instance`, and none contains "Грамматика" or "Падежи"
 
 #### Scenario: admin-content/R1-S6 Anonymous, teacher and student are refused on every route
-- **GIVEN** teacher A with the course "English B1" with the lesson "Greetings", a client with no session, a logged-in teacher (A) and a logged-in student
+- **GIVEN** teacher A with the course "English B1" with the lesson "Greetings", a client with no session, a logged-in teacher (A), a logged-in teacher B and a logged-in student
 - **WHEN** each of them requests the course list, the course, the lesson list and the lesson of "Greetings" under teacher A
-- **THEN** the responses of the client with no session are 401 `UNAUTHENTICATED`, those of the teacher and of the student are 403 `FORBIDDEN`, and none contains "English B1" or "Greetings"
+- **THEN** the responses of the client with no session are 401 `UNAUTHENTICATED`, those of teacher A, teacher B and the student are 403 `FORBIDDEN`, and none contains "English B1" or "Greetings"
 
 #### Scenario: admin-content/R1-S7 A deactivated teacher's content is readable
 - **GIVEN** a logged-in admin and the deactivated teacher "Ольга Петрова" with the course "Литература 9 класс" with the lesson "Басни Крылова"
