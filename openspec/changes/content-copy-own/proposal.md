@@ -57,7 +57,7 @@ None. `api-errors` does not list domain codes centrally, so `LANGUAGE_PAIR_MISMA
 
 ## Impact
 
-Backend only: `lessons` feature (controller mapping, request record, `LessonCopier`, repository queries). No migration. No frontend.
+Backend only: `lessons` feature (controller mapping, request record, `LessonCopier`, lesson repository query) and the copy queries in the `parts` and `items` repositories). No migration. No frontend.
 
 ## Out of scope
 
