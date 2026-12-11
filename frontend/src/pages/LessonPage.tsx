@@ -411,7 +411,18 @@ function LessonView({
   const treeShown = wide && !notFound
   const treeInPlace = treeShown && inPlace && !hidden
   const showButtonShown = treeShown && !treeInPlace
-  const drawerShown = treeShown && !inPlace && drawerOpen
+  const drawerBand = treeShown && !inPlace
+  const drawerShown = drawerBand && drawerOpen
+
+  // The width left the drawer band with the drawer open: it is gone and the h1 takes the
+  // focus it held; turning back does not reopen it.
+  useEffect(() => {
+    if (drawerOpen && !drawerBand) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the media query
+      setDrawerOpen(false)
+      if (document.activeElement === document.body) heading.current?.focus()
+    }
+  }, [drawerOpen, drawerBand])
 
   // Focus that waits for the render of the state it follows.
   useEffect(() => {
@@ -559,7 +570,9 @@ function LessonView({
               onClick={() => {
                 if (inPlace) {
                   setHidden(false)
-                  pendingFocus.current = () => currentLink.current?.focus()
+                  // The current link is absent while the lessons load or after they failed.
+                  pendingFocus.current = () =>
+                    (currentLink.current ?? hideButton.current)?.focus()
                 } else {
                   setDrawerOpen(true)
                 }
