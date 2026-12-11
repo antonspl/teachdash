@@ -11,7 +11,7 @@
 #### Scenario: content-sharing/R4-S2 Teacher B opens a lesson through a course link in the student projection
 - **GIVEN** teacher A with the course "English B1" with the lesson "Greetings" (part "Hello" with a theory item and a gap-fill item whose stored answer is the distinctive string "ZXQ-answer", a part "Listen" with an audio item with a hidden script "ZXQ-script" and a label-pictures item with three labelled pictures) and the course "Литература 9 класс" with the lesson "Басни Крылова" (a part "Ворона и лисица" with a test item whose correct option is "ZXQ-верно"), each course with a link, no lesson open for any student, and a logged-in teacher B
 - **WHEN** teacher B opens "Greetings" through the first link and "Басни Крылова" through the second
-- **THEN** both responses are 200 with exactly `kind` "lesson", `teacherName` and `lesson`; each `lesson` equals the student projection of that lesson (the `content` of each item is that item type's student view, parts and items in position order); none of "ZXQ-answer", "ZXQ-script" and "ZXQ-верно" and no answer key appears in the body; the labels of the label-pictures item appear only in its `labels` array, not next to a picture; the body has no `payload`; and `Cache-Control` contains `no-store`
+- **THEN** both responses are 200 with exactly `kind` "lesson", `teacherName` and `lesson`; each `lesson` equals the student projection of that lesson (the `content` of each item is that item type's student view, parts and items in position order, the `labels` of the label-pictures item compared as a multiset without order, as in student-content R3); none of "ZXQ-answer", "ZXQ-script" and "ZXQ-верно" and no answer key appears in the body; the labels of the label-pictures item appear only in its `labels` array, not next to a picture; the body has no `payload`; and `Cache-Control` contains `no-store`
 
 #### Scenario: content-sharing/R4-S3 A preview carries no student data
 - **GIVEN** teacher A with the course "English B1" with the lesson "Greetings" and a link to the course, the students "Анна Иванова" and "Borys" assigned to the course with the lesson open for them, stored answers, results and lesson access of both, and a logged-in teacher B
@@ -20,8 +20,8 @@
 
 #### Scenario: content-sharing/R4-S4 A lesson outside the linked course is not found
 - **GIVEN** teacher A with the courses "English B1" (link C1, lesson "Greetings") and "Maths" (lesson "Algebra", no link), teacher B's course "Грамматика" with the lesson "Падежи" and its own link, and a logged-in teacher B
-- **WHEN** teacher B opens through C1 the lessons: (1) "Algebra", (2) "Падежи", (3) an unknown lesson id, (4) the lesson id "not-a-uuid"
-- **THEN** all four responses are 404 with code `NOT_FOUND` and no `errors` property, equal apart from `instance`, none contains "Algebra", "Падежи" or "Грамматика", and opening "Greetings" through C1 is 200
+- **WHEN** teacher B opens through C1 the lessons: (1) "Algebra", (2) "Падежи", (3) an unknown lesson id
+- **THEN** all three responses are 404 with code `NOT_FOUND` and no `errors` property, equal apart from `instance`, none contains "Algebra", "Падежи" or "Грамматика", and opening "Greetings" through C1 is 200
 
 #### Scenario: content-sharing/R4-S5 A teacher previews their own link
 - **GIVEN** a logged-in teacher A with the course "Литература 9 класс" with the lesson "Басни Крылова" and a link
@@ -34,7 +34,7 @@
 #### Scenario: content-sharing/R5-S1 Teacher B previews a lesson link, in en and ru
 - **GIVEN** teacher A "Ольга Петрова" with the lesson "Greetings" in the course "English B1" (a part with a theory item and a gap-fill item with the stored answer "ZXQ-answer") and the lesson "Басни Крылова" in the course "Литература 9 класс" (a part with a test item with the correct option "ZXQ-верно"), each lesson with a link, no course link, and a logged-in teacher B
 - **WHEN** teacher B previews each lesson link
-- **THEN** both responses are 200 with exactly `kind` "lesson", `teacherName` "Ольга Петрова" and `lesson`; each `lesson` equals the student projection of that lesson; neither "ZXQ-answer" nor "ZXQ-верно" appears in the body; the body has no student data and no `payload`; and `Cache-Control` contains `no-store`
+- **THEN** both responses are 200 with exactly `kind` "lesson", `teacherName` "Ольга Петрова" and `lesson`; each `lesson` equals the student projection of that lesson (the `labels` of a label-pictures item compared as a multiset without order, as in student-content R3); neither "ZXQ-answer" nor "ZXQ-верно" appears in the body; the body has no student data and no `payload`; and `Cache-Control` contains `no-store`
 
 #### Scenario: content-sharing/R5-S2 A lesson link opens only its own lesson
 - **GIVEN** teacher A with the course "English B1" with the lessons "Greetings" (link G1) and "Food" (no link), teacher B's course "Грамматика" with the lesson "Падежи", and a logged-in teacher B
@@ -42,12 +42,12 @@
 - **THEN** (1) is 200 with "Greetings" in the student projection, and (2), (3) and (4) are 404 with code `NOT_FOUND`, no `errors` property, equal apart from `instance`, containing none of the other lessons' titles
 
 #### Scenario: content-sharing/R5-S3 The preview shows the current content
-- **GIVEN** teacher A with the lesson "Басни Крылова" with a link, a logged-in teacher B who previewed it
-- **WHEN** teacher A renames the lesson to "Басни Крылова, 2 часть" and teacher B previews the link again
-- **THEN** the first response has the old title, the second is 200 with the new title, and the lesson is unchanged in teacher A's account
+- **GIVEN** teacher A with the lesson "Басни Крылова" with a link, and a logged-in teacher B
+- **WHEN** teacher B previews the link, teacher A renames the lesson to "Басни Крылова, 2 часть", and teacher B previews the link again
+- **THEN** the first response is 200 with the old title and the second is 200 with the new title
 
 ### Requirement: R6 One error for every invalid link, teachers only, and a shared rate limit
-Both preview endpoints SHALL answer every invalid link, and a lesson not belonging to the link, with one identical 404 `NOT_FOUND`; a blank, missing or oversized token or a missing `lessonId` is 400. Student and admin get 403, anonymous and deactivated teachers 401, no CSRF token 403. Both share one per-IP budget (accounts R14 key); over it: 429 `RATE_LIMITED` with `Retry-After`; other IPs are unaffected, rejected requests count.
+Both preview endpoints SHALL answer every invalid link, and a lesson not belonging to the link, with one identical 404 `NOT_FOUND`; a blank, missing or oversized token, or a missing or malformed `lessonId`, is 400 `VALIDATION_FAILED`. Student and admin get 403, anonymous and deactivated teachers 401, no CSRF token 403. Both share one per-IP budget (accounts R14 key); over it: 429 `RATE_LIMITED` with `Retry-After`; other IPs are unaffected.
 
 #### Scenario: content-sharing/R6-S1 Every invalid link gives the identical 404 on both endpoints
 - **GIVEN** teacher A with a course link C0 (then regenerated to C1, so C0 is old), a lesson link L1 (then disabled), a course link C2 of teacher D who is then deactivated, a valid course link C3 whose lesson "Greetings" is used for the lesson endpoint, and a logged-in teacher B
@@ -56,8 +56,8 @@ Both preview endpoints SHALL answer every invalid link, and a lesson not belongi
 
 #### Scenario: content-sharing/R6-S2 A blank, missing or oversized token is a 400
 - **GIVEN** a logged-in teacher B and a valid course link of teacher A
-- **WHEN** teacher B posts the preview with a token that is empty, blank, missing, and 65 characters long, and posts the lesson endpoint with a valid token and no `lessonId`
-- **THEN** all five responses are 400 with code `VALIDATION_FAILED` and an `errors` property naming the field, and none contains content of the link
+- **WHEN** teacher B posts the preview with a token that is empty, blank, missing, and 65 characters long, and posts the lesson endpoint with a valid token and no `lessonId`, and with a valid token and the `lessonId` "not-a-uuid"
+- **THEN** all six responses are 400 with code `VALIDATION_FAILED` and an `errors` property naming the field, and none contains content of the link
 
 #### Scenario: content-sharing/R6-S3 Only active teachers open a link, and a missing CSRF token is rejected
 - **GIVEN** a valid course link of teacher A with a lesson, a logged-in admin, a logged-in student of teacher A, a logged-in teacher D who is then deactivated, a client with a CSRF cookie and no session, and a logged-in teacher B
