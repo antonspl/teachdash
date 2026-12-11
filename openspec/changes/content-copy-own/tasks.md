@@ -6,10 +6,10 @@
 - [x] 1.2 Add test helpers: direct setup of courses with a language pair, lessons with parts, items (titled and untitled) and `item_media` rows, media files, assigned students, lesson access rows and answers (through repositories or SQL, not the endpoints under test), and a `TestClient` call for the copy endpoint (with and without CSRF)
 - [x] 1.3 Write tests for content-copy R1-S1 to R1-S3 (English copy into another course with order, ids, item titles (also none) and version; Russian copy into the same course; empty lesson and empty part) with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; verify each fails at its THEN step
 - [x] 1.4 Write tests for content-copy R1-S4 to R1-S6 (the copy's `item_media` row, the student media read and the cleanup past the grace after deleting the original, independence both ways, no access or answers copied); verify each fails at its THEN step
-- [ ] 1.5 Write tests for content-copy R2-S1 and R2-S2 (another teacher's target course and source lesson, with nothing written; input errors including an uppercase id); verify each fails at its THEN step
-- [ ] 1.6 Write tests for content-copy R2-S3 to R2-S5 (language pair mismatch cases, matching pair without a target language, the lesson limit); verify each fails at its THEN step
-- [ ] 1.7 Write tests for content-copy R2-S6 to R2-S8 (check order, roles, CSRF and a deactivated teacher, two parallel copies into a course one below the limit); verify each fails at its THEN step
-- [ ] 1.8 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test fails at its THEN step, not in setup, and every scenario ID has a test
+- [x] 1.5 Write tests for content-copy R2-S1 and R2-S2 (another teacher's target course and source lesson, with nothing written; input errors including an uppercase id); verify each fails at its THEN step
+- [x] 1.6 Write tests for content-copy R2-S3 to R2-S5 (language pair mismatch cases, matching pair without a target language, the lesson limit); verify each fails at its THEN step
+- [x] 1.7 Write tests for content-copy R2-S6 to R2-S8 (check order, roles, CSRF and a deactivated teacher, two parallel copies into a course one below the limit); verify each fails at its THEN step
+- [x] 1.8 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test fails at its THEN step, not in setup, and every scenario ID has a test
 
 ## 2. Test review
 
