@@ -2,7 +2,7 @@
 
 ### Requirement: R9 The lesson page and the lesson tree
 
-The page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson's parts in position order under the `h1` with the lesson title, beside the tree, each head with its item count. A missing lesson or a 404 SHALL give the not-found state. It SHALL show loading, empty and load-failed states and "Add part" once the parts have loaded. A part head SHALL show its actions by the reveal rule, R9-S16 to R9-S39.
+The page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson's parts in position order under the `h1` beside the tree. A missing lesson or a 404 SHALL give the not-found state. It SHALL show loading, empty and load-failed states and "Add part" once loaded. The tree SHALL be in place from 80rem, a drawer from 64rem and absent below it, with a back button to the course. The rail item "Courses" SHALL stay current. A part head SHALL show its count and actions by the reveal rule.
 
 #### Scenario: web-content-structure/R9-S1 A lesson title opens the lesson page
 - **GIVEN** a logged-in teacher on `/teacher/courses/c1` with the lesson "Greetings" (id `l1`), at 64rem and wider
@@ -196,8 +196,9 @@ The page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson'
 
 #### Scenario: web-content-structure/R9-S31 Choosing a row keeps it under the pointer when its own part's lines appear
 - **GIVEN** the head of the third part hidden and a row of that part under the pointer
-- **WHEN** the teacher clicks that row, which reveals the part's two action lines above it, and in a second run activates it with Enter, and in a third run with Space
-- **THEN** in every run the row's top edge is within 1 CSS px of where it was before the activation
+- **WHEN** the teacher clicks that row, which reveals the part's two action lines above it
+- **THEN** the row's top edge is within 1 CSS px of where it was before the click
+- **AND** Enter and Space are not run here: a keyboard focus on the row has already revealed the head (R9-S32), so they are covered by R9-S30
 
 #### Scenario: web-content-structure/R9-S32 Tabbing into a hidden part keeps the focused row in view
 - **GIVEN** the head of a part hidden and focus on the last control of the part above it
