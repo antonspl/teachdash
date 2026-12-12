@@ -124,6 +124,11 @@ const сумма = числа.reduce((итог, число) => итог + чис
     lang: 'en',
     text: `Before an unbreakable inline formula $${WIDE_INLINE}$ and after it.\n\n$$${WIDE_FORMULA}$$\n\n| One | Two | Three | Four | Five |\n|--|--|--|--|--|\n| Infinitive | Прошедшее | Причастие | Деепричастие | Infinitive |\n\n\`\`\`\n${CODE_LINE}${CODE_LINE}\n\`\`\``,
   },
+  // R6-S4: the same, with a link and an inline formula in the last cell of the fifth column.
+  overflowFar: {
+    lang: 'en',
+    text: `Before an unbreakable inline formula $${WIDE_INLINE}$ and after it.\n\n$$${WIDE_FORMULA}$$\n\n| One | Two | Three | Four | Five |\n|--|--|--|--|--|\n| Infinitive | Прошедшее | Причастие | Деепричастие | Infinitive [x](https://e.com) $y$ |\n\n\`\`\`\n${CODE_LINE}${CODE_LINE}\n\`\`\``,
+  },
   empty: { lang: 'en', text: '' },
   // R4-S15: one character over the 100000 cap, so the text is shown as plain text. Its first
   // lines carry Markdown and a formula that must stay literal; the last line is the long run.

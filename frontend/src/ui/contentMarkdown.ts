@@ -309,12 +309,16 @@ function isWebLink(href: string): boolean {
   }
 }
 
-/** The text of an image's alt: text and code span content only, so emphasis and links in
- * it are never kept. */
+/** The text of an image's alt: text, escapes and entities (`text_special`) and code span
+ * content only, so emphasis and links in it are never kept. */
 function altText(children: Token[]): string {
   let out = ''
   for (const child of children) {
-    if (child.type === 'text' || child.type === 'code_inline') {
+    if (
+      child.type === 'text' ||
+      child.type === 'text_special' ||
+      child.type === 'code_inline'
+    ) {
       out += child.content
     } else if (child.type === 'softbreak' || child.type === 'hardbreak') {
       out += ' '
@@ -351,7 +355,12 @@ function dropUnsafeLinksAndImages(state: StateCore) {
         const formula = children
           .slice(at + 1, end)
           .some((token) => token.type === 'math_display')
-        const open = isWebLink(String(child.attrGet('href') ?? '')) && !formula
+        // A link inside a kept link is dropped too (its label stays): the author's outer
+        // link wins, and no `a` ends up inside an `a` (R4-S17).
+        const open =
+          isWebLink(String(child.attrGet('href') ?? '')) &&
+          !formula &&
+          !keep.includes(true)
         keep.push(open)
         if (open) kept.push(child)
       } else if (child.type === 'link_close') {
