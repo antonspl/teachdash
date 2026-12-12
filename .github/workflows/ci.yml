@@ -145,7 +145,10 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    env:
+      # Pull requests run one desktop project; main and manual runs run all three.
+      PROJECT_ARGS: ${{ github.event_name == 'pull_request' && '--project=desktop-chromium' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -166,9 +169,9 @@ jobs:
         # The desktop project also launches WebKit for the native dialog check.
         run: npx --no-install playwright install --with-deps chromium webkit
       - name: Run Playwright
-        timeout-minutes: 20
+        timeout-minutes: 10
         working-directory: frontend
-        run: npm run test:e2e
+        run: npm run test:e2e -- $PROJECT_ARGS
       - name: Upload Playwright output
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
