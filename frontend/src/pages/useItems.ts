@@ -35,12 +35,14 @@ export type PartItems =
 //
 // `partBusy` tells whether a part action holds the page; the hook's own guard (`hold`) is the
 // one in-flight guard of every item request of any part, and it excludes part actions in the
-// other direction through `busy`.
+// other direction through `busy`. `partNotFound` hears of a first load answered 404: the
+// part may be gone (R1-S38).
 export function useItems(
   courseId: string,
   lessonId: string,
   parts: Part[] | undefined,
   partBusy: () => boolean,
+  partNotFound?: (partId: string) => void,
 ) {
   const [state, setState] = useState<Readonly<Record<string, PartItems>>>({})
   const mounted = useRef(false)
@@ -106,7 +108,11 @@ export function useItems(
         fresh.map((part) => [part.id, { status: 'loading' } as PartItems]),
       ),
     }))
-    for (const part of fresh) void request(part.id)
+    for (const part of fresh) {
+      void request(part.id).then((answer) => {
+        if (answer === 'notFound') partNotFound?.(part.id)
+      })
+    }
     // The requests read the course and lesson of this mount; the page is keyed by them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parts])
@@ -121,8 +127,12 @@ export function useItems(
     }
   }
 
-  // "Try again" of a failed part. Resolves true when the items came back.
-  async function retry(partId: string): Promise<boolean> {
+  // "Try again" of a failed part. Resolves true when the items came back. On a 404 the part
+  // may be gone: `whenNotFound` runs under the guard before it is released (R1-S38).
+  async function retry(
+    partId: string,
+    whenNotFound?: () => Promise<unknown>,
+  ): Promise<boolean> {
     const release = hold()
     if (!release) return false
     // The failure and its button stay on screen while the request runs; a part that shows
@@ -140,7 +150,9 @@ export function useItems(
       }
     })
     try {
-      return (await request(partId, keep)) === 'loaded'
+      const answer = await request(partId, keep)
+      if (answer === 'notFound' && whenNotFound) await whenNotFound()
+      return answer === 'loaded'
     } finally {
       release()
     }

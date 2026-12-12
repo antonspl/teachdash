@@ -3467,11 +3467,16 @@ test('[web-content-items/R3-S29] A move answered 404 after another item was sele
   held.release()
 
   // then the row of A is removed and the list is requested again, with the alert of R3-S13
+  // above the rows of "Vocabulary"
   await expect(rowsOf(page)).toHaveCount(1)
   await expect.poll(() => server.lists).toBe(2)
-  await expect(part(page, 'p1').getByRole('alert')).toHaveText(
-    en.items.errors.gone,
-  )
+  const alert = part(page, 'p1').getByRole('alert')
+  await expect(alert).toHaveText(en.items.errors.gone)
+  const [notice, first] = [
+    await alert.boundingBox(),
+    await rowsOf(page).first().boundingBox(),
+  ]
+  expect(notice!.y + notice!.height).toBeLessThanOrEqual(first!.y)
   // but B stays selected, shown in the pane, with focus on its row
   await expect(page).toHaveURL(/\?item=i2$/)
   await expect(rowsOf(page).first()).toHaveAttribute('aria-current', 'true')
