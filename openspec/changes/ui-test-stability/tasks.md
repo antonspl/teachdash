@@ -42,8 +42,8 @@ If any item needs production code in `frontend/src`, stop that item and report t
 
 ## 8. Item 8: PartDialogs R12-S8 and LessonPage R9-S1 (Vitest)
 
-- [ ] 8.1 `[web-content-structure/R12-S8]` in `src/pages/PartDialogs.test.tsx`: one `waitForFocus` (group 4) for the "Quiz" head before the unchanged focus assertion (near :1243). Proof: `for i in $(seq 20); do npx vitest run src/pages/PartDialogs.test.tsx || break; done` 20 of 20. Limit, said in "Proofs": R12-S8 never failed locally (inferred from reading, not run), so 20 of 20 shows no regression only.
-- [ ] 8.2 `[web-content-structure/R9-S1]` in `src/pages/LessonPage.test.tsx`: one line `await screen.findByRole('link', { name: 'Greetings' })` after the h1 wait (near :224), before the fixture swap; no assertion changes. Proof: before the edit the file fails some of 70 runs alone (3 of 70 at research); after it, `for i in $(seq 60); do npx vitest run src/pages/LessonPage.test.tsx || break; done` 60 of 60.
+- [x] 8.1 `[web-content-structure/R12-S8]` in `src/pages/PartDialogs.test.tsx`: one `waitForFocus` (group 4) for the "Quiz" head before the unchanged focus assertion (near :1243). Proof: `for i in $(seq 20); do npx vitest run src/pages/PartDialogs.test.tsx || break; done` 20 of 20. Limit, said in "Proofs": R12-S8 never failed locally (inferred from reading, not run), so 20 of 20 shows no regression only.
+- [x] 8.2 `[web-content-structure/R9-S1]` in `src/pages/LessonPage.test.tsx`: one line `await screen.findByRole('link', { name: 'Greetings' })` after the h1 wait (near :224), before the fixture swap; no assertion changes. Proof: before the edit the file fails some of 70 runs alone (3 of 70 at research); after it, `for i in $(seq 60); do npx vitest run src/pages/LessonPage.test.tsx || break; done` 60 of 60.
 
 ## 9. Checks
 

@@ -13,6 +13,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
 import { App } from '../App'
 import en from '../i18n/en.json'
+import { waitForFocus } from '../test-focus'
 
 // The part outline and its dialogs: create, rename, move and delete against an in-memory
 // list that the routes change, so the reloads that follow each action answer what it did.
@@ -1240,6 +1241,7 @@ test('[web-content-structure/R12-S8] A failed reload after a delete keeps the ro
   expect(within(main()).queryByRole('status')).toBeNull()
   expect(titles()).toEqual(['Vocabulary', 'Quiz'])
   expect(screen.queryByText(en.ui.loading)).toBeNull()
+  await waitForFocus(head('Quiz'))
   expect(focused()).toBe(head('Quiz'))
 
   // "Try again" loads the list and replaces the rows

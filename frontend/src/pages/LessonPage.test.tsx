@@ -222,6 +222,7 @@ test('[web-content-structure/R9-S1] A lesson title on the course page opens the 
   backend({ 'teacher/courses/c1/students': () => json([]) })
   open('/teacher/courses/c1')
   await screen.findByRole('heading', { level: 1 })
+  await screen.findByRole('link', { name: 'Greetings' })
 
   // when the teacher activates the title link while the lesson page's requests are held
   const gate = held(() => json(course))
