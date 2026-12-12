@@ -41,7 +41,7 @@ Existing non-test files that change: `frontend/package.json`, `frontend/package-
 ## 6. Verification and evidence
 
 - [x] 6.1 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh --strict`; run the targeted Playwright specs (`contentRender`, `skeleton`, `russianFit`, `focusRing`) on `desktop-chromium`. Have the test-runner role run the full Playwright suite on `desktop-chromium`, `phone-chrome` and `phone-safari` after the last slice and record the result.
-- [x] 6.2 Capture the shot list of design.md (five full screens, items 1, 2, 3, 10 and 11, and six crops, items 4 to 9) in `frontend/screenshots/ui-content-render/`, covering every state named in "UI design" (prose, maths, code and table, formula error, dropped and focused link, focused scroll region, narrow 360 px, Russian, empty), and carry out the live-check items; record each state exercised, each not exercised and why; item 9 of the live check is the Firefox pass.
+- [x] 6.2 Capture the shot list of design.md (five full screens, items 1, 2, 3, 10 and 11, and six crops, items 4 to 9) in `frontend/screenshots/ui-content-render/`, covering every state named in "UI design" (prose, maths, code and table, formula error, dropped and focused link, focused scroll region, narrow 360 px, Russian, empty), and record the live-check items in the PR Live check block (carried out by hand); record each state exercised, each not exercised and why; item 9 of the live check is the Firefox pass.
 
 ## Workflow follow-up
 
