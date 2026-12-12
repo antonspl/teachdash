@@ -25,6 +25,11 @@ export function firstLine(item: Item): string {
   )
 }
 
+// The icon of an item's type, undefined for a type with none (an empty slot).
+export function typeIconName(type: string): IconName | undefined {
+  return TYPE_ICONS[type]
+}
+
 export function itemTypeKey(type: string): 'theory' | 'other' {
   return type in TYPE_ICONS ? 'theory' : 'other'
 }
@@ -85,7 +90,7 @@ export function ItemRows({
         const kind = itemTypeKey(item.type)
         const name = t(`items.types.${kind}.short`)
         const text = firstLine(item)
-        const iconName = TYPE_ICONS[item.type]
+        const iconName = typeIconName(item.type)
         const Icon = iconName ? icons[iconName] : null
         const selected = wide && selectedId === item.id
         return (

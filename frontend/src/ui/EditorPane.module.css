@@ -1,0 +1,90 @@
+/* The editor pane: the surface beside the outline, a divider on its left edge, sticky at the
+   height of the window like the tree pane and scrolling its own content. */
+.pane {
+  position: sticky;
+  inset-block-start: 0;
+  flex: 1;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  block-size: 100vh;
+  padding: var(--space-block);
+  background: var(--color-surface);
+  border-inline-start: var(--border-width) solid var(--color-divider);
+  overflow-y: auto;
+}
+
+.muted {
+  margin: 0;
+  color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+
+/* The head and the text box share one column, start-aligned in the pane. */
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-block);
+  max-inline-size: var(--reading-width);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-inline);
+  row-gap: var(--space-adjacent);
+}
+
+/* The identity block takes the room the actions leave; below its minimum they drop under it. */
+.identity {
+  display: flex;
+  flex: 1 1 0;
+  min-inline-size: 0;
+  align-items: flex-start;
+  column-gap: var(--space-inline);
+}
+
+@media (min-width: 64rem) {
+  .identity {
+    min-inline-size: calc(var(--reading-width) / 2);
+  }
+}
+
+/* The icon is centred on the first line of the title. */
+.icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  block-size: calc(var(--text-large) * var(--line-height-large));
+  color: var(--color-text-muted);
+}
+
+.titles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-adjacent);
+  min-inline-size: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-large);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-height-large);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.position {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+  overflow-wrap: anywhere;
+}
+
+.box {
+  padding: var(--space-group);
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius);
+}

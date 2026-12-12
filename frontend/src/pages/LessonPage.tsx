@@ -16,6 +16,7 @@ import { BuilderHeader } from '../ui/BuilderHeader'
 import { Button } from '../ui/Button'
 import { ErrorWithRetry } from '../ui/ErrorWithRetry'
 import { LessonTree, type TreeParts } from '../ui/LessonTree'
+import { EditorPane, type EditorView } from '../ui/EditorPane'
 import { BuilderBody, Page } from '../ui/Page'
 import { ItemsBody } from '../ui/ItemRows'
 import { AddPartRow, PartHead, PartList } from '../ui/PartOutline'
@@ -86,7 +87,7 @@ function LessonView({
   courseId: string
   lessonId: string
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const location = useLocation()
   const navigate = useNavigate()
   const wide = useOutletContext<boolean>()
@@ -94,7 +95,11 @@ function LessonView({
   const linkState = readState(location.state)
   const treeId = useId()
 
-  const [course, setCourse] = useState<{ title?: string; failed: boolean }>()
+  const [course, setCourse] = useState<{
+    title?: string
+    language?: string
+    failed: boolean
+  }>()
   const [lessons, setLessons] = useState<Lesson[]>()
   const [parts, setParts] = useState<Part[]>()
   const [lessonsFailed, setLessonsFailed] = useState(false)
@@ -166,7 +171,11 @@ function LessonView({
     }
     setCourse(
       courseResult.status === 'fulfilled'
-        ? { title: courseResult.value.title, failed: false }
+        ? {
+            title: courseResult.value.title,
+            language: courseResult.value.instructionLanguage,
+            failed: false,
+          }
         : { failed: true },
     )
     const results = [courseResult, lessonsResult, partsResult]
@@ -466,6 +475,28 @@ function LessonView({
   })
 
   const unknownSelection = selection?.kind === 'unknown'
+
+  // The editor pane (64rem and wider): the item once found, "Loading…" while the id is
+  // unresolved and a part loads, else the prompt (no id, an unknown id, a part failed).
+  const foundPart =
+    selection?.kind === 'found'
+      ? parts?.find((part) => part.id === selection.partId)
+      : undefined
+  const editorView: EditorView =
+    selection?.kind === 'found' && foundPart
+      ? {
+          kind: 'item',
+          item: selection.item,
+          partTitle: foundPart.title,
+          position: selection.index + 1,
+          total: selection.count,
+          // The text is in the course's language; the UI language stands in only when the
+          // course request failed.
+          lang: course?.language ?? i18n.resolvedLanguage ?? i18n.language,
+        }
+      : selection?.kind === 'loading' && !loadError && !notFound
+        ? { kind: 'loading' }
+        : { kind: 'prompt' }
   useEffect(() => {
     if (!unknownSelection) return
     const params = new URLSearchParams(location.search)
@@ -632,6 +663,7 @@ function LessonView({
   return (
     <Page
       layout="builder"
+      editor={wide && !notFound ? <EditorPane view={editorView} /> : undefined}
       aside={
         treeInPlace ? (
           <TreePane id={treeId}>{renderTree(false)}</TreePane>
