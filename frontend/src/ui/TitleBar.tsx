@@ -5,6 +5,8 @@ import styles from './TitleBar.module.css'
 
 export type Back = {
   label: string
+  // What the button leads to when that is not the parent line (the editor view's "Back: lesson").
+  target?: string
   onClick: () => void
   avoidBelow: RefObject<HTMLElement | null>
 }
@@ -27,7 +29,7 @@ export function TitleBar({
         <IconButton
           icon="chevLeft"
           labelKey="titleBar.back"
-          labelContext={back.label}
+          labelContext={back.target ?? back.label}
           avoidBelow={back.avoidBelow}
           data-frame-back
           onClick={back.onClick}

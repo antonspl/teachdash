@@ -1,13 +1,24 @@
 import { expect, test, type Page } from '@playwright/test'
-import { createTeacherAndLoginInUi } from './accounts'
+import en from '../src/i18n/en.json' with { type: 'json' }
+import ru from '../src/i18n/ru.json' with { type: 'json' }
+import { chooseLanguage, createTeacherAndLoginInUi } from './accounts'
 
-// The item rows on a phone: two views, so the outline marks no row. The answers are mocked.
+// Playwright runs this test in Node. This is the only Node API it needs.
+declare const process: { platform: string }
+
+// The item rows and the editor view on a phone: two views chosen by `?item`. The answers are
+// mocked.
 // A run starts at 360 CSS px on the phone projects.
 
-const item = (id: string, text: string, position: number) => ({
+const item = (
+  id: string,
+  text: string,
+  position: number,
+  title: string | null = null,
+) => ({
   id,
   type: 'theory',
-  title: null,
+  title,
   payload: { text },
   position,
   version: 1,
@@ -15,7 +26,16 @@ const item = (id: string, text: string, position: number) => ({
   updatedAt: '2026-01-01T00:00:00Z',
 })
 
-async function mockLesson(page: Page) {
+type Mock = {
+  partTitle?: string
+  items?: unknown[]
+  // The second part's items request fails.
+  failSecond?: boolean
+  // The first part's items request waits for `release()`.
+  hold?: Promise<void>
+}
+
+async function mockLesson(page: Page, mock: Mock = {}) {
   await page.route('**/api/teacher/courses/c1/students', (route) =>
     route.fulfill({ json: [] }),
   )
@@ -33,32 +53,78 @@ async function mockLesson(page: Page) {
     route.fulfill({ json: [{ id: 'l1', title: 'Greetings', position: 1 }] }),
   )
   await page.route('**/api/teacher/courses/c1/lessons/l1/parts', (route) =>
-    route.fulfill({ json: [{ id: 'p1', title: 'Vocabulary', position: 1 }] }),
+    route.fulfill({
+      json: [
+        { id: 'p1', title: mock.partTitle ?? 'Vocabulary', position: 1 },
+        ...(mock.failSecond
+          ? [{ id: 'p2', title: 'Dialogues', position: 2 }]
+          : []),
+      ],
+    }),
   )
   await page.route(
     '**/api/teacher/courses/c1/lessons/l1/parts/p1/items',
+    async (route) => {
+      await mock.hold
+      await route.fulfill({
+        json: mock.items ?? [item('i1', 'Hello', 1), item('i2', 'Goodbye!', 2)],
+      })
+    },
+  )
+  await page.route(
+    '**/api/teacher/courses/c1/lessons/l1/parts/p2/items',
     (route) =>
       route.fulfill({
-        json: [item('i1', 'Hello', 1), item('i2', 'Goodbye!', 2)],
+        status: 500,
+        contentType: 'application/problem+json',
+        body: JSON.stringify({ status: 500, code: 'INTERNAL_ERROR' }),
       }),
   )
 }
+
+const LESSON = '/teacher/courses/c1/lessons/l1'
+
+const tabKey = (browserName: string) =>
+  browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
+
+const SKIP_WEBKIT_PHONE =
+  'Mobile WebKit emulation moves no focus with the Tab key'
+
+async function start(
+  page: Page,
+  playwright: Parameters<typeof createTeacherAndLoginInUi>[1],
+  baseURL: string | undefined,
+  mock: Mock = {},
+  language?: 'ru',
+) {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  if (language) await chooseLanguage(page, language)
+  await mockLesson(page, mock)
+  await page.setViewportSize({ width: 360, height: 740 })
+}
+
+const rowsOf = (page: Page, part = 'Vocabulary') =>
+  page.getByRole('list', { name: `Items in “${part}”` }).getByRole('button')
+const backButton = (page: Page, lesson = 'Greetings') =>
+  page.getByRole('button', { name: `Back: ${lesson}` })
+const historyLength = (page: Page) => page.evaluate(() => history.length)
+
+// eslint-disable-next-line no-empty-pattern
+test.beforeEach(({}, testInfo) => {
+  test.skip(testInfo.project.name === 'desktop-chromium')
+})
 
 test('[web-content-items/R1-S14] Phones have no selected row', async ({
   page,
   playwright,
   baseURL,
-}, testInfo) => {
-  test.skip(testInfo.project.name === 'desktop-chromium')
-  // given the lesson page at 360 CSS px with an item named in the address (the outline
-  // of an item chosen and then left by the back button is task 5.1)
-  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
-  await mockLesson(page)
-  await page.setViewportSize({ width: 360, height: 740 })
-  await page.goto('/teacher/courses/c1/lessons/l1?item=i2')
-  const rows = page
-    .getByRole('list', { name: 'Items in “Vocabulary”' })
-    .getByRole('button')
+}) => {
+  // given an item chosen by a tap at 360 CSS px and then the back button pressed
+  await start(page, playwright, baseURL)
+  await page.goto(LESSON)
+  await rowsOf(page).nth(1).click()
+  await backButton(page).click()
+  const rows = rowsOf(page)
   await expect(rows).toHaveCount(2)
 
   // then no row has aria-current, the accent fill, the bar or an accent icon
@@ -79,3 +145,287 @@ test('[web-content-items/R1-S14] Phones have no selected row', async ({
     ).toBe('none')
   }
 })
+
+test('[web-content-items/R1-S24] On phones a row opens the editor view with focus on the heading', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL)
+  await page.goto(LESSON)
+  await expect(rowsOf(page)).toHaveCount(2)
+  const before = await historyLength(page)
+
+  // when the teacher taps the second row
+  await rowsOf(page).nth(1).click()
+
+  // then an entry is added with ?item, the outline is gone, the title bar keeps h1 and parent
+  await expect(page).toHaveURL(/\?item=i2$/)
+  expect(await historyLength(page)).toBe(before + 1)
+  await expect(
+    page.getByRole('list', { name: en.parts.listLabel }),
+  ).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Greetings')
+  await expect(page.getByText('English B1', { exact: true })).toBeVisible()
+  await expect(backButton(page)).toBeVisible()
+
+  // and the head and the text are shown, focus is on the item's heading
+  const heading = page.getByRole('heading', { level: 2, name: 'Theory' })
+  await expect(heading).toBeFocused()
+  await expect(page.getByText('Goodbye!')).toBeVisible()
+  // and no editor pane beside an outline: one region only
+  await expect(
+    page.getByRole('region', { name: en.items.editor.label }),
+  ).toHaveCount(1)
+})
+
+test('[web-content-items/R1-S25] On phones the back button returns to the outline and the open row', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL)
+  await page.goto(LESSON)
+  await rowsOf(page).nth(1).click()
+  await expect(page).toHaveURL(/\?item=i2$/)
+  const length = await historyLength(page)
+
+  // when the back button is pressed
+  await backButton(page).click()
+
+  // then the outline is shown without ?item, focus is on the open row, the history did not grow
+  await expect(page).toHaveURL(/\/lessons\/l1$/)
+  await expect(rowsOf(page)).toHaveCount(2)
+  await expect(rowsOf(page).nth(1)).toBeFocused()
+  expect(await historyLength(page)).toBe(length)
+
+  // and Forward reopens the item
+  await page.goForward()
+  await expect(page).toHaveURL(/\?item=i2$/)
+  await expect(page.getByRole('heading', { level: 2 })).toBeVisible()
+})
+
+test('[web-content-items/R1-S25] The browser Back gives the same outline and focus', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL)
+  await page.goto(LESSON)
+  await rowsOf(page).nth(1).click()
+  await expect(page).toHaveURL(/\?item=i2$/)
+
+  // when the browser goes back
+  await page.goBack()
+
+  // then the outline is shown and focus is on the row that was open
+  await expect(page).toHaveURL(/\/lessons\/l1$/)
+  await expect(rowsOf(page)).toHaveCount(2)
+  await expect(rowsOf(page).nth(1)).toBeFocused()
+})
+
+test('[web-content-items/R1-S26] A deep link opens the editor view and back replaces the entry; a deleted item shows the outline', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL)
+  await page.goto(`${LESSON}?item=i2`)
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Theory' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('list', { name: en.parts.listLabel }),
+  ).toHaveCount(0)
+  const length = await historyLength(page)
+
+  // when the back button is pressed
+  await backButton(page).click()
+
+  // then ?item is gone by replacing the entry and focus is on the open row
+  await expect(page).toHaveURL(/\/lessons\/l1$/)
+  await expect(rowsOf(page).nth(1)).toBeFocused()
+  expect(await historyLength(page)).toBe(length)
+
+  // and a deep link of an item that was deleted shows the outline with no message
+  await page.goto(`${LESSON}?item=gone`)
+  await expect(rowsOf(page)).toHaveCount(2)
+  await expect(page).toHaveURL(/\/lessons\/l1$/)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('[web-content-items/R1-S30] While a part failed an unresolved id keeps the editor view with the prompt and the back button', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL, { failSecond: true })
+  await page.goto(`${LESSON}?item=i9`)
+
+  // then the editor view shows the prompt text, the back button and no outline
+  await expect(page.getByText(en.items.editor.empty)).toBeVisible()
+  await expect(page).toHaveURL(/\?item=i9$/)
+  await expect(
+    page.getByRole('list', { name: en.parts.listLabel }),
+  ).toHaveCount(0)
+
+  // and the back button leads to the outline, replacing the entry
+  const length = await historyLength(page)
+  await backButton(page).click()
+  await expect(page).toHaveURL(/\/lessons\/l1$/)
+  await expect(rowsOf(page)).toHaveCount(2)
+  expect(await historyLength(page)).toBe(length)
+})
+
+test('[web-content-items/R1-S31] The phone editor view shows "Loading…" and the back button works while it loads', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  let release: () => void = () => undefined
+  const hold = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await start(page, playwright, baseURL, { hold })
+  await page.goto(`${LESSON}?item=i2`)
+
+  // then the title bar's back button and "Loading…" show, no head
+  await expect(backButton(page)).toBeVisible()
+  await expect(page.getByText(en.ui.loading, { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(0)
+
+  // when the request answers
+  release()
+
+  // then the head and the body show and the back button works
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Theory' }),
+  ).toBeVisible()
+  await backButton(page).click()
+  await expect(rowsOf(page)).toHaveCount(2)
+})
+
+const box = async (locator: ReturnType<Page['locator']>) => {
+  const rect = await locator.boundingBox()
+  if (!rect) throw new Error('no box')
+  return rect
+}
+
+test('[web-content-items/R3-S3] On phones "Delete" is on the title line, "Up" and "Down" are below it, and the tab order is Back, Delete, Up, Down', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+  isMobile,
+}) => {
+  await start(page, playwright, baseURL, {
+    items: [item('i1', 'A', 1), item('i2', 'B', 2), item('i3', 'C', 3)],
+  })
+  await page.goto(`${LESSON}?item=i2`)
+  const title = page.getByRole('heading', { level: 2, name: 'Theory' })
+  await expect(title).toBeVisible()
+  const region = page.getByRole('region', { name: en.items.editor.label })
+  const del = region.getByRole('button', { name: /^Delete/ })
+  const up = region.getByRole('button', { name: /^Up/ })
+  const down = region.getByRole('button', { name: /^Down/ })
+  const position = region.getByText(/^Item 2 of 3/)
+  const [t, d, u, w, p] = await Promise.all([
+    box(title),
+    box(del),
+    box(up),
+    box(down),
+    box(position),
+  ])
+
+  // "Delete" is right of the title and on its first line, level with it
+  expect(d.x).toBeGreaterThan(t.x + t.width)
+  expect(Math.abs(d.y + d.height / 2 - (t.y + t.height / 2))).toBeLessThan(10)
+  // the position line is under the title, "Up" and "Down" under the position line
+  expect(p.y).toBeGreaterThanOrEqual(t.y + t.height)
+  expect(u.y - (p.y + p.height)).toBeGreaterThanOrEqual(4 - 1)
+  expect(u.y).toBeGreaterThan(d.y + d.height - 1)
+  // "Up" and "Down" are 4px apart, on one line
+  expect(Math.abs(w.y - u.y)).toBeLessThan(1)
+  expect(w.x - (u.x + u.width)).toBeCloseTo(4, 0)
+
+  test.skip(browserName === 'webkit' && isMobile, SKIP_WEBKIT_PHONE)
+  // the tab order is the back button, Delete, Up, Down
+  await page.evaluate(() => (document.activeElement as HTMLElement)?.blur())
+  const names: string[] = []
+  for (let step = 0; step < 12 && names.length < 4; step++) {
+    await page.keyboard.press(tabKey(browserName))
+    const name = await page.evaluate(
+      () => document.activeElement?.getAttribute('aria-label') ?? '',
+    )
+    if (/^(Back|Delete|Up|Down)/.test(name)) names.push(name.split(':')[0])
+  }
+  expect(names).toEqual(['Back', 'Delete', 'Up', 'Down'])
+})
+
+for (const code of ['en', 'ru'] as const) {
+  const copy = code === 'ru' ? ru : en
+  test(`[web-content-items/R3-S4] A long part name and a long title wrap on a phone, nothing touches (${code})`, async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    const partTitle = 'Ф'.repeat(60)
+    const itemTitle = 'Я'.repeat(200)
+    await start(
+      page,
+      playwright,
+      baseURL,
+      {
+        partTitle,
+        items: [
+          item('i1', 'x', 1),
+          item('i2', 'Text', 2, itemTitle),
+          item('i3', 'y', 3),
+        ],
+      },
+      code === 'ru' ? 'ru' : undefined,
+    )
+    await page.goto(`${LESSON}?item=i2`)
+    const region = page.getByRole('region', { name: copy.items.editor.label })
+    const title = region.getByRole('heading', { level: 2 })
+    await expect(title).toHaveText(itemTitle)
+    const del = region.getByRole('button', {
+      name: new RegExp(`^${copy.items.delete.action}`),
+    })
+    const up = region.getByRole('button', {
+      name: new RegExp(`^${copy.items.move.up}`),
+    })
+    const down = region.getByRole('button', {
+      name: new RegExp(`^${copy.items.move.down}`),
+    })
+    const [t, d, u, w] = await Promise.all([
+      box(title),
+      box(del),
+      box(up),
+      box(down),
+    ])
+
+    // "Delete" stays at the right of the title's first line
+    expect(d.x).toBeGreaterThanOrEqual(t.x + t.width - 1)
+    expect(d.y).toBeLessThan(t.y + 40)
+    // "Up" and "Down" are below the title and "Delete", and clear of them
+    for (const other of [u, w]) {
+      expect(other.y).toBeGreaterThanOrEqual(t.y + t.height)
+      expect(other.y).toBeGreaterThanOrEqual(d.y + d.height + 3)
+    }
+    // the page has no horizontal scroll and nothing is clipped
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(0)
+    const clipped = await region.evaluate((el) =>
+      Array.from(el.querySelectorAll('button, h2, p'))
+        .filter((child) => child.scrollWidth > child.clientWidth + 1)
+        .map((child) => child.textContent),
+    )
+    expect(clipped).toEqual([])
+  })
+}

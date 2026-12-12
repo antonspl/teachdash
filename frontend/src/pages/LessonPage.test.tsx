@@ -1239,17 +1239,19 @@ test('[web-content-items/R1-S11] The selected row alone has aria-current from 64
 })
 
 test('[web-content-items/R1-S14] Phones show no selected row', async () => {
-  // given an address that names the second item, at 360 CSS px
+  // given an item chosen by a tap at 360 CSS px and then the back button pressed
   setViewport(360)
   backend({
     [itemsOf('p1')]: () => json([theory('i1', 'A'), theory('i2', 'B', 2)]),
   })
+  open(lessonPath, linkState)
+  fireEvent.click((await rowsOfPart('Vocabulary'))[1])
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Back: Greetings' }),
+  )
 
-  // when the outline is shown
-  open(`${lessonPath}?item=i2`, linkState)
-  const rows = within(
-    await screen.findByRole('list', { name: 'Items in “Vocabulary”' }),
-  ).getAllByRole('button')
+  // when the outline is shown again
+  const rows = await rowsOfPart('Vocabulary')
 
   // then no row has aria-current
   expect(rows.map((row) => row.getAttribute('aria-current'))).toEqual([
@@ -1440,14 +1442,19 @@ test('[web-content-items/R1-S30] At 360 CSS px the id stays too while a part fai
 
   // when the page is shown
   open(`${lessonPath}?item=i9`, linkState)
-  await screen.findByRole('list', { name: en.parts.listLabel })
-  await within(partItem('Dialogues')).findByRole('button', {
-    name: en.ui.tryAgain,
-  })
+  const back = await screen.findByRole('button', { name: 'Back: Greetings' })
+  await screen.findByText(en.items.editor.empty)
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
 
-  // then the id stays in the address (the editor view and its back button are task 5.1)
+  // then the editor view shows the prompt text, the id stays in the address, and no list
   expect(seen.location?.search).toBe('?item=i9')
+  expect(screen.queryByRole('list', { name: en.parts.listLabel })).toBeNull()
+
+  // and the back button leads to the outline, replacing the entry
+  fireEvent.click(back)
+  await screen.findByRole('list', { name: en.parts.listLabel })
+  expect(seen.location?.search).toBe('')
+  expect(seen.navigation).toBe('REPLACE')
 })
 
 // The heads' buttons of a part by their accessible name.
@@ -1648,4 +1655,172 @@ test('[web-content-structure/R9-S39] The tree and the rail item follow the width
     screen.getByRole('button', { name: `${en.titleBar.back}: English B1` }),
   ).toBeTruthy()
   expect(rail()).toBe('page')
+})
+
+// The phone editor view (task 5.1).
+const phoneTap = async (index = 1) => {
+  setViewport(360)
+  backend({
+    [itemsOf('p1')]: () =>
+      json([
+        theory('i1', 'A'),
+        theory('i2', 'Goodbye!', 2),
+        theory('i3', 'C', 3),
+      ]),
+  })
+  open(lessonPath, linkState)
+  fireEvent.click((await rowsOfPart('Vocabulary'))[index])
+  return screen.findByRole('heading', { level: 2, name: 'Theory' })
+}
+
+test('[web-content-items/R1-S24] On phones a row opens the editor view', async () => {
+  // given the outline at 360 CSS px
+  // when the teacher taps the second row
+  const editorHeading = await phoneTap()
+
+  // then an entry is pushed with the marker, the outline is replaced by the editor view
+  expect(seen.navigation).toBe('PUSH')
+  expect(seen.location?.search).toBe('?item=i2')
+  expect(seen.location?.state).toMatchObject({ itemEntry: true })
+  expect(screen.queryByRole('list', { name: en.parts.listLabel })).toBeNull()
+  // and the title bar keeps the h1 and the parent line, the back button is named by lesson
+  expect(h1().textContent).toBe('Greetings')
+  expect(screen.getByText('English B1')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Back: Greetings' })).toBeTruthy()
+  // and focus is on the item's heading, the text is shown
+  await waitFor(() => expect(document.activeElement).toBe(editorHeading))
+  expect(screen.getByText('Goodbye!')).toBeTruthy()
+})
+
+test('[web-content-items/R1-S25] On phones the back button returns to the outline and the open row', async () => {
+  // given the editor view of a tapped item
+  await phoneTap()
+
+  // when the teacher presses the back button
+  fireEvent.click(screen.getByRole('button', { name: 'Back: Greetings' }))
+
+  // then the entry is popped (the marker), the address has no item, focus is on the row
+  const rows = await rowsOfPart('Vocabulary')
+  expect(seen.navigation).toBe('POP')
+  expect(seen.location?.search).toBe('')
+  await waitFor(() => expect(document.activeElement).toBe(rows[1]))
+})
+
+test('[web-content-items/R1-S26] A deep link opens the editor view and back replaces the entry', async () => {
+  // given a deep link at 360 CSS px
+  setViewport(360)
+  backend({
+    [itemsOf('p1')]: () => json([theory('i1', 'A'), theory('i2', 'B', 2)]),
+  })
+  open(`${lessonPath}?item=i2`, linkState)
+  const back = await screen.findByRole('button', { name: 'Back: Greetings' })
+  await screen.findByRole('heading', { level: 2, name: 'Theory' })
+
+  // when the teacher presses the back button
+  fireEvent.click(back)
+
+  // then the entry is replaced (no marker), the outline shows with focus on the row
+  const rows = await rowsOfPart('Vocabulary')
+  expect(seen.navigation).toBe('REPLACE')
+  expect(seen.location?.search).toBe('')
+  expect(seen.location?.state).not.toMatchObject({ itemEntry: true })
+  await waitFor(() => expect(document.activeElement).toBe(rows[1]))
+})
+
+test('[web-content-items/R1-S26] A deleted item in a deep link shows "Loading…" and then the outline', async () => {
+  // given a deep link of an item that no part holds, the parts' items held
+  setViewport(360)
+  const gate = held(() => json([theory('i1', 'A')]))
+  backend({ [itemsOf('p1')]: gate.route })
+  open(`${lessonPath}?item=i2`, linkState)
+
+  // then the editor view shows "Loading…" while the id is unresolved
+  await screen.findByRole('button', { name: 'Back: Greetings' })
+  await waitFor(() =>
+    expect(screen.getAllByText(en.ui.loading)).toHaveLength(1),
+  )
+
+  // when every part has answered
+  await gate.release()
+
+  // then the outline is shown, the id is dropped, and no message is shown
+  await screen.findByRole('list', { name: en.parts.listLabel })
+  await waitFor(() => expect(seen.location?.search).toBe(''))
+  expect(within(main()).queryByRole('alert')).toBeNull()
+})
+
+test('[web-content-items/R1-S31] The phone editor view shows "Loading…" and the back button works', async () => {
+  // given a deep link with the items request of the holding part held
+  setViewport(360)
+  const gate = held(() => json([theory('i1', 'A'), theory('i2', 'B', 2)]))
+  backend({ [itemsOf('p1')]: gate.route })
+  open(`${lessonPath}?item=i2`, linkState)
+
+  // then the view shows the back button and "Loading…", no head
+  const back = await screen.findByRole('button', { name: 'Back: Greetings' })
+  expect(screen.getByText(en.ui.loading)).toBeTruthy()
+  expect(screen.queryByRole('heading', { level: 2, name: 'Theory' })).toBeNull()
+
+  // when the request answers
+  await gate.release()
+
+  // then the head and the body are shown and the back button works
+  await screen.findByRole('heading', { level: 2, name: 'Theory' })
+  fireEvent.click(back)
+  await screen.findByRole('list', { name: en.parts.listLabel })
+})
+
+test('[web-content-items/R1-S36] Back after a choice at 64rem and wider then narrowing replaces the entry', async () => {
+  // given an item chosen by a row at 1024 (the entry replaced, no marker)
+  setViewport(1024)
+  backend({
+    [itemsOf('p1')]: () => json([theory('i1', 'A'), theory('i2', 'B', 2)]),
+  })
+  open(lessonPath, linkState)
+  fireEvent.click((await rowsOfPart('Vocabulary'))[1])
+  await waitFor(() => expect(seen.location?.search).toBe('?item=i2'))
+  expect(seen.location?.state).not.toMatchObject({ itemEntry: true })
+
+  // when the window is narrowed and the back button pressed
+  setViewport(768)
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Back: Greetings' }),
+  )
+
+  // then the entry is replaced by the outline address and focus is on the open row
+  const rows = await rowsOfPart('Vocabulary')
+  expect(seen.navigation).toBe('REPLACE')
+  expect(seen.location?.pathname).toBe(lessonPath)
+  expect(seen.location?.search).toBe('')
+  await waitFor(() => expect(document.activeElement).toBe(rows[1]))
+})
+
+test('[web-content-items/R1-S36] An entry pushed at 360 keeps its marker after widening and narrowing', async () => {
+  // given a tapped item, the window widened to 1100 and narrowed again
+  await phoneTap()
+  setViewport(1100)
+  setViewport(360)
+
+  // when the back button is pressed
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Back: Greetings' }),
+  )
+
+  // then the entry is popped, as in R1-S25
+  await rowsOfPart('Vocabulary')
+  expect(seen.navigation).toBe('POP')
+  expect(seen.location?.search).toBe('')
+})
+
+test('[web-content-items/R3-S3] The phone head has "Delete" before "Up" and "Down" in the tab order', async () => {
+  // given the editor view of a middle item
+  await phoneTap()
+
+  // then the buttons of the head are Delete, Up, Down in the DOM order
+  const names = within(
+    screen.getByRole('region', { name: en.items.editor.label }),
+  )
+    .getAllByRole('button')
+    .map((button) => button.textContent)
+  expect(names).toEqual(['Delete', 'Up', 'Down'])
 })

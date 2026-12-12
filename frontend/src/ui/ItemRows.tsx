@@ -98,6 +98,7 @@ export function ItemRows({
             <button
               type="button"
               className={styles.row}
+              data-item-id={item.id}
               aria-current={selected ? 'true' : undefined}
               aria-label={text ? `${name}, ${text}` : name}
               onClick={(event) => onChoose?.(item, event.currentTarget)}

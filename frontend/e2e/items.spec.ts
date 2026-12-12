@@ -1631,3 +1631,66 @@ test('[web-content-items/R3-S27] At 1440 with the tree and at 1920 with it hidde
   g = await headGeometry(page)
   expect(g.buttons[2].right).toBeCloseTo(g.textBox.right, 0)
 })
+
+// R1-S36 resizes between desktop and phone widths, so it runs on the desktop project only.
+
+test('[web-content-items/R1-S36] Back after a choice at 64rem and wider then narrowing replaces the entry', async ({
+  page,
+}) => {
+  await openLesson(page, [item('i1', 'A', 1), item('i2', 'B', 2)])
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await rowsOf(page).nth(1).click()
+  await expect(page).toHaveURL(/\?item=i2$/)
+  const length = await page.evaluate(() => history.length)
+
+  // when the window is narrowed below 64rem and the back button pressed
+  await page.setViewportSize({ width: 768, height: 800 })
+  await page.getByRole('button', { name: 'Back: Greetings' }).click()
+
+  // then the entry is replaced by the outline address: the page stays on the lesson page,
+  // the history did not grow, and focus is on the row that was open
+  await expect(page).toHaveURL(/\/courses\/c1\/lessons\/l1$/)
+  await expect(rowsOf(page)).toHaveCount(2)
+  await expect(rowsOf(page).nth(1)).toBeFocused()
+  expect(await page.evaluate(() => history.length)).toBe(length)
+})
+
+test('[web-content-items/R1-S36] An entry pushed by a tap at 360 keeps its marker after widening and narrowing, and back goes one entry back', async ({
+  page,
+}) => {
+  await openLesson(page, [item('i1', 'A', 1), item('i2', 'B', 2)])
+  await page.setViewportSize({ width: 360, height: 740 })
+  await rowsOf(page).nth(1).click()
+  await expect(page).toHaveURL(/\?item=i2$/)
+  const length = await page.evaluate(() => history.length)
+
+  // when the window is widened to 1100 and narrowed again, and the back button pressed
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await expect(rowsOf(page)).toHaveCount(2)
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.getByRole('button', { name: 'Back: Greetings' }).click()
+
+  // then the entry was popped, as in R1-S25: Forward reopens the item
+  await expect(page).toHaveURL(/\/courses\/c1\/lessons\/l1$/)
+  expect(await page.evaluate(() => history.length)).toBe(length)
+  await page.goForward()
+  await expect(page).toHaveURL(/\?item=i2$/)
+})
+
+test('[web-content-items/R1-S36] An entry replaced by a later choice at 64rem and wider carries no marker', async ({
+  page,
+}) => {
+  await openLesson(page, [item('i1', 'A', 1), item('i2', 'B', 2)])
+  await page.setViewportSize({ width: 360, height: 740 })
+  await rowsOf(page).nth(0).click()
+  await expect(page).toHaveURL(/\?item=i1$/)
+
+  // when the window is widened and another row chosen (the entry is replaced)
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await rowsOf(page).nth(1).click()
+  await expect(page).toHaveURL(/\?item=i2$/)
+  const marker = await page.evaluate(() => history.state?.usr?.itemEntry)
+
+  // then the entry carries no marker
+  expect(marker).toBeUndefined()
+})
