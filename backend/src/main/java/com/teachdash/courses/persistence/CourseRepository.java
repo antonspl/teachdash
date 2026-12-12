@@ -29,6 +29,15 @@ public class CourseRepository {
 				.single();
 	}
 
+	/** Same comparison as the unique index courses_teacher_title_uq. */
+	public boolean titleTaken(UUID teacherId, String title) {
+		return jdbc.sql("select count(*) from courses where teacher_id = :teacherId and lower(title) = lower(:title)")
+				.param("teacherId", teacherId)
+				.param("title", title)
+				.query(Long.class)
+				.single() > 0;
+	}
+
 	public boolean lockCourse(UUID courseId, UUID teacherId) {
 		return jdbc.sql("select id from courses where id = :courseId and teacher_id = :teacherId for update")
 				.param("courseId", courseId)

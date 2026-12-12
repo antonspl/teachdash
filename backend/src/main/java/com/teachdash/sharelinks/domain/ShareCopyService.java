@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -99,15 +100,10 @@ public class ShareCopyService {
 				|| !shareLinks.ownerActive(ownerId)) {
 			throw ApiException.notFound();
 		}
-		boolean samePair = lessons.sameLanguagePair(targetCourseId, teacherId, sourceCourseId, ownerId)
-				.orElseThrow(ApiException::notFound);
-		if (!samePair) {
-			throw new ApiException(HttpStatus.CONFLICT, "LANGUAGE_PAIR_MISMATCH");
-		}
-		if (lessons.countInCourse(targetCourseId) >= maxPerCourse) {
-			throw new ApiException(HttpStatus.CONFLICT, "LESSON_LIMIT_REACHED");
-		}
-		List<MediaFile> sources = mediaCopier.sourceFiles(lessonId, ownerId, payloadMediaIds(lessonId, ownerId, true));
+		lessonTargetRefusal(teacherId, targetCourseId, ownerId, sourceCourseId).ifPresent(refusal -> {
+			throw refusal;
+		});
+		List<MediaFile> sources = mediaCopier.sourceFiles(lessonId, ownerId, payloadMediaIds(lessonId, ownerId, true).orElseThrow(ApiException::notFound));
 		if (!fitsQuota(teacherId, sources)) {
 			throw ApiException.mediaQuotaExceeded(quotaBytes);
 		}
@@ -122,7 +118,7 @@ public class ShareCopyService {
 	/** Copies the whole shared course into a new course of the copier; the language pair is taken as stored. */
 	@Transactional
 	public Course copyCourse(UUID teacherId, String token, String title) {
-		PreCopied preCopied = preCopyCourse(teacherId, token);
+		PreCopied preCopied = preCopyCourse(teacherId, token, title);
 		users.findActiveByIdForUpdate(teacherId)
 				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
 		ShareTarget target = links.findByToken(token).orElseThrow(ApiException::notFound);
@@ -140,7 +136,7 @@ public class ShareCopyService {
 		Course course = courseService.createLocked(
 				teacherId, title, source.instructionLanguage(), source.targetLanguage());
 		List<MediaFile> sources = mediaCopier.sourceFilesOfCourse(
-				sourceCourseId, ownerId, payloadMediaIdsOfCourse(sourceCourseId, ownerId, true));
+				sourceCourseId, ownerId, payloadMediaIdsOfCourse(sourceCourseId, ownerId, true).orElseThrow(ApiException::notFound));
 		if (!fitsQuota(teacherId, sources)) {
 			throw ApiException.mediaQuotaExceeded(quotaBytes);
 		}
@@ -163,48 +159,76 @@ public class ShareCopyService {
 		return files.usedBytes(teacherId) + MediaCopier.totalBytes(sources) <= quotaBytes;
 	}
 
+	/** The language pair and the lesson limit of the target course, in the order of the checks under the locks. */
+	private Optional<ApiException> lessonTargetRefusal(
+			UUID teacherId, UUID targetCourseId, UUID ownerId, UUID sourceCourseId) {
+		Optional<Boolean> samePair = lessons.sameLanguagePair(targetCourseId, teacherId, sourceCourseId, ownerId);
+		if (samePair.isEmpty()) {
+			return Optional.of(ApiException.notFound());
+		}
+		if (!samePair.get()) {
+			return Optional.of(new ApiException(HttpStatus.CONFLICT, "LANGUAGE_PAIR_MISMATCH"));
+		}
+		if (lessons.countInCourse(targetCourseId) >= maxPerCourse) {
+			return Optional.of(new ApiException(HttpStatus.CONFLICT, "LESSON_LIMIT_REACHED"));
+		}
+		return Optional.empty();
+	}
+
 	/**
-	 * Copies the bytes of the lesson's files before any row lock is taken. The checks here only decide whether the
-	 * pre-copy is worth doing; a failed check skips it and the checks under the locks give the response.
+	 * Copies the bytes of the lesson's files before any row lock is taken, only if every check that needs no lock
+	 * passes. It never throws to decide anything and uses no transactional call that can throw: a failed check or an
+	 * unreadable source means no pre-copy, and the checks under the locks give the response.
 	 */
 	private PreCopied preCopyLesson(UUID teacherId, String token, UUID lessonId, UUID targetCourseId) {
-		try {
-			requireActiveCopier(teacherId);
-			ShareTarget target = links.findByToken(token).orElseThrow(ApiException::notFound);
-			if (target.kind() == ShareTarget.Kind.LESSON && !lessonId.equals(target.lessonId())) {
-				throw ApiException.notFound();
-			}
-			UUID ownerId = target.teacherId();
-			if (!lessons.courseExists(targetCourseId, teacherId)
-					|| !shareLinks.lessonExists(target.courseId(), lessonId, ownerId)) {
-				throw ApiException.notFound();
-			}
-			return preCopy(teacherId, mediaCopier.sourceFiles(lessonId, ownerId, payloadMediaIds(lessonId, ownerId, false)));
-		}
-		catch (ApiException e) {
+		if (!shareLinks.ownerActive(teacherId)) {
 			return PreCopied.none();
 		}
-	}
-
-	private PreCopied preCopyCourse(UUID teacherId, String token) {
-		try {
-			requireActiveCopier(teacherId);
-			ShareTarget target = links.findByToken(token).orElseThrow(ApiException::notFound);
-			if (target.kind() != ShareTarget.Kind.COURSE) {
-				throw ApiException.notFound();
-			}
-			UUID ownerId = target.teacherId();
-			List<MediaFile> sources = mediaCopier.sourceFilesOfCourse(
-					target.courseId(), ownerId, payloadMediaIdsOfCourse(target.courseId(), ownerId, false));
-			return preCopy(teacherId, sources);
-		}
-		catch (ApiException e) {
+		Optional<ShareTarget> found = links.findByToken(token);
+		if (found.isEmpty()) {
 			return PreCopied.none();
 		}
+		ShareTarget target = found.get();
+		if (target.kind() == ShareTarget.Kind.LESSON && !lessonId.equals(target.lessonId())) {
+			return PreCopied.none();
+		}
+		UUID ownerId = target.teacherId();
+		if (!lessons.courseExists(targetCourseId, teacherId)
+				|| !shareLinks.lessonExists(target.courseId(), lessonId, ownerId)
+				|| !shareLinks.ownerActive(ownerId)
+				|| lessonTargetRefusal(teacherId, targetCourseId, ownerId, target.courseId()).isPresent()) {
+			return PreCopied.none();
+		}
+		return payloadMediaIds(lessonId, ownerId, false)
+				.flatMap(ids -> mediaCopier.findSourceFiles(lessonId, ownerId, ids))
+				.map(sources -> preCopy(teacherId, sources))
+				.orElseGet(PreCopied::none);
 	}
 
+	private PreCopied preCopyCourse(UUID teacherId, String token, String title) {
+		if (!shareLinks.ownerActive(teacherId)) {
+			return PreCopied.none();
+		}
+		Optional<ShareTarget> found = links.findByToken(token);
+		if (found.isEmpty() || found.get().kind() != ShareTarget.Kind.COURSE) {
+			return PreCopied.none();
+		}
+		UUID ownerId = found.get().teacherId();
+		UUID sourceCourseId = found.get().courseId();
+		if (!shareLinks.ownerActive(ownerId)
+				|| shareLinks.findCourse(sourceCourseId, ownerId).isEmpty()
+				|| !courseService.canCreate(teacherId, title)) {
+			return PreCopied.none();
+		}
+		return payloadMediaIdsOfCourse(sourceCourseId, ownerId, false)
+				.flatMap(ids -> mediaCopier.findSourceFilesOfCourse(sourceCourseId, ownerId, ids))
+				.map(sources -> preCopy(teacherId, sources))
+				.orElseGet(PreCopied::none);
+	}
+
+	/** One pre-copy of a copier at a time: without the advisory lock the copy streams its files under the locks. */
 	private PreCopied preCopy(UUID teacherId, List<MediaFile> sources) {
-		if (!fitsQuota(teacherId, sources)) {
+		if (sources.isEmpty() || !fitsQuota(teacherId, sources) || !shareLinks.tryLockPreCopy(teacherId)) {
 			return PreCopied.none();
 		}
 		try {
@@ -217,12 +241,6 @@ public class ShareCopyService {
 			return PreCopied.none();
 		}
 		return mediaCopier.preCopy(sources);
-	}
-
-	private void requireActiveCopier(UUID teacherId) {
-		if (!shareLinks.ownerActive(teacherId)) {
-			throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED");
-		}
 	}
 
 	/** Courses are locked in id order; the source course is the owner's, the target the copier's, one lock if equal. */
@@ -240,33 +258,35 @@ public class ShareCopyService {
 		}
 	}
 
-	private Set<UUID> payloadMediaIds(UUID lessonId, UUID ownerId, boolean warn) {
+	/** The media ids of the payloads of the lesson's items; empty if an item cannot be read (D16: fails closed). */
+	private Optional<Set<UUID>> payloadMediaIds(UUID lessonId, UUID ownerId, boolean warn) {
 		Set<UUID> ids = new HashSet<>();
-		addPayloadMediaIds(ids, lessonId, ownerId, warn);
-		return ids;
+		return addPayloadMediaIds(ids, lessonId, ownerId, warn) ? Optional.of(ids) : Optional.empty();
 	}
 
-	private Set<UUID> payloadMediaIdsOfCourse(UUID courseId, UUID ownerId, boolean warn) {
+	private Optional<Set<UUID>> payloadMediaIdsOfCourse(UUID courseId, UUID ownerId, boolean warn) {
 		Set<UUID> ids = new HashSet<>();
 		for (Lesson lesson : lessons.findByCourse(courseId, ownerId)) {
-			addPayloadMediaIds(ids, lesson.id(), ownerId, warn);
+			if (!addPayloadMediaIds(ids, lesson.id(), ownerId, warn)) {
+				return Optional.empty();
+			}
 		}
-		return ids;
+		return Optional.of(ids);
 	}
 
-	private void addPayloadMediaIds(Set<UUID> ids, UUID lessonId, UUID ownerId, boolean warn) {
+	private boolean addPayloadMediaIds(Set<UUID> ids, UUID lessonId, UUID ownerId, boolean warn) {
 		for (Item item : items.findByLesson(lessonId, ownerId)) {
 			try {
 				ids.addAll(rewriter.mediaIds(item.type(), item.payload()));
 			}
 			catch (IllegalStateException | IllegalArgumentException | tools.jackson.core.JacksonException e) {
-				// D16: an item that cannot be read (corrupt payload, unknown type) fails closed; ids only in the log.
 				if (warn) {
 					log.warn("Item {} of lesson {} cannot be read for a share copy: {}", item.id(), lessonId,
 							e.getClass().getSimpleName());
 				}
-				throw ApiException.notFound();
+				return false;
 			}
 		}
+		return true;
 	}
 }
