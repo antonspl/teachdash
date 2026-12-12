@@ -47,7 +47,7 @@ The commit right after the plugin commit runs `./gradlew spotlessApply` and comm
 - Phone projects on every PR depend on #569 (phone-safari flakes fixed first).
 - D9: `spotlessCheck` before `Test` (the issue's order). In the tests phase an unformatted new test file turns `backend` red at "Check formatting" and `ci-watch` prints `CI FAIL backend (infrastructure)`; the test-writer and implementer roles are not changed here, so the mitigation is the CONTRIBUTING text. Moving the step after `Test` is the undo.
 - The first-run JDT download. The `Install browsers` step needs the public repo only through the checkout, see "CI steps".
-- Phone projects: "Run Playwright" has `timeout-minutes: 10`; three projects on every PR may exceed it. Check the last `main` run time of the job before merge; a shared timeout is future work.
+- Phone projects: "Run Playwright" had `timeout-minutes: 10` and the first PR run with 3 projects hit it; D11 raises the step limit to 20 and the `e2e` job limit to 30. A per-project matrix is the option if PR latency (about 15 minutes) matters.
 - The reformat commit conflicts with other open branches that edit Java: after a rebase they need `spotlessApply` and see a red `spotlessCheck` until then.
 - Eclipse may reflow comments or join wrapped lines with a wrong profile; D6 turns both off and `git diff -w` proves it.
 

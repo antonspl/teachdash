@@ -145,7 +145,7 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -166,7 +166,7 @@ jobs:
         # The desktop project also launches WebKit for the native dialog check.
         run: npx --no-install playwright install --with-deps chromium webkit
       - name: Run Playwright
-        timeout-minutes: 10
+        timeout-minutes: 20
         working-directory: frontend
         run: npm run test:e2e
       - name: Upload Playwright output
