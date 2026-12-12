@@ -26,8 +26,8 @@ Existing non-test files that change: `frontend/package.json`, `frontend/package-
 
 ## 3. The renderer: formulas
 
-- [ ] 3.1 Tests first: R5-S1 to R5-S10 and R5-S13 to R5-S16 in the same two files (inline and display formulas, delimiter rules including `$a\\$`, a line break inside an inline formula, a multi-line `$$` formula, a spy proving `katex.render` and no `renderToString`, `\href` `\url` `\includegraphics` `\html*` with the flag check and the `color:red` check, the `\def` loops, `\rule` and `\hspace` size, the error node in `en` and `ru` with no `title` and built from text, a forced `RangeError`, the 2000-character formula cap, `\gdef` not leaking, no console warnings, Cyrillic in `\text{}`).
-- [ ] 3.2 Implement the `$...$` and `$$...$$` rules in `frontend/src/ui/contentMarkdown.ts`, the layout effect in `frontend/src/ui/Content.tsx` that fills each placeholder with `katex.render` (options of design.md decision 10: the throwing `trust` function, a fresh `macros` object per formula, a catch for any error) and the error node built with `createElement` and `textContent`.
+- [x] 3.1 Tests first: R5-S1 to R5-S10 and R5-S13 to R5-S16 in the same two files (inline and display formulas, delimiter rules including `$a\\$`, a line break inside an inline formula, a multi-line `$$` formula, a spy proving `katex.render` and no `renderToString`, `\href` `\url` `\includegraphics` `\html*` with the flag check and the `color:red` check, the `\def` loops, `\rule` and `\hspace` size, the error node in `en` and `ru` with no `title` and built from text, a forced `RangeError`, the 2000-character formula cap, `\gdef` not leaking, no console warnings, Cyrillic in `\text{}`).
+- [x] 3.2 Implement the `$...$` and `$$...$$` rules in `frontend/src/ui/contentMarkdown.ts`, the layout effect in `frontend/src/ui/Content.tsx` that fills each placeholder with `katex.render` (options of design.md decision 10: the throwing `trust` function, a fresh `macros` object per formula, a catch for any error) and the error node built with `createElement` and `textContent`.
 
 ## 4. Layout and CSS
 
