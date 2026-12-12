@@ -2,7 +2,7 @@
 
 ## Context
 
-Issue #574 lists 35 items; most are text edits, six change scripts. The decisions are in the proposal's Clarifications (D1-D21); this file describes how they are built. Constitution section 7: the smallest change per item; no dependency, no migration, no `frontend/` or `backend/` change.
+Issue #574 lists 36 items (35 Scope items and the follow-up issues item added by the engineer); most are text edits, six change scripts. The decisions are in the proposal's Clarifications (D1-D22); this file describes how they are built. Constitution section 7: the smallest change per item; no dependency, no migration, no `frontend/` or `backend/` change.
 
 ## Goals / Non-Goals
 
@@ -69,6 +69,7 @@ Only the 7 literal `reports/delegated-mode.md` hits change to `reports/orchestra
 ### Text items
 
 All other items edit text as the issue names the files and the exact change. The "Hook stays" item is a decision with no edit. Round rules (re-review (a)-(d)) go to `workflow.md`, `snippets/re-review.md` and `snippets/triage.md`; the size, one-layer and capability-registration rules go to `workflow.md`, `config.yaml` and the two spec critics.
+- Follow-up issues (D22): one paragraph "**Follow-up issues.**" in `openspec/workflow.md` after "Tooling changes" (search open issues with `gh issue list --search` before `gh issue create`; comment on a fitting issue with `gh issue comment` and log which; create a new issue only when none fits); it covers step 5, findings marked `issue` at step 10 and the unattended standing permission. `.agents/delegated-mode.md` "Standing permissions" refers to it. `snippets/triage.md` is not edited.
 
 ## Bootstrapping
 
@@ -80,7 +81,7 @@ All other items edit text as the issue names the files and the exact change. The
 ## Risks / Trade-offs
 
 - A rewrite of `parse_report` changes every report fixture: group 4 is one commit so no commit has a half-converted test file.
-- D1-D4, D11-D15, D19-D21 are unattended decisions (see "Decisions to check" in the PR); each is the easiest to undo.
+- D1-D4, D11-D15, D19-D22 are unattended decisions (see "Decisions to check" in the PR); each is the easiest to undo.
 
 ## Decisions to check
 
@@ -88,3 +89,4 @@ For the orchestrator to publish in the PR (`Decisions to check`):
 
 - **D3 (ci-watch, head moved).** Question: what if the PR head moves while `ci-watch` runs? Options: fail with `CI FAIL head moved <sha>`; ignore bookkeeping-only moves (`only_bookkeeping`); follow the new head. Choice: fail (the main agent restarts it). Reason: even a bookkeeping push cancels the old run, so the old run's result means nothing. Undo: drop the head check in `ci-watch`.
 - **D15 (tests re-approval).** Question: how does a test-only re-request after pass 2 pass? Options: the issue's "`backend` green instead of red"; the precondition rule without a CI read. Choice: precondition rule (earlier tests approval in the `approved` log, request files under `backend/src/test/`, report range equal to request range, `reapproval` value), no backend-green check. Reason: the tests gate reads no CI, so there is nothing to be green. Cost: a test-only re-request after a broken edit is not checked against CI until the code gate. Undo: re-add the CI read and require backend green in `gate-check` for a re-approval.
+- **D22 (follow-up issues placement).** Question: where is the search-before-create rule written? Options: one paragraph in `workflow.md` plus a reference in `delegated-mode.md`; the same text in every file that files issues; also in `snippets/triage.md`. Choice: one paragraph plus a reference. Reason: one owner of the text; `triage.md` only marks findings and never files an issue. Undo: delete the paragraph and the reference.
