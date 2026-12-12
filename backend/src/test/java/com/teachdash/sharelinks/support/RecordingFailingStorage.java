@@ -19,6 +19,8 @@ public class RecordingFailingStorage implements FileStorage {
 
 	private final int failOnPut;
 
+	private final AtomicInteger failFirstOpens = new AtomicInteger();
+
 	private final AtomicInteger putCount = new AtomicInteger();
 
 	private final List<String> puts = new CopyOnWriteArrayList<>();
@@ -33,6 +35,13 @@ public class RecordingFailingStorage implements FileStorage {
 	/** Records, and the put with the given 1-based number throws an IOException. */
 	public static RecordingFailingStorage failingOnPut(FileStorage delegate, int number) {
 		return new RecordingFailingStorage(delegate, number);
+	}
+
+	/** Records, and the first open throws an IOException once (a read error of the source); the puts work. */
+	public static RecordingFailingStorage failingFirstOpen(FileStorage delegate) {
+		RecordingFailingStorage storage = new RecordingFailingStorage(delegate, 0);
+		storage.failFirstOpens.set(1);
+		return storage;
 	}
 
 	private RecordingFailingStorage(FileStorage delegate, int failOnPut) {
@@ -60,6 +69,9 @@ public class RecordingFailingStorage implements FileStorage {
 
 	@Override
 	public InputStream open(String key, long offset, long length) throws IOException {
+		if (failFirstOpens.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
+			throw new IOException("Simulated failure of the storage read");
+		}
 		return delegate.open(key, offset, length);
 	}
 
