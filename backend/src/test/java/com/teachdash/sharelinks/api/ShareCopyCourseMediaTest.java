@@ -233,23 +233,44 @@ class ShareCopyCourseMediaTest extends ShareCopyCourseApiTest {
 	@Test
 	@DisplayName("[content-sharing/R10-S20] A read failure in the pre-copy does not fail the course copy")
 	void aReadErrorOfASourceFileInThePreCopyDoesNotFailTheCourseCopy() {
-		// given a course link to a course with two image files in different lessons
+		assertReadFailureDoesNotFailTheCopy(false);
+	}
+
+	@Test
+	@DisplayName("[content-sharing/R10-S20] A read failure in the middle of the stream in the pre-copy does not fail the course copy")
+	void aReadErrorInTheMiddleOfTheStreamInThePreCopyDoesNotFailTheCourseCopy() {
+		assertReadFailureDoesNotFailTheCopy(true);
+	}
+
+	private void assertReadFailureDoesNotFailTheCopy(boolean midStream) {
+		// given a course link C1 to a course with an image P and an audio file Q in different lessons
 		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
-		UUID course = courseWithFiles(teacherA, "English B1", image(teacherA, 300, 1), image(teacherA, 200, 2));
+		MediaRow fileP = image(teacherA, 300, 1);
+		MediaRow fileQ = audio(teacherA, 200, 2);
+		UUID course = courseWithFiles(teacherA, "English B1", fileP, fileQ);
 		String token = insertCourseLink(teacherA, course);
 		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
 		createCourse(teacherB, "My English", "en", "en");
+		createCourse(teacherB, "My Russian", "ru", null);
 		TestClient clientB = loggedInAs("b@example.com");
-		// and a storage whose first read of a source file fails once
-		storage.use(RecordingFailingStorage.failingFirstOpen(storage.disk()));
+		// and a storage whose first open of the bytes of P fails once (or whose stream of P fails after 100 bytes)
+		RecordingFailingStorage failing = midStream
+				? RecordingFailingStorage.failingFirstReadOf(storage.disk(), fileP.storageKey(), 100)
+				: RecordingFailingStorage.failingFirstOpenOf(storage.disk(), fileP.storageKey());
+		storage.use(failing);
 		int keysBefore = storedKeys().size();
 
-		// when teacher B copies the course
-		Response response = copyCourse(clientB, token, "Read hiccup copy");
+		// when teacher B copies the course with the title "Fresh"
+		Response response = copyCourse(clientB, token, "Fresh");
 
-		// then the copy is 201 and both files are stored, with no half-written key left
+		// then the copy is 201 and complete: two new files with the bytes of P and Q, referred to by the new items
 		response.then().statusCode(201);
+		assertCompleteCopiesOf(teacherB, fileP, fileQ);
 		assertEquals(500, usedBytes(teacherB));
+		// and P is not pre-copied: it is opened again and streamed again under the locks
+		assertEquals(2, failing.opens().stream().filter(fileP.storageKey()::equals).count(), "opens " + failing.opens());
+		assertEquals(midStream ? 3 : 2, failing.puts().size(), "puts " + failing.puts());
+		// and no half-written key is left behind
 		assertEquals(keysBefore + 2, storedKeys().size());
 	}
 
