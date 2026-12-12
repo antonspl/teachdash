@@ -348,7 +348,12 @@ async function measure(page: Page, text: string) {
         right: rect.right,
       })
     }
-    const groups = [...element.querySelectorAll<HTMLElement>('[role="group"]')]
+    // a formula group, or the link that holds a formula (the link has the one tab stop)
+    const groups = [
+      ...element.querySelectorAll<HTMLElement>(
+        '[role="group"], a:has([class*="formulaScroll"])',
+      ),
+    ]
     let clipped = false
     let ringOutside = false
     let ringMissing = false
@@ -399,16 +404,15 @@ async function measure(page: Page, text: string) {
       })
       group.blur()
     }
-    // The ring covers no text beside the formula. The box of a text is the font's em box,
-    // which reaches past the glyphs by the ascent and descent, so 15% of the font size is
-    // left out on top and bottom: the ring and the glyphs must not meet.
-    const slack = parseFloat(getComputedStyle(element).fontSize) * 0.15
+    // The ring covers no text beside the formula. The box of a text is the font's content
+    // area, which holds every glyph, descenders and the marks of Ё and Й too, so the ring
+    // must stay out of the box itself, without a margin.
     for (const ring of rings) {
       for (const item of items) {
         if (
           item.kind === 'text' &&
-          item.top + slack < ring.bottom &&
-          item.bottom - slack > ring.top &&
+          item.top < ring.bottom &&
+          item.bottom > ring.top &&
           item.left < ring.right &&
           item.right > ring.left
         ) {
@@ -803,6 +807,50 @@ const MATRIX: Row[] = [
     text: '- [$$a$$](https://x) after\n- two',
     pairs: ['ink-text'],
   },
+  // neighbouring items with descenders and Ё/Й marks: the ring stays out of their text boxes
+  {
+    name: 'tight, descenders and Ё around: alone in the middle one',
+    text: '1. gypsy jug\n2. $$a$$\n3. Ёлка Йод',
+    pairs: ['text-ink', 'ink-text'],
+    across: [0, 1],
+  },
+  {
+    name: 'loose, descenders and Ё around: alone in the middle one',
+    text: '- gypsy jug\n\n- $$a$$\n\n- Ёлка Йод',
+    pairs: ['text-ink', 'ink-text'],
+    across: [0, 1],
+  },
+  {
+    name: 'tight, descenders and Ё around: strong in the middle one',
+    text: '- gypsy jug\n- **$$a$$**\n- Ёлка Йод',
+    pairs: ['text-ink', 'ink-text'],
+    across: [0, 1],
+  },
+  {
+    name: 'tight, descenders and Ё around: link in the middle one',
+    text: '- gypsy jug\n- [$$a$$](https://x)\n- Ёлка Йод',
+    pairs: ['text-ink', 'ink-text'],
+    across: [0, 1],
+  },
+  {
+    name: 'tight, descenders and Ё around: first with text after',
+    text: '- gypsy jug\n- $$a$$ after\n- Ёлка Йод',
+    pairs: ['text-ink', 'ink-text'],
+    across: [0],
+  },
+  {
+    name: 'tight, descenders and Ё around: last with text before',
+    text: '- gypsy jug\n- before $$b$$\n- Ёлка Йод',
+    pairs: ['text-ink', 'ink-text'],
+    across: [1],
+  },
+  {
+    name: 'nested list, descenders and Ё around: alone in the nested item',
+    text: '- gypsy jug\n  - $$a$$\n- Ёлка Йод',
+    pairs: ['text-ink', 'ink-text'],
+    // the nested list has its own gap to the text above; the ring check is what counts
+    edgesOnly: true,
+  },
   // an image with no text to show is no content
   {
     name: 'empty image after: alone',
@@ -932,9 +980,9 @@ for (const { name, text, pairs, items, across, edgesOnly } of MATRIX) {
               : below
             : undefined
       if (expected === undefined) {
-        // two formula-only blocks: the block space from ink to ink, or the list's own gap
-        // between items
-        const space = items ? adjacent : block
+        // two formula-only blocks: the block space from ink to ink, or, between two items,
+        // the list's own gap and the room for the ring on each side
+        const space = items ? adjacent * 3 : block
         expect(gap, label).toBeGreaterThanOrEqual(space - 1)
         expect(gap, label).toBeLessThanOrEqual(space + 1)
       } else {
@@ -952,6 +1000,85 @@ for (const { name, text, pairs, items, across, edgesOnly } of MATRIX) {
     expect(result.ringOutside, label).toBe(false)
   })
 }
+
+test('[web-content-items/R5-S2] A link around a display formula has the one tab stop, a ring with area and a cue besides colour', async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP)
+  await mountContent(page, {
+    text: 'Before.\n\n[$$\\frac{a}{b}$$](https://example.com)\n\nAfter.',
+    width: 'narrow',
+  })
+  const link = root(page).getByRole('link')
+  // no group of its own inside the link: one tab stop, no nested control
+  await expect(root(page).getByRole('group')).toHaveCount(0)
+  await expect(link.locator('[tabindex="0"]')).toHaveCount(0)
+  // (WebKit leaves links out of the Tab order by default)
+  await link.focus()
+  await expect(link).toBeFocused()
+  const geometry = await link.evaluate((a) => {
+    const style = getComputedStyle(a)
+    const box = a.getBoundingClientRect()
+    const ink = a.querySelector('.katex')!.getBoundingClientRect()
+    const scroll = a.querySelector('[class*="formulaScroll"]')!
+    return {
+      outline: style.outlineStyle,
+      outlineWidth: parseFloat(style.outlineWidth),
+      width: box.width,
+      height: box.height,
+      encloses:
+        ink.top >= box.top - 0.5 &&
+        ink.bottom <= box.bottom + 0.5 &&
+        ink.left >= box.left - 0.5 &&
+        ink.right <= box.right + 0.5,
+      rule: getComputedStyle(scroll).borderBottomStyle,
+      ruleWidth: parseFloat(getComputedStyle(scroll).borderBottomWidth),
+    }
+  })
+  expect(geometry.outline).not.toBe('none')
+  expect(geometry.outlineWidth).toBeGreaterThan(0)
+  expect(geometry.width).toBeGreaterThan(20)
+  expect(geometry.height).toBeGreaterThan(20)
+  expect(geometry.encloses).toBe(true)
+  // the rule under the formula is the cue besides the accent colour
+  expect(geometry.rule).toBe('solid')
+  expect(geometry.ruleWidth).toBeGreaterThan(0)
+})
+
+test('[web-content-items/R5-S2] A paragraph with a display formula keeps text-wrap pretty unless the formula is wrapped in emphasis or a link', async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP)
+  const wrap = async (text: string) => {
+    await mountContent(page, { text })
+    return root(page)
+      .locator('p')
+      .first()
+      .evaluate((p) => ({
+        wrap:
+          getComputedStyle(p).textWrapMode +
+          '/' +
+          getComputedStyle(p).textWrapStyle,
+        flow: getComputedStyle(p).display,
+      }))
+  }
+  const supported = await page.evaluate(() =>
+    CSS.supports('text-wrap', 'pretty'),
+  )
+  const plain = await wrap('Before $$a$$ after the formula.')
+  expect(plain.flow).toBe('flow-root')
+  if (supported) expect(plain.wrap).toBe('wrap/pretty')
+  for (const text of [
+    '**$$a$$**',
+    '*$$a$$*',
+    '[$$a$$](https://x)',
+    'x **$$a$$** y',
+  ]) {
+    const wrapped = await wrap(text)
+    expect(wrapped.flow, text).toBe('flow-root')
+    expect(wrapped.wrap, text).toBe('wrap/auto')
+  }
+})
 
 test('[web-content-items/R5-S2] A tight list item that holds a formula is still a list item', async ({
   page,

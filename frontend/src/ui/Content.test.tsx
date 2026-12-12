@@ -437,6 +437,40 @@ test('[web-content-items/R5-S2] A display formula is its own block', () => {
   expect(second.lastChild?.textContent).toBe(' after')
 })
 
+test('[web-content-items/R5-S2] A display formula in a link has no group and no tab stop of its own', () => {
+  const root = show('[$$a$$](https://example.com) and $$b$$')
+  const link = root.querySelector('a')!
+  const inLink = link
+    .querySelector('.katex-display')!
+    .closest('span[tabindex]')!
+  expect(inLink.getAttribute('tabindex')).toBe('-1')
+  expect(inLink.getAttribute('role')).toBeNull()
+  expect(inLink.getAttribute('aria-label')).toBeNull()
+  expect(link.querySelector('[tabindex="0"], [role="group"]')).toBeNull()
+  // the formula outside the link is still a focusable group
+  const groups = root.querySelectorAll('[role="group"]')
+  expect(groups).toHaveLength(1)
+  expect(groups[0].getAttribute('tabindex')).toBe('0')
+})
+
+test('[web-content-items/R5-S2] A display formula that closes or opens a list item gets room only toward a neighbouring item', () => {
+  const room = (text: string) =>
+    Array.from(
+      show(text).querySelectorAll('[class*="formulaScroll"]'),
+      (element) => [
+        element.className.includes('formulaRoomBefore'),
+        element.className.includes('formulaRoomAfter'),
+      ],
+    )
+  expect(room('1. one\n2. $$a$$\n3. three')).toEqual([[true, true]])
+  expect(room('- $$a$$\n- two')).toEqual([[false, true]])
+  expect(room('- one\n- $$a$$')).toEqual([[true, false]])
+  expect(room('- $$a$$')).toEqual([[false, false]])
+  expect(room('- one\n\n- $$a$$\n\n- three')).toEqual([[true, true]])
+  expect(room('- one\n- before $$a$$ after\n- three')).toEqual([[false, false]])
+  expect(room('para\n\n$$a$$\n\nnext')).toEqual([[false, false]])
+})
+
 test('[web-content-items/R5-S3] Dollar signs that are not formulas stay text', () => {
   const root = show(
     [

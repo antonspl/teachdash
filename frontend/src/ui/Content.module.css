@@ -249,15 +249,50 @@
   margin-block-end: calc(var(--space-adjacent) * -1);
 }
 
+/* The edge toward a neighbouring list item keeps the padding: with the item gap it leaves
+   `--space-adjacent` between the group and the item's text box, the room of the focus ring
+   (`--focus-offset` and `--border-width-strong`). */
+.formulaRoomBefore {
+  margin-block-start: 0;
+}
+
+.formulaRoomAfter {
+  margin-block-end: 0;
+}
+
+/* The first item of a list under the text of an item has no gap above it (a tight item's
+   list is its first element), so the formula brings the item gap itself. */
+.formulaRoomNested {
+  margin-block-start: var(--space-adjacent);
+}
+
+/* A link around a display formula is a block that encloses it, so its focus ring has area;
+   the rule under the formula is the cue besides the colour (the underline of the text does
+   not reach a block). The border takes the place of the group's bottom padding, so the box
+   keeps its height. */
+.content a:has(.formulaScroll) {
+  display: block;
+}
+
+.content a .formulaScroll {
+  padding-block-end: calc(var(--space-adjacent) - var(--border-width));
+  border-block-end: var(--border-width) solid currentColor;
+}
+
 /* The component sets no outer margin: a paragraph or heading with a display formula (in
    emphasis or a link too) is its own block formatting context, so no margin of the formula
    collapses out of it, through a list item, a quote or the root, at any depth. At the start
    or end of the text only the formula's own empty padding reaches past the box of the text;
-   the ink does not. Such a block wraps its text the plain way: in WebKit, `text-wrap: pretty`
-   (and `balance`) drops the negative margin of a formula that sits inside emphasis or a
-   link at the start of the block. */
+   the ink does not. */
 .content :is(p, h1, h2, h3, h4, h5, h6):has(.formulaScroll) {
   display: flow-root;
+}
+
+/* A formula inside emphasis or a link wraps its text the plain way: in WebKit,
+   `text-wrap: pretty` (and `balance`) drops the negative margin of such a formula at the
+   start of the block. Any other block keeps `pretty` or `balance`. */
+.content
+  :is(p, h1, h2, h3, h4, h5, h6):has(> :is(strong, em, a) .formulaScroll) {
   text-wrap: wrap;
 }
 

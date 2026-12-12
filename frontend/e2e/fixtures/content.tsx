@@ -131,10 +131,10 @@ const сумма = числа.reduce((итог, число) => итог + чис
     lang: 'en',
     text: `**not bold** $x$ line one\nline two [not a link](https://example.com)\n${'a'.repeat(100000)}`,
   },
-  // A formula that is the whole middle item of a tight numbered list (the list gap rule).
+  // A formula that is the whole middle item of a tight numbered list between neighbours with descenders and Ё/Й marks (the list gap rule).
   listFormula: {
     lang: 'en',
-    text: '1. one\n2. $$\\frac{a}{b}$$\n3. three',
+    text: '1. gypsy jug\n2. $$\\frac{a}{b}$$\n3. Ёлка Йод',
   },
 }
 
