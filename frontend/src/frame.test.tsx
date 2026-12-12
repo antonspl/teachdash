@@ -15,6 +15,7 @@ import { setUiLanguage } from './i18n'
 import en from './i18n/en.json'
 import ru from './i18n/ru.json'
 import { setWide } from './test-viewport'
+import { waitForFocus } from './test-focus'
 
 // jsdom has no layout: the menu's placement would find its opener off screen and close
 // it at once. Placement is checked in the browser (e2e/rail.spec.ts).
@@ -926,6 +927,7 @@ test('[web-client/R36-S18] Resizing the open Add teacher dialog preserves its fo
     // then dismissal returns to the same opener
     closeDialog(dialog)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitForFocus(opener)
     expect(document.activeElement).toBe(opener)
     view.unmount()
   }
