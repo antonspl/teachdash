@@ -60,7 +60,7 @@ Test files. New: `frontend/src/api/items.test.ts`, `frontend/src/pages/useItems.
 
 ## 9. Delete
 
-- [ ] 9.1 `pages/ItemDialogs.tsx` (`DeleteItemDialog`: "Keep item" first, the danger "Delete item", busy and failed states), the local removal and reload, focus on the next row, else the previous, else "Add item", Keep and Escape back to "Delete", the 404 rule, the failed reload (focus after "Try again"), the focus on the confirm button after a failed delete, the phone return to the outline with the entry replaced, Russian, 401. Cover web-content-items/R3-S14 to R3-S25 (`ItemDialogs.test.tsx`, `e2e/items.spec.ts`, `e2e/itemsPhone.spec.ts`).
+- [x] 9.1 `pages/ItemDialogs.tsx` (`DeleteItemDialog`: "Keep item" first, the danger "Delete item", busy and failed states), the local removal and reload, focus on the next row, else the previous, else "Add item", Keep and Escape back to "Delete", the 404 rule, the failed reload (focus after "Try again"), the focus on the confirm button after a failed delete, the phone return to the outline with the entry replaced, Russian, 401. Cover web-content-items/R3-S14 to R3-S25 (`ItemDialogs.test.tsx`, `e2e/items.spec.ts`, `e2e/itemsPhone.spec.ts`).
 
 ## 10. Russian, phone and keyboard
 

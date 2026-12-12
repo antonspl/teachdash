@@ -589,3 +589,155 @@ test('[web-content-items/R2-S15] On a phone a created item is pushed as a histor
   await expect(rowsOf(page).nth(2)).toBeFocused()
   await expect(page.getByText(/^3\sitems$/)).toBeVisible()
 })
+
+// ---- Delete an item on a phone (task 9.1) ----
+
+// The part "Vocabulary" with three items whose list follows the deletes and the answers of
+// the item requests; `patch` answers the move (default 404: the item is gone).
+async function mockDeletable(page: Page) {
+  const state = {
+    rows: [
+      item('i1', 'Hello', 1),
+      item('i2', 'Goodbye!', 2),
+      item('i3', 'Thanks', 3),
+    ],
+    deletes: 0,
+  }
+  await page.route(itemsUrl('p1'), (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    return route.fulfill({
+      json: state.rows.map((row, index) => ({ ...row, position: index + 1 })),
+    })
+  })
+  await page.route(`${itemsUrl('p1')}/*`, (route) => {
+    if (route.request().method() !== 'DELETE') return route.fallback()
+    state.deletes++
+    const id = new URL(route.request().url()).pathname.split('/').at(-1)
+    state.rows = state.rows.filter((row) => row.id !== id)
+    return route.fulfill({ status: 204 })
+  })
+  await page.route(`${itemsUrl('p1')}/*/position`, (route) => {
+    state.rows = state.rows.filter((row) => row.id !== 'i2')
+    return route.fulfill(problemOf(404, 'NOT_FOUND'))
+  })
+  return state
+}
+
+const deleteButton = (page: Page) =>
+  page.getByRole('button', { name: /^Delete: / })
+const dialog = (page: Page) => page.getByRole('dialog')
+
+// Opens the editor view of the second item by a tap on its row (one pushed entry).
+async function openSecond(page: Page) {
+  await page.goto(LESSON)
+  await expect(rowsOf(page)).toHaveCount(3)
+  await rowsOf(page).nth(1).click()
+  await expect(page).toHaveURL(/\?item=i2$/)
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Theory' }),
+  ).toBeVisible()
+}
+
+test('[web-content-items/R3-S14] At 360 the dialog stacks its buttons, "Keep item" first and focused, with the position line before the text', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL)
+  await mockDeletable(page)
+  await openSecond(page)
+
+  await deleteButton(page).click()
+
+  await expect(
+    dialog(page).getByRole('heading', { name: 'Delete “Theory”?' }),
+  ).toBeVisible()
+  await expect(dialog(page).locator('p')).toHaveText([
+    'Item 2 of 3 in “Vocabulary”',
+    'The item is deleted. This cannot be undone.',
+  ])
+  const keep = dialog(page).getByRole('button', { name: 'Keep item' })
+  const confirm = dialog(page).getByRole('button', { name: 'Delete item' })
+  await expect(keep).toBeFocused()
+  const [first, second] = [
+    await keep.boundingBox(),
+    await confirm.boundingBox(),
+  ]
+  // stacked: the confirm button is below Keep with a gap, and the dialog fits the viewport
+  expect(second!.y).toBeGreaterThanOrEqual(first!.y + first!.height + 8)
+  expect(Math.abs(second!.x - first!.x)).toBeLessThanOrEqual(1)
+  const frame = await dialog(page).boundingBox()
+  expect(frame!.x).toBeGreaterThanOrEqual(0)
+  expect(frame!.x + frame!.width).toBeLessThanOrEqual(360)
+})
+
+test('[web-content-items/R3-S15] On a phone "Keep item" returns focus to the head\'s "Delete"', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL)
+  await mockDeletable(page)
+  await openSecond(page)
+  await deleteButton(page).click()
+
+  await dialog(page).getByRole('button', { name: 'Keep item' }).click()
+
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(deleteButton(page)).toBeFocused()
+})
+
+// The editor's entry is replaced by the outline address: the history does not grow, the row
+// is gone and focus is on the next row.
+async function expectOutlineAfterGone(page: Page, entries: number) {
+  await expect(rowsOf(page)).toHaveCount(2)
+  await expect(page).not.toHaveURL(/item=/)
+  await expect(rowsOf(page).nth(1)).toBeFocused()
+  expect(await historyLength(page)).toBe(entries)
+  await expect(
+    page.getByRole('list', { name: en.parts.listLabel }),
+  ).toBeVisible()
+  // the title bar shows the course again and its back button leads there
+  await expect(
+    page.getByRole('button', { name: 'Back: English B1' }),
+  ).toBeVisible()
+  // the browser's Back never reopens the deleted item
+  await page.goBack()
+  await expect(page).not.toHaveURL(/item=i2/)
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Theory' }),
+  ).toHaveCount(0)
+}
+
+test('[web-content-items/R3-S23] On a phone a delete returns to the outline with the entry replaced and focus on the next row', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL)
+  const server = await mockDeletable(page)
+  await openSecond(page)
+  const entries = await historyLength(page)
+  await deleteButton(page).click()
+
+  await dialog(page).getByRole('button', { name: 'Delete item' }).click()
+
+  expect(server.deletes).toBe(1)
+  await expectOutlineAfterGone(page, entries)
+})
+
+test('[web-content-items/R3-S23] On a phone an item that is gone when it is moved returns to the outline with the entry replaced and focus on the next row', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL)
+  await mockDeletable(page)
+  await openSecond(page)
+  const entries = await historyLength(page)
+
+  await page.getByRole('button', { name: /^Down: / }).click()
+
+  await expect(page.getByRole('alert')).toHaveText(en.items.errors.gone)
+  await expectOutlineAfterGone(page, entries)
+})
