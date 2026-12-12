@@ -48,7 +48,7 @@ Test files. New: `frontend/src/api/items.test.ts`, `frontend/src/pages/useItems.
 
 ## 6. The type picker
 
-- [ ] 6.1 `ui/pickerPlacement.ts` (the pure placement function) and `ui/ItemPicker.tsx`: the disclosure, the popover placements PK1 to PK5, the inline panel PK6, Escape, Tab out, an outside press, a second press, one picker at a time, focus on open, the panel following its button, the busy lock (Escape, an outside press, a second press, Tab, the anchor scrolling out and the window crossing 64rem do not close it), the clean reopen, the close at 64rem when idle, the outside press that also selects a row. Cover web-content-items/R2-S1 to R2-S12 and R2-S20 to R2-S26 (`pickerPlacement.test.ts` for R2-S4, R2-S5 and R2-S21, `ItemPicker.test.tsx`, `e2e/items.spec.ts`).
+- [x] 6.1 `ui/pickerPlacement.ts` (the pure placement function) and `ui/ItemPicker.tsx`: the disclosure, the popover placements PK1 to PK5, the inline panel PK6, Escape, Tab out, an outside press, a second press, one picker at a time, focus on open, the panel following its button, the busy lock (Escape, an outside press, a second press, Tab, the anchor scrolling out and the window crossing 64rem do not close it), the clean reopen, the close at 64rem when idle, the outside press that also selects a row. Cover web-content-items/R2-S1 to R2-S12 and R2-S20 to R2-S26 (`pickerPlacement.test.ts` for R2-S4, R2-S5 and R2-S21, `ItemPicker.test.tsx`, `e2e/items.spec.ts`).
 
 ## 7. Add an item
 
