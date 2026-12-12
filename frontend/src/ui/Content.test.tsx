@@ -336,6 +336,28 @@ test('[web-content-items/R4-S14] Table alignment markers become classes, not sty
   }
 })
 
+test('[web-content-items/R4-S16] A link whose label holds a display formula is shown as its label', () => {
+  const alone = show(
+    'Before.\n\n[$$\\frac{a}{b}$$](https://example.com)\n\nAfter.',
+  )
+  expect(alone.querySelector('a')).toBeNull()
+  const groups = alone.querySelectorAll('[role="group"]')
+  expect(groups).toHaveLength(1)
+  expect(groups[0].getAttribute('tabindex')).toBe('0')
+  expect(groups[0].getAttribute('aria-label')).toBeTruthy()
+  expect(alone.querySelector('[tabindex="-1"]')).toBeNull()
+
+  const inText = show('See [the proof $$a$$ here](https://example.com).')
+  expect(inText.querySelector('a')).toBeNull()
+  expect(inText.querySelectorAll('[role="group"]')).toHaveLength(1)
+  expect(inText.textContent).toContain('See the proof')
+  expect(inText.textContent).toContain('here.')
+  // a link with an inline formula only is still a link
+  expect(
+    show('[the $a$ link](https://example.com)').querySelector('a'),
+  ).not.toBeNull()
+})
+
 test('[web-content-items/R4-S15] Text over the size cap is shown as plain text', () => {
   const head = '**bold** $x$ '
   const exact = head + 'a'.repeat(100000 - head.length)
@@ -435,22 +457,6 @@ test('[web-content-items/R5-S2] A display formula is its own block', () => {
   const second = root.querySelectorAll('p')[1]
   expect(second.firstChild?.textContent).toBe('Before ')
   expect(second.lastChild?.textContent).toBe(' after')
-})
-
-test('[web-content-items/R5-S2] A display formula in a link has no group and no tab stop of its own', () => {
-  const root = show('[$$a$$](https://example.com) and $$b$$')
-  const link = root.querySelector('a')!
-  const inLink = link
-    .querySelector('.katex-display')!
-    .closest('span[tabindex]')!
-  expect(inLink.getAttribute('tabindex')).toBe('-1')
-  expect(inLink.getAttribute('role')).toBeNull()
-  expect(inLink.getAttribute('aria-label')).toBeNull()
-  expect(link.querySelector('[tabindex="0"], [role="group"]')).toBeNull()
-  // the formula outside the link is still a focusable group
-  const groups = root.querySelectorAll('[role="group"]')
-  expect(groups).toHaveLength(1)
-  expect(groups[0].getAttribute('tabindex')).toBe('0')
 })
 
 test('[web-content-items/R5-S2] A display formula that closes or opens a list item gets room only toward a neighbouring item', () => {

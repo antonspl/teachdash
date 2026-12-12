@@ -348,12 +348,8 @@ async function measure(page: Page, text: string) {
         right: rect.right,
       })
     }
-    // a formula group, or the link that holds a formula (the link has the one tab stop)
-    const groups = [
-      ...element.querySelectorAll<HTMLElement>(
-        '[role="group"], a:has([class*="formulaScroll"])',
-      ),
-    ]
+    // a formula group (a link around a display formula is dropped, so each has its own)
+    const groups = [...element.querySelectorAll<HTMLElement>('[role="group"]')]
     let clipped = false
     let ringOutside = false
     let ringMissing = false
@@ -1001,7 +997,7 @@ for (const { name, text, pairs, items, across, edgesOnly } of MATRIX) {
   })
 }
 
-test('[web-content-items/R5-S2] A link around a display formula has the one tab stop, a ring with area and a cue besides colour', async ({
+test('[web-content-items/R4-S16] A link whose label holds a display formula is shown as its label, and the formula keeps its group', async ({
   page,
 }) => {
   await page.setViewportSize(DESKTOP)
@@ -1009,43 +1005,60 @@ test('[web-content-items/R5-S2] A link around a display formula has the one tab 
     text: 'Before.\n\n[$$\\frac{a}{b}$$](https://example.com)\n\nAfter.',
     width: 'narrow',
   })
-  const link = root(page).getByRole('link')
-  // no group of its own inside the link: one tab stop, no nested control
-  await expect(root(page).getByRole('group')).toHaveCount(0)
-  await expect(link.locator('[tabindex="0"]')).toHaveCount(0)
-  // (WebKit leaves links out of the Tab order by default)
-  await link.focus()
-  await expect(link).toBeFocused()
-  const geometry = await link.evaluate((a) => {
-    const style = getComputedStyle(a)
-    const box = a.getBoundingClientRect()
-    const ink = a.querySelector('.katex')!.getBoundingClientRect()
-    const scroll = a.querySelector('[class*="formulaScroll"]')!
-    return {
-      outline: style.outlineStyle,
-      outlineWidth: parseFloat(style.outlineWidth),
-      width: box.width,
-      height: box.height,
-      encloses:
-        ink.top >= box.top - 0.5 &&
-        ink.bottom <= box.bottom + 0.5 &&
-        ink.left >= box.left - 0.5 &&
-        ink.right <= box.right + 0.5,
-      rule: getComputedStyle(scroll).borderBottomStyle,
-      ruleWidth: parseFloat(getComputedStyle(scroll).borderBottomWidth),
-    }
+  await expect(root(page).getByRole('link')).toHaveCount(0)
+  const group = root(page).getByRole('group')
+  await expect(group).toHaveCount(1)
+  await expect(group).toHaveAttribute('tabindex', '0')
+  await group.focus()
+  await expect(group).toBeFocused()
+  await expect(group).toHaveCSS('outline-style', 'solid')
+  expect(
+    await group.evaluate((element) => {
+      const ink = element.querySelector('.katex')!.getBoundingClientRect()
+      const box = element.getBoundingClientRect()
+      return ink.top >= box.top - 0.5 && ink.bottom <= box.bottom + 0.5
+    }),
+  ).toBe(true)
+  await mountContent(page, {
+    text: 'See [the proof $$a$$ here](https://example.com).',
+    width: 'narrow',
   })
-  expect(geometry.outline).not.toBe('none')
-  expect(geometry.outlineWidth).toBeGreaterThan(0)
-  expect(geometry.width).toBeGreaterThan(20)
-  expect(geometry.height).toBeGreaterThan(20)
-  expect(geometry.encloses).toBe(true)
-  // the rule under the formula is the cue besides the accent colour
-  expect(geometry.rule).toBe('solid')
-  expect(geometry.ruleWidth).toBeGreaterThan(0)
+  await expect(root(page).getByRole('link')).toHaveCount(0)
+  await expect(root(page).getByRole('group')).toHaveCount(1)
+  await expect(root(page).locator('p')).toContainText('the proof')
+  await expect(root(page).locator('p')).toContainText('here')
 })
 
-test('[web-content-items/R5-S2] A paragraph with a display formula keeps text-wrap pretty unless the formula is wrapped in emphasis or a link', async ({
+test('[web-content-items/R6-S3] The group of a display formula that was in a link is reached by Tab and scrolls with the arrow keys', async ({
+  page,
+  browserName,
+}) => {
+  await page.setViewportSize(PHONE)
+  await mountContent(page, {
+    text: `[$$${'x+'.repeat(120)}x$$](https://example.com)`,
+  })
+  const tab =
+    browserName === 'webkit' && process.platform === 'darwin'
+      ? 'Alt+Tab'
+      : 'Tab'
+  const group = root(page).getByRole('group')
+  await expect(group).toHaveCount(1)
+  await page.keyboard.press(tab)
+  await expect(group).toBeFocused()
+  expect(
+    await group.evaluate(
+      (element) => element.scrollWidth > element.clientWidth,
+    ),
+  ).toBe(true)
+  await expect
+    .poll(async () => {
+      await page.keyboard.press('ArrowRight')
+      return group.evaluate((element) => element.scrollLeft)
+    })
+    .toBeGreaterThan(0)
+})
+
+test('[web-content-items/R5-S2] A paragraph with a display formula keeps text-wrap pretty unless the formula is wrapped in emphasis', async ({
   page,
 }) => {
   await page.setViewportSize(DESKTOP)
@@ -1068,12 +1081,7 @@ test('[web-content-items/R5-S2] A paragraph with a display formula keeps text-wr
   const plain = await wrap('Before $$a$$ after the formula.')
   expect(plain.flow).toBe('flow-root')
   if (supported) expect(plain.wrap).toBe('wrap/pretty')
-  for (const text of [
-    '**$$a$$**',
-    '*$$a$$*',
-    '[$$a$$](https://x)',
-    'x **$$a$$** y',
-  ]) {
+  for (const text of ['**$$a$$**', '*$$a$$*', 'x **$$a$$** y']) {
     const wrapped = await wrap(text)
     expect(wrapped.flow, text).toBe('flow-root')
     expect(wrapped.wrap, text).toBe('wrap/auto')
