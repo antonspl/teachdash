@@ -332,6 +332,12 @@ class ShareCopyMediaTest extends ShareCopyApiTest {
 		TestClient clientB = loggedInAs("b@example.com");
 		// and a storage that records every put and blocks the first put until released
 		BlockingPutStorage blocking = new BlockingPutStorage(storage.disk());
+		String[] secondPutProbe = new String[1];
+		blocking.onPut(number -> {
+			if (number == 2) {
+				secondPutProbe[0] = userRowLockFailure(teacherB);
+			}
+		});
 		int keysBefore = storedKeys().size();
 		Response[] second = new Response[1];
 
@@ -344,6 +350,8 @@ class ShareCopyMediaTest extends ShareCopyApiTest {
 		assertLessonCreated(first);
 		assertLessonCreated(second[0]);
 		assertEquals(2, blocking.putCount());
+		// and the second copy did not pre-copy: its put ran while it held the copier's user row (lock not available, 55P03)
+		assertEquals("55P03", secondPutProbe[0]);
 		// and no key is left behind, teacher B's stored files are exactly the two copies' files and usedBytes is twice the size of P
 		assertEquals(2, rowsOf(teacherB).size());
 		assertEquals(keysBefore + 2, storedKeys().size(), "keys " + storedKeys());

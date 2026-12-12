@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -138,6 +140,25 @@ public abstract class ShareCopyApiTest extends LessonCopyApiTest {
 		}
 		finally {
 			executor.shutdownNow();
+		}
+	}
+
+	/** Tries to lock the user row without waiting from a separate connection; returns the SQLSTATE of the failure, or null if the lock was free. */
+	protected String userRowLockFailure(UUID userId) {
+		try (Connection connection = dataSource.getConnection()) {
+			connection.setAutoCommit(false);
+			try (PreparedStatement statement = connection
+					.prepareStatement("select id from users where id = ? for update nowait")) {
+				statement.setObject(1, userId);
+				statement.executeQuery();
+				return null;
+			}
+			finally {
+				connection.rollback();
+			}
+		}
+		catch (SQLException e) {
+			return e.getSQLState();
 		}
 	}
 
