@@ -50,6 +50,14 @@
   }
 }
 
+/* The word buttons: one group, never shrunk; it wraps under the identity block as a whole. */
+.actions {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: var(--space-adjacent);
+}
+
 /* The icon is centred on the first line of the title. */
 .icon {
   display: flex;
@@ -59,8 +67,10 @@
   color: var(--color-text-muted);
 }
 
+/* The title block gives the identity block its baseline, so the buttons sit on the first line. */
 .titles {
   display: flex;
+  align-self: baseline;
   flex-direction: column;
   gap: var(--space-adjacent);
   min-inline-size: 0;
