@@ -107,7 +107,7 @@ public class ShareCopyService {
 		if (lessons.countInCourse(targetCourseId) >= maxPerCourse) {
 			throw new ApiException(HttpStatus.CONFLICT, "LESSON_LIMIT_REACHED");
 		}
-		List<MediaFile> sources = mediaCopier.sourceFiles(lessonId, ownerId, payloadMediaIds(lessonId, ownerId));
+		List<MediaFile> sources = mediaCopier.sourceFiles(lessonId, ownerId, payloadMediaIds(lessonId, ownerId, true));
 		if (!fitsQuota(teacherId, sources)) {
 			throw ApiException.mediaQuotaExceeded(quotaBytes);
 		}
@@ -140,7 +140,7 @@ public class ShareCopyService {
 		Course course = courseService.createLocked(
 				teacherId, title, source.instructionLanguage(), source.targetLanguage());
 		List<MediaFile> sources = mediaCopier.sourceFilesOfCourse(
-				sourceCourseId, ownerId, payloadMediaIdsOfCourse(sourceCourseId, ownerId));
+				sourceCourseId, ownerId, payloadMediaIdsOfCourse(sourceCourseId, ownerId, true));
 		if (!fitsQuota(teacherId, sources)) {
 			throw ApiException.mediaQuotaExceeded(quotaBytes);
 		}
@@ -179,7 +179,7 @@ public class ShareCopyService {
 					|| !shareLinks.lessonExists(target.courseId(), lessonId, ownerId)) {
 				throw ApiException.notFound();
 			}
-			return preCopy(teacherId, mediaCopier.sourceFiles(lessonId, ownerId, payloadMediaIds(lessonId, ownerId)));
+			return preCopy(teacherId, mediaCopier.sourceFiles(lessonId, ownerId, payloadMediaIds(lessonId, ownerId, false)));
 		}
 		catch (ApiException e) {
 			return PreCopied.none();
@@ -195,7 +195,7 @@ public class ShareCopyService {
 			}
 			UUID ownerId = target.teacherId();
 			List<MediaFile> sources = mediaCopier.sourceFilesOfCourse(
-					target.courseId(), ownerId, payloadMediaIdsOfCourse(target.courseId(), ownerId));
+					target.courseId(), ownerId, payloadMediaIdsOfCourse(target.courseId(), ownerId, false));
 			return preCopy(teacherId, sources);
 		}
 		catch (ApiException e) {
@@ -207,7 +207,15 @@ public class ShareCopyService {
 		if (!fitsQuota(teacherId, sources)) {
 			return PreCopied.none();
 		}
-		mediaCopier.requireBytes(sources);
+		try {
+			if (!mediaCopier.allBytesExist(sources)) {
+				return PreCopied.none();
+			}
+		}
+		catch (RuntimeException e) {
+			// A failing storage check never decides the response; the checks under the locks repeat it.
+			return PreCopied.none();
+		}
 		return mediaCopier.preCopy(sources);
 	}
 
@@ -232,29 +240,31 @@ public class ShareCopyService {
 		}
 	}
 
-	private Set<UUID> payloadMediaIds(UUID lessonId, UUID ownerId) {
+	private Set<UUID> payloadMediaIds(UUID lessonId, UUID ownerId, boolean warn) {
 		Set<UUID> ids = new HashSet<>();
-		addPayloadMediaIds(ids, lessonId, ownerId);
+		addPayloadMediaIds(ids, lessonId, ownerId, warn);
 		return ids;
 	}
 
-	private Set<UUID> payloadMediaIdsOfCourse(UUID courseId, UUID ownerId) {
+	private Set<UUID> payloadMediaIdsOfCourse(UUID courseId, UUID ownerId, boolean warn) {
 		Set<UUID> ids = new HashSet<>();
 		for (Lesson lesson : lessons.findByCourse(courseId, ownerId)) {
-			addPayloadMediaIds(ids, lesson.id(), ownerId);
+			addPayloadMediaIds(ids, lesson.id(), ownerId, warn);
 		}
 		return ids;
 	}
 
-	private void addPayloadMediaIds(Set<UUID> ids, UUID lessonId, UUID ownerId) {
+	private void addPayloadMediaIds(Set<UUID> ids, UUID lessonId, UUID ownerId, boolean warn) {
 		for (Item item : items.findByLesson(lessonId, ownerId)) {
 			try {
 				ids.addAll(rewriter.mediaIds(item.type(), item.payload()));
 			}
 			catch (IllegalStateException | IllegalArgumentException | tools.jackson.core.JacksonException e) {
 				// D16: an item that cannot be read (corrupt payload, unknown type) fails closed; ids only in the log.
-				log.warn("Item {} of lesson {} cannot be read for a share copy: {}", item.id(), lessonId,
-						e.getClass().getSimpleName());
+				if (warn) {
+					log.warn("Item {} of lesson {} cannot be read for a share copy: {}", item.id(), lessonId,
+							e.getClass().getSimpleName());
+				}
 				throw ApiException.notFound();
 			}
 		}

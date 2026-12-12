@@ -94,6 +94,11 @@ public class MediaCopier {
 		}
 	}
 
+	/** Whether the bytes of every source file exist; logs nothing, for the pre-copy that the checks under the locks repeat. */
+	public boolean allBytesExist(List<MediaFile> sources) {
+		return sources.stream().allMatch(source -> storage.exists(source.storageKey()));
+	}
+
 	/** A stored copy made before any row lock; reused by {@link #copy} when the source file is unchanged. */
 	private record PreCopy(MediaFile source, String key, FileStorage.Stored stored) {
 
@@ -109,7 +114,7 @@ public class MediaCopier {
 
 		private final List<PreCopy> files = new ArrayList<>();
 
-		private final Map<UUID, UncheckedIOException> storageFailures = new HashMap<>();
+		private final Map<UUID, RuntimeException> storageFailures = new HashMap<>();
 
 		public static PreCopied none() {
 			return new PreCopied();
@@ -150,17 +155,17 @@ public class MediaCopier {
 	private void preCopyOne(MediaFile source, PreCopied preCopied) {
 		String key = MediaService.storageKey(UUID.randomUUID());
 		try {
-			FileStorage.Stored stored = stream(source, key);
+			FileStorage.Stored stored = stream(source, key, false);
 			preCopied.files.add(new PreCopy(source, key, stored));
 		}
-		catch (UncheckedIOException e) {
-			// Replayed by copy() when it reaches this file, after the checks under the locks.
-			log.warn("The pre-copy of media file {} failed: {}", source.id(), e.getClass().getSimpleName());
-			preCopied.storageFailures.put(source.id(), e);
+		catch (ApiException e) {
+			// The checks under the locks log the reason and refuse.
 			deleteQuietly(key, source.id());
 		}
-		catch (ApiException e) {
-			log.warn("The pre-copy of media file {} was refused: {}", source.id(), e.getClass().getSimpleName());
+		catch (RuntimeException e) {
+			// Replayed by copy() when it reaches this file, after the checks under the locks.
+			log.debug("The pre-copy of media file {} failed: {}", source.id(), e.getClass().getSimpleName());
+			preCopied.storageFailures.put(source.id(), e);
 			deleteQuietly(key, source.id());
 		}
 	}
@@ -196,14 +201,14 @@ public class MediaCopier {
 				stored = reused.stored();
 			}
 			else {
-				UncheckedIOException failure = preCopied.storageFailures.get(source.id());
+				RuntimeException failure = preCopied.storageFailures.get(source.id());
 				if (failure != null) {
 					throw failure;
 				}
 				key = MediaService.storageKey(UUID.randomUUID());
 				// Registered before the write: a write that fails half-way is removed too.
 				newKeys.add(new Written(source.id(), id, key));
-				stored = stream(source, key);
+				stored = stream(source, key, true);
 			}
 			files.insert(new MediaFile(
 					id,
@@ -229,14 +234,16 @@ public class MediaCopier {
 		preCopied.files.clear();
 	}
 
-	private FileStorage.Stored stream(MediaFile source, String key) {
+	private FileStorage.Stored stream(MediaFile source, String key, boolean warn) {
 		InputStream in;
 		try {
 			// One byte more than the row says, so that stored bytes longer than the row show up as a size mismatch.
 			in = storage.open(source.storageKey(), 0, source.sizeBytes() + 1);
 		}
 		catch (NoSuchFileException e) {
-			log.warn("The bytes of media file {} are missing from the storage", source.id());
+			if (warn) {
+				log.warn("The bytes of media file {} are missing from the storage", source.id());
+			}
 			throw ApiException.notFound();
 		}
 		catch (IOException e) {
@@ -245,8 +252,10 @@ public class MediaCopier {
 		try (in) {
 			FileStorage.Stored stored = storage.put(key, in);
 			if (stored.sizeBytes() != source.sizeBytes()) {
-				log.warn("The copy of media file {} has {} bytes, expected {}", source.id(), stored.sizeBytes(),
-						source.sizeBytes());
+				if (warn) {
+					log.warn("The copy of media file {} has {} bytes, expected {}", source.id(), stored.sizeBytes(),
+							source.sizeBytes());
+				}
 				// Treated like missing bytes (D9); the partly written key is already in newKeys and is deleted on rollback.
 				throw ApiException.notFound();
 			}
