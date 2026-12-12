@@ -243,3 +243,9 @@ The page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson'
 - **WHEN** the page is shown
 - **THEN** the tree is in place from 80rem, is a drawer from 64rem (R9-S11) and is absent below it, where the title bar's back button leads to the course (R9-S13)
 - **AND** the rail item "Courses" stays current (`aria-current="page"`) in every run
+
+#### Scenario: web-content-structure/R9-S40 A pointer press on a head revealed only by keyboard focus keeps the head
+- **GIVEN** three parts with items, the heads hidden, no item selected, at 80rem and wider, and the head of the second part revealed only by keyboard focus (Tab into its first row), in every browser, also where a clicked button takes no focus (Safari)
+- **WHEN** the teacher moves the pointer to that head's "Rename" and clicks it, and in further runs clicks its "Delete" and its "Down"
+- **THEN** in every run the head stays rendered while the mouse button is down and the click activates the pressed button: "Rename" opens the rename dialog, "Delete" opens the delete dialog and "Down" moves the part
+- **AND** from then on the head is held as the part of the last action, as in R9-S34 to R9-S36
