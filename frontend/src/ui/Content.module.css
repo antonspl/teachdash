@@ -267,7 +267,7 @@
 }
 
 /* The component sets no outer margin: a paragraph or heading with a display formula (in
-   emphasis or a link too) is its own block formatting context, so no margin of the formula
+   emphasis too) is its own block formatting context, so no margin of the formula
    collapses out of it, through a list item, a quote or the root, at any depth. At the start
    or end of the text only the formula's own empty padding reaches past the box of the text;
    the ink does not. */
@@ -283,7 +283,7 @@
 }
 
 /* A tight list item has no paragraph: the formula group is the item's own child, or a child
-   of the emphasis or link that holds it. It keeps its own edge margin (see `formulaFirst`,
+   of the emphasis that holds it. It keeps its own edge margin (see `formulaFirst`,
    `formulaLast`), and the item contains it the same way: layout containment makes it a block
    formatting context and keeps it a list item, so the marker stays (`display: flow-root`
    would drop the marker, and WebKit ignores the two-keyword `list-item flow-root`). */

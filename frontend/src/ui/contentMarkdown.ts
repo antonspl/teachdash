@@ -329,7 +329,7 @@ function dropUnsafeLinksAndImages(state: StateCore) {
   for (const block of state.tokens) {
     if (block.type !== 'inline' || !block.children) continue
     const kept: Token[] = []
-    let dropping = false
+    const keep: boolean[] = []
     const children = block.children
     for (const [at, child] of children.entries()) {
       if (child.type === 'image') {
@@ -342,18 +342,20 @@ function dropUnsafeLinksAndImages(state: StateCore) {
       } else if (child.type === 'link_open') {
         // A link whose label holds a display formula is dropped (its label stays): the
         // formula keeps its own keyboard-reachable scroll region (R6).
+        // The search runs to the matching close (links can nest, e.g. an autolink in a label).
         let end = at + 1
-        while (end < children.length && children[end].type !== 'link_close')
-          end++
+        for (let depth = 1; end < children.length; end++) {
+          if (children[end].type === 'link_open') depth++
+          else if (children[end].type === 'link_close' && --depth === 0) break
+        }
         const formula = children
           .slice(at + 1, end)
           .some((token) => token.type === 'math_display')
-        if (isWebLink(String(child.attrGet('href') ?? '')) && !formula) {
-          kept.push(child)
-        } else dropping = true
+        const open = isWebLink(String(child.attrGet('href') ?? '')) && !formula
+        keep.push(open)
+        if (open) kept.push(child)
       } else if (child.type === 'link_close') {
-        if (dropping) dropping = false
-        else kept.push(child)
+        if (keep.pop()) kept.push(child)
       } else {
         kept.push(child)
       }

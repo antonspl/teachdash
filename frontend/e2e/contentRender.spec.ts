@@ -743,12 +743,12 @@ const MATRIX: Row[] = [
     pairs: ['text-ink', 'ink-text'],
   },
   {
-    name: 'link: alone at both edges',
+    name: 'dropped link: alone at both edges',
     text: '[$$a$$](https://x)',
     pairs: [],
   },
   {
-    name: 'link: alone, mid-text',
+    name: 'dropped link: alone, mid-text',
     text: 'Intro\n\n[$$a$$](https://x)\n\nNext',
     pairs: ['text-ink', 'ink-text'],
   },
@@ -763,7 +763,7 @@ const MATRIX: Row[] = [
     pairs: ['text-ink', 'ink-text'],
   },
   {
-    name: 'link: first with text after, at the start',
+    name: 'dropped link: first with text after, at the start',
     text: '[$$a$$](https://x) after',
     pairs: ['ink-text'],
   },
@@ -799,7 +799,7 @@ const MATRIX: Row[] = [
     across: [0, 1],
   },
   {
-    name: 'link in a tight list: first with text after',
+    name: 'dropped link in a tight list: first with text after',
     text: '- [$$a$$](https://x) after\n- two',
     pairs: ['ink-text'],
   },
@@ -823,7 +823,7 @@ const MATRIX: Row[] = [
     across: [0, 1],
   },
   {
-    name: 'tight, descenders and Ё around: link in the middle one',
+    name: 'tight, descenders and Ё around: dropped link in the middle one',
     text: '- gypsy jug\n- [$$a$$](https://x)\n- Ёлка Йод',
     pairs: ['text-ink', 'ink-text'],
     across: [0, 1],
