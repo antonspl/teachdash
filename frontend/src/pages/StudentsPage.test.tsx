@@ -15,6 +15,7 @@ import en from '../i18n/en.json'
 import ru from '../i18n/ru.json'
 import buttonStyles from '../ui/Button.module.css'
 import badgeStyles from '../ui/StatusBadge.module.css'
+import { waitForFocus } from '../test-focus'
 
 const fetchMock = vi.fn()
 
@@ -819,6 +820,9 @@ test('[web-teacher-students/R2-S1] The teacher adds a student', async () => {
   expect(
     followAfter(studentRow('Zoe Young')).getByDisplayValue(ZOE_LINK),
   ).toBeTruthy()
+  await waitForFocus(() =>
+    screen.getByRole('button', { name: en.students.add }),
+  )
   expect(document.activeElement).toBe(
     screen.getByRole('button', { name: en.students.add }),
   )
@@ -1075,6 +1079,7 @@ test('[web-teacher-students/R2-S9] Cancelling the dialog', async () => {
     // then
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(calls(ADD)).toHaveLength(0)
+    await waitForFocus(opener)
     expect(document.activeElement).toBe(opener)
     await openDialog()
     expect(nameField().value).toBe('')

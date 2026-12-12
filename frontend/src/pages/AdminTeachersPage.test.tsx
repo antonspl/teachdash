@@ -26,6 +26,7 @@ import iconStyles from '../ui/icons.module.css'
 import linkStyles from '../ui/TextLink.module.css'
 import badgeStyles from '../ui/StatusBadge.module.css'
 import { readFileSync } from 'node:fs'
+import { waitForFocus } from '../test-focus'
 
 const fetchMock = vi.fn()
 
@@ -584,6 +585,7 @@ test('[web-admin-teachers/R2-S7] Cancelling the dialog', async () => {
     // then
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(calls('POST')).toHaveLength(0)
+    await waitForFocus(opener)
     expect(document.activeElement).toBe(opener)
     await openDialog()
     expect(
@@ -955,6 +957,7 @@ test('[web-admin-teachers/R4-S8] Focus moves into the dialog and back', async ()
     }),
   )
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitForFocus(opener)
   expect(document.activeElement).toBe(opener)
 })
 
@@ -1408,6 +1411,7 @@ test('A native close while not deactivating closes the confirm dialog', async ()
 
   // then
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitForFocus(opener)
   expect(document.activeElement).toBe(opener)
 })
 

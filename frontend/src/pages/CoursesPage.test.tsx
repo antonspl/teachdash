@@ -12,6 +12,7 @@ import '../i18n'
 import { App } from '../App'
 import en from '../i18n/en.json'
 import { setWide } from '../test-viewport'
+import { waitForFocus } from '../test-focus'
 
 const fetchMock = vi.fn()
 
@@ -381,6 +382,7 @@ test('[web-content-structure/R2-S2] A course is created without a target languag
   expect(screen.getByRole('status').textContent).toBe(
     'Course “Reading club” added.',
   )
+  await waitForFocus(add)
   expect(document.activeElement).toBe(add)
 })
 
@@ -662,6 +664,7 @@ test('[web-content-structure/R2-S11] Cancel and Escape close the dialog without 
       fireEvent(dialog, new Event('cancel', { cancelable: true }))
     }
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitForFocus(add)
     expect(document.activeElement).toBe(add)
   }
   expect(calls('POST', 'teacher/courses')).toHaveLength(0)

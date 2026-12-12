@@ -12,6 +12,7 @@ import '../i18n'
 import { App } from '../App'
 import en from '../i18n/en.json'
 import { setWide } from '../test-viewport'
+import { waitForFocus } from '../test-focus'
 
 const fetchMock = vi.fn()
 
@@ -432,10 +433,12 @@ test('[web-course-students/R1-S14] Keeping the student closes the dialog without
   let { dialog, opener } = await openUnassign('Anna Smith')
   fireEvent.click(within(dialog).getByRole('button', { name: c.unassign.keep }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitForFocus(opener)
   expect(document.activeElement).toBe(opener)
   ;({ dialog, opener } = await openUnassign('Boris Ivanov'))
   fireEvent(dialog, new Event('cancel', { cancelable: true }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitForFocus(opener)
   expect(document.activeElement).toBe(opener)
   expect(
     fetchMock.mock.calls.some((call) => call[1]?.method === 'DELETE'),
@@ -1080,6 +1083,7 @@ test('[web-course-students/R1-S10] The student list of the dialog cannot be load
   )
   fireEvent.click(within(all.dialog).getByRole('button', { name: ad.close }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitForFocus(assignButton)
   expect(document.activeElement).toBe(assignButton())
 })
 
@@ -1169,11 +1173,13 @@ test('[web-course-students/R1-S12] Cancel and Escape close the assign dialog wit
   await waitFor(() => expect(offered()).toHaveLength(3))
   fireEvent.click(within(dialog).getByRole('button', { name: ad.cancel }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitForFocus(opener)
   expect(document.activeElement).toBe(opener)
 
   ;({ dialog, opener } = await openAssign())
   fireEvent(dialog, new Event('cancel', { cancelable: true }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitForFocus(opener)
   expect(document.activeElement).toBe(opener)
 
   // A second Escape: Chrome closes the dialog by itself, which the guard ignores once
@@ -1182,6 +1188,7 @@ test('[web-course-students/R1-S12] Cancel and Escape close the assign dialog wit
   fireEvent(dialog, new Event('cancel', { cancelable: true }))
   fireEvent(dialog, new Event('close'))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitForFocus(opener)
   expect(document.activeElement).toBe(opener)
   fireEvent.click(unassignButton('Anna Smith'))
   expect(await screen.findByRole('dialog')).toBeTruthy()
@@ -1227,6 +1234,7 @@ test('[web-course-students/R1-S12] A late list answer after close or reopen chan
   const closing = await openAssign()
   fireEvent(closing.dialog, new Event('cancel', { cancelable: true }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitForFocus(assignButton)
   late.release(problem(500, 'INTERNAL_ERROR'))
   await new Promise((resolve) => setTimeout(resolve, 20))
   expect(screen.queryByRole('alert')).toBeNull()
