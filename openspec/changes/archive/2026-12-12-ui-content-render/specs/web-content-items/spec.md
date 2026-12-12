@@ -2,7 +2,7 @@
 
 ### Requirement: R4 Markdown rendering
 
-The shared content renderer SHALL turn a teacher's Markdown text into safe HTML: a fixed CommonMark and table subset, raw HTML shown as literal text, links only for `http` and `https` (others shown as their label) that open in a new tab and say so (a link whose label holds a display formula is shown as its label), images shown as alt text, headings placed from a level given by the caller, the content language on its root, text over a size cap shown as plain text, and nothing for empty text.
+The shared content renderer SHALL turn a teacher's Markdown text into safe HTML: a fixed CommonMark and table subset, raw HTML shown as literal text, links only for `http` and `https` (others shown as their label) that open in a new tab and say so (a link whose label holds a display formula is shown as its label, and a link inside a kept link is shown as its label, so only the outer link stays a link), images shown as alt text, headings placed from a level given by the caller, the content language on its root, text over a size cap shown as plain text, and nothing for empty text.
 
 #### Scenario: web-content-items/R4-S1 The Markdown subset is rendered as elements
 - **GIVEN** the renderer with the language `en`
@@ -48,9 +48,9 @@ The shared content renderer SHALL turn a teacher's Markdown text into safe HTML:
 
 #### Scenario: web-content-items/R4-S8 An image is shown as its alt text
 - **GIVEN** the renderer
-- **WHEN** it renders `![a cat on a mat](https://example.com/cat.png)`, `![](https://example.com/empty.png)`, `![x](data:image/png;base64,AAAA)` and `![a *b* [l](javascript:x) c](https://example.com/u.png)`
-- **THEN** the root shows "a cat on a mat", "x" and "a b l c" as plain text (not `![x](...)` and not the address) and shows nothing for the empty alt text
-- **AND** the root contains no `img`, `em` or `a` element and makes no request for any of the four addresses
+- **WHEN** it renders `![a cat on a mat](https://example.com/cat.png)`, `![](https://example.com/empty.png)`, `![x](data:image/png;base64,AAAA)`, `![a *b* [l](javascript:x) c](https://example.com/u.png)`, `![Tom &amp; Jerry](https://example.com/t.png)` and `![costs \$5](https://example.com/c.png)`
+- **THEN** the root shows "a cat on a mat", "x", "a b l c", "Tom & Jerry" and "costs $5" as plain text (not `![x](...)` and not the address) and shows nothing for the empty alt text
+- **AND** the root contains no `img`, `em` or `a` element and makes no request for any of the six addresses
 
 #### Scenario: web-content-items/R4-S9 Heading levels follow the level given by the caller
 - **GIVEN** the renderer with a heading level of 3
@@ -102,6 +102,12 @@ The shared content renderer SHALL turn a teacher's Markdown text into safe HTML:
 - **WHEN** it renders `Before.`, a blank line, `[$$\frac{a}{b}$$](https://example.com)`, a blank line and `After.`, and also `See [the proof $$a$$ here](https://example.com).`
 - **THEN** no `a` element is created and the label text shows as plain text
 - **AND** each display formula sits in its own scroll region (`role="group"`, `tabindex="0"`, labelled) as R6 requires
+
+#### Scenario: web-content-items/R4-S17 A link inside a kept link is shown as its label
+- **GIVEN** the renderer
+- **WHEN** it renders `[see <https://b.com> here](https://a.com)`
+- **THEN** there is exactly one `a` element, its `href` is `https://a.com`, and no `a` element sits inside another
+- **AND** the whole label "see https://b.com here" and the "(opens in a new tab)" hint are inside that one link (the inner address shows as plain text)
 
 ### Requirement: R5 Formulas
 
@@ -227,7 +233,7 @@ The shared content renderer SHALL lay out its text for reading from the design t
 - **AND** an inline formula has no tab stop
 
 #### Scenario: web-content-items/R6-S4 A wide table, code line and formula do not scroll the page at 360 px
-- **GIVEN** a phone-sized screen of 360 px and the renderer showing a table of five columns with long Cyrillic cells, a code line of 200 characters, a display formula wider than the screen and an unbreakable inline formula wider than the screen
+- **GIVEN** a phone-sized screen of 360 px and the renderer showing a table of five columns with long Cyrillic cells (the last cell of the far, fifth column holds a link `[x](https://e.com)` and an inline formula `$y$`), a code line of 200 characters, a display formula wider than the screen and an unbreakable inline formula wider than the screen
 - **WHEN** the page is shown
 - **THEN** the page has no horizontal scrolling and no element outside a scroll region is wider than the screen
 - **AND** the table, the code block, the display formula and the inline formula each scroll sideways inside their own region and show their whole content when scrolled
