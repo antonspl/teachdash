@@ -38,7 +38,7 @@ change=$(guard_branch)
 guard_synced >/dev/null
 head=$(git rev-parse HEAD)
 top=$(git rev-parse --show-toplevel)
-state_file=${FLOW_STATE_FILE:-$top/.agents/reports/delegated-mode.md}
+state_file=${FLOW_STATE_FILE:-$top/.agents/reports/orchestrator-state.md}
 pr=$(gh pr view --json number --jq .number) || die "could not read the pull request"
 body=$(gh pr view "$pr" --json body --jq .body) || die "could not read the PR description"
 issue=""

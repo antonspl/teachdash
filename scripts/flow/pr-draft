@@ -25,7 +25,7 @@ body=$(sed -e "s#openspec/changes/<name>/#openspec/changes/$name/#" -e "s/^Close
 # An unattended run opens the PR with the engineer's delegation already in it: the
 # state file block of the issue has the text (key `delegation`). The line is written
 # only here, when the PR is created; nothing in this script changes an existing one.
-state_file=${FLOW_STATE_FILE:-$root/.agents/reports/delegated-mode.md}
+state_file=${FLOW_STATE_FILE:-$root/.agents/reports/orchestrator-state.md}
 if state_get "$state_file" "$issue" issue >/dev/null; then
   deleg=$(state_get "$state_file" "$issue" delegation || true)
   gates=$(state_get "$state_file" "$issue" gates || true)
