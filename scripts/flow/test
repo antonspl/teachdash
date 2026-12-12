@@ -908,6 +908,20 @@ SH
   gc_report reviewer 1 "$ra_range2" "Reapproval: $ra_text" "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
   check "gate-check: a re-approval with a file outside backend/src/test/ fails" 1 "$(gc_has 'FAIL re-approval: .*outside backend/src/test/: Prod.java' "$out")"
+  # A production file moved into backend/src/test/ is a rename; its source path counts.
+  mkdir -p "$gc/backend/src/main"
+  echo prod >"$gc/backend/src/main/A.java"
+  git -C "$gc" add backend/src/main/A.java
+  gitc -C "$gc" commit -q -m "add production file"
+  ra_prev3=$(git -C "$gc" rev-parse HEAD)
+  git -C "$gc" mv backend/src/main/A.java backend/src/test/A.java
+  gitc -C "$gc" commit -q -m "move production file into the test tree"
+  git -C "$gc" push -q origin chg 2>/dev/null
+  ra_range3=${ra_prev3:0:7}..$(gc_head)
+  gc_requests_tests "$ra_range3"
+  gc_report reviewer 1 "$ra_range3" "Reapproval: $ra_text" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: a re-approval with a production file moved into backend/src/test/ fails" 1 "$(gc_has 'FAIL re-approval: .*outside backend/src/test/: backend/src/main/A.java' "$out")"
   rm -f "$rep"/reviewer-*.md
   # Back to the earlier head, so later cases see no backend/ change.
   git -C "$gc" reset -q --hard "$ra_start"
@@ -1677,6 +1691,30 @@ if [ "$have_jq" = 1 ]; then
   gc_raw code-gate-reviewer-1.md '{"head":"'"$gc_h"'","sources_skipped":"none","findings":[],"questions":[{"id":"Q1","text":""}],"closes":[]}'
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
   check "findings block: a question without text is UNPARSEABLE" 1 "$(gc_has 'findings block: Q1 has no text' "$out")"
+  gc_raw code-gate-reviewer-1.md '{"head":"'"$gc_h"'","sources_skipped":"none","findings":[],"questions":[],"closes":["x1"]}'
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "findings block: a closes id that is not F<n> or Q<n> is UNPARSEABLE" 1 "$(gc_has 'closes holds something that is not an id' "$out")"
+  gc_raw code-gate-reviewer-1.md '{"head":"'"$gc_h"'","sources_skipped":"none","findings":[],"questions":[],"closes":"F1"}'
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "findings block: a closes that is not a list is UNPARSEABLE" 1 "$(gc_has 'closes is missing or not a list' "$out")"
+  gc_raw code-gate-reviewer-1.md '{"head":"'"$gc_h"'","sources_skipped":"none","questions":[],"closes":[]}'
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "findings block: a missing findings is UNPARSEABLE" 1 "$(gc_has 'findings is missing or not a list' "$out")"
+  gc_raw code-gate-reviewer-1.md '{"head":"'"$gc_h"'","sources_skipped":"none","findings":[],"closes":[]}'
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "findings block: a missing questions is UNPARSEABLE" 1 "$(gc_has 'questions is missing or not a list' "$out")"
+  gc_raw code-gate-reviewer-1.md '{"head":"'"$gc_h"'","sources_skipped":"none","findings":[],"questions":[]}'
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "findings block: a missing closes is UNPARSEABLE" 1 "$(gc_has 'closes is missing or not a list' "$out")"
+  gc_raw code-gate-reviewer-1.md '{"head":"'"$gc_h"'","sources_skipped":"none","findings":[{"severity":"low","mark":"fix-in-pr","class":"x"}],"questions":[],"closes":[]}'
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "findings block: a finding without an F<n> id is UNPARSEABLE" 1 "$(gc_has 'a finding has no id' "$out")"
+  gc_raw code-gate-reviewer-1.md '[]'
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "findings block: a top level that is not an object is UNPARSEABLE" 1 "$(gc_has 'not a JSON object' "$out")"
+  printf '%s\n' '# Report' '' '```findings' "$gc_ok_json" >"$rep/code-gate-reviewer-1.md"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "findings block: an unclosed fence is UNPARSEABLE" 1 "$(gc_has 'the findings block is not closed' "$out")"
   printf '%s\n' '# Report' 'F1 (high, fix-in-pr) a prose line that looks like a finding' 'Closes: F9' 'Sources skipped: none' >"$rep/code-gate-reviewer-1.md"
   { printf '%s\n' 'F2 (high, fix-in-pr) another prose line'; gc_block "$gc_h" "$gc_src"; } >>"$rep/code-gate-reviewer-1.md"
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
@@ -2083,6 +2121,7 @@ for arg in "$@"; do
   prev=$arg
 done
 # pick <kind> <ext>: the fixture of this call number, else the latest earlier one.
+echo "$*" >>"$CW/calls.log"
 pick() {
   n=$(($(cat "$CW/n-$1" 2>/dev/null || echo 0) + 1))
   echo "$n" >"$CW/n-$1"
@@ -2135,6 +2174,9 @@ SH
   cw_jobs "$cw/view-1.json" 1 backend:success frontend:success ci-ok:success
   cw_run code
   check "ci-watch: a green run prints CI green and exits 0" "CI green 0" "$cw_out $cw_rc"
+  check "ci-watch: the head is read with gh pr view <pr> --json headRefOid" 1 "$(grep -c '^pr view 7 --json headRefOid' "$cw/calls.log" | sed 's/^[1-9][0-9]*$/1/')"
+  check "ci-watch: the run is looked up by workflow, head commit and pull_request event" 1 "$(grep -c '^run list --workflow ci.yml --commit abc123 --event pull_request ' "$cw/calls.log" | sed 's/^[1-9][0-9]*$/1/')"
+  check "ci-watch: the run lookup does not use the branch" 0 "$(grep -c -- '--branch' "$cw/calls.log")"
   cw_run tests
   check "ci-watch: the tests gate with backend green prints CI green and exits 0" "CI green 0" "$cw_out $cw_rc"
   cw_run spec
@@ -2165,6 +2207,24 @@ SH
   cw_run code
   check "ci-watch: skipped jobs are ignored" "CI green 0" "$cw_out $cw_rc"
 
+  # A cancelled run that was created later but has a lower id than a live run is skipped.
+  cw_reset
+  printf '[{"databaseId":3,"status":"completed","conclusion":"cancelled","createdAt":"2026-12-01T10:00:00Z"},{"databaseId":5,"status":"completed","conclusion":"success","createdAt":"2026-12-01T09:00:00Z"}]\n' >"$cw/runs-1.json"
+  cw_jobs "$cw/view-1.json" 1 backend:success ci-ok:success
+  cw_run code
+  check "ci-watch: a cancelled run with a lower id than a live run is skipped" "CI green 0" "$cw_out $cw_rc"
+  check "ci-watch: the live run, not the cancelled one, is viewed" "run view 5 --json jobs,attempt" "$(grep '^run view' "$cw/calls.log" | head -n 1 | sed 's/ --jq.*//')"
+  # A live run still in progress is not replaced by a cancelled one with a lower id.
+  printf '[{"databaseId":3,"status":"completed","conclusion":"cancelled","createdAt":"2026-12-01T10:00:00Z"},{"databaseId":5,"status":"in_progress","conclusion":null,"createdAt":"2026-12-01T09:00:00Z"}]\n' >"$cw/runs-1.json"
+  cw_run code
+  check "ci-watch: a cancelled run does not hide a live run in progress" "CI FAIL timeout (running) 1" "$cw_out $cw_rc"
+  # A newer live run wins over an older cancelled one.
+  cw_reset
+  printf '[{"databaseId":3,"status":"completed","conclusion":"cancelled","createdAt":"2026-12-01T08:00:00Z"},{"databaseId":5,"status":"completed","conclusion":"success","createdAt":"2026-12-01T09:00:00Z"}]\n' >"$cw/runs-1.json"
+  cw_jobs "$cw/view-1.json" 1 backend:success ci-ok:success
+  cw_run code
+  check "ci-watch: a newer live run is used over an older cancelled one" "run view 5" "$(grep '^run view' "$cw/calls.log" | head -n 1 | cut -c1-10)"
+
   # One rerun after an infrastructure failure, then green.
   cw_reset
   cw_run_json "$cw/runs-1.json" 5 completed '"failure"'
@@ -2175,6 +2235,15 @@ SH
   cw_run code
   check "ci-watch: one rerun after an install failure, then green" "CI green 0" "$cw_out $cw_rc"
   check "ci-watch: the rerun is gh run rerun <id> --failed" "run rerun 5 --failed" "$(cat "$cw/reruns.log")"
+
+  # The rerun is made, but the run view still shows attempt 1: wait, do not read it as the result.
+  cw_reset
+  cw_run_json "$cw/runs-1.json" 5 completed '"failure"'
+  cw_jobs "$cw/view-1.json" 1 backend:failure:"Start the stack" ci-ok:failure
+  cw_jobs "$cw/view-2.json" 1 backend:failure:"Start the stack" ci-ok:failure
+  cw_jobs "$cw/view-3.json" 2 backend:success ci-ok:success
+  cw_run code
+  check "ci-watch: attempt 1 still listed after the rerun is waited out, then green" "CI green 0 1" "$cw_out $cw_rc $(wc -l <"$cw/reruns.log" | tr -d ' ')"
 
   # Image pull failure on attempt 1, again on attempt 2: no second rerun.
   cw_reset
@@ -2214,8 +2283,13 @@ SH
   cw_run_json "$cw/runs-1.json" 5 completed '"failure"'
   cw_jobs "$cw/view-1.json" 1 backend:failure:"Install browsers" ci-ok:failure
   cw_run_json "$cw/runs-2.json" 5 in_progress null
+  # Poll 1 sees the failure and reruns at waited=0 in the old shape; here the rerun is on
+  # poll 2 (waited=1), so a reset of the counter would add polls.
+  cw_run_json "$cw/runs-1.json" 5 in_progress null
+  cw_run_json "$cw/runs-2.json" 5 completed '"failure"'
+  cw_run_json "$cw/runs-3.json" 5 in_progress null
   CW_LIMIT=2 cw_run code
-  check "ci-watch: the limit does not reset after a rerun" "CI FAIL timeout (running) 1 1" "$cw_out $cw_rc $(wc -l <"$cw/reruns.log" | tr -d ' ')"
+  check "ci-watch: the limit does not reset after a rerun" "CI FAIL timeout (running) 1 1 3" "$cw_out $cw_rc $(wc -l <"$cw/reruns.log" | tr -d ' ') $(grep -c '^run list' "$cw/calls.log")"
 
   # The head moved between polls.
   cw_reset

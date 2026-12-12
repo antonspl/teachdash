@@ -32,5 +32,4 @@ the sections it reads, by their headings. Do not read the constitution all at on
   requires it. The reviewer checks this.
 - Never tick a gate box in the PR description and never write an approval comment
   ("spec approved" and so on), except the engineer, and the main agent through
-  `scripts/flow/gate-approve` under a delegation as `openspec/workflow.md` says. Only the engineer approves, or the main agent under a
-  delegation as `openspec/workflow.md` says.
+  `scripts/flow/gate-approve` under a delegation as `openspec/workflow.md` says.
