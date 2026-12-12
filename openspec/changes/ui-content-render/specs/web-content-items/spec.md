@@ -105,7 +105,7 @@ The shared content renderer SHALL render `$...$` inline and `$$...$$` display fo
 - **GIVEN** the renderer
 - **WHEN** it renders `The root is $x = \frac{-b}{2a}$ here.`
 - **THEN** the paragraph holds the text "The root is ", one KaTeX formula element with the fraction drawn, and the text " here."
-- **AND** the formula is inline, not a block (in a browser it sits on the line of the text, with the same top as the words around it), and the TeX source is not shown as text
+- **AND** the formula is inline, not a block (in a browser it sits on the same line as the text around it, and the paragraph stays one line where it fits), and the TeX source is not shown as text
 
 #### Scenario: web-content-items/R5-S2 A display formula is its own block
 - **GIVEN** the renderer
@@ -145,7 +145,7 @@ The shared content renderer SHALL render `$...$` inline and `$$...$$` display fo
 #### Scenario: web-content-items/R5-S8 A huge size is limited
 - **GIVEN** the renderer
 - **WHEN** it renders `$\rule{1000em}{1em}$` and `$\hspace{1000em}x$`
-- **THEN** the drawn width of each, measured in a browser, is at most 10em of the formula's font size
+- **THEN** the drawn width of the rule and the drawn width of the space, each measured in a browser, is at most 10em of the formula's font size
 - **AND** the formula does not widen the page
 
 #### Scenario: web-content-items/R5-S9 A broken formula shows its source in an error node
