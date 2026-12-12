@@ -8,7 +8,7 @@ If any item needs production code in `frontend/src`, stop that item and report t
 
 ## 1. Item 1: PasswordHints R14-S9 (verify only)
 
-- [ ] 1.1 Confirm `[web-client/R14-S9]` is fixed on main by 1d332cdc (PR #311; `PasswordHints.test.tsx` waits for `/languages` before `callsBefore`); no code change. Proof: `for i in $(seq 30); do npx vitest run src/pages/PasswordHints.test.tsx || break; done` passes 30 of 30; "Proofs" points to 1d332cdc. Limit, said in "Proofs": there is no before-rate (the flake was fixed before research), so 30 of 30 shows only that the fix holds; the argument is the commit.
+- [x] 1.1 Confirm `[web-client/R14-S9]` is fixed on main by 1d332cdc (PR #311; `PasswordHints.test.tsx` waits for `/languages` before `callsBefore`); no code change. Proof: `for i in $(seq 30); do npx vitest run src/pages/PasswordHints.test.tsx || break; done` passes 30 of 30; "Proofs" points to 1d332cdc. Limit, said in "Proofs": there is no before-rate (the flake was fixed before research), so 30 of 30 shows only that the fix holds; the argument is the commit.
 
 ## 2. Item 2: the lost fill on phone-safari (e2e)
 
@@ -19,7 +19,7 @@ If any item needs production code in `frontend/src`, stop that item and report t
 
 ## 3. Item 3: sessionEnded fixture (Vitest)
 
-- [ ] 3.1 In `src/auth/sessionEnded.test.tsx`, next to the `/api/student/courses` line, answer the exact URL `/api/teacher/courses?page=0&size=100` with `{ items: [], total: 0 }` in the same style; no assertion or scenario change. Proof: before the edit, `for i in $(seq 20); do npx vitest run src/auth/sessionEnded.test.tsx; done` fails some runs (4 of 20 at research); after it, 20 of 20 pass.
+- [x] 3.1 In `src/auth/sessionEnded.test.tsx`, next to the `/api/student/courses` line, answer the exact URL `/api/teacher/courses?page=0&size=100` with `{ items: [], total: 0 }` in the same style; no assertion or scenario change. Proof: before the edit, `for i in $(seq 20); do npx vitest run src/auth/sessionEnded.test.tsx; done` fails some runs (4 of 20 at research); after it, 20 of 20 pass.
 
 ## 4. Item 4: `waitForFocus` for the dialog tests (Vitest)
 
