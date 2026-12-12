@@ -31,13 +31,14 @@ function theoryText(item: Item): string {
   return typeof text === 'string' ? text : ''
 }
 
-// The actions of the head: "Up" and "Down" move the item, "Delete" is a seam until group 9.
-// The page reads the buttons through the refs to give focus (R3-S8, R3-S9).
+// The actions of the head: "Up" and "Down" move the item, "Delete" opens the page's dialog.
+// The page reads the buttons through the refs to give focus (R3-S8, R3-S9, R3-S15).
 export type EditorActions = {
   onMove?: (direction: 'up' | 'down') => void
   onDelete?: () => void
   registerUp?: (element: HTMLButtonElement | null) => void
   registerDown?: (element: HTMLButtonElement | null) => void
+  registerDelete?: (element: HTMLButtonElement | null) => void
 }
 
 // The head of the open item: the type icon, the heading and the position line, then the
@@ -92,6 +93,7 @@ function EditorHead({
   )
   const deleteButton = (
     <Button
+      ref={(element) => actions.registerDelete?.(element)}
       variant="muted"
       ariaLabel={t('items.delete.actionFor', { title: heading })}
       onClick={() => actions.onDelete?.()}

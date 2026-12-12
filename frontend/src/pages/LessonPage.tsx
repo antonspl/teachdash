@@ -8,7 +8,7 @@ import {
 } from 'react-router'
 import { ApiError, messageForCode } from '../api/client'
 import { getCourse } from '../api/courses'
-import { createItem, moveItem, type Item } from '../api/items'
+import { createItem, deleteItem, moveItem, type Item } from '../api/items'
 import { listLessons, type Lesson } from '../api/lessons'
 import { listParts, movePart, type Part } from '../api/parts'
 import { FrameBanner, OWN_QUERY_CHANGE } from '../ui/AppFrame'
@@ -19,7 +19,7 @@ import { LessonTree, type TreeParts } from '../ui/LessonTree'
 import { EditorPane, type EditorView } from '../ui/EditorPane'
 import { BuilderBody, Page } from '../ui/Page'
 import { ItemPicker, useItemPicker, type PickerType } from '../ui/ItemPicker'
-import { ItemsBody } from '../ui/ItemRows'
+import { ItemsBody, itemTypeKey } from '../ui/ItemRows'
 import { LiveStatus } from '../ui/LiveStatus'
 import { AddPartRow, PartHead, PartList } from '../ui/PartOutline'
 import { StatusMessage } from '../ui/StatusMessage'
@@ -33,6 +33,7 @@ import {
   DeletePartDialog,
   RenamePartDialog,
 } from './PartDialogs'
+import { DeleteItemDialog } from './ItemDialogs'
 import { useItems, type PartItems } from './useItems'
 import { useLessonTree } from './useLessonTree'
 
@@ -638,6 +639,8 @@ function LessonView({
     if (itemGone) {
       // The row and the selection go at once; the list follows and keeps the notice.
       items.remove(partId, item.id)
+      // The focus waits for the outline (a phone shows it once the address is replaced).
+      deleteFocus.current = { partId, neighbour }
       const params = new URLSearchParams(location.search)
       params.delete('item')
       void navigate(
@@ -666,19 +669,88 @@ function LessonView({
       ) {
         return
       }
-      if (itemGone) {
-        const row = Array.from(
-          body.current?.querySelectorAll<HTMLElement>('[data-item-id]') ?? [],
-        ).find((element) => element.dataset.itemId === neighbour)
-        ;(row ?? addItems.get(partId))?.focus()
-        return
-      }
+      if (itemGone) return
       const pressed = headButtons.get(direction)
       const target =
         pressed && !pressed.disabled ? pressed : headButtons.get(other)
       ;(target ?? editorHeading.current)?.focus()
     }
     setSettled((count) => count + 1)
+  }
+
+  // The item whose delete dialog is open, with what the dialog shows (frozen at the press).
+  const [deletingItem, setDeletingItem] = useState<{
+    itemId: string
+    partId: string
+    index: number
+    heading: string
+    total: number
+    partTitle: string
+    opener: HTMLElement | null
+  }>()
+  // The editor head's "Delete": the dialog's opener, and its focus fallback when the head was
+  // rebuilt by a layout switch while the dialog was open.
+  const deleteHead = useRef<HTMLButtonElement | null>(null)
+  // Where focus goes once the dialog is gone: the next row of the part, else the previous,
+  // else its "Add item" (R3-S17 to R3-S19, R3-S21). Taken by the effect below as soon as the
+  // outline is shown.
+  const deleteFocus = useRef<{ partId: string; neighbour?: string }>(undefined)
+
+  // "Delete" of the editor head opens the dialog; a running item or part request ignores it.
+  function onDeleteItem() {
+    if (selection?.kind !== 'found' || moveLocked()) return
+    const part = parts?.find((entry) => entry.id === selection.partId)
+    if (!part) return
+    const { item } = selection
+    setDeletingItem({
+      itemId: item.id,
+      partId: part.id,
+      index: selection.index,
+      heading: item.title?.trim()
+        ? item.title
+        : t(`items.types.${itemTypeKey(item.type)}.full`),
+      total: selection.count,
+      partTitle: part.title,
+      opener: deleteHead.current,
+    })
+  }
+
+  // The confirm of the dialog. The request and the list reload that follows run under the one
+  // item guard. A 404 is the item already gone (R3-S21): the same removal, with the alert of
+  // R3-S13 and no "Item deleted." A failure throws back into the dialog, which stays open.
+  async function deleteOpenItem(target: NonNullable<typeof deletingItem>) {
+    const release = items.hold()
+    if (!release) return
+    reveal.markAction(target.partId)
+    setMoveFailedFor(undefined)
+    setAnnouncement('')
+    const shown = items.of(target.partId)
+    const rows = shown?.status === 'ready' ? shown.items : []
+    const neighbour = rows[target.index + 1]?.id ?? rows[target.index - 1]?.id
+    let itemGone = false
+    try {
+      await deleteItem(courseId, lessonId, target.partId, target.itemId)
+    } catch (failure) {
+      if (!isNotFound(failure)) {
+        release()
+        throw failure
+      }
+      itemGone = true
+    }
+    if (!mounted.current) return
+    items.remove(target.partId, target.itemId, itemGone)
+    // The editor's entry is replaced by the outline address: Back never reopens the item.
+    const params = new URLSearchParams(location.search)
+    params.delete('item')
+    void navigate(
+      { pathname: location.pathname, search: params.toString() },
+      { replace: true, state: withoutMarker(location.state) },
+    )
+    if (!itemGone) setAnnouncement(t('items.deleted'))
+    deleteFocus.current = { partId: target.partId, neighbour }
+    setDeletingItem(undefined)
+    await items.reload(target.partId, itemGone)
+    release()
   }
 
   // A row was chosen: the id goes to the address, replacing the entry from 64rem (one entry
@@ -786,6 +858,10 @@ function LessonView({
       if (element) headButtons.set('down', element)
       else headButtons.delete('down')
     },
+    onDelete: onDeleteItem,
+    registerDelete: (element: HTMLButtonElement | null) => {
+      deleteHead.current = element
+    },
   }
   const moveNotice =
     selection?.kind === 'found' && moveFailedFor === selection.item.id ? (
@@ -816,6 +892,21 @@ function LessonView({
   useEffect(() => {
     pendingFocus.current?.()
     pendingFocus.current = undefined
+  })
+
+  // Focus after an item delete: on a phone it waits for the outline, which the replaced
+  // address brings back. The row is the next, else the previous, else "Add item".
+  useEffect(() => {
+    const target = deleteFocus.current
+    if (!target || (!wide && editorShown)) return
+    deleteFocus.current = undefined
+    const row =
+      target.neighbour === undefined
+        ? undefined
+        : Array.from(
+            body.current?.querySelectorAll<HTMLElement>('[data-item-id]') ?? [],
+          ).find((element) => element.dataset.itemId === target.neighbour)
+    ;(row ?? addItems.get(target.partId))?.focus()
   })
 
   // A reload that finds the lesson gone removes the focused button: the h1 takes the focus.
@@ -1278,6 +1369,18 @@ function LessonView({
             onGone={() =>
               onPartGone(deleting.part.id, () => setDeleting(undefined))
             }
+          />
+        ) : null}
+        {deletingItem ? (
+          <DeleteItemDialog
+            heading={deletingItem.heading}
+            position={deletingItem.index + 1}
+            total={deletingItem.total}
+            partTitle={deletingItem.partTitle}
+            opener={deletingItem.opener}
+            fallbackFocus={deleteHead}
+            send={() => deleteOpenItem(deletingItem)}
+            onCancel={() => setDeletingItem(undefined)}
           />
         ) : null}
         {drawerShown ? (

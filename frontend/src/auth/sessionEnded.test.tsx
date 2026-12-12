@@ -432,3 +432,91 @@ test('[web-content-items/R2-S18] A 401 on the create of an item ends the session
   view.unmount()
   cleanup()
 })
+
+test('[web-content-items/R3-S25] A 401 on a move, a delete or the list request after one ends the session', async () => {
+  const runs = ['move', 'delete', 'reloadAfterMove', 'reloadAfterDelete']
+  for (const failing of runs) {
+    // given a teacher on the editor view of an item, whose one request answers 401
+    let sessionEnded = false
+    let listCalls = 0
+    const itemsPath = 'teacher/courses/c1/lessons/l1/parts/p1/items'
+    const row = (id: string, position: number) => ({
+      id,
+      type: 'theory',
+      title: null,
+      payload: { text: `Item ${position}` },
+      position,
+      version: 1,
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    })
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      const path = url.replace('/api/', '')
+      const key = `${init?.method ?? 'GET'} ${path}`
+      if (path === 'me') {
+        return Promise.resolve(
+          sessionEnded
+            ? problem(401, 'UNAUTHENTICATED')
+            : userResponse('TEACHER'),
+        )
+      }
+      if (
+        (failing === 'move' && key === `PATCH ${itemsPath}/i1/position`) ||
+        (failing === 'delete' && key === `DELETE ${itemsPath}/i1`)
+      ) {
+        sessionEnded = true
+        return Promise.resolve(problem(401, 'UNAUTHENTICATED'))
+      }
+      if (key === `PATCH ${itemsPath}/i1/position`) {
+        return Promise.resolve(Response.json(row('i1', 2)))
+      }
+      if (key === `DELETE ${itemsPath}/i1`) {
+        return Promise.resolve(new Response(null, { status: 204 }))
+      }
+      if (key === `GET ${itemsPath}`) {
+        listCalls++
+        if (listCalls > 1 && failing.startsWith('reload')) {
+          sessionEnded = true
+          return Promise.resolve(problem(401, 'UNAUTHENTICATED'))
+        }
+        return Promise.resolve(Response.json([row('i1', 1), row('i2', 2)]))
+      }
+      if (path === 'teacher/courses/c1/lessons') {
+        return Promise.resolve(
+          Response.json([{ id: 'l1', title: 'Greetings', position: 1 }]),
+        )
+      }
+      if (path === 'teacher/courses/c1/lessons/l1/parts') {
+        return Promise.resolve(
+          Response.json([{ id: 'p1', title: 'Vocabulary', position: 1 }]),
+        )
+      }
+      return Promise.resolve(
+        Response.json({
+          id: 'c1',
+          title: 'English B1',
+          instructionLanguage: 'en',
+        }),
+      )
+    })
+    Element.prototype.scrollIntoView = vi.fn()
+    const view = open('/teacher/courses/c1/lessons/l1?item=i1')
+    await screen.findByRole('heading', { level: 2, name: 'Theory' })
+
+    // when the teacher moves or deletes the item
+    if (failing.endsWith('Delete') || failing === 'delete') {
+      fireEvent.click(screen.getByRole('button', { name: 'Delete: Theory' }))
+      fireEvent.click(
+        screen.getByRole('button', { name: en.items.delete.confirm }),
+      )
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: 'Down: Theory' }))
+    }
+
+    // then the session-ended flow runs and the login page is shown
+    await screen.findByText(en.login.sessionEnded)
+    expect(window.location.pathname, failing).toBe('/login')
+    view.unmount()
+    cleanup()
+  }
+})

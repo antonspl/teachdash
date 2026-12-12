@@ -169,8 +169,9 @@ export function useItems(
     return request(partId, true, gone ? 'gone' : undefined)
   }
 
-  // An item the backend no longer has leaves the rows at once (the list follows).
-  function remove(partId: string, itemId: string) {
+  // An item leaves the rows at once (the list follows). `gone`: the backend no longer had
+  // it, so the notice of R3-S13 stays above the rows; a delete that answered 204 shows none.
+  function remove(partId: string, itemId: string, gone = true) {
     setState((current) => {
       const entry = current[partId]
       if (entry?.status !== 'ready') return current
@@ -179,7 +180,7 @@ export function useItems(
         [partId]: {
           ...entry,
           items: entry.items.filter((other) => other.id !== itemId),
-          notice: 'gone',
+          notice: gone ? 'gone' : entry.notice,
         },
       }
     })

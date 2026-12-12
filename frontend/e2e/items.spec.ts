@@ -2468,11 +2468,12 @@ async function openMovable(
     patch?: (route: Route, apply: () => Row) => Promise<void> | void
     list?: (route: Route, count: number) => Promise<void> | void
     p2?: Row[]
+    rows?: Row[]
     query?: string
   } = {},
 ) {
   const server = {
-    rows: [
+    rows: options.rows ?? [
       item('i1', 'Item A', 1),
       item('i2', 'Item B', 2),
       item('i3', 'Item C', 3),
@@ -2510,7 +2511,7 @@ async function openMovable(
   await page.goto(
     `/teacher/courses/c1/lessons/l1${options.query ?? '?item=i2'}`,
   )
-  await expect(rowsOf(page)).toHaveCount(3)
+  await expect(rowsOf(page)).toHaveCount(server.rows.length)
   return server
 }
 
@@ -2824,4 +2825,327 @@ test('[web-content-items/R3-S26] While a part move runs the editor head and ever
   await expect(downOf(page)).toBeEnabled()
   await downOf(page).click()
   await expect.poll(() => server.patches).toEqual([{ position: 3 }])
+})
+
+// ---- Delete an item (task 9.1): the dialog of the editor head ----
+
+// `openMovable` with the delete answered too: `del` takes over the answer, `remove` drops the
+// row of the server. `deletes` holds the ids that were sent.
+async function openDeletable(
+  page: Page,
+  options: Parameters<typeof openMovable>[1] & {
+    del?: (route: Route, remove: () => void) => Promise<void> | void
+  } = {},
+) {
+  const { del, ...rest } = options
+  const server = await openMovable(page, rest)
+  const deletes: string[] = []
+  await page.route(`${itemsUrl('p1')}/*`, async (route) => {
+    if (route.request().method() !== 'DELETE') return route.fallback()
+    const id = new URL(route.request().url()).pathname.split('/').at(-1)!
+    deletes.push(id)
+    const remove = () => {
+      server.rows = server.rows.filter((row) => row.id !== id)
+    }
+    if (del) return del(route, remove)
+    remove()
+    await route.fulfill({ status: 204 })
+  })
+  return Object.assign(server, { deletes })
+}
+
+const deleteOf = (page: Page) =>
+  editorOf(page).getByRole('button', { name: /^Delete:/ })
+const dialogOf = (page: Page) => page.getByRole('dialog')
+const keepOf = (page: Page) =>
+  dialogOf(page).getByRole('button', { name: 'Keep item' })
+const confirmOf = (page: Page) =>
+  dialogOf(page).getByRole('button', { name: /^(Delete item|Deleting…)$/ })
+const countOf = (page: Page, text: string) =>
+  expect(part(page, 'p1')).toContainText(text)
+
+test('[web-content-items/R3-S14] "Delete" opens a plain dialog with the position line, then the text, "Keep item" first and focused, in English and in Russian', async ({
+  page,
+}) => {
+  const server = await openDeletable(page)
+  const writes = trackWrites(page)
+
+  await deleteOf(page).click()
+
+  await expect(
+    dialogOf(page).getByRole('heading', { name: 'Delete “Theory”?' }),
+  ).toBeVisible()
+  await expect(dialogOf(page).locator('p')).toHaveText([
+    'Item 2 of 3 in “Vocabulary”',
+    'The item is deleted. This cannot be undone.',
+  ])
+  const names = await dialogOf(page)
+    .getByRole('button')
+    .evaluateAll((buttons) => buttons.map((button) => button.textContent))
+  expect(names.slice(-2)).toEqual(['Keep item', 'Delete item'])
+  await expect(keepOf(page)).toBeFocused()
+  expect(writes).toEqual([])
+  expect(server.deletes).toEqual([])
+  // the buttons keep clear space between them (8px: `--space-button-gap`)
+  const [keep, confirm] = await Promise.all([
+    keepOf(page).boundingBox(),
+    confirmOf(page).boundingBox(),
+  ])
+  expect(confirm!.x - (keep!.x + keep!.width)).toBeGreaterThanOrEqual(8)
+
+  await useRussianUi(page)
+  await editorOf(page)
+    .getByRole('button', { name: /^Удалить: / })
+    .click()
+
+  await expect(
+    dialogOf(page).getByRole('heading', { name: 'Удалить «Теория»?' }),
+  ).toBeVisible()
+  await expect(dialogOf(page).locator('p')).toHaveText([
+    'Элемент 2 из 3 в части «Vocabulary»',
+    'Элемент будет удалён. Это действие нельзя отменить.',
+  ])
+  await expect(
+    dialogOf(page).getByRole('button', { name: 'Оставить элемент' }),
+  ).toBeFocused()
+  await expect(
+    dialogOf(page).getByRole('button', { name: 'Удалить элемент' }),
+  ).toBeVisible()
+})
+
+test('[web-content-items/R3-S15] "Keep item" closes the dialog with no request and focus on the head\'s "Delete"', async ({
+  page,
+}) => {
+  await openDeletable(page)
+  const writes = trackWrites(page)
+  await deleteOf(page).click()
+
+  await keepOf(page).click()
+
+  await expect(dialogOf(page)).toHaveCount(0)
+  await expect(deleteOf(page)).toBeFocused()
+  expect(writes).toEqual([])
+})
+
+test('[web-content-items/R3-S16] Escape closes the dialog with no request and focus on the head\'s "Delete"', async ({
+  page,
+}) => {
+  await openDeletable(page)
+  const writes = trackWrites(page)
+  await deleteOf(page).click()
+
+  await page.keyboard.press('Escape')
+
+  await expect(dialogOf(page)).toHaveCount(0)
+  await expect(deleteOf(page)).toBeFocused()
+  expect(writes).toEqual([])
+})
+
+test('[web-content-items/R3-S17] A deleted item is removed at once, the selection clears, the status is announced, the list is requested again and focus goes to the next row', async ({
+  page,
+}) => {
+  const held = gate()
+  const server = await openDeletable(page, {
+    list: async (route) => {
+      await held.opened
+      await route.fulfill({
+        json: [item('i1', 'Item A', 1), item('i3', 'Item C', 2)],
+      })
+    },
+  })
+  await deleteOf(page).click()
+
+  await confirmOf(page).click()
+
+  // the row is gone before the list has answered
+  await expect(dialogOf(page)).toHaveCount(0)
+  expect(await orderOf(page)).toEqual(['Item A', 'Item C'])
+  await countOf(page, '2\u00a0items')
+  await expect(page).not.toHaveURL(/item=/)
+  await expect(pane(page)).toContainText(en.items.editor.empty)
+  await expect(movedStatus(page, en.items.deleted)).toHaveCount(1)
+  await expect(rowsOf(page).nth(1)).toBeFocused()
+  expect(server.deletes).toEqual(['i2'])
+  expect(server.lists).toBe(2)
+  held.release()
+  await expect.poll(() => server.lists).toBe(2)
+
+  await rowsOf(page).nth(1).click()
+  await positionLine(page, 'Item 2 of 2 in “Vocabulary”')
+})
+
+test('[web-content-items/R3-S18] Deleting the last item moves focus to the previous row', async ({
+  page,
+}) => {
+  await openDeletable(page, { query: '?item=i3' })
+  await deleteOf(page).click()
+
+  await confirmOf(page).click()
+
+  await expect(dialogOf(page)).toHaveCount(0)
+  expect(await orderOf(page)).toEqual(['Item A', 'Item B'])
+  await expect(rowsOf(page).nth(1)).toBeFocused()
+})
+
+test('[web-content-items/R3-S19] Deleting the only item shows the empty text and the count "0 items" and focuses "Add item"', async ({
+  page,
+}) => {
+  await openDeletable(page, {
+    rows: [item('i1', 'Item A', 1)],
+    query: '?item=i1',
+  })
+  await deleteOf(page).click()
+
+  await confirmOf(page).click()
+
+  await expect(part(page, 'p1')).toContainText(en.items.empty)
+  await countOf(page, '0\u00a0items')
+  await expect(addOf(page, 'p1')).toBeFocused()
+})
+
+test('[web-content-items/R3-S20] The dialog is locked while the request runs, and a failure stays in it with focus on "Delete item"', async ({
+  page,
+}) => {
+  const held = gate()
+  const server = await openDeletable(page, {
+    del: async (route) => {
+      await held.opened
+      await route.fulfill(problemOf(500, 'INTERNAL_ERROR'))
+    },
+  })
+  await deleteOf(page).click()
+  const before = await confirmOf(page).boundingBox()
+
+  await confirmOf(page).click()
+
+  await expect(confirmOf(page)).toContainText('Deleting…')
+  await expect(confirmOf(page)).toHaveAttribute('aria-busy', 'true')
+  expect((await confirmOf(page).boundingBox())!.width).toBe(before!.width)
+  await expect(keepOf(page)).toBeDisabled()
+  await expect(
+    dialogOf(page).getByRole('button', { name: en.ui.closeDialog }),
+  ).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(dialogOf(page)).toBeVisible()
+  held.release()
+
+  await expect(dialogOf(page).getByRole('alert')).toContainText(
+    'Please try again',
+  )
+  await expect(confirmOf(page)).toHaveText('Delete item')
+  await expect(keepOf(page)).toBeEnabled()
+  await expect(confirmOf(page)).toBeFocused()
+  expect(await orderOf(page)).toEqual(['Item A', 'Item B', 'Item C'])
+  expect(server.deletes).toEqual(['i2'])
+
+  // Keep and Escape close it as before
+  await keepOf(page).click()
+  await expect(dialogOf(page)).toHaveCount(0)
+  await expect(deleteOf(page)).toBeFocused()
+  await deleteOf(page).click()
+  await page.keyboard.press('Escape')
+  await expect(dialogOf(page)).toHaveCount(0)
+  await expect(deleteOf(page)).toBeFocused()
+})
+
+test('[web-content-items/R3-S21] An item that is already gone is removed with the alert, the selection clears and focus goes to the next row', async ({
+  page,
+}) => {
+  const server = await openDeletable(page, {
+    del: (route, remove) => {
+      remove()
+      return route.fulfill(problemOf(404, 'NOT_FOUND'))
+    },
+    list: (route) =>
+      route.fulfill({
+        json: [item('i1', 'Item A', 1), item('i3', 'Item C', 2)],
+      }),
+  })
+  await deleteOf(page).click()
+
+  await confirmOf(page).click()
+
+  await expect(dialogOf(page)).toHaveCount(0)
+  await expect(part(page, 'p1').getByRole('alert')).toHaveText(
+    en.items.errors.gone,
+  )
+  expect(await orderOf(page)).toEqual(['Item A', 'Item C'])
+  await expect(page).not.toHaveURL(/item=/)
+  await expect(pane(page)).toContainText(en.items.editor.empty)
+  await expect(rowsOf(page).nth(1)).toBeFocused()
+  expect(server.lists).toBe(2)
+  // no "Item deleted." for an item somebody else deleted
+  await expect(movedStatus(page, en.items.deleted)).toHaveCount(0)
+})
+
+test('[web-content-items/R3-S22] A failed reload after a delete keeps the remaining rows, focus is on the next row and "Try again" moves it to "Add item"', async ({
+  page,
+}) => {
+  let failing = true
+  await openDeletable(page, {
+    list: (route) =>
+      failing
+        ? route.fulfill(problemOf(500, 'INTERNAL_ERROR'))
+        : route.fulfill({
+            json: [item('i1', 'Item A', 1), item('i3', 'Item C', 2)],
+          }),
+  })
+  await deleteOf(page).click()
+
+  await confirmOf(page).click()
+
+  const alert = part(page, 'p1').getByRole('alert')
+  await expect(alert).toContainText(en.items.loadFailed)
+  expect(await orderOf(page)).toEqual(['Item A', 'Item C'])
+  await expect(rowsOf(page).nth(1)).toBeFocused()
+
+  failing = false
+  await part(page, 'p1').getByRole('button', { name: en.ui.tryAgain }).click()
+
+  await expect(alert).toHaveCount(0)
+  expect(await orderOf(page)).toEqual(['Item A', 'Item C'])
+  await expect(addOf(page, 'p1')).toBeFocused()
+})
+
+test('[web-content-items/R3-S24] In Russian the head, the dialog and the statuses are Russian', async ({
+  page,
+}) => {
+  await openDeletable(page)
+  await useRussianUi(page)
+  const russian = (name: RegExp) => editorOf(page).getByRole('button', { name })
+
+  await expect(russian(/^Вверх: Теория$/)).toBeVisible()
+  await expect(russian(/^Вниз: Теория$/)).toBeVisible()
+  await expect(russian(/^Удалить: Теория$/)).toBeVisible()
+  await positionLine(page, 'Элемент 2 из 3 в части «Vocabulary»')
+
+  await russian(/^Вниз: Теория$/).click()
+  await expect(
+    movedStatus(page, 'Элемент перемещён на позицию 3 из 3.'),
+  ).toHaveCount(1)
+
+  await russian(/^Удалить: Теория$/).click()
+  await dialogOf(page).getByRole('button', { name: 'Удалить элемент' }).click()
+  await expect(movedStatus(page, 'Элемент удалён.')).toHaveCount(1)
+  await expect(dialogOf(page)).toHaveCount(0)
+})
+
+test('[web-content-structure/R9-S25] The part of a deleted item stays shown as the part of the last action until another action is done in another part', async ({
+  page,
+}) => {
+  await openDeletable(page, { p2: [item('d1', 'Dialogue one', 1)] })
+  // the control: with no delete, a selected row of the second part hides the first head
+  await dialogueRow(page).click()
+  await expect(headButton(page, 'Rename', 'Dialogues')).toBeVisible()
+  await expect(headButton(page, 'Rename', 'Vocabulary')).toHaveCount(0)
+
+  await rowsOf(page).nth(1).click()
+  await deleteOf(page).click()
+  await confirmOf(page).click()
+  await expect.poll(() => orderOf(page)).toEqual(['Item A', 'Item C'])
+  await dialogueRow(page).click()
+
+  await expect(headButton(page, 'Rename', 'Dialogues')).toBeVisible()
+  await expect(headButton(page, 'Rename', 'Vocabulary')).toBeVisible()
 })
