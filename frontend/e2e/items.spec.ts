@@ -1123,3 +1123,303 @@ test('[web-content-structure/R9-S33] Tab order across parts skips hidden actions
     ),
   ).toBe(true)
 })
+
+// The editor pane: the third pane from 64rem, read-only (items R1-S18 to R1-S23).
+const pane = (page: Page) => page.getByRole('region', { name: 'Item' })
+
+const p2Items = '**/api/teacher/courses/c1/lessons/l1/parts/p2/items'
+
+test('[web-content-items/R1-S18] With no selection the pane shows the muted prompt at its top, on the surface with a divider on its left edge', async ({
+  page,
+}) => {
+  await openLesson(page, [item('i1', 'Hello', 1)])
+  const editor = pane(page)
+  const prompt = editor.getByText(en.items.editor.empty)
+  await expect(prompt).toBeVisible()
+  await expect(editor.getByRole('heading')).toHaveCount(0)
+  expect(await prompt.evaluate((el) => getComputedStyle(el).color)).toBe(
+    await tokenColour(page, '--color-text-muted'),
+  )
+  expect(
+    await editor.evaluate((el) => {
+      const style = getComputedStyle(el)
+      return [
+        style.backgroundColor,
+        style.borderInlineStartWidth,
+        style.borderInlineStartColor,
+      ]
+    }),
+  ).toEqual([
+    await tokenColour(page, '--color-surface'),
+    '1px',
+    await tokenColour(page, '--color-divider'),
+  ])
+  // at the top and at the start of the pane, not centred
+  const box = (await editor.boundingBox())!
+  const text = (await prompt.boundingBox())!
+  expect(text.y - box.y).toBeLessThan(40)
+  expect(text.x - box.x).toBeLessThan(40)
+})
+
+test('[web-content-items/R1-S19] A selected item shows its head and its text in one column of at most the reading width, start-aligned', async ({
+  page,
+}) => {
+  await openLesson(
+    page,
+    [
+      item('i1', 'First', 1),
+      item('i2', 'Hello, my name is Anna.', 2),
+      item('i3', 'Last', 3),
+    ],
+    '?item=i2',
+  )
+  const editor = pane(page)
+  const heading = editor.getByRole('heading', { level: 2 })
+  await expect(heading).toHaveText('Theory')
+  await expect(heading).toHaveAttribute('tabindex', '-1')
+  await expect(editor.getByText('Item 2 of 3 in “Vocabulary”')).toBeVisible()
+  const body = editor.locator('[lang]')
+  await expect(body).toHaveAttribute('lang', 'en')
+  await expect(body).toHaveText('Hello, my name is Anna.')
+  await expect(
+    editor.locator('input, textarea, button, select, footer'),
+  ).toHaveCount(0)
+  // the box is sunken and rounded; head and box share one column from the pane's start
+  const boxEl = body.locator('xpath=..')
+  expect(
+    await boxEl.evaluate((el) => getComputedStyle(el).backgroundColor),
+  ).toBe(await tokenColour(page, '--color-surface-sunken'))
+  const pane0 = (await editor.boundingBox())!
+  const head = (await heading.boundingBox())!
+  const box = (await boxEl.boundingBox())!
+  expect(box.width).toBeLessThanOrEqual(640)
+  expect(box.x - pane0.x).toBeLessThanOrEqual(24)
+  expect(head.x).toBeGreaterThan(box.x)
+  expect(head.x + head.width).toBeLessThanOrEqual(box.x + box.width)
+  expect(box.y).toBeGreaterThan(head.y + head.height)
+  // the type icon sits left of the heading, centred on its first line
+  const icon = (await editor.locator('svg').first().boundingBox())!
+  expect(icon.x + icon.width).toBeLessThanOrEqual(head.x)
+  const iconMid = icon.y + icon.height / 2
+  expect(Math.abs(iconMid - (head.y + 13))).toBeLessThanOrEqual(3)
+})
+
+test('[web-content-items/R1-S20] An item with no title is headed by its type name in the pane', async ({
+  page,
+}) => {
+  await openLesson(page, [item('i1', 'Hello', 1)], '?item=i1')
+  await expect(pane(page).getByRole('heading', { level: 2 })).toHaveText(
+    'Theory',
+  )
+})
+
+test('[web-content-items/R1-S21] A 200-letter title and a 40-letter word wrap whole, the position line follows, no horizontal scroll', async ({
+  page,
+}) => {
+  const long = 'ы'.repeat(200)
+  const word = 'щ'.repeat(40)
+  for (const title of [long, word]) {
+    await openLesson(page, [{ ...item('i1', 'Hello', 1), title }], '?item=i1')
+    const editor = pane(page)
+    const heading = editor.getByRole('heading', { level: 2 })
+    await expect(heading).toHaveText(title)
+    const h = (await heading.boundingBox())!
+    if (title === long) expect(h.height).toBeGreaterThan(60)
+    const position = (await editor
+      .getByText('Item 1 of 1 in “Vocabulary”')
+      .boundingBox())!
+    expect(position.y).toBeGreaterThanOrEqual(h.y + h.height - 1)
+    expect(
+      await heading.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(0)
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(0)
+    expect(
+      await editor.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(0)
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  }
+})
+
+test('[web-content-items/R1-S22] The text is shown under the course language as safe content', async ({
+  page,
+}) => {
+  await mockLesson(page, [
+    item('i1', '**bold** <script>window.__x = 1</script> $x^2$', 1),
+  ])
+  await page.route('**/api/teacher/courses/c1', (route) =>
+    route.fulfill({
+      json: {
+        id: 'c1',
+        title: 'English B1',
+        instructionLanguage: 'ru',
+        targetLanguage: null,
+      },
+    }),
+  )
+  await page.goto('/teacher/courses/c1/lessons/l1?item=i1')
+  const body = pane(page).locator('[lang]')
+  await expect(body).toHaveAttribute('lang', 'ru')
+  await expect(body.locator('strong')).toHaveText('bold')
+  await expect(body.locator('.katex')).toHaveCount(1)
+  await expect(body.locator('script')).toHaveCount(0)
+  expect(await page.evaluate(() => 'x' in window && '__x' in window)).toBe(
+    false,
+  )
+  await expect(
+    pane(page).locator('input, textarea, [contenteditable]'),
+  ).toHaveCount(0)
+})
+
+test('[web-content-items/R1-S23] The lesson page has three panes at 1280 and the editor pane stays in view while the outline scrolls; at 1024 the tree is the drawer', async ({
+  page,
+}) => {
+  const many = Array.from({ length: 30 }, (_, index) =>
+    item(`i${index + 1}`, `Text ${index + 1}`, index + 1),
+  )
+  await openLesson(page, many, '?item=i2')
+  const tree = page.getByRole('navigation', { name: en.tree.label })
+  const outline = page.getByRole('main')
+  const editor = pane(page)
+  await expect(editor).toBeVisible()
+  const [t, o, e] = await Promise.all([
+    tree.boundingBox(),
+    outline.boundingBox(),
+    editor.boundingBox(),
+  ])
+  // side by side: the tree, the outline at --outline-width, the editor with the rest
+  expect(t!.x + t!.width).toBeLessThanOrEqual(o!.x + 1)
+  expect(o!.x + o!.width).toBeLessThanOrEqual(e!.x + 1)
+  expect(o!.width).toBe(384)
+  expect(e!.x + e!.width).toBeCloseTo(1280, 0)
+  // it is as tall as the window and stays at the top while the page scrolls
+  expect(e!.height).toBe(800)
+  await page.evaluate(() => window.scrollTo(0, 300))
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(100)
+  const scrolled = (await editor.boundingBox())!
+  expect(scrolled.y).toBe(0)
+  expect(await editor.evaluate((el) => getComputedStyle(el).position)).toBe(
+    'sticky',
+  )
+  expect(await editor.evaluate((el) => getComputedStyle(el).overflowY)).toBe(
+    'auto',
+  )
+
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await expect(tree).toHaveCount(0)
+  const [o2, e2] = await Promise.all([
+    outline.boundingBox(),
+    editor.boundingBox(),
+  ])
+  expect(o2!.width).toBe(384)
+  expect(e2!.y).toBeLessThanOrEqual(o2!.y + o2!.height)
+  expect(o2!.x + o2!.width).toBeLessThanOrEqual(e2!.x + 1)
+  expect(e2!.x + e2!.width).toBeCloseTo(1024, 0)
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0)
+})
+
+test('[web-content-items/R1-S16] While the id is unresolved and a part loads, the pane shows "Loading…" and no head, then the item', async ({
+  page,
+}) => {
+  await mockLesson(page, [])
+  let release: () => void = () => undefined
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(p2Items, async (route) => {
+    await gate
+    await route.fulfill({ json: [item('i9', 'Late text', 1)] })
+  })
+  await page.goto('/teacher/courses/c1/lessons/l1?item=i9')
+  const editor = pane(page)
+  await expect(editor.getByText('Loading…')).toBeVisible()
+  await expect(editor.getByRole('heading')).toHaveCount(0)
+  release()
+  await expect(editor.getByRole('heading', { level: 2 })).toHaveText('Theory')
+  await expect(editor.getByText('Late text')).toBeVisible()
+})
+
+test('[web-content-items/R1-S29] A found item is shown at once while another part still loads', async ({
+  page,
+}) => {
+  await mockLesson(page, [item('i2', 'Found text', 1)])
+  let release: () => void = () => undefined
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(p2Items, async (route) => {
+    await gate
+    await route.fulfill({ json: [] })
+  })
+  await page.goto('/teacher/courses/c1/lessons/l1?item=i2')
+  const editor = pane(page)
+  await expect(editor.getByText('Found text')).toBeVisible()
+  await expect(editor.getByText('Loading…')).toHaveCount(0)
+  await expect(page).toHaveURL(/\?item=i2$/)
+  release()
+})
+
+test('[web-content-items/R1-S30] While a part failed the id is kept and the pane shows the prompt', async ({
+  page,
+}) => {
+  await mockLesson(page, [item('i1', 'Hello', 1)])
+  await page.route(p2Items, (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: 'application/problem+json',
+      body: JSON.stringify({ status: 500, code: 'INTERNAL_ERROR' }),
+    }),
+  )
+  await page.goto('/teacher/courses/c1/lessons/l1?item=i9')
+  await expect(pane(page).getByText(en.items.editor.empty)).toBeVisible()
+  await expect(page.getByText(en.items.loadFailed)).toBeVisible()
+  await expect(page).toHaveURL(/\?item=i9$/)
+  await expect(pane(page).getByRole('heading')).toHaveCount(0)
+})
+
+test('[web-content-items/R1-S17] An unknown id is dropped once every part answered, and the pane shows the prompt without a message', async ({
+  page,
+}) => {
+  await openLesson(page, [item('i1', 'Hello', 1)], '?item=nope')
+  await expect(page).toHaveURL(/\/lessons\/l1$/)
+  await expect(pane(page).getByText(en.items.editor.empty)).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('[web-content-items/R1-S4] An item of an unknown type shows the head alone, no box', async ({
+  page,
+}) => {
+  await openLesson(
+    page,
+    [{ ...item('i1', 'x', 1), type: 'gap-fill', payload: {} }],
+    '?item=i1',
+  )
+  const editor = pane(page)
+  await expect(editor.getByRole('heading', { level: 2 })).toHaveText(
+    'Other item',
+  )
+  await expect(editor.locator('[lang]')).toHaveCount(0)
+  // nothing but the head: no element with a box fill below it
+  expect(
+    await editor.evaluate(
+      (el) =>
+        [...el.querySelectorAll('*')].filter(
+          (child) =>
+            getComputedStyle(child).backgroundColor !== 'rgba(0, 0, 0, 0)',
+        ).length,
+    ),
+  ).toBe(0)
+})

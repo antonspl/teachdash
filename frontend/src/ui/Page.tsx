@@ -3,16 +3,19 @@ import styles from './Page.module.css'
 
 export const MAIN_ID = 'main-content'
 
-// The builder layout holds two panes: `aside` (the lesson tree) sits beside `main`, outside it,
-// so the skip link and the main landmark are the outline only. Below 64rem there is no tree.
+// The builder layout holds three panes: `aside` (the lesson tree) and `editor` (the item's
+// pane, from 64rem) sit beside `main`, outside it, so the skip link and the main landmark are
+// the outline only. Below 64rem there is no tree and no editor pane.
 export function Page({
   children,
   layout = 'reading',
   aside,
+  editor,
 }: {
   children: ReactNode
   layout?: 'reading' | 'full' | 'form' | 'home' | 'builder'
   aside?: ReactNode
+  editor?: ReactNode
 }) {
   if (layout === 'builder') {
     return (
@@ -21,6 +24,7 @@ export function Page({
         <main id={MAIN_ID} tabIndex={-1} className={styles.builder}>
           {children}
         </main>
+        {editor}
       </div>
     )
   }

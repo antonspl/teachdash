@@ -99,10 +99,12 @@
     align-items: flex-start;
   }
 
+  /* The outline is a column of its own beside the editor pane (`--outline-width` holds its
+     padding); it scrolls with the document and the editor pane stays in view. */
   .builder {
-    flex: 1;
-    min-inline-size: 0;
-    max-inline-size: calc(var(--content-width) + 2 * var(--space-block));
+    flex: none;
+    box-sizing: border-box;
+    inline-size: var(--outline-width);
     padding: var(--space-block);
   }
 
