@@ -4,9 +4,11 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
@@ -16,6 +18,7 @@ import io.restassured.response.Response;
 
 import com.teachdash.common.TokenGenerator;
 import com.teachdash.common.TokenHash;
+import com.teachdash.sharelinks.support.RecordingFailingStorage;
 import com.teachdash.sharelinks.support.ShareCopyCourseApiTest;
 import com.teachdash.support.TestClient;
 
@@ -363,5 +366,81 @@ class ShareCopyCourseRefusalTest extends ShareCopyCourseApiTest {
 		assertEquals(coursesBeforeDisable, countCourses(teacherB));
 		assertEquals(beforeDisable.content(), courseWritten().content());
 		assertEquals(usedBeforeDisable, usedBytes(teacherB));
+	}
+
+	@Test
+	@DisplayName("[content-sharing/R10-S17] A bad file reference fixed by the owner while the copy waits for the lock does not fail the copy")
+	void aBadFileReferenceFixedByTheOwnerWhileTheCopyWaitsForTheLockDoesNotFailTheCopy() throws Exception {
+		// given teacher A with a course with a lesson holding an image item with file P and a second image item that refers to teacher C's file X
+		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
+		UUID teacherC = namedTeacher("Вера Кузнецова", "c@example.com");
+		MediaRow fileX = image(teacherC, 90, 31);
+		MediaRow fileP = image(teacherA, 100, 32);
+		MediaRow fileQ = image(teacherA, 70, 33);
+		UUID english = courseWithImage(teacherA, "English B1", fileP);
+		UUID part = jdbc.sql("select p.id from parts p join lessons l on l.id = p.lesson_id where l.course_id = :course")
+				.param("course", english).query(UUID.class).single();
+		UUID badItem = imageItem(teacherA, part, fileX.id(), 2);
+		String token = insertCourseLink(teacherA, english);
+		// and a logged-in teacher B with two courses
+		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
+		createCourse(teacherB, "My English", "en", "en");
+		createCourse(teacherB, "My Russian", "ru", null);
+		TestClient clientB = loggedInAs("b@example.com");
+
+		// when teacher B copies the course and, while that request waits for the course lock, teacher A fixes the second item inside the transaction that holds the lock and commits
+		Response response = requestWhileOwnerHoldsCourseLock(english,
+				() -> copyCourse(clientB, token, "Copy"),
+				owner -> {
+					owner.update("update items set payload = cast(? as jsonb) where id = ?",
+							"{\"mediaId\":\"" + fileQ.id() + "\"}", badItem);
+					owner.update("update item_media set media_id = ? where item_id = ?", fileQ.id(), badItem);
+				});
+
+		// then the response is 201 with a new course "Copy" whose lesson holds both image items with their own new files
+		assertCourseCreated(response);
+		List<MediaRow> copies = rowsOf(teacherB);
+		assertEquals(2, copies.size());
+		assertEquals(Set.of(fileP.sha256(), fileQ.sha256()), Set.of(copies.get(0).sha256(), copies.get(1).sha256()));
+		// and no row or key of teacher B refers to X, and usedBytes of teacher B is the size of P plus the size of Q
+		assertTrue(copies.stream().noneMatch(copy -> copy.sha256().equals(fileX.sha256())));
+		assertEquals(170, usedBytes(teacherB));
+	}
+
+	@Test
+	@DisplayName("[content-sharing/R10-S18] A copy refused by the course limit or a taken title writes no stored bytes at any time")
+	void aCopyRefusedByTheCourseLimitOrATakenTitleWritesNoStoredBytesAtAnyTime() {
+		// given a course link to a course with the image file P
+		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
+		UUID english = courseWithImage(teacherA, "English B1", image(teacherA, 100, 1));
+		String token = insertCourseLink(teacherA, english);
+		// and a logged-in teacher B with 20 courses
+		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
+		for (int i = 1; i <= 20; i++) {
+			createCourse(teacherB, "Course " + i, "en", "en");
+		}
+		TestClient clientB = loggedInAs("b@example.com");
+		// and a teacher E with 2 courses including one titled "Taken"
+		UUID teacherE = namedTeacher("Елена Белова", "e@example.com");
+		createCourse(teacherE, "Taken", "en", "en");
+		createCourse(teacherE, "Other", "en", "en");
+		TestClient clientE = loggedInAs("e@example.com");
+		// and a storage that records every put
+		RecordingFailingStorage recording = RecordingFailingStorage.recording(storage.disk());
+		storage.use(recording);
+		CourseWritten before = courseWritten();
+
+		// when teacher B copies the course with the title "Fresh" and teacher E copies it with the title "Taken"
+		Response over = copyCourse(clientB, token, "Fresh");
+		Response taken = copyCourse(clientE, token, "Taken");
+
+		// then the responses are 409 COURSE_LIMIT_REACHED and 409 TITLE_TAKEN
+		assertConflict(over, "COURSE_LIMIT_REACHED");
+		taken.then().statusCode(409).body("code", equalTo("TITLE_TAKEN"));
+		// and the storage received no put at any time, nothing is written and usedBytes is unchanged
+		assertEquals(List.of(), recording.puts());
+		assertEquals(before, courseWritten());
+		assertEquals(0, usedBytes(teacherB));
+		assertEquals(0, usedBytes(teacherE));
 	}
 }

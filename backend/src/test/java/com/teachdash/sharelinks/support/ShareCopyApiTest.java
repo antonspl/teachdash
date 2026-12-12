@@ -81,11 +81,17 @@ public abstract class ShareCopyApiTest extends LessonCopyApiTest {
 	 */
 	protected Response requestWhileOwnerHoldsCourseLock(
 			UUID courseId, Callable<Response> request, String ownerSql, Object... ownerParams) throws Exception {
+		return requestWhileOwnerHoldsCourseLock(courseId, request, owner -> owner.update(ownerSql, ownerParams));
+	}
+
+	/** As above, with any statements of the owner's transaction. */
+	protected Response requestWhileOwnerHoldsCourseLock(
+			UUID courseId, Callable<Response> request, OwnerAction ownerAction) throws Exception {
 		ExecutorService executor = Executors.newSingleThreadExecutor();
 		try (OwnerTransaction owner = new OwnerTransaction(dataSource, courseId)) {
 			Future<Response> response = executor.submit(request);
 			awaitRequestBlockedBy(owner);
-			owner.update(ownerSql, ownerParams);
+			ownerAction.run(owner);
 			owner.commit();
 			return response.get(30, TimeUnit.SECONDS);
 		}
@@ -133,6 +139,10 @@ public abstract class ShareCopyApiTest extends LessonCopyApiTest {
 		finally {
 			executor.shutdownNow();
 		}
+	}
+
+	protected interface OwnerAction {
+		void run(OwnerTransaction owner) throws SQLException;
 	}
 
 	protected interface ThrowingRunnable {

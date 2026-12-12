@@ -312,4 +312,36 @@ class ShareCopyCourseMediaTest extends ShareCopyCourseApiTest {
 		// and usedBytes of teacher B is the size of Q
 		assertEquals(200, usedBytes(teacherB));
 	}
+
+	@Test
+	@DisplayName("[content-sharing/R10-S19] Two parallel course copies of one teacher pre-copy at most once at a time")
+	void twoParallelCourseCopiesOfOneTeacherPreCopyAtMostOnceAtATime() throws Exception {
+		// given a course link C1 to a course with the image file P
+		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
+		UUID english = courseWithFiles(teacherA, "English B1", image(teacherA, 300, 1));
+		String token = insertCourseLink(teacherA, english);
+		// and a logged-in teacher B with two courses and usedBytes 0
+		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
+		createCourse(teacherB, "My English", "en", "en");
+		createCourse(teacherB, "My Russian", "ru", null);
+		TestClient clientB = loggedInAs("b@example.com");
+		// and a storage that records every put and blocks the first put until released
+		BlockingPutStorage blocking = new BlockingPutStorage(storage.disk());
+		int keysBefore = storedKeys().size();
+		Response[] second = new Response[1];
+
+		// when teacher B copies the course with the title "Copy 1"; while the storage is blocked teacher B copies it with the title "Copy 2", and that request finishes; then the storage is released
+		Response first = requestWhileStorageBlocks(blocking,
+				() -> copyCourse(clientB, token, "Copy 1"),
+				() -> second[0] = copyCourse(clientB, token, "Copy 2"));
+
+		// then both responses are 201 and the storage received exactly two puts
+		assertCourseCreated(first);
+		assertCourseCreated(second[0]);
+		assertEquals(2, blocking.putCount());
+		// and no key is left behind, teacher B's stored files are exactly the two copies' files and usedBytes is twice the size of P
+		assertEquals(2, rowsOf(teacherB).size());
+		assertEquals(keysBefore + 2, storedKeys().size(), "keys " + storedKeys());
+		assertEquals(600, usedBytes(teacherB));
+	}
 }

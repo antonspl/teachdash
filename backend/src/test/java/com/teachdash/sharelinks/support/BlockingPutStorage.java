@@ -4,11 +4,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import com.teachdash.media.domain.FileStorage;
 
-/** A FileStorage whose first put waits until released, so a test can act while a copy is streaming bytes. */
+/** A FileStorage whose first put waits until released, so a test can act while a copy is streaming bytes; every put is counted. */
 public class BlockingPutStorage implements FileStorage {
 
 	private final FileStorage delegate;
@@ -16,6 +17,8 @@ public class BlockingPutStorage implements FileStorage {
 	private final CountDownLatch entered = new CountDownLatch(1);
 
 	private final CountDownLatch released = new CountDownLatch(1);
+
+	private final AtomicInteger puts = new AtomicInteger();
 
 	public BlockingPutStorage(FileStorage delegate) {
 		this.delegate = delegate;
@@ -26,18 +29,25 @@ public class BlockingPutStorage implements FileStorage {
 		return entered.await(seconds, TimeUnit.SECONDS);
 	}
 
+	/** How many puts were started, blocked or not. */
+	public int putCount() {
+		return puts.get();
+	}
+
 	public void release() {
 		released.countDown();
 	}
 
 	@Override
 	public Stored put(String key, InputStream content) throws IOException {
-		entered.countDown();
-		try {
-			released.await(30, TimeUnit.SECONDS);
-		}
-		catch (InterruptedException e) {
-			Thread.currentThread().interrupt();
+		if (puts.incrementAndGet() == 1) {
+			entered.countDown();
+			try {
+				released.await(30, TimeUnit.SECONDS);
+			}
+			catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
 		}
 		return delegate.put(key, content);
 	}
