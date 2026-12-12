@@ -62,7 +62,7 @@ The lesson page SHALL show each part's items as rows under its head with the par
 #### Scenario: web-content-items/R1-S10 A row being pressed shows the pressed fill
 - **GIVEN** a row that is not selected
 - **WHEN** the mouse button is held down on it
-- **THEN** its fill is the neutral background colour, and it returns to the hover fill on release
+- **THEN** its fill is the neutral background colour, and after the button is released off the row (a release on the row chooses it, R1-S15) the row shows the hover fill again when hovered
 
 #### Scenario: web-content-items/R1-S11 The selected row at 64rem and wider
 - **GIVEN** the lesson page at 64rem and wider with a row selected
