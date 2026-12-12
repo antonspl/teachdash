@@ -3,9 +3,6 @@ import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { chooseLanguage, createTeacherAndLoginInUi } from './accounts'
 
-// Playwright runs this test in Node. This is the only Node API it needs.
-declare const process: { platform: string }
-
 // The item rows and the editor view on a phone: two views chosen by `?item`. The answers are
 // mocked.
 // A run starts at 360 CSS px on the phone projects.

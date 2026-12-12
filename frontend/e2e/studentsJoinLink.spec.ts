@@ -4,8 +4,6 @@ import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { chooseLanguage, createTeacherAndLoginInUi, pageOf } from './accounts'
 import { settle, stableBox } from './layout'
 
-declare const process: { platform: string }
-
 const longLink = `https://teachdash.example/join#token=${'abcdef0123456789'.repeat(6)}`
 const expiresAt = '2026-12-17T14:05:00Z'
 

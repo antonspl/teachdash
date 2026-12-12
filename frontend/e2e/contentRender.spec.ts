@@ -3,9 +3,6 @@ import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { contentBuild, mountContent } from './fixtures/mountContent'
 
-// Playwright runs this test in Node. This is the only Node API it needs.
-declare const process: { platform: string }
-
 const DESKTOP = { width: 1280, height: 800 }
 const PHONE = { width: 360, height: 800 }
 

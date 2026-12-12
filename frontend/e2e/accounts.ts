@@ -12,13 +12,6 @@ import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { ACCEPT } from '../src/api/headers'
 
-// @types/node is not installed; this is all the helper needs from it.
-declare const process: {
-  env: Record<string, string | undefined>
-  cwd(): string
-  platform: string
-}
-
 const REQUIRED = ['ADMIN_EMAIL', 'ADMIN_PASSWORD', 'ADMIN_NAME'] as const
 
 function parseEnvFile(path: string): Record<string, string> {

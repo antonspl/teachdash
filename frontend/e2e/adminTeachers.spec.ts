@@ -9,8 +9,6 @@ import {
 } from './accounts'
 import { settle, stableBox } from './layout'
 
-declare const process: { platform: string }
-
 function boxOf(locator: Locator) {
   return stableBox(locator)
 }

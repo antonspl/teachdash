@@ -10,9 +10,6 @@ import { postItems, realLesson } from './itemSetup'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 
-// Playwright runs this test in Node. This is the only Node API it needs.
-declare const process: { platform: string }
-
 // The item rows of the lesson page (answers mocked: the look and the keyboard are browser
 // behaviour). The hover, press and focus rows need 64rem and a pointer, so they run on the
 // desktop project only.

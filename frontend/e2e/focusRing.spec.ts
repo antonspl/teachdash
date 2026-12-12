@@ -3,9 +3,6 @@ import en from '../src/i18n/en.json' with { type: 'json' }
 import { createTeacherAndLoginInUi } from './accounts'
 import { stableBox } from './layout'
 
-// Playwright runs this test in Node. This is the only Node API it needs.
-declare const process: { platform: string }
-
 test('[web-client/R30-S1] Each login control and the not-found link has a 2px solid keyboard focus ring at a 2px offset', async ({
   page,
   isMobile,
