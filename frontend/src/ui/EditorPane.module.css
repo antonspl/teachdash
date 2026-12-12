@@ -13,6 +13,11 @@
   overflow-y: auto;
 }
 
+/* The phone editor view: the page's gutters hold it, no sticky pane, no divider. */
+.view {
+  min-inline-size: 0;
+}
+
 .muted {
   margin: 0;
   color: var(--color-text-muted);
@@ -54,6 +59,15 @@
 .actions {
   display: flex;
   flex: none;
+  align-items: baseline;
+  gap: var(--space-adjacent);
+}
+
+/* Phones: "Up" and "Down" on the line below "Delete", `--space-adjacent` apart. */
+.moves {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-adjacent);
 }

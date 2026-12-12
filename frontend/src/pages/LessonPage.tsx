@@ -11,7 +11,7 @@ import { getCourse } from '../api/courses'
 import type { Item } from '../api/items'
 import { listLessons, type Lesson } from '../api/lessons'
 import { listParts, movePart, type Part } from '../api/parts'
-import { FrameBanner } from '../ui/AppFrame'
+import { FrameBanner, OWN_QUERY_CHANGE } from '../ui/AppFrame'
 import { BuilderHeader } from '../ui/BuilderHeader'
 import { Button } from '../ui/Button'
 import { ErrorWithRetry } from '../ui/ErrorWithRetry'
@@ -47,6 +47,23 @@ function readState(state: unknown): LinkState {
     courseTitle: text(raw.courseTitle),
     partId: text(raw.partId),
   }
+}
+
+// The router state of an entry the page pushed for an item on a phone (R1-S25, R1-S26).
+function hasMarker(state: unknown) {
+  return (
+    typeof state === 'object' &&
+    state !== null &&
+    (state as Record<string, unknown>).itemEntry === true
+  )
+}
+
+// The state of an entry the page replaces: a replace never carries the marker.
+function withoutMarker(state: unknown) {
+  if (!hasMarker(state)) return state
+  const rest = { ...(state as Record<string, unknown>) }
+  delete rest.itemEntry
+  return Object.keys(rest).length > 0 ? rest : null
 }
 
 function isNotFound(failure: unknown) {
@@ -358,7 +375,7 @@ function LessonView({
     params.delete('item')
     void navigate(
       { pathname: location.pathname, search: params.toString() },
-      { replace: true, state: location.state },
+      { replace: true, state: withoutMarker(location.state) },
     )
   }
 
@@ -503,7 +520,7 @@ function LessonView({
     params.delete('item')
     void navigate(
       { pathname: location.pathname, search: params.toString() },
-      { replace: true, state: location.state },
+      { replace: true, state: withoutMarker(location.state) },
     )
     // Runs when the id turns unknown; the address it reads is the one that made it so.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -517,12 +534,76 @@ function LessonView({
     const params = new URLSearchParams(location.search)
     params.set('item', item.id)
     reveal.holdPosition(row)
+    // Below 64rem the entry is marked, so the back button knows it may go back (R1-S25); a
+    // replace carries no state, so no marker (R1-S36). The editor view's heading takes focus
+    // once it is shown.
+    if (!wide) focusHeading.current = true
     void navigate(
       { pathname: location.pathname, search: params.toString() },
-      { replace: wide },
+      wide
+        ? { replace: true }
+        : {
+            // The frame moves no focus for a query change of the page's own (the heading
+            // takes it below).
+            state: {
+              ...OWN_QUERY_CHANGE,
+              title: linkState.title,
+              courseTitle: linkState.courseTitle,
+              itemEntry: true,
+            },
+          },
     )
     if (wide) row.focus({ preventScroll: true })
   }
+
+  // The phone editor view: below 64rem an id in the address shows the editor in place of
+  // the outline, unless the page itself failed (then the outline's error shows) or the id is
+  // unknown (dropped at once, the outline shows).
+  const editorShown =
+    !wide &&
+    selectedItemId !== undefined &&
+    !notFound &&
+    !loadError &&
+    !unknownSelection
+
+  // The back button: one entry back when this one carries the marker, else the outline
+  // address replaces it (a deep link, or a choice made at 64rem and wider then narrowed).
+  function backToOutline() {
+    if (hasMarker(location.state)) {
+      void navigate(-1)
+      return
+    }
+    const params = new URLSearchParams(location.search)
+    params.delete('item')
+    void navigate(
+      { pathname: location.pathname, search: params.toString() },
+      { replace: true, state: withoutMarker(location.state) },
+    )
+  }
+
+  // Focus on the phone editor view: the heading after a tap, the row that was open after
+  // the view went back to the outline (the back button and the browser's Back).
+  const openId = useRef<string>(undefined)
+  const focusHeading = useRef(false)
+  const editorHeading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (editorShown) {
+      openId.current = selectedItemId
+      if (focusHeading.current && editorHeading.current) {
+        focusHeading.current = false
+        editorHeading.current.focus()
+      }
+      return
+    }
+    focusHeading.current = false
+    const was = openId.current
+    openId.current = undefined
+    if (was === undefined || wide) return
+    const row = Array.from(
+      body.current?.querySelectorAll<HTMLElement>('[data-item-id]') ?? [],
+    ).find((element) => element.dataset.itemId === was)
+    row?.focus()
+  })
 
   const lessonHref = (id: string) =>
     `/teacher/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(id)}`
@@ -676,11 +757,18 @@ function LessonView({
         back={
           wide
             ? undefined
-            : {
-                label: courseName,
-                onClick: () => void navigate(courseHref),
-                avoidBelow: body,
-              }
+            : editorShown
+              ? {
+                  label: courseName,
+                  target: title,
+                  onClick: backToOutline,
+                  avoidBelow: body,
+                }
+              : {
+                  label: courseName,
+                  onClick: () => void navigate(courseHref),
+                  avoidBelow: body,
+                }
         }
         course={wide && !treeInPlace && !notFound ? courseName : undefined}
         treeButton={
@@ -709,7 +797,9 @@ function LessonView({
       />
       <BuilderBody ref={body}>
         <FrameBanner />
-        {notFound ? (
+        {editorShown ? (
+          <EditorPane phone view={editorView} headingRef={editorHeading} />
+        ) : notFound ? (
           <>
             <StatusMessage tone="danger">
               {t('parts.lessonNotFound')}

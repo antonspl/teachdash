@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Item } from '../api/items'
 import { Button } from './Button'
@@ -40,19 +41,24 @@ export type EditorActions = {
 // The head of the open item: the type icon, the heading and the position line, then the
 // word buttons in the visual order "Up", "Down", "Delete". They sit at the right on the
 // title's baseline when the column has room for the identity block's minimum, else they
-// wrap under it (EH1, EH2).
+// wrap under it (EH1, EH2). On phones "Delete" is at the right of the title's first line and
+// "Up" and "Down" are on the line below, in that order in the DOM too (EV1, EV2).
 function EditorHead({
   item,
   partTitle,
   position,
   total,
   actions,
+  phone,
+  headingRef,
 }: {
   item: Item
   partTitle: string
   position: number
   total: number
   actions: EditorActions
+  phone: boolean
+  headingRef?: Ref<HTMLHeadingElement>
 }) {
   const { t } = useTranslation()
   const iconName = typeIconName(item.type)
@@ -60,6 +66,35 @@ function EditorHead({
   const heading = item.title?.trim()
     ? item.title
     : t(`items.types.${itemTypeKey(item.type)}.full`)
+  const upButton = (
+    <Button
+      variant="muted"
+      disabled={position <= 1}
+      ariaLabel={t('items.move.upFor', { title: heading })}
+      onClick={() => actions.onMove?.('up')}
+    >
+      {t('items.move.up')}
+    </Button>
+  )
+  const downButton = (
+    <Button
+      variant="muted"
+      disabled={position >= total}
+      ariaLabel={t('items.move.downFor', { title: heading })}
+      onClick={() => actions.onMove?.('down')}
+    >
+      {t('items.move.down')}
+    </Button>
+  )
+  const deleteButton = (
+    <Button
+      variant="muted"
+      ariaLabel={t('items.delete.actionFor', { title: heading })}
+      onClick={() => actions.onDelete?.()}
+    >
+      {t('items.delete.action')}
+    </Button>
+  )
   return (
     <div className={styles.head}>
       <div className={styles.identity}>
@@ -67,7 +102,7 @@ function EditorHead({
           {Icon ? <Icon /> : null}
         </span>
         <div className={styles.titles}>
-          <h2 tabIndex={-1} className={styles.title}>
+          <h2 tabIndex={-1} ref={headingRef} className={styles.title}>
             {heading}
           </h2>
           <p className={styles.position}>
@@ -79,31 +114,21 @@ function EditorHead({
           </p>
         </div>
       </div>
-      <div className={styles.actions}>
-        <Button
-          variant="muted"
-          disabled={position <= 1}
-          ariaLabel={t('items.move.upFor', { title: heading })}
-          onClick={() => actions.onMove?.('up')}
-        >
-          {t('items.move.up')}
-        </Button>
-        <Button
-          variant="muted"
-          disabled={position >= total}
-          ariaLabel={t('items.move.downFor', { title: heading })}
-          onClick={() => actions.onMove?.('down')}
-        >
-          {t('items.move.down')}
-        </Button>
-        <Button
-          variant="muted"
-          ariaLabel={t('items.delete.actionFor', { title: heading })}
-          onClick={() => actions.onDelete?.()}
-        >
-          {t('items.delete.action')}
-        </Button>
-      </div>
+      {phone ? (
+        <>
+          {deleteButton}
+          <div className={styles.moves}>
+            {upButton}
+            {downButton}
+          </div>
+        </>
+      ) : (
+        <div className={styles.actions}>
+          {upButton}
+          {downButton}
+          {deleteButton}
+        </div>
+      )}
     </div>
   )
 }
@@ -113,13 +138,21 @@ function EditorHead({
 export function EditorPane({
   view,
   actions = {},
+  phone = false,
+  headingRef,
 }: {
   view: EditorView
   actions?: EditorActions
+  // The phone editor view (below 64rem): no pane chrome, the head of EV1 and EV2.
+  phone?: boolean
+  headingRef?: Ref<HTMLHeadingElement>
 }) {
   const { t } = useTranslation()
   return (
-    <section aria-label={t('items.editor.label')} className={styles.pane}>
+    <section
+      aria-label={t('items.editor.label')}
+      className={phone ? styles.view : styles.pane}
+    >
       {view.kind === 'prompt' ? (
         <p className={styles.muted}>{t('items.editor.empty')}</p>
       ) : view.kind === 'loading' ? (
@@ -132,6 +165,8 @@ export function EditorPane({
             position={view.position}
             total={view.total}
             actions={actions}
+            phone={phone}
+            headingRef={headingRef}
           />
           {itemTypeKey(view.item.type) === 'theory' ? (
             <div className={styles.box}>

@@ -44,7 +44,7 @@ Test files. New: `frontend/src/api/items.test.ts`, `frontend/src/pages/useItems.
 
 ## 5. Phones: two views
 
-- [ ] 5.1 The outline and editor views below 64rem chosen by `?item`, the title bar's back button to the outline named "Back: {lesson}", focus on the editor heading after a tap and on the open row after back (button and browser Back), the phone head EV1 and EV2 ("Delete" on the title line, "Up" and "Down" below, order Delete, Up, Down). history: the page marks the entries it pushes, back pops one entry when the current entry carries the marker and otherwise replaces it with the outline address (a deep link, a choice made at 64rem and wider then narrowed). Cover web-content-items/R1-S24 to R1-S26, R1-S30, R1-S31, R1-S36 and R3-S3, R3-S4 (`e2e/itemsPhone.spec.ts`, `e2e/partsPhone.spec.ts`; R1-S36 in `e2e/items.spec.ts`).
+- [x] 5.1 The outline and editor views below 64rem chosen by `?item`, the title bar's back button to the outline named "Back: {lesson}", focus on the editor heading after a tap and on the open row after back (button and browser Back), the phone head EV1 and EV2 ("Delete" on the title line, "Up" and "Down" below, order Delete, Up, Down). history: the page marks the entries it pushes, back pops one entry when the current entry carries the marker and otherwise replaces it with the outline address (a deep link, a choice made at 64rem and wider then narrowed). Cover web-content-items/R1-S24 to R1-S26, R1-S30, R1-S31, R1-S36 and R3-S3, R3-S4 (`e2e/itemsPhone.spec.ts`, `e2e/partsPhone.spec.ts`; R1-S36 in `e2e/items.spec.ts`).
 
 ## 6. The type picker
 
