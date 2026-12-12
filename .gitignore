@@ -17,6 +17,7 @@ out/
 # Node
 node_modules/
 dist/
+*.tsbuildinfo
 
 # Env
 .env
