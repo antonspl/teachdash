@@ -689,7 +689,10 @@ case "$*" in
     ;;
   "api --paginate repos/{owner}/{repo}/pulls/7/commits"*) jq -r "$filter" "$GH_FIX/commits.json" ;;
   "api --paginate repos/{owner}/{repo}/issues/7/comments"*) jq -r "$filter" "$GH_FIX/comments.json" ;;
-  "api --paginate repos/{owner}/{repo}/pulls/7/reviews"*) jq -r "$filter" "$GH_FIX/reviews.json" ;;
+  "api --paginate repos/{owner}/{repo}/pulls/7/reviews"*)
+    [ ! -f "$GH_FIX/fail-reviews" ] || exit 1
+    jq -r "$filter" "$GH_FIX/reviews.json"
+    ;;
   *) exit 1 ;;
 esac
 SH
@@ -824,6 +827,17 @@ SH
   gc_report code-gate-reviewer 3 "$(gc_head)" 'F1 (high, issue) a bug' 'Closes: F2' "$gc_src"
   out=$(gc_run code "$rep/code-gate-reviewer-3.md")
   check "gate-check: re-listing a finding id in a later round fails" 1 "$(gc_has 'reuses F1 of an earlier round' "$out")"
+  # A high finding is not closed by carrying it over as an issue (F19).
+  gc_report code-gate-reviewer 3 "$(gc_head)" 'F3 (high, issue) F1 carried over' 'Closes: F1 F2' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-3.md")
+  check "gate-check: a high finding carried over as an issue is not closed" 1 "$(gc_has 'FAIL .*F1 is high and cannot be closed by carrying it over' "$out")"
+  gc_report code-gate-reviewer 3 "$(gc_head)" 'F3 (medium, issue) F2 carried over' 'Closes: F2' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-3.md")
+  check "gate-check: a medium finding carried over is still closed (F1 stays open)" 1 "$(gc_has 'open: F1' "$out")"
+  check "gate-check: a carried medium finding raises no carry-over failure" 0 "$(gc_has 'carrying it over' "$out")"
+  gc_report code-gate-reviewer 3 "$(gc_head)" 'F3 (medium, issue) cleaned up' 'Closes: F1 F2' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-3.md")
+  check "gate-check: a high finding closed by a real closes entry passes" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
   check "gate-check: an old round fails" 1 "$(gc_has 'is not the latest round of code-gate-reviewer' "$out")"
   rm -f "$rep"/code-gate-reviewer-*.md
@@ -890,9 +904,12 @@ SH
 
   # Tests gate re-approval after pass 2 (D15, D20).
   ra_text='tests changed after pass 2'
-  ra_prev=$(git -C "$gc" rev-parse HEAD)
-  ra_start=$ra_prev
+  ra_start=$(git -C "$gc" rev-parse HEAD)
   mkdir -p "$gc/backend/src/test"
+  echo t0 >"$gc/backend/src/test/FooTest.java"
+  git -C "$gc" add backend/src/test/FooTest.java
+  gitc -C "$gc" commit -q -m "approved test"
+  ra_prev=$(git -C "$gc" rev-parse HEAD)
   echo t1 >"$gc/backend/src/test/FooTest.java"
   git -C "$gc" add backend/src/test/FooTest.java
   gitc -C "$gc" commit -q -m "test change"
@@ -913,10 +930,10 @@ SH
   check "gate-check: a wrong reapproval value fails" 1 "$(gc_has 'FAIL reapproval is "wrong"' "$out")"
   gc_report reviewer 1 "$ra_range" "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
-  check "gate-check: a re-request without reapproval and red fails" 1 "$(gc_has 'FAIL re-approval needed: earlier tests approval exists' "$out")"
+  check "gate-check: a re-request without reapproval and red fails" 1 "$(gc_has 'FAIL re-approval needed: the request range modifies or deletes' "$out")"
   gc_report reviewer 1 "$ra_range" 'Red: 3 failing, all new' "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
-  check "gate-check: with an earlier approval a report with red alone is refused (forced re-approval)" 1 "$(gc_has 'FAIL re-approval needed: earlier tests approval exists' "$out")"
+  check "gate-check: with an earlier approval a report with red alone is refused (forced re-approval)" 1 "$(gc_has 'FAIL re-approval needed: the request range modifies or deletes' "$out")"
   check "gate-check: a refused red-only re-request does not pass" 0 "$(gc_has 'gate-check tests: PASSED' "$out")"
   check "gate-check: a re-request without reapproval prints no re-approval line" 0 "$(gc_has '^ok   re-approval' "$out")"
   gc_report reviewer 1 "${ra_prev:0:7}..${ra_prev:0:7}" "Reapproval: $ra_text" "$gc_src"
@@ -935,17 +952,48 @@ SH
   printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" "approved: spec: approved ${ra_prev:0:7}..${ra_prev:0:7} 2026-12-01; tests: approved ${ra_prev:0:7}..${ra_prev:0:7} 2026-12-01" >"$gc_state"
   out=$(gc_run tests "$rep/reviewer-1.md")
   check "gate-check: an earlier tests approval after a spec approval is found" 1 "$(gc_has '^ok   re-approval$' "$out")"
-  # The engineer's own "Tests approved" comment (gate-status) counts as an earlier approval, no state log.
+  # The PR author's "Tests approved" comment with a ticked box, older than the request (gate-status
+  # says STALE), counts as an earlier approval, though gate-approve never logged it (F16, F17).
+  gc_pr_body() { printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"%s"}\n' "$gc_body$1" >"$gc_fix/pr.json"; }
+  gc_ticked='\n- [x] Tests approved by @'
+  gc_approval() { jq --arg u "$1" --arg t "$2" '. + [{"user":{"login":$u},"created_at":$t,"body":"Tests approved"}]' "$gc_fix/comments.json" >"$work/gc-c.json" && mv "$work/gc-c.json" "$gc_fix/comments.json"; }
   printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" >"$gc_state"
   gc_requests_tests "$ra_range"
-  jq '. + [{"user":{"login":"alice"},"created_at":"2026-11-30T10:00:00Z","body":"Tests approved"}]' "$gc_fix/comments.json" >"$work/gc-c.json" && mv "$work/gc-c.json" "$gc_fix/comments.json"
-  out=$(gc_run tests "$rep/reviewer-1.md")
+  gc_approval alice 2026-11-30T10:00:00Z
+  gc_pr_body "$gc_ticked"
   gc_report reviewer 1 "$ra_range" "Reapproval: $ra_text" "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
-  check "gate-check: a PR-comment tests approval counts for the re-approval" 1 "$(gc_has '^ok   re-approval$' "$out")"
+  check "gate-check: a PR-comment tests approval with a ticked box counts for the re-approval" 1 "$(gc_has '^ok   re-approval$' "$out")"
   gc_report reviewer 1 "$ra_range" 'Red: 3 failing, all new' "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
-  check "gate-check: a PR-comment tests approval forces the re-approval path" 1 "$(gc_has 'FAIL re-approval needed: earlier tests approval exists' "$out")"
+  check "gate-check: a PR-comment tests approval forces the re-approval path" 1 "$(gc_has 'FAIL re-approval needed: the request range modifies or deletes' "$out")"
+  # Not an earlier approval: another user, an unticked box, an approval newer than the request.
+  for gc_case in other-user unticked newer; do
+    gc_requests_tests "$ra_range"
+    gc_pr_body "$gc_ticked"
+    case $gc_case in
+      other-user) gc_approval bob 2026-11-30T10:00:00Z ;;
+      unticked) gc_approval alice 2026-11-30T10:00:00Z; gc_pr_body '' ;;
+      newer) gc_approval alice 2026-12-02T10:00:00Z ;;
+    esac
+    gc_report reviewer 1 "$ra_range" "Reapproval: $ra_text" "$gc_src"
+    out=$(gc_run tests "$rep/reviewer-1.md")
+    check "gate-check: a tests approval ($gc_case) is not an earlier approval for a re-approval" 1 "$(gc_has 'FAIL re-approval: no earlier tests approval' "$out")"
+    gc_report reviewer 1 "$ra_range" 'Red: 3 failing, all new' "$gc_src"
+    out=$(gc_run tests "$rep/reviewer-1.md")
+    check "gate-check: a tests approval ($gc_case) does not force the re-approval path" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  done
+  # A gate-status failure fails the check (it does not read as "no earlier approval").
+  gc_requests_tests "$ra_range"
+  gc_approval alice 2026-11-30T10:00:00Z
+  gc_pr_body "$gc_ticked"
+  touch "$gc_fix/fail-reviews"
+  gc_report reviewer 1 "$ra_range" 'Red: 3 failing, all new' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: a gate-status failure at the tests gate fails" 1 "$(gc_has 'FAIL could not read the gate status' "$out")"
+  check "gate-check: a gate-status failure at the tests gate does not pass" 0 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  rm -f "$gc_fix/fail-reviews"
+  gc_pr_body ''
   gc_requests_tests "$ra_range"
   gc_report reviewer 1 "$ra_range" "Reapproval: $ra_text" "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
@@ -1003,6 +1051,37 @@ SH
   gc_report reviewer 1 "$ra_range3" "Reapproval: $ra_text" "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
   check "gate-check: a re-approval with a production file moved into backend/src/test/ fails" 1 "$(gc_has 'FAIL re-approval: .*outside backend/src/test/, the change.s tasks.md and .agents/reports/: backend/src/main/A.java' "$out")"
+  # A later task group (F15): with an earlier approval, a range that only adds test files and
+  # a stub takes the red path; modifying or deleting an earlier test file forces the re-approval.
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" "approved: tests: approved ${ra_prev:0:7}..${ra_prev:0:7} 2026-12-01" >"$gc_state"
+  ra_prev4=$(git -C "$gc" rev-parse HEAD)
+  echo t >"$gc/backend/src/test/NewTest.java"
+  echo stub >"$gc/backend/src/main/Stub.java"
+  git -C "$gc" add backend/src/test/NewTest.java backend/src/main/Stub.java
+  gitc -C "$gc" commit -q -m "later group: new test and a stub"
+  git -C "$gc" push -q origin chg 2>/dev/null
+  ra_range4=${ra_prev4:0:7}..$(gc_head)
+  gc_requests_tests "$ra_range4"
+  gc_report reviewer 1 "$ra_range4" 'Red: 2 failing, all new' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: an earlier approval and a range that only adds tests and a stub pass with red" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  gc_report reviewer 1 "$ra_range4" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: an earlier approval and a range that only adds tests still need red" 1 "$(gc_has 'FAIL no report has a red proof' "$out")"
+  gc_report reviewer 1 "$ra_range4" "Reapproval: $ra_text" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: a re-approval for a range that only adds tests is refused (they need red)" 1 "$(gc_has 'FAIL re-approval: .*modifies or deletes no earlier test file' "$out")"
+  ra_prev5=$(git -C "$gc" rev-parse HEAD)
+  git -C "$gc" rm -q backend/src/test/NewTest.java
+  echo t >"$gc/backend/src/test/OtherTest.java"
+  git -C "$gc" add backend/src/test/OtherTest.java
+  gitc -C "$gc" commit -q -m "later group: delete a test, add one"
+  git -C "$gc" push -q origin chg 2>/dev/null
+  ra_range5=${ra_prev5:0:7}..$(gc_head)
+  gc_requests_tests "$ra_range5"
+  gc_report reviewer 1 "$ra_range5" 'Red: 2 failing, all new' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: deleting an earlier test file with red alone is refused" 1 "$(gc_has 'FAIL re-approval needed: the request range modifies or deletes a test file approved earlier .backend/src/test/NewTest.java' "$out")"
   rm -f "$rep"/reviewer-*.md
   # Back to the earlier head, so later cases see no backend/ change.
   git -C "$gc" reset -q --hard "$ra_start"
@@ -1254,8 +1333,12 @@ rc=0" "$out"
 
   # A re-approval of the tests gate adds its reason to the approval comment.
   ga_reset
-  ga_start=$(git -C "$gc" rev-parse HEAD)
+  ga_base=$(git -C "$gc" rev-parse HEAD)
   mkdir -p "$gc/backend/src/test"
+  echo t1 >"$gc/backend/src/test/BarTest.java"
+  git -C "$gc" add backend/src/test/BarTest.java
+  gitc -C "$gc" commit -q -m "approved test 2"
+  ga_start=$(git -C "$gc" rev-parse HEAD)
   echo t2 >"$gc/backend/src/test/BarTest.java"
   git -C "$gc" add backend/src/test/BarTest.java
   gitc -C "$gc" commit -q -m "test change 2"
@@ -1270,7 +1353,7 @@ rc=0" "$out"
   check "gate-approve a tests re-approval approves" 1 "$(gc_has 'PR #7: tests approved' "$out")"
   check "gate-approve a tests re-approval adds the reason to the comment" 1 "$(grep -c "engineer's words: \"$gc_deleg\"; re-approval: tests changed after pass 2)\$" "$gc_fix/posted.log")"
   rm -f "$rep"/reviewer-*.md
-  git -C "$gc" reset -q --hard "$ga_start"
+  git -C "$gc" reset -q --hard "$ga_base"
   git -C "$gc" push -q -f origin chg 2>/dev/null
   ga_reset
 

@@ -336,8 +336,10 @@ ci_read() {
 # A report ends with exactly one fenced block labelled findings that holds JSON (see
 # .agents/roles/snippets/report-format.md); prose is never parsed. parse_report prints one tag
 # line per element: H <sha> (the head, or the end of the range), F <id> <severity> <mark>,
-# Q <id>, C <ids>, S, R <text> (a non-empty red), G <a..b> (the range, when the report has one),
-# A <text> (a non-empty reapproval). A problem goes to stderr and returns 1.
+# L <id> <carried id> (after a finding whose class starts "F<n> carried over"), Q <id>, C <ids>, S,
+# R <text> (a non-blank red, as written), G <a..b> (the range, when the report has one),
+# A <text> (a non-blank reapproval, as written). A red or reapproval with a control character
+# (newline, tab, CR) is an error, so a tag line cannot be injected. A problem goes to stderr and returns 1.
 parse_report() {
   local file=$1 line in_fence=0 fences=0 json="" err
   local fence='^[[:space:]]*```[[:space:]]*$' open_fence='^[[:space:]]*```findings[[:space:]]*$'
@@ -366,8 +368,11 @@ parse_report() {
          (if (.range | type == "string" and test("^[0-9a-f]{7,40}[.][.][0-9a-f]{7,40}$")) then . else fail("range is not <a>..<b> with 7-40 hex characters each") end)
        end)
     | (if (.sources_skipped | nonempty) then . else fail("sources_skipped is missing or empty") end)
-    | (if (has("red") | not) or (.red | type == "string") then . else fail("red is not a string") end)
+    | def ctrl: explode | any(. < 32 or . == 127);
+      (if (has("red") | not) or (.red | type == "string") then . else fail("red is not a string") end)
+    | (if (has("red") | not) or (.red | ctrl | not) then . else fail("red has a control character (newline, tab)") end)
     | (if (has("reapproval") | not) or (.reapproval | type == "string") then . else fail("reapproval is not a string") end)
+    | (if (has("reapproval") | not) or (.reapproval | ctrl | not) then . else fail("reapproval has a control character (newline, tab)") end)
     | (if (.findings | type) == "array" then . else fail("findings is missing or not a list") end)
     | (if (.questions | type) == "array" then . else fail("questions is missing or not a list") end)
     | (if (.closes | type) == "array" then . else fail("closes is missing or not a list") end)
@@ -385,13 +390,14 @@ parse_report() {
     ' 2>&1 >/dev/null) || { printf '%s\n' "$err" | head -n 1 | sed -E 's/^jq: error \(at [^)]*\): //' >&2; return 1; }
   printf '%s' "$json" | jq -r '
     "H " + (if has("head") then .head else (.range | split("..")[1]) end),
-    (.findings[] | "F \(.id) \(.severity) \(.mark)"),
+    (.findings[] | "F \(.id) \(.severity) \(.mark)",
+      ((.class | capture("^(?<c>F[0-9]+) carried over"; "i")?) | select(. != null) | "L \(.id) \(.c)")),
     (.questions[] | "Q \(.id)"),
     (if (.closes | length) > 0 then "C " + (.closes | join(" ")) else empty end),
     "S",
-    (if ((.red // "") | gsub("[[:space:]]"; "") | length) > 0 then "R " + (.red | gsub("^[[:space:]]+|[[:space:]]+$"; "")) else empty end),
+    (if ((.red // "") | gsub("[[:space:]]"; "") | length) > 0 then "R " + .red else empty end),
     (if has("range") then "G " + .range else empty end),
-    (if ((.reapproval // "") | gsub("[[:space:]]"; "") | length) > 0 then "A " + (.reapproval | gsub("^[[:space:]]+|[[:space:]]+$"; "")) else empty end)'
+    (if ((.reapproval // "") | gsub("[[:space:]]"; "") | length) > 0 then "A " + .reapproval else empty end)'
 }
 
 # report_max_ids <dir> <role>: prints "<highest F number> <highest Q number>" over the

@@ -13,8 +13,10 @@
 # CI is read from the newest pull_request run of ci.yml for the head (ci_read in lib.sh); the
 # spec and tests gates read no CI. The tests gate needs a reviewer report's `red` field of the
 # form "<n> failing, all new" with n above 0 (another role's red does not count), or, for a
-# re-request after pass 2 (only files under backend/src/test/, an earlier tests approval in
-# the state file or the PR), `reapproval` equal to "tests changed after pass 2" and the request range.
+# re-request after pass 2 that modifies or deletes a test file approved earlier (only files under
+# backend/src/test/, an earlier tests approval in the state file or the PR: a comment of the PR
+# author with a ticked box, older than the latest request), `reapproval` equal to "tests changed
+# after pass 2" and the request range. A range that only adds test files (and stubs) takes `red`.
 # Exit: 0 all checks pass; 1 a check failed; 2 only a `CHECK diff` is left (low
 # findings fixed without a re-review: read the printed diff range, then decide);
 # 3 CI is still running after FLOW_CI_WAIT seconds (default 60, polled every 30 s, never sleeping past it).
@@ -195,7 +197,16 @@ for path in "$@"; do
           fail "$role-$n.md: Closes: $id is ambiguous: open in rounds $(open_rounds "$id" | paste -sd, - | sed 's/,/ and /g')"
           broken=1
         elif [ "$copies" = 1 ]; then
-          open_remove "$id"
+          # A high finding is closed only by a fix; marking it issue ("<id> carried over") is not one.
+          carried_by=$(printf '%s\n' "$parsed" | awk -v id="$id" '$1 == "L" && $3 == id { print $2; exit }')
+          high_open=0
+          case " $open" in *" $id/high/"*) high_open=1 ;; esac
+          if [ -n "$carried_by" ] && [ "$high_open" = 1 ]; then
+            fail "$role-$n.md: $id is high and cannot be closed by carrying it over as an issue ($carried_by); fix it or park it"
+            broken=1
+          else
+            open_remove "$id"
+          fi
         fi
       done
     done <<<"$parsed"
@@ -234,15 +245,18 @@ for path in "$@"; do
         F) case $c in issue) ;; *) open="$open$a/$b/$c/$n " ;; esac ;;
         Q) open="$open$a/-/question/$n " ;;
         H) reviewed=$a ;;
-        R)
-          if [ "$n" -eq "$round" ]; then
-            if [ "$role" = reviewer ]; then red_text="$a${b:+ $b}${c:+ $c}"; else red_other=1; fi
-          fi
-          ;;
         G) [ "$n" -ne "$round" ] || report_range=$a ;;
-        A) [ "$n" -ne "$round" ] || reapproval="$a${b:+ $b}${c:+ $c}" ;;
       esac
     done <<<"$parsed"
+    # red and reapproval are read as written (read would trim and collapse blanks); parse_report
+    # refuses a control character, so each is one line.
+    if [ "$n" -eq "$round" ]; then
+      raw_red=$(printf '%s\n' "$parsed" | sed -n 's/^R //p')
+      if [ -n "$raw_red" ]; then
+        if [ "$role" = reviewer ]; then red_text=$raw_red; else red_other=1; fi
+      fi
+      reapproval=$(printf '%s\n' "$parsed" | sed -n 's/^A //p')
+    fi
     # The recorded diff-checked closures of this round's Head (see gate-approve).
     round_head=$(git rev-parse --verify -q "$reviewed^{commit}" || true)
     if [ -n "$closures" ] && [ -n "$round_head" ]; then
@@ -325,22 +339,37 @@ if [ "$gate" != archived ]; then
   [ "$found" = 1 ] || fail "no report of $want for the $gate gate"
 fi
 
-# (2a) The tests gate: the red proof, or a re-approval after pass 2 (design D15, D20, D25-D30).
+# (2a) The tests gate: the red proof, or a re-approval after pass 2 (design D15, D20, D25-D31).
 if [ "$gate" = tests ]; then
   reapproval_text="tests changed after pass 2"
   # An earlier tests approval: in the state file log, or one gate-status reports for the PR
-  # (the engineer's own comment, which gate-approve never logs).
+  # (the engineer's own comment with a ticked box, older than the latest request; gate-approve
+  # never logs a comment approval).
   earlier_approval=0
   if [ -n "$issue" ] && tests_log=$(state_get "$state_file" "$issue" approved 2>/dev/null) &&
     printf '%s\n' "$tests_log" | sed 's/; /\n/g' | grep -q '^tests: approved'; then
     earlier_approval=1
-  elif "$here/gate-status" "$pr" 2>/dev/null | grep '^tests:' | grep -q 'approved by'; then
-    earlier_approval=1
+  elif status=$("$here/gate-status" "$pr" 2>/dev/null); then
+    tests_line=$(printf '%s\n' "$status" | grep '^tests:' || true)
+    if [[ $tests_line == *"approved by"* && $tests_line == *"; box ticked"* && $tests_line == *STALE* && $tests_line != *"(not the PR author)"* ]]; then
+      earlier_approval=1
+    fi
+  else
+    fail "could not read the gate status"
+  fi
+  # Test files of the request range that existed at its start and are modified or deleted
+  # (a rename counts as a delete). New test files and stubs do not.
+  req_a_full=$(git rev-parse --verify -q "$req_a^{commit}" 2>/dev/null || true)
+  changed_tests=""
+  if [ "$range_ok" = 1 ] && [ -n "$req_a_full" ]; then
+    changed_tests=$(git diff --diff-filter=MDT --name-only --no-renames "$req_a_full" "$range_end" -- backend/src/test/ | head -n 3 | tr '\n' ' ')
   fi
   red_re='^([0-9]+) failing, all new$'
   if [ -z "$reapproval" ]; then
-    if [ "$earlier_approval" = 1 ]; then
-      fail "re-approval needed: earlier tests approval exists; set reapproval to \"$reapproval_text\" with the request range (a red field alone is not accepted)"
+    if [ "$earlier_approval" = 1 ] && [ -n "$changed_tests" ]; then
+      fail "re-approval needed: the request range modifies or deletes a test file approved earlier (${changed_tests% }); set reapproval to \"$reapproval_text\" with the request range (a red field alone is not accepted)"
+    elif [ "$earlier_approval" = 1 ] && [ "$range_ok" = 0 ]; then
+      fail "re-approval needed: an earlier tests approval exists and the request range is not usable, so new tests cannot be told from changed ones"
     elif [ -n "$red_text" ]; then
       if [[ $red_text =~ $red_re ]] && [ $((10#${BASH_REMATCH[1]})) -gt 0 ]; then
         pass "the reviewer report has a red proof ($red_text)"
@@ -361,7 +390,6 @@ if [ "$gate" = tests ]; then
     if [ "$earlier_approval" = 0 ]; then
       reapproval_bad="no earlier tests approval (state file or PR)"
     fi
-    req_a_full=$(git rev-parse --verify -q "$req_a^{commit}" || true)
     rep_a="" rep_b=""
     if [[ $report_range =~ ^([0-9a-f]+)\.\.([0-9a-f]+)$ ]]; then
       rep_a=$(git rev-parse --verify -q "${BASH_REMATCH[1]}^{commit}" || true)
@@ -378,6 +406,9 @@ if [ "$gate" = tests ]; then
       elif [ -n "$outside" ]; then
         reapproval_bad="${reapproval_bad:+$reapproval_bad; }the request range touches files outside backend/src/test/, the change's tasks.md and .agents/reports/: ${outside% }"
       fi
+    fi
+    if [ -z "$changed_tests" ]; then
+      reapproval_bad="${reapproval_bad:+$reapproval_bad; }the request range modifies or deletes no earlier test file, so new tests need a red proof (red field), not a re-approval"
     fi
     if [ -z "$reapproval_bad" ]; then pass "re-approval"; else fail "re-approval: $reapproval_bad"; fi
   fi
