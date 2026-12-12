@@ -50,7 +50,7 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 
 ## 7. Proofs
 
-- [ ] 7.1 Run `scripts/setup-agents` (then `--check`), the whole `scripts/flow/test`, `scripts/test-scenario-coverage.sh`, `shellcheck` on every file in `scripts/flow` and `scripts/setup-agents`, `python3 -I scripts/check-design-index`, and the proof grep for the state file name. Proof: outputs recorded next to the baseline.
+- [x] 7.1 Run `scripts/setup-agents` (then `--check`), the whole `scripts/flow/test`, `scripts/test-scenario-coverage.sh`, `shellcheck` on every file in `scripts/flow` and `scripts/setup-agents`, `python3 -I scripts/check-design-index`, and the proof grep for the state file name. Proof: outputs recorded next to the baseline.
 - [ ] 7.2 Write the PR "Proofs" block (`scripts/flow/pr-block proofs <file>`): the quoted text of every text item and the case names of every script item. Proof: the block is in the PR description; `openspec validate workflow-rules --strict` passes.
 
 ## Done when
