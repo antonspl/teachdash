@@ -171,7 +171,8 @@ export async function mountContent(page: Page, options: ContentOptions = {}) {
   page.on('request', (request) => requests.push(request.url()))
 
   await page.goto(`${PREFIX}?${query}`)
-  await page.getByTestId('column').waitFor()
+  // attached, not visible: an empty text leaves the column with no height
+  await page.getByTestId('column').waitFor({ state: 'attached' })
   await settle(page)
   return {
     /** The policy header of the running stack, as the fixture is served with it. */
