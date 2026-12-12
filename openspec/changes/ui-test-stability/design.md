@@ -109,7 +109,7 @@ No visual plan. For `UI design: none` there is no "Design rules in play" excerpt
 ## Risks / Trade-offs
 
 - [A re-fill hides a product bug that wipes typed input] → The probe runs first and classifies every caught loss; outcome (ii) (reset, remount or focus moved by the page) stops the item with no re-fill.
-- [The re-fill in `fillLoginForm` acts on every UI login, about 30 e2e files] → `toPass` bounded at 10 s, each re-fill recorded as a test annotation and counted in "Proofs" (D12).
+- [The re-fill in `fillLoginForm` acts on every UI login, about 30 e2e files] → `toPass` bounded at 10 s, each re-fill recorded as a test annotation and a stdout line, and counted in "Proofs" (D12).
 - [The probe catches nothing (rates 1/70 to 1/300)] → Outcome (iii): the helper is applied and the unproven mechanism is listed in "Decisions to check".
 - [A focus wait weakens an assertion] → Exact element, default 1000 ms timeout, `<body>` refused, assertion unchanged; the code-gate-reviewer checks the diff for unchanged assertions.
 - [Local repeats cannot prove the item 4 places, which never failed locally] → Said openly in "Proofs"; the argument is the effect cleanup after a request-driven close.
