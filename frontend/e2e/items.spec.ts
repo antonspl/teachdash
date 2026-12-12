@@ -205,7 +205,10 @@ test('[web-content-items/R1-S10] A row being pressed shows the pressed fill and 
     'background-color',
     await tokenColour(page, '--color-neutral-background'),
   )
+  // a release on the row would choose it (R1-S15): it is released outside, then hovered again
+  await page.mouse.move(0, 0)
   await page.mouse.up()
+  await row.hover()
   await expect(row).toHaveCSS(
     'background-color',
     await tokenColour(page, '--color-surface-sunken'),
@@ -308,4 +311,46 @@ test('[web-content-items/R1-S35] A selected row pressed keeps its fill and a hov
   )
   await expect(rows.nth(0)).toHaveCSS('outline-style', 'solid')
   await expect(rows.nth(0)).toHaveCSS('outline-width', '2px')
+})
+
+for (const how of ['click', 'Enter', 'Space'] as const) {
+  test(`[web-content-items/R1-S15] Choosing a row with ${how} replaces the entry and focus stays on the row`, async ({
+    page,
+  }) => {
+    await openLesson(page, [item('i1', 'A', 1), item('i2', 'B', 2)])
+    const rows = rowsOf(page)
+    const length = await page.evaluate(() => history.length)
+    if (how === 'click') {
+      await rows.nth(1).click()
+    } else {
+      await rows.nth(1).focus()
+      await page.keyboard.press(how === 'Enter' ? 'Enter' : ' ')
+    }
+    // the address gets the id by replacing the entry, the row is selected and has focus
+    await expect(page).toHaveURL(/\/lessons\/l1\?item=i2$/)
+    expect(await page.evaluate(() => history.length)).toBe(length)
+    await expect(rows.nth(1)).toHaveAttribute('aria-current', 'true')
+    await expect(rows.nth(1)).toBeFocused()
+    if (how === 'click') {
+      // programmatic focus after a pointer press shows no ring
+      expect(
+        await rows.nth(1).evaluate((el) => el.matches(':focus-visible')),
+      ).toBe(false)
+    }
+  })
+}
+
+test('[web-content-items/R1-S17] An unknown id is dropped by replacing the entry and nothing is selected', async ({
+  page,
+}) => {
+  await mockLesson(page, [item('i1', 'A', 1)])
+  await page.goto('/teacher/courses/c1/lessons/l1')
+  await expect(rowsOf(page)).toHaveCount(1)
+  const length = await page.evaluate(() => history.length)
+  await page.goto('/teacher/courses/c1/lessons/l1?item=nope')
+  await expect(page).toHaveURL(/\/lessons\/l1$/)
+  await expect(rowsOf(page)).toHaveCount(1)
+  await expect(rowsOf(page).first()).not.toHaveAttribute('aria-current', 'true')
+  // the goto added one entry and the drop replaced it
+  expect(await page.evaluate(() => history.length)).toBe(length + 1)
 })

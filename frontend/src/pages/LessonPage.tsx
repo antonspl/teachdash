@@ -8,6 +8,7 @@ import {
 } from 'react-router'
 import { ApiError } from '../api/client'
 import { getCourse } from '../api/courses'
+import type { Item } from '../api/items'
 import { listLessons, type Lesson } from '../api/lessons'
 import { listParts, movePart, type Part } from '../api/parts'
 import { FrameBanner } from '../ui/AppFrame'
@@ -443,10 +444,43 @@ function LessonView({
     () => lock.current === 'move',
   )
 
-  // The selected item. Task 2.3 owns choosing a row and the rules around the id; for now
-  // the address alone decides which row is marked.
+  // The selected item is `?item` and nothing else (R1-S15). Its state against the parts is
+  // what the editor pane reads: found, loading, failed or unknown.
   const selectedItemId =
     new URLSearchParams(location.search).get('item') ?? undefined
+  const selection =
+    selectedItemId === undefined ? undefined : items.resolve(selectedItemId)
+
+  // An id found in no part is dropped, replacing the entry, once every part has answered;
+  // while a part loads or failed it may belong to that part, so it stays (R1-S17, R1-S30).
+  // This also clears the id of a part deleted before its items answered (the holder of the
+  // id was unknown then, R1-S34).
+  const unknownSelection = selection?.kind === 'unknown'
+  useEffect(() => {
+    if (!unknownSelection) return
+    const params = new URLSearchParams(location.search)
+    params.delete('item')
+    void navigate(
+      { pathname: location.pathname, search: params.toString() },
+      { replace: true, state: location.state },
+    )
+    // Runs when the id turns unknown; the address it reads is the one that made it so.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unknownSelection, selectedItemId])
+
+  // A row was chosen: the id goes to the address, replacing the entry from 64rem (one entry
+  // for the page's selection) and pushing below it (Back leaves the editor view). From 64rem
+  // the page focuses the row itself, since Safari and Firefox on macOS do not focus a
+  // clicked button (programmatic: a click shows no ring).
+  function chooseItem(item: Item, row: HTMLButtonElement) {
+    const params = new URLSearchParams(location.search)
+    params.set('item', item.id)
+    void navigate(
+      { pathname: location.pathname, search: params.toString() },
+      { replace: wide },
+    )
+    if (wide) row.focus({ preventScroll: true })
+  }
 
   const lessonHref = (id: string) =>
     `/teacher/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(id)}`
@@ -726,6 +760,7 @@ function LessonView({
                             title={part.title}
                             items={partItems.items}
                             selectedId={selectedItemId}
+                            onChoose={chooseItem}
                           >
                             <Button
                               ref={(element) => {

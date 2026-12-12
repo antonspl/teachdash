@@ -2,6 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { listItems, type Item } from '../api/items'
 import type { Part } from '../api/parts'
 
+// Where a `?item` id stands among the parts of the lesson (the editor pane reads it):
+// found in a loaded part; unresolved while a part is loading (EP3); unknown once every part
+// answered (EP4, the id is dropped); kept while a part failed and none is loading (EP5).
+export type Resolution =
+  | { kind: 'found'; partId: string; item: Item; index: number; count: number }
+  | { kind: 'loading' }
+  | { kind: 'unknown' }
+  | { kind: 'failed' }
+
 export type PartItems =
   | { status: 'loading' }
   | { status: 'failed'; retrying?: boolean }
@@ -118,8 +127,36 @@ export function useItems(
     )?.[0]
   }
 
+  // Resolves an id against the parts shown, never against a part that has left the list.
+  // The parts must have loaded: until then nothing has answered and the id stays unresolved.
+  function resolve(itemId: string): Resolution {
+    if (parts === undefined) return { kind: 'loading' }
+    let loading = false
+    let failed = false
+    for (const part of parts) {
+      const entry = state[part.id]
+      if (entry === undefined || entry.status === 'loading') loading = true
+      else if (entry.status === 'failed') failed = true
+      else {
+        const index = entry.items.findIndex((item) => item.id === itemId)
+        if (index >= 0) {
+          return {
+            kind: 'found',
+            partId: part.id,
+            item: entry.items[index],
+            index,
+            count: entry.items.length,
+          }
+        }
+      }
+    }
+    if (loading) return { kind: 'loading' }
+    return failed ? { kind: 'failed' } : { kind: 'unknown' }
+  }
+
   return {
     of,
+    resolve,
     retry,
     placeEmpty,
     partOfItem,
