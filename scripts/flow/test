@@ -804,6 +804,26 @@ SH
   gc_report code-gate-reviewer 2 "$(gc_head)" 'Closes: none' "$gc_src"
   out=$(gc_run code "$rep/code-gate-reviewer-2.md")
   check "gate-check: Closes: none leaves the finding open" 1 "$(gc_has 'open: F1' "$out")"
+  rm -f "$rep"/code-gate-reviewer-*.md
+
+  # Round cap: after round 2 a fresh report marks each open low or medium finding issue (a new
+  # id, the old one in closes); a high finding keeps blocking.
+  gc_report code-gate-reviewer 1 "$(gc_head)" 'F1 (medium, fix-in-pr) a bug' 'F2 (low, fix-in-pr) wording' "$gc_src"
+  gc_report code-gate-reviewer 2 "$(gc_head)" 'F3 (medium, fix-in-pr) still there' 'Closes: none' "$gc_src"
+  gc_report code-gate-reviewer 3 "$(gc_head)" 'F4 (medium, issue) F1 carried over' 'F5 (low, issue) F2 carried over' 'F6 (medium, issue) F3 carried over' 'Closes: F1 F2 F3' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-3.md")
+  check "gate-check: a round-3 report marking the open findings issue and closing them passes" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
+  gc_report code-gate-reviewer 3 "$(gc_head)" 'F4 (medium, issue) F1 carried over' 'Closes: F1' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-3.md")
+  check "gate-check: a round-3 report that leaves other findings open still fails" 1 "$(gc_has 'open: F2 F3' "$out")"
+  gc_report code-gate-reviewer 1 "$(gc_head)" 'F1 (high, fix-in-pr) a bug' 'F2 (medium, fix-in-pr) wording' "$gc_src"
+  gc_report code-gate-reviewer 2 "$(gc_head)" 'Closes: none' "$gc_src"
+  gc_report code-gate-reviewer 3 "$(gc_head)" 'F3 (medium, issue) F2 carried over' 'Closes: F2' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-3.md")
+  check "gate-check: a high finding keeps blocking after round 2" 1 "$(gc_has 'open: F1' "$out")"
+  gc_report code-gate-reviewer 3 "$(gc_head)" 'F1 (high, issue) a bug' 'Closes: F2' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-3.md")
+  check "gate-check: re-listing a finding id in a later round fails" 1 "$(gc_has 'reuses F1 of an earlier round' "$out")"
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
   check "gate-check: an old round fails" 1 "$(gc_has 'is not the latest round of code-gate-reviewer' "$out")"
   rm -f "$rep"/code-gate-reviewer-*.md
@@ -837,7 +857,7 @@ SH
   rm -f "$rep"/reviewer-*.md
 
   # Tests gate: no CI is read; the red proof is the report's red field.
-  gc_report reviewer 1 "$(gc_head)" 'Red: backend fails on the new tests only' "$gc_src"
+  gc_report reviewer 1 "$(gc_head)" 'Red: 3 failing, all new' "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
   check "gate-check: tests gate with the red field passes" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
   check "gate-check: tests gate reads no CI" 1 "$(gc_has 'ok   CI is not a condition at the tests gate' "$out")"
@@ -847,11 +867,25 @@ SH
   gc_report reviewer 1 "$(gc_head)" 'Red:   ' "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
   check "gate-check: tests gate with a blank red field fails" 1 "$(gc_has 'FAIL no report has a red proof' "$out")"
-  gc_report reviewer 1 "$(gc_head)" 'Red: yes' "$gc_src"
+  gc_report reviewer 1 "$(gc_head)" 'Red: 3 failing, all new' "$gc_src"
   : >"$gc_fix/fail-run-list"
   out=$(gc_run tests "$rep/reviewer-1.md")
   check "gate-check: tests gate passes even when CI cannot be read" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
   rm -f "$gc_fix/fail-run-list"
+  # The red field must be "<n> failing, all new" with n above 0, from a reviewer report.
+  for gc_bad_red in '0 failing, all new' 'n/a' 'yes' 'backend fails on the new tests only' '3 failing' '-1 failing, all new' '3 failing, not all new'; do
+    gc_report reviewer 1 "$(gc_head)" "Red: $gc_bad_red" "$gc_src"
+    out=$(gc_run tests "$rep/reviewer-1.md")
+    check "gate-check: tests gate with red \"$gc_bad_red\" fails" 1 "$(gc_has 'FAIL red is ' "$out")"
+  done
+  gc_report reviewer 1 "$(gc_head)" 'Red: 12 failing, all new' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: tests gate with red 12 failing, all new passes" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  gc_report reviewer 1 "$(gc_head)" "$gc_src"
+  gc_report code-gate-reviewer 1 "$(gc_head)" 'Red: 3 failing, all new' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md" "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a red field in another role's report does not count" 1 "$(gc_has 'FAIL the red field counts only in a reviewer report' "$out")"
+  rm -f "$rep"/code-gate-reviewer-*.md
   rm -f "$rep"/reviewer-*.md
 
   # Tests gate re-approval after pass 2 (D15, D20).
@@ -879,7 +913,11 @@ SH
   check "gate-check: a wrong reapproval value fails" 1 "$(gc_has 'FAIL reapproval is "wrong"' "$out")"
   gc_report reviewer 1 "$ra_range" "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
-  check "gate-check: a re-request without reapproval and red fails" 1 "$(gc_has 'FAIL no report has a red proof' "$out")"
+  check "gate-check: a re-request without reapproval and red fails" 1 "$(gc_has 'FAIL re-approval needed: earlier tests approval exists' "$out")"
+  gc_report reviewer 1 "$ra_range" 'Red: 3 failing, all new' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: with an earlier approval a report with red alone is refused (forced re-approval)" 1 "$(gc_has 'FAIL re-approval needed: earlier tests approval exists' "$out")"
+  check "gate-check: a refused red-only re-request does not pass" 0 "$(gc_has 'gate-check tests: PASSED' "$out")"
   check "gate-check: a re-request without reapproval prints no re-approval line" 0 "$(gc_has '^ok   re-approval' "$out")"
   gc_report reviewer 1 "${ra_prev:0:7}..${ra_prev:0:7}" "Reapproval: $ra_text" "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
@@ -897,6 +935,26 @@ SH
   printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" "approved: spec: approved ${ra_prev:0:7}..${ra_prev:0:7} 2026-12-01; tests: approved ${ra_prev:0:7}..${ra_prev:0:7} 2026-12-01" >"$gc_state"
   out=$(gc_run tests "$rep/reviewer-1.md")
   check "gate-check: an earlier tests approval after a spec approval is found" 1 "$(gc_has '^ok   re-approval$' "$out")"
+  # The engineer's own "Tests approved" comment (gate-status) counts as an earlier approval, no state log.
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" >"$gc_state"
+  gc_requests_tests "$ra_range"
+  jq '. + [{"user":{"login":"alice"},"created_at":"2026-11-30T10:00:00Z","body":"Tests approved"}]' "$gc_fix/comments.json" >"$work/gc-c.json" && mv "$work/gc-c.json" "$gc_fix/comments.json"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  gc_report reviewer 1 "$ra_range" "Reapproval: $ra_text" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: a PR-comment tests approval counts for the re-approval" 1 "$(gc_has '^ok   re-approval$' "$out")"
+  gc_report reviewer 1 "$ra_range" 'Red: 3 failing, all new' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: a PR-comment tests approval forces the re-approval path" 1 "$(gc_has 'FAIL re-approval needed: earlier tests approval exists' "$out")"
+  gc_requests_tests "$ra_range"
+  gc_report reviewer 1 "$ra_range" "Reapproval: $ra_text" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: with no approval anywhere a re-approval fails" 1 "$(gc_has 'FAIL re-approval: no earlier tests approval' "$out")"
+  gc_report reviewer 1 "$ra_range" 'Red: 3 failing, all new' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: with no approval anywhere the first-gate red path passes" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" "approved: spec: approved ${ra_prev:0:7}..${ra_prev:0:7} 2026-12-01; tests: approved ${ra_prev:0:7}..${ra_prev:0:7} 2026-12-01" >"$gc_state"
+  gc_report reviewer 1 "$ra_range" "Reapproval: $ra_text" "$gc_src"
   # A task tick and a review report in the same range as the test change are allowed.
   ra_prev1=$(git -C "$gc" rev-parse HEAD)
   mkdir -p "$gc/openspec/changes/chg" "$gc/.agents/reports/chg"
@@ -2152,9 +2210,21 @@ pick() {
   echo "$CW/$1-$n$2"
 }
 case "$*" in
-  "pr view"*) cat "$(pick head .txt)" ;;
-  "run list"*) jq -r "$filter" "$(pick runs .json)" ;;
-  "run view"*) jq -r "$filter" "$(pick view .json)" ;;
+  "pr view"*)
+    f=$(pick head .txt)
+    ! grep -qx FAIL "$f" || exit 1
+    cat "$f"
+    ;;
+  "run list"*)
+    f=$(pick runs .json)
+    ! grep -qx FAIL "$f" || exit 1
+    jq -r "$filter" "$f"
+    ;;
+  "run view"*)
+    f=$(pick view .json)
+    ! grep -qx FAIL "$f" || exit 1
+    jq -r "$filter" "$f"
+    ;;
   "run rerun"*)
     echo "$*" >>"$CW/reruns.log"
     [ ! -f "$CW/rerun-fail" ] || exit 1
@@ -2366,6 +2436,38 @@ SH
   cw_run_json "$cw/runs-1.json" 5 in_progress null
   cw_run code
   check "ci-watch: a moved head is CI FAIL head moved <sha>" "CI FAIL head moved def456 1" "$cw_out $cw_rc"
+
+  # A failed gh read is a poll with the reason gh error; five in a row fail.
+  for cw_kind in runs view head; do
+    cw_reset
+    cw_run_json "$cw/runs-1.json" 5 completed '"success"'
+    cw_jobs "$cw/view-1.json" 1 backend:success frontend:success ci-ok:success
+    ext=json
+    [ "$cw_kind" != head ] || ext=txt
+    for n in 1 2 3 4; do echo FAIL >"$cw/$cw_kind-$n.$ext"; done
+    [ "$cw_kind" != head ] || echo abc123 >"$cw/head-5.txt"
+    [ "$cw_kind" != runs ] || cw_run_json "$cw/runs-5.json" 5 completed '"success"'
+    [ "$cw_kind" != view ] || { cw_run_json "$cw/runs-1.json" 5 completed '"success"'; cw_jobs "$cw/view-5.json" 1 backend:success frontend:success ci-ok:success; }
+    [ "$cw_kind" != head ] || cw_run_json "$cw/runs-1.json" 5 completed '"success"'
+    CW_LIMIT=20 cw_run code
+    check "ci-watch: four failed $cw_kind reads, then green, pass" "CI green 0" "$cw_out $cw_rc"
+    for n in 1 2 3 4 5; do echo FAIL >"$cw/$cw_kind-$n.$ext"; done
+    CW_LIMIT=20 cw_run code
+    check "ci-watch: five failed $cw_kind reads in a row fail" "CI FAIL could not read the CI runs (5 times in a row) 1" "$cw_out $cw_rc"
+  done
+  # A successful poll resets the count: fail x3, ok (still running), fail x3, then green.
+  cw_reset
+  for n in 1 2 3 5 6 7; do echo FAIL >"$cw/runs-$n.json"; done
+  cw_run_json "$cw/runs-4.json" 5 in_progress null
+  cw_run_json "$cw/runs-8.json" 5 completed '"success"'
+  cw_jobs "$cw/view-1.json" 1 backend:success frontend:success ci-ok:success
+  CW_LIMIT=20 cw_run code
+  check "ci-watch: a good poll resets the failed-read count" "CI green 0" "$cw_out $cw_rc"
+  # At the limit the reason is gh error.
+  cw_reset
+  for n in 1 2 3; do echo FAIL >"$cw/runs-$n.json"; done
+  CW_LIMIT=2 cw_run code
+  check "ci-watch: failed reads up to the limit end in the timeout line with gh error" "CI FAIL timeout (gh error) 1" "$cw_out $cw_rc"
 
   # The run is looked up for the head with the pull_request event.
   check "ci-watch: output is one line" 1 "$(printf '%s\n' "$cw_out" | wc -l | tr -d ' ')"
