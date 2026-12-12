@@ -173,7 +173,7 @@ Valid for this change only; on a conflict `design-code.md` wins.
 
 ### Shot list
 
-Desktop 1280x800 unless stated, on the fixture mounted as `mountMenu.ts` does (en UI, content `lang="en"`); folder `frontend/screenshots/ui-content-render/`. No "before" shots (new component). Five full screens (items 1, 2, 3, 10 and 11; items 10 and 11 are a 360x800 and a Russian 1280x800 viewport) and six crops (items 4 to 9); each state in "States per screen" has a shot.
+Desktop 1280x800 unless stated, on the fixture mounted as `mountMenu.ts` does (en UI, content `lang="en"`); folder `frontend/screenshots/ui-content-render/`. No "before" shots (new component). Six full screens (items 1, 2, 3, 10, 11 and 12; items 10 and 12 are 360x800 viewports and item 11 a Russian 1280x800 viewport) and eight crops (items 4 to 9, 13 and 14); each state in "States per screen" has a shot.
 
 Full screens:
 1. Prose sample (prose): three heading specimens (levels 1, 3, 5), paragraphs, bold and italic, nested unordered and ordered lists, a block quote, a thematic break, an external link, a dropped `javascript:` link shown as its label, an image dropped to alt text. Reason: hierarchy, rhythm, link look.
@@ -189,8 +189,11 @@ Crops:
 9. Empty content (empty): the fixture shows a labelled empty slot; reason: the renderer reserves no space and shows nothing.
 10. The maths, code and table sample at a 360x800 viewport (narrow, 360 px): no page scroll, the wide parts scrolling in their regions.
 11. The maths, code and table sample with the Russian UI and `lang="ru"` Cyrillic content, 1280x800 (Russian): Cyrillic `\text{}` and table cells.
+12. The prose sample at a 360x800 viewport (narrow prose: list indents, thematic break, heading wrap), full screen, `content-prose-360.png`. Reason: the visual plan's "Prose, 360 px" look.
+13. Over-cap text (crop): the first lines of a text over 100000 characters (R4-S15: plain text, one paragraph, line breaks kept, no Markdown or formula), `content-over-cap.png`.
+14. A display formula with text around it (`Before $$a^2 + b^2 = c^2$$ after`, R5-S2) in a 20rem container, focused so that the ring shows against the text (crop), `content-display-formula-inline-text-focused.png`.
 
-Items 10 and 11 are full screens at viewport size and add to the frontend-researcher's list, which left phone and Russian to assertions and the live check, so that every state named in this section has a shot (the engineer's standing rule).
+Items 10, 11 and 12 are full screens at viewport size and add to the frontend-researcher's list, which left phone and Russian to assertions and the live check, so that every state named in this section has a shot (the engineer's standing rule).
 
 ## Test plan
 
