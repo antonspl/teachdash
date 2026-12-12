@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import {
+  fillChecked,
   fillLoginForm,
   createTeacher,
   expectUserName,
@@ -14,12 +15,14 @@ const TEACHER_PASSWORD = 'teacher-pass-1'
 
 async function setPasswordOnLinkPage(page: Page, link: string) {
   await page.goto(linkPath(link))
-  await page
-    .getByLabel(en.setPassword.password, { exact: true })
-    .fill(TEACHER_PASSWORD)
-  await page
-    .getByLabel(en.setPassword.confirm, { exact: true })
-    .fill(TEACHER_PASSWORD)
+  await fillChecked(
+    page.getByLabel(en.setPassword.password, { exact: true }),
+    TEACHER_PASSWORD,
+  )
+  await fillChecked(
+    page.getByLabel(en.setPassword.confirm, { exact: true }),
+    TEACHER_PASSWORD,
+  )
   await page.getByRole('button', { name: en.setPassword.submit }).click()
 }
 

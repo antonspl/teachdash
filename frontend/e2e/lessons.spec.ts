@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { chooseLanguage, createTeacherAndLoginInUi } from './accounts'
+import { chooseLanguage, createTeacherAndLoginInUi, tabKey } from './accounts'
 
 const longTitle = 'Я'.repeat(200)
 
@@ -378,12 +378,7 @@ test('[web-content-structure/R8-S3] Keyboard order, Escape and focus return', as
   playwright,
   baseURL,
   browserName,
-  isMobile,
 }) => {
-  test.skip(
-    browserName === 'webkit' && isMobile,
-    'Mobile WebKit emulation moves no focus with the Tab key',
-  )
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
   await mockCourse(page, ['Greetings', 'Short'])
   for (const wide of [true, false]) {
@@ -403,7 +398,7 @@ test('[web-content-structure/R8-S3] Keyboard order, Escape and focus return', as
 
     const order: string[] = []
     for (let step = 0; step < 28; step++) {
-      await page.keyboard.press('Tab')
+      await page.keyboard.press(tabKey(browserName))
       order.push(await focusedName(page))
     }
     const trail = order.join(' | ')
@@ -447,7 +442,7 @@ test('[web-content-structure/R8-S3] Keyboard order, Escape and focus return', as
       const dialog = page.getByRole('dialog')
       await expect(dialog).toBeVisible()
       for (let step = 0; step < 12; step++) {
-        await page.keyboard.press('Tab')
+        await page.keyboard.press(tabKey(browserName))
         expect(
           await page.evaluate(
             () =>

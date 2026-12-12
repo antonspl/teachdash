@@ -1,7 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { chooseLanguage, createTeacherAndLoginInUi, pageOf } from './accounts'
+import {
+  chooseLanguage,
+  createTeacherAndLoginInUi,
+  pageOf,
+  tabKey,
+} from './accounts'
 import { settle, stableBox } from './layout'
 
 const longTitle = 'Я'.repeat(200)
@@ -389,12 +394,7 @@ test('[web-content-structure/R4-S3] Keyboard order, Escape and focus return', as
   playwright,
   baseURL,
   browserName,
-  isMobile,
 }) => {
-  test.skip(
-    browserName === 'webkit' && isMobile,
-    'Mobile WebKit emulation moves no focus with the Tab key',
-  )
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
   await page.route('**/api/teacher/courses?*', (route) =>
     route.request().method() === 'GET'
@@ -427,7 +427,7 @@ test('[web-content-structure/R4-S3] Keyboard order, Escape and focus return', as
 
     const order: string[] = []
     for (let step = 0; step < 30; step++) {
-      await page.keyboard.press('Tab')
+      await page.keyboard.press(tabKey(browserName))
       order.push(await focusedName(page))
     }
     const at = (name: string | RegExp) =>
@@ -468,7 +468,7 @@ test('[web-content-structure/R4-S3] Keyboard order, Escape and focus return', as
       const dialog = page.getByRole('dialog')
       await expect(dialog).toBeVisible()
       for (let step = 0; step < 12; step++) {
-        await page.keyboard.press('Tab')
+        await page.keyboard.press(tabKey(browserName))
         // Tab may leave the page for the browser's own controls; it never reaches the page behind
         expect(
           await page.evaluate(
@@ -490,18 +490,13 @@ test('The skip link moves focus to the main area without outlining it', async ({
   playwright,
   baseURL,
   browserName,
-  isMobile,
 }) => {
-  test.skip(
-    browserName === 'webkit' && isMobile,
-    'Mobile WebKit emulation moves no focus with the Tab key',
-  )
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
   await page.goto('/teacher')
   await expect(
     page.getByRole('heading', { name: en.rail.courses }),
   ).toBeVisible()
-  await page.keyboard.press('Tab')
+  await page.keyboard.press(tabKey(browserName))
   const skip = page.getByRole('link', { name: en.frame.skipToMain })
   await expect(skip).toBeFocused()
   await page.keyboard.press('Enter')

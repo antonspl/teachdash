@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import {
   createTeacherAndLoginInUi,
+  fillChecked,
   fillLoginForm,
   loginAsAdminInUi,
   pageOf,
@@ -886,12 +887,14 @@ test('[web-client/R29-S6] Russian busy labels fit a phone screen: login, set-pas
   await login.stop()
 
   await page.goto('/set-password#token=abc')
-  await page
-    .getByLabel(ru.setPassword.password, { exact: true })
-    .fill('long-enough-1')
-  await page
-    .getByLabel(ru.setPassword.confirm, { exact: true })
-    .fill('long-enough-1')
+  await fillChecked(
+    page.getByLabel(ru.setPassword.password, { exact: true }),
+    'long-enough-1',
+  )
+  await fillChecked(
+    page.getByLabel(ru.setPassword.confirm, { exact: true }),
+    'long-enough-1',
+  )
   const setPassword = await holdRequest(page, '**/api/password-links', 'POST')
   await page.getByRole('button', { name: ru.setPassword.submit }).click()
   await expect(
@@ -923,15 +926,18 @@ test('[web-client/R29-S6] Russian busy labels fit a phone screen: login, set-pas
     page.getByRole('button', { name: ru.profile.save }),
   ).toBeEnabled()
 
-  await page
-    .getByLabel(ru.profile.currentPassword, { exact: true })
-    .fill('teacher-pass-1')
-  await page
-    .getByLabel(ru.profile.newPassword, { exact: true })
-    .fill('new-password-1')
-  await page
-    .getByLabel(ru.profile.repeatPassword, { exact: true })
-    .fill('new-password-1')
+  await fillChecked(
+    page.getByLabel(ru.profile.currentPassword, { exact: true }),
+    'teacher-pass-1',
+  )
+  await fillChecked(
+    page.getByLabel(ru.profile.newPassword, { exact: true }),
+    'new-password-1',
+  )
+  await fillChecked(
+    page.getByLabel(ru.profile.repeatPassword, { exact: true }),
+    'new-password-1',
+  )
   const change = await holdRequest(page, '**/api/me/password', 'POST')
   await page.getByRole('button', { name: ru.profile.changePassword }).click()
   await expect(
@@ -990,10 +996,11 @@ test('[web-client/R29-S6] Russian busy labels fit a phone screen: the admin dial
   await page.getByRole('button', { name: ru.adminTeachers.add }).click()
   const dialog = page.getByRole('dialog')
   const invited = `Борис Александрович Иванов-Петров ${unique}`
-  await dialog.getByLabel(ru.adminTeachers.create.name).fill(invited)
-  await dialog
-    .getByLabel(ru.adminTeachers.create.email)
-    .fill(`ru-busy-${unique}@example.com`)
+  await fillChecked(dialog.getByLabel(ru.adminTeachers.create.name), invited)
+  await fillChecked(
+    dialog.getByLabel(ru.adminTeachers.create.email),
+    `ru-busy-${unique}@example.com`,
+  )
   await dialog
     .getByLabel(ru.adminTeachers.create.nativeLanguage)
     .selectOption('de')
