@@ -13,7 +13,7 @@
 # (default 1500) the most seconds to wait, a rerun included. At the tests gate an
 # all-green run prints `CI green`: the red proof is the reviewer's `red` field.
 # One rerun is made when the run is completed, on attempt 1, and a failed step is an
-# infrastructure step (image pull, install, stack start). A cancelled run or job is not a
+# infrastructure step (image pull, install, stack start). A cancelled run is not a
 # failure: the poll goes on until the limit.
 set -euo pipefail
 
@@ -86,7 +86,6 @@ while :; do
       else
         failed=()
         infra=0
-        cancelled=0
         backend_test=0
         ci_ok=""
         while IFS=$'\t' read -r name conclusion steps; do
@@ -95,19 +94,14 @@ while :; do
             continue
           fi
           case $conclusion in success | skipped) continue ;; esac
-          if [ "$conclusion" = cancelled ]; then
-            cancelled=1
-            continue
-          fi
           failed+=("$name")
           IFS='|' read -r -a step_list <<<"$steps"
-          [ "$name" = backend ] && [ "$steps" = Test ] && backend_test=1
+          [ "$name" = backend ] && [[ "|$steps|" == *"|Test|"* ]] && backend_test=1
           if [ -n "$steps" ] && infra_step "${step_list[@]}"; then infra=1; fi
         done < <(printf '%s\n' "$view" | sed 1d)
         if [ "${#failed[@]}" -eq 0 ]; then
           [ "$ci_ok" = success ] && { echo "CI green"; exit 0; }
-          [ "$cancelled" = 1 ] || fail "ci-ok"
-          reason="cancelled"
+          fail "ci-ok"
         elif [ "$infra" = 1 ] && [ "${attempt:-1}" -lt 2 ] && [ "$rerun_done" = 0 ]; then
           gh run rerun "$id" --failed >/dev/null 2>&1 || fail "rerun failed"
           rerun_done=1
