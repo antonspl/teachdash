@@ -897,6 +897,20 @@ SH
   printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" "approved: spec: approved ${ra_prev:0:7}..${ra_prev:0:7} 2026-12-01; tests: approved ${ra_prev:0:7}..${ra_prev:0:7} 2026-12-01" >"$gc_state"
   out=$(gc_run tests "$rep/reviewer-1.md")
   check "gate-check: an earlier tests approval after a spec approval is found" 1 "$(gc_has '^ok   re-approval$' "$out")"
+  # A task tick and a review report in the same range as the test change are allowed.
+  ra_prev1=$(git -C "$gc" rev-parse HEAD)
+  mkdir -p "$gc/openspec/changes/chg" "$gc/.agents/reports/chg"
+  echo '- [x] 1.1 Write tests' >"$gc/openspec/changes/chg/tasks.md"
+  echo note >"$gc/.agents/reports/chg/implementer-1.md"
+  echo t2 >"$gc/backend/src/test/FooTest.java"
+  git -C "$gc" add -f backend/src/test/FooTest.java openspec/changes/chg/tasks.md .agents/reports/chg/implementer-1.md
+  gitc -C "$gc" commit -q -m "test change with a task tick"
+  git -C "$gc" push -q origin chg 2>/dev/null
+  ra_range1=${ra_prev1:0:7}..$(gc_head)
+  gc_requests_tests "$ra_range1"
+  gc_report reviewer 1 "$ra_range1" "Reapproval: $ra_text" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: a re-approval range with tests, a tasks.md tick and a report passes" 1 "$(gc_has '^ok   re-approval$' "$out")"
   # A file outside backend/src/test/ in the request range.
   ra_prev2=$(git -C "$gc" rev-parse HEAD)
   echo prod >"$gc/Prod.java"
@@ -908,6 +922,15 @@ SH
   gc_report reviewer 1 "$ra_range2" "Reapproval: $ra_text" "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
   check "gate-check: a re-approval with a file outside backend/src/test/ fails" 1 "$(gc_has 'FAIL re-approval: .*outside backend/src/test/: Prod.java' "$out")"
+  echo '- [x] 1.2 More' >>"$gc/openspec/changes/chg/tasks.md"
+  git -C "$gc" add openspec/changes/chg/tasks.md
+  gitc -C "$gc" commit -q -m "another tick"
+  git -C "$gc" push -q origin chg 2>/dev/null
+  ra_range2=${ra_prev2:0:7}..$(gc_head)
+  gc_requests_tests "$ra_range2"
+  gc_report reviewer 1 "$ra_range2" "Reapproval: $ra_text" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: a re-approval with a production file and a tasks.md tick still fails" 1 "$(gc_has 'FAIL re-approval: .*outside backend/src/test/: Prod.java' "$out")"
   # A production file moved into backend/src/test/ is a rename; its source path counts.
   mkdir -p "$gc/backend/src/main"
   echo prod >"$gc/backend/src/main/A.java"
@@ -2184,7 +2207,7 @@ SH
 
   cw_reset
   cw_run_json "$cw/runs-1.json" 5 completed '"failure"'
-  cw_jobs "$cw/view-1.json" 1 backend:failure:"Run tests" frontend:success ci-ok:failure
+  cw_jobs "$cw/view-1.json" 1 backend:failure:Test frontend:success ci-ok:failure
   cw_run tests
   check "ci-watch: tests gate, only backend failed (ci-ok failing too): expected red, exit 0" "CI expected red (backend) 0" "$cw_out $cw_rc"
   cw_run code
@@ -2192,7 +2215,22 @@ SH
   cw_run spec
   check "ci-watch: spec gate follows the code rule: CI FAIL backend, exit 1" "CI FAIL backend 1" "$cw_out $cw_rc"
 
-  cw_jobs "$cw/view-1.json" 1 backend:failure:"Run tests" frontend:failure:"Run e2e" ci-ok:failure
+  # Backend failed in a step other than Test: no test ran, so it is not an expected red.
+  cw_jobs "$cw/view-1.json" 1 backend:failure:"Count tests" ci-ok:failure
+  cw_run tests
+  check "ci-watch: tests gate, backend failed in a non-test step: CI FAIL backend (infrastructure)" "CI FAIL backend (infrastructure) 1" "$cw_out $cw_rc"
+  cw_reset
+  cw_run_json "$cw/runs-1.json" 5 completed '"failure"'
+  cw_jobs "$cw/view-1.json" 1 backend:failure:"Start the stack" ci-ok:failure
+  cw_jobs "$cw/view-2.json" 2 backend:failure:"Set up job" ci-ok:failure
+  cw_run tests
+  check "ci-watch: tests gate, backend infra failure again after the rerun: CI FAIL backend (infrastructure)" "CI FAIL backend (infrastructure) 1 1" "$cw_out $cw_rc $(wc -l <"$cw/reruns.log" | tr -d ' ')"
+  cw_run_json "$cw/runs-1.json" 5 completed '"failure"'
+  cw_jobs "$cw/view-1.json" 1 backend:failure:Test ci-ok:failure
+  rm -f "$cw/view-2.json" "$cw/reruns.log"
+  cw_run tests
+  check "ci-watch: tests gate, backend failed in the Test step: expected red" "CI expected red (backend) 0" "$cw_out $cw_rc"
+  cw_jobs "$cw/view-1.json" 1 backend:failure:Test frontend:failure:"Run e2e" ci-ok:failure
   cw_run tests
   check "ci-watch: tests gate, another job failed too: unexpected red, exit 1" "CI FAIL backend, frontend 1" "$cw_out $cw_rc"
   cw_jobs "$cw/view-1.json" 1 backend:success frontend:failure:"Run e2e" ci-ok:failure
@@ -2224,6 +2262,29 @@ SH
   cw_jobs "$cw/view-1.json" 1 backend:success ci-ok:success
   cw_run code
   check "ci-watch: a newer live run is used over an older cancelled one" "run view 5" "$(grep '^run view' "$cw/calls.log" | head -n 1 | cut -c1-10)"
+
+  # A cancelled run is not a failure: keep polling to the limit, or until a real result.
+  cw_reset
+  cw_run_json "$cw/runs-1.json" 5 completed '"cancelled"'
+  cw_jobs "$cw/view-1.json" 1 backend:cancelled frontend:cancelled ci-ok:cancelled
+  cw_run code
+  check "ci-watch: a lone cancelled run keeps polling and ends in the timeout line" "CI FAIL timeout (cancelled) 1 4" "$cw_out $cw_rc $(grep -c '^run list' "$cw/calls.log")"
+  cw_run tests
+  check "ci-watch: a lone cancelled run at the tests gate is no expected red" "CI FAIL timeout (cancelled) 1" "$cw_out $cw_rc"
+  cw_reset
+  cw_run_json "$cw/runs-1.json" 5 completed '"failure"'
+  cw_jobs "$cw/view-1.json" 1 backend:cancelled frontend:cancelled ci-ok:cancelled
+  cw_run code
+  check "ci-watch: cancelled jobs of a failed run are not failed jobs: timeout line" "CI FAIL timeout (cancelled) 1" "$cw_out $cw_rc"
+  cw_jobs "$cw/view-1.json" 1 backend:failure:Test frontend:cancelled ci-ok:cancelled
+  cw_run code
+  check "ci-watch: a failed job beside a cancelled one is listed, the cancelled one is not" "CI FAIL backend 1" "$cw_out $cw_rc"
+  cw_reset
+  cw_run_json "$cw/runs-1.json" 5 completed '"cancelled"'
+  cw_run_json "$cw/runs-2.json" 6 completed '"success"'
+  cw_jobs "$cw/view-1.json" 1 backend:success frontend:success ci-ok:success
+  cw_run code
+  check "ci-watch: a cancelled run followed by a green run ends CI green" "CI green 0" "$cw_out $cw_rc"
 
   # One rerun after an infrastructure failure, then green.
   cw_reset
@@ -2258,7 +2319,7 @@ SH
   # A step named Run npm ci or Run actions/... counts as infrastructure; a test step does not.
   cw_reset
   cw_run_json "$cw/runs-1.json" 5 completed '"failure"'
-  cw_jobs "$cw/view-1.json" 1 backend:failure:"Run tests" ci-ok:failure
+  cw_jobs "$cw/view-1.json" 1 backend:failure:Test ci-ok:failure
   cw_run code
   check "ci-watch: a test-step failure is not rerun" "CI FAIL backend 1 no" "$cw_out $cw_rc $([ -f "$cw/reruns.log" ] && echo yes || echo no)"
 

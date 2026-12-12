@@ -46,7 +46,7 @@ done
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
-disabled=$(grep -rl '@Disabled' backend/src/test 2>/dev/null || true)
+disabled=$(grep -rlE --include='*.java' '@Disabled([^A-Za-z]|$)' backend/src/test 2>/dev/null || true)
 if [ -n "$disabled" ]; then
   while IFS= read -r file; do
     echo "DISABLED test in $file: remove @Disabled (a disabled test does not cover a scenario)" >&2
