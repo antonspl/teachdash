@@ -260,4 +260,56 @@ class ShareCopyCourseMediaTest extends ShareCopyCourseApiTest {
 		assertNotEquals(file.storageKey(), copies.get(0).storageKey());
 		assertArrayEquals(storedBytes(file.storageKey()), storedBytes(copies.get(0).storageKey()));
 	}
+
+	@Test
+	@DisplayName("[content-sharing/R10-S16] A file removed or added while the pre-copy runs is handled under the locks")
+	void aFileRemovedOrAddedWhileThePreCopyRunsIsHandledUnderTheLocks() throws Exception {
+		// given teacher A with a course "English B1" with a lesson holding one image item with file P and a course link C1
+		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
+		MediaRow fileP = image(teacherA, 300, 1);
+		UUID english = courseWithFiles(teacherA, "English B1", fileP);
+		UUID lesson = lessonAt(english, 1);
+		UUID part = jdbc.sql("select id from parts where lesson_id = :lesson").param("lesson", lesson)
+				.query(UUID.class).single();
+		String token = insertCourseLink(teacherA, english);
+		// and a logged-in teacher B with two courses
+		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
+		createCourse(teacherB, "My English", "en", "en");
+		createCourse(teacherB, "My Russian", "ru", null);
+		TestClient clientB = loggedInAs("b@example.com");
+		// and a storage that blocks the first put (the pre-copy of P) until released
+		BlockingPutStorage blocking = new BlockingPutStorage(storage.disk());
+		MediaRow[] added = new MediaRow[1];
+		int keysBefore = storedKeys().size();
+
+		// when teacher B copies the course with C1 and the title "Copy", and while the storage is blocked teacher A removes the item that uses P and adds an image item with a new file Q
+		Response response = requestWhileStorageBlocks(blocking,
+				() -> copyCourse(clientB, token, "Copy"),
+				() -> {
+					jdbc.sql("delete from items where part_id = :part").param("part", part).update();
+					added[0] = image(teacherA, 200, 2);
+					imageItem(teacherA, part, added[0].id(), 1);
+				});
+
+		// then the response is 201 with a new course "Copy" whose lesson holds exactly one image item whose file is its own new copy of Q
+		response.then().statusCode(201).body("title", equalTo("Copy"));
+		List<MediaRow> copies = rowsOf(teacherB);
+		assertEquals(1, copies.size());
+		MediaRow copy = copies.get(0);
+		assertNotEquals(added[0].id(), copy.id());
+		assertNotEquals(added[0].storageKey(), copy.storageKey());
+		assertArrayEquals(storedBytes(added[0].storageKey()), storedBytes(copy.storageKey()));
+		long items = jdbc.sql("select count(*) from items i join parts p on p.id = i.part_id"
+				+ " join lessons l on l.id = p.lesson_id where l.course_id = :course and i.payload::text like :media")
+				.param("course", UUID.fromString(response.path("id")))
+				.param("media", "%" + copy.id() + "%")
+				.query(Long.class)
+				.single();
+		assertEquals(1, items);
+		// and teacher B has no row for P and the storage holds no other key with the bytes of P, and no pre-copied key is left behind
+		assertEquals(1, keysWithBytesOf(fileP));
+		assertEquals(keysBefore + 2, storedKeys().size(), "keys " + storedKeys());
+		// and usedBytes of teacher B is the size of Q
+		assertEquals(200, usedBytes(teacherB));
+	}
 }
