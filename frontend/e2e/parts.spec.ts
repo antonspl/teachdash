@@ -726,3 +726,100 @@ test('[web-content-structure/R9-S40] A pointer press on a head revealed only by 
     await expect(dialoguesDelete, word).toHaveCount(1)
   }
 })
+
+test("[web-content-structure/R9-S41] A pointer press on a keyboard-revealed head lands while another part's head goes at the top of the page", async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+  isMobile,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockPartsWithItems(page)
+  // The rename of "Vocabulary" answers with its title unchanged.
+  await page.route(/\/lessons\/l1\/parts\/p1$/, (route) =>
+    route.request().method() === 'PATCH'
+      ? route.fulfill({ json: { id: 'p1', title: 'Vocabulary', position: 1 } })
+      : route.fallback(),
+  )
+  const anyDelete = page.getByRole('button', { name: /^Delete: / })
+  const deleteOf = (title: string) =>
+    page.getByRole('button', { name: `Delete: ${title}`, exact: true })
+  const firstRow = (title: string) =>
+    page
+      .getByRole('list', { name: `Items in “${title}”` })
+      .getByRole('button')
+      .first()
+  // "Down" last: it reorders the mocked list for good
+  for (const word of ['Rename', 'Delete', 'Down']) {
+    // given three parts with items at 1280 that fit the viewport, none selected
+    await page.setViewportSize({ width: 1280, height: 1200 })
+    await page.goto('/teacher/courses/c1/lessons/l1')
+    await expect(firstRow('Dialogues')).toBeVisible()
+    await expect(anyDelete).toHaveCount(0)
+    // and "Vocabulary" renamed through its dialog, so its head is the part of the last
+    // action (by keyboard: a pointer press before the Tab would end WebKit's keyboard focus)
+    await focusByKeyboard(page, firstRow('Vocabulary'), browserName, isMobile)
+    await page
+      .getByRole('button', { name: 'Rename: Vocabulary', exact: true })
+      .focus()
+    await page.keyboard.press('Enter')
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel(en.parts.create.titleLabel).press('Enter')
+    await expect(dialog, word).toHaveCount(0)
+    // and the head of "Dialogues" revealed only by keyboard focus on its first row
+    await focusByKeyboard(page, firstRow('Dialogues'), browserName, isMobile)
+    await expect(deleteOf('Vocabulary'), word).toHaveCount(1)
+    await expect(deleteOf('Dialogues'), word).toHaveCount(1)
+    // and the page at the top, where it cannot scroll
+    expect(
+      await page.evaluate(() => [
+        window.scrollY,
+        document.documentElement.scrollHeight <= window.innerHeight,
+      ]),
+      word,
+    ).toEqual([0, true])
+
+    // when the pointer is pressed on that head's button and held
+    const pressed = page.getByRole('button', {
+      name: `${word}: Dialogues`,
+      exact: true,
+    })
+    const before = (await pressed.boundingBox())!
+    await page.mouse.move(
+      before.x + before.width / 2,
+      before.y + before.height / 2,
+    )
+    await page.mouse.down()
+
+    // then the pressed button stays under the pointer while the mouse button is down
+    await expect(pressed, word).toHaveCount(1)
+    expect(await pressed.boundingBox(), word).toEqual(before)
+
+    // and on release the click activates it
+    await page.mouse.up()
+    if (word === 'Down') {
+      await expect
+        .poll(() => page.getByRole('heading', { level: 2 }).allTextContents())
+        .toEqual(['Vocabulary', 'Quiz', 'Dialogues'])
+    } else {
+      await expect(dialog, word).toBeVisible()
+      if (word === 'Rename') {
+        await expect(
+          dialog.getByLabel(en.parts.create.titleLabel),
+          word,
+        ).toHaveValue('Dialogues')
+      } else {
+        await expect(dialog, word).toContainText('Dialogues')
+      }
+      await page.keyboard.press('Escape')
+      await expect(dialog, word).toHaveCount(0)
+    }
+
+    // and once the click has landed "Dialogues" is the part of the last action and the
+    // head of "Vocabulary" is hidden again
+    await page.getByRole('button', { name: en.parts.add }).focus()
+    await expect(deleteOf('Dialogues'), word).toHaveCount(1)
+    await expect(deleteOf('Vocabulary'), word).toHaveCount(0)
+  }
+})

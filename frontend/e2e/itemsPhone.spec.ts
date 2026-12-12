@@ -826,3 +826,57 @@ test('[web-content-items/R1-S37] On phones a tapped row focuses the item heading
   await expect(page.getByText('Goodbye!')).toBeVisible()
   await expect(heading).toBeFocused()
 })
+
+test('[web-content-items/R3-S30] On phones a move answered 404 after going back to the outline focuses the neighbour row', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL)
+  const server = await mockDeletable(page)
+  for (const back of ['browser Back', 'back button']) {
+    // given the editor view of B, the second of A, B, C, opened by a tap from the outline,
+    // B deleted in another tab and the move request held
+    server.rows = [
+      item('i1', 'Hello', 1),
+      item('i2', 'Goodbye!', 2),
+      item('i3', 'Thanks', 3),
+    ]
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.unroute(`${itemsUrl('p1')}/*/position`)
+    await page.route(`${itemsUrl('p1')}/*/position`, async (route) => {
+      await held
+      server.rows = server.rows.filter((row) => row.id !== 'i2')
+      await route.fulfill(problemOf(404, 'NOT_FOUND'))
+    })
+    await openSecond(page)
+
+    // when the teacher presses "Up", then goes back, so the outline shows with focus on B
+    await page.getByRole('button', { name: /^Up: / }).click()
+    if (back === 'browser Back') await page.goBack()
+    else await backButton(page).click()
+    await expect(page, back).not.toHaveURL(/item=/)
+    await expect(rowsOf(page), back).toHaveCount(3)
+    await expect(rowsOf(page).nth(1), back).toBeFocused()
+    // and then the move answers 404
+    release()
+
+    // then the row of B is removed and the alert of R3-S13 is shown above the rows
+    await expect(rowsOf(page), back).toHaveCount(2)
+    const alert = page.getByRole('alert')
+    await expect(alert, back).toHaveText(en.items.errors.gone)
+    const [notice, first] = [
+      await alert.boundingBox(),
+      await rowsOf(page).first().boundingBox(),
+    ]
+    expect(notice!.y + notice!.height, back).toBeLessThanOrEqual(first!.y)
+    // and focus is on the row of C, the next row, never on the body
+    await expect(rowsOf(page).nth(1), back).toContainText('Thanks')
+    await expect(rowsOf(page).nth(1), back).toBeFocused()
+    expect(
+      await page.evaluate(() => document.activeElement === document.body),
+      back,
+    ).toBe(false)
+  }
+})

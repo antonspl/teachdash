@@ -352,3 +352,55 @@ test('[web-content-structure/R9-S40] A pointer press on a head revealed only by 
     cleanup()
   }
 })
+
+test('[web-content-structure/R9-S41] A pointer press on a keyboard-revealed head keeps the head of the last action until the click lands, and an ignored press marks nothing', () => {
+  for (const takesFocus of [true, false]) {
+    // given the first part as the part of the last action and the head of the second part
+    // revealed only by keyboard focus on its row
+    keyboard = true
+    render(<Harness kinds={items3} />)
+    fireEvent.click(button('act p1'))
+    focusKey('Row p2')
+    expect(visibleHeads()).toBe('p1 p2')
+
+    // when the pointer is pressed on the second head's "Rename" (Chromium and Firefox focus
+    // the button with no ring, Safari focuses nothing)
+    keyboard = false
+    const rename = button('Rename p2')
+    fireEvent.pointerDown(rename)
+    if (takesFocus) act(() => rename.focus())
+    else act(() => button('Row p2').blur())
+
+    // then no head goes while the button is down, so nothing moves under the pointer
+    expect(rename.isConnected).toBe(true)
+    expect(visibleHeads()).toBe('p1 p2')
+
+    // and a click that the page ignores (no action marks the part) leaves the first part
+    // as the part of the last action
+    fireEvent.click(rename)
+    expect(visibleHeads()).toBe('p1')
+    cleanup()
+  }
+})
+
+test('[web-content-structure/R9-S41] Once the click on a keyboard-revealed head has landed its part is the part of the last action and the other head goes', () => {
+  // given the first part as the part of the last action and the head of the second part
+  // revealed only by keyboard focus
+  keyboard = true
+  render(<Harness kinds={items3} />)
+  fireEvent.click(button('act p1'))
+  focusKey('Row p2')
+
+  // when the pointer presses the second head's "Rename" and the click's action marks it
+  keyboard = false
+  const rename = button('Rename p2')
+  fireEvent.pointerDown(rename)
+  act(() => rename.focus())
+  expect(visibleHeads()).toBe('p1 p2')
+  fireEvent.click(button('act p2'))
+
+  // then the second part is the part of the last action and the first head is hidden
+  expect(visibleHeads()).toBe('p2')
+  act(() => button('after').focus())
+  expect(visibleHeads()).toBe('p2')
+})

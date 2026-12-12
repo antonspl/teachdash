@@ -297,7 +297,8 @@ function LessonView({
   // that was on it goes to that part's "Add item".
   async function retryItems(partId: string) {
     const hadFocus = document.activeElement === itemRetries.get(partId)
-    const loaded = await items.retry(partId)
+    // A 404: the part may be gone, so the parts list is requested again (R1-S38).
+    const loaded = await items.retry(partId, () => reloadPartsFor(partId))
     if (!mounted.current || !loaded || !hadFocus) return
     pendingFocus.current = () => addItems.get(partId)?.focus()
     setSettled((count) => count + 1)
@@ -334,12 +335,16 @@ function LessonView({
     setStatus({ kind: 'gone' })
   }
 
-  // An items request answered 404 where the part's items were expected (the reload after an
-  // item move or delete, or a create): the part, or the whole lesson, may be gone. The list
-  // is requested again as the part flows do: a part it no longer holds leaves with the
-  // message and focus of R11-S11, a lesson gone shows the not-found state (R2-S27, R3-S28).
-  // Resolves true when the part has left the page.
-  async function reloadPartsFor(partId: string): Promise<boolean> {
+  // An items request answered 404 where the part's items were expected (the first load, a
+  // retry, the reload after an item move or delete, or a create): the part, or the whole
+  // lesson, may be gone. The list is requested again as the part flows do: a part it no
+  // longer holds leaves with the message and focus of R11-S11 and drops the selection of its
+  // item, a lesson gone shows the not-found state (R1-S38, R1-S39, R2-S27, R3-S28). A first
+  // load moves no focus. Resolves true when the part has left the page.
+  async function reloadPartsFor(
+    partId: string,
+    moveFocus = true,
+  ): Promise<boolean> {
     const shown = parts
     const result = await reloadParts()
     if (result === 'gone') return true
@@ -347,7 +352,8 @@ function LessonView({
       return false
     }
     if (result.some((part) => part.id === partId)) return false
-    focusAfterGone(shown, partId)
+    dropSelectionOf(partId)
+    if (moveFocus) focusAfterGone(shown, partId)
     setStatus({ kind: 'gone' })
     setSettled((count) => count + 1)
     return true
@@ -395,15 +401,17 @@ function LessonView({
     })
   }
 
-  // The part that holds the selected item is leaving: `?item` goes, replacing the entry.
+  // The part that holds the selected item is leaving: `?item` goes, replacing the entry. The
+  // address read is the latest one, since an answer may arrive after another choice.
   function dropSelectionOf(partId: string) {
-    const params = new URLSearchParams(location.search)
+    const current = latestLocation.current
+    const params = new URLSearchParams(current.search)
     const selected = params.get('item')
     if (selected === null || items.partOfItem(selected) !== partId) return
     params.delete('item')
     void navigate(
-      { pathname: location.pathname, search: params.toString() },
-      { replace: true, state: withoutMarker(location.state) },
+      { pathname: current.pathname, search: params.toString() },
+      { replace: true, state: withoutMarker(current.state) },
     )
   }
 
@@ -500,6 +508,7 @@ function LessonView({
     lessonId,
     parts,
     () => lock.current === 'move',
+    (partId) => void reloadPartsFor(partId, false),
   )
 
   // The selected item is `?item` and nothing else (R1-S15). Its state against the parts is
@@ -674,12 +683,17 @@ function LessonView({
       // The row and the selection go at once; the list follows and keeps the notice. The
       // selection and the focus go only while the gone item is still the selected one: a
       // row chosen while the move ran stays selected (R3-S29).
-      items.remove(partId, item.id)
       const current = latestLocation.current
       const params = new URLSearchParams(current.search)
-      if (params.get('item') === item.id) {
-        // The focus waits for the outline (a phone shows it once the address is replaced).
-        deleteFocus.current = { partId, neighbour }
+      const selected = params.get('item') === item.id
+      // On a phone back on the outline the gone row holds the focus (R3-S30).
+      const active = document.activeElement
+      const rowFocused =
+        active instanceof HTMLElement && active.dataset.itemId === item.id
+      items.remove(partId, item.id)
+      // The focus waits for the outline (a phone shows it once the address is replaced).
+      if (selected || rowFocused) deleteFocus.current = { partId, neighbour }
+      if (selected) {
         params.delete('item')
         void navigate(
           { pathname: current.pathname, search: params.toString() },

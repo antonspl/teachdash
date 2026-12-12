@@ -18,7 +18,8 @@ function partOf(element: EventTarget | null): string | undefined {
 // The sources that are state of their own: F, the part holding keyboard focus, and A, the
 // part of the last action. S, the part of the selected item, is derived by the caller. Every
 // change of F or A goes through `change`, the one place a layout effect can measure around.
-type Sources = { focus?: string; action?: string }
+// `press` is no source: it keeps the head of a pointer press rendered until its click.
+type Sources = { focus?: string; action?: string; press?: string }
 
 // Which part heads show their action lines (R9-S16 to R9-S29). From 64rem a head shows them
 // when its part is in a source (S, F or A: at most three parts) or when the caller says it
@@ -96,24 +97,27 @@ export function useRevealedParts({
     )
   }
 
-  // A pointer press on the buttons of a head that keyboard focus alone reveals makes its
-  // part the part of the last action before the focus moves: the press drops F (the button
-  // takes focus with no ring, or, in Safari, none at all), and the head must stay rendered
-  // under the pointer so the click lands (R9-S40). A head that another source holds is left
-  // as it is, so a press that the page ignores changes nothing (R3-S26).
+  // A pointer press on the buttons of a head keeps that head rendered until its click has
+  // landed: the press may drop F (the button takes focus with no ring, or, in Safari, none
+  // at all), and the head must stay under the pointer (R9-S40). The press changes no source,
+  // so no other head goes before the click (R9-S41); the click's own action marks A, and a
+  // press that the page ignores changes nothing (R3-S26).
   function onPointerDown(event: PointerEvent) {
     if (!(event.target instanceof Element)) return
     if (!event.target.closest('[data-head-actions]')) return
     const partId = partOf(event.target)
-    if (
-      partId === undefined ||
-      partId !== sources.focus ||
-      partId === sources.action ||
-      partId === selectedPartId
-    ) {
-      return
+    if (partId === undefined) return
+    setSources((current) => ({ ...current, press: partId }))
+    // After the click (its handlers have run) or a cancelled press.
+    const release = () => {
+      window.removeEventListener('click', release)
+      window.removeEventListener('pointercancel', release)
+      setSources((current) =>
+        current.press === partId ? { ...current, press: undefined } : current,
+      )
     }
-    change({ action: partId }, event.target)
+    window.addEventListener('click', release)
+    window.addEventListener('pointercancel', release)
   }
 
   // Focus leaving the parts clears F; focus moving into a part (also another one) is
@@ -128,6 +132,7 @@ export function useRevealedParts({
     return (
       partId === sources.focus ||
       partId === sources.action ||
+      partId === sources.press ||
       partId === selectedPartId
     )
   }

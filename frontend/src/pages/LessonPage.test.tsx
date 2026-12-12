@@ -1825,3 +1825,236 @@ test('[web-content-items/R3-S3] The phone head has "Delete" before "Up" and "Dow
     .map((button) => button.textContent)
   expect(names).toEqual(['Delete', 'Up', 'Down'])
 })
+
+// "Vocabulary", "Words" and "Dialogues"; "Words" may be deleted in another tab, after which
+// the parts list answers without it (or with a 404 when the whole lesson is gone).
+const wordsParts = [
+  row('p1', 'Vocabulary', 1),
+  row('p2', 'Words', 2),
+  row('p3', 'Dialogues', 3),
+]
+function wordsBackend(
+  routes: Record<string, Route>,
+  after: () => 'kept' | 'partGone' | 'lessonGone',
+) {
+  const sent = { parts: 0 }
+  backend({
+    'teacher/courses/c1/lessons/l1/parts': () => {
+      sent.parts++
+      if (sent.parts === 1) return json(wordsParts)
+      const state = after()
+      if (state === 'lessonGone') return problem(404)
+      return json(
+        state === 'partGone'
+          ? [row('p1', 'Vocabulary', 1), row('p3', 'Dialogues', 2)]
+          : wordsParts,
+      )
+    },
+    ...routes,
+  })
+  return sent
+}
+
+const h2 = (name: string) => screen.queryByRole('heading', { level: 2, name })
+
+async function expectWordsLeft(sent: { parts: number }) {
+  expect(await within(main()).findByText(en.parts.errors.gone)).toBeTruthy()
+  expect(
+    within(main())
+      .getAllByRole('alert')
+      .some((alert) => alert.textContent === en.parts.errors.gone),
+  ).toBe(true)
+  expect(h2('Words')).toBeNull()
+  expect(sent.parts).toBe(2)
+  expect(screen.queryByText(en.items.loadFailed)).toBeNull()
+  expect(screen.queryByRole('button', { name: en.ui.tryAgain })).toBeNull()
+}
+
+test('[web-content-items/R1-S38] A first items request answered 404 reloads the parts list and the part leaves, with focus kept', async () => {
+  // given "Words" deleted in another tab after the parts list answered, its items request held
+  const words = held(() => problem(404))
+  const sent = wordsBackend(
+    {
+      [itemsOf('p1')]: () => json([theory('i1', 'A')]),
+      [itemsOf('p2')]: words.route,
+      [itemsOf('p3')]: () => json([theory('i3', 'C')]),
+    },
+    () => 'partGone',
+  )
+  open(lessonPath, linkState)
+  await rowsOfPart('Dialogues')
+  const focused = document.activeElement
+
+  // when the first items request of "Words" answers 404
+  words.release()
+
+  // then the parts list is requested again and "Words" leaves with the message
+  await expectWordsLeft(sent)
+  // and the focus stays where it was
+  expect(document.activeElement).toBe(focused)
+})
+
+test('[web-content-items/R1-S38] "Try again" of a part answered 404 reloads the parts list: the part leaves, or the lesson is not found', async () => {
+  for (const lessonGone of [false, true]) {
+    // given the items of "Words" failed with 500, then "Words" (or the lesson) deleted
+    let deleted = false
+    const sent = wordsBackend(
+      {
+        [itemsOf('p1')]: () => json([theory('i1', 'A')]),
+        [itemsOf('p2')]: () =>
+          deleted ? problem(404) : problem(500, 'INTERNAL_ERROR'),
+        [itemsOf('p3')]: () => json([theory('i3', 'C')]),
+      },
+      () => (lessonGone ? 'lessonGone' : 'partGone'),
+    )
+    open(lessonPath, linkState)
+    await rowsOfPart('Dialogues')
+    const retry = await within(partItem('Words')).findByRole('button', {
+      name: en.ui.tryAgain,
+    })
+    deleted = true
+
+    // when the teacher presses "Try again" of "Words", which answers 404
+    retry.focus()
+    fireEvent.click(retry)
+
+    if (lessonGone) {
+      // then the page shows the lesson not-found state with focus on its h1
+      expect(
+        await within(main()).findByText(en.parts.lessonNotFound),
+      ).toBeTruthy()
+      await waitFor(() => expect(document.activeElement).toBe(h1()))
+      expect(sent.parts).toBe(2)
+      expect(screen.queryByRole('button', { name: en.ui.tryAgain })).toBeNull()
+    } else {
+      // then "Words" leaves the outline with the message, focus on the next part's head
+      await expectWordsLeft(sent)
+      await waitFor(() => expect(document.activeElement).toBe(h2('Dialogues')))
+    }
+    cleanup()
+  }
+})
+
+test('[web-content-items/R1-S38] "Try again" of the alert left by a failed list request after a move, answered 404, lets the part leave', async () => {
+  // given the second item of "Words" selected and moved up, the list request after the move
+  // failing, so its alert with "Try again" stays above the rows
+  let words = 0
+  const sent = wordsBackend(
+    {
+      [itemsOf('p1')]: () => json([theory('i1', 'A')]),
+      [itemsOf('p2')]: () => {
+        words++
+        if (words === 1) {
+          return json([theory('w1', 'One'), theory('w2', 'Two', 2)])
+        }
+        // the reload after the move fails; then "Words" is deleted in another tab
+        return words === 2 ? problem(500, 'INTERNAL_ERROR') : problem(404)
+      },
+      [`${itemsOf('p2')}/w2/position`]: () => json(theory('w2', 'Two', 1)),
+      [itemsOf('p3')]: () => json([theory('i3', 'C')]),
+    },
+    () => 'partGone',
+  )
+  open(`${lessonPath}?item=w2`, linkState)
+  await rowsOfPart('Words')
+  const editor = screen.getByRole('region', { name: en.items.editor.label })
+  fireEvent.click(await within(editor).findByRole('button', { name: /^Up:/ }))
+  const retry = await within(partItem('Words')).findByRole('button', {
+    name: en.ui.tryAgain,
+  })
+  expect(await rowsOfPart('Words')).toHaveLength(2)
+
+  // when the teacher presses its "Try again", which answers 404
+  retry.focus()
+  fireEvent.click(retry)
+
+  // then "Words" leaves the outline with the message, focus on the next part's head
+  await expectWordsLeft(sent)
+  await waitFor(() => expect(document.activeElement).toBe(h2('Dialogues')))
+})
+
+test('[web-content-items/R1-S39] A create that finds the part gone drops the selection of its item although another part failed', async () => {
+  // given "Dialogues" failed, the item X of "Words" selected, and "Words" deleted
+  let words = 0
+  const sent = wordsBackend(
+    {
+      [itemsOf('p1')]: () => json([theory('i1', 'A')]),
+      [itemsOf('p2')]: () => {
+        words++
+        return words === 1 ? json([theory('x', 'X')]) : problem(404)
+      },
+      [itemsOf('p3')]: () => problem(500, 'INTERNAL_ERROR'),
+    },
+    () => 'partGone',
+  )
+  open(`${lessonPath}?item=x`, linkState)
+  await rowsOfPart('Words')
+  await within(partItem('Dialogues')).findByRole('alert')
+
+  // when the teacher picks "Theory" in the picker of "Words" and the create answers 404
+  fireEvent.click(
+    within(partItem('Words')).getByRole('button', { name: en.items.add }),
+  )
+  fireEvent.click(
+    within(
+      screen.getByRole('list', { name: en.items.picker.label }),
+    ).getAllByRole('button')[0],
+  )
+
+  // then "Words" leaves and ?item is removed by replacing the entry
+  expect(await within(main()).findByText(en.parts.errors.gone)).toBeTruthy()
+  expect(sent.parts).toBe(2)
+  await waitFor(() => expect(seen.location?.search).toBe(''))
+  expect(seen.navigation).toBe('REPLACE')
+  // and no row is selected, the editor pane shows the prompt
+  expect(
+    (await rowsOfPart('Vocabulary')).map((row) =>
+      row.getAttribute('aria-current'),
+    ),
+  ).toEqual([null])
+  expect(await screen.findByText(en.items.editor.empty)).toBeTruthy()
+})
+
+test('[web-content-items/R1-S39] A move whose list request finds the part gone drops the selection of an item chosen meanwhile', async () => {
+  // given "Dialogues" failed, the items A and X of "Words", A selected and its move held
+  let words = 0
+  const move = held(() => problem(404))
+  const sent = wordsBackend(
+    {
+      [itemsOf('p1')]: () => json([theory('i1', 'One')]),
+      [itemsOf('p2')]: () => {
+        words++
+        return words === 1
+          ? json([theory('a', 'A'), theory('x', 'X', 2)])
+          : problem(404)
+      },
+      [`${itemsOf('p2')}/a/position`]: move.route,
+      [itemsOf('p3')]: () => problem(500, 'INTERNAL_ERROR'),
+    },
+    () => 'partGone',
+  )
+  open(`${lessonPath}?item=a`, linkState)
+  await rowsOfPart('Words')
+  await within(partItem('Dialogues')).findByRole('alert')
+  const editor = screen.getByRole('region', { name: en.items.editor.label })
+  fireEvent.click(await within(editor).findByRole('button', { name: /^Down:/ }))
+  // and X chosen by a row press while the move runs (R3-S29)
+  fireEvent.click((await rowsOfPart('Words'))[1])
+  await waitFor(() => expect(seen.location?.search).toBe('?item=x'))
+
+  // when the move answers 404 and the items request of "Words" after it answers 404 too
+  move.release()
+
+  // then "Words" leaves and ?item is removed by replacing the entry
+  expect(await within(main()).findByText(en.parts.errors.gone)).toBeTruthy()
+  expect(sent.parts).toBe(2)
+  await waitFor(() => expect(seen.location?.search).toBe(''))
+  expect(seen.navigation).toBe('REPLACE')
+  // and no row is selected, the editor pane shows the prompt
+  expect(
+    (await rowsOfPart('Vocabulary')).map((row) =>
+      row.getAttribute('aria-current'),
+    ),
+  ).toEqual([null])
+  expect(await screen.findByText(en.items.editor.empty)).toBeTruthy()
+})
