@@ -3,8 +3,10 @@ package com.teachdash.sharelinks.support;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -259,6 +261,35 @@ public abstract class ShareCopyApiTest extends LessonCopyApiTest {
 	/** The row with the same SHA-256 as the source, or null. */
 	protected static MediaRow sameContent(List<MediaRow> rows, MediaRow source) {
 		return rows.stream().filter(row -> row.sha256().equals(source.sha256())).findFirst().orElse(null);
+	}
+
+	/**
+	 * The teacher's library holds exactly one new file per source with the same kind, content type, size and SHA-256,
+	 * a new id and key and the stored bytes of the source, and the teacher's items refer to exactly those new files.
+	 */
+	protected void assertCompleteCopiesOf(UUID teacherId, MediaRow... sources) {
+		List<MediaRow> copies = rowsOf(teacherId);
+		assertEquals(sources.length, copies.size());
+		Set<UUID> copyIds = new HashSet<>();
+		for (MediaRow source : sources) {
+			MediaRow copy = sameContent(copies, source);
+			assertNotNull(copy, "no copy of " + source.id());
+			assertNotEquals(source.id(), copy.id());
+			assertNotEquals(source.storageKey(), copy.storageKey());
+			assertEquals(source.kind(), copy.kind());
+			assertEquals(source.contentType(), copy.contentType());
+			assertEquals(source.sizeBytes(), copy.sizeBytes());
+			assertArrayEquals(storedBytes(source.storageKey()), storedBytes(copy.storageKey()));
+			assertEquals(source.sha256(), sha256Hex(storedBytes(copy.storageKey())));
+			copyIds.add(copy.id());
+		}
+		Set<UUID> referred = new HashSet<>(jdbc.sql("""
+				select im.media_id from item_media im join items i on i.id = im.item_id where i.teacher_id = :teacher
+				""")
+				.param("teacher", teacherId)
+				.query(UUID.class)
+				.list());
+		assertEquals(copyIds, referred);
 	}
 
 	protected Set<UUID> itemMediaIds(UUID itemId) {
