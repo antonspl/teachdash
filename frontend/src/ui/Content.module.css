@@ -243,6 +243,16 @@
   margin-block: calc(var(--space-adjacent) * -1);
 }
 
+/* The component sets no outer margin: a formula-only paragraph at the start or end of the
+   text would otherwise let this negative margin collapse through the paragraph and the root. */
+.content > p:first-child > .formulaAlone {
+  margin-block-start: 0;
+}
+
+.content > p:last-child > .formulaAlone {
+  margin-block-end: 0;
+}
+
 .formulaDisplay {
   display: block;
 }

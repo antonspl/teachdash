@@ -292,6 +292,21 @@ Before $$a^2 + b^2 = c^2$$ after`,
       return copy.textContent
     }),
   ).not.toContain('$')
+
+  // a formula-only paragraph first or last leaves no outer margin: the root box is exactly
+  // around its content
+  await mountContent(page, { text: '$$a$$\n\nBetween\n\n$$b$$' })
+  const edges = await root(page).evaluate((element) => {
+    const groups = element.querySelectorAll('[role="group"]')
+    const box = element.getBoundingClientRect()
+    return {
+      top: groups[0].getBoundingClientRect().top - box.top,
+      bottom:
+        box.bottom - groups[groups.length - 1].getBoundingClientRect().bottom,
+    }
+  })
+  expect(edges.top).toBe(0)
+  expect(edges.bottom).toBe(0)
 })
 
 test('[web-content-items/R5-S8] A huge rule or space is limited to 10em and does not widen the page', async ({
