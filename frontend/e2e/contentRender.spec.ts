@@ -1602,6 +1602,16 @@ for (const lang of ['en', 'ru'] as const) {
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(PHONE.width)
+    // only the table region is positioned; the code region has a fill and stays static, so its
+    // fill cannot paint over the ring of an earlier group
+    const positions = await root(page).evaluate((element) => {
+      const of = (selector: string) =>
+        getComputedStyle(
+          element.querySelector(selector)!.parentElement as HTMLElement,
+        ).position
+      return { table: of('table'), code: of('pre') }
+    })
+    expect(positions).toEqual({ table: 'relative', code: 'static' })
     // no element outside a scroll region is wider than the screen
     const wide = await root(page).evaluate((element, limit) => {
       const out: string[] = []

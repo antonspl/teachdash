@@ -159,10 +159,16 @@
 /* Scroll regions: a table, a code block or a display formula in a focusable group; the
    focus ring comes from base.css and sits on the group. */
 .scroll {
-  position: relative;
   max-inline-size: 100%;
   margin-block: 0 var(--space-block);
   overflow-x: auto;
+}
+
+/* The table region is the containing block of the hidden link hint and the KaTeX MathML in its
+   cells, so they cannot widen the page. The code region has a fill and holds nothing absolute:
+   it stays static so that its fill does not paint over the ring of an earlier group. */
+.scroll:has(> table) {
+  position: relative;
 }
 
 .scroll:has(> pre) {
