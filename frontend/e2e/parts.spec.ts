@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { ACCEPT } from '../src/api/headers'
@@ -577,4 +577,152 @@ test('[web-content-structure/R10-S5] The part limit is shown as a banner against
     dialog.getByLabel(en.parts.create.titleLabel),
   ).not.toHaveAttribute('aria-invalid', 'true')
   expect(await partTitles(page)).toHaveLength(20)
+})
+
+// Three parts with two items each, so their heads are hidden until a source names them; a
+// part move reorders the list (answers mocked).
+async function mockPartsWithItems(page: Page) {
+  const order = [
+    { id: 'p1', title: 'Vocabulary' },
+    { id: 'p2', title: 'Dialogues' },
+    { id: 'p3', title: 'Quiz' },
+  ]
+  await page.route('**/api/teacher/courses/c1/students', (route) =>
+    route.fulfill({ json: [] }),
+  )
+  await page.route('**/api/teacher/courses/c1', (route) =>
+    route.fulfill({
+      json: {
+        id: 'c1',
+        title: 'English B1',
+        instructionLanguage: 'en',
+        targetLanguage: null,
+      },
+    }),
+  )
+  await page.route('**/api/teacher/courses/c1/lessons', (route) =>
+    route.fulfill({ json: lessons }),
+  )
+  await page.route(/\/lessons\/l1\/parts$/, (route) =>
+    route.fulfill({
+      json: order.map((part, index) => ({ ...part, position: index + 1 })),
+    }),
+  )
+  await page.route(/\/lessons\/l1\/parts\/[^/]+\/position$/, async (route) => {
+    const id = route.request().url().split('/').slice(-2)[0]
+    const { position } = route.request().postDataJSON() as { position: number }
+    const [moved] = order.splice(
+      order.findIndex((part) => part.id === id),
+      1,
+    )
+    order.splice(position - 1, 0, moved)
+    await route.fulfill({ json: { ...moved, position } })
+  })
+  await page.route(/\/lessons\/l1\/parts\/[^/]+\/items$/, (route) => {
+    const id = route.request().url().split('/').slice(-2)[0]
+    return route.fulfill({
+      json: [1, 2].map((position) => ({
+        id: `${id}-i${position}`,
+        type: 'theory',
+        title: null,
+        payload: { text: `Text ${position} of ${id}` },
+        position,
+        version: 1,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      })),
+    })
+  })
+}
+
+// Keyboard focus on `target`. Mobile WebKit emulation moves no focus with the Tab key: there
+// a key press followed by a script focus gives the same keyboard focus (the head that shows
+// proves it).
+async function focusByKeyboard(
+  page: Page,
+  target: Locator,
+  browserName: string,
+  isMobile: boolean,
+) {
+  if (browserName === 'webkit' && isMobile) {
+    await page.keyboard.press('Shift')
+    await target.focus()
+  } else {
+    for (let step = 0; step < 60; step++) {
+      await page.keyboard.press('Tab')
+      if (await target.evaluate((el) => el === document.activeElement)) break
+    }
+  }
+  await expect(target).toBeFocused()
+}
+
+test('[web-content-structure/R9-S40] A pointer press on a head revealed only by keyboard focus keeps the head and activates the pressed button', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+  isMobile,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockPartsWithItems(page)
+  const anyDelete = page.getByRole('button', { name: /^Delete: / })
+  const dialoguesDelete = page.getByRole('button', {
+    name: 'Delete: Dialogues',
+    exact: true,
+  })
+  // "Down" last: it reorders the mocked list for good
+  for (const word of ['Rename', 'Delete', 'Down']) {
+    // given three parts with items, none selected, at 1280, the head of "Dialogues"
+    // revealed only by keyboard focus on its first row
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto('/teacher/courses/c1/lessons/l1')
+    const row = page
+      .getByRole('list', { name: 'Items in “Dialogues”' })
+      .getByRole('button')
+      .first()
+    await expect(row).toBeVisible()
+    await expect(anyDelete).toHaveCount(0)
+    await focusByKeyboard(page, row, browserName, isMobile)
+    const pressed = page.getByRole('button', {
+      name: `${word}: Dialogues`,
+      exact: true,
+    })
+    await expect(pressed, word).toBeVisible()
+    await expect(anyDelete, word).toHaveCount(1)
+
+    // when the pointer is pressed on that head's button and held
+    const box = (await pressed.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+
+    // then the head stays rendered while the button is down
+    await expect(pressed, word).toHaveCount(1)
+    await expect(dialoguesDelete, word).toHaveCount(1)
+
+    // and on release the click activates the pressed button
+    await page.mouse.up()
+    if (word === 'Down') {
+      await expect
+        .poll(() => page.getByRole('heading', { level: 2 }).allTextContents())
+        .toEqual(['Vocabulary', 'Quiz', 'Dialogues'])
+    } else {
+      const dialog = page.getByRole('dialog')
+      await expect(dialog, word).toBeVisible()
+      // the dialog of this part: the rename field holds its title, the delete text names it
+      if (word === 'Rename') {
+        await expect(
+          dialog.getByLabel(en.parts.create.titleLabel),
+          word,
+        ).toHaveValue('Dialogues')
+      } else {
+        await expect(dialog, word).toContainText('Dialogues')
+      }
+      await page.keyboard.press('Escape')
+      await expect(dialog, word).toHaveCount(0)
+    }
+
+    // and from then on the head is held as the part of the last action
+    await page.getByRole('button', { name: en.parts.add }).focus()
+    await expect(dialoguesDelete, word).toHaveCount(1)
+  }
 })

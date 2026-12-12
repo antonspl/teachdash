@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ApiError } from '../api/client'
 import { listItems, type Item } from '../api/items'
 import type { Part } from '../api/parts'
 
@@ -10,6 +11,10 @@ export type Resolution =
   | { kind: 'loading' }
   | { kind: 'unknown' }
   | { kind: 'failed' }
+
+// How an items request answered: the list, a failure, a 404 (the part may be gone), or
+// dropped for a newer request or an unmount.
+export type ItemsAnswer = 'loaded' | 'failed' | 'notFound' | 'stale'
 
 export type PartItems =
   | { status: 'loading' }
@@ -53,20 +58,23 @@ export function useItems(
 
   // `keep`: the part shows rows, so a failure keeps them under the notice "reloadFailed".
   // `notice`: what stays above the rows when the answer is good (the gone item, M3).
+  // Resolves how the request answered; 'stale' when a newer request or an unmount drops it.
   async function request(
     partId: string,
     keep = false,
     notice?: 'gone',
-  ): Promise<boolean> {
+  ): Promise<ItemsAnswer> {
     const mine = (seq.current.get(partId) ?? 0) + 1
     seq.current.set(partId, mine)
     let list: Item[] | undefined
+    let notFound = false
     try {
       list = await listItems(courseId, lessonId, partId)
-    } catch {
+    } catch (failure) {
       list = undefined
+      notFound = failure instanceof ApiError && failure.status === 404
     }
-    if (!mounted.current || seq.current.get(partId) !== mine) return false
+    if (!mounted.current || seq.current.get(partId) !== mine) return 'stale'
     setState((current) => {
       const entry = current[partId]
       if (list) {
@@ -83,7 +91,7 @@ export function useItems(
             : { status: 'failed' },
       }
     })
-    return list !== undefined
+    return list ? 'loaded' : notFound ? 'notFound' : 'failed'
   }
 
   // Every part that has no state yet loads once, all in parallel.
@@ -132,7 +140,7 @@ export function useItems(
       }
     })
     try {
-      return await request(partId, keep)
+      return (await request(partId, keep)) === 'loaded'
     } finally {
       release()
     }
@@ -149,7 +157,7 @@ export function useItems(
   }
 
   // A created item is the last of its part (the backend appends it): it is placed by its
-  // position without a reload, and never twice.
+  // position without a reload, and never twice. A notice above the rows stays (R2-S28).
   function append(partId: string, item: Item) {
     setState((current) => {
       const entry = current[partId]
@@ -157,15 +165,16 @@ export function useItems(
       if (entry.items.some((other) => other.id === item.id)) return current
       return {
         ...current,
-        [partId]: { status: 'ready', items: [...entry.items, item] },
+        [partId]: { ...entry, items: [...entry.items, item] },
       }
     })
   }
 
   // The list of a part again after a move: the rows stay on screen meanwhile; a failure
   // keeps them under the notice with "Try again" (R3-S12). `gone` leaves the notice of the
-  // gone item above the rows once the list is back (R3-S13).
-  function reload(partId: string, gone = false): Promise<boolean> {
+  // gone item above the rows once the list is back (R3-S13). A 404 ('notFound') tells the
+  // caller that the part itself may be gone (R3-S28).
+  function reload(partId: string, gone = false): Promise<ItemsAnswer> {
     return request(partId, true, gone ? 'gone' : undefined)
   }
 
