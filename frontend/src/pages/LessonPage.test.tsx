@@ -53,7 +53,24 @@ function setViewport(width: number) {
   act(() => mediaListeners.forEach((listener) => listener()))
 }
 
+// jsdom's `:focus-visible` cannot tell a key from a mouse (and a repeated match of the
+// selector can answer false), so a test says which one moved the focus.
+let keyboardFocus = true
+function stubFocusVisible() {
+  keyboardFocus = true
+  const matches = Element.prototype.matches
+  vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+    this: Element,
+    selector: string,
+  ) {
+    return selector === ':focus-visible'
+      ? keyboardFocus
+      : matches.call(this, selector)
+  })
+}
+
 beforeEach(() => {
+  stubFocusVisible()
   vi.stubGlobal('fetch', fetchMock)
   window.matchMedia = matchMediaStub
   viewport = 1280
@@ -63,6 +80,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await i18next.changeLanguage('en')
+  vi.restoreAllMocks()
   cleanup()
   fetchMock.mockReset()
   scrollIntoView.mockReset()
@@ -1430,4 +1448,204 @@ test('[web-content-items/R1-S30] At 360 CSS px the id stays too while a part fai
 
   // then the id stays in the address (the editor view and its back button are task 5.1)
   expect(seen.location?.search).toBe('?item=i9')
+})
+
+// The heads' buttons of a part by their accessible name.
+const headButton = (part: string, word: string) =>
+  within(partItem(part)).queryByRole('button', { name: `${word}: ${part}` })
+const shownHeads = () =>
+  ['Vocabulary', 'Dialogues', 'Quiz'].filter(
+    (part) => headButton(part, 'Delete') !== null,
+  )
+
+function threeParts() {
+  backend({
+    [itemsOf('p1')]: () => json([theory('i1', 'A'), theory('i2', 'B', 2)]),
+    [itemsOf('p2')]: () => json([theory('i3', 'C')]),
+    [itemsOf('p3')]: () => json([theory('i4', 'D')]),
+  })
+}
+
+test('[web-content-structure/R9-S17] Heads with items that no source names show the name and the count only', async () => {
+  // given three parts with items and nothing selected, focused or acted on, at 80rem
+  threeParts()
+  open(lessonPath, linkState)
+  await rowsOfPart('Quiz')
+
+  // then no head has a button: not in the accessibility tree, not in the tab order
+  expect(shownHeads()).toEqual([])
+  const list = screen.getByRole('list', { name: en.parts.listLabel })
+  for (const word of ['Delete', 'Rename', 'Up', 'Down']) {
+    expect(
+      within(list).queryAllByRole('button', { name: new RegExp(`^${word}: `) }),
+    ).toEqual([])
+  }
+  // and each head still shows its name and its count
+  expect(partItem('Dialogues').textContent).toContain('1\u00a0item')
+})
+
+test('[web-content-structure/R9-S19] A part whose items are loading shows its actions until the items answer', async () => {
+  // given the items request of "Vocabulary" held, nothing selected or focused
+  const vocabulary = held(() => json([theory('i1', 'A')]))
+  backend({ [itemsOf('p1')]: vocabulary.route })
+  open(lessonPath, linkState)
+  await screen.findByRole('list', { name: en.parts.listLabel })
+
+  // then its head shows both lines without the count and the body says "Loading…"
+  expect(headButton('Vocabulary', 'Delete')).toBeTruthy()
+  expect(headButton('Vocabulary', 'Down')).toBeTruthy()
+  expect(partItem('Vocabulary').textContent).toContain(en.ui.loading)
+  expect(partItem('Vocabulary').textContent).not.toContain('item')
+
+  // when the items answer with an item, the head follows the reveal rule
+  vocabulary.release()
+  await rowsOfPart('Vocabulary')
+  expect(headButton('Vocabulary', 'Delete')).toBeNull()
+})
+
+test('[web-content-structure/R9-S20] A part whose items failed shows its actions, and hides them after a retry that brings items', async () => {
+  // given the items request of "Vocabulary" failing
+  let answer: () => Response = () => problem(500, 'INTERNAL_ERROR')
+  backend({ [itemsOf('p1')]: () => answer() })
+  open(lessonPath, linkState)
+  await screen.findByRole('list', { name: en.parts.listLabel })
+  const retry = await within(partItem('Vocabulary')).findByRole('button', {
+    name: en.ui.tryAgain,
+  })
+
+  // then its head shows both lines without the count
+  expect(headButton('Vocabulary', 'Delete')).toBeTruthy()
+  expect(headButton('Vocabulary', 'Up')).toBeTruthy()
+
+  // when "Try again" succeeds with items
+  answer = () => json([theory('i1', 'A')])
+  fireEvent.click(retry)
+  await rowsOfPart('Vocabulary')
+
+  // then the head follows the reveal rule
+  expect(headButton('Vocabulary', 'Delete')).toBeNull()
+})
+
+test('[web-content-structure/R9-S21] On phones every head shows its actions, in English and in Russian', async () => {
+  // given three parts with items at 360 CSS px, none selected
+  setViewport(360)
+  for (const language of ['en', 'ru'] as const) {
+    await i18next.changeLanguage(language)
+    threeParts()
+    const view = open(lessonPath, linkState)
+    await screen.findByRole('list', { name: i18next.t('parts.listLabel') })
+    await waitFor(() =>
+      expect(screen.queryByText(i18next.t('ui.loading'))).toBeNull(),
+    )
+
+    // then every head has its four buttons
+    const list = screen.getByRole('list', {
+      name: i18next.t('parts.listLabel'),
+    })
+    for (const part of Array.from(list.children) as HTMLElement[]) {
+      expect(
+        within(part)
+          .getAllByRole('button')
+          .filter((control) =>
+            control.getAttribute('aria-label')?.includes(': '),
+          ),
+        language,
+      ).toHaveLength(4)
+    }
+    view.unmount()
+  }
+})
+
+test('[web-content-structure/R9-S22] The part of the selected row shows its actions, and the next selection moves them', async () => {
+  // given three parts with items, hidden; the browser's mouse focus is not keyboard focus
+  threeParts()
+  open(lessonPath, linkState)
+  const second = (await rowsOfPart('Dialogues'))[0]
+  const third = (await rowsOfPart('Quiz'))[0]
+  keyboardFocus = false
+
+  // when the teacher presses the mouse button on a row of the second part and holds it
+  fireEvent.mouseDown(second)
+  // then no line moves (R9-S28)
+  expect(shownHeads()).toEqual([])
+
+  // and on release the click selects the item and the head is shown by the selection
+  fireEvent.click(second)
+  await waitFor(() => expect(shownHeads()).toEqual(['Dialogues']))
+  expect(second.getAttribute('aria-current')).toBe('true')
+
+  // when an item of the third part is chosen
+  fireEvent.click(third)
+
+  // then the third head shows and the second is hidden again
+  await waitFor(() => expect(shownHeads()).toEqual(['Quiz']))
+})
+
+test('[web-content-structure/R9-S23] Keyboard focus in a part shows its actions and leaving it hides them', async () => {
+  // given three parts with items, hidden, and focus on the first part's "Add item"
+  threeParts()
+  open(lessonPath, linkState)
+  await screen.findByRole('list', { name: en.parts.listLabel })
+  await rowsOfPart('Vocabulary')
+  await rowsOfPart('Dialogues')
+  await rowsOfPart('Quiz')
+  const addFirst = within(partItem('Vocabulary')).getByRole('button', {
+    name: en.items.add,
+  })
+  await rowsOfPart('Dialogues')
+  keyboardFocus = false
+  act(() => addFirst.focus())
+  expect(shownHeads()).toEqual([])
+  keyboardFocus = true
+
+  // when focus enters the second part's first row by keyboard
+  const row = (await rowsOfPart('Dialogues'))[0]
+  act(() => row.focus())
+
+  // then the second head shows both lines and its "Delete" is reachable
+  expect(shownHeads()).toEqual(['Dialogues'])
+  act(() => headButton('Dialogues', 'Delete')!.focus())
+  expect(document.activeElement).toBe(headButton('Dialogues', 'Delete'))
+  expect(shownHeads()).toEqual(['Dialogues'])
+
+  // and when focus leaves the part its head is hidden again, here for the first part's
+  // "Add item", whose own part is revealed by that focus
+  act(() => addFirst.focus())
+  expect(shownHeads()).toEqual(['Vocabulary'])
+  act(() => screen.getByRole('button', { name: en.parts.add }).focus())
+  expect(shownHeads()).toEqual([])
+})
+
+test('[web-content-structure/R9-S39] The tree and the rail item follow the width', async () => {
+  const rail = () =>
+    screen
+      .getByRole('link', { name: en.rail.courses })
+      .getAttribute('aria-current')
+  // given the lesson page at 80rem and wider: the tree is in place
+  backend({ 'teacher/courses/c1/students': () => json([]) })
+  open(lessonPath, linkState)
+  await screen.findByRole('list', { name: en.parts.listLabel })
+  expect(screen.getByRole('navigation', { name: en.tree.label })).toBeTruthy()
+  expect(rail()).toBe('page')
+
+  // when the width is between 64rem and 80rem: a drawer, closed, with its button
+  setViewport(1024)
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('navigation', { name: en.tree.label }),
+    ).toBeNull(),
+  )
+  expect(screen.getByRole('button', { name: en.tree.show })).toBeTruthy()
+  expect(rail()).toBe('page')
+
+  // and below 64rem: no tree and no button, the title bar's back button leads to the course
+  setViewport(360)
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: en.tree.show })).toBeNull(),
+  )
+  expect(screen.queryByRole('navigation', { name: en.tree.label })).toBeNull()
+  expect(
+    screen.getByRole('button', { name: `${en.titleBar.back}: English B1` }),
+  ).toBeTruthy()
+  expect(rail()).toBe('page')
 })

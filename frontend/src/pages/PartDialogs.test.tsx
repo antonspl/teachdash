@@ -34,7 +34,24 @@ function matchMediaStub(query: string): MediaQueryList {
   } as unknown as MediaQueryList
 }
 
+// jsdom's `:focus-visible` cannot tell a key from a mouse (and a repeated match of the
+// selector can answer false), so a test says which one moved the focus.
+let keyboardFocus = true
+function stubFocusVisible() {
+  keyboardFocus = true
+  const matches = Element.prototype.matches
+  vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+    this: Element,
+    selector: string,
+  ) {
+    return selector === ':focus-visible'
+      ? keyboardFocus
+      : matches.call(this, selector)
+  })
+}
+
 beforeEach(() => {
+  stubFocusVisible()
   vi.stubGlobal('fetch', fetchMock)
   window.matchMedia = matchMediaStub
   Element.prototype.scrollIntoView = vi.fn()
@@ -42,6 +59,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   cleanup()
   fetchMock.mockReset()
   vi.unstubAllGlobals()
@@ -297,7 +315,7 @@ function removing(id: string): Route {
 }
 
 test('[web-content-structure/R9-S2] Each part is shown in order with its actions', async () => {
-  // given three parts
+  // given three parts whose items answer an empty list
   setStored(vocabulary(), dialogues(), quiz())
   backend()
 
@@ -309,7 +327,8 @@ test('[web-content-structure/R9-S2] Each part is shown in order with its actions
 
   // then the list names the parts in order, each a heading of level 2
   expect(titles()).toEqual(['Vocabulary', 'Dialogues', 'Quiz'])
-  // and each head holds Delete, Rename, Up and Down in that order with "Word: title" names
+  // and each head holds Delete, Rename, Up and Down in that order with "Word: title" names;
+  // every part is empty, so every head shows them at once (R9-S18)
   const first = within(list).getAllByRole('listitem')[0]
   expect(
     within(first)
@@ -1351,4 +1370,156 @@ test('[web-content-items/R1-S34] A part deleted before its items answered leaves
   await waitFor(() => expect(seen.search).toBe(''))
   expect(seen.type).toBe('REPLACE')
   release()
+})
+
+// Three parts with items, so that no head is shown unless a source names its part.
+function withItems() {
+  setStored(vocabulary(), dialogues(), quiz())
+  return {
+    [`GET ${PARTS}/p1/items`]: () => json([theory('a1', 1)]),
+    [`GET ${PARTS}/p2/items`]: () => json([theory('b1', 1)]),
+    [`GET ${PARTS}/p3/items`]: () => json([theory('c1', 1)]),
+  }
+}
+
+const headButton = (word: string, title: string) =>
+  screen.queryByRole<HTMLButtonElement>('button', {
+    name: `${word}: ${title}`,
+    hidden: true,
+  })
+
+// Keyboard focus enters the first row of "Dialogues" and Shift+Tab then reaches a head button:
+// the head is shown by that focus alone.
+async function revealByKeyboard(word: string) {
+  await outline()
+  await waitFor(() => expect(screen.queryByText(en.ui.loading)).toBeNull())
+  expect(headButton('Rename', 'Dialogues')).toBeNull()
+  const rows = within(
+    screen.getByRole('list', { name: 'Items in “Dialogues”' }),
+  ).getAllByRole('button')
+  act(() => rows[0].focus())
+  const target = headButton(word, 'Dialogues')!
+  act(() => target.focus())
+  return target
+}
+
+test('[web-content-structure/R9-S34] A rename dialog opened from a head shown by keyboard focus keeps the head, and Cancel and Escape return focus to "Rename"', async () => {
+  for (const close of ['Cancel', 'Escape']) {
+    // given a head shown only by keyboard focus, on "Rename"
+    backend(withItems())
+    const view = open()
+    const rename = await revealByKeyboard('Rename')
+
+    // when Enter opens the dialog and focus moves into it
+    fireEvent.click(rename)
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() =>
+      expect(dialog.contains(document.activeElement)).toBe(true),
+    )
+
+    // then the head stays rendered while the dialog is open
+    expect(headButton('Rename', 'Dialogues')).toBe(rename)
+    expect(headButton('Delete', 'Dialogues')).toBeTruthy()
+
+    // when the dialog is cancelled, or closed by Escape
+    if (close === 'Cancel') {
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: en.parts.create.cancel }),
+      )
+    } else {
+      escape()
+    }
+
+    // then it closes and focus returns to the same "Rename", which still exists
+    await noDialog()
+    await focusIs(() => headButton('Rename', 'Dialogues'))
+    expect(document.activeElement).toBe(rename)
+    expect(rename.isConnected).toBe(true)
+    view.unmount()
+    cleanup()
+  }
+})
+
+test('[web-content-structure/R9-S35] A delete dialog opened from a head shown by keyboard focus keeps the head, and Keep part and Escape return focus to "Delete"', async () => {
+  for (const close of ['Keep part', 'Escape']) {
+    // given a head shown only by keyboard focus, on "Delete"
+    backend(withItems())
+    const view = open()
+    const del = await revealByKeyboard('Delete')
+
+    // when Enter opens the dialog
+    fireEvent.click(del)
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() =>
+      expect(dialog.contains(document.activeElement)).toBe(true),
+    )
+
+    // then the head stays rendered while the dialog is open
+    expect(headButton('Delete', 'Dialogues')).toBe(del)
+
+    // when "Keep part" is activated, or Escape pressed
+    if (close === 'Keep part') {
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: en.parts.delete.cancel }),
+      )
+    } else {
+      escape()
+    }
+
+    // then focus returns to that part's "Delete", which still exists
+    await noDialog()
+    await focusIs(() => headButton('Delete', 'Dialogues'))
+    expect(document.activeElement).toBe(del)
+    view.unmount()
+    cleanup()
+  }
+})
+
+test('[web-content-structure/R9-S36] A part moved by keyboard from a head shown by focus keeps the head during and after the request', async () => {
+  // given a head shown only by keyboard focus, on "Down", and a move that is held
+  const routes = withItems()
+  let release: () => void = () => undefined
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  backend({
+    ...routes,
+    [MOVE('p2')]: async (init) => {
+      await gate
+      return moving('p2')(init)
+    },
+  })
+  open()
+  const down = await revealByKeyboard('Down')
+
+  // when Enter presses "Down"
+  fireEvent.click(down)
+
+  // then the head stays rendered while the request runs, with focus kept on the button
+  await waitFor(() =>
+    expect(calls('PATCH', `${PARTS}/p2/position`)).toHaveLength(1),
+  )
+  act(() => document.querySelector<HTMLElement>('main')!.focus())
+  expect(headButton('Down', 'Dialogues')).toBe(down)
+  act(() => release())
+  await waitFor(() => expect(calls('GET', PARTS)).toHaveLength(2))
+  await waitFor(() =>
+    expect(titles()).toEqual(['Vocabulary', 'Quiz', 'Dialogues']),
+  )
+
+  // and after the request the head is still shown and the pressed button has focus
+  expect(headButton('Down', 'Dialogues')).toBeTruthy()
+  await focusIs(() => headButton('Up', 'Dialogues'))
+  expect(document.activeElement).toBe(headButton('Up', 'Dialogues'))
+
+  // and once focus is in another part the head stays, until an action is done in another part
+  const quizRow = within(
+    screen.getByRole('list', { name: 'Items in “Quiz”' }),
+  ).getAllByRole('button')[0]
+  act(() => quizRow.focus())
+  expect(headButton('Delete', 'Dialogues')).toBeTruthy()
+  expect(headButton('Delete', 'Quiz')).toBeTruthy()
+  fireEvent.click(button('Up: Quiz'))
+  await waitFor(() => expect(calls('GET', PARTS)).toHaveLength(3))
+  expect(headButton('Delete', 'Dialogues')).toBeNull()
 })
