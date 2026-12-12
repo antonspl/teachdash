@@ -125,6 +125,17 @@ const сумма = числа.reduce((итог, число) => итог + чис
     text: `Before an unbreakable inline formula $${WIDE_INLINE}$ and after it.\n\n$$${WIDE_FORMULA}$$\n\n| One | Two | Three | Four | Five |\n|--|--|--|--|--|\n| Infinitive | Прошедшее | Причастие | Деепричастие | Infinitive |\n\n\`\`\`\n${CODE_LINE}${CODE_LINE}\n\`\`\``,
   },
   empty: { lang: 'en', text: '' },
+  // R4-S15: one character over the 100000 cap, so the text is shown as plain text. Its first
+  // lines carry Markdown and a formula that must stay literal; the last line is the long run.
+  overCap: {
+    lang: 'en',
+    text: `**not bold** $x$ line one\nline two [not a link](https://example.com)\n${'a'.repeat(100000)}`,
+  },
+  // A formula that is the whole middle item of a tight numbered list (the list gap rule).
+  listFormula: {
+    lang: 'en',
+    text: '1. one\n2. $$\\frac{a}{b}$$\n3. three',
+  },
 }
 
 const copy = {
