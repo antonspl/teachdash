@@ -373,6 +373,7 @@ Each part SHALL offer the quiet button "Add item" once its items have loaded, wh
 - **THEN** no request besides the held create is sent and no dialog or second picker opens; the buttons are not disabled, so focus is not lost
 - **AND** the row press only selects its item (a selection is not a request)
 - **AND** when the create answers 201 the new item is placed last and selected, so the new item wins over the row chosen meanwhile, and no item appears twice; when it fails the chosen row stays selected and the banner of R2-S16 shows
+- **AND** on phones (below 64rem) a row press is ignored while a create runs, so the view stays on the outline and a failure shows its banner and focus there
 - **AND** the guard is the one of R3-S10 and R3-S26: it covers every item request of any part and excludes part actions Move and delete an item from the editor head
 
 The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and "Down" move the selected item by one position and are disabled at the ends; "Delete" opens a plain confirmation dialog with the safe choice first and removes the item once confirmed. Each placement of the head and the focus after each action is a scenario.
