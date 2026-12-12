@@ -64,7 +64,7 @@
 - **THEN** the response is 201, exactly two new files are stored (P once and Q once), and `usedBytes` is exactly 5000
 
 ### Requirement: R10 A course share copy is refused as a whole, teachers only, with the shared rate limit
-The course copy endpoint SHALL refuse a request as a whole, writing nothing (no row, no stored file), in this order: 429 (the budget of R6), 403, 401, 400, the identical 404 `NOT_FOUND` of R6 (also for a lesson link), 409 `COURSE_LIMIT_REACHED`, 409 `TITLE_TAKEN`, the same 404 for a reference to a file that is not an owner library file, 409 `MEDIA_QUOTA_EXCEEDED`, then 404 for a source file with missing bytes. A failure while copying rolls back and deletes the new files. The copy SHALL resolve the token again after the owner's course lock is taken and refuse with the same 404 when the link is gone or now points to another target (other course, other lesson, other kind); it SHALL NOT hold the owner's course row lock or the copier's user-row lock while file bytes are streamed (the bytes are first copied to new storage keys before any row lock, then the checks run again under the locks and the pre-copied files are reused).
+The course copy endpoint SHALL refuse a request as a whole, writing nothing (no row, no stored file), in this order: 429 (the budget of R6), 403, 401, 400, the identical 404 `NOT_FOUND` of R6 (also for a lesson link), 409 `COURSE_LIMIT_REACHED`, 409 `TITLE_TAKEN`, the same 404 for a reference to a file that is not an owner library file, 409 `MEDIA_QUOTA_EXCEEDED`, then 404 for a source file with missing bytes. A failure while copying rolls back and deletes the new files. The copy SHALL resolve the token again after the owner's course lock is taken and refuse with the same 404 when the link is gone or now points to another target (other course, other lesson, other kind); it SHALL NOT hold the owner's course row lock or the copier's user-row lock while it streams the bytes of a file it pre-copied (the bytes are first copied to new storage keys before any row lock, then the checks run again under the locks and the pre-copied files are reused); a source file that was not pre-copied (added or changed while the pre-copy ran, or whose pre-copy found missing or size-mismatched bytes) is streamed under the locks, and a pre-copied file that is no longer a source under the locks has its new bytes deleted.
 
 #### Scenario: content-sharing/R10-S1 Every invalid link gives the identical 404 and writes nothing
 - **GIVEN** teacher A with the course "English B1" with the lesson "Greetings", a course link C0 (then regenerated to C1, so C0 is old), a second course "Food course" with a course link F1 (then disabled), teacher D with the course "Курс D" with a course link C2 (D is then deactivated), and a logged-in teacher B with two courses
@@ -140,3 +140,113 @@ The course copy endpoint SHALL refuse a request as a whole, writing nothing (no 
 - **GIVEN** teacher A with a course "English B1" with a lesson holding one image file P and a course link C1, a logged-in teacher B with two courses, and a storage that blocks while it streams the bytes of P
 - **WHEN** teacher B copies the course with C1 and the title "Copy", and while the storage is streaming the bytes of P teacher A locks and edits the source course (renames it or its lesson); then the storage is released
 - **THEN** teacher A's edit finishes without waiting for the copy, and the copy response is 201 with a new course "Copy" whose lesson holds the image with its own new file (new id and storage key, the bytes of P)
+
+#### Scenario: content-sharing/R10-S16 A file removed or added while the pre-copy runs is handled under the locks
+- **GIVEN** teacher A with a course "English B1" with a lesson holding one image item with file P and a course link C1, a logged-in teacher B with two courses, and a storage that blocks the first put (the pre-copy of P) until released
+- **WHEN** teacher B copies the course with C1 and the title "Copy", and while the storage is blocked teacher A removes the item that uses P and adds an image item with a new file Q; then the storage is released
+- **THEN** the copy response is 201 with a new course "Copy" whose lesson holds exactly one image item whose file is its own new copy of Q (new id and storage key, the bytes of Q), teacher B has no `media_files` row for P and the storage holds no key with the bytes of P other than teacher A's own, no pre-copied key is left behind, and `usedBytes` of teacher B is the size of Q
+
+## MODIFIED Requirements
+
+### Requirement: R8 A share copy is refused as a whole, teachers only, with a shared rate limit
+The copy endpoint SHALL refuse a request as a whole, writing nothing, in this order: 429 (the budget of R6), 403, 401, 400, the identical 404 `NOT_FOUND` of R6 (link, lesson, target course), 409 `LANGUAGE_PAIR_MISMATCH`, 409 `LESSON_LIMIT_REACHED`, 404 for a reference to a file that is not an owner library file or for an item that cannot be read (corrupt payload, unknown type; the same 404, detected while the source file list is built), 409 `MEDIA_QUOTA_EXCEEDED`, then 404 for a source file with missing bytes or whose stored bytes differ in size from its row (detected while copying). A failure while copying rolls back and deletes the new files. The copy SHALL resolve the token again after the owner's course lock is taken and refuse with the same 404 when the link is gone or now points to another target (other course, other lesson, other kind); it SHALL NOT hold the owner's course or lesson row locks or the copier's user-row lock while it streams the bytes of a file it pre-copied (the bytes are first copied to new storage keys before any row lock, then the checks run again under the locks and the pre-copied files are reused); a source file that was not pre-copied (added or changed while the pre-copy ran, or whose pre-copy found missing or size-mismatched bytes) is streamed under the locks, and a pre-copied file that is no longer a source under the locks has its new bytes deleted.
+
+#### Scenario: content-sharing/R8-S1 Every invalid link gives the identical 404 and writes nothing
+- **GIVEN** teacher A with the course "English B1" holding the lessons "Greetings" and "Food", a course link C0 (then regenerated to C1, so C0 is old), a lesson link L1 on "Food" (then disabled), teacher D with the course "Курс D" holding the lesson "Drinks D" and a course link C2 (D is then deactivated), and a logged-in teacher B with a course of the same language pair
+- **WHEN** teacher B copies "Greetings" with the token C0, "Food" with L1, "Drinks D" with C2, "Greetings" with a random 43-character token and "Greetings" with a 64-character token not stored
+- **THEN** all five responses are 404 with code `NOT_FOUND`, no `errors` property, bodies equal apart from `instance`, none contains a title, a teacher name or a language, and teacher B's course gains no lesson, part, item or file; and copying "Greetings" with C1 is 201
+
+#### Scenario: content-sharing/R8-S2 A lesson not in the link is not found, at the course and lesson level
+- **GIVEN** teacher A with the courses "English B1" (course link C1, lesson "Greetings", lesson link G on "Food", no link on "Drinks") and "Maths" (lesson "Algebra", no link), teacher B's own course "Грамматика" with the lesson "Падежи" and its own link, teacher B's course "My English", and a logged-in teacher B
+- **WHEN** teacher B copies into "My English" with C1 the lessons "Algebra", "Падежи" and an unknown lesson id, and with G the lessons "Greetings" and "Drinks"
+- **THEN** all five responses are 404 with code `NOT_FOUND` and no `errors` property, equal apart from `instance`, none contains "Algebra", "Падежи", "Грамматика" or "Drinks", nothing is written, and copying "Greetings" with C1 and "Food" with G are 201
+
+#### Scenario: content-sharing/R8-S3 Another teacher's target course, and a target course of the owner, are not found
+- **GIVEN** teacher A "Ольга Петрова" with the course "English B1" with a valid course link and the lesson "Greetings", teacher B with the course "My English" and teacher C with the course "Course of C", and a logged-in teacher B
+- **WHEN** teacher B copies "Greetings" with the link into "Course of C", into "English B1" (teacher A's course) and into a random unknown course id
+- **THEN** all three responses are 404 with code `NOT_FOUND` and no `errors` property, none contains "Course of C", "English B1" or "Ольга Петрова", and no lesson, part, item, media row or file is created for any teacher; and the copy into "My English" is 201
+
+#### Scenario: content-sharing/R8-S4 Only the linked lesson's own files are copied
+- **GIVEN** teacher A with the lessons "Greetings" (image file P) and "Food" (image file Q) in one course with a course link, an unreferenced file U in A's library, an answer file R of a student of A, and a logged-in teacher B with a course of the same language pair
+- **WHEN** teacher B copies "Greetings" with the link
+- **THEN** the response is 201, teacher B owns exactly one new file with the bytes of P, no copy of Q, U or R exists in B's library or storage, no payload id or `item_media` row of the copy equals Q, U or R, and the items of "Food" and of every other lesson of A are not in B's course
+
+#### Scenario: content-sharing/R8-S14 A reference to a file that is not the owner's library file refuses the copy
+- **GIVEN** teacher A with the lesson "Greetings" with an image item (file P) and a second image item whose payload and `item_media` row (written directly in SQL) refer to teacher C's file X, a lesson "Quiz" whose item refers in the same way to an answer file R of a student of A, a lesson "Payload" whose item has X only in its payload (its `item_media` row is P), a lesson "Rows" whose item has X only in an `item_media` row (its payload refers to P), a course link, and a logged-in teacher B with a course of the same language pair
+- **WHEN** teacher B copies "Greetings", "Quiz", "Payload" and "Rows" with the link
+- **THEN** all four responses are 404 with code `NOT_FOUND` and no `errors` property, bodies equal apart from `instance`, none contains a title, a name or a language, nothing is written (no lesson, part, item, `item_media` or `media_files` row, no stored file, `usedBytes` unchanged), so no payload id or `item_media` row of any copy equals X, R or any file that was not copied
+
+#### Scenario: content-sharing/R8-S15 A reference to a file that is not the owner's library file is refused before the quota
+- **GIVEN** teacher A with a lesson link to the lesson "Greetings" (instruction "en", target "en") with an image item (file P, 300 bytes) and a second image item whose payload and `item_media` row (written directly in SQL) refer to teacher C's file X, and a logged-in teacher B with the course "Free" (en, en) and a library of 4900 bytes (the quota is 5000 in the test profile)
+- **WHEN** teacher B copies "Greetings" with the link into "Free"
+- **THEN** the response is 404 with code `NOT_FOUND` and no `errors` property (not 409 `MEDIA_QUOTA_EXCEEDED`), and nothing is written (no lesson, part, item, `item_media` or `media_files` row, no stored file, `usedBytes` still 4900)
+
+#### Scenario: content-sharing/R8-S16 A source file whose stored bytes differ in size from its row is a 404 and leaves no new bytes
+- **GIVEN** teacher A with a lesson link to a lesson with an image item whose stored bytes are shorter than its `media_files` row says, a lesson link to a second lesson whose image file's stored bytes are longer than its row says, and a logged-in teacher B with a course of the same language pair
+- **WHEN** teacher B copies each lesson with its link
+- **THEN** each response is 404 with code `NOT_FOUND` and no `errors` property, nothing is written and no new stored file remains (the partly written copy is deleted on rollback)
+
+#### Scenario: content-sharing/R8-S17 An item with a corrupt payload or an unknown type refuses the copy with the uniform 404
+- **GIVEN** teacher A with lessons whose item payload has a `mediaId` that is not a UUID, a null `mediaId`, a label-pictures item with `"pictures": null` or a null picture element, or an item with an unknown type, a link to each, and a logged-in teacher B with a course of the same language pair
+- **WHEN** teacher B copies each lesson with the link
+- **THEN** each response is the uniform 404 `NOT_FOUND` of R6 and nothing is written
+
+#### Scenario: content-sharing/R8-S5 Input errors
+- **GIVEN** a valid link of teacher A with a lesson, and a logged-in teacher B with the course "My English"
+- **WHEN** teacher B posts with an empty, blank, missing and 65-character token, with no `lessonId`, with `lessonId` "not-a-uuid", with no `targetCourseId`, with `targetCourseId` "not-a-uuid", and with no body
+- **THEN** the first eight responses are 400 with code `VALIDATION_FAILED` and an `errors` property naming the field, the last is 400 `MALFORMED_REQUEST` with no `errors`, none contains content of the link, and "My English" gains nothing
+
+#### Scenario: content-sharing/R8-S6 A language pair mismatch and a full course are refused
+- **GIVEN** teacher A with the lesson "Greetings" (instruction "en", target "en") with a link and the lesson "Басни Крылова" (instruction "ru", no target) with a link, and teacher B with the courses "English B1" (en, en), "Английский B1" (ru, en), "Reading" (en, no target), "Литература" (ru, no target), and "Full" (en, en) holding 100 lessons
+- **WHEN** teacher B copies "Greetings" into "Английский B1", "Reading" and "Литература", "Басни Крылова" into "English B1", and "Greetings" into "Full"
+- **THEN** the first four responses are 409 with code `LANGUAGE_PAIR_MISMATCH`, the fifth is 409 with code `LESSON_LIMIT_REACHED`, none has an `errors` property, nothing is written, and the copy of "Greetings" into "English B1" and of "Басни Крылова" into "Литература" is 201
+
+#### Scenario: content-sharing/R8-S7 A copy over the quota is refused as a whole, with nothing stored
+- **GIVEN** a lesson link to a lesson with the image file P (300 bytes) and the audio file S (500 bytes) in two items, a logged-in teacher B whose library holds 4300 bytes (the quota is 5000), and a storage that records every write
+- **WHEN** teacher B copies the lesson
+- **THEN** the response is 409 with code `MEDIA_QUOTA_EXCEEDED`, `limitBytes` 5000 and no `errors` property, the storage received no write, no lesson, part, item, `item_media` or file row was created and `usedBytes` is still 4300
+
+#### Scenario: content-sharing/R8-S8 A source file with missing bytes refuses the whole copy before any write
+- **GIVEN** a lesson link to a lesson with the image files P and S in two items, where the stored bytes of S are missing from the storage, a logged-in teacher B with a course of the same language pair, and a storage that records every write
+- **WHEN** teacher B copies the lesson
+- **THEN** the response is 404 with code `NOT_FOUND` and no `errors` property, the storage received no write, no lesson, part, item, `item_media` or `media_files` row is created, and `usedBytes` is unchanged
+
+#### Scenario: content-sharing/R8-S9 A failure while copying files rolls everything back
+- **GIVEN** a lesson link to a lesson with two image items (files P and Q), a storage that fails the second file write (whichever file that is), and a logged-in teacher B with a course of the same language pair
+- **WHEN** teacher B copies the lesson
+- **THEN** the response is 500 with code `INTERNAL_ERROR` and no internal details in the body, no lesson, part, item, `item_media` or `media_files` row is created, no new stored file remains in the storage (the one written before the failure is deleted), and a later copy with a working storage is 201
+
+#### Scenario: content-sharing/R8-S10 Parallel copies cannot exceed the quota
+- **GIVEN** a lesson link to a lesson with one image of 100 bytes, a logged-in teacher B whose library holds 4750 bytes (the quota is 5000), and a course of the same language pair with room for 6 lessons
+- **WHEN** teacher B copies the lesson 6 times in parallel (`support/Parallel`)
+- **THEN** exactly 2 responses are 201, the other 4 are 409 `MEDIA_QUOTA_EXCEEDED`, none is 500, `usedBytes` is 4950, and the storage holds exactly 2 new files
+
+#### Scenario: content-sharing/R8-S11 Only active teachers copy, and a missing CSRF token is rejected
+- **GIVEN** a valid link of teacher A with a lesson, a logged-in admin, a logged-in student of teacher A, a logged-in teacher D who is then deactivated, a client with a CSRF cookie and no session, and a logged-in teacher B with a course of the same language pair
+- **WHEN** the admin, the student, teacher D and the client each post the copy with the valid token, a valid lesson and a target course, and teacher B posts it without a CSRF token
+- **THEN** the admin's and the student's responses are 403 with code `FORBIDDEN`, teacher D's and the client's are 401 with code `UNAUTHENTICATED`, teacher B's is 403 with code `CSRF_INVALID`, nothing is written, and none contains content of the link
+
+#### Scenario: content-sharing/R8-S12 The copy shares one per-IP budget with the previews
+- **GIVEN** a preview limit of 3 requests per 10 minutes, a valid course link of teacher A with a lesson, and a logged-in teacher B on one IP with a course of the same language pair
+- **WHEN** teacher B posts the preview once, copies with an unknown token once, previews the lesson once (third request), and then copies with the valid token; then teacher C copies from IP 2; then 10 minutes pass and teacher B copies from IP 1
+- **THEN** the first three responses are 200, 404 and 200, the fourth is 429 with code `RATE_LIMITED`, a `Retry-After` header between 1 and 600, no content of the link and no lesson written, teacher C's response is 201, and the last response is 201
+
+#### Scenario: content-sharing/R8-S13 The checks run in the documented order
+- **GIVEN** teacher A with a lesson link L to the lesson "Greetings" (instruction "en", target "en") with the image file P of 300 bytes and a lesson link L2 to the lesson "Broken" (en, en) with the image file M of 300 bytes whose stored bytes are missing, and teacher B with the course "Литература" (instruction "ru", no target), the full course "Full" (en, en, 100 lessons), the full course "Полный" (ru, no target, 100 lessons), the course "Free" (en, en) and a library of 4900 bytes (the quota is 5000), and teacher C's course "Course of C"
+- **WHEN** teacher B copies with L an unknown lesson id into "Free"; "Greetings" into "Course of C"; "Greetings" into "Литература"; into "Полный"; into "Full"; into "Free"; and with L2 "Broken" into "Free"
+- **THEN** the responses are in order 404 `NOT_FOUND` (the lesson), 404 `NOT_FOUND` (the target, whose language pair is unknown to B), 409 `LANGUAGE_PAIR_MISMATCH`, 409 `LANGUAGE_PAIR_MISMATCH` (the full course with the wrong pair, so the pair comes before the lesson limit), 409 `LESSON_LIMIT_REACHED` (before the quota) and 409 `MEDIA_QUOTA_EXCEEDED` and 409 `MEDIA_QUOTA_EXCEEDED` (the quota before the 404 for the missing bytes of M); and nothing is written
+
+#### Scenario: content-sharing/R8-S18 A lesson link regenerated or disabled while a copy waits for the course lock is refused
+- **GIVEN** teacher A with a course with the lesson "Greetings" holding one image file P, a lesson link L1 on it, and a logged-in teacher B with a course of the same language pair; teacher A's transaction holds the lock of A's course
+- **WHEN** teacher B copies "Greetings" with L1 and, while that request waits for the course lock, teacher A's link is regenerated to L2 (a second case: disabled) and the lock is released
+- **THEN** the copy response is 404 with code `NOT_FOUND` and no `errors` property, no lesson, part, item, `item_media` or `media_files` row is created for teacher B, no new stored file remains in the storage (any pre-copied bytes are deleted), `usedBytes` is unchanged, and copying "Greetings" with L2 is 201 (second case: the response is 404)
+
+#### Scenario: content-sharing/R8-S19 The owner is not blocked while a lesson copy streams file bytes
+- **GIVEN** teacher A with a course with the lesson "Greetings" holding one image file P and a lesson link L1, a logged-in teacher B with a course of the same language pair, and a storage that blocks while it streams the bytes of P
+- **WHEN** teacher B copies "Greetings" with L1, and while the storage is streaming the bytes of P teacher A locks and edits the source course (renames the course or the lesson); then the storage is released
+- **THEN** teacher A's edit finishes without waiting for the copy, and the copy response is 201 with a lesson that holds the image with its own new file (new id and storage key, the bytes of P)
+
+#### Scenario: content-sharing/R8-S20 A file removed or added while the pre-copy runs is handled under the locks
+- **GIVEN** teacher A with a course with the lesson "Greetings" holding one image item with file P and a lesson link L1, a logged-in teacher B with a course of the same language pair, and a storage that blocks the first put (the pre-copy of P) until released
+- **WHEN** teacher B copies "Greetings" with L1, and while the storage is blocked teacher A removes the item that uses P and adds an image item with a new file Q; then the storage is released
+- **THEN** the copy response is 201 with a lesson that holds exactly one image item whose file is its own new copy of Q (new id and storage key, the bytes of Q), teacher B has no `media_files` row for P and the storage holds no key with the bytes of P other than teacher A's own, no pre-copied key is left behind, and `usedBytes` of teacher B is the size of Q
