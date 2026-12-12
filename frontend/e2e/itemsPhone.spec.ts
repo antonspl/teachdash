@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Route } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { chooseLanguage, createTeacherAndLoginInUi } from './accounts'
@@ -486,4 +486,106 @@ test('[web-content-items/R2-S8] At 360 Escape closes the picker and focus return
   await expect(pickerList(page)).toHaveCount(0)
   await expect(addItem(page)).toHaveAttribute('aria-expanded', 'false')
   await expect(addItem(page)).toBeFocused()
+})
+
+// ---- Add an item on phones (task 7.1) ----
+
+const pane = (page: Page) => page.getByRole('region', { name: 'Item' })
+const pickerEntry = (page: Page) => pickerList(page).getByRole('button')
+const pickerPanel = (page: Page) => pickerList(page).locator('..')
+const itemsUrl = (partId: string) =>
+  `**/api/teacher/courses/c1/lessons/l1/parts/${partId}/items`
+
+const problemOf = (status: number, code: string) => ({
+  status,
+  contentType: 'application/problem+json',
+  body: JSON.stringify({ status, code }),
+})
+
+// What the backend answers to a create: the item at the end of the part.
+const created = (position: number) =>
+  item(`i${position}`, 'Theory text goes here.', position)
+
+// Answers the `POST`s of the part "Vocabulary" with `answer`; other methods go on to the
+// routes of `mockLesson`.
+async function mockCreate(
+  page: Page,
+  answer: (route: Route) => Promise<void> | void,
+) {
+  await page.route(itemsUrl('p1'), async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await answer(route)
+  })
+}
+
+test('[web-content-items/R2-S26] On a phone a row press during a create is ignored: the view stays on the outline and a failure shows its banner there', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL)
+  await mockLesson(page, { failSecond: true })
+  // the second part has an item, so a row of it can be pressed
+  await page.route(itemsUrl('p2'), (route) =>
+    route.fulfill({ json: [item('d1', 'Dialogue one', 1)] }),
+  )
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await mockCreate(page, async (route) => {
+    await held
+    await route.fulfill(problemOf(500, 'INTERNAL_ERROR'))
+  })
+  await page.goto(LESSON)
+  await expect(rowsOf(page, 'Dialogues')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Add item' }).first().click()
+  await pickerEntry(page).click()
+  await expect(pickerEntry(page)).toBeDisabled()
+  const entries = await historyLength(page)
+
+  await rowsOf(page).nth(1).click()
+  await rowsOf(page, 'Dialogues').click()
+
+  await expect(page).not.toHaveURL(/item=/)
+  expect(await historyLength(page)).toBe(entries)
+  await expect(rowsOf(page)).toHaveCount(2)
+  release()
+  await expect(pickerPanel(page).getByRole('alert')).toBeVisible()
+  await expect(pickerEntry(page)).toBeFocused()
+  await expect(page).not.toHaveURL(/item=/)
+})
+
+test('[web-content-items/R2-S15] On a phone a created item is pushed as a history entry, the editor view replaces the outline with focus on the heading, and Back returns to its row', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL)
+  await mockLesson(page)
+  await mockCreate(page, (route) =>
+    route.fulfill({ status: 201, json: created(3) }),
+  )
+  await page.goto(LESSON)
+  await expect(rowsOf(page)).toHaveCount(2)
+  const entries = await historyLength(page)
+  await addItem(page).click()
+  await expect(pickerPanel(page)).toHaveCSS('position', 'static')
+  await pickerEntry(page).click()
+
+  await expect(page).toHaveURL(/\?item=i3$/)
+  expect(await historyLength(page)).toBe(entries + 1)
+  await expect(
+    page.getByRole('list', { name: 'Items in “Vocabulary”' }),
+  ).toHaveCount(0)
+  await expect(pane(page)).toContainText('Theory text goes here.')
+  await expect(pane(page).getByRole('heading', { level: 2 })).toBeFocused()
+  await expect(
+    page.getByRole('status').filter({ hasText: en.items.created }),
+  ).toHaveText(en.items.created)
+
+  await page.goBack()
+
+  await expect(rowsOf(page)).toHaveCount(3)
+  await expect(page).not.toHaveURL(/item=/)
+  await expect(rowsOf(page).nth(2)).toBeFocused()
+  await expect(page.getByText(/^3\sitems$/)).toBeVisible()
 })

@@ -2455,59 +2455,373 @@ test('[web-content-items/R2-S26] When the create fails the row chosen meanwhile 
   await expect(rowsOf(page)).toHaveCount(2)
 })
 
-test('[web-content-items/R2-S26] On a phone a row press during a create is ignored: the view stays on the outline and a failure shows its banner there', async ({
+// ---- Move an item (task 8.1): "Up" and "Down" of the editor head ----
+
+type Row = ReturnType<typeof item>
+
+// A backend that keeps the order of the part "Vocabulary" (A, B, C) and answers the list,
+// the move and the reload; `patch` and `list` take over an answer (`list` only after the
+// first one, the page's own load).
+async function openMovable(
+  page: Page,
+  options: {
+    patch?: (route: Route, apply: () => Row) => Promise<void> | void
+    list?: (route: Route, count: number) => Promise<void> | void
+    p2?: Row[]
+    query?: string
+  } = {},
+) {
+  const server = {
+    rows: [
+      item('i1', 'Item A', 1),
+      item('i2', 'Item B', 2),
+      item('i3', 'Item C', 3),
+    ],
+    patches: [] as unknown[],
+    lists: 0,
+  }
+  const numbered = () =>
+    server.rows.map((row, index) => ({ ...row, position: index + 1 }))
+  await mockLesson(page, [])
+  await page.route(itemsUrl('p2'), (route) =>
+    route.fulfill({ json: options.p2 ?? [] }),
+  )
+  await page.route(itemsUrl('p1'), async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    server.lists++
+    if (server.lists > 1 && options.list) {
+      return options.list(route, server.lists - 1)
+    }
+    await route.fulfill({ json: numbered() })
+  })
+  await page.route(`${itemsUrl('p1')}/*/position`, async (route) => {
+    const body = route.request().postDataJSON() as { position: number }
+    server.patches.push(body)
+    const apply = () => {
+      const id = new URL(route.request().url()).pathname.split('/').at(-2)
+      const from = server.rows.findIndex((row) => row.id === id)
+      const [moved] = server.rows.splice(from, 1)
+      server.rows.splice(body.position - 1, 0, moved)
+      return numbered()[body.position - 1]
+    }
+    if (options.patch) return options.patch(route, apply)
+    await route.fulfill({ json: apply() })
+  })
+  await page.goto(
+    `/teacher/courses/c1/lessons/l1${options.query ?? '?item=i2'}`,
+  )
+  await expect(rowsOf(page)).toHaveCount(3)
+  return server
+}
+
+const upOf = (page: Page) =>
+  editorOf(page).getByRole('button', { name: /^Up:/ })
+const downOf = (page: Page) =>
+  editorOf(page).getByRole('button', { name: /^Down:/ })
+const rowTexts = (page: Page) => rowsOf(page).allInnerTexts()
+const orderOf = async (page: Page) =>
+  (await rowTexts(page)).map((text) => text.match(/Item [ABC]/)?.[0])
+const positionLine = (page: Page, text: string) =>
+  expect(editorOf(page).getByText(text)).toBeVisible()
+const movedStatus = (page: Page, text: string) =>
+  page.getByRole('status').filter({ hasText: text })
+
+// The distance in px from the bottom of `above` to the top of `below`.
+async function gapBetween(above: Locator, below: Locator) {
+  const [first, second] = await Promise.all([
+    above.boundingBox(),
+    below.boundingBox(),
+  ])
+  return second!.y - (first!.y + first!.height)
+}
+
+test('[web-content-items/R3-S6] "Down" sends the position from the shown index plus one, reloads the list, and the item stays selected with its new position line and the hidden status', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 360, height: 800 })
-  await openBusy(page, '')
-  const held = gate()
-  await mockCreate(page, async (route) => {
-    await held.opened
-    await route.fulfill(problemOf(500, 'INTERNAL_ERROR'))
-  })
-  await addOf(page).click()
-  await pickerEntry(page).click()
-  await expect(pickerEntry(page)).toBeDisabled()
-  const entries = await page.evaluate(() => history.length)
+  const server = await openMovable(page)
+  const writes = trackWrites(page)
 
-  await rowsOf(page).nth(1).click()
-  await dialogueRow(page).click()
+  await downOf(page).click()
 
-  await expect(page).not.toHaveURL(/item=/)
-  expect(await page.evaluate(() => history.length)).toBe(entries)
-  await expect(rowsOf(page)).toHaveCount(2)
-  held.release()
-  await expect(pickerPanel(page).getByRole('alert')).toBeVisible()
-  await expect(pickerEntry(page)).toBeFocused()
-  await expect(page).not.toHaveURL(/item=/)
+  await expect.poll(() => orderOf(page)).toEqual(['Item A', 'Item C', 'Item B'])
+  expect(server.patches).toEqual([{ position: 3 }])
+  expect(server.lists).toBe(2)
+  expect(writes).toEqual([
+    'PATCH /api/teacher/courses/c1/lessons/l1/parts/p1/items/i2/position',
+  ])
+  await expect(rowsOf(page).nth(2)).toHaveAttribute('aria-current', 'true')
+  await expect(page).toHaveURL(/\?item=i2$/)
+  await positionLine(page, 'Item 3 of 3 in “Vocabulary”')
+  await expect(
+    movedStatus(page, 'Item moved to position 3 of 3.'),
+  ).toBeAttached()
+  // the part of the last action keeps its actions
+  await expect(headButton(page, 'Rename', 'Vocabulary')).toBeVisible()
 })
 
-test('[web-content-items/R2-S15] On a phone a created item is pushed as a history entry, the editor view replaces the outline with focus on the heading, and Back returns to its row', async ({
+test('[web-content-items/R3-S7] "Up" sends position 1, the rows read B, A, C and "Up" is disabled, so focus moves to "Down"', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 360, height: 800 })
-  await openLesson(page, [item('i1', 'Hello', 1), item('i2', 'Goodbye', 2)])
-  await mockCreate(page, (route) =>
-    route.fulfill({ status: 201, json: created(3) }),
-  )
-  const entries = await page.evaluate(() => history.length)
-  await addOf(page).click()
-  await expect(pickerPanel(page)).toHaveCSS('position', 'static')
-  await pickerEntry(page).click()
+  const server = await openMovable(page)
 
-  await expect(page).toHaveURL(/\?item=i3$/)
-  expect(await page.evaluate(() => history.length)).toBe(entries + 1)
+  await upOf(page).click()
+
+  await expect.poll(() => orderOf(page)).toEqual(['Item B', 'Item A', 'Item C'])
+  expect(server.patches).toEqual([{ position: 1 }])
+  await positionLine(page, 'Item 1 of 3 in “Vocabulary”')
+  await expect(upOf(page)).toBeDisabled()
+  await expect(downOf(page)).toBeFocused()
+})
+
+test('[web-content-items/R3-S8] After a move to the first position focus goes to "Down", not to the body', async ({
+  page,
+}) => {
+  await openMovable(page)
+  await upOf(page).focus()
+
+  await page.keyboard.press('Enter')
+
+  await expect(upOf(page)).toBeDisabled()
+  await expect(downOf(page)).toBeFocused()
+})
+
+test('[web-content-items/R3-S9] After a move to the last position focus goes to "Up", not to the body', async ({
+  page,
+}) => {
+  await openMovable(page)
+  await downOf(page).focus()
+
+  await page.keyboard.press('Enter')
+
+  await expect(downOf(page)).toBeDisabled()
+  await expect(upOf(page)).toBeFocused()
+})
+
+test('[web-content-items/R3-S10] While a move runs repeated presses, "Delete" and every "Add item" are ignored and no button is disabled', async ({
+  page,
+}) => {
+  const held = gate()
+  const server = await openMovable(page, {
+    patch: async (route, apply) => {
+      await held.opened
+      await route.fulfill({ json: apply() })
+    },
+  })
+  const writes = trackWrites(page)
+
+  await downOf(page).click()
+  await downOf(page).click()
+  await editorOf(page)
+    .getByRole('button', { name: /^Delete:/ })
+    .click()
+  await addOf(page, 'p1').click()
+  await addOf(page, 'p2').click()
+
+  expect(server.patches).toHaveLength(1)
+  await expect(downOf(page)).toBeEnabled()
+  await expect(upOf(page)).toBeEnabled()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(addOf(page, 'p1')).toHaveAttribute('aria-expanded', 'false')
+
+  held.release()
+
+  await expect(downOf(page)).toBeDisabled()
+  // the pressing moved focus to the last control; the answer does not take it back
+  await expect(addOf(page, 'p2')).toBeFocused()
+  expect(writes).toHaveLength(1)
+  // once the list has answered the presses act again
+  await addOf(page, 'p1').click()
+  await expect(pickerList(page)).toHaveCount(1)
+})
+
+test('[web-content-items/R3-S11] A failed move shows an alert eight pixels under the head, requests the list again and keeps focus on "Down"', async ({
+  page,
+}) => {
+  const server = await openMovable(page, {
+    patch: (route) => route.fulfill(problemOf(500, 'INTERNAL_ERROR')),
+  })
+
+  await downOf(page).click()
+
+  const alert = editorOf(page).getByRole('alert')
+  await expect(alert).toContainText('Please try again.')
+  await expect.poll(() => server.lists).toBe(2)
+  expect(await orderOf(page)).toEqual(['Item A', 'Item B', 'Item C'])
+  await expect(downOf(page)).toBeFocused()
+  const gap = await alert.evaluate((el) => {
+    const above = el.previousElementSibling!.getBoundingClientRect()
+    return el.getBoundingClientRect().top - above.bottom
+  })
+  // `--space-inline` is 8px
+  expect(gap).toBe(8)
+  // the alert belongs to this move: the next press clears it
   await expect(
-    page.getByRole('list', { name: 'Items in “Vocabulary”' }),
+    page.getByRole('status').filter({ hasText: 'moved to position' }),
   ).toHaveCount(0)
-  await expect(pane(page)).toContainText('Theory text goes here.')
-  await expect(pane(page).getByRole('heading', { level: 2 })).toBeFocused()
-  await expect(hiddenStatus(page)).toHaveText(en.items.created)
+})
 
-  await page.goBack()
+test('[web-content-items/R3-S12] A failed reload after a move keeps the rows, offers "Try again" above them, and "Try again" brings the list and moves focus to "Add item"', async ({
+  page,
+}) => {
+  let failing = true
+  const server = await openMovable(page, {
+    list: (route) =>
+      failing
+        ? route.fulfill(problemOf(500, 'INTERNAL_ERROR'))
+        : route.fulfill({
+            json: [
+              item('i1', 'Item A', 1),
+              item('i3', 'Item C', 2),
+              item('i2', 'Item B', 3),
+            ],
+          }),
+  })
 
-  await expect(rowsOf(page)).toHaveCount(3)
+  await downOf(page).click()
+
+  const alert = part(page, 'p1').getByRole('alert')
+  await expect(alert).toContainText(en.items.loadFailed)
+  expect(server.patches).toEqual([{ position: 3 }])
+  expect(await orderOf(page)).toEqual(['Item A', 'Item B', 'Item C'])
+  await expect(downOf(page)).toBeFocused()
+  const list = page.getByRole('list', { name: 'Items in “Vocabulary”' })
+  const gap = await list.evaluate((el) => {
+    const notice = el.previousElementSibling!.getBoundingClientRect()
+    return el.getBoundingClientRect().top - notice.bottom
+  })
+  expect(gap).toBe(8)
+
+  failing = false
+  await part(page, 'p1').getByRole('button', { name: en.ui.tryAgain }).click()
+
+  await expect(alert).toHaveCount(0)
+  expect(await orderOf(page)).toEqual(['Item A', 'Item C', 'Item B'])
+  await expect(addOf(page, 'p1')).toBeFocused()
+})
+
+test('[web-content-items/R3-S13] An item that is gone when it is moved shows an alert above the rows, leaves the rows, clears the selection and focuses the next row', async ({
+  page,
+}) => {
+  const server = await openMovable(page, {
+    patch: (route, apply) => {
+      // the backend lost the item
+      apply()
+      return route.fulfill(problemOf(404, 'NOT_FOUND'))
+    },
+    list: (route) =>
+      route.fulfill({
+        json: [item('i1', 'Item A', 1), item('i3', 'Item C', 2)],
+      }),
+  })
+
+  await downOf(page).click()
+
+  const alert = part(page, 'p1').getByRole('alert')
+  await expect(alert).toHaveText(en.items.errors.gone)
+  expect(server.lists).toBe(2)
+  expect(await orderOf(page)).toEqual(['Item A', 'Item C'])
   await expect(page).not.toHaveURL(/item=/)
-  await expect(rowsOf(page).nth(2)).toBeFocused()
-  await expect(part(page, 'p1').getByText(/^3\sitems$/)).toBeVisible()
+  await expect(pane(page)).toContainText(en.items.editor.empty)
+  await expect(rowsOf(page).nth(1)).toBeFocused()
+  const list = page.getByRole('list', { name: 'Items in “Vocabulary”' })
+  expect(await gapBetween(alert, list)).toBe(8)
+  // the part of the last action stays revealed although nothing is selected (R9-S25)
+  await expect(headButton(page, 'Rename', 'Vocabulary')).toBeVisible()
+})
+
+test('[web-content-structure/R9-S25] The part of a moved item stays shown as the part of the last action until another action is done in another part', async ({
+  page,
+}) => {
+  await openMovable(page, { p2: [item('d1', 'Dialogue one', 1)] })
+  // the control: with no move, a selected row of the second part hides the first head
+  await dialogueRow(page).click()
+  await expect(headButton(page, 'Rename', 'Dialogues')).toBeVisible()
+  await expect(headButton(page, 'Rename', 'Vocabulary')).toHaveCount(0)
+
+  await rowsOf(page).nth(1).click()
+  await downOf(page).click()
+  await expect.poll(() => orderOf(page)).toEqual(['Item A', 'Item C', 'Item B'])
+  await dialogueRow(page).click()
+
+  await expect(headButton(page, 'Rename', 'Dialogues')).toBeVisible()
+  await expect(headButton(page, 'Rename', 'Vocabulary')).toBeVisible()
+})
+
+test('[web-content-items/R3-S26] While an item move runs the part actions are ignored, and they act again once the list has answered', async ({
+  page,
+}) => {
+  const held = gate()
+  const server = await openMovable(page, {
+    patch: async (route, apply) => {
+      await held.opened
+      await route.fulfill({ json: apply() })
+    },
+  })
+  const writes = trackWrites(page)
+
+  await downOf(page).click()
+  for (const name of [
+    'Rename: Vocabulary',
+    'Up: Dialogues',
+    'Down: Vocabulary',
+    'Delete: Vocabulary',
+  ]) {
+    await page.getByRole('button', { name, exact: true }).click()
+  }
+  await page.getByRole('button', { name: en.parts.add }).click()
+
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(server.patches).toHaveLength(1)
+  expect(writes).toHaveLength(1)
+  await expect(
+    page.getByRole('button', { name: 'Down: Vocabulary', exact: true }),
+  ).toBeEnabled()
+
+  held.release()
+  await expect(downOf(page)).toBeDisabled()
+
+  await page
+    .getByRole('button', { name: 'Rename: Vocabulary', exact: true })
+    .click()
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+})
+
+test('[web-content-items/R3-S26] While a part move runs the editor head and every "Add item" are ignored', async ({
+  page,
+}) => {
+  const held = gate()
+  const server = await openMovable(page)
+  const parts: unknown[] = []
+  await page.route(
+    '**/api/teacher/courses/c1/lessons/l1/parts/p2/position',
+    async (route) => {
+      parts.push(route.request().postDataJSON())
+      await held.opened
+      await route.fulfill({
+        json: { id: 'p2', title: 'Dialogues', position: 1 },
+      })
+    },
+  )
+  const writes = trackWrites(page)
+
+  await page.getByRole('button', { name: 'Up: Dialogues', exact: true }).click()
+  await upOf(page).click()
+  await downOf(page).click()
+  await editorOf(page)
+    .getByRole('button', { name: /^Delete:/ })
+    .click()
+  await addOf(page, 'p1').click()
+  await addOf(page, 'p2').click()
+
+  expect(server.patches).toEqual([])
+  expect(parts).toHaveLength(1)
+  expect(writes).toHaveLength(1)
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  held.release()
+  await expect(downOf(page)).toBeEnabled()
+  await downOf(page).click()
+  await expect.poll(() => server.patches).toEqual([{ position: 3 }])
 })

@@ -8,7 +8,7 @@ import {
 } from 'react-router'
 import { ApiError, messageForCode } from '../api/client'
 import { getCourse } from '../api/courses'
-import { createItem, type Item } from '../api/items'
+import { createItem, moveItem, type Item } from '../api/items'
 import { listLessons, type Lesson } from '../api/lessons'
 import { listParts, movePart, type Part } from '../api/parts'
 import { FrameBanner, OWN_QUERY_CHANGE } from '../ui/AppFrame'
@@ -599,6 +599,88 @@ function LessonView({
     }
   }
 
+  // The item whose last move failed: its alert shows under the editor head (M4, R3-S11).
+  const [moveFailedFor, setMoveFailedFor] = useState<string>()
+  // The editor head's "Up" and "Down", to give them focus after a move.
+  const [headButtons] = useState(() => new Map<string, HTMLButtonElement>())
+
+  // "Up" or "Down" of the editor head. The target is the item's index in the shown list plus
+  // or minus one, never its stored position. The request and the list reload that follows run
+  // under the one item guard, so every other item or part request is ignored until the list
+  // has answered. The part is the part of the last action from the press (R9-S25).
+  async function onMoveItem(direction: 'up' | 'down') {
+    if (selection?.kind !== 'found') return
+    const { partId, item, index, count } = selection
+    const release = items.hold()
+    if (!release) return
+    reveal.markAction(partId)
+    setMoveFailedFor(undefined)
+    setAnnouncement('')
+    const shown = items.of(partId)
+    const rows = shown?.status === 'ready' ? shown.items : []
+    let moved: Item | undefined
+    let failure: unknown
+    try {
+      moved = await moveItem(
+        courseId,
+        lessonId,
+        partId,
+        item.id,
+        index + 1 + (direction === 'up' ? -1 : 1),
+      )
+    } catch (caught) {
+      failure = caught
+    }
+    if (!mounted.current) return
+    const itemGone = failure !== undefined && isNotFound(failure)
+    // The row that takes the focus the gone item leaves: the next, else the previous.
+    const neighbour = rows[index + 1]?.id ?? rows[index - 1]?.id
+    if (itemGone) {
+      // The row and the selection go at once; the list follows and keeps the notice.
+      items.remove(partId, item.id)
+      const params = new URLSearchParams(location.search)
+      params.delete('item')
+      void navigate(
+        { pathname: location.pathname, search: params.toString() },
+        { replace: true, state: withoutMarker(location.state) },
+      )
+    } else if (failure !== undefined) {
+      setMoveFailedFor(item.id)
+    }
+    const reloaded = await items.reload(partId, itemGone)
+    release()
+    if (!mounted.current) return
+    if (moved && reloaded) {
+      setAnnouncement(
+        t('items.moved', { position: moved.position, total: count }),
+      )
+    }
+    const other = direction === 'up' ? 'down' : 'up'
+    pendingFocus.current = () => {
+      const active = document.activeElement
+      if (
+        active &&
+        active !== document.body &&
+        active !== headButtons.get(direction) &&
+        active.isConnected
+      ) {
+        return
+      }
+      if (itemGone) {
+        const row = Array.from(
+          body.current?.querySelectorAll<HTMLElement>('[data-item-id]') ?? [],
+        ).find((element) => element.dataset.itemId === neighbour)
+        ;(row ?? addItems.get(partId))?.focus()
+        return
+      }
+      const pressed = headButtons.get(direction)
+      const target =
+        pressed && !pressed.disabled ? pressed : headButtons.get(other)
+      ;(target ?? editorHeading.current)?.focus()
+    }
+    setSettled((count) => count + 1)
+  }
+
   // A row was chosen: the id goes to the address, replacing the entry from 64rem (one entry
   // for the page's selection) and pushing below it (Back leaves the editor view). From 64rem
   // the page focuses the row itself, since Safari and Firefox on macOS do not focus a
@@ -607,6 +689,7 @@ function LessonView({
     // On phones a row press during a create is ignored: the view stays on the outline, so a
     // failure shows its banner and focus there (R2-S26). From 64rem it only selects.
     if (!wide && pickers.busy) return
+    setMoveFailedFor(undefined)
     const params = new URLSearchParams(location.search)
     params.set('item', item.id)
     reveal.holdPosition(row)
@@ -692,6 +775,22 @@ function LessonView({
     ).find((element) => element.dataset.itemId === was)
     row?.focus()
   })
+
+  const editorActions = {
+    onMove: (direction: 'up' | 'down') => void onMoveItem(direction),
+    registerUp: (element: HTMLButtonElement | null) => {
+      if (element) headButtons.set('up', element)
+      else headButtons.delete('up')
+    },
+    registerDown: (element: HTMLButtonElement | null) => {
+      if (element) headButtons.set('down', element)
+      else headButtons.delete('down')
+    },
+  }
+  const moveNotice =
+    selection?.kind === 'found' && moveFailedFor === selection.item.id ? (
+      <StatusMessage tone="danger">{t('errors.generic')}</StatusMessage>
+    ) : undefined
 
   const lessonHref = (id: string) =>
     `/teacher/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(id)}`
@@ -834,7 +933,12 @@ function LessonView({
       layout="builder"
       editor={
         wide && !notFound ? (
-          <EditorPane view={editorView} headingRef={editorHeading} />
+          <EditorPane
+            view={editorView}
+            headingRef={editorHeading}
+            actions={editorActions}
+            notice={moveNotice}
+          />
         ) : undefined
       }
       aside={
@@ -893,7 +997,13 @@ function LessonView({
           <LiveStatus message={announcement} />
         )}
         {editorShown ? (
-          <EditorPane phone view={editorView} headingRef={editorHeading} />
+          <EditorPane
+            phone
+            view={editorView}
+            headingRef={editorHeading}
+            actions={editorActions}
+            notice={moveNotice}
+          />
         ) : notFound ? (
           <>
             <StatusMessage tone="danger">
@@ -997,6 +1107,27 @@ function LessonView({
                             items={partItems.items}
                             selectedId={selectedItemId}
                             onChoose={chooseItem}
+                            notice={
+                              partItems.notice === 'reloadFailed' ? (
+                                <ErrorWithRetry
+                                  message={t('items.loadFailed')}
+                                  retryVariant="secondary"
+                                  busy={partItems.retrying}
+                                  retryRef={(element) => {
+                                    if (element) {
+                                      itemRetries.set(part.id, element)
+                                    } else {
+                                      itemRetries.delete(part.id)
+                                    }
+                                  }}
+                                  onRetry={() => void retryItems(part.id)}
+                                />
+                              ) : partItems.notice === 'gone' ? (
+                                <StatusMessage tone="danger">
+                                  {t('items.errors.gone')}
+                                </StatusMessage>
+                              ) : undefined
+                            }
                           >
                             <ItemPicker
                               triggerRef={(element) => {
@@ -1007,6 +1138,12 @@ function LessonView({
                                 }
                               }}
                               {...pickers.propsFor(part.id)}
+                              onOpenChange={(open) => {
+                                // A running item request or part move holds the page: a
+                                // picker does not open meanwhile (R3-S10, R3-S26).
+                                if (open && moveLocked()) return
+                                pickers.propsFor(part.id).onOpenChange(open)
+                              }}
                               onPick={(type, entry) =>
                                 pickType(part.id, type, entry)
                               }

@@ -56,7 +56,7 @@ Test files. New: `frontend/src/api/items.test.ts`, `frontend/src/pages/useItems.
 
 ## 8. Move
 
-- [ ] 8.1 "Up" and "Down" in the editor head: the move target from the shown index, the reload, the position line and the hidden status, focus on the pressed button or the other one, repeated presses ignored, the failed move alert under the head, the failed reload with "Try again", the gone item (404). Focus after "Try again" goes to that part's "Add item". Cover web-content-items/R3-S6 to R3-S13 and R3-S26 (the guard shared with the part actions).
+- [x] 8.1 "Up" and "Down" in the editor head: the move target from the shown index, the reload, the position line and the hidden status, focus on the pressed button or the other one, repeated presses ignored, the failed move alert under the head, the failed reload with "Try again", the gone item (404). Focus after "Try again" goes to that part's "Add item". Cover web-content-items/R3-S6 to R3-S13 and R3-S26 (the guard shared with the part actions).
 
 ## 9. Delete
 
