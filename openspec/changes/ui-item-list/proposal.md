@@ -78,6 +78,10 @@ These came up while writing the scenarios. Each is confirmed as a decision by th
 - Q-6 Phone states (outline, editor view, picker panel, editor head) get crops at 360x800 in the shot list; this is the main agent's decision (Q4 above), not engineer decision 5(b).
 - Q-7 The same PR updates `.agents/design/design-code.md` (the picker's roles and keyboard, the editor head on phones, the three-pane decisions), as #117 did in its D15.
 
+### Code phase, decided by the main agent on the engineer's delegation (unattended run)
+
+- C-1 R1-S10 (pressed row): a release on the row chooses it (R1-S15), so "returns to the hover fill on release" holds for a release off the row; the scenario says so and its test releases off the row (frontend-implementer-4). Options: (a) clarify the scenario; (b) keep the pressed-to-hover step before the choice takes effect. Chosen (a), the easiest to undo (one line).
+
 ## Research
 
 - **researcher: backend contract and #117/#386 scope (researcher-1).** `GET/POST/PATCH position/DELETE` under `/api/teacher/courses/{c}/lessons/{l}/parts/{p}/items`: the list is an array sorted by position, no paging; `POST {type, payload, title?}` gives 201 and appends last; 400 `VALIDATION_FAILED` with `errors[{field, code}]`; 409 `ITEM_LIMIT_REACHED` at the 51st item; 404 for a wrong id; `PATCH .../{id}/position` is clamped to 1..count and returns only the moved item (the list is requested again); `DELETE` gives 204 and later items shift. An item is `{id, type, title|null, payload, position, version, createdAt, updatedAt}`. There are 18 types and no type-list endpoint; no type accepts an empty payload, `theory {text}` (non-blank, at most 20000) is the simplest. "Students send it" is not stored (code-only `answerable()`), so the badge has no data (#386 point 4). #117 D7 left the reveal rule, the keyboard-focus trigger, the mouse-down rule and the scroll compensation to #118; #386 points 2, 5 and 6 stay out and point 4's count is computable. Options for "add": A theory only (taken), B many types with placeholders, C a disabled picker.
