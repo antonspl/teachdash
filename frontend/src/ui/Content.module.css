@@ -1,10 +1,195 @@
-/* The look of the renderer is written in task 4.1; these are the classes the markup needs. */
+/* The reading look of the renderer (task 4.1). Tokens only. The markup is generated, so the
+   rules key off its elements; block margins stay inside the component (a stated departure
+   from "parents use gap", see design.md "Components and tokens"). */
+
 .content {
   max-inline-size: var(--reading-width);
+  min-inline-size: 0;
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--text-reading);
+  font-weight: var(--weight-regular);
+  line-height: var(--line-height-reading);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  text-align: start;
+}
+
+.content > :first-child {
+  margin-block-start: 0;
+}
+
+.content > :last-child {
+  margin-block-end: 0;
 }
 
 .plain {
   white-space: pre-wrap;
+}
+
+.content p {
+  margin-block: 0 var(--space-block);
+  text-wrap: pretty;
+}
+
+/* Headings: levels 1 and 2 of the Markdown text are large, 3 to 6 reading size; the class
+   is set from the Markdown level, because the element level depends on the host. */
+.content :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: var(--space-section) var(--space-group);
+  font-size: var(--text-reading);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-height-large);
+  text-wrap: balance;
+}
+
+.content .headingLarge {
+  font-size: var(--text-large);
+}
+
+/* Lists */
+.content :is(ul, ol) {
+  margin-block: 0 var(--space-block);
+  padding-inline-start: var(--space-section);
+}
+
+.content :is(ul, ol) :is(ul, ol) {
+  margin-block: var(--space-adjacent) 0;
+  padding-inline-start: var(--space-block);
+}
+
+.content li + li {
+  margin-block-start: var(--space-adjacent);
+}
+
+.content li::marker {
+  color: var(--color-text-muted);
+}
+
+.content ol {
+  font-variant-numeric: tabular-nums;
+}
+
+.content li > :first-child {
+  margin-block-start: 0;
+}
+
+.content li > :last-child {
+  margin-block-end: 0;
+}
+
+.content li > p + p {
+  margin-block-start: var(--space-group);
+}
+
+/* Block quote: the quiet rule, not the accent bar. */
+.content blockquote {
+  margin-block: 0 var(--space-block);
+  margin-inline: 0;
+  padding-inline-start: var(--space-block);
+  border-inline-start: var(--border-width-strong) solid var(--color-tree-guide);
+}
+
+.content blockquote > :first-child {
+  margin-block-start: 0;
+}
+
+.content blockquote > :last-child {
+  margin-block-end: 0;
+}
+
+.content hr {
+  margin-block: var(--space-section);
+  border: 0;
+  border-block-start: var(--border-width) solid var(--color-divider);
+}
+
+/* Links: accent, underlined; the visited colour is the same. */
+.content a {
+  color: var(--color-accent);
+  font-weight: var(--weight-regular);
+  text-decoration: underline;
+  text-underline-offset: var(--underline-offset);
+}
+
+.content a:visited {
+  color: var(--color-accent);
+}
+
+@media (hover: hover) {
+  .content a:hover {
+    color: var(--color-accent-hover);
+  }
+}
+
+.content a:active {
+  color: var(--color-accent-active);
+}
+
+/* Inline code and the code block (the body font, D9). */
+.content code {
+  padding: 0 var(--space-adjacent);
+  background: var(--color-surface-sunken);
+  border: var(--border-width) solid var(--color-divider);
+  border-radius: var(--radius);
+  font-family: var(--font-body);
+  font-size: inherit;
+  hyphens: none;
+  overflow-wrap: normal;
+}
+
+.content pre {
+  box-sizing: border-box;
+  inline-size: max-content;
+  min-inline-size: 100%;
+  margin: 0;
+  padding: var(--space-group);
+  font-family: var(--font-body);
+  white-space: pre;
+  overflow-wrap: normal;
+  hyphens: none;
+}
+
+.content pre code {
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+/* Scroll regions: a table, a code block or a display formula in a focusable group; the
+   focus ring comes from base.css and sits on the group. */
+.scroll {
+  max-inline-size: 100%;
+  margin-block: 0 var(--space-block);
+  overflow-x: auto;
+}
+
+.scroll:has(> pre) {
+  background: var(--color-surface-sunken);
+  border: var(--border-width) solid var(--color-divider);
+  border-radius: var(--radius);
+}
+
+/* Table */
+.content table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-base);
+  line-height: var(--line-height);
+}
+
+.content :where(th, td) {
+  min-inline-size: 8ch;
+  padding: var(--space-inline) var(--space-group);
+  border-block-end: var(--border-width) solid var(--color-divider);
+  hyphens: manual;
+  overflow-wrap: normal;
+  text-align: start;
+  vertical-align: top;
+}
+
+.content th {
+  font-weight: var(--weight-strong);
 }
 
 .alignStart {
@@ -19,11 +204,6 @@
   text-align: center;
 }
 
-.scroll {
-  max-inline-size: 100%;
-  overflow-x: auto;
-}
-
 .visuallyHidden {
   position: absolute;
   width: var(--size-visually-hidden);
@@ -36,25 +216,52 @@
   border: 0;
 }
 
-/* Formula wrappers and the error node; the full look is written in task 4.1. */
+/* Formulas: KaTeX keeps its own size and line height and the inherited colour. The inline
+   wrapper scrolls without a tab stop; it is a flex container so that its baseline stays
+   the baseline of the formula and the line height does not change. */
 .formula {
-  display: inline-block;
+  display: inline-flex;
   max-inline-size: 100%;
   overflow-x: auto;
+  vertical-align: baseline;
+  hyphens: none;
 }
 
 .formulaScroll {
   display: block;
   max-inline-size: 100%;
+  margin-block: var(--space-block);
   overflow-x: auto;
+  hyphens: none;
+}
+
+.formulaScroll:first-child {
+  margin-block-start: 0;
+}
+
+.formulaScroll:last-child {
+  margin-block-end: 0;
 }
 
 .formulaDisplay {
   display: block;
 }
 
+.formulaDisplay :global(.katex-display) {
+  margin: 0;
+}
+
+.content :global(.katex) :global(.text) {
+  font-family: var(--font-body);
+}
+
+/* The error node: the source in the danger text colour with a wavy underline; the hidden
+   prefix names it for a screen reader, so the colour is not the only cue. */
 .formulaError {
   color: var(--color-danger-text);
+  font-family: var(--font-body);
   text-decoration: underline wavy;
   text-decoration-thickness: var(--border-width);
+  text-underline-offset: var(--underline-offset);
+  white-space: pre-wrap;
 }

@@ -1,0 +1,36 @@
+.host {
+  min-block-size: 100vh;
+  padding: var(--space-section) var(--space-block);
+}
+
+.sunken {
+  background: var(--color-surface-sunken);
+}
+
+.column {
+  inline-size: min(100%, var(--reading-width));
+  margin-inline: auto;
+}
+
+.narrow {
+  inline-size: min(100%, var(--picker-width));
+  margin-inline: 0;
+}
+
+.slot {
+  padding: var(--space-group);
+  border: var(--border-width) dashed var(--color-control-border);
+  border-radius: var(--radius);
+}
+
+.slotLabel {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-section);
+}
