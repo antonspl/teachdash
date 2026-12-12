@@ -85,8 +85,8 @@ the spec phase (scenarios with no tests yet); `backend` (the `Test` step) in the
 tests phase of a backend change (tests fail by design); in a frontend change
 `coverage` stays red from the first ticked task until the last task group lands its
 tests (a frontend change has no tests phase). A format failure (`Check formatting`)
-is not expected red. Pull requests and `main` both run all 3 Playwright projects,
-and a red phone project blocks the merge.
+is not expected red. Pull requests run Playwright on desktop Chromium only. `main`
+runs all 3 projects, and a phone failure there is fixed later.
 
 **Specs reach `main` only at the end.** A change's spec is not on `main` until
 its whole PR merges. A change that depends on another unmerged change branches
