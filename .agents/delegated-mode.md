@@ -4,7 +4,7 @@ Read this only when the engineer asks for orchestrator mode ("run an orchestrato
 
 ## State file
 
-`.agents/reports/delegated-mode.md` (gitignored). Only you write it. One block per issue, `key: value` lines that the flow scripts read:
+`.agents/reports/orchestrator-state.md` (gitignored). Only you write it. One block per issue, `key: value` lines that the flow scripts read:
 
 - `issue`: the issue number; `change`: the change name, which must equal the branch of the PR;
 - `phase`: `clarify` (to the spec gate), `tests`, `code` (to the code gate) or `archive` (archive the change, `pr-ready`);

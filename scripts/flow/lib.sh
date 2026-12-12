@@ -106,7 +106,7 @@ set_range_line() {
   ' || die "no '## Review ranges' heading in the PR description"
 }
 
-# State file (.agents/reports/delegated-mode.md): one block per issue, blocks
+# State file (.agents/reports/orchestrator-state.md): one block per issue, blocks
 # separated by a blank line, each line `key: value`. The block of an issue is
 # the one with the line `issue: <n>`. Keys: change, issue, phase, orchestrator,
 # state, delegation, gates (the delegated gates only), approved (the log of

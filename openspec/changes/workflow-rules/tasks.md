@@ -12,7 +12,7 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 
 ## 2. State file rename
 
-- [ ] 2.1 Rename the 7 literal `reports/delegated-mode.md` hits to `reports/orchestrator-state.md` (`openspec/workflow.md:82`, `.agents/delegated-mode.md:7`, `.agents/roles/change-orchestrator.md:17`, `scripts/flow/lib.sh:107`, `gate-check:41`, `gate-approve:43`, `pr-draft:28`); the tracked doc `.agents/delegated-mode.md` and references to it stay. Proof: `grep -rn "reports/delegated-mode.md"` finds nothing outside `openspec/changes/archive/`; `scripts/flow/test` passes.
+- [x] 2.1 Rename the 7 literal `reports/delegated-mode.md` hits to `reports/orchestrator-state.md` (`openspec/workflow.md:82`, `.agents/delegated-mode.md:7`, `.agents/roles/change-orchestrator.md:17`, `scripts/flow/lib.sh:107`, `gate-check:41`, `gate-approve:43`, `pr-draft:28`); the tracked doc `.agents/delegated-mode.md` and references to it stay. Proof: `grep -rn "reports/delegated-mode.md"` finds nothing outside `openspec/changes/archive/`; `scripts/flow/test` passes.
 
 ## 3. ci-watch and permission entries
 
