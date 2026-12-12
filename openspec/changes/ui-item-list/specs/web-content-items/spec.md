@@ -385,7 +385,7 @@ The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and 
 - **AND** the tab order is "Up", "Down", "Delete" and their accessible names are "Up: ", "Down: " and "Delete: " followed by the item's title (or type name)
 
 #### Scenario: web-content-items/R3-S2 The actions drop under the title when the head is too narrow
-- **GIVEN** the editor column whose inner width is less than the title block's minimum width (20rem, `calc(var(--reading-width) / 2)`, no token) plus the actions plus the gap (the UI language `ru` at 1024 CSS px, where «Вверх», «Вниз» and «Удалить» are wide; the measured widths of the actions and of the column are recorded in design.md Risks by the probe at the start of task 4.2)
+- **GIVEN** the editor column whose inner width is less than the title block's minimum width (20rem, `calc(var(--reading-width) / 2)`, no token) plus the actions plus the gap (the UI language `ru` at 1024 CSS px, where «Вверх», «Вниз» and «Удалить» are wide; measured by the probe of task 4.2: the actions group is about 237px, so the head needs about 565px, against an inner width of 519px at 1024 and 551px at 1280 with the tree; design.md Risks)
 - **WHEN** the editor head is shown
 - **THEN** the group of buttons wraps below the identity block, start-aligned with the icon, with the same gaps, and the identity block keeps at least the minimum width
 - **AND** the tab order and the accessible names are those of R3-S1, and the same item at 1280 CSS px with the tree hidden shows R3-S1
