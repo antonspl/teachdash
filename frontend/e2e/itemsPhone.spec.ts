@@ -429,3 +429,61 @@ for (const code of ['en', 'ru'] as const) {
     expect(clipped).toEqual([])
   })
 }
+
+// ---- The type picker on phones (task 6.1) ----
+
+const addItem = (page: Page) => page.getByRole('button', { name: 'Add item' })
+const pickerList = (page: Page) => page.getByRole('list', { name: 'Item type' })
+
+test('[web-content-items/R2-S7] At 360 the picker is an inline panel right after the button, left aligned, with no shadow, and it clears the tab bar', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL)
+  await page.goto(LESSON)
+  await expect(rowsOf(page)).toHaveCount(2)
+  await addItem(page).click()
+  await expect(addItem(page)).toHaveAttribute('aria-expanded', 'true')
+  const panel = pickerList(page).locator('..')
+  await expect(pickerList(page)).toBeVisible()
+
+  // in the page flow directly after the button, one --space-inline below it
+  await expect(panel).toHaveCSS('position', 'static')
+  await expect(panel).toHaveCSS('box-shadow', 'none')
+  const button = (await addItem(page).boundingBox())!
+  const box = (await panel.boundingBox())!
+  expect(box.x).toBeCloseTo(button.x, 0)
+  expect(box.y - (button.y + button.height)).toBeCloseTo(8, 0)
+  // at most the picker width (20rem) and the part's width on a narrow screen
+  expect(box.width).toBeLessThanOrEqual(320 + 0.5)
+  expect(box.x + box.width).toBeLessThanOrEqual(360)
+  await expect(pickerList(page).getByRole('button')).toBeFocused()
+
+  // scrolled to the end, the panel clears the fixed tab bar
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  const bar = page.getByRole('navigation', { name: en.rail.label })
+  await expect
+    .poll(async () => {
+      const panelBox = (await panel.boundingBox())!
+      const barBox = (await bar.boundingBox())!
+      return barBox.y - (panelBox.y + panelBox.height)
+    })
+    .toBeGreaterThanOrEqual(0)
+})
+
+test('[web-content-items/R2-S8] At 360 Escape closes the picker and focus returns to "Add item"', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL)
+  await page.goto(LESSON)
+  await expect(rowsOf(page)).toHaveCount(2)
+  await addItem(page).click()
+  await expect(pickerList(page).getByRole('button')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(addItem(page)).toHaveAttribute('aria-expanded', 'false')
+  await expect(addItem(page)).toBeFocused()
+})

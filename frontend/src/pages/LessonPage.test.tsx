@@ -1192,10 +1192,11 @@ test('[web-content-items/R1-S7] An empty part shows its text and "Add item"', as
   expect(
     within(part).getByRole('button', { name: 'Rename: Dialogues' }),
   ).toBeTruthy()
-  // and "Add item" opens nothing yet
+  // and "Add item" opens the type picker, not a dialog (R2-S1, R2-S2)
+  expect(add.getAttribute('aria-expanded')).toBe('false')
   fireEvent.click(add)
   expect(screen.queryByRole('dialog')).toBeNull()
-  expect(add.getAttribute('aria-expanded')).toBeNull()
+  expect(add.getAttribute('aria-expanded')).toBe('true')
 })
 
 test('[web-content-items/R1-S8] A row in its default state has no aria-current', async () => {

@@ -1,0 +1,117 @@
+/* "Add item" and its panel. The panel follows the button in the DOM: on phones it is in the
+   flow under it, from 64rem it floats right of it. */
+.picker {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: stretch;
+  gap: var(--space-inline);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-adjacent);
+  box-sizing: border-box;
+  inline-size: min(100%, var(--picker-width));
+  padding: var(--space-adjacent);
+  border: var(--border-width) solid var(--color-control-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+/* Floating (64rem and wider): placed by `placePicker`, hidden until it has a side. */
+.panel[data-floating] {
+  position: fixed;
+  z-index: 1;
+  inset: 0 auto auto 0;
+  inline-size: min(var(--picker-width), calc(100vw - 2 * var(--space-inline)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: var(--shadow-overlay);
+  visibility: hidden;
+}
+
+.panel[data-floating][data-side] {
+  visibility: visible;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry {
+  display: grid;
+  grid-template-columns: var(--icon-size) minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--space-inline);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--control-height);
+  margin: 0;
+  padding: var(--space-adjacent) var(--space-inline);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: var(--line-height-small);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--duration-fast);
+}
+
+.entry:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: default;
+}
+
+/* The icon is centred on the first line of the name. */
+.icon {
+  display: flex;
+  align-items: center;
+  block-size: calc(var(--text-base) * var(--line-height-small));
+  color: var(--color-text-muted);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.name {
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.description {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) {
+  .entry:hover:not(:disabled) {
+    background: var(--color-surface-sunken);
+  }
+}
+
+.entry:active:not(:disabled) {
+  background: var(--color-neutral-background);
+}
+
+/* The ring is inset so the panel's edge does not clip it. */
+.entry:focus-visible {
+  outline-offset: calc(-1 * var(--border-width-strong));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entry {
+    transition: none;
+  }
+}

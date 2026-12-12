@@ -1694,3 +1694,309 @@ test('[web-content-items/R1-S36] An entry replaced by a later choice at 64rem an
   // then the entry carries no marker
   expect(marker).toBeUndefined()
 })
+
+// ---- The type picker (task 6.1): the create request is task 7.1 ----
+
+const part = (page: Page, id: string) =>
+  page.locator(`li[data-part-id="${id}"]`)
+const addOf = (page: Page, id = 'p1') =>
+  part(page, id).getByRole('button', { name: 'Add item' })
+const pickerList = (page: Page) => page.getByRole('list', { name: 'Item type' })
+const pickerPanel = (page: Page) => pickerList(page).locator('..')
+const pickerEntry = (page: Page) => pickerList(page).getByRole('button')
+
+async function box(locator: Locator) {
+  const result = await locator.boundingBox()
+  if (!result) throw new Error('no box')
+  return result
+}
+
+const manyItems = (count: number) =>
+  Array.from({ length: count }, (_, index) =>
+    item(`i${index + 1}`, `Item number ${index + 1}`, index + 1),
+  )
+
+test('[web-content-items/R2-S1] "Add item" shows once a part\'s items have loaded, closed, with aria-controls, and no panel', async ({
+  page,
+}) => {
+  await mockLesson(page, [item('i1', 'Hello', 1)])
+  // a third part whose items fail and a second whose items are held
+  await page.route('**/api/teacher/courses/c1/lessons/l1/parts', (route) =>
+    route.fulfill({
+      json: [
+        { id: 'p1', title: 'Vocabulary', position: 1 },
+        { id: 'p2', title: 'Dialogues', position: 2 },
+        { id: 'p3', title: 'Quiz', position: 3 },
+      ],
+    }),
+  )
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(
+    '**/api/teacher/courses/c1/lessons/l1/parts/p2/items',
+    async (route) => {
+      await held
+      await route.fulfill({ json: [] })
+    },
+  )
+  await page.route(
+    '**/api/teacher/courses/c1/lessons/l1/parts/p3/items',
+    (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: 'application/problem+json',
+        body: JSON.stringify({ status: 500, code: 'INTERNAL_ERROR' }),
+      }),
+  )
+  await page.goto('/teacher/courses/c1/lessons/l1')
+  const add = addOf(page)
+  await expect(add).toBeVisible()
+  await expect(add).toHaveAttribute('aria-expanded', 'false')
+  const controls = await add.getAttribute('aria-controls')
+  expect(controls).toBeTruthy()
+  await expect(add.locator('svg')).toBeVisible()
+  await expect(pickerList(page)).toHaveCount(0)
+  expect(await page.locator(`[id="${controls}"]`).count()).toBe(0)
+  // the held and the failed part show none until their items have loaded
+  await expect(addOf(page, 'p2')).toHaveCount(0)
+  await expect(addOf(page, 'p3')).toHaveCount(0)
+  release()
+  await expect(addOf(page, 'p2')).toBeVisible()
+  await expect(addOf(page, 'p3')).toHaveCount(0)
+})
+
+test('[web-content-items/R2-S2] At 1280 the popover opens right of the button, top aligned, with the overlay shadow and focus on its entry with the inset ring', async ({
+  page,
+}) => {
+  await openLesson(page, [item('i1', 'Hello', 1), item('i2', 'Goodbye', 2)])
+  const add = addOf(page)
+  await add.focus()
+  await page.keyboard.press('Enter')
+  await expect(add).toHaveAttribute('aria-expanded', 'true')
+  await expect(pickerList(page)).toBeVisible()
+  const button = await box(add)
+  const panel = await box(pickerPanel(page))
+  expect(panel.x).toBeCloseTo(button.x + button.width + 4, 0)
+  expect(panel.y).toBeCloseTo(button.y, 0)
+  const shadow = await pickerPanel(page).evaluate(
+    (el) => getComputedStyle(el).boxShadow,
+  )
+  expect(shadow).not.toBe('none')
+  const entries = pickerEntry(page)
+  await expect(entries).toHaveCount(1)
+  await expect(entries).toContainText('Theory')
+  await expect(entries).toContainText('Text for students to read.')
+  await expect(entries.locator('svg')).toBeVisible()
+  await expect(entries).toBeFocused()
+  const ring = await entries.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return {
+      style: style.outlineStyle,
+      width: style.outlineWidth,
+      offset: style.outlineOffset,
+    }
+  })
+  expect(ring).toEqual({ style: 'solid', width: '2px', offset: '-2px' })
+})
+
+test('[web-content-items/R2-S3] The popover flips up near the bottom edge: its bottom edge is level with the button and it stays inside the viewport', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 500 })
+  await openLesson(page, manyItems(12))
+  const add = addOf(page)
+  await add.evaluate((el) => {
+    const bottom = el.getBoundingClientRect().bottom
+    window.scrollBy(0, bottom - (window.innerHeight - 20))
+  })
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(0)
+  await add.click()
+  const button = await box(add)
+  const panel = await box(pickerPanel(page))
+  expect(panel.y + panel.height).toBeCloseTo(button.y + button.height, 0)
+  expect(panel.x).toBeCloseTo(button.x + button.width + 4, 0)
+  expect(panel.y).toBeGreaterThanOrEqual(8)
+  expect(panel.y + panel.height).toBeLessThanOrEqual(500 - 8 + 1)
+  await expect(pickerEntry(page)).toBeFocused()
+})
+
+test('[web-content-items/R2-S6] The popover closes when "Add item" scrolls out of the visible area, focus on "Add item", the page not scrolled back', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 500 })
+  await openLesson(page, manyItems(12))
+  const add = addOf(page)
+  await add.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await add.click()
+  await expect(pickerList(page)).toBeVisible()
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(add).toHaveAttribute('aria-expanded', 'false')
+  await expect(add).toBeFocused()
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+})
+
+test('[web-content-items/R2-S8] Escape closes the popover and focus returns to "Add item"', async ({
+  page,
+}) => {
+  await openLesson(page, [item('i1', 'Hello', 1)])
+  await addOf(page).click()
+  await expect(pickerEntry(page)).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(addOf(page)).toHaveAttribute('aria-expanded', 'false')
+  await expect(addOf(page)).toBeFocused()
+})
+
+test('[web-content-items/R2-S9] Tab out of the popover closes it and focus goes on to the next control; Shift+Tab ends on "Add item"', async ({
+  page,
+  browserName,
+}) => {
+  await openLesson(page, [item('i1', 'Hello', 1)])
+  const key = tabKey(browserName)
+  const shiftKey = key === 'Tab' ? 'Shift+Tab' : 'Alt+Shift+Tab'
+  await addOf(page).click()
+  await expect(pickerEntry(page)).toBeFocused()
+  await page.keyboard.press(key)
+  await expect(pickerList(page)).toHaveCount(0)
+  // the next control after the panel: the empty part's "Delete", never <body>
+  await expect(
+    page.getByRole('button', { name: 'Delete: Dialogues' }),
+  ).toBeFocused()
+  await addOf(page).click()
+  await expect(pickerEntry(page)).toBeFocused()
+  await page.keyboard.press(shiftKey)
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(addOf(page)).toHaveAttribute('aria-expanded', 'false')
+  await expect(addOf(page)).toBeFocused()
+})
+
+test('[web-content-items/R2-S10] A press on a row closes the popover and also selects the row; a press on blank space closes it and sends nothing', async ({
+  page,
+}) => {
+  const requests: string[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST') requests.push(request.url())
+  })
+  await openLesson(page, [item('i1', 'Hello', 1), item('i2', 'Goodbye', 2)])
+  await addOf(page).click()
+  await expect(pickerList(page)).toBeVisible()
+  await rowsOf(page).nth(1).click()
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(page).toHaveURL(/\?item=i2$/)
+  await expect(rowsOf(page).nth(1)).toBeFocused()
+  await expect(rowsOf(page).nth(1)).toHaveAttribute('aria-current', 'true')
+
+  await addOf(page).click()
+  await expect(pickerList(page)).toBeVisible()
+  await page
+    .getByRole('heading', { level: 1 })
+    .click({ position: { x: 2, y: 2 } })
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(addOf(page)).toHaveAttribute('aria-expanded', 'false')
+  expect(requests).toEqual([])
+})
+
+test('[web-content-items/R2-S11] Pressing "Add item" again closes the popover and focus stays on "Add item"', async ({
+  page,
+}) => {
+  await openLesson(page, [item('i1', 'Hello', 1)])
+  const add = addOf(page)
+  await add.click()
+  await expect(pickerList(page)).toBeVisible()
+  await add.click()
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(add).toHaveAttribute('aria-expanded', 'false')
+  await expect(add).toBeFocused()
+})
+
+test('[web-content-items/R2-S12] Only one picker is open at a time: opening the second closes the first and focuses its entry', async ({
+  page,
+}) => {
+  await openLesson(page, [item('i1', 'Hello', 1)])
+  await addOf(page, 'p1').click()
+  await expect(addOf(page, 'p1')).toHaveAttribute('aria-expanded', 'true')
+  await addOf(page, 'p2').click()
+  await expect(addOf(page, 'p1')).toHaveAttribute('aria-expanded', 'false')
+  await expect(addOf(page, 'p2')).toHaveAttribute('aria-expanded', 'true')
+  await expect(pickerList(page)).toHaveCount(1)
+  await expect(
+    part(page, 'p2').getByRole('list', { name: 'Item type' }),
+  ).toBeVisible()
+  await expect(pickerEntry(page)).toBeFocused()
+})
+
+test('[web-content-items/R2-S20] Keyboard: Tab to "Add item", Enter opens with focus on the entry, the next Tab closes it and moves on', async ({
+  page,
+  browserName,
+}) => {
+  await openLesson(page, [item('i1', 'Hello', 1), item('i2', 'Goodbye', 2)])
+  const key = tabKey(browserName)
+  await rowsOf(page).nth(1).focus()
+  await page.keyboard.press(key)
+  await expect(addOf(page)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(pickerEntry(page)).toBeFocused()
+  // the panel follows the button in the DOM, so the next Tab leaves it
+  await page.keyboard.press(key)
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: 'Delete: Dialogues' }),
+  ).toBeFocused()
+  await addOf(page).focus()
+  await page.keyboard.press('Space')
+  await expect(pickerEntry(page)).toBeFocused()
+})
+
+test('[web-content-items/R2-S22] The popover follows its button while the page scrolls by 40px and when the window is resized', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 500 })
+  await openLesson(page, manyItems(12))
+  const add = addOf(page)
+  await add.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await add.click()
+  await expect(pickerList(page)).toBeVisible()
+  const before = await box(pickerPanel(page))
+  await page.evaluate(() => window.scrollBy(0, 40))
+  await expect(pickerList(page)).toBeVisible()
+  await expect
+    .poll(async () => (await box(pickerPanel(page))).y)
+    .toBeCloseTo(before.y - 40, 0)
+  const button = await box(add)
+  expect((await box(pickerPanel(page))).x).toBeCloseTo(
+    button.x + button.width + 4,
+    0,
+  )
+  await page.setViewportSize({ width: 1100, height: 500 })
+  await expect(pickerList(page)).toBeVisible()
+  await expect
+    .poll(async () => {
+      const a = await box(add)
+      const p = await box(pickerPanel(page))
+      return Math.round(p.x - (a.x + a.width))
+    })
+    .toBe(4)
+})
+
+test('[web-content-items/R2-S25] Crossing 64rem with the panel open closes it, popover to inline and inline to popover, focus on "Add item"', async ({
+  page,
+}) => {
+  await openLesson(page, [item('i1', 'Hello', 1)])
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await addOf(page).click()
+  await expect(pickerList(page)).toBeVisible()
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(addOf(page)).toHaveAttribute('aria-expanded', 'false')
+  await expect(addOf(page)).toBeFocused()
+  // 1000 px is 62.5rem: below 64rem the panel is the inline one
+  await addOf(page).click()
+  await expect(pickerList(page)).toBeVisible()
+  await expect(pickerPanel(page)).toHaveCSS('position', 'static')
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(addOf(page)).toBeFocused()
+})
