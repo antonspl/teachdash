@@ -9,19 +9,43 @@ body:
       options: [Backend, Frontend, DevOps]
     validations:
       required: true
-  - type: input
-    id: change
-    attributes:
-      label: OpenSpec change
-      description: Folder under openspec/changes/, or "needs spec" if there is none yet
   - type: textarea
-    id: what
+    id: scope
     attributes:
-      label: What and why
+      label: Scope
+      description: "A `- [ ]` checklist; each point names its files and the exact change"
     validations:
       required: true
   - type: textarea
-    id: done
+    id: contract
     attributes:
-      label: Done when
-      description: How to verify the task is complete
+      label: Contract
+      description: "Verified endpoints, payloads and codes"
+  - type: textarea
+    id: capability
+    attributes:
+      label: Capability and reserved R range
+      description: "Or \"none (tooling, `skip_specs`)\""
+    validations:
+      required: true
+  - type: textarea
+    id: depends
+    attributes:
+      label: Depends on
+      description: "`#N name` lines, or \"nothing\""
+    validations:
+      required: true
+  - type: textarea
+    id: decisions
+    attributes:
+      label: Decisions
+      description: "Every choice made; no open questions"
+    validations:
+      required: true
+  - type: textarea
+    id: size
+    attributes:
+      label: Size
+      description: "The number of requirements as a fact: backend at most 3, frontend at most 4"
+    validations:
+      required: true

@@ -37,6 +37,7 @@ Ask:
 - **Consistency:** does it contradict the constitution or a main spec? Does a main spec
   now need a cross-reference?
 - **Scope:** is it within its limit (only ADDED requirements count: a backend change at most 3; a `skip_specs` change none)? Does it hold both backend and frontend scenarios (a frontend scenario is one whose capability is in `FRONTEND_CAPABILITIES`)? Report a change above its limit, or with both kinds, as a finding. Is anything here not needed for the issue?
+- **Closed list:** does the change render or parse user input (Markdown, formulas, links)? A missing closed list of the allowed positions or inputs, each with a scenario, is a `fix-in-spec` finding.
 
 A finding's place is the spec reference, and it names a concrete failure scenario. The report file ends with the `findings` JSON block described below. Say whether the problem already exists in `main` or comes from this change.
 {{snippet:report-format}}

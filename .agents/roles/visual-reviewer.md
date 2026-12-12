@@ -36,7 +36,7 @@ Reading:
    screen.
 3. In full: `visual-criteria.md`, `critique-rubric.md`, the `design-code.md` Tokens (except the Rename map) and States
    sections (plus "Buttons, icons and tooltips" if the change has buttons, icons or
-   tooltips). They give the criteria you report on.
+   tooltips) and, from `.agents/design/accessibility.md`, only the sections "Color contrast (1.4.3, 1.4.11)" and "Focus visible (2.4.7)". They give the criteria you report on.
 4. The visual sources by the "Visual sources" table in `index.md`: check the diff and the
    shot list against the table and read every source that matches. A new screen matches all
    its types.

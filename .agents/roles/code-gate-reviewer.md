@@ -18,7 +18,7 @@ Read these sections of `openspec/constitution.md`, by their headings: §2 Testin
 Architecture, §4 Secrets, §5 Observability, §7 Simplicity, §8 Multiple teachers, §9
 Subjects and languages and §10 Access from Russia and the EU; also §6 Deployment when the
 diff touches deployment or migrations. Read the relevant change
-in `openspec/changes/`, then review the whole PR diff (`git diff main...HEAD -- . ':(exclude).agents/design/ui-ux-pro-max/data'`; sample that data instead of reading it) against every spec and design in the
+in `openspec/changes/`, then review the whole PR diff (`git diff origin/main...HEAD -- . ':(exclude).agents/design/ui-ux-pro-max/data'`; sample that data instead of reading it) against every spec and design in the
 change and against the constitution, not a single slice.
 
 {{snippet:past-misses-code}}
@@ -37,7 +37,7 @@ Check:
 - Constitution rules: per-teacher data scoping, Flyway-only schema changes, no
   secrets in code or logs, no unjustified dependencies.
 - Correctness bugs, security issues, missing error cases.
-- An edit of `design-code.md` without an `index.md` update in the same PR is a finding.
+- A `##` or `###` heading of `design-code.md` added, renamed or removed without an `index.md` update in the same PR is a finding; an edit under existing headings is not (`scripts/check-design-index` is the check).
 - For a PR touching `frontend/src`: read the "Design rules in play" excerpt of the change's
   "UI design", the core files and the index (`.agents/design/index.md`; the index
   states which `design-code.md` sections you always read and the sections for the components

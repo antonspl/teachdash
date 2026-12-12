@@ -23,7 +23,7 @@ the sections it reads, by their headings. Do not read the constitution all at on
 
 ## Rules for every agent
 
-- Agents do not push: the main agent pushes their commits. In orchestrator mode the `change-orchestrator` pushes its own change branch, opens the draft PR, posts gate requests and marks the PR ready (`pr-ready`) through `scripts/flow/`.
+- Agents do not push: the main agent pushes their commits. In orchestrator mode the `change-orchestrator` pushes its own change branch (`scripts/flow/pr-draft` for the first push, a plain `git push` after), opens the draft PR, posts gate requests and marks the PR ready (`pr-ready`) through `scripts/flow/`.
 - Generic OpenSpec skills (`/openspec-propose` and the others) run under the workflow's gates and stop list, not their own stops; `/openspec-propose` runs to the spec gate request (`.agents/orchestrator.md`, "Before a proposal").
 - Never merge PRs, never push to `main`, never force-push a shared branch.
 - Everything written to the repo (artifacts, code, comments, commit messages) is in English.
@@ -31,5 +31,6 @@ the sections it reads, by their headings. Do not read the constitution all at on
   permission files (`.claude/settings.json`, `opencode.json`, `.codex/rules/`) unless the task
   requires it. The reviewer checks this.
 - Never tick a gate box in the PR description and never write an approval comment
-  ("spec approved" and so on). Only the engineer approves, or the main agent under a
+  ("spec approved" and so on), except the engineer, and the main agent through
+  `scripts/flow/gate-approve` under a delegation as `openspec/workflow.md` says. Only the engineer approves, or the main agent under a
   delegation as `openspec/workflow.md` says.

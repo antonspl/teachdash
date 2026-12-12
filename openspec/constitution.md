@@ -70,6 +70,8 @@ com/teachdash/
   common/             cross-feature code: security, errors, clock
 ```
 
+`dto/` holds the request and response records of controllers. A record that the domain or persistence layer returns or uses (for example `UserSummary` and `TeacherName`) lives in `domain/`, so persistence does not depend on the web layer.
+
 Classes used across subpackages are `public`. Tests mirror the main packages;
 test helpers shared across features live in `com.teachdash.support`, helpers
 for one feature in `com.teachdash.<feature>.support`.

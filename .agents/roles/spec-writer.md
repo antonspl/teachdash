@@ -32,6 +32,7 @@ Rules:
   decisions yourself. If the brief leaves a real choice open, stop, list the
   files you changed without committing them, and report the question.
 - Run `openspec validate <name> --strict` and make it pass before you finish.
+- A requirement over 500 characters fails `--strict` when the change ADDs or MODIFIES it: shorten it below 500 in the same change by moving detail into its scenarios, with no behaviour change and every scenario ID kept. This is not a decision to ask about.
 - Before you report, read the written delta files back and report the requirement and
   scenario IDs from that read (for example `grep` of the `### Requirement:` and
   `#### Scenario:` headers), not from memory; if something in the brief is missing
