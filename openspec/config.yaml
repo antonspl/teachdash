@@ -17,24 +17,24 @@ rules:
     - Start with a "Clarifications" section listing the questions asked and the engineer's answers
     - List the research angles agreed with the engineer and each one's conclusion, or say that the engineer agreed none were needed
     - State what is out of scope
-    - 'A change has at most 6 requirements; the number of scenarios is not limited'
+    - 'A change has at most 3 backend requirements or at most 4 frontend requirements (one page or one dialog flow), and a skip_specs change has none; only ADDED requirements count, a MODIFIED requirement does not; the number of scenarios is not limited'
+    - 'A change has one layer: every scenario is a backend scenario or a frontend scenario (a frontend scenario is one whose capability is in FRONTEND_CAPABILITIES in scripts/check-scenario-coverage.sh); a feature that needs both is two issues, the backend one first'
     - 'A tooling change (CI, scripts, repository tooling) may set skip_specs: true: no spec deltas or scenarios; its tasks say how each part is proven (openspec/workflow.md, tooling changes)'
   specs:
     - Every requirement has at least one Given/When/Then scenario
     - Give every scenario a stable ID in the form <capability>/R<n>-S<n>
-    - 'Design-affecting behaviour goes into scenarios: an error message and where it appears, focus after an error, empty and loading states, what is disabled during a request. Visual layout stays in design.md. This adds scenarios, not requirements: the 6-requirement limit holds'
+    - 'Design-affecting behaviour goes into scenarios: an error message and where it appears, focus after an error, empty and loading states, what is disabled during a request. Visual layout stays in design.md. This adds scenarios, not requirements: the requirement limit of the proposal rules holds'
   design:
     - Justify every new dependency
     - List Flyway migrations the change adds
     - 'A change touching frontend/src has a "UI design" section in design.md with these headings: screens touched; layout (desktop and 360 px); states per screen (empty, error, loading, disabled, success); copy (i18n keys and text); a11y (focus order, keyboard, aria-*); components and tokens (reused or new, and each new token listed, since a token is added only when no existing one fits); a visual plan per screen and state (hierarchy, tokens used and new, layout, density); the live-check items (states and widths the shots do not cover, with route, account and state); the design rules in play (an excerpt of the design sources, quotes with file#section references); the shot list (the agreed desktop shots: 3-5 full screens plus crops of the states of the changed components, a reason each). Add an ASCII sketch for a new screen or a significant layout change. A change touching frontend/src with no rendered UI change may instead have one line: "UI design: none, <reason>"'
   tasks:
-    - Section 1 is "Failing tests" - one backend test per scenario (JUnit 5, Testcontainers, RestAssured), the Red rules of constitution section 2 ("Red (pass 1)") apply
-    - Section 2 is a single task "Engineer approves tests in the PR" - a hard stop
-    - Implementation tasks come only after the review task
-    - 'Implementation task groups (after the test review task, or every group in a frontend-only change) are split by layer: a group touches either code under frontend/ or code under backend/, never both, so each group is one slice for one implementer role. Repository tooling (scripts/, for example adding a capability to FRONTEND_CAPABILITIES in scripts/check-scenario-coverage.sh, and config files) may go with either group'
+    - Section 1 is "Failing tests", which holds backend scenarios only - one backend test per scenario (JUnit 5, Testcontainers, RestAssured), the Red rules of constitution section 2 ("Red (pass 1)") apply
+    - 'Section 2 is the task "Engineer approves tests in the PR" - a hard stop. A test added or changed after it (a scenario added after the first test review, or an approved test fixed in pass 2) goes in the task group that needs it, followed in the same group by the task "Engineer approves these test changes in the PR. HARD STOP", numbered in sequence (as 4.1 and 5.1 in the archived change enrolment-reset-links). Implementation tasks of that group come after it'
+    - 'Implementation task groups (after the test review task, or every group in a frontend change) are split by layer: a group touches either code under frontend/ or code under backend/, never both, so each group is one slice for one implementer role. Repository tooling (scripts/ and config files) may go with either group. A frontend change whose delta uses a capability that is not in FRONTEND_CAPABILITIES has, as the first task of its first group, "Add `<capability>` to `FRONTEND_CAPABILITIES` in `scripts/check-scenario-coverage.sh`"'
     - 'End with a "Workflow follow-up" section: code review gate, archive in the same PR, mark the PR ready for the final code owner review'
     - 'For a change touching frontend/: size each slice so an agent context stays under about 150k, splitting by separable work; give each slice targeted Playwright runs (desktop-chromium, with --grep-invert zshots while the temporary zshots spec exists) and leave the full suite on all 3 projects (desktop-chromium, phone-chrome, phone-safari) to the test-runner role, which runs it after the last slice, not to the implementer'
-    - 'Exception for a frontend-only change (no backend scenarios): no "Failing tests" section and no test review task. Each task group lands its own Vitest or Playwright tests, one per scenario, with "[<scenario ID>]" at the start of the test title. Tests and code are reviewed together at the code gate'
+    - 'Rule for every frontend change (it has no backend scenarios): no "Failing tests" section and no test review task. Each task group lands its own Vitest or Playwright tests, one per scenario, with "[<scenario ID>]" at the start of the test title. Tests and code are reviewed together at the code gate'
     - 'Exception for a tooling change (CI, scripts, repository tooling) with skip_specs: true: no "Failing tests" section and no test review task. Each task says how that part is proven, and the proof is recorded in the PR'
 
 operations:

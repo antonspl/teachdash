@@ -100,7 +100,7 @@ the main agent gives the engineer the folder path.
 
 Rules:
 - Approved tests: §2 Testing. Change an existing test only where this change's spec changes
-  the behaviour it checks; if a test looks wrong otherwise, stop and report it.
+  the behaviour it checks; if a test looks wrong otherwise, report it in your return; the main agent decides under the unattended-run rule.
 - Tick completed tasks in `tasks.md`.
 - No new dependencies.
 - When part of a task turns out unnecessary, reword the task line to say so with the
