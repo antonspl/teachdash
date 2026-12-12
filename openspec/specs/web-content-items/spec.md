@@ -478,9 +478,14 @@ The lesson page SHALL show each part's items as rows under its head with the par
 - **AND** in the second run the entry still carries the marker, so the back button goes back one entry to the outline, as in R1-S25
 - **AND** an entry replaced by a later choice of a row at 64rem and wider carries no marker
 
+#### Scenario: web-content-items/R1-S37 On phones a tapped row focuses the item heading after a picker or a move alert
+- **GIVEN** the lesson page at 360 CSS px with the outline shown and a part with items whose "Add item" was pressed, so its inline panel is open (R2-S7); in a second run a failed move (R3-S11) whose alert was shown in the editor view, and the back button then pressed to the outline
+- **WHEN** the teacher taps a row of that part
+- **THEN** in both runs the editor view of the tapped item is shown as in R1-S24 and focus is on the item's heading, not on `<body>`
+
 ### Requirement: R2 Add an item with the type picker
 
-Each part SHALL offer the quiet button "Add item" once its items have loaded, which opens the type picker: a popover right of the button from 64rem, an inline panel under it below. The picker offers only "Theory", creates it with a placeholder text appended last, then selects it and focuses its heading. A failed create, 409 `ITEM_LIMIT_REACHED` included, shows a banner in the picker; while a create runs the panel is locked and other requests are ignored. Each placement and state is a scenario.
+Each part SHALL offer the quiet button "Add item" once its items have loaded, which opens the type picker: a popover right of the button from 64rem, an inline panel under it below. The picker offers only "Theory", creates it with a placeholder text appended last, then selects it and focuses its heading. A failed create, 409 `ITEM_LIMIT_REACHED` included, shows a banner in the picker, but a 404 reloads the parts list; while a create runs the panel is locked and other requests are ignored.
 
 #### Scenario: web-content-items/R2-S1 "Add item" is shown once a part's items have loaded
 - **GIVEN** the parts "Vocabulary" (loaded), "Dialogues" (items held) and "Quiz" (items failed)
@@ -569,7 +574,7 @@ Each part SHALL offer the quiet button "Add item" once its items have loaded, wh
 - **AND** the browser's Back returns to the outline with focus on the new item's row
 
 #### Scenario: web-content-items/R2-S16 A failed create keeps the picker open with a banner
-- **GIVEN** the picker open and the create answering 500, in a second run 404 and in a third run a network error
+- **GIVEN** the picker open and the create answering 500, and in a second run a network error (a create answered 404 is R2-S27)
 - **WHEN** the teacher activates "Theory"
 - **THEN** in every run the panel stays open, a danger banner with `role="alert"` and the text "Something went wrong. Please try again." is shown under the entries, the entries are enabled again, and focus is on the pressed entry
 - **AND** no row is added and the count is unchanged
@@ -633,6 +638,19 @@ Each part SHALL offer the quiet button "Add item" once its items have loaded, wh
 - **AND** when the create answers 201 the new item is placed last and selected, so the new item wins over the row chosen meanwhile, and no item appears twice; when it fails the chosen row stays selected and the banner of R2-S16 shows
 - **AND** on phones (below 64rem) a row press is ignored while a create runs, so the view stays on the outline and a failure shows its banner and focus there
 - **AND** the guard is the one of R3-S10 and R3-S26: it covers every item request of any part and excludes part actions
+
+#### Scenario: web-content-items/R2-S27 A create answered 404 reloads the parts list
+- **GIVEN** the parts "Vocabulary", "Words" and "Dialogues" at 80rem and wider, the picker of "Words" open and idle, and "Words" deleted in another tab, so the create answers 404 `NOT_FOUND`; in a second run the whole lesson deleted in another tab, so the parts request after the create answers 404 too
+- **WHEN** the teacher picks "Theory"
+- **THEN** the parts list is requested again and no longer holds "Words", so "Words" leaves the outline with its rows and its picker, the message "This part no longer exists. The list has been updated." is shown above the list as an alert, and focus is on the head of "Dialogues", the next part (else the previous part's head, else "Add part"), as in web-content-structure/R11-S11
+- **AND** in the second run the page shows the lesson not-found state of web-content-structure/R9-S6 with focus on its `h1`
+- **AND** in neither run is a banner or a "Try again" left that can never succeed
+
+#### Scenario: web-content-items/R2-S28 A create under the stale-list alert keeps the alert
+- **GIVEN** the part "Vocabulary" with the items A, B, C at 80rem and wider, and B moved down with the move answered 200 and the list request after it failing, so the rows still read A, B, C under the alert "The items could not be loaded." with "Try again" (R3-S12) while the backend holds A, C, B
+- **WHEN** the teacher picks "Theory" in the picker of "Vocabulary" and the create answers 201 with the item D
+- **THEN** the alert and its "Try again" stay above the rows, and the row of D is added last under them, so the rows read A, B, C, D, the count reads "4 items", and D is selected and focused as in R2-S14
+- **AND** pressing "Try again" requests the list again and shows the backend's order A, C, B, D, as in R3-S12
 
 ### Requirement: R3 Move and delete an item from the editor head
 
@@ -792,3 +810,16 @@ The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and 
 - **THEN** the head and the text box sit in one column at most `--reading-width` (40rem) wide, start-aligned in the pane, and the right edge of the "Delete" button is level with the right edge of the text box
 - **AND** the surface to the right of the column is empty, and EH1 or EH2 is decided by the column's width, not the pane's
 - **AND** at 1280 with the tree the column fills the pane (R3-S1)
+
+#### Scenario: web-content-items/R3-S28 A part that is gone when its item is moved or deleted leaves the outline
+- **GIVEN** the parts "Vocabulary", "Words" and "Dialogues" at 80rem and wider with an item of "Words" selected, and "Words" deleted in another tab, so the move answers 404 `NOT_FOUND` and the items request of "Words" after it answers 404 too; in a second run the same with the delete answering 404; in a third run the whole lesson deleted in another tab, so the parts request answers 404 as well
+- **WHEN** the teacher presses "Up", and in the second run confirms "Delete item"
+- **THEN** the row is removed and the items of "Words" are requested again (R3-S13, R3-S21); on their 404 the parts list is requested again and no longer holds "Words", so "Words" leaves the outline with its rows and alerts, the message "This part no longer exists. The list has been updated." is shown above the list as an alert, and focus is on the head of "Dialogues", the next part (else the previous part's head, else "Add part"), as in web-content-structure/R11-S11
+- **AND** no alert "The items could not be loaded." with a "Try again" that can never succeed is left
+- **AND** in the third run the page shows the lesson not-found state of web-content-structure/R9-S6 with focus on its `h1`
+
+#### Scenario: web-content-items/R3-S29 A move answered 404 after another item was selected keeps that selection
+- **GIVEN** the part "Vocabulary" with the items A and B at 80rem and wider, A selected and already deleted in another tab, and the move request held
+- **WHEN** the teacher presses "Down", then clicks the row of B (a row press still selects, R3-S26), and then the move answers 404 `NOT_FOUND`
+- **THEN** the row of A is removed and the list is requested again as in R3-S13, but B stays selected with `?item` naming B, the editor pane shows B, and focus stays on the row of B
+- **AND** the selection is cleared and focus moves to the neighbour of the gone row (R3-S13) only when the gone item is still the selected one when the answer arrives
