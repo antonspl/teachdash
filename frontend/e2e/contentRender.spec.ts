@@ -406,12 +406,22 @@ Before $$a^2 + b^2 = c^2$$ after`,
   const adjacent = parseFloat(
     await token(page, 'margin-top', '--space-adjacent'),
   )
+  // the same formula in a loose list item, next to the text of the neighbouring item: the
+  // gaps a tight list must give across items too
+  const loose = gapsOf(
+    (await measure('- one\n\n- $$a$$\n\n- two')).items,
+  ).filter((gap) => gap.pair !== 'text-text')
+  expect(loose.map((gap) => gap.pair)).toEqual(['text-ink', 'ink-text'])
+  const acrossAbove = loose[0].gap
+  const acrossBelow = loose[1].gap
   // `items`: two formulas in separate list items, spaced by the list's own rhythm
   const MATRIX: {
     name: string
     text: string
     pairs: string[]
     items?: boolean
+    // indexes of the pairs that cross from one list item to the next
+    across?: number[]
   }[] = [
     // top level
     {
@@ -575,8 +585,121 @@ Before $$a^2 + b^2 = c^2$$ after`,
       text: '> - one\n>\n> - before $$b$$',
       pairs: ['text-ink'],
     },
+    // a tight list: no paragraph inside the item, the formula group is the item's child
+    {
+      name: 'tight, one item: alone',
+      text: '- $$a$$',
+      pairs: [],
+    },
+    {
+      name: 'tight, one item: first with text after',
+      text: '- $$a$$ after',
+      pairs: ['ink-text'],
+    },
+    {
+      name: 'tight, one item: last with text before',
+      text: '- before $$b$$',
+      pairs: ['text-ink'],
+    },
+    {
+      name: 'tight, one item: in the middle',
+      text: '- before $$a$$ after',
+      pairs: ['text-ink', 'ink-text'],
+    },
+    {
+      name: 'tight, one item: mid-text',
+      text: 'Intro\n\n- $$a$$ after\n\nNext',
+      pairs: ['text-ink', 'ink-text'],
+    },
+    {
+      name: 'tight, one item: last, mid-text',
+      text: 'Intro\n\n- before $$b$$\n\nNext',
+      pairs: ['text-ink', 'ink-text'],
+    },
+    {
+      name: 'tight, several items: alone in the middle one',
+      text: '- one\n- $$a$$\n- two',
+      pairs: ['text-ink', 'ink-text'],
+      across: [0, 1],
+    },
+    {
+      name: 'tight, several items: first with text after, at the start',
+      text: '- $$a$$ after\n- two',
+      pairs: ['ink-text'],
+    },
+    {
+      name: 'tight, several items: last with text before, at the end',
+      text: '- one\n- before $$b$$',
+      pairs: ['text-ink'],
+    },
+    {
+      name: 'tight, several items: in the middle of the middle one',
+      text: '- one\n- before $$a$$ after\n- two',
+      pairs: ['text-ink', 'ink-text'],
+    },
+    {
+      name: 'tight, several items: first with text after, in the middle one',
+      text: '- one\n- $$a$$ after\n- two',
+      pairs: ['text-ink', 'ink-text'],
+      across: [0],
+    },
+    {
+      name: 'tight, several items: last with text before, in the middle one',
+      text: '- one\n- before $$b$$\n- two',
+      pairs: ['text-ink', 'ink-text'],
+      across: [1],
+    },
+    {
+      name: 'tight, several items: alone at the start',
+      text: '- $$a$$\n- two',
+      pairs: ['ink-text'],
+      across: [0],
+    },
+    {
+      name: 'tight, several items: alone at the end',
+      text: '- one\n- $$a$$',
+      pairs: ['text-ink'],
+      across: [0],
+    },
+    {
+      name: 'tight, numbered, several items: alone in the middle one',
+      text: '1. one\n2. $$a$$\n3. two',
+      pairs: ['text-ink', 'ink-text'],
+      across: [0, 1],
+    },
+    {
+      name: 'tight, in a quote: alone',
+      text: '> - $$a$$',
+      pairs: [],
+    },
+    {
+      name: 'tight, in a quote: first with text after',
+      text: '> - $$a$$ after',
+      pairs: ['ink-text'],
+    },
+    {
+      name: 'tight, in a quote: last with text before',
+      text: '> - before $$b$$',
+      pairs: ['text-ink'],
+    },
+    {
+      name: 'tight, in a quote: in the middle',
+      text: '> - before $$a$$ after',
+      pairs: ['text-ink', 'ink-text'],
+    },
+    {
+      name: 'tight, in a quote, several items: alone in the middle one',
+      text: 'Intro\n\n> - one\n> - $$a$$\n> - two\n\nNext',
+      pairs: ['text-ink', 'ink-text'],
+      across: [0, 1],
+    },
+    {
+      name: 'tight, in a quote, several items: first and last at the edges',
+      text: '> - $$a$$ after\n> - before $$b$$',
+      pairs: ['ink-text', 'text-ink'],
+    },
   ]
-  for (const { name, text, pairs, items } of MATRIX) {
+  for (const { name, text, pairs, items, across } of MATRIX) {
     const result = await measure(text)
     const label = `${name}: ${JSON.stringify(text)}`
     const gaps = gapsOf(result.items).filter((gap) => gap.pair !== 'text-text')
@@ -584,9 +707,18 @@ Before $$a^2 + b^2 = c^2$$ after`,
       gaps.map((gap) => gap.pair),
       label,
     ).toEqual(pairs)
-    for (const { pair, gap } of gaps) {
+    for (const [index, { pair, gap }] of gaps.entries()) {
+      const crossing = across?.includes(index) ?? false
       const expected =
-        pair === 'text-ink' ? above : pair === 'ink-text' ? below : undefined
+        pair === 'text-ink'
+          ? crossing
+            ? acrossAbove
+            : above
+          : pair === 'ink-text'
+            ? crossing
+              ? acrossBelow
+              : below
+            : undefined
       if (expected === undefined) {
         // two formula-only blocks: the block space from ink to ink, or the list's own gap
         // between items
@@ -606,6 +738,18 @@ Before $$a^2 + b^2 = c^2$$ after`,
     expect(result.clipped, label).toBe(false)
     expect(result.ringOutside, label).toBe(false)
   }
+
+  // an item that holds its formula as a block formatting context is still a list item
+  await mountContent(page, { text: '- before $$b$$\n- two' })
+  const marker = await root(page)
+    .locator('li')
+    .first()
+    .evaluate((item) => ({
+      display: getComputedStyle(item).display,
+      type: getComputedStyle(item).listStyleType,
+    }))
+  expect(marker.display).toContain('list-item')
+  expect(marker.type).toBe('disc')
 })
 
 test('[web-content-items/R5-S8] A huge rule or space is limited to 10em and does not widen the page', async ({

@@ -69,11 +69,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.content li > :first-child {
+.content li > :first-child:not(.formulaScroll) {
   margin-block-start: 0;
 }
 
-.content li > :last-child {
+.content li > :last-child:not(.formulaScroll) {
   margin-block-end: 0;
 }
 
@@ -255,6 +255,15 @@
    empty padding reaches past the box of the text; the ink does not. */
 .content p:has(> .formulaScroll) {
   display: flow-root;
+}
+
+/* A tight list item has no paragraph: the formula group is the item's own child. It keeps
+   its own edge margin (see `formulaFirst`, `formulaLast`), and the item contains it the same
+   way: layout containment makes it a block formatting context and keeps it a list item, so
+   the marker stays (`display: flow-root` would drop the marker, and WebKit ignores the
+   two-keyword `list-item flow-root`). */
+.content li:has(> .formulaScroll) {
+  contain: layout;
 }
 
 .formulaDisplay {
