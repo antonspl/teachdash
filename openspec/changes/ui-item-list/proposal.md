@@ -37,28 +37,37 @@ Questions of frontend-researcher-1, each decided by the main agent on the engine
 - Q10 "Actions" means all four buttons including Delete; a part whose items are loading or failed shows its actions; an empty part's count reads "0 items"; the selected-part source applies from 64rem only. Taken.
 - Q11 On desktop, choosing a row keeps focus on the row; on phones focus goes to the editor title. Taken.
 - Q12 The Russian word for an item is «элемент» (элемент, элемента, элементов). Taken.
-- Q13 One new token `--editor-title-min: 20rem` (the minimum width of the editor head's title block before Up, Down and Delete drop under it). Adding a token is not on the stop list; logged. Taken.
+- Q13 (reversed by the critic round 1, Q3 below) One new token `--editor-title-min: 20rem`. Replaced: no token, the minimum is `min-inline-size: calc(var(--reading-width) / 2)`.
 - Q14 A create failure, 409 `ITEM_LIMIT_REACHED` included, keeps the picker open with a `role="alert"` banner and returns focus to the pressed entry. Taken.
 - Other: all parts' items load in parallel at page load; "Add item" appears once a part's items have loaded; deleting the selected item clears `?item` (no auto-select; the desktop editor shows its empty prompt, phones return to the outline); the items logic and UI components are extracted from `LessonPage.tsx`.
 - The en text of `errors.generic` ("Please try again.") is outside this change and is not filed (polite, not informal).
 
-### Derived while writing the spec (not in the decision log; to confirm)
+### Critic round 1 (frontend-spec-critic-1: 22 findings, Q1 to Q5), decided by the main agent on the engineer's delegation (unattended run)
 
-These came up while writing the scenarios. The spec states them as the simplest reading; each is listed as an open question in the spec-writer's report.
+- Q1 / F15 Keyboard tab distance to "Up", "Down" and "Delete": option (a), quoted: "accept, file a follow-up (skip target or roving tab stop in #119)" plus "a live-check item". The follow-up is issue #490; the live check has the item.
+- Q2 / F3 PK3 (a panel taller than the viewport) with one entry: option (a), quoted: "unit test of `placePicker` only and the shot list names it unreachable, like PK4". R2-S4 is a unit-test scenario.
+- Q3 / F1 The title minimum: option (b), quoted: "no token: `min-inline-size: calc(var(--reading-width) / 2)`". It reverses the earlier decision Q13 (one new token `--editor-title-min`); no token is added, so `tokens.test.ts`, web-client R24-S1 and the design-code token table are not touched. The minimum applies from 64rem only, never to the phone head (F19).
+- Q4 / F16 The phone crops (360x800), the 1024x800 crop and the `setViewportSize` use: option (a), quoted: "keep, recorded as the main agent's decision in design.md and the PR block". They are the main agent's decision, not engineer decision 5(b).
+- Q5 / F11 **Stop-list decision.** The outline scrolls with the document and the editor pane is sticky: option (a), quoted: "the outline scrolls with the document, window compensation (as drafted), and `design-code.md` is updated by task 12.1". It departs from `design-code.md#Components/Builder` ("each scrolling alone"); task 12.1 changes those lines.
+- Every fix-in-spec finding (F2, F4 to F10, F12 to F14, F17 to F22) is fixed in the artifacts as the finding says. Spec choices taken from a finding's wording are in the spec-writer-2 report.
+
+### Derived while writing the spec
+
+These came up while writing the scenarios. Each is confirmed as a decision by the main agent on the engineer's delegation (unattended run).
 
 - Q-1 PK4 (the picker clamped to the right viewport edge) cannot be reached in a browser from 64rem (the anchor's right edge plus `--picker-width` stays far inside the viewport), so its scenario is proven by a unit test of the pure placement function, with PK1 to PK3.
 - Q-2 On phones the title bar keeps the lesson `h1` and the course parent line; in the editor view its back button leads to the outline and is named "Back: {lesson title}".
 - Q-3 On phones the head is: line 1 icon, title and "Delete" at the right; the position line under the title; "Up" and "Down" on the line below.
 - Q-4 After "Try again" brings back a part's items, focus goes to that part's "Add item" when it was on "Try again".
 - Q-5 A 404 on creating an item shows the generic picker banner like any other failure.
-- Q-6 Phone states (outline, editor view, picker panel, editor head) get crops at 360x800 in the shot list, because engineer decision 5(b) asks for a shot of every state of the closed lists.
+- Q-6 Phone states (outline, editor view, picker panel, editor head) get crops at 360x800 in the shot list; this is the main agent's decision (Q4 above), not engineer decision 5(b).
 - Q-7 The same PR updates `.agents/design/design-code.md` (the picker's roles and keyboard, the editor head on phones, the three-pane decisions), as #117 did in its D15.
 
 ## Research
 
 - **researcher: backend contract and #117/#386 scope (researcher-1).** `GET/POST/PATCH position/DELETE` under `/api/teacher/courses/{c}/lessons/{l}/parts/{p}/items`: the list is an array sorted by position, no paging; `POST {type, payload, title?}` gives 201 and appends last; 400 `VALIDATION_FAILED` with `errors[{field, code}]`; 409 `ITEM_LIMIT_REACHED` at the 51st item; 404 for a wrong id; `PATCH .../{id}/position` is clamped to 1..count and returns only the moved item (the list is requested again); `DELETE` gives 204 and later items shift. An item is `{id, type, title|null, payload, position, version, createdAt, updatedAt}`. There are 18 types and no type-list endpoint; no type accepts an empty payload, `theory {text}` (non-blank, at most 20000) is the simplest. "Students send it" is not stored (code-only `answerable()`), so the badge has no data (#386 point 4). #117 D7 left the reveal rule, the keyboard-focus trigger, the mouse-down rule and the scroll compensation to #118; #386 points 2, 5 and 6 stay out and point 4's count is computable. Options for "add": A theory only (taken), B many types with placeholders, C a disabled picker.
 - **researcher: frontend code map and tests inventory (researcher-2).** `LessonPage.tsx` (788 lines) with `ui/PartOutline.tsx` (actions always visible, no reveal logic), `ui/LessonTree.tsx`, `pages/useLessonTree.ts`; no item rows, no editor pane, no item API client; the focus and move bookkeeping of parts is the model for items. Reusable: `DeleteDialog` through a `DeleteItemDialog`, `ui/Menu.tsx` (the only popover, no inline panel), `StatusBadge`, `Button`. Tests that break or must be extended are listed in `tasks.md`; the main risks are `parts.empty` asserted in seven places, exact-URL mocks answering 500 or 404 for the new per-part GETs, and item headings that must not be `h2` in the part list.
-- **frontend-researcher-1 (UI).** Items fit the lesson page as rows under each part head, a third editor pane from 64rem and a two-view outline and editor on phones; the picker is a disclosure with a list of native buttons; the selected item belongs in `?item=`; the reveal rule is state from three sources with hidden actions not rendered. One new token, `--editor-title-min`. The visual plan, closed lists, copy, live-check items, shot list and "Design rules in play" are in `design.md` "UI design". Source: `.agents/reports/ui-item-list/frontend-researcher-1.md`.
+- **frontend-researcher-1 (UI).** Items fit the lesson page as rows under each part head, a third editor pane from 64rem and a two-view outline and editor on phones; the picker is a disclosure with a list of native buttons; the selected item belongs in `?item=`; the reveal rule is state from three sources with hidden actions not rendered. One new token, `--editor-title-min` (dropped by the critic round 1, Q3). The visual plan, closed lists, copy, live-check items, shot list and "Design rules in play" are in `design.md` "UI design". Source: `.agents/reports/ui-item-list/frontend-researcher-1.md`.
 
 ## Why
 
@@ -71,7 +80,7 @@ Issue #118 gives the teacher the contents of a part: see its items, add one with
 - The selected item is kept in `?item=<id>`. From 64rem a third pane, the editor, shows the item's head (icon, title, "Item n of N in Part", "Up", "Down", "Delete") and its text read-only; on phones the outline and the editor are two views.
 - "Delete" opens a plain confirmation dialog.
 - The part head's actions follow the reveal rule of the design code (up to three parts show their action lines) in place of "every part shows them" (the modified R9).
-- New strings in `en` and `ru`, including `errors.ITEM_LIMIT_REACHED`; one new token `--editor-title-min`.
+- New strings in `en` and `ru`, including `errors.ITEM_LIMIT_REACHED`.
 - `.agents/design/design-code.md` is updated (Q-7).
 
 ## Capabilities
@@ -82,11 +91,11 @@ Issue #118 gives the teacher the contents of a part: see its items, add one with
 
 ### Modified Capabilities
 
-- `web-content-structure` R9 (the lesson page): the reveal rule replaces "every part head shows its actions"; R9-S2 and R9-S15 change, the other scenarios keep their text, and R9-S16 to R9-S33 are new.
+- `web-content-structure` R9 (the lesson page): the reveal rule replaces "every part head shows its actions"; R9-S2 and R9-S15 change, the other scenarios keep their text, and R9-S16 to R9-S39 are new.
 
 ## Impact
 
-Frontend only: an items API client, an items hook and UI components (rows, picker, editor pane and head, delete dialog), changes to the lesson page, the part outline and the title bar, `en` and `ru` bundles, one token and tests. No backend, API, migration or dependency change.
+Frontend only: an items API client, an items hook and UI components (rows, picker, editor pane and head, delete dialog), changes to the lesson page, the part outline and the title bar, `en` and `ru` bundles and tests. No backend, API, migration or dependency change.
 
 ## Out of scope
 
@@ -94,4 +103,5 @@ Frontend only: an items API client, an items hook and UI components (rows, picke
 - Item type names beyond "Theory" and "Other" (deferred).
 - The badge "Students send it" (#386 point 4) and #386 points 2 (current-part bar), 5 (lesson Rename, Preview, tree Add lesson) and 6 (lesson-row muted state).
 - The affected-student count in the delete dialog (#137).
+- A skip target or a roving tab stop for the item rows (follow-up issue #490, with #119).
 - Drag and drop, item counts in the tree rows, a get-one-item endpoint, student pages (#135).

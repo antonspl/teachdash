@@ -2,7 +2,7 @@
 
 ### Requirement: R9 The lesson page and the lesson tree
 
-The lesson page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson's parts under the `h1` beside the tree, each head with its item count, with not-found, loading, empty and load-failed states and "Add part" once the parts have loaded. The tree is in place from 80rem, a drawer from 64rem and absent below, with a back button to the course; the rail item "Courses" stays current. A part head SHALL show its action lines only by the reveal rule: R9-S16 to R9-S33.
+The page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson's parts in position order under the `h1` with the lesson title, beside the tree, each head with its item count. A missing lesson or a 404 SHALL give the not-found state. It SHALL show loading, empty and load-failed states and "Add part" once the parts have loaded. A part head SHALL show its actions by the reveal rule, R9-S16 to R9-S39.
 
 #### Scenario: web-content-structure/R9-S1 A lesson title opens the lesson page
 - **GIVEN** a logged-in teacher on `/teacher/courses/c1` with the lesson "Greetings" (id `l1`), at 64rem and wider
@@ -147,7 +147,7 @@ The lesson page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the 
 - **WHEN** the teacher selects an item of the second part, and then an item of the third part
 - **THEN** after the first selection the head of the second part shows both lines and the other two stay hidden
 - **AND** after the second selection the head of the third part shows both lines and the head of the second part is hidden again, unless another source holds it
-- **AND** when the selected item is deleted (selection cleared) its part's head is hidden again unless another source holds it
+- **AND** when the selected item is deleted (selection cleared), its part stays revealed as the part of the last action (R9-S25)
 
 #### Scenario: web-content-structure/R9-S23 The part holding keyboard focus shows its actions
 - **GIVEN** three parts with items, the heads hidden, no item selected, at 80rem and wider, and focus on the "Add item" of the first part
@@ -163,7 +163,7 @@ The lesson page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the 
 #### Scenario: web-content-structure/R9-S25 The part of a moved or deleted item shows its actions
 - **GIVEN** three parts with items, the heads hidden, the first part's item selected
 - **WHEN** the teacher moves that item with "Up" or "Down", and in a second run deletes it and nothing is selected afterwards
-- **THEN** in both runs the first part's head stays shown as the part of the last action until another action is done in another part
+- **THEN** in both runs the first part's head stays shown as the part of the last action until another action is done in another part; the delete makes the part the part of the last action even though the selection is cleared
 
 #### Scenario: web-content-structure/R9-S26 The part of a renamed or moved part shows its actions
 - **GIVEN** three parts with items, no item selected, the heads hidden except the one of the part holding the focus
@@ -174,6 +174,7 @@ The lesson page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the 
 - **GIVEN** the first part shown as the part of the last action and nothing selected or focused in it
 - **WHEN** the teacher adds an item to the second part
 - **THEN** the head of the second part is shown (last action and selected), and the head of the first part is hidden again
+- **AND** the row or entry the teacher acted from stays within 1 CSS px of where it was (the scroll compensation of R9-S30 applies to this change of lines above it too)
 
 #### Scenario: web-content-structure/R9-S28 A mouse down never adds an action line
 - **GIVEN** three parts with items, the heads hidden, no item selected, at 80rem and wider
@@ -189,14 +190,14 @@ The lesson page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the 
 - **AND** when the three sources name only two parts, only those two show
 
 #### Scenario: web-content-structure/R9-S30 Choosing a row keeps it under the pointer when action lines go
-- **GIVEN** the outline scrolled so that a row of the third part is under the pointer, the head of the first part shown by an earlier selection (two action lines above it)
-- **WHEN** the teacher clicks that row, which selects it and hides the first part's lines
-- **THEN** the row's top edge is within 1 CSS px of where it was before the click, because the window's scroll is adjusted after the layout change and before the next paint
+- **GIVEN** the outline scrolled so that a row of the third part is under the pointer, the head of the first part shown by an earlier selection (two action lines above it), with enough content below and above the row for the scroll to move by the removed height (the limits are R9-S38)
+- **WHEN** the teacher clicks that row, which selects it and hides the first part's lines, and in a second run focuses the row by Tab and presses Enter, and in a third run Space
+- **THEN** in every run the row's top edge is within 1 CSS px of where it was before the activation, because the window's scroll is adjusted after the layout change and before the next paint
 
 #### Scenario: web-content-structure/R9-S31 Choosing a row keeps it under the pointer when its own part's lines appear
 - **GIVEN** the head of the third part hidden and a row of that part under the pointer
-- **WHEN** the teacher clicks that row, which reveals the part's two action lines above it
-- **THEN** the row's top edge is within 1 CSS px of where it was before the click
+- **WHEN** the teacher clicks that row, which reveals the part's two action lines above it, and in a second run activates it with Enter, and in a third run with Space
+- **THEN** in every run the row's top edge is within 1 CSS px of where it was before the activation
 
 #### Scenario: web-content-structure/R9-S32 Tabbing into a hidden part keeps the focused row in view
 - **GIVEN** the head of a part hidden and focus on the last control of the part above it
@@ -207,3 +208,37 @@ The lesson page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the 
 - **GIVEN** three parts with items, the second selected, the others hidden, and the first part's last row focused
 - **WHEN** the teacher presses Tab repeatedly
 - **THEN** focus goes from the first part's "Add item" to the second part's "Delete", "Rename", "Up", "Down", its rows, its "Add item", then the third part's first row (its head is hidden until focus enters it, R9-S23), its remaining rows, its "Add item", "Add part" and then the editor pane's controls
+
+#### Scenario: web-content-structure/R9-S34 A rename dialog opened from a head revealed only by keyboard focus keeps the head
+- **GIVEN** three parts with items, the heads hidden, no item selected, at 80rem and wider, and a part's head revealed only by keyboard focus (Tab into its first row, then Shift+Tab to "Rename")
+- **WHEN** the teacher presses Enter on "Rename", so the modal dialog opens and focus moves into it, and then presses "Cancel", and in a second run Escape
+- **THEN** the head stays rendered while the dialog is open, because the part is the part of the last action from the moment the dialog opens
+- **AND** in both runs the dialog closes and focus returns to that part's "Rename", which still exists
+
+#### Scenario: web-content-structure/R9-S35 A delete dialog opened from a head revealed only by keyboard focus keeps the head
+- **GIVEN** the state of R9-S34 with the focus on the part's "Delete"
+- **WHEN** the teacher presses Enter, so the dialog opens, and then activates "Keep part", and in a second run presses Escape
+- **THEN** the head stays rendered while the dialog is open and in both runs focus returns to that part's "Delete", which still exists (web-content-structure/R12-S2)
+
+#### Scenario: web-content-structure/R9-S36 A part moved by keyboard from a head revealed only by keyboard focus keeps the head
+- **GIVEN** the state of R9-S34 with focus on the part's "Down"
+- **WHEN** the teacher presses Enter
+- **THEN** the part is the part of the last action from the press, before the request, so the head stays rendered while the request runs and after it, and focus stays on the pressed button (web-content-structure/R11-S8)
+- **AND** once focus moves to another part the head stays shown until an action is done in another part (R9-S27)
+
+#### Scenario: web-content-structure/R9-S37 Tab out of a revealed part keeps the focused row where it was
+- **GIVEN** three parts with items, the heads hidden, the second part's head revealed only by keyboard focus on its "Add item", enough content below and above for the scroll to move by the removed height
+- **WHEN** the teacher presses Tab, so focus enters the third part's first row, which hides the lines of the second part above it, and in a second run presses Shift+Tab back
+- **THEN** in both runs the focused row's top edge is within 1 CSS px of where it was before the key
+
+#### Scenario: web-content-structure/R9-S38 At the end of the document the compensation is limited by the scroll range
+- **GIVEN** a click on a row of the last part, with fewer CSS px of content below the row than the height of the lines that go, or the window scrolled to 0 with lines that appear above the row
+- **WHEN** the lines are removed or added
+- **THEN** the window scroll is adjusted as far as the document allows (the browser clamps it to the scroll range), and the row moves by the remaining shortfall at most
+- **AND** the row stays in view and keeps its focus, and no error is shown
+
+#### Scenario: web-content-structure/R9-S39 The tree and the rail item follow the width
+- **GIVEN** the lesson page at 80rem and wider, in a second run between 64rem and 80rem and in a third run below 64rem
+- **WHEN** the page is shown
+- **THEN** the tree is in place from 80rem, is a drawer from 64rem (R9-S11) and is absent below it, where the title bar's back button leads to the course (R9-S13)
+- **AND** the rail item "Courses" stays current (`aria-current="page"`) in every run
