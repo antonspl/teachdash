@@ -24,7 +24,7 @@ Test files. New: `frontend/src/api/items.test.ts`, `frontend/src/pages/useItems.
 
 ## 1. Items API client, strings and token
 
-- [ ] 1.1 Add `api/items.ts` (`listItems`, `createItem`, `moveItem`, `deleteItem`; ids stay strings) next to `api/parts.ts`; `api/items.test.ts` covers the client at unit level. Add every `items.*` key of design.md, `errors.ITEM_LIMIT_REACHED` and the Russian plural forms in `en.json` and `ru.json`; keep `parity.test.ts`, `copyRules.test.ts` and `busyLabels.test.ts` green (the last gets `items.adding` and `items.delete.confirming`). No token is added (the editor head's minimum is `calc(var(--reading-width) / 2)`), so `styles/tokens.test.ts` (93 tokens) and web-client R24 are not touched. Files: `api/items.ts`, `api/items.test.ts`, `i18n/en.json`, `i18n/ru.json`, `i18n/busyLabels.test.ts`, `i18n/copyRules.test.ts` if needed.
+- [x] 1.1 Add `api/items.ts` (`listItems`, `createItem`, `moveItem`, `deleteItem`; ids stay strings) next to `api/parts.ts`; `api/items.test.ts` covers the client at unit level. Add every `items.*` key of design.md, `errors.ITEM_LIMIT_REACHED` and the Russian plural forms in `en.json` and `ru.json`; keep `parity.test.ts`, `copyRules.test.ts` and `busyLabels.test.ts` green (the last gets `items.adding` and `items.delete.confirming`). No token is added (the editor head's minimum is `calc(var(--reading-width) / 2)`), so `styles/tokens.test.ts` (93 tokens) and web-client R24 are not touched. Files: `api/items.ts`, `api/items.test.ts`, `i18n/en.json`, `i18n/ru.json`, `i18n/busyLabels.test.ts`, `i18n/copyRules.test.ts` if needed.
 
 ## 2. Items in the outline
 
