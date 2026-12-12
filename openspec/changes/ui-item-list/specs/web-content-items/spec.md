@@ -312,7 +312,7 @@ Each part SHALL offer the quiet button "Add item" once its items have loaded, wh
 #### Scenario: web-content-items/R2-S16 A failed create keeps the picker open with a banner
 - **GIVEN** the picker open and the create answering 500, in a second run 404 and in a third run a network error
 - **WHEN** the teacher activates "Theory"
-- **THEN** in every run the panel stays open, a danger banner with `role="alert"` and the text "Please try again." is shown under the entries, the entries are enabled again, and focus is on the pressed entry
+- **THEN** in every run the panel stays open, a danger banner with `role="alert"` and the text "Something went wrong. Please try again." is shown under the entries, the entries are enabled again, and focus is on the pressed entry
 - **AND** no row is added and the count is unchanged
 
 #### Scenario: web-content-items/R2-S17 The item limit is shown as a banner, against the real backend
@@ -376,6 +376,8 @@ Each part SHALL offer the quiet button "Add item" once its items have loaded, wh
 - **AND** on phones (below 64rem) a row press is ignored while a create runs, so the view stays on the outline and a failure shows its banner and focus there
 - **AND** the guard is the one of R3-S10 and R3-S26: it covers every item request of any part and excludes part actions Move and delete an item from the editor head
 
+### Requirement: R3 Move and delete an item from the editor head
+
 The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and "Down" move the selected item by one position and are disabled at the ends; "Delete" opens a plain confirmation dialog with the safe choice first and removes the item once confirmed. Each placement of the head and the focus after each action is a scenario.
 
 #### Scenario: web-content-items/R3-S1 The actions sit at the right of the title when they fit
@@ -437,7 +439,7 @@ The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and 
 #### Scenario: web-content-items/R3-S11 A failed move shows an alert under the head and reloads the list
 - **GIVEN** the move request answered with 500
 - **WHEN** the teacher presses "Down"
-- **THEN** a danger alert "Please try again." is shown directly under the editor head, one `--space-inline` below it, the list is requested again, and the rows keep their order of the answer
+- **THEN** a danger alert "Something went wrong. Please try again." is shown directly under the editor head, one `--space-inline` below it, the list is requested again, and the rows keep their order of the answer
 - **AND** focus stays on "Down"
 
 #### Scenario: web-content-items/R3-S12 A failed reload after a move keeps the rows and offers "Try again"
@@ -489,7 +491,7 @@ The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and 
 - **GIVEN** the delete request held, in a second run answered with 500
 - **WHEN** the teacher confirms "Delete item"
 - **THEN** while held the confirm button reads "Deleting…" (Russian «Удаление…») with its width kept and `aria-busy="true"`, "Keep item" and the close button are disabled and Escape does not close the dialog
-- **AND** on the 500 the dialog stays open with a danger banner "Please try again.", the buttons are enabled again, focus is on the confirm button "Delete item" (it was disabled and busy, so the page sets the focus), nothing is removed, and "Keep item" and Escape close it as in R3-S15 and R3-S16
+- **AND** on the 500 the dialog stays open with a danger banner "Something went wrong. Please try again.", the buttons are enabled again, focus is on the confirm button "Delete item" (it was disabled and busy, so the page sets the focus), nothing is removed, and "Keep item" and Escape close it as in R3-S15 and R3-S16
 
 #### Scenario: web-content-items/R3-S21 An item that is already gone when it is deleted
 - **GIVEN** the delete answered 404 `NOT_FOUND`

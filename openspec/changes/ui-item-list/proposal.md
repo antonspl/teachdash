@@ -40,7 +40,7 @@ Questions of frontend-researcher-1, each decided by the main agent on the engine
 - Q13 (reversed by the critic round 1, Q3 below) One new token `--editor-title-min: 20rem`. Replaced: no token, the minimum is `min-inline-size: calc(var(--reading-width) / 2)`.
 - Q14 A create failure, 409 `ITEM_LIMIT_REACHED` included, keeps the picker open with a `role="alert"` banner and returns focus to the pressed entry. Taken.
 - Other: all parts' items load in parallel at page load; "Add item" appears once a part's items have loaded; deleting the selected item clears `?item` (no auto-select; the desktop editor shows its empty prompt, phones return to the outline); the items logic and UI components are extracted from `LessonPage.tsx`.
-- The en text of `errors.generic` ("Please try again.") is outside this change and is not filed (polite, not informal).
+- The en text of `errors.generic` ("Something went wrong. Please try again.") is outside this change and is not filed (polite, not informal).
 
 ### Critic round 1 (frontend-spec-critic-1: 22 findings, Q1 to Q5), decided by the main agent on the engineer's delegation (unattended run)
 
@@ -81,6 +81,8 @@ These came up while writing the scenarios. Each is confirmed as a decision by th
 ### Code phase, decided by the main agent on the engineer's delegation (unattended run)
 
 - C-1 R1-S10 (pressed row): a release on the row chooses it (R1-S15), so "returns to the hover fill on release" holds for a release off the row; the scenario says so and its test releases off the row (frontend-implementer-4). Options: (a) clarify the scenario; (b) keep the pressed-to-hover step before the choice takes effect. Chosen (a), the easiest to undo (one line).
+- C-2 Failure text of create, move and delete (code-gate-reviewer-1 F3, visual-reviewer-1 F5): every non-404 failure shows `errors.generic` ("Something went wrong. Please try again."), so the delete dialog no longer shows the server message per error code; the scenarios quote the real text. Options: (a) `errors.generic` everywhere; (b) map error codes in all three. Chosen (a), the easiest to undo.
+- C-3 R3 heading restored (code-gate-reviewer-1 F2): an editing slip of ab84ef15, no change of meaning.
 
 ## Research
 
