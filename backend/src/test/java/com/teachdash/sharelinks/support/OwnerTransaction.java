@@ -2,6 +2,7 @@ package com.teachdash.sharelinks.support;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.UUID;
@@ -16,6 +17,8 @@ public class OwnerTransaction implements AutoCloseable {
 
 	private final Connection connection;
 
+	private final int pid;
+
 	public OwnerTransaction(DataSource dataSource, UUID courseId) throws SQLException {
 		connection = dataSource.getConnection();
 		connection.setAutoCommit(false);
@@ -23,6 +26,16 @@ public class OwnerTransaction implements AutoCloseable {
 			lock.setObject(1, courseId);
 			lock.executeQuery().close();
 		}
+		try (Statement statement = connection.createStatement();
+				ResultSet row = statement.executeQuery("select pg_backend_pid()")) {
+			row.next();
+			pid = row.getInt(1);
+		}
+	}
+
+	/** The database backend of this transaction, to find the requests that wait for its locks. */
+	public int pid() {
+		return pid;
 	}
 
 	/** A transaction with a lock timeout that edits the course and the lesson and locks the copier user row, failing instead of waiting for a lock. */
