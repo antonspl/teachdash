@@ -179,7 +179,7 @@ public class MediaCopier {
 		}
 		catch (RuntimeException e) {
 			// Replayed by copy() when it reaches this file, after the checks under the locks.
-			log.warn("The pre-copy of media file {} failed", source.id(), e);
+			log.warn("The pre-copy of media file {} failed: {}", source.id(), e.getClass().getSimpleName());
 			preCopied.storageFailures.put(source.id(), e);
 			deleteQuietly(key, source.id());
 		}
