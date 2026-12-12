@@ -24,11 +24,16 @@ export function PartHead({
   headingRef,
   deleteAction,
   actions,
+  body,
+  busy,
 }: {
   title: string
   headingRef?: Ref<HTMLHeadingElement>
   deleteAction?: ReactNode
   actions?: ReactNode
+  // What the part holds below its head; `busy` marks it as still loading.
+  body?: ReactNode
+  busy?: boolean
 }) {
   return (
     <li className={styles.part}>
@@ -41,6 +46,11 @@ export function PartHead({
         ) : null}
       </div>
       {actions ? <div className={styles.actions}>{actions}</div> : null}
+      {body ? (
+        <div className={styles.body} aria-busy={busy || undefined}>
+          {body}
+        </div>
+      ) : null}
     </li>
   )
 }

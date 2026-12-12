@@ -213,6 +213,52 @@ test('[web-content-structure/R9-S7] A 401 on a request of the lesson page ends t
   }
 })
 
+test('[web-content-items/R1-S28] A 401 on the items request of a part ends the session', async () => {
+  // given a teacher on the lesson page whose items request of one part answers 401
+  let sessionEnded = false
+  fetchMock.mockImplementation((url: string) => {
+    const path = url.replace('/api/', '')
+    if (path === 'me') {
+      return Promise.resolve(
+        sessionEnded
+          ? problem(401, 'UNAUTHENTICATED')
+          : userResponse('TEACHER'),
+      )
+    }
+    if (path === 'teacher/courses/c1/lessons/l1/parts/p1/items') {
+      sessionEnded = true
+      return Promise.resolve(problem(401, 'UNAUTHENTICATED'))
+    }
+    if (path === 'teacher/courses/c1/lessons') {
+      return Promise.resolve(
+        Response.json([{ id: 'l1', title: 'Greetings', position: 1 }]),
+      )
+    }
+    if (path === 'teacher/courses/c1/lessons/l1/parts') {
+      return Promise.resolve(
+        Response.json([{ id: 'p1', title: 'Vocabulary', position: 1 }]),
+      )
+    }
+    return Promise.resolve(
+      Response.json({
+        id: 'c1',
+        title: 'English B1',
+        instructionLanguage: 'en',
+      }),
+    )
+  })
+
+  // when the page loads
+  const view = open('/teacher/courses/c1/lessons/l1')
+
+  // then the session-ended flow runs and the login page is shown
+  await screen.findByText(en.login.sessionEnded)
+  expect(screen.getByRole('heading', { name: en.login.title })).toBeTruthy()
+  expect(window.location.pathname).toBe('/login')
+  view.unmount()
+  cleanup()
+})
+
 test('[web-content-structure/R9-S7] A 401 on a part action or the reload after it ends the session', async () => {
   const actions = [
     'create',
@@ -249,6 +295,9 @@ test('[web-content-structure/R9-S7] A 401 on a part action or the reload after i
       if (key === answers401[failing]) {
         sessionEnded = true
         return Promise.resolve(problem(401, 'UNAUTHENTICATED'))
+      }
+      if (key.startsWith(`GET ${partsPath}/`) && key.endsWith('/items')) {
+        return Promise.resolve(Response.json([]))
       }
       if (key === `GET ${partsPath}`) {
         listCalls++

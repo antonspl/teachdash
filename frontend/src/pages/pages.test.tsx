@@ -611,6 +611,7 @@ test('[web-content-structure/R9-S1] The lesson page has one h1, its landmarks, t
         json([{ id: 'l1', title: 'Greetings', position: 1 }]),
       )
     }
+    if (path.endsWith('/items')) return Promise.resolve(json([]))
     return Promise.resolve(
       json([{ id: 'p1', title: 'Vocabulary', position: 1 }]),
     )

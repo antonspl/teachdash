@@ -927,6 +927,9 @@ function lessonBackend(
       ]),
     'GET teacher/courses/c1/lessons/l1/parts': () => json(parts()),
     'GET teacher/courses/c1/lessons/l2/parts': () => json([]),
+    // The parts hold no items unless a test says otherwise.
+    'GET teacher/courses/c1/lessons/l1/parts/p1/items': () => json([]),
+    'GET teacher/courses/c1/lessons/l1/parts/p2/items': () => json([]),
     ...routes,
   })
 }

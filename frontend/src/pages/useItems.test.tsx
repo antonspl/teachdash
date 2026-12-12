@@ -1,0 +1,242 @@
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import '../i18n'
+import type { Part } from '../api/parts'
+import { useItems } from './useItems'
+
+const fetchMock = vi.fn()
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', fetchMock)
+})
+
+afterEach(() => {
+  fetchMock.mockReset()
+  vi.unstubAllGlobals()
+})
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+function part(id: string, title: string, position: number): Part {
+  return { id, title, position, createdAt: '', updatedAt: '' }
+}
+
+function theory(id: string, position: number) {
+  return {
+    id,
+    type: 'theory',
+    title: null,
+    payload: { text: 'Hello' },
+    position,
+    version: 1,
+    createdAt: '',
+    updatedAt: '',
+  }
+}
+
+const vocabulary = part('p1', 'Vocabulary', 1)
+const dialogues = part('p2', 'Dialogues', 2)
+
+// A request that answers when `release` is called.
+function gate(answer: () => Response) {
+  let release: () => void = () => undefined
+  const wait = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return {
+    route: async () => {
+      await wait
+      return answer()
+    },
+    release: () => act(() => release()),
+  }
+}
+
+type Route = () => Response | Promise<Response>
+
+function backend(routes: Record<string, Route>) {
+  fetchMock.mockImplementation((url: string) => {
+    const handler = routes[String(url).replace('/api/', '')]
+    return Promise.resolve(
+      handler ? handler() : json({ status: 500, code: 'INTERNAL_ERROR' }, 500),
+    )
+  })
+}
+
+const items = (id: string) => `teacher/courses/c1/lessons/l1/parts/${id}/items`
+
+function hook(initial: Part[] | undefined, partBusy = () => false) {
+  return renderHook(
+    ({ parts }: { parts: Part[] | undefined }) =>
+      useItems('c1', 'l1', parts, partBusy),
+    { initialProps: { parts: initial } },
+  )
+}
+
+function requests(id: string) {
+  return fetchMock.mock.calls.filter(
+    (call: unknown[]) => String(call[0]) === `/api/${items(id)}`,
+  )
+}
+
+test('[web-content-items/R1-S5] A part whose items are loading is loading while another is ready', async () => {
+  // given the items request of "Vocabulary" held and the one of "Dialogues" answered
+  const held = gate(() => json([theory('i1', 1)]))
+  backend({
+    [items('p1')]: held.route,
+    [items('p2')]: () => json([]),
+  })
+
+  // when the parts are known
+  const { result, rerender } = hook(undefined)
+  expect(result.current.of('p1')).toBeUndefined()
+  rerender({ parts: [vocabulary, dialogues] })
+
+  // then "Vocabulary" is loading, "Dialogues" is ready, and both were requested at once
+  await waitFor(() => expect(result.current.of('p2')?.status).toBe('ready'))
+  expect(result.current.of('p1')).toEqual({ status: 'loading' })
+  expect(requests('p1')).toHaveLength(1)
+  held.release()
+  await waitFor(() => expect(result.current.of('p1')?.status).toBe('ready'))
+})
+
+test('[web-content-items/R1-S6] A part whose items failed shows failed and recovers on retry', async () => {
+  // given the items request of "Vocabulary" failing and the one of "Dialogues" answering
+  let recovered = false
+  backend({
+    [items('p1')]: () =>
+      recovered
+        ? json([theory('i1', 1)])
+        : json({ status: 500, code: 'INTERNAL_ERROR' }, 500),
+    [items('p2')]: () => json([]),
+  })
+  const { result } = hook([vocabulary, dialogues])
+  await waitFor(() => expect(result.current.of('p1')?.status).toBe('failed'))
+  expect(result.current.of('p2')).toEqual({ status: 'ready', items: [] })
+
+  // when the backend recovers and the teacher retries
+  recovered = true
+  let loaded = false
+  await act(async () => {
+    loaded = await result.current.retry('p1')
+  })
+
+  // then the items are there and the other part was not requested again
+  expect(loaded).toBe(true)
+  expect(result.current.of('p1')).toMatchObject({
+    status: 'ready',
+    items: [{ id: 'i1' }],
+  })
+  expect(requests('p2')).toHaveLength(1)
+})
+
+test('[web-content-items/R1-S6] A retry keeps the failure shown while it runs and a failed retry stays failed', async () => {
+  backend({ [items('p1')]: () => json({ status: 500 }, 500) })
+  const { result } = hook([vocabulary])
+  await waitFor(() => expect(result.current.of('p1')?.status).toBe('failed'))
+  const held = gate(() => json({ status: 500 }, 500))
+  backend({ [items('p1')]: held.route })
+
+  let outcome: Promise<boolean> | undefined
+  act(() => {
+    outcome = result.current.retry('p1')
+  })
+
+  expect(result.current.of('p1')).toEqual({ status: 'failed', retrying: true })
+  held.release()
+  await act(async () => {
+    expect(await outcome).toBe(false)
+  })
+  expect(result.current.of('p1')).toEqual({ status: 'failed' })
+})
+
+test('[web-content-items/R1-S32] A part created later is ready and empty with no items request', async () => {
+  backend({ [items('p1')]: () => json([]) })
+  const { result, rerender } = hook([vocabulary])
+  await waitFor(() => expect(result.current.of('p1')?.status).toBe('ready'))
+
+  // when a part is created and the parts list gains it
+  const created = part('p9', 'Quiz', 2)
+  act(() => result.current.placeEmpty(created.id))
+  rerender({ parts: [vocabulary, created] })
+
+  expect(result.current.of('p9')).toEqual({ status: 'ready', items: [] })
+  expect(requests('p9')).toHaveLength(0)
+})
+
+test('[web-content-items/R1-S33] Renamed and moved parts keep their items with no new request', async () => {
+  backend({
+    [items('p1')]: () => json([theory('i1', 1)]),
+    [items('p2')]: () => json([theory('i2', 1)]),
+  })
+  const { result, rerender } = hook([vocabulary, dialogues])
+  await waitFor(() => expect(result.current.of('p2')?.status).toBe('ready'))
+
+  // when "Dialogues" is renamed and moved first
+  rerender({
+    parts: [
+      { ...dialogues, title: 'Talks', position: 1 },
+      { ...vocabulary, position: 2 },
+    ],
+  })
+
+  expect(requests('p1')).toHaveLength(1)
+  expect(requests('p2')).toHaveLength(1)
+  expect(result.current.of('p2')).toMatchObject({
+    status: 'ready',
+    items: [{ id: 'i2' }],
+  })
+  expect(result.current.partOfItem('i2')).toBe('p2')
+})
+
+test('[web-content-items/R1-S6] A late answer of an older request does not overwrite a newer one', async () => {
+  // given a first request held and a retry that answers before it
+  const late = gate(() => json([theory('old', 1)]))
+  let calls = 0
+  backend({
+    [items('p1')]: () =>
+      ++calls === 1 ? late.route() : json([theory('new', 1)]),
+  })
+  const { result } = hook([vocabulary])
+  await waitFor(() => expect(calls).toBe(1))
+  await act(async () => {
+    await result.current.retry('p1')
+  })
+  expect(result.current.of('p1')).toMatchObject({ items: [{ id: 'new' }] })
+
+  // when the first answers afterwards
+  late.release()
+  await act(async () => undefined)
+
+  // then the newer answer stays
+  expect(result.current.of('p1')).toMatchObject({ items: [{ id: 'new' }] })
+})
+
+test('[web-content-items/R3-S26] The one guard excludes item requests and part actions of each other', async () => {
+  backend({ [items('p1')]: () => json([]) })
+  let partHeld = false
+  const { result } = hook([vocabulary], () => partHeld)
+  await waitFor(() => expect(result.current.of('p1')?.status).toBe('ready'))
+
+  // a part action holds the page: no item request may start
+  partHeld = true
+  expect(result.current.hold()).toBeUndefined()
+  partHeld = false
+
+  // an item request holds the page: a second one and the part actions see it busy
+  const release = result.current.hold()
+  expect(release).toBeDefined()
+  expect(result.current.busy()).toBe(true)
+  expect(result.current.hold()).toBeUndefined()
+  expect(await result.current.retry('p1')).toBe(false)
+
+  // once released the presses act again
+  release?.()
+  expect(result.current.busy()).toBe(false)
+  expect(result.current.hold()).toBeDefined()
+})
