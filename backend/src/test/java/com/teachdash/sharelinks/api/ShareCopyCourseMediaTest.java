@@ -231,7 +231,7 @@ class ShareCopyCourseMediaTest extends ShareCopyCourseApiTest {
 	}
 
 	@Test
-	@DisplayName("[content-sharing/D28] A read error of a source file in the pre-copy does not fail the course copy")
+	@DisplayName("[content-sharing/R10-S20] A read failure in the pre-copy does not fail the course copy")
 	void aReadErrorOfASourceFileInThePreCopyDoesNotFailTheCourseCopy() {
 		// given a course link to a course with two image files in different lessons
 		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
