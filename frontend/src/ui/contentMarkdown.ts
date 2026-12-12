@@ -95,11 +95,16 @@ function createMarkdown(labels: ContentLabels): Markdown {
     `<span class="${styles.formula}" tabindex="-1" ${FORMULA_ATTRIBUTE}="inline">${esc(tokens[idx].content)}</span>`
   // A formula that opens or closes its paragraph takes the paragraph's own margin on that
   // side; one with text on a side keeps the block space itself on that side
-  // (`:first-child` cannot tell, as it counts element siblings only).
+  // (`:first-child` cannot tell, as it counts element siblings only). Wrapper tokens
+  // (emphasis, link) and text with nothing to show are not content: `**$$a$$**` is alone.
   rules.math_display = (tokens, idx) => {
+    const shown = (token: Token) =>
+      !token.type.endsWith('_open') &&
+      !token.type.endsWith('_close') &&
+      !(token.type === 'text' && token.content.trim() === '')
     const edges = [
-      idx === 0 ? styles.formulaFirst : '',
-      idx === tokens.length - 1 ? styles.formulaLast : '',
+      tokens.slice(0, idx).some(shown) ? '' : styles.formulaFirst,
+      tokens.slice(idx + 1).some(shown) ? '' : styles.formulaLast,
     ]
     const names = [styles.formulaScroll, ...edges].filter(Boolean).join(' ')
     return (

@@ -249,20 +249,24 @@
   margin-block-end: calc(var(--space-adjacent) * -1);
 }
 
-/* The component sets no outer margin: a paragraph with a display formula is its own block
-   formatting context, so no margin of the formula collapses out of it, through a list item,
-   a quote or the root, at any depth. At the start or end of the text only the formula's own
-   empty padding reaches past the box of the text; the ink does not. */
-.content p:has(> .formulaScroll) {
+/* The component sets no outer margin: a paragraph or heading with a display formula (in
+   emphasis or a link too) is its own block formatting context, so no margin of the formula
+   collapses out of it, through a list item, a quote or the root, at any depth. At the start
+   or end of the text only the formula's own empty padding reaches past the box of the text;
+   the ink does not. Such a block wraps its text the plain way: in WebKit, `text-wrap: pretty`
+   (and `balance`) drops the negative margin of a formula that sits inside emphasis or a
+   link at the start of the block. */
+.content :is(p, h1, h2, h3, h4, h5, h6):has(.formulaScroll) {
   display: flow-root;
+  text-wrap: wrap;
 }
 
-/* A tight list item has no paragraph: the formula group is the item's own child. It keeps
-   its own edge margin (see `formulaFirst`, `formulaLast`), and the item contains it the same
-   way: layout containment makes it a block formatting context and keeps it a list item, so
-   the marker stays (`display: flow-root` would drop the marker, and WebKit ignores the
-   two-keyword `list-item flow-root`). */
-.content li:has(> .formulaScroll) {
+/* A tight list item has no paragraph: the formula group is the item's own child, or a child
+   of the emphasis or link that holds it. It keeps its own edge margin (see `formulaFirst`,
+   `formulaLast`), and the item contains it the same way: layout containment makes it a block
+   formatting context and keeps it a list item, so the marker stays (`display: flow-root`
+   would drop the marker, and WebKit ignores the two-keyword `list-item flow-root`). */
+.content li:has(> .formulaScroll, > :is(strong, em, a) .formulaScroll) {
   contain: layout;
 }
 
