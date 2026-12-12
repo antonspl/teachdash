@@ -2,7 +2,7 @@
 
 ## Context
 
-Issue #574 lists 35 items; most are text edits, six change scripts. The decisions are in the proposal's Clarifications (D1-D18); this file describes how they are built. Constitution section 7: the smallest change per item; no dependency, no migration, no `frontend/` or `backend/` change.
+Issue #574 lists 35 items; most are text edits, six change scripts. The decisions are in the proposal's Clarifications (D1-D21); this file describes how they are built. Constitution section 7: the smallest change per item; no dependency, no migration, no `frontend/` or `backend/` change.
 
 ## Goals / Non-Goals
 
@@ -30,19 +30,20 @@ A review report ends with exactly one fenced block labelled `findings` that hold
 ```
 
 - Exactly one of `head` or `range` (`"range": "<a>..<b>"`). Each is 7-40 hex characters; the range end is used as today.
-- `sources_skipped` is a non-empty string (`"none"` allowed). `red` and `reapproval` appear at the tests gate only; `red` is required non-empty there, with no pattern check (D14).
+- `sources_skipped` is a non-empty string (`"none"` allowed). `red` and `reapproval` appear at the tests gate only; `red` is required non-empty there, with no pattern check (D14), unless `reapproval` is set (D20).
 - `findings`, `questions` and `closes` are lists and may be empty. A finding needs an id `F<n>`, a severity, a mark from the enum and a non-empty `class`. A question needs an id `Q<n>` and non-empty text.
 - Exactly one `findings` fence. A missing fence, two fences, malformed JSON, a missing field or an unknown enum value is UNPARSEABLE and the message names the problem (D12). Marks per role are not enforced, as today.
 - Only `parse_report` in `gate-check` is rewritten. It runs `jq` over the fence and emits the same tag stream (H/F/Q/C/S/R) as before, so rounds (from file names), WARN, ambiguity and the `--diff-checked` logic are unchanged (D10). A closure by `--diff-checked` stays in the state file `approved` log; the JSON `closes` serves later rounds only. `engineer-decision` findings and questions have no `answered` flag; they stay open until a later round's `closes` names them (D11).
-- `next-ids` and `report_max_ids` read ids only from files whose block parses; for any other file `next-ids` prints `note: <file> has no valid findings block` (D13). No prose fallback.
+- `next-ids` and `report_max_ids` read ids only from files whose block parses; for any other file `next-ids` prints `note: <file> has no valid findings block` (D13). No prose fallback. Old-format reports (D19): `gate-check` reports an old-format file in the change folder as UNPARSEABLE "no findings block"; the orchestrator moves such files to `.agents/reports/<change>/old/` before re-running that role in the block format, and a file under `old/` is ignored by `gate-check` and `next-ids` (they glob only the change folder). Cases: an old-format report is UNPARSEABLE; `next-ids` prints the note for it; a file under `old/` is ignored.
 - The old line markers (`Head:`, `F<n> (...)`, `Q<n>:`, `Sources skipped:`, `Closes:`, `Red:`) are removed from `report-format.md` and the parser. Every review role names the block in its output section. `gc_report` and the direct report writers in `scripts/flow/test` are converted to the block. New cases: valid block, missing block, malformed JSON, a prose line that looks like a finding (no effect).
 
 ### ci-watch (D1-D4)
 
 `scripts/flow/ci-watch <pr> <spec|tests|code>`, run in the background by the main agent, which reacts only to `CI FAIL`.
 
+- Head is read with `gh pr view --json headRefOid`; the run is the newest `gh run list --workflow ci.yml --commit <head> --event pull_request` (as `ci_read` does); jobs and steps come from `gh run view --json jobs,attempt`. `ci-ok` and skipped jobs never count as failed jobs, so `CI expected red (backend)` means only the `backend` job failed (D21).
 - Polls the CI run of the PR head every `FLOW_CI_WATCH_INTERVAL` seconds (default 30) for at most `FLOW_CI_WATCH_LIMIT` seconds (default 1500, 25 minutes; each `ci.yml` job has a 20-minute timeout). Both variables exist so tests run fast.
-- Output is exactly one line: `CI green`; `CI expected red (backend)` (tests gate only, only the `backend` job failed); `CI FAIL <jobs>`; `CI FAIL timeout (<reason>)` when the run is still running or absent at the limit (D2); `CI FAIL head moved <sha>` when the PR head changed since the start (D3, the head is re-read each poll). Exit 0 for the first two, exit 1 for every `CI FAIL`. A bad argument or an unknown gate is a usage error. `spec` follows the `code` rule: no expected red (D1).
+- Output is exactly one line: `CI green`; `CI expected red (backend)` (tests gate only, only the `backend` job failed); `CI FAIL <jobs>`; `CI FAIL timeout (<reason>)` when the run is still running or absent at the limit (D2); `CI FAIL head moved <sha>` when the PR head changed since the start (D3, the head is re-read each poll). Exit 0 for the first two, exit 1 for every `CI FAIL`. A bad argument or an unknown gate is a usage error (exit 2). The limit includes the rerun: it does not reset. A rerun is made only when the whole run is completed (D4); while other jobs still run, it waits. At the `tests` gate an all-green run prints `CI green` (exit 0): the red proof is the reviewer's `red` field, not CI, and the main agent reads only `CI FAIL` (D21). Copy the old `gate-check` tests-gate CI rules (`gate-check` lines 410-456) as the base. `spec` follows the `code` rule: no expected red (D1).
 - Rerun (D4): when the run is completed, on attempt 1 (`gh run list --json attempt`), and a job failed in a step named `Set up job`, `Start the stack`, `Install frontend dependencies` or `Install browsers`, or whose name starts with `Run actions/` or `Run npm ci`, it runs `gh run rerun <run-id> --failed` once and keeps polling. A failed rerun call is `CI FAIL`. A second failure on attempt 2 is never rerun.
 - Allow entries `Bash(scripts/flow/ci-watch *)` and `Bash(./scripts/flow/ci-watch *)` go next to the `gate-status` entries in the three permission files; `Bash(gh issue comment *)` goes next to `gh issue create` in `.claude/settings.json` and next to the `gate-status` entries in `opencode.json` and `.codex/rules/flow.rules` (D5).
 - Text: at the spec and tests gates the orchestrator pushes, posts the gate request and returns at once; only the code gate and `archived` wait for CI. `openspec/workflow.md` gate check (3), `.agents/delegated-mode.md` and `.agents/roles/change-orchestrator.md` say so (the last has no CI-wait text today, so it gets new text, D9).
@@ -50,7 +51,7 @@ A review report ends with exactly one fenced block labelled `findings` that hold
 
 ### Tests gate (D15)
 
-`gate-check` at the tests gate no longer reads CI; the red proof is the pass-1 report's `red` field. A re-request after pass 2 passes only when all hold: an earlier tests approval is in the state `approved` log; every file of the request range is under `backend/src/test/`; the report's `range` equals the request range; `reapproval` equals `tests changed after pass 2`. `gate-check` prints an `ok   re-approval` line; `gate-approve` adds "; re-approval: tests changed after pass 2" to the approval comment. The issue's "backend green instead of red" is moot: with no CI read at the tests gate there is nothing to be green. Cases: a test-only re-request passes; the same range with a file outside `backend/src/test/` fails; a re-request without the `reapproval` field fails.
+`gate-check` at the tests gate no longer reads CI; the red proof is the pass-1 report's `red` field. A re-request after pass 2 passes only when all hold: an earlier tests approval is in the state `approved` log; every file of the request range is under `backend/src/test/`; the report's `range` equals the request range; `reapproval` equals `tests changed after pass 2`. `gate-check` prints an `ok   re-approval` line; `gate-approve` adds "; re-approval: tests changed after pass 2" to the approval comment. The issue's "backend green instead of red" is moot: with no CI read at the tests gate there is nothing to be green. When `reapproval` is set, `red` is not required in that report (D20: the pass-1 `red` is in an earlier round and is not re-read). Cases: a test-only re-request passes with an empty `red`; a block with `reapproval` and a wrong value fails; a test-only re-request passes; the same range with a file outside `backend/src/test/` fails; a re-request without the `reapproval` field fails.
 
 ### State file rename (D7, D16)
 
@@ -72,10 +73,18 @@ All other items edit text as the issue names the files and the exact change. The
 ## Bootstrapping
 
 1. **Spec-gate reports of this PR** use the old line markers: at the spec gate the head `gate-check` is the old one. Every code-gate review of this PR uses the JSON block; the first one runs after task group 4. Its brief quotes the block format and says it replaces the role's marker rules, because the generated agents are stale until `scripts/setup-agents` runs and the session restarts.
-2. **State file.** After group 2 the head scripts read `.agents/reports/orchestrator-state.md`. The file is gitignored and only the main agent writes it, so the file in a running session keeps the old name. The code-phase GATE return tells the main agent to copy it to the new name before `gate-approve`. There is no fallback to the old name.
-3. **Task order** is D17, so that `scripts/flow/test` passes after every group.
+2. **State file.** After group 2 the head scripts read `.agents/reports/orchestrator-state.md`. The file is gitignored and only the main agent writes it, so the file in a running session keeps the old name. The main agent copies it to the new name (the old file stays, for the not-yet-merged scripts of `main`) before the first `gate-approve` or `gate-check` run from a checkout where group 2 has landed; the spec gate is approved before group 2, so it is not affected. Every GATE return after group 2 says so. There is no fallback to the old name.
+3. **Old-format reports (D19).** No code-gate role report exists before group 4 in this PR; spec-critic reports are old-format and are re-parsed only on a spec re-request after group 4, so the orchestrator first moves them to `old/` and the role restarts its numbering.
+4. **Task order** is D17, so that `scripts/flow/test` passes after every group.
 
 ## Risks / Trade-offs
 
 - A rewrite of `parse_report` changes every report fixture: group 4 is one commit so no commit has a half-converted test file.
-- D1-D4, D11-D15 are unattended decisions (see "Decisions to check" in the PR); each is the easiest to undo.
+- D1-D4, D11-D15, D19-D21 are unattended decisions (see "Decisions to check" in the PR); each is the easiest to undo.
+
+## Decisions to check
+
+For the orchestrator to publish in the PR (`Decisions to check`):
+
+- **D3 (ci-watch, head moved).** Question: what if the PR head moves while `ci-watch` runs? Options: fail with `CI FAIL head moved <sha>`; ignore bookkeeping-only moves (`only_bookkeeping`); follow the new head. Choice: fail (the main agent restarts it). Reason: even a bookkeeping push cancels the old run, so the old run's result means nothing. Undo: drop the head check in `ci-watch`.
+- **D15 (tests re-approval).** Question: how does a test-only re-request after pass 2 pass? Options: the issue's "`backend` green instead of red"; the precondition rule without a CI read. Choice: precondition rule (earlier tests approval in the `approved` log, request files under `backend/src/test/`, report range equal to request range, `reapproval` value), no backend-green check. Reason: the tests gate reads no CI, so there is nothing to be green. Cost: a test-only re-request after a broken edit is not checked against CI until the code gate. Undo: re-add the CI read and require backend green in `gate-check` for a re-approval.

@@ -7,7 +7,7 @@ Issue #574 (`workflow-rules`: size targets, review rounds, unattended runs, queu
 Engineer's decisions:
 
 1. **Scope.** Exactly the issue's "Decisions" section and its 35 Scope items, one PR for every item. The items that change owner files (`openspec/workflow.md`, `openspec/config.yaml`, `openspec/constitution.md`, `.agents/roles/`, `scripts/flow/`, `scripts/setup-agents`, `.claude/settings.json`, `opencode.json`, `.codex/rules/`) are required by the task.
-2. **Unattended run.** Decisions D1-D18 below were "decided by the orchestrator in the unattended run (easiest to undo, after a researcher gave options)". The engineer has not seen them; they are listed in "Decisions to check". Technical detail is in `design.md`.
+2. **Unattended run.** Decisions D1-D21 below were "decided by the orchestrator in the unattended run (easiest to undo, after a researcher gave options)". The engineer has not seen them; they are listed in "Decisions to check". Technical detail is in `design.md`.
 
 Decided by the orchestrator in the unattended run (easiest to undo, after a researcher gave options):
 
@@ -29,6 +29,9 @@ Decided by the orchestrator in the unattended run (easiest to undo, after a rese
 - **D16.** The rename touches only the 7 literal `reports/delegated-mode.md` hits (refines D7). The tracked doc `.agents/delegated-mode.md` and every reference to it stay.
 - **D17.** Task order, so that `scripts/flow/test` passes after every group: 1 small script fixes; 2 state-file rename; 3 `ci-watch` and permission entries; 4 findings block in one commit; 5 tests-gate items; 6 text-only items, then `scripts/setup-agents`; 7 proofs.
 - **D18.** Bootstrapping: the spec-gate reports of this PR use the old line markers (the head `gate-check` is old at the spec gate). Every code-gate review of this PR is a JSON block. See `design.md` "Bootstrapping".
+- **D19.** After group 4 a role whose reports in the change folder are old-format is re-run in the block format; the orchestrator first moves that role's old-format files to `.agents/reports/<change>/old/` (gitignored; `gate-check` and `next-ids` glob only the change folder itself), so that role's numbering restarts. An old-format report left in the folder is UNPARSEABLE ("no findings block"); `next-ids` prints its note. Undo: keep a one-time legacy reader instead.
+- **D20.** When `reapproval` is set (and D15 holds), `red` is not required in that report. Undo: require `red` from the pass-1 round.
+- **D21.** `ci-watch` details: head from `gh pr view --json headRefOid`; run is the newest `gh run list --workflow ci.yml --commit <head> --event pull_request`; steps from `gh run view --json jobs,attempt`; `ci-ok` and skipped jobs never count as failed jobs; the 25-minute limit includes the rerun; usage error exits 2; at `tests`, an all-green run prints `CI green` (exit 0; the red proof is the reviewer's `red` field, not CI). Undo: change the lines in `ci-watch`.
 
 ## Research summary
 
