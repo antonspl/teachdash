@@ -4,8 +4,6 @@ import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { chooseLanguage, createTeacherAndLoginInUi, pageOf } from './accounts'
 import { settle, stableBox } from './layout'
 
-declare const process: { platform: string }
-
 const longEmail = `${'a'.repeat(28)}@example.com`.slice(0, 40)
 const longZone = 'America/Argentina/ComodRivadavia'
 

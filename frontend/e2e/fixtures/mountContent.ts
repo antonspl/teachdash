@@ -149,7 +149,8 @@ export async function mountContent(page: Page, options: ContentOptions = {}) {
     (route) => {
       const { pathname } = new URL(route.request().url())
       const file = files[pathname] ?? assets.get(pathname)!
-      return route.fulfill({ body: file.body, contentType: file.type, headers })
+      const body = file.body as string | Buffer
+      return route.fulfill({ body, contentType: file.type, headers })
     },
   )
 

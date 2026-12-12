@@ -3,9 +3,6 @@ import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { chooseLanguage, createTeacherAndLoginInUi } from './accounts'
 
-// Playwright runs this test in Node. This is the only Node API it needs.
-declare const process: { platform: string }
-
 // Russian, phone and keyboard rules of the lesson page and its dialogs. The answers are
 // mocked: the layout and the keyboard are browser behaviour.
 
