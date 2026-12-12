@@ -293,20 +293,49 @@ Before $$a^2 + b^2 = c^2$$ after`,
     }),
   ).not.toContain('$')
 
-  // a formula-only paragraph first or last leaves no outer margin: the root box is exactly
-  // around its content
-  await mountContent(page, { text: '$$a$$\n\nBetween\n\n$$b$$' })
-  const edges = await root(page).evaluate((element) => {
-    const groups = element.querySelectorAll('[role="group"]')
-    const box = element.getBoundingClientRect()
-    return {
-      top: groups[0].getBoundingClientRect().top - box.top,
-      bottom:
-        box.bottom - groups[groups.length - 1].getBoundingClientRect().bottom,
-    }
-  })
-  expect(edges.top).toBe(0)
-  expect(edges.bottom).toBe(0)
+  // no margin of a formula escapes the root: its box starts on the content edge of the page
+  // (a margin that collapses through the root moves the root's own box, so the root is not
+  // measured against its own children) and ends where the next element of the page starts,
+  // for a formula-only paragraph, a block quote and a loose list, nested or not, at the start
+  // and the end of the text
+  const CASES = [
+    '$$a$$\n\nBetween\n\n$$b$$',
+    '> $$a$$\n\nBetween\n\n> $$b$$',
+    '- $$a$$\n\n- $$b$$',
+    '> - $$a$$\n>\n> - $$b$$',
+    '- > $$a$$\n\n  > $$b$$',
+    // a formula first or last with text beside it: its block space stays inside the root
+    '$$a$$ after\n\nbefore $$b$$',
+  ]
+  for (const text of CASES) {
+    await mountContent(page, { text })
+    const edges = await root(page).evaluate((element) => {
+      const host = document.querySelector('main')!
+      const style = getComputedStyle(host)
+      const after = document.createElement('div')
+      const column = document.querySelector('[data-testid="column"]')!
+      column.after(after)
+      const box = element.getBoundingClientRect()
+      const formulas = element.querySelectorAll('.katex')
+      const first = formulas[0].getBoundingClientRect()
+      const last = formulas[formulas.length - 1].getBoundingClientRect()
+      const result = {
+        top:
+          box.top -
+          (host.getBoundingClientRect().top + parseFloat(style.paddingTop)),
+        bottom: after.getBoundingClientRect().top - box.bottom,
+        inkTop: first.top - box.top,
+        inkBottom: box.bottom - last.bottom,
+      }
+      after.remove()
+      return result
+    })
+    expect(edges.top, text).toBe(0)
+    expect(edges.bottom, text).toBe(0)
+    // the ink stays inside the box of the text
+    expect(edges.inkTop, text).toBeGreaterThanOrEqual(-0.5)
+    expect(edges.inkBottom, text).toBeGreaterThanOrEqual(-0.5)
+  }
 })
 
 test('[web-content-items/R5-S8] A huge rule or space is limited to 10em and does not widen the page', async ({
