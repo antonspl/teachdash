@@ -80,10 +80,13 @@ for the tests review, check that `scripts/check-scenario-coverage.sh` passes. CI
 run, do `npm ci` in `frontend/` first.
 
 **CI.** CI runs on every pull request, and `ci-ok` must be green to merge. On a
-draft PR, red is expected until the code phase: `coverage` in the spec phase
-(scenarios with no tests yet) and `backend` in the tests phase (tests fail by
-design). Pull requests run Playwright on desktop Chromium only. `main` runs all 3
-projects, and a phone failure there is fixed later.
+draft PR, red is expected until the code phase, and only as follows: `coverage` in
+the spec phase (scenarios with no tests yet); `backend` (the `Test` step) in the
+tests phase of a backend change (tests fail by design); in a frontend change
+`coverage` stays red from the first ticked task until the last task group lands its
+tests (a frontend change has no tests phase). A format failure (`Check formatting`)
+is not expected red. Pull requests and `main` both run all 3 Playwright projects,
+and a red phone project blocks the merge.
 
 **Specs reach `main` only at the end.** A change's spec is not on `main` until
 its whole PR merges. A change that depends on another unmerged change branches
@@ -102,6 +105,17 @@ THEN, per-teacher data scoping, no secrets.
   green `ci-ok`. Anyone on the team can merge such a PR; only the owner may merge
   without an approval.
 - Branch name = change name. Link the issue in the PR (`Closes #N`).
+- A Flyway version number is assigned at merge: rebase on `main` first and renumber
+  your migration if another one landed; the `require-ci` ruleset does not require
+  up-to-date branches, so `scripts/check-migration-order.sh` in CI is the guard.
+
+## Backend formatting
+
+Java in `backend/` is formatted by Spotless with the Eclipse profile
+`backend/config/eclipse-formatter.xml`. Run `./gradlew spotlessApply` before every
+commit that touches Java (agents too). `./gradlew spotlessCheck` is the check CI runs
+in the `Check formatting` step; a format failure is not expected red. In IntelliJ,
+install the Eclipse Code Formatter plugin and point it at that profile.
 
 ## Run locally
 

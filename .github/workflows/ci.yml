@@ -29,6 +29,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-provider: basic
+      - name: Check formatting
+        working-directory: backend
+        run: ./gradlew spotlessCheck
       - name: Test
         working-directory: backend
         run: ./gradlew cleanTest test
@@ -97,11 +100,18 @@ jobs:
           COVERAGE_STRICT: ${{ (github.event_name == 'pull_request' && github.event.pull_request.draft) && '0' || '1' }}
         run: scripts/check-scenario-coverage.sh
       - run: scripts/test-scenario-coverage.sh
+      - name: Migration order
+        run: |
+          git fetch --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          git rev-parse origin/main
+          scripts/check-migration-order.sh
+          scripts/test-check-migration-order.sh
       - name: Workflow scripts
         run: |
           find scripts/flow -maxdepth 1 -type f -print0 | sort -z \
             | xargs -0 shellcheck -x -P SCRIPTDIR scripts/setup-agents \
             scripts/check-scenario-coverage.sh scripts/test-scenario-coverage.sh \
+            scripts/check-migration-order.sh scripts/test-check-migration-order.sh \
             .claude/hooks/gate-approve-guard
           scripts/setup-agents
           roles=$(find .agents/roles -maxdepth 1 -name '*.md' | wc -l)
@@ -136,9 +146,6 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      # Pull requests run one desktop project; main and manual runs run all three.
-      PROJECT_ARGS: ${{ github.event_name == 'pull_request' && '--project=desktop-chromium' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -154,13 +161,14 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Install browsers
+        timeout-minutes: 5
         working-directory: frontend
         # The desktop project also launches WebKit for the native dialog check.
         run: npx --no-install playwright install --with-deps chromium webkit
       - name: Run Playwright
         timeout-minutes: 10
         working-directory: frontend
-        run: npm run test:e2e -- $PROJECT_ARGS
+        run: npm run test:e2e
       - name: Upload Playwright output
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
