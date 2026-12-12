@@ -356,6 +356,13 @@ test('[web-content-items/R4-S16] A link whose label holds a display formula is s
   expect(
     show('[the $a$ link](https://example.com)').querySelector('a'),
   ).not.toBeNull()
+  // a link nested in the label (an autolink) does not take the formula into its own `a`
+  for (const href of ['javascript:alert(1)', 'https://y.example']) {
+    const nested = show(`[a <https://a.example> $$b$$](${href})`)
+    expect(nested.querySelectorAll('[role="group"]')).toHaveLength(1)
+    for (const a of nested.querySelectorAll('a'))
+      expect(a.querySelector('[role="group"]')).toBeNull()
+  }
 })
 
 test('[web-content-items/R4-S15] Text over the size cap is shown as plain text', () => {
