@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { createTeacherAndLoginInUi } from './accounts'
 import en from '../src/i18n/en.json' with { type: 'json' }
+import ru from '../src/i18n/ru.json' with { type: 'json' }
 
 // Playwright runs this test in Node. This is the only Node API it needs.
 declare const process: { platform: string }
@@ -1115,13 +1116,20 @@ test('[web-content-structure/R9-S33] Tab order across parts skips hidden actions
     'Add item',
     'Add part',
   ])
-  // and the next stop is not an outline control
-  await page.keyboard.press('Tab')
-  expect(
-    await page.evaluate(
-      () => document.activeElement!.closest('[data-part-id]') === null,
-    ),
-  ).toBe(true)
+  // and the next stops are the editor pane's controls: "Up" is disabled on the first item of
+  // "Dialogues", so "Down" then "Delete", both inside the pane
+  const editorStops: string[] = []
+  for (let step = 0; step < 2; step++) {
+    await page.keyboard.press('Tab')
+    editorStops.push(
+      await page.evaluate(() => {
+        const el = document.activeElement!
+        const inPane = el.closest('section[aria-label="Item"]') !== null
+        return `${inPane ? 'pane' : 'outside'}: ${el.getAttribute('aria-label')}`
+      }),
+    )
+  }
+  expect(editorStops).toEqual(['pane: Down: Theory', 'pane: Delete: Theory'])
 })
 
 // The editor pane: the third pane from 64rem, read-only (items R1-S18 to R1-S23).
@@ -1181,9 +1189,7 @@ test('[web-content-items/R1-S19] A selected item shows its head and its text in 
   const body = editor.locator('[lang]')
   await expect(body).toHaveAttribute('lang', 'en')
   await expect(body).toHaveText('Hello, my name is Anna.')
-  await expect(
-    editor.locator('input, textarea, button, select, footer'),
-  ).toHaveCount(0)
+  await expect(editor.locator('input, textarea, select, footer')).toHaveCount(0)
   // the box is sunken and rounded; head and box share one column from the pane's start
   const boxEl = body.locator('xpath=..')
   expect(
@@ -1422,4 +1428,206 @@ test('[web-content-items/R1-S4] An item of an unknown type shows the head alone,
         ).length,
     ),
   ).toBe(0)
+})
+
+// The editor head's buttons (items R3-S1, R3-S2, R3-S5, R3-S27).
+const threeItems = [
+  item('i1', 'First', 1),
+  item('i2', 'Hello, my name is Anna.', 2),
+  item('i3', 'Last', 3),
+]
+
+// The pane in either UI language: the region named "Item" or «Элемент».
+const editorOf = (page: Page) =>
+  page.getByRole('region', { name: /^(Item|Элемент)$/ })
+
+const headButtons = (page: Page) => editorOf(page).getByRole('button')
+
+// A number token as the browser computes it on the page.
+function tokenValue(page: Page, name: string) {
+  return page.evaluate(
+    (token) =>
+      getComputedStyle(document.documentElement).getPropertyValue(token).trim(),
+    name,
+  )
+}
+
+async function useRussianUi(page: Page) {
+  await page.evaluate(() => localStorage.setItem('teachdash.lang', 'ru'))
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
+}
+
+// Where the head's pieces sit: the heading, the icon and the three buttons, and the baselines
+// of the title and of the button words (a zero-size inline box sits on the baseline).
+function headGeometry(page: Page) {
+  return editorOf(page).evaluate((el) => {
+    const heading = el.querySelector('h2')!
+    const box = (node: Element) => {
+      const r = node.getBoundingClientRect()
+      return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, w: r.width }
+    }
+    const baseline = (node: Element) => {
+      const mark = document.createElement('span')
+      mark.style.cssText = 'display:inline-block;width:0;height:0'
+      node.prepend(mark)
+      const y = mark.getBoundingClientRect().bottom
+      mark.remove()
+      return y
+    }
+    const buttons = [...el.querySelectorAll('button')]
+    const identity = heading.closest('div')!.parentElement!
+    return {
+      icon: box(el.querySelector('svg')!),
+      heading: box(heading),
+      identity: box(identity),
+      buttons: buttons.map(box),
+      titleBaseline: baseline(heading),
+      wordBaselines: buttons.map((b) => baseline(b.querySelector('span') ?? b)),
+      column: box(identity.parentElement!.parentElement!),
+      textBox: box(el.querySelector('[lang]')!.parentElement!),
+    }
+  })
+}
+
+test('[web-content-items/R3-S1] The actions sit at the right of the title on its baseline, 4px apart, in the order Up, Down, Delete', async ({
+  page,
+}) => {
+  await openLesson(page, threeItems, '?item=i2')
+  const buttons = headButtons(page)
+  await expect(buttons).toHaveCount(3)
+  const names = ['Up: Theory', 'Down: Theory', 'Delete: Theory']
+  for (const [index, name] of names.entries()) {
+    await expect(buttons.nth(index)).toHaveAccessibleName(name)
+  }
+  await expect(buttons).toHaveText(['Up', 'Down', 'Delete'])
+  const g = await headGeometry(page)
+  // one line: the buttons are right of the identity block and share its first line
+  expect(g.buttons[0].x).toBeGreaterThan(g.identity.right)
+  for (const b of g.buttons)
+    expect(Math.abs(b.y - g.buttons[0].y)).toBeLessThan(1)
+  expect(g.buttons[0].y).toBeLessThan(g.heading.bottom)
+  // 4px apart, in a row, and the group ends at the column's right edge
+  expect(g.buttons[1].x - g.buttons[0].right).toBeCloseTo(4, 0)
+  expect(g.buttons[2].x - g.buttons[1].right).toBeCloseTo(4, 0)
+  expect(g.buttons[2].right).toBeCloseTo(g.column.right, 0)
+  // the words sit on the baseline of the title's first line
+  for (const baseline of g.wordBaselines) {
+    expect(Math.abs(baseline - g.titleBaseline)).toBeLessThanOrEqual(1)
+  }
+  // the tab order is Up, Down, Delete
+  await tabTo(page, 'Tab', buttons.nth(0))
+  await page.keyboard.press('Tab')
+  await expect(buttons.nth(1)).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(buttons.nth(2)).toBeFocused()
+})
+
+test('[web-content-items/R3-S2] In Russian at 1024 and at 1280 with the tree the actions drop under the title, start-aligned with the icon; with the tree hidden they fit', async ({
+  page,
+}) => {
+  await openLesson(page, threeItems, '?item=i2')
+  await useRussianUi(page)
+  const theory = ru.items.types.theory.full
+  const buttons = headButtons(page)
+  for (const width of [1280, 1024]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect(buttons).toHaveCount(3)
+    const g = await headGeometry(page)
+    // the identity block keeps at least 20rem and the group is a line of its own below it
+    expect(g.identity.w).toBeGreaterThanOrEqual(320)
+    expect(g.buttons[0].y).toBeGreaterThanOrEqual(g.identity.bottom)
+    expect(g.buttons[0].x).toBeCloseTo(g.icon.x, 0)
+    for (const b of g.buttons) {
+      expect(Math.abs(b.y - g.buttons[0].y)).toBeLessThan(1)
+    }
+    expect(g.buttons[1].x - g.buttons[0].right).toBeCloseTo(4, 0)
+    expect(g.buttons[2].x - g.buttons[1].right).toBeCloseTo(4, 0)
+    // below the identity block by the row gap, and nothing scrolls sideways
+    expect(g.buttons[0].y - g.identity.bottom).toBeCloseTo(4, 0)
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(0)
+  }
+  // the names and the order are those of R3-S1, in Russian
+  await expect(buttons).toHaveText([
+    ru.items.move.up,
+    ru.items.move.down,
+    ru.items.delete.action,
+  ])
+  await expect(buttons.nth(0)).toHaveAccessibleName(
+    `${ru.items.move.up}: ${theory}`,
+  )
+  await expect(buttons.nth(2)).toHaveAccessibleName(
+    `${ru.items.delete.action}: ${theory}`,
+  )
+  // the same item at 1280 with the tree hidden shows R3-S1
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.reload()
+  await page.getByRole('button', { name: ru.tree.hide }).click()
+  await expect
+    .poll(async () => {
+      const g = await headGeometry(page)
+      return g.buttons[0].x > g.identity.right
+    })
+    .toBe(true)
+})
+
+test('[web-content-items/R3-S5] "Up" is disabled on the first item and "Down" on the last, both on the only one, and Tab skips a disabled button', async ({
+  page,
+}) => {
+  await openLesson(page, threeItems, '?item=i1')
+  const buttons = headButtons(page)
+  await expect(buttons.nth(0)).toBeDisabled()
+  await expect(buttons.nth(1)).toBeEnabled()
+  expect(
+    Number(await buttons.nth(0).evaluate((el) => getComputedStyle(el).opacity)),
+  ).toBe(Number(await tokenValue(page, '--opacity-disabled')))
+  // Tab goes from the outline to "Down", not to "Up", and on to "Delete"
+  await tabTo(page, 'Tab', buttons.nth(1))
+  await page.keyboard.press('Tab')
+  await expect(buttons.nth(2)).toBeFocused()
+
+  await page.goto('/teacher/courses/c1/lessons/l1?item=i3')
+  await expect(buttons.nth(0)).toBeEnabled()
+  await expect(buttons.nth(1)).toBeDisabled()
+  await expect(buttons.nth(2)).toBeEnabled()
+
+  await page.unroute('**/parts/p1/items')
+  await page.route('**/parts/p1/items', (route) =>
+    route.fulfill({ json: [item('i1', 'Only', 1)] }),
+  )
+  await page.goto('/teacher/courses/c1/lessons/l1?item=i1')
+  await expect(buttons.nth(0)).toBeDisabled()
+  await expect(buttons.nth(1)).toBeDisabled()
+  await expect(buttons.nth(2)).toBeEnabled()
+})
+
+test('[web-content-items/R3-S27] At 1440 with the tree and at 1920 with it hidden the head and the box share one 40rem column and Delete is level with the box edge', async ({
+  page,
+}) => {
+  await openLesson(page, threeItems, '?item=i2')
+  await page.setViewportSize({ width: 1440, height: 800 })
+  let g = await headGeometry(page)
+  const editor = (await editorOf(page).boundingBox())!
+  expect(g.column.w).toBeCloseTo(640, 0)
+  expect(g.textBox.w).toBeCloseTo(640, 0)
+  expect(g.textBox.x).toBeCloseTo(g.column.x, 0)
+  expect(g.buttons[2].right).toBeCloseTo(g.textBox.right, 0)
+  // the column is start-aligned, so the surface to its right is empty
+  expect(editor.x + editor.width - g.column.right).toBeGreaterThan(40)
+  // EH1 by the column's width, not the pane's
+  expect(g.buttons[0].x).toBeGreaterThan(g.identity.right)
+
+  await page.setViewportSize({ width: 1920, height: 800 })
+  await page.getByRole('button', { name: en.tree.hide }).click()
+  await expect
+    .poll(async () => (await headGeometry(page)).column.w)
+    .toBeCloseTo(640, 0)
+  g = await headGeometry(page)
+  expect(g.buttons[2].right).toBeCloseTo(g.textBox.right, 0)
 })

@@ -64,9 +64,9 @@ test('[web-content-items/R1-S19] A selected item shows the icon, the h2, the pos
   expect(heading.closest('div')!.parentElement!.querySelector('svg')).not.toBe(
     null,
   )
-  // the text is shown read-only: no input, textarea, button or other control
+  // the text is shown read-only: no input, textarea or select (the head's three buttons are R3-S1)
   expect(within(pane()).getByText('Hello, my name is Anna.')).toBeTruthy()
-  expect(pane().querySelector('input, textarea, button, select')).toBeNull()
+  expect(pane().querySelector('input, textarea, select')).toBeNull()
   expect(within(pane()).getAllByRole('heading')).toHaveLength(1)
   // the head and the box share one column
   const column = heading.closest('section > div')!
@@ -157,4 +157,57 @@ test('[web-content-items/R1-S31] While the id is unresolved the pane shows the m
   render(<EditorPane view={{ kind: 'loading' }} />)
   expect(within(pane()).getByText(en.ui.loading)).toBeTruthy()
   expect(within(pane()).queryByRole('heading')).toBeNull()
+})
+
+test('[web-content-items/R3-S1] The head holds "Up", "Down" and "Delete" in that order, named with the title', () => {
+  render(<EditorPane view={shown({ item: item({ title: 'Greetings' }) })} />)
+  const buttons = within(pane()).getAllByRole('button')
+  expect(buttons.map((b) => b.textContent)).toEqual(['Up', 'Down', 'Delete'])
+  expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+    'Up: Greetings',
+    'Down: Greetings',
+    'Delete: Greetings',
+  ])
+  // an item with no title is named by its type name
+  cleanup()
+  render(<EditorPane view={shown()} />)
+  expect(
+    within(pane())
+      .getAllByRole('button')
+      .map((b) => b.getAttribute('aria-label')),
+  ).toEqual(['Up: Theory', 'Down: Theory', 'Delete: Theory'])
+})
+
+test('[web-content-items/R3-S1] The Russian head reads «Вверх», «Вниз» and «Удалить»', async () => {
+  await i18next.changeLanguage('ru')
+  const { container } = render(<EditorPane view={shown()} />)
+  expect(
+    within(container)
+      .getAllByRole('button')
+      .map((b) => [b.textContent, b.getAttribute('aria-label')]),
+  ).toEqual([
+    [ru.items.move.up, `${ru.items.move.up}: ${ru.items.types.theory.full}`],
+    [
+      ru.items.move.down,
+      `${ru.items.move.down}: ${ru.items.types.theory.full}`,
+    ],
+    [
+      ru.items.delete.action,
+      `${ru.items.delete.action}: ${ru.items.types.theory.full}`,
+    ],
+  ])
+})
+
+test('[web-content-items/R3-S5] "Up" is disabled on the first item, "Down" on the last, both on the only one', () => {
+  const state = (position: number, total: number) => {
+    cleanup()
+    render(<EditorPane view={shown({ position, total })} />)
+    return within(pane())
+      .getAllByRole('button')
+      .map((b) => (b as HTMLButtonElement).disabled)
+  }
+  expect(state(1, 3)).toEqual([true, false, false])
+  expect(state(2, 3)).toEqual([false, false, false])
+  expect(state(3, 3)).toEqual([false, true, false])
+  expect(state(1, 1)).toEqual([true, true, false])
 })
