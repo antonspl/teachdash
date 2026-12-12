@@ -178,7 +178,7 @@ stopped). It does not reread earlier phases' diffs.
 - Show the engineer what `scripts/flow/gate-status` reports and let them decide.
 - Use the scripts in `scripts/flow/` for git steps: `issue-brief` (read the issue),
   `change-start` (branch and new change), `pr-draft` (push and open the draft PR),
-  `gate-request` (post the commit range), `gate-status` (check approvals),
+  `gate-request` (post the commit range), `issue-comment` (comment on an issue), `gate-status` (check approvals),
   `next-ids` (the next review round and the first F and Q numbers per role),
   `pr-ready` (mark ready), `pr-block` (the PR blocks: stubs, live-check, proofs, decisions, lessons, parked). They print a few lines only.
 
