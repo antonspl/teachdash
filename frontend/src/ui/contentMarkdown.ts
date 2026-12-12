@@ -116,20 +116,8 @@ function createMarkdown(labels: ContentLabels): Markdown {
     ]
       .filter(Boolean)
       .join(' ')
-    // Inside a link the formula is not a group of its own: the link is the one tab stop and
-    // takes the focus ring around the formula (`tabindex="-1"` only keeps an overflowing
-    // scroll region out of the tab order, as for an inline formula).
-    let links = 0
-    for (const token of tokens.slice(0, idx)) {
-      if (token.type === 'link_open') links++
-      else if (token.type === 'link_close') links--
-    }
-    const stop =
-      links > 0
-        ? 'tabindex="-1"'
-        : `role="group" tabindex="0" aria-label="${esc(labels.scrollFormula)}"`
     return (
-      `<span class="${names}" ${stop}>` +
+      `<span class="${names}" role="group" tabindex="0" aria-label="${esc(labels.scrollFormula)}">` +
       `<span class="${styles.formulaDisplay}" ${FORMULA_ATTRIBUTE}="display">${esc(tokens[idx].content)}</span></span>`
     )
   }
@@ -342,7 +330,8 @@ function dropUnsafeLinksAndImages(state: StateCore) {
     if (block.type !== 'inline' || !block.children) continue
     const kept: Token[] = []
     let dropping = false
-    for (const child of block.children) {
+    const children = block.children
+    for (const [at, child] of children.entries()) {
       if (child.type === 'image') {
         const alt = altText(child.children ?? [])
         if (alt !== '') {
@@ -351,8 +340,17 @@ function dropUnsafeLinksAndImages(state: StateCore) {
           kept.push(text)
         }
       } else if (child.type === 'link_open') {
-        if (isWebLink(String(child.attrGet('href') ?? ''))) kept.push(child)
-        else dropping = true
+        // A link whose label holds a display formula is dropped (its label stays): the
+        // formula keeps its own keyboard-reachable scroll region (R6).
+        let end = at + 1
+        while (end < children.length && children[end].type !== 'link_close')
+          end++
+        const formula = children
+          .slice(at + 1, end)
+          .some((token) => token.type === 'math_display')
+        if (isWebLink(String(child.attrGet('href') ?? '')) && !formula) {
+          kept.push(child)
+        } else dropping = true
       } else if (child.type === 'link_close') {
         if (dropping) dropping = false
         else kept.push(child)
