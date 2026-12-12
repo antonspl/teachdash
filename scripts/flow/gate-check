@@ -345,7 +345,7 @@ if [ "$gate" = tests ]; then
     fi
     if [ -n "$req_a_full" ]; then
       test_files=$(git diff --name-only --no-renames "$req_a_full" "$range_end")
-      outside=$(printf '%s\n' "$test_files" | grep -v '^backend/src/test/' | grep -v '^$' | head -n 3 | tr '\n' ' ' || true)
+      outside=$(printf '%s\n' "$test_files" | grep -vE "^(backend/src/test/|$TICKS_AND_REPORTS)" | grep -v '^$' | head -n 3 | tr '\n' ' ' || true)
       if [ -z "$test_files" ]; then
         reapproval_bad="${reapproval_bad:+$reapproval_bad; }the request range has no changed file"
       elif [ -n "$outside" ]; then

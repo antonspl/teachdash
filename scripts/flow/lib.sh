@@ -267,6 +267,9 @@ gate_delegated() {
   return $hit
 }
 
+# Task ticks and review reports: the files that need no review in any range.
+TICKS_AND_REPORTS='openspec/changes/[^/]+/tasks\.md$|\.agents/reports/'
+
 # only_bookkeeping <from> <to>: succeeds if the commits between the two touch only
 # files that need no review: task ticks (openspec/changes/<name>/tasks.md), the
 # archive move (openspec/changes/archive/**, and deletions under openspec/changes/),
@@ -275,7 +278,7 @@ only_bookkeeping() {
   local bad
   bad=$({
     git diff --name-only --diff-filter=d "$1" "$2" |
-      grep -vE '^(openspec/specs/|openspec/changes/(archive/|[^/]+/tasks\.md$)|\.agents/reports/)' || true
+      grep -vE "^(openspec/specs/|openspec/changes/archive/|$TICKS_AND_REPORTS)" || true
     git diff --name-only --diff-filter=D "$1" "$2" | grep -vE '^openspec/changes/' || true
   })
   [ -z "$bad" ]
