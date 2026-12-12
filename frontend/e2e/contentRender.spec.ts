@@ -293,48 +293,318 @@ Before $$a^2 + b^2 = c^2$$ after`,
     }),
   ).not.toContain('$')
 
-  // no margin of a formula escapes the root: its box starts on the content edge of the page
-  // (a margin that collapses through the root moves the root's own box, so the root is not
-  // measured against its own children) and ends where the next element of the page starts,
-  // for a formula-only paragraph, a block quote and a loose list, nested or not, at the start
-  // and the end of the text
-  const CASES = [
-    '$$a$$\n\nBetween\n\n$$b$$',
-    '> $$a$$\n\nBetween\n\n> $$b$$',
-    '- $$a$$\n\n- $$b$$',
-    '> - $$a$$\n>\n> - $$b$$',
-    '- > $$a$$\n\n  > $$b$$',
-    // a formula first or last with text beside it: its block space stays inside the root
-    '$$a$$ after\n\nbefore $$b$$',
-  ]
-  for (const text of CASES) {
+  // The whole matrix of positions and contexts, measured the same way. The reference is a
+  // formula alone in a top-level paragraph between two paragraphs: its text-to-ink gap above
+  // and below. Every other case must give the same gaps (within 1px) between a block of text
+  // and a formula, and `--space-block` between two formula-only paragraphs, whatever the
+  // position (alone, first, last, in the middle, two in a row) and the context (top level,
+  // loose list item, block quote, the start and the end of the text, the middle of it).
+  // The root's box starts on the content edge of the page and ends where the next element
+  // starts (a margin that collapses through the root moves the root's own box, so the root
+  // is not measured against its own children), the ink is inside the group, and the focus
+  // ring is whole.
+  const measure = async (text: string) => {
     await mountContent(page, { text })
-    const edges = await root(page).evaluate((element) => {
+    const result = await root(page).evaluate((element) => {
       const host = document.querySelector('main')!
       const style = getComputedStyle(host)
-      const after = document.createElement('div')
       const column = document.querySelector('[data-testid="column"]')!
+      const after = document.createElement('div')
       column.after(after)
       const box = element.getBoundingClientRect()
-      const formulas = element.querySelectorAll('.katex')
-      const first = formulas[0].getBoundingClientRect()
-      const last = formulas[formulas.length - 1].getBoundingClientRect()
-      const result = {
+      const edge = {
         top:
           box.top -
           (host.getBoundingClientRect().top + parseFloat(style.paddingTop)),
         bottom: after.getBoundingClientRect().top - box.bottom,
-        inkTop: first.top - box.top,
-        inkBottom: box.bottom - last.bottom,
       }
       after.remove()
-      return result
+      // text blocks and display formulas, top to bottom
+      const items: { kind: 'text' | 'ink'; top: number; bottom: number }[] = []
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const parent = node.parentElement!
+        if (parent.closest('[data-formula]') || !node.textContent!.trim()) {
+          continue
+        }
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        const rect = range.getBoundingClientRect()
+        items.push({ kind: 'text', top: rect.top, bottom: rect.bottom })
+      }
+      const groups = [
+        ...element.querySelectorAll<HTMLElement>('[role="group"]'),
+      ]
+      let clipped = false
+      let ringOutside = false
+      for (const group of groups) {
+        const ink = group.querySelector('.katex')!.getBoundingClientRect()
+        const region = group.getBoundingClientRect()
+        items.push({ kind: 'ink', top: ink.top, bottom: ink.bottom })
+        if (
+          ink.top < region.top - 0.5 ||
+          ink.bottom > region.bottom + 0.5 ||
+          group.scrollHeight > group.clientHeight
+        ) {
+          clipped = true
+        }
+        // nothing between the group and the page clips its ring
+        for (
+          let up: HTMLElement | null = group.parentElement;
+          up && up !== host;
+          up = up.parentElement
+        ) {
+          if (getComputedStyle(up).overflow !== 'visible') ringOutside = true
+        }
+        const ring =
+          parseFloat(getComputedStyle(group).outlineWidth) +
+          parseFloat(getComputedStyle(group).outlineOffset)
+        const main = host.getBoundingClientRect()
+        if (
+          region.top - ring < main.top ||
+          region.bottom + ring > main.bottom ||
+          region.left - ring < main.left ||
+          region.right + ring > main.right
+        ) {
+          ringOutside = true
+        }
+      }
+      items.sort((x, y) => x.top - y.top)
+      return {
+        ...edge,
+        items,
+        clipped,
+        ringOutside,
+        inkTop:
+          Math.min(...items.filter((i) => i.kind === 'ink').map((i) => i.top)) -
+          box.top,
+        inkBottom:
+          box.bottom -
+          Math.max(
+            ...items.filter((i) => i.kind === 'ink').map((i) => i.bottom),
+          ),
+      }
     })
-    expect(edges.top, text).toBe(0)
-    expect(edges.bottom, text).toBe(0)
-    // the ink stays inside the box of the text
-    expect(edges.inkTop, text).toBeGreaterThanOrEqual(-0.5)
-    expect(edges.inkBottom, text).toBeGreaterThanOrEqual(-0.5)
+    return result
+  }
+  const gapsOf = (items: Awaited<ReturnType<typeof measure>>['items']) =>
+    items.slice(1).map((item, index) => ({
+      pair: `${items[index].kind}-${item.kind}`,
+      gap: item.top - items[index].bottom,
+    }))
+
+  const reference = gapsOf((await measure('Intro\n\n$$a$$\n\nNext')).items)
+  const above = reference[0].gap
+  const below = reference[1].gap
+  expect(reference.map((gap) => gap.pair)).toEqual(['text-ink', 'ink-text'])
+  // the gap is the block space and the font's own leading, not more
+  expect(above).toBeGreaterThanOrEqual(block - 1)
+  expect(above).toBeLessThan(block + 8)
+  expect(below).toBeGreaterThanOrEqual(block - 1)
+  expect(below).toBeLessThan(block + 8)
+
+  const adjacent = parseFloat(
+    await token(page, 'margin-top', '--space-adjacent'),
+  )
+  // `items`: two formulas in separate list items, spaced by the list's own rhythm
+  const MATRIX: {
+    name: string
+    text: string
+    pairs: string[]
+    items?: boolean
+  }[] = [
+    // top level
+    {
+      name: 'first with text after, mid-text',
+      text: 'Intro\n\n$$a$$ after',
+      pairs: ['text-ink', 'ink-text'],
+    },
+    {
+      name: 'last with text before, mid-text',
+      text: 'before $$b$$\n\nNext',
+      pairs: ['text-ink', 'ink-text'],
+    },
+    {
+      name: 'in the middle of text',
+      text: 'Before $$a$$ after',
+      pairs: ['text-ink', 'ink-text'],
+    },
+    {
+      name: 'in the middle of a line, mid-text',
+      text: 'Intro\n\nBefore $$a$$ after\n\nNext',
+      pairs: ['text-ink', 'ink-text'],
+    },
+    {
+      name: 'two formula-only paragraphs in a row',
+      text: 'Intro\n\n$$a$$\n\n$$b$$\n\nNext',
+      pairs: ['text-ink', 'ink-ink', 'ink-text'],
+    },
+    // the root edges
+    {
+      name: 'alone at both edges',
+      text: '$$a$$\n\nBetween\n\n$$b$$',
+      pairs: ['ink-text', 'text-ink'],
+    },
+    {
+      name: 'first at the start',
+      text: '$$a$$ after\n\nNext',
+      pairs: ['ink-text'],
+    },
+    {
+      name: 'last at the end',
+      text: 'Intro\n\nbefore $$b$$',
+      pairs: ['text-ink'],
+    },
+    {
+      name: 'first at the start, with text',
+      text: '$$a$$ after',
+      pairs: ['ink-text'],
+    },
+    {
+      name: 'last at the end, with text',
+      text: 'before $$b$$',
+      pairs: ['text-ink'],
+    },
+    {
+      name: 'first and last at the edges',
+      text: '$$a$$ after\n\nBetween\n\nbefore $$b$$',
+      pairs: ['ink-text', 'text-ink'],
+    },
+    {
+      name: 'two in a row at the start',
+      text: '$$a$$\n\n$$b$$\n\nNext',
+      pairs: ['ink-ink', 'ink-text'],
+    },
+    {
+      name: 'two in a row at the end',
+      text: 'Intro\n\n$$a$$\n\n$$b$$',
+      pairs: ['text-ink', 'ink-ink'],
+    },
+    // a loose list item
+    {
+      name: 'list: alone, mid-text',
+      text: 'Intro\n\n- one\n\n  $$a$$\n\n  two\n\nNext',
+      pairs: ['text-ink', 'ink-text'],
+    },
+    {
+      name: 'list: first with text after, mid-text',
+      text: 'Intro\n\n- one\n\n  $$a$$ after\n\nNext',
+      pairs: ['text-ink', 'ink-text'],
+    },
+    {
+      name: 'list: last with text before, mid-text',
+      text: 'Intro\n\n- before $$b$$\n\n  two\n\nNext',
+      pairs: ['text-ink', 'ink-text'],
+    },
+    {
+      name: 'list: two in a row',
+      text: 'Intro\n\n- one\n\n  $$a$$\n\n  $$b$$\n\n  two',
+      pairs: ['text-ink', 'ink-ink', 'ink-text'],
+    },
+    {
+      name: 'list: alone at both edges',
+      text: '- $$a$$\n\n- $$b$$',
+      pairs: ['ink-ink'],
+      items: true,
+    },
+    {
+      name: 'list: first at the start',
+      text: '- $$a$$ after\n\n- next',
+      pairs: ['ink-text'],
+    },
+    {
+      name: 'list: last at the end',
+      text: '- one\n\n- before $$b$$',
+      pairs: ['text-ink'],
+    },
+    // a block quote
+    {
+      name: 'quote: alone, mid-text',
+      text: 'Intro\n\n> one\n>\n> $$a$$\n>\n> two\n\nNext',
+      pairs: ['text-ink', 'ink-text'],
+    },
+    {
+      name: 'quote: first with text after, mid-text',
+      text: 'Intro\n\n> $$a$$ after\n\nNext',
+      pairs: ['text-ink', 'ink-text'],
+    },
+    {
+      name: 'quote: last with text before, mid-text',
+      text: 'Intro\n\n> before $$b$$\n\nNext',
+      pairs: ['text-ink', 'ink-text'],
+    },
+    {
+      name: 'quote: two in a row',
+      text: '> one\n>\n> $$a$$\n>\n> $$b$$\n>\n> two',
+      pairs: ['text-ink', 'ink-ink', 'ink-text'],
+    },
+    {
+      name: 'quote: alone at both edges',
+      text: '> $$a$$\n\nBetween\n\n> $$b$$',
+      pairs: ['ink-text', 'text-ink'],
+    },
+    {
+      name: 'quote: first at the start',
+      text: '> $$a$$ after',
+      pairs: ['ink-text'],
+    },
+    {
+      name: 'quote: last at the end',
+      text: 'Intro\n\n> before $$b$$',
+      pairs: ['text-ink'],
+    },
+    // nested
+    {
+      name: 'list in a quote at both edges',
+      text: '> - $$a$$\n>\n> - $$b$$',
+      pairs: ['ink-ink'],
+      items: true,
+    },
+    {
+      name: 'quote in a list at both edges',
+      text: '- > $$a$$\n\n  > $$b$$',
+      pairs: ['ink-ink'],
+    },
+    {
+      name: 'quote in a list, first with text',
+      text: '- > $$a$$ after',
+      pairs: ['ink-text'],
+    },
+    {
+      name: 'list in a quote, last with text',
+      text: '> - one\n>\n> - before $$b$$',
+      pairs: ['text-ink'],
+    },
+  ]
+  for (const { name, text, pairs, items } of MATRIX) {
+    const result = await measure(text)
+    const label = `${name}: ${JSON.stringify(text)}`
+    const gaps = gapsOf(result.items).filter((gap) => gap.pair !== 'text-text')
+    expect(
+      gaps.map((gap) => gap.pair),
+      label,
+    ).toEqual(pairs)
+    for (const { pair, gap } of gaps) {
+      const expected =
+        pair === 'text-ink' ? above : pair === 'ink-text' ? below : undefined
+      if (expected === undefined) {
+        // two formula-only blocks: the block space from ink to ink, or the list's own gap
+        // between items
+        const space = items ? adjacent : block
+        expect(gap, label).toBeGreaterThanOrEqual(space - 1)
+        expect(gap, label).toBeLessThanOrEqual(space + 1)
+      } else {
+        expect(Math.abs(gap - expected), label).toBeLessThanOrEqual(1)
+      }
+    }
+    // no margin escapes the root
+    expect(result.top, label).toBe(0)
+    expect(result.bottom, label).toBe(0)
+    // the ink is inside the box of the text, the group does not clip it, the ring is whole
+    expect(result.inkTop, label).toBeGreaterThanOrEqual(-0.5)
+    expect(result.inkBottom, label).toBeGreaterThanOrEqual(-0.5)
+    expect(result.clipped, label).toBe(false)
+    expect(result.ringOutside, label).toBe(false)
   }
 })
 

@@ -238,10 +238,15 @@
   hyphens: none;
 }
 
-/* The only content of its paragraph: the paragraph's own margins give the block space, and
-   the negative margin trims the scroll region's padding off the gap to the text. */
-.formulaAlone {
-  margin-block: calc(var(--space-adjacent) * -1);
+/* The first or the last thing in its paragraph: the paragraph's own margin gives the block
+   space on that side, and the negative margin trims the scroll region's padding off the gap
+   to the text. A formula alone in its paragraph is both. */
+.formulaFirst {
+  margin-block-start: calc(var(--space-adjacent) * -1);
+}
+
+.formulaLast {
+  margin-block-end: calc(var(--space-adjacent) * -1);
 }
 
 /* The component sets no outer margin: a paragraph with a display formula is its own block
