@@ -1,5 +1,6 @@
 package com.teachdash.media.domain;
 
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -177,8 +178,14 @@ public class MediaCopier {
 			// The checks under the locks log the reason and refuse.
 			deleteQuietly(key, source.id());
 		}
+		catch (SourceReadException e) {
+			// Not pre-copied: copy() streams the file again under the locks, where a read error still fails the copy.
+			log.warn("The pre-copy of media file {} could not read the source: {}", source.id(),
+					e.getClass().getSimpleName());
+			deleteQuietly(key, source.id());
+		}
 		catch (RuntimeException e) {
-			// Replayed by copy() when it reaches this file, after the checks under the locks.
+			// A write failure; replayed by copy() when it reaches this file, after the checks under the locks.
 			log.warn("The pre-copy of media file {} failed: {}", source.id(), e.getClass().getSimpleName());
 			preCopied.storageFailures.put(source.id(), e);
 			deleteQuietly(key, source.id());
@@ -262,10 +269,11 @@ public class MediaCopier {
 			throw ApiException.notFound();
 		}
 		catch (IOException e) {
-			throw new UncheckedIOException(e);
+			throw new SourceReadException(e);
 		}
-		try (in) {
-			FileStorage.Stored stored = storage.put(key, in);
+		ReadTracking tracked = new ReadTracking(in);
+		try (tracked) {
+			FileStorage.Stored stored = storage.put(key, tracked);
 			if (stored.sizeBytes() != source.sizeBytes()) {
 				if (warn) {
 					log.warn("The copy of media file {} has {} bytes, expected {}", source.id(), stored.sizeBytes(),
@@ -277,7 +285,50 @@ public class MediaCopier {
 			return stored;
 		}
 		catch (IOException e) {
+			if (tracked.failure != null) {
+				throw new SourceReadException(e);
+			}
 			throw new UncheckedIOException(e);
+		}
+	}
+
+	/** A failure to open or read the source bytes, as opposed to a failure to write the copy. */
+	private static final class SourceReadException extends UncheckedIOException {
+
+		SourceReadException(IOException cause) {
+			super(cause);
+		}
+	}
+
+	/** Remembers a read error of the source, so that it can be told from a write error of the storage. */
+	private static final class ReadTracking extends FilterInputStream {
+
+		private IOException failure;
+
+		ReadTracking(InputStream in) {
+			super(in);
+		}
+
+		@Override
+		public int read() throws IOException {
+			try {
+				return super.read();
+			}
+			catch (IOException e) {
+				failure = e;
+				throw e;
+			}
+		}
+
+		@Override
+		public int read(byte[] b, int off, int len) throws IOException {
+			try {
+				return super.read(b, off, len);
+			}
+			catch (IOException e) {
+				failure = e;
+				throw e;
+			}
 		}
 	}
 

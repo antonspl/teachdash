@@ -188,6 +188,34 @@ class ShareCopyMediaTest extends ShareCopyApiTest {
 	}
 
 	@Test
+	@DisplayName("[content-sharing/D28] A read error of a source file in the pre-copy does not fail the copy")
+	void aReadErrorOfASourceFileInThePreCopyDoesNotFailTheCopy() {
+		// given a lesson link to a lesson with two image items
+		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
+		UUID course = createCourse(teacherA, "English B1", "en", "en");
+		UUID lesson = createLesson(teacherA, course, "Greetings", 1);
+		UUID part = createPart(teacherA, lesson, "Look", 1);
+		imageItem(teacherA, part, image(teacherA, 300, 1).id(), 1);
+		imageItem(teacherA, part, image(teacherA, 200, 2).id(), 2);
+		String token = insertLessonLink(teacherA, lesson);
+		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
+		UUID target = createCourse(teacherB, "Мой английский", "en", "en");
+		TestClient clientB = loggedInAs("b@example.com");
+		// and a storage whose first read of a source file fails once
+		RecordingFailingStorage failing = RecordingFailingStorage.failingFirstOpen(storage.disk());
+		storage.use(failing);
+		int keysBefore = storedKeys().size();
+
+		// when teacher B copies the lesson
+		Response response = copyShared(clientB, token, lesson, target);
+
+		// then the copy is 201 and both files are stored, with no half-written key left
+		response.then().statusCode(201);
+		assertEquals(500, usedBytes(teacherB));
+		assertEquals(keysBefore + 2, storedKeys().size());
+	}
+
+	@Test
 	@DisplayName("[content-sharing/R8-S10] Parallel copies cannot exceed the quota")
 	void parallelCopiesCannotExceedTheQuota() throws Exception {
 		// given a lesson link to a lesson with one image of 100 bytes

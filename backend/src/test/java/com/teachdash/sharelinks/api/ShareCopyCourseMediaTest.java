@@ -231,6 +231,29 @@ class ShareCopyCourseMediaTest extends ShareCopyCourseApiTest {
 	}
 
 	@Test
+	@DisplayName("[content-sharing/D28] A read error of a source file in the pre-copy does not fail the course copy")
+	void aReadErrorOfASourceFileInThePreCopyDoesNotFailTheCourseCopy() {
+		// given a course link to a course with two image files in different lessons
+		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
+		UUID course = courseWithFiles(teacherA, "English B1", image(teacherA, 300, 1), image(teacherA, 200, 2));
+		String token = insertCourseLink(teacherA, course);
+		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
+		createCourse(teacherB, "My English", "en", "en");
+		TestClient clientB = loggedInAs("b@example.com");
+		// and a storage whose first read of a source file fails once
+		storage.use(RecordingFailingStorage.failingFirstOpen(storage.disk()));
+		int keysBefore = storedKeys().size();
+
+		// when teacher B copies the course
+		Response response = copyCourse(clientB, token, "Read hiccup copy");
+
+		// then the copy is 201 and both files are stored, with no half-written key left
+		response.then().statusCode(201);
+		assertEquals(500, usedBytes(teacherB));
+		assertEquals(keysBefore + 2, storedKeys().size());
+	}
+
+	@Test
 	@DisplayName("[content-sharing/R10-S15] The owner is not blocked while a course copy streams file bytes")
 	void theOwnerIsNotBlockedWhileACourseCopyStreamsFileBytes() throws Exception {
 		// given teacher A with a course "English B1" with a lesson holding one image file P and a course link C1
