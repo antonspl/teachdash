@@ -27,6 +27,7 @@ import {
   DeletePartDialog,
   RenamePartDialog,
 } from './PartDialogs'
+import { useItems, type PartItems } from './useItems'
 import { useLessonTree } from './useLessonTree'
 
 // What the link that opened the page passes: the titles, so the h1 and the course name exist
@@ -128,6 +129,8 @@ function LessonView({
   const heading = useRef<HTMLHeadingElement>(null)
   const retryButton = useRef<HTMLButtonElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
+  // The "Try again" buttons of the parts whose items failed, by part id.
+  const [itemRetries] = useState(() => new Map<string, HTMLButtonElement>())
   const listRetry = useRef<HTMLButtonElement>(null)
   const showButton = useRef<HTMLButtonElement>(null)
   const hideButton = useRef<HTMLButtonElement>(null)
@@ -250,6 +253,16 @@ function LessonView({
     return 'failed'
   }
 
+  // "Try again" of a part whose items failed. The button is gone once they are back: focus
+  // that was on it goes to the part's head until the part has its own "Add item".
+  async function retryItems(partId: string) {
+    const hadFocus = document.activeElement === itemRetries.get(partId)
+    const loaded = await items.retry(partId)
+    if (!mounted.current || !loaded || !hadFocus) return
+    pendingFocus.current = () => heads.get(partId)?.focus()
+    setSettled((count) => count + 1)
+  }
+
   // The list reload that "Try again" runs under the alert; focus on the button moves to
   // "Add part" once the alert is gone.
   async function retryList() {
@@ -283,6 +296,8 @@ function LessonView({
 
   function onCreated(created: Part) {
     if (!mounted.current) return
+    // A part created now has no items: it is ready and empty, with no items request.
+    items.placeEmpty(created.id)
     // A reload that started earlier must not bring the old list back.
     partsSeq.current++
     setParts((current) => {
@@ -312,6 +327,7 @@ function LessonView({
   function onPartGone(goneId: string, close: () => void) {
     if (!mounted.current) return
     lock.current = 'reload'
+    dropSelectionOf(goneId)
     dropGone(goneId)
     close()
     void reloadParts().then(() => {
@@ -319,8 +335,21 @@ function LessonView({
     })
   }
 
+  // The part that holds the selected item is leaving: `?item` goes, replacing the entry.
+  function dropSelectionOf(partId: string) {
+    const params = new URLSearchParams(location.search)
+    const selected = params.get('item')
+    if (selected === null || items.partOfItem(selected) !== partId) return
+    params.delete('item')
+    void navigate(
+      { pathname: location.pathname, search: params.toString() },
+      { replace: true, state: location.state },
+    )
+  }
+
   function onDeleted(deleted: Part) {
     if (!mounted.current || parts === undefined) return
+    dropSelectionOf(deleted.id)
     lock.current = 'reload'
     focusAfterGone(parts, deleted.id)
     setParts(without(parts, deleted.id))
@@ -334,7 +363,7 @@ function LessonView({
   // The target is the part's index in the shown list plus or minus one, never its stored
   // position. Every part action is ignored until the reload that follows has answered.
   async function onMove(part: Part, direction: 'up' | 'down') {
-    if (lock.current || parts === undefined) return
+    if (lock.current || items.busy() || parts === undefined) return
     lock.current = 'move'
     setStatus(undefined)
     const index = parts.findIndex((item) => item.id === part.id)
@@ -384,7 +413,8 @@ function LessonView({
     setSettled((count) => count + 1)
   }
 
-  const moveLocked = () => lock.current === 'move'
+  // An item request of any part holds the part actions as a part move holds the item ones.
+  const moveLocked = () => lock.current === 'move' || items.busy()
 
   const lesson = lessons?.find((item) => item.id === lessonId)
   const notFound = gone || (lessons !== undefined && lesson === undefined)
@@ -403,6 +433,12 @@ function LessonView({
       ? { status: 'ok', parts }
       : { status: 'loading' }
   const tree = useLessonTree(courseId, lessonId, currentParts)
+  const items = useItems(
+    courseId,
+    lessonId,
+    parts,
+    () => lock.current === 'move',
+  )
 
   const lessonHref = (id: string) =>
     `/teacher/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(id)}`
@@ -454,13 +490,16 @@ function LessonView({
     if (!scrollToHead(wantedPart)) {
       heading.current?.focus()
     }
-    void navigate(location.pathname, {
-      replace: true,
-      state: {
-        title: linkState.title,
-        courseTitle: linkState.courseTitle,
+    void navigate(
+      { pathname: location.pathname, search: location.search },
+      {
+        replace: true,
+        state: {
+          title: linkState.title,
+          courseTitle: linkState.courseTitle,
+        },
       },
-    })
+    )
     // The pick runs once per state that carries a part.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantedPart, parts])
@@ -649,9 +688,33 @@ function LessonView({
                         partButtons.delete(`${kind}:${part.id}`)
                       }
                     }
+                  // A part the hook has not started on yet (its first commit) is loading too.
+                  const partItems: PartItems = items.of(part.id) ?? {
+                    status: 'loading',
+                  }
                   return (
                     <PartHead
                       key={part.id}
+                      busy={partItems.status === 'loading'}
+                      body={
+                        partItems.status === 'loading' ? (
+                          <Text>{t('ui.loading')}</Text>
+                        ) : partItems.status === 'failed' ? (
+                          <ErrorWithRetry
+                            message={t('items.loadFailed')}
+                            retryVariant="secondary"
+                            busy={partItems.retrying}
+                            retryRef={(element) => {
+                              if (element) {
+                                itemRetries.set(part.id, element)
+                              } else {
+                                itemRetries.delete(part.id)
+                              }
+                            }}
+                            onRetry={() => void retryItems(part.id)}
+                          />
+                        ) : null
+                      }
                       title={part.title}
                       headingRef={(element) => {
                         if (element) {

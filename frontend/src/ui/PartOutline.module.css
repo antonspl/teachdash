@@ -41,3 +41,8 @@
 .add {
   align-self: flex-start;
 }
+
+/* What a part holds below its head sits one inline step under the actions. */
+.body {
+  margin-block-start: var(--space-inline);
+}

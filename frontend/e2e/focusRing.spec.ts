@@ -133,6 +133,11 @@ test('[web-content-structure/R9-S10] The lesson tree buttons, the part word butt
       json: [{ id: 'l1', title: 'Greetings', position: 1 }],
     }),
   )
+  // Every part holds no items (the page asks for each part's items).
+  await page.route(
+    '**/api/teacher/courses/c1/lessons/*/parts/*/items',
+    (route) => route.fulfill({ json: [] }),
+  )
   await page.route('**/api/teacher/courses/c1/lessons/l1/parts', (route) =>
     route.fulfill({
       json: [

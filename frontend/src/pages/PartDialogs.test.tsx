@@ -7,7 +7,8 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { useEffect } from 'react'
+import { MemoryRouter, useLocation, useNavigationType } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
 import { App } from '../App'
@@ -120,6 +121,10 @@ function backend(routes: Record<string, Route> = {}) {
       return Promise.resolve(json(lessons))
     }
     if (key === `GET ${PARTS}`) return Promise.resolve(json(stored))
+    // Every stored part holds no items.
+    if (key.startsWith(`GET ${PARTS}/`) && key.endsWith('/items')) {
+      return Promise.resolve(json([]))
+    }
     return Promise.resolve(problem(500, 'INTERNAL_ERROR'))
   })
 }
@@ -148,17 +153,35 @@ function held() {
   return { response, release: (answer: Response) => act(() => release(answer)) }
 }
 
-function open() {
-  window.history.replaceState(null, '', '/teacher/courses/c1/lessons/l1')
+// The address and how the last navigation changed it.
+const seen: { search?: string; type?: string } = {}
+function LocationProbe() {
+  const location = useLocation()
+  const type = useNavigationType()
+  useEffect(() => {
+    seen.search = location.search
+    seen.type = type
+  })
+  return null
+}
+
+function open(search = '') {
+  window.history.replaceState(
+    null,
+    '',
+    `/teacher/courses/c1/lessons/l1${search}`,
+  )
   return render(
     <MemoryRouter
       initialEntries={[
         {
           pathname: '/teacher/courses/c1/lessons/l1',
+          search,
           state: { title: 'Greetings', courseTitle: 'English B1' },
         },
       ]}
     >
+      <LocationProbe />
       <App />
     </MemoryRouter>,
   )
@@ -281,6 +304,8 @@ test('[web-content-structure/R9-S2] Each part is shown in order with its actions
   // when the teacher opens the lesson page at 80rem and wider
   open()
   const list = await outline()
+  // once the items of every part have answered (a part shows "Loading…" until then)
+  await waitFor(() => expect(screen.queryByText(en.ui.loading)).toBeNull())
 
   // then the list names the parts in order, each a heading of level 2
   expect(titles()).toEqual(['Vocabulary', 'Dialogues', 'Quiz'])
@@ -1194,4 +1219,96 @@ test('[web-content-structure/R12-S8] A failed reload after a delete keeps the ro
   fireEvent.click(within(main()).getByRole('button', { name: en.ui.tryAgain }))
   await waitFor(() => expect(within(main()).queryByRole('alert')).toBeNull())
   expect(titles()).toEqual(['Vocabulary', 'Quiz'])
+})
+
+function theory(id: string, position: number) {
+  return {
+    id,
+    type: 'theory',
+    title: null,
+    payload: { text: 'Hello' },
+    position,
+    version: 1,
+    createdAt: '',
+    updatedAt: '',
+  }
+}
+
+test('[web-content-items/R1-S32] A part created after the page loaded sends no items request', async () => {
+  // given a loaded part and an items route for the new part that would answer 500
+  setStored(vocabulary())
+  backend({
+    [`POST ${PARTS}`]: () => json(item('p9', 'Homework', 2), 201),
+    [`GET ${PARTS}/p9/items`]: () => problem(500, 'INTERNAL_ERROR'),
+  })
+  open()
+  await openCreate()
+  type('Homework')
+
+  // when the part is created
+  submit(en.parts.create.submit)
+
+  // then it appears and no items request is sent for it
+  await noDialog()
+  expect(titles()).toEqual(['Vocabulary', 'Homework'])
+  expect(calls('GET', `${PARTS}/p9/items`)).toHaveLength(0)
+  expect(calls('GET', `${PARTS}/p1/items`)).toHaveLength(1)
+})
+
+test('[web-content-items/R1-S33] A renamed or moved part keeps its items and its selected item', async () => {
+  for (const action of ['rename', 'move']) {
+    // given the item i2 of "Dialogues" in the address
+    setStored(vocabulary(), dialogues(), quiz())
+    backend({
+      [`GET ${PARTS}/p2/items`]: () => json([theory('i1', 1), theory('i2', 2)]),
+      [PATCH('p2')]: () => json(item('p2', 'Talks', 2)),
+      [MOVE('p2')]: moving('p2'),
+    })
+    const view = open('?item=i2')
+    await outline()
+
+    // when the part is renamed, or moved down
+    if (action === 'rename') {
+      const { dialog } = await openRename('Dialogues')
+      type('Talks')
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: en.parts.rename.submit }),
+      )
+      await noDialog()
+      await screen.findByRole('heading', { level: 2, name: 'Talks' })
+    } else {
+      fireEvent.click(button('Down: Dialogues'))
+      await waitFor(() => expect(calls('GET', PARTS)).toHaveLength(2))
+    }
+
+    // then no items request is sent again and ?item is unchanged
+    expect(calls('GET', `${PARTS}/p2/items`), action).toHaveLength(1)
+    expect(seen.search, action).toBe('?item=i2')
+    view.unmount()
+    cleanup()
+  }
+})
+
+test('[web-content-items/R1-S34] Deleting the part that holds the selected item clears the selection', async () => {
+  // given the item i2 of "Dialogues" selected in the address
+  setStored(vocabulary(), dialogues(), quiz())
+  backend({
+    [`GET ${PARTS}/p2/items`]: () => json([theory('i1', 1), theory('i2', 2)]),
+    [DELETE('p2')]: removing('p2'),
+  })
+  open('?item=i2')
+  await outline()
+  // the items of every part have answered (no row shows them yet)
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+  await openDelete('Dialogues')
+  expect(seen.search).toBe('?item=i2')
+
+  // when the part delete is confirmed
+  submit(en.parts.delete.confirm)
+
+  // then ?item is removed by replacing the entry
+  await noDialog()
+  expect(titles()).toEqual(['Vocabulary', 'Quiz'])
+  await waitFor(() => expect(seen.search).toBe(''))
+  expect(seen.type).toBe('REPLACE')
 })

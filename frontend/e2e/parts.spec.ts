@@ -36,6 +36,11 @@ async function mockLessonPage(page: Page) {
   await page.route('**/api/teacher/courses/c1/lessons', (route) =>
     route.fulfill({ json: lessons }),
   )
+  // Every part holds no items (the page asks for each part's items).
+  await page.route(
+    '**/api/teacher/courses/c1/lessons/*/parts/*/items',
+    (route) => route.fulfill({ json: [] }),
+  )
   await page.route('**/api/teacher/courses/c1/lessons/l1/parts', (route) =>
     route.fulfill({ json: parts }),
   )

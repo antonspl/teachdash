@@ -392,6 +392,11 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the lesson page and 
   await page.route('**/api/teacher/courses/c1/lessons', (route) =>
     route.fulfill({ json: [{ id: 'l1', title: longTitle, position: 1 }] }),
   )
+  // Every part holds no items (the page asks for each part's items).
+  await page.route(
+    '**/api/teacher/courses/c1/lessons/*/parts/*/items',
+    (route) => route.fulfill({ json: [] }),
+  )
   await page.route('**/api/teacher/courses/c1/lessons/l1/parts', (route) =>
     route.request().method() === 'GET'
       ? route.fulfill({

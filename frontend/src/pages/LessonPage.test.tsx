@@ -117,6 +117,19 @@ function backend(routes: Record<string, Route> = {}) {
     'teacher/courses/c1/lessons/l2/parts': () =>
       json([row('p9', 'Prices', 1), row('p10', 'Bargaining', 2)]),
     'teacher/courses/c1/lessons/l3/parts': () => json([]),
+    // Every part of the lessons answers an empty item list unless a test says otherwise.
+    ...Object.fromEntries(
+      [
+        'l1/parts/p1',
+        'l1/parts/p2',
+        'l1/parts/p3',
+        'l2/parts/p9',
+        'l2/parts/p10',
+      ].map((part) => [
+        `teacher/courses/c1/lessons/${part}/items`,
+        () => json([]),
+      ]),
+    ),
     ...routes,
   }
   fetchMock.mockImplementation((url: string) => {
@@ -150,7 +163,12 @@ function LocationProbe() {
 }
 
 function open(path: string, state?: unknown) {
-  const entry: InitialEntry = { pathname: path, state }
+  const [pathname, query] = path.split('?')
+  const entry: InitialEntry = {
+    pathname,
+    search: query === undefined ? '' : `?${query}`,
+    state,
+  }
   return render(
     <MemoryRouter initialEntries={[entry]}>
       <App />
@@ -544,6 +562,10 @@ test('[web-content-structure/R9-S10] "Hide" collapses the tree and "Show lessons
   const view = open(lessonPath, linkState)
   await screen.findByRole('heading', { level: 1 })
   await screen.findByRole('list', { name: en.parts.listLabel })
+  // every part's items have answered and their effects have run: a render that is still
+  // waiting for its effects would run the focus the press asks for before its own render
+  await waitFor(() => expect(screen.queryByText(en.ui.loading)).toBeNull())
+  await act(async () => undefined)
 
   // when the teacher presses "Hide"
   fireEvent.click(treeButton(en.tree.hide))
@@ -805,4 +827,157 @@ test('[web-content-structure/R9-S13] On phones there is no tree and the back but
   )
   await waitFor(() => expect(h1().textContent).toBe('English B1'))
   await waitFor(() => expect(document.activeElement).toBe(h1()))
+})
+
+const itemsOf = (part: string, lesson = 'l1') =>
+  `teacher/courses/c1/lessons/${lesson}/parts/${part}/items`
+
+test('[web-content-items/R1-S5] A part whose items are loading shows "Loading…" while another shows its answer', async () => {
+  // given the items request of "Vocabulary" held and the one of "Dialogues" answering
+  const vocabulary = held(() => json([]))
+  backend({ [itemsOf('p1')]: vocabulary.route })
+
+  // when the teacher opens the lesson page
+  open(lessonPath, linkState)
+  const list = await screen.findByRole('list', { name: en.parts.listLabel })
+
+  // then the body of "Vocabulary" is busy with "Loading…" and its head shows its actions
+  const first = within(list).getAllByRole('listitem')[0]
+  const body = within(first).getByText(en.ui.loading).parentElement
+  expect(body?.getAttribute('aria-busy')).toBe('true')
+  expect(
+    within(first).getByRole('button', { name: 'Rename: Vocabulary' }),
+  ).toBeTruthy()
+  // and "Dialogues" has no loading text, so the page is not blocked as a whole
+  const second = within(list).getAllByRole('listitem')[1]
+  await waitFor(() =>
+    expect(within(second).queryByText(en.ui.loading)).toBeNull(),
+  )
+  expect(
+    within(second).getByRole('button', { name: 'Rename: Dialogues' }),
+  ).toBeTruthy()
+
+  vocabulary.release()
+  await waitFor(() =>
+    expect(within(first).queryByText(en.ui.loading)).toBeNull(),
+  )
+})
+
+test('[web-content-items/R1-S6] A part whose items failed shows an alert and recovers with "Try again"', async () => {
+  // given the items request of "Vocabulary" failing and the one of "Dialogues" answering
+  let broken = true
+  backend({
+    [itemsOf('p1')]: () => (broken ? problem(500, 'INTERNAL_ERROR') : json([])),
+  })
+
+  // when the teacher opens the lesson page
+  open(lessonPath, linkState)
+  const list = await screen.findByRole('list', { name: en.parts.listLabel })
+  const first = within(list).getAllByRole('listitem')[0]
+  const alert = await within(first).findByRole('alert')
+
+  // then "Vocabulary" shows the alert with a secondary "Try again" and its actions
+  expect(alert.textContent).toBe(en.items.loadFailed)
+  const retry = within(first).getByRole('button', { name: en.ui.tryAgain })
+  expect(
+    within(first).getByRole('button', { name: 'Rename: Vocabulary' }),
+  ).toBeTruthy()
+  // and "Dialogues" is unaffected
+  expect(
+    within(within(list).getAllByRole('listitem')[1]).queryByRole('alert'),
+  ).toBeNull()
+
+  // after the backend recovers "Try again" brings the items back and the alert goes
+  broken = false
+  retry.focus()
+  fireEvent.click(retry)
+  await waitFor(() => expect(within(first).queryByRole('alert')).toBeNull())
+  expect(
+    within(first).queryByRole('button', { name: en.ui.tryAgain }),
+  ).toBeNull()
+  // focus was on the removed button: it stays in the part (its head, until "Add item" exists)
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      within(first).getByRole('heading', { level: 2 }),
+    ),
+  )
+})
+
+test('[web-content-items/R3-S26] A part move holds the item retry, and an item retry holds the part actions', async () => {
+  // given "Vocabulary" failed to load its items and a part move is held
+  let broken = true
+  const move = held(() => json({ ...partsOfL1[0], position: 2 }))
+  backend({
+    [itemsOf('p1')]: () => (broken ? problem(500, 'INTERNAL_ERROR') : json([])),
+    'teacher/courses/c1/lessons/l1/parts/p2/position': move.route,
+  })
+  open(lessonPath, linkState)
+  const list = await screen.findByRole('list', { name: en.parts.listLabel })
+  const first = within(list).getAllByRole('listitem')[0]
+  const retry = await within(first).findByRole('button', {
+    name: en.ui.tryAgain,
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Up: Dialogues' }))
+  const before = fetchMock.mock.calls.length
+
+  // when the teacher presses "Try again" while the move is held
+  broken = false
+  fireEvent.click(retry)
+
+  // then no items request is sent
+  expect(fetchMock.mock.calls.length).toBe(before)
+  expect(within(first).getByRole('alert')).toBeTruthy()
+})
+
+test('[web-content-items/R3-S26] While an item retry runs the part actions are ignored', async () => {
+  // given "Vocabulary" failed and its retry is held
+  let first = true
+  const retried = held(() => json([]))
+  backend({
+    [itemsOf('p1')]: () => {
+      if (first) {
+        first = false
+        return problem(500, 'INTERNAL_ERROR')
+      }
+      return retried.route()
+    },
+  })
+  open(lessonPath, linkState)
+  const list = await screen.findByRole('list', { name: en.parts.listLabel })
+  const head = within(list).getAllByRole('listitem')[0]
+  fireEvent.click(
+    await within(head).findByRole('button', { name: en.ui.tryAgain }),
+  )
+  const before = fetchMock.mock.calls.length
+
+  // when the teacher presses part buttons meanwhile
+  fireEvent.click(screen.getByRole('button', { name: 'Down: Vocabulary' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Rename: Dialogues' }))
+
+  // then no request is sent and no dialog opens
+  expect(fetchMock.mock.calls.length).toBe(before)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  retried.release()
+  await waitFor(() => expect(within(head).queryByRole('alert')).toBeNull())
+
+  // and the part actions act again once the answer has returned
+  fireEvent.click(screen.getByRole('button', { name: 'Rename: Dialogues' }))
+  expect(await screen.findByRole('dialog')).toBeTruthy()
+})
+
+test('[web-content-structure/R9-S12] The pick of a part keeps the search string of the address', async () => {
+  // given a link that carries a part and an address with ?item
+  backend()
+  open(`${lessonPath}?item=i2`, { ...linkState, partId: 'p2' })
+
+  // when the parts have loaded and the pick has run
+  await screen.findByRole('list', { name: en.parts.listLabel })
+
+  // then the state is cleared and the search string stays
+  await waitFor(() =>
+    expect(
+      (seen.location?.state as { partId?: string }).partId,
+    ).toBeUndefined(),
+  )
+  expect(seen.location?.search).toBe('?item=i2')
 })
