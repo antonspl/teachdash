@@ -15,7 +15,7 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 ## 3. CI
 
 - [x] 3.1 `ci.yml` job `backend`: step `./gradlew spotlessCheck` (working directory `backend`) before `Test`. Proof: the CI run of the PR shows the step green, and the negative control of 1.1 (`spotlessCheck` fails on unformatted code and `check` runs it) is quoted.
-- [x] 3.2 `ci.yml` job `e2e`: delete `PROJECT_ARGS`, its `env` block and comment, and the argument; add `timeout-minutes: 5` to "Install browsers". Proof: the quoted diff lines of `timeout-minutes: 5` on "Install browsers" and of the removed `PROJECT_ARGS`; `grep -n PROJECT_ARGS .github/workflows/ci.yml` is empty; the CI run shows all 3 Playwright projects; the last `main` run time of the job is noted against the 10-minute step limit.
+- [ ] 3.2 `ci.yml` job `e2e`: add `timeout-minutes: 5` to "Install browsers"; the "Run Playwright" step and job `e2e` timeouts go back to the `main` values (10 and 20 minutes) and `PROJECT_ARGS` stays as on `main` (engineer decision 7, D11 withdrawn). Proof: the quoted diff line of `timeout-minutes: 5`; `git diff origin/main -- .github/workflows/ci.yml` shows no `PROJECT_ARGS` change and no e2e timeout change.
 - [x] 3.3 `ci.yml` job `coverage`: step with `git fetch --depth=1 origin +refs/heads/main:refs/remotes/origin/main` (the log prints the `origin/main` sha), `scripts/check-migration-order.sh`, `scripts/test-check-migration-order.sh`; both scripts in the shellcheck list. Proof: the CI run shows the new step green; `grep -n 'check-migration-order' .github/workflows/ci.yml` shows both scripts in the shellcheck list.
 
 ## 4. Scripts
@@ -25,6 +25,6 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 
 ## 5. Docs and proofs
 
-- [x] 5.1 `CONTRIBUTING.md`: section "Backend formatting" (run `./gradlew spotlessApply` before every commit that touches Java); the migration numbering rule in "Git"; the "CI" paragraph (a format failure is not expected red; the old exception list and the new text do not contradict). Proof: the PR diff quotes the new text; no stale "desktop Chromium only" text is left (`grep` in `CONTRIBUTING.md` and `ci.yml`).
+- [ ] 5.1 `CONTRIBUTING.md`: section "Backend formatting" (run `./gradlew spotlessApply` before every commit that touches Java); the migration numbering rule in "Git"; the "CI" paragraph (a format failure is not expected red; the old exception list and the new text do not contradict). Proof: the PR diff quotes the new text; the "CI" paragraph keeps the sentence that pull requests run Playwright on desktop Chromium only and `main` runs all 3 projects.
 - [x] 5.2 `openspec validate ci-build-tooling --strict` passes. A pass for a change with no deltas is not assumed: run it in the code phase; if it errors on missing deltas, the proof is `openspec validate --all --strict` instead.
 - [ ] 5.3 Write the proofs of groups 1-5 to the PR block "Proofs" with `scripts/flow/pr-block proofs <file>`. Proof: the block is in the PR description.
