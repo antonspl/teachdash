@@ -336,7 +336,7 @@ ci_read() {
 # A report ends with exactly one fenced block labelled findings that holds JSON (see
 # .agents/roles/snippets/report-format.md); prose is never parsed. parse_report prints one tag
 # line per element: H <sha> (the head, or the end of the range), F <id> <severity> <mark>,
-# Q <id>, C <ids>, S, R (a non-empty red), G <a..b> (the range, when the report has one),
+# Q <id>, C <ids>, S, R <text> (a non-empty red), G <a..b> (the range, when the report has one),
 # A <text> (a non-empty reapproval). A problem goes to stderr and returns 1.
 parse_report() {
   local file=$1 line in_fence=0 fences=0 json="" err
@@ -389,7 +389,7 @@ parse_report() {
     (.questions[] | "Q \(.id)"),
     (if (.closes | length) > 0 then "C " + (.closes | join(" ")) else empty end),
     "S",
-    (if ((.red // "") | gsub("[[:space:]]"; "") | length) > 0 then "R" else empty end),
+    (if ((.red // "") | gsub("[[:space:]]"; "") | length) > 0 then "R " + (.red | gsub("^[[:space:]]+|[[:space:]]+$"; "")) else empty end),
     (if has("range") then "G " + .range else empty end),
     (if ((.reapproval // "") | gsub("[[:space:]]"; "") | length) > 0 then "A " + (.reapproval | gsub("^[[:space:]]+|[[:space:]]+$"; "")) else empty end)'
 }

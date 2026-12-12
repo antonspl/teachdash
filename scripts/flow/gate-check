@@ -11,9 +11,10 @@
 # the commits after the last code request touch only bookkeeping files, ci-ok is green.
 # --diff-checked (gate-approve) accepts low fix-in-pr and low fix-in-spec findings, up to 150 lines.
 # CI is read from the newest pull_request run of ci.yml for the head (ci_read in lib.sh); the
-# spec and tests gates read no CI. The tests gate needs the report's `red` field, or, for a
+# spec and tests gates read no CI. The tests gate needs a reviewer report's `red` field of the
+# form "<n> failing, all new" with n above 0 (another role's red does not count), or, for a
 # re-request after pass 2 (only files under backend/src/test/, an earlier tests approval in
-# the state file), `reapproval` equal to "tests changed after pass 2" and the request range.
+# the state file or the PR), `reapproval` equal to "tests changed after pass 2" and the request range.
 # Exit: 0 all checks pass; 1 a check failed; 2 only a `CHECK diff` is left (low
 # findings fixed without a re-review: read the printed diff range, then decide);
 # 3 CI is still running after FLOW_CI_WAIT seconds (default 60, polled every 30 s, never sleeping past it).
@@ -131,7 +132,8 @@ open_rounds() {
 
 expected_dir=$(cd "$top/.agents/reports/$change" 2>/dev/null && pwd -P || true)
 roles=" "
-has_red=0
+red_text=""
+red_other=0
 report_range=""
 reapproval=""
 for path in "$@"; do
@@ -232,7 +234,11 @@ for path in "$@"; do
         F) case $c in issue) ;; *) open="$open$a/$b/$c/$n " ;; esac ;;
         Q) open="$open$a/-/question/$n " ;;
         H) reviewed=$a ;;
-        R) [ "$n" -ne "$round" ] || has_red=1 ;;
+        R)
+          if [ "$n" -eq "$round" ]; then
+            if [ "$role" = reviewer ]; then red_text="$a${b:+ $b}${c:+ $c}"; else red_other=1; fi
+          fi
+          ;;
         G) [ "$n" -ne "$round" ] || report_range=$a ;;
         A) [ "$n" -ne "$round" ] || reapproval="$a${b:+ $b}${c:+ $c}" ;;
       esac
@@ -319,20 +325,41 @@ if [ "$gate" != archived ]; then
   [ "$found" = 1 ] || fail "no report of $want for the $gate gate"
 fi
 
-# (2a) The tests gate: the red proof, or a re-approval after pass 2 (design D15, D20).
+# (2a) The tests gate: the red proof, or a re-approval after pass 2 (design D15, D20, D25-D30).
 if [ "$gate" = tests ]; then
   reapproval_text="tests changed after pass 2"
+  # An earlier tests approval: in the state file log, or one gate-status reports for the PR
+  # (the engineer's own comment, which gate-approve never logs).
+  earlier_approval=0
+  if [ -n "$issue" ] && tests_log=$(state_get "$state_file" "$issue" approved 2>/dev/null) &&
+    printf '%s\n' "$tests_log" | sed 's/; /\n/g' | grep -q '^tests: approved'; then
+    earlier_approval=1
+  elif "$here/gate-status" "$pr" 2>/dev/null | grep '^tests:' | grep -q 'approved by'; then
+    earlier_approval=1
+  fi
+  red_re='^([0-9]+) failing, all new$'
   if [ -z "$reapproval" ]; then
-    if [ "$has_red" = 1 ]; then pass "the report has a red proof"; else fail "no report has a red proof (red field)"; fi
+    if [ "$earlier_approval" = 1 ]; then
+      fail "re-approval needed: earlier tests approval exists; set reapproval to \"$reapproval_text\" with the request range (a red field alone is not accepted)"
+    elif [ -n "$red_text" ]; then
+      if [[ $red_text =~ $red_re ]] && [ $((10#${BASH_REMATCH[1]})) -gt 0 ]; then
+        pass "the reviewer report has a red proof ($red_text)"
+      else
+        fail "red is \"$red_text\", not \"<n> failing, all new\" with n above 0"
+      fi
+    elif [ "$red_other" = 1 ]; then
+      fail "the red field counts only in a reviewer report"
+    else
+      fail "no report has a red proof (red field)"
+    fi
   elif [ "$reapproval" != "$reapproval_text" ]; then
     fail "reapproval is \"$reapproval\", not \"$reapproval_text\""
   elif [ "$range_ok" = 0 ]; then
     fail "re-approval needs a request range that ends at the pushed head"
   else
     reapproval_bad=""
-    if [ -z "$issue" ] || ! tests_log=$(state_get "$state_file" "$issue" approved 2>/dev/null) ||
-      ! printf '%s\n' "$tests_log" | sed 's/; /\n/g' | grep -q '^tests: approved'; then
-      reapproval_bad="no earlier tests approval in the state file"
+    if [ "$earlier_approval" = 0 ]; then
+      reapproval_bad="no earlier tests approval (state file or PR)"
     fi
     req_a_full=$(git rev-parse --verify -q "$req_a^{commit}" || true)
     rep_a="" rep_b=""

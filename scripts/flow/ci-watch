@@ -4,7 +4,8 @@
 #   CI expected red (backend)         exit 0 (tests gate, only the backend job failed, in its Test step)
 #   CI FAIL backend (infrastructure)  exit 1 (tests gate, only backend failed, in a step other than Test)
 #   CI FAIL <jobs>                    exit 1 (failed jobs, or ci-ok alone)
-#   CI FAIL timeout (<reason>)        exit 1 (still running or no run at the limit)
+#   CI FAIL timeout (<reason>)        exit 1 (still running, no run or gh error at the limit)
+#   CI FAIL could not read the CI runs (5 times in a row)   exit 1 (gh failed in 5 polls in a row)
 #   CI FAIL head moved <sha>          exit 1 (the PR head changed since the start)
 #   CI FAIL rerun failed              exit 1 (gh run rerun failed)
 # A bad argument or an unknown gate is a usage error (exit 2).
@@ -14,7 +15,8 @@
 # all-green run prints `CI green`: the red proof is the reviewer's `red` field.
 # One rerun is made when the run is completed, on attempt 1, and a failed step is an
 # infrastructure step (image pull, install, stack start). A cancelled run is not a
-# failure: the poll goes on until the limit.
+# failure: the poll goes on until the limit. A failed gh read is a poll with the reason
+# `gh error`; a successful poll resets the count of failed polls in a row.
 set -euo pipefail
 
 usage() {
@@ -61,16 +63,34 @@ infra_step() {
   return 1
 }
 
-head0=$(read_head) || fail "could not read the PR head"
+head0=""
 waited=0
 rerun_done=0
 reason="no run"
+gh_errors=0
+max_gh_errors=5
+
+# One poll ends: the limit, or sleep.
+tick() {
+  [ "$waited" -lt "$limit" ] || fail "timeout ($reason)"
+  sleep "$interval"
+  waited=$((waited + interval))
+}
+
+# A gh read failed: this poll counts as failed.
+gh_failed() {
+  gh_errors=$((gh_errors + 1))
+  [ "$gh_errors" -lt "$max_gh_errors" ] || fail "could not read the CI runs ($max_gh_errors times in a row)"
+  reason="gh error"
+  tick
+}
 
 while :; do
-  head=$(read_head) || fail "could not read the PR head"
+  head=$(read_head) || { gh_failed; continue; }
+  [ -n "$head0" ] || head0=$head
   [ "$head" = "$head0" ] || fail "head moved $head"
   run=$(gh run list --workflow ci.yml --commit "$head" --event pull_request \
-    --json databaseId,status,conclusion,createdAt --jq "$RUN_JQ") || fail "could not read the CI runs"
+    --json databaseId,status,conclusion,createdAt --jq "$RUN_JQ") || { gh_failed; continue; }
   reason="no run"
   if [ -n "$run" ]; then
     reason="running"
@@ -78,7 +98,7 @@ while :; do
     if [ "$status" = completed ] && [ "$conclusion" = cancelled ]; then
       reason="cancelled"
     elif [ "$status" = completed ]; then
-      view=$(gh run view "$id" --json jobs,attempt --jq "$VIEW_JQ") || fail "could not read the CI jobs"
+      view=$(gh run view "$id" --json jobs,attempt --jq "$VIEW_JQ") || { gh_failed; continue; }
       attempt=$(printf '%s\n' "$view" | sed -n '1s/^attempt\t//p')
       # After a rerun the old attempt can still be listed for a moment.
       if [ "$rerun_done" = 1 ] && [ "${attempt:-1}" -lt 2 ]; then
@@ -118,7 +138,6 @@ while :; do
       fi
     fi
   fi
-  [ "$waited" -lt "$limit" ] || fail "timeout ($reason)"
-  sleep "$interval"
-  waited=$((waited + interval))
+  gh_errors=0
+  tick
 done
