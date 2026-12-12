@@ -240,3 +240,32 @@ test('[web-content-items/R3-S26] The one guard excludes item requests and part a
   expect(result.current.busy()).toBe(false)
   expect(result.current.hold()).toBeDefined()
 })
+
+test('[web-content-items/R2-S28] A created item appended under the stale-list notice keeps the notice', async () => {
+  // given "Vocabulary" with A, B, C whose reload after a move failed: the rows stay under
+  // the notice "reloadFailed"
+  let failing = false
+  backend({
+    [items('p1')]: () =>
+      failing
+        ? json({ status: 500, code: 'INTERNAL_ERROR' }, 500)
+        : json([theory('a', 1), theory('b', 2), theory('c', 3)]),
+  })
+  const { result } = hook([vocabulary])
+  await waitFor(() => expect(result.current.of('p1')?.status).toBe('ready'))
+  failing = true
+  await act(async () => {
+    await result.current.reload('p1')
+  })
+  expect(result.current.of('p1')).toMatchObject({ notice: 'reloadFailed' })
+
+  // when a created item D is appended
+  act(() => result.current.append('p1', theory('d', 4)))
+
+  // then the notice stays above the rows and D is the last row
+  expect(result.current.of('p1')).toMatchObject({
+    status: 'ready',
+    notice: 'reloadFailed',
+    items: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }],
+  })
+})

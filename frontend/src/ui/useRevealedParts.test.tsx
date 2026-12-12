@@ -325,3 +325,30 @@ test('[web-content-structure/R9-S29] When the three sources name two parts only 
 
   expect(visibleHeads()).toBe('p1 p3')
 })
+
+test('[web-content-structure/R9-S40] A pointer press on a head revealed only by keyboard focus keeps the head, also where the pressed button takes no focus', () => {
+  for (const takesFocus of [true, false]) {
+    // given the head of the second part revealed only by keyboard focus on its row
+    keyboard = true
+    render(<Harness kinds={items3} />)
+    focusKey('Row p2')
+    expect(visibleHeads()).toBe('p2')
+
+    // when the pointer is pressed on that head's "Rename": Chromium and Firefox focus the
+    // button with no ring, Safari focuses nothing, so focus leaves the parts
+    keyboard = false
+    const rename = button('Rename p2')
+    fireEvent.pointerDown(rename)
+    if (takesFocus) act(() => rename.focus())
+    else act(() => button('Row p2').blur())
+
+    // then the head stays rendered under the pressed button
+    expect(rename.isConnected).toBe(true)
+    expect(visibleHeads()).toBe('p2')
+
+    // and it is held as the part of the last action once focus is elsewhere
+    act(() => button('after').focus())
+    expect(visibleHeads()).toBe('p2')
+    cleanup()
+  }
+})

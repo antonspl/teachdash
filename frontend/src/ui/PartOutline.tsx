@@ -1,4 +1,9 @@
-import type { FocusEventHandler, ReactNode, Ref } from 'react'
+import type {
+  FocusEventHandler,
+  PointerEventHandler,
+  ReactNode,
+  Ref,
+} from 'react'
 import styles from './PartOutline.module.css'
 
 // The outline's list of parts, named by the caller ("Parts").
@@ -6,12 +11,14 @@ export function PartList({
   label,
   onFocus,
   onBlur,
+  onPointerDown,
   children,
 }: {
   label: string
-  // The focus handlers of the reveal rule (`useRevealedParts`): focus events bubble here.
+  // The handlers of the reveal rule (`useRevealedParts`): focus and pointer events bubble here.
   onFocus?: FocusEventHandler
   onBlur?: FocusEventHandler
+  onPointerDown?: PointerEventHandler
   children: ReactNode
 }) {
   return (
@@ -20,6 +27,7 @@ export function PartList({
       className={styles.list}
       onFocus={onFocus}
       onBlur={onBlur}
+      onPointerDown={onPointerDown}
     >
       {children}
     </ul>
@@ -30,7 +38,8 @@ export function PartList({
 // delete move focus here), "Delete" at the right of the first line and the other actions on
 // a second line. The tab order is the visual order, so `deleteAction` comes first. A head
 // that is not `revealed` renders neither line: the buttons are not in the tab order or the
-// accessibility tree, and the line's space is not kept (R9-S17).
+// accessibility tree, and the line's space is not kept (R9-S17). Both lines carry
+// `data-head-actions`, so the reveal rule knows a press on them (R9-S40).
 export function PartHead({
   partId,
   revealed,
@@ -64,11 +73,15 @@ export function PartHead({
           {count ? <span className={styles.count}>{count}</span> : null}
         </div>
         {revealed && deleteAction ? (
-          <div className={styles.delete}>{deleteAction}</div>
+          <div className={styles.delete} data-head-actions="">
+            {deleteAction}
+          </div>
         ) : null}
       </div>
       {revealed && actions ? (
-        <div className={styles.actions}>{actions}</div>
+        <div className={styles.actions} data-head-actions="">
+          {actions}
+        </div>
       ) : null}
       {body ? (
         <div className={styles.body} aria-busy={busy || undefined}>

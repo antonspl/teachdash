@@ -2215,19 +2215,16 @@ test('[web-content-structure/R9-S24] The part of an added item shows its actions
     .toEqual(['Vocabulary', 'Dialogues'])
 })
 
-test('[web-content-items/R2-S16] A failed create (500, 404, no answer) keeps the panel open with a banner under the entry, focus on the pressed entry, and adds no row', async ({
+test('[web-content-items/R2-S16] A failed create (500, no answer) keeps the panel open with a banner under the entry, focus on the pressed entry, and adds no row', async ({
   page,
 }) => {
   await openLesson(page, [item('i1', 'Hello', 1)])
-  const modes = ['500', '404', 'network'] as const
+  // a create answered 404 reloads the parts list (R2-S27)
+  const modes = ['500', 'network'] as const
   const bodies = await mockCreate(page, (route, count) => {
     const mode = modes[count - 1]
     if (mode === 'network') return route.abort('failed')
-    return route.fulfill(
-      mode === '500'
-        ? problemOf(500, 'INTERNAL_ERROR')
-        : problemOf(404, 'NOT_FOUND'),
-    )
+    return route.fulfill(problemOf(500, 'INTERNAL_ERROR'))
   })
   await addOf(page).click()
   const entry = pickerEntry(page)
@@ -3325,4 +3322,211 @@ test('[web-content-structure/R9-S25] The part of a deleted item stays shown as t
 
   await expect(headButton(page, 'Rename', 'Dialogues')).toBeVisible()
   await expect(headButton(page, 'Rename', 'Vocabulary')).toBeVisible()
+})
+
+// ---- Fixes of the final review: a part gone under an item request, a selection kept,
+// the stale-list alert kept ----
+
+const wordsParts: MockPart[] = [
+  { id: 'p1', title: 'Vocabulary', items: 2 },
+  { id: 'p2', title: 'Words', items: 3 },
+  { id: 'p3', title: 'Dialogues', items: 2 },
+]
+
+// "Words" deleted in another tab: every request under it answers 404 and the parts list no
+// longer holds it; `lessonGone`: the whole lesson is deleted, so the parts list answers 404.
+async function deleteWords(page: Page, lessonGone: boolean) {
+  const sent = { parts: 0, words: 0 }
+  await page.route(/\/lessons\/l1\/parts\/p2\/items(\/.*)?$/, (route) => {
+    if (route.request().method() === 'GET') sent.words++
+    return route.fulfill(problemOf(404, 'NOT_FOUND'))
+  })
+  await page.route(/\/lessons\/l1\/parts$/, (route) => {
+    sent.parts++
+    return lessonGone
+      ? route.fulfill(problemOf(404, 'NOT_FOUND'))
+      : route.fulfill({
+          json: [
+            { id: 'p1', title: 'Vocabulary', position: 1 },
+            { id: 'p3', title: 'Dialogues', position: 2 },
+          ],
+        })
+  })
+  return sent
+}
+
+// "Words" left the outline with the message and focus of R11-S11, or the lesson is not found
+// (R9-S6); no alert or banner whose "Try again" can never succeed is left.
+async function expectWordsGone(
+  page: Page,
+  sent: { parts: number },
+  lessonGone: boolean,
+  run: string,
+) {
+  if (lessonGone) {
+    await expect(page.getByText(en.parts.lessonNotFound), run).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1 }), run).toBeFocused()
+  } else {
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Words' }),
+      run,
+    ).toHaveCount(0)
+    await expect(
+      page.getByRole('list', { name: 'Items in “Words”' }),
+      run,
+    ).toHaveCount(0)
+    await expect(
+      page.getByRole('alert').filter({ hasText: en.parts.errors.gone }),
+      run,
+    ).toBeVisible()
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Dialogues' }),
+      run,
+    ).toBeFocused()
+  }
+  expect(sent.parts, run).toBe(1)
+  await expect(page.getByText(en.items.loadFailed), run).toHaveCount(0)
+  await expect(page.getByText(en.errors.generic), run).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: en.ui.tryAgain }),
+    run,
+  ).toHaveCount(0)
+}
+
+test('[web-content-items/R2-S27] A create answered 404 reloads the parts list: a gone part leaves with its picker, a gone lesson is not found', async ({
+  page,
+}) => {
+  for (const lessonGone of [false, true]) {
+    const run = lessonGone ? 'lesson gone' : 'part gone'
+    // given "Vocabulary", "Words" and "Dialogues" at 1280 with the picker of "Words" open
+    await page.unrouteAll({ behavior: 'wait' })
+    await openParts(page, wordsParts)
+    await addOf(page, 'p2').click()
+    await expect(pickerList(page)).toBeVisible()
+    // and "Words" (or the lesson) deleted in another tab
+    const sent = await deleteWords(page, lessonGone)
+
+    // when the teacher picks "Theory"
+    await pickerEntry(page).click()
+
+    // then the parts list is requested again and "Words" leaves with its picker
+    await expect(pickerList(page), run).toHaveCount(0)
+    await expectWordsGone(page, sent, lessonGone, run)
+  }
+})
+
+test('[web-content-items/R3-S28] A part that is gone when its item is moved or deleted leaves the outline', async ({
+  page,
+}) => {
+  const runs = [
+    ['move', false],
+    ['delete', false],
+    ['move', true],
+  ] as const
+  for (const [action, lessonGone] of runs) {
+    const run = `${action}${lessonGone ? ', lesson gone' : ''}`
+    // given the second item of "Words" selected at 1280, and "Words" deleted in another tab
+    await page.unrouteAll({ behavior: 'wait' })
+    await openParts(page, wordsParts, 1280, '?item=p2-i2')
+    await expect(upOf(page)).toBeEnabled()
+    const sent = await deleteWords(page, lessonGone)
+
+    // when the teacher presses "Up", or confirms "Delete item"
+    if (action === 'move') {
+      await upOf(page).click()
+    } else {
+      await deleteOf(page).click()
+      await confirmOf(page).click()
+    }
+
+    // then the items of "Words" were requested again, and on their 404 the parts list
+    await expectWordsGone(page, sent, lessonGone, run)
+    expect(sent.words, run).toBe(1)
+  }
+})
+
+test('[web-content-items/R3-S29] A move answered 404 after another item was selected keeps that selection', async ({
+  page,
+}) => {
+  // given A and B, A selected and already deleted in another tab, and the move held
+  const held = gate()
+  const server = await openMovable(page, {
+    rows: [item('i1', 'Item A', 1), item('i2', 'Item B', 2)],
+    query: '?item=i1',
+    patch: async (route) => {
+      await held.opened
+      await route.fulfill(problemOf(404, 'NOT_FOUND'))
+    },
+    list: (route) => route.fulfill({ json: [item('i2', 'Item B', 1)] }),
+  })
+
+  // when the teacher presses "Down", then clicks the row of B, then the move answers 404
+  await downOf(page).click()
+  await rowsOf(page).nth(1).click()
+  await expect(page).toHaveURL(/\?item=i2$/)
+  held.release()
+
+  // then the row of A is removed and the list is requested again, with the alert of R3-S13
+  await expect(rowsOf(page)).toHaveCount(1)
+  await expect.poll(() => server.lists).toBe(2)
+  await expect(part(page, 'p1').getByRole('alert')).toHaveText(
+    en.items.errors.gone,
+  )
+  // but B stays selected, shown in the pane, with focus on its row
+  await expect(page).toHaveURL(/\?item=i2$/)
+  await expect(rowsOf(page).first()).toHaveAttribute('aria-current', 'true')
+  await positionLine(page, 'Item 1 of 1 in “Vocabulary”')
+  await expect(rowsOf(page).first()).toBeFocused()
+})
+
+test('[web-content-items/R2-S28] A create under the stale-list alert keeps the alert, and "Try again" shows the backend\'s order', async ({
+  page,
+}) => {
+  // given A, B, C with B moved down, the move answered and the list request after it failing
+  let failing = true
+  await openMovable(page, {
+    list: (route) =>
+      failing
+        ? route.fulfill(problemOf(500, 'INTERNAL_ERROR'))
+        : route.fulfill({
+            json: [
+              item('i1', 'Item A', 1),
+              item('i3', 'Item C', 2),
+              item('i2', 'Item B', 3),
+              item('i4', 'Item D', 4),
+            ],
+          }),
+  })
+  await mockCreate(page, (route) =>
+    route.fulfill({ status: 201, json: item('i4', 'Item D', 4) }),
+  )
+  await downOf(page).click()
+  const alert = part(page, 'p1').getByRole('alert')
+  await expect(alert).toContainText(en.items.loadFailed)
+  expect(await orderOf(page)).toEqual(['Item A', 'Item B', 'Item C'])
+  const order = async () =>
+    (await rowTexts(page)).map((text) => text.match(/Item [A-D]/)?.[0])
+
+  // when the teacher picks "Theory" and the create answers 201 with D
+  await addOf(page).click()
+  await pickerEntry(page).click()
+
+  // then the alert and its "Try again" stay above the rows and D is added last
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(rowsOf(page)).toHaveCount(4)
+  await expect(alert).toContainText(en.items.loadFailed)
+  const retry = part(page, 'p1').getByRole('button', { name: en.ui.tryAgain })
+  await expect(retry).toBeVisible()
+  expect(await order()).toEqual(['Item A', 'Item B', 'Item C', 'Item D'])
+  await expect(part(page, 'p1').getByText(/^4\sitems$/)).toBeVisible()
+  // and D is selected and focused as in R2-S14
+  await expect(page).toHaveURL(/\?item=i4$/)
+  await expect(rowsOf(page).nth(3)).toHaveAttribute('aria-current', 'true')
+  await expect(pane(page).getByRole('heading', { level: 2 })).toBeFocused()
+
+  // and "Try again" shows the backend's order
+  failing = false
+  await retry.click()
+  await expect(alert).toHaveCount(0)
+  await expect.poll(order).toEqual(['Item A', 'Item C', 'Item B', 'Item D'])
 })

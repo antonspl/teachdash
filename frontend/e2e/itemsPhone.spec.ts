@@ -786,3 +786,43 @@ test('[web-content-items/R3-S23] On a phone an item that is gone when it is move
   await expect(page.getByRole('alert')).toHaveText(en.items.errors.gone)
   await expectOutlineAfterGone(page, entries)
 })
+
+test('[web-content-items/R1-S37] On phones a tapped row focuses the item heading after a picker or a move alert', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL)
+  // a move answers 500, so its alert shows in the editor view (R3-S11)
+  await page.route(`${itemsUrl('p1')}/*/position`, (route) =>
+    route.fulfill(problemOf(500, 'INTERNAL_ERROR')),
+  )
+  await page.goto(LESSON)
+  await expect(rowsOf(page)).toHaveCount(2)
+  const heading = page.getByRole('heading', { level: 2, name: 'Theory' })
+
+  // given the inline panel of "Add item" open
+  await addItem(page).tap()
+  await expect(pickerList(page)).toBeVisible()
+
+  // when the teacher taps a row of the part
+  await rowsOf(page).first().tap()
+
+  // then the editor view of the tapped item is shown with focus on its heading
+  await expect(page).toHaveURL(/\?item=i1$/)
+  await expect(heading).toBeFocused()
+
+  // given a failed move whose alert was shown, then the back button pressed
+  await page.getByRole('button', { name: /^Down: / }).tap()
+  await expect(page.getByRole('alert')).toHaveText(en.errors.generic)
+  await backButton(page).tap()
+  await expect(rowsOf(page)).toHaveCount(2)
+
+  // when the teacher taps a row of that part
+  await rowsOf(page).nth(1).tap()
+
+  // then the editor view of that item is shown with focus on its heading, not on the body
+  await expect(page).toHaveURL(/\?item=i2$/)
+  await expect(page.getByText('Goodbye!')).toBeVisible()
+  await expect(heading).toBeFocused()
+})

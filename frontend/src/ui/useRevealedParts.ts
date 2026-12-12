@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type FocusEvent,
+  type PointerEvent,
 } from 'react'
 
 // `PartHead` marks its item with `data-part-id`: that tells which part an element is in.
@@ -95,6 +96,26 @@ export function useRevealedParts({
     )
   }
 
+  // A pointer press on the buttons of a head that keyboard focus alone reveals makes its
+  // part the part of the last action before the focus moves: the press drops F (the button
+  // takes focus with no ring, or, in Safari, none at all), and the head must stay rendered
+  // under the pointer so the click lands (R9-S40). A head that another source holds is left
+  // as it is, so a press that the page ignores changes nothing (R3-S26).
+  function onPointerDown(event: PointerEvent) {
+    if (!(event.target instanceof Element)) return
+    if (!event.target.closest('[data-head-actions]')) return
+    const partId = partOf(event.target)
+    if (
+      partId === undefined ||
+      partId !== sources.focus ||
+      partId === sources.action ||
+      partId === selectedPartId
+    ) {
+      return
+    }
+    change({ action: partId }, event.target)
+  }
+
   // Focus leaving the parts clears F; focus moving into a part (also another one) is
   // settled by its own focus event, so the buttons about to take focus stay rendered.
   function onBlur(event: FocusEvent) {
@@ -115,6 +136,6 @@ export function useRevealedParts({
     isRevealed,
     markAction,
     holdPosition,
-    listProps: { onFocus, onBlur },
+    listProps: { onFocus, onBlur, onPointerDown },
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   useLocation,
@@ -110,6 +110,12 @@ function LessonView({
   const { t, i18n } = useTranslation()
   const location = useLocation()
   const navigate = useNavigate()
+  // The address as last rendered: an answer that arrives after another choice reads this,
+  // not the address of the press (R3-S29).
+  const latestLocation = useRef(location)
+  useLayoutEffect(() => {
+    latestLocation.current = location
+  })
   const wide = useOutletContext<boolean>()
   const inPlace = useMediaQuery(TREE_IN_PLACE_QUERY)
   const linkState = readState(location.state)
@@ -328,6 +334,25 @@ function LessonView({
     setStatus({ kind: 'gone' })
   }
 
+  // An items request answered 404 where the part's items were expected (the reload after an
+  // item move or delete, or a create): the part, or the whole lesson, may be gone. The list
+  // is requested again as the part flows do: a part it no longer holds leaves with the
+  // message and focus of R11-S11, a lesson gone shows the not-found state (R2-S27, R3-S28).
+  // Resolves true when the part has left the page.
+  async function reloadPartsFor(partId: string): Promise<boolean> {
+    const shown = parts
+    const result = await reloadParts()
+    if (result === 'gone') return true
+    if (!mounted.current || !Array.isArray(result) || shown === undefined) {
+      return false
+    }
+    if (result.some((part) => part.id === partId)) return false
+    focusAfterGone(shown, partId)
+    setStatus({ kind: 'gone' })
+    setSettled((count) => count + 1)
+    return true
+  }
+
   function onCreated(created: Part) {
     if (!mounted.current) return
     // A part created now has no items: it is ready and empty, with no items request.
@@ -541,7 +566,8 @@ function LessonView({
   // request holds it, and the press is ignored), with the panel locked and busy. The theory
   // placeholder is in the UI language and is stored as data. On success the item is the
   // last of its part and is selected (the new item wins over a row chosen meanwhile, R2-S26);
-  // on failure the panel stays with its banner and focus returns to the pressed entry.
+  // on failure the panel stays with its banner and focus returns to the pressed entry. A 404
+  // reloads the parts list under the guard; a part gone leaves with its picker (R2-S27).
   async function pickType(
     partId: string,
     type: PickerType,
@@ -560,8 +586,16 @@ function LessonView({
     } catch (caught) {
       failure = caught
     }
+    const partLeft =
+      created === undefined && isNotFound(failure) && mounted.current
+        ? await reloadPartsFor(partId)
+        : false
     release()
     if (!mounted.current) return
+    if (partLeft) {
+      pickers.finish()
+      return
+    }
     if (created === undefined) {
       pickers.fail(
         failure instanceof ApiError && failure.code === 'ITEM_LIMIT_REACHED'
@@ -637,23 +671,33 @@ function LessonView({
     // The row that takes the focus the gone item leaves: the next, else the previous.
     const neighbour = rows[index + 1]?.id ?? rows[index - 1]?.id
     if (itemGone) {
-      // The row and the selection go at once; the list follows and keeps the notice.
+      // The row and the selection go at once; the list follows and keeps the notice. The
+      // selection and the focus go only while the gone item is still the selected one: a
+      // row chosen while the move ran stays selected (R3-S29).
       items.remove(partId, item.id)
-      // The focus waits for the outline (a phone shows it once the address is replaced).
-      deleteFocus.current = { partId, neighbour }
-      const params = new URLSearchParams(location.search)
-      params.delete('item')
-      void navigate(
-        { pathname: location.pathname, search: params.toString() },
-        { replace: true, state: withoutMarker(location.state) },
-      )
+      const current = latestLocation.current
+      const params = new URLSearchParams(current.search)
+      if (params.get('item') === item.id) {
+        // The focus waits for the outline (a phone shows it once the address is replaced).
+        deleteFocus.current = { partId, neighbour }
+        params.delete('item')
+        void navigate(
+          { pathname: current.pathname, search: params.toString() },
+          { replace: true, state: withoutMarker(current.state) },
+        )
+      }
     } else if (failure !== undefined) {
       setMoveFailedFor(item.id)
     }
     const reloaded = await items.reload(partId, itemGone)
+    // The items answered 404: the part may be gone too (R3-S28).
+    const partLeft =
+      reloaded === 'notFound' && mounted.current
+        ? await reloadPartsFor(partId)
+        : false
     release()
-    if (!mounted.current) return
-    if (moved && reloaded) {
+    if (!mounted.current || partLeft) return
+    if (moved && reloaded === 'loaded') {
       setAnnouncement(
         t('items.moved', { position: moved.position, total: count }),
       )
@@ -749,7 +793,11 @@ function LessonView({
     if (!itemGone) setAnnouncement(t('items.deleted'))
     deleteFocus.current = { partId: target.partId, neighbour }
     setDeletingItem(undefined)
-    await items.reload(target.partId, itemGone)
+    const reloaded = await items.reload(target.partId, itemGone)
+    // The items answered 404: the part may be gone too (R3-S28).
+    if (reloaded === 'notFound' && mounted.current) {
+      await reloadPartsFor(target.partId)
+    }
     release()
   }
 
@@ -766,9 +814,9 @@ function LessonView({
     params.set('item', item.id)
     reveal.holdPosition(row)
     // Below 64rem the entry is marked, so the back button knows it may go back (R1-S25); a
-    // replace carries no state, so no marker (R1-S36). The editor view's heading takes focus
-    // once it is shown.
-    if (!wide) focusHeading.current = true
+    // replace carries no state, so no marker (R1-S36). The editor view's heading of this
+    // item takes focus once it is shown (R1-S37).
+    if (!wide) focusItem.current = item.id
     void navigate(
       { pathname: location.pathname, search: params.toString() },
       wide
@@ -815,9 +863,10 @@ function LessonView({
   // Focus on the phone editor view: the heading after a tap, the row that was open after
   // the view went back to the outline (the back button and the browser's Back).
   const openId = useRef<string>(undefined)
-  const focusHeading = useRef(false)
-  // The id of a created item whose heading takes focus once it is shown (the address and the
-  // item arrive in renders of their own, so a flag alone would be cleared too early).
+  // The id of an item whose heading takes focus once it is shown: a created item, or on
+  // phones a tapped row. The address and the item arrive in renders of their own, after a
+  // closing picker or alert, so a flag would be cleared too early (R1-S37); the id is
+  // cleared only once its heading has taken focus.
   const focusItem = useRef<string>(undefined)
   const editorHeading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -832,13 +881,8 @@ function LessonView({
     }
     if (editorShown) {
       openId.current = selectedItemId
-      if (focusHeading.current && editorHeading.current) {
-        focusHeading.current = false
-        editorHeading.current.focus()
-      }
       return
     }
-    focusHeading.current = false
     const was = openId.current
     openId.current = undefined
     if (was === undefined || wide) return
