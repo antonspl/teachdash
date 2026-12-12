@@ -31,7 +31,7 @@ The workflow (roles, steps, gates) is in `openspec/workflow.md`.
 
 ### Approved tests
 
-Approved tests MUST NOT be changed. If one looks wrong, stop and ask the engineer; an agent that cannot ask the engineer reports to the agent that started it.
+Approved tests MUST NOT be changed. If one looks wrong, stop and ask the engineer; an agent that cannot ask the engineer reports to the agent that started it. In an unattended run the main agent decides, unless the change weakens what the scenario checks (fewer assertions or a changed THEN), which stays a stop-list item. A fresh `reviewer` checks the test diff against the scenario.
 
 ## 3. Architecture
 

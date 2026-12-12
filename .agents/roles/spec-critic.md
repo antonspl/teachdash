@@ -36,7 +36,7 @@ Ask:
   when the behaviour is wrong? Which claims in the requirement have no scenario?
 - **Consistency:** does it contradict the constitution or a main spec? Does a main spec
   now need a cross-reference?
-- **Scope:** is it at most 6 requirements? Is anything here not needed for the issue?
+- **Scope:** is it within its limit (only ADDED requirements count: a backend change at most 3; a `skip_specs` change none)? Does it hold both backend and frontend scenarios (a frontend scenario is one whose capability is in `FRONTEND_CAPABILITIES`)? Report a change above its limit, or with both kinds, as a finding. Is anything here not needed for the issue?
 
 A finding's place is the spec reference, and it names a concrete failure scenario. The report file ends with the `findings` JSON block described below. Say whether the problem already exists in `main` or comes from this change.
 {{snippet:report-format}}
