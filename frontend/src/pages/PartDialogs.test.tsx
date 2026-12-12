@@ -1241,7 +1241,7 @@ test('[web-content-structure/R12-S8] A failed reload after a delete keeps the ro
   expect(within(main()).queryByRole('status')).toBeNull()
   expect(titles()).toEqual(['Vocabulary', 'Quiz'])
   expect(screen.queryByText(en.ui.loading)).toBeNull()
-  await waitForFocus(head('Quiz'))
+  await waitForFocus(() => head('Quiz'))
   expect(focused()).toBe(head('Quiz'))
 
   // "Try again" loads the list and replaces the rows
