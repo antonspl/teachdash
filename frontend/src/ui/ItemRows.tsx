@@ -43,7 +43,7 @@ export function ItemsBody({
   // The selected item (task 2.3 sets it from `?item`); a row shows it only from 64rem.
   selectedId?: string
   // A row was pressed; the page decides what choosing does.
-  onChoose?: (item: Item) => void
+  onChoose?: (item: Item, row: HTMLButtonElement) => void
   children?: ReactNode
 }) {
   const { t } = useTranslation()
@@ -75,7 +75,7 @@ export function ItemRows({
   title: string
   items: Item[]
   selectedId?: string
-  onChoose?: (item: Item) => void
+  onChoose?: (item: Item, row: HTMLButtonElement) => void
 }) {
   const { t } = useTranslation()
   const wide = useIsWide()
@@ -95,7 +95,7 @@ export function ItemRows({
               className={styles.row}
               aria-current={selected ? 'true' : undefined}
               aria-label={text ? `${name}, ${text}` : name}
-              onClick={() => onChoose?.(item)}
+              onClick={(event) => onChoose?.(item, event.currentTarget)}
             >
               <span className={styles.icon} aria-hidden="true">
                 {Icon ? <Icon /> : null}

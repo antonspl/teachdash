@@ -9,7 +9,12 @@ import {
 } from '@testing-library/react'
 import i18next from 'i18next'
 import { useEffect } from 'react'
-import { MemoryRouter, useLocation, type InitialEntry } from 'react-router'
+import {
+  MemoryRouter,
+  useLocation,
+  useNavigationType,
+  type InitialEntry,
+} from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
 import { App } from '../App'
@@ -156,11 +161,16 @@ function held(answer: Route) {
   }
 }
 
-const seen: { location?: ReturnType<typeof useLocation> } = {}
+const seen: {
+  location?: ReturnType<typeof useLocation>
+  navigation?: string
+} = {}
 function LocationProbe() {
   const location = useLocation()
+  const navigation = useNavigationType()
   useEffect(() => {
     seen.location = location
+    seen.navigation = navigation
   })
   return null
 }
@@ -969,8 +979,8 @@ test('[web-content-items/R3-S26] While an item retry runs the part actions are i
 })
 
 test('[web-content-structure/R9-S12] The pick of a part keeps the search string of the address', async () => {
-  // given a link that carries a part and an address with ?item
-  backend()
+  // given a link that carries a part and an address with ?item, an item of the lesson
+  backend({ [itemsOf('p1')]: () => json([theory('i2', 'B')]) })
   open(`${lessonPath}?item=i2`, { ...linkState, partId: 'p2' })
 
   // when the parts have loaded and the pick has run
@@ -1228,4 +1238,196 @@ test('[web-content-items/R1-S14] Phones show no selected row', async () => {
     null,
     null,
   ])
+})
+
+const rowsOfPart = async (name: string) =>
+  within(
+    await screen.findByRole('list', { name: `Items in “${name}”` }),
+  ).getAllByRole('button')
+
+test('[web-content-items/R1-S15] Choosing a row at 64rem and wider replaces the entry and keeps focus on it', async () => {
+  // given the lesson page at 80rem with no item selected
+  backend({
+    [itemsOf('p1')]: () => json([theory('i1', 'A'), theory('i2', 'B', 2)]),
+  })
+  open(lessonPath, linkState)
+  const rows = await rowsOfPart('Vocabulary')
+  expect(seen.location?.search).toBe('')
+
+  // when the teacher chooses the second row
+  fireEvent.click(rows[1])
+
+  // then the address gets ?item=i2 by replacing the entry, the row is selected and has focus
+  await waitFor(() => expect(seen.location?.search).toBe('?item=i2'))
+  expect(seen.navigation).toBe('REPLACE')
+  expect(rows[1].getAttribute('aria-current')).toBe('true')
+  expect(document.activeElement).toBe(rows[1])
+})
+
+test('[web-content-items/R1-S15] Below 64rem choosing a row pushes an entry', async () => {
+  // given the lesson page at 360 CSS px
+  setViewport(360)
+  backend({
+    [itemsOf('p1')]: () => json([theory('i1', 'A'), theory('i2', 'B', 2)]),
+  })
+  open(lessonPath, linkState)
+  const rows = await rowsOfPart('Vocabulary')
+
+  // when the teacher taps the second row
+  fireEvent.click(rows[1])
+
+  // then the address gets ?item=i2 by pushing an entry, and no row is marked
+  await waitFor(() => expect(seen.location?.search).toBe('?item=i2'))
+  expect(seen.navigation).toBe('PUSH')
+  expect(rows.map((row) => row.getAttribute('aria-current'))).toEqual([
+    null,
+    null,
+  ])
+})
+
+test('[web-content-items/R1-S16] A deep link selects the item after the items load', async () => {
+  // given ?item=i2 and the items request of "Vocabulary" held
+  const vocabulary = held(() => json([theory('i1', 'A'), theory('i2', 'B', 2)]))
+  backend({ [itemsOf('p1')]: vocabulary.route })
+
+  // when the page is opened and then the request answers
+  open(`${lessonPath}?item=i2`, linkState)
+  await screen.findByRole('list', { name: en.parts.listLabel })
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+
+  // then the id is kept while held, and the row is selected once answered
+  expect(seen.location?.search).toBe('?item=i2')
+  vocabulary.release()
+  const rows = await rowsOfPart('Vocabulary')
+  expect(rows.map((row) => row.getAttribute('aria-current'))).toEqual([
+    null,
+    'true',
+  ])
+  expect(seen.location?.search).toBe('?item=i2')
+})
+
+test.each(['nope', 'i7'])(
+  '[web-content-items/R1-S17] An unknown item id (%s) is dropped once every part answered',
+  async (id) => {
+    // given an id found in no part (i7 belongs to another lesson) and the items of
+    // "Vocabulary" held while the others answered
+    const vocabulary = held(() => json([theory('i1', 'A')]))
+    backend({ [itemsOf('p1')]: vocabulary.route })
+
+    // when the page is shown
+    open(`${lessonPath}?item=${id}`, linkState)
+    await screen.findByRole('list', { name: en.parts.listLabel })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+
+    // then the id is kept while a part is loading
+    expect(seen.location?.search).toBe(`?item=${id}`)
+
+    // and removed by replacing the entry once every part answered, with no row selected
+    vocabulary.release()
+    await waitFor(() => expect(seen.location?.search).toBe(''))
+    expect(seen.navigation).toBe('REPLACE')
+    expect(
+      (await rowsOfPart('Vocabulary')).map((row) =>
+        row.getAttribute('aria-current'),
+      ),
+    ).toEqual([null])
+  },
+)
+
+test('[web-content-items/R1-S29] A found item is selected while another part is still loading', async () => {
+  // given ?item=i2 in "Vocabulary", which answered, and "Dialogues" held
+  const dialogues = held(() => json([]))
+  backend({
+    [itemsOf('p1')]: () => json([theory('i1', 'A'), theory('i2', 'B', 2)]),
+    [itemsOf('p2')]: dialogues.route,
+  })
+
+  // when the page is shown
+  open(`${lessonPath}?item=i2`, linkState)
+  const rows = await rowsOfPart('Vocabulary')
+
+  // then the row is selected and the id stays while "Dialogues" loads
+  expect(rows[1].getAttribute('aria-current')).toBe('true')
+  expect(within(partItem('Dialogues')).getByText(en.ui.loading)).toBeTruthy()
+  expect(seen.location?.search).toBe('?item=i2')
+  dialogues.release()
+})
+
+test('[web-content-items/R1-S30] An id that cannot be resolved while a part failed is kept until "Try again" answers', async () => {
+  // given ?item=i9, every part answered and "Dialogues" failed
+  let answer: 'broken' | 'found' | 'missing' = 'broken'
+  backend({
+    [itemsOf('p1')]: () => json([theory('i1', 'A')]),
+    [itemsOf('p2')]: () =>
+      answer === 'broken'
+        ? problem(500, 'INTERNAL_ERROR')
+        : json(answer === 'found' ? [theory('i9', 'Z')] : []),
+  })
+  open(`${lessonPath}?item=i9`, linkState)
+  await screen.findByRole('list', { name: en.parts.listLabel })
+  const dialogues = partItem('Dialogues')
+  const retry = await within(dialogues).findByRole('button', {
+    name: en.ui.tryAgain,
+  })
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+
+  // then the id stays and no row is selected
+  expect(seen.location?.search).toBe('?item=i9')
+  expect(
+    (await rowsOfPart('Vocabulary')).map((row) =>
+      row.getAttribute('aria-current'),
+    ),
+  ).toEqual([null])
+
+  // and after "Try again" brings the item it is selected
+  answer = 'found'
+  fireEvent.click(retry)
+  const rows = await rowsOfPart('Dialogues')
+  expect(rows[0].getAttribute('aria-current')).toBe('true')
+  expect(seen.location?.search).toBe('?item=i9')
+})
+
+test('[web-content-items/R1-S30] An id still missing after "Try again" answered is dropped', async () => {
+  // given ?item=i9 and "Dialogues" failed, then "Try again" brings items without it
+  let broken = true
+  backend({
+    [itemsOf('p1')]: () => json([theory('i1', 'A')]),
+    [itemsOf('p2')]: () =>
+      broken ? problem(500, 'INTERNAL_ERROR') : json([theory('i3', 'C')]),
+  })
+  open(`${lessonPath}?item=i9`, linkState)
+  await screen.findByRole('list', { name: en.parts.listLabel })
+  const retry = await within(partItem('Dialogues')).findByRole('button', {
+    name: en.ui.tryAgain,
+  })
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+  expect(seen.location?.search).toBe('?item=i9')
+
+  // when "Try again" answers
+  broken = false
+  fireEvent.click(retry)
+
+  // then the id is dropped by replacing the entry
+  await waitFor(() => expect(seen.location?.search).toBe(''))
+  expect(seen.navigation).toBe('REPLACE')
+})
+
+test('[web-content-items/R1-S30] At 360 CSS px the id stays too while a part failed', async () => {
+  // given ?item=i9 at 360 CSS px, every part answered and "Dialogues" failed
+  setViewport(360)
+  backend({
+    [itemsOf('p1')]: () => json([theory('i1', 'A')]),
+    [itemsOf('p2')]: () => problem(500, 'INTERNAL_ERROR'),
+  })
+
+  // when the page is shown
+  open(`${lessonPath}?item=i9`, linkState)
+  await screen.findByRole('list', { name: en.parts.listLabel })
+  await within(partItem('Dialogues')).findByRole('button', {
+    name: en.ui.tryAgain,
+  })
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+
+  // then the id stays in the address (the editor view and its back button are task 5.1)
+  expect(seen.location?.search).toBe('?item=i9')
 })

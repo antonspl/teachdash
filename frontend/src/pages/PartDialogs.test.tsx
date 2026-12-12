@@ -1320,3 +1320,35 @@ test('[web-content-items/R1-S34] Deleting the part that holds the selected item 
   await waitFor(() => expect(seen.search).toBe(''))
   expect(seen.type).toBe('REPLACE')
 })
+
+test('[web-content-items/R1-S34] A part deleted before its items answered leaves ?item to the unknown-id rule', async () => {
+  // given ?item=i2 and the items request of "Dialogues" still held, the other parts answered
+  setStored(vocabulary(), dialogues(), quiz())
+  let release: () => void = () => undefined
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  backend({
+    [`GET ${PARTS}/p2/items`]: async () => {
+      await gate
+      return json([theory('i1', 1), theory('i2', 2)])
+    },
+    [DELETE('p2')]: removing('p2'),
+  })
+  open('?item=i2')
+  await outline()
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+  await openDelete('Dialogues')
+  expect(seen.search).toBe('?item=i2')
+
+  // when the part delete is confirmed
+  submit(en.parts.delete.confirm)
+
+  // then the part has left the list and the id, found in no remaining part, is dropped
+  // by replacing the entry although the deleted part's items never answered
+  await noDialog()
+  expect(titles()).toEqual(['Vocabulary', 'Quiz'])
+  await waitFor(() => expect(seen.search).toBe(''))
+  expect(seen.type).toBe('REPLACE')
+  release()
+})
