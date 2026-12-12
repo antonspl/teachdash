@@ -1,5 +1,12 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type Route,
+} from '@playwright/test'
 import { createTeacherAndLoginInUi } from './accounts'
+import { postItems, realLesson } from './itemSetup'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 
@@ -1999,4 +2006,508 @@ test('[web-content-items/R2-S25] Crossing 64rem with the panel open closes it, p
   await page.setViewportSize({ width: 1100, height: 800 })
   await expect(pickerList(page)).toHaveCount(0)
   await expect(addOf(page)).toBeFocused()
+})
+
+// ---- Add an item (task 7.1): the create request of the picker ----
+
+const itemsUrl = (partId: string) =>
+  `**/api/teacher/courses/c1/lessons/l1/parts/${partId}/items`
+
+const problemOf = (status: number, code: string) => ({
+  status,
+  contentType: 'application/problem+json',
+  body: JSON.stringify({ status, code }),
+})
+
+// What the backend answers to a create: the item at the end of the part, with the text sent.
+const created = (position: number, id = `i${position}`) =>
+  item(id, 'Theory text goes here.', position)
+
+// A promise that opens when `release()` is called: a held create answers after it.
+function gate() {
+  let release!: () => void
+  const opened = new Promise<void>((resolve) => (release = resolve))
+  return { opened, release }
+}
+
+// Answers the `POST`s of a part with `answer`; returns the bodies it received. Other
+// methods go on to the routes of `mockLesson`.
+async function mockCreate(
+  page: Page,
+  answer: (route: Route, count: number) => Promise<void> | void,
+  partId = 'p1',
+) {
+  const bodies: unknown[] = []
+  await page.route(itemsUrl(partId), async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    bodies.push(route.request().postDataJSON())
+    await answer(route, bodies.length)
+  })
+  return bodies
+}
+
+// The requests that change something, from now on.
+function trackWrites(page: Page) {
+  const writes: string[] = []
+  page.on('request', (request) => {
+    if (request.method() !== 'GET') {
+      writes.push(`${request.method()} ${new URL(request.url()).pathname}`)
+    }
+  })
+  return writes
+}
+
+const pickerOf = (page: Page, label = en.items.picker.label) =>
+  page.getByRole('list', { name: label }).getByRole('button')
+
+const hiddenStatus = (page: Page) =>
+  page.getByRole('status').filter({ hasText: en.items.created })
+
+test('[web-content-items/R2-S13] Picking Theory sends the placeholder and the pressed entry reads "Adding…", busy, with its width kept and every entry disabled', async ({
+  page,
+}) => {
+  await openLesson(page, [item('i1', 'Hello', 1)])
+  const held = gate()
+  const bodies = await mockCreate(page, async (route) => {
+    await held.opened
+    await route.fulfill({ status: 201, json: created(2) })
+  })
+  await addOf(page).click()
+  const entry = pickerOf(page)
+  const before = await box(entry)
+  await entry.click()
+
+  await expect(entry).toContainText(en.items.adding)
+  await expect(entry).toHaveAttribute('aria-busy', 'true')
+  await expect(entry).toBeDisabled()
+  await expect(pickerList(page)).toBeVisible()
+  await expect(addOf(page)).toHaveAttribute('aria-expanded', 'true')
+  expect((await box(entry)).width).toBeCloseTo(before.width, 0)
+  expect(bodies).toStrictEqual([
+    { type: 'theory', payload: { text: en.items.placeholder.theory } },
+  ])
+  held.release()
+  await expect(pickerList(page)).toHaveCount(0)
+})
+
+test('[web-content-items/R2-S13] In Russian the placeholder is sent in Russian and the pressed entry reads «Добавление…»', async ({
+  page,
+}) => {
+  await openLesson(page, [item('i1', 'Hello', 1)])
+  await useRussianUi(page)
+  const held = gate()
+  const bodies = await mockCreate(page, async (route) => {
+    await held.opened
+    await route.fulfill({ status: 201, json: created(2) })
+  })
+  await page.getByRole('button', { name: ru.items.add }).first().click()
+  const entry = pickerOf(page, ru.items.picker.label)
+  await entry.click()
+
+  await expect(entry).toContainText(ru.items.adding)
+  await expect(entry).toHaveAttribute('aria-busy', 'true')
+  await expect(entry).toBeDisabled()
+  expect(bodies).toStrictEqual([
+    { type: 'theory', payload: { text: ru.items.placeholder.theory } },
+  ])
+  held.release()
+  await expect(
+    page.getByRole('list', { name: ru.items.picker.label }),
+  ).toHaveCount(0)
+})
+
+test('[web-content-items/R2-S14] A created item is appended last, selected by replacing the entry, shown in the pane with focus on its heading, counted and announced', async ({
+  page,
+}) => {
+  await openLesson(page, [item('i1', 'Hello', 1), item('i2', 'Goodbye', 2)])
+  await mockCreate(page, (route) =>
+    route.fulfill({ status: 201, json: created(3) }),
+  )
+  const entries = await page.evaluate(() => history.length)
+  await addOf(page).click()
+  await pickerEntry(page).click()
+
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(rowsOf(page)).toHaveCount(3)
+  await expect(rowsOf(page).nth(2)).toContainText('Theory text goes here.')
+  await expect(rowsOf(page).nth(2)).toHaveAttribute('aria-current', 'true')
+  await expect(part(page, 'p1').getByText(/^3\sitems$/)).toBeVisible()
+  await expect(page).toHaveURL(/\?item=i3$/)
+  expect(await page.evaluate(() => history.length)).toBe(entries)
+  await expect(
+    pane(page).getByText('Item 3 of 3 in “Vocabulary”'),
+  ).toBeVisible()
+  await expect(pane(page)).toContainText('Theory text goes here.')
+  await expect(pane(page).getByRole('heading', { level: 2 })).toBeFocused()
+  // announced by a visually hidden status, with no visible success banner
+  await expect(hiddenStatus(page)).toHaveText(en.items.created)
+  await expect(hiddenStatus(page)).toHaveCSS('position', 'absolute')
+  expect(
+    (await box(hiddenStatus(page).locator('xpath=.'))).width,
+  ).toBeLessThanOrEqual(1)
+  await expect(page.getByText(en.items.created)).toHaveCount(1)
+})
+
+test('[web-content-structure/R9-S24] The part of an added item shows its actions, and it stays shown while a row of another part is chosen', async ({
+  page,
+}) => {
+  const titles = ['Vocabulary', 'Dialogues', 'Quiz']
+  await openParts(page, three)
+  await mockCreate(page, (route) =>
+    route.fulfill({ status: 201, json: created(3, 'p1-i3') }),
+  )
+  expect(await shownHeads(page, titles)).toEqual([])
+
+  await addOf(page).click()
+  await pickerEntry(page).click()
+
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(headButton(page, 'Rename', 'Vocabulary')).toBeVisible()
+  await expect(headButton(page, 'Down', 'Vocabulary')).toBeVisible()
+  expect(await shownHeads(page, titles)).toEqual(['Vocabulary'])
+  // another part's row is chosen: the part of the last action keeps its head
+  await firstRowOf(page, 'Dialogues').click()
+  await expect(page).toHaveURL(/\?item=p2-i1$/)
+  await expect
+    .poll(() => shownHeads(page, titles))
+    .toEqual(['Vocabulary', 'Dialogues'])
+})
+
+test('[web-content-items/R2-S16] A failed create (500, 404, no answer) keeps the panel open with a banner under the entry, focus on the pressed entry, and adds no row', async ({
+  page,
+}) => {
+  await openLesson(page, [item('i1', 'Hello', 1)])
+  const modes = ['500', '404', 'network'] as const
+  const bodies = await mockCreate(page, (route, count) => {
+    const mode = modes[count - 1]
+    if (mode === 'network') return route.abort('failed')
+    return route.fulfill(
+      mode === '500'
+        ? problemOf(500, 'INTERNAL_ERROR')
+        : problemOf(404, 'NOT_FOUND'),
+    )
+  })
+  await addOf(page).click()
+  const entry = pickerEntry(page)
+  for (const [index, mode] of modes.entries()) {
+    await entry.click()
+    const banner = pickerPanel(page).getByRole('alert')
+    await expect(banner, mode).toHaveText(en.errors.generic)
+    await expect(banner).toContainText('Please try again.')
+    await expect(pickerList(page)).toBeVisible()
+    await expect(entry).toBeEnabled()
+    await expect(entry).not.toHaveAttribute('aria-busy', 'true')
+    await expect(entry).toBeFocused()
+    await expect(addOf(page)).toHaveAttribute('aria-expanded', 'true')
+    await expect(rowsOf(page)).toHaveCount(1)
+    await expect(part(page, 'p1').getByText(/^1\sitem$/)).toBeVisible()
+    expect(bodies).toHaveLength(index + 1)
+    // the banner never touches the entry: one inline space below it
+    const gap =
+      (await box(banner)).y - ((await box(entry)).y + (await box(entry)).height)
+    expect(gap, mode).toBeGreaterThanOrEqual(8)
+    // inside the panel
+    const panel = await box(pickerPanel(page))
+    const inner = await box(banner)
+    expect(inner.x).toBeGreaterThanOrEqual(panel.x)
+    expect(inner.x + inner.width).toBeLessThanOrEqual(panel.x + panel.width + 1)
+  }
+})
+
+test('[web-content-items/R2-S17] The item limit is a banner in the picker against the real backend: panel open, focus on the entry, a second press asks again, 50 items stay', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const lesson = await realLesson(
+    page,
+    playwright,
+    baseURL,
+    ['Vocabulary'],
+    false,
+  )
+  await postItems(page, lesson.itemsPath(0), 50)
+  await lesson.open()
+  await expect(rowsOf(page)).toHaveCount(50)
+  const posts: string[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST') posts.push(request.url())
+  })
+
+  await page.getByRole('button', { name: en.items.add }).click()
+  const entry = pickerEntry(page)
+  await entry.click()
+
+  const banner = pickerPanel(page).getByRole('alert')
+  await expect(banner).toHaveText(en.errors.ITEM_LIMIT_REACHED)
+  await expect(pickerList(page)).toBeVisible()
+  await expect(entry).toBeFocused()
+  await entry.click()
+  await expect(banner).toHaveText(en.errors.ITEM_LIMIT_REACHED)
+  await expect(entry).toBeFocused()
+  expect(posts).toHaveLength(2)
+  await expect(rowsOf(page)).toHaveCount(50)
+  await expect(page.getByText(/^50\sitems$/)).toBeVisible()
+})
+
+test('[web-content-items/R2-S23] While a create runs Escape, a press on blank space, "Add item" and Tab leave the panel open and send nothing more; it closes only on success', async ({
+  page,
+  browserName,
+}) => {
+  await openLesson(page, [item('i1', 'Hello', 1)])
+  const held = gate()
+  const bodies = await mockCreate(page, async (route) => {
+    await held.opened
+    await route.fulfill({ status: 201, json: created(2) })
+  })
+  await addOf(page).click()
+  await pickerEntry(page).click()
+  await expect(pickerEntry(page)).toBeDisabled()
+
+  await page.keyboard.press('Escape')
+  await expect(pickerList(page)).toBeVisible()
+  await page
+    .getByRole('heading', { level: 1 })
+    .click({ position: { x: 2, y: 2 } })
+  await expect(pickerList(page)).toBeVisible()
+  await addOf(page).click()
+  await expect(pickerList(page)).toBeVisible()
+  await expect(addOf(page)).toHaveAttribute('aria-expanded', 'true')
+  await addOf(page).focus()
+  await page.keyboard.press(tabKey(browserName))
+  await expect(pickerList(page)).toBeVisible()
+  await expect(addOf(page)).toHaveAttribute('aria-expanded', 'true')
+  expect(bodies).toHaveLength(1)
+
+  held.release()
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(rowsOf(page)).toHaveCount(2)
+})
+
+test('[web-content-items/R2-S23] A locked panel whose button scrolled out stays open, and a failure brings it back into view with focus on the pressed entry', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 500 })
+  await openLesson(page, manyItems(12))
+  const held = gate()
+  await mockCreate(page, async (route) => {
+    await held.opened
+    await route.fulfill(problemOf(500, 'INTERNAL_ERROR'))
+  })
+  const add = addOf(page)
+  await add.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await add.click()
+  await pickerEntry(page).click()
+  await expect(pickerEntry(page)).toBeDisabled()
+
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await expect(add).not.toBeInViewport()
+  await expect(add).toHaveAttribute('aria-expanded', 'true')
+  await expect(pickerList(page)).toHaveCount(1)
+  await expect(pickerEntry(page)).toContainText(en.items.adding)
+
+  held.release()
+  const entry = pickerEntry(page)
+  await expect(pickerPanel(page).getByRole('alert')).toBeVisible()
+  await expect(entry).toBeFocused()
+  await expect(add).toBeInViewport()
+  await expect(pickerPanel(page).getByRole('alert')).toBeInViewport()
+})
+
+test('[web-content-items/R2-S23] A locked panel survives the window crossing 64rem both ways, takes the placement of the width and stays busy', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await openLesson(page, [item('i1', 'Hello', 1)])
+  const held = gate()
+  await mockCreate(page, async (route) => {
+    await held.opened
+    await route.fulfill({ status: 201, json: created(2) })
+  })
+  await addOf(page).click()
+  await pickerEntry(page).click()
+  await expect(pickerPanel(page)).toHaveCSS('position', 'fixed')
+
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await expect(pickerList(page)).toBeVisible()
+  await expect(pickerPanel(page)).toHaveCSS('position', 'static')
+  await expect(pickerEntry(page)).toContainText(en.items.adding)
+  await expect(addOf(page)).toHaveAttribute('aria-expanded', 'true')
+
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await expect(pickerList(page)).toBeVisible()
+  await expect(pickerPanel(page)).not.toHaveCSS('position', 'static')
+  await expect(pickerEntry(page)).toContainText(en.items.adding)
+  held.release()
+  await expect(pickerList(page)).toHaveCount(0)
+})
+
+test('[web-content-items/R2-S24] A panel reopened after a failure is clean: no banner, the entry idle and enabled, focus on it', async ({
+  page,
+}) => {
+  await openLesson(page, [item('i1', 'Hello', 1)])
+  await mockCreate(page, (route) =>
+    route.fulfill(problemOf(500, 'INTERNAL_ERROR')),
+  )
+  await addOf(page).click()
+  await pickerEntry(page).click()
+  await expect(pickerPanel(page).getByRole('alert')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(addOf(page)).toBeFocused()
+
+  await addOf(page).click()
+
+  await expect(pickerList(page)).toBeVisible()
+  await expect(pickerPanel(page).getByRole('alert')).toHaveCount(0)
+  const entry = pickerEntry(page)
+  await expect(entry).toBeEnabled()
+  await expect(entry).not.toHaveAttribute('aria-busy', 'true')
+  await expect(entry).toContainText('Theory')
+  await expect(entry).toBeFocused()
+})
+
+// The parts "Vocabulary" (items A and B) and "Dialogues" (one item), B selected, a held create.
+async function openBusy(page: Page, query = '?item=i2') {
+  await mockLesson(page, [item('i1', 'Item A', 1), item('i2', 'Item B', 2)])
+  await page.route(itemsUrl('p2'), (route) =>
+    route.fulfill({ json: [item('d1', 'Dialogue one', 1)] }),
+  )
+  await page.goto(`/teacher/courses/c1/lessons/l1${query}`)
+  await expect(
+    page.getByRole('list', { name: 'Items in “Dialogues”' }),
+  ).toBeVisible()
+}
+
+const dialogueRow = (page: Page) =>
+  page
+    .getByRole('list', { name: 'Items in “Dialogues”' })
+    .getByRole('button')
+    .first()
+
+async function pressWhileBusy(page: Page) {
+  const heads = ['Rename: Vocabulary', 'Down: Vocabulary', 'Delete: Vocabulary']
+  for (const name of heads) {
+    await page.getByRole('button', { name, exact: true }).click()
+  }
+  const editor = editorOf(page)
+  await editor.getByRole('button', { name: /^Up:/ }).click()
+  await editor.getByRole('button', { name: /^Delete:/ }).click()
+  await addOf(page, 'p2').click()
+  await page.getByRole('button', { name: en.parts.add }).click()
+}
+
+test('[web-content-items/R2-S26] While a create runs every other request is ignored, a row press only selects, and the new item wins over it when the create succeeds', async ({
+  page,
+}) => {
+  await openBusy(page)
+  const held = gate()
+  const bodies = await mockCreate(page, async (route) => {
+    await held.opened
+    await route.fulfill({ status: 201, json: created(3) })
+  })
+  await addOf(page).click()
+  await pickerEntry(page).click()
+  await expect(pickerEntry(page)).toBeDisabled()
+  const writes = trackWrites(page)
+
+  await pressWhileBusy(page)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(pickerList(page)).toHaveCount(1)
+  await expect(addOf(page, 'p2')).toHaveAttribute('aria-expanded', 'false')
+  expect(writes).toEqual([])
+  expect(bodies).toHaveLength(1)
+
+  await dialogueRow(page).click()
+  await expect(page).toHaveURL(/\?item=d1$/)
+  await expect(dialogueRow(page)).toHaveAttribute('aria-current', 'true')
+  expect(writes).toEqual([])
+
+  held.release()
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(page).toHaveURL(/\?item=i3$/)
+  await expect(rowsOf(page)).toHaveCount(3)
+  await expect(page.getByText('Theory text goes here.')).toHaveCount(2)
+  await expect(rowsOf(page).nth(2)).toHaveAttribute('aria-current', 'true')
+  await expect(dialogueRow(page)).not.toHaveAttribute('aria-current', 'true')
+})
+
+test('[web-content-items/R2-S26] When the create fails the row chosen meanwhile stays selected and the banner shows', async ({
+  page,
+}) => {
+  await openBusy(page)
+  const held = gate()
+  await mockCreate(page, async (route) => {
+    await held.opened
+    await route.fulfill(problemOf(500, 'INTERNAL_ERROR'))
+  })
+  await addOf(page).click()
+  await pickerEntry(page).click()
+  await dialogueRow(page).click()
+  await expect(page).toHaveURL(/\?item=d1$/)
+
+  held.release()
+
+  await expect(pickerPanel(page).getByRole('alert')).toBeVisible()
+  await expect(pickerEntry(page)).toBeFocused()
+  await expect(page).toHaveURL(/\?item=d1$/)
+  await expect(dialogueRow(page)).toHaveAttribute('aria-current', 'true')
+  await expect(rowsOf(page)).toHaveCount(2)
+})
+
+test('[web-content-items/R2-S26] On a phone a row press during a create is ignored: the view stays on the outline and a failure shows its banner there', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await openBusy(page, '')
+  const held = gate()
+  await mockCreate(page, async (route) => {
+    await held.opened
+    await route.fulfill(problemOf(500, 'INTERNAL_ERROR'))
+  })
+  await addOf(page).click()
+  await pickerEntry(page).click()
+  await expect(pickerEntry(page)).toBeDisabled()
+  const entries = await page.evaluate(() => history.length)
+
+  await rowsOf(page).nth(1).click()
+  await dialogueRow(page).click()
+
+  await expect(page).not.toHaveURL(/item=/)
+  expect(await page.evaluate(() => history.length)).toBe(entries)
+  await expect(rowsOf(page)).toHaveCount(2)
+  held.release()
+  await expect(pickerPanel(page).getByRole('alert')).toBeVisible()
+  await expect(pickerEntry(page)).toBeFocused()
+  await expect(page).not.toHaveURL(/item=/)
+})
+
+test('[web-content-items/R2-S15] On a phone a created item is pushed as a history entry, the editor view replaces the outline with focus on the heading, and Back returns to its row', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await openLesson(page, [item('i1', 'Hello', 1), item('i2', 'Goodbye', 2)])
+  await mockCreate(page, (route) =>
+    route.fulfill({ status: 201, json: created(3) }),
+  )
+  const entries = await page.evaluate(() => history.length)
+  await addOf(page).click()
+  await expect(pickerPanel(page)).toHaveCSS('position', 'static')
+  await pickerEntry(page).click()
+
+  await expect(page).toHaveURL(/\?item=i3$/)
+  expect(await page.evaluate(() => history.length)).toBe(entries + 1)
+  await expect(
+    page.getByRole('list', { name: 'Items in “Vocabulary”' }),
+  ).toHaveCount(0)
+  await expect(pane(page)).toContainText('Theory text goes here.')
+  await expect(pane(page).getByRole('heading', { level: 2 })).toBeFocused()
+  await expect(hiddenStatus(page)).toHaveText(en.items.created)
+
+  await page.goBack()
+
+  await expect(rowsOf(page)).toHaveCount(3)
+  await expect(page).not.toHaveURL(/item=/)
+  await expect(rowsOf(page).nth(2)).toBeFocused()
+  await expect(part(page, 'p1').getByText(/^3\sitems$/)).toBeVisible()
 })

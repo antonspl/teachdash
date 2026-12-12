@@ -114,6 +114,20 @@ export function useItems(
     }))
   }
 
+  // A created item is the last of its part (the backend appends it): it is placed by its
+  // position without a reload, and never twice.
+  function append(partId: string, item: Item) {
+    setState((current) => {
+      const entry = current[partId]
+      if (entry?.status !== 'ready') return current
+      if (entry.items.some((other) => other.id === item.id)) return current
+      return {
+        ...current,
+        [partId]: { ...entry, items: [...entry.items, item] },
+      }
+    })
+  }
+
   function of(partId: string): PartItems | undefined {
     return state[partId]
   }
@@ -159,6 +173,7 @@ export function useItems(
     resolve,
     retry,
     placeEmpty,
+    append,
     partOfItem,
     hold,
     busy: () => held.current,

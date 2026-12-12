@@ -11,7 +11,7 @@
 .panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-adjacent);
+  gap: var(--space-inline);
   box-sizing: border-box;
   inline-size: min(100%, var(--picker-width));
   padding: var(--space-adjacent);

@@ -6,9 +6,9 @@ import {
   useOutletContext,
   useParams,
 } from 'react-router'
-import { ApiError } from '../api/client'
+import { ApiError, messageForCode } from '../api/client'
 import { getCourse } from '../api/courses'
-import type { Item } from '../api/items'
+import { createItem, type Item } from '../api/items'
 import { listLessons, type Lesson } from '../api/lessons'
 import { listParts, movePart, type Part } from '../api/parts'
 import { FrameBanner, OWN_QUERY_CHANGE } from '../ui/AppFrame'
@@ -20,6 +20,7 @@ import { EditorPane, type EditorView } from '../ui/EditorPane'
 import { BuilderBody, Page } from '../ui/Page'
 import { ItemPicker, useItemPicker, type PickerType } from '../ui/ItemPicker'
 import { ItemsBody } from '../ui/ItemRows'
+import { LiveStatus } from '../ui/LiveStatus'
 import { AddPartRow, PartHead, PartList } from '../ui/PartOutline'
 import { StatusMessage } from '../ui/StatusMessage'
 import { Text } from '../ui/Text'
@@ -530,10 +531,72 @@ function LessonView({
   // The one open item picker (one at a time, R2-S12; locked while a create runs, R2-S23).
   const pickers = useItemPicker()
 
-  // An entry of the picker was pressed. The create request itself is task 7.1.
-  function pickType(type: PickerType, entry: HTMLButtonElement) {
-    void type
-    void entry
+  // The hidden status of the last item action ("Item added."). Its region is rendered from
+  // the first create on, empty until the answer, so assistive technology has it in the page
+  // before its text changes.
+  const [announcement, setAnnouncement] = useState<string>()
+
+  // An entry of the picker was pressed: the create runs under the one item guard (any other
+  // request holds it, and the press is ignored), with the panel locked and busy. The theory
+  // placeholder is in the UI language and is stored as data. On success the item is the
+  // last of its part and is selected (the new item wins over a row chosen meanwhile, R2-S26);
+  // on failure the panel stays with its banner and focus returns to the pressed entry.
+  async function pickType(
+    partId: string,
+    type: PickerType,
+    entry: HTMLButtonElement,
+  ) {
+    const release = items.hold()
+    if (!release) return
+    pickers.begin(type)
+    setAnnouncement('')
+    let created: Item | undefined
+    let failure: unknown
+    try {
+      created = await createItem(courseId, lessonId, partId, type, {
+        text: t(`items.placeholder.${type}`),
+      })
+    } catch (caught) {
+      failure = caught
+    }
+    release()
+    if (!mounted.current) return
+    if (created === undefined) {
+      pickers.fail(
+        failure instanceof ApiError && failure.code === 'ITEM_LIMIT_REACHED'
+          ? messageForCode(failure.code)
+          : t('errors.generic'),
+      )
+      pendingFocus.current = () => entry.focus()
+      setSettled((count) => count + 1)
+      return
+    }
+    items.append(partId, created)
+    // The part is the part of the last action (R9-S24).
+    reveal.markAction(partId)
+    pickers.finish()
+    setAnnouncement(t('items.created'))
+    const params = new URLSearchParams(location.search)
+    params.set('item', created.id)
+    focusItem.current = created.id
+    if (wide) {
+      void navigate(
+        { pathname: location.pathname, search: params.toString() },
+        { replace: true },
+      )
+    } else {
+      void navigate(
+        { pathname: location.pathname, search: params.toString() },
+        {
+          state: {
+            ...OWN_QUERY_CHANGE,
+            title: linkState.title,
+            courseTitle: linkState.courseTitle,
+            itemEntry: true,
+          },
+        },
+      )
+    }
   }
 
   // A row was chosen: the id goes to the address, replacing the entry from 64rem (one entry
@@ -541,6 +604,9 @@ function LessonView({
   // the page focuses the row itself, since Safari and Firefox on macOS do not focus a
   // clicked button (programmatic: a click shows no ring).
   function chooseItem(item: Item, row: HTMLButtonElement) {
+    // On phones a row press during a create is ignored: the view stays on the outline, so a
+    // failure shows its banner and focus there (R2-S26). From 64rem it only selects.
+    if (!wide && pickers.busy) return
     const params = new URLSearchParams(location.search)
     params.set('item', item.id)
     reveal.holdPosition(row)
@@ -595,8 +661,20 @@ function LessonView({
   // the view went back to the outline (the back button and the browser's Back).
   const openId = useRef<string>(undefined)
   const focusHeading = useRef(false)
+  // The id of a created item whose heading takes focus once it is shown (the address and the
+  // item arrive in renders of their own, so a flag alone would be cleared too early).
+  const focusItem = useRef<string>(undefined)
   const editorHeading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
+    if (
+      focusItem.current !== undefined &&
+      focusItem.current === selectedItemId &&
+      editorView.kind === 'item' &&
+      editorHeading.current
+    ) {
+      focusItem.current = undefined
+      editorHeading.current.focus()
+    }
     if (editorShown) {
       openId.current = selectedItemId
       if (focusHeading.current && editorHeading.current) {
@@ -754,7 +832,11 @@ function LessonView({
   return (
     <Page
       layout="builder"
-      editor={wide && !notFound ? <EditorPane view={editorView} /> : undefined}
+      editor={
+        wide && !notFound ? (
+          <EditorPane view={editorView} headingRef={editorHeading} />
+        ) : undefined
+      }
       aside={
         treeInPlace ? (
           <TreePane id={treeId}>{renderTree(false)}</TreePane>
@@ -807,6 +889,9 @@ function LessonView({
       />
       <BuilderBody ref={body}>
         <FrameBanner />
+        {announcement === undefined ? null : (
+          <LiveStatus message={announcement} />
+        )}
         {editorShown ? (
           <EditorPane phone view={editorView} headingRef={editorHeading} />
         ) : notFound ? (
@@ -922,7 +1007,9 @@ function LessonView({
                                 }
                               }}
                               {...pickers.propsFor(part.id)}
-                              onPick={pickType}
+                              onPick={(type, entry) =>
+                                pickType(part.id, type, entry)
+                              }
                             />
                           </ItemsBody>
                         )
