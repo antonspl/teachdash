@@ -1,16 +1,26 @@
-import type { ReactNode, Ref } from 'react'
+import type { FocusEventHandler, ReactNode, Ref } from 'react'
 import styles from './PartOutline.module.css'
 
 // The outline's list of parts, named by the caller ("Parts").
 export function PartList({
   label,
+  onFocus,
+  onBlur,
   children,
 }: {
   label: string
+  // The focus handlers of the reveal rule (`useRevealedParts`): focus events bubble here.
+  onFocus?: FocusEventHandler
+  onBlur?: FocusEventHandler
   children: ReactNode
 }) {
   return (
-    <ul aria-label={label} className={styles.list}>
+    <ul
+      aria-label={label}
+      className={styles.list}
+      onFocus={onFocus}
+      onBlur={onBlur}
+    >
       {children}
     </ul>
   )
@@ -18,8 +28,12 @@ export function PartList({
 
 // A part's head: the name as a heading of level 2 that is a focus target only (a pick and a
 // delete move focus here), "Delete" at the right of the first line and the other actions on
-// a second line. The tab order is the visual order, so `deleteAction` comes first.
+// a second line. The tab order is the visual order, so `deleteAction` comes first. A head
+// that is not `revealed` renders neither line: the buttons are not in the tab order or the
+// accessibility tree, and the line's space is not kept (R9-S17).
 export function PartHead({
+  partId,
+  revealed,
   title,
   count,
   headingRef,
@@ -28,6 +42,8 @@ export function PartHead({
   body,
   busy,
 }: {
+  partId: string
+  revealed: boolean
   title: string
   // The item count, plain muted text beside the name (a sibling of the heading).
   count?: string
@@ -39,7 +55,7 @@ export function PartHead({
   busy?: boolean
 }) {
   return (
-    <li className={styles.part}>
+    <li className={styles.part} data-part-id={partId}>
       <div className={styles.name}>
         <div className={styles.identity}>
           <h2 ref={headingRef} tabIndex={-1} className={styles.title}>
@@ -47,11 +63,13 @@ export function PartHead({
           </h2>
           {count ? <span className={styles.count}>{count}</span> : null}
         </div>
-        {deleteAction ? (
+        {revealed && deleteAction ? (
           <div className={styles.delete}>{deleteAction}</div>
         ) : null}
       </div>
-      {actions ? <div className={styles.actions}>{actions}</div> : null}
+      {revealed && actions ? (
+        <div className={styles.actions}>{actions}</div>
+      ) : null}
       {body ? (
         <div className={styles.body} aria-busy={busy || undefined}>
           {body}

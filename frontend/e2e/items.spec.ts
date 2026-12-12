@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { createTeacherAndLoginInUi } from './accounts'
+import en from '../src/i18n/en.json' with { type: 'json' }
 
 // Playwright runs this test in Node. This is the only Node API it needs.
 declare const process: { platform: string }
@@ -353,4 +354,451 @@ test('[web-content-items/R1-S17] An unknown id is dropped by replacing the entry
   await expect(rowsOf(page).first()).not.toHaveAttribute('aria-current', 'true')
   // the goto added one entry and the drop replaced it
   expect(await page.evaluate(() => history.length)).toBe(length + 1)
+})
+
+// The reveal rule of the part heads (R9-S16 to R9-S29, R9-S34 to R9-S36): which parts show
+// their action lines is browser behaviour (`:focus-visible`, a mouse down, the tab order).
+
+type MockPart = { id: string; title: string; items: number }
+
+// Parts with `items` theory items each (answers mocked); a move answers with the new order.
+async function openParts(page: Page, parts: MockPart[], size = 1280) {
+  const order = parts.map((part) => ({ ...part }))
+  await page.route('**/api/teacher/courses/c1/students', (route) =>
+    route.fulfill({ json: [] }),
+  )
+  await page.route('**/api/teacher/courses/c1', (route) =>
+    route.fulfill({
+      json: {
+        id: 'c1',
+        title: 'English B1',
+        instructionLanguage: 'en',
+        targetLanguage: null,
+      },
+    }),
+  )
+  await page.route('**/api/teacher/courses/c1/lessons', (route) =>
+    route.fulfill({ json: [{ id: 'l1', title: 'Greetings', position: 1 }] }),
+  )
+  await page.route(/\/lessons\/l1\/parts$/, (route) =>
+    route.fulfill({
+      json: order.map((part, index) => ({
+        id: part.id,
+        title: part.title,
+        position: index + 1,
+      })),
+    }),
+  )
+  await page.route(/\/lessons\/l1\/parts\/[^/]+\/position$/, async (route) => {
+    const id = route.request().url().split('/').slice(-2)[0]
+    const body = route.request().postDataJSON() as { position: number }
+    const index = order.findIndex((part) => part.id === id)
+    const [moved] = order.splice(index, 1)
+    order.splice(body.position - 1, 0, moved)
+    await route.fulfill({
+      json: { id, title: moved.title, position: body.position },
+    })
+  })
+  await page.route(/\/lessons\/l1\/parts\/[^/]+$/, async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    const id = route.request().url().split('/').pop()!
+    const body = route.request().postDataJSON() as { title: string }
+    const part = order.find((entry) => entry.id === id)!
+    part.title = body.title
+    await route.fulfill({ json: { id, title: body.title, position: 1 } })
+  })
+  await page.route(/\/lessons\/l1\/parts\/[^/]+\/items$/, (route) => {
+    const id = route.request().url().split('/').slice(-2)[0]
+    const part = order.find((entry) => entry.id === id)!
+    return route.fulfill({
+      json: Array.from({ length: part.items }, (_, index) =>
+        item(
+          `${id}-i${index + 1}`,
+          `Text of ${part.title} ${index + 1}`,
+          index + 1,
+        ),
+      ),
+    })
+  })
+  await page.setViewportSize({ width: size, height: 800 })
+  await page.goto('/teacher/courses/c1/lessons/l1')
+  await expect(page.getByRole('button', { name: en.parts.add })).toBeVisible()
+  await expect(page.getByText(en.ui.loading)).toHaveCount(0)
+}
+
+const three: MockPart[] = [
+  { id: 'p1', title: 'Vocabulary', items: 2 },
+  { id: 'p2', title: 'Dialogues', items: 2 },
+  { id: 'p3', title: 'Quiz', items: 2 },
+]
+
+const headButton = (page: Page, word: string, part: string) =>
+  page.getByRole('button', { name: `${word}: ${part}`, exact: true })
+
+// The parts whose "Delete" is rendered, in order.
+async function shownHeads(page: Page, titles: string[]) {
+  const shown: string[] = []
+  for (const title of titles) {
+    if ((await headButton(page, 'Delete', title).count()) > 0) shown.push(title)
+  }
+  return shown
+}
+
+const firstRowOf = (page: Page, part: string) =>
+  page
+    .getByRole('list', { name: `Items in “${part}”` })
+    .getByRole('button')
+    .first()
+
+test('[web-content-structure/R9-S16] A revealed head shows the name line with the count and Delete, and the second line below it', async ({
+  page,
+}) => {
+  // given "Dialogues" with a selected item at 1280
+  await openParts(page, three)
+  await page.goto('/teacher/courses/c1/lessons/l1?item=p2-i2')
+  await expect(headButton(page, 'Delete', 'Dialogues')).toBeVisible()
+
+  // then the name line holds the h2, the count and "Delete" at the right on one baseline
+  const heading = (await page
+    .getByRole('heading', { level: 2, name: 'Dialogues' })
+    .boundingBox())!
+  const del = (await headButton(page, 'Delete', 'Dialogues').boundingBox())!
+  const rename = (await headButton(page, 'Rename', 'Dialogues').boundingBox())!
+  const up = (await headButton(page, 'Up', 'Dialogues').boundingBox())!
+  const down = (await headButton(page, 'Down', 'Dialogues').boundingBox())!
+  expect(del.x).toBeGreaterThan(heading.x + heading.width)
+  expect(
+    Math.abs(del.y + del.height / 2 - (heading.y + heading.height / 2)),
+  ).toBeLessThan(12)
+  // and the second line sits below the first with Rename, Up and Down in a row, apart
+  expect(rename.y).toBeGreaterThanOrEqual(del.y + del.height)
+  expect(up.y).toBe(rename.y)
+  expect(down.y).toBe(rename.y)
+  expect(up.x).toBeGreaterThan(rename.x + rename.width)
+  expect(down.x).toBeGreaterThan(up.x + up.width)
+  // and the tab order of the head is Delete, Rename, Up, Down
+  await headButton(page, 'Delete', 'Dialogues').focus()
+  for (const word of ['Rename', 'Up', 'Down']) {
+    await page.keyboard.press('Tab')
+    await expect(headButton(page, word, 'Dialogues')).toBeFocused()
+  }
+})
+
+test('[web-content-structure/R9-S17] A head that is not revealed renders no button and keeps no gap', async ({
+  page,
+}) => {
+  // given three parts with items, nothing selected, focused or acted on, at 1280
+  await openParts(page, three)
+
+  // then no head has a button in the document, so none is in the tab order
+  expect(await shownHeads(page, ['Vocabulary', 'Dialogues', 'Quiz'])).toEqual(
+    [],
+  )
+  for (const word of ['Rename', 'Up', 'Down']) {
+    await expect(
+      page.getByRole('button', { name: new RegExp(`^${word}: `) }),
+    ).toHaveCount(0)
+  }
+  // and the name line is followed by the rows at once: no empty line is kept
+  const heading = (await page
+    .getByRole('heading', { level: 2, name: 'Dialogues' })
+    .boundingBox())!
+  const row = (await firstRowOf(page, 'Dialogues').boundingBox())!
+  expect(row.y - (heading.y + heading.height)).toBeLessThan(20)
+})
+
+test('[web-content-structure/R9-S18] An empty part always shows its actions', async ({
+  page,
+}) => {
+  // given an empty part among parts with items, one item selected elsewhere
+  await openParts(page, [
+    { id: 'p1', title: 'Vocabulary', items: 2 },
+    { id: 'p2', title: 'Dialogues', items: 0 },
+    { id: 'p3', title: 'Quiz', items: 2 },
+  ])
+  await firstRowOf(page, 'Quiz').click()
+
+  // then the empty part and the selected part show their actions, the third does not
+  await expect
+    .poll(() => shownHeads(page, ['Vocabulary', 'Dialogues', 'Quiz']))
+    .toEqual(['Dialogues', 'Quiz'])
+  await expect(page.getByText('0 items')).toBeVisible()
+})
+
+test('[web-content-structure/R9-S21] On a 360 px phone every head shows its actions, with a 200-letter title', async ({
+  page,
+}) => {
+  // given three parts, one with a 200-letter Cyrillic title, none selected
+  await openParts(
+    page,
+    [
+      { id: 'p1', title: 'ы'.repeat(200), items: 2 },
+      { id: 'p2', title: 'Dialogues', items: 2 },
+      { id: 'p3', title: 'Quiz', items: 2 },
+    ],
+    360,
+  )
+
+  // then every head shows its four buttons and the page does not scroll sideways
+  for (const title of ['ы'.repeat(200), 'Dialogues', 'Quiz']) {
+    for (const word of ['Delete', 'Rename', 'Up', 'Down']) {
+      await expect(headButton(page, word, title)).toBeVisible()
+    }
+  }
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0)
+  // and "Delete" stays at the right of the first line, inside the viewport
+  const del = (await headButton(page, 'Delete', 'Dialogues').boundingBox())!
+  expect(del.x + del.width).toBeLessThanOrEqual(360)
+})
+
+test('[web-content-structure/R9-S22] A click on a row shows its part, the next click moves the head', async ({
+  page,
+}) => {
+  await openParts(page, three)
+  const titles = ['Vocabulary', 'Dialogues', 'Quiz']
+  expect(await shownHeads(page, titles)).toEqual([])
+
+  // when a row of the second part is clicked, and then one of the third
+  await firstRowOf(page, 'Dialogues').click()
+  await expect(page).toHaveURL(/item=p2-i1$/)
+  await expect.poll(() => shownHeads(page, titles)).toEqual(['Dialogues'])
+  await firstRowOf(page, 'Quiz').click()
+  await expect(page).toHaveURL(/item=p3-i1$/)
+
+  // then the head of the third is shown and the second is hidden again
+  await expect.poll(() => shownHeads(page, titles)).toEqual(['Quiz'])
+})
+
+test('[web-content-structure/R9-S23] Keyboard focus in a part shows its actions and Shift+Tab reaches them', async ({
+  page,
+  browserName,
+}) => {
+  await openParts(page, three)
+  const tab = tabKey(browserName)
+  const shiftTab =
+    browserName === 'webkit' && process.platform === 'darwin'
+      ? 'Alt+Shift+Tab'
+      : 'Shift+Tab'
+  const titles = ['Vocabulary', 'Dialogues', 'Quiz']
+
+  // when focus enters the first row of the second part by Tab
+  await tabTo(page, tab, firstRowOf(page, 'Dialogues'))
+
+  // then its head shows both lines (the first part's head, entered earlier, is hidden)
+  expect(await shownHeads(page, titles)).toEqual(['Dialogues'])
+  // and Shift+Tab reaches Down, Up, Rename and Delete in turn; the heading is no tab stop
+  for (const word of ['Down', 'Up', 'Rename', 'Delete']) {
+    await page.keyboard.press(shiftTab)
+    await expect(headButton(page, word, 'Dialogues')).toBeFocused()
+  }
+
+  // and when focus leaves the part the head is hidden again
+  await page.keyboard.press(shiftTab)
+  await expect(
+    page.getByRole('button', { name: 'Add item' }).first(),
+  ).toBeFocused()
+  expect(await shownHeads(page, titles)).toEqual(['Vocabulary'])
+  await page.keyboard.press(shiftTab)
+  await page.keyboard.press(shiftTab)
+  expect(await shownHeads(page, titles)).toEqual(['Vocabulary'])
+})
+
+test('[web-content-structure/R9-S26] A renamed part stays shown after focus moves away', async ({
+  page,
+  browserName,
+}) => {
+  // given a head shown by keyboard focus, on "Rename"
+  await openParts(page, three)
+  await revealByKeyboard(page, browserName, 'Rename')
+
+  // when the part is renamed through the dialog
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel(en.parts.create.titleLabel).fill('Talks')
+  await dialog.getByRole('button', { name: en.parts.rename.submit }).click()
+  await expect(dialog).toHaveCount(0)
+
+  // then focus is on the renamed part's "Rename"
+  await expect(headButton(page, 'Rename', 'Talks')).toBeFocused()
+
+  // and when focus moves away the head stays shown as the part of the last action
+  await page.getByRole('button', { name: en.parts.add }).focus()
+  expect(await shownHeads(page, ['Vocabulary', 'Talks', 'Quiz'])).toEqual([
+    'Talks',
+  ])
+})
+
+test('[web-content-structure/R9-S28] A mouse down on a row, on a name heading or on blank space adds no action line', async ({
+  page,
+}) => {
+  await openParts(page, three)
+  const titles = ['Vocabulary', 'Dialogues', 'Quiz']
+
+  // when the mouse is pressed on a row of the second part and held
+  const row = (await firstRowOf(page, 'Dialogues').boundingBox())!
+  await page.mouse.move(row.x + 20, row.y + row.height / 2)
+  await page.mouse.down()
+
+  // then the head stays hidden and no line moves
+  expect(await shownHeads(page, titles)).toEqual([])
+  const before = (await firstRowOf(page, 'Dialogues').boundingBox())!
+  expect(before.y).toBe(row.y)
+
+  // and on release the click selects the item, shown by the selection
+  await page.mouse.up()
+  await expect(firstRowOf(page, 'Dialogues')).toHaveAttribute(
+    'aria-current',
+    'true',
+  )
+  await expect.poll(() => shownHeads(page, titles)).toEqual(['Dialogues'])
+
+  // and a mouse down on a name heading or on blank space adds none for another part
+  const name = (await page
+    .getByRole('heading', { level: 2, name: 'Quiz' })
+    .boundingBox())!
+  await page.mouse.move(name.x + 4, name.y + name.height / 2)
+  await page.mouse.down()
+  expect(await shownHeads(page, titles)).toEqual(['Dialogues'])
+  await page.mouse.up()
+  await page.mouse.move(1270, 700)
+  await page.mouse.down()
+  expect(await shownHeads(page, titles)).toEqual(['Dialogues'])
+  await page.mouse.up()
+})
+
+test('[web-content-structure/R9-S29] At most three parts show their actions, an empty part is no fourth', async ({
+  page,
+  browserName,
+}) => {
+  // given five parts with items and an empty sixth
+  const parts: MockPart[] = [
+    ...['Vocabulary', 'Dialogues', 'Quiz', 'Review', 'Homework'].map(
+      (title, index) => ({ id: `p${index + 1}`, title, items: 1 }),
+    ),
+    { id: 'p6', title: 'Extra', items: 0 },
+  ]
+  await openParts(page, parts)
+  const titles = parts.map((part) => part.title)
+  const tab = tabKey(browserName)
+  const shiftTab =
+    browserName === 'webkit' && process.platform === 'darwin'
+      ? 'Alt+Shift+Tab'
+      : 'Shift+Tab'
+
+  // when an item of the first part is selected, the third part is the part of the last
+  // action (its rename dialog was opened), and keyboard focus is in the second part
+  await firstRowOf(page, 'Vocabulary').click()
+  await tabTo(page, tab, firstRowOf(page, 'Quiz'))
+  await page.keyboard.press(shiftTab)
+  await page.keyboard.press(shiftTab)
+  await page.keyboard.press(shiftTab)
+  await expect(headButton(page, 'Rename', 'Quiz')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Escape')
+  await expect(headButton(page, 'Rename', 'Quiz')).toBeFocused()
+  await tabTo(page, shiftTab, firstRowOf(page, 'Dialogues'))
+
+  // then the first three show their actions, the fourth and fifth do not, the empty sixth does
+  expect(await shownHeads(page, titles)).toEqual([
+    'Vocabulary',
+    'Dialogues',
+    'Quiz',
+    'Extra',
+  ])
+})
+
+async function revealByKeyboard(page: Page, browserName: string, word: string) {
+  const tab = tabKey(browserName)
+  const shiftTab =
+    browserName === 'webkit' && process.platform === 'darwin'
+      ? 'Alt+Shift+Tab'
+      : 'Shift+Tab'
+  // Tab into the first row of "Dialogues", then Shift+Tab to the button
+  await tabTo(page, tab, firstRowOf(page, 'Dialogues'))
+  await tabTo(page, shiftTab, headButton(page, word, 'Dialogues'))
+}
+
+test('[web-content-structure/R9-S34] A rename dialog from a head shown by keyboard focus keeps the head, and Cancel and Escape return focus to "Rename"', async ({
+  page,
+  browserName,
+}) => {
+  for (const close of ['Cancel', 'Escape']) {
+    // given a head shown only by keyboard focus, on "Rename"
+    await openParts(page, three)
+    await revealByKeyboard(page, browserName, 'Rename')
+
+    // when Enter opens the dialog
+    await page.keyboard.press('Enter')
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+
+    // then the head stays rendered while the dialog is open
+    await expect(headButton(page, 'Rename', 'Dialogues')).toHaveCount(1)
+    await expect(headButton(page, 'Delete', 'Dialogues')).toHaveCount(1)
+
+    // when the dialog is cancelled, or closed by Escape
+    if (close === 'Cancel') {
+      await dialog.getByRole('button', { name: en.parts.create.cancel }).click()
+    } else {
+      await page.keyboard.press('Escape')
+    }
+
+    // then focus is on that part's "Rename"
+    await expect(dialog).toHaveCount(0)
+    await expect(headButton(page, 'Rename', 'Dialogues')).toBeFocused()
+  }
+})
+
+test('[web-content-structure/R9-S35] A delete dialog from a head shown by keyboard focus keeps the head, and Keep part and Escape return focus to "Delete"', async ({
+  page,
+  browserName,
+}) => {
+  for (const close of ['Keep part', 'Escape']) {
+    await openParts(page, three)
+    await revealByKeyboard(page, browserName, 'Delete')
+
+    await page.keyboard.press('Enter')
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    await expect(headButton(page, 'Delete', 'Dialogues')).toHaveCount(1)
+
+    if (close === 'Keep part') {
+      await dialog.getByRole('button', { name: en.parts.delete.cancel }).click()
+    } else {
+      await page.keyboard.press('Escape')
+    }
+
+    await expect(dialog).toHaveCount(0)
+    await expect(headButton(page, 'Delete', 'Dialogues')).toBeFocused()
+  }
+})
+
+test('[web-content-structure/R9-S36] A part moved by keyboard from a head shown by focus keeps the head and the focus on the pressed button', async ({
+  page,
+  browserName,
+}) => {
+  // given a head shown only by keyboard focus, on "Down"
+  await openParts(page, three)
+  await revealByKeyboard(page, browserName, 'Down')
+
+  // when Enter presses "Down"
+  await page.keyboard.press('Enter')
+
+  // then the part moves, the head stays and focus is on a button of that head ("Down" is
+  // now disabled at the end, so focus goes to "Up")
+  await expect
+    .poll(() => page.getByRole('heading', { level: 2 }).allTextContents())
+    .toEqual(['Vocabulary', 'Quiz', 'Dialogues'])
+  await expect(headButton(page, 'Delete', 'Dialogues')).toHaveCount(1)
+  await expect(headButton(page, 'Up', 'Dialogues')).toBeFocused()
+
+  // and once focus is in another part the head stays until an action is done in another part
+  await firstRowOf(page, 'Quiz').focus()
+  await expect(headButton(page, 'Delete', 'Dialogues')).toHaveCount(1)
 })

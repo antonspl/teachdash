@@ -23,6 +23,7 @@ import { StatusMessage } from '../ui/StatusMessage'
 import { Text } from '../ui/Text'
 import { TextLink } from '../ui/TextLink'
 import { TreeDrawer, TreePane } from '../ui/TreePane'
+import { useRevealedParts } from '../ui/useRevealedParts'
 import { TREE_IN_PLACE_QUERY, useMediaQuery } from '../ui/useMediaQuery'
 import {
   CreatePartDialog,
@@ -320,6 +321,7 @@ function LessonView({
   function onRenamed(renamed: Part) {
     if (!mounted.current) return
     partsSeq.current++
+    reveal.markAction(renamed.id)
     setParts((current) =>
       current?.map((part) => (part.id === renamed.id ? renamed : part)),
     )
@@ -368,6 +370,8 @@ function LessonView({
   // position. Every part action is ignored until the reload that follows has answered.
   async function onMove(part: Part, direction: 'up' | 'down') {
     if (lock.current || items.busy() || parts === undefined) return
+    // The part is the part of the last action from the press, before the request (R9-S36).
+    reveal.markAction(part.id)
     lock.current = 'move'
     setStatus(undefined)
     const index = parts.findIndex((item) => item.id === part.id)
@@ -455,6 +459,12 @@ function LessonView({
   // while a part loads or failed it may belong to that part, so it stays (R1-S17, R1-S30).
   // This also clears the id of a part deleted before its items answered (the holder of the
   // id was unknown then, R1-S34).
+  // The reveal rule of the part heads (R9-S16 to R9-S29): S is the part of the selected item.
+  const reveal = useRevealedParts({
+    wide,
+    selectedPartId: selection?.kind === 'found' ? selection.partId : undefined,
+  })
+
   const unknownSelection = selection?.kind === 'unknown'
   useEffect(() => {
     if (!unknownSelection) return
@@ -719,7 +729,7 @@ function LessonView({
             {parts.length === 0 ? (
               <Text>{t('parts.empty')}</Text>
             ) : (
-              <PartList label={t('parts.listLabel')}>
+              <PartList label={t('parts.listLabel')} {...reveal.listProps}>
                 {parts.map((part, index) => {
                   const button =
                     (kind: PartButton) =>
@@ -737,6 +747,14 @@ function LessonView({
                   return (
                     <PartHead
                       key={part.id}
+                      partId={part.id}
+                      // A part with no items, or whose items are loading or failed, always
+                      // shows its actions (R9-S18 to R9-S20).
+                      revealed={reveal.isRevealed(
+                        part.id,
+                        partItems.status !== 'ready' ||
+                          partItems.items.length === 0,
+                      )}
                       busy={partItems.status === 'loading'}
                       body={
                         partItems.status === 'loading' ? (
@@ -800,6 +818,8 @@ function LessonView({
                           })}
                           onClick={(event) => {
                             if (moveLocked()) return
+                            // A dialog takes focus off the part: the head stays (R9-S35).
+                            reveal.markAction(part.id)
                             setStatus(undefined)
                             setDeleting({ part, opener: event.currentTarget })
                           }}
@@ -817,6 +837,7 @@ function LessonView({
                             })}
                             onClick={(event) => {
                               if (moveLocked()) return
+                              reveal.markAction(part.id)
                               setStatus(undefined)
                               setRenaming({ part, opener: event.currentTarget })
                             }}
