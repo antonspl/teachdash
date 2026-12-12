@@ -161,6 +161,11 @@ The course copy endpoint SHALL refuse a request as a whole, writing nothing (no 
 - **WHEN** teacher B copies the course with C1 and the title "Copy 1"; while the storage is blocked, teacher B copies it a second time with the title "Copy 2" and that request finishes; then the storage is released
 - **THEN** the second copy does not pre-copy (it streams its file under the locks, so it finishes while the first is blocked), both responses are 201, the storage received exactly two puts in total, no key is left behind, teacher B's stored files are exactly the two copies' files (two `media_files` rows and two keys) and `usedBytes` of teacher B is twice the size of P
 
+#### Scenario: content-sharing/R8-S24 A read failure in the pre-copy does not fail the lesson copy
+- **GIVEN** teacher A with a course with the lesson "Greetings" holding two files, an image P and an audio file Q, and a lesson link L1, a logged-in teacher B with a course of the same language pair and `usedBytes` 0, and a storage whose first open of the bytes of P fails once (a read error), every later open working
+- **WHEN** teacher B copies "Greetings" with L1
+- **THEN** the response is 201, the copy is complete (both files copied, the new lesson refers to two new files, the bytes of each equal its source), P is not pre-copied and is streamed again under the locks, `usedBytes` of teacher B equals the total size of P and Q, and no stored key is left behind that no row refers to
+
 ## MODIFIED Requirements
 
 ### Requirement: R8 A share copy is refused as a whole, teachers only, with a shared rate limit
@@ -280,3 +285,8 @@ The copy endpoint SHALL refuse a request as a whole, writing nothing, in this or
 - **GIVEN** teacher A with a course with the lesson "Greetings" holding one image file P and a lesson link L1, a logged-in teacher B with a course of the same language pair and `usedBytes` 0, and a storage that records every put and blocks the first put (the pre-copy of P) until released
 - **WHEN** teacher B copies "Greetings" with L1; while the storage is blocked, teacher B copies "Greetings" with L1 a second time and that request finishes; then the storage is released
 - **THEN** the second copy does not pre-copy (it streams its file under the locks, so it finishes while the first is blocked), both responses are 201, the storage received exactly two puts in total, no key is left behind, teacher B's stored files are exactly the two copies' files (two `media_files` rows and two keys) and `usedBytes` of teacher B is twice the size of P
+
+#### Scenario: content-sharing/R10-S20 A read failure in the pre-copy does not fail the course copy
+- **GIVEN** a course link C1 to a course with two files, an image P and an audio file Q, a logged-in teacher B with two courses and `usedBytes` 0, and a storage whose first open of the bytes of P fails once (a read error), every later open working
+- **WHEN** teacher B copies the course with C1 and the title "Fresh"
+- **THEN** the response is 201, the copy is complete (both files copied, the new course refers to two new files, the bytes of each equal its source), P is not pre-copied and is streamed again under the locks, `usedBytes` of teacher B equals the total size of P and Q, and no stored key is left behind that no row refers to
