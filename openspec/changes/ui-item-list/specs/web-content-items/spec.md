@@ -436,7 +436,7 @@ The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and 
 #### Scenario: web-content-items/R3-S14 "Delete" opens a plain confirmation dialog with the safe choice first
 - **GIVEN** the item "Theory" selected, in a second run the UI language `ru` and in a third run 360 CSS px
 - **WHEN** the teacher presses "Delete"
-- **THEN** a modal dialog "Delete “Theory”?" (Russian «Удалить «Теория»?») opens with the text "The item is deleted. This cannot be undone." and the buttons "Keep item" first and the danger "Delete item" second, as in the lesson and part delete dialogs (Russian «Оставить элемент» and «Удалить элемент»), stacked on phones
+- **THEN** a modal dialog "Delete “Theory”?" (Russian «Удалить «Теория»?») opens with the position line first, as its own paragraph ("Item 1 of 2 in “Greetings”", Russian «Элемент 1 из 2 в части «Greetings»»), then the text "The item is deleted. This cannot be undone.", and the buttons "Keep item" first and the danger "Delete item" second, as in the lesson and part delete dialogs (Russian «Оставить элемент» and «Удалить элемент»), stacked on phones
 - **AND** focus is on "Keep item", and no request is sent
 
 #### Scenario: web-content-items/R3-S15 "Keep item" closes the dialog without a request
