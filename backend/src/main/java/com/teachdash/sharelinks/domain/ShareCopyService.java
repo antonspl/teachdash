@@ -25,6 +25,7 @@ import com.teachdash.lessons.domain.Lesson;
 import com.teachdash.lessons.domain.LessonCopier;
 import com.teachdash.lessons.persistence.LessonRepository;
 import com.teachdash.media.domain.MediaCopier;
+import com.teachdash.media.domain.MediaCopier.PreCopied;
 import com.teachdash.media.domain.MediaFile;
 import com.teachdash.media.persistence.MediaFileRepository;
 import com.teachdash.sharelinks.persistence.ShareLinkRepository;
@@ -77,6 +78,7 @@ public class ShareCopyService {
 
 	@Transactional
 	public Lesson copy(UUID teacherId, String token, UUID lessonId, UUID targetCourseId) {
+		PreCopied preCopied = preCopyLesson(teacherId, token, lessonId, targetCourseId);
 		// Same lock order as copyOwn and the uploads: the copier's user row first, so parallel copies serialise.
 		users.findActiveByIdForUpdate(teacherId)
 				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
@@ -90,6 +92,7 @@ public class ShareCopyService {
 			throw ApiException.notFound();
 		}
 		lockCourses(ownerId, sourceCourseId, teacherId, targetCourseId);
+		requireSameTarget(token, target);
 		// The lesson may have been deleted, moved or its owner deactivated since the link was read.
 		if (!lessons.lockLesson(lessonId, ownerId)
 				|| !shareLinks.lessonExists(sourceCourseId, lessonId, ownerId)
@@ -105,11 +108,11 @@ public class ShareCopyService {
 			throw new ApiException(HttpStatus.CONFLICT, "LESSON_LIMIT_REACHED");
 		}
 		List<MediaFile> sources = mediaCopier.sourceFiles(lessonId, ownerId, payloadMediaIds(lessonId, ownerId));
-		if (files.usedBytes(teacherId) + MediaCopier.totalBytes(sources) > quotaBytes) {
+		if (!fitsQuota(teacherId, sources)) {
 			throw ApiException.mediaQuotaExceeded(quotaBytes);
 		}
 		mediaCopier.requireBytes(sources);
-		Map<UUID, UUID> mediaIds = mediaCopier.copy(sources, teacherId);
+		Map<UUID, UUID> mediaIds = mediaCopier.copy(sources, teacherId, preCopied);
 		Lesson copy = lessonCopier.copy(lessonId, ownerId, targetCourseId, teacherId, mediaIds);
 		log.info("Lesson copied: copier={} source={} target={} new={} files={} bytes={}", teacherId, lessonId,
 				targetCourseId, copy.id(), sources.size(), MediaCopier.totalBytes(sources));
@@ -119,6 +122,7 @@ public class ShareCopyService {
 	/** Copies the whole shared course into a new course of the copier; the language pair is taken as stored. */
 	@Transactional
 	public Course copyCourse(UUID teacherId, String token, String title) {
+		PreCopied preCopied = preCopyCourse(teacherId, token);
 		users.findActiveByIdForUpdate(teacherId)
 				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
 		ShareTarget target = links.findByToken(token).orElseThrow(ApiException::notFound);
@@ -130,21 +134,87 @@ public class ShareCopyService {
 		if (!lessons.lockCourse(sourceCourseId, ownerId) || !shareLinks.ownerActive(ownerId)) {
 			throw ApiException.notFound();
 		}
+		requireSameTarget(token, target);
 		ShareLinkRepository.SharedCourseRow source = shareLinks.findCourse(sourceCourseId, ownerId)
 				.orElseThrow(ApiException::notFound);
 		Course course = courseService.createLocked(
 				teacherId, title, source.instructionLanguage(), source.targetLanguage());
 		List<MediaFile> sources = mediaCopier.sourceFilesOfCourse(
 				sourceCourseId, ownerId, payloadMediaIdsOfCourse(sourceCourseId, ownerId));
-		if (files.usedBytes(teacherId) + MediaCopier.totalBytes(sources) > quotaBytes) {
+		if (!fitsQuota(teacherId, sources)) {
 			throw ApiException.mediaQuotaExceeded(quotaBytes);
 		}
 		mediaCopier.requireBytes(sources);
-		Map<UUID, UUID> mediaIds = mediaCopier.copy(sources, teacherId);
+		Map<UUID, UUID> mediaIds = mediaCopier.copy(sources, teacherId, preCopied);
 		int lessonCount = lessonCopier.copyCourse(sourceCourseId, ownerId, course.id(), teacherId, mediaIds);
 		log.info("Course copied: copier={} source={} new={} lessons={} files={} bytes={}", teacherId,
 				sourceCourseId, course.id(), lessonCount, sources.size(), MediaCopier.totalBytes(sources));
 		return course;
+	}
+
+	/** The link may have been regenerated or disabled while this copy waited for the course lock. */
+	private void requireSameTarget(String token, ShareTarget target) {
+		if (!links.findByToken(token).filter(target::equals).isPresent()) {
+			throw ApiException.notFound();
+		}
+	}
+
+	private boolean fitsQuota(UUID teacherId, List<MediaFile> sources) {
+		return files.usedBytes(teacherId) + MediaCopier.totalBytes(sources) <= quotaBytes;
+	}
+
+	/**
+	 * Copies the bytes of the lesson's files before any row lock is taken. The checks here only decide whether the
+	 * pre-copy is worth doing; a failed check skips it and the checks under the locks give the response.
+	 */
+	private PreCopied preCopyLesson(UUID teacherId, String token, UUID lessonId, UUID targetCourseId) {
+		try {
+			requireActiveCopier(teacherId);
+			ShareTarget target = links.findByToken(token).orElseThrow(ApiException::notFound);
+			if (target.kind() == ShareTarget.Kind.LESSON && !lessonId.equals(target.lessonId())) {
+				throw ApiException.notFound();
+			}
+			UUID ownerId = target.teacherId();
+			if (!lessons.courseExists(targetCourseId, teacherId)
+					|| !shareLinks.lessonExists(target.courseId(), lessonId, ownerId)) {
+				throw ApiException.notFound();
+			}
+			return preCopy(teacherId, mediaCopier.sourceFiles(lessonId, ownerId, payloadMediaIds(lessonId, ownerId)));
+		}
+		catch (ApiException e) {
+			return PreCopied.none();
+		}
+	}
+
+	private PreCopied preCopyCourse(UUID teacherId, String token) {
+		try {
+			requireActiveCopier(teacherId);
+			ShareTarget target = links.findByToken(token).orElseThrow(ApiException::notFound);
+			if (target.kind() != ShareTarget.Kind.COURSE) {
+				throw ApiException.notFound();
+			}
+			UUID ownerId = target.teacherId();
+			List<MediaFile> sources = mediaCopier.sourceFilesOfCourse(
+					target.courseId(), ownerId, payloadMediaIdsOfCourse(target.courseId(), ownerId));
+			return preCopy(teacherId, sources);
+		}
+		catch (ApiException e) {
+			return PreCopied.none();
+		}
+	}
+
+	private PreCopied preCopy(UUID teacherId, List<MediaFile> sources) {
+		if (!fitsQuota(teacherId, sources)) {
+			return PreCopied.none();
+		}
+		mediaCopier.requireBytes(sources);
+		return mediaCopier.preCopy(sources);
+	}
+
+	private void requireActiveCopier(UUID teacherId) {
+		if (!shareLinks.ownerActive(teacherId)) {
+			throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED");
+		}
 	}
 
 	/** Courses are locked in id order; the source course is the owner's, the target the copier's, one lock if equal. */

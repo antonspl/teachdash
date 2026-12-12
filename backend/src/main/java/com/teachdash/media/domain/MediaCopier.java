@@ -7,6 +7,7 @@ import java.nio.file.NoSuchFileException;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -93,29 +94,117 @@ public class MediaCopier {
 		}
 	}
 
+	/** A stored copy made before any row lock; reused by {@link #copy} when the source file is unchanged. */
+	private record PreCopy(MediaFile source, String key, FileStorage.Stored stored) {
+
+		boolean matches(MediaFile file) {
+			return source.id().equals(file.id())
+					&& source.storageKey().equals(file.storageKey())
+					&& source.sizeBytes() == file.sizeBytes();
+		}
+	}
+
+	/** The stored copies made by {@link #preCopy}; every key still in it is deleted if the transaction rolls back. */
+	public static final class PreCopied {
+
+		private final List<PreCopy> files = new ArrayList<>();
+
+		private final Map<UUID, UncheckedIOException> storageFailures = new HashMap<>();
+
+		public static PreCopied none() {
+			return new PreCopied();
+		}
+
+		private PreCopy take(MediaFile source) {
+			for (PreCopy preCopy : files) {
+				if (preCopy.matches(source)) {
+					return preCopy;
+				}
+			}
+			return null;
+		}
+	}
+
 	/**
-	 * Creates a row and a stored copy of every source file for the target teacher and returns the map from the source
-	 * id to the new id. Must run in the transaction that writes the rest of the copy: when it rolls back, every new
-	 * key is deleted. The caller has checked the quota under the target teacher's row lock.
+	 * Copies the bytes of the source files to new storage keys without any row, so that no row lock is needed while
+	 * they stream. A file that cannot be copied is skipped and left to {@link #copy}, which refuses it as before
+	 * (storage failure: replayed there); a failure here never decides the response. The new keys are deleted if the transaction rolls back.
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
-	public Map<UUID, UUID> copy(List<MediaFile> sources, UUID targetTeacherId) {
+	public PreCopied preCopy(List<MediaFile> sources) {
+		PreCopied preCopied = new PreCopied();
+		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+			@Override
+			public void afterCompletion(int status) {
+				if (status == STATUS_ROLLED_BACK) {
+					preCopied.files.forEach(preCopy -> deleteQuietly(preCopy.key(), preCopy.source().id()));
+				}
+			}
+		});
+		for (MediaFile source : sources) {
+			preCopyOne(source, preCopied);
+		}
+		return preCopied;
+	}
+
+	private void preCopyOne(MediaFile source, PreCopied preCopied) {
+		String key = MediaService.storageKey(UUID.randomUUID());
+		try {
+			FileStorage.Stored stored = stream(source, key);
+			preCopied.files.add(new PreCopy(source, key, stored));
+		}
+		catch (UncheckedIOException e) {
+			// Replayed by copy() when it reaches this file, after the checks under the locks.
+			log.warn("The pre-copy of media file {} failed: {}", source.id(), e.getClass().getSimpleName());
+			preCopied.storageFailures.put(source.id(), e);
+			deleteQuietly(key, source.id());
+		}
+		catch (ApiException e) {
+			log.warn("The pre-copy of media file {} was refused: {}", source.id(), e.getClass().getSimpleName());
+			deleteQuietly(key, source.id());
+		}
+	}
+
+	/**
+	 * Creates a row and a stored copy of every source file for the target teacher and returns the map from the source
+	 * id to the new id. A source file that was pre-copied unchanged only gets its row; the other files are streamed
+	 * here, and pre-copied files that are no longer needed are deleted. Must run in the transaction that writes the
+	 * rest of the copy: when it rolls back, every new key is deleted. The caller has checked the quota under the
+	 * target teacher's row lock.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Map<UUID, UUID> copy(List<MediaFile> sources, UUID targetTeacherId, PreCopied preCopied) {
 		List<Written> newKeys = new ArrayList<>();
 		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
 			@Override
 			public void afterCompletion(int status) {
 				if (status == STATUS_ROLLED_BACK) {
-					newKeys.forEach(MediaCopier.this::deleteQuietly);
+					newKeys.forEach(written -> deleteQuietly(written.key(), written.sourceId()));
 				}
 			}
 		});
 		Map<UUID, UUID> copies = new LinkedHashMap<>();
 		for (MediaFile source : sources) {
 			UUID id = UUID.randomUUID();
-			String key = MediaService.storageKey(UUID.randomUUID());
-			// Registered before the write: a write that fails half-way is removed too.
-			newKeys.add(new Written(source.id(), id, key));
-			FileStorage.Stored stored = stream(source, key);
+			PreCopy reused = preCopied.take(source);
+			String key;
+			FileStorage.Stored stored;
+			if (reused != null) {
+				preCopied.files.remove(reused);
+				newKeys.add(new Written(source.id(), id, reused.key()));
+				key = reused.key();
+				stored = reused.stored();
+			}
+			else {
+				UncheckedIOException failure = preCopied.storageFailures.get(source.id());
+				if (failure != null) {
+					throw failure;
+				}
+				key = MediaService.storageKey(UUID.randomUUID());
+				// Registered before the write: a write that fails half-way is removed too.
+				newKeys.add(new Written(source.id(), id, key));
+				stored = stream(source, key);
+			}
 			files.insert(new MediaFile(
 					id,
 					targetTeacherId,
@@ -128,8 +217,16 @@ public class MediaCopier {
 					clock.instant().truncatedTo(ChronoUnit.MILLIS)));
 			copies.put(source.id(), id);
 		}
+		deleteUnused(preCopied);
 		log.info("Copied {} media files, {} bytes", copies.size(), totalBytes(sources));
 		return copies;
+	}
+
+	private void deleteUnused(PreCopied preCopied) {
+		for (PreCopy unused : preCopied.files) {
+			deleteQuietly(unused.key(), unused.source().id());
+		}
+		preCopied.files.clear();
 	}
 
 	private FileStorage.Stored stream(MediaFile source, String key) {
@@ -164,13 +261,13 @@ public class MediaCopier {
 	private record Written(UUID sourceId, UUID newId, String key) {
 	}
 
-	private void deleteQuietly(Written written) {
+	private void deleteQuietly(String key, UUID sourceId) {
 		try {
-			storage.delete(written.key());
+			storage.delete(key);
 		}
 		catch (IOException | RuntimeException e) {
-			log.warn("Could not delete the bytes of the new media file {} (copy of {}) after a failed copy", written.newId(),
-					written.sourceId(), e.getClass().getSimpleName());
+			log.warn("Could not delete the bytes of a new copy of media file {}: {}", sourceId,
+					e.getClass().getSimpleName());
 		}
 	}
 }
