@@ -31,11 +31,11 @@ Existing non-test files that change: `frontend/package.json`, `frontend/package-
 
 ## 4. Layout and CSS
 
-- [ ] 4.1 Write `frontend/src/ui/Content.module.css`: the reading typography, the plain-text class (`white-space: pre-wrap`), headings, rhythm, lists, block quote, `hr`, links, inline code and code block (`--font-body`), table, the scroll regions, formula wrappers, `.katex .text` (D35) with `--font-body`, the error node, the visually hidden hint; tokens only; import `katex/dist/katex.min.css` from `Content.tsx`. Run `npm run lint` (it includes `frontend/scripts/check-design-tokens.mjs`, which must not trip on the KaTeX style sheet).
+- [x] 4.1 Write `frontend/src/ui/Content.module.css`: the reading typography, the plain-text class (`white-space: pre-wrap`), headings, rhythm, lists, block quote, `hr`, links, inline code and code block (`--font-body`), table, the scroll regions, formula wrappers, `.katex .text` (D35) with `--font-body`, the error node, the visually hidden hint; tokens only; import `katex/dist/katex.min.css` from `Content.tsx`. Run `npm run lint` (it includes `frontend/scripts/check-design-tokens.mjs`, which must not trip on the KaTeX style sheet).
 
 ## 5. Browser tests and the fixture
 
-- [ ] 5.1 Write the fixture `frontend/e2e/fixtures/content.tsx` and `frontend/e2e/fixtures/mountContent.ts` (design.md decision 14): built with the application's `vite.config.ts` and a library entry override, served by Playwright route handling with the policy header read from a real response of the running stack, fonts served from the in-memory build.
+- [x] 5.1 Write the fixture `frontend/e2e/fixtures/content.tsx` and `frontend/e2e/fixtures/mountContent.ts` (design.md decision 14): built with the application's `vite.config.ts` and an entry override (an ordinary build with a script input, not library mode, because Vite inlines every asset in library mode), served by Playwright route handling with the policy header read from a real response of the running stack, fonts served from the in-memory build.
 - [ ] 5.2 Write `frontend/e2e/contentRender.spec.ts` for web-client R8-S2 (Chromium and WebKit through the projects), web-content-items R6-S1 to R6-S6, the layout parts of R5-S1, R5-S2, R5-S8 and R4-S10, the colour and underline part of R4-S5, the alignment part of R4-S14, R5-S11 and R5-S12, including a Russian run of R6-S4 and R6-S5. Run it on `desktop-chromium` first.
 
 ## 6. Verification and evidence

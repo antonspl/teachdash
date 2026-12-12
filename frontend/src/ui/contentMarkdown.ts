@@ -89,8 +89,10 @@ function createMarkdown(labels: ContentLabels): Markdown {
 
   // A formula is a placeholder that carries the TeX source as escaped text; the component
   // draws it with `katex.render`, so this string never holds KaTeX markup.
+  // `tabindex="-1"`: Chrome makes a scroll container without a focusable child a tab stop
+  // when it overflows; an inline formula must have none (R6-S3).
   rules.math_inline = (tokens, idx) =>
-    `<span class="${styles.formula}" ${FORMULA_ATTRIBUTE}="inline">${esc(tokens[idx].content)}</span>`
+    `<span class="${styles.formula}" tabindex="-1" ${FORMULA_ATTRIBUTE}="inline">${esc(tokens[idx].content)}</span>`
   rules.math_display = (tokens, idx) =>
     `<span class="${styles.formulaScroll}" role="group" tabindex="0" aria-label="${esc(labels.scrollFormula)}">` +
     `<span class="${styles.formulaDisplay}" ${FORMULA_ATTRIBUTE}="display">${esc(tokens[idx].content)}</span></span>`
@@ -142,6 +144,8 @@ function mapHeadings(state: StateCore) {
     level = Math.min(level, previous === 0 ? headingLevel : previous + 1)
     previous = level
     tokens[i].tag = `h${level}`
+    // The element level depends on the host, so the size class follows the Markdown level.
+    if (n <= 2) tokens[i].attrSet('class', styles.headingLarge)
     for (let j = i + 1; j < tokens.length; j++) {
       if (tokens[j].type === 'heading_close') {
         tokens[j].tag = `h${level}`
