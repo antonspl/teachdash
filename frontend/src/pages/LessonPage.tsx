@@ -18,6 +18,7 @@ import { ErrorWithRetry } from '../ui/ErrorWithRetry'
 import { LessonTree, type TreeParts } from '../ui/LessonTree'
 import { EditorPane, type EditorView } from '../ui/EditorPane'
 import { BuilderBody, Page } from '../ui/Page'
+import { ItemPicker, useItemPicker, type PickerType } from '../ui/ItemPicker'
 import { ItemsBody } from '../ui/ItemRows'
 import { AddPartRow, PartHead, PartList } from '../ui/PartOutline'
 import { StatusMessage } from '../ui/StatusMessage'
@@ -526,6 +527,15 @@ function LessonView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unknownSelection, selectedItemId])
 
+  // The one open item picker (one at a time, R2-S12; locked while a create runs, R2-S23).
+  const pickers = useItemPicker()
+
+  // An entry of the picker was pressed. The create request itself is task 7.1.
+  function pickType(type: PickerType, entry: HTMLButtonElement) {
+    void type
+    void entry
+  }
+
   // A row was chosen: the id goes to the address, replacing the entry from 64rem (one entry
   // for the page's selection) and pushing below it (Back leaves the editor view). From 64rem
   // the page focuses the row itself, since Safari and Firefox on macOS do not focus a
@@ -903,19 +913,17 @@ function LessonView({
                             selectedId={selectedItemId}
                             onChoose={chooseItem}
                           >
-                            <Button
-                              ref={(element) => {
+                            <ItemPicker
+                              triggerRef={(element) => {
                                 if (element) {
                                   addItems.set(part.id, element)
                                 } else {
                                   addItems.delete(part.id)
                                 }
                               }}
-                              variant="quiet"
-                              icon="plus"
-                            >
-                              {t('items.add')}
-                            </Button>
+                              {...pickers.propsFor(part.id)}
+                              onPick={pickType}
+                            />
                           </ItemsBody>
                         )
                       }
