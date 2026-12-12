@@ -28,7 +28,7 @@ The lesson page SHALL show each part's items as rows under its head with the par
 - **GIVEN** a part whose items include one of the type `gap-fill`, and in a second run the UI language `ru`
 - **WHEN** the teacher opens the lesson page
 - **THEN** the row has an empty icon slot and the short type name "Other" («Другое»), and no text line when its payload holds no `text`
-- **AND** choosing it opens the editor with the heading "Other item" («Другой элемент») and no body
+- **AND** choosing it opens the editor with the heading "Other item" («Другой элемент») and no body: no sunken box is drawn, since an empty box could pass for an input, and the pane shows the head alone
 
 #### Scenario: web-content-items/R1-S5 A part whose items are loading shows "Loading…"
 - **GIVEN** the items request of "Vocabulary" is held and the one of "Dialogues" answers
@@ -74,7 +74,7 @@ The lesson page SHALL show each part's items as rows under its head with the par
 - **GIVEN** a row that is not selected
 - **WHEN** it receives keyboard focus
 - **THEN** it shows the outer focus ring (`:focus-visible`), clear of the row's edge
-- **AND** the ring reaches out 4px and the rows are 4px apart, so it touches the edge of the neighbouring row and does not cover its content
+- **AND** the ring reaches out 4px and the rows are `--space-inline` (8px) apart, so the ring clears the neighbouring row by 4px and touches nothing
 
 #### Scenario: web-content-items/R1-S13 A focused selected row keeps its ring clear of the bar
 - **GIVEN** the selected row at 64rem and wider
@@ -115,6 +115,7 @@ The lesson page SHALL show each part's items as rows under its head with the par
 - **WHEN** the editor pane is shown
 - **THEN** the head shows the muted type icon, the heading (`h2`, `tabindex="-1"`) "Theory", and the muted line "Item 2 of 3 in “Vocabulary”" (Russian «Элемент 2 из 3 в части «Лексика»»)
 - **AND** below the head a sunken box shows the text through the shared content renderer with `lang="en"` and headings placed from level 3, and the pane has no input, textarea, "How students see it" heading, footer or "Save" button
+- **AND** the head and the box sit in one column at most `--reading-width` wide, start-aligned in the pane (R3-S27)
 - **AND** the pane is named "Item" and its Up, Down and Delete buttons are specified in web-content-items/R3
 
 #### Scenario: web-content-items/R1-S20 An item with no title is headed by its type name
@@ -147,15 +148,15 @@ The lesson page SHALL show each part's items as rows under its head with the par
 - **AND** the editor pane and the outline are never shown together below 64rem
 
 #### Scenario: web-content-items/R1-S25 On phones back returns to the outline and the open row
-- **GIVEN** the editor view of an item opened from the outline at 360 CSS px
+- **GIVEN** the editor view of an item opened from the outline by a tap at 360 CSS px, the tap having pushed an entry that carries the page's marker in its state
 - **WHEN** the teacher presses the title bar's back button, and in a second run the browser's Back
 - **THEN** in both runs the outline is shown, the `?item` search string is gone, and focus is on the row of the item that was open
-- **AND** the back button goes back one history entry (the entry the tap added; the history length does not grow), so the browser's Forward would reopen the item
+- **AND** the back button goes back one history entry because the current entry carries the marker (the history length does not grow), so the browser's Forward would reopen the item
 
 #### Scenario: web-content-items/R1-S26 A deep link on phones opens the editor view and back reaches the outline
 - **GIVEN** the address `/teacher/courses/c1/lessons/l1?item=i2` opened directly at 360 CSS px, in a second run with an item that has been deleted in another tab
 - **WHEN** the items have loaded, and the teacher presses the title bar's back button
-- **THEN** the editor view of the item is shown, and the back button shows the outline with `?item` removed by replacing the history entry (a deep link has no previous entry of the page to go back to), and focus is on the row of the item that was open
+- **THEN** the editor view of the item is shown, and the back button shows the outline with `?item` removed by replacing the history entry (the entry carries no marker: a deep link has no previous entry of the page to go back to), and focus is on the row of the item that was open
 - **AND** in the second run, once every part has answered, the id is unknown, so the outline is shown (R1-S17) with no message; before that the editor view shows "Loading…" (R1-S31)
 
 #### Scenario: web-content-items/R1-S27 Items load in Russian, fit a phone and are reachable by keyboard
@@ -211,9 +212,16 @@ The lesson page SHALL show each part's items as rows under its head with the par
 - **THEN** in the first run the selected row keeps the accent-subtle fill and the bar (as under hover, R1-S11)
 - **AND** in the second run the row shows the outer focus ring on the sunken hover fill
 
+#### Scenario: web-content-items/R1-S36 Back after the window was narrowed decides by the entry's marker
+- **GIVEN** the lesson page at 1024 CSS px with an item chosen by a row (the entry replaced, no marker, R1-S15), and in a second run an item chosen by a tap at 360 (the entry pushed, with the marker), then the window widened to 1100 and narrowed again
+- **WHEN** the window is narrowed below 64rem (1024 to 768 in the first run) so that the editor view is shown, and the teacher presses the title bar's back button
+- **THEN** in the first run the entry has no marker, so the back button replaces it with the outline address (the history length does not grow), the outline is shown, `?item` is gone, focus is on the row that was open, and the page does not leave the lesson page for the course page
+- **AND** in the second run the entry still carries the marker, so the back button goes back one entry to the outline, as in R1-S25
+- **AND** an entry replaced by a later choice of a row at 64rem and wider carries no marker
+
 ### Requirement: R2 Add an item with the type picker
 
-Each part SHALL offer the quiet button "Add item" once its items have loaded, which opens the type picker: a popover right of the button from 64rem, an inline panel under it below. The picker offers only "Theory" and creates it with a placeholder text, appended last, then selects the new item and focuses its heading. A failed create, 409 `ITEM_LIMIT_REACHED` included, shows a banner in the picker; while a create runs the panel is locked. Each placement and state of the picker is a scenario.
+Each part SHALL offer the quiet button "Add item" once its items have loaded, which opens the type picker: a popover right of the button from 64rem, an inline panel under it below. The picker offers only "Theory", creates it with a placeholder text appended last, then selects it and focuses its heading. A failed create, 409 `ITEM_LIMIT_REACHED` included, shows a banner in the picker; while a create runs the panel is locked and other requests are ignored. Each placement and state is a scenario.
 
 #### Scenario: web-content-items/R2-S1 "Add item" is shown once a part's items have loaded
 - **GIVEN** the parts "Vocabulary" (loaded), "Dialogues" (items held) and "Quiz" (items failed)
@@ -244,9 +252,10 @@ Each part SHALL offer the quiet button "Add item" once its items have loaded, wh
 - **THEN** the panel's right edge is the viewport's right edge minus the viewport inset `--space-inline`, and its top edge follows R2-S2 or R2-S3 (proven by a unit test of the function: the state is not reachable by resizing a browser from 64rem)
 
 #### Scenario: web-content-items/R2-S6 The popover closes when "Add item" scrolls out of the scroll area
-- **GIVEN** the popover open at 80rem and wider
+- **GIVEN** the popover open at 80rem and wider and no create running
 - **WHEN** the outline is scrolled until "Add item" is outside the visible area
 - **THEN** the panel closes, `aria-expanded` is `false`, and focus stays on "Add item" without scrolling it back into view
+- **AND** while a create runs the panel does not close (R2-S23)
 
 #### Scenario: web-content-items/R2-S7 On phones the picker is an inline panel
 - **GIVEN** the lesson page at 360 CSS px
@@ -276,9 +285,10 @@ Each part SHALL offer the quiet button "Add item" once its items have loaded, wh
 - **THEN** the panel closes, `aria-expanded` is `false` and focus stays on "Add item"
 
 #### Scenario: web-content-items/R2-S12 Only one picker is open at a time
-- **GIVEN** the picker of "Vocabulary" open and a second part "Dialogues" with its "Add item"
+- **GIVEN** the picker of "Vocabulary" open and idle and a second part "Dialogues" with its "Add item"
 - **WHEN** the teacher presses "Add item" of "Dialogues"
 - **THEN** the first panel closes, only the second is open, and focus is on the second panel's first entry
+- **AND** while a create runs the press on another part's "Add item" is ignored (R2-S26)
 
 #### Scenario: web-content-items/R2-S13 Picking Theory sends the placeholder and shows the busy state
 - **GIVEN** the picker open in an English UI, the create request held, and in a second run the UI language `ru`
@@ -341,9 +351,10 @@ Each part SHALL offer the quiet button "Add item" once its items have loaded, wh
 
 #### Scenario: web-content-items/R2-S23 While a create runs the panel is locked
 - **GIVEN** the picker open and the create request held (R2-S13)
-- **WHEN** the teacher presses Escape, then presses the pointer outside the panel, then presses "Add item", then presses Tab
-- **THEN** the panel stays open and no second request is sent, the press outside still acts on its target, and the panel closes only when the create succeeds (R2-S14)
-- **AND** when it fails the panel is still there with the banner of R2-S16 and focus on the pressed entry, not on `<body>`
+- **WHEN** the teacher presses Escape, then presses the pointer on blank page space, then presses "Add item", then presses Tab, and in further runs scrolls the outline until "Add item" is outside the visible area, and resizes the window across 64rem
+- **THEN** in every run the panel stays open with `aria-expanded="true"` and no second request is sent; after the crossing it is shown in the placement of the new width (popover or inline panel) and still busy
+- **AND** the panel closes only when the create succeeds (R2-S14); a press outside on a row or a button acts only as R2-S26 allows
+- **AND** when it fails the panel is still there with the banner of R2-S16 and focus on the pressed entry, not on `<body>` (the focus brings a panel whose button had scrolled out back into view)
 
 #### Scenario: web-content-items/R2-S24 A reopened panel after a failure is clean
 - **GIVEN** a failed create (R2-S16) and the panel then closed with Escape
@@ -351,22 +362,29 @@ Each part SHALL offer the quiet button "Add item" once its items have loaded, wh
 - **THEN** the panel opens with no banner and with every entry idle and enabled, and focus on the first entry
 
 #### Scenario: web-content-items/R2-S25 Crossing 64rem with the panel open closes it
-- **GIVEN** the popover open at 1100 CSS px, and in a second run the inline panel open at 1000
+- **GIVEN** the popover open and idle at 1100 CSS px, and in a second run the inline panel open and idle at 1000
 - **WHEN** the window is resized across 64rem
 - **THEN** the panel closes in both runs, `aria-expanded` is `false` and focus is on "Add item"
+- **AND** while a create runs it does not close (R2-S23)
 
-### Requirement: R3 Move and delete an item from the editor head
+#### Scenario: web-content-items/R2-S26 While a create runs, every other request is ignored
+- **GIVEN** the parts "Vocabulary" (items A and B, B selected) and "Dialogues", the picker of "Vocabulary" busy with the create held, at 80rem and wider
+- **WHEN** the teacher presses "Down", "Up" and "Delete" in the editor head, "Add item" of "Dialogues", "Rename", "Up", "Down" and "Delete" of a part head and "Add part", and then presses a row of "Dialogues"
+- **THEN** no request besides the held create is sent and no dialog or second picker opens; the buttons are not disabled, so focus is not lost
+- **AND** the row press only selects its item (a selection is not a request)
+- **AND** when the create answers 201 the new item is placed last and selected, so the new item wins over the row chosen meanwhile, and no item appears twice; when it fails the chosen row stays selected and the banner of R2-S16 shows
+- **AND** the guard is the one of R3-S10 and R3-S26: it covers every item request of any part and excludes part actions Move and delete an item from the editor head
 
 The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and "Down" move the selected item by one position and are disabled at the ends; "Delete" opens a plain confirmation dialog with the safe choice first and removes the item once confirmed. Each placement of the head and the focus after each action is a scenario.
 
 #### Scenario: web-content-items/R3-S1 The actions sit at the right of the title when they fit
-- **GIVEN** the editor pane at 80rem and wider with enough width for the title block's minimum plus the buttons, an item "Theory" selected, UI language `en`
+- **GIVEN** the editor column (the pane's inner width up to `--reading-width`) at 80rem and wider with enough width for the title block's minimum plus the buttons, an item "Theory" selected, UI language `en`
 - **WHEN** the editor head is shown
 - **THEN** the buttons "Up", "Down" and "Delete" sit in one group at the right on the baseline of the title's first line, `--space-adjacent` apart, and the identity block (icon, title, position line) fills the rest of the line to their left
 - **AND** the tab order is "Up", "Down", "Delete" and their accessible names are "Up: ", "Down: " and "Delete: " followed by the item's title (or type name)
 
 #### Scenario: web-content-items/R3-S2 The actions drop under the title when the head is too narrow
-- **GIVEN** the editor pane whose inner width is less than the title block's minimum width (20rem, `calc(var(--reading-width) / 2)`, no token) plus the actions plus the gap (the UI language `ru` at 1024 CSS px, where «Вверх», «Вниз» and «Удалить» are wide)
+- **GIVEN** the editor column whose inner width is less than the title block's minimum width (20rem, `calc(var(--reading-width) / 2)`, no token) plus the actions plus the gap (the UI language `ru` at 1024 CSS px, where «Вверх», «Вниз» and «Удалить» are wide; the measured widths of the actions and of the column are recorded in design.md Risks by the probe at the start of task 4.2)
 - **WHEN** the editor head is shown
 - **THEN** the group of buttons wraps below the identity block, start-aligned with the icon, with the same gaps, and the identity block keeps at least the minimum width
 - **AND** the tab order and the accessible names are those of R3-S1, and the same item at 1280 CSS px with the tree hidden shows R3-S1
@@ -412,8 +430,8 @@ The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and 
 
 #### Scenario: web-content-items/R3-S10 Repeated presses while a move runs are ignored
 - **GIVEN** the move request held
-- **WHEN** the teacher presses "Down" twice and then "Delete" while the request is held
-- **THEN** exactly one request is sent, the buttons are not disabled (focus is not lost), and "Delete" opens no dialog until the list answers
+- **WHEN** the teacher presses "Down" twice and then "Delete" and the "Add item" of any part while the request is held
+- **THEN** exactly one request is sent, the buttons are not disabled (focus is not lost), "Delete" opens no dialog and "Add item" opens no picker until the list answers
 
 #### Scenario: web-content-items/R3-S11 A failed move shows an alert under the head and reloads the list
 - **GIVEN** the move request answered with 500
@@ -499,3 +517,17 @@ The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and 
 - **GIVEN** a logged-in teacher
 - **WHEN** a move, a delete or the list request after one is answered with 401, one per run
 - **THEN** in every run the session-ended flow of web-auth R6 runs and the login page is shown
+
+#### Scenario: web-content-items/R3-S26 Item requests and part requests exclude each other
+- **GIVEN** at 80rem and wider an item selected, and in one run a part move held (or the list request after it), in a second run an item move held (or the list request after a move or a delete)
+- **WHEN** in the first run the teacher presses "Up", "Down" and "Delete" in the editor head and "Add item" of any part, and in the second run presses "Rename", "Up", "Down" and "Delete" of a part head and "Add part"
+- **THEN** in both runs only the held request is sent, no dialog or picker opens, and the buttons are not disabled
+- **AND** once the answer and the list request after it have returned, the presses act again
+- **AND** the same holds while a delete of an item or a create runs, and a press on a row still selects (R2-S26)
+
+#### Scenario: web-content-items/R3-S27 At wide panes the head and the text share one column
+- **GIVEN** an item selected at 1440 CSS px with the tree (the editor's inner width about 711 CSS px), and in a second run at 1920 CSS px with the tree hidden
+- **WHEN** the editor pane is shown
+- **THEN** the head and the text box sit in one column at most `--reading-width` (40rem) wide, start-aligned in the pane, and the right edge of the "Delete" button is level with the right edge of the text box
+- **AND** the surface to the right of the column is empty, and EH1 or EH2 is decided by the column's width, not the pane's
+- **AND** at 1280 with the tree the column fills the pane (R3-S1)
