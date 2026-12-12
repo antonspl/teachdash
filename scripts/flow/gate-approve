@@ -105,8 +105,12 @@ rx_range='request range ([0-9a-f]+\.\.[0-9a-f]+) '
 range=""
 [[ $out =~ $rx_range ]] && range=${BASH_REMATCH[1]}
 
-# A code gate of a PR with a filled live-check block: nobody did the live check.
+# A tests gate re-requested after pass 2 says so; a code gate of a PR with a filled
+# live-check block says nobody did the live check.
 suffix=""
+if [ "$gate" = tests ] && printf '%s\n' "$out" | grep -q '^ok   re-approval$'; then
+  suffix="; re-approval: tests changed after pass 2"
+fi
 if [ "$gate" = code ]; then
   live=$(printf '%s\n' "$body" | awk '
     /^<!-- block:live-check -->$/ { on = 1; next }

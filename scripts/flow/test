@@ -715,7 +715,7 @@ SH
   # gc_report <role> <round> <head> [lines...]: Sources skipped is added unless a line says otherwise.
   # gc_block <head> <line>...: prints a report with a findings block built from lines written
   # in the old shorthand: "F<n> (<severity>, <mark>) <class>", "Q<n>: <text>", "Closes: F1 Q2",
-  # "Sources skipped: <text>" and "Red: <text>". Any other line is dropped (the report has a prose
+  # "Sources skipped: <text>", "Red: <text>" and "Reapproval: <text>". Any other line is dropped (the report has a prose
   # line instead). A head of the form a..b becomes a range.
   gc_block() {
     local headsha=$1
@@ -729,6 +729,8 @@ SH
          | if $s then {sources_skipped: ($s | sub("^Sources skipped: *"; ""))} else {} end)
       + (($L | map(select(startswith("Red:"))) | .[0]) as $r
          | if $r then {red: ($r | sub("^Red: *"; ""))} else {} end)
+      + (($L | map(select(startswith("Reapproval:"))) | .[0]) as $a
+         | if $a then {reapproval: ($a | sub("^Reapproval: *"; ""))} else {} end)
       + {findings: [$L[] | capture("^(?<id>F[0-9]+) \\((?<severity>[^,)]*), (?<mark>[^)]*)\\) ?(?<class>.*)$")?
                     | .class |= (if . == "" then "x" else . end)],
          questions: [$L[] | capture("^(?<id>Q[0-9]+): ?(?<text>.*)$")?],
@@ -834,26 +836,84 @@ SH
   check "gate-check: a report of the wrong role fails" 1 "$(gc_has 'no report of spec-critic frontend-spec-critic' "$out")"
   rm -f "$rep"/reviewer-*.md
 
-  # Tests gate: backend red plus the Red: line.
-  echo "$gc_ci_tests" >"$gc_fix/checks.json"
+  # Tests gate: no CI is read; the red proof is the report's red field.
   gc_report reviewer 1 "$(gc_head)" 'Red: backend fails on the new tests only' "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
-  check "gate-check: tests gate with the Red: line passes" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  check "gate-check: tests gate with the red field passes" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  check "gate-check: tests gate reads no CI" 1 "$(gc_has 'ok   CI is not a condition at the tests gate' "$out")"
   gc_report reviewer 1 "$(gc_head)" "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
-  check "gate-check: tests gate without the Red: line fails" 1 "$(gc_has 'FAIL backend is red but no report has a Red: line' "$out")"
-  echo "$gc_ci_ok" >"$gc_fix/checks.json"
-  gc_report reviewer 1 "$(gc_head)" 'Red: yes' "$gc_src"
+  check "gate-check: tests gate without the red field fails" 1 "$(gc_has 'FAIL no report has a red proof' "$out")"
+  gc_report reviewer 1 "$(gc_head)" 'Red:   ' "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
-  check "gate-check: tests gate with backend green fails" 1 "$(gc_has 'FAIL backend is not failing' "$out")"
+  check "gate-check: tests gate with a blank red field fails" 1 "$(gc_has 'FAIL no report has a red proof' "$out")"
   gc_report reviewer 1 "$(gc_head)" 'Red: yes' "$gc_src"
-  for gc_pend in '[{"name":"backend","bucket":"pending"},{"name":"ci-ok","bucket":"pending"}]' '[{"name":"backend","bucket":"fail"},{"name":"frontend","bucket":"pending"},{"name":"ci-ok","bucket":"fail"}]'; do
-    printf '%s\n' "$gc_pend" >"$gc_fix/checks.json"
-    out=$(gc_run tests "$rep/reviewer-1.md")
-    check "gate-check: tests gate with pending CI exits 3, no failure" 1 "$(gc_has 'rc=3$' "$out")"
-    check "gate-check: tests gate with pending CI prints no FAIL" 0 "$(gc_has '^FAIL' "$out")"
-  done
+  : >"$gc_fix/fail-run-list"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: tests gate passes even when CI cannot be read" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  rm -f "$gc_fix/fail-run-list"
   rm -f "$rep"/reviewer-*.md
+
+  # Tests gate re-approval after pass 2 (D15, D20).
+  ra_text='tests changed after pass 2'
+  ra_prev=$(git -C "$gc" rev-parse HEAD)
+  ra_start=$ra_prev
+  mkdir -p "$gc/backend/src/test"
+  echo t1 >"$gc/backend/src/test/FooTest.java"
+  git -C "$gc" add backend/src/test/FooTest.java
+  gitc -C "$gc" commit -q -m "test change"
+  git -C "$gc" push -q origin chg 2>/dev/null
+  ra_range=${ra_prev:0:7}..$(gc_head)
+  gc_requests_tests() { gc_requests; sed -i.bak "s/Tests gate: please review \`[0-9a-f.]*\`/Tests gate: please review \`$1\`/" "$gc_fix/comments.json"; rm -f "$gc_fix/comments.json.bak"; }
+  gc_requests_tests "$ra_range"
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" "approved: tests: approved ${ra_prev:0:7}..${ra_prev:0:7} 2026-12-01" >"$gc_state"
+  gc_report reviewer 1 "$ra_range" "Reapproval: $ra_text" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: a test-only re-request after pass 2 passes with an empty red" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  check "gate-check: a re-approval prints the re-approval line" 1 "$(gc_has '^ok   re-approval$' "$out")"
+  gc_report reviewer 1 "$ra_range" "Reapproval: $ra_text" 'Red: still red' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: a re-approval with a red field passes too" 1 "$(gc_has '^ok   re-approval$' "$out")"
+  gc_report reviewer 1 "$ra_range" "Reapproval: wrong" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: a wrong reapproval value fails" 1 "$(gc_has 'FAIL reapproval is "wrong"' "$out")"
+  gc_report reviewer 1 "$ra_range" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: a re-request without reapproval and red fails" 1 "$(gc_has 'FAIL no report has a red proof' "$out")"
+  check "gate-check: a re-request without reapproval prints no re-approval line" 0 "$(gc_has '^ok   re-approval' "$out")"
+  gc_report reviewer 1 "${ra_prev:0:7}..${ra_prev:0:7}" "Reapproval: $ra_text" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: a re-approval whose report range differs from the request range fails" 1 "$(gc_has 'FAIL re-approval: .*is not the request range' "$out")"
+  gc_report reviewer 1 "$(gc_head)" "Reapproval: $ra_text" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: a re-approval whose report has a head, not the range, fails" 1 "$(gc_has 'FAIL re-approval: .*is not the request range' "$out")"
+  gc_report reviewer 1 "$ra_range" "Reapproval: $ra_text" "$gc_src"
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" >"$gc_state"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: a re-approval with no earlier tests approval fails" 1 "$(gc_has 'FAIL re-approval: no earlier tests approval' "$out")"
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" "approved: spec: approved ${ra_prev:0:7}..${ra_prev:0:7} 2026-12-01" >"$gc_state"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: a re-approval with only a spec approval fails" 1 "$(gc_has 'FAIL re-approval: no earlier tests approval' "$out")"
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" "approved: spec: approved ${ra_prev:0:7}..${ra_prev:0:7} 2026-12-01; tests: approved ${ra_prev:0:7}..${ra_prev:0:7} 2026-12-01" >"$gc_state"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: an earlier tests approval after a spec approval is found" 1 "$(gc_has '^ok   re-approval$' "$out")"
+  # A file outside backend/src/test/ in the request range.
+  ra_prev2=$(git -C "$gc" rev-parse HEAD)
+  echo prod >"$gc/Prod.java"
+  git -C "$gc" add Prod.java
+  gitc -C "$gc" commit -q -m "prod change"
+  git -C "$gc" push -q origin chg 2>/dev/null
+  ra_range2=${ra_prev2:0:7}..$(gc_head)
+  gc_requests_tests "$ra_range2"
+  gc_report reviewer 1 "$ra_range2" "Reapproval: $ra_text" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: a re-approval with a file outside backend/src/test/ fails" 1 "$(gc_has 'FAIL re-approval: .*outside backend/src/test/: Prod.java' "$out")"
+  rm -f "$rep"/reviewer-*.md
+  # Back to the earlier head, so later cases see no backend/ change.
+  git -C "$gc" reset -q --hard "$ra_start"
+  git -C "$gc" push -q -f origin chg 2>/dev/null
+  gc_requests
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" >"$gc_state"
 
   # Code gate CI.
   gc_report code-gate-reviewer 1 "$(gc_head)" "$gc_src"
@@ -1096,6 +1156,28 @@ rc=0" "$out"
   out=$(ga_run tests --diff-checked "${ga_rev:0:7}..$(gc_head)" "$rep/reviewer-1.md")
   check "gate-approve refuses a fix diff over 150 lines even with --diff-checked" 1 "$(gc_has 're-review is needed' "$out")"
   check "gate-approve on a big fix diff posts nothing" 0 "$(wc -l <"$gc_fix/posted.log" | tr -d ' ')"
+
+  # A re-approval of the tests gate adds its reason to the approval comment.
+  ga_reset
+  ga_start=$(git -C "$gc" rev-parse HEAD)
+  mkdir -p "$gc/backend/src/test"
+  echo t2 >"$gc/backend/src/test/BarTest.java"
+  git -C "$gc" add backend/src/test/BarTest.java
+  gitc -C "$gc" commit -q -m "test change 2"
+  git -C "$gc" push -q origin chg 2>/dev/null
+  ga_rrange=${ga_start:0:7}..$(gc_head)
+  gc_requests "" ""
+  sed -i.bak "s/Tests gate: please review \`[0-9a-f.]*\`/Tests gate: please review \`$ga_rrange\`/" "$gc_fix/comments.json"
+  rm -f "$gc_fix/comments.json.bak"
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" "approved: tests: approved ${ga_start:0:7}..${ga_start:0:7} 2026-12-01" >"$gc_state"
+  gc_report reviewer 1 "$ga_rrange" 'Reapproval: tests changed after pass 2' "$gc_src"
+  out=$(ga_run tests "$rep/reviewer-1.md")
+  check "gate-approve a tests re-approval approves" 1 "$(gc_has 'PR #7: tests approved' "$out")"
+  check "gate-approve a tests re-approval adds the reason to the comment" 1 "$(grep -c "engineer's words: \"$gc_deleg\"; re-approval: tests changed after pass 2)\$" "$gc_fix/posted.log")"
+  rm -f "$rep"/reviewer-*.md
+  git -C "$gc" reset -q --hard "$ga_start"
+  git -C "$gc" push -q -f origin chg 2>/dev/null
+  ga_reset
 
   # next-ids: numbers and the next round come from the report files; read-only, no gh.
   mkdir -p "$work/fakenogh"
@@ -1783,15 +1865,6 @@ if [ "$have_jq" = 1 ]; then
   ci_events '[{"event":"ready_for_review","created_at":"'$ci_t1'"}]'
   out=$(ci_code)
   check "ci reader: a ready event equal to the run's createdAt is not later" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
-  ci_clean
-
-  # The tests gate: backend Red still passes with the reader.
-  ci_runs "$(ci_run 1 completed $ci_t1)"
-  ci_jobs 1 backend=failure frontend=success ci-ok=failure
-  gc_report reviewer 1 "$(gc_head)" 'Red: backend fails on the new tests only' "$gc_src"
-  out=$(gc_run tests "$rep/reviewer-1.md")
-  check "ci reader: the tests gate with backend red passes" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
-  rm -f "$rep/reviewer-1.md"
   ci_clean
 
   # A gh failure stops the gate with a message, never a pass.
