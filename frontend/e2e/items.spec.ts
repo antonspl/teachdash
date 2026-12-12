@@ -1497,12 +1497,33 @@ function headGeometry(page: Page) {
   })
 }
 
+// What EH1 needs of the column: the identity block's 20rem minimum, the inline gap and the
+// measured group (the buttons and the two 4px gaps). The column fits it or it does not on the
+// fonts of the machine, so a test names the width it relies on instead of assuming it.
+async function headNeed(page: Page) {
+  const g = await headGeometry(page)
+  const group =
+    g.buttons.reduce((sum, b) => sum + b.w, 0) + 4 * (g.buttons.length - 1)
+  const need = 320 + 8 + group
+  return { need, columnWidth: g.column.w, fits: g.column.w >= need }
+}
+
 test('[web-content-items/R3-S1] The actions sit at the right of the title on its baseline, 4px apart, in the order Up, Down, Delete', async ({
   page,
 }) => {
   await openLesson(page, threeItems, '?item=i2')
+  // at 80rem and wider with the column at its 40rem cap, whatever the font
+  await page.setViewportSize({ width: 1440, height: 800 })
   const buttons = headButtons(page)
   await expect(buttons).toHaveCount(3)
+  await expect
+    .poll(async () => {
+      const f = await headNeed(page)
+      return f.fits
+        ? 'fits'
+        : `column ${f.columnWidth}px is narrower than the ${f.need}px the head needs`
+    })
+    .toBe('fits')
   const names = ['Up: Theory', 'Down: Theory', 'Delete: Theory']
   for (const [index, name] of names.entries()) {
     await expect(buttons.nth(index)).toHaveAccessibleName(name)
@@ -1541,6 +1562,14 @@ test('[web-content-items/R3-S2] In Russian at 1024 and at 1280 with the tree the
     await page.setViewportSize({ width, height: 800 })
     await expect(buttons).toHaveCount(3)
     const g = await headGeometry(page)
+    const f = await headNeed(page)
+    // 1024 is dropped on any font; at 1280 the column is 14px short on the measured fonts,
+    // so the test follows the rule (dropped when the column is narrower than the need)
+    if (width === 1280 && f.fits) {
+      expect(g.buttons[0].x).toBeGreaterThan(g.identity.right)
+      continue
+    }
+    expect(f.fits, `column ${f.columnWidth}px, need ${f.need}px`).toBe(false)
     // the identity block keeps at least 20rem and the group is a line of its own below it
     expect(g.identity.w).toBeGreaterThanOrEqual(320)
     expect(g.buttons[0].y).toBeGreaterThanOrEqual(g.identity.bottom)
@@ -1578,10 +1607,12 @@ test('[web-content-items/R3-S2] In Russian at 1024 and at 1280 with the tree the
   await page.getByRole('button', { name: ru.tree.hide }).click()
   await expect
     .poll(async () => {
+      const f = await headNeed(page)
+      if (!f.fits) return `column ${f.columnWidth}px, need ${f.need}px`
       const g = await headGeometry(page)
-      return g.buttons[0].x > g.identity.right
+      return g.buttons[0].x > g.identity.right ? 'fits' : 'dropped'
     })
-    .toBe(true)
+    .toBe('fits')
 })
 
 test('[web-content-items/R3-S5] "Up" is disabled on the first item and "Down" on the last, both on the only one, and Tab skips a disabled button', async ({
@@ -1627,7 +1658,12 @@ test('[web-content-items/R3-S27] At 1440 with the tree and at 1920 with it hidde
   expect(g.buttons[2].right).toBeCloseTo(g.textBox.right, 0)
   // the column is start-aligned, so the surface to its right is empty
   expect(editor.x + editor.width - g.column.right).toBeGreaterThan(40)
-  // EH1 by the column's width, not the pane's
+  // EH1 by the column's width, not the pane's (the column must fit the head on this font)
+  const need = await headNeed(page)
+  expect(
+    need.columnWidth,
+    `the head needs ${need.need}px`,
+  ).toBeGreaterThanOrEqual(need.need)
   expect(g.buttons[0].x).toBeGreaterThan(g.identity.right)
 
   await page.setViewportSize({ width: 1920, height: 800 })
