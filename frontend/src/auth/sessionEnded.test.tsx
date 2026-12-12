@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { BrowserRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
@@ -365,4 +371,64 @@ test('[web-content-structure/R9-S7] A 401 on a part action or the reload after i
     view.unmount()
     cleanup()
   }
+})
+
+test('[web-content-items/R2-S18] A 401 on the create of an item ends the session', async () => {
+  // given a teacher on the lesson page with the picker open, whose create answers 401
+  let sessionEnded = false
+  const posts: string[] = []
+  fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+    const path = url.replace('/api/', '')
+    if (path === 'me') {
+      return Promise.resolve(
+        sessionEnded
+          ? problem(401, 'UNAUTHENTICATED')
+          : userResponse('TEACHER'),
+      )
+    }
+    if (path === 'teacher/courses/c1/lessons/l1/parts/p1/items') {
+      if (init?.method === 'POST') {
+        posts.push(path)
+        sessionEnded = true
+        return Promise.resolve(problem(401, 'UNAUTHENTICATED'))
+      }
+      return Promise.resolve(Response.json([]))
+    }
+    if (path === 'teacher/courses/c1/lessons') {
+      return Promise.resolve(
+        Response.json([{ id: 'l1', title: 'Greetings', position: 1 }]),
+      )
+    }
+    if (path === 'teacher/courses/c1/lessons/l1/parts') {
+      return Promise.resolve(
+        Response.json([{ id: 'p1', title: 'Vocabulary', position: 1 }]),
+      )
+    }
+    return Promise.resolve(
+      Response.json({
+        id: 'c1',
+        title: 'English B1',
+        instructionLanguage: 'en',
+      }),
+    )
+  })
+  // jsdom has no scrollIntoView
+  Element.prototype.scrollIntoView = vi.fn()
+  const view = open('/teacher/courses/c1/lessons/l1')
+  fireEvent.click(await screen.findByRole('button', { name: en.items.add }))
+
+  // when the teacher picks Theory
+  fireEvent.click(
+    within(screen.getByRole('list', { name: en.items.picker.label })).getByRole(
+      'button',
+    ),
+  )
+
+  // then the session-ended flow runs and the login page is shown
+  await screen.findByText(en.login.sessionEnded)
+  expect(posts).toHaveLength(1)
+  expect(screen.getByRole('heading', { name: en.login.title })).toBeTruthy()
+  expect(window.location.pathname).toBe('/login')
+  view.unmount()
+  cleanup()
 })

@@ -148,6 +148,9 @@ export function ItemPicker({
 
   // A pointer is down on "Add item": the focus it takes from the panel is no Tab out.
   const pressingTrigger = useRef(false)
+  // A pointer is down inside the panel: where a button takes no focus on a press (Safari), the
+  // focus it takes from the entry is no Tab out either.
+  const pressingPanel = useRef(false)
 
   // Closes the panel and puts focus on "Add item" without scrolling it into view.
   function closeToTrigger() {
@@ -259,6 +262,7 @@ export function ItemPicker({
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     pressingTrigger.current = false
+    pressingPanel.current = false
     if (event.key !== 'Escape' || !open) return
     // A running create keeps the panel; the key is still this picker's.
     event.preventDefault()
@@ -272,6 +276,7 @@ export function ItemPicker({
     const next = event.relatedTarget
     // A press on "Add item" focuses it first; its click is the one that closes (R2-S11).
     if (next === trigger.current && pressingTrigger.current) return
+    if (pressingPanel.current) return
     if (busy || !(next instanceof Node) || event.currentTarget.contains(next)) {
       return
     }
@@ -304,12 +309,17 @@ export function ItemPicker({
         pressingTrigger.current =
           event.target instanceof Node &&
           !!trigger.current?.contains(event.target)
+        pressingPanel.current =
+          event.target instanceof Node &&
+          !!panel.current?.contains(event.target)
       }}
       onPointerUp={() => {
         pressingTrigger.current = false
+        pressingPanel.current = false
       }}
       onPointerCancel={() => {
         pressingTrigger.current = false
+        pressingPanel.current = false
       }}
     >
       <Button

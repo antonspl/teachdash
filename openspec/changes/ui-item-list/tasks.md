@@ -52,7 +52,7 @@ Test files. New: `frontend/src/api/items.test.ts`, `frontend/src/pages/useItems.
 
 ## 7. Add an item
 
-- [ ] 7.1 Pick Theory: the create request with the placeholder in the UI language, the busy state, the appended and selected item, the count, the hidden status, focus on the editor heading, the failure banner with focus on the pressed entry, the 409 limit (a real-backend run with 50 `POST`s), the 401 flow, Russian and 360 px. Cover web-content-items/R2-S13 to R2-S19 (`e2e/items.spec.ts`, `e2e/itemSetup.ts`, `sessionEnded.test.tsx`, `russianFit.spec.ts`).
+- [x] 7.1 Pick Theory: the create request with the placeholder in the UI language, the busy state, the appended and selected item, the count, the hidden status, focus on the editor heading, the failure banner with focus on the pressed entry, the 409 limit (a real-backend run with 50 `POST`s), the 401 flow, Russian and 360 px. Cover web-content-items/R2-S13 to R2-S19 (`e2e/items.spec.ts`, `e2e/itemSetup.ts`, `sessionEnded.test.tsx`, `russianFit.spec.ts`).
 
 ## 8. Move
 
