@@ -49,6 +49,17 @@ prefix_rule(
     decision = "allow",
     match = ["./scripts/flow/gate-status"],
 )
+prefix_rule(pattern = ["scripts/flow/ci-watch"], decision = "allow")
+prefix_rule(
+    pattern = ["./scripts/flow/ci-watch"],
+    decision = "allow",
+    match = ["./scripts/flow/ci-watch"],
+)
+prefix_rule(
+    pattern = ["gh", "issue", "comment"],
+    decision = "allow",
+    match = ["gh issue comment 574 --body x"],
+)
 prefix_rule(pattern = ["scripts/flow/gate-check"], decision = "allow")
 prefix_rule(
     pattern = ["./scripts/flow/gate-check"],

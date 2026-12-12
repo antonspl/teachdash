@@ -16,8 +16,8 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 
 ## 3. ci-watch and permission entries
 
-- [ ] 3.1 Add `scripts/flow/ci-watch <pr> <spec|tests|code>` (design: ci-watch, D1-D4) with `FLOW_CI_WATCH_INTERVAL` and `FLOW_CI_WATCH_LIMIT`. Proof: cases in `scripts/flow/test` with the extended fake `gh` (`run rerun`, `attempt`, steps): green, expected red (tests gate), unexpected red, one rerun after an image-pull failure and no second rerun, timeout, head moved, failed rerun call, usage error (exit 2), tests gate with backend green (`CI green`), only `ci-ok` failing (not a failed job), skipped jobs ignored, the limit counted across a rerun; head and run lookup as in design (D21); `shellcheck scripts/flow/ci-watch` clean.
-- [ ] 3.2 Allow entries: `Bash(scripts/flow/ci-watch *)`, `Bash(./scripts/flow/ci-watch *)` and `Bash(gh issue comment *)` in `.claude/settings.json`, `opencode.json` and `.codex/rules/flow.rules` (D5). Proof: `jq` loads both JSON files; the diff shows only the new entries; no `ask` or `deny` entry changes.
+- [x] 3.1 Add `scripts/flow/ci-watch <pr> <spec|tests|code>` (design: ci-watch, D1-D4) with `FLOW_CI_WATCH_INTERVAL` and `FLOW_CI_WATCH_LIMIT`. Proof: cases in `scripts/flow/test` with the extended fake `gh` (`run rerun`, `attempt`, steps): green, expected red (tests gate), unexpected red, one rerun after an image-pull failure and no second rerun, timeout, head moved, failed rerun call, usage error (exit 2), tests gate with backend green (`CI green`), only `ci-ok` failing (not a failed job), skipped jobs ignored, the limit counted across a rerun; head and run lookup as in design (D21); `shellcheck scripts/flow/ci-watch` clean.
+- [x] 3.2 Allow entries: `Bash(scripts/flow/ci-watch *)`, `Bash(./scripts/flow/ci-watch *)` and `Bash(gh issue comment *)` in `.claude/settings.json`, `opencode.json` and `.codex/rules/flow.rules` (D5). Proof: `jq` loads both JSON files; the diff shows only the new entries; no `ask` or `deny` entry changes.
 
 ## 4. Machine-readable findings (one commit)
 
