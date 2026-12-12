@@ -713,10 +713,32 @@ SH
   }
   gc_head() { git -C "$gc" rev-parse --short HEAD; }
   # gc_report <role> <round> <head> [lines...]: Sources skipped is added unless a line says otherwise.
+  # gc_block <head> <line>...: prints a report with a findings block built from lines written
+  # in the old shorthand: "F<n> (<severity>, <mark>) <class>", "Q<n>: <text>", "Closes: F1 Q2",
+  # "Sources skipped: <text>" and "Red: <text>". Any other line is dropped (the report has a prose
+  # line instead). A head of the form a..b becomes a range.
+  gc_block() {
+    local headsha=$1
+    shift
+    printf '# Review report\n\nSome prose before the block.\n\n```findings\n'
+    { [ $# -eq 0 ] || printf '%s\n' "$@"; } | jq -nR --arg head "$headsha" '
+      def norm: gsub("[*][*]"; "") | sub("^[ #>*-]+"; "");
+      [inputs | norm] as $L
+      | (if ($head | contains("..")) then {range: $head} else {head: $head} end)
+      + (($L | map(select(startswith("Sources skipped:"))) | .[0]) as $s
+         | if $s then {sources_skipped: ($s | sub("^Sources skipped: *"; ""))} else {} end)
+      + (($L | map(select(startswith("Red:"))) | .[0]) as $r
+         | if $r then {red: ($r | sub("^Red: *"; ""))} else {} end)
+      + {findings: [$L[] | capture("^(?<id>F[0-9]+) \\((?<severity>[^,)]*), (?<mark>[^)]*)\\) ?(?<class>.*)$")?
+                    | .class |= (if . == "" then "x" else . end)],
+         questions: [$L[] | capture("^(?<id>Q[0-9]+): ?(?<text>.*)$")?],
+         closes: [$L[] | select(startswith("Closes:")) | sub("^Closes: *"; "") | gsub("[,;.]"; " ") | split(" ")[] | select(length > 0 and . != "none")]}'
+    printf '```\n'
+  }
   gc_report() {
     local role=$1 round=$2 headsha=$3
     shift 3
-    { printf 'Head: %s\n' "$headsha"; [ $# -eq 0 ] || printf '%s\n' "$@"; } >"$gc/.agents/reports/chg/$role-$round.md"
+    gc_block "$headsha" "$@" >"$gc/.agents/reports/chg/$role-$round.md"
   }
   gc_src='Sources skipped: none'
   gc_run() {
@@ -760,14 +782,17 @@ SH
 
   gc_report code-gate-reviewer 1 "$(gc_head)" 'F1 (low, issue) later' 'no sources line'
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
-  check "gate-check: missing Sources skipped fails" 1 "$(gc_has 'FAIL UNPARSEABLE code-gate-reviewer-1.md: no Sources skipped' "$out")"
+  check "gate-check: missing sources_skipped fails" 1 "$(gc_has 'FAIL UNPARSEABLE code-gate-reviewer-1.md: findings block: sources_skipped is missing or empty' "$out")"
 
   gc_report code-gate-reviewer 1 "$(gc_head)" 'F1 (high, fix in PR) old format' "$gc_src"
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
-  check "gate-check: an UNPARSEABLE report fails" 1 "$(gc_has 'FAIL UNPARSEABLE code-gate-reviewer-1.md: bad finding line' "$out")"
-  printf 'no head line\n%s\n' "$gc_src" >"$rep/code-gate-reviewer-1.md"
+  check "gate-check: an unknown mark is UNPARSEABLE and names the finding" 1 "$(gc_has 'FAIL UNPARSEABLE code-gate-reviewer-1.md: findings block: F1 has no valid mark' "$out")"
+  gc_report code-gate-reviewer 1 "$(gc_head)" 'F1 (urgent, fix-in-pr) bad severity' "$gc_src"
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
-  check "gate-check: a report without Head: is UNPARSEABLE" 1 "$(gc_has 'UNPARSEABLE code-gate-reviewer-1.md: no Head: <sha> or Range' "$out")"
+  check "gate-check: an unknown severity is UNPARSEABLE" 1 "$(gc_has 'findings block: F1 has no valid severity' "$out")"
+  printf 'no block here\n%s\n' "$gc_src" >"$rep/code-gate-reviewer-1.md"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "gate-check: a report without a findings block is UNPARSEABLE" 1 "$(gc_has 'UNPARSEABLE code-gate-reviewer-1.md: no findings block' "$out")"
 
   # Closes: closes a finding of an earlier round.
   gc_report code-gate-reviewer 1 "$(gc_head)" 'F1 (high, fix-in-pr) a bug' "$gc_src"
@@ -1106,10 +1131,22 @@ rc=0" "$out"
   check "next-ids: no argument lists every role with a report" "frontend-spec-critic: round 2, file .agents/reports/chg/frontend-spec-critic-2.md, start at F13 and Q1
 spec-critic: round 2, file .agents/reports/chg/spec-critic-2.md, start at F8 and Q10
 rc=0" "$out"
-  printf '%s\n' 'Head: abc1234' 'F20 (high, fix in PR) old form' 'Q5: half' >"$rep/spec-critic-2.md"
+  printf '%s\n' 'Head: abc1234' 'F20 (high, fix-in-pr) old format' 'Q5: half' >"$rep/spec-critic-2.md"
   out=$(ni_run spec-critic)
-  check "next-ids: a half-written highest round counts and gets the note" "spec-critic: round 3, file .agents/reports/chg/spec-critic-3.md, start at F21 and Q10; note: spec-critic-2.md is incomplete; finish or delete it before gate-check
+  check "next-ids: an old-format file is ignored for numbers and gets the note" "spec-critic: round 3, file .agents/reports/chg/spec-critic-3.md, start at F8 and Q10; note: spec-critic-2.md has no valid findings block
 rc=0" "$out"
+  mkdir -p "$rep/old"
+  mv "$rep/spec-critic-2.md" "$rep/old/spec-critic-2.md"
+  out=$(ni_run spec-critic)
+  check "next-ids: a file under old/ is ignored" "spec-critic: round 2, file .agents/reports/chg/spec-critic-2.md, start at F8 and Q10
+rc=0" "$out"
+  gc_report spec-critic 1 "$(gc_head)" 'Q1: why?' "$gc_src"
+  printf '%s\n' '```findings' '{"head": "abc1234", ' '```' >"$rep/spec-critic-2.md"
+  out=$(ni_run spec-critic)
+  check "next-ids: a file with malformed JSON gets the note" "spec-critic: round 3, file .agents/reports/chg/spec-critic-3.md, start at F1 and Q2; note: spec-critic-2.md has no valid findings block
+rc=0" "$out"
+  rm -rf "$rep/old"
+  rm -f "$rep/spec-critic-2.md"
   check "next-ids: calls no gh" 0 "$(wc -l <"$work/nogh.log" | tr -d ' ')"
   rm -f "${rep:?}"/*.md
   git -C "$gc" checkout -q main
@@ -1519,39 +1556,66 @@ if [ "$have_jq" = 1 ]; then
   ga_reset
   gc_report code-gate-reviewer 1 "$(gc_head)" "$gc_src"
 
-  # Parser tolerance: markdown prefixes, bold, a summary before Head:, comma lists.
-  printf '%s\n' '# Review of the change' '' '**Head:** '"$(gc_head)" '' 'Summary: two findings.' '- **F1** (low, issue) wording' '> **Sources skipped:** none' >"$rep/code-gate-reviewer-1.md"
+  # The findings block: one fence of JSON, nothing else is read.
+  gc_raw() {
+    printf '%s\n' '# Report' '' 'Prose.' '' '```findings' "$2" '```' >"$rep/$1"
+  }
+  gc_h=$(gc_head)
+  gc_ok_json='{"head":"'$gc_h'","sources_skipped":"none","findings":[],"questions":[],"closes":[]}'
+  gc_raw code-gate-reviewer-1.md "$gc_ok_json"
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
-  check "gate-check: markdown prefixes and bold in a report are accepted" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
-  printf '%s\n' 'Summary line' '' 'Title' 'Head: '"$(gc_head)" "$gc_src" >"$rep/code-gate-reviewer-1.md"
+  check "findings block: a valid block passes" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
+  gc_raw code-gate-reviewer-1.md '{"range":"'"${gc_h:0:7}..$gc_h"'","sources_skipped":"none","findings":[{"id":"F1","severity":"low","mark":"fix-in-pr","class":"x"}],"questions":[],"closes":[]}'
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
-  check "gate-check: Head: after leading lines is accepted" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
-  printf '%s\n' 1 2 3 4 5 6 7 8 9 10 'Head: '"$(gc_head)" "$gc_src" >"$rep/code-gate-reviewer-1.md"
+  check "findings block: a range ends at its end commit and its finding is open" 1 "$(gc_has 'open: F1' "$out")"
+  printf '%s\n' 'Summary line' "$gc_src" >"$rep/code-gate-reviewer-1.md"
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
-  check "gate-check: Head: after line 10 is UNPARSEABLE" 1 "$(gc_has 'UNPARSEABLE code-gate-reviewer-1.md: no Head:' "$out")"
-  printf '%s\n' 'Head: '"$(gc_head)" '- F1 (high, fix in PR) bullet with the old wording' "$gc_src" >"$rep/code-gate-reviewer-1.md"
+  check "findings block: a missing block is UNPARSEABLE no findings block" 1 "$(gc_has 'UNPARSEABLE code-gate-reviewer-1.md: no findings block' "$out")"
+  { gc_block "$gc_h" "$gc_src"; gc_block "$gc_h" "$gc_src"; } >"$rep/code-gate-reviewer-1.md"
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
-  check "gate-check: a bullet finding line in the wrong form is UNPARSEABLE" 1 "$(gc_has 'UNPARSEABLE code-gate-reviewer-1.md: bad finding line' "$out")"
-  for gc_bad in 'F3: (medium, fix-in-pr) colon form' 'F3 - medium, fix-in-pr dash form' 'F3 | medium | fix-in-pr |' '| F3 | medium | fix-in-pr |' '- F3: medium'; do
-    printf '%s\n' 'Head: '"$(gc_head)" "$gc_bad" "$gc_src" >"$rep/code-gate-reviewer-1.md"
-    out=$(gc_run code "$rep/code-gate-reviewer-1.md")
-    check "gate-check: '$gc_bad' is UNPARSEABLE" 1 "$(gc_has 'UNPARSEABLE code-gate-reviewer-1.md: bad finding line' "$out")"
-  done
-  printf '%s\n' 'Head: '"$(gc_head)" '- **F1** (medium, fix-in-pr) bullet in the right form' "$gc_src" >"$rep/code-gate-reviewer-1.md"
+  check "findings block: two fences are UNPARSEABLE" 1 "$(gc_has 'UNPARSEABLE code-gate-reviewer-1.md: 2 findings blocks' "$out")"
+  gc_raw code-gate-reviewer-1.md '{"head": "'"$gc_h"'", '
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
-  check "gate-check: a bullet finding line in the right form is a finding" 1 "$(gc_has 'open: F1' "$out")"
-
-  printf '%s\n' 'Head: '"$(gc_head)" '- F2: verified fixed, the default is 60 s' "$gc_src" >"$rep/code-gate-reviewer-1.md"
+  check "findings block: malformed JSON is UNPARSEABLE" 1 "$(gc_has 'UNPARSEABLE code-gate-reviewer-1.md: the findings block is not valid JSON' "$out")"
+  gc_raw code-gate-reviewer-1.md '{"head":"'"$gc_h"'","findings":[],"questions":[],"closes":[]}'
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
-  check "gate-check: a prose line F2: without severity or mark is not a finding line" 0 "$(gc_has 'bad finding line' "$out")"
-  for gc_prose in '- F2: the issue is closed' 'F3: follows below' 'F4: allow rule highlighted' '- F17: fixed, the loop follows FLOW_CI_WAIT' 'F2: fixed (low risk now)' 'F3: closed; the risk was low, not medium'; do
-    printf '%s\n' 'Head: '"$(gc_head)" "$gc_prose" "$gc_src" >"$rep/code-gate-reviewer-1.md"
-    out=$(gc_run code "$rep/code-gate-reviewer-1.md")
-    check "gate-check: prose '$gc_prose' is not a finding line" 0 "$(gc_has 'bad finding line' "$out")"
-  done
-  printf '%s\n' 'Head: '"$(gc_head)" '### F5: (high, fix-in-pr) colon form' "$gc_src" >"$rep/code-gate-reviewer-1.md"
+  check "findings block: a missing field is UNPARSEABLE and named" 1 "$(gc_has 'findings block: sources_skipped is missing or empty' "$out")"
+  gc_raw code-gate-reviewer-1.md '{"head":"'"$gc_h"'","sources_skipped":"none","findings":[{"id":"F1","severity":"low","mark":"fix-in-pr"}],"questions":[],"closes":[]}'
   out=$(gc_run code "$rep/code-gate-reviewer-1.md")
-  check "gate-check: a heading finding in the wrong form is UNPARSEABLE" 1 "$(gc_has 'UNPARSEABLE code-gate-reviewer-1.md: bad finding line' "$out")"
+  check "findings block: a finding without class is UNPARSEABLE" 1 "$(gc_has 'findings block: F1 has no class' "$out")"
+  gc_raw code-gate-reviewer-1.md '{"head":"'"$gc_h"'","sources_skipped":"none","findings":[{"id":"F1","severity":"low","mark":"maybe","class":"x"}],"questions":[],"closes":[]}'
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "findings block: an unknown enum value is UNPARSEABLE" 1 "$(gc_has 'findings block: F1 has no valid mark' "$out")"
+  gc_raw code-gate-reviewer-1.md '{"head":"'"$gc_h"'","range":"'"${gc_h:0:7}..$gc_h"'","sources_skipped":"none","findings":[],"questions":[],"closes":[]}'
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "findings block: head and range together are UNPARSEABLE" 1 "$(gc_has 'exactly one of head or range' "$out")"
+  gc_raw code-gate-reviewer-1.md '{"head":"zzz","sources_skipped":"none","findings":[],"questions":[],"closes":[]}'
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "findings block: a head that is not hex is UNPARSEABLE" 1 "$(gc_has 'head is not 7-40 hex' "$out")"
+  gc_raw code-gate-reviewer-1.md '{"head":"'"$gc_h"'","sources_skipped":"none","findings":[],"questions":[{"id":"Q1","text":""}],"closes":[]}'
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "findings block: a question without text is UNPARSEABLE" 1 "$(gc_has 'findings block: Q1 has no text' "$out")"
+  printf '%s\n' '# Report' 'F1 (high, fix-in-pr) a prose line that looks like a finding' 'Closes: F9' 'Sources skipped: none' >"$rep/code-gate-reviewer-1.md"
+  { printf '%s\n' 'F2 (high, fix-in-pr) another prose line'; gc_block "$gc_h" "$gc_src"; } >>"$rep/code-gate-reviewer-1.md"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "findings block: a prose line that looks like a finding has no effect" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
+  gc_report code-gate-reviewer 1 "$gc_h" 'F1 (medium, fix-in-pr) bullet' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "findings block: a finding in the block is open" 1 "$(gc_has 'open: F1' "$out")"
+  printf '%s\n' 'Head: '"$gc_h" 'F1 (low, issue) old format' "$gc_src" >"$rep/code-gate-reviewer-1.md"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "findings block: an old-format report is UNPARSEABLE no findings block" 1 "$(gc_has 'UNPARSEABLE code-gate-reviewer-1.md: no findings block' "$out")"
+  printf '%s\n' 'Head: '"$gc_h" "$gc_src" >"$rep/code-gate-reviewer-1.md"
+  gc_report code-gate-reviewer 2 "$gc_h" "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-2.md")
+  check "findings block: an older round in the old format is UNPARSEABLE no findings block" 1 "$(gc_has 'UNPARSEABLE code-gate-reviewer-1.md: no findings block' "$out")"
+  mkdir -p "$rep/old"
+  mv "$rep/code-gate-reviewer-1.md" "$rep/old/"
+  gc_report code-gate-reviewer 2 "$gc_h" "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-2.md")
+  check "findings block: an old-format file under old/ is ignored" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
+  rm -rf "$rep/old"
+  rm -f "$rep"/*.md
 
   # The CI wait never sleeps past FLOW_CI_WAIT (F26): 60 s is 2 sleeps, 59 s is 1, 29 s is 0.
   mkdir -p "$work/fakesleep"

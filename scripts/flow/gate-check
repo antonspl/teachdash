@@ -14,8 +14,7 @@
 # Exit: 0 all checks pass; 1 a check failed; 2 only a `CHECK diff` is left (low
 # findings fixed without a re-review: read the printed diff range, then decide);
 # 3 CI is still running after FLOW_CI_WAIT seconds (default 60, polled every 30 s, never sleeping past it).
-# Report format: a finding, Q, Closes:, Sources skipped:, Red: or Head: line may start
-# with markdown (#, -, *, >, **); Head:/Range: may be any of the first 10 lines;
+# Report format: one fenced `findings` JSON block (parse_report in lib.sh); prose is not read;
 # finding and Q numbers continue across rounds of one role.
 # A WARN line (a reuse of a finding number that cannot change which findings are open)
 # does not change the exit code; gate-approve prints it on its pass path.
@@ -80,56 +79,7 @@ if [ "$gate" != archived ]; then
   fi
 fi
 
-# (2) Reports.
-# Prints one tag line per marker: H <sha>, F <id> <severity> <class>, Q <id>, C <ids>,
-# S, R. A line may start with markdown (#, -, *, >, spaces) and have ** markers.
-# A line that starts with F<n> (or a table cell | F<n>) and has the marker shape
-# "(<severity>, <mark>", "<severity>, <mark>" or "<severity> | <mark>" (or only a severity) is a finding and must match the strict
-# form; prose such as "F2: the issue is closed" is not a finding line.
-parse_report() {
-  local line seen=0 lineno=0 sources=0 rx_head rx_range rx_find rx_q rx_close rx_shape1 rx_shape2 rx_shape3
-  rx_head='^Head: ([0-9a-f]{7,40})$'
-  rx_range='^Range: [0-9a-f]{7,40}\.\.([0-9a-f]{7,40})$'
-  rx_find='^(F[0-9]+) \((high|medium|low), (fix-in-pr|issue|fix-in-spec|engineer-decision)\)'
-  rx_q='^(Q[0-9]+):'
-  # Marker shapes that make an F<n> line a finding: (severity then , or | then a mark word, the same without the parenthesis, or only a severity.
-  local mark='(fix-in-pr|issue|fix-in-spec|engineer-decision)'
-  rx_shape1='\((high|medium|low)[[:space:]]*[,|][[:space:]]*'$mark
-  rx_shape2='(^|[^[:alnum:]-])(high|medium|low)[[:space:]]*[,|][[:space:]]*'$mark
-  rx_shape3='^[|[:space:]]*F[0-9]+:?[[:space:]]+(high|medium|low)[[:space:]]*$'
-  rx_close='^Closes: *(.*)$'
-  while IFS= read -r line || [ -n "$line" ]; do
-    lineno=$((lineno + 1))
-    line=${line%$'\r'}
-    line=${line//\*\*/}
-    while [[ $line =~ ^[[:space:]#\>*-]+(.*)$ ]]; do line=${BASH_REMATCH[1]}; done
-    if [ "$seen" = 0 ] && [ "$lineno" -le 10 ] && { [[ $line =~ $rx_head ]] || [[ $line =~ $rx_range ]]; }; then
-      seen=1
-      echo "H ${BASH_REMATCH[1]}"
-    elif [[ $line =~ ^F[0-9]+\ \( ]] || { { [[ $line =~ ^F[0-9]+([^0-9]|$) ]] || [[ $line =~ ^\|[[:space:]]*F[0-9]+ ]]; } && { [[ $line =~ $rx_shape1 ]] || [[ $line =~ $rx_shape2 ]] || [[ $line =~ $rx_shape3 ]]; }; }; then
-      if [[ $line =~ $rx_find ]]; then
-        echo "F ${BASH_REMATCH[1]} ${BASH_REMATCH[2]} ${BASH_REMATCH[3]}"
-      else
-        echo "bad finding line: ${line:0:60}" >&2
-        return 1
-      fi
-    elif [[ $line =~ $rx_q ]]; then
-      echo "Q ${BASH_REMATCH[1]}"
-    elif [[ $line =~ $rx_close ]]; then
-      local ids=${BASH_REMATCH[1]}
-      ids=${ids//[,;.]/ }
-      echo "C $ids"
-    elif [[ $line == "Sources skipped:"* ]]; then
-      sources=1
-      echo S
-    elif [[ $line == "Red:"* ]]; then
-      echo R
-    fi
-  done <"$1"
-  [ "$lineno" -gt 0 ] || { echo "empty file" >&2; return 1; }
-  [ "$seen" = 1 ] || { echo "no Head: <sha> or Range: <a>..<b> line in the first 10 lines" >&2; return 1; }
-  [ "$sources" = 1 ] || { echo "no Sources skipped: line" >&2; return 1; }
-}
+# (2) Reports. parse_report (lib.sh) reads the findings block of a report file.
 
 # The diff-checked closures recorded by gate-approve for this gate: lines
 # "<role> <id> <a> <b>" with full commit ids (the `diff-checked <a>..<b> <role>:<ids>`

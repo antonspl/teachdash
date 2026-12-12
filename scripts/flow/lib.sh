@@ -329,31 +329,80 @@ ci_read() {
   printf '%s\n' "$jobs" | awk -F'\t' '$2 == "ci-ok" { f = 1 } END { exit f ? 0 : 1 }' || printf 'fail\tci-ok\n'
 }
 
+# parse_report <file>: reads the findings block of a report file.
+# A report ends with exactly one fenced block labelled findings that holds JSON (see
+# .agents/roles/snippets/report-format.md); prose is never parsed. parse_report prints one tag
+# line per element: H <sha> (the head, or the end of the range), F <id> <severity> <mark>,
+# Q <id>, C <ids>, S, R (a non-empty red). A problem goes to stderr and returns 1.
+parse_report() {
+  local file=$1 line in_fence=0 fences=0 json="" err
+  local fence='^[[:space:]]*```[[:space:]]*$' open_fence='^[[:space:]]*```findings[[:space:]]*$'
+  [ -s "$file" ] || { echo "empty file" >&2; return 1; }
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=${line%$'\r'}
+    if [ "$in_fence" = 1 ]; then
+      if [[ $line =~ $fence ]]; then in_fence=0; else json="$json$line"$'\n'; fi
+    elif [[ $line =~ $open_fence ]]; then
+      fences=$((fences + 1))
+      in_fence=1
+    fi
+  done <"$file"
+  [ "$fences" -gt 0 ] || { echo "no findings block" >&2; return 1; }
+  [ "$fences" -eq 1 ] || { echo "$fences findings blocks, exactly one is allowed" >&2; return 1; }
+  [ "$in_fence" = 0 ] || { echo "the findings block is not closed" >&2; return 1; }
+  printf '%s' "$json" | jq -e . >/dev/null 2>&1 || { echo "the findings block is not valid JSON" >&2; return 1; }
+  err=$(printf '%s' "$json" | jq -r '
+    def fail(m): error("findings block: " + m);
+    def nonempty: type == "string" and (gsub("[[:space:]]"; "") | length) > 0;
+    (if type == "object" then . else fail("not a JSON object") end)
+    | (if has("head") == has("range") then fail("exactly one of head or range is required") else . end)
+    | (if has("head") then
+         (if (.head | type == "string" and test("^[0-9a-f]{7,40}$")) then . else fail("head is not 7-40 hex characters") end)
+       else
+         (if (.range | type == "string" and test("^[0-9a-f]{7,40}[.][.][0-9a-f]{7,40}$")) then . else fail("range is not <a>..<b> with 7-40 hex characters each") end)
+       end)
+    | (if (.sources_skipped | nonempty) then . else fail("sources_skipped is missing or empty") end)
+    | (if (has("red") | not) or (.red | type == "string") then . else fail("red is not a string") end)
+    | (if (has("reapproval") | not) or (.reapproval | type == "string") then . else fail("reapproval is not a string") end)
+    | (if (.findings | type) == "array" then . else fail("findings is missing or not a list") end)
+    | (if (.questions | type) == "array" then . else fail("questions is missing or not a list") end)
+    | (if (.closes | type) == "array" then . else fail("closes is missing or not a list") end)
+    | (.findings[] | if type != "object" then fail("a finding is not an object")
+        elif (.id | type == "string" and test("^F[0-9]+$") | not) then fail("a finding has no id F<n>")
+        elif ((.severity // "") | IN("high", "medium", "low") | not) then fail(.id + " has no valid severity")
+        elif ((.mark // "") | IN("fix-in-pr", "issue", "fix-in-spec", "engineer-decision") | not) then fail(.id + " has no valid mark")
+        elif (.class | nonempty | not) then fail(.id + " has no class")
+        else empty end),
+      (.questions[] | if type != "object" then fail("a question is not an object")
+        elif (.id | type == "string" and test("^Q[0-9]+$") | not) then fail("a question has no id Q<n>")
+        elif (.text | nonempty | not) then fail(.id + " has no text")
+        else empty end),
+      (.closes[] | if type == "string" and test("^[FQ][0-9]+$") then empty else fail("closes holds something that is not an id F<n> or Q<n>") end)
+    ' 2>&1 >/dev/null) || { printf '%s\n' "$err" | head -n 1 | sed -E 's/^jq: error \(at [^)]*\): //' >&2; return 1; }
+  printf '%s' "$json" | jq -r '
+    "H " + (if has("head") then .head else (.range | split("..")[1]) end),
+    (.findings[] | "F \(.id) \(.severity) \(.mark)"),
+    (.questions[] | "Q \(.id)"),
+    (if (.closes | length) > 0 then "C " + (.closes | join(" ")) else empty end),
+    "S",
+    (if ((.red // "") | gsub("[[:space:]]"; "") | length) > 0 then "R" else empty end)'
+}
+
 # report_max_ids <dir> <role>: prints "<highest F number> <highest Q number>" over the
 # rounds of the role in the directory (0 when there is none). The role match is exact
-# (frontend-spec-critic is not spec-critic). Lenient on purpose: a line counts when it
-# starts with F<n> or Q<n> after the markdown that gate-check strips (list prefix, #, >,
-# a table bar, bold), so half-written and unparseable reports count too.
+# (frontend-spec-critic is not spec-critic). Only files whose findings block parses count.
 report_max_ids() {
-  local dir=$1 role=$2 f base files=()
+  local dir=$1 role=$2 f base
   for f in "$dir"/*.md; do
     [ -f "$f" ] || continue
     base=$(basename "$f")
     [[ $base =~ ^(.+)-([0-9]+)\.md$ ]] || continue
     [ "${BASH_REMATCH[1]}" = "$role" ] || continue
-    files+=("$f")
-  done
-  [ "${#files[@]}" -gt 0 ] || { echo "0 0"; return 0; }
-  awk '
-    {
-      sub(/\r$/, "")
-      gsub(/\*\*/, "")
-      sub(/^[ \t#>*|-]+/, "")
-      if (match($0, /^[FQ][0-9]+/)) {
-        n = substr($0, 2, RLENGTH - 1) + 0
-        if (substr($0, 1, 1) == "F") { if (n > f) f = n } else if (n > q) q = n
-      }
+    parse_report "$f" 2>/dev/null || true
+  done | awk '
+    ($1 == "F" || $1 == "Q") {
+      n = substr($2, 2) + 0
+      if ($1 == "F") { if (n > f) f = n } else if (n > q) q = n
     }
-    END { print f + 0, q + 0 }
-  ' "${files[@]}"
+    END { print f + 0, q + 0 }'
 }
