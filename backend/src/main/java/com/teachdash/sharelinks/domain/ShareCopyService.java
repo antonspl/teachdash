@@ -103,7 +103,8 @@ public class ShareCopyService {
 		lessonTargetRefusal(teacherId, targetCourseId, ownerId, sourceCourseId).ifPresent(refusal -> {
 			throw refusal;
 		});
-		List<MediaFile> sources = mediaCopier.sourceFiles(lessonId, ownerId, payloadMediaIds(lessonId, ownerId, true).orElseThrow(ApiException::notFound));
+		Set<UUID> payloadMediaIds = payloadMediaIds(lessonId, ownerId, true).orElseThrow(ApiException::notFound);
+		List<MediaFile> sources = mediaCopier.sourceFiles(lessonId, ownerId, payloadMediaIds);
 		if (!fitsQuota(teacherId, sources)) {
 			throw ApiException.mediaQuotaExceeded(quotaBytes);
 		}
@@ -135,8 +136,8 @@ public class ShareCopyService {
 				.orElseThrow(ApiException::notFound);
 		Course course = courseService.createLocked(
 				teacherId, title, source.instructionLanguage(), source.targetLanguage());
-		List<MediaFile> sources = mediaCopier.sourceFilesOfCourse(
-				sourceCourseId, ownerId, payloadMediaIdsOfCourse(sourceCourseId, ownerId, true).orElseThrow(ApiException::notFound));
+		Set<UUID> payloadMediaIds = payloadMediaIdsOfCourse(sourceCourseId, ownerId, true).orElseThrow(ApiException::notFound);
+		List<MediaFile> sources = mediaCopier.sourceFilesOfCourse(sourceCourseId, ownerId, payloadMediaIds);
 		if (!fitsQuota(teacherId, sources)) {
 			throw ApiException.mediaQuotaExceeded(quotaBytes);
 		}
