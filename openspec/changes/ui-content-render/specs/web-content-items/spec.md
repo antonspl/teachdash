@@ -2,7 +2,7 @@
 
 ### Requirement: R4 Markdown rendering
 
-The shared content renderer SHALL turn a teacher's Markdown text into safe HTML: a fixed CommonMark and table subset, raw HTML shown as literal text, links only for `http` and `https` (others shown as their label) that open in a new tab and say so, images shown as alt text, headings placed from a level given by the caller, the content language on its root, and nothing for empty text.
+The shared content renderer SHALL turn a teacher's Markdown text into safe HTML: a fixed CommonMark and table subset, raw HTML shown as literal text, links only for `http` and `https` (others shown as their label) that open in a new tab and say so, images shown as alt text, headings placed from a level given by the caller, the content language on its root, text over a size cap shown as plain text, and nothing for empty text.
 
 #### Scenario: web-content-items/R4-S1 The Markdown subset is rendered as elements
 - **GIVEN** the renderer with the language `en`
@@ -31,37 +31,39 @@ The shared content renderer SHALL turn a teacher's Markdown text into safe HTML:
 - **GIVEN** the renderer with the UI language `en`, and in a second run `ru`
 - **WHEN** it renders `[the page](https://example.com/a?b=1)` and `[plain](http://example.com)`
 - **THEN** each is one `a` element whose `href` is the given address, with `target="_blank"` and `rel="noopener noreferrer"`
-- **AND** each link's accessible name is its label followed by "(opens in a new tab)" in `en` and "(откроется в новой вкладке)" in `ru`, and the added words are not visible
+- **AND** each link's accessible name is its label followed by "(opens in a new tab)" in `en` and "(откроется в новой вкладке)" in `ru`, the added words are not visible, and they sit in a span with `lang` set to the UI language, whatever the content language
 - **AND** the link text is accent coloured and underlined at rest, and a visited link has the same colour
 
 #### Scenario: web-content-items/R4-S6 A link with an unsafe scheme is dropped to its label
 - **GIVEN** the renderer
-- **WHEN** it renders links to `javascript:window.__injected=true`, `JaVaScRiPt:window.__injected=true`, `java&#115;cript:window.__injected=true`, ` javascript:window.__injected=true` (leading space inside angle brackets), `java\tscript:window.__injected=true` (a tab in the scheme), `vbscript:msgbox(1)`, `data:text/html,<b>x</b>`, `file:///etc/passwd`, `blob:https://example.com/x` and `//example.com/x`, each with a label
+- **WHEN** it renders links to `javascript:window.__injected=true`, `JaVaScRiPt:window.__injected=true`, `java&#115;cript:window.__injected=true`, `< javascript:window.__injected=true>` (a leading space inside angle brackets), `<java<TAB>script:window.__injected=true>` (a tab inside angle brackets), `vbscript:msgbox(1)`, `data:text/html,<b>x</b>`, `file:///etc/passwd`, `blob:https://example.com/x` and `//example.com/x`, each with a label, and a reference link `[r]` with the definition `[r]: javascript:window.__injected=true`
 - **THEN** each label is shown as plain text with no `a` element and no `href`
-- **AND** the address is not shown, and `window.__injected` is not set after the root is attached and its labels are activated
+- **AND** the address is not shown, the definition line shows nothing, and `window.__injected` is not set after the root is attached and its labels are activated
+- **AND** the autolink `<javascript:window.__injected=true>` shows its address as plain text with no `a` element, and a destination with a tab and no angle brackets (`[x](java<TAB>script:window.__injected=true)`) is not a link and shows its source as literal text
 
 #### Scenario: web-content-items/R4-S7 Relative and mail links are dropped to their label
 - **GIVEN** the renderer
 - **WHEN** it renders `[a](/teacher/courses)`, `[b](page.html)`, `[c](#top)` and `[d](mailto:someone@example.com)`
-- **THEN** the labels "a", "b", "c" and "d" are shown as plain text with no `a` element
+- **THEN** the labels "a", "b", "c" and "d" are shown as plain text with no `a` element and no address
 
 #### Scenario: web-content-items/R4-S8 An image is shown as its alt text
 - **GIVEN** the renderer
 - **WHEN** it renders `![a cat on a mat](https://example.com/cat.png)`, `![](https://example.com/empty.png)` and `![x](data:image/png;base64,AAAA)`
-- **THEN** the root shows "a cat on a mat" and "x" as plain text and shows nothing for the empty alt text
+- **THEN** the root shows "a cat on a mat" and "x" as plain text (not `![x](...)` and not the address) and shows nothing for the empty alt text
 - **AND** the root contains no `img` element and makes no request for any of the three addresses
 
 #### Scenario: web-content-items/R4-S9 Heading levels follow the level given by the caller
 - **GIVEN** the renderer with a heading level of 3
-- **WHEN** it renders the text `# One`, `## Two`, `###### Six` and, in a second run with a heading level of 5, `# One` and `## Two` and `### Three`
-- **THEN** in the first run "One" is an `h3`, "Two" is an `h4` and "Six" is an `h6`, never deeper than `h6`
-- **AND** in the second run "One" is an `h5`, "Two" is an `h6` and "Three" is an `h6`
-- **AND** a heading is never more than one level deeper than the heading before it in the same text, and no heading has an `id` attribute
+- **WHEN** it renders the text `# One`, `## Two` and `###### Six`, and in a second run the text `### Three` and `# Four`, and in a third run with a heading level of 5 the text `# One`, `## Two` and `### Three`
+- **THEN** in the first run "One" is an `h3`, "Two" is an `h4` and "Six" is an `h5` (level 6 would be `h8`, capped at `h6`, and then limited to one level deeper than "Two")
+- **AND** in the second run "Three" is an `h3`, because the first heading is at most the given level, and "Four" is an `h3`
+- **AND** in the third run "One" is an `h5`, "Two" is an `h6` and "Three" is an `h6`
+- **AND** no heading is more than one level deeper than the heading before it in the same text, none is deeper than `h6`, and no heading has an `id` attribute
 
 #### Scenario: web-content-items/R4-S10 Empty text renders nothing
 - **GIVEN** the renderer
 - **WHEN** it renders the empty text, a text of spaces and line breaks, and a text that gives no output
-- **THEN** the root has no child node, no placeholder text and no reserved height
+- **THEN** the root has no child node and no placeholder text, and in a browser it has a height of zero
 
 #### Scenario: web-content-items/R4-S11 The root carries the content language
 - **GIVEN** the UI language `en` and the renderer given the content language `ru`, and in a second run the UI language `ru` and the content language `ru`
@@ -73,33 +75,46 @@ The shared content renderer SHALL turn a teacher's Markdown text into safe HTML:
 - **GIVEN** the renderer with the content language `ru`
 - **WHEN** it renders `## Времена глагола`, a paragraph with **жирный** и *курсив*, a list, a table with Cyrillic cells and a link `[справка](https://example.com)`
 - **THEN** the root shows the elements of R4-S1 with the Cyrillic text intact
-- **AND** the link carries the Russian hint "(откроется в новой вкладке)" when the UI language is `ru`
+- **AND** the link carries the Russian hint "(откроется в новой вкладке)" in a span with `lang="ru"` when the UI language is `ru`, and the English hint in a span with `lang="en"` when the UI language is `en`
 
 #### Scenario: web-content-items/R4-S13 Deeply nested text does not hang or crash
+- **GIVEN** the renderer, whose Markdown parser allows 20 levels of nesting
+- **WHEN** it renders the text `first`, a blank line, 500 nested block quote markers (`> > > ...`) followed by `tail text`, a blank line and `last`, and the same with 500 nested list levels
+- **THEN** it returns without throwing and within one second
+- **AND** the nesting stops at the limit (20 nested block quotes, the innermost empty; a list level counts as two, so at most 10 nested lists), the text that followed the markers is dropped, and "first" and "last" render as paragraphs
+
+#### Scenario: web-content-items/R4-S14 Table alignment markers become classes, not styles
+- **GIVEN** the renderer, under the Content Security Policy of the running stack in a browser
+- **WHEN** it renders a table whose delimiter row is `|:--|--:|:-:|--|`
+- **THEN** the Markdown HTML holds no `style` attribute, and the cells of the first, second and third column carry an alignment class (start, end and centre) and the fourth none
+- **AND** in a browser the cells are aligned to the start, the end and the centre, and the browser reports no Content Security Policy violation and no console error
+
+#### Scenario: web-content-items/R4-S15 Text over the size cap is shown as plain text
 - **GIVEN** the renderer
-- **WHEN** it renders a text with 500 nested block quote markers (`> > > ...`) and a text with 500 nested list levels
-- **THEN** it returns without throwing and within one second, the nesting stops at a fixed depth and the rest of the line shows as text
+- **WHEN** it renders a text of exactly 100000 characters that begins `**bold** $x$` and a text of 100001 characters that begins the same
+- **THEN** the first is rendered as Markdown, with a `strong` element and a formula
+- **AND** the second is shown as plain text in one paragraph with its line breaks kept, with no `strong`, no formula and no link, and it returns without throwing and within one second
 
 ### Requirement: R5 Formulas
 
-The shared content renderer SHALL render `$...$` inline and `$$...$$` display formulas with KaTeX bundled in the application, under fixed delimiter rules, with `trust` off, an expansion limit, a size limit and no console warnings, drawn element by element and never set as an HTML string. A formula that cannot be rendered SHALL show its TeX source in an error node that names the error in the UI language, and the rest of the text SHALL still render.
+The shared content renderer SHALL render `$...$` inline and `$$...$$` display formulas with KaTeX bundled in the application, under fixed delimiter rules and a length cap, with `trust` off, an expansion limit, a size limit and no console warnings, drawn element by element and never set as an HTML string. A formula that cannot be rendered SHALL show its TeX source in an error node that names the error in the UI language, and the rest of the text SHALL still render.
 
 #### Scenario: web-content-items/R5-S1 An inline formula is rendered inside a sentence
 - **GIVEN** the renderer
 - **WHEN** it renders `The root is $x = \frac{-b}{2a}$ here.`
 - **THEN** the paragraph holds the text "The root is ", one KaTeX formula element with the fraction drawn, and the text " here."
-- **AND** the formula is inline, not a block, and the TeX source is not shown as text
+- **AND** the formula is inline, not a block (in a browser it sits on the line of the text, with the same top as the words around it), and the TeX source is not shown as text
 
 #### Scenario: web-content-items/R5-S2 A display formula is its own block
 - **GIVEN** the renderer
 - **WHEN** it renders the paragraph `$$E = mc^2$$`, and the text `Before $$a^2 + b^2 = c^2$$ after`
-- **THEN** each display formula is a KaTeX display element in its own block, centred, with the text before and after it in separate blocks
+- **THEN** each display formula is a KaTeX display element in its own block, centred (in a browser its centre is the centre of the column), with the text before and after it in separate blocks
 - **AND** the formula is not shown as text with dollar signs
 
 #### Scenario: web-content-items/R5-S3 Dollar signs that are not formulas stay text
 - **GIVEN** the renderer
-- **WHEN** it renders `It costs $5 and $10 today.`, `Pay \$5 or \$10.`, `$ x $`, a code span `` `$x$` `` and a code block holding `$x$`
-- **THEN** the first text shows exactly as written, the second shows "Pay $5 or $10." with no formula, and `$ x $` shows as written
+- **WHEN** it renders `It costs $5 and $10 today.`, `Pay \$5 or \$10.`, `$ x $`, `$a\\$` (the closing dollar sign follows an escaped backslash), a code span `` `$x$` `` and a code block holding `$x$`
+- **THEN** the first text shows exactly as written, the second shows "Pay $5 or $10." with no formula, and `$ x $` and `$a\\$` show as written
 - **AND** the code span and the code block show `$x$` as code and no KaTeX element is created for any of them
 
 #### Scenario: web-content-items/R5-S4 An inline formula does not cross a line break
@@ -111,12 +126,12 @@ The shared content renderer SHALL render `$...$` inline and `$$...$$` display fo
 - **GIVEN** the renderer, and a spy on `katex.renderToString`
 - **WHEN** it renders text with an inline and a display formula
 - **THEN** the formulas are drawn by `katex.render` into placeholder elements that the Markdown output carries with the TeX source as text, and `katex.renderToString` is not called
-- **AND** the Markdown HTML string given to the page holds no KaTeX markup and no `style` attribute
+- **AND** the Markdown HTML string given to the page, with a table that has alignment markers, holds no KaTeX markup and no `style` attribute; this is a statement about that string only
 
 #### Scenario: web-content-items/R5-S6 Untrusted commands create no link, image or attribute
 - **GIVEN** the renderer, and a `window.__injected` flag that is not set
 - **WHEN** it renders `$\href{javascript:window.__injected=true}{click}$`, `$\url{https://example.com}$`, `$\includegraphics{https://example.com/x.png}$`, `$\htmlClass{x}{a}$`, `$\htmlId{x}{a}$`, `$\htmlStyle{color:red}{a}$` and `$\htmlData{k=v}{a}$`
-- **THEN** each formula shows the error node of R5-S9 with its TeX source as text, and the root contains no `a` element, no `img` element, no `href`, no `class="x"`, no `id="x"`, no `data-k` attribute and no `style` attribute created from the text
+- **THEN** each formula shows the error node of R5-S9 with its TeX source as text, the argument is not dropped silently, and the root contains no `a` element, no `img` element, no `href`, no element with `class="x"`, none with `id="x"`, none with a `data-k` attribute and none whose `style` holds `color:red`
 - **AND** `window.__injected` is not set after each formula is activated
 
 #### Scenario: web-content-items/R5-S7 A self-recursive macro stops at the expansion limit
@@ -128,7 +143,7 @@ The shared content renderer SHALL render `$...$` inline and `$$...$$` display fo
 #### Scenario: web-content-items/R5-S8 A huge size is limited
 - **GIVEN** the renderer
 - **WHEN** it renders `$\rule{1000em}{1em}$` and `$\hspace{1000em}x$`
-- **THEN** the drawn width of each is at most 10em of the formula's font size
+- **THEN** the drawn width of each, measured in a browser, is at most 10em of the formula's font size
 - **AND** the formula does not widen the page
 
 #### Scenario: web-content-items/R5-S9 A broken formula shows its source in an error node
@@ -136,12 +151,12 @@ The shared content renderer SHALL render `$...$` inline and `$$...$$` display fo
 - **WHEN** it renders `Before $\frac{1}{$ and $\fraq{1}{2}$ after.`
 - **THEN** each broken formula is an error node holding the TeX source as text (`\frac{1}{` and `\fraq{1}{2}`), with a visually hidden prefix "Formula error:" in `en` and "Ошибка в формуле:" in `ru`
 - **AND** the error node has no `title` attribute, is shown with a wavy underline and the danger text colour, and the text "Before", "and" and "after." around it renders normally
-- **AND** the renderer throws nothing, the error node is built with text nodes and not with HTML, and a source such as `$<img src=x onerror=1>$` shows as text with no `img` element
+- **AND** the renderer throws nothing, whatever error the formula raises, the error node is built with text nodes and not with HTML, and a source such as `$<img src=x onerror=1>$` is a formula that shows as text with no `img` element
 
 #### Scenario: web-content-items/R5-S10 KaTeX logs no console warnings
 - **GIVEN** the renderer and a spy on `console.warn` and `console.error`
 - **WHEN** it renders `$\text{скорость}$`, `$é$`, `$\htmlClass{x}{a}$` and `$x_a_b$`
-- **THEN** no call is made to `console.warn` and none to `console.error`
+- **THEN** no call is made to `console.warn` and none to `console.error`, and the refused `\htmlClass` formula shows its error node without a console message
 
 #### Scenario: web-content-items/R5-S11 Cyrillic text inside a formula is rendered
 - **GIVEN** the renderer with the content language `ru`
@@ -154,6 +169,29 @@ The shared content renderer SHALL render `$...$` inline and `$$...$$` display fo
 - **WHEN** the build is inspected and the page loads
 - **THEN** the build holds the KaTeX code, style sheet and fonts, and every request the page makes for them goes to the application's own domain
 - **AND** no request goes to another host
+
+#### Scenario: web-content-items/R5-S13 An error that is not a parse error is caught per formula
+- **GIVEN** the renderer, with `katex.render` made to throw a `RangeError` ("Maximum call stack size exceeded") for the formula `$x^{x^{x}}$` only
+- **WHEN** it renders `Before $x^{x^{x}}$ and $y$ after`
+- **THEN** the first formula is the error node of R5-S9 holding its TeX source, the formula `$y$` is drawn, and "Before", "and" and "after" render normally
+- **AND** the renderer throws nothing, and a formula of 990 nested brace pairs (a source under the cap of R5-S15) renders without throwing and within one second, as a drawn formula or as the error node
+
+#### Scenario: web-content-items/R5-S14 A display formula may span lines inside one paragraph
+- **GIVEN** the renderer
+- **WHEN** it renders the three lines `$$`, `E = mc^2` and `$$` with no blank line between them, and the text `before` and `after` on the lines above and below them
+- **THEN** one display formula is drawn from `E = mc^2`, and the dollar signs are not shown as text
+- **AND** an inline `$...$` formula still does not cross a line break (R5-S4), and `$$` followed by a blank line before the closing `$$` is not a formula
+
+#### Scenario: web-content-items/R5-S15 A formula over the length cap stays text
+- **GIVEN** the renderer
+- **WHEN** it renders an inline formula whose TeX source is exactly 2000 characters, one of 2001 characters, and a display formula of each length, each in a sentence
+- **THEN** the formulas of 2000 characters are drawn, and the 2001-character sources show as text with their dollar signs
+- **AND** the text around them renders normally, and each text returns without throwing and within one second
+
+#### Scenario: web-content-items/R5-S16 A macro defined in one formula does not reach another
+- **GIVEN** the renderer
+- **WHEN** it renders `$\gdef\q{1}$` and then `$\q$` in the same text, and `$\q$` alone in a second render
+- **THEN** the first formula is drawn, and each `$\q$` shows the error node of R5-S9 with its TeX source (the control sequence is undefined)
 
 ### Requirement: R6 Reading layout and overflow
 
