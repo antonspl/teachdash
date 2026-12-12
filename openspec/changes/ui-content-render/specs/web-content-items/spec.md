@@ -48,9 +48,9 @@ The shared content renderer SHALL turn a teacher's Markdown text into safe HTML:
 
 #### Scenario: web-content-items/R4-S8 An image is shown as its alt text
 - **GIVEN** the renderer
-- **WHEN** it renders `![a cat on a mat](https://example.com/cat.png)`, `![](https://example.com/empty.png)` and `![x](data:image/png;base64,AAAA)`
-- **THEN** the root shows "a cat on a mat" and "x" as plain text (not `![x](...)` and not the address) and shows nothing for the empty alt text
-- **AND** the root contains no `img` element and makes no request for any of the three addresses
+- **WHEN** it renders `![a cat on a mat](https://example.com/cat.png)`, `![](https://example.com/empty.png)`, `![x](data:image/png;base64,AAAA)` and `![a *b* [l](javascript:x) c](https://example.com/u.png)`
+- **THEN** the root shows "a cat on a mat", "x" and "a b l c" as plain text (not `![x](...)` and not the address) and shows nothing for the empty alt text
+- **AND** the root contains no `img`, `em` or `a` element and makes no request for any of the four addresses
 
 #### Scenario: web-content-items/R4-S9 Heading levels follow the level given by the caller
 - **GIVEN** the renderer with a heading level of 3
@@ -93,7 +93,8 @@ The shared content renderer SHALL turn a teacher's Markdown text into safe HTML:
 - **GIVEN** the renderer
 - **WHEN** it renders a text of exactly 100000 characters that begins `**bold** $x$` and a text of 100001 characters that begins the same
 - **THEN** the first is rendered as Markdown, with a `strong` element and a formula
-- **AND** the second is shown as plain text in one paragraph with its line breaks kept, with no `strong`, no formula and no link, and it returns without throwing and within one second
+- **AND** the second is shown as one `p` whose `textContent` equals the input, carrying the plain-text class (`white-space: pre-wrap`) and no `br`, with no `strong`, no formula and no link, and it returns without throwing and within one second
+- **AND** in a browser the lines of that text are kept (computed `white-space` is `pre-wrap`)
 
 ### Requirement: R5 Formulas
 
@@ -181,6 +182,7 @@ The shared content renderer SHALL render `$...$` inline and `$$...$$` display fo
 - **WHEN** it renders the three lines `$$`, `E = mc^2` and `$$` with no blank line between them, and the text `before` and `after` on the lines above and below them
 - **THEN** one display formula is drawn from `E = mc^2`, and the dollar signs are not shown as text
 - **AND** an inline `$...$` formula still does not cross a line break (R5-S4), and `$$` followed by a blank line before the closing `$$` is not a formula
+- **AND** a formula line that starts with block syntax (`- a`, `+ b`) is parsed as that block, the formula is not drawn and the dollar signs show as text; this limit is stated, not a defect (D29)
 
 #### Scenario: web-content-items/R5-S15 A formula over the length cap stays text
 - **GIVEN** the renderer

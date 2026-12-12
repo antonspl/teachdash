@@ -21,7 +21,7 @@ Existing non-test files that change: `frontend/package.json`, `frontend/package-
 
 ## 2. The renderer: Markdown and links
 
-- [ ] 2.1 Tests first, `frontend/src/ui/Content.test.tsx` and `frontend/src/ui/contentMarkdown.test.ts`: R4-S1 to R4-S15 (subset, features left as text, `<script>`, raw elements and handlers as text, links with their hint and its `lang` in `en` and `ru`, every unsafe scheme and the entity, case, whitespace and tab variants, reference links and autolinks, relative and mail links, images as alt text, heading mapping and first heading, empty text, `lang`, Russian text, `maxNesting: 20` behaviour, table alignment classes with no `style` attribute, the 100000-character cap).
+- [ ] 2.1 Tests first, `frontend/src/ui/Content.test.tsx` and `frontend/src/ui/contentMarkdown.test.ts`: R4-S1 to R4-S15 (subset, features left as text, `<script>`, raw elements and handlers as text, links with their hint and its `lang` in `en` and `ru`, every unsafe scheme and the entity, case, whitespace and tab variants, reference links and autolinks, relative and mail links, images as alt text, heading mapping and first heading, empty text, `lang`, Russian text, `maxNesting: 20` behaviour, table alignment classes with no `style` attribute, the 100000-character cap as one `p` with the plain-text class and no `br`, and the markup part of R6-S3: roles, `tabindex` and labels in `en` and `ru`).
 - [ ] 2.2 Implement `frontend/src/ui/contentMarkdown.ts` (the markdown-it instance with the options of design.md decision 9, the accept-all `validateLink` with the core rule that turns non-http(s) links and images into their label or alt text, the `link_open` and `link_close` rules (the hint span with `lang` of the UI language), the heading mapping, the `th_open` and `td_open` alignment classes, the text cap, the block scroll region wrappers) and `frontend/src/ui/Content.tsx` (props `text`, `lang`, `headingLevel`, all required; `lang` on the root; the only `innerHTML` point). Make the tests of 2.1 pass.
 
 ## 3. The renderer: formulas
@@ -31,7 +31,7 @@ Existing non-test files that change: `frontend/package.json`, `frontend/package-
 
 ## 4. Layout and CSS
 
-- [ ] 4.1 Write `frontend/src/ui/Content.module.css`: the reading typography, headings, rhythm, lists, block quote, `hr`, links, inline code and code block (`--font-body`), table, the scroll regions, formula wrappers, `.katex .textrm` with `--font-body`, the error node, the visually hidden hint; tokens only; import `katex/dist/katex.min.css` from `Content.tsx`. Run `npm run lint` (it includes `frontend/scripts/check-design-tokens.mjs`, which must not trip on the KaTeX style sheet).
+- [ ] 4.1 Write `frontend/src/ui/Content.module.css`: the reading typography, the plain-text class (`white-space: pre-wrap`), headings, rhythm, lists, block quote, `hr`, links, inline code and code block (`--font-body`), table, the scroll regions, formula wrappers, `.katex .textrm` with `--font-body`, the error node, the visually hidden hint; tokens only; import `katex/dist/katex.min.css` from `Content.tsx`. Run `npm run lint` (it includes `frontend/scripts/check-design-tokens.mjs`, which must not trip on the KaTeX style sheet).
 
 ## 5. Browser tests and the fixture
 
