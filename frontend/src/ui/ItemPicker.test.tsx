@@ -224,6 +224,19 @@ test('[web-content-items/R2-S9] Tab out of the picker closes it and focus goes o
   expect(document.activeElement).toBe(add('p1'))
 })
 
+test('[web-content-items/R2-S13] A pointer press on an entry is no Tab out: where the press moves focus to the page (Safari), the panel stays open until the click picks', () => {
+  render(<Harness />)
+  open()
+  // a press inside the panel: the browser takes focus from the entry before the click
+  fireEvent.pointerDown(entry())
+  act(() => screen.getByRole('button', { name: 'Next' }).focus())
+  expect(panel()).not.toBeNull()
+  fireEvent.pointerUp(entry())
+  fireEvent.click(entry())
+  expect(picked).toHaveBeenCalledTimes(1)
+  expect(picked).toHaveBeenCalledWith('theory', 'p1')
+})
+
 test('[web-content-items/R2-S10] A press outside the picker closes it, sends nothing and is not consumed', () => {
   render(<Harness />)
   for (const target of [

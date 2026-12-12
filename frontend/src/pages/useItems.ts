@@ -14,7 +14,14 @@ export type Resolution =
 export type PartItems =
   | { status: 'loading' }
   | { status: 'failed'; retrying?: boolean }
-  | { status: 'ready'; items: Item[] }
+  | {
+      status: 'ready'
+      items: Item[]
+      // A notice above the rows: the reload after a move failed (M2, "Try again" keeps the
+      // rows) or the item was gone (M3).
+      notice?: 'reloadFailed' | 'gone'
+      retrying?: boolean
+    }
 
 // The items of every part of the lesson. Each part has its own request, state and sequence
 // number: a part's answer never touches another part's state, a newer request of the same
@@ -44,21 +51,39 @@ export function useItems(
     }
   }, [])
 
-  async function request(partId: string): Promise<boolean> {
+  // `keep`: the part shows rows, so a failure keeps them under the notice "reloadFailed".
+  // `notice`: what stays above the rows when the answer is good (the gone item, M3).
+  async function request(
+    partId: string,
+    keep = false,
+    notice?: 'gone',
+  ): Promise<boolean> {
     const mine = (seq.current.get(partId) ?? 0) + 1
     seq.current.set(partId, mine)
-    let next: PartItems
+    let list: Item[] | undefined
     try {
-      next = {
-        status: 'ready',
-        items: await listItems(courseId, lessonId, partId),
-      }
+      list = await listItems(courseId, lessonId, partId)
     } catch {
-      next = { status: 'failed' }
+      list = undefined
     }
     if (!mounted.current || seq.current.get(partId) !== mine) return false
-    setState((current) => ({ ...current, [partId]: next }))
-    return next.status === 'ready'
+    setState((current) => {
+      const entry = current[partId]
+      if (list) {
+        return {
+          ...current,
+          [partId]: { status: 'ready', items: list, notice },
+        }
+      }
+      return {
+        ...current,
+        [partId]:
+          keep && entry?.status === 'ready'
+            ? { status: 'ready', items: entry.items, notice: 'reloadFailed' }
+            : { status: 'failed' },
+      }
+    })
+    return list !== undefined
   }
 
   // Every part that has no state yet loads once, all in parallel.
@@ -92,13 +117,22 @@ export function useItems(
   async function retry(partId: string): Promise<boolean> {
     const release = hold()
     if (!release) return false
-    // The failure and its button stay on screen while the request runs.
-    setState((current) => ({
-      ...current,
-      [partId]: { status: 'failed', retrying: true },
-    }))
+    // The failure and its button stay on screen while the request runs; a part that shows
+    // rows (a failed reload after a move) keeps them.
+    const shown = state[partId]
+    const keep = shown?.status === 'ready'
+    setState((current) => {
+      const entry = current[partId]
+      return {
+        ...current,
+        [partId]:
+          entry?.status === 'ready'
+            ? { ...entry, retrying: true }
+            : { status: 'failed', retrying: true },
+      }
+    })
     try {
-      return await request(partId)
+      return await request(partId, keep)
     } finally {
       release()
     }
@@ -123,7 +157,30 @@ export function useItems(
       if (entry.items.some((other) => other.id === item.id)) return current
       return {
         ...current,
-        [partId]: { ...entry, items: [...entry.items, item] },
+        [partId]: { status: 'ready', items: [...entry.items, item] },
+      }
+    })
+  }
+
+  // The list of a part again after a move: the rows stay on screen meanwhile; a failure
+  // keeps them under the notice with "Try again" (R3-S12). `gone` leaves the notice of the
+  // gone item above the rows once the list is back (R3-S13).
+  function reload(partId: string, gone = false): Promise<boolean> {
+    return request(partId, true, gone ? 'gone' : undefined)
+  }
+
+  // An item the backend no longer has leaves the rows at once (the list follows).
+  function remove(partId: string, itemId: string) {
+    setState((current) => {
+      const entry = current[partId]
+      if (entry?.status !== 'ready') return current
+      return {
+        ...current,
+        [partId]: {
+          ...entry,
+          items: entry.items.filter((other) => other.id !== itemId),
+          notice: 'gone',
+        },
       }
     })
   }
@@ -174,6 +231,8 @@ export function useItems(
     retry,
     placeEmpty,
     append,
+    reload,
+    remove,
     partOfItem,
     hold,
     busy: () => held.current,

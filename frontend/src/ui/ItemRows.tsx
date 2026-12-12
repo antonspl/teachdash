@@ -41,10 +41,13 @@ export function ItemsBody({
   items,
   selectedId,
   onChoose,
+  notice,
   children,
 }: {
   title: string
   items: Item[]
+  // An alert above the rows (the reload failed, the item is gone), `--space-inline` over them.
+  notice?: ReactNode
   // The selected item (task 2.3 sets it from `?item`); a row shows it only from 64rem.
   selectedId?: string
   // A row was pressed; the page decides what choosing does.
@@ -54,6 +57,7 @@ export function ItemsBody({
   const { t } = useTranslation()
   return (
     <div className={styles.body}>
+      {notice}
       {items.length === 0 ? (
         <p className={styles.empty}>{t('items.empty')}</p>
       ) : (

@@ -1,4 +1,4 @@
-import type { Ref } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Item } from '../api/items'
 import { Button } from './Button'
@@ -31,11 +31,13 @@ function theoryText(item: Item): string {
   return typeof text === 'string' ? text : ''
 }
 
-// The actions of the head. The pane acts on them in groups 8 and 9; until then the
-// handlers are a seam and the buttons only render.
+// The actions of the head: "Up" and "Down" move the item, "Delete" is a seam until group 9.
+// The page reads the buttons through the refs to give focus (R3-S8, R3-S9).
 export type EditorActions = {
   onMove?: (direction: 'up' | 'down') => void
   onDelete?: () => void
+  registerUp?: (element: HTMLButtonElement | null) => void
+  registerDown?: (element: HTMLButtonElement | null) => void
 }
 
 // The head of the open item: the type icon, the heading and the position line, then the
@@ -68,6 +70,7 @@ function EditorHead({
     : t(`items.types.${itemTypeKey(item.type)}.full`)
   const upButton = (
     <Button
+      ref={(element) => actions.registerUp?.(element)}
       variant="muted"
       disabled={position <= 1}
       ariaLabel={t('items.move.upFor', { title: heading })}
@@ -78,6 +81,7 @@ function EditorHead({
   )
   const downButton = (
     <Button
+      ref={(element) => actions.registerDown?.(element)}
       variant="muted"
       disabled={position >= total}
       ariaLabel={t('items.move.downFor', { title: heading })}
@@ -140,12 +144,15 @@ export function EditorPane({
   actions = {},
   phone = false,
   headingRef,
+  notice,
 }: {
   view: EditorView
   actions?: EditorActions
   // The phone editor view (below 64rem): no pane chrome, the head of EV1 and EV2.
   phone?: boolean
   headingRef?: Ref<HTMLHeadingElement>
+  // An alert directly under the head, `--space-inline` below it (a failed move, M4).
+  notice?: ReactNode
 }) {
   const { t } = useTranslation()
   return (
@@ -159,15 +166,18 @@ export function EditorPane({
         <p className={styles.muted}>{t('ui.loading')}</p>
       ) : (
         <div className={styles.column}>
-          <EditorHead
-            item={view.item}
-            partTitle={view.partTitle}
-            position={view.position}
-            total={view.total}
-            actions={actions}
-            phone={phone}
-            headingRef={headingRef}
-          />
+          <div className={styles.headBlock}>
+            <EditorHead
+              item={view.item}
+              partTitle={view.partTitle}
+              position={view.position}
+              total={view.total}
+              actions={actions}
+              phone={phone}
+              headingRef={headingRef}
+            />
+            {notice}
+          </div>
           {itemTypeKey(view.item.type) === 'theory' ? (
             <div className={styles.box}>
               <Content

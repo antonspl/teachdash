@@ -32,7 +32,16 @@
   max-inline-size: var(--reading-width);
 }
 
+/* The head, then an alert `--space-inline` under it. */
+.headBlock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-inline);
+}
+
 .head {
+  align-self: stretch;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
