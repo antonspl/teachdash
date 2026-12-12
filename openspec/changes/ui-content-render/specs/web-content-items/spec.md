@@ -79,9 +79,10 @@ The shared content renderer SHALL turn a teacher's Markdown text into safe HTML:
 
 #### Scenario: web-content-items/R4-S13 Deeply nested text does not hang or crash
 - **GIVEN** the renderer, whose Markdown parser allows 20 levels of nesting
-- **WHEN** it renders the text `first`, a blank line, 500 nested block quote markers (`> > > ...`) followed by `tail text`, a blank line and `last`, and the same with 500 nested list levels
+- **WHEN** it renders the text `first`, a blank line, 500 nested block quote markers (`> > > ...`) followed by `tail text`, a blank line and `last`, and the same with 500 nested list levels in place of the quotes
 - **THEN** it returns without throwing and within one second
-- **AND** the nesting stops at the limit (20 nested block quotes, the innermost empty; a list level counts as two, so at most 10 nested lists), the text that followed the markers is dropped, and "first" and "last" render as paragraphs
+- **AND** for the quotes the nesting stops at 20 nested block quotes (the innermost empty), the text that followed the markers is dropped, and "first" and "last" render as paragraphs
+- **AND** for the lists the nesting stops within the bounds (at most 10 nested lists; a list level counts as two), "first" renders as a paragraph, and everything after the limit is dropped, "last" included
 
 #### Scenario: web-content-items/R4-S14 Table alignment markers become classes, not styles
 - **GIVEN** the renderer, under the Content Security Policy of the running stack in a browser
@@ -115,7 +116,7 @@ The shared content renderer SHALL render `$...$` inline and `$$...$$` display fo
 #### Scenario: web-content-items/R5-S3 Dollar signs that are not formulas stay text
 - **GIVEN** the renderer
 - **WHEN** it renders `It costs $5 and $10 today.`, `Pay \$5 or \$10.`, `$ x $`, `$a\\$` (the closing dollar sign follows an escaped backslash), a code span `` `$x$` `` and a code block holding `$x$`
-- **THEN** the first text shows exactly as written, the second shows "Pay $5 or $10." with no formula, and `$ x $` and `$a\\$` show as written
+- **THEN** the first text shows exactly as written, the second shows "Pay $5 or $10." with no formula, and `$ x $` shows as written, and `$a\\$` shows `$a\$` (markdown-it turns the escaped backslash into one backslash) with no formula
 - **AND** the code span and the code block show `$x$` as code and no KaTeX element is created for any of them
 
 #### Scenario: web-content-items/R5-S4 An inline formula does not cross a line break
