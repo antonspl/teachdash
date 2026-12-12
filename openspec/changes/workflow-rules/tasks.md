@@ -46,6 +46,7 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 - [ ] 6.14 Templates: `.github/ISSUE_TEMPLATE/task.yml` (fields as in the issue), `.github/pull_request_template.md` (gate line wording, first words kept), `CONTRIBUTING.md` "How a change is done". Proof: `python3 -c "import yaml,sys; yaml.safe_load(open('.github/ISSUE_TEMPLATE/task.yml'))"` loads; `scripts/flow/test` passes (it matches the gate line first words).
 - [ ] 6.15 `openspec/constitution.md` section 3 code layout (`dto/` versus `domain/`). Proof: new text quoted.
 - [ ] 6.16 `.agents/roles/spec-writer.md` long requirements rule; then run `scripts/setup-agents`. Proof: new text quoted; `scripts/setup-agents --check` prints no `stale`.
+- [ ] 6.17 Follow-up issues: search before creating, comment on a fitting issue (`openspec/workflow.md` new paragraph "Follow-up issues", `.agents/delegated-mode.md` "Standing permissions"; D22). Proof: new text quoted.
 
 ## 7. Proofs
 
@@ -54,7 +55,7 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 
 ## Done when
 
-- every one of the 35 Scope items of #574 is done or recorded as no edit (6.8, D6) and has its proof in the PR block;
+- every one of the 36 Scope items of #574 is done or recorded as no edit (6.8, D6) and has its proof in the PR block;
 - `scripts/flow/test` is green and the baseline cases are unchanged except the converted fixtures.
 
 ## Workflow follow-up
