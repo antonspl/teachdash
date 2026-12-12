@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntConsumer;
 import java.util.stream.Stream;
 
 import com.teachdash.media.domain.FileStorage;
@@ -20,8 +21,16 @@ public class BlockingPutStorage implements FileStorage {
 
 	private final AtomicInteger puts = new AtomicInteger();
 
+	private volatile IntConsumer onPut = number -> {
+	};
+
 	public BlockingPutStorage(FileStorage delegate) {
 		this.delegate = delegate;
+	}
+
+	/** Runs the callback on the putting thread at the start of every put, with the number of the put (1 for the first). */
+	public void onPut(IntConsumer callback) {
+		this.onPut = callback;
 	}
 
 	/** Waits until a put is in progress; false on timeout. */
@@ -40,7 +49,9 @@ public class BlockingPutStorage implements FileStorage {
 
 	@Override
 	public Stored put(String key, InputStream content) throws IOException {
-		if (puts.incrementAndGet() == 1) {
+		int number = puts.incrementAndGet();
+		onPut.accept(number);
+		if (number == 1) {
 			entered.countDown();
 			try {
 				released.await(30, TimeUnit.SECONDS);
