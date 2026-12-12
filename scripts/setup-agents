@@ -155,6 +155,12 @@ validate_roles() {
     done <<EOF
 $names
 EOF
+    note=$(sed -n 's/^This file includes the snippets\{0,1\} \(.*\) from `.*$/\1/p' "$f" | head -n 1)
+    if [ -n "$note" ]; then
+      listed=$(printf '%s\n' "$note" | tr ',' '\n' | sed 's/^ *//; s/ *$//' | sort)
+      [ "$listed" = "$(printf '%s\n' "$names" | sort)" ] ||
+        die "$f: the snippet note lists '$note' but the markers are '$(printf '%s' "$names" | tr '\n' ' ' | sed 's/ $//')'"
+    fi
     for key in name description class access web; do
       [ -n "$(field "$f" "$key")" ] || die "$f: missing field '$key'"
     done

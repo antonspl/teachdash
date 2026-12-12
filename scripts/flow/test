@@ -24,25 +24,7 @@ check() {
 have_jq=0
 command -v jq >/dev/null && have_jq=1
 if [ "$have_jq" = 0 ] && [ -n "${CI:-}" ]; then
-  # setup-agents --check: stale after a hand edit of a generated file, ok after a rerun.
-(cd "$sa" && scripts/setup-agents) >/dev/null 2>&1
-check "setup-agents --check says ok after a run" ok "$(cd "$sa" && scripts/setup-agents --check)"
-echo "hand edit" >>"$sa/.claude/agents/odd.md"
-actual=$(cd "$sa" && scripts/setup-agents --check)
-check "setup-agents --check says stale after a hand edit" stale "$actual"
-(cd "$sa" && scripts/setup-agents) >/dev/null 2>&1
-check "setup-agents --check says ok after a rerun" ok "$(cd "$sa" && scripts/setup-agents --check)"
-
-# A malformed map line stops setup-agents and names the line.
-cp "$sa/.agents/models.local" "$work/models.good"
-printf '%s\n' '# comment' 'codex.strong = gpt-x high extra' >"$sa/.agents/models.local"
-(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
-check "setup-agents rejects a malformed map line" 1 "$(grep -c 'models.local line 2: expected at most a model and an effort' "$work/err")"
-(cd "$sa" && scripts/setup-agents) >/dev/null 2>&1
-check "setup-agents exits non-zero on a malformed map line" 1 $?
-cp "$work/models.good" "$sa/.agents/models.local"
-
-echo "flow tests: jq is required when CI is set" >&2
+  echo "flow tests: jq is required when CI is set" >&2
   exit 1
 fi
 
@@ -466,6 +448,26 @@ check "setup-agents rejects a malformed map line" 1 "$(grep -c 'models.local lin
 (cd "$sa" && scripts/setup-agents) >/dev/null 2>&1
 check "setup-agents exits non-zero on a malformed map line" 1 $?
 cp "$work/models.good" "$sa/.agents/models.local"
+
+# The snippet note of a role must list exactly the snippets it has markers for.
+mkdir -p "$sa/.agents/roles/snippets"
+printf '%s\n' 'Snippet text.' >"$sa/.agents/roles/snippets/alpha.md"
+printf '%s\n' 'Snippet text.' >"$sa/.agents/roles/snippets/beta.md"
+sn_role() {
+  printf '%s\n' '---' 'name: odd' 'description: odd' 'class: medium' 'access: read' 'web: false' '---' \
+    "This file includes the snippets $1 from \`.agents/roles/snippets/\` when the agent files are built." '' "${@:2}" >"$sa/.agents/roles/odd.md"
+}
+sn_role 'alpha, beta' '{{snippet:alpha}}' '{{snippet:beta}}'
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "setup-agents accepts a note that matches the markers" 0 "$?"
+sn_role 'alpha, beta' '{{snippet:alpha}}'
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "setup-agents fails when a listed snippet has no marker" 1 "$(grep -c "the snippet note lists 'alpha, beta' but the markers are 'alpha'" "$work/err")"
+sn_role 'alpha' '{{snippet:alpha}}' '{{snippet:beta}}'
+(cd "$sa" && scripts/setup-agents) >/dev/null 2>"$work/err"
+check "setup-agents fails when a marker is not listed" 1 "$(grep -c "the snippet note lists 'alpha' but the markers are 'alpha beta'" "$work/err")"
+rm -rf "$sa/.agents/roles/snippets"
+printf '%s\n' '---' 'name: odd' "description: $desc" 'class: medium' 'access: read' 'web: false' '---' 'Body.' >"$sa/.agents/roles/odd.md"
 
 # Snippet include: a marker line {{snippet:name}} is replaced by the snippet text for
 # all three tools, in the sandbox only (no throwaway role in the real .agents/roles).
@@ -1875,6 +1877,10 @@ if [ "$have_jq" = 1 ]; then
 #!/bin/sh
 case "$1 $2" in
   "issue view") echo "A title" ;;
+  "issue edit")
+    printf '%s\n' "$*" >>"$GH_FIX/issue-edit.txt"
+    [ -z "${GH_EDIT_FAIL:-}" ] || exit 1
+    ;;
   "pr create")
     while [ $# -gt 0 ]; do
       [ "$1" = --body ] && printf '%s\n' "$2" >"$GH_FIX/created-body.txt"
@@ -1915,6 +1921,14 @@ Delegation: all of #7, yours' "$(grep -A1 '^Closes #7$' "$gc_fix/created-body.tx
   rm -f "$gc_fix/created-body.txt"
   pd_run
   check "pr-draft opens the PR for a block that delegates nothing" 0 "$(grep -c '^Delegation:' "$gc_fix/created-body.txt")"
+  rm -f "$gc_fix/issue-edit.txt"
+  pd_run
+  check "pr-draft removes the needs-spec label of the issue" "issue edit 7 --remove-label needs-spec" "$(cat "$gc_fix/issue-edit.txt")"
+  rm -f "$gc_fix/issue-edit.txt" "$gc_fix/created-body.txt"
+  GH_EDIT_FAIL=1 pd_run
+  check "pr-draft still succeeds when the label call fails" 0 $?
+  check "pr-draft warns when the label call fails" 1 "$(grep -c 'warning: could not remove the needs-spec label' "$work/pd.out")"
+  check "pr-draft opened the PR before the failing label call" yes "$([ -f "$gc_fix/created-body.txt" ] && echo yes || echo no)"
   rm -rf "$gc/.github"
 fi
 
