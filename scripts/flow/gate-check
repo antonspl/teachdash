@@ -349,7 +349,7 @@ if [ "$gate" = tests ]; then
       if [ -z "$test_files" ]; then
         reapproval_bad="${reapproval_bad:+$reapproval_bad; }the request range has no changed file"
       elif [ -n "$outside" ]; then
-        reapproval_bad="${reapproval_bad:+$reapproval_bad; }the request range touches files outside backend/src/test/: ${outside% }"
+        reapproval_bad="${reapproval_bad:+$reapproval_bad; }the request range touches files outside backend/src/test/, the change's tasks.md and .agents/reports/: ${outside% }"
       fi
     fi
     if [ -z "$reapproval_bad" ]; then pass "re-approval"; else fail "re-approval: $reapproval_bad"; fi

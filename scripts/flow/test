@@ -921,7 +921,7 @@ SH
   gc_requests_tests "$ra_range2"
   gc_report reviewer 1 "$ra_range2" "Reapproval: $ra_text" "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
-  check "gate-check: a re-approval with a file outside backend/src/test/ fails" 1 "$(gc_has 'FAIL re-approval: .*outside backend/src/test/: Prod.java' "$out")"
+  check "gate-check: a re-approval with a file outside backend/src/test/ fails" 1 "$(gc_has 'FAIL re-approval: .*outside backend/src/test/, the change.s tasks.md and .agents/reports/: Prod.java' "$out")"
   echo '- [x] 1.2 More' >>"$gc/openspec/changes/chg/tasks.md"
   git -C "$gc" add openspec/changes/chg/tasks.md
   gitc -C "$gc" commit -q -m "another tick"
@@ -930,7 +930,7 @@ SH
   gc_requests_tests "$ra_range2"
   gc_report reviewer 1 "$ra_range2" "Reapproval: $ra_text" "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
-  check "gate-check: a re-approval with a production file and a tasks.md tick still fails" 1 "$(gc_has 'FAIL re-approval: .*outside backend/src/test/: Prod.java' "$out")"
+  check "gate-check: a re-approval with a production file and a tasks.md tick still fails" 1 "$(gc_has 'FAIL re-approval: .*outside backend/src/test/, the change.s tasks.md and .agents/reports/: Prod.java' "$out")"
   # A production file moved into backend/src/test/ is a rename; its source path counts.
   mkdir -p "$gc/backend/src/main"
   echo prod >"$gc/backend/src/main/A.java"
@@ -944,7 +944,7 @@ SH
   gc_requests_tests "$ra_range3"
   gc_report reviewer 1 "$ra_range3" "Reapproval: $ra_text" "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
-  check "gate-check: a re-approval with a production file moved into backend/src/test/ fails" 1 "$(gc_has 'FAIL re-approval: .*outside backend/src/test/: backend/src/main/A.java' "$out")"
+  check "gate-check: a re-approval with a production file moved into backend/src/test/ fails" 1 "$(gc_has 'FAIL re-approval: .*outside backend/src/test/, the change.s tasks.md and .agents/reports/: backend/src/main/A.java' "$out")"
   rm -f "$rep"/reviewer-*.md
   # Back to the earlier head, so later cases see no backend/ change.
   git -C "$gc" reset -q --hard "$ra_start"
@@ -2275,10 +2275,18 @@ SH
   cw_run_json "$cw/runs-1.json" 5 completed '"failure"'
   cw_jobs "$cw/view-1.json" 1 backend:cancelled frontend:cancelled ci-ok:cancelled
   cw_run code
-  check "ci-watch: cancelled jobs of a failed run are not failed jobs: timeout line" "CI FAIL timeout (cancelled) 1" "$cw_out $cw_rc"
+  check "ci-watch: cancelled jobs of a run that was not cancelled are failed jobs and are named" "CI FAIL backend, frontend 1" "$cw_out $cw_rc"
   cw_jobs "$cw/view-1.json" 1 backend:failure:Test frontend:cancelled ci-ok:cancelled
   cw_run code
-  check "ci-watch: a failed job beside a cancelled one is listed, the cancelled one is not" "CI FAIL backend 1" "$cw_out $cw_rc"
+  check "ci-watch: a failed job beside a cancelled job lists both" "CI FAIL backend, frontend 1" "$cw_out $cw_rc"
+  # Test among several failed steps (Upload test reports runs on failure) is still an expected red.
+  cw_jobs "$cw/view-1.json" 1 backend:failure:Test ci-ok:failure
+  sed -i.bak 's/"name":"ok","conclusion":"success"}/"name":"ok","conclusion":"success"},{"name":"Upload test reports","conclusion":"failure"}/' "$cw/view-1.json"
+  cw_run tests
+  check "ci-watch: tests gate, Test and Upload test reports both failed: expected red" "CI expected red (backend) 0" "$cw_out $cw_rc"
+  cw_jobs "$cw/view-1.json" 1 backend:failure:Upload\ test\ reports ci-ok:failure
+  cw_run tests
+  check "ci-watch: tests gate, only Upload test reports failed: CI FAIL backend (infrastructure)" "CI FAIL backend (infrastructure) 1" "$cw_out $cw_rc"
   cw_reset
   cw_run_json "$cw/runs-1.json" 5 completed '"cancelled"'
   cw_run_json "$cw/runs-2.json" 6 completed '"success"'
