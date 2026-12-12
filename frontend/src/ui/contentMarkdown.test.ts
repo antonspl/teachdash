@@ -45,3 +45,27 @@ test('[web-content-items/R4-S9] No heading has an id and none is deeper than h6'
   expect(out).toContain('<h2>a</h2>')
   expect(out).toContain('<h3>b</h3>')
 })
+
+test('[web-content-items/R5-S5] The Markdown HTML string holds placeholders, no KaTeX markup and no style attribute', () => {
+  const out = html(
+    'Inline $a < b$ and\n\n$$c^2$$\n\n| a | b |\n|:--|--:|\n| 1 | 2 |',
+  )
+  expect(out).not.toMatch(/style=/i)
+  expect(out).not.toContain('katex')
+  expect(out).toContain('data-formula="inline">a &lt; b</span>')
+  expect(out).toContain('data-formula="display">c^2</span>')
+})
+
+test('[web-content-items/R5-S3] The delimiter rules leave currency and escapes as text', () => {
+  for (const text of ['costs $5 and $10 today', '$ x $', '$a\\\\$', '`$x$`']) {
+    expect(html(text)).not.toContain('data-formula')
+  }
+  expect(html('Pay \\$5 or \\$10.')).toContain('Pay $5 or $10.')
+})
+
+test('[web-content-items/R5-S15] The cap is 2000 characters of source', () => {
+  expect(html(`$${'x'.repeat(2000)}$`)).toContain('data-formula')
+  expect(html(`$${'x'.repeat(2001)}$`)).not.toContain('data-formula')
+  expect(html(`$$${'x'.repeat(2000)}$$`)).toContain('data-formula')
+  expect(html(`$$${'x'.repeat(2001)}$$`)).not.toContain('data-formula')
+})

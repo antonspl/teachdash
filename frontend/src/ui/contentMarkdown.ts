@@ -1,5 +1,10 @@
 import MarkdownIt from 'markdown-it'
-import type { MarkdownIt as Markdown, StateCore, Token } from 'markdown-it'
+import type {
+  MarkdownIt as Markdown,
+  StateCore,
+  StateInline,
+  Token,
+} from 'markdown-it'
 import styles from './Content.module.css'
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6
@@ -16,6 +21,12 @@ export type ContentLabels = {
 
 /** A text longer than this (`string.length`) is shown as plain text, not parsed. */
 export const MAX_TEXT_LENGTH = 100000
+
+/** A formula whose TeX source is longer than this stays text. */
+export const MAX_FORMULA_LENGTH = 2000
+
+/** The attribute that marks a formula placeholder; its value is `inline` or `display`. */
+export const FORMULA_ATTRIBUTE = 'data-formula'
 
 type Env = { headingLevel: HeadingLevel }
 
@@ -56,6 +67,7 @@ function createMarkdown(labels: ContentLabels): Markdown {
     maxNesting: 20,
   })
   md.disable('strikethrough')
+  md.inline.ruler.before('escape', 'math', mathRule)
   // Accept every address here: the core rule below turns the unsafe ones into their
   // label, which markdown-it's own check would show as source text, address included.
   md.validateLink = () => true
@@ -74,6 +86,14 @@ function createMarkdown(labels: ContentLabels): Markdown {
   }
   rules.link_close = () =>
     `<span class="${styles.visuallyHidden}" lang="${esc(labels.uiLang)}"> ${esc(labels.opensInNewTab)}</span></a>`
+
+  // A formula is a placeholder that carries the TeX source as escaped text; the component
+  // draws it with `katex.render`, so this string never holds KaTeX markup.
+  rules.math_inline = (tokens, idx) =>
+    `<span class="${styles.formula}" ${FORMULA_ATTRIBUTE}="inline">${esc(tokens[idx].content)}</span>`
+  rules.math_display = (tokens, idx) =>
+    `<span class="${styles.formulaScroll}" role="group" tabindex="0" aria-label="${esc(labels.scrollFormula)}">` +
+    `<span class="${styles.formulaDisplay}" ${FORMULA_ATTRIBUTE}="display">${esc(tokens[idx].content)}</span></span>`
 
   const region = (name: string) =>
     `<div class="${styles.scroll}" role="group" tabindex="0" aria-label="${esc(name)}">`
@@ -129,6 +149,58 @@ function mapHeadings(state: StateCore) {
       }
     }
   }
+}
+
+const isSpace = (c: string) => c === ' ' || c === '\t' || c === '\n'
+
+/** `$$...$$` (display, may span soft line breaks) and `$...$` (inline, one line), with the
+ * pandoc rules: the opening `$` is not followed by a space or `$`, the closing `$` is not
+ * preceded by a space or a backslash and not followed by a digit; `\$` is a literal `$`
+ * (the escape rule takes it first); a source over MAX_FORMULA_LENGTH stays text. */
+function mathRule(state: StateInline, silent: boolean): boolean {
+  const { src, posMax: max, pos: start } = state
+  if (src[start] !== '$') return false
+  const display = src[start + 1] === '$'
+  // The second `$` of a `$$` that was not a formula never opens an inline formula.
+  if (!display && src[start - 1] === '$') return false
+  const open = start + (display ? 2 : 1)
+  if (open >= max) return false
+  if (!display && (isSpace(src[open]) || src[open] === '$')) return false
+
+  let end = -1
+  for (let i = open; i < max && i - open <= MAX_FORMULA_LENGTH; i++) {
+    const c = src[i]
+    if (c === '\\') {
+      if (!display && src[i + 1] === '\n') return false
+      i++
+    } else if (c === '\n' && !display) {
+      return false
+    } else if (c === '$') {
+      if (display) {
+        if (src[i + 1] === '$') {
+          end = i
+          break
+        }
+      } else if (
+        i > open &&
+        !isSpace(src[i - 1]) &&
+        src[i - 1] !== '\\' &&
+        !/[0-9]/.test(src[i + 1] ?? '')
+      ) {
+        end = i
+        break
+      }
+    }
+  }
+  if (end < 0) return false
+  const content = src.slice(open, end)
+  if (content.trim() === '') return false
+  if (!silent) {
+    const token = state.push(display ? 'math_display' : 'math_inline', '', 0)
+    token.content = content
+  }
+  state.pos = end + (display ? 2 : 1)
+  return true
 }
 
 function isWebLink(href: string): boolean {

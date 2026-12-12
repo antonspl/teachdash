@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import i18next from 'i18next'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import katex from 'katex'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
 import { Content } from './Content'
 import styles from './Content.module.css'
@@ -383,4 +384,282 @@ test('the text is replaced when it changes, and the root keeps its language', ()
   const root = container.firstElementChild as HTMLElement
   expect(SHOWN(root)).toBe('two')
   expect(root.getAttribute('lang')).toBe('ru')
+})
+
+// ---- R5 Formulas ----
+
+const errorNodes = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll(`.${styles.formulaError}`))
+
+test('[web-content-items/R5-S1] An inline formula is rendered inside a sentence', () => {
+  const root = show('The root is $x = \\frac{-b}{2a}$ here.')
+  const p = root.querySelector('p')!
+  const formulas = p.querySelectorAll('.katex')
+  expect(formulas).toHaveLength(1)
+  expect(formulas[0].querySelector('.mfrac')).not.toBeNull()
+  expect(p.querySelector('.katex-display')).toBeNull()
+  expect(p.firstChild?.textContent).toBe('The root is ')
+  expect(p.lastChild?.textContent).toBe(' here.')
+  expect(SHOWN(root)).not.toContain('$')
+  // The MathML annotation keeps the TeX for assistive technology; the drawn part has none.
+  expect(p.querySelector('.katex-html')?.textContent).not.toContain('\\frac')
+  expect(p.querySelector('.katex-html')?.textContent).not.toContain('{')
+})
+
+test('[web-content-items/R5-S2] A display formula is its own block', () => {
+  const root = show('$$E = mc^2$$\n\nBefore $$a^2 + b^2 = c^2$$ after')
+  const displays = root.querySelectorAll('.katex-display')
+  expect(displays).toHaveLength(2)
+  for (const display of displays) {
+    const group = display.closest('[role="group"]')!
+    expect(group.getAttribute('tabindex')).toBe('0')
+    expect(group.getAttribute('aria-label')).toBe('Formula, scrolls sideways')
+  }
+  expect(SHOWN(root)).not.toContain('$')
+  const second = root.querySelectorAll('p')[1]
+  expect(second.firstChild?.textContent).toBe('Before ')
+  expect(second.lastChild?.textContent).toBe(' after')
+})
+
+test('[web-content-items/R5-S3] Dollar signs that are not formulas stay text', () => {
+  const root = show(
+    [
+      'It costs $5 and $10 today.',
+      '',
+      'Pay \\$5 or \\$10.',
+      '',
+      '$ x $',
+      '',
+      '$a\\\\$',
+      '',
+      '`$x$`',
+      '',
+      '```',
+      '$x$',
+      '```',
+    ].join('\n'),
+  )
+  const paragraphs = Array.from(root.querySelectorAll('p')).map(
+    (p) => p.textContent,
+  )
+  expect(paragraphs.slice(0, 4)).toEqual([
+    'It costs $5 and $10 today.',
+    'Pay $5 or $10.',
+    '$ x $',
+    '$a\\$',
+  ])
+  expect(root.querySelector('p code')?.textContent).toBe('$x$')
+  expect(root.querySelector('pre code')?.textContent).toBe('$x$\n')
+  expect(root.querySelector('.katex')).toBeNull()
+  expect(errorNodes(root)).toHaveLength(0)
+})
+
+test('[web-content-items/R5-S4] An inline formula does not cross a line break', () => {
+  const root = show('a $x +\ny$ b')
+  expect(root.querySelector('p')?.textContent?.replace(/\s+/g, ' ')).toBe(
+    'a $x + y$ b',
+  )
+  expect(root.querySelector('.katex')).toBeNull()
+})
+
+test('[web-content-items/R5-S5] Formulas are drawn by katex.render and never by renderToString', () => {
+  const toString = vi.spyOn(katex, 'renderToString')
+  const render = vi.spyOn(katex, 'render')
+  const root = show('Inline $a+b$ and\n\n$$c^2$$')
+  expect(render).toHaveBeenCalledTimes(2)
+  expect(render.mock.calls.map((c) => c[0])).toEqual(['a+b', 'c^2'])
+  expect(toString).not.toHaveBeenCalled()
+  expect(root.querySelectorAll('.katex')).toHaveLength(2)
+  vi.restoreAllMocks()
+})
+
+const UNTRUSTED = [
+  '$\\href{javascript:window.__injected=true}{click}$',
+  '$\\url{https://example.com}$',
+  '$\\includegraphics{https://example.com/x.png}$',
+  '$\\htmlClass{x}{a}$',
+  '$\\htmlId{x}{a}$',
+  '$\\htmlStyle{color:red}{a}$',
+  '$\\htmlData{k=v}{a}$',
+]
+
+test('[web-content-items/R5-S6] Untrusted commands create no link, image or attribute', () => {
+  const root = show(UNTRUSTED.join('\n\n'))
+  const nodes = errorNodes(root)
+  expect(nodes.map((n) => n.lastChild?.textContent)).toEqual(
+    UNTRUSTED.map((u) => u.slice(1, -1)),
+  )
+  expect(root.querySelector('a, img')).toBeNull()
+  expect(root.querySelector('[href], [style]')).toBeNull()
+  expect(root.querySelector('[style*="red"]')).toBeNull()
+  expect(root.querySelector('.x, [id="x"], [data-k]')).toBeNull()
+  expect(root.querySelector('.katex')).toBeNull()
+  activate(root)
+  expect(window.__injected).toBeUndefined()
+})
+
+test('[web-content-items/R5-S7] A self-recursive macro stops at the expansion limit', () => {
+  const started = performance.now()
+  const root = show('$\\def\\a{\\a\\a}\\a$\n\n$\\def\\a{\\a}\\a$\n\nafter')
+  expect(performance.now() - started).toBeLessThan(1000)
+  expect(errorNodes(root).map((n) => n.lastChild?.textContent)).toEqual([
+    '\\def\\a{\\a\\a}\\a',
+    '\\def\\a{\\a}\\a',
+  ])
+  expect(root.lastElementChild?.textContent).toBe('after')
+})
+
+test('[web-content-items/R5-S7] KaTeX is given the expansion and size limits', () => {
+  const render = vi.spyOn(katex, 'render')
+  show('$x$ and $$y$$')
+  expect(render).toHaveBeenCalledTimes(2)
+  const [first, second] = render.mock.calls.map((c) => c[2]!)
+  for (const options of [first, second]) {
+    expect(options).toMatchObject({
+      throwOnError: true,
+      maxExpand: 100,
+      maxSize: 10,
+      strict: 'ignore',
+      output: 'htmlAndMathml',
+    })
+    expect(typeof options.trust).toBe('function')
+  }
+  expect([first.displayMode, second.displayMode]).toEqual([false, true])
+  expect(first.macros).not.toBe(second.macros)
+  vi.restoreAllMocks()
+})
+
+test('[web-content-items/R5-S8] A huge size is passed to KaTeX with the size limit', () => {
+  const render = vi.spyOn(katex, 'render')
+  show('$\\rule{1000em}{1em}$ and $\\hspace{1000em}x$')
+  expect(render).toHaveBeenCalledTimes(2)
+  for (const call of render.mock.calls) expect(call[2]?.maxSize).toBe(10)
+  vi.restoreAllMocks()
+})
+
+test.each([
+  ['en', 'Formula error:'],
+  ['ru', 'Ошибка в формуле:'],
+])(
+  '[web-content-items/R5-S9] A broken formula shows its source in an error node (%s)',
+  async (ui, prefix) => {
+    await i18next.changeLanguage(ui)
+    const root = show('Before $\\frac{1}{$ and $\\fraq{1}{2}$ after.')
+    const nodes = errorNodes(root)
+    expect(nodes).toHaveLength(2)
+    expect(nodes.map((n) => n.lastChild?.textContent)).toEqual([
+      '\\frac{1}{',
+      '\\fraq{1}{2}',
+    ])
+    for (const node of nodes) {
+      expect(node.hasAttribute('title')).toBe(false)
+      expect(node.querySelector('*')?.textContent?.trim()).toBe(prefix)
+      expect(node.querySelector('*')?.className).toBe(styles.visuallyHidden)
+      expect(node.lastChild?.nodeType).toBe(Node.TEXT_NODE)
+    }
+    const text = root.querySelector('p')!.textContent!
+    expect(text).toContain('Before ')
+    expect(text).toContain(' and ')
+    expect(text).toContain(' after.')
+  },
+)
+
+test('[web-content-items/R5-S9] A source with markup is shown as text', () => {
+  const root = show('$<img src=x onerror=1>$')
+  expect(root.querySelector('img')).toBeNull()
+  expect(root.textContent).toContain('<img src=x onerror=1>')
+  expect(root.querySelector('p')?.textContent).toContain('x')
+})
+
+test('[web-content-items/R5-S10] KaTeX logs no console warnings', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const root = show('$\\text{скорость}$ $é$ $\\htmlClass{x}{a}$ $x_a_b$', 'ru')
+  expect(warn).not.toHaveBeenCalled()
+  expect(error).not.toHaveBeenCalled()
+  expect(errorNodes(root).map((n) => n.lastChild?.textContent)).toEqual([
+    '\\htmlClass{x}{a}',
+    'x_a_b', // a double subscript is a real KaTeX error
+  ])
+  vi.restoreAllMocks()
+})
+
+test('[web-content-items/R5-S11] Cyrillic text inside a formula is rendered', () => {
+  const root = show('$v = \\frac{\\text{путь}}{\\text{время}}$', 'ru')
+  expect(errorNodes(root)).toHaveLength(0)
+  const text = root.querySelector('.katex-html')!.textContent!
+  expect(text).toContain('путь')
+  expect(text).toContain('время')
+  expect(root.querySelector('.katex-html .text')).not.toBeNull()
+})
+
+test('[web-content-items/R5-S13] An error that is not a parse error is caught per formula', () => {
+  const original = katex.render.bind(katex)
+  vi.spyOn(katex, 'render').mockImplementation((tex, el, options) => {
+    if (tex === 'x^{x^{x}}')
+      throw new RangeError('Maximum call stack size exceeded')
+    original(tex, el, options)
+  })
+  const root = show('Before $x^{x^{x}}$ and $y$ after')
+  vi.restoreAllMocks()
+  expect(errorNodes(root).map((n) => n.lastChild?.textContent)).toEqual([
+    'x^{x^{x}}',
+  ])
+  expect(root.querySelectorAll('.katex')).toHaveLength(1)
+  const text = root.querySelector('p')!.textContent!
+  expect(text).toContain('Before ')
+  expect(text).toContain(' and ')
+  expect(text).toContain(' after')
+})
+
+test('[web-content-items/R5-S13] A formula of 990 nested brace pairs does not throw', () => {
+  const tex = `${'{'.repeat(990)}x${'}'.repeat(990)}`
+  // jsdom builds a 990-deep tree in 1 to 3 s; the one-second bound is proven in a browser.
+  const root = show(`a $${tex}$ b`)
+  expect(root.querySelectorAll('.katex').length + errorNodes(root).length).toBe(
+    1,
+  )
+})
+
+test('[web-content-items/R5-S14] A display formula may span lines inside one paragraph', () => {
+  const root = show('before\n$$\nE = mc^2\n$$\nafter')
+  expect(root.querySelectorAll('.katex-display')).toHaveLength(1)
+  expect(root.textContent).not.toContain('$')
+  expect(root.querySelectorAll('p')).toHaveLength(1)
+  const blank = show('$$\n\nE = mc^2\n\n$$')
+  expect(blank.querySelector('.katex')).toBeNull()
+  expect(blank.textContent).toContain('$$')
+  const block = show('$$\n- a\n$$')
+  expect(block.querySelector('.katex')).toBeNull()
+  expect(block.querySelector('li')).not.toBeNull()
+  expect(block.textContent).toContain('$$')
+})
+
+test('[web-content-items/R5-S15] A formula over the length cap stays text', () => {
+  const at = 'x'.repeat(2000)
+  const over = 'x'.repeat(2001)
+  const started = performance.now()
+  const root = show(
+    `a $${at}$ b\n\nc $${over}$ d\n\ne $$${at}$$ f\n\ng $$${over}$$ h`,
+  )
+  expect(performance.now() - started).toBeLessThan(1000)
+  const [p1, p2, p3, p4] = Array.from(root.querySelectorAll('p'))
+  expect(p1.querySelector('.katex')).not.toBeNull()
+  expect(p3.querySelector('.katex-display')).not.toBeNull()
+  expect(p2.querySelector('.katex')).toBeNull()
+  expect(p2.textContent).toBe(`c $${over}$ d`)
+  expect(p4.querySelector('.katex')).toBeNull()
+  expect(p4.textContent).toBe(`g $$${over}$$ h`)
+  expect(p1.textContent).toContain('a ')
+  expect(p1.textContent).toContain(' b')
+})
+
+test('[web-content-items/R5-S16] A macro defined in one formula does not reach another', () => {
+  const root = show('$\\gdef\\q{1}$ then $\\q$')
+  expect(root.querySelectorAll('.katex')).toHaveLength(1)
+  expect(errorNodes(root).map((n) => n.lastChild?.textContent)).toEqual(['\\q'])
+  const second = show('$\\q$')
+  expect(errorNodes(second).map((n) => n.lastChild?.textContent)).toEqual([
+    '\\q',
+  ])
 })

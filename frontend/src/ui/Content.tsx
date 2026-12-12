@@ -1,7 +1,12 @@
+import katex from 'katex'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import styles from './Content.module.css'
-import { renderContentHtml, type HeadingLevel } from './contentMarkdown'
+import {
+  FORMULA_ATTRIBUTE,
+  renderContentHtml,
+  type HeadingLevel,
+} from './contentMarkdown'
 
 type ContentProps = {
   /** The teacher's Markdown text. */
@@ -10,6 +15,37 @@ type ContentProps = {
   lang: string
   /** The level of the first heading the text may hold; the host's own heading is above it. */
   headingLevel: HeadingLevel
+}
+
+/** KaTeX refuses every command that needs trust (`\href`, `\url`, `\includegraphics`,
+ * `\html*`) by throwing, so the error node shows and no link, image or attribute exists. */
+function refuseTrust(): never {
+  throw new Error('untrusted TeX command')
+}
+
+/** A fresh `macros` object for each formula, so `\gdef` never reaches another formula. */
+function drawFormula(tex: string, target: HTMLElement, displayMode: boolean) {
+  katex.render(tex, target, {
+    throwOnError: true,
+    trust: refuseTrust,
+    maxExpand: 100,
+    maxSize: 10,
+    strict: 'ignore',
+    output: 'htmlAndMathml',
+    displayMode,
+    macros: {},
+  })
+}
+
+/** The error node: a hidden prefix and the TeX source, both set as text. */
+function errorNode(prefix: string, tex: string): HTMLElement {
+  const node = document.createElement('span')
+  node.className = styles.formulaError
+  const hidden = document.createElement('span')
+  hidden.className = styles.visuallyHidden
+  hidden.textContent = `${prefix} `
+  node.append(hidden, document.createTextNode(tex))
+  return node
 }
 
 /**
@@ -37,7 +73,23 @@ export function Content({ text, lang, headingLevel }: ContentProps) {
   )
   const root = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    root.current!.innerHTML = html
-  }, [html])
+    const rootElement = root.current!
+    rootElement.innerHTML = html
+    const prefix = t('content.formulaError')
+    for (const placeholder of rootElement.querySelectorAll<HTMLElement>(
+      `[${FORMULA_ATTRIBUTE}]`,
+    )) {
+      const tex = placeholder.textContent ?? ''
+      const display = placeholder.getAttribute(FORMULA_ATTRIBUTE) === 'display'
+      placeholder.textContent = ''
+      try {
+        drawFormula(tex, placeholder, display)
+      } catch {
+        // Any error, not only a ParseError: the formula shows its source instead.
+        placeholder.textContent = ''
+        placeholder.append(errorNode(prefix, tex))
+      }
+    }
+  }, [html, t])
   return <div ref={root} lang={lang} className={styles.content} />
 }
