@@ -278,12 +278,14 @@ it SHALL open their own cabinet.
 - **WHEN** the page shows the result
 - **THEN** in both runs the title stays, a danger banner shows the translated message of `LINK_INVALID` (ask the teacher for a new link), a "Sign in" link follows it and no form is shown
 - **AND** in the second run the form that was shown is replaced by the banner
+- **AND** in the second run focus is on the page title, because the pressed submit is gone
 
 #### Scenario: web-auth/R7-S11 A failed check can be retried
 - **GIVEN** the preview fails with a network error, in a second run with 429 `RATE_LIMITED`, and in a third with 500
 - **WHEN** the page shows the result
 - **THEN** each run shows a danger alert with the translated message of the error (for 429 the new `errors.RATE_LIMITED` text, "Too many requests. Try again in a few minutes.") and a secondary "Try again", and no form
 - **AND** pressing "Try again" asks again and, when the answer is 200, the form is shown
+- **AND** after "Try again" focus is on the page title, both when the answer is a new failure and when the form is shown
 
 #### Scenario: web-auth/R7-S12 A failed join keeps the entered values
 - **GIVEN** the form is filled and the join request itself fails: it answers 429 `RATE_LIMITED`, in a second run 500 (a failure of the session load after a successful join is R7-S16)
@@ -305,6 +307,7 @@ it SHALL open their own cabinet.
 - **WHEN** `/join#token=abc` is opened
 - **THEN** the band, the title and the startup error with a "Try again" button (web-auth R2-S7) are shown, no form, no teacher name and no preview request
 - **AND** after the backend recovers, pressing "Try again" shows the form for a visitor (one preview request)
+- **AND** when "Try again" shows the form, focus is on the page title
 
 #### Scenario: web-auth/R7-S16 A join that worked but the session load fails
 - **GIVEN** the form is filled, the join answers 201 and the following `/api/me` fails
@@ -351,6 +354,7 @@ A signed-in student SHALL see a "Join {teacher}" button on `/join` and join only
 - **WHEN** the student presses the button
 - **THEN** a danger alert shows the translated message above the button, the button is enabled again and a second press sends a new request
 - **AND** a failed preview shows the alert and "Try again" of R7-S11
+- **AND** when "Try again" after a failed preview shows the button, focus is on the page title
 
 #### Scenario: web-auth/R8-S6 A teacher or admin on the join page
 - **GIVEN** a signed-in teacher, and in a second run an admin, open `/join#token=abc`
