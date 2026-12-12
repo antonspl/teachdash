@@ -249,3 +249,9 @@ The page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson'
 - **WHEN** the teacher moves the pointer to that head's "Rename" and clicks it, and in further runs clicks its "Delete" and its "Down"
 - **THEN** in every run the head stays rendered while the mouse button is down and the click activates the pressed button: "Rename" opens the rename dialog, "Delete" opens the delete dialog and "Down" moves the part
 - **AND** from then on the head is held as the part of the last action, as in R9-S34 to R9-S36
+
+#### Scenario: web-content-structure/R9-S41 A pointer press on a keyboard-revealed head lands while another part's head goes at the top of the page
+- **GIVEN** three short parts with items at 64rem and wider (1280 CSS px) that fit the viewport, so the page is at the top and cannot scroll, no item selected, the first part renamed through its dialog so that its head is shown as the part of the last action (R9-S26), and the head of the second part revealed only by keyboard focus (Tab into its first row)
+- **WHEN** the teacher moves the pointer to the second part's "Rename" and clicks it, and in further runs clicks its "Delete" and its "Down"
+- **THEN** in every run the pressed button stays under the pointer while the mouse button is down, so it does not move away before the click lands, and the click activates it: "Rename" opens the rename dialog, "Delete" opens the delete dialog and "Down" moves the part
+- **AND** once the click has landed the second part is the part of the last action and the head of the first part is hidden again, as in R9-S27
