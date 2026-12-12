@@ -344,7 +344,7 @@ if [ "$gate" = tests ]; then
       reapproval_bad="${reapproval_bad:+$reapproval_bad; }the report range ${report_range:-(none)} is not the request range $req_a..$req_b"
     fi
     if [ -n "$req_a_full" ]; then
-      test_files=$(git diff --name-only "$req_a_full" "$range_end")
+      test_files=$(git diff --name-only --no-renames "$req_a_full" "$range_end")
       outside=$(printf '%s\n' "$test_files" | grep -v '^backend/src/test/' | grep -v '^$' | head -n 3 | tr '\n' ' ' || true)
       if [ -z "$test_files" ]; then
         reapproval_bad="${reapproval_bad:+$reapproval_bad; }the request range has no changed file"
