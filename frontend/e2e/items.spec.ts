@@ -437,6 +437,12 @@ async function openParts(
   await page.goto(`/teacher/courses/c1/lessons/l1${query}`)
   await expect(page.getByRole('button', { name: en.parts.add })).toBeVisible()
   await expect(page.getByText(en.ui.loading)).toHaveCount(0)
+  // Chrome's scroll anchoring would hold a row when lines above it go; Safari has none. Off
+  // on the scrolling element (the CSP forbids a style tag), the tests below prove the page's
+  // own compensation (`useRevealedParts`).
+  await page.evaluate(() =>
+    document.documentElement.style.setProperty('overflow-anchor', 'none'),
+  )
 }
 
 const three: MockPart[] = [
@@ -2229,7 +2235,6 @@ test('[web-content-items/R2-S16] A failed create (500, 404, no answer) keeps the
     await entry.click()
     const banner = pickerPanel(page).getByRole('alert')
     await expect(banner, mode).toHaveText(en.errors.generic)
-    await expect(banner).toContainText('Please try again.')
     await expect(pickerList(page)).toBeVisible()
     await expect(entry).toBeEnabled()
     await expect(entry).not.toHaveAttribute('aria-busy', 'true')
@@ -2682,7 +2687,7 @@ test('[web-content-items/R3-S11] A failed move shows an alert eight pixels under
   await downOf(page).click()
 
   const alert = editorOf(page).getByRole('alert')
-  await expect(alert).toContainText('Please try again.')
+  await expect(alert).toHaveText(en.errors.generic)
   await expect.poll(() => server.lists).toBe(2)
   expect(await orderOf(page)).toEqual(['Item A', 'Item B', 'Item C'])
   await expect(downOf(page)).toBeFocused()
@@ -2856,6 +2861,144 @@ test('[web-content-items/R3-S26] While a part move runs the editor head and ever
   expect(writes).toHaveLength(1)
   await expect(pickerList(page)).toHaveCount(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  held.release()
+  await expect(downOf(page)).toBeEnabled()
+  await downOf(page).click()
+  await expect.poll(() => server.patches).toEqual([{ position: 3 }])
+})
+
+// Presses every part action, "Add part", both "Add item" buttons and, when the editor head is
+// there, its three buttons: while the held list answer is pending each one is ignored.
+async function pressEverything(page: Page, withHead: boolean) {
+  for (const name of [
+    'Rename: Vocabulary',
+    'Up: Dialogues',
+    'Down: Vocabulary',
+    'Delete: Vocabulary',
+  ]) {
+    await page.getByRole('button', { name, exact: true }).click()
+  }
+  await page.getByRole('button', { name: en.parts.add }).click()
+  if (withHead) {
+    await upOf(page).click()
+    await downOf(page).click()
+    await deleteOf(page).click()
+  }
+  await addOf(page, 'p1').click()
+  await addOf(page, 'p2').click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(pickerList(page)).toHaveCount(0)
+}
+
+test('[web-content-items/R3-S26] While the list reload after an item move is pending every other item and part request is ignored, and they act again once it has answered', async ({
+  page,
+}) => {
+  const arrived = gate()
+  const held = gate()
+  const server = await openMovable(page, {
+    list: async (route) => {
+      arrived.release()
+      await held.opened
+      await route.fulfill({
+        json: server.rows.map((row, index) => ({
+          ...row,
+          position: index + 1,
+        })),
+      })
+    },
+  })
+  const writes = trackWrites(page)
+
+  await downOf(page).click()
+  await arrived.opened
+  await pressEverything(page, true)
+
+  expect(server.patches).toHaveLength(1)
+  expect(writes).toHaveLength(1)
+
+  held.release()
+  await expect(downOf(page)).toBeDisabled()
+  await page
+    .getByRole('button', { name: 'Rename: Vocabulary', exact: true })
+    .click()
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+})
+
+test('[web-content-items/R3-S26] While the list reload after an item delete is pending every other item and part request is ignored, and they act again once it has answered', async ({
+  page,
+}) => {
+  const arrived = gate()
+  const held = gate()
+  const server = await openDeletable(page, {
+    list: async (route) => {
+      arrived.release()
+      await held.opened
+      await route.fulfill({
+        json: server.rows.map((row, index) => ({
+          ...row,
+          position: index + 1,
+        })),
+      })
+    },
+  })
+  const writes = trackWrites(page)
+
+  await deleteOf(page).click()
+  await confirmOf(page).click()
+  await arrived.opened
+  await expect(dialogOf(page)).toHaveCount(0)
+  await pressEverything(page, false)
+
+  expect(server.deletes).toEqual(['i2'])
+  expect(writes).toHaveLength(1)
+
+  held.release()
+  await expect(rowsOf(page)).toHaveCount(2)
+  await page
+    .getByRole('button', { name: 'Rename: Vocabulary', exact: true })
+    .click()
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+})
+
+test('[web-content-items/R3-S26] While the parts reload after a part move is pending every other item and part request is ignored, and they act again once it has answered', async ({
+  page,
+}) => {
+  const arrived = gate()
+  const held = gate()
+  const server = await openMovable(page)
+  const parts: unknown[] = []
+  await page.route(
+    '**/api/teacher/courses/c1/lessons/l1/parts/p2/position',
+    async (route) => {
+      parts.push(route.request().postDataJSON())
+      await route.fulfill({
+        json: { id: 'p2', title: 'Dialogues', position: 1 },
+      })
+    },
+  )
+  await page.route(
+    '**/api/teacher/courses/c1/lessons/l1/parts',
+    async (route) => {
+      arrived.release()
+      await held.opened
+      await route.fulfill({
+        json: [
+          { id: 'p2', title: 'Dialogues', position: 1 },
+          { id: 'p1', title: 'Vocabulary', position: 2 },
+        ],
+      })
+    },
+  )
+  const writes = trackWrites(page)
+
+  await page.getByRole('button', { name: 'Up: Dialogues', exact: true }).click()
+  await arrived.opened
+  await pressEverything(page, true)
+
+  expect(parts).toHaveLength(1)
+  expect(server.patches).toEqual([])
+  expect(writes).toHaveLength(1)
 
   held.release()
   await expect(downOf(page)).toBeEnabled()
@@ -3066,9 +3209,7 @@ test('[web-content-items/R3-S20] The dialog is locked while the request runs, an
   await expect(dialogOf(page)).toBeVisible()
   held.release()
 
-  await expect(dialogOf(page).getByRole('alert')).toContainText(
-    'Please try again',
-  )
+  await expect(dialogOf(page).getByRole('alert')).toHaveText(en.errors.generic)
   await expect(confirmOf(page)).toHaveText('Delete item')
   await expect(keepOf(page)).toBeEnabled()
   await expect(confirmOf(page)).toBeFocused()

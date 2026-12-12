@@ -37,7 +37,17 @@ export function DeleteItemDialog({
   useRefocusAfterError(confirm, error, submitting)
 
   function onConfirm() {
-    void run(send, () => false)
+    // Any failure shows `errors.generic`, as a failed add or move does (a 404 never gets here).
+    void run(
+      async () => {
+        try {
+          await send()
+        } catch {
+          throw new Error('The item request failed')
+        }
+      },
+      () => false,
+    )
   }
 
   return (

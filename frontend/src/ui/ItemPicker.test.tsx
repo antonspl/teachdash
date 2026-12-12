@@ -238,6 +238,7 @@ test('[web-content-items/R2-S13] A pointer press on an entry is no Tab out: wher
 })
 
 test('[web-content-items/R2-S10] A press outside the picker closes it, sends nothing and is not consumed', () => {
+  setWide(true)
   render(<Harness />)
   for (const target of [
     screen.getByRole('button', { name: 'Row' }),
@@ -253,6 +254,32 @@ test('[web-content-items/R2-S10] A press outside the picker closes it, sends not
     expect(panel()).toBeNull()
     expect(add('p1').getAttribute('aria-expanded')).toBe('false')
     expect(press.defaultPrevented).toBe(false)
+    expect(seen).toHaveBeenCalledTimes(1)
+  }
+  expect(picked).not.toHaveBeenCalled()
+})
+
+test('[web-content-items/R2-S10] Below 64rem the inline panel stays through the pointerdown and closes on the click, which is not consumed', () => {
+  setWide(false)
+  render(<Harness />)
+  for (const target of [
+    screen.getByRole('button', { name: 'Row' }),
+    document.body,
+  ]) {
+    open()
+    fireEvent.pointerDown(target)
+    // the tapped control takes focus from the entry: the panel is not closed by that
+    fireEvent.blur(entry(), { relatedTarget: target })
+    expect(panel()).not.toBeNull()
+    const seen = vi.fn()
+    target.addEventListener('click', seen, { once: true })
+    const click = new Event('click', { bubbles: true, cancelable: true })
+    act(() => {
+      target.dispatchEvent(click)
+    })
+    expect(panel()).toBeNull()
+    expect(add('p1').getAttribute('aria-expanded')).toBe('false')
+    expect(click.defaultPrevented).toBe(false)
     expect(seen).toHaveBeenCalledTimes(1)
   }
   expect(picked).not.toHaveBeenCalled()

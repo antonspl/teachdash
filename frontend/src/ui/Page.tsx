@@ -21,7 +21,13 @@ export function Page({
     return (
       <div className={styles.builderFrame}>
         {aside}
-        <main id={MAIN_ID} tabIndex={-1} className={styles.builder}>
+        <main
+          id={MAIN_ID}
+          tabIndex={-1}
+          className={
+            editor ? `${styles.builder} ${styles.withEditor}` : styles.builder
+          }
+        >
           {children}
         </main>
         {editor}

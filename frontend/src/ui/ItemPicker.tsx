@@ -232,24 +232,46 @@ export function ItemPicker({
   }, [open])
 
   // An outside press closes an idle panel; it is not consumed, so a press on a row also
-  // selects the row, and focus stays where the press put it.
+  // selects the row, and focus stays where the press put it. The floating popover closes on
+  // `pointerdown`. The inline panel below 64rem is in the page flow: removing it on
+  // `pointerdown` would shift every later row under the finger before the tap lands, so it
+  // closes on the `click`, whose target is already fixed.
+  // Below 64rem a press outside is under way (down, not yet clicked): the focus it takes from
+  // the panel (Chrome focuses a tapped button) must not close the panel before the click.
+  const pressingOutside = useRef(false)
   useEffect(() => {
     if (!open) return
-    function onPress(event: PointerEvent) {
+    function isOutside(event: Event) {
       const target = event.target
-      if (
-        latest.current.busy ||
-        !(target instanceof Node) ||
-        panel.current?.contains(target) ||
-        trigger.current?.contains(target)
-      ) {
-        return
-      }
-      latest.current.onOpenChange(false)
+      return (
+        !latest.current.busy &&
+        target instanceof Node &&
+        !panel.current?.contains(target) &&
+        !trigger.current?.contains(target)
+      )
     }
-    document.addEventListener('pointerdown', onPress, true)
-    return () => document.removeEventListener('pointerdown', onPress, true)
-  }, [open])
+    function onDown(event: Event) {
+      if (!isOutside(event)) return
+      if (wide) latest.current.onOpenChange(false)
+      else pressingOutside.current = true
+    }
+    function onClick(event: Event) {
+      pressingOutside.current = false
+      if (!wide && isOutside(event)) latest.current.onOpenChange(false)
+    }
+    function onCancel() {
+      pressingOutside.current = false
+    }
+    document.addEventListener('pointerdown', onDown, true)
+    document.addEventListener('pointercancel', onCancel, true)
+    if (!wide) document.addEventListener('click', onClick, true)
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true)
+      document.removeEventListener('pointercancel', onCancel, true)
+      document.removeEventListener('click', onClick, true)
+      pressingOutside.current = false
+    }
+  }, [open, wide])
 
   // Crossing 64rem with the panel open and idle closes it, focus on "Add item"; a busy
   // panel stays and takes the placement of the new width.
@@ -263,6 +285,7 @@ export function ItemPicker({
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     pressingTrigger.current = false
     pressingPanel.current = false
+    pressingOutside.current = false
     if (event.key !== 'Escape' || !open) return
     // A running create keeps the panel; the key is still this picker's.
     event.preventDefault()
@@ -276,7 +299,7 @@ export function ItemPicker({
     const next = event.relatedTarget
     // A press on "Add item" focuses it first; its click is the one that closes (R2-S11).
     if (next === trigger.current && pressingTrigger.current) return
-    if (pressingPanel.current) return
+    if (pressingPanel.current || pressingOutside.current) return
     if (busy || !(next instanceof Node) || event.currentTarget.contains(next)) {
       return
     }
