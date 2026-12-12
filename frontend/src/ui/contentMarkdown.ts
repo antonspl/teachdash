@@ -93,8 +93,11 @@ function createMarkdown(labels: ContentLabels): Markdown {
   // when it overflows; an inline formula must have none (R6-S3).
   rules.math_inline = (tokens, idx) =>
     `<span class="${styles.formula}" tabindex="-1" ${FORMULA_ATTRIBUTE}="inline">${esc(tokens[idx].content)}</span>`
+  // A formula that is the only content of its paragraph takes the paragraph's own margins;
+  // one with text around it keeps the block space itself (`:first-child` cannot tell,
+  // as it counts element siblings only).
   rules.math_display = (tokens, idx) =>
-    `<span class="${styles.formulaScroll}" role="group" tabindex="0" aria-label="${esc(labels.scrollFormula)}">` +
+    `<span class="${tokens.length === 1 ? `${styles.formulaScroll} ${styles.formulaAlone}` : styles.formulaScroll}" role="group" tabindex="0" aria-label="${esc(labels.scrollFormula)}">` +
     `<span class="${styles.formulaDisplay}" ${FORMULA_ATTRIBUTE}="display">${esc(tokens[idx].content)}</span></span>`
 
   const region = (name: string) =>

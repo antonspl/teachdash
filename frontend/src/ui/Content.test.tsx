@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
 import { Content } from './Content'
 import styles from './Content.module.css'
-import type { HeadingLevel } from './contentMarkdown'
+import { renderContentHtml, type HeadingLevel } from './contentMarkdown'
 
 declare global {
   interface Window {
@@ -32,6 +32,21 @@ function show(text: string, lang = 'en', headingLevel: HeadingLevel = 2) {
 
 function activate(root: HTMLElement) {
   for (const el of root.querySelectorAll('*')) fireEvent.click(el)
+}
+
+// jsdom is slow at building KaTeX's tree, so a wall-clock bound is set only on the Markdown
+// step here; the formula time is bounded in a browser (contentRender.spec.ts).
+function markdownMs(text: string) {
+  const labels = {
+    uiLang: 'en',
+    opensInNewTab: 'opens',
+    scrollTable: 'table',
+    scrollCode: 'code',
+    scrollFormula: 'formula',
+  }
+  const started = performance.now()
+  renderContentHtml(labels, text, 2)
+  return performance.now() - started
 }
 
 const esc = (s: string) => s.replace(/[()]/g, '\\$&')
@@ -290,10 +305,10 @@ test.each([
 test('[web-content-items/R4-S13] Deeply nested text does not hang or crash', () => {
   const nest = (unit: (level: number) => string) =>
     `first\n\n${Array.from({ length: 500 }, (_, i) => unit(i)).join('')}tail text\n\nlast`
-  const started = performance.now()
+  expect(markdownMs(nest(() => '> '))).toBeLessThan(1000)
+  expect(markdownMs(nest(() => '- '))).toBeLessThan(1000)
   const quotes = show(nest(() => '> '))
   const lists = show(nest(() => '- '))
-  expect(performance.now() - started).toBeLessThan(1000)
   expect(quotes.querySelectorAll('blockquote')).toHaveLength(20)
   expect(quotes.textContent).not.toContain('tail text')
   expect(quotes.firstElementChild?.tagName).toBe('P')
@@ -301,9 +316,9 @@ test('[web-content-items/R4-S13] Deeply nested text does not hang or crash', () 
   expect(quotes.lastElementChild?.textContent).toBe('last')
   expect(lists.firstElementChild?.textContent).toBe('first')
   // markdown-it drops every block after a list that hits `maxNesting`, "last" included
-  // (spec R4-S13 says it renders; reported, not asserted here).
   expect(lists.querySelectorAll('ul').length).toBeLessThanOrEqual(10)
   expect(lists.textContent).not.toContain('tail text')
+  expect(lists.textContent).not.toContain('last')
 })
 
 test('[web-content-items/R4-S14] Table alignment markers become classes, not styles', () => {
@@ -330,12 +345,13 @@ test('[web-content-items/R4-S15] Text over the size cap is shown as plain text',
     '\nsecond line [l](https://example.com)'
   expect(exact).toHaveLength(100000)
   expect(over.length).toBeGreaterThan(100000)
-  const started = performance.now()
+  expect(markdownMs(exact)).toBeLessThan(1000)
+  expect(markdownMs(over)).toBeLessThan(1000)
   const ok = show(exact)
   expect(ok.querySelector('strong')?.textContent).toBe('bold')
+  expect(ok.querySelector('.katex')).not.toBeNull()
   cleanup()
   const capped = show(over)
-  expect(performance.now() - started).toBeLessThan(1000)
   expect(capped.children).toHaveLength(1)
   const p = capped.firstElementChild!
   expect(p.tagName).toBe('P')
@@ -481,6 +497,10 @@ const UNTRUSTED = [
   '$\\htmlId{x}{a}$',
   '$\\htmlStyle{color:red}{a}$',
   '$\\htmlData{k=v}{a}$',
+  // KaTeX does not call `trust` for these addresses: the source is refused before drawing
+  '$\\href{javascript&colon;x}{click}$',
+  '$\\url{java&#58script:x}$',
+  '$\\includegraphics{a&colon;b}$',
 ]
 
 test('[web-content-items/R5-S6] Untrusted commands create no link, image or attribute', () => {
@@ -499,9 +519,7 @@ test('[web-content-items/R5-S6] Untrusted commands create no link, image or attr
 })
 
 test('[web-content-items/R5-S7] A self-recursive macro stops at the expansion limit', () => {
-  const started = performance.now()
   const root = show('$\\def\\a{\\a\\a}\\a$\n\n$\\def\\a{\\a}\\a$\n\nafter')
-  expect(performance.now() - started).toBeLessThan(1000)
   expect(errorNodes(root).map((n) => n.lastChild?.textContent)).toEqual([
     '\\def\\a{\\a\\a}\\a',
     '\\def\\a{\\a}\\a',
@@ -638,11 +656,14 @@ test('[web-content-items/R5-S14] A display formula may span lines inside one par
 test('[web-content-items/R5-S15] A formula over the length cap stays text', () => {
   const at = 'x'.repeat(2000)
   const over = 'x'.repeat(2001)
-  const started = performance.now()
+  expect(
+    markdownMs(
+      `a $${at}$ b\n\nc $${over}$ d\n\ne $$${at}$$ f\n\ng $$${over}$$ h`,
+    ),
+  ).toBeLessThan(1000)
   const root = show(
     `a $${at}$ b\n\nc $${over}$ d\n\ne $$${at}$$ f\n\ng $$${over}$$ h`,
   )
-  expect(performance.now() - started).toBeLessThan(1000)
   const [p1, p2, p3, p4] = Array.from(root.querySelectorAll('p'))
   expect(p1.querySelector('.katex')).not.toBeNull()
   expect(p3.querySelector('.katex-display')).not.toBeNull()
