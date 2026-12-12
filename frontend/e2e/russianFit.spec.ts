@@ -503,6 +503,228 @@ test('[web-content-items/R2-S19] The Russian picker and its limit banner fit at 
   }
 })
 
+// «Лексика» with eight items, the first a 200-letter Cyrillic text and the second a 40-letter
+// word, and «Диалоги» with none; the course is taught in Russian.
+const RU_LONG_TEXT = 'Я'.repeat(200)
+const RU_WORD = 'ы'.repeat(40)
+const RU_TEXTS = [
+  RU_LONG_TEXT,
+  RU_WORD,
+  'Привет, меня зовут Анна.',
+  'Съешьте ещё этих мягких французских булок',
+  'Йогурт и ёмкость',
+  'До свидания!',
+  'Спасибо, хорошо.',
+  'Как дела?',
+]
+
+async function mockRuItemsLesson(page: Page) {
+  await page.route('**/api/teacher/courses/c1/students', (route) =>
+    route.fulfill({ json: [] }),
+  )
+  await page.route('**/api/teacher/courses/c1', (route) =>
+    route.fulfill({
+      json: {
+        id: 'c1',
+        title: 'Английский язык для начинающих',
+        instructionLanguage: 'ru',
+        targetLanguage: null,
+      },
+    }),
+  )
+  await page.route('**/api/teacher/courses/c1/lessons', (route) =>
+    route.fulfill({ json: [{ id: 'l1', title: 'Приветствия', position: 1 }] }),
+  )
+  await page.route('**/api/teacher/courses/c1/lessons/l1/parts', (route) =>
+    route.fulfill({
+      json: [
+        { id: 'p1', title: 'Лексика', position: 1 },
+        { id: 'p2', title: 'Диалоги', position: 2 },
+      ],
+    }),
+  )
+  await page.route(
+    '**/api/teacher/courses/c1/lessons/l1/parts/p1/items',
+    (route) =>
+      route.fulfill({
+        json: RU_TEXTS.map((text, index) => ({
+          id: `i${index + 1}`,
+          type: 'theory',
+          title: null,
+          payload: { text },
+          position: index + 1,
+          version: 1,
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+        })),
+      }),
+  )
+  await page.route(
+    '**/api/teacher/courses/c1/lessons/l1/parts/p2/items',
+    (route) => route.fulfill({ json: [] }),
+  )
+}
+
+test('[web-content-items/R1-S27] The Russian lesson page with items fits 360 px: the list, the rows, the editor view and the delete dialog', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Анна')
+  await useRussian(page)
+  await mockRuItemsLesson(page)
+  await page.goto('/teacher/courses/c1/lessons/l1')
+
+  // the list is named, each row reads «Теория, » and its text, the short name is not cut
+  const list = page.getByRole('list', {
+    name: ru.items.listLabel.replace('{{title}}', 'Лексика'),
+  })
+  await expect(list).toBeVisible()
+  const rows = list.getByRole('button')
+  await expect(rows).toHaveCount(8)
+  for (const [index, text] of RU_TEXTS.entries()) {
+    await expect(rows.nth(index)).toHaveAccessibleName(
+      `${ru.items.types.theory.short}, ${text}`,
+    )
+  }
+  for (const index of [0, 1, 2]) {
+    const cut = await rows
+      .nth(index)
+      .locator('span')
+      .nth(1)
+      .evaluate((el) => el.scrollWidth - el.clientWidth)
+    expect(cut, `type name of row ${index}`).toBeLessThanOrEqual(0)
+    const text = rows.nth(index).locator('span').nth(2)
+    expect(
+      await text.evaluate((el) => el.scrollWidth - el.clientWidth),
+      `text of row ${index}`,
+    ).toBeLessThanOrEqual(0)
+  }
+  await expectFits(page, 'items outline')
+
+  // a tap opens the editor view: the head fits, the three buttons are Russian
+  await rows.nth(0).click()
+  await expect(page).toHaveURL(/\?item=i1$/)
+  const editor = page.getByRole('region', { name: ru.items.editor.label })
+  await expect(editor.getByRole('heading', { level: 2 })).toHaveText(
+    ru.items.types.theory.full,
+  )
+  for (const name of [
+    ru.items.move.upFor,
+    ru.items.move.downFor,
+    ru.items.delete.actionFor,
+  ]) {
+    await expect(
+      editor.getByRole('button', {
+        name: name.replace('{{title}}', ru.items.types.theory.full),
+      }),
+    ).toBeVisible()
+  }
+  await expectFits(page, 'editor view')
+
+  // the delete dialog fits and is not cut
+  await editor
+    .getByRole('button', {
+      name: ru.items.delete.actionFor.replace(
+        '{{title}}',
+        ru.items.types.theory.full,
+      ),
+    })
+    .click()
+  const dialog = page.getByRole('dialog')
+  await expect(
+    dialog.getByRole('button', { name: ru.items.delete.confirm }),
+  ).toBeVisible()
+  await expectFits(page, 'item delete dialog')
+  const box = (await dialog.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(360)
+  for (const name of [ru.items.delete.confirm, ru.items.delete.cancel]) {
+    const button = dialog.getByRole('button', { name })
+    expect(
+      await button.evaluate((el) => el.scrollWidth - el.clientWidth),
+      name,
+    ).toBeLessThanOrEqual(0)
+  }
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+})
+
+test('[web-content-items/R1-S27] At 1280 px and 1024 px the Russian page is reachable by keyboard: the revealed actions, the rows, "Add item", the next part, "Add part", the editor pane', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Анна')
+  await useRussian(page)
+  await mockRuItemsLesson(page)
+  await page.goto('/teacher/courses/c1/lessons/l1?item=i2')
+  const list = page.getByRole('list', {
+    name: ru.items.listLabel.replace('{{title}}', 'Лексика'),
+  })
+  await expect(list).toBeVisible()
+  await expect(
+    page
+      .getByRole('region', { name: ru.items.editor.label })
+      .getByRole('heading'),
+  ).toBeVisible()
+
+  const name = () =>
+    page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null
+      return el?.getAttribute('aria-label') ?? el?.textContent?.trim() ?? ''
+    })
+  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab'
+  // from the top of the outline: focus the lesson heading, then walk
+  await page.getByRole('heading', { level: 1 }).evaluate((el) => el.focus())
+  const order: string[] = []
+  for (let step = 0; step < 40; step++) {
+    await page.keyboard.press(tab)
+    order.push(await name())
+    if (
+      order[order.length - 1] ===
+      ru.items.delete.actionFor.replace('{{title}}', ru.items.types.theory.full)
+    )
+      break
+  }
+  const short = ru.items.types.theory.short
+  expect(
+    order.slice(order.indexOf(`${ru.parts.delete.action}: Лексика`)),
+  ).toEqual([
+    `${ru.parts.delete.action}: Лексика`,
+    `${ru.parts.rename.action}: Лексика`,
+    `${ru.parts.move.down}: Лексика`,
+    ...RU_TEXTS.map((text) => `${short}, ${text}`),
+    ru.items.add,
+    `${ru.parts.delete.action}: Диалоги`,
+    `${ru.parts.rename.action}: Диалоги`,
+    `${ru.parts.move.up}: Диалоги`,
+    ru.items.add,
+    ru.parts.add,
+    ru.items.move.upFor.replace('{{title}}', short),
+    ru.items.move.downFor.replace('{{title}}', short),
+    ru.items.delete.actionFor.replace('{{title}}', short),
+  ])
+
+  // the head of the Russian editor fits at 1024 (the actions drop under the title) and 1280
+  for (const width of [1280, 1024]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expectFits(page, `editor head at ${width}`)
+    const head = page
+      .getByRole('region', { name: ru.items.editor.label })
+      .getByRole('button', { name: /^Удалить: / })
+    const box = (await head.boundingBox())!
+    expect(
+      box.x + box.width,
+      `Delete inside the viewport at ${width}`,
+    ).toBeLessThanOrEqual(width)
+  }
+})
+
 test('[web-client/R15-S6] Russian pages fit a phone screen: the admin page, its dialogs and banners, and 768 px', async ({
   page,
   playwright,

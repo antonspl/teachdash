@@ -191,3 +191,108 @@ test('[web-content-structure/R9-S10] The lesson tree buttons, the part word butt
   await page.evaluate(() => (document.activeElement as HTMLElement)?.blur())
   await expectRingAfterTabbingTo(show)
 })
+
+test('[web-content-items/R1-S12] The item rows, "Add item", the picker entries and the editor head buttons have the common keyboard focus ring, and the rows are 8px apart', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium')
+  // given a teacher on a lesson page at 1280 with three items, the second selected
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
+  await page.route('**/api/teacher/courses/c1/students', (route) =>
+    route.fulfill({ json: [] }),
+  )
+  await page.route('**/api/teacher/courses/c1', (route) =>
+    route.fulfill({
+      json: {
+        id: 'c1',
+        title: 'English B1',
+        instructionLanguage: 'en',
+        targetLanguage: null,
+      },
+    }),
+  )
+  await page.route('**/api/teacher/courses/c1/lessons', (route) =>
+    route.fulfill({ json: [{ id: 'l1', title: 'Greetings', position: 1 }] }),
+  )
+  await page.route('**/api/teacher/courses/c1/lessons/l1/parts', (route) =>
+    route.fulfill({ json: [{ id: 'p1', title: 'Vocabulary', position: 1 }] }),
+  )
+  await page.route(
+    '**/api/teacher/courses/c1/lessons/l1/parts/p1/items',
+    (route) =>
+      route.fulfill({
+        json: ['Hello', 'Goodbye', 'Thanks'].map((text, index) => ({
+          id: `i${index + 1}`,
+          type: 'theory',
+          title: null,
+          payload: { text },
+          position: index + 1,
+          version: 1,
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+        })),
+      }),
+  )
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/teacher/courses/c1/lessons/l1?item=i2')
+  const list = page.getByRole('list', { name: 'Items in “Vocabulary”' })
+  await expect(list).toBeVisible()
+  const editor = page.getByRole('region', { name: en.items.editor.label })
+  await expect(editor.getByRole('heading', { level: 2 })).toBeVisible()
+
+  const tab =
+    browserName === 'webkit' && process.platform === 'darwin'
+      ? 'Alt+Tab'
+      : 'Tab'
+  async function expectRing(control: Locator, offset = '2px') {
+    for (let step = 0; step < 40; step++) {
+      await page.keyboard.press(tab)
+      if (await control.evaluate((el) => el === document.activeElement)) break
+    }
+    await expect(control).toBeFocused()
+    await expect(control).toHaveCSS('outline-width', '2px')
+    await expect(control).toHaveCSS('outline-style', 'solid')
+    await expect(control).toHaveCSS('outline-offset', offset)
+  }
+
+  // when the keyboard reaches each control, then its ring is the common one
+  const rows = list.getByRole('button')
+  await page.getByRole('heading', { level: 1 }).evaluate((el) => el.focus())
+  for (const index of [0, 1, 2]) await expectRing(rows.nth(index))
+  const add = page.getByRole('button', { name: en.items.add })
+  await expectRing(add)
+  await page.keyboard.press('Enter')
+  const entry = page
+    .getByRole('list', { name: en.items.picker.label })
+    .getByRole('button')
+  // a picker entry is clipped by the panel: its ring is drawn inside, at -2px
+  await expect(entry).toBeFocused()
+  await expect(entry).toHaveCSS('outline-width', '2px')
+  await expect(entry).toHaveCSS('outline-style', 'solid')
+  await expect(entry).toHaveCSS('outline-offset', '-2px')
+  await page.keyboard.press('Escape')
+  await expect(add).toBeFocused()
+  for (const name of ['Up', 'Down', 'Delete']) {
+    await expectRing(
+      editor.getByRole('button', {
+        name: `${name}: ${en.items.types.theory.full}`,
+      }),
+    )
+  }
+
+  // and the rows are 8px apart, so the 4px ring clears the neighbour
+  const boxes = await Promise.all(
+    [0, 1, 2].map((index) => rows.nth(index).boundingBox()),
+  )
+  for (const [above, below] of [
+    [0, 1],
+    [1, 2],
+  ]) {
+    expect(
+      boxes[below]!.y - (boxes[above]!.y + boxes[above]!.height),
+    ).toBeCloseTo(8, 0)
+  }
+})

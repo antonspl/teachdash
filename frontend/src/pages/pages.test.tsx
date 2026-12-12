@@ -653,3 +653,121 @@ test('[web-content-structure/R9-S1] The lesson page has one h1, its landmarks, t
     auth.state = { status: 'anonymous' }
   }
 })
+
+test('[web-content-items/R1-S23] With item rows and the editor pane the lesson page keeps one h1, one main landmark and its skip target', async () => {
+  auth.state = {
+    status: 'user',
+    user: {
+      id: '1',
+      name: 'Anna Smith',
+      email: 'anna@example.com',
+      role: 'TEACHER',
+      timeZone: 'UTC',
+    },
+  }
+  const real = window.matchMedia
+  window.matchMedia = ((query: string) => {
+    const rem = Number(/min-width: (\d+)rem/.exec(query)?.[1] ?? NaN)
+    return {
+      media: query,
+      onchange: null,
+      matches: !Number.isNaN(rem) && 1280 >= rem * 16,
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent: () => false,
+      addListener() {},
+      removeListener() {},
+    }
+  }) as unknown as typeof window.matchMedia
+  Element.prototype.scrollIntoView = vi.fn()
+  const json = (body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  const item = (id: string, text: string, position: number) => ({
+    id,
+    type: 'theory',
+    title: null,
+    payload: { text },
+    position,
+    version: 1,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+  })
+  fetchMock.mockImplementation((url: string) => {
+    const path = String(url).replace('/api/', '')
+    if (path === 'teacher/courses/c1') {
+      return Promise.resolve(
+        json({
+          id: 'c1',
+          title: 'English B1',
+          instructionLanguage: 'en',
+          targetLanguage: null,
+        }),
+      )
+    }
+    if (path === 'teacher/courses/c1/lessons') {
+      return Promise.resolve(
+        json([{ id: 'l1', title: 'Greetings', position: 1 }]),
+      )
+    }
+    if (path.endsWith('/items')) {
+      return Promise.resolve(
+        json([item('i1', 'Hello', 1), item('i2', 'Goodbye', 2)]),
+      )
+    }
+    return Promise.resolve(
+      json([{ id: 'p1', title: 'Vocabulary', position: 1 }]),
+    )
+  })
+  try {
+    render(
+      <MemoryRouter initialEntries={['/teacher/courses/c1/lessons/l1?item=i2']}>
+        <Routes>
+          <Route element={<AppFrame />}>
+            <Route
+              path="/teacher/courses/:courseId/lessons/:lessonId"
+              element={<LessonPage />}
+            />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    )
+    const rows = await screen.findByRole('list', {
+      name: 'Items in “Vocabulary”',
+    })
+    const editor = await screen.findByRole('region', {
+      name: en.items.editor.label,
+    })
+
+    // still one h1 (the lesson title) and one main landmark, with the skip target
+    const headings = screen.getAllByRole('heading', { level: 1 })
+    expect(headings).toHaveLength(1)
+    expect(headings[0].textContent).toBe('Greetings')
+    const main = screen.getByRole('main')
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(main.getAttribute('tabindex')).toBe('-1')
+    expect(
+      screen
+        .getByRole('link', { name: en.frame.skipToMain })
+        .getAttribute('href'),
+    ).toBe(`#${main.id}`)
+
+    // the rows are in main, the editor pane is a named region beside it, not inside it
+    expect(main.contains(rows)).toBe(true)
+    expect(within(rows).getAllByRole('button')).toHaveLength(2)
+    expect(main.contains(editor)).toBe(false)
+    expect(editor.parentElement).toBe(main.parentElement)
+    expect(
+      main.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    // the item heading is an h2 inside the pane; the page has no second h1
+    expect(within(editor).getByRole('heading', { level: 2 }).textContent).toBe(
+      'Theory',
+    )
+  } finally {
+    window.matchMedia = real
+    auth.state = { status: 'anonymous' }
+  }
+})

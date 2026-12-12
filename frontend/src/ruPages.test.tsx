@@ -970,6 +970,20 @@ test('[web-content-structure/R9-S15] The lesson page reads in Russian', async ()
     expect(await within(tree).findByText('Частей пока нет.')).toBeTruthy()
     expect(ru.tree.loading).toBe('Загрузка…')
     expect(ru.tree.course).toBe('Курс')
+    // each empty part reads «0 элементов», its empty text and «Добавить элемент»
+    expect(
+      await screen.findAllByText('0\u00a0элементов', {
+        normalizer: (value) => value.trim(),
+      }),
+    ).toHaveLength(2)
+    expect(
+      screen.getAllByText(
+        'Элементов пока нет. Добавьте первый элемент кнопкой ниже.',
+      ),
+    ).toHaveLength(2)
+    expect(
+      screen.getAllByRole('button', { name: 'Добавить элемент' }),
+    ).toHaveLength(2)
     expectNoEnglish('lesson page')
 
     // the drawer below 80rem: «Показать уроки», its name «Уроки» and «Закрыть список уроков»
@@ -1182,6 +1196,207 @@ test('[web-content-structure/R12-S9] The delete dialog reads in Russian', async 
     )
     expect(await screen.findByText('Часть «Диалоги» удалена.')).toBeTruthy()
     expectNoEnglish('part deleted')
+  } finally {
+    restore()
+  }
+})
+
+// The lesson page with items in Russian: «Лексика» holds three theory items, the first with a
+// 200-letter text and the second a 40-letter word. The answers are rewritten by `routes`.
+const longRu = 'Я'.repeat(200)
+const wordRu = 'ы'.repeat(40)
+
+function theoryItem(id: string, text: string, position: number) {
+  return {
+    id,
+    type: 'theory',
+    title: null,
+    payload: { text },
+    position,
+    version: 1,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+  }
+}
+
+function itemsBackend(
+  list: () => ReturnType<typeof theoryItem>[],
+  routes: Record<string, Route> = {},
+) {
+  lessonBackend(() => [lexicon, dialogues], {
+    'GET teacher/courses/c1/lessons/l1/parts/p1/items': () => json(list()),
+    ...routes,
+  })
+}
+
+const threeItems = () => [
+  theoryItem('i1', longRu, 1),
+  theoryItem('i2', wordRu, 2),
+  theoryItem('i3', 'Привет, меня зовут Анна.', 3),
+]
+
+test('[web-content-items/R1-S27] The items of a part read in Russian: the list name, the rows, the count and the editor', async () => {
+  const restore = installWideWindow()
+  try {
+    itemsBackend(threeItems)
+    open(`${LESSON}?item=i2`, true)
+    const list = await screen.findByRole('list', {
+      name: 'Элементы части «Лексика»',
+    })
+    const rows = within(list).getAllByRole('button')
+    expect(rows.map((row) => row.textContent)).toEqual([
+      `Теория${longRu}`,
+      `Теория${wordRu}`,
+      'ТеорияПривет, меня зовут Анна.',
+    ])
+    expect(
+      screen.getByRole('button', { name: `Теория, ${wordRu}` }),
+    ).toBeTruthy()
+    expect(rows[1].getAttribute('aria-current')).toBe('true')
+
+    // the count has a no-break space and the Russian plural; an empty part reads «0 элементов»
+    expect(await findExact('3 элемента')).toBeTruthy()
+    expect(await findExact('0 элементов')).toBeTruthy()
+    expect(
+      screen.getByText(
+        'Элементов пока нет. Добавьте первый элемент кнопкой ниже.',
+      ),
+    ).toBeTruthy()
+    expect(
+      screen.getAllByRole('button', { name: 'Добавить элемент' }),
+    ).toHaveLength(2)
+
+    // the editor pane: the region, the heading and the position line
+    const editor = screen.getByRole('region', { name: 'Элемент' })
+    expect(within(editor).getByRole('heading', { level: 2 }).textContent).toBe(
+      'Теория',
+    )
+    expect(
+      within(editor).getByText('Элемент 2 из 3 в части «Лексика»'),
+    ).toBeTruthy()
+    expectNoEnglish('items, selected')
+    cleanup()
+
+    // the prompt with nothing selected, and the load failure of one part
+    itemsBackend(threeItems, {
+      'GET teacher/courses/c1/lessons/l1/parts/p2/items': () =>
+        problem(500, 'INTERNAL_ERROR'),
+    })
+    open(LESSON, true)
+    expect(
+      await screen.findByText(
+        'Выберите элемент в списке, чтобы открыть его здесь.',
+      ),
+    ).toBeTruthy()
+    expect(
+      await screen.findByText('Не удалось загрузить элементы.'),
+    ).toBeTruthy()
+    expectNoEnglish('items, prompt and load failed')
+  } finally {
+    restore()
+  }
+})
+
+test('[web-content-items/R2-S19] The picker reads «Добавить элемент», «Тип элемента», «Теория» and its limit banner in Russian', async () => {
+  const restore = installWideWindow()
+  try {
+    itemsBackend(threeItems, {
+      'POST teacher/courses/c1/lessons/l1/parts/p1/items': () =>
+        problem(409, 'ITEM_LIMIT_REACHED'),
+    })
+    open(LESSON, true)
+    const list = await screen.findByRole('list', {
+      name: 'Элементы части «Лексика»',
+    })
+    const add = within(list.parentElement!).getByRole('button', {
+      name: 'Добавить элемент',
+    })
+    fireEvent.click(add)
+    const picker = await screen.findByRole('list', { name: 'Тип элемента' })
+    const entry = within(picker).getByRole('button')
+    expect(entry.textContent).toContain('Теория')
+    expect(entry.textContent).toContain('Текст для чтения учениками.')
+    expectNoEnglish('picker')
+
+    fireEvent.click(entry)
+    const banner = await screen.findByRole('alert')
+    expect(banner.textContent).toBe(
+      'Достигнут предел числа элементов в этой части.',
+    )
+    expectNoEnglish('picker, limit')
+    expect(ru.items.adding).toBe('Добавление…')
+  } finally {
+    restore()
+  }
+})
+
+test('[web-content-items/R3-S24] The editor head, the delete dialog and the statuses read in Russian', async () => {
+  const restore = installWideWindow()
+  try {
+    let items = threeItems()
+    itemsBackend(() => items, {
+      'PATCH teacher/courses/c1/lessons/l1/parts/p1/items/i2/position': () => {
+        items = [
+          { ...items[0], position: 1 },
+          { ...items[2], position: 2 },
+          { ...items[1], position: 3 },
+        ]
+        return json(items[2])
+      },
+      'DELETE teacher/courses/c1/lessons/l1/parts/p1/items/i2': () => {
+        items = [items[0], items[1]]
+        return new Response(null, { status: 204 })
+      },
+    })
+    open(`${LESSON}?item=i2`, true)
+    const editor = await screen.findByRole('region', { name: 'Элемент' })
+    await within(editor).findByRole('heading', { level: 2 })
+    for (const [name, word] of [
+      ['Вверх: Теория', 'Вверх'],
+      ['Вниз: Теория', 'Вниз'],
+      ['Удалить: Теория', 'Удалить'],
+    ]) {
+      expect(within(editor).getByRole('button', { name }).textContent).toBe(
+        word,
+      )
+    }
+    expect(
+      within(editor).getByText('Элемент 2 из 3 в части «Лексика»'),
+    ).toBeTruthy()
+    expectNoEnglish('editor head')
+
+    fireEvent.click(
+      within(editor).getByRole('button', { name: 'Вниз: Теория' }),
+    )
+    expect(
+      await screen.findByText('Элемент перемещён на позицию 3 из 3.'),
+    ).toBeTruthy()
+    expectNoEnglish('item moved')
+
+    fireEvent.click(
+      within(editor).getByRole('button', { name: 'Удалить: Теория' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Удалить «Теория»?',
+    })
+    expect(
+      within(dialog).getByText(
+        'Элемент будет удалён. Это действие нельзя отменить.',
+      ),
+    ).toBeTruthy()
+    expect(
+      within(dialog).getByText(/^Элемент \d из 3 в части «Лексика»$/),
+    ).toBeTruthy()
+    expect(
+      within(dialog).getByRole('button', { name: 'Оставить элемент' }),
+    ).toBeTruthy()
+    expectNoEnglish('item delete dialog')
+    expect(ru.items.delete.confirming).toBe('Удаление…')
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Удалить элемент' }),
+    )
+    expect(await screen.findByText('Элемент удалён.')).toBeTruthy()
+    expectNoEnglish('item deleted')
   } finally {
     restore()
   }
