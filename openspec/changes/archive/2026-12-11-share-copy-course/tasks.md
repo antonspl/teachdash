@@ -30,5 +30,5 @@ Backend tests, one per scenario, JUnit 5, Testcontainers, RestAssured, `@Display
 
 - Run the code review gate.
 - Rebase on `main` after #390 is merged (no migration here, nothing to renumber).
-- Archive the change in the same PR after code approval; sync the delta (content-sharing R9 and R10 added) and verify scenario coverage; the delta has a MODIFIED R8 (the D26 to D29 wording, R8-S18 to R8-S23) and no MODIFIED R6 (D18), so by hand extend the Purpose of `content-sharing` to say a teacher also copies a shared course and change main R6's "one per-IP budget" sentence to the four share paths (design 8), then diff the sync result to check both edits are there (as #373 did). The PR closes #374.
+- Archive the change in the same PR after code approval; sync the delta (content-sharing R9 and R10 added) and verify scenario coverage; the delta has a MODIFIED R8 (the D26 to D29 wording, R8-S18 to R8-S24; R10-S20 is the last R10 scenario) and no MODIFIED R6 (D18), so by hand extend the Purpose of `content-sharing` to say a teacher also copies a shared course and change main R6's "one per-IP budget" sentence to the four share paths (design 8), then diff the sync result to check both edits are there (as #373 did). The PR closes #374.
 - Mark the PR ready for the final code owner review.
