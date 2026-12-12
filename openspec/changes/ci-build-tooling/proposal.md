@@ -9,12 +9,11 @@ Engineer's decisions (via the issue):
 1. **Formatter.** Spotless Gradle plugin with the Eclipse formatter (issue item 1). The Checkstyle check-only fallback applies only if the proof shows Spotless cannot keep the one-component-per-line record layout on Java 25; `design.md` then records why.
 2. **#310 and #60.** The issue said "#310 option a only"; this is overridden by decision 7 below (phone projects on pull requests dropped, #310 stays open). #60 points 2 and 6 are dropped (reasons in the issue).
 3. **Migration check.** It compares file names only; it reads no Flyway state from a database.
-4. **One PR** for all 10 items.
+4. **One PR** for the items of the issue (9, after decision 7 dropped one).
 5. **Standing owner rules.** Only non-obvious comments; readable code, no dense one-liners; no tests that only prove a migration ran.
 6. **Reformat commit under `backend/src`.** The formatting-only commit touches `backend/src/main` and `backend/src/test`, although the workflow tooling rule says a tooling change touches nothing under `backend/src/main`. The owner asked for it in the issue. Guard: `git diff -w --stat` of that commit (the issue's proof) plus a whitespace-stripped content comparison of every changed file before and after (F1), and `./gradlew cleanTest test` is green; no file under `db/migration` and no `frontend/src` is touched. Listed in "Decisions to check" and named in the `code-gate-reviewer` brief as an owner decision (D10).
-
 7. **Phone projects on pull requests dropped (2026-12-13).** The item "Phone projects on pull requests" (#310 option a) is dropped. Engineer's words: "it is too long, we cannot wait for 14 mins on every ci. we are not even live yet"; asked what to do with the item, the engineer chose "Drop the item". Pull requests stay on desktop Chromium only (`PROJECT_ARGS` stays in job `e2e` as on `main`); `main` keeps all 3 projects; #310 stays open for later. This overrides decision 2 as the issue wrote it.
-8. **"Install browsers" `timeout-minutes: 5` stays.** (Engineer's decision of 2026-12-13.)
+8. **"Install browsers" `timeout-minutes: 5` stays.** (Engineer's decision of 2026-12-13.) Reason: the issue asks for it and it does not depend on the phone projects; it keeps a slow mirror from holding the job.
 
 Decided by the orchestrator on the engineer's unattended delegation (easiest to undo):
 
