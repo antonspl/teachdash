@@ -35,7 +35,7 @@ Test files. New: `frontend/src/api/items.test.ts`, `frontend/src/pages/useItems.
 ## 3. The reveal rule
 
 - [x] 3.1 `useRevealedParts` and `PartOutline.tsx`: the three sources (selected from 64rem, keyboard focus by `:focus-visible`, last action), the always-shown cases (empty, loading, failed, phones), hidden buttons not rendered, the limit of three, the mouse-down rule. A is also set when a part's rename or delete dialog opens and when its "Up" or "Down" is pressed. Cover web-content-structure/R9-S16 to R9-S29, R9-S34 to R9-S36, R9-S39 and the modified R9-S2 (`LessonPage.test.tsx`, `PartDialogs.test.tsx`, `useRevealedParts.test.tsx`, `e2e/parts.spec.ts`, `e2e/items.spec.ts`).
-- [ ] 3.2 Scroll compensation after layout and before paint for a click and for a Tab into a hidden part, click, Enter, Space, Tab and Shift+Tab, with the limits at the document ends, and the tab order across parts. Cover web-content-structure/R9-S30 to R9-S33, R9-S37 and R9-S38 (Playwright, `e2e/items.spec.ts`).
+- [x] 3.2 Scroll compensation after layout and before paint for a click and for a Tab into a hidden part, click, Enter, Space, Tab and Shift+Tab, with the limits at the document ends, and the tab order across parts. Cover web-content-structure/R9-S30 to R9-S33, R9-S37 and R9-S38 (Playwright, `e2e/items.spec.ts`).
 
 ## 4. The editor pane
 

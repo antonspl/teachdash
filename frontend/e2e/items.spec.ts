@@ -362,7 +362,12 @@ test('[web-content-items/R1-S17] An unknown id is dropped by replacing the entry
 type MockPart = { id: string; title: string; items: number }
 
 // Parts with `items` theory items each (answers mocked); a move answers with the new order.
-async function openParts(page: Page, parts: MockPart[], size = 1280) {
+async function openParts(
+  page: Page,
+  parts: MockPart[],
+  size = 1280,
+  query = '',
+) {
   const order = parts.map((part) => ({ ...part }))
   await page.route('**/api/teacher/courses/c1/students', (route) =>
     route.fulfill({ json: [] }),
@@ -421,7 +426,7 @@ async function openParts(page: Page, parts: MockPart[], size = 1280) {
     })
   })
   await page.setViewportSize({ width: size, height: 800 })
-  await page.goto('/teacher/courses/c1/lessons/l1')
+  await page.goto(`/teacher/courses/c1/lessons/l1${query}`)
   await expect(page.getByRole('button', { name: en.parts.add })).toBeVisible()
   await expect(page.getByText(en.ui.loading)).toHaveCount(0)
 }
@@ -801,4 +806,320 @@ test('[web-content-structure/R9-S36] A part moved by keyboard from a head shown 
   // and once focus is in another part the head stays until an action is done in another part
   await firstRowOf(page, 'Quiz').focus()
   await expect(headButton(page, 'Delete', 'Dialogues')).toHaveCount(1)
+})
+
+// The scroll compensation (R9-S30 to R9-S33, R9-S37, R9-S38): the rows are long enough for
+// the window to scroll. A change of the revealed heads is only a real test of the
+// compensation when the lines that go differ from the lines that come, so tests set a
+// part's head by the last action first (`actInPart`).
+const tall: MockPart[] = [
+  { id: 'p1', title: 'Vocabulary', items: 8 },
+  { id: 'p2', title: 'Dialogues', items: 8 },
+  { id: 'p3', title: 'Quiz', items: 14 },
+]
+const tallTitles = ['Vocabulary', 'Dialogues', 'Quiz']
+
+const rowOf = (page: Page, part: string, index: number) =>
+  page
+    .getByRole('list', { name: `Items in “${part}”` })
+    .getByRole('button')
+    .nth(index)
+
+const addItemOf = (page: Page, index: number) =>
+  page.getByRole('button', { name: 'Add item' }).nth(index)
+
+const top = (target: Locator) =>
+  target.evaluate((el) => el.getBoundingClientRect().top)
+
+// Scrolls the window so that the element's top is at `y` in the viewport.
+function placeAt(target: Locator, y: number) {
+  return target.evaluate(
+    (el, wanted) => window.scrollBy(0, el.getBoundingClientRect().top - wanted),
+    y,
+  )
+}
+
+// Samples the element's top at every animation frame, which runs before each paint: the
+// samples hold every position the user could have seen between start and stop.
+async function trackTop(page: Page, target: Locator) {
+  const handle = await target.elementHandle()
+  await page.evaluate((el) => {
+    const w = window as unknown as { tops: number[]; frame: number }
+    w.tops = []
+    const tick = () => {
+      w.tops.push(el!.getBoundingClientRect().top)
+      w.frame = requestAnimationFrame(tick)
+    }
+    tick()
+  }, handle)
+  return async () => {
+    await page.waitForTimeout(150)
+    return page.evaluate(() => {
+      const w = window as unknown as { tops: number[]; frame: number }
+      cancelAnimationFrame(w.frame)
+      return w.tops
+    })
+  }
+}
+
+function expectSteady(tops: number[], from: number, label: string) {
+  expect(tops.length, label).toBeGreaterThan(3)
+  for (const sample of tops) {
+    expect(
+      Math.abs(sample - from),
+      `${label}: ${tops.join(', ')}`,
+    ).toBeLessThanOrEqual(1)
+  }
+}
+
+const documentHeight = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollHeight)
+
+// Makes `part` the part of the last action without moving the mouse: Tab into its first row,
+// Shift+Tab to "Rename", Enter and Escape. Focus ends on "Rename".
+async function actInPart(page: Page, part: string) {
+  await tabTo(page, 'Tab', firstRowOf(page, part))
+  await tabTo(page, 'Shift+Tab', headButton(page, 'Rename', part))
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(headButton(page, 'Rename', part)).toBeFocused()
+}
+
+test('[web-content-structure/R9-S30] Choosing a row keeps it under the pointer when action lines go, for a click, Enter and Space', async ({
+  page,
+}) => {
+  for (const how of ['click', 'Enter', 'Space']) {
+    // given the first part's head shown by the selection, the third part's by its last
+    // action (so choosing its row only hides the first part's two lines above it)
+    await openParts(page, tall, 1280, '?item=p1-i1')
+    await expect
+      .poll(() => shownHeads(page, tallTitles))
+      .toEqual(['Vocabulary'])
+    await actInPart(page, 'Quiz')
+    await expect
+      .poll(() => shownHeads(page, tallTitles))
+      .toEqual(['Vocabulary', 'Quiz'])
+    const row = rowOf(page, 'Quiz', 3)
+    if (how !== 'click') await tabTo(page, 'Tab', row)
+    await placeAt(row, 400)
+    const before = await top(row)
+    const stop = await trackTop(page, row)
+
+    // when the row is clicked, or Enter or Space is pressed on it
+    if (how === 'click') {
+      const box = (await row.boundingBox())!
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    } else {
+      await page.keyboard.press(how === 'Enter' ? 'Enter' : 'Space')
+    }
+
+    // then the first part's lines go and the row's top edge stays within 1 CSS px, at every frame
+    await expect(page).toHaveURL(/item=p3-i4$/)
+    await expect.poll(() => shownHeads(page, tallTitles)).toEqual(['Quiz'])
+    expectSteady(await stop(), before, how)
+    expect(Math.abs((await top(row)) - before), how).toBeLessThanOrEqual(1)
+  }
+})
+
+test('[web-content-structure/R9-S31] Choosing a row keeps it under the pointer when its own part lines appear', async ({
+  page,
+}) => {
+  // given the third part's head hidden and a row of that part under the pointer
+  await openParts(page, tall, 1280)
+  expect(await shownHeads(page, tallTitles)).toEqual([])
+  const row = rowOf(page, 'Quiz', 3)
+  await placeAt(row, 400)
+  const box = (await row.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  const before = await top(row)
+  const stop = await trackTop(page, row)
+
+  // when the row is clicked, which reveals the two lines above it
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await expect.poll(() => shownHeads(page, tallTitles)).toEqual(['Quiz'])
+
+  // then its top edge is within 1 CSS px of where it was, at every frame
+  expectSteady(await stop(), before, 'click')
+  expect(Math.abs((await top(row)) - before)).toBeLessThanOrEqual(1)
+})
+
+test('[web-content-structure/R9-S32] Tabbing into a hidden part keeps the focused row where it was', async ({
+  page,
+}) => {
+  // given the head of the second part hidden, the first part's head kept by its last action,
+  // and focus on the first part's last control
+  await openParts(page, tall, 1280)
+  await actInPart(page, 'Vocabulary')
+  await tabTo(page, 'Tab', addItemOf(page, 0))
+  expect(await shownHeads(page, tallTitles)).toEqual(['Vocabulary'])
+  const row = rowOf(page, 'Dialogues', 0)
+  await placeAt(row, 400)
+  const before = await top(row)
+  const stop = await trackTop(page, row)
+
+  // when Tab moves focus into the second part's first row, which reveals its head above
+  await page.keyboard.press('Tab')
+  await expect(row).toBeFocused()
+  await expect
+    .poll(() => shownHeads(page, tallTitles))
+    .toEqual(['Vocabulary', 'Dialogues'])
+
+  // then the row's top edge is within 1 CSS px of where it was
+  expectSteady(await stop(), before, 'Tab')
+  expect(Math.abs((await top(row)) - before)).toBeLessThanOrEqual(1)
+})
+
+test('[web-content-structure/R9-S37] Tab out of a revealed part keeps the focused row where it was, and Shift+Tab back too', async ({
+  page,
+}) => {
+  // given the second part's head shown only by keyboard focus on its "Add item"
+  await openParts(page, tall, 1280)
+  const add = addItemOf(page, 1)
+  await tabTo(page, 'Tab', add)
+  expect(await shownHeads(page, tallTitles)).toEqual(['Dialogues'])
+  const row = rowOf(page, 'Quiz', 0)
+  await placeAt(add, 300)
+
+  // when Tab enters the third part's first row, which hides the second part's lines above it
+  let before = await top(row)
+  let stop = await trackTop(page, row)
+  await page.keyboard.press('Tab')
+  await expect(row).toBeFocused()
+  await expect.poll(() => shownHeads(page, tallTitles)).toEqual(['Quiz'])
+  // then the row stays within 1 CSS px
+  expectSteady(await stop(), before, 'Tab')
+
+  // and when Shift+Tab goes back (through the third part's own head, shown by the focus; its "Down" is disabled)
+  // to the second part's "Add item", the control it reaches stays within 1 CSS px too
+  for (const word of ['Up', 'Rename', 'Delete']) {
+    await page.keyboard.press('Shift+Tab')
+    await expect(headButton(page, word, 'Quiz')).toBeFocused()
+  }
+  before = await top(add)
+  stop = await trackTop(page, add)
+  await page.keyboard.press('Shift+Tab')
+  await expect(add).toBeFocused()
+  await expect.poll(() => shownHeads(page, tallTitles)).toEqual(['Dialogues'])
+  expectSteady(await stop(), before, 'Shift+Tab')
+
+  // and where the part entered keeps its head (it is empty, R9-S18), so the second part's
+  // lines really go above the control: that control stays within 1 CSS px as well
+  await openParts(
+    page,
+    [tall[0], tall[1], { id: 'p3', title: 'Quiz', items: 0 }],
+    1280,
+  )
+  await tabTo(page, 'Tab', addItemOf(page, 1))
+  expect(await shownHeads(page, tallTitles)).toEqual(['Dialogues', 'Quiz'])
+  const next = headButton(page, 'Delete', 'Quiz')
+  await placeAt(next, 400)
+  before = await top(next)
+  stop = await trackTop(page, next)
+  await page.keyboard.press('Tab')
+  await expect(next).toBeFocused()
+  await expect.poll(() => shownHeads(page, tallTitles)).toEqual(['Quiz'])
+  expectSteady(await stop(), before, 'Tab into an empty part')
+})
+
+test('[web-content-structure/R9-S38] At the ends of the document the browser clamps the scroll and the row moves by the shortfall at most', async ({
+  page,
+}) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+
+  // given the window scrolled to 0, the first part's head shown by the selection and the
+  // second part's by its last action
+  await openParts(page, tall, 1280, '?item=p1-i1')
+  await actInPart(page, 'Dialogues')
+  await expect
+    .poll(() => shownHeads(page, tallTitles))
+    .toEqual(['Vocabulary', 'Dialogues'])
+  await page.evaluate(() => window.scrollTo(0, 0))
+  const row = rowOf(page, 'Dialogues', 0)
+  const heightBefore = await documentHeight(page)
+  const before = await top(row)
+
+  // when the row is clicked, so the first part's lines go and the scroll cannot go below 0
+  await row.click()
+  await expect.poll(() => shownHeads(page, tallTitles)).toEqual(['Dialogues'])
+
+  // then the row moves up by the shortfall: the whole height that went
+  const removed = heightBefore - (await documentHeight(page))
+  expect(removed).toBeGreaterThan(20)
+  expect(Math.abs((await top(row)) - (before - removed))).toBeLessThanOrEqual(2)
+  // and the row stays in view and keeps its focus, with no error
+  expect(await top(row)).toBeGreaterThanOrEqual(0)
+  await expect(row).toBeFocused()
+
+  // and at the end of the document, where the browser clamps the scroll as the page shrinks,
+  // the last row moves by the shortfall at most
+  await openParts(page, tall, 1280, '?item=p1-i1')
+  await actInPart(page, 'Quiz')
+  await expect
+    .poll(() => shownHeads(page, tallTitles))
+    .toEqual(['Vocabulary', 'Quiz'])
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  const last = rowOf(page, 'Quiz', 13)
+  const atEnd = await top(last)
+  await last.click()
+  await expect.poll(() => shownHeads(page, tallTitles)).toEqual(['Quiz'])
+  expect(Math.abs((await top(last)) - atEnd)).toBeLessThanOrEqual(removed)
+  expect(await top(last)).toBeGreaterThanOrEqual(0)
+  expect(await top(last)).toBeLessThanOrEqual(800)
+  await expect(last).toBeFocused()
+  expect(errors).toEqual([])
+})
+
+test('[web-content-structure/R9-S33] Tab order across parts skips hidden actions', async ({
+  page,
+}) => {
+  // given three parts, the second selected, and the first part's last row focused
+  await openParts(page, three, 1280, '?item=p2-i1')
+  await expect
+    .poll(() => shownHeads(page, ['Vocabulary', 'Dialogues', 'Quiz']))
+    .toEqual(['Dialogues'])
+  await tabTo(page, 'Tab', rowOf(page, 'Vocabulary', 1))
+
+  // when Tab is pressed repeatedly
+  const order: string[] = []
+  for (let step = 0; step < 12; step++) {
+    await page.keyboard.press('Tab')
+    order.push(
+      await page.evaluate(() => {
+        const el = document.activeElement!
+        return (
+          el.getAttribute('aria-label') ??
+          el.textContent?.trim().slice(0, 40) ??
+          ''
+        )
+      }),
+    )
+  }
+
+  // then focus goes through the first part's "Add item", the second part's four actions,
+  // rows and "Add item", the third part's rows (its head is hidden until focus enters it,
+  // and it is hidden again by the time Tab has moved on), "Add item" and "Add part"
+  expect(order).toEqual([
+    'Add item',
+    'Delete: Dialogues',
+    'Rename: Dialogues',
+    'Up: Dialogues',
+    'Down: Dialogues',
+    'Theory, Text of Dialogues 1',
+    'Theory, Text of Dialogues 2',
+    'Add item',
+    'Theory, Text of Quiz 1',
+    'Theory, Text of Quiz 2',
+    'Add item',
+    'Add part',
+  ])
+  // and the next stop is not an outline control
+  await page.keyboard.press('Tab')
+  expect(
+    await page.evaluate(
+      () => document.activeElement!.closest('[data-part-id]') === null,
+    ),
+  ).toBe(true)
 })

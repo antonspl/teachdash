@@ -1,4 +1,10 @@
-import { useCallback, useState, type FocusEvent } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+} from 'react'
 
 // `PartHead` marks its item with `data-part-id`: that tells which part an element is in.
 function partOf(element: EventTarget | null): string | undefined {
@@ -26,15 +32,50 @@ export function useRevealedParts({
 }) {
   const [sources, setSources] = useState<Sources>({})
 
-  const change = useCallback((patch: Sources) => {
-    setSources((current) =>
-      Object.entries(patch).every(
-        ([key, value]) => current[key as keyof Sources] === value,
-      )
-        ? current
-        : { ...current, ...patch },
-    )
+  // Scroll compensation (R9-S30 to R9-S32, R9-S37, R9-S38). Before a change that may add or
+  // remove action lines above an element, its top is measured; in a layout effect (after
+  // layout, before paint) the window scrolls by what the element moved. At the ends of the
+  // document the browser clamps the scroll and the element moves by the shortfall.
+  const anchor = useRef<{ element: Element; top: number; at: number }>(null)
+
+  const holdPosition = useCallback((element: Element | null) => {
+    if (!element?.closest('[data-part-id]')) return
+    anchor.current = {
+      element,
+      top: element.getBoundingClientRect().top,
+      at: performance.now(),
+    }
   }, [])
+
+  const signature = `${sources.focus}|${sources.action}|${selectedPartId}|${wide}`
+  useLayoutEffect(() => {
+    const held = anchor.current
+    if (!held) return
+    // Older than the press that set it (a change that never came): nothing to follow.
+    if (performance.now() - held.at > 500) {
+      anchor.current = null
+      return
+    }
+    if (!held.element.isConnected) return
+    const shift = held.element.getBoundingClientRect().top - held.top
+    if (shift === 0) return
+    anchor.current = null
+    window.scrollBy({ top: shift, behavior: 'instant' })
+  }, [signature])
+
+  const change = useCallback(
+    (patch: Sources, held: Element | null = document.activeElement) => {
+      holdPosition(held)
+      setSources((current) =>
+        Object.entries(patch).every(
+          ([key, value]) => current[key as keyof Sources] === value,
+        )
+          ? current
+          : { ...current, ...patch },
+      )
+    },
+    [holdPosition],
+  )
 
   // A is the part of an item added, moved or deleted, a part renamed or moved, and also of
   // a part whose "Rename" or "Delete" dialog opens or whose "Up" or "Down" is pressed.
@@ -48,9 +89,10 @@ export function useRevealedParts({
   function onFocus(event: FocusEvent) {
     const partId = partOf(event.target)
     if (partId === undefined) return
-    change({
-      focus: event.target.matches(':focus-visible') ? partId : undefined,
-    })
+    change(
+      { focus: event.target.matches(':focus-visible') ? partId : undefined },
+      event.target instanceof Element ? event.target : null,
+    )
   }
 
   // Focus leaving the parts clears F; focus moving into a part (also another one) is
@@ -69,5 +111,10 @@ export function useRevealedParts({
     )
   }
 
-  return { isRevealed, markAction, listProps: { onFocus, onBlur } }
+  return {
+    isRevealed,
+    markAction,
+    holdPosition,
+    listProps: { onFocus, onBlur },
+  }
 }

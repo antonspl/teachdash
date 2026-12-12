@@ -485,6 +485,7 @@ function LessonView({
   function chooseItem(item: Item, row: HTMLButtonElement) {
     const params = new URLSearchParams(location.search)
     params.set('item', item.id)
+    reveal.holdPosition(row)
     void navigate(
       { pathname: location.pathname, search: params.toString() },
       { replace: wide },
