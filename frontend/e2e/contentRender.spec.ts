@@ -201,6 +201,33 @@ test('[web-content-items/R5-S1] An inline formula sits on the line of the text a
   expect(geometry.shown).not.toContain('$')
 })
 
+test('[web-content-items/R5-S9] A broken formula is a wavy underlined source in the danger colour, without a title', async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP)
+  await mountContent(page, { sample: 'errors' })
+
+  const nodes = root(page).locator('[data-formula] > span:not(.katex)')
+  await expect(nodes).toHaveCount(2)
+  const danger = await token(page, 'color', '--color-danger-text')
+  for (let index = 0; index < 2; index++) {
+    const node = nodes.nth(index)
+    const style = await node.evaluate((element) => {
+      const computed = getComputedStyle(element)
+      return {
+        style: computed.textDecorationStyle,
+        line: computed.textDecorationLine,
+        color: computed.color,
+        title: element.closest('[title]') !== null,
+      }
+    })
+    expect(style.style).toBe('wavy')
+    expect(style.line).toBe('underline')
+    expect(style.color).toBe(danger)
+    expect(style.title).toBe(false)
+  }
+})
+
 test('[web-content-items/R5-S2] A display formula is its own block, centred in the column', async ({
   page,
 }) => {
@@ -229,7 +256,12 @@ Before $$a^2 + b^2 = c^2$$ after`,
   }
 
   // the text before and after it are in separate blocks, above and below
-  const second = await displays.nth(1).boundingBox()
+  const second = await displays
+    .nth(1)
+    .locator('xpath=ancestor::*[@role="group"]')
+    .boundingBox()
+  const block = parseFloat(await token(page, 'margin-top', '--space-block'))
+  expect(block).toBeGreaterThan(0)
   const around = await root(page)
     .locator('p')
     .last()
@@ -247,10 +279,11 @@ Before $$a^2 + b^2 = c^2$$ after`,
     })
   expect(around.before.text).toBe('Before ')
   expect(around.after.text).toBe(' after')
-  expect(around.before.bottom).toBeLessThanOrEqual(second!.y + 1)
-  expect(around.after.top).toBeGreaterThanOrEqual(
-    second!.y + second!.height - 1,
-  )
+  // with at least the block space between the text and the formula's region
+  expect(second!.y - around.before.bottom).toBeGreaterThanOrEqual(block - 1)
+  expect(
+    around.after.top - (second!.y + second!.height),
+  ).toBeGreaterThanOrEqual(block - 1)
   // and no dollar sign is shown
   expect(
     await root(page).evaluate((element) => {
@@ -393,6 +426,54 @@ test('[web-content-items/R5-S13] A formula of 990 nested brace pairs renders wit
   test
     .info()
     .annotations.push({ type: 'elapsed ms', description: String(elapsed) })
+  expect(elapsed!).toBeLessThan(1000)
+})
+
+test('[web-content-items/R5-S7] [web-content-items/R5-S15] Recursive macros and formulas at the cap draw within one second', async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP)
+  await page.addInitScript(() => {
+    const target = window as unknown as { __start?: number; __end?: number }
+    const descriptor = Object.getOwnPropertyDescriptor(
+      Element.prototype,
+      'innerHTML',
+    )!
+    Object.defineProperty(Element.prototype, 'innerHTML', {
+      ...descriptor,
+      set(value: string) {
+        if (target.__start === undefined && value.includes('data-formula')) {
+          target.__start = performance.now()
+          new MutationObserver((_records, observer) => {
+            target.__end = performance.now()
+            observer.disconnect()
+          }).observe(document, { subtree: true, childList: true })
+        }
+        descriptor.set!.call(this, value)
+      },
+    })
+  })
+  const at = 'x'.repeat(2000)
+  const mounted = await mountContent(page, {
+    text: String.raw`$\def\a{\a\a}\a$
+
+$\def\a{\a}\a$
+
+e $${at}$ f
+
+$$${at}$$
+
+after`,
+  })
+  await expect(root(page)).toContainText('after')
+  expect(mounted.consoleErrors).toEqual([])
+  const elapsed = await page.evaluate(() => {
+    const target = window as unknown as { __start?: number; __end?: number }
+    return target.__start === undefined || target.__end === undefined
+      ? undefined
+      : target.__end - target.__start
+  })
+  expect(elapsed).toBeDefined()
   expect(elapsed!).toBeLessThan(1000)
 })
 

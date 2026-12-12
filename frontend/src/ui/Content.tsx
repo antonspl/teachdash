@@ -24,8 +24,14 @@ function refuseTrust(): never {
   throw new Error('untrusted TeX command')
 }
 
+/** The commands that need trust. KaTeX does not call `trust` for an address with a "weird
+ * colon" (`javascript&colon;x`) and draws its own red text instead, so the source is checked
+ * first: the formula then shows its TeX source like every other refused command. */
+const TRUST_COMMAND = /\\(?:href|url|includegraphics|html[A-Za-z]*)(?![A-Za-z])/
+
 /** A fresh `macros` object for each formula, so `\gdef` never reaches another formula. */
 function drawFormula(tex: string, target: HTMLElement, displayMode: boolean) {
+  if (TRUST_COMMAND.test(tex)) refuseTrust()
   katex.render(tex, target, {
     throwOnError: true,
     trust: refuseTrust,

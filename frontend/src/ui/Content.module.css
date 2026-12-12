@@ -230,17 +230,17 @@
 .formulaScroll {
   display: block;
   max-inline-size: 100%;
-  margin-block: var(--space-block);
+  /* The padding keeps ink that KaTeX draws outside its box inside the scroll region; the
+     margin makes up the rest, so the block space around the formula is `--space-block`. */
+  padding-block: var(--space-adjacent);
+  margin-block: calc(var(--space-block) - var(--space-adjacent));
   overflow-x: auto;
   hyphens: none;
 }
 
-.formulaScroll:first-child {
-  margin-block-start: 0;
-}
-
-.formulaScroll:last-child {
-  margin-block-end: 0;
+/* The only content of its paragraph: the paragraph's own margins give the block space. */
+.formulaAlone {
+  margin-block: calc(var(--space-adjacent) * -1);
 }
 
 .formulaDisplay {
