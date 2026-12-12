@@ -245,14 +245,17 @@ class DropdownPayloadTest extends ItemApiTest {
 		var gapWithText = addRaw(setup, raw(
 				TEXT_HI,
 				"{\"type\": \"gap\", \"text\": \"go\", \"options\": [\"a\", \"b\"], \"correct\": 0}"));
-		var textWithOptions = addRaw(setup, raw("{\"type\": \"text\", \"text\": \"Hi\", \"options\": [\"a\", \"b\"]}", GAP_AB));
+		var textWithOptions = addRaw(setup,
+				raw("{\"type\": \"text\", \"text\": \"Hi\", \"options\": [\"a\", \"b\"]}", GAP_AB));
 		var textWithCorrect = addRaw(setup, raw("{\"type\": \"text\", \"text\": \"Hi\", \"correct\": 0}", GAP_AB));
 		var unknownInSegment = addRaw(setup, raw("{\"type\": \"text\", \"text\": \"Hi\", \"hint\": \"x\"}", GAP_AB));
-		var unknownInPayload = addRaw(setup, "{\"segments\": [" + TEXT_HI + ", " + GAP_AB + "], \"caption\": \"Intro\"}");
+		var unknownInPayload = addRaw(setup,
+				"{\"segments\": [" + TEXT_HI + ", " + GAP_AB + "], \"caption\": \"Intro\"}");
 		var gapWithId = addRaw(setup, raw(
 				TEXT_HI,
 				"{\"type\": \"gap\", \"id\": \"seg-7731\", \"options\": [\"a\", \"b\"], \"correct\": 0}"));
-		var textWithShortOptions = addRaw(setup, raw("{\"type\": \"text\", \"text\": \"Hi\", \"options\": [\"a\"]}", GAP_AB));
+		var textWithShortOptions = addRaw(setup,
+				raw("{\"type\": \"text\", \"text\": \"Hi\", \"options\": [\"a\"]}", GAP_AB));
 
 		// then (a) is UNKNOWN_FIELD at payload.segments[1].text
 		expectValidation(gapWithText, error("payload.segments[1].text", "UNKNOWN_FIELD"));
@@ -292,7 +295,8 @@ class DropdownPayloadTest extends ItemApiTest {
 		var nullType = addRaw(setup, raw(GAP_AB, "{\"type\": null, \"text\": \"Hi\"}"));
 		var blankType = addRaw(setup, raw(GAP_AB, "{\"type\": \" \", \"text\": \"Hi\"}"));
 		var image = addRaw(setup, raw(GAP_AB, "{\"type\": \"image\", \"text\": \"Hi\"}"));
-		var capitalised = addRaw(setup, raw(GAP_AB, "{\"type\": \"Gap\", \"options\": [\"a\", \"b\"], \"correct\": 0}"));
+		var capitalised = addRaw(setup,
+				raw(GAP_AB, "{\"type\": \"Gap\", \"options\": [\"a\", \"b\"], \"correct\": 0}"));
 		var nullSegment = addRaw(setup, raw(GAP_AB, "null"));
 
 		// then the first three have payload.segments[1].type REQUIRED
@@ -322,10 +326,14 @@ class DropdownPayloadTest extends ItemApiTest {
 		var typeNumber = addRaw(setup, "{\"segments\": [{\"type\": 5, \"text\": \"Hi\"}]}");
 		var textArray = addRaw(setup, "{\"segments\": [{\"type\": \"text\", \"text\": [\"Привет\"]}]}");
 		var optionsString = addRaw(setup, "{\"segments\": [{\"type\": \"gap\", \"options\": \"go\", \"correct\": 0}]}");
-		var optionNumber = addRaw(setup, "{\"segments\": [{\"type\": \"gap\", \"options\": [\"go\", 5], \"correct\": 0}]}");
-		var correctString = addRaw(setup, "{\"segments\": [{\"type\": \"gap\", \"options\": [\"a\", \"b\"], \"correct\": \"1\"}]}");
-		var correctBoolean = addRaw(setup, "{\"segments\": [{\"type\": \"gap\", \"options\": [\"a\", \"b\"], \"correct\": true}]}");
-		var correctFraction = addRaw(setup, "{\"segments\": [{\"type\": \"gap\", \"options\": [\"a\", \"b\"], \"correct\": 1.5}]}");
+		var optionNumber = addRaw(setup,
+				"{\"segments\": [{\"type\": \"gap\", \"options\": [\"go\", 5], \"correct\": 0}]}");
+		var correctString = addRaw(setup,
+				"{\"segments\": [{\"type\": \"gap\", \"options\": [\"a\", \"b\"], \"correct\": \"1\"}]}");
+		var correctBoolean = addRaw(setup,
+				"{\"segments\": [{\"type\": \"gap\", \"options\": [\"a\", \"b\"], \"correct\": true}]}");
+		var correctFraction = addRaw(setup,
+				"{\"segments\": [{\"type\": \"gap\", \"options\": [\"a\", \"b\"], \"correct\": 1.5}]}");
 
 		// then every response is 400 VALIDATION_FAILED with INVALID_TYPE at its own path
 		expectValidation(segmentsString, error("payload.segments", "INVALID_TYPE"));
@@ -350,7 +358,8 @@ class DropdownPayloadTest extends ItemApiTest {
 		var setup = teacherWithPart();
 
 		// when teacher A adds an item of the type dropdown with a gap whose correct is 2147483648
-		var overflowing = addRaw(setup, "{\"segments\": [{\"type\": \"gap\", \"options\": [\"a\", \"b\"], \"correct\": 2147483648}]}");
+		var overflowing = addRaw(setup,
+				"{\"segments\": [{\"type\": \"gap\", \"options\": [\"a\", \"b\"], \"correct\": 2147483648}]}");
 
 		// then the response is 400 VALIDATION_FAILED with INVALID_TYPE at payload.segments[0].correct
 		expectValidation(overflowing, error("payload.segments[0].correct", "INVALID_TYPE"));
@@ -366,7 +375,8 @@ class DropdownPayloadTest extends ItemApiTest {
 
 		// when teacher A adds items with the nine gaps (a) to (i), each as the second segment after a text segment
 		var missing = addRaw(setup, raw(TEXT_A, "{\"type\": \"gap\", \"options\": [\"a\", \"b\"]}"));
-		var nullCorrect = addRaw(setup, raw(TEXT_A, "{\"type\": \"gap\", \"options\": [\"a\", \"b\"], \"correct\": null}"));
+		var nullCorrect = addRaw(setup,
+				raw(TEXT_A, "{\"type\": \"gap\", \"options\": [\"a\", \"b\"], \"correct\": null}"));
 		var negative = addRaw(setup, raw(TEXT_A, gapJson(-1, "a", "b")));
 		var tooBig = addRaw(setup, raw(TEXT_A, gapJson(2, "a", "b")));
 		var duplicateAndFar = addRaw(setup, raw(TEXT_A, gapJson(7, "go", "go")));
@@ -414,7 +424,8 @@ class DropdownPayloadTest extends ItemApiTest {
 		var onlyRepeat = add(setup, payload(text("A"), gap(0, "go", "go")));
 		var gapWithLongText = addRaw(setup, raw(
 				TEXT_A,
-				"{\"type\": \"gap\", \"options\": [\"a\", \"b\"], \"correct\": 0, \"text\": \"" + "a".repeat(501) + "\"}"));
+				"{\"type\": \"gap\", \"options\": [\"a\", \"b\"], \"correct\": 0, \"text\": \"" + "a".repeat(501)
+						+ "\"}"));
 		var sixOptionsAndLongOption = add(setup, payload(gap(0, "a".repeat(101), "b", "c", "d", "e", "f")));
 		var longOptionAndAdjacentTexts = add(setup, payload(text("A"), text("B"), gap(0, "a".repeat(101), "b")));
 

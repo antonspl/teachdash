@@ -165,7 +165,8 @@ public class LessonRepository {
 	}
 
 	public int closeGap(UUID courseId, int deletedPosition) {
-		return jdbc.sql("update lessons set position = position - 1 where course_id = :courseId and position > :position")
+		return jdbc
+				.sql("update lessons set position = position - 1 where course_id = :courseId and position > :position")
 				.param("courseId", courseId)
 				.param("position", deletedPosition)
 				.update();
@@ -206,7 +207,8 @@ public class LessonRepository {
 				.isPresent();
 	}
 
-	public Optional<Boolean> sameLanguagePair(UUID targetCourseId, UUID targetTeacherId, UUID sourceCourseId, UUID sourceTeacherId) {
+	public Optional<Boolean> sameLanguagePair(UUID targetCourseId, UUID targetTeacherId, UUID sourceCourseId,
+			UUID sourceTeacherId) {
 		return jdbc.sql("""
 				select t.instruction_language = s.instruction_language
 				       and t.target_language is not distinct from s.target_language

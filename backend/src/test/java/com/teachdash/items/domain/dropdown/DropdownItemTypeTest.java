@@ -116,9 +116,11 @@ class DropdownItemTypeTest {
 		corrupt.put("h options empty", payloadOf(new DropdownSegment("gap", null, List.of(), 0)));
 		corrupt.put("i one option", payloadOf(new DropdownSegment("gap", null, List.of("SECRET-ONE"), 0)));
 		corrupt.put("j null option", payloadOf(new DropdownSegment("gap", null, Arrays.asList("SECRET-A", null), 0)));
-		corrupt.put("k correct null", payloadOf(new DropdownSegment("gap", null, List.of("SECRET-A", "SECRET-B"), null)));
+		corrupt.put("k correct null",
+				payloadOf(new DropdownSegment("gap", null, List.of("SECRET-A", "SECRET-B"), null)));
 		corrupt.put("l correct -1", payloadOf(new DropdownSegment("gap", null, List.of("SECRET-A", "SECRET-B"), -1)));
-		corrupt.put("m correct out of range", payloadOf(new DropdownSegment("gap", null, List.of("SECRET-A", "SECRET-B"), 2)));
+		corrupt.put("m correct out of range",
+				payloadOf(new DropdownSegment("gap", null, List.of("SECRET-A", "SECRET-B"), 2)));
 		corrupt.put("n null payload", null);
 
 		// when studentView is called with each payload, then every call throws IllegalStateException

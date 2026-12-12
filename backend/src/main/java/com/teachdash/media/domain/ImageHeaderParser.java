@@ -27,11 +27,11 @@ public class ImageHeaderParser {
 	public boolean hasReadableHeader(String contentType, MultipartFile file) {
 		try (InputStream in = new BufferedInputStream(file.getInputStream())) {
 			return switch (contentType) {
-				case "image/jpeg" -> jpeg(in);
-				case "image/png" -> png(in);
-				case "image/webp" -> webp(in);
-				case "image/gif" -> gif(in);
-				default -> false;
+			case "image/jpeg" -> jpeg(in);
+			case "image/png" -> png(in);
+			case "image/webp" -> webp(in);
+			case "image/gif" -> gif(in);
+			default -> false;
 			};
 		}
 		catch (IOException e) {
@@ -125,7 +125,8 @@ public class ImageHeaderParser {
 		}
 		if (hasText(riff, 12, "VP8 ")) {
 			byte[] data = in.readNBytes(10);
-			return data.length == 10 && hasVp8StartCode(data) && (littleEndian(data, 6, 2) & 0x3FFF) > 0 && (littleEndian(data, 8, 2) & 0x3FFF) > 0;
+			return data.length == 10 && hasVp8StartCode(data) && (littleEndian(data, 6, 2) & 0x3FFF) > 0
+					&& (littleEndian(data, 8, 2) & 0x3FFF) > 0;
 		}
 		if (hasText(riff, 12, "VP8L")) {
 			byte[] data = in.readNBytes(5);

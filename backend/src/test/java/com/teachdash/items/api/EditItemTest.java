@@ -30,8 +30,8 @@ import com.teachdash.support.TestClient;
 /** items R4. */
 class EditItemTest extends ItemApiTest {
 
-	private static final Set<String> ITEM_PROPERTIES =
-			Set.of("id", "type", "title", "payload", "position", "version", "createdAt", "updatedAt");
+	private static final Set<String> ITEM_PROPERTIES = Set.of("id", "type", "title", "payload", "position", "version",
+			"createdAt", "updatedAt");
 
 	private static Map<String, Object> edit(Object version, Map<String, Object> payload) {
 		Map<String, Object> request = new HashMap<>();
@@ -662,7 +662,8 @@ class EditItemTest extends ItemApiTest {
 		String own = item(setup.course(), setup.lesson(), setup.part(), itemI);
 
 		// when teacher A sends {"title": "!!!"} for (1) teacher B's item and (2) an unknown item id, then {"version": 1, "payload": {}, "title": "!!!"} for (3) I, then {"version": 9, "payload": {}, "title": ""} for (4) I
-		var foreign = setup.client().patch(item(foreignCourse, foreignLesson, foreignPart, secret), Map.of("title", "!!!"));
+		var foreign = setup.client().patch(item(foreignCourse, foreignLesson, foreignPart, secret),
+				Map.of("title", "!!!"));
 		var unknown = setup.client().patch(item(setup.course(), setup.lesson(), setup.part(), UUID.randomUUID()),
 				Map.of("title", "!!!"));
 		var third = setup.client().patch(own, editWithTitle(1, Map.of(), "!!!"));

@@ -264,7 +264,8 @@ class ShareCopyCourseRefusalTest extends ShareCopyCourseApiTest {
 		MediaRow fileP = image(teacherA, 100, 32);
 		UUID student = createUser("STUDENT", "Анна Иванова", "anna@example.com", STUDENT_PASSWORD, true);
 		assignStudent(teacherA, student);
-		com.teachdash.media.support.AnswerFiles.Row fileR = answerFiles().createImage(student, teacherA, bytes(80, 33), "image/png");
+		com.teachdash.media.support.AnswerFiles.Row fileR = answerFiles().createImage(student, teacherA, bytes(80, 33),
+				"image/png");
 		// and a course "Mixed" with a lesson "Good" with an image item (P) and a lesson "Bad" with an image item whose payload and item_media row refer to X
 		UUID mixed = createCourse(teacherA, "Mixed", "en", "en");
 		UUID good = createLesson(teacherA, mixed, "Good", 1);
@@ -378,7 +379,8 @@ class ShareCopyCourseRefusalTest extends ShareCopyCourseApiTest {
 		MediaRow fileP = image(teacherA, 100, 32);
 		MediaRow fileQ = image(teacherA, 70, 33);
 		UUID english = courseWithImage(teacherA, "English B1", fileP);
-		UUID part = jdbc.sql("select p.id from parts p join lessons l on l.id = p.lesson_id where l.course_id = :course")
+		UUID part = jdbc
+				.sql("select p.id from parts p join lessons l on l.id = p.lesson_id where l.course_id = :course")
 				.param("course", english).query(UUID.class).single();
 		UUID badItem = imageItem(teacherA, part, fileX.id(), 2);
 		String token = insertCourseLink(teacherA, english);

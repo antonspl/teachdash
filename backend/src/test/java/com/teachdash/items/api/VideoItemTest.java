@@ -107,7 +107,8 @@ class VideoItemTest extends ItemApiTest {
 		var setup = teacherWithPart();
 
 		// when teacher A adds items of the type video with the title missing and null
-		var missing = setup.client().post(setup.items(), rawBody("video", "{\"url\": \"https://youtu.be/dQw4w9WgXcQ\"}"));
+		var missing = setup.client().post(setup.items(),
+				rawBody("video", "{\"url\": \"https://youtu.be/dQw4w9WgXcQ\"}"));
 		var nullTitle = setup.client().post(setup.items(),
 				rawBody("video", "{\"url\": \"https://youtu.be/dQw4w9WgXcQ\", \"title\": null}"));
 

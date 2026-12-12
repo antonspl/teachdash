@@ -139,9 +139,11 @@ class MediaImageHeaderTest extends MediaApiTest {
 		accepted.put("DHT and DAC before the SOFn", jpeg(segment(DHT, 20), segment(DAC, 4), sof(SOF0, 8, 8)));
 		accepted.put("fill bytes, RST0 and TEM", jpeg(
 				new byte[] { (byte) 0xFF, (byte) 0xFF, (byte) 0xFF }, segment(APP0, 14),
-				marker(0xD0), marker(0x01), new byte[] { (byte) 0xFF, (byte) 0xFF }, segment(APP1, 10), sof(SOF0, 8, 8)));
+				marker(0xD0), marker(0x01), new byte[] { (byte) 0xFF, (byte) 0xFF }, segment(APP1, 10),
+				sof(SOF0, 8, 8)));
 		accepted.put("EXIF thumbnail with its own SOFn", jpeg(exifWithThumbnail(), sof(SOF0, 8, 8)));
-		accepted.put("SOFn after 800 bytes of APP segments", padTo(jpeg(segment(APP1, 398), segment(APP1, 398), sof(SOF0, 8, 8)), 900));
+		accepted.put("SOFn after 800 bytes of APP segments",
+				padTo(jpeg(segment(APP1, 398), segment(APP1, 398), sof(SOF0, 8, 8)), 900));
 		// and JPEG files that are refused, each with the SOI first
 		Map<String, byte[]> refused = new LinkedHashMap<>();
 		refused.put("second SOI", jpeg(segment(APP0, 14), soi(), sof(SOF0, 8, 8)));
@@ -175,7 +177,8 @@ class MediaImageHeaderTest extends MediaApiTest {
 		}
 		assertEquals(accepted.size(), countRows("media_files"));
 		for (MediaRow row : mediaRows()) {
-			assertEquals(true, uploaded.stream().anyMatch(bytes -> Arrays.equals(bytes, storedBytes(row.storageKey()))));
+			assertEquals(true,
+					uploaded.stream().anyMatch(bytes -> Arrays.equals(bytes, storedBytes(row.storageKey()))));
 		}
 		assertEquals(total, usedBytes(teacherA));
 	}
@@ -218,7 +221,8 @@ class MediaImageHeaderTest extends MediaApiTest {
 			assertEquals(201, response.statusCode(), "file " + i);
 			assertEquals("image", response.jsonPath().getString("kind"));
 			assertEquals("image/webp", response.jsonPath().getString("contentType"));
-			MediaRow row = mediaRows().stream().filter(r -> r.id().toString().equals(response.jsonPath().getString("id")))
+			MediaRow row = mediaRows().stream()
+					.filter(r -> r.id().toString().equals(response.jsonPath().getString("id")))
 					.findFirst().orElseThrow();
 			assertArrayEquals(files.get(i), storedBytes(row.storageKey()));
 		}

@@ -170,7 +170,8 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 		}
 		CourseNormalisation normalisation = context.normalisation();
 		if (normalisation == null) {
-			throw new IllegalStateException("Item type gap-fill compares text but the answer context has no normalisation");
+			throw new IllegalStateException(
+					"Item type gap-fill compares text but the answer context has no normalisation");
 		}
 		for (int i = 0; i < gaps.size(); i++) {
 			String given = normalisation.normalise(answer.get(i).asString());

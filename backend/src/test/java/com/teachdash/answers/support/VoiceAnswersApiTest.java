@@ -16,8 +16,7 @@ import com.teachdash.media.support.AnswerFiles;
  */
 public abstract class VoiceAnswersApiTest extends AnswersApiTest {
 
-	protected static final String VOICE_PAYLOAD =
-			"{\"prompt\":\"Read the text.\",\"text\":\"The cat sat on the mat.\",\"timeLimitSeconds\":60}";
+	protected static final String VOICE_PAYLOAD = "{\"prompt\":\"Read the text.\",\"text\":\"The cat sat on the mat.\",\"timeLimitSeconds\":60}";
 
 	@Value("${teachdash.media.dir}")
 	private String mediaDir;

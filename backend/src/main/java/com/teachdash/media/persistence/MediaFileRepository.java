@@ -19,15 +19,15 @@ import com.teachdash.media.domain.MediaFile;
 public class MediaFileRepository {
 
 	private static final RowMapper<MediaFile> MEDIA_FILE = (rs, row) -> new MediaFile(
-				rs.getObject("id", UUID.class),
-				rs.getObject("teacher_id", UUID.class),
-				rs.getObject("student_id", UUID.class),
-				rs.getString("kind"),
-				rs.getString("content_type"),
-				rs.getLong("size_bytes"),
-				rs.getString("sha256"),
-				rs.getString("storage_key"),
-				rs.getTimestamp("created_at").toInstant());
+			rs.getObject("id", UUID.class),
+			rs.getObject("teacher_id", UUID.class),
+			rs.getObject("student_id", UUID.class),
+			rs.getString("kind"),
+			rs.getString("content_type"),
+			rs.getLong("size_bytes"),
+			rs.getString("sha256"),
+			rs.getString("storage_key"),
+			rs.getTimestamp("created_at").toInstant());
 
 	private final JdbcClient jdbc;
 
@@ -53,7 +53,8 @@ public class MediaFileRepository {
 	}
 
 	public long usedBytes(UUID teacherId) {
-		return jdbc.sql("select coalesce(sum(size_bytes), 0) from media_files where teacher_id = :teacher and student_id is null")
+		return jdbc.sql(
+				"select coalesce(sum(size_bytes), 0) from media_files where teacher_id = :teacher and student_id is null")
 				.param("teacher", teacherId)
 				.query(Long.class)
 				.single();
@@ -69,7 +70,8 @@ public class MediaFileRepository {
 
 	/** The sum of the sizes of the answer files of all the students of the teacher, removed students included. */
 	public long usedBytesOfTeacherAnswers(UUID teacherId) {
-		return jdbc.sql("select coalesce(sum(size_bytes), 0) from media_files where teacher_id = :teacher and student_id is not null")
+		return jdbc.sql(
+				"select coalesce(sum(size_bytes), 0) from media_files where teacher_id = :teacher and student_id is not null")
 				.param("teacher", teacherId)
 				.query(Long.class)
 				.single();

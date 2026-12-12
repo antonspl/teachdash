@@ -46,7 +46,9 @@ class AnswerAssignmentRaceTest extends AnswersApiTest {
 	@Autowired
 	private DataSource dataSource;
 
-	private record Raced(Response first, Response second) {
+	private record Raced(
+			Response first,
+			Response second) {
 	}
 
 	/** Starts the first request, waits until it waits behind the lock, then the same for the second, then releases. */
@@ -102,7 +104,8 @@ class AnswerAssignmentRaceTest extends AnswersApiTest {
 		assertAll(
 				() -> assertEquals(0, countInCourse("answers", student, course), "answers of the student"),
 				() -> assertEquals(0, countInCourse("lesson_access", student, course), "lesson_access of the student"),
-				() -> assertEquals(0, countInCourse("course_assignments", student, course), "assignment of the student"));
+				() -> assertEquals(0, countInCourse("course_assignments", student, course),
+						"assignment of the student"));
 	}
 
 	private void assertAnswerKept(UUID student, UUID item, String expectedAnswer) {

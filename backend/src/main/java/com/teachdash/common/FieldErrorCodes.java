@@ -29,7 +29,8 @@ public final class FieldErrorCodes {
 	public static final String UNKNOWN_TYPE = "UNKNOWN_TYPE";
 	public static final String UNKNOWN_FIELD = "UNKNOWN_FIELD";
 
-	private static final Pattern CONTAINER_ELEMENT_NODE = Pattern.compile("(?:<K>\\[])?\\.<(?:list element|iterable element|map value|map key)>");
+	private static final Pattern CONTAINER_ELEMENT_NODE = Pattern
+			.compile("(?:<K>\\[])?\\.<(?:list element|iterable element|map value|map key)>");
 
 	private static final Pattern PATH_PART = Pattern.compile("\\[(\\d+)]|([^.\\[\\]]+)");
 
@@ -48,7 +49,8 @@ public final class FieldErrorCodes {
 		if (constraint == MaxUtf8Bytes.class) {
 			return TOO_LONG;
 		}
-		if (constraint == NativeLanguage.class && violation.getInvalidValue() instanceof String text && text.isBlank()) {
+		if (constraint == NativeLanguage.class && violation.getInvalidValue() instanceof String text
+				&& text.isBlank()) {
 			return REQUIRED;
 		}
 		if (constraint == ContentLanguage.class) {
@@ -61,7 +63,8 @@ public final class FieldErrorCodes {
 		return fromViolations(violations, "");
 	}
 
-	static List<FieldErrorDetail> fromViolations(Collection<? extends ConstraintViolation<?>> violations, String prefix) {
+	static List<FieldErrorDetail> fromViolations(Collection<? extends ConstraintViolation<?>> violations,
+			String prefix) {
 		return reduce(violations.stream()
 				.map(violation -> new FieldErrorDetail(
 						withPrefix(prefix, pathOf(violation)),
@@ -126,9 +129,9 @@ public final class FieldErrorCodes {
 
 	private static int priority(String code) {
 		return switch (code) {
-			case REQUIRED -> 3;
-			case TOO_SHORT, TOO_LONG -> 2;
-			default -> 1;
+		case REQUIRED -> 3;
+		case TOO_SHORT, TOO_LONG -> 2;
+		default -> 1;
 		};
 	}
 

@@ -80,7 +80,7 @@ public class NumericItemType implements ItemType<NumericPayload> {
 			List<StudentQuestion> questions) {
 	}
 
-	@JsonPropertyOrder({"text", "unit"})
+	@JsonPropertyOrder({ "text", "unit" })
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	record StudentQuestion(
 			String text,

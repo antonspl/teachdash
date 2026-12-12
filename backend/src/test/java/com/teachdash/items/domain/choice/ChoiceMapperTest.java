@@ -19,7 +19,7 @@ import com.teachdash.common.StrictJsonTestConfig;
 import com.teachdash.items.domain.ItemPayloadValidator;
 
 @JsonTest
-@Import({ItemPayloadValidator.class, ValidationAutoConfiguration.class, StrictJsonTestConfig.class})
+@Import({ ItemPayloadValidator.class, ValidationAutoConfiguration.class, StrictJsonTestConfig.class })
 class ChoiceMapperTest {
 
 	@Autowired

@@ -41,14 +41,17 @@ public class NormalisationRules {
 			char c = text.charAt(i);
 			if (c == 'ё') {
 				c = 'е';
-			} else if (c == 'Ё') {
+			}
+			else if (c == 'Ё') {
 				c = 'Е';
 			}
 			if (c == 'е' || c == 'Е') {
 				afterE = true;
-			} else if (Character.getType(c) != Character.NON_SPACING_MARK) {
+			}
+			else if (Character.getType(c) != Character.NON_SPACING_MARK) {
 				afterE = false;
-			} else if (afterE && c == '\u0308') {
+			}
+			else if (afterE && c == '\u0308') {
 				continue;
 			}
 			result.append(c);

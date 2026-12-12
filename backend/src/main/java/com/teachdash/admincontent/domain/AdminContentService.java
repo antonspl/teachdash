@@ -22,10 +22,14 @@ import com.teachdash.parts.domain.PartService;
 @Service
 public class AdminContentService {
 
-	public record PartWithItems(Part part, List<Item> items) {
+	public record PartWithItems(
+			Part part,
+			List<Item> items) {
 	}
 
-	public record LessonWithParts(Lesson lesson, List<PartWithItems> parts) {
+	public record LessonWithParts(
+			Lesson lesson,
+			List<PartWithItems> parts) {
 	}
 
 	private final UserRepository users;

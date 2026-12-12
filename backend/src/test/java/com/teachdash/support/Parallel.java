@@ -36,7 +36,8 @@ public final class Parallel {
 				results.add(future.get());
 			}
 			return results;
-		} finally {
+		}
+		finally {
 			executor.shutdownNow();
 		}
 	}

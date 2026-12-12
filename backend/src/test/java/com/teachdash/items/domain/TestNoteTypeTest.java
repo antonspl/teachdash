@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test;
 
 import com.teachdash.items.support.TestNoteType;
 
-
 class TestNoteTypeTest {
 
 	@Test

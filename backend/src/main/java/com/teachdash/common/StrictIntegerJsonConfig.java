@@ -17,7 +17,8 @@ class StrictIntegerJsonConfig {
 	@Bean
 	JsonMapperBuilderCustomizer strictIntegerCustomizer() {
 		return builder -> {
-			for (Class<?> type : new Class<?>[] { BigInteger.class, Integer.class, Integer.TYPE, Long.class, Long.TYPE }) {
+			for (Class<?> type : new Class<?>[] { BigInteger.class, Integer.class, Integer.TYPE, Long.class,
+					Long.TYPE }) {
 				builder.withCoercionConfig(type, config -> config
 						.setCoercion(CoercionInputShape.String, CoercionAction.Fail)
 						.setCoercion(CoercionInputShape.Float, CoercionAction.Fail)

@@ -34,7 +34,8 @@ class ItemMediaRewriterTest {
 	private JsonMapper mapper;
 
 	private ItemMediaRewriter rewriter() {
-		return new ItemMediaRewriter(new ItemTypeRegistry(List.of(new ImageItemType(), new LabelPicturesItemType())), mapper);
+		return new ItemMediaRewriter(new ItemTypeRegistry(List.of(new ImageItemType(), new LabelPicturesItemType())),
+				mapper);
 	}
 
 	@Test

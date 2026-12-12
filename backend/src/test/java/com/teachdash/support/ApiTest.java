@@ -47,8 +47,7 @@ public abstract class ApiTest {
 
 	private static final SecureRandom RANDOM = new SecureRandom();
 
-	private static final PostgreSQLContainer POSTGRES =
-			new PostgreSQLContainer("postgres:17-alpine");
+	private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine");
 
 	/** One media directory per JVM; the media tests empty it before each test and touch nothing else. */
 	private static final String MEDIA_DIR = createMediaDir();
@@ -58,7 +57,8 @@ public abstract class ApiTest {
 			Path dir = Files.createTempDirectory("teachdash-media-test-");
 			Runtime.getRuntime().addShutdownHook(new Thread(() -> deleteRecursively(dir)));
 			return dir.toString();
-		} catch (IOException e) {
+		}
+		catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
 	}
@@ -66,7 +66,8 @@ public abstract class ApiTest {
 	private static void deleteRecursively(Path dir) {
 		try (var paths = Files.walk(dir)) {
 			paths.sorted(java.util.Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
-		} catch (IOException e) {
+		}
+		catch (IOException e) {
 			// best effort at JVM exit
 		}
 	}
@@ -353,7 +354,11 @@ public abstract class ApiTest {
 	}
 
 	/** A course assignment row as stored, read by direct SQL. */
-	public record AssignmentRow(UUID courseId, UUID studentId, UUID teacherId, Instant createdAt) {
+	public record AssignmentRow(
+			UUID courseId,
+			UUID studentId,
+			UUID teacherId,
+			Instant createdAt) {
 	}
 
 	protected List<AssignmentRow> readAssignments() {
@@ -450,7 +455,8 @@ public abstract class ApiTest {
 	}
 
 	/** Inserts an item into a part directly with the given title: version 1, both times the clock time. */
-	protected UUID createItem(UUID teacherId, UUID partId, String type, String payloadJson, int position, String title) {
+	protected UUID createItem(UUID teacherId, UUID partId, String type, String payloadJson, int position,
+			String title) {
 		return createItem(teacherId, partId, type, title, payloadJson, position, 1);
 	}
 
@@ -611,7 +617,8 @@ public abstract class ApiTest {
 		try {
 			return HexFormat.of().formatHex(
 					MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-		} catch (NoSuchAlgorithmException e) {
+		}
+		catch (NoSuchAlgorithmException e) {
 			throw new IllegalStateException(e);
 		}
 	}

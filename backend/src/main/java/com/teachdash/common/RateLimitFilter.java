@@ -90,7 +90,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
 			}
 			return String.format("%02x%02x:%02x%02x:%02x%02x:%02x%02x::/64",
 					bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]);
-		} catch (UnknownHostException e) {
+		}
+		catch (UnknownHostException e) {
 			return remoteAddress;
 		}
 	}
@@ -183,7 +184,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
 					if (current == null && windows.size() >= maxKeys) {
 						if (failOpenWhenFull) {
 							uncounted[0] = true;
-						} else {
+						}
+						else {
 							retryAfter[0] = clampedSeconds(window.getSeconds());
 						}
 						firstHit[0] = mapFullLogDue(now);

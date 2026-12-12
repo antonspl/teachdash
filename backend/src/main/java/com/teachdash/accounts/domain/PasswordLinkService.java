@@ -88,7 +88,8 @@ public class PasswordLinkService {
 				.orElseThrow(() -> new IllegalStateException("Issuer not found: " + issuerId));
 		if (adminIssuer) {
 			tokens.markUnusedAsUsed(userId, now);
-		} else {
+		}
+		else {
 			tokens.markUnusedIssuedByAsUsed(userId, issuerId, now);
 		}
 		try {
@@ -99,7 +100,8 @@ public class PasswordLinkService {
 					purpose,
 					now,
 					now.plus(VALIDITY)));
-		} catch (DuplicateKeyException e) {
+		}
+		catch (DuplicateKeyException e) {
 			throw new ApiException(HttpStatus.CONFLICT, "LINK_CONFLICT");
 		}
 		return baseUrl + "/set-password#token=" + token;
@@ -158,7 +160,8 @@ public class PasswordLinkService {
 			byte[] digest = MessageDigest.getInstance("SHA-256")
 					.digest(token.getBytes(StandardCharsets.UTF_8));
 			return HexFormat.of().formatHex(digest);
-		} catch (NoSuchAlgorithmException e) {
+		}
+		catch (NoSuchAlgorithmException e) {
 			throw new IllegalStateException(e);
 		}
 	}

@@ -109,7 +109,9 @@ public abstract class ShareCopyCourseApiTest extends ShareCopyApiTest {
 		return readLesson(ids.isEmpty() ? UUID.randomUUID() : ids.get(0));
 	}
 
-	protected record FileState(MediaRow row, String bytesSha256) {
+	protected record FileState(
+			MediaRow row,
+			String bytesSha256) {
 	}
 
 	/** A course as stored: titles, payloads, row ids, and the row and the bytes of every file its items link. */

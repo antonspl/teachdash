@@ -142,7 +142,8 @@ class LabelPicturesItemTypeTest {
 		// and in all three every picture has only the keys url (and alt when stored)
 		for (JsonNode node : List.of(typeJson, pickJson, dragJson)) {
 			assertThat(node.get("pictures")).hasSize(2);
-			node.get("pictures").forEach(picture -> assertThat(names(picture)).isSubsetOf("url", "alt").contains("url"));
+			node.get("pictures")
+					.forEach(picture -> assertThat(names(picture)).isSubsetOf("url", "alt").contains("url"));
 			// and no JSON has a mediaId, label, extraLabels, pairs or index key, or a host name
 			assertThat(node.toString()).doesNotContain("mediaId", "\"label\"", "extraLabels", "pairs", "index", "http");
 		}
@@ -161,9 +162,11 @@ class LabelPicturesItemTypeTest {
 				new LabelPicturesPayload("pick",
 						List.of(picture(M1, "ok-one"), new LabelPicture(null, "secret-label-2", null)), null),
 				new LabelPicturesPayload("pick",
-						List.of(picture(M1, "ok-one"), new LabelPicture("secret-888-not-a-uuid", "ok-two", null)), null),
+						List.of(picture(M1, "ok-one"), new LabelPicture("secret-888-not-a-uuid", "ok-two", null)),
+						null),
 				new LabelPicturesPayload("pick",
-						List.of(picture(M1, "ok-one"), new LabelPicture(M2.toString().toUpperCase(), "ok-two", null)), null),
+						List.of(picture(M1, "ok-one"), new LabelPicture(M2.toString().toUpperCase(), "ok-two", null)),
+						null),
 				new LabelPicturesPayload("pick",
 						List.of(picture(M1, "ok-one"), new LabelPicture(M2.toString(), null, null)), null),
 				new LabelPicturesPayload(null, valid, null),

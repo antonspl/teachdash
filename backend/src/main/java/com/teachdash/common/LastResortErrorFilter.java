@@ -28,7 +28,8 @@ class LastResortErrorFilter extends OncePerRequestFilter {
 			FilterChain chain) throws ServletException, IOException {
 		try {
 			chain.doFilter(request, response);
-		} catch (RuntimeException e) {
+		}
+		catch (RuntimeException e) {
 			if (response.isCommitted()) {
 				throw e;
 			}

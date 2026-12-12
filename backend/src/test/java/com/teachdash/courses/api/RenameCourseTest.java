@@ -262,7 +262,8 @@ class RenameCourseTest extends ApiTest {
 		var malformedInvalidResponse = teacher.patch(COURSES + "/not-a-uuid", title(""));
 
 		// then all four responses are 404 NOT_FOUND without errors
-		for (Response response : List.of(foreignResponse, unknownResponse, malformedResponse, malformedInvalidResponse)) {
+		for (Response response : List.of(foreignResponse, unknownResponse, malformedResponse,
+				malformedInvalidResponse)) {
 			response.then().statusCode(404)
 					.body("code", equalTo("NOT_FOUND"))
 					.body("$", not(hasKey("errors")));

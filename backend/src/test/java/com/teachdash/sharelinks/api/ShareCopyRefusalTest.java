@@ -181,7 +181,8 @@ class ShareCopyRefusalTest extends ShareCopyApiTest {
 		MediaRow fileU = image(teacherA, 120, 23);
 		UUID student = createUser("STUDENT", "Анна Иванова", "anna@example.com", STUDENT_PASSWORD, true);
 		assignStudent(teacherA, student);
-		com.teachdash.media.support.AnswerFiles.Row fileR = answerFiles().createImage(student, teacherA, bytes(130, 24), "image/png");
+		com.teachdash.media.support.AnswerFiles.Row fileR = answerFiles().createImage(student, teacherA, bytes(130, 24),
+				"image/png");
 		// and a logged-in teacher B with a course of the same language pair
 		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
 		UUID target = createCourse(teacherB, "My English", "en", "en");
@@ -235,7 +236,8 @@ class ShareCopyRefusalTest extends ShareCopyApiTest {
 		// and a lesson "Quiz" whose item refers in the same way to an answer file R of a student of A
 		UUID student = createUser("STUDENT", "Анна Иванова", "anna@example.com", STUDENT_PASSWORD, true);
 		assignStudent(teacherA, student);
-		com.teachdash.media.support.AnswerFiles.Row fileR = answerFiles().createImage(student, teacherA, bytes(80, 33), "image/png");
+		com.teachdash.media.support.AnswerFiles.Row fileR = answerFiles().createImage(student, teacherA, bytes(80, 33),
+				"image/png");
 		UUID quiz = createLesson(teacherA, course, "Quiz", 2);
 		imageItem(teacherA, createPart(teacherA, quiz, "Questions", 1), fileR.id(), 1);
 		// and a lesson "Payload" whose item has X only in its payload (its item_media row is P)
@@ -508,7 +510,8 @@ class ShareCopyRefusalTest extends ShareCopyApiTest {
 		// when teacher B copies "Greetings" with L1 and, while that request waits for the course lock, the link is regenerated to L2
 		Response regenerated = requestWhileOwnerHoldsCourseLock(course,
 				() -> copyShared(clientB, link1, greetings.lesson(), target),
-				"update share_links set token_hash = ? where lesson_id = ?", TokenHash.sha256Hex(link2), greetings.lesson());
+				"update share_links set token_hash = ? where lesson_id = ?", TokenHash.sha256Hex(link2),
+				greetings.lesson());
 
 		// then the response is the uniform 404, nothing is written, no new stored file remains and usedBytes is unchanged
 		assertUniformNotFound(List.of(regenerated));

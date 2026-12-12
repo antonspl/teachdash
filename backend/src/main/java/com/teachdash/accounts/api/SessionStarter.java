@@ -20,8 +20,7 @@ import jakarta.servlet.http.HttpSession;
 @Component
 public class SessionStarter {
 
-	private final HttpSessionSecurityContextRepository contextRepository =
-			new HttpSessionSecurityContextRepository();
+	private final HttpSessionSecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
 	private final CsrfAuthenticationStrategy csrfStrategy;
 
 	SessionStarter(CsrfTokenRepository csrfTokenRepository) {

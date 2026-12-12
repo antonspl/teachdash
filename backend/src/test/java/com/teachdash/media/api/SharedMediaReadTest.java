@@ -70,7 +70,10 @@ class SharedMediaReadTest extends MediaApiTest {
 		return "\"" + file.sha256() + "\"";
 	}
 
-	private record Placed(UUID lesson, UUID part, UUID item) {
+	private record Placed(
+			UUID lesson,
+			UUID part,
+			UUID item) {
 	}
 
 	/** An item for the file in a new part of the lesson, written directly with its item_media row. */
@@ -207,7 +210,8 @@ class SharedMediaReadTest extends MediaApiTest {
 		// when teacher B requests F4, F5, F6, F7, F8, each also with If-None-Match of its ETag
 		Map<String, Response> denied = new LinkedHashMap<>();
 		Map<String, String> etags = Map.of(
-				"F4", etagOf(f4), "F5", etagOf(f5), "F6", etagOf(f6), "F7", "\"" + f7.sha256() + "\"", "F8", etagOf(f8));
+				"F4", etagOf(f4), "F5", etagOf(f5), "F6", etagOf(f6), "F7", "\"" + f7.sha256() + "\"", "F8",
+				etagOf(f8));
 		Map<String, UUID> ids = Map.of("F4", f4.id(), "F5", f5.id(), "F6", f6.id(), "F7", f7.id(), "F8", f8.id());
 		for (String name : List.of("F4", "F5", "F6", "F7", "F8")) {
 			denied.put(name, reader.get(MEDIA + ids.get(name)));
@@ -251,7 +255,8 @@ class SharedMediaReadTest extends MediaApiTest {
 		// then B, C in the new session and D get the uniform 404, and the ended session gets 401
 		assertEquals(404, unknownPreview.statusCode());
 		assertUniformNotFound(teacherB,
-				Map.of("B", bRead, "B with If-None-Match", bReadMatching, "C new session", newCRead, "D", dRead), f1.contentType());
+				Map.of("B", bRead, "B with If-None-Match", bReadMatching, "C new session", newCRead, "D", dRead),
+				f1.contentType());
 		assertEquals(401, endedSession.statusCode());
 		assertEquals("UNAUTHENTICATED", endedSession.jsonPath().getString("code"));
 	}

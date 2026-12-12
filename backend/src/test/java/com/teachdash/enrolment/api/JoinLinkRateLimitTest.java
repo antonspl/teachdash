@@ -136,7 +136,8 @@ class JoinLinkRateLimitTest extends ApiTest {
 		// when a client joins through the link with an unknown token twice from one IPv6 address, then from another address in the same /64, and then from an address in a different /64
 		var first = clientFrom("2001:db8:11:1::1").post(JOIN, joinBody("unknown-token-value", "x@example.com"));
 		var second = clientFrom("2001:db8:11:1::1").post(JOIN, joinBody("unknown-token-value", "x@example.com"));
-		var third = clientFrom("2001:db8:11:1:aaaa:bbbb:cccc:dddd").post(JOIN, joinBody("unknown-token-value", "x@example.com"));
+		var third = clientFrom("2001:db8:11:1:aaaa:bbbb:cccc:dddd").post(JOIN,
+				joinBody("unknown-token-value", "x@example.com"));
 		var fourth = clientFrom("2001:db8:11:2::1").post(JOIN, joinBody("unknown-token-value", "x@example.com"));
 
 		// then the first two responses are 410, the third is 429 with code RATE_LIMITED, and the fourth is 410
@@ -153,7 +154,8 @@ class JoinLinkRateLimitTest extends ApiTest {
 		// when a client requests the preview twice from one IPv6 address, then from another address in the same /64, and then from a different /64
 		var first = clientFrom("2001:db8:12:1::1").post(PREVIEW, Map.of("token", "unknown-token-value"));
 		var second = clientFrom("2001:db8:12:1::1").post(PREVIEW, Map.of("token", "unknown-token-value"));
-		var third = clientFrom("2001:db8:12:1:aaaa:bbbb:cccc:dddd").post(PREVIEW, Map.of("token", "unknown-token-value"));
+		var third = clientFrom("2001:db8:12:1:aaaa:bbbb:cccc:dddd").post(PREVIEW,
+				Map.of("token", "unknown-token-value"));
 		var fourth = clientFrom("2001:db8:12:2::1").post(PREVIEW, Map.of("token", "unknown-token-value"));
 
 		// then the third is 429 with code RATE_LIMITED and the others are not

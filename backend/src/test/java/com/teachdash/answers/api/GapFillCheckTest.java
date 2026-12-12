@@ -26,7 +26,8 @@ class GapFillCheckTest extends AnswersApiTest {
 	void everyGapMatchedByAnyOfItsAcceptedAnswersIsCorrect() {
 		// given a logged-in student with an open lesson holding an English gap-fill item "The ___ sat on the ___." with the gaps ("cat", "kitty") and ("mat", "rug", "carpet")
 		Open open = openGapFillFor(createTeacher("a@example.com", TEACHER_PASSWORD), "English B1", "en", "en",
-				"Anna", "anna@example.com", "The ___ sat on the ___.", gap("cat", "kitty"), gap("mat", "rug", "carpet"));
+				"Anna", "anna@example.com", "The ___ sat on the ___.", gap("cat", "kitty"),
+				gap("mat", "rug", "carpet"));
 		TestClient student = loggedInAs("anna@example.com");
 
 		// when the student submits ["cat", "mat"], ["kitty", "carpet"], and ["kitty", "rug"]

@@ -33,7 +33,8 @@ class AuthController {
 			@Valid @RequestBody LoginRequest request,
 			HttpServletRequest httpRequest,
 			HttpServletResponse httpResponse) {
-		User user = accounts.authenticate(request.email(), request.password(), RateLimitFilter.ipKey(httpRequest.getRemoteAddr()));
+		User user = accounts.authenticate(request.email(), request.password(),
+				RateLimitFilter.ipKey(httpRequest.getRemoteAddr()));
 		sessionStarter.start(user, httpRequest, httpResponse);
 		return UserResponse.of(user);
 	}

@@ -23,7 +23,6 @@ public interface UserRepository extends CrudRepository<User, UUID> {
 	@Query("select * from users where id = :id and active for update")
 	Optional<User> findActiveByIdForUpdate(@Param("id") UUID id);
 
-
 	boolean existsByRole(Role role);
 
 	boolean existsByIdAndRole(UUID id, Role role);

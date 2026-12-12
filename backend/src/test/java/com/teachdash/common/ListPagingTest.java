@@ -99,7 +99,8 @@ class ListPagingTest extends ApiTest {
 
 		// when the admin lists teachers, and the teacher lists students and courses, each with the bad values
 		// then every response is 400 VALIDATION_FAILED with the exact error and no body contains "abc"
-		for (var call : List.of(Map.entry(admin, TEACHERS), Map.entry(teacher, STUDENTS), Map.entry(teacher, COURSES))) {
+		for (var call : List.of(Map.entry(admin, TEACHERS), Map.entry(teacher, STUDENTS),
+				Map.entry(teacher, COURSES))) {
 			TestClient client = call.getKey();
 			String path = call.getValue();
 			assertRejected(client.getWithQuery(path, "page", "-1"), "page", "INVALID_FORMAT");
@@ -124,7 +125,8 @@ class ListPagingTest extends ApiTest {
 		TestClient teacher = loggedInAs("teacher@example.com");
 
 		// when the admin lists teachers, and the teacher lists students and courses, each with q of 201 and then 200 letters
-		for (var call : List.of(Map.entry(admin, TEACHERS), Map.entry(teacher, STUDENTS), Map.entry(teacher, COURSES))) {
+		for (var call : List.of(Map.entry(admin, TEACHERS), Map.entry(teacher, STUDENTS),
+				Map.entry(teacher, COURSES))) {
 			TestClient client = call.getKey();
 			String path = call.getValue();
 			Response tooLong = client.getWithQuery(path, "q", "Ж".repeat(201));

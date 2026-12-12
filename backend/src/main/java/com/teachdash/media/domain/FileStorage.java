@@ -9,7 +9,9 @@ import java.util.stream.Stream;
 public interface FileStorage {
 
 	/** Size and sha256 (lower-case hex) of the stored bytes, computed while streaming. */
-	record Stored(long sizeBytes, String sha256) {
+	record Stored(
+			long sizeBytes,
+			String sha256) {
 	}
 
 	/** Reads {@code content} to its end and closes it. */
@@ -23,7 +25,10 @@ public interface FileStorage {
 	boolean exists(String key);
 
 	/** A stored object: its key relative to the root with forward slashes, its size and its last-modified time. */
-	record StoredObject(String key, long sizeBytes, Instant lastModified) {
+	record StoredObject(
+			String key,
+			long sizeBytes,
+			Instant lastModified) {
 	}
 
 	/** Every stored object, temporary files included; the caller closes the stream. */

@@ -136,7 +136,8 @@ class ItemPayloadTest extends ItemApiTest {
 
 		// when teacher A adds items of the type test-note with a NUL in text, a NUL in hint and a lone high surrogate in text
 		var nulInText = setup.client().post(setup.items(), raw("test-note", "{\"text\": \"a\\u0000b\"}"));
-		var nulInHint = setup.client().post(setup.items(), raw("test-note", "{\"text\": \"ok\", \"hint\": \"a\\u0000\"}"));
+		var nulInHint = setup.client().post(setup.items(),
+				raw("test-note", "{\"text\": \"ok\", \"hint\": \"a\\u0000\"}"));
 		var surrogate = setup.client().post(setup.items(), raw("test-note", "{\"text\": \"a\\ud800b\"}"));
 
 		// then every response is 400 VALIDATION_FAILED with payload INVALID_FORMAT only
@@ -246,7 +247,8 @@ class ItemPayloadTest extends ItemApiTest {
 		var setup = teacherWithPart();
 
 		// when teacher A adds an item of the type test-note with the payload {"hint": "Ok", "extra": {"deep": [1]}}
-		var response = setup.client().post(setup.items(), raw("test-note", "{\"hint\": \"Ok\", \"extra\": {\"deep\": [1]}}"));
+		var response = setup.client().post(setup.items(),
+				raw("test-note", "{\"hint\": \"Ok\", \"extra\": {\"deep\": [1]}}"));
 
 		// then the response is 400 VALIDATION_FAILED with payload UNKNOWN_FIELD only
 		assertValidation(response, error("payload", "UNKNOWN_FIELD"));
@@ -263,7 +265,8 @@ class ItemPayloadTest extends ItemApiTest {
 		var setup = teacherWithPart();
 
 		// when teacher A adds an item with the body {"type": "test-note", "payload": {"text": "Hi"}, "extra": 1}
-		var response = setup.client().post(setup.items(), "{\"type\": \"test-note\", \"payload\": {\"text\": \"Hi\"}, \"extra\": 1}");
+		var response = setup.client().post(setup.items(),
+				"{\"type\": \"test-note\", \"payload\": {\"text\": \"Hi\"}, \"extra\": 1}");
 
 		// then the response is 201 and the payload is {"text": "Hi"}
 		response.then().statusCode(201).body("payload", equalTo(Map.of("text", "Hi")));
@@ -319,8 +322,10 @@ class ItemPayloadTest extends ItemApiTest {
 		List<Response> overflowing = List.of(
 				setup.client().post(setup.items(), raw("test-note", "{\"text\": \"ok\", \"rating\": 2147483648}")),
 				setup.client().post(setup.items(), raw("test-note", "{\"text\": \"ok\", \"rating\": -2147483649}")),
-				setup.client().post(setup.items(), raw("test-note", "{\"text\": \"ok\", \"rating\": 99999999999999999999}")));
-		var maximum = setup.client().post(setup.items(), raw("test-note", "{\"text\": \"ok\", \"rating\": 2147483647}"));
+				setup.client().post(setup.items(),
+						raw("test-note", "{\"text\": \"ok\", \"rating\": 99999999999999999999}")));
+		var maximum = setup.client().post(setup.items(),
+				raw("test-note", "{\"text\": \"ok\", \"rating\": 2147483647}"));
 		// and then edits that item (version 1) with a version of 99999999999999999999
 		String itemPath = item(setup.course(), setup.lesson(), setup.part(), maximum.jsonPath().getString("id"));
 		var hugeVersion = setup.client().patch(itemPath, editBody("99999999999999999999", "{\"text\": \"New\"}"));
@@ -335,7 +340,8 @@ class ItemPayloadTest extends ItemApiTest {
 		assertValidation(hugeVersion, error("version", "INVALID_TYPE"));
 		assertEquals("ok", storedText(setup.part(), 1));
 		// and the stored rating is still 2147483647 and the version is still 1
-		assertTrue(storedPayloadEquals(UUID.fromString(maximum.jsonPath().getString("id")), "{\"text\": \"ok\", \"rating\": 2147483647}"));
+		assertTrue(storedPayloadEquals(UUID.fromString(maximum.jsonPath().getString("id")),
+				"{\"text\": \"ok\", \"rating\": 2147483647}"));
 		long storedVersion = jdbc.sql("select version from items where id = :id")
 				.param("id", UUID.fromString(maximum.jsonPath().getString("id")))
 				.query(Long.class)
@@ -374,7 +380,8 @@ class ItemPayloadTest extends ItemApiTest {
 		// when teacher A adds items with the payloads {"text": "ok", "secretKey": "a\u0000"} and {"text": "ok", "secretKey": "a\ud800"}
 		List<Response> responses = List.of(
 				setup.client().post(setup.items(), raw("test-note", "{\"text\": \"ok\", \"secretKey\": \"a\\u0000\"}")),
-				setup.client().post(setup.items(), raw("test-note", "{\"text\": \"ok\", \"secretKey\": \"a\\ud800\"}")));
+				setup.client().post(setup.items(),
+						raw("test-note", "{\"text\": \"ok\", \"secretKey\": \"a\\ud800\"}")));
 
 		// then both responses are 400 VALIDATION_FAILED with payload INVALID_FORMAT only
 		for (Response response : responses) {

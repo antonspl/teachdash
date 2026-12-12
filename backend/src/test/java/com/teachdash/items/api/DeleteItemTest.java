@@ -123,7 +123,8 @@ class DeleteItemTest extends ItemApiTest {
 		// then the response is 204 with an empty body
 		response.then().statusCode(204).body(emptyOrNullString());
 		// and "Два" is no longer stored
-		assertEquals(0, jdbc.sql("select count(*) from items where id = :id").param("id", ids.get(1)).query(Long.class).single());
+		assertEquals(0, jdbc.sql("select count(*) from items where id = :id").param("id", ids.get(1)).query(Long.class)
+				.single());
 		// and "Разминка" has "Один", "Три", "Четыре" at the positions 1, 2, 3, all with updatedAt T and version 1
 		var stored = storedItems(warmUp);
 		assertEquals(List.of("Один", "Три", "Четыре"), stored.stream().map(StoredItem::text).toList());
@@ -299,7 +300,8 @@ class DeleteItemTest extends ItemApiTest {
 		for (int index : new int[] { 1, 3, 6, 10 }) {
 			TestClient client = setup.client().snapshot();
 			UUID id = ids.get(index - 1);
-			calls.add(() -> client.patch(itemPath(setup.course(), setup.lesson(), setup.part(), id) + "/position", position(1)));
+			calls.add(() -> client.patch(itemPath(setup.course(), setup.lesson(), setup.part(), id) + "/position",
+					position(1)));
 		}
 		List<Response> responses = Parallel.run(calls);
 
@@ -403,7 +405,8 @@ class DeleteItemTest extends ItemApiTest {
 			assertTrue(response.statusCode() == 204 || response.statusCode() == 404);
 		}
 		// and the part is not stored
-		assertEquals(0, jdbc.sql("select count(*) from parts where id = :id").param("id", setup.part()).query(Long.class).single());
+		assertEquals(0, jdbc.sql("select count(*) from parts where id = :id").param("id", setup.part())
+				.query(Long.class).single());
 		// and no item row references it
 		assertEquals(0, countItems(setup.part()));
 	}

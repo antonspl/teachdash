@@ -159,7 +159,8 @@ class AnswerPhotoHeaderTest extends MediaApiTest {
 
 		// when Anna uploads each of them
 		Map<String, Response> responses = new LinkedHashMap<>();
-		files.forEach((name, bytes) -> responses.put(name, upload(client, name.contains("WebP") ? "image/webp" : "image/jpeg", bytes)));
+		files.forEach((name, bytes) -> responses.put(name,
+				upload(client, name.contains("WebP") ? "image/webp" : "image/jpeg", bytes)));
 
 		// then every response is 201 image with the content type, one row per file for Anna and the storage holds the uploaded bytes
 		for (Map.Entry<String, Response> entry : responses.entrySet()) {
@@ -167,7 +168,8 @@ class AnswerPhotoHeaderTest extends MediaApiTest {
 			Response response = entry.getValue();
 			assertEquals(201, response.statusCode(), name);
 			assertEquals("image", response.jsonPath().getString("kind"), name);
-			assertEquals(name.contains("WebP") ? "image/webp" : "image/jpeg", response.jsonPath().getString("contentType"), name);
+			assertEquals(name.contains("WebP") ? "image/webp" : "image/jpeg",
+					response.jsonPath().getString("contentType"), name);
 			Row row = answerFiles().find(UUID.fromString(response.jsonPath().getString("id"))).orElseThrow();
 			assertEquals(anna, row.studentId(), name);
 			assertArrayEquals(files.get(name), storedBytes(row.storageKey()), name);

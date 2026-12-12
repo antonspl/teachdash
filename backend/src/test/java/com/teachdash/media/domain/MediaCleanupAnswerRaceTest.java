@@ -72,7 +72,11 @@ class MediaCleanupAnswerRaceTest extends MediaCleanupTestBase {
 		return false;
 	}
 
-	private record Outcome(boolean firstWaited, boolean secondWaited, Response submit, Throwable runFailure) {
+	private record Outcome(
+			boolean firstWaited,
+			boolean secondWaited,
+			Response submit,
+			Throwable runFailure) {
 	}
 
 	private Throwable runCatching() {
@@ -86,7 +90,8 @@ class MediaCleanupAnswerRaceTest extends MediaCleanupTestBase {
 	}
 
 	/** Holds the teacher's row lock, starts the two in the given order, waits for each to queue, releases the lock. */
-	private Outcome race(UUID teacher, boolean runFirst, TestClient client, String answerPath, UUID mediaId) throws Exception {
+	private Outcome race(UUID teacher, boolean runFirst, TestClient client, String answerPath, UUID mediaId)
+			throws Exception {
 		ExecutorService pool = Executors.newFixedThreadPool(2);
 		try (Connection holder = dataSource.getConnection()) {
 			holder.setAutoCommit(false);
@@ -117,7 +122,8 @@ class MediaCleanupAnswerRaceTest extends MediaCleanupTestBase {
 				secondWaited = awaitWaiters(holderPid, 2, run, submit);
 			}
 			holder.rollback();
-			return new Outcome(firstWaited, secondWaited, submit.get(30, TimeUnit.SECONDS), run.get(30, TimeUnit.SECONDS));
+			return new Outcome(firstWaited, secondWaited, submit.get(30, TimeUnit.SECONDS),
+					run.get(30, TimeUnit.SECONDS));
 		}
 		finally {
 			pool.shutdownNow();
@@ -136,8 +142,10 @@ class MediaCleanupAnswerRaceTest extends MediaCleanupTestBase {
 		jdbc.sql("insert into lesson_access (course_id, student_id, lesson_id, opened_at) values (:c, :s, :l, :now)")
 				.param("c", place.course()).param("s", anna).param("l", place.lesson())
 				.param("now", Timestamp.from(Instant.now(clock))).update();
-		UUID item = createItem(teacher, place.part(), "voice-recording", "{\"prompt\":\"Read.\",\"timeLimitSeconds\":60}", 1);
-		String path = "/api/student/courses/" + place.course() + "/lessons/" + place.lesson() + "/items/" + item + "/answer";
+		UUID item = createItem(teacher, place.part(), "voice-recording",
+				"{\"prompt\":\"Read.\",\"timeLimitSeconds\":60}", 1);
+		String path = "/api/student/courses/" + place.course() + "/lessons/" + place.lesson() + "/items/" + item
+				+ "/answer";
 		TestClient client = loggedInAs("anna@example.com");
 		Instant old = Instant.now(clock).minus(OLD);
 		Row forRunFirst = answerFiles().create(anna, teacher, RecordingFixtures.webm(300), "audio/webm", old);

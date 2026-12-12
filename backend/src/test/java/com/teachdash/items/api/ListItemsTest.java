@@ -30,7 +30,8 @@ class ListItemsTest extends ItemApiTest {
 		String third = "Прочитайте текст вслух: ёж & ёлка.";
 		createItem(setup.teacher(), setup.part(), "test-note", "Немного теории", "{\"text\": \"" + third + "\"}", 3, 3);
 		createItem(setup.teacher(), setup.part(), "test-note", "{\"text\": \"Hi\"}", 1);
-		createItem(setup.teacher(), setup.part(), "test-note", "{\"text\": \"Read the story aloud.\"}", 2, "Reading aloud");
+		createItem(setup.teacher(), setup.part(), "test-note", "{\"text\": \"Read the story aloud.\"}", 2,
+				"Reading aloud");
 
 		// when teacher A lists the items of the part
 		var response = setup.client().get(setup.items());

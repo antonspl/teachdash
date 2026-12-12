@@ -86,7 +86,8 @@ class AnswerFileReadTest extends MediaApiTest {
 		UUID part = createPart(teacher, lesson, "Warm-up", 1);
 		for (UUID student : students) {
 			assignCourse(course, student);
-			jdbc.sql("insert into lesson_access (course_id, student_id, lesson_id, opened_at) values (:c, :s, :l, :now)")
+			jdbc.sql(
+					"insert into lesson_access (course_id, student_id, lesson_id, opened_at) values (:c, :s, :l, :now)")
 					.param("c", course).param("s", student).param("l", lesson)
 					.param("now", Timestamp.from(Instant.now(clock))).update();
 		}

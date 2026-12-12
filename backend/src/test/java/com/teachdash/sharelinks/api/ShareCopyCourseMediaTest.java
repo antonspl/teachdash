@@ -43,7 +43,8 @@ class ShareCopyCourseMediaTest extends ShareCopyCourseApiTest {
 			UUID part = createPart(teacherId, lesson, "Part", 1);
 			if ("audio".equals(file.kind())) {
 				audioItem(teacherId, part, file.id(), 1);
-			} else {
+			}
+			else {
 				imageItem(teacherId, part, file.id(), 1);
 			}
 			position++;
@@ -73,7 +74,8 @@ class ShareCopyCourseMediaTest extends ShareCopyCourseApiTest {
 		List<String> newKeys = storedKeys().stream().filter(key -> !keysBefore.contains(key)).toList();
 
 		// then exactly one response is 201, the other three are 409 with code TITLE_TAKEN, none is 500
-		assertEquals(1, responses.stream().filter(response -> response.statusCode() == 201).count(), statuses(responses));
+		assertEquals(1, responses.stream().filter(response -> response.statusCode() == 201).count(),
+				statuses(responses));
 		for (Response response : responses) {
 			assertFalse(response.statusCode() == 500, statuses(responses));
 			if (response.statusCode() != 201) {
@@ -140,8 +142,10 @@ class ShareCopyCourseMediaTest extends ShareCopyCourseApiTest {
 		assertEquals(before, after);
 		assertEquals(4300, usedB);
 		// and of teacher E's responses exactly 2 are 201 and 4 are 409 MEDIA_QUOTA_EXCEEDED, none is 500
-		assertEquals(2, responses.stream().filter(response -> response.statusCode() == 201).count(), statuses(responses));
-		assertEquals(4, responses.stream().filter(response -> response.statusCode() == 409).count(), statuses(responses));
+		assertEquals(2, responses.stream().filter(response -> response.statusCode() == 201).count(),
+				statuses(responses));
+		assertEquals(4, responses.stream().filter(response -> response.statusCode() == 409).count(),
+				statuses(responses));
 		for (Response response : responses) {
 			assertFalse(response.statusCode() == 500, statuses(responses));
 			if (response.statusCode() == 409) {
@@ -268,7 +272,8 @@ class ShareCopyCourseMediaTest extends ShareCopyCourseApiTest {
 		assertCompleteCopiesOf(teacherB, fileP, fileQ);
 		assertEquals(500, usedBytes(teacherB));
 		// and P is not pre-copied: it is opened again and streamed again under the locks
-		assertEquals(2, failing.opens().stream().filter(fileP.storageKey()::equals).count(), "opens " + failing.opens());
+		assertEquals(2, failing.opens().stream().filter(fileP.storageKey()::equals).count(),
+				"opens " + failing.opens());
 		assertEquals(midStream ? 3 : 2, failing.puts().size(), "puts " + failing.puts());
 		// and no half-written key is left behind
 		assertEquals(keysBefore + 2, storedKeys().size());

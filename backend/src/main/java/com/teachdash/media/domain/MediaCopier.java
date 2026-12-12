@@ -116,7 +116,10 @@ public class MediaCopier {
 	}
 
 	/** A stored copy made before any row lock; reused by {@link #copy} when the source file is unchanged. */
-	private record PreCopy(MediaFile source, String key, FileStorage.Stored stored) {
+	private record PreCopy(
+			MediaFile source,
+			String key,
+			FileStorage.Stored stored) {
 
 		boolean matches(MediaFile file) {
 			return source.id().equals(file.id())
@@ -340,7 +343,10 @@ public class MediaCopier {
 	}
 
 	/** A new storage key and the ids of the file it is a copy of; the key itself is never logged. */
-	private record Written(UUID sourceId, UUID newId, String key) {
+	private record Written(
+			UUID sourceId,
+			UUID newId,
+			String key) {
 	}
 
 	private void deleteQuietly(String key, UUID sourceId) {

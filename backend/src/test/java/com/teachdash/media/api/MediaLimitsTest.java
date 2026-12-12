@@ -220,7 +220,8 @@ class MediaLimitsTest extends MediaApiTest {
 		Properties properties = new Properties();
 		try (Reader reader = Files.newBufferedReader(Path.of("src/main/resources/application.properties"))) {
 			properties.load(reader);
-		} catch (IOException e) {
+		}
+		catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
 		return properties;

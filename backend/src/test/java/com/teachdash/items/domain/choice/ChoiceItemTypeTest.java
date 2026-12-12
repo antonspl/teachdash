@@ -124,7 +124,8 @@ class ChoiceItemTypeTest {
 				questionWith("Pick verbs.", true, option("run", true), option("walk", true), option("table", false)));
 		var russian = payload(
 				question("Столица России?", option("Москва", true), option("Ёж", false)),
-				questionWith("Выберите глаголы.", true, option("бежать", true), option("идти", true), option("стол", false)));
+				questionWith("Выберите глаголы.", true, option("бежать", true), option("идти", true),
+						option("стол", false)));
 
 		// when each payload's student view is serialised to JSON with the application's JSON mapper
 		String englishJson = mapper.writeValueAsString(type.studentView(english));

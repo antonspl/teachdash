@@ -170,7 +170,8 @@ class TeacherAnswersTest extends AnswersReadApiTest {
 		UUID greetingsItem = open.item();
 		UUID boris = assignedStudent(open.teacher(), open.course(), "Борис", "boris@example.com");
 		UUID food = createLesson(open.teacher(), open.course(), "Food", 2);
-		UUID foodItem = createGapFillItem(open.teacher(), createPart(open.teacher(), food, "Eat", 1), "Dogs", 1, 1, gap("dog"));
+		UUID foodItem = createGapFillItem(open.teacher(), createPart(open.teacher(), food, "Eat", 1), "Dogs", 1, 1,
+				gap("dog"));
 		UUID travel = createLesson(open.teacher(), open.course(), "Travel", 3);
 		// and Anna answered both items and "Борис" answered the item of "Greetings"
 		createAnswer(open.student(), greetingsItem, "wrong", "[\"zqanna1\"]");

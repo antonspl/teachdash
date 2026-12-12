@@ -36,7 +36,8 @@ class PhotoAnswerStudentReadTest extends StudentContentApiTest {
 		UUID lesson = createLesson(teacher, course, "Homework", 1);
 		UUID part = createPart(teacher, lesson, "Writing", 1);
 		createItem(teacher, part, "photo-answer", "{\"prompt\":\"Photograph it.\",\"maxPhotos\":3}", 1, "English");
-		createItem(teacher, part, "photo-answer", "{\"prompt\":\"Сфотографируйте «ёлку».\",\"maxPhotos\":5}", 2, "Русский");
+		createItem(teacher, part, "photo-answer", "{\"prompt\":\"Сфотографируйте «ёлку».\",\"maxPhotos\":5}", 2,
+				"Русский");
 		createAccess(course, anna, lesson);
 		TestClient student = loggedInAs("anna@example.com");
 

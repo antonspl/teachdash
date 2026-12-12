@@ -32,6 +32,7 @@ public class OptionalTitle {
 		return FieldErrorCodes.fromViolations(validator.validate(new Holder(normalised)));
 	}
 
-	private record Holder(@Title String title) {
+	private record Holder(
+			@Title String title) {
 	}
 }

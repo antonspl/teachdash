@@ -118,8 +118,8 @@ class NumericItemTypeTest {
 			// and the JSON has no answer or tolerance property name and none of the number strings as a value
 			assertThat(json).doesNotContain("answer", "tolerance");
 			for (JsonNode entry : questions) {
-				entry.propertyNames().forEach(name ->
-						assertThat(entry.get(name).asString()).isNotIn("100", "0.125", "343.5", "1.25", "8"));
+				entry.propertyNames().forEach(
+						name -> assertThat(entry.get(name).asString()).isNotIn("100", "0.125", "343.5", "1.25", "8"));
 			}
 		}
 		// and every text and unit appears exactly
@@ -136,7 +136,8 @@ class NumericItemTypeTest {
 	void theStudentViewOfCorruptDataThrows() {
 		// given payload records built directly: a null questions list, a null question and a question with a null text
 		var nullList = new NumericPayload(null);
-		var nullQuestion = new NumericPayload(Arrays.asList(null, question("вопрос-text", "777.123", "5.55", "юнит-unit")));
+		var nullQuestion = new NumericPayload(
+				Arrays.asList(null, question("вопрос-text", "777.123", "5.55", "юнит-unit")));
 		var nullText = new NumericPayload(List.of(question(null, "123.456", "9.87", "секрет-unit")));
 
 		// when studentView is called with each payload

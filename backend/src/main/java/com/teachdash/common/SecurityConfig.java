@@ -57,7 +57,8 @@ class SecurityConfig {
 						.requestMatchers("/api/teacher/**").hasRole("TEACHER")
 						.requestMatchers("/api/student/**").hasRole("STUDENT")
 						.requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/password-links",
-								"/api/join-links/preview", "/api/join-links/join").permitAll()
+								"/api/join-links/preview", "/api/join-links/join")
+						.permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/languages").permitAll()
 						.requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
 						.anyRequest().authenticated())
@@ -68,10 +69,10 @@ class SecurityConfig {
 				.requestCache(cache -> cache.requestCache(new NullRequestCache()))
 				.logout(AbstractHttpConfigurer::disable)
 				.exceptionHandling(errors -> errors
-						.authenticationEntryPoint((request, response, exception) ->
-								ProblemJson.write(response, 401, "Unauthorized", "UNAUTHENTICATED"))
-						.accessDeniedHandler((request, response, exception) ->
-								ProblemJson.write(response, 403, "Forbidden", deniedCode(exception))))
+						.authenticationEntryPoint((request, response, exception) -> ProblemJson.write(response, 401,
+								"Unauthorized", "UNAUTHENTICATED"))
+						.accessDeniedHandler((request, response, exception) -> ProblemJson.write(response, 403,
+								"Forbidden", deniedCode(exception))))
 				.build();
 	}
 

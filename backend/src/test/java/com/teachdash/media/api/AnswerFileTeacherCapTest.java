@@ -47,7 +47,8 @@ class AnswerFileTeacherCapTest extends MediaApiTest {
 				.body("$", not(hasKey("limitBytes")))
 				.body("$", not(hasKey("errors")));
 		for (Map.Entry<String, Object> entry : response.jsonPath().<String, Object>getMap("$").entrySet()) {
-			assertFalse(entry.getValue() instanceof Number && !entry.getKey().equals("status"), "number in " + entry.getKey());
+			assertFalse(entry.getValue() instanceof Number && !entry.getKey().equals("status"),
+					"number in " + entry.getKey());
 		}
 		assertEquals(List.of(), answerFiles().tempFiles());
 	}
@@ -77,7 +78,8 @@ class AnswerFileTeacherCapTest extends MediaApiTest {
 		long rowsAfterFirst = countRows("media_files");
 		int keysAfterFirst = answerFiles().storedKeys().size();
 		Response second = upload(vera, 100);
-		long cap = jdbc.sql("select coalesce(sum(size_bytes), 0) from media_files where student_id is not null and teacher_id = :teacher")
+		long cap = jdbc.sql(
+				"select coalesce(sum(size_bytes), 0) from media_files where student_id is not null and teacher_id = :teacher")
 				.param("teacher", teacherA).query(Long.class).single();
 		long rowsAfterSecond = countRows("media_files");
 		int keysAfterSecond = answerFiles().storedKeys().size();
@@ -144,7 +146,8 @@ class AnswerFileTeacherCapTest extends MediaApiTest {
 		long rowsAfterFirst = countRows("media_files");
 		int keysAfterFirst = answerFiles().storedKeys().size();
 		Response second = upload(vera, 101);
-		long total = jdbc.sql("select coalesce(sum(size_bytes), 0) from media_files where student_id is not null and teacher_id = :teacher")
+		long total = jdbc.sql(
+				"select coalesce(sum(size_bytes), 0) from media_files where student_id is not null and teacher_id = :teacher")
 				.param("teacher", teacherA).query(Long.class).single();
 		Response third = upload(vera, 100);
 

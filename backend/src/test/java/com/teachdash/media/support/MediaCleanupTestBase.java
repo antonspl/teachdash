@@ -165,7 +165,10 @@ public abstract class MediaCleanupTestBase extends MediaApiTest {
 	}
 
 	/** A course, lesson and part of the teacher. */
-	protected record Place(UUID course, UUID lesson, UUID part) {
+	protected record Place(
+			UUID course,
+			UUID lesson,
+			UUID part) {
 	}
 
 	protected Place place(UUID teacherId) {

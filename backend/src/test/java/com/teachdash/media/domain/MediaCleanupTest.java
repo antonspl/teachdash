@@ -247,7 +247,8 @@ class MediaCleanupTest extends MediaCleanupTestBase {
 			firstLines = log.infoMessages(SERVICE);
 		}
 		boolean rowsGone = !rowExists(x.id()) && !rowExists(y.id()) && !rowExists(z.id());
-		boolean bytesAfterFirst = bytesExist(x.storageKey()) && !bytesExist(y.storageKey()) && !bytesExist(z.storageKey());
+		boolean bytesAfterFirst = bytesExist(x.storageKey()) && !bytesExist(y.storageKey())
+				&& !bytesExist(z.storageKey());
 		failing.repair();
 		List<String> secondLines;
 		try (LogCapture log = new LogCapture()) {
@@ -368,7 +369,8 @@ class MediaCleanupTest extends MediaCleanupTestBase {
 		MediaRow sixDays = storedFile(teacher, 100, Duration.ofDays(6));
 		MediaRow sevenDays = storedFile(teacher, 100, Duration.ofDays(7).plusMinutes(1));
 		// when a run happens
-		try (ConfigurableApplicationContext app = startApplication(Map.of("teachdash.media.cleanup.enabled", "false"))) {
+		try (ConfigurableApplicationContext app = startApplication(
+				Map.of("teachdash.media.cleanup.enabled", "false"))) {
 			app.getBean(MediaCleanupService.class).run();
 		}
 		// then the grace is 7 days: the 6 days old file stays and the other is deleted

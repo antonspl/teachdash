@@ -63,7 +63,8 @@ class SharePreviewErrorTest extends SharePreviewApiTest {
 		// then all ten responses are 404 with code NOT_FOUND, no errors property, bodies equal apart from instance, no ETag
 		assertEquals(10, responses.size());
 		// and none contains a title, a teacher name or a language
-		assertUniformNotFound(responses, "English B1", "Français", "Greetings", "Литература", "Басни", "Deutsch", "Ольга", "Игорь",
+		assertUniformNotFound(responses, "English B1", "Français", "Greetings", "Литература", "Басни", "Deutsch",
+				"Ольга", "Игорь",
 				"\"en\"", "\"ru\"", "\"de\"");
 	}
 

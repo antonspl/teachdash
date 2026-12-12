@@ -347,7 +347,8 @@ class AudioItemTest extends ItemApiTest {
 		assertEquals("Dialogue", firstRead.get("title"));
 		assertEquals(Map.of("url", "/api/media/" + a1, "script", "Tom: Hello"), firstRead.get("content"));
 		// and the second item has only the url
-		assertEquals(Map.of("url", "/api/media/" + a2), response.<Map<String, Object>>path("parts[0].items[1].content"));
+		assertEquals(Map.of("url", "/api/media/" + a2),
+				response.<Map<String, Object>>path("parts[0].items[1].content"));
 		// and the body has no mediaId, scriptHidden, "Hidden text" or payload
 		for (String text : List.of("mediaId", "scriptHidden", "Hidden text", "payload")) {
 			assertFalse(response.asString().contains(text), text);

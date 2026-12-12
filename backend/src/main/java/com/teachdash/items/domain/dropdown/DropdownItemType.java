@@ -182,7 +182,8 @@ public class DropdownItemType implements ItemType<DropdownPayload> {
 		}
 	}
 
-	private void checkText(DropdownSegment segment, String path, boolean previousIsText, List<FieldErrorDetail> errors) {
+	private void checkText(DropdownSegment segment, String path, boolean previousIsText,
+			List<FieldErrorDetail> errors) {
 		if (segment.text() == null || segment.text().isEmpty()) {
 			errors.add(new FieldErrorDetail(path + ".text", FieldErrorCodes.REQUIRED));
 		}

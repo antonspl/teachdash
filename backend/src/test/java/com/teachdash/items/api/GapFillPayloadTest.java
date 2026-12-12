@@ -235,8 +235,10 @@ class GapFillPayloadTest extends ItemApiTest {
 		var gapWithText = addRaw(setup, raw(
 				"{\"type\": \"text\", \"text\": \"Hi\"}",
 				"{\"type\": \"gap\", \"text\": \"go\", \"answers\": [\"go\"]}"));
-		var textWithAnswers = addRaw(setup, raw("{\"type\": \"text\", \"text\": \"Hi\", \"answers\": [\"go\"]}", GAP_GO));
-		var textWithEmptyAnswers = addRaw(setup, raw("{\"type\": \"text\", \"text\": \"Hi\", \"answers\": []}", GAP_GO));
+		var textWithAnswers = addRaw(setup,
+				raw("{\"type\": \"text\", \"text\": \"Hi\", \"answers\": [\"go\"]}", GAP_GO));
+		var textWithEmptyAnswers = addRaw(setup,
+				raw("{\"type\": \"text\", \"text\": \"Hi\", \"answers\": []}", GAP_GO));
 		var unknownInSegment = addRaw(setup, raw("{\"type\": \"text\", \"text\": \"Hi\", \"hint\": \"x\"}", GAP_GO));
 		var unknownInPayload = addRaw(setup, "{\"segments\": [" + GAP_GO + "], \"caption\": \"Intro\"}");
 		var gapWithId = addRaw(setup, raw("{\"type\": \"gap\", \"answers\": [\"go\"], \"id\": \"seg-7731\"}"));

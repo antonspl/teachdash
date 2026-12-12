@@ -155,7 +155,8 @@ class FreeTextItemTest extends ItemApiTest {
 
 		// when teacher A edits it with version 1 and a blank prompt, a minimum above the maximum and an unknown property
 		var blank = setup.client().patch(path, editBody(1, "{\"prompt\": \"   \"}"));
-		var order = setup.client().patch(path, editBody(1, "{\"prompt\": \"Ok\", \"minLength\": 10, \"maxLength\": 9}"));
+		var order = setup.client().patch(path,
+				editBody(1, "{\"prompt\": \"Ok\", \"minLength\": 10, \"maxLength\": 9}"));
 		var unknown = setup.client().patch(path, editBody(1, "{\"prompt\": \"Ok\", \"answer\": \"x\"}"));
 
 		// then the responses are 400 VALIDATION_FAILED with the errors of the scenario

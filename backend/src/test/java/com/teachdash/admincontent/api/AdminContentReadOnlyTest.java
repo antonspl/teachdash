@@ -17,8 +17,8 @@ import com.teachdash.support.TestClient;
 /** admin-content R1: reads change nothing. */
 class AdminContentReadOnlyTest extends AdminContentApiTest {
 
-	private static final List<String> TABLES =
-			List.of("courses", "lessons", "parts", "items", "answers", "lesson_access");
+	private static final List<String> TABLES = List.of("courses", "lessons", "parts", "items", "answers",
+			"lesson_access");
 
 	@Test
 	@DisplayName("[admin-content/R1-S8] Reading changes nothing")

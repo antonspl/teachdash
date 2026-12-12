@@ -5,9 +5,14 @@ import java.util.List;
 import java.util.Optional;
 
 /** A plain string scan of an http(s) url, with no java.net parsing, shared by the provider url parsers. */
-public record UrlScan(String host, String path, String query) {
+public record UrlScan(
+		String host,
+		String path,
+		String query) {
 
-	public record Parameter(String name, String value) {
+	public record Parameter(
+			String name,
+			String value) {
 	}
 
 	/** Empty when the url has a forbidden character, a scheme other than http(s), or userinfo or a port. */
@@ -55,7 +60,8 @@ public record UrlScan(String host, String path, String query) {
 				continue;
 			}
 			int eq = pair.indexOf('=');
-			parameters.add(eq < 0 ? new Parameter(pair, "") : new Parameter(pair.substring(0, eq), pair.substring(eq + 1)));
+			parameters.add(
+					eq < 0 ? new Parameter(pair, "") : new Parameter(pair.substring(0, eq), pair.substring(eq + 1)));
 		}
 		return parameters;
 	}

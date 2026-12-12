@@ -180,7 +180,8 @@ class BootstrapTest extends ApiTest {
 		try {
 			AdminBootstrap.fromEnvironment(environment, users, passwordEncoder, clock, validator)
 					.run(new DefaultApplicationArguments());
-		} catch (Exception e) {
+		}
+		catch (Exception e) {
 			startupFailure = e;
 		}
 

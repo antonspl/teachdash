@@ -19,7 +19,8 @@ class ItemPayloadValidatorTest extends ApiTest {
 	@Autowired
 	private ItemPayloadValidator validator;
 
-	record AnswersPayload(String answers) {
+	record AnswersPayload(
+			String answers) {
 	}
 
 	static class AnswersType implements ItemType<AnswersPayload> {

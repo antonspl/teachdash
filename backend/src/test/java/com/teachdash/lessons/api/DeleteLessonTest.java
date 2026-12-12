@@ -260,12 +260,12 @@ class DeleteLessonTest extends ApiTest {
 
 		// when teacher A sends at the same time 3 delete requests for the lessons at the positions 2, 5 and 8, and 4 move requests for the lessons at the positions 1, 3, 6 and 10, each to position 1
 		List<Callable<Response>> calls = new ArrayList<>();
-		for (int position : new int[] {2, 5, 8}) {
+		for (int position : new int[] { 2, 5, 8 }) {
 			TestClient client = clientA.snapshot();
 			UUID id = ids.get(position - 1);
 			calls.add(() -> client.delete(lesson(course, id)));
 		}
-		for (int position : new int[] {1, 3, 6, 10}) {
+		for (int position : new int[] { 1, 3, 6, 10 }) {
 			TestClient client = clientA.snapshot();
 			UUID id = ids.get(position - 1);
 			calls.add(() -> client.patch(lesson(course, id) + "/position", java.util.Map.of("position", 1)));

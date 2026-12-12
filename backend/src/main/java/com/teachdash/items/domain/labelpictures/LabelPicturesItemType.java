@@ -22,7 +22,8 @@ public class LabelPicturesItemType implements ItemType<LabelPicturesPayload> {
 
 	private static final String CORRUPT = "Corrupt label-pictures payload";
 
-	private static final Set<String> MODES = Set.of(LabelPicturesPayload.MODE_PICK, LabelPicturesPayload.MODE_DRAG, LabelPicturesPayload.MODE_TYPE);
+	private static final Set<String> MODES = Set.of(LabelPicturesPayload.MODE_PICK, LabelPicturesPayload.MODE_DRAG,
+			LabelPicturesPayload.MODE_TYPE);
 
 	@Override
 	public String code() {

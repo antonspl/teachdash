@@ -412,7 +412,8 @@ class LabelPicturesPayloadTest extends ItemApiTest {
 				error("payload.pictures[10].label", "REQUIRED"));
 		// and (c) has the structure rules together once the limits pass
 		expectValidation(c, error("payload.extraLabels[0]", "INVALID_FORMAT"),
-				error("payload.extraLabels[1]", "INVALID_FORMAT"), error("payload.pictures[1].label", "INVALID_FORMAT"));
+				error("payload.extraLabels[1]", "INVALID_FORMAT"),
+				error("payload.pictures[1].label", "INVALID_FORMAT"));
 		// and (d) has the type error alone
 		expectValidation(d, error("payload.pictures[0].label", "INVALID_TYPE"));
 		// and (e) has index 2 before index 10

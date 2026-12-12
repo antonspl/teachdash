@@ -92,7 +92,8 @@ abstract class FileStorageContract {
 		}
 
 		// then exactly the two remaining keys come back with their sizes and a last-modified time of the put
-		assertEquals(Set.of(first, second), listed.stream().map(FileStorage.StoredObject::key).collect(Collectors.toSet()));
+		assertEquals(Set.of(first, second),
+				listed.stream().map(FileStorage.StoredObject::key).collect(Collectors.toSet()));
 		assertEquals(2, listed.size());
 		for (FileStorage.StoredObject object : listed) {
 			assertEquals(object.key().equals(first) ? 10 : 20, object.sizeBytes());

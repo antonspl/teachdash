@@ -66,14 +66,15 @@ class AnswerNormalisationPropertiesTest {
 	void anUnknownRuleNameStopsTheStart() {
 		// given the configuration teachdash.answers.normalisation.languages.ru.rules=yo-fold,no-such-rule
 		// when the settings are bound at startup
-		runner.withPropertyValues("teachdash.answers.normalisation.languages.ru.rules=yo-fold,no-such-rule").run(context -> {
-			// then the binding fails and a message in its cause chain names the key and the rule
-			Throwable failure = context.getStartupFailure();
-			assertNotNull(failure);
-			String messages = causes(failure);
-			assertTrue(messages.contains("teachdash.answers.normalisation.languages.ru.rules"), messages);
-			assertTrue(messages.contains("no-such-rule"), messages);
-		});
+		runner.withPropertyValues("teachdash.answers.normalisation.languages.ru.rules=yo-fold,no-such-rule")
+				.run(context -> {
+					// then the binding fails and a message in its cause chain names the key and the rule
+					Throwable failure = context.getStartupFailure();
+					assertNotNull(failure);
+					String messages = causes(failure);
+					assertTrue(messages.contains("teachdash.answers.normalisation.languages.ru.rules"), messages);
+					assertTrue(messages.contains("no-such-rule"), messages);
+				});
 	}
 
 	@Test

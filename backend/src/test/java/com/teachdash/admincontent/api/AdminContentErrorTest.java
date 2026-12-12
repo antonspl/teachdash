@@ -32,7 +32,8 @@ class AdminContentErrorTest extends AdminContentApiTest {
 
 		// when the admin requests the four routes under four bad teacherId values
 		List<Response> responses = new ArrayList<>();
-		for (String teacherId : List.of(UUID.randomUUID().toString(), "not-a-uuid", student.toString(), adminId.toString())) {
+		for (String teacherId : List.of(UUID.randomUUID().toString(), "not-a-uuid", student.toString(),
+				adminId.toString())) {
 			responses.add(admin.get(courses(teacherId)));
 			responses.add(admin.get(course(teacherId, english)));
 			responses.add(admin.get(lessons(teacherId, english)));

@@ -55,7 +55,8 @@ class MediaController {
 	UploadResponse uploadAnswerFile(HttpServletRequest request, Principal principal) {
 		UUID studentId = UUID.fromString(principal.getName());
 		media.rejectOversizedAnswerUpload(studentId, request.getContentLengthLong());
-		MultipartFile file = request instanceof MultipartHttpServletRequest multipart ? multipart.getFile("file") : null;
+		MultipartFile file = request instanceof MultipartHttpServletRequest multipart ? multipart.getFile("file")
+				: null;
 		MediaFile saved = media.uploadAnswerFile(studentId, file);
 		return new UploadResponse(saved.id(), saved.kind(), saved.contentType(), saved.sizeBytes());
 	}
@@ -83,7 +84,8 @@ class MediaController {
 			@RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
 			Authentication authentication,
 			HttpSession session) throws IOException {
-		boolean teacher = authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_TEACHER"));
+		boolean teacher = authentication.getAuthorities().stream()
+				.anyMatch(a -> a.getAuthority().equals("ROLE_TEACHER"));
 		boolean admin = authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
 		MediaFile file = media.findReadable(
 				UUID.fromString(authentication.getName()),

@@ -57,16 +57,16 @@ class ShareController {
 
 	private static SharePreviewResponse toResponse(Preview preview) {
 		return switch (preview) {
-			case CoursePreview course -> new SharePreviewResponse.Course(
-					"course",
-					course.title(),
-					course.instructionLanguage(),
-					course.targetLanguage(),
-					course.teacherName(),
-					course.lessons().stream()
-							.map(l -> new SharePreviewResponse.LessonSummary(l.id(), l.title(), l.position()))
-							.toList());
-			case LessonPreview lesson -> toResponse(lesson);
+		case CoursePreview course -> new SharePreviewResponse.Course(
+				"course",
+				course.title(),
+				course.instructionLanguage(),
+				course.targetLanguage(),
+				course.teacherName(),
+				course.lessons().stream()
+						.map(l -> new SharePreviewResponse.LessonSummary(l.id(), l.title(), l.position()))
+						.toList());
+		case LessonPreview lesson -> toResponse(lesson);
 		};
 	}
 

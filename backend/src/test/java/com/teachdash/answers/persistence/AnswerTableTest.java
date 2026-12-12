@@ -32,7 +32,8 @@ class AnswerTableTest extends AnswersApiTest {
 					.param("now", Timestamp.from(Instant.now(clock)))
 					.update();
 			return null;
-		} catch (org.springframework.dao.DataAccessException e) {
+		}
+		catch (org.springframework.dao.DataAccessException e) {
 			java.sql.SQLException sql = (java.sql.SQLException) org.springframework.core.NestedExceptionUtils
 					.getMostSpecificCause(e);
 			return sql.getSQLState();

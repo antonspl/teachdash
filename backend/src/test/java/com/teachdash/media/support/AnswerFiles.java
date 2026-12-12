@@ -32,8 +32,8 @@ public final class AnswerFiles {
 
 	public static final String UPLOAD = "/api/student/media";
 
-	private static final Pattern STORED_KEY =
-			Pattern.compile("[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+	private static final Pattern STORED_KEY = Pattern
+			.compile("[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
 	/** A media_files row as stored; studentId is null for a library file. */
 	public record Row(
@@ -49,7 +49,10 @@ public final class AnswerFiles {
 	}
 
 	/** An answer_media row. */
-	public record Link(UUID studentId, UUID itemId, UUID mediaId) {
+	public record Link(
+			UUID studentId,
+			UUID itemId,
+			UUID mediaId) {
 	}
 
 	private final JdbcClient jdbc;
@@ -107,7 +110,8 @@ public final class AnswerFiles {
 		return store(null, teacherId, "audio", "audio/mpeg", content, createdAt);
 	}
 
-	private Row store(UUID studentId, UUID teacherId, String kind, String contentType, byte[] content, Instant createdAt) {
+	private Row store(UUID studentId, UUID teacherId, String kind, String contentType, byte[] content,
+			Instant createdAt) {
 		UUID id = UUID.randomUUID();
 		UUID name = UUID.randomUUID();
 		String hex = name.toString().replace("-", "");

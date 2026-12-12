@@ -55,7 +55,8 @@ class TeacherLanguageConstraintTest extends ApiTest {
 					.param("language", language)
 					.update();
 			return true;
-		} catch (DataAccessException e) {
+		}
+		catch (DataAccessException e) {
 			return false;
 		}
 	}

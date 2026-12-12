@@ -28,7 +28,8 @@ public class TeacherJoinLinkRepository {
 
 	/** A link is valid while now < created_at + VALIDITY; an expired row counts as missing. */
 	public Optional<ValidLink> findValid(UUID teacherId, Instant now) {
-		return jdbc.sql("select token, created_at from teacher_join_links where teacher_id = :teacherId and created_at > :cutoff")
+		return jdbc.sql(
+				"select token, created_at from teacher_join_links where teacher_id = :teacherId and created_at > :cutoff")
 				.param("teacherId", teacherId)
 				.param("cutoff", cutoff(now))
 				.query((rs, i) -> new ValidLink(

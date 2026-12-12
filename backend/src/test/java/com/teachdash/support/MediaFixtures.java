@@ -107,7 +107,8 @@ public final class MediaFixtures {
 	}
 
 	public static byte[] svg() {
-		return utf8("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"><rect width=\"1\" height=\"1\"/></svg>");
+		return utf8(
+				"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"><rect width=\"1\" height=\"1\"/></svg>");
 	}
 
 	public static byte[] html() {
@@ -127,7 +128,8 @@ public final class MediaFixtures {
 			if (!ImageIO.write(image, format, out)) {
 				throw new IllegalStateException("No image writer for " + format);
 			}
-		} catch (IOException e) {
+		}
+		catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
 		return out.toByteArray();

@@ -228,7 +228,8 @@ class ShareCopyMediaTest extends ShareCopyApiTest {
 		assertCompleteCopiesOf(teacherB, fileP, fileQ);
 		assertEquals(500, usedBytes(teacherB));
 		// and P is not pre-copied: it is opened again and streamed again under the locks
-		assertEquals(2, failing.opens().stream().filter(fileP.storageKey()::equals).count(), "opens " + failing.opens());
+		assertEquals(2, failing.opens().stream().filter(fileP.storageKey()::equals).count(),
+				"opens " + failing.opens());
 		assertEquals(midStream ? 3 : 2, failing.puts().size(), "puts " + failing.puts());
 		// and no half-written key is left behind
 		assertEquals(keysBefore + 2, storedKeys().size());
