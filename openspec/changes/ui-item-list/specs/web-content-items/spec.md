@@ -374,7 +374,7 @@ Each part SHALL offer the quiet button "Add item" once its items have loaded, wh
 - **AND** the row press only selects its item (a selection is not a request)
 - **AND** when the create answers 201 the new item is placed last and selected, so the new item wins over the row chosen meanwhile, and no item appears twice; when it fails the chosen row stays selected and the banner of R2-S16 shows
 - **AND** on phones (below 64rem) a row press is ignored while a create runs, so the view stays on the outline and a failure shows its banner and focus there
-- **AND** the guard is the one of R3-S10 and R3-S26: it covers every item request of any part and excludes part actions Move and delete an item from the editor head
+- **AND** the guard is the one of R3-S10 and R3-S26: it covers every item request of any part and excludes part actions
 
 ### Requirement: R3 Move and delete an item from the editor head
 
