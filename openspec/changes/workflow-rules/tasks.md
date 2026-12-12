@@ -4,11 +4,11 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 
 ## 1. Small script fixes
 
-- [ ] 1.1 SC2015: rewrite `guard_synced` in `scripts/flow/lib.sh` as an `if` that calls `die`. Proof: `shellcheck -x scripts/flow/lib.sh` clean; `scripts/flow/test` passes.
-- [ ] 1.2 Remove the dead block in `scripts/flow/test` (about lines 27-44, "jq missing and CI" branch); the branch keeps its message and `exit 1`. Proof: the diff shows only that removal; `scripts/flow/test` passes.
-- [ ] 1.3 `scripts/flow/pr-draft`: `gh issue edit <issue> --remove-label needs-spec` after `gh pr create` succeeds, a failure only warns; `CONTRIBUTING.md` "Pick a task" says the label means "no OpenSpec change yet" and `pr-draft` removes it. Proof: cases with the fake `gh`: the label call is made with the issue number; a failing label call does not fail the script.
-- [ ] 1.4 `scripts/setup-agents` `validate_roles`: snippet note check. Proof: cases in `scripts/flow/test`: a listed name without a marker, a marker not listed, a matching role; `scripts/setup-agents` passes on every current role.
-- [ ] 1.5 `scripts/check-scenario-coverage.sh`: a `@Disabled` under `backend/src/test` fails and names the file; update the header comment; add the FRONTEND_CAPABILITIES sentence ("Every frontend change does this for its own capability (`openspec/config.yaml`, tasks)"). Proof: a case in `scripts/test-scenario-coverage.sh` for a `@Disabled` file; the script passes on the repo.
+- [x] 1.1 SC2015: rewrite `guard_synced` in `scripts/flow/lib.sh` as an `if` that calls `die`. Proof: `shellcheck -x scripts/flow/lib.sh` clean; `scripts/flow/test` passes.
+- [x] 1.2 Remove the dead block in `scripts/flow/test` (about lines 27-44, "jq missing and CI" branch); the branch keeps its message and `exit 1`. Proof: the diff shows only that removal; `scripts/flow/test` passes.
+- [x] 1.3 `scripts/flow/pr-draft`: `gh issue edit <issue> --remove-label needs-spec` after `gh pr create` succeeds, a failure only warns; `CONTRIBUTING.md` "Pick a task" says the label means "no OpenSpec change yet" and `pr-draft` removes it. Proof: cases with the fake `gh`: the label call is made with the issue number; a failing label call does not fail the script.
+- [x] 1.4 `scripts/setup-agents` `validate_roles`: snippet note check. Proof: cases in `scripts/flow/test`: a listed name without a marker, a marker not listed, a matching role; `scripts/setup-agents` passes on every current role.
+- [x] 1.5 `scripts/check-scenario-coverage.sh`: a `@Disabled` under `backend/src/test` fails and names the file; update the header comment; add the FRONTEND_CAPABILITIES sentence ("Every frontend change does this for its own capability (`openspec/config.yaml`, tasks)"). Proof: a case in `scripts/test-scenario-coverage.sh` for a `@Disabled` file; the script passes on the repo.
 
 ## 2. State file rename
 

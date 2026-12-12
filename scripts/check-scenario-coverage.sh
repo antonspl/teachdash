@@ -11,7 +11,8 @@
 #     scenario ID only in a describe title does not count either. A stray test.only hides
 #     other tests from Vitest, so it shows up as MISSING;
 #   - any other capability: only as a plain text match of @DisplayName("[<id>] in
-#     backend/src/test (a @Disabled test still counts).
+#     backend/src/test. A @Disabled annotation anywhere under backend/src/test fails the
+#     check and names the file, so a disabled test cannot cover a scenario.
 # So a backend scenario cannot pass on a frontend test, or the other way round.
 #
 # A scenario ID is not required when it sits in a main spec under a requirement that an
@@ -31,6 +32,7 @@
 #
 # To add a capability whose tests are frontend tests, put its name in the list below.
 # Forgetting it shows up as MISSING, never as a false pass.
+# Every frontend change does this for its own capability (`openspec/config.yaml`, tasks).
 FRONTEND_CAPABILITIES="web-client web-auth web-admin-teachers web-profile web-content-structure web-teacher-students web-student-teachers web-course-students web-student-content web-content-items"
 set -euo pipefail
 
@@ -43,6 +45,14 @@ done
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
+
+disabled=$(grep -rl '@Disabled' backend/src/test 2>/dev/null || true)
+if [ -n "$disabled" ]; then
+  while IFS= read -r file; do
+    echo "DISABLED test in $file: remove @Disabled (a disabled test does not cover a scenario)" >&2
+  done <<<"$disabled"
+  exit 1
+fi
 
 # Prints "<capability>|<header>" for each requirement that an active change delta removes.
 removed_requirements() {

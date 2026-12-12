@@ -53,7 +53,9 @@ guard_synced() {
   [ "$rc" -eq 0 ] || die "could not fetch the upstream branch"
   counts=$(git rev-list --left-right --count "HEAD...$up") || die "could not compare HEAD with $up"
   read -r ahead behind <<<"$counts"
-  [ "$ahead" = 0 ] && [ "$behind" = 0 ] || die "the branch differs from $up: $ahead unpushed, $behind behind"
+  if [ "$ahead" != 0 ] || [ "$behind" != 0 ]; then
+    die "the branch differs from $up: $ahead unpushed, $behind behind"
+  fi
   git diff --quiet HEAD -- || die "uncommitted changes to tracked files, commit or stash them first"
   printf '%s\n' "$up"
 }

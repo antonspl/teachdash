@@ -46,3 +46,6 @@ if ! out=$(git push -u origin HEAD 2>&1); then
 fi
 
 gh pr create --draft --title "$title" --body "$body"
+if ! gh issue edit "$issue" --remove-label needs-spec >/dev/null 2>&1; then
+  echo "warning: could not remove the needs-spec label from issue #$issue" >&2
+fi

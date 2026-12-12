@@ -199,5 +199,12 @@ expect "strict mode: a spec-phase scenario is missing" 1 \
   "1 of 2 scenarios have no test"
 STRICT=
 
+new_tree
+write_spec "$tree/openspec/specs/cap/spec.md" "Requirements" "Old" "cap/R1-S1"
+write_test "[cap/R1-S1]"
+printf '@Disabled\n' >"$tree/backend/src/test/Off.java"
+expect "a @Disabled test fails the check and names the file" 1 \
+  "DISABLED test in backend/src/test/Off.java: remove @Disabled (a disabled test does not cover a scenario)"
+
 echo "$cases cases, $failures failed"
 [ "$failures" -eq 0 ]

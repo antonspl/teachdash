@@ -7,7 +7,7 @@ Labels: `area:backend`, `area:frontend`, `area:devops`, `type:task`, `type:bug`,
 `needs-spec`.
 
 1. Take an open issue without an assignee and assign it to yourself.
-2. Issues labelled `needs-spec` have no OpenSpec change yet — the spec comes first.
+2. Issues labelled `needs-spec` have no OpenSpec change yet — the spec comes first. The label means "no OpenSpec change yet"; `scripts/flow/pr-draft` removes it when it opens the draft PR.
 3. Bugs: reproduce, write a failing test, fix.
 
 ## Agent setup
