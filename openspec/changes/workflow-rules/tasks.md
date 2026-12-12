@@ -25,8 +25,8 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 
 ## 5. Tests gate
 
-- [ ] 5.1 `gate-check` (tests gate) reads no CI; the red proof is the `red` field; the re-approval rule (D15) with the `ok   re-approval` line; `gate-approve` adds "; re-approval: tests changed after pass 2" to the comment. Proof: cases: a test-only re-request after pass 2 passes; the same range with a file outside `backend/src/test/` fails; a re-request without `reapproval` fails; a re-request with no earlier tests approval fails; a re-request with `reapproval` and an empty `red` passes, one with `reapproval` and a wrong value fails (D20); the approval comment text.
-- [ ] 5.2 Text: `openspec/workflow.md` gate check (3) (`ci-watch` outputs, `CI green` at tests, D21) and step 8 (such a stop is the tests gate requested again, `scripts/flow/gate-request tests`; the only owner of this text), `.agents/roles/change-orchestrator.md` and `.agents/delegated-mode.md` (no CI wait at the spec and tests gates; the code gate and `archived` wait; `ci-watch` in the background). Proof: the new text quoted in the PR.
+- [x] 5.1 `gate-check` (tests gate) reads no CI; the red proof is the `red` field; the re-approval rule (D15) with the `ok   re-approval` line; `gate-approve` adds "; re-approval: tests changed after pass 2" to the comment. Proof: cases: a test-only re-request after pass 2 passes; the same range with a file outside `backend/src/test/` fails; a re-request without `reapproval` fails; a re-request with no earlier tests approval fails; a re-request with `reapproval` and an empty `red` passes, one with `reapproval` and a wrong value fails (D20); the approval comment text.
+- [x] 5.2 Text: `openspec/workflow.md` gate check (3) (`ci-watch` outputs, `CI green` at tests, D21) and step 8 (such a stop is the tests gate requested again, `scripts/flow/gate-request tests`; the only owner of this text), `.agents/roles/change-orchestrator.md` and `.agents/delegated-mode.md` (no CI wait at the spec and tests gates; the code gate and `archived` wait; `ci-watch` in the background). Proof: the new text quoted in the PR.
 
 ## 6. Text items
 
