@@ -137,7 +137,8 @@ class ReorderItemTest extends ItemApiTest {
 				"letters",
 				entry("c", "a", "t"),
 				entry("d", "o", "g"));
-		var response = setup.client().patch(item(setup.course(), setup.lesson(), setup.part(), item), edit(1, replaced));
+		var response = setup.client().patch(item(setup.course(), setup.lesson(), setup.part(), item),
+				edit(1, replaced));
 
 		// then the response is 200 with the type reorder, the new payload exactly as sent, version 2 and the same position
 		response.then().statusCode(200)

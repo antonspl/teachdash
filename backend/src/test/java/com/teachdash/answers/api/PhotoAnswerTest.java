@@ -52,7 +52,8 @@ class PhotoAnswerTest extends PhotoAnswersApiTest {
 		// given the logged-in students "Anna Smith" (course "English B1", instruction "en", target "en") and "Борис Петров" (course "Литература 9 класс", instruction "ru"), each of teacher A
 		UUID teacher = createTeacher("a@example.com", TEACHER_PASSWORD);
 		VoiceOpen anna = openVoiceLesson(teacher, "English B1", "en", "en", "Anna Smith", "anna@example.com");
-		VoiceOpen boris = openVoiceLesson(teacher, "Литература 9 класс", "ru", null, "Борис Петров", "boris@example.com");
+		VoiceOpen boris = openVoiceLesson(teacher, "Литература 9 класс", "ru", null, "Борис Петров",
+				"boris@example.com");
 		// and each with a lesson open for them holding a photo-answer item (maxPhotos 3 for Anna, 1 for Борис)
 		UUID annaItem = photoItem(teacher, anna.part(), 1, 3);
 		UUID borisItem = photoItem(teacher, boris.part(), 1, 1);
@@ -65,7 +66,8 @@ class PhotoAnswerTest extends PhotoAnswersApiTest {
 		TestClient borisClient = loggedInAs("boris@example.com");
 
 		// when Anna submits {"mediaIds": ["<F3>", "<F1>", "<F2>"]} to her item and Борис submits {"mediaIds": ["<G1>"]} to his
-		Response annaResponse = submitRaw(annaClient, anna.course(), anna.lesson(), annaItem, idsBody(f3.id(), f1.id(), f2.id()));
+		Response annaResponse = submitRaw(annaClient, anna.course(), anna.lesson(), annaItem,
+				idsBody(f3.id(), f1.id(), f2.id()));
 		Response borisResponse = submitRaw(borisClient, boris.course(), boris.lesson(), borisItem, idsBody(g1.id()));
 
 		// then both responses are 200 with exactly the properties itemId, result and submittedAt, result "unchecked" and submittedAt equal to the fixed clock
@@ -123,7 +125,8 @@ class PhotoAnswerTest extends PhotoAnswersApiTest {
 		// and free image answer files E1 of hers for I1 and K1 to K5 for I5
 		Row e1 = freePhoto(open.student(), teacher);
 		List<Row> k = List.of(freePhoto(open.student(), teacher), freePhoto(open.student(), teacher),
-				freePhoto(open.student(), teacher), freePhoto(open.student(), teacher), freePhoto(open.student(), teacher));
+				freePhoto(open.student(), teacher), freePhoto(open.student(), teacher),
+				freePhoto(open.student(), teacher));
 		// and files F1 to F4 for I3, with an answer to I3 that links F1, F2 and F3
 		List<Row> linked = files().linkedImages(open.student(), teacher, i3,
 				PhotoFixtures.png(300), PhotoFixtures.png(301), PhotoFixtures.png(302));
@@ -135,7 +138,9 @@ class PhotoAnswerTest extends PhotoAnswersApiTest {
 		TestClient teacherClient = loggedInAs("a@example.com");
 		String i3Url = itemUrl(open.course(), open.lesson(), open.part(), i3);
 		// and the teacher then edits I3 to maxPhotos 2
-		teacherClient.patch(i3Url, Map.of("version", 1, "payload", Map.of("prompt", "Photograph your answer.", "maxPhotos", 2)))
+		teacherClient
+				.patch(i3Url,
+						Map.of("version", 1, "payload", Map.of("prompt", "Photograph your answer.", "maxPhotos", 2)))
 				.then().statusCode(200);
 
 		// when Anna submits [E1] to I1, [K1, K2, K3, K4, K5] to I5, [F1, F2, F3] to I3, [F1, F2] to I3
@@ -149,7 +154,9 @@ class PhotoAnswerTest extends PhotoAnswersApiTest {
 		atLimit.then().statusCode(200);
 		JsonNode answerAfterLimit = answerOf(readAnswer(open.student(), i3));
 		// and the teacher then edits I3 to maxPhotos 5 and Anna submits [F1, F4] to I3
-		teacherClient.patch(i3Url, Map.of("version", 2, "payload", Map.of("prompt", "Photograph your answer.", "maxPhotos", 5)))
+		teacherClient
+				.patch(i3Url,
+						Map.of("version", 2, "payload", Map.of("prompt", "Photograph your answer.", "maxPhotos", 5)))
 				.then().statusCode(200);
 		Response afterRaise = submitRaw(anna, open.course(), open.lesson(), i3, idsBody(f1.id(), f4.id()));
 
@@ -285,7 +292,8 @@ class PhotoAnswerTest extends PhotoAnswersApiTest {
 				"{}");
 		List<Response> single = new ArrayList<>();
 		for (String x : raw) {
-			single.add(submitRaw(annaClient, anna.course(), anna.lesson(), i1, "{\"mediaIds\": [" + quoted(f1.id()) + ", " + x + "]}"));
+			single.add(submitRaw(annaClient, anna.course(), anna.lesson(), i1,
+					"{\"mediaIds\": [" + quoted(f1.id()) + ", " + x + "]}"));
 		}
 		// and submits [X1, F1, X2] with two bad entries and [F3, F2]
 		Response twoBad = submitRaw(annaClient, anna.course(), anna.lesson(), i1,
@@ -312,7 +320,8 @@ class PhotoAnswerTest extends PhotoAnswersApiTest {
 		List<Response> oneError = new ArrayList<>(single);
 		oneError.add(linkedElsewhere);
 		oneError.add(boris);
-		List<String> ids = new ArrayList<>(List.of(unknown, deleted.id().toString(), g1.id().toString(), h1.id().toString(),
+		List<String> ids = new ArrayList<>(List.of(unknown, deleted.id().toString(), g1.id().toString(),
+				h1.id().toString(),
 				l1.id().toString(), a1.id().toString(), p1.id().toString(), f1.id().toString().toUpperCase(),
 				f1.id().toString().replace("-", ""), f1.id().toString(), f2.id().toString(), f3.id().toString()));
 		for (Response response : oneError) {
@@ -371,7 +380,8 @@ class PhotoAnswerTest extends PhotoAnswersApiTest {
 		}
 		// and submits {"mediaIds": ["<F1>"]} to the theory item and to an unknown item id
 		Response theoryResponse = submitRaw(student, open.course(), open.lesson(), theory, idsBody(f1.id()));
-		Response unknownResponse = submitRaw(student, open.course(), open.lesson(), UUID.randomUUID(), idsBody(f1.id()));
+		Response unknownResponse = submitRaw(student, open.course(), open.lesson(), UUID.randomUUID(),
+				idsBody(f1.id()));
 
 		// then the responses are 400 VALIDATION_FAILED with errors exactly mediaIds REQUIRED for the first four
 		for (int i = 0; i < 4; i++) {
@@ -440,7 +450,8 @@ class PhotoAnswerTest extends PhotoAnswersApiTest {
 		VoiceOpen anna = openVoiceLesson(teacherA, "English B1", "en", "en", "Anna", "anna@example.com");
 		Row f1 = freePhoto(anna.student(), teacherA);
 		// and Anna then removed by teacher A and added by teacher B, a lesson of teacher B open to Anna holding the photo-answer item I1' (maxPhotos 5)
-		jdbc.sql("delete from course_assignments where student_id = :student").param("student", anna.student()).update();
+		jdbc.sql("delete from course_assignments where student_id = :student").param("student", anna.student())
+				.update();
 		jdbc.sql("delete from teacher_students where student_id = :student").param("student", anna.student()).update();
 		UUID teacherB = createTeacher("b@example.com", TEACHER_PASSWORD);
 		assignStudent(teacherB, anna.student());
@@ -463,11 +474,14 @@ class PhotoAnswerTest extends PhotoAnswersApiTest {
 
 		// then the first two responses are 400 VALIDATION_FAILED with errors exactly mediaIds[0] and mediaIds[1] INVALID_FORMAT, with no submitted id
 		assertErrors(onlyOld, List.of(error("mediaIds[0]", "INVALID_FORMAT")), f1.id().toString(), f2.id().toString());
-		assertErrors(newAndOld, List.of(error("mediaIds[1]", "INVALID_FORMAT")), f1.id().toString(), f2.id().toString());
+		assertErrors(newAndOld, List.of(error("mediaIds[1]", "INVALID_FORMAT")), f1.id().toString(),
+				f2.id().toString());
 		// and the bodies are equal per error, and answers and answer_media are unchanged
 		assertEquals(withoutInstanceAndErrors(bodyOf(onlyOld)), withoutInstanceAndErrors(bodyOf(newAndOld)));
-		assertEquals(bodyOf(onlyOld).get("errors").get(0).get("code"), bodyOf(newAndOld).get("errors").get(0).get("code"));
-		assertEquals(bodyOf(onlyOld).get("errors").get(0).get("message"), bodyOf(newAndOld).get("errors").get(0).get("message"));
+		assertEquals(bodyOf(onlyOld).get("errors").get(0).get("code"),
+				bodyOf(newAndOld).get("errors").get(0).get("code"));
+		assertEquals(bodyOf(onlyOld).get("errors").get(0).get("message"),
+				bodyOf(newAndOld).get("errors").get(0).get("message"));
 		assertEquals(List.of(), answersBefore);
 		assertEquals(List.of(), linksBefore);
 		// and the third is 200 unchecked with the answer [F2] and one answer_media row
@@ -507,7 +521,8 @@ class PhotoAnswerTest extends PhotoAnswersApiTest {
 			// and the student uploads the file, submits it, submits an unknown id and reads the file
 			Response uploaded = AnswerFiles.uploadImage(studentClient, photo, "photo.png", "image/png");
 			Response submitted = submitRaw(studentClient, course, lesson, UUID.fromString(itemId), idsBody(file.id()));
-			Response unknown = submitRaw(studentClient, course, lesson, UUID.fromString(itemId), idsBody(UUID.randomUUID()));
+			Response unknown = submitRaw(studentClient, course, lesson, UUID.fromString(itemId),
+					idsBody(UUID.randomUUID()));
 			Response read = studentClient.get("/api/media/" + file.id());
 
 			// then the requests were answered as expected: 201, 200, 201, 200, 400 and 200
@@ -537,7 +552,8 @@ class PhotoAnswerTest extends PhotoAnswersApiTest {
 
 		// when Anna submits {"mediaIds": ["<F1>"], "x": "Привет", "result": "correct", "nested": {"a": 1}}
 		Response response = submitRaw(anna, open.course(), open.lesson(), item,
-				"{\"mediaIds\": [\"" + f1.id() + "\"], \"x\": \"Привет\", \"result\": \"correct\", \"nested\": {\"a\": 1}}");
+				"{\"mediaIds\": [\"" + f1.id()
+						+ "\"], \"x\": \"Привет\", \"result\": \"correct\", \"nested\": {\"a\": 1}}");
 
 		// then the response is 200 with the result unchecked and none of the extra keys is echoed
 		response.then().statusCode(200).body("result", equalTo("unchecked")).body(not(containsString("Привет")));

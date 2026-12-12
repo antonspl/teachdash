@@ -294,17 +294,23 @@ class OpenCloseLessonAccessTest extends LessonAccessApiTest {
 
 		// when each of them opens and closes the lesson for the student, and teacher B does so without a CSRF token
 		List<Response> adminResponses = List.of(open(admin, course, anna, lesson), close(admin, course, anna, lesson));
-		List<Response> studentResponses = List.of(open(student, course, anna, lesson), close(student, course, anna, lesson));
-		List<Response> deactivatedResponses = List.of(open(deactivated, course, anna, lesson), close(deactivated, course, anna, lesson));
-		List<Response> anonymousResponses = List.of(open(anonymous, course, anna, lesson), close(anonymous, course, anna, lesson));
-		List<Response> csrfResponses = List.of(open(withoutCsrf, course, anna, lesson), close(withoutCsrf, course, anna, lesson));
+		List<Response> studentResponses = List.of(open(student, course, anna, lesson),
+				close(student, course, anna, lesson));
+		List<Response> deactivatedResponses = List.of(open(deactivated, course, anna, lesson),
+				close(deactivated, course, anna, lesson));
+		List<Response> anonymousResponses = List.of(open(anonymous, course, anna, lesson),
+				close(anonymous, course, anna, lesson));
+		List<Response> csrfResponses = List.of(open(withoutCsrf, course, anna, lesson),
+				close(withoutCsrf, course, anna, lesson));
 
 		// then the admin's and the student's responses are 403 FORBIDDEN
-		for (Response response : List.of(adminResponses.get(0), adminResponses.get(1), studentResponses.get(0), studentResponses.get(1))) {
+		for (Response response : List.of(adminResponses.get(0), adminResponses.get(1), studentResponses.get(0),
+				studentResponses.get(1))) {
 			response.then().statusCode(403).body("code", equalTo("FORBIDDEN"));
 		}
 		// and the deactivated teacher's and the client's responses are 401 UNAUTHENTICATED
-		for (Response response : List.of(deactivatedResponses.get(0), deactivatedResponses.get(1), anonymousResponses.get(0), anonymousResponses.get(1))) {
+		for (Response response : List.of(deactivatedResponses.get(0), deactivatedResponses.get(1),
+				anonymousResponses.get(0), anonymousResponses.get(1))) {
 			response.then().statusCode(401).body("code", equalTo("UNAUTHENTICATED"));
 		}
 		// and teacher B's are 403 CSRF_INVALID

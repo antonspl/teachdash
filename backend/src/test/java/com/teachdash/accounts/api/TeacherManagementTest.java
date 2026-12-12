@@ -61,7 +61,8 @@ class TeacherManagementTest extends ApiTest {
 		var created = admin.post("/api/admin/teachers",
 				Map.of("name", "Anna", "email", "anna@example.com", "timeZone", "UTC", "nativeLanguage", "en"));
 		String link = created.getContentType() != null && created.getContentType().contains("json")
-				? created.path("setPasswordLink") : null;
+				? created.path("setPasswordLink")
+				: null;
 		String token = link == null ? "no-link" : tokenFrom(link);
 		var response = newClient().post(
 				"/api/password-links",
@@ -318,7 +319,8 @@ class TeacherManagementTest extends ApiTest {
 		// when the admin reactivates the teacher, and the returned link is used to set a password
 		var reactivated = admin.post("/api/admin/teachers/" + teacherId + "/reactivate");
 		String link = reactivated.getContentType() != null && reactivated.getContentType().contains("json")
-				? reactivated.path("setPasswordLink") : null;
+				? reactivated.path("setPasswordLink")
+				: null;
 		String token = link == null ? "no-link" : tokenFrom(link);
 		var response = newClient().post(
 				"/api/password-links",
@@ -340,7 +342,8 @@ class TeacherManagementTest extends ApiTest {
 		var created = admin.post("/api/admin/teachers",
 				Map.of("name", "Anna", "email", "anna@example.com", "timeZone", "UTC", "nativeLanguage", "en"));
 		String link = created.getContentType() != null && created.getContentType().contains("json")
-				? created.path("setPasswordLink") : null;
+				? created.path("setPasswordLink")
+				: null;
 		String token = link == null ? "no-link" : tokenFrom(link);
 		UUID teacherId = UUID.fromString(created.path("id"));
 

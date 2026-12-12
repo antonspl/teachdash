@@ -183,13 +183,15 @@ public class DiskFileStorage implements FileStorage {
 				}
 				catch (DirectoryIteratorException e) {
 					if (!(e.getCause() instanceof NoSuchFileException)) {
-						log.warn("Media listing stops reading a directory: {}", e.getCause().getClass().getSimpleName());
+						log.warn("Media listing stops reading a directory: {}",
+								e.getCause().getClass().getSimpleName());
 					}
 					pop();
 					continue;
 				}
 				try {
-					BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+					BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class,
+							LinkOption.NOFOLLOW_LINKS);
 					if (attributes.isDirectory()) {
 						if (isKeyDirectory(path)) {
 							push(path);

@@ -7,7 +7,9 @@ import com.teachdash.common.validation.UrlScan;
 
 public final class YoutubeUrlParser {
 
-	public record Match(String videoId, Integer startSeconds) {
+	public record Match(
+			String videoId,
+			Integer startSeconds) {
 	}
 
 	private static final int ID_LENGTH = 11;

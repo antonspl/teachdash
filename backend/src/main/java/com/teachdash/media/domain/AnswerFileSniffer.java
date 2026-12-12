@@ -14,7 +14,7 @@ import org.springframework.web.multipart.MultipartFile;
 @Component
 public class AnswerFileSniffer {
 
-	private static final byte[] EBML_MAGIC = {0x1A, 0x45, (byte) 0xDF, (byte) 0xA3};
+	private static final byte[] EBML_MAGIC = { 0x1A, 0x45, (byte) 0xDF, (byte) 0xA3 };
 	private static final long DOC_TYPE_ID = 0x4282;
 	/** Brands of video and image files; other major brands are taken as a recording. */
 	private static final Set<String> DENIED_BRANDS = Set.of("qt  ", "heic", "heix", "avif", "mif1", "msf1");
@@ -28,7 +28,9 @@ public class AnswerFileSniffer {
 		this.mediaSniffer = mediaSniffer;
 	}
 
-	private record Vint(long value, int length) {
+	private record Vint(
+			long value,
+			int length) {
 	}
 
 	/** The head is at most the first 64 bytes of the file; an image header is read from the whole file. */
@@ -47,7 +49,8 @@ public class AnswerFileSniffer {
 		if (head.length < 12 || !hasText(head, 4, "ftyp")) {
 			return false;
 		}
-		long boxSize = ((head[0] & 0xFFL) << 24) | ((head[1] & 0xFF) << 16) | ((head[2] & 0xFF) << 8) | (head[3] & 0xFF);
+		long boxSize = ((head[0] & 0xFFL) << 24) | ((head[1] & 0xFF) << 16) | ((head[2] & 0xFF) << 8)
+				| (head[3] & 0xFF);
 		if (boxSize < 12 || boxSize > fileSize) {
 			return false;
 		}

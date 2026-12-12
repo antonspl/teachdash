@@ -1,6 +1,7 @@
 package com.teachdash.accounts.api.dto;
 
-public record LinkResponse(String link) {
+public record LinkResponse(
+		String link) {
 
 	@Override
 	public String toString() {

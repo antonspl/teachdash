@@ -80,7 +80,8 @@ public class ItemMediaRewriter {
 		}
 		else {
 			JsonNode array = node.get(segment.substring(0, bracket));
-			child = array == null ? null : array.get(Integer.parseInt(segment.substring(bracket + 1, segment.length() - 1)));
+			child = array == null ? null
+					: array.get(Integer.parseInt(segment.substring(bracket + 1, segment.length() - 1)));
 		}
 		if (child == null) {
 			throw new IllegalStateException("Media path not found in the payload");

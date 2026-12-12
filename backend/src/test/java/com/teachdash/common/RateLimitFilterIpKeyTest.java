@@ -13,7 +13,8 @@ class RateLimitFilterIpKeyTest {
 	@Test
 	@DisplayName("An IPv6 address is keyed by its /64 prefix")
 	void anIpv6AddressIsKeyedByItsPrefix() {
-		assertEquals(RateLimitFilter.ipKey("2001:db8:1:2::1"), RateLimitFilter.ipKey("2001:db8:1:2:aaaa:bbbb:cccc:dddd"));
+		assertEquals(RateLimitFilter.ipKey("2001:db8:1:2::1"),
+				RateLimitFilter.ipKey("2001:db8:1:2:aaaa:bbbb:cccc:dddd"));
 		assertNotEquals(RateLimitFilter.ipKey("2001:db8:1:2::1"), RateLimitFilter.ipKey("2001:db8:1:3::1"));
 	}
 

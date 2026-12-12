@@ -162,7 +162,8 @@ public class PartRepository {
 	}
 
 	public int closeGap(UUID lessonId, UUID teacherId, int deletedPosition) {
-		return jdbc.sql("update parts set position = position - 1 where lesson_id = :lessonId and teacher_id = :teacherId and position > :position")
+		return jdbc.sql(
+				"update parts set position = position - 1 where lesson_id = :lessonId and teacher_id = :teacherId and position > :position")
 				.param("lessonId", lessonId)
 				.param("teacherId", teacherId)
 				.param("position", deletedPosition)
@@ -179,7 +180,8 @@ public class PartRepository {
 				rs.getTimestamp("updated_at").toInstant());
 	}
 
-	public int copyForLesson(UUID sourceLessonId, UUID sourceTeacherId, UUID newLessonId, UUID targetTeacherId, Instant now) {
+	public int copyForLesson(UUID sourceLessonId, UUID sourceTeacherId, UUID newLessonId, UUID targetTeacherId,
+			Instant now) {
 		return jdbc.sql("""
 				insert into parts (id, teacher_id, lesson_id, title, position, created_at, updated_at)
 				select gen_random_uuid(), :targetTeacherId, :newLessonId, title, position, :now, :now

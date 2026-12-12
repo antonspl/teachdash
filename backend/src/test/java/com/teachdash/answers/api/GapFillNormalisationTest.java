@@ -312,7 +312,8 @@ class GapFillNormalisationTest extends GapFillNormalisationApiTest {
 		read.then().statusCode(200);
 		JsonNode entries = tree(read);
 		assertEquals(1, entries.size());
-		assertEquals(json(GapFillPayloads.json(List.of(List.of("cat", "Cat", "cat.")))), entries.get(0).get("acceptedAnswers"));
+		assertEquals(json(GapFillPayloads.json(List.of(List.of("cat", "Cat", "cat.")))),
+				entries.get(0).get("acceptedAnswers"));
 	}
 
 	@Test

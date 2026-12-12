@@ -43,7 +43,8 @@ class DiskFileStorageTest extends FileStorageContract {
 	protected long fileCount() {
 		try (Stream<Path> paths = Files.walk(root)) {
 			return paths.filter(Files::isRegularFile).count();
-		} catch (IOException e) {
+		}
+		catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
 	}

@@ -235,7 +235,8 @@ class ImageItemTest extends ItemApiTest {
 
 		// when teacher B adds an image item to teacher A's part and edits teacher A's item, both with G
 		var add = teacherB.post(setup.items(), image(payload(g)));
-		var editResponse = teacherB.patch(item(setup.course(), setup.lesson(), setup.part(), item), edit(1, payload(g)));
+		var editResponse = teacherB.patch(item(setup.course(), setup.lesson(), setup.part(), item),
+				edit(1, payload(g)));
 
 		// then both responses are 404
 		expectNotFound(add);

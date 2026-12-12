@@ -32,14 +32,16 @@ class AdminLessonReadTest extends AdminContentApiTest {
 				"{\"mediaId\": \"" + media + "\", \"script\": \"ZXQ-script\", \"scriptHidden\": true}", 1);
 		linkMedia(audio, media);
 		UUID gapFill = createItem(teacherA, hello, "gap-fill",
-				"{\"segments\": [{\"type\": \"text\", \"text\": \"I \"}, {\"type\": \"gap\", \"answers\": [\"ZXQ-answer\"]}]}", 2);
+				"{\"segments\": [{\"type\": \"text\", \"text\": \"I \"}, {\"type\": \"gap\", \"answers\": [\"ZXQ-answer\"]}]}",
+				2);
 		UUID theory = createItem(teacherA, hello, "theory", "{\"text\": \"Hello is a greeting\"}", 1);
 		// and a second lesson "Басни Крылова" with a test item
 		UUID literature = createCourse(teacherA, "Литература 9 класс", "ru", null);
 		UUID fables = createLesson(teacherA, literature, "Басни Крылова", 1);
 		UUID crow = createPart(teacherA, fables, "Ворона и лисица", 1);
 		UUID test = createItem(teacherA, crow, "test",
-				"{\"questions\": [{\"text\": \"Кто съел сыр?\", \"options\": [{\"text\": \"Лиса\", \"correct\": true}, {\"text\": \"Ворона\", \"correct\": false}]}]}", 1);
+				"{\"questions\": [{\"text\": \"Кто съел сыр?\", \"options\": [{\"text\": \"Лиса\", \"correct\": true}, {\"text\": \"Ворона\", \"correct\": false}]}]}",
+				1);
 		TestClient admin = loggedInAdmin();
 
 		// when the admin reads each lesson under teacher A
@@ -57,13 +59,15 @@ class AdminLessonReadTest extends AdminContentApiTest {
 		JsonNode helloPart = firstBody.get("parts").get(0);
 		assertFields(PART_AGGREGATE_FIELDS, helloPart);
 		assertEquals(List.of(theory.toString(), gapFill.toString()),
-				List.of(helloPart.get("items").get(0).get("id").asString(), helloPart.get("items").get(1).get("id").asString()));
+				List.of(helloPart.get("items").get(0).get("id").asString(),
+						helloPart.get("items").get(1).get("id").asString()));
 		// and every item has exactly the item properties and a payload equal to the stored one
 		for (JsonNode part : firstBody.get("parts")) {
 			assertFields(PART_AGGREGATE_FIELDS, part);
 			for (JsonNode item : part.get("items")) {
 				assertFields(ITEM_FIELDS, item);
-				assertEquals(MAPPER.readTree(readItem(UUID.fromString(item.get("id").asString())).payload()), item.get("payload"));
+				assertEquals(MAPPER.readTree(readItem(UUID.fromString(item.get("id").asString())).payload()),
+						item.get("payload"));
 			}
 		}
 		assertEquals(audio.toString(), firstBody.get("parts").get(1).get("items").get(0).get("id").asString());
@@ -92,7 +96,8 @@ class AdminLessonReadTest extends AdminContentApiTest {
 		UUID greetings = createLesson(teacherA, english, "Greetings", 1);
 		UUID part = createPart(teacherA, greetings, "Hello", 1);
 		UUID item = createItem(teacherA, part, "gap-fill",
-				"{\"segments\": [{\"type\": \"text\", \"text\": \"I \"}, {\"type\": \"gap\", \"answers\": [\"go\"]}]}", 1);
+				"{\"segments\": [{\"type\": \"text\", \"text\": \"I \"}, {\"type\": \"gap\", \"answers\": [\"go\"]}]}",
+				1);
 		assignCourse(english, anna);
 		assignCourse(english, borys);
 		openLesson(english, anna, greetings);
@@ -113,8 +118,10 @@ class AdminLessonReadTest extends AdminContentApiTest {
 		assertFields(ITEM_FIELDS, body.get("parts").get(0).get("items").get(0));
 		// and the body has no student name, id or email, no answer, no answer file id, no result and no access information
 		String text = response.asString();
-		for (String absent : List.of("Анна", "Иванова", "Borys", "anna@example.com", "borys@example.com", anna.toString(),
-				borys.toString(), "ZXQ-anna-answer", answerFile.toString(), "\"result\"", "correct", "wrong", "openedAt",
+		for (String absent : List.of("Анна", "Иванова", "Borys", "anna@example.com", "borys@example.com",
+				anna.toString(),
+				borys.toString(), "ZXQ-anna-answer", answerFile.toString(), "\"result\"", "correct", "wrong",
+				"openedAt",
 				"studentId", "submittedAt")) {
 			assertFalse(text.contains(absent), absent + " in " + text);
 		}

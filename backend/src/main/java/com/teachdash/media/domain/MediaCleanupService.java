@@ -120,7 +120,8 @@ public class MediaCleanupService {
 
 		sweepOrphans(cutoff, attempted, counts);
 
-		log.info("Media cleanup finished: {} rows deleted, {} orphan files deleted, {} byte deletes failed, {} bytes freed",
+		log.info(
+				"Media cleanup finished: {} rows deleted, {} orphan files deleted, {} byte deletes failed, {} bytes freed",
 				counts.rowsDeleted, counts.orphansDeleted, counts.failedDeletes, counts.freedBytes);
 	}
 
@@ -198,13 +199,15 @@ public class MediaCleanupService {
 			log.warn("Media cleanup found its lock already released, closing the connection");
 		}
 		catch (SQLException e) {
-			log.warn("Media cleanup could not release its lock, closing the connection: {}", e.getClass().getSimpleName());
+			log.warn("Media cleanup could not release its lock, closing the connection: {}",
+					e.getClass().getSimpleName());
 		}
 		try {
 			connection.abort(Runnable::run);
 		}
 		catch (SQLException e) {
-			log.warn("Media cleanup could not close the connection that holds its lock: {}", e.getClass().getSimpleName());
+			log.warn("Media cleanup could not close the connection that holds its lock: {}",
+					e.getClass().getSimpleName());
 		}
 	}
 

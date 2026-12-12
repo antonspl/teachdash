@@ -18,8 +18,8 @@ import com.teachdash.items.domain.dropdown.DropdownItemType;
 
 /** Lives in this package because the strict integer configuration is package-private. */
 @JsonTest
-@Import({StrictIntegerJsonConfig.class, StrictStringJsonConfig.class, ItemPayloadValidator.class,
-		ValidationAutoConfiguration.class})
+@Import({ StrictIntegerJsonConfig.class, StrictStringJsonConfig.class, ItemPayloadValidator.class,
+		ValidationAutoConfiguration.class })
 class DropdownCorrectJsonTypeTest {
 
 	@Autowired

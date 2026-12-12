@@ -300,7 +300,8 @@ class MediaReadTest extends MediaApiTest {
 			assertFalse(response.jsonPath().getMap("$").containsKey("errors"), name);
 			assertNull(response.header("ETag"), name);
 			assertFalse(response.asString().contains("image/png"), name);
-			assertFalse(response.asString().contains(new String(bytes, 0, 50, java.nio.charset.StandardCharsets.ISO_8859_1)), name);
+			assertFalse(response.asString()
+					.contains(new String(bytes, 0, 50, java.nio.charset.StandardCharsets.ISO_8859_1)), name);
 		}
 		// and all those bodies are equal apart from instance
 		Map<String, Object> first = withoutInstance(denied.values().iterator().next());
@@ -341,8 +342,10 @@ class MediaReadTest extends MediaApiTest {
 	void storedTypeIsServed() {
 		// given a logged-in teacher A who uploaded a PNG sent as text/html named page.html, and a valid M4A
 		TestClient teacher = loggedInTeacher("a@example.com");
-		Response pngUpload = teacher.postMultipart("/api/teacher/media", "file", "page.html", "text/html", MediaFixtures.png());
-		Response m4aUpload = teacher.postMultipart("/api/teacher/media", "file", "a.m4a", "audio/mp4", MediaFixtures.m4a());
+		Response pngUpload = teacher.postMultipart("/api/teacher/media", "file", "page.html", "text/html",
+				MediaFixtures.png());
+		Response m4aUpload = teacher.postMultipart("/api/teacher/media", "file", "a.m4a", "audio/mp4",
+				MediaFixtures.m4a());
 		assertEquals(201, pngUpload.statusCode());
 		assertEquals(201, m4aUpload.statusCode());
 
@@ -397,7 +400,8 @@ class MediaReadTest extends MediaApiTest {
 		Response weak = get(teacher, file, "If-Match", "W/" + etag);
 		Response star = get(teacher, file, "If-Match", "*");
 		Response matching = get(teacher, file, "If-Match", etag);
-		Response withIfNoneMatch = teacher.get(MEDIA + file.id(), Map.of("If-Match", "\"other\"", "If-None-Match", etag));
+		Response withIfNoneMatch = teacher.get(MEDIA + file.id(),
+				Map.of("If-Match", "\"other\"", "If-None-Match", etag));
 		Response withRange = teacher.get(MEDIA + file.id(), Map.of("If-Match", "\"other\"", "Range", "bytes=0-99"));
 
 		// then the non-matching and weak ones are 412 with an empty body and no Content-Range,
@@ -423,7 +427,8 @@ class MediaReadTest extends MediaApiTest {
 		MediaRow file = createAudioFile(teacherA, randomBytes(100), "audio/mpeg");
 		try {
 			java.nio.file.Files.delete(storageRoot().resolve(file.storageKey()));
-		} catch (java.io.IOException e) {
+		}
+		catch (java.io.IOException e) {
 			throw new java.io.UncheckedIOException(e);
 		}
 
@@ -517,7 +522,8 @@ class MediaReadTest extends MediaApiTest {
 		Map<String, Object> edit = new java.util.HashMap<>();
 		edit.put("version", 1);
 		edit.put("payload", Map.of("mediaId", f2.id().toString()));
-		teacher.patch("/api/teacher/courses/" + course + "/lessons/" + lesson + "/parts/" + part + "/items/" + item, edit)
+		teacher.patch("/api/teacher/courses/" + course + "/lessons/" + lesson + "/parts/" + part + "/items/" + item,
+				edit)
 				.then().statusCode(200);
 		Response edited = get(annaClient, f1, "If-None-Match", etag);
 		Response secondAfter = annaClient.get(MEDIA + f2.id());

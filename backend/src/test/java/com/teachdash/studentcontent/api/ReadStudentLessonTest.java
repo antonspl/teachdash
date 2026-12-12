@@ -101,7 +101,8 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 		assertEquals(null, items.get(1).get("title"));
 		// and there is no position, createdAt, updatedAt, version, teacherId, courseId or payload anywhere in the body
 		String body = response.asString();
-		for (String name : List.of("position", "createdAt", "updatedAt", "version", "teacherId", "courseId", "payload")) {
+		for (String name : List.of("position", "createdAt", "updatedAt", "version", "teacherId", "courseId",
+				"payload")) {
 			assertFalse(body.contains("\"" + name + "\""), "body has " + name);
 		}
 		// and nothing about "Food" appears
@@ -206,7 +207,8 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 			}
 			// and, for the types with answer flags, the content equals a hand-written view with no answer
 			if (HAND_WRITTEN_VIEWS.containsKey(code)) {
-				assertEquals(JsonMapper.builder().build().readTree(HAND_WRITTEN_VIEWS.get(code)), items.get(i).get("content"),
+				assertEquals(JsonMapper.builder().build().readTree(HAND_WRITTEN_VIEWS.get(code)),
+						items.get(i).get("content"),
 						"hand-written " + code);
 			}
 		}
@@ -242,7 +244,8 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 		assertEquals(3, photoAnswer.get("maxPhotos").asInt());
 		assertFalse(photoAnswer.toString().contains("mediaId"));
 		// and none of the distinctive answer strings and not the hidden audio script appears anywhere in the body
-		for (String secret : List.of(GAP_ANSWER_1, GAP_ANSWER_2, NUMERIC_ANSWER, NUMERIC_TOLERANCE, AUDIO_SECRET_SCRIPT)) {
+		for (String secret : List.of(GAP_ANSWER_1, GAP_ANSWER_2, NUMERIC_ANSWER, NUMERIC_TOLERANCE,
+				AUDIO_SECRET_SCRIPT)) {
 			response.then().body(not(containsString(secret)));
 		}
 		// and no answer key such as correct appears
@@ -264,7 +267,8 @@ class ReadStudentLessonTest extends StudentContentApiTest {
 		UUID second = createPart(teacherA, lesson, "Part two", 2);
 		createItem(teacherA, first, "theory", "{\"text\":\"Valid text\"}", 1, "Valid item");
 		// and in the second an item whose stored payload its type cannot project, written directly, with a distinctive text
-		createItem(teacherA, second, "gap-fill", "{\"segments\":[{\"type\":\"bogus\",\"text\":\"" + CORRUPT_TEXT + "\"}]}",
+		createItem(teacherA, second, "gap-fill",
+				"{\"segments\":[{\"type\":\"bogus\",\"text\":\"" + CORRUPT_TEXT + "\"}]}",
 				1, "Corrupt item");
 		createAccess(course, anna, lesson);
 		TestClient student = loggedInAs("anna@example.com");

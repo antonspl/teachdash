@@ -81,7 +81,8 @@ public class LessonService {
 		if (!lessons.lockLesson(sourceLessonId, teacherId)) {
 			throw ApiException.notFound();
 		}
-		boolean samePair = lessons.sameLanguagePair(targetCourseId, teacherId, sourceCourseId, teacherId).orElseThrow(ApiException::notFound);
+		boolean samePair = lessons.sameLanguagePair(targetCourseId, teacherId, sourceCourseId, teacherId)
+				.orElseThrow(ApiException::notFound);
 		if (!samePair) {
 			throw new ApiException(HttpStatus.CONFLICT, "LANGUAGE_PAIR_MISMATCH");
 		}
@@ -111,7 +112,8 @@ public class LessonService {
 		int target = requested.max(BigInteger.ONE).min(BigInteger.valueOf(count)).intValueExact();
 		if (target > old) {
 			lessons.shiftRange(courseId, old + 1, target, -1);
-		} else if (target < old) {
+		}
+		else if (target < old) {
 			lessons.shiftRange(courseId, target, old - 1, 1);
 		}
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);

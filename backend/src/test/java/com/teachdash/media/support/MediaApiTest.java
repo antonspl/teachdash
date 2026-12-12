@@ -27,7 +27,8 @@ import com.teachdash.support.ApiTest;
 public abstract class MediaApiTest extends ApiTest {
 
 	/** A stored file under a key of the form ab/cd/uuid, as the storage writes it. */
-	private static final Pattern STORED_KEY = Pattern.compile("[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+	private static final Pattern STORED_KEY = Pattern
+			.compile("[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
 	@Value("${teachdash.media.dir}")
 	private String mediaDir;
@@ -67,7 +68,8 @@ public abstract class MediaApiTest extends ApiTest {
 	protected byte[] storedBytes(String key) {
 		try {
 			return Files.readAllBytes(storageRoot().resolve(key));
-		} catch (IOException e) {
+		}
+		catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
 	}
@@ -130,7 +132,8 @@ public abstract class MediaApiTest extends ApiTest {
 		try {
 			Files.createDirectories(target.getParent());
 			Files.write(target, content);
-		} catch (IOException e) {
+		}
+		catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
 		Instant createdAt = Instant.now(clock);
@@ -154,7 +157,8 @@ public abstract class MediaApiTest extends ApiTest {
 	public static String sha256Hex(byte[] content) {
 		try {
 			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
-		} catch (NoSuchAlgorithmException e) {
+		}
+		catch (NoSuchAlgorithmException e) {
 			throw new IllegalStateException(e);
 		}
 	}
@@ -166,7 +170,8 @@ public abstract class MediaApiTest extends ApiTest {
 					.sorted()
 					.toList()
 					.stream();
-		} catch (IOException e) {
+		}
+		catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
 	}

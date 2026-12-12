@@ -70,12 +70,14 @@ public abstract class AnswersApiTest extends StudentContentApiTest {
 	}
 
 	/** Submits the strings as the answer. */
-	protected static Response submit(TestClient client, Object courseId, Object lessonId, Object itemId, String... answers) {
+	protected static Response submit(TestClient client, Object courseId, Object lessonId, Object itemId,
+			String... answers) {
 		return submitRaw(client, courseId, lessonId, itemId, answerBody(answers));
 	}
 
 	/** Submits the body text as is, with the content type application/json. */
-	protected static Response submitRaw(TestClient client, Object courseId, Object lessonId, Object itemId, String body) {
+	protected static Response submitRaw(TestClient client, Object courseId, Object lessonId, Object itemId,
+			String body) {
 		return client.put(answerPath(courseId, lessonId, itemId), body);
 	}
 
@@ -138,8 +140,10 @@ public abstract class AnswersApiTest extends StudentContentApiTest {
 	}
 
 	/** Inserts a gap-fill item with the given title and version directly. */
-	protected UUID createGapFillItem(UUID teacher, UUID part, String title, int position, long version, String[]... gaps) {
-		return createItem(teacher, part, "gap-fill", title, GapFillPayloads.json(gapFillPayload(gaps)), position, version);
+	protected UUID createGapFillItem(UUID teacher, UUID part, String title, int position, long version,
+			String[]... gaps) {
+		return createItem(teacher, part, "gap-fill", title, GapFillPayloads.json(gapFillPayload(gaps)), position,
+				version);
 	}
 
 	/** Teacher A (a@example.com), the course "English B1" (en, en), the lesson "Greetings" with the item "Cats". */

@@ -405,7 +405,8 @@ class ChoicePayloadTest extends ItemApiTest {
 		var setup = teacherWithPart();
 
 		// when teacher A adds items with one question "Q" and multiple set to each non-boolean value
-		List<String> notBooleans = List.of("\"true\"", "\"TRUE\"", "\"false\"", "1", "0", "2", "1.0", "\"\"", "[]", "{}");
+		List<String> notBooleans = List.of("\"true\"", "\"TRUE\"", "\"false\"", "1", "0", "2", "1.0", "\"\"", "[]",
+				"{}");
 		List<Response> wrongTypes = notBooleans.stream()
 				.map(value -> addRaw(setup, rawQuestions(
 						"{\"text\": \"Q\", \"multiple\": " + value + ", \"options\": " + VALID_OPTIONS + "}")))
@@ -458,9 +459,11 @@ class ChoicePayloadTest extends ItemApiTest {
 		var acceptedTrue = add(setup, multipleTrue);
 
 		// and with multiple true and no correct option, multiple true and all correct, multiple false and no correct, no multiple and one correct
-		var trueNoCorrect = payload(questionWith("Q", true, option("A", false), option("B", false), option("C", false)));
+		var trueNoCorrect = payload(
+				questionWith("Q", true, option("A", false), option("B", false), option("C", false)));
 		var trueAllCorrect = payload(questionWith("Q", true, option("A", true), option("B", true), option("C", true)));
-		var falseNoCorrect = payload(questionWith("Q", false, option("A", false), option("B", false), option("C", false)));
+		var falseNoCorrect = payload(
+				questionWith("Q", false, option("A", false), option("B", false), option("C", false)));
 		var noneOneCorrect = payload(question("Q", option("A", true), option("B", false), option("C", false)));
 		var acceptedOthers = List.of(
 				add(setup, trueNoCorrect),

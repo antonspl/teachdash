@@ -7,7 +7,9 @@ import com.teachdash.common.validation.UrlScan;
 
 public final class EmbedUrlParser {
 
-	public record Match(String provider, String embedId) {
+	public record Match(
+			String provider,
+			String embedId) {
 	}
 
 	public static final String WORDWALL = "wordwall";

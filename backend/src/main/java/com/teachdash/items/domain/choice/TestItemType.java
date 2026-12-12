@@ -62,7 +62,7 @@ public class TestItemType implements ItemType<TestPayload> {
 			List<StudentQuestion> questions) {
 	}
 
-	@JsonPropertyOrder({"text", "multiple", "options"})
+	@JsonPropertyOrder({ "text", "multiple", "options" })
 	record StudentQuestion(
 			String text,
 			boolean multiple,

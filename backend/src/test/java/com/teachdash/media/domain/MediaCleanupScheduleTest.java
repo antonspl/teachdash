@@ -31,7 +31,9 @@ class MediaCleanupScheduleTest extends MediaCleanupTestBase {
 	private static final String CRON = "teachdash.media.cleanup.cron";
 
 	/** A cleanup cron task: its expression and the next time it fires after midnight UTC (read in a non-UTC clock zone). */
-	private record Registered(String expression, Instant next) {
+	private record Registered(
+			String expression,
+			Instant next) {
 	}
 
 	private List<Registered> cleanupTasks(Map<String, String> properties) {

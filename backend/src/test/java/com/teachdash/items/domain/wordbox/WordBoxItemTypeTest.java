@@ -44,7 +44,8 @@ class WordBoxItemTypeTest {
 	void theStudentViewKeepsTheTextAndListsOneBox() {
 		// given the word-box type and two payloads with the same segments and different extra words
 		List<WordBoxSegment> segments = List.of(
-				text("I "), gap("go"), text(" to school and "), gap("ran"), text(" home, "), gap("go"), text(" again."));
+				text("I "), gap("go"), text(" to school and "), gap("ran"), text(" home, "), gap("go"),
+				text(" again."));
 		var first = new WordBoxPayload(segments, List.of("went", "run"));
 		var second = new WordBoxPayload(segments, List.of("swam", "jump"));
 
@@ -154,7 +155,8 @@ class WordBoxItemTypeTest {
 
 		// when studentView is called with each payload
 		// then each call throws IllegalStateException with a message that does not hold the stored value
-		for (WordBoxPayload payload : Arrays.asList(unknownType, nullText, nullSegment, nullAnswer, nullExtraWord, nullSegments, emptySegments, null)) {
+		for (WordBoxPayload payload : Arrays.asList(unknownType, nullText, nullSegment, nullAnswer, nullExtraWord,
+				nullSegments, emptySegments, null)) {
 			assertThatThrownBy(() -> type.studentView(payload))
 					.isInstanceOf(IllegalStateException.class)
 					.message().isNotBlank();

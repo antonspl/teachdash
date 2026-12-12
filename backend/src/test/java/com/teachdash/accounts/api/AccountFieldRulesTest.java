@@ -28,9 +28,11 @@ class AccountFieldRulesTest extends ApiTest {
 
 		// when the admin creates a teacher with each of these invalid values
 		var longName = admin.post(TEACHERS,
-				Map.of("name", "a".repeat(201), "email", "anna@example.com", "timeZone", "UTC", "nativeLanguage", "en"));
+				Map.of("name", "a".repeat(201), "email", "anna@example.com", "timeZone", "UTC", "nativeLanguage",
+						"en"));
 		var longEmail = admin.post(TEACHERS,
-				Map.of("name", "Anna", "email", "a".repeat(309) + "@example.com", "timeZone", "UTC", "nativeLanguage", "en"));
+				Map.of("name", "Anna", "email", "a".repeat(309) + "@example.com", "timeZone", "UTC", "nativeLanguage",
+						"en"));
 		var blankEmail = admin.post(TEACHERS,
 				Map.of("name", "Anna", "email", " ", "timeZone", "UTC", "nativeLanguage", "en"));
 		var blankTimeZone = admin.post(TEACHERS,
@@ -116,7 +118,8 @@ class AccountFieldRulesTest extends ApiTest {
 
 		// when the admin creates a teacher with the name "\u00A0Анна\u200B\u202F"
 		var response = admin.post(TEACHERS,
-				Map.of("name", "\u00A0Анна\u200B\u202F", "email", "anna@example.com", "timeZone", "UTC", "nativeLanguage", "en"));
+				Map.of("name", "\u00A0Анна\u200B\u202F", "email", "anna@example.com", "timeZone", "UTC",
+						"nativeLanguage", "en"));
 
 		// then the response is 201 and the stored name is "Анна"
 		response.then().statusCode(201);
@@ -139,7 +142,8 @@ class AccountFieldRulesTest extends ApiTest {
 		Map<String, String> codes = new LinkedHashMap<>();
 		for (int i = 0; i < names.size(); i++) {
 			var response = admin.post(TEACHERS,
-					Map.of("name", names.get(i), "email", "name" + i + "@example.com", "timeZone", "UTC", "nativeLanguage", "en"));
+					Map.of("name", names.get(i), "email", "name" + i + "@example.com", "timeZone", "UTC",
+							"nativeLanguage", "en"));
 			statuses.put(escape(names.get(i)), response.statusCode());
 			codes.put(escape(names.get(i)), response.path("code"));
 		}
@@ -158,7 +162,8 @@ class AccountFieldRulesTest extends ApiTest {
 		for (char c : value.toCharArray()) {
 			if (c < 0x20 || c > 0x7E) {
 				result.append(String.format("\\u%04X", (int) c));
-			} else {
+			}
+			else {
 				result.append(c);
 			}
 		}

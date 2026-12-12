@@ -206,8 +206,10 @@ class TeacherDeactivationTest extends ApiTest {
 		var deactivation = admin.post(deactivate(teacherA));
 		var linkS1 = newClient().post("/api/password-links", Map.of("token", tokenS1, "password", "new-password-1"));
 		var linkS2 = newClient().post("/api/password-links", Map.of("token", tokenS2, "password", "new-password-2"));
-		var linkUnassigned = newClient().post("/api/password-links", Map.of("token", tokenUnassigned, "password", "new-password-4"));
-		var adminLinkS1 = newClient().post("/api/password-links", Map.of("token", adminTokenS1, "password", "new-password-5"));
+		var linkUnassigned = newClient().post("/api/password-links",
+				Map.of("token", tokenUnassigned, "password", "new-password-4"));
+		var adminLinkS1 = newClient().post("/api/password-links",
+				Map.of("token", adminTokenS1, "password", "new-password-5"));
 		var linkS3 = newClient().post("/api/password-links", Map.of("token", tokenS3, "password", "new-password-3"));
 
 		// then the links A issued for S1 and S2 are void

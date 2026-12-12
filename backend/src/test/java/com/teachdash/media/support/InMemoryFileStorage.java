@@ -17,7 +17,9 @@ import com.teachdash.media.domain.FileStorage;
 /** A FileStorage that holds its objects in memory and never touches the disk. */
 public class InMemoryFileStorage implements FileStorage {
 
-	private record Entry(byte[] content, Instant lastModified) {
+	private record Entry(
+			byte[] content,
+			Instant lastModified) {
 	}
 
 	private final Map<String, Entry> objects = new ConcurrentHashMap<>();
@@ -36,7 +38,8 @@ public class InMemoryFileStorage implements FileStorage {
 		byte[] bytes = content.readAllBytes();
 		objects.put(key, new Entry(bytes, Instant.now()));
 		try {
-			return new Stored(bytes.length, HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)));
+			return new Stored(bytes.length,
+					HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)));
 		}
 		catch (NoSuchAlgorithmException e) {
 			throw new IllegalStateException(e);
@@ -65,6 +68,7 @@ public class InMemoryFileStorage implements FileStorage {
 	@Override
 	public Stream<StoredObject> list() {
 		return objects.entrySet().stream()
-				.map(entry -> new StoredObject(entry.getKey(), entry.getValue().content().length, entry.getValue().lastModified()));
+				.map(entry -> new StoredObject(entry.getKey(), entry.getValue().content().length,
+						entry.getValue().lastModified()));
 	}
 }

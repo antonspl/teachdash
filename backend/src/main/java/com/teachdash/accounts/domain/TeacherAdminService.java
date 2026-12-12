@@ -46,7 +46,8 @@ public class TeacherAdminService {
 
 	/** Creates a teacher without a password; returns the id and the set-password link. */
 	@Transactional
-	public CreatedAccount createTeacher(String name, String email, String timeZone, String nativeLanguage, UUID adminId) {
+	public CreatedAccount createTeacher(String name, String email, String timeZone, String nativeLanguage,
+			UUID adminId) {
 		if (users.findByEmailIgnoreCase(email).isPresent()) {
 			throw emailTaken();
 		}

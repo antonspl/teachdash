@@ -76,7 +76,8 @@ public class CourseService {
 				now);
 		try {
 			courses.insert(course);
-		} catch (DuplicateKeyException e) {
+		}
+		catch (DuplicateKeyException e) {
 			throw translateDuplicate(e);
 		}
 		return course;
@@ -100,7 +101,8 @@ public class CourseService {
 		int updated;
 		try {
 			updated = courses.updateTitle(id, teacherId, title, now);
-		} catch (DuplicateKeyException e) {
+		}
+		catch (DuplicateKeyException e) {
 			throw translateDuplicate(e);
 		}
 		if (updated == 0) {

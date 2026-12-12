@@ -52,7 +52,8 @@ public class AccountService {
 	 * transaction. Callers check for an existing email first, so a duplicate here is a lost race.
 	 */
 	@Transactional
-	public CreatedAccount createPasswordlessUser(Role role, String name, String email, String timeZone, String nativeLanguage, UUID issuerId) {
+	public CreatedAccount createPasswordlessUser(Role role, String name, String email, String timeZone,
+			String nativeLanguage, UUID issuerId) {
 		User user;
 		try {
 			user = users.save(User.create(
@@ -63,7 +64,8 @@ public class AccountService {
 					timeZone,
 					nativeLanguage,
 					clock.instant()));
-		} catch (DuplicateKeyException e) {
+		}
+		catch (DuplicateKeyException e) {
 			throw ApiException.field(HttpStatus.CONFLICT, "EMAIL_TAKEN", "email");
 		}
 		return new CreatedAccount(user.getId(), links.issueSetPasswordLink(user.getId(), issuerId));
@@ -71,7 +73,8 @@ public class AccountService {
 
 	/** Creates an account with a ready password hash and no one-time token; joins the caller's transaction. */
 	@Transactional
-	public User createUserWithPassword(Role role, String name, String email, String timeZone, String nativeLanguage, String passwordHash) {
+	public User createUserWithPassword(Role role, String name, String email, String timeZone, String nativeLanguage,
+			String passwordHash) {
 		try {
 			return users.save(User.create(
 					email,
@@ -81,7 +84,8 @@ public class AccountService {
 					timeZone,
 					nativeLanguage,
 					clock.instant()));
-		} catch (DuplicateKeyException e) {
+		}
+		catch (DuplicateKeyException e) {
 			throw ApiException.field(HttpStatus.CONFLICT, "EMAIL_TAKEN", "email");
 		}
 	}
@@ -149,7 +153,8 @@ public class AccountService {
 			keepSlot = true;
 			emailLimiter.reset(email, ipKey);
 			return user;
-		} finally {
+		}
+		finally {
 			if (!keepSlot) {
 				emailLimiter.release(reservation);
 			}

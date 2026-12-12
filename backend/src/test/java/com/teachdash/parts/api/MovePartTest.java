@@ -411,7 +411,7 @@ class MovePartTest extends ApiTest {
 		TestClient clientA = loggedInAs("a@example.com");
 
 		// when teacher A sends 10 move requests at the same time, each moving a different part, addressed by its id, to position 5, 1, 10, 3, 7, 2, 9, 4, 8 or 6
-		int[] targets = {5, 1, 10, 3, 7, 2, 9, 4, 8, 6};
+		int[] targets = { 5, 1, 10, 3, 7, 2, 9, 4, 8, 6 };
 		List<Callable<Response>> calls = new ArrayList<>();
 		for (int i = 0; i < 10; i++) {
 			TestClient client = clientA.snapshot();

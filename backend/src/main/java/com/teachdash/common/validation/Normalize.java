@@ -23,15 +23,16 @@ public final class Normalize {
 
 	private static boolean isSeparatorOrControl(int codePoint) {
 		return switch (Character.getType(codePoint)) {
-			case Character.SPACE_SEPARATOR,
-					Character.LINE_SEPARATOR,
-					Character.PARAGRAPH_SEPARATOR,
-					Character.CONTROL,
-					Character.FORMAT,
-					Character.SURROGATE,
-					Character.PRIVATE_USE,
-					Character.UNASSIGNED -> true;
-			default -> false;
+		case Character.SPACE_SEPARATOR,
+				Character.LINE_SEPARATOR,
+				Character.PARAGRAPH_SEPARATOR,
+				Character.CONTROL,
+				Character.FORMAT,
+				Character.SURROGATE,
+				Character.PRIVATE_USE,
+				Character.UNASSIGNED ->
+			true;
+		default -> false;
 		};
 	}
 

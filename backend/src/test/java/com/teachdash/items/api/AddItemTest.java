@@ -430,7 +430,8 @@ class AddItemTest extends ItemApiTest {
 
 		// when teacher A adds a test-note item with the title "Reading aloud", and then a theory item with the title "Present Simple rules"
 		var first = setup.client().post(setup.items(), noteWithTitle("Reading aloud", "Read the story aloud."));
-		var second = setup.client().post(setup.items(), itemWithTitle("theory", "Present Simple rules", "Use **do/does**."));
+		var second = setup.client().post(setup.items(),
+				itemWithTitle("theory", "Present Simple rules", "Use **do/does**."));
 
 		// then both responses are 201 with the titles, position 1 and 2 and the payloads exactly as sent
 		first.then().statusCode(201)

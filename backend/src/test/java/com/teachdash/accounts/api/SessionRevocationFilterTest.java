@@ -53,7 +53,8 @@ class SessionRevocationFilterTest {
 		Exception thrown = null;
 		try {
 			new SessionRevocationFilter(failingUsers).doFilter(request, response, new MockFilterChain());
-		} catch (Exception e) {
+		}
+		catch (Exception e) {
 			thrown = e;
 		}
 

@@ -241,7 +241,8 @@ public class ItemRepository {
 	}
 
 	/** Copies the items of the source lesson into the parts of the new lesson; parts are paired by position. */
-	public int copyForLesson(UUID sourceLessonId, UUID sourceTeacherId, UUID newLessonId, UUID targetTeacherId, Instant now) {
+	public int copyForLesson(UUID sourceLessonId, UUID sourceTeacherId, UUID newLessonId, UUID targetTeacherId,
+			Instant now) {
 		return jdbc.sql("""
 				insert into items (id, teacher_id, part_id, type, title, payload, version, position, created_at, updated_at)
 				select gen_random_uuid(), :targetTeacherId, np.id, i.type, i.title, i.payload, 1, i.position, :now, :now

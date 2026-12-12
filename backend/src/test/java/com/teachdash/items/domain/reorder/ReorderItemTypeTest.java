@@ -171,7 +171,8 @@ class ReorderItemTypeTest {
 		corrupt.put("null entries", new ReorderPayload("words", null));
 		corrupt.put("null entry", new ReorderPayload("words", Arrays.asList(valid, null)));
 		corrupt.put("null units", new ReorderPayload("words", List.of(valid, new ReorderEntry(null, null))));
-		corrupt.put("null unit", new ReorderPayload("words", List.of(valid, new ReorderEntry(Arrays.asList("a", null), null))));
+		corrupt.put("null unit",
+				new ReorderPayload("words", List.of(valid, new ReorderEntry(Arrays.asList("a", null), null))));
 		corrupt.put("empty units", new ReorderPayload("words", List.of(valid, entry())));
 		corrupt.put("one distinct unit", new ReorderPayload("words", List.of(valid, entry("x", "x"))));
 		corrupt.put("null payload", null);

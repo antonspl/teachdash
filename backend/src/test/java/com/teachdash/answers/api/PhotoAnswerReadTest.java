@@ -84,7 +84,8 @@ class PhotoAnswerReadTest extends PhotoAnswersApiTest {
 		Response teacherWhole = get(teacherAClient, f1);
 		Response teacherRange = get(teacherAClient, f1, "Range", "bytes=100-199");
 		// and Борис, Вера, teacher B and the admin request it, and the client with no session requests it
-		List<Response> hidden = List.of(get(borisClient, f1), get(veraClient, f1), get(teacherBClient, f1), get(admin, f1));
+		List<Response> hidden = List.of(get(borisClient, f1), get(veraClient, f1), get(teacherBClient, f1),
+				get(admin, f1));
 		Response noSession = get(anonymous, f1);
 		// and then teacher A removes Anna from their students and requests F1 again
 		teacherAClient.delete("/api/teacher/students/" + anna.student()).then().statusCode(204);

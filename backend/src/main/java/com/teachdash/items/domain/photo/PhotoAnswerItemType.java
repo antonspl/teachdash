@@ -129,7 +129,8 @@ public class PhotoAnswerItemType implements ItemType<PhotoAnswerPayload> {
 	}
 
 	private static boolean isFreePhoto(AnswerContext context, UUID mediaId) {
-		return context.answerFiles().isFreeAnswerFile(context.studentId(), context.itemId(), mediaId, MediaSniffer.IMAGE);
+		return context.answerFiles().isFreeAnswerFile(context.studentId(), context.itemId(), mediaId,
+				MediaSniffer.IMAGE);
 	}
 
 	private static AnswerValidation invalid(String field, String code) {

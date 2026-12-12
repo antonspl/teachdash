@@ -66,7 +66,8 @@ class AnswerFileUploadTest extends MediaApiTest {
 	}
 
 	private static void assertError(Response response, int status, String code) {
-		response.then().statusCode(status).body("code", org.hamcrest.Matchers.equalTo(code)).body("$", not(hasKey("errors")));
+		response.then().statusCode(status).body("code", org.hamcrest.Matchers.equalTo(code)).body("$",
+				not(hasKey("errors")));
 	}
 
 	@Test
@@ -124,10 +125,12 @@ class AnswerFileUploadTest extends MediaApiTest {
 		TestClient client = loggedInAs("anna@example.com");
 
 		// when Anna uploads each of them
-		Response longElements = upload(client, "a.webm", "audio/webm", RecordingFixtures.webmWithLongElementsBeforeDocType());
+		Response longElements = upload(client, "a.webm", "audio/webm",
+				RecordingFixtures.webmWithLongElementsBeforeDocType());
 		Response reordered = upload(client, "b.webm", "audio/webm", RecordingFixtures.webmWithReorderedElements());
 		Response late = upload(client, "c.webm", "audio/webm", RecordingFixtures.webmWithDocTypeAfter64Bytes());
-		Response claims = upload(client, "d.webm", "audio/webm", RecordingFixtures.webmWhoseHeaderClaimsMoreThanTheFile());
+		Response claims = upload(client, "d.webm", "audio/webm",
+				RecordingFixtures.webmWhoseHeaderClaimsMoreThanTheFile());
 
 		// then the first two are 201 with contentType "audio/webm"
 		longElements.then().statusCode(201);
@@ -171,8 +174,10 @@ class AnswerFileUploadTest extends MediaApiTest {
 		refused.forEach((name, bytes) -> studentResponses.put(name,
 				upload(anna, name.startsWith("text") ? "voice.webm" : "file.bin", "audio/webm", bytes)));
 		// and teacher A uploads the valid WebM and the mp42 MP4 to POST /api/teacher/media
-		Response teacherWebm = teacher.postMultipart(TEACHER_UPLOAD, "file", "a.webm", "audio/webm", RecordingFixtures.webm(300));
-		Response teacherMp4 = teacher.postMultipart(TEACHER_UPLOAD, "file", "a.mp4", "audio/mp4", RecordingFixtures.mp4("mp42", 300));
+		Response teacherWebm = teacher.postMultipart(TEACHER_UPLOAD, "file", "a.webm", "audio/webm",
+				RecordingFixtures.webm(300));
+		Response teacherMp4 = teacher.postMultipart(TEACHER_UPLOAD, "file", "a.mp4", "audio/mp4",
+				RecordingFixtures.mp4("mp42", 300));
 
 		// then each of Anna's responses is 415 UNSUPPORTED_FILE_TYPE with no errors property and nothing is stored
 		assertEquals(14, studentResponses.size());
@@ -258,7 +263,8 @@ class AnswerFileUploadTest extends MediaApiTest {
 		Response text = AnswerFiles.uploadImage(annaClient, RecordingFixtures.text(), "photo.jpg", "image/jpeg");
 		Response cut = AnswerFiles.uploadImage(annaClient, PhotoFixtures.jpegCutAfterTwoBytes(), "g.jpg", "image/jpeg");
 		// and teacher A uploads the library PNG of 1000 bytes to POST /api/teacher/media
-		Response library = teacherClient.postMultipart(TEACHER_UPLOAD, "file", "lib.png", "image/png", PhotoFixtures.png(1000));
+		Response library = teacherClient.postMultipart(TEACHER_UPLOAD, "file", "lib.png", "image/png",
+				PhotoFixtures.png(1000));
 
 		// then the responses for Anna are 201 image (the PNG of 1000 bytes, Anna now holds 2900)
 		png.then().statusCode(201);
@@ -325,7 +331,8 @@ class AnswerFileUploadTest extends MediaApiTest {
 		for (Response response : List.of(noPart, empty)) {
 			response.then().statusCode(400)
 					.body("code", org.hamcrest.Matchers.equalTo("VALIDATION_FAILED"))
-					.body("errors", org.hamcrest.Matchers.equalTo(List.of(Map.of("field", "file", "code", "REQUIRED"))));
+					.body("errors",
+							org.hamcrest.Matchers.equalTo(List.of(Map.of("field", "file", "code", "REQUIRED"))));
 		}
 		// and 400 MALFORMED_REQUEST with no errors property
 		assertError(noBoundary, 400, "MALFORMED_REQUEST");
@@ -363,7 +370,8 @@ class AnswerFileUploadTest extends MediaApiTest {
 		for (Response response : List.of(json, empty)) {
 			response.then().statusCode(400)
 					.body("code", org.hamcrest.Matchers.equalTo("VALIDATION_FAILED"))
-					.body("errors", org.hamcrest.Matchers.equalTo(List.of(Map.of("field", "file", "code", "REQUIRED"))));
+					.body("errors",
+							org.hamcrest.Matchers.equalTo(List.of(Map.of("field", "file", "code", "REQUIRED"))));
 		}
 		// and nothing is stored
 		assertNothingStored();
@@ -541,7 +549,8 @@ class AnswerFileUploadTest extends MediaApiTest {
 		for (Response response : List.of(audioF, audioH, imageF)) {
 			response.then().statusCode(400)
 					.body("code", org.hamcrest.Matchers.equalTo("VALIDATION_FAILED"))
-					.body("errors", org.hamcrest.Matchers.equalTo(List.of(Map.of("field", "payload.mediaId", "code", "INVALID_FORMAT"))));
+					.body("errors", org.hamcrest.Matchers
+							.equalTo(List.of(Map.of("field", "payload.mediaId", "code", "INVALID_FORMAT"))));
 		}
 		// and no item_media row exists, F has teacher_id of teacher A and H of teacher B
 		assertEquals(0, countRows("item_media"));

@@ -71,7 +71,8 @@ public class AnswerMediaService implements AnswerFileLookup {
 						storage.delete(key);
 					}
 					catch (IOException e) {
-						log.warn("Could not delete the bytes of a replaced answer file: {}", e.getClass().getSimpleName());
+						log.warn("Could not delete the bytes of a replaced answer file: {}",
+								e.getClass().getSimpleName());
 					}
 				}
 			}

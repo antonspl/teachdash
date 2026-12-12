@@ -129,7 +129,10 @@ public abstract class StudentContentApiTest extends LessonAccessApiTest {
 	}
 
 	/** Result of {@link #simpleLesson}. */
-	protected record SimpleLesson(UUID courseId, UUID lessonId, UUID studentId) {
+	protected record SimpleLesson(
+			UUID courseId,
+			UUID lessonId,
+			UUID studentId) {
 	}
 
 	/** A course with one lesson, one part and one theory item, and a student with the lesson open. */
@@ -167,7 +170,8 @@ public abstract class StudentContentApiTest extends LessonAccessApiTest {
 		payloads.put("theory", "{\"text\":\"Theory text\"}");
 		payloads.put("link", "{\"url\":\"https://example.com/page\",\"title\":\"Link title\",\"note\":\"Link note\"}");
 		payloads.put("video", "{\"url\":\"https://youtu.be/dQw4w9WgXcQ\",\"title\":\"Video title\"}");
-		payloads.put("image", "{\"mediaId\":\"" + IMAGE_MEDIA_ID + "\",\"caption\":\"Image caption\",\"alt\":\"Image alt\"}");
+		payloads.put("image",
+				"{\"mediaId\":\"" + IMAGE_MEDIA_ID + "\",\"caption\":\"Image caption\",\"alt\":\"Image alt\"}");
 		payloads.put("audio", "{\"mediaId\":\"" + AUDIO_MEDIA_ID + "\",\"script\":\"" + AUDIO_SECRET_SCRIPT
 				+ "\",\"scriptHidden\":true}");
 		payloads.put("embed", "{\"url\":\"https://learningapps.org/watch?app=pn9r7abc5\",\"title\":\"Embed title\"}");
@@ -192,10 +196,12 @@ public abstract class StudentContentApiTest extends LessonAccessApiTest {
 		payloads.put("reorder", "{\"mode\":\"words\",\"entries\":[{\"units\":[\"one\",\"two\",\"three\"],"
 				+ "\"hint\":\"count\"}]}");
 		payloads.put("label-pictures", "{\"mode\":\"pick\",\"pictures\":["
-				+ "{\"mediaId\":\"" + LABEL_PICTURE_IDS.get(0) + "\",\"label\":\"" + LABEL_PICTURE_LABELS.get(0) + "\"},"
+				+ "{\"mediaId\":\"" + LABEL_PICTURE_IDS.get(0) + "\",\"label\":\"" + LABEL_PICTURE_LABELS.get(0)
+				+ "\"},"
 				+ "{\"mediaId\":\"" + LABEL_PICTURE_IDS.get(1) + "\",\"label\":\"" + LABEL_PICTURE_LABELS.get(1)
 				+ "\",\"alt\":\"Second alt\"},"
-				+ "{\"mediaId\":\"" + LABEL_PICTURE_IDS.get(2) + "\",\"label\":\"" + LABEL_PICTURE_LABELS.get(2) + "\"}],"
+				+ "{\"mediaId\":\"" + LABEL_PICTURE_IDS.get(2) + "\",\"label\":\"" + LABEL_PICTURE_LABELS.get(2)
+				+ "\"}],"
 				+ "\"extraLabels\":[\"" + LABEL_PICTURE_EXTRA + "\"]}");
 		payloads.put("voice-recording", "{\"prompt\":\"Read the text aloud\",\"text\":\"The cat sat on the mat.\","
 				+ "\"timeLimitSeconds\":90}");
@@ -208,7 +214,8 @@ public abstract class StudentContentApiTest extends LessonAccessApiTest {
 		List<UUID> ids = new ArrayList<>();
 		int position = 1;
 		for (Map.Entry<String, String> entry : allTypePayloads().entrySet()) {
-			ids.add(createItem(teacherId, partId, entry.getKey(), entry.getValue(), position++, "Item " + entry.getKey()));
+			ids.add(createItem(teacherId, partId, entry.getKey(), entry.getValue(), position++,
+					"Item " + entry.getKey()));
 		}
 		return ids;
 	}

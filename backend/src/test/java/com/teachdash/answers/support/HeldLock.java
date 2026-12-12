@@ -85,7 +85,8 @@ public final class HeldLock implements AutoCloseable {
 			Set<Integer> now = waiters(jdbc);
 			now.removeAll(known);
 			if (now.size() > 1) {
-				throw new AssertionError(description + ": more than one new backend waits behind the held lock: " + now);
+				throw new AssertionError(
+						description + ": more than one new backend waits behind the held lock: " + now);
 			}
 			if (!now.isEmpty()) {
 				known.addAll(now);

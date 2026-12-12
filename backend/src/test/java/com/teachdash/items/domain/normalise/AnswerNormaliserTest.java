@@ -44,7 +44,8 @@ class AnswerNormaliserTest {
 				// when
 				String once = course.normalise(sample);
 				// then
-				assertEquals(once, course.normalise(once), "not idempotent for: " + sample.codePoints().boxed().toList());
+				assertEquals(once, course.normalise(once),
+						"not idempotent for: " + sample.codePoints().boxed().toList());
 			}
 		}
 	}

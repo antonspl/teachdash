@@ -7,7 +7,8 @@ import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties("teachdash.answers.normalisation")
-public record AnswerNormalisationProperties(Map<String, LanguageSettings> languages) {
+public record AnswerNormalisationProperties(
+		Map<String, LanguageSettings> languages) {
 
 	private static final String PREFIX = "teachdash.answers.normalisation.languages.";
 
@@ -28,14 +29,17 @@ public record AnswerNormalisationProperties(Map<String, LanguageSettings> langua
 		if (settings.locale() != null) {
 			try {
 				new Locale.Builder().setLanguageTag(settings.locale());
-			} catch (RuntimeException e) {
+			}
+			catch (RuntimeException e) {
 				throw new IllegalArgumentException(
 						PREFIX + code + ".locale: not a well-formed language tag", e);
 			}
 		}
 	}
 
-	public record LanguageSettings(String locale, List<String> rules) {
+	public record LanguageSettings(
+			String locale,
+			List<String> rules) {
 
 		public LanguageSettings {
 			rules = rules == null ? List.of() : List.copyOf(rules);

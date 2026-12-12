@@ -21,7 +21,12 @@ import com.teachdash.support.TestClient;
 class ShareCopyCourseScopeTest extends ShareCopyCourseApiTest {
 
 	/** The ids of a course copied by teacher B: its course, lesson, part, item and file, random ids when there is no copy. */
-	private record CopyIds(UUID course, UUID lesson, UUID part, UUID item, UUID file) {
+	private record CopyIds(
+			UUID course,
+			UUID lesson,
+			UUID part,
+			UUID item,
+			UUID file) {
 	}
 
 	private CopyIds copyIds(Response copied, UUID teacherB) {
@@ -41,7 +46,11 @@ class ShareCopyCourseScopeTest extends ShareCopyCourseApiTest {
 	}
 
 	/** A course of the teacher with a lesson, a part and an image item. */
-	private record OwnCourse(UUID course, UUID lesson, UUID part, UUID item) {
+	private record OwnCourse(
+			UUID course,
+			UUID lesson,
+			UUID part,
+			UUID item) {
 	}
 
 	private OwnCourse ownCourse(UUID teacherId, String title, int seed) {

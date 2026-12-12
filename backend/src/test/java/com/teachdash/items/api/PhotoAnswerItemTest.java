@@ -45,7 +45,8 @@ class PhotoAnswerItemTest extends ItemApiTest {
 		var first = client.post(englishItems, body("photo-answer", sent));
 		// and adds to the second part items with spaces and guillemets and maxPhotos 5, and with maxPhotos 1
 		String spaced = "  Сфотографируйте сочинение «Ёжик в тумане».  ";
-		var second = client.post(russianItems, rawBody("photo-answer", "{\"prompt\": \"" + spaced + "\", \"maxPhotos\": 5}"));
+		var second = client.post(russianItems,
+				rawBody("photo-answer", "{\"prompt\": \"" + spaced + "\", \"maxPhotos\": 5}"));
 		var third = client.post(russianItems, rawBody("photo-answer",
 				"{\"prompt\": \"Сфотографируйте тетрадь.\", \"maxPhotos\": 1}"));
 		// and lists the items of both parts

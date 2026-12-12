@@ -129,7 +129,8 @@ class GapFillItemTest extends ItemApiTest {
 
 		// when teacher A edits it with version 1 and a payload whose first gap is a different one and whose second gap has two answers
 		var replaced = payload(gap("She"), text(" is a teacher and he "), gap("is", "'s"), text(" a doctor."));
-		var response = setup.client().patch(item(setup.course(), setup.lesson(), setup.part(), item), edit(1, replaced));
+		var response = setup.client().patch(item(setup.course(), setup.lesson(), setup.part(), item),
+				edit(1, replaced));
 
 		// then the response is 200 with the type gap-fill, the new payload exactly as sent, version 2 and the same position
 		response.then().statusCode(200)

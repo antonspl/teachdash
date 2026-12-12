@@ -147,9 +147,11 @@ public class ShareLinkRepository {
 					UUID teacherId = rs.getObject("teacher_id", UUID.class);
 					UUID lessonId = rs.getObject("lesson_id", UUID.class);
 					if (lessonId == null) {
-						return new ShareTarget(ShareTarget.Kind.COURSE, rs.getObject("course_id", UUID.class), null, teacherId);
+						return new ShareTarget(ShareTarget.Kind.COURSE, rs.getObject("course_id", UUID.class), null,
+								teacherId);
 					}
-					return new ShareTarget(ShareTarget.Kind.LESSON, rs.getObject("lesson_course_id", UUID.class), lessonId, teacherId);
+					return new ShareTarget(ShareTarget.Kind.LESSON, rs.getObject("lesson_course_id", UUID.class),
+							lessonId, teacherId);
 				})
 				.optional();
 	}

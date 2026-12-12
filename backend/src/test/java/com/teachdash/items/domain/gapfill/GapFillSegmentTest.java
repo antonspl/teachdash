@@ -18,7 +18,7 @@ import com.teachdash.common.FieldErrorDetail;
 import com.teachdash.items.domain.ItemPayloadValidator;
 
 @JsonTest
-@Import({ItemPayloadValidator.class, ValidationAutoConfiguration.class})
+@Import({ ItemPayloadValidator.class, ValidationAutoConfiguration.class })
 class GapFillSegmentTest {
 
 	@Autowired

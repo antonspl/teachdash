@@ -88,11 +88,11 @@ class FreeTextPayloadTest extends ItemApiTest {
 
 		// when teacher A adds items with the eight payloads of the scenario
 		List<Response> blank = List.of(
-						"{}",
-						"{\"prompt\": null}",
-						"{\"prompt\": \"\"}",
-						"{\"prompt\": \"   \"}",
-						"{\"prompt\": \"\\n\\t  \"}").stream()
+				"{}",
+				"{\"prompt\": null}",
+				"{\"prompt\": \"\"}",
+				"{\"prompt\": \"   \"}",
+				"{\"prompt\": \"\\n\\t  \"}").stream()
 				.map(payload -> addRaw(setup, payload))
 				.toList();
 		List<Response> wrongType = List.of("{\"prompt\": 5}", "{\"prompt\": [\"Привет\"]}").stream()
@@ -142,7 +142,8 @@ class FreeTextPayloadTest extends ItemApiTest {
 			expectValidation(response, error("payload.maxLength", "INVALID_FORMAT"));
 		}
 		// and (g) with both errors, payload.maxLength before payload.minLength
-		expectValidation(both, error("payload.maxLength", "INVALID_FORMAT"), error("payload.minLength", "INVALID_FORMAT"));
+		expectValidation(both, error("payload.maxLength", "INVALID_FORMAT"),
+				error("payload.minLength", "INVALID_FORMAT"));
 		// and the part has no item
 		assertEquals(0, countItems(setup.part()));
 	}
@@ -231,7 +232,8 @@ class FreeTextPayloadTest extends ItemApiTest {
 		expectValidation(nul, error("payload", "INVALID_FORMAT"));
 		expectValidation(surrogate, error("payload", "INVALID_FORMAT"));
 		// and no body contains the rejected value
-		nul.then().body(not(containsString("rejectedValue"))).body(not(containsString("a\u0000b"))).body(not(containsString("a\\u0000b")));
+		nul.then().body(not(containsString("rejectedValue"))).body(not(containsString("a\u0000b")))
+				.body(not(containsString("a\\u0000b")));
 		surrogate.then().body(not(containsString("rejectedValue"))).body(not(containsString("ud800")));
 		// and the part has no item
 		assertEquals(0, countItems(setup.part()));

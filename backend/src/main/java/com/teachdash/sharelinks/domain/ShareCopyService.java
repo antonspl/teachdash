@@ -136,7 +136,8 @@ public class ShareCopyService {
 				.orElseThrow(ApiException::notFound);
 		Course course = courseService.createLocked(
 				teacherId, title, source.instructionLanguage(), source.targetLanguage());
-		Set<UUID> payloadMediaIds = payloadMediaIdsOfCourse(sourceCourseId, ownerId, true).orElseThrow(ApiException::notFound);
+		Set<UUID> payloadMediaIds = payloadMediaIdsOfCourse(sourceCourseId, ownerId, true)
+				.orElseThrow(ApiException::notFound);
 		List<MediaFile> sources = mediaCopier.sourceFilesOfCourse(sourceCourseId, ownerId, payloadMediaIds);
 		if (!fitsQuota(teacherId, sources)) {
 			throw ApiException.mediaQuotaExceeded(quotaBytes);

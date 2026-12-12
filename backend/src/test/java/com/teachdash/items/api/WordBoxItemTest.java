@@ -163,7 +163,8 @@ class WordBoxItemTest extends ItemApiTest {
 
 		// when teacher A edits it with version 1, new segments and no extraWords
 		var replaced = payload(gap("She"), text(" "), gap("is"), text(" a teacher."));
-		var response = setup.client().patch(item(setup.course(), setup.lesson(), setup.part(), item), edit(1, replaced));
+		var response = setup.client().patch(item(setup.course(), setup.lesson(), setup.part(), item),
+				edit(1, replaced));
 
 		// then the response is 200 with the type gap-fill-word-box, the new payload exactly as sent, version 2 and the same position
 		response.then().statusCode(200)

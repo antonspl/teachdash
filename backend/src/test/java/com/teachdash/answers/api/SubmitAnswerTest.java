@@ -88,14 +88,16 @@ class SubmitAnswerTest extends AnswersApiTest {
 		// given a logged-in student assigned to a course of teacher A with a lesson "Greetings" open for them and a lesson "Food" closed for them, each with a gap-fill item
 		Open open = openGapFill("Anna", "anna@example.com", gap("cat"));
 		UUID foodLesson = createLesson(open.teacher(), open.course(), "Food", 2);
-		UUID foodItem = createGapFillItem(open.teacher(), createPart(open.teacher(), foodLesson, "Fruit", 1), "Pears", 1, 1,
+		UUID foodItem = createGapFillItem(open.teacher(), createPart(open.teacher(), foodLesson, "Fruit", 1), "Pears",
+				1, 1,
 				gap("pear"));
 		// and a student "Вера" assigned to no course
 		teacherStudent(open.teacher(), "Вера", "vera@example.com");
 		// and an item in a course the student is not assigned to
 		UUID otherCourse = createCourse(open.teacher(), "Maths", "en", null);
 		UUID otherLesson = createLesson(open.teacher(), otherCourse, "Algebra", 1);
-		UUID otherItem = createGapFillItem(open.teacher(), createPart(open.teacher(), otherLesson, "Sums", 1), "Sums", 1, 1,
+		UUID otherItem = createGapFillItem(open.teacher(), createPart(open.teacher(), otherLesson, "Sums", 1), "Sums",
+				1, 1,
 				gap("four"));
 		TestClient anna = loggedInAs("anna@example.com");
 		TestClient vera = loggedInAs("vera@example.com");
@@ -130,13 +132,15 @@ class SubmitAnswerTest extends AnswersApiTest {
 		// given a logged-in student with the lessons "Greetings" and "Food" open for them, each with a gap-fill item
 		Open open = openGapFill("Anna", "anna@example.com", gap("cat"));
 		UUID foodLesson = createLesson(open.teacher(), open.course(), "Food", 2);
-		UUID foodItem = createGapFillItem(open.teacher(), createPart(open.teacher(), foodLesson, "Fruit", 1), "Pears", 1, 1,
+		UUID foodItem = createGapFillItem(open.teacher(), createPart(open.teacher(), foodLesson, "Fruit", 1), "Pears",
+				1, 1,
 				gap("pear"));
 		createAccess(open.course(), open.student(), foodLesson);
 		// and "Greetings" also holding a theory item, a gap-fill-word-box item and a test item
 		Map<String, String> payloads = allTypePayloads();
 		UUID theory = createItem(open.teacher(), open.part(), "theory", payloads.get("theory"), 2, "Rule");
-		UUID wordBox = createItem(open.teacher(), open.part(), "gap-fill-word-box", payloads.get("gap-fill-word-box"), 3, "Box");
+		UUID wordBox = createItem(open.teacher(), open.part(), "gap-fill-word-box", payloads.get("gap-fill-word-box"),
+				3, "Box");
 		UUID test = createItem(open.teacher(), open.part(), "test", payloads.get("test"), 4, "Quiz");
 		TestClient student = loggedInAs("anna@example.com");
 
@@ -163,11 +167,13 @@ class SubmitAnswerTest extends AnswersApiTest {
 		UUID course2 = createCourse(a.teacher(), "English B2", "en", "en");
 		assignCourse(course2, a.student());
 		UUID lesson2 = createLesson(a.teacher(), course2, "Food", 1);
-		UUID item2 = createGapFillItem(a.teacher(), createPart(a.teacher(), lesson2, "Fruit", 1), "Pears", 1, 1, gap("pear"));
+		UUID item2 = createGapFillItem(a.teacher(), createPart(a.teacher(), lesson2, "Fruit", 1), "Pears", 1, 1,
+				gap("pear"));
 		createAccess(course2, a.student(), lesson2);
 		// and teacher B with a student "Борис" assigned to the course "Грамматика" with the lesson "Глагол" open and a gap-fill item
 		UUID teacherB = createTeacher("b@example.com", TEACHER_PASSWORD);
-		Open b = openGapFillFor(teacherB, "Грамматика", "ru", null, "Борис", "boris@example.com", "Глагол", gap("идти"));
+		Open b = openGapFillFor(teacherB, "Грамматика", "ru", null, "Борис", "boris@example.com", "Глагол",
+				gap("идти"));
 		TestClient anna = loggedInAs("anna@example.com");
 		TestClient boris = loggedInAs("boris@example.com");
 
@@ -346,8 +352,10 @@ class SubmitAnswerTest extends AnswersApiTest {
 		try (LogCapture log = new LogCapture()) {
 			// when the student submits {"answer": ["a\u0000", "b"]}, {"answer": ["a", "b\ud800"]}, {"answer": ["a\u0000", "b\ud800"]} and {"answer": ["a\u0000", "b", "c"]}
 			List<Response> responses = List.of(
-					submitRaw(student, open.course(), open.lesson(), open.item(), "{\"answer\": [\"a\\u0000\", \"b\"]}"),
-					submitRaw(student, open.course(), open.lesson(), open.item(), "{\"answer\": [\"a\", \"b\\ud800\"]}"),
+					submitRaw(student, open.course(), open.lesson(), open.item(),
+							"{\"answer\": [\"a\\u0000\", \"b\"]}"),
+					submitRaw(student, open.course(), open.lesson(), open.item(),
+							"{\"answer\": [\"a\", \"b\\ud800\"]}"),
 					submitRaw(student, open.course(), open.lesson(), open.item(),
 							"{\"answer\": [\"a\\u0000\", \"b\\ud800\"]}"),
 					submitRaw(student, open.course(), open.lesson(), open.item(),
@@ -389,7 +397,8 @@ class SubmitAnswerTest extends AnswersApiTest {
 		Open open = openGapFill("Anna", "anna@example.com", gap("cat"));
 		UUID theory = createItem(open.teacher(), open.part(), "theory", allTypePayloads().get("theory"), 2, "Rule");
 		UUID shutLesson = createLesson(open.teacher(), open.course(), "Shut", 2);
-		UUID shutItem = createGapFillItem(open.teacher(), createPart(open.teacher(), shutLesson, "Part", 1), "Dogs", 1, 1,
+		UUID shutItem = createGapFillItem(open.teacher(), createPart(open.teacher(), shutLesson, "Part", 1), "Dogs", 1,
+				1,
 				gap("dog"));
 		TestClient student = loggedInAs("anna@example.com");
 		UUID unknown = UUID.randomUUID();
@@ -414,7 +423,8 @@ class SubmitAnswerTest extends AnswersApiTest {
 		Response broken = submitRaw(student, open.course(), open.lesson(), open.item(), "{\"answer\":");
 		Response trailing = submitRaw(student, open.course(), open.lesson(), open.item(),
 				"{\"answer\":[\"cat\"]} xyz");
-		Response plain = submitRaw(student, open.course(), open.lesson(), open.item(), "text/plain", "{\"answer\": [\"cat\"]}");
+		Response plain = submitRaw(student, open.course(), open.lesson(), open.item(), "text/plain",
+				"{\"answer\": [\"cat\"]}");
 
 		// then the twenty-four responses to the theory item, the unknown id and "Shut" are 404 NOT_FOUND with no errors property and bodies equal to each other
 		assertEquals(24, hidden.size());
@@ -533,7 +543,8 @@ class SubmitAnswerTest extends AnswersApiTest {
 		Open open = openGapFill("Anna", "anna@example.com", gap("cat"));
 		UUID theory = createItem(open.teacher(), open.part(), "theory", allTypePayloads().get("theory"), 2, "Rule");
 		UUID shutLesson = createLesson(open.teacher(), open.course(), "Shut", 2);
-		UUID shutItem = createGapFillItem(open.teacher(), createPart(open.teacher(), shutLesson, "Part", 1), "Dogs", 1, 1,
+		UUID shutItem = createGapFillItem(open.teacher(), createPart(open.teacher(), shutLesson, "Part", 1), "Dogs", 1,
+				1,
 				gap("dog"));
 		TestClient student = loggedInAs("anna@example.com");
 		String valid = "{\"answer\": [\"cat\"]}";
@@ -547,7 +558,8 @@ class SubmitAnswerTest extends AnswersApiTest {
 				submitRaw(student, open.course(), open.lesson(), theory, over),
 				submitRaw(student, open.course(), open.lesson(), UUID.randomUUID(), over),
 				submitRaw(student, open.course(), shutLesson, shutItem, over),
-				submitRaw(student, open.course(), open.lesson(), open.item(), "application/x-www-form-urlencoded", over),
+				submitRaw(student, open.course(), open.lesson(), open.item(), "application/x-www-form-urlencoded",
+						over),
 				submitRaw(student, open.course(), open.lesson(), open.item(), "multipart/form-data; boundary=zqbound",
 						"--zqbound\r\nContent-Disposition: form-data; name=\"note\"\r\n\r\n"
 								+ "x".repeat(65537 - 70) + "\r\n--zqbound--\r\n"));
@@ -583,7 +595,8 @@ class SubmitAnswerTest extends AnswersApiTest {
 			Response ok = submit(student, open.course(), open.lesson(), open.item(), "секретныйответ");
 			Response tooLong = submit(student, open.course(), open.lesson(), open.item(), "badsecret".repeat(201));
 			Response mistyped = submitRaw(student, open.course(), open.lesson(), open.item(), "{\"answer\": 5}");
-			Response broken = submitRaw(student, open.course(), open.lesson(), open.item(), "{\"answer\": [\"brokensecret\"");
+			Response broken = submitRaw(student, open.course(), open.lesson(), open.item(),
+					"{\"answer\": [\"brokensecret\"");
 			close(teacher, open.course(), open.student(), open.lesson()).then().statusCode(204);
 			Response closed = submit(student, open.course(), open.lesson(), open.item(), "secretanswer3");
 

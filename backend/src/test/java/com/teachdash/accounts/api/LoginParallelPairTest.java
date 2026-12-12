@@ -38,7 +38,11 @@ class LoginParallelPairTest extends ApiTest {
 		var responses = Parallel.run(calls);
 
 		// then exactly 3 responses are 401 with code INVALID_CREDENTIALS and exactly 17 are 429 with code RATE_LIMITED
-		assertEquals(3L, responses.stream().filter(r -> r.statusCode() == 401 && "INVALID_CREDENTIALS".equals(r.jsonPath().getString("code"))).count());
-		assertEquals(17L, responses.stream().filter(r -> r.statusCode() == 429 && "RATE_LIMITED".equals(r.jsonPath().getString("code"))).count());
+		assertEquals(3L,
+				responses.stream().filter(
+						r -> r.statusCode() == 401 && "INVALID_CREDENTIALS".equals(r.jsonPath().getString("code")))
+						.count());
+		assertEquals(17L, responses.stream()
+				.filter(r -> r.statusCode() == 429 && "RATE_LIMITED".equals(r.jsonPath().getString("code"))).count());
 	}
 }

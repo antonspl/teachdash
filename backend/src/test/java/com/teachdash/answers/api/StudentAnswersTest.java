@@ -124,7 +124,8 @@ class StudentAnswersTest extends AnswersReadApiTest {
 		Open open = openGapFill("Anna", "anna@example.com", gap("cat"));
 		UUID greetingsItem = open.item();
 		UUID food = createLesson(open.teacher(), open.course(), "Food", 2);
-		UUID foodItem = createGapFillItem(open.teacher(), createPart(open.teacher(), food, "Eat", 1), "Dogs", 1, 1, gap("dog"));
+		UUID foodItem = createGapFillItem(open.teacher(), createPart(open.teacher(), food, "Eat", 1), "Dogs", 1, 1,
+				gap("dog"));
 		createAccess(open.course(), open.student(), food);
 		UUID boris = anotherOpenStudent(open, "Борис", "boris@example.com");
 		createAccess(open.course(), boris, food);
@@ -174,7 +175,8 @@ class StudentAnswersTest extends AnswersReadApiTest {
 
 		// then the answers have exactly one entry, for "Cats", with its accepted answers
 		JsonNode entries = okEntries(answers, 1);
-		assertStudentEntry(entries.get(0), open.item(), "wrong", strings("kitten"), false, perGap(new String[] { "cat" }));
+		assertStudentEntry(entries.get(0), open.item(), "wrong", strings("kitten"), false,
+				perGap(new String[] { "cat" }));
 		// and "dog" is nowhere in the body
 		answers.then().body(not(containsString("dog")));
 		// and the lesson read has no acceptedAnswers property and no accepted answer
@@ -215,7 +217,8 @@ class StudentAnswersTest extends AnswersReadApiTest {
 
 		// then the first read has the old accepted answers, one array although the item now has two gaps
 		JsonNode firstEntries = okEntries(first, 2);
-		assertStudentEntry(firstEntries.get(0), open.item(), "correct", strings("cat"), true, perGap(new String[] { "cat" }));
+		assertStudentEntry(firstEntries.get(0), open.item(), "correct", strings("cat"), true,
+				perGap(new String[] { "cat" }));
 		assertStudentEntry(firstEntries.get(1), dogs, "wrong", strings(""), true, perGap(new String[] { "dog" }));
 		// and the second read has the same entries in the order "Dogs", "Cats"
 		JsonNode secondEntries = okEntries(second, 2);
@@ -251,7 +254,8 @@ class StudentAnswersTest extends AnswersReadApiTest {
 		byte[] secondPhoto = PhotoFixtures.png(400);
 		String audioId = AnswerFiles.upload(client, audioBytes).jsonPath().getString("id");
 		String firstId = AnswerFiles.uploadImage(client, firstPhoto, "one.png", "image/png").jsonPath().getString("id");
-		String secondId = AnswerFiles.uploadImage(client, secondPhoto, "two.png", "image/png").jsonPath().getString("id");
+		String secondId = AnswerFiles.uploadImage(client, secondPhoto, "two.png", "image/png").jsonPath()
+				.getString("id");
 		succeeds(submitRaw(client, open.course(), open.lesson(), voice, mediaBody(audioId)));
 		succeeds(submitRaw(client, open.course(), open.lesson(), photo, idsBody(secondId, firstId)));
 

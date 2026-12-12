@@ -133,7 +133,8 @@ class DropdownItemTest extends ItemApiTest {
 		// when teacher A edits it with version 1 and a payload whose first gap is a different one and whose second gap has three options
 		var replaced = payload(
 				gap(0, "She", "He"), text(" is a teacher and he "), gap(1, "is", "'s", "are"), text(" a doctor."));
-		var response = setup.client().patch(item(setup.course(), setup.lesson(), setup.part(), item), edit(1, replaced));
+		var response = setup.client().patch(item(setup.course(), setup.lesson(), setup.part(), item),
+				edit(1, replaced));
 
 		// then the response is 200 with the type dropdown, the new payload exactly as sent, version 2 and the same position
 		response.then().statusCode(200)

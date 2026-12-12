@@ -16,7 +16,8 @@ public final class TokenHash {
 			byte[] digest = MessageDigest.getInstance("SHA-256")
 					.digest(token.getBytes(StandardCharsets.UTF_8));
 			return HexFormat.of().formatHex(digest);
-		} catch (NoSuchAlgorithmException e) {
+		}
+		catch (NoSuchAlgorithmException e) {
 			throw new IllegalStateException(e);
 		}
 	}

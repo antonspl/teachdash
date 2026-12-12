@@ -63,7 +63,8 @@ class PhotoAnswerParallelTest extends PhotoAnswersApiTest {
 			UUID i1 = photoItem(teacher, open.part(), position++, 3);
 			Row f1 = freePhoto(open.student(), teacher);
 			Row f2 = freePhoto(open.student(), teacher);
-			Callable<Response> submit = () -> submitRaw(anna, open.course(), open.lesson(), i1, idsBody(f1.id(), f2.id()));
+			Callable<Response> submit = () -> submitRaw(anna, open.course(), open.lesson(), i1,
+					idsBody(f1.id(), f2.id()));
 			List<Response> responses = Parallel.run(List.of(submit, submit));
 
 			// then in each round of the second kind both responses are 200

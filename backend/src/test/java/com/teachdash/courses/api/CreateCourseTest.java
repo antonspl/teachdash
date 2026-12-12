@@ -152,7 +152,8 @@ class CreateCourseTest extends ApiTest {
 				.body("instructionLanguage", equalTo("en"))
 				.body("targetLanguage", equalTo("ru"));
 		// and the stored course has the same values
-		var stored = jdbc.sql("select title, instruction_language, target_language from courses where teacher_id = :teacher")
+		var stored = jdbc
+				.sql("select title, instruction_language, target_language from courses where teacher_id = :teacher")
 				.param("teacher", teacherA)
 				.query((rs, i) -> List.of(
 						rs.getString("title"),

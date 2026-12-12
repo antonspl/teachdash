@@ -218,7 +218,8 @@ public abstract class ShareCopyApiTest extends LessonCopyApiTest {
 	}
 
 	/** An image item with a title, a caption and the file, linked in item_media. */
-	protected UUID captionedImage(UUID teacherId, UUID partId, UUID mediaId, String title, String caption, int position) {
+	protected UUID captionedImage(UUID teacherId, UUID partId, UUID mediaId, String title, String caption,
+			int position) {
 		UUID item = createItem(teacherId, partId, "image", title,
 				"{\"mediaId\":\"" + mediaId + "\",\"caption\":\"" + caption + "\"}", position, 1);
 		link(item, mediaId);
@@ -226,10 +227,15 @@ public abstract class ShareCopyApiTest extends LessonCopyApiTest {
 	}
 
 	/** An image lesson of the teacher: one part with one image item of a stored file of the given size and age. */
-	protected record ImageLesson(UUID lesson, UUID part, UUID item, MediaRow file) {
+	protected record ImageLesson(
+			UUID lesson,
+			UUID part,
+			UUID item,
+			MediaRow file) {
 	}
 
-	protected ImageLesson imageLesson(UUID teacherId, UUID courseId, String title, int position, int size, Duration age) {
+	protected ImageLesson imageLesson(UUID teacherId, UUID courseId, String title, int position, int size,
+			Duration age) {
 		UUID lesson = createLesson(teacherId, courseId, title, position);
 		UUID part = createPart(teacherId, lesson, "Look", 1);
 		MediaRow file = storedFile(teacherId, size, age);

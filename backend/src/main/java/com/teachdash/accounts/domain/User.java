@@ -59,7 +59,8 @@ public class User implements Persistable<UUID> {
 			String timeZone,
 			String nativeLanguage,
 			Instant now) {
-		User user = new User(UUID.randomUUID(), email, name, role, passwordHash, timeZone, nativeLanguage, true, 0, now);
+		User user = new User(UUID.randomUUID(), email, name, role, passwordHash, timeZone, nativeLanguage, true, 0,
+				now);
 		user.newEntity = true;
 		return user;
 	}

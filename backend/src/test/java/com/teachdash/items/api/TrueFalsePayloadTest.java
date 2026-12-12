@@ -140,7 +140,8 @@ class TrueFalsePayloadTest extends ItemApiTest {
 		var nullText = addRaw(setup, rawStatements(CAT, "{\"text\": null, \"answer\": \"true\"}"));
 		var empty = addRaw(setup, rawStatements(CAT, rawStatement("", "\"true\"")));
 		var whitespace = addRaw(setup, rawStatements(CAT, rawStatement("  \n\t", "\"true\"")));
-		var noBreakSpace = add(setup, payload(statement("A cat is an animal.", "true"), statement(NO_BREAK_SPACE, "true")));
+		var noBreakSpace = add(setup,
+				payload(statement("A cat is an animal.", "true"), statement(NO_BREAK_SPACE, "true")));
 
 		// then the first four are 400 VALIDATION_FAILED with payload.statements[1].text REQUIRED
 		for (Response response : List.of(missing, nullText, empty, whitespace)) {
@@ -233,7 +234,7 @@ class TrueFalsePayloadTest extends ItemApiTest {
 		// when teacher A adds items with a "not-stated" answer and no allowNotStated, a null one and a false one
 		var statements = new Object[] {
 				statement("A cat is an animal.", "true"),
-				statement("The cat is black.", "not-stated")};
+				statement("The cat is black.", "not-stated") };
 		var missing = add(setup, payload(statements));
 		var nullAllow = add(setup, payloadWith(null, statements));
 		var falseAllow = add(setup, payloadWith(false, statements));
@@ -283,7 +284,8 @@ class TrueFalsePayloadTest extends ItemApiTest {
 		var textArray = addRaw(setup, "{\"statements\": [{\"text\": [\"Привет\"], \"answer\": \"true\"}]}");
 		var answerBoolean = addRaw(setup, "{\"statements\": [{\"text\": \"A cat is an animal.\", \"answer\": true}]}");
 		var answerNumber = addRaw(setup, "{\"statements\": [{\"text\": \"A cat is an animal.\", \"answer\": 1}]}");
-		var answerArray = addRaw(setup, "{\"statements\": [{\"text\": \"A cat is an animal.\", \"answer\": [\"true\"]}]}");
+		var answerArray = addRaw(setup,
+				"{\"statements\": [{\"text\": \"A cat is an animal.\", \"answer\": [\"true\"]}]}");
 
 		// then every response is 400 VALIDATION_FAILED with INVALID_TYPE at its own path
 		expectValidation(allowString, error("payload.allowNotStated", "INVALID_TYPE"));

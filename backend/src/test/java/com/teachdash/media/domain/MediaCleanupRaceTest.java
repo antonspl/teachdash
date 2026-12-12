@@ -65,11 +65,16 @@ class MediaCleanupRaceTest extends MediaCleanupTestBase {
 		return false;
 	}
 
-	private record Outcome(boolean firstWaited, boolean secondWaited, Response attach, Throwable runFailure) {
+	private record Outcome(
+			boolean firstWaited,
+			boolean secondWaited,
+			Response attach,
+			Throwable runFailure) {
 	}
 
 	/** Holds the teacher's row lock, starts the two in the given order, waits for each to queue, releases the lock. */
-	private Outcome race(UUID teacher, boolean runFirst, TestClient client, String itemsUrl, UUID mediaId) throws Exception {
+	private Outcome race(UUID teacher, boolean runFirst, TestClient client, String itemsUrl, UUID mediaId)
+			throws Exception {
 		ExecutorService pool = Executors.newFixedThreadPool(2);
 		try (Connection holder = dataSource.getConnection()) {
 			holder.setAutoCommit(false);
@@ -99,7 +104,8 @@ class MediaCleanupRaceTest extends MediaCleanupTestBase {
 				secondWaited = awaitWaiters(holderPid, 2, run, attach);
 			}
 			holder.rollback();
-			return new Outcome(firstWaited, secondWaited, attach.get(30, TimeUnit.SECONDS), run.get(30, TimeUnit.SECONDS));
+			return new Outcome(firstWaited, secondWaited, attach.get(30, TimeUnit.SECONDS),
+					run.get(30, TimeUnit.SECONDS));
 		}
 		finally {
 			pool.shutdownNow();

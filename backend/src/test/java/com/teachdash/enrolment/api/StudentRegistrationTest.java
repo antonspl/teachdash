@@ -47,7 +47,8 @@ class StudentRegistrationTest extends ApiTest {
 
 		// when the teacher registers a student with a new email and the returned link sets the password
 		var response = teacher.post(STUDENTS,
-				Map.of("name", "Nina", "email", "nina@example.com", "timeZone", "Europe/Berlin", "nativeLanguage", "en"));
+				Map.of("name", "Nina", "email", "nina@example.com", "timeZone", "Europe/Berlin", "nativeLanguage",
+						"en"));
 		var passwordSet = newClient().post(
 				"/api/password-links",
 				Map.of("token", tokenFrom(response.path("setPasswordLink")), "password", "new-password-1"));
@@ -81,7 +82,8 @@ class StudentRegistrationTest extends ApiTest {
 
 		// when teacher A registers a student with that email and a different name and time zone
 		var response = teacher.post(STUDENTS,
-				Map.of("name", "Other Name", "email", "student@example.com", "timeZone", "Asia/Tokyo", "nativeLanguage", "en"));
+				Map.of("name", "Other Name", "email", "student@example.com", "timeZone", "Asia/Tokyo", "nativeLanguage",
+						"en"));
 
 		// then the response is 409 with code STUDENT_EXISTS
 		response.then().statusCode(409).body("code", equalTo("STUDENT_EXISTS"));
@@ -192,7 +194,8 @@ class StudentRegistrationTest extends ApiTest {
 		var invalidEmail = teacher.post(STUDENTS,
 				Map.of("name", "Student", "email", "not-an-email", "timeZone", "UTC", "nativeLanguage", "en"));
 		var unknownTimeZone = teacher.post(STUDENTS,
-				Map.of("name", "Student", "email", "student@example.com", "timeZone", "Mars/Base", "nativeLanguage", "en"));
+				Map.of("name", "Student", "email", "student@example.com", "timeZone", "Mars/Base", "nativeLanguage",
+						"en"));
 
 		// then each response is 400 with code VALIDATION_FAILED
 		blankName.then().statusCode(400).body("code", equalTo("VALIDATION_FAILED"));
@@ -236,9 +239,11 @@ class StudentRegistrationTest extends ApiTest {
 
 		// when the teacher registers a student with each of these invalid values
 		var longName = teacher.post(STUDENTS,
-				Map.of("name", "a".repeat(201), "email", "student@example.com", "timeZone", "UTC", "nativeLanguage", "en"));
+				Map.of("name", "a".repeat(201), "email", "student@example.com", "timeZone", "UTC", "nativeLanguage",
+						"en"));
 		var longEmail = teacher.post(STUDENTS,
-				Map.of("name", "Student", "email", "a".repeat(309) + "@example.com", "timeZone", "UTC", "nativeLanguage", "en"));
+				Map.of("name", "Student", "email", "a".repeat(309) + "@example.com", "timeZone", "UTC",
+						"nativeLanguage", "en"));
 		var blankEmail = teacher.post(STUDENTS,
 				Map.of("name", "Student", "email", " ", "timeZone", "UTC", "nativeLanguage", "en"));
 		var blankTimeZone = teacher.post(STUDENTS,
@@ -296,7 +301,8 @@ class StudentRegistrationTest extends ApiTest {
 
 		// when the teacher registers a student with name "\u0410\u043d\u043d\u0430", email "anna@example.com" and time zone "Europe/Moscow"
 		var created = teacher.post(STUDENTS,
-				Map.of("name", "\u0410\u043d\u043d\u0430", "email", "anna@example.com", "timeZone", "Europe/Moscow", "nativeLanguage", "en"));
+				Map.of("name", "\u0410\u043d\u043d\u0430", "email", "anna@example.com", "timeZone", "Europe/Moscow",
+						"nativeLanguage", "en"));
 
 		// then the student's details return that name, email and time zone
 		created.then().statusCode(201);
@@ -339,7 +345,8 @@ class StudentRegistrationTest extends ApiTest {
 
 		// when teacher A registers a student with email " ANNA@example.com ", name "Anna" and time zone "Europe/Berlin"
 		var response = teacher.post(STUDENTS,
-				Map.of("name", "Anna", "email", " ANNA@example.com ", "timeZone", "Europe/Berlin", "nativeLanguage", "en"));
+				Map.of("name", "Anna", "email", " ANNA@example.com ", "timeZone", "Europe/Berlin", "nativeLanguage",
+						"en"));
 
 		// then the response is 409 with code STUDENT_EXISTS and no link
 		response.then().statusCode(409)
@@ -428,7 +435,8 @@ class StudentRegistrationTest extends ApiTest {
 					ready.countDown();
 					start.await();
 					return client.post(STUDENTS,
-							Map.of("name", "Nina", "email", "nina@example.com", "timeZone", "UTC", "nativeLanguage", "en"));
+							Map.of("name", "Nina", "email", "nina@example.com", "timeZone", "UTC", "nativeLanguage",
+									"en"));
 				};
 				responses.add(executor.submit(call));
 			}
@@ -453,7 +461,8 @@ class StudentRegistrationTest extends ApiTest {
 				assertEquals(409, codes.get(i), codes.toString());
 				assertEquals(expected, results.get(i).path("code"), codes.toString());
 			}
-		} finally {
+		}
+		finally {
 			executor.shutdownNow();
 		}
 		// and the student has exactly one assignment and one unused link
@@ -518,7 +527,8 @@ class StudentRegistrationTest extends ApiTest {
 					ready.countDown();
 					start.await();
 					return client.post(STUDENTS,
-							Map.of("name", "Nina", "email", "nina@example.com", "timeZone", "UTC", "nativeLanguage", "en"))
+							Map.of("name", "Nina", "email", "nina@example.com", "timeZone", "UTC", "nativeLanguage",
+									"en"))
 							.statusCode();
 				};
 				statuses.add(executor.submit(call));
@@ -533,7 +543,8 @@ class StudentRegistrationTest extends ApiTest {
 			// then exactly one response is 201 and all others are 409
 			assertEquals(1, codes.stream().filter(code -> code == 201).count(), codes.toString());
 			assertEquals(requests - 1, codes.stream().filter(code -> code == 409).count(), codes.toString());
-		} finally {
+		}
+		finally {
 			executor.shutdownNow();
 		}
 		// and there is exactly one account, one assignment and one unused link

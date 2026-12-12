@@ -150,7 +150,8 @@ class MatchingItemTest extends ItemApiTest {
 				pair("dog", "пёс"),
 				pair("bird", "птица"),
 				pair("fish", "рыба"));
-		var response = setup.client().patch(item(setup.course(), setup.lesson(), setup.part(), item), edit(1, replaced));
+		var response = setup.client().patch(item(setup.course(), setup.lesson(), setup.part(), item),
+				edit(1, replaced));
 
 		// then the response is 200 with the type matching, the new payload exactly as sent, version 2 and the same position
 		response.then().statusCode(200)

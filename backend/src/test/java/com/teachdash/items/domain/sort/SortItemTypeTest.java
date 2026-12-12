@@ -135,7 +135,8 @@ class SortItemTypeTest {
 		var nullColumn = new SortPayload(Arrays.asList(secret, null));
 		var nullTitle = new SortPayload(List.of(secret, new SortColumn(null, List.of("broken-word-a"))));
 		var nullWords = new SortPayload(List.of(secret, new SortColumn("broken-title-b", null)));
-		var nullWord = new SortPayload(List.of(secret, new SortColumn("broken-title-c", Arrays.asList("broken-word-d", null))));
+		var nullWord = new SortPayload(
+				List.of(secret, new SortColumn("broken-title-c", Arrays.asList("broken-word-d", null))));
 
 		// when studentView is called with each payload
 		// then each call throws IllegalStateException and no message contains a stored value

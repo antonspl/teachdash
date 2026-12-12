@@ -271,7 +271,8 @@ class ReadHiddenLessonTest extends StudentContentApiTest {
 		for (int p = 1; p <= 3; p++) {
 			UUID part = createPart(teacherA, lesson, "Part " + p, p);
 			for (int i = 1; i <= 5; i++) {
-				createItem(teacherA, part, "theory", "{\"text\":\"Text " + p + "." + i + "\"}", i, "Item " + p + "." + i);
+				createItem(teacherA, part, "theory", "{\"text\":\"Text " + p + "." + i + "\"}", i,
+						"Item " + p + "." + i);
 			}
 		}
 		UUID anna = assignedStudent(teacherA, course, "Anna", "anna@example.com");

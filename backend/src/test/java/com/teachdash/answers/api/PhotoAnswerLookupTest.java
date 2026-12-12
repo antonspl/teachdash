@@ -69,7 +69,8 @@ class PhotoAnswerLookupTest extends PhotoAnswersApiTest {
 			// and every other response is 400 VALIDATION_FAILED with errors exactly mediaIds TOO_LONG
 			assertEquals(4, responses.size());
 			for (Response response : responses) {
-				assertErrors(response, List.of(error("mediaIds", "TOO_LONG")), unknown, f1.id().toString(), f2.id().toString(),
+				assertErrors(response, List.of(error("mediaIds", "TOO_LONG")), unknown, f1.id().toString(),
+						f2.id().toString(),
 						f3.id().toString());
 			}
 			// and the bodies are equal apart from instance

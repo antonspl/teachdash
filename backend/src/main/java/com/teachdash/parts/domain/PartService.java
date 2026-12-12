@@ -70,7 +70,8 @@ public class PartService {
 		int target = requested.max(BigInteger.ONE).min(BigInteger.valueOf(count)).intValueExact();
 		if (target > old) {
 			parts.shiftRange(lessonId, teacherId, old + 1, target, -1);
-		} else if (target < old) {
+		}
+		else if (target < old) {
 			parts.shiftRange(lessonId, teacherId, target, old - 1, 1);
 		}
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);

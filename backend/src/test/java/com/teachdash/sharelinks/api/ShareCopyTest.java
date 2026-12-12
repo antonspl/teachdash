@@ -38,7 +38,8 @@ class ShareCopyTest extends ShareCopyApiTest {
 		MediaRow fileS = audio(teacherA, 500, 2);
 		UUID hello = createPart(teacherA, greetings, "Hello", 1);
 		createItem(teacherA, hello, "gap-fill", null,
-				"{\"segments\":[{\"type\":\"text\",\"text\":\"Hello, \"},{\"type\":\"gap\",\"answers\":[\"ZXQ-answer\"]}]}", 1, 1);
+				"{\"segments\":[{\"type\":\"text\",\"text\":\"Hello, \"},{\"type\":\"gap\",\"answers\":[\"ZXQ-answer\"]}]}",
+				1, 1);
 		captionedImage(teacherA, hello, fileP.id(), "Greeting card", "Welcome", 2);
 		// and the part "Listen" with an audio item with a hidden script
 		UUID listen = createPart(teacherA, greetings, "Listen", 2);
@@ -74,8 +75,10 @@ class ShareCopyTest extends ShareCopyApiTest {
 		assertEquals(2, created.size());
 		MediaRow copyP = present(sameContent(created, fileP), "copy of P");
 		MediaRow copyS = present(sameContent(created, fileS), "copy of S");
-		assertEquals(List.of("image", "image/png", 300L), List.of(copyP.kind(), copyP.contentType(), copyP.sizeBytes()));
-		assertEquals(List.of("audio", "audio/mpeg", 500L), List.of(copyS.kind(), copyS.contentType(), copyS.sizeBytes()));
+		assertEquals(List.of("image", "image/png", 300L),
+				List.of(copyP.kind(), copyP.contentType(), copyP.sizeBytes()));
+		assertEquals(List.of("audio", "audio/mpeg", 500L),
+				List.of(copyS.kind(), copyS.contentType(), copyS.sizeBytes()));
 		assertNotEquals(fileP.storageKey(), copyP.storageKey());
 		assertNotEquals(fileS.storageKey(), copyS.storageKey());
 		// and the bytes of the new files equal the bytes of P and S
@@ -83,7 +86,8 @@ class ShareCopyTest extends ShareCopyApiTest {
 		assertArrayEquals(bytesS, storedBytes(copyS.storageKey()));
 		// and the copy has the parts and items in order with the same type, title, payload and version 1, the media ids being the new ones
 		var copy = readLesson(copyId);
-		assertEquals(shapeWithMedia(originalBefore, Map.of(fileP.id(), copyP.id(), fileS.id(), copyS.id())), shapeWithMedia(copy, Map.of()));
+		assertEquals(shapeWithMedia(originalBefore, Map.of(fileP.id(), copyP.id(), fileS.id(), copyS.id())),
+				shapeWithMedia(copy, Map.of()));
 		// and all ids are new and owned by teacher B
 		Set<UUID> shared = new HashSet<>(copy.ids());
 		shared.retainAll(originalBefore.ids());
@@ -247,7 +251,8 @@ class ShareCopyTest extends ShareCopyApiTest {
 		UUID copyId = response.statusCode() == 201 ? UUID.fromString(response.path("id")) : UUID.randomUUID();
 		Response parts = clientB.get(lessonsPath(target) + "/" + copyId + "/parts");
 		var copy = readLesson(copyId);
-		Response items = clientB.get(lessonsPath(target) + "/" + copyId + "/parts/" + copy.firstPartIdOrRandom() + "/items");
+		Response items = clientB
+				.get(lessonsPath(target) + "/" + copyId + "/parts/" + copy.firstPartIdOrRandom() + "/items");
 
 		// then the response is 201
 		assertLessonCreated(response);
@@ -259,8 +264,9 @@ class ShareCopyTest extends ShareCopyApiTest {
 		// and the copy has no lesson_access row, no answer and no answer file
 		assertEquals(0, accessRows(copyId));
 		assertEquals(0, answersOfLesson(copyId));
-		assertEquals(0, jdbc.sql("select count(*) from media_files where teacher_id = :teacher and student_id is not null")
-				.param("teacher", teacherB).query(Long.class).single());
+		assertEquals(0,
+				jdbc.sql("select count(*) from media_files where teacher_id = :teacher and student_id is not null")
+						.param("teacher", teacherB).query(Long.class).single());
 		// and teacher B's library holds no file with a student, and no new file has the SHA-256 of the answer file
 		assertEquals(0, rowsOf(teacherB).stream().filter(row -> row.sha256().equals(answerFile.sha256())).count());
 		// and A's answers, results, access rows and answer file are unchanged

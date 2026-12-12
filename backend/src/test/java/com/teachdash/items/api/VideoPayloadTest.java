@@ -256,7 +256,8 @@ class VideoPayloadTest extends ItemApiTest {
 
 		// when teacher A adds items with the twenty-six urls of the scenario
 		String[] urls = {
-				"https://www.youtube.com/", "https://www.youtube.com/watch", "https://www.youtube.com/watch?feature=share",
+				"https://www.youtube.com/", "https://www.youtube.com/watch",
+				"https://www.youtube.com/watch?feature=share",
 				"https://www.youtube.com/watch/dQw4w9WgXcQ", "https://www.youtube.com/v/dQw4w9WgXcQ",
 				"https://www.youtube.com/playlist?list=PL1234567890", "https://www.youtube.com/channel/UC1234567890",
 				"https://www.youtube.com/@teacher", "https://www.youtube.com/user/teacher",

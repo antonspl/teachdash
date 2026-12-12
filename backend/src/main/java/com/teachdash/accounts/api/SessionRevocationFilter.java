@@ -44,7 +44,8 @@ public class SessionRevocationFilter extends OncePerRequestFilter {
 			FilterChain chain) throws ServletException, IOException {
 		try {
 			rejectRevokedSession(request);
-		} catch (RuntimeException e) {
+		}
+		catch (RuntimeException e) {
 			log.error("Session check failed", e);
 			ProblemJson.write(response, 500, "Internal Server Error", "INTERNAL_ERROR");
 			return;
@@ -66,7 +67,8 @@ public class SessionRevocationFilter extends OncePerRequestFilter {
 		if (user.isEmpty() || !user.get().isActive()) {
 			session.invalidate();
 			SecurityContextHolder.clearContext();
-		} else if (user.get().getSessionVersion() != versionOf(session)) {
+		}
+		else if (user.get().getSessionVersion() != versionOf(session)) {
 			SecurityContextHolder.clearContext();
 		}
 	}

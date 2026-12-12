@@ -138,7 +138,8 @@ class StudentListTest extends ApiTest {
 		TestClient student = loggedInAs("student@example.com");
 		TestClient admin = loggedInAdmin();
 		long usersBefore = jdbc.sql("select count(*) from users").query(Long.class).single();
-		Map<String, String> body = Map.of("name", "Nina", "email", "nina@example.com", "timeZone", "UTC", "nativeLanguage", "en");
+		Map<String, String> body = Map.of("name", "Nina", "email", "nina@example.com", "timeZone", "UTC",
+				"nativeLanguage", "en");
 
 		// when each registers a student and requests a student's details
 		var studentRegisters = student.post(STUDENTS, body);
@@ -226,7 +227,8 @@ class StudentListTest extends ApiTest {
 		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
 		UUID teacherB = createTeacher("b@example.com", "teacher-pass-1");
 		for (int i = 1; i <= 3; i++) {
-			assignStudent(teacherA, createUser("STUDENT", "Anna " + i, "anna" + i + "@example.com", "student-pass-1", true));
+			assignStudent(teacherA,
+					createUser("STUDENT", "Anna " + i, "anna" + i + "@example.com", "student-pass-1", true));
 		}
 		assignStudent(teacherB, createUser("STUDENT", "Anna B", "annab@example.com", "student-pass-1", true));
 		assignStudent(teacherB, createUser("STUDENT", "Анна", "anna-ru@example.com", "student-pass-1", true));

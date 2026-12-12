@@ -114,7 +114,8 @@ public final class ImageFixtures {
 
 	/** GIF89a and the logical screen descriptor. */
 	public static byte[] gif(int width, int height) {
-		return concat(ascii("GIF89a"), new byte[] { (byte) width, (byte) (width >> 8), (byte) height, (byte) (height >> 8), 0, 0, 0 });
+		return concat(ascii("GIF89a"),
+				new byte[] { (byte) width, (byte) (width >> 8), (byte) height, (byte) (height >> 8), 0, 0, 0 });
 	}
 
 	public static byte[] concat(byte[]... parts) {

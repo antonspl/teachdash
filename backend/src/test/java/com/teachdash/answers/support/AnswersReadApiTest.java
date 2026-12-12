@@ -29,11 +29,11 @@ public abstract class AnswersReadApiTest extends PhotoAnswersApiTest {
 
 	protected static final String PHOTO_PAYLOAD = "{\"prompt\":\"Photograph your answer.\",\"maxPhotos\":3}";
 
-	protected static final Set<String> STUDENT_ENTRY =
-			Set.of("itemId", "result", "answer", "submittedAt", "itemChanged", "acceptedAnswers");
+	protected static final Set<String> STUDENT_ENTRY = Set.of("itemId", "result", "answer", "submittedAt",
+			"itemChanged", "acceptedAnswers");
 
-	protected static final Set<String> TEACHER_ENTRY =
-			Set.of("itemId", "result", "answer", "submittedAt", "itemChanged", "item");
+	protected static final Set<String> TEACHER_ENTRY = Set.of("itemId", "result", "answer", "submittedAt",
+			"itemChanged", "item");
 
 	protected static String studentAnswersPath(Object courseId, Object lessonId) {
 		return "/api/student/courses/" + courseId + "/lessons/" + lessonId + "/answers";
@@ -186,7 +186,8 @@ public abstract class AnswersReadApiTest extends PhotoAnswersApiTest {
 	}
 
 	protected void storeSnapshot(UUID student, UUID item, JsonNode snapshot) {
-		jdbc.sql("update answers set item_snapshot = cast(:snapshot as jsonb) where student_id = :student and item_id = :item")
+		jdbc.sql(
+				"update answers set item_snapshot = cast(:snapshot as jsonb) where student_id = :student and item_id = :item")
 				.param("snapshot", snapshot.toString())
 				.param("student", student)
 				.param("item", item)

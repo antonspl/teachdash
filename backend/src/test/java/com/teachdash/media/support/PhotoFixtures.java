@@ -16,8 +16,10 @@ public final class PhotoFixtures {
 
 	/** A JPEG with an APP1 EXIF block carrying a GPS tag before its SOF0 segment, padded to the size after the header. */
 	public static byte[] jpegWithExif(int size) {
-		byte[] exif = concat(ascii("Exif"), new byte[] { 0, 0 }, ascii("II*"), new byte[] { 0, 8, 0, 0, 0 }, ascii(GPS_MARKER));
-		byte[] head = ImageFixtures.jpeg(ImageFixtures.segment(ImageFixtures.APP1, exif), ImageFixtures.sof(ImageFixtures.SOF0, 1, 1));
+		byte[] exif = concat(ascii("Exif"), new byte[] { 0, 0 }, ascii("II*"), new byte[] { 0, 8, 0, 0, 0 },
+				ascii(GPS_MARKER));
+		byte[] head = ImageFixtures.jpeg(ImageFixtures.segment(ImageFixtures.APP1, exif),
+				ImageFixtures.sof(ImageFixtures.SOF0, 1, 1));
 		return MediaFixtures.padded(head, size);
 	}
 

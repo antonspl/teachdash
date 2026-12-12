@@ -239,10 +239,16 @@ public class MediaService implements UploadLimit {
 				clock.instant().truncatedTo(ChronoUnit.MILLIS));
 	}
 
-	public record KindLimit(long maxBytes, List<String> types) {
+	public record KindLimit(
+			long maxBytes,
+			List<String> types) {
 	}
 
-	public record Limits(KindLimit image, KindLimit audio, long usedBytes, long quotaBytes) {
+	public record Limits(
+			KindLimit image,
+			KindLimit audio,
+			long usedBytes,
+			long quotaBytes) {
 	}
 
 	public Limits limits(UUID teacherId) {

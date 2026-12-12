@@ -81,7 +81,8 @@ class CourseSharePreviewTest extends SharePreviewApiTest {
 		assertEquals(fables.toString(), literatureBody.get("lessons").get(0).get("id").asString());
 		assertEquals("Басни Крылова", literatureBody.get("lessons").get(0).get("title").asString());
 		// and each lesson has exactly id, title and position
-		for (JsonNode lesson : List.of(englishLessons.get(0), englishLessons.get(1), literatureBody.get("lessons").get(0))) {
+		for (JsonNode lesson : List.of(englishLessons.get(0), englishLessons.get(1),
+				literatureBody.get("lessons").get(0))) {
 			assertEquals(Set.of("id", "title", "position"), propertyNames(lesson));
 		}
 		// and Cache-Control contains no-store (asserted with the properties)

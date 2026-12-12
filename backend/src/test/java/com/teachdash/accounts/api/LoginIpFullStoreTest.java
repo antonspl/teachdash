@@ -28,7 +28,8 @@ class LoginIpFullStoreTest extends ApiTest {
 		ipOne.login("r14s8@example.com", PASSWORD);
 
 		// when a client from IP 2 logs in with the correct password, and then the client from IP 1 logs in with the correct password
-		var fromIpTwo = newClient().withHeader("X-Forwarded-For", "198.51.100.108").login("r14s8@example.com", PASSWORD);
+		var fromIpTwo = newClient().withHeader("X-Forwarded-For", "198.51.100.108").login("r14s8@example.com",
+				PASSWORD);
 		var fromIpOne = ipOne.login("r14s8@example.com", PASSWORD);
 
 		// then the login from IP 2 is 200, not 429, and the login from IP 1 is 429 with code RATE_LIMITED

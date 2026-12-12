@@ -26,7 +26,9 @@ public final class RawUpload {
 	private static final Duration TIMEOUT = Duration.ofSeconds(4);
 
 	/** The status and the body of the response; status -1 when none arrived within the timeout. */
-	public record Result(int status, String body) {
+	public record Result(
+			int status,
+			String body) {
 
 		public boolean received() {
 			return status != -1;
@@ -37,7 +39,8 @@ public final class RawUpload {
 	}
 
 	/** A request with the declared Content-Length and the first bytes of the body only (possibly none). */
-	public static Result sendDeclared(int port, TestClient client, boolean csrfHeader, long contentLength, byte[] partialBody) {
+	public static Result sendDeclared(int port, TestClient client, boolean csrfHeader, long contentLength,
+			byte[] partialBody) {
 		return send(port, client, csrfHeader, "Content-Length: " + contentLength, partialBody, false);
 	}
 
@@ -56,7 +59,8 @@ public final class RawUpload {
 		return out.toByteArray();
 	}
 
-	private static Result send(int port, TestClient client, boolean csrfHeader, String lengthHeader, byte[] body, boolean chunked) {
+	private static Result send(int port, TestClient client, boolean csrfHeader, String lengthHeader, byte[] body,
+			boolean chunked) {
 		StringBuilder head = new StringBuilder();
 		head.append("POST /api/student/media HTTP/1.1\r\n");
 		head.append("Host: localhost:").append(port).append("\r\n");
@@ -86,14 +90,17 @@ public final class RawUpload {
 				out.write((Integer.toHexString(body.length) + "\r\n").getBytes(StandardCharsets.ISO_8859_1));
 				out.write(body);
 				out.write("\r\n0\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
-			} else {
+			}
+			else {
 				out.write(body);
 			}
 			out.flush();
 			return read(socket.getInputStream());
-		} catch (SocketTimeoutException e) {
+		}
+		catch (SocketTimeoutException e) {
 			return new Result(-1, "");
-		} catch (IOException e) {
+		}
+		catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
 	}
@@ -124,7 +131,8 @@ public final class RawUpload {
 				}
 				body.write(b);
 			}
-		} else if (lower.contains("transfer-encoding: chunked")) {
+		}
+		else if (lower.contains("transfer-encoding: chunked")) {
 			while (true) {
 				int length = Integer.parseInt(readLine(in).trim(), 16);
 				if (length == 0) {

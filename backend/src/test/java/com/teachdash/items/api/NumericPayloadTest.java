@@ -262,10 +262,11 @@ class NumericPayloadTest extends ItemApiTest {
 
 		// then every response is 400 VALIDATION_FAILED with payload.questions[0].answer INVALID_FORMAT
 		assertEquals(21, responses.size());
-		responses.forEach((answer, response) ->
-				expectValidation(response, error("payload.questions[0].answer", "INVALID_FORMAT")));
+		responses.forEach((answer, response) -> expectValidation(response,
+				error("payload.questions[0].answer", "INVALID_FORMAT")));
 		// and no body contains a sent value (only distinctive values are checked: a short one could appear by chance)
-		for (String answer : List.of("1 000", "Infinity", "NaN", "0x10", "1.5.2", "1234567890123456", "1.12345678901", "xyz-not-a-number")) {
+		for (String answer : List.of("1 000", "Infinity", "NaN", "0x10", "1.5.2", "1234567890123456", "1.12345678901",
+				"xyz-not-a-number")) {
 			assertNoEcho(responses.get(answer), answer);
 		}
 		// and the part has no item
@@ -372,9 +373,11 @@ class NumericPayloadTest extends ItemApiTest {
 		var setup = teacherWithPart();
 
 		// when teacher A adds items with a NUL in a text, a NUL in a unit and a lone high surrogate in a text, written as JSON escapes
-		var nulText = addQuestion(setup, rawQuestion("\"text\": \"a\\u0000b\", \"answer\": \"1\", \"tolerance\": \"0\""));
+		var nulText = addQuestion(setup,
+				rawQuestion("\"text\": \"a\\u0000b\", \"answer\": \"1\", \"tolerance\": \"0\""));
 		var nulUnit = addQuestion(setup, rawQuestion(VALID_FIELDS, "\"unit\": \"k\\u0000m\""));
-		var surrogate = addQuestion(setup, rawQuestion("\"text\": \"a\\ud800b\", \"answer\": \"1\", \"tolerance\": \"0\""));
+		var surrogate = addQuestion(setup,
+				rawQuestion("\"text\": \"a\\ud800b\", \"answer\": \"1\", \"tolerance\": \"0\""));
 
 		// then all three responses are 400 VALIDATION_FAILED with payload INVALID_FORMAT
 		for (Response response : List.of(nulText, nulUnit, surrogate)) {

@@ -46,12 +46,14 @@ class VoiceRecordingAnswerTest extends VoiceAnswersApiTest {
 		// given the logged-in students "Anna Smith" (course "English B1", instruction "en", target "en") and "Борис Петров" (course "Литература 9 класс", instruction "ru"), each of teacher A
 		UUID teacher = createTeacher("a@example.com", TEACHER_PASSWORD);
 		VoiceOpen anna = openVoiceLesson(teacher, "English B1", "en", "en", "Anna Smith", "anna@example.com");
-		VoiceOpen boris = openVoiceLesson(teacher, "Литература 9 класс", "ru", null, "Борис Петров", "boris@example.com");
+		VoiceOpen boris = openVoiceLesson(teacher, "Литература 9 класс", "ru", null, "Борис Петров",
+				"boris@example.com");
 		// and each with a lesson open for them holding a voice-recording item and with an answer file uploaded
 		UUID annaItem = voiceItem(teacher, anna.part(), 1);
 		UUID borisItem = voiceItem(teacher, boris.part(), 1);
 		Row f1 = files().create(anna.student(), teacher, RecordingFixtures.webm(800));
-		Row f2 = files().create(boris.student(), teacher, RecordingFixtures.mp4("mp42", 700), "audio/mp4", Instant.now(clock));
+		Row f2 = files().create(boris.student(), teacher, RecordingFixtures.mp4("mp42", 700), "audio/mp4",
+				Instant.now(clock));
 		TestClient annaClient = loggedInAs("anna@example.com");
 		TestClient borisClient = loggedInAs("boris@example.com");
 
@@ -70,7 +72,8 @@ class VoiceRecordingAnswerTest extends VoiceAnswersApiTest {
 		assertEquals(borisItem.toString(), borisResponse.jsonPath().getString("itemId"));
 		// and answers has one row for each, with the item type, the result unchecked, the answer, the item version and a snapshot with the prompt, the text and the time limit
 		assertEquals(2, countAnswers());
-		for (Object[] expected : List.of(new Object[] { anna.student(), annaItem, f1 }, new Object[] { boris.student(), borisItem, f2 })) {
+		for (Object[] expected : List.of(new Object[] { anna.student(), annaItem, f1 },
+				new Object[] { boris.student(), borisItem, f2 })) {
 			AnswerRow row = readAnswer((UUID) expected[0], (UUID) expected[1]);
 			assertNotNull(row);
 			assertEquals("voice-recording", row.itemType());
@@ -288,8 +291,10 @@ class VoiceRecordingAnswerTest extends VoiceAnswersApiTest {
 					+ "{\"prompt\":\"geheimeraufgabe\",\"text\":\"secretreadtext\",\"timeLimitSeconds\":90}}");
 			// and the student uploads the file, submits it, submits an unknown id and reads the file
 			Response uploaded = AnswerFiles.upload(studentClient, recording);
-			Response submitted = submitRaw(studentClient, course, lesson, UUID.fromString(itemId), mediaBody(file.id()));
-			Response unknown = submitRaw(studentClient, course, lesson, UUID.fromString(itemId), mediaBody(UUID.randomUUID()));
+			Response submitted = submitRaw(studentClient, course, lesson, UUID.fromString(itemId),
+					mediaBody(file.id()));
+			Response unknown = submitRaw(studentClient, course, lesson, UUID.fromString(itemId),
+					mediaBody(UUID.randomUUID()));
 			Response read = studentClient.get("/api/media/" + file.id());
 
 			// then the requests were answered as expected: 201, 200, 201, 200, 400 and 200
@@ -319,7 +324,8 @@ class VoiceRecordingAnswerTest extends VoiceAnswersApiTest {
 
 		// when Anna submits {"mediaId": "<F1>", "x": "Привет", "result": "correct", "nested": {"a": 1}}
 		Response response = submitRaw(anna, open.course(), open.lesson(), item,
-				"{\"mediaId\": \"" + f1.id() + "\", \"x\": \"Привет\", \"result\": \"correct\", \"nested\": {\"a\": 1}}");
+				"{\"mediaId\": \"" + f1.id()
+						+ "\", \"x\": \"Привет\", \"result\": \"correct\", \"nested\": {\"a\": 1}}");
 
 		// then the response is 200 with the result unchecked and none of the extra keys is echoed
 		response.then().statusCode(200).body("result", equalTo("unchecked")).body(not(containsString("Привет")));

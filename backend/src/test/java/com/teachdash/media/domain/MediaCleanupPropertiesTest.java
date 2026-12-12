@@ -13,7 +13,8 @@ class MediaCleanupPropertiesTest {
 	void aBlankGraceNamesTheProperty() {
 		// given no grace, as a blank environment variable binds it
 		// when the properties are built
-		IllegalArgumentException failure = assertThrows(IllegalArgumentException.class, () -> new MediaCleanupProperties(null));
+		IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
+				() -> new MediaCleanupProperties(null));
 
 		// then the message names the property and the minimum
 		assertTrue(failure.getMessage().contains("teachdash.media.cleanup.grace"));

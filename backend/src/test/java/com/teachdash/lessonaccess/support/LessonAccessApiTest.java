@@ -22,7 +22,11 @@ import com.teachdash.support.TestClient;
 public abstract class LessonAccessApiTest extends ApiTest {
 
 	/** A lesson_access row as stored, read by direct SQL. */
-	public record AccessRow(UUID courseId, UUID studentId, UUID lessonId, Instant openedAt) {
+	public record AccessRow(
+			UUID courseId,
+			UUID studentId,
+			UUID lessonId,
+			Instant openedAt) {
 	}
 
 	protected static String accessPath(Object courseId, Object studentId, Object lessonId) {

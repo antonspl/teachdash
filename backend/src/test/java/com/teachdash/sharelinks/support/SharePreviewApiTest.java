@@ -41,11 +41,18 @@ public abstract class SharePreviewApiTest extends AnswersApiTest {
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	/** An item as stored, with the type, title and payload the student view is built from. */
-	protected record StoredItem(UUID id, String type, String title, String payload) {
+	protected record StoredItem(
+			UUID id,
+			String type,
+			String title,
+			String payload) {
 	}
 
 	/** A part with its stored items in position order. */
-	protected record StoredPart(UUID id, String title, List<StoredItem> items) {
+	protected record StoredPart(
+			UUID id,
+			String title,
+			List<StoredItem> items) {
 	}
 
 	protected UUID namedTeacher(String name, String email) {

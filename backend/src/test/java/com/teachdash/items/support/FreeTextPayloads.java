@@ -49,19 +49,19 @@ public final class FreeTextPayloads {
 		StringBuilder escaped = new StringBuilder();
 		for (char c : text.toCharArray()) {
 			switch (c) {
-				case '"' -> escaped.append("\\\"");
-				case '\\' -> escaped.append("\\\\");
-				case '\n' -> escaped.append("\\n");
-				case '\r' -> escaped.append("\\r");
-				case '\t' -> escaped.append("\\t");
-				default -> {
-					if (c < 0x20) {
-						escaped.append(String.format("\\u%04x", (int) c));
-					}
-					else {
-						escaped.append(c);
-					}
+			case '"' -> escaped.append("\\\"");
+			case '\\' -> escaped.append("\\\\");
+			case '\n' -> escaped.append("\\n");
+			case '\r' -> escaped.append("\\r");
+			case '\t' -> escaped.append("\\t");
+			default -> {
+				if (c < 0x20) {
+					escaped.append(String.format("\\u%04x", (int) c));
 				}
+				else {
+					escaped.append(c);
+				}
+			}
 			}
 		}
 		return escaped.toString();
