@@ -390,8 +390,8 @@ parse_report() {
     ' 2>&1 >/dev/null) || { printf '%s\n' "$err" | head -n 1 | sed -E 's/^jq: error \(at [^)]*\): //' >&2; return 1; }
   printf '%s' "$json" | jq -r '
     "H " + (if has("head") then .head else (.range | split("..")[1]) end),
-    (.findings[] | "F \(.id) \(.severity) \(.mark)",
-      ((.class | capture("^(?<c>F[0-9]+) carried over"; "i")?) | select(. != null) | "L \(.id) \(.c)")),
+    (.findings[] | .id as $id | "F \($id) \(.severity) \(.mark)",
+      ((.class | capture("^(?<c>F[0-9]+) carried over"; "i")?) | select(. != null) | "L \($id) \(.c | ascii_upcase)")),
     (.questions[] | "Q \(.id)"),
     (if (.closes | length) > 0 then "C " + (.closes | join(" ")) else empty end),
     "S",
