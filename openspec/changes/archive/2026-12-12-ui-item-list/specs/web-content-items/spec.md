@@ -224,6 +224,20 @@ The lesson page SHALL show each part's items as rows under its head with the par
 - **WHEN** the teacher taps a row of that part
 - **THEN** in both runs the editor view of the tapped item is shown as in R1-S24 and focus is on the item's heading, not on `<body>`
 
+#### Scenario: web-content-items/R1-S38 An items request answered 404 reloads the parts list
+- **GIVEN** the parts "Vocabulary", "Words" and "Dialogues" at 80rem and wider, and "Words" deleted in another tab after the parts list answered, so the first items request of "Words" answers 404 `NOT_FOUND`; in a second run the items of "Words" failed with 500, so its alert "The items could not be loaded." with "Try again" is shown (R1-S6), and "Words" then deleted in another tab; in a third run the same with the alert of R3-S12 left by a failed list request after a move; in a fourth run the second run with the whole lesson deleted in another tab, so the parts request answers 404 as well
+- **WHEN** the teacher opens the lesson page, and in the second to fourth runs presses "Try again" of "Words", which answers 404 `NOT_FOUND`
+- **THEN** in the first three runs the parts list is requested again and no longer holds "Words", so "Words" leaves the outline with its alert, and the message "This part no longer exists. The list has been updated." is shown above the list as an alert, as in R3-S28
+- **AND** in the second and third runs focus, which was on "Try again", is on the head of "Dialogues", the next part (else the previous part's head, else "Add part")
+- **AND** in the fourth run the page shows the lesson not-found state of web-content-structure/R9-S6 with focus on its `h1`
+- **AND** in no run is a "Try again" left that can never succeed
+
+#### Scenario: web-content-items/R1-S39 A part found gone by a create or an items request drops the selection of its item
+- **GIVEN** at 80rem and wider the items of "Dialogues" failed (so an id found in no part would be kept, R1-S30), "Words" deleted in another tab, and the item X of "Words" selected with `?item` naming X; in a second run the items A and X of "Words" with A selected, the move of A held, and X then chosen by a row press (R3-S29)
+- **WHEN** the teacher picks "Theory" in the picker of "Words", so the create answers 404 and the parts list no longer holds "Words" (R2-S27), and in the second run the move of A answers 404 and the items request of "Words" after it answers 404 too (R3-S28)
+- **THEN** in both runs `?item` is removed by replacing the history entry, no row is selected and the editor pane shows the prompt of R1-S18, as when a part action finds the part gone (R1-S34)
+- **AND** the id is dropped although "Dialogues" failed, since X belonged to the part that left
+
 ### Requirement: R2 Add an item with the type picker
 
 Each part SHALL offer the quiet button "Add item" once its items have loaded, which opens the type picker: a popover right of the button from 64rem, an inline panel under it below. The picker offers only "Theory", creates it with a placeholder text appended last, then selects it and focuses its heading. A failed create, 409 `ITEM_LIMIT_REACHED` included, shows a banner in the picker, but a 404 reloads the parts list; while a create runs the panel is locked and other requests are ignored.
@@ -563,5 +577,10 @@ The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and 
 #### Scenario: web-content-items/R3-S29 A move answered 404 after another item was selected keeps that selection
 - **GIVEN** the part "Vocabulary" with the items A and B at 80rem and wider, A selected and already deleted in another tab, and the move request held
 - **WHEN** the teacher presses "Down", then clicks the row of B (a row press still selects, R3-S26), and then the move answers 404 `NOT_FOUND`
-- **THEN** the row of A is removed and the list is requested again as in R3-S13, but B stays selected with `?item` naming B, the editor pane shows B, and focus stays on the row of B
+- **THEN** the row of A is removed, the alert "This item no longer exists. The list has been updated." of R3-S13 is shown above the rows of "Vocabulary" and the list is requested again as in R3-S13, but B stays selected with `?item` naming B, the editor pane shows B, and focus stays on the row of B
 - **AND** the selection is cleared and focus moves to the neighbour of the gone row (R3-S13) only when the gone item is still the selected one when the answer arrives
+
+#### Scenario: web-content-items/R3-S30 On phones a move answered 404 after going back to the outline focuses the neighbour row
+- **GIVEN** the editor view at 360 CSS px of B, the second of the items A, B, C of "Vocabulary", opened by a tap from the outline (R1-S24), B deleted in another tab, and the move request held
+- **WHEN** the teacher presses "Up", then the browser's Back, and in a second run the title bar's back button, so the outline is shown with focus on the row of B (R1-S25), and then the move answers 404 `NOT_FOUND`
+- **THEN** in both runs the row of B is removed, the alert of R3-S13 is shown above the rows of "Vocabulary", and focus is on the row of C, the next row (else the previous row, else that part's "Add item", the rule of R3-S23), never on `<body>`
