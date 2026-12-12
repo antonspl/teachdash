@@ -84,7 +84,7 @@ public abstract class ShareCopyApiTest extends LessonCopyApiTest {
 		ExecutorService executor = Executors.newSingleThreadExecutor();
 		try (OwnerTransaction owner = new OwnerTransaction(dataSource, courseId)) {
 			Future<Response> response = executor.submit(request);
-			awaitRequestBlockedOnLock();
+			awaitRequestBlockedBy(owner);
 			owner.update(ownerSql, ownerParams);
 			owner.commit();
 			return response.get(30, TimeUnit.SECONDS);
@@ -94,9 +94,13 @@ public abstract class ShareCopyApiTest extends LessonCopyApiTest {
 		}
 	}
 
-	private void awaitRequestBlockedOnLock() throws InterruptedException {
+	private void awaitRequestBlockedBy(OwnerTransaction owner) throws InterruptedException {
 		for (int i = 0; i < 300; i++) {
-			long waiting = jdbc.sql("select count(*) from pg_stat_activity where wait_event_type = 'Lock'")
+			long waiting = jdbc.sql("""
+					select count(*) from pg_stat_activity a
+					where cast(pg_blocking_pids(a.pid) as int[]) @> cast(array[:holder] as int[])
+					""")
+					.param("holder", owner.pid())
 					.query(Long.class)
 					.single();
 			if (waiting > 0) {
