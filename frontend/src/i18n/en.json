@@ -523,5 +523,14 @@
     "toCourse": "Go to the course",
     "loadFailed": "The lessons could not be loaded.",
     "notAssigned": "This student is no longer assigned to this course."
+  },
+  "content": {
+    "formulaError": "Formula error:",
+    "scroll": {
+      "table": "Table, scrolls sideways",
+      "code": "Code, scrolls sideways",
+      "formula": "Formula, scrolls sideways"
+    },
+    "opensInNewTab": "(opens in a new tab)"
   }
 }
