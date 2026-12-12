@@ -37,6 +37,14 @@ public class ShareLinkRepository {
 				.isPresent();
 	}
 
+	/** A transaction-scoped lock that lets one copy of the teacher at a time pre-copy file bytes; never waits. */
+	public boolean tryLockPreCopy(UUID teacherId) {
+		return jdbc.sql("select pg_try_advisory_xact_lock(hashtextextended(:key, 0))")
+				.param("key", "share-copy-pre-copy:" + teacherId)
+				.query(Boolean.class)
+				.single();
+	}
+
 	public boolean lessonExists(UUID courseId, UUID lessonId, UUID teacherId) {
 		return jdbc.sql("""
 				select id from lessons

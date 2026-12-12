@@ -62,7 +62,7 @@ public class CourseService {
 			String title,
 			String instructionLanguage,
 			String targetLanguage) {
-		if (courses.countByTeacher(teacherId) >= maxPerTeacher) {
+		if (limitReached(teacherId)) {
 			throw new ApiException(HttpStatus.CONFLICT, "COURSE_LIMIT_REACHED");
 		}
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
@@ -80,6 +80,15 @@ public class CourseService {
 			throw translateDuplicate(e);
 		}
 		return course;
+	}
+
+	private boolean limitReached(UUID teacherId) {
+		return courses.countByTeacher(teacherId) >= maxPerTeacher;
+	}
+
+	/** Whether a course with this title would pass the limit and title checks now; the insert under the lock decides. */
+	public boolean canCreate(UUID teacherId, String title) {
+		return !limitReached(teacherId) && !courses.titleTaken(teacherId, title);
 	}
 
 	@Transactional

@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -49,30 +50,44 @@ public class MediaCopier {
 	 */
 	@Transactional(propagation = Propagation.MANDATORY, readOnly = true)
 	public List<MediaFile> sourceFiles(UUID lessonId, UUID ownerId, Set<UUID> payloadMediaIds) {
-		return requireLibrary(
-				files.findLibraryFilesOfLesson(lessonId, ownerId),
-				files.linkedMediaIdsOfLesson(lessonId, ownerId),
-				payloadMediaIds);
+		return findSourceFiles(lessonId, ownerId, payloadMediaIds).orElseThrow(ApiException::notFound);
 	}
 
 	/** As {@link #sourceFiles}, for all lessons of the course: the files are distinct across lessons. */
 	@Transactional(propagation = Propagation.MANDATORY, readOnly = true)
 	public List<MediaFile> sourceFilesOfCourse(UUID courseId, UUID ownerId, Set<UUID> payloadMediaIds) {
-		return requireLibrary(
+		return findSourceFilesOfCourse(courseId, ownerId, payloadMediaIds).orElseThrow(ApiException::notFound);
+	}
+
+	/**
+	 * As {@link #sourceFiles}, but empty instead of refusing. Not transactional on purpose: it never throws, so the
+	 * pre-copy can use it without marking the caller's transaction rollback-only.
+	 */
+	public Optional<List<MediaFile>> findSourceFiles(UUID lessonId, UUID ownerId, Set<UUID> payloadMediaIds) {
+		return libraryOrEmpty(
+				files.findLibraryFilesOfLesson(lessonId, ownerId),
+				files.linkedMediaIdsOfLesson(lessonId, ownerId),
+				payloadMediaIds);
+	}
+
+	/** As {@link #findSourceFiles}, for all lessons of the course. */
+	public Optional<List<MediaFile>> findSourceFilesOfCourse(UUID courseId, UUID ownerId, Set<UUID> payloadMediaIds) {
+		return libraryOrEmpty(
 				files.findLibraryFilesOfCourse(courseId, ownerId),
 				files.linkedMediaIdsOfCourse(courseId, ownerId),
 				payloadMediaIds);
 	}
 
-	private static List<MediaFile> requireLibrary(List<MediaFile> library, List<UUID> linked, Set<UUID> payloadMediaIds) {
+	private static Optional<List<MediaFile>> libraryOrEmpty(
+			List<MediaFile> library, List<UUID> linked, Set<UUID> payloadMediaIds) {
 		Set<UUID> allowed = new HashSet<>();
 		for (MediaFile file : library) {
 			allowed.add(file.id());
 		}
 		if (!allowed.containsAll(linked) || !allowed.containsAll(payloadMediaIds)) {
-			throw ApiException.notFound();
+			return Optional.empty();
 		}
-		return library;
+		return Optional.of(library);
 	}
 
 	/** The total size of the files, for the quota check. */
