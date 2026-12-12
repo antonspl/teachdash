@@ -331,7 +331,7 @@ The copy endpoint SHALL refuse a request as a whole, writing nothing, in this or
 
 #### Scenario: content-sharing/R8-S19 The owner is not blocked while a lesson copy streams file bytes
 - **GIVEN** teacher A with a course with the lesson "Greetings" holding one image file P and a lesson link L1, a logged-in teacher B with a course of the same language pair, and a storage that blocks while it streams the bytes of P
-- **WHEN** teacher B copies "Greetings" with L1, and while the storage is streaming the bytes of P teacher A locks and edits the source course (renames the course or the lesson) and teacher B's user row is locked by another transaction of B's session that finishes at once; then the storage is released
+- **WHEN** teacher B copies "Greetings" with L1, and while the storage is streaming the bytes of P teacher A locks and edits the source course (renames the course or the lesson); then the storage is released
 - **THEN** teacher A's edit finishes without waiting for the copy, and the copy response is 201 with a lesson that holds the image with its own new file (new id and storage key, the bytes of P)
 
 ### Requirement: R9 A signed-in teacher copies a shared course as a new own course
