@@ -77,10 +77,10 @@ public class CourseNormalisation {
 		for (int i = 0; i < text.length(); i++) {
 			char c = text.charAt(i);
 			switch (c) {
-			case '‘', '’' -> out.append('\'');
-			case '«', '»', '“', '”', '„' -> out.append('"');
-			case '‐', '‑', '–', '—', '−' -> out.append('-');
-			default -> out.append(c);
+				case '‘', '’' -> out.append('\'');
+				case '«', '»', '“', '”', '„' -> out.append('"');
+				case '‐', '‑', '–', '—', '−' -> out.append('-');
+				default -> out.append(c);
 			}
 		}
 		return out.toString();

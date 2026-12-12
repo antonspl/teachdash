@@ -129,9 +129,9 @@ public final class FieldErrorCodes {
 
 	private static int priority(String code) {
 		return switch (code) {
-		case REQUIRED -> 3;
-		case TOO_SHORT, TOO_LONG -> 2;
-		default -> 1;
+			case REQUIRED -> 3;
+			case TOO_SHORT, TOO_LONG -> 2;
+			default -> 1;
 		};
 	}
 
