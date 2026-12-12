@@ -125,10 +125,10 @@ Applies to the renderer (one component, no page). Tokens reused; none new.
 - **Links.** Accent, underline at `--underline-offset`, weight regular; hover `--color-accent-hover` under `@media (hover: hover)`; pressed `--color-accent-active`; `:visited` the same colour; focus the global ring; external links carry the hidden hint; a dropped link is plain body-colour text.
 - **Inline code and code block (D9).** `--font-body`, `--color-surface-sunken` fill, `--border-width` `--color-divider` edge, `--radius`, inline padding `--space-adjacent`; the block has `--space-group` padding, `white-space: pre`, `overflow-wrap: normal`, and scrolls in a focusable group with the ring on the group.
 - **Table.** `--text-base`, header cells 600, a column with an alignment marker aligns its cells by a class (`start`, `end` or `center`, D16), row dividers `--color-divider`, no vertical lines and no outer box, cells `--space-inline` by `--space-group` padding; `overflow-wrap: normal` and a minimum width of 8ch so words stay whole; wider than the column it scrolls in a focusable group at every width.
-- **Formulas.** Colour inherited; KaTeX's own size (1.21em) and line height kept; `.katex .text` uses `--font-body` (D35); the display formula is centred in its own block with `--space-block` above and below in a scroll group; the inline overflow wrapper scrolls without a tab stop, with no change of line height.
+- **Formulas.** Colour inherited; KaTeX's own size (1.21em) and line height kept; `.katex .text` uses `--font-body` (D35); the display formula is centred in its own block with `--space-block` above and below in a scroll group (exception: at the edge of a list item it follows the item gap, see Lists, D45); the inline overflow wrapper scrolls without a tab stop, with no change of line height.
 - **Formula error.** The TeX source in `--font-body`, `--color-danger-text`, wavy underline `--border-width`, hidden prefix; no background, no icon; the paragraph's line height is unchanged.
 - **Block quote.** `padding-inline-start: --space-block`, `border-inline-start` `--border-width-strong` `--color-tree-guide`, text colour unchanged; not the accent bar.
-- **Lists.** `padding-inline-start: --space-section`; item gap `--space-adjacent`; markers muted; ordered numbers tabular.
+- **Lists.** `padding-inline-start: --space-section`; item gap `--space-adjacent`; a display formula that opens or closes a list item follows this item gap toward the neighbouring item, not the `--space-block` of the Formulas line, and when it is focused its ring may sit 2-4px from the neighbouring item's text (D45); markers muted; ordered numbers tabular.
 - **Empty.** Renders nothing; no space reserved. Loading and error: none.
 - Not covered by a shot (named): a heading level 5-6 specimen beyond the prose shot, an ordered list with a start number, a nested quote in a list; they are in the live check.
 
@@ -173,7 +173,7 @@ Valid for this change only; on a conflict `design-code.md` wins.
 
 ### Shot list
 
-Desktop 1280x800 unless stated, on the fixture mounted as `mountMenu.ts` does (en UI, content `lang="en"`); folder `frontend/screenshots/ui-content-render/`. No "before" shots (new component). Six full screens (items 1, 2, 3, 10, 11 and 12; items 10 and 12 are 360x800 viewports and item 11 a Russian 1280x800 viewport) and eight crops (items 4 to 9, 13 and 14); each state in "States per screen" has a shot.
+Desktop 1280x800 unless stated, on the fixture mounted as `mountMenu.ts` does (en UI, content `lang="en"`); folder `frontend/screenshots/ui-content-render/`. No "before" shots (new component). Six full screens (items 1, 2, 3, 10, 11 and 12; items 10 and 12 are 360x800 viewports and item 11 a Russian 1280x800 viewport) and nine crops (items 4 to 9 and 13 to 15); each state in "States per screen" has a shot.
 
 Full screens:
 1. Prose sample (prose): three heading specimens (levels 1, 3, 5), paragraphs, bold and italic, nested unordered and ordered lists, a block quote, a thematic break, an external link, a dropped `javascript:` link shown as its label, an image dropped to alt text. Reason: hierarchy, rhythm, link look.
@@ -192,6 +192,7 @@ Crops:
 12. The prose sample at a 360x800 viewport (narrow prose: list indents, thematic break, heading wrap), full screen, `content-prose-360.png`. Reason: the visual plan's "Prose, 360 px" look.
 13. Over-cap text (crop): the first lines of a text over 100000 characters (R4-S15: plain text, one paragraph, line breaks kept, no Markdown or formula), `content-over-cap.png`.
 14. A display formula with text around it (`Before $$a^2 + b^2 = c^2$$ after`, R5-S2) in a 20rem container, focused so that the ring shows against the text (crop), `content-display-formula-inline-text-focused.png`.
+15. A tight numbered list with a formula-only middle item (`1. one`, `2. $$\frac{a}{b}$$`, `3. three`) in a 20rem container, the formula focused (crop), `content-formula-list-item-focused.png`. Reason: shows the D45 list-gap exception, the ring 2-4px from the neighbouring item's text.
 
 Items 10, 11 and 12 are full screens at viewport size and add to the frontend-researcher's list, which left phone and Russian to assertions and the live check, so that every state named in this section has a shot (the engineer's standing rule).
 
