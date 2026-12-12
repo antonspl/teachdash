@@ -149,7 +149,7 @@ public class MediaCopier {
 	/**
 	 * Copies the bytes of the source files to new storage keys without any row, so that no row lock is needed while
 	 * they stream. A file that cannot be copied is skipped and left to {@link #copy}, which refuses it as before
-	 * (storage failure: replayed there); a failure here never decides the response. The new keys are deleted if the transaction rolls back.
+	 * (only a write failure of the storage is replayed there); a failure here never decides the response. The new keys are deleted if the transaction rolls back.
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public PreCopied preCopy(List<MediaFile> sources) {
@@ -289,6 +289,13 @@ public class MediaCopier {
 				throw new SourceReadException(e);
 			}
 			throw new UncheckedIOException(e);
+		}
+		catch (RuntimeException e) {
+			// A storage may wrap the read error of the source in an unchecked exception.
+			if (tracked.failure != null) {
+				throw new SourceReadException(tracked.failure);
+			}
+			throw e;
 		}
 	}
 
