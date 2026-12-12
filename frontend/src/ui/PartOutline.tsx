@@ -21,6 +21,7 @@ export function PartList({
 // a second line. The tab order is the visual order, so `deleteAction` comes first.
 export function PartHead({
   title,
+  count,
   headingRef,
   deleteAction,
   actions,
@@ -28,6 +29,8 @@ export function PartHead({
   busy,
 }: {
   title: string
+  // The item count, plain muted text beside the name (a sibling of the heading).
+  count?: string
   headingRef?: Ref<HTMLHeadingElement>
   deleteAction?: ReactNode
   actions?: ReactNode
@@ -38,9 +41,12 @@ export function PartHead({
   return (
     <li className={styles.part}>
       <div className={styles.name}>
-        <h2 ref={headingRef} tabIndex={-1} className={styles.title}>
-          {title}
-        </h2>
+        <div className={styles.identity}>
+          <h2 ref={headingRef} tabIndex={-1} className={styles.title}>
+            {title}
+          </h2>
+          {count ? <span className={styles.count}>{count}</span> : null}
+        </div>
         {deleteAction ? (
           <div className={styles.delete}>{deleteAction}</div>
         ) : null}

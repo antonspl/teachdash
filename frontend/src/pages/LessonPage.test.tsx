@@ -7,12 +7,14 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
+import i18next from 'i18next'
 import { useEffect } from 'react'
 import { MemoryRouter, useLocation, type InitialEntry } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
 import { App } from '../App'
 import en from '../i18n/en.json'
+import ru from '../i18n/ru.json'
 
 const fetchMock = vi.fn()
 const scrollIntoView = vi.fn()
@@ -54,7 +56,8 @@ beforeEach(() => {
   window.scrollTo = vi.fn()
 })
 
-afterEach(() => {
+afterEach(async () => {
+  await i18next.changeLanguage('en')
   cleanup()
   fetchMock.mockReset()
   scrollIntoView.mockReset()
@@ -895,10 +898,10 @@ test('[web-content-items/R1-S6] A part whose items failed shows an alert and rec
   expect(
     within(first).queryByRole('button', { name: en.ui.tryAgain }),
   ).toBeNull()
-  // focus was on the removed button: it stays in the part (its head, until "Add item" exists)
+  // focus was on the removed button: it goes to that part's "Add item"
   await waitFor(() =>
     expect(document.activeElement).toBe(
-      within(first).getByRole('heading', { level: 2 }),
+      within(first).getByRole('button', { name: en.items.add }),
     ),
   )
 })
@@ -980,4 +983,249 @@ test('[web-content-structure/R9-S12] The pick of a part keeps the search string 
     ).toBeUndefined(),
   )
   expect(seen.location?.search).toBe('?item=i2')
+})
+
+const theory = (id: string, text: string, position = 1) => ({
+  id,
+  type: 'theory',
+  title: null,
+  payload: { text },
+  position,
+  version: 1,
+  createdAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-01-01T00:00:00Z',
+})
+
+const partItem = (name: string) =>
+  within(screen.getByRole('list', { name: en.parts.listLabel }))
+    .getAllByRole('listitem')
+    .find((li) => li.querySelector('h2')?.textContent === name)!
+
+test('[web-content-items/R1-S1] Each part lists its items as rows', async () => {
+  // given "Vocabulary" with two theory items and "Dialogues" with none, at 80rem and wider
+  backend({
+    [itemsOf('p1')]: () =>
+      json([
+        theory('i1', 'Hello, my name is Anna.'),
+        theory('i2', 'Goodbye!', 2),
+      ]),
+  })
+
+  // when the teacher opens the lesson page
+  open(lessonPath, linkState)
+  await screen.findByRole('list', { name: 'Items in “Vocabulary”' })
+
+  // then the list holds two rows in order, each one button named type, comma, text
+  const rows = within(
+    screen.getByRole('list', { name: 'Items in “Vocabulary”' }),
+  ).getAllByRole('button')
+  expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual([
+    'Theory, Hello, my name is Anna.',
+    'Theory, Goodbye!',
+  ])
+  // and a row shows its icon, the short type name and the text, with no button inside
+  expect(rows[0].querySelector('svg')).toBeTruthy()
+  expect(rows[0].textContent).toBe('TheoryHello, my name is Anna.')
+  expect(rows[0].querySelector('button')).toBeNull()
+  expect(rows[0].tabIndex).toBe(0)
+  // and "Dialogues" has no list, and one items request per part was sent
+  expect(within(partItem('Dialogues')).queryByRole('list')).toBeNull()
+  const requests = fetchMock.mock.calls
+    .map(([url]) => String(url))
+    .filter((url) => url.endsWith('/items'))
+  expect(requests).toHaveLength(3)
+})
+
+test('[web-content-items/R1-S2] The part head shows the item count beside the name', async () => {
+  // given 12 items, 1 item and none, and in a second run the language ru
+  const many = Array.from({ length: 12 }, (_, i) =>
+    theory(`m${i}`, `T${i}`, i + 1),
+  )
+  const backendCounts = () =>
+    backend({
+      [itemsOf('p1')]: () => json(many),
+      [itemsOf('p2')]: () => json([theory('d1', 'Hi')]),
+    })
+  for (const [language, counts] of [
+    ['en', ['12\u00a0items', '1\u00a0item', '0\u00a0items']],
+    ['ru', ['12\u00a0элементов', '1\u00a0элемент', '0\u00a0элементов']],
+  ] as const) {
+    await i18next.changeLanguage(language)
+    backendCounts()
+
+    // when the teacher opens the lesson page
+    const view = open(lessonPath, linkState)
+    await screen.findByRole('list', { name: i18next.t('parts.listLabel') })
+
+    // then each head shows its count as plain text in a sibling of the h2
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole('heading', { level: 2 })
+          .map((heading) => [
+            heading.textContent,
+            heading.nextElementSibling?.textContent,
+          ]),
+      ).toEqual([
+        ['Vocabulary', counts[0]],
+        ['Dialogues', counts[1]],
+        ['Quiz', counts[2]],
+      ]),
+    )
+    for (const heading of screen.getAllByRole('heading', { level: 2 })) {
+      const count = heading.nextElementSibling!
+      expect(count.getAttribute('aria-live')).toBeNull()
+      expect(count.getAttribute('role')).toBeNull()
+    }
+    view.unmount()
+  }
+  await i18next.changeLanguage('en')
+  // and Russian 2 reads "элемента"
+  expect(ru.items.count_few.replace('{{count, number}}', '2')).toBe(
+    '2\u00a0элемента',
+  )
+})
+
+test('[web-content-items/R1-S3] A row shows the first non-blank line and wraps it', async () => {
+  // given an item with blank leading lines and one 200-letter word
+  const line = 'Йогурт и ёмкость: Съешьте ещё этих мягких французских булок'
+  const word = 'ы'.repeat(200)
+  backend({
+    [itemsOf('p1')]: () =>
+      json([theory('i1', `\n\n${line}\nSecond line`), theory('i2', word, 2)]),
+  })
+
+  // when the teacher opens the lesson page
+  open(lessonPath, linkState)
+  const rows = within(
+    await screen.findByRole('list', { name: 'Items in “Vocabulary”' }),
+  ).getAllByRole('button')
+
+  // then the first row shows only the first non-blank line, the second the whole word
+  expect(rows[0].textContent).toBe(`Theory${line}`)
+  expect(rows[1].textContent).toBe(`Theory${word}`)
+  // and the text carries no clamp: it wraps (the row's CSS), nothing is cut in the DOM
+  expect(rows[1].querySelector('svg')).toBeTruthy()
+})
+
+test('[web-content-items/R1-S4] An item of another type is shown as "Other"', async () => {
+  // given an item of the type gap-fill with no text, in en and in ru
+  for (const [language, other] of [
+    ['en', en.items.types.other.short],
+    ['ru', ru.items.types.other.short],
+  ] as const) {
+    await i18next.changeLanguage(language)
+    backend({
+      [itemsOf('p1')]: () =>
+        json([
+          {
+            ...theory('g1', ''),
+            type: 'gap-fill',
+            payload: { sentence: 'x' },
+          },
+        ]),
+    })
+
+    // when the teacher opens the lesson page
+    const view = open(lessonPath, linkState)
+    const row = within(
+      await screen.findByRole('list', {
+        name: i18next.t('items.listLabel', { title: 'Vocabulary' }),
+      }),
+    ).getByRole('button')
+
+    // then the icon slot is empty and the name is "Other", with no text line
+    expect(row.querySelector('svg')).toBeNull()
+    expect(row.textContent).toBe(other)
+    expect(row.getAttribute('aria-label')).toBe(other)
+    view.unmount()
+  }
+  await i18next.changeLanguage('en')
+})
+
+test('[web-content-items/R1-S7] An empty part shows its text and "Add item"', async () => {
+  // given "Dialogues" answers an empty list
+  backend()
+
+  // when the teacher opens the lesson page
+  open(lessonPath, linkState)
+  await screen.findByRole('list', { name: en.parts.listLabel })
+  await waitFor(() => expect(screen.queryByText(en.ui.loading)).toBeNull())
+
+  // then the part shows the text, then "Add item", with no list, and its count and actions
+  const part = partItem('Dialogues')
+  const text = within(part).getByText(en.items.empty)
+  const add = within(part).getByRole('button', { name: en.items.add })
+  expect(
+    text.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(within(part).queryByRole('list')).toBeNull()
+  expect(part.textContent).toContain('0\u00a0items')
+  expect(
+    within(part).getByRole('button', { name: 'Rename: Dialogues' }),
+  ).toBeTruthy()
+  // and "Add item" opens nothing yet
+  fireEvent.click(add)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(add.getAttribute('aria-expanded')).toBeNull()
+})
+
+test('[web-content-items/R1-S8] A row in its default state has no aria-current', async () => {
+  // given three items and none selected, at 80rem and wider
+  backend({
+    [itemsOf('p1')]: () =>
+      json([theory('i1', 'A'), theory('i2', 'B', 2), theory('i3', 'C', 3)]),
+  })
+
+  // when the teacher opens the lesson page
+  open(lessonPath, linkState)
+  const rows = within(
+    await screen.findByRole('list', { name: 'Items in “Vocabulary”' }),
+  ).getAllByRole('button')
+
+  // then no row has aria-current and each row carries the same type name
+  expect(rows.map((row) => row.getAttribute('aria-current'))).toEqual([
+    null,
+    null,
+    null,
+  ])
+})
+
+test('[web-content-items/R1-S11] The selected row alone has aria-current from 64rem', async () => {
+  // given an address that names the second item, at 80rem
+  backend({
+    [itemsOf('p1')]: () => json([theory('i1', 'A'), theory('i2', 'B', 2)]),
+  })
+
+  // when the teacher opens the lesson page
+  open(`${lessonPath}?item=i2`, linkState)
+  const rows = within(
+    await screen.findByRole('list', { name: 'Items in “Vocabulary”' }),
+  ).getAllByRole('button')
+
+  // then that row alone is current
+  expect(rows.map((row) => row.getAttribute('aria-current'))).toEqual([
+    null,
+    'true',
+  ])
+})
+
+test('[web-content-items/R1-S14] Phones show no selected row', async () => {
+  // given an address that names the second item, at 360 CSS px
+  setViewport(360)
+  backend({
+    [itemsOf('p1')]: () => json([theory('i1', 'A'), theory('i2', 'B', 2)]),
+  })
+
+  // when the outline is shown
+  open(`${lessonPath}?item=i2`, linkState)
+  const rows = within(
+    await screen.findByRole('list', { name: 'Items in “Vocabulary”' }),
+  ).getAllByRole('button')
+
+  // then no row has aria-current
+  expect(rows.map((row) => row.getAttribute('aria-current'))).toEqual([
+    null,
+    null,
+  ])
 })
