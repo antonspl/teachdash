@@ -317,4 +317,36 @@ class ShareCopyMediaTest extends ShareCopyApiTest {
 				.query(Long.class)
 				.single();
 	}
+
+	@Test
+	@DisplayName("[content-sharing/R8-S23] Two parallel copies of one teacher pre-copy at most once at a time")
+	void twoParallelCopiesOfOneTeacherPreCopyAtMostOnceAtATime() throws Exception {
+		// given teacher A with the lesson "Greetings" holding one image file P and a lesson link L1
+		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
+		UUID course = createCourse(teacherA, "English B1", "en", "en");
+		ImageLesson greetings = imageLesson(teacherA, course, "Greetings", 1, 300, Duration.ZERO);
+		String token = insertLessonLink(teacherA, greetings.lesson());
+		// and a logged-in teacher B with a course of the same language pair and usedBytes 0
+		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
+		UUID target = createCourse(teacherB, "Мой английский", "en", "en");
+		TestClient clientB = loggedInAs("b@example.com");
+		// and a storage that records every put and blocks the first put until released
+		BlockingPutStorage blocking = new BlockingPutStorage(storage.disk());
+		int keysBefore = storedKeys().size();
+		Response[] second = new Response[1];
+
+		// when teacher B copies "Greetings" with L1; while the storage is blocked teacher B copies it a second time, and that request finishes; then the storage is released
+		Response first = requestWhileStorageBlocks(blocking,
+				() -> copyShared(clientB, token, greetings.lesson(), target),
+				() -> second[0] = copyShared(clientB, token, greetings.lesson(), target));
+
+		// then both responses are 201 and the storage received exactly two puts
+		assertLessonCreated(first);
+		assertLessonCreated(second[0]);
+		assertEquals(2, blocking.putCount());
+		// and no key is left behind, teacher B's stored files are exactly the two copies' files and usedBytes is twice the size of P
+		assertEquals(2, rowsOf(teacherB).size());
+		assertEquals(keysBefore + 2, storedKeys().size(), "keys " + storedKeys());
+		assertEquals(600, usedBytes(teacherB));
+	}
 }

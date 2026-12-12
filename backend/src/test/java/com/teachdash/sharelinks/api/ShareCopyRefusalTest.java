@@ -20,6 +20,7 @@ import io.restassured.response.Response;
 
 import com.teachdash.common.TokenHash;
 import com.teachdash.common.TokenGenerator;
+import com.teachdash.sharelinks.support.RecordingFailingStorage;
 import com.teachdash.sharelinks.support.ShareCopyApiTest;
 import com.teachdash.support.TestClient;
 
@@ -528,5 +529,74 @@ class ShareCopyRefusalTest extends ShareCopyApiTest {
 		assertUniformNotFound(List.of(disabled));
 		assertEquals(beforeDisable, written());
 		assertEquals(usedBeforeDisable, usedBytes(teacherB));
+	}
+
+	@Test
+	@DisplayName("[content-sharing/R8-S21] A bad file reference fixed by the owner while the copy waits for the lock does not fail the copy")
+	void aBadFileReferenceFixedByTheOwnerWhileTheCopyWaitsForTheLockDoesNotFailTheCopy() throws Exception {
+		// given teacher A with the lesson "Greetings" holding an image item with file P and a second image item that refers to teacher C's file X
+		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
+		UUID course = createCourse(teacherA, "English B1", "en", "en");
+		UUID teacherC = namedTeacher("Вера Кузнецова", "c@example.com");
+		MediaRow fileX = image(teacherC, 90, 31);
+		ImageLesson greetings = imageLesson(teacherA, course, "Greetings", 1, 100, Duration.ZERO);
+		UUID badItem = imageItem(teacherA, greetings.part(), fileX.id(), 2);
+		MediaRow fileQ = image(teacherA, 70, 32);
+		String token = insertLessonLink(teacherA, greetings.lesson());
+		// and a logged-in teacher B with a course of the same language pair
+		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
+		UUID target = createCourse(teacherB, "Мой английский", "en", "en");
+		TestClient clientB = loggedInAs("b@example.com");
+
+		// when teacher B copies "Greetings" with L1 and, while that request waits for the course lock, teacher A fixes the second item inside the transaction that holds the lock and commits
+		Response response = requestWhileOwnerHoldsCourseLock(course,
+				() -> copyShared(clientB, token, greetings.lesson(), target),
+				owner -> {
+					owner.update("update items set payload = cast(? as jsonb) where id = ?",
+							"{\"mediaId\":\"" + fileQ.id() + "\"}", badItem);
+					owner.update("update item_media set media_id = ? where item_id = ?", fileQ.id(), badItem);
+				});
+
+		// then the response is 201 with a lesson that holds both image items with their own new files
+		assertLessonCreated(response);
+		List<MediaRow> copies = rowsOf(teacherB);
+		assertEquals(2, copies.size());
+		assertEquals(Set.of(greetings.file().sha256(), fileQ.sha256()),
+				Set.of(copies.get(0).sha256(), copies.get(1).sha256()));
+		// and no row or key of teacher B refers to X
+		assertTrue(copies.stream().noneMatch(copy -> copy.sha256().equals(fileX.sha256())));
+		// and usedBytes of teacher B is the size of P plus the size of Q
+		assertEquals(170, usedBytes(teacherB));
+	}
+
+	@Test
+	@DisplayName("[content-sharing/R8-S22] A copy refused by the lesson limit or the language pair writes no stored bytes at any time")
+	void aCopyRefusedByTheLessonLimitOrTheLanguagePairWritesNoStoredBytesAtAnyTime() {
+		// given teacher A with the lesson "Greetings" holding one image file P and a lesson link L1
+		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
+		UUID course = createCourse(teacherA, "English B1", "en", "en");
+		ImageLesson greetings = imageLesson(teacherA, course, "Greetings", 1, 300, Duration.ZERO);
+		String token = insertLessonLink(teacherA, greetings.lesson());
+		// and a logged-in teacher B with a course that holds the maximum number of lessons and a course of another language pair
+		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
+		UUID full = fullCourse(teacherB, "Full", "en", "en");
+		UUID russian = createCourse(teacherB, "Литература", "ru", null);
+		TestClient clientB = loggedInAs("b@example.com");
+		// and a storage that records every put
+		RecordingFailingStorage recording = RecordingFailingStorage.recording(storage.disk());
+		storage.use(recording);
+		Written before = written();
+
+		// when teacher B copies "Greetings" into the full course and into the course of the other pair
+		Response limit = copyShared(clientB, token, greetings.lesson(), full);
+		Response mismatch = copyShared(clientB, token, greetings.lesson(), russian);
+
+		// then the responses are 409 LESSON_LIMIT_REACHED and 409 LANGUAGE_PAIR_MISMATCH
+		assertConflict(limit, "LESSON_LIMIT_REACHED");
+		assertConflict(mismatch, "LANGUAGE_PAIR_MISMATCH");
+		// and the storage received no put at any time, nothing is written and usedBytes is unchanged
+		assertEquals(List.of(), recording.puts());
+		assertEquals(before, written());
+		assertEquals(0, usedBytes(teacherB));
 	}
 }
