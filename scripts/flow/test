@@ -2310,5 +2310,49 @@ SH
   done
 fi
 
+# issue-comment: only a plain issue number with a non-empty body file is posted.
+ic=$work/ic
+mkdir -p "$ic/bin"
+cat >"$ic/bin/gh" <<'SH'
+#!/bin/sh
+case "$1" in
+  api)
+    case "$2" in
+      */issues/574) echo false ;;
+      */issues/621) echo true ;;
+      *) exit 1 ;;
+    esac ;;
+  issue) echo "$*" >>"$IC_LOG"; echo "https://github.com/o/r/issues/574#issuecomment-1" ;;
+esac
+SH
+chmod +x "$ic/bin/gh"
+printf 'finding\n' >"$ic/body.md"
+: >"$ic/empty.md"
+ic_run() {
+  : >"$ic/log"
+  ic_out=$(IC_LOG=$ic/log PATH="$ic/bin:$PATH" "$here/issue-comment" "$@" 2>&1)
+  ic_rc=$?
+}
+ic_refused() {
+  check "issue-comment: $1 is refused" "1 0" "$ic_rc $(wc -l <"$ic/log" | tr -d ' ')"
+}
+ic_run 621 "$ic/body.md"
+ic_refused "a pull request number"
+ic_run '#574' "$ic/body.md"
+ic_refused "a number with #"
+ic_run https://github.com/o/r/issues/574 "$ic/body.md"
+ic_refused "a URL"
+ic_run 574 "$ic/missing.md"
+ic_refused "a missing body file"
+ic_run 574 "$ic/empty.md"
+ic_refused "an empty body file"
+ic_run 999 "$ic/body.md"
+ic_refused "an unknown issue number"
+ic_run 574
+ic_refused "a wrong argument count"
+ic_run 574 "$ic/body.md"
+check "issue-comment: an issue number posts with --body-file" "0 issue comment 574 --body-file $ic/body.md" "$ic_rc $(cat "$ic/log")"
+check "issue-comment: prints the comment URL" "https://github.com/o/r/issues/574#issuecomment-1" "$ic_out"
+
 echo "flow tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

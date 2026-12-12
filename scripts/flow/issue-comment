@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Posts the contents of a file as one comment on an issue and prints the comment URL.
+# Usage: scripts/flow/issue-comment <issue> <body-file>
+# Refuses (exit 1, nothing posted): a wrong argument count, an issue argument that is not
+# digits only (no URL, no #), a number that is a pull request or does not exist, and a
+# missing or empty body file. The comment goes only to an issue of this repository.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=lib.sh
+. "$here/lib.sh"
+
+[ $# -eq 2 ] || die "usage: scripts/flow/issue-comment <issue> <body-file>"
+issue=$1
+file=$2
+require_number "$issue" "issue"
+[ -s "$file" ] || die "body file $file is missing or empty"
+
+is_pr=$(gh api "repos/{owner}/{repo}/issues/$issue" --jq '.pull_request != null' 2>/dev/null) ||
+  die "issue #$issue not found"
+[ "$is_pr" = false ] || die "#$issue is a pull request, not an issue"
+
+gh issue comment "$issue" --body-file "$file"
