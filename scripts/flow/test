@@ -1932,5 +1932,172 @@ Delegation: all of #7, yours' "$(grep -A1 '^Closes #7$' "$gc_fix/created-body.tx
   rm -rf "$gc/.github"
 fi
 
+# ci-watch: a fake gh that serves numbered fixtures (head-N, runs-N.json, view-N.json),
+# one step per call of that command, the last one repeating.
+if [ "$have_jq" = 1 ]; then
+  cw=$work/cw
+  mkdir -p "$work/fakecw"
+  cat >"$work/fakecw/gh" <<'SH'
+#!/bin/sh
+filter=
+prev=
+for arg in "$@"; do
+  [ "$prev" = --jq ] && filter=$arg
+  prev=$arg
+done
+# pick <kind> <ext>: the fixture of this call number, else the latest earlier one.
+pick() {
+  n=$(($(cat "$CW/n-$1" 2>/dev/null || echo 0) + 1))
+  echo "$n" >"$CW/n-$1"
+  while [ "$n" -gt 1 ] && [ ! -f "$CW/$1-$n$2" ]; do n=$((n - 1)); done
+  echo "$CW/$1-$n$2"
+}
+case "$*" in
+  "pr view"*) cat "$(pick head .txt)" ;;
+  "run list"*) jq -r "$filter" "$(pick runs .json)" ;;
+  "run view"*) jq -r "$filter" "$(pick view .json)" ;;
+  "run rerun"*)
+    echo "$*" >>"$CW/reruns.log"
+    [ ! -f "$CW/rerun-fail" ] || exit 1
+    ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod +x "$work/fakecw/gh"
+  printf '#!/bin/sh\nexit 0\n' >"$work/fakecw/sleep"
+  chmod +x "$work/fakecw/sleep"
+  # cw_run <gate> [pr]: runs ci-watch with a no-op sleep and a 1 s interval; sets cw_out and cw_rc.
+  cw_run() {
+    cw_rc=0
+    cw_out=$(CW=$cw FLOW_CI_WATCH_INTERVAL=1 FLOW_CI_WATCH_LIMIT=${CW_LIMIT:-3} PATH="$work/fakecw:$PATH" "$here/ci-watch" "${2:-7}" "$1" 2>"$work/cw.err") || cw_rc=$?
+  }
+  cw_reset() {
+    rm -rf "$cw"
+    mkdir -p "$cw"
+    echo abc123 >"$cw/head-1.txt"
+  }
+  # cw_jobs <attempt> name:conclusion[:failed step] ...: a run view fixture file.
+  cw_jobs() {
+    local file=$1 attempt=$2 spec
+    shift 2
+    {
+      printf '{"attempt":%s,"jobs":[' "$attempt"
+      local sep=
+      for spec in "$@"; do
+        IFS=: read -r n c st <<<"$spec"
+        printf '%s{"name":"%s","conclusion":%s,"steps":[{"name":"ok","conclusion":"success"}%s]}' "$sep" "$n" "$([ -n "$c" ] && echo "\"$c\"" || echo null)" "$([ -n "$st" ] && printf ',{"name":"%s","conclusion":"failure"}' "$st")"
+        sep=,
+      done
+      printf ']}\n'
+    } >"$file"
+  }
+  cw_run_json() { printf '[{"databaseId":%s,"status":"%s","conclusion":%s,"createdAt":"2026-12-01T09:00:00Z"}]\n' "$2" "$3" "$4" >"$1"; }
+
+  cw_reset
+  cw_run_json "$cw/runs-1.json" 5 completed '"success"'
+  cw_jobs "$cw/view-1.json" 1 backend:success frontend:success ci-ok:success
+  cw_run code
+  check "ci-watch: a green run prints CI green and exits 0" "CI green 0" "$cw_out $cw_rc"
+  cw_run tests
+  check "ci-watch: the tests gate with backend green prints CI green and exits 0" "CI green 0" "$cw_out $cw_rc"
+  cw_run spec
+  check "ci-watch: the spec gate with a green run prints CI green" "CI green 0" "$cw_out $cw_rc"
+
+  cw_reset
+  cw_run_json "$cw/runs-1.json" 5 completed '"failure"'
+  cw_jobs "$cw/view-1.json" 1 backend:failure:"Run tests" frontend:success ci-ok:failure
+  cw_run tests
+  check "ci-watch: tests gate, only backend failed (ci-ok failing too): expected red, exit 0" "CI expected red (backend) 0" "$cw_out $cw_rc"
+  cw_run code
+  check "ci-watch: code gate, backend failed: CI FAIL backend, exit 1" "CI FAIL backend 1" "$cw_out $cw_rc"
+  cw_run spec
+  check "ci-watch: spec gate follows the code rule: CI FAIL backend, exit 1" "CI FAIL backend 1" "$cw_out $cw_rc"
+
+  cw_jobs "$cw/view-1.json" 1 backend:failure:"Run tests" frontend:failure:"Run e2e" ci-ok:failure
+  cw_run tests
+  check "ci-watch: tests gate, another job failed too: unexpected red, exit 1" "CI FAIL backend, frontend 1" "$cw_out $cw_rc"
+  cw_jobs "$cw/view-1.json" 1 backend:success frontend:failure:"Run e2e" ci-ok:failure
+  cw_run tests
+  check "ci-watch: tests gate, only frontend failed: CI FAIL frontend" "CI FAIL frontend 1" "$cw_out $cw_rc"
+
+  cw_jobs "$cw/view-1.json" 1 backend:success frontend:success ci-ok:failure
+  cw_run code
+  check "ci-watch: only ci-ok failing is not a failed job: CI FAIL ci-ok" "CI FAIL ci-ok 1" "$cw_out $cw_rc"
+
+  cw_jobs "$cw/view-1.json" 1 backend:success frontend:skipped e2e:skipped ci-ok:success
+  cw_run code
+  check "ci-watch: skipped jobs are ignored" "CI green 0" "$cw_out $cw_rc"
+
+  # One rerun after an infrastructure failure, then green.
+  cw_reset
+  cw_run_json "$cw/runs-1.json" 5 completed '"failure"'
+  cw_jobs "$cw/view-1.json" 1 backend:success frontend:failure:"Install browsers" ci-ok:failure
+  cw_run_json "$cw/runs-2.json" 5 in_progress null
+  cw_run_json "$cw/runs-3.json" 5 completed '"success"'
+  cw_jobs "$cw/view-2.json" 2 backend:success frontend:success ci-ok:success
+  cw_run code
+  check "ci-watch: one rerun after an install failure, then green" "CI green 0" "$cw_out $cw_rc"
+  check "ci-watch: the rerun is gh run rerun <id> --failed" "run rerun 5 --failed" "$(cat "$cw/reruns.log")"
+
+  # Image pull failure on attempt 1, again on attempt 2: no second rerun.
+  cw_reset
+  cw_run_json "$cw/runs-1.json" 5 completed '"failure"'
+  cw_jobs "$cw/view-1.json" 1 backend:failure:"Set up job" ci-ok:failure
+  cw_jobs "$cw/view-2.json" 2 backend:failure:"Set up job" ci-ok:failure
+  cw_run_json "$cw/runs-2.json" 5 completed '"failure"'
+  cw_run code
+  check "ci-watch: a second image-pull failure on attempt 2 is CI FAIL" "CI FAIL backend 1" "$cw_out $cw_rc"
+  check "ci-watch: no second rerun" 1 "$(wc -l <"$cw/reruns.log" | tr -d ' ')"
+
+  # A step named Run npm ci or Run actions/... counts as infrastructure; a test step does not.
+  cw_reset
+  cw_run_json "$cw/runs-1.json" 5 completed '"failure"'
+  cw_jobs "$cw/view-1.json" 1 backend:failure:"Run tests" ci-ok:failure
+  cw_run code
+  check "ci-watch: a test-step failure is not rerun" "CI FAIL backend 1 no" "$cw_out $cw_rc $([ -f "$cw/reruns.log" ] && echo yes || echo no)"
+
+  # A failed rerun call.
+  cw_reset
+  touch "$cw/rerun-fail"
+  cw_run_json "$cw/runs-1.json" 5 completed '"failure"'
+  cw_jobs "$cw/view-1.json" 1 backend:failure:"Start the stack" ci-ok:failure
+  cw_run code
+  check "ci-watch: a failed rerun call is CI FAIL rerun failed" "CI FAIL rerun failed 1" "$cw_out $cw_rc"
+
+  # Timeouts: still running; no run; the limit counted across a rerun.
+  cw_reset
+  cw_run_json "$cw/runs-1.json" 5 in_progress null
+  cw_run code
+  check "ci-watch: a run still running at the limit is CI FAIL timeout (running)" "CI FAIL timeout (running) 1" "$cw_out $cw_rc"
+  cw_reset
+  echo '[]' >"$cw/runs-1.json"
+  cw_run code
+  check "ci-watch: no run at the limit is CI FAIL timeout (no run)" "CI FAIL timeout (no run) 1" "$cw_out $cw_rc"
+  cw_reset
+  cw_run_json "$cw/runs-1.json" 5 completed '"failure"'
+  cw_jobs "$cw/view-1.json" 1 backend:failure:"Install browsers" ci-ok:failure
+  cw_run_json "$cw/runs-2.json" 5 in_progress null
+  CW_LIMIT=2 cw_run code
+  check "ci-watch: the limit does not reset after a rerun" "CI FAIL timeout (running) 1 1" "$cw_out $cw_rc $(wc -l <"$cw/reruns.log" | tr -d ' ')"
+
+  # The head moved between polls.
+  cw_reset
+  echo def456 >"$cw/head-3.txt"
+  cw_run_json "$cw/runs-1.json" 5 in_progress null
+  cw_run code
+  check "ci-watch: a moved head is CI FAIL head moved <sha>" "CI FAIL head moved def456 1" "$cw_out $cw_rc"
+
+  # The run is looked up for the head with the pull_request event.
+  check "ci-watch: output is one line" 1 "$(printf '%s\n' "$cw_out" | wc -l | tr -d ' ')"
+
+  # Usage errors.
+  for cw_args in "" "7" "7 bogus" "x code" "7 code extra"; do
+    cw_rc=0
+    # shellcheck disable=SC2086 # the argument list is split on purpose
+    PATH="$work/fakecw:$PATH" CW=$cw "$here/ci-watch" $cw_args >/dev/null 2>&1 || cw_rc=$?
+    check "ci-watch: usage error for '$cw_args' exits 2" 2 "$cw_rc"
+  done
+fi
+
 echo "flow tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]
