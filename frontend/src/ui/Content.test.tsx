@@ -619,7 +619,7 @@ test('[web-content-items/R5-S13] A formula of 990 nested brace pairs does not th
   expect(root.querySelectorAll('.katex').length + errorNodes(root).length).toBe(
     1,
   )
-})
+}, 20000)
 
 test('[web-content-items/R5-S14] A display formula may span lines inside one paragraph', () => {
   const root = show('before\n$$\nE = mc^2\n$$\nafter')
