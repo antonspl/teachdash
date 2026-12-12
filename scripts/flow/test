@@ -831,6 +831,10 @@ SH
   gc_report code-gate-reviewer 3 "$(gc_head)" 'F3 (high, issue) F1 carried over' 'Closes: F1 F2' "$gc_src"
   out=$(gc_run code "$rep/code-gate-reviewer-3.md")
   check "gate-check: a high finding carried over as an issue is not closed" 1 "$(gc_has 'FAIL .*F1 is high and cannot be closed by carrying it over' "$out")"
+  check "gate-check: the refusal names the carrying finding" 1 "$(gc_has 'by carrying it over as an issue \(F3\)' "$out")"
+  gc_report code-gate-reviewer 3 "$(gc_head)" 'F3 (high, issue) f1 carried over' 'Closes: F1 F2' "$gc_src"
+  out=$(gc_run code "$rep/code-gate-reviewer-3.md")
+  check "gate-check: a lower-case f1 carried over is refused as F1 (F3)" 1 "$(gc_has 'F1 is high and cannot be closed by carrying it over as an issue \(F3\)' "$out")"
   gc_report code-gate-reviewer 3 "$(gc_head)" 'F3 (medium, issue) F2 carried over' 'Closes: F2' "$gc_src"
   out=$(gc_run code "$rep/code-gate-reviewer-3.md")
   check "gate-check: a medium finding carried over is still closed (F1 stays open)" 1 "$(gc_has 'open: F1' "$out")"
@@ -891,6 +895,29 @@ SH
     gc_report reviewer 1 "$(gc_head)" "Red: $gc_bad_red" "$gc_src"
     out=$(gc_run tests "$rep/reviewer-1.md")
     check "gate-check: tests gate with red \"$gc_bad_red\" fails" 1 "$(gc_has 'FAIL red is ' "$out")"
+  done
+  # Raw red and reapproval values (F18): blanks are not collapsed, a control character is refused.
+  gc_raw_report() {
+    local field=$1 value=$2
+    {
+      printf '# Review report\n\n```findings\n'
+      jq -nc --arg head "$(gc_head)" --arg v "$value" --arg f "$field" \
+        '{head: $head, sources_skipped: "none", findings: [], questions: [], closes: []} + {($f): $v}'
+      printf '```\n'
+    } >"$rep/reviewer-1.md"
+  }
+  for gc_raw in $'3 failing, all new\nC F1' $'3 failing, all new\n' $'3 failing,\tall new' $'3 failing, all new\r'; do
+    gc_raw_report red "$gc_raw"
+    out=$(gc_run tests "$rep/reviewer-1.md")
+    check "gate-check: a red with a control character is UNPARSEABLE ($(printf '%s' "$gc_raw" | od -An -c | tr -s ' ' | head -c 40))" 1 "$(gc_has 'UNPARSEABLE reviewer-1.md: findings block: red has a control character' "$out")"
+  done
+  gc_raw_report reapproval $'tests changed after pass 2\nC F1'
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gate-check: a reapproval with a newline is UNPARSEABLE" 1 "$(gc_has 'UNPARSEABLE reviewer-1.md: findings block: reapproval has a control character' "$out")"
+  for gc_raw in '3   failing,   all new' ' 3 failing, all new'; do
+    gc_raw_report red "$gc_raw"
+    out=$(gc_run tests "$rep/reviewer-1.md")
+    check "gate-check: a red with doubled or leading blanks fails (\"$gc_raw\")" 1 "$(gc_has 'FAIL red is ' "$out")"
   done
   gc_report reviewer 1 "$(gc_head)" 'Red: 12 failing, all new' "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
