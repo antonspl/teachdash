@@ -2,7 +2,7 @@
 
 ### Requirement: R4 Markdown rendering
 
-The shared content renderer SHALL turn a teacher's Markdown text into safe HTML: a fixed CommonMark and table subset, raw HTML shown as literal text, links only for `http` and `https` (others shown as their label) that open in a new tab and say so, images shown as alt text, headings placed from a level given by the caller, the content language on its root, text over a size cap shown as plain text, and nothing for empty text.
+The shared content renderer SHALL turn a teacher's Markdown text into safe HTML: a fixed CommonMark and table subset, raw HTML shown as literal text, links only for `http` and `https` (others shown as their label) that open in a new tab and say so (a link whose label holds a display formula is shown as its label), images shown as alt text, headings placed from a level given by the caller, the content language on its root, text over a size cap shown as plain text, and nothing for empty text.
 
 #### Scenario: web-content-items/R4-S1 The Markdown subset is rendered as elements
 - **GIVEN** the renderer with the language `en`
@@ -96,6 +96,12 @@ The shared content renderer SHALL turn a teacher's Markdown text into safe HTML:
 - **THEN** the first is rendered as Markdown, with a `strong` element and a formula
 - **AND** the second is shown as one `p` whose `textContent` equals the input, carrying the plain-text class (`white-space: pre-wrap`) and no `br`, with no `strong`, no formula and no link, and it returns without throwing and within one second
 - **AND** in a browser the lines of that text are kept (computed `white-space` is `pre-wrap`)
+
+#### Scenario: web-content-items/R4-S16 A link whose label holds a display formula is shown as its label
+- **GIVEN** the renderer
+- **WHEN** it renders `Before.`, a blank line, `[$$\frac{a}{b}$$](https://example.com)`, a blank line and `After.`, and also `See [the proof $$a$$ here](https://example.com).`
+- **THEN** no `a` element is created and the label text shows as plain text
+- **AND** each display formula sits in its own scroll region (`role="group"`, `tabindex="0"`, labelled) as R6 requires
 
 ### Requirement: R5 Formulas
 
