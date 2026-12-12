@@ -27,11 +27,11 @@ public class ImageHeaderParser {
 	public boolean hasReadableHeader(String contentType, MultipartFile file) {
 		try (InputStream in = new BufferedInputStream(file.getInputStream())) {
 			return switch (contentType) {
-			case "image/jpeg" -> jpeg(in);
-			case "image/png" -> png(in);
-			case "image/webp" -> webp(in);
-			case "image/gif" -> gif(in);
-			default -> false;
+				case "image/jpeg" -> jpeg(in);
+				case "image/png" -> png(in);
+				case "image/webp" -> webp(in);
+				case "image/gif" -> gif(in);
+				default -> false;
 			};
 		}
 		catch (IOException e) {
