@@ -2,6 +2,7 @@ plugins {
 	java
 	id("org.springframework.boot") version "4.1.2"
 	id("io.spring.dependency-management") version "1.1.7"
+	id("com.diffplug.spotless") version "8.12.0"
 }
 
 group = "com.teachdash"
@@ -55,5 +56,12 @@ tasks.withType<Test> {
 	// Colima: Ryuk cannot mount the host socket path; harmless elsewhere
 	if (System.getenv("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE") == null) {
 		environment("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE", "/var/run/docker.sock")
+	}
+}
+
+spotless {
+	java {
+		target("src/main/**/*.java", "src/test/**/*.java")
+		eclipse("4.41").configFile("config/eclipse-formatter.xml")
 	}
 }
