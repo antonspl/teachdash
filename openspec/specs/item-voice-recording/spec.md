@@ -63,7 +63,7 @@ A student SHALL submit `{"mediaId": "<canonical uuid>"}` through answers submit;
 
 #### Scenario: item-voice-recording/R2-S3 An unknown, foreign, library, linked or malformed file id is one identical 400, and nothing changes
 - **GIVEN** teacher A with the students Anna and Борис and teacher B with a student Вера, a lesson open for Anna and Борис holding the `voice-recording` items I1 and I2, Anna's answer files F1 (free), F2 (linked by her answer to I2) and F3 (linked by her answer to I1), Борис's answer file G1, Вера's answer file H1, a library audio file L1 of teacher A, and a log capture
-- **WHEN** Anna submits to I1 `{"mediaId": ...}` with a random unknown uuid, the id of a deleted file, G1 (another student of the same teacher), H1 (a student of teacher B), L1 (a library file), F2 (linked to another item), the uppercase form of F1, F1 without hyphens, "abc" and "", and Борис submits F3 (Anna's file, linked to her answer) to I1
+- **WHEN** Anna submits to I1 `{"mediaId": ...}` with a random unknown uuid, the id of a deleted file, G1 (another student of the same teacher), H1 (a student of teacher B), L1 (a library file), F2 (linked to another item), the uppercase form of F1, F1 without hyphens, "not-a-uuid" and "", and Борис submits F3 (Anna's file, linked to her answer) to I1
 - **THEN** every response is 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "mediaId", code: "INVALID_FORMAT"}]`, all the bodies are equal apart from `instance`, none contains a submitted id or a `rejectedValue`; Anna's answer to I1 still holds F3 with its link, F1 and G1 are free and unlinked, and `answers` and `answer_media` are unchanged
 
 #### Scenario: item-voice-recording/R2-S4 A missing or mistyped body is a validation error, and the lookup comes first

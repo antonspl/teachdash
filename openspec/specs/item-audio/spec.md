@@ -68,7 +68,7 @@ An `audio` payload SHALL follow items R2. `mediaId`: required, canonical lowerca
 
 #### Scenario: item-audio/R2-S4 A present blank script is required, a longer one is too long
 - **GIVEN** a logged-in teacher A with a part and an uploaded audio file A1
-- **WHEN** teacher A adds items of the type `audio` for A1 with: the `script` `""`, `"   "` and 20001 spaces; a `script` of 20001 "я"; a `script` of 10001 emoji "😀" (20002 UTF-16 code units); a `script` of 20001 "a"; and a `script` of a no-break space U+00A0 only (not blank)
+- **WHEN** teacher A adds items of the type `audio` for A1 with: the `script` `""`, `"   "` and 20001 spaces; a `script` of 20001 "я"; a `script` of 10001 emoji "😀" (20002 UTF-16 code units); a `script` of 20001 "z"; and a `script` of a no-break space U+00A0 only (not blank)
 - **THEN** the first three responses are 400 with `errors` exactly `[{field: "payload.script", code: "REQUIRED"}]`, the next three are 400 with `[{field: "payload.script", code: "TOO_LONG"}]`, the no-break space is 201 with the script exactly as sent, no body contains a `rejectedValue` or the sent text, and the part has exactly one item
 
 #### Scenario: item-audio/R2-S5 A wrong JSON type is rejected for every field and an unknown property is rejected
@@ -78,7 +78,7 @@ An `audio` payload SHALL follow items R2. `mediaId`: required, canonical lowerca
 
 #### Scenario: item-audio/R2-S6 Constraint errors come one per field and sorted by field, a type error comes alone, and a NUL or lone surrogate is rejected
 - **GIVEN** a logged-in teacher A with a part and an uploaded audio file A1
-- **WHEN** teacher A adds items of the type `audio` with: (a) the `mediaId` "bad" and the `script` "  "; (b) the `mediaId` `"   "` and a `script` of 20001 "a"; (c) the `mediaId` of A1 and the `script` `"a\ud800b"` (JSON escape: a lone high surrogate); (d) the `mediaId` of A1 and the `script` `"a\u0000"`; (e) the `mediaId` "bad", the `script` "  " and `scriptHidden` `"x"` (a type error mixed with constraint errors)
+- **WHEN** teacher A adds items of the type `audio` with: (a) the `mediaId` "bad" and the `script` "  "; (b) the `mediaId` `"   "` and a `script` of 20001 "z"; (c) the `mediaId` of A1 and the `script` `"a\ud800b"` (JSON escape: a lone high surrogate); (d) the `mediaId` of A1 and the `script` `"a\u0000"`; (e) the `mediaId` "bad", the `script` "  " and `scriptHidden` `"x"` (a type error mixed with constraint errors)
 - **THEN** all five responses are 400 with code `VALIDATION_FAILED` and `errors` exactly (a) `[{field: "payload.mediaId", code: "INVALID_FORMAT"}, {field: "payload.script", code: "REQUIRED"}]`, (b) `[{field: "payload.mediaId", code: "REQUIRED"}, {field: "payload.script", code: "TOO_LONG"}]`, (c) and (d) `[{field: "payload", code: "INVALID_FORMAT"}]` (as items R2-S5), (e) `[{field: "payload.scriptHidden", code: "INVALID_TYPE"}]` alone (Jackson reports a type error before the constraints, so no `mediaId` or `script` error), no body contains the rejected value, and the part has no item
 
 #### Scenario: item-audio/R2-S7 An audio whose stored file is missing is an invalid format and nothing is saved
