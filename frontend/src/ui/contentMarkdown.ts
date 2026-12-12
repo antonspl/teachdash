@@ -73,6 +73,7 @@ function createMarkdown(labels: ContentLabels): Markdown {
   md.validateLink = () => true
   md.core.ruler.after('block', 'content_headings', mapHeadings)
   md.core.ruler.after('inline', 'content_links', dropUnsafeLinksAndImages)
+  md.core.ruler.after('content_links', 'content_item_edges', markItemEdges)
 
   const esc = md.utils.escapeHtml
   const defaultRender = md.renderer.renderToken.bind(md.renderer)
@@ -102,13 +103,33 @@ function createMarkdown(labels: ContentLabels): Markdown {
       !token.type.endsWith('_open') &&
       !token.type.endsWith('_close') &&
       !(token.type === 'text' && token.content.trim() === '')
-    const edges = [
-      tokens.slice(0, idx).some(shown) ? '' : styles.formulaFirst,
-      tokens.slice(idx + 1).some(shown) ? '' : styles.formulaLast,
+    const first = !tokens.slice(0, idx).some(shown)
+    const last = !tokens.slice(idx + 1).some(shown)
+    const meta = (tokens[idx].meta ?? {}) as ItemEdges
+    const names = [
+      styles.formulaScroll,
+      first && styles.formulaFirst,
+      last && styles.formulaLast,
+      first && meta.roomBefore && styles.formulaRoomBefore,
+      first && meta.nested && styles.formulaRoomNested,
+      last && meta.roomAfter && styles.formulaRoomAfter,
     ]
-    const names = [styles.formulaScroll, ...edges].filter(Boolean).join(' ')
+      .filter(Boolean)
+      .join(' ')
+    // Inside a link the formula is not a group of its own: the link is the one tab stop and
+    // takes the focus ring around the formula (`tabindex="-1"` only keeps an overflowing
+    // scroll region out of the tab order, as for an inline formula).
+    let links = 0
+    for (const token of tokens.slice(0, idx)) {
+      if (token.type === 'link_open') links++
+      else if (token.type === 'link_close') links--
+    }
+    const stop =
+      links > 0
+        ? 'tabindex="-1"'
+        : `role="group" tabindex="0" aria-label="${esc(labels.scrollFormula)}"`
     return (
-      `<span class="${names}" role="group" tabindex="0" aria-label="${esc(labels.scrollFormula)}">` +
+      `<span class="${names}" ${stop}>` +
       `<span class="${styles.formulaDisplay}" ${FORMULA_ATTRIBUTE}="display">${esc(tokens[idx].content)}</span></span>`
     )
   }
@@ -167,6 +188,73 @@ function mapHeadings(state: StateCore) {
         tokens[j].tag = `h${level}`
         break
       }
+    }
+  }
+}
+
+type ItemEdges = {
+  roomBefore?: boolean
+  /** The first item of a list under the text of an item: it has no gap of its own. */
+  nested?: boolean
+  roomAfter?: boolean
+}
+
+const BLOCK_WRAPPERS = new Set([
+  'paragraph_open',
+  'blockquote_open',
+  'heading_open',
+])
+const BLOCK_WRAPPERS_END = new Set([
+  'paragraph_close',
+  'blockquote_close',
+  'heading_close',
+])
+
+/** A display formula that opens or closes a list item with a neighbouring item on that side
+ * gets room for its focus ring there (the item gap is smaller than the ring). The core rule
+ * marks the formula tokens; `math_display` reads the mark. */
+function markItemEdges(state: StateCore) {
+  const t = state.tokens
+  // an item (opened at `open`, closed at `close`) has an item beside it, above or below
+  const before = (open: number): false | 'item' | 'nested' => {
+    const prev = t[open - 1]
+    if (prev?.type === 'list_item_close') return 'item'
+    if (!/_list_open$/.test(prev?.type ?? '')) return false
+    // the first item of a list nested under the text of an item
+    for (let k = open - 2; k >= 0; k--) {
+      if (t[k].level < prev.level && t[k].nesting === 1) {
+        return t[k].type === 'list_item_open' && k !== open - 2 && 'nested'
+      }
+    }
+    return false
+  }
+  const after = (close: number) => {
+    let j = close + 1
+    while (
+      /_list_close$/.test(t[j]?.type ?? '') &&
+      t[j + 1]?.type === 'list_item_close'
+    ) {
+      j += 2
+    }
+    return t[j]?.type === 'list_item_open'
+  }
+  for (let i = 0; i < t.length; i++) {
+    const block = t[i]
+    if (block.type !== 'inline' || !block.children) continue
+    let open = i - 1
+    while (open >= 0 && BLOCK_WRAPPERS.has(t[open].type)) open--
+    let close = i + 1
+    while (close < t.length && BLOCK_WRAPPERS_END.has(t[close].type)) close++
+    const side =
+      t[open]?.type === 'list_item_open' ? before(open) : (false as const)
+    const meta: ItemEdges = {
+      roomBefore: side !== false,
+      nested: side === 'nested',
+      roomAfter: t[close]?.type === 'list_item_close' && after(close),
+    }
+    if (!meta.roomBefore && !meta.roomAfter) continue
+    for (const child of block.children) {
+      if (child.type === 'math_display') child.meta = meta
     }
   }
 }
