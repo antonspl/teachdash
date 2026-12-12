@@ -59,13 +59,13 @@ A change which alters a behaviour stated in a `.agents/design/` file updates tha
 | Menu | `design-code.md#Components/Menu` |
 | Rail, phone tab bar, and occupied-height clearance | `design-code.md#Components/Rail and phone tab bar`, `design-code.md#Tokens/Layout`, `design-code.md#Accessibility` |
 | Page header | `design-code.md#Components/Page header` |
-| Data table | `design-code.md#Components/Data table` |
+| Data table (including the join-link panel and `Panel`) | `design-code.md#Components/Data table` |
 | Search field, pager, live status (admin teacher list) | `design-code.md#Components/Data table`, `design-code.md#Components/Fields` |
 | Short link list | `design-code.md#Components/Short link list` |
 | Tree (lesson tree) | `design-code.md#Components/Tree (lesson tree)` |
 | Builder | `design-code.md#Components/Builder` |
 | Lesson and homework (student) | `design-code.md#Components/Lesson and homework (student)` |
-| Login and set-password | `design-code.md#Components/Login and set-password` |
+| Login, set-password and the join page (`/join`) | `design-code.md#Components/Login and set-password` |
 | Layout and screens | `design-code.md#Layout and screens` |
 | Copy and languages | `design-code.md#Copy and languages` |
 | Accessibility | `design-code.md#Accessibility` |
@@ -99,3 +99,5 @@ The `visual-reviewer` checks the diff and the shot list against this table and r
 | A new component type | the matching section of `refactoring-ui-patterns.md` |
 
 `refactoring-ui.md`, `frontend-design-principles.md` and `visual-passes.md` are not read by the visual-reviewer; the first researcher reads them and quotes what applies in the excerpt.
+
+In this project only desktop is shot (1280x800 and state crops). A source rule to verify every viewport or locale is met by the phone Playwright projects, the `code-gate-reviewer`'s code check and the PR "Live check" block. This note overrides `visual-passes.md` ("Verify every supported viewport") and `visual-layout.md` ("Inspect representative states and viewports").

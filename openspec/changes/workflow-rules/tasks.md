@@ -38,15 +38,15 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 - [x] 6.6 Approved-test change in an unattended run: `openspec/constitution.md` section 2 "Approved tests", `openspec/workflow.md` and `.agents/delegated-mode.md` "Unattended runs" (including: a fresh `reviewer` checks the test diff against the scenario; its report has a `Closes` entry in `closes` or no findings), `.agents/roles/frontend-implementer.md` Rules, `.agents/roles/change-orchestrator.md`. Proof: new text quoted.
 - [x] 6.7 Re-review rules (a)-(d): `openspec/workflow.md` "Re-review after a fix", `.agents/roles/snippets/re-review.md`, `.agents/roles/snippets/triage.md`; re-review end point (`workflow.md`, "A commit made between the reviewed head and the gate request for any other reason ..."). Proof: new text quoted.
 - [x] 6.8 Hook stays: `.claude/hooks/gate-approve-guard` is not changed. Proof: `git diff --stat` shows no change to it.
-- [ ] 6.9 Orchestrator and critic text: `.agents/roles/change-orchestrator.md` (check implementer claims with `git show --stat`), `.agents/roles/spec-critic.md` and `frontend-spec-critic.md` (closed list for renderers and parsers). Proof: new text quoted.
-- [ ] 6.10 `AGENTS.md` "Rules for every agent": tick and approval ban exception, orchestrator push path; `openspec/workflow.md` "Questions" additions (C16, C5, new identity). Proof: new text quoted.
-- [ ] 6.11 Reviewers: `.agents/roles/code-gate-reviewer.md` (`git diff origin/main...HEAD`, design index rule; `reviewer.md` names no base and is not edited, D6), `.agents/roles/visual-reviewer.md` Reading list (two accessibility sections). Proof: new text quoted.
-- [ ] 6.12 Design index: `.agents/design/index.md` (two row labels, local note on viewports). Proof: `python3 -I scripts/check-design-index` passes.
-- [ ] 6.13 Tooling rules: `openspec/workflow.md` "Tooling changes" (guard, research tasks), `.agents/roles/snippets/tooling-change.md` (high finding). Proof: new text quoted.
-- [ ] 6.14 Templates: `.github/ISSUE_TEMPLATE/task.yml` (fields as in the issue), `.github/pull_request_template.md` (gate line wording, first words kept), `CONTRIBUTING.md` "How a change is done". Proof: `python3 -c "import yaml,sys; yaml.safe_load(open('.github/ISSUE_TEMPLATE/task.yml'))"` loads; `scripts/flow/test` passes (it matches the gate line first words).
-- [ ] 6.15 `openspec/constitution.md` section 3 code layout (`dto/` versus `domain/`). Proof: new text quoted.
-- [ ] 6.16 `.agents/roles/spec-writer.md` long requirements rule; then run `scripts/setup-agents`. Proof: new text quoted; `scripts/setup-agents --check` prints no `stale`.
-- [ ] 6.17 Follow-up issues: search before creating, comment on a fitting issue (`openspec/workflow.md` new paragraph "Follow-up issues", `.agents/delegated-mode.md` "Standing permissions"; D22). Proof: new text quoted.
+- [x] 6.9 Orchestrator and critic text: `.agents/roles/change-orchestrator.md` (check implementer claims with `git show --stat`), `.agents/roles/spec-critic.md` and `frontend-spec-critic.md` (closed list for renderers and parsers). Proof: new text quoted.
+- [x] 6.10 `AGENTS.md` "Rules for every agent": tick and approval ban exception, orchestrator push path; `openspec/workflow.md` "Questions" additions (C16, C5, new identity). Proof: new text quoted.
+- [x] 6.11 Reviewers: `.agents/roles/code-gate-reviewer.md` (`git diff origin/main...HEAD`, design index rule; `reviewer.md` names no base and is not edited, D6), `.agents/roles/visual-reviewer.md` Reading list (two accessibility sections). Proof: new text quoted.
+- [x] 6.12 Design index: `.agents/design/index.md` (two row labels, local note on viewports). Proof: `python3 -I scripts/check-design-index` passes.
+- [x] 6.13 Tooling rules: `openspec/workflow.md` "Tooling changes" (guard, research tasks), `.agents/roles/snippets/tooling-change.md` (high finding). Proof: new text quoted.
+- [x] 6.14 Templates: `.github/ISSUE_TEMPLATE/task.yml` (fields as in the issue), `.github/pull_request_template.md` (gate line wording, first words kept), `CONTRIBUTING.md` "How a change is done". Proof: `python3 -c "import yaml,sys; yaml.safe_load(open('.github/ISSUE_TEMPLATE/task.yml'))"` loads; `scripts/flow/test` passes (it matches the gate line first words).
+- [x] 6.15 `openspec/constitution.md` section 3 code layout (`dto/` versus `domain/`). Proof: new text quoted.
+- [x] 6.16 `.agents/roles/spec-writer.md` long requirements rule; then run `scripts/setup-agents`. Proof: new text quoted; `scripts/setup-agents --check` prints no `stale`.
+- [x] 6.17 Follow-up issues: search before creating, comment on a fitting issue (`openspec/workflow.md` new paragraph "Follow-up issues", `.agents/delegated-mode.md` "Standing permissions"; D22). Proof: new text quoted.
 
 ## 7. Proofs
 

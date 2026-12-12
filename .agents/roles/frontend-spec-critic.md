@@ -43,6 +43,7 @@ and someone deactivated or removed. Ask:
 - **Consistency:** does it contradict the constitution or a main spec? Does a main spec
   now need a cross-reference?
 - **Scope:** within its limit (only ADDED requirements count: a frontend change at most 4 and one page or one dialog flow; a `skip_specs` change none)? Both backend and frontend scenarios (a frontend scenario is one whose capability is in `FRONTEND_CAPABILITIES`)? Report a change above its limit, or with both kinds, as a finding. Anything not needed for the issue?
+- **Closed list:** does the change render or parse user input (Markdown, formulas, links)? A missing closed list of the allowed positions or inputs, each with a scenario and a shot, is a `fix-in-spec` finding.
 
 Then the design pass on the spec deltas and the "UI design" section of `design.md`,
 against the design sources and the `rules.design` format in `openspec/config.yaml`:

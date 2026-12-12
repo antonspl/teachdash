@@ -39,6 +39,8 @@ engineer who took the task, approve each one after checking what the agent produ
 | Tests | one failing backend test per scenario, scenario ID in `@DisplayName`; each fails at its THEN step | you approve the tests |
 | Code | implement until all tests pass; approved tests are not changed | you approve the code |
 
+A frontend change has no tests gate (tests and code are reviewed together at the code gate). A tooling change (`skip_specs: true`) has no tests gate and records its proofs in the PR "Proofs" block.
+
 Then the author archives the change (in the same PR) and marks the PR ready. A
 **code owner** (`.github/CODEOWNERS`) other than the author reviews spec, tests and
 code together and approves the PR. Then anyone on the team merges it.

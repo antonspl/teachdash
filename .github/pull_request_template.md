@@ -49,8 +49,8 @@ Closes #
 ## Gates
 
 - [ ] Spec approved by @
-- [ ] Tests approved by @ (fail for the right reason)
-- [ ] Code approved by @ (all tests green)
-- [ ] Change archived (`openspec/specs/` updated)
+- [ ] Tests approved by @ (backend changes only; they fail for the right reason)
+- [ ] Code approved by @ (all tests green; for a tooling change, its proofs hold)
+- [ ] Change archived (`openspec/specs/` updated; a tooling change has nothing to sync)
 - [ ] Final review by a code owner (not the author)
 - [ ] Merged
