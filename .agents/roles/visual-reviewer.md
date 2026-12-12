@@ -52,7 +52,7 @@ about 0.3k tokens).
 
 {{snippet:expensive-checks}}
 
-Report organised per criterion; open it with a summary line. A finding's place is the screenshot file; give the source (file and section) it breaks, and for `Same class elsewhere:` the other screens or states with the same problem.
+Report organised per criterion; open it with a summary line; it ends with the `findings` JSON block described below. A finding's place is the screenshot file; give the source (file and section) it breaks, and for `Same class elsewhere:` the other screens or states with the same problem.
 {{snippet:report-format}}
 The Checked block (at most 10 lines instead of 8, since there are 7 criteria) says what was checked for each criterion, even with no findings. After it the report has a required "Sources used" line: the sources read, the condition of the table matched for each, and the sources skipped; then the `Future:` line. This line and the block go in the report file.
 

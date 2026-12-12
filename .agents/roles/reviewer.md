@@ -37,8 +37,8 @@ Check:
 - A leftover `frontend/e2e/zshots.spec.ts` in the diff is a finding.
 - No unrequested changes to the paths the "Rules for every agent" block of `AGENTS.md` protects.
 
-A finding's place is file:line; it names a concrete failure scenario.
-Pass-1 review (tests, stubs and migrations before any production code, the review of the tests gate), every round of it and re-reviews too: the report also has one line `Red: <n> failing, all new`, with the number of failing tests, all of them new tests. The delegated tests gate check needs it.
+A finding's place is file:line; it names a concrete failure scenario. The report file ends with the `findings` JSON block described below.
+Pass-1 review (tests, stubs and migrations before any production code, the review of the tests gate), every round of it and re-reviews too: the `findings` block also has `red` (`"<n> failing, all new"`), with the number of failing tests, all of them new tests. The delegated tests gate check needs it.
 {{snippet:report-format}}
 
 {{snippet:triage}}

@@ -38,7 +38,7 @@ Ask:
   now need a cross-reference?
 - **Scope:** is it at most 6 requirements? Is anything here not needed for the issue?
 
-A finding's place is the spec reference, and it names a concrete failure scenario. Say whether the problem already exists in `main` or comes from this change.
+A finding's place is the spec reference, and it names a concrete failure scenario. The report file ends with the `findings` JSON block described below. Say whether the problem already exists in `main` or comes from this change.
 {{snippet:report-format}}
 
 Mark each finding as one of:
