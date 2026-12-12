@@ -159,6 +159,7 @@
 /* Scroll regions: a table, a code block or a display formula in a focusable group; the
    focus ring comes from base.css and sits on the group. */
 .scroll {
+  position: relative;
   max-inline-size: 100%;
   margin-block: 0 var(--space-block);
   overflow-x: auto;
@@ -220,6 +221,7 @@
    wrapper scrolls without a tab stop; it is a flex container so that its baseline stays
    the baseline of the formula and the line height does not change. */
 .formula {
+  position: relative;
   display: inline-flex;
   max-inline-size: 100%;
   overflow-x: auto;
@@ -228,6 +230,7 @@
 }
 
 .formulaScroll {
+  position: relative;
   display: block;
   max-inline-size: 100%;
   /* The padding keeps ink that KaTeX draws outside its box inside the scroll region; the

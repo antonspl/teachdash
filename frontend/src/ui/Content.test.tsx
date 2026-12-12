@@ -225,11 +225,13 @@ test('[web-content-items/R4-S8] An image is shown as its alt text', () => {
       '![](https://example.com/empty.png)',
       '![x](data:image/png;base64,AAAA)',
       '![a *b* [l](javascript:x) c](https://example.com/u.png)',
+      '![Tom &amp; Jerry](https://example.com/t.png)',
+      '![costs \\$5](https://example.com/c.png)',
     ].join('\n\n'),
   )
   expect(
     Array.from(root.querySelectorAll('p')).map((p) => p.textContent),
-  ).toEqual(['a cat on a mat', '', 'x', 'a b l c'])
+  ).toEqual(['a cat on a mat', '', 'x', 'a b l c', 'Tom & Jerry', 'costs $5'])
   expect(root.querySelector('img, em, a')).toBeNull()
   expect(root.innerHTML).not.toContain('example.com')
   expect(root.innerHTML).not.toContain('AAAA')
@@ -363,6 +365,17 @@ test('[web-content-items/R4-S16] A link whose label holds a display formula is s
     for (const a of nested.querySelectorAll('a'))
       expect(a.querySelector('[role="group"]')).toBeNull()
   }
+})
+
+test('[web-content-items/R4-S17] A link inside a kept link is shown as its label', () => {
+  const root = show('[see <https://b.com> here](https://a.com)')
+  const links = root.querySelectorAll('a')
+  expect(links).toHaveLength(1)
+  expect(links[0].getAttribute('href')).toBe('https://a.com')
+  expect(links[0].querySelector('a')).toBeNull()
+  expect(links[0].textContent).toContain('see https://b.com here')
+  expect(links[0].textContent).toContain('here')
+  expect(links[0].textContent).toContain('(opens in a new tab)')
 })
 
 test('[web-content-items/R4-S15] Text over the size cap is shown as plain text', () => {

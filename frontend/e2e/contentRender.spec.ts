@@ -1590,10 +1590,18 @@ for (const lang of ['en', 'ru'] as const) {
     page,
   }) => {
     await page.setViewportSize(PHONE)
-    await mountContent(page, { sample: 'overflow', lang, content: lang })
+    await mountContent(page, {
+      sample: 'overflowFar',
+      lang,
+      content: lang,
+    })
 
     // no page scrolling, laid out at the phone's own width
     await expectPageNotScrolling(page, PHONE.width)
+    // a link and a formula in the far column are inside the table's region, not outside it
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(PHONE.width)
     // no element outside a scroll region is wider than the screen
     const wide = await root(page).evaluate((element, limit) => {
       const out: string[] = []
@@ -1610,7 +1618,7 @@ for (const lang of ['en', 'ru'] as const) {
 
     // each of the four scrolls in its own region and shows its whole content when scrolled
     const regions: [Locator, string][] = [
-      [root(page).locator('[data-formula=inline]'), '.katex'],
+      [root(page).locator('[data-formula=inline]').first(), '.katex'],
       [
         root(page)
           .locator('.katex-display')
