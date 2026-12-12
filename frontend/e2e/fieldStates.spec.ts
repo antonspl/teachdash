@@ -3,6 +3,7 @@ import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import {
   createTeacherAndLoginInUi,
+  fillChecked,
   goToProfile,
   loginAsAdminInUi,
 } from './accounts'
@@ -119,11 +120,11 @@ test('[web-client/R30-S6] The set-password hints look like errors', async ({
   const repeat = page.getByLabel(en.setPassword.confirm, { exact: true })
 
   // when a 3-character password is typed, then a repeat that differs
-  await next.fill('abc')
+  await fillChecked(next, 'abc')
   // then the too-short hint is shown as an error
   await expectHintLooksLikeError(page, next, en.password.tooShort)
-  await next.fill('long-enough-1')
-  await repeat.fill('different-1')
+  await fillChecked(next, 'long-enough-1')
+  await fillChecked(repeat, 'different-1')
   // and so is the mismatch hint
   await expectHintLooksLikeError(page, repeat, en.password.mismatch)
 })

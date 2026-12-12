@@ -2,7 +2,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
   expect,
+  test,
   type APIRequestContext,
+  type Locator,
   type Page,
   type PlaywrightWorkerArgs,
 } from '@playwright/test'
@@ -14,6 +16,7 @@ import { ACCEPT } from '../src/api/headers'
 declare const process: {
   env: Record<string, string | undefined>
   cwd(): string
+  platform: string
 }
 
 const REQUIRED = ['ADMIN_EMAIL', 'ADMIN_PASSWORD', 'ADMIN_NAME'] as const
@@ -122,8 +125,33 @@ export function linkPath(setPasswordLink: string) {
 }
 
 /**
- * Fills the login form once the page has hydrated: a fill before that is lost and the
- * submit goes nowhere, so each value is checked after it is typed.
+ * Fills a field and checks that it holds exactly `value`, filling it again while it does
+ * not. On phone-safari a fill is sometimes lost (the field stays empty; the cause is
+ * unproven). Bounded at 10 s; each re-fill (each attempt after the first) is recorded as a
+ * test annotation and one stdout line naming the project, the test and the field, so no
+ * re-fill is silent. Call it only while a test runs (test body, `beforeEach` or a
+ * test-scoped fixture): it reads `test.info()`.
+ */
+export async function fillChecked(locator: Locator, value: string) {
+  const info = test.info()
+  const field = locator.toString()
+  let attempt = 0
+  await expect(async () => {
+    attempt += 1
+    if (attempt > 1) {
+      info.annotations.push({ type: 'fillChecked re-fill', description: field })
+      console.log(
+        `[fillChecked] re-fill: ${info.project.name} | ${info.title} | ${field}`,
+      )
+    }
+    await locator.fill(value)
+    await expect(locator).toHaveValue(value, { timeout: 1000 })
+  }).toPass({ timeout: 10_000 })
+}
+
+/**
+ * Fills the login form. On phone-safari a fill is sometimes lost and the submit then goes
+ * nowhere (the cause is unproven), so each value goes through `fillChecked`.
  */
 export async function fillLoginForm(
   page: Page,
@@ -133,11 +161,18 @@ export async function fillLoginForm(
 ) {
   const emailField = page.getByLabel(labels.email)
   await expect(emailField).toBeVisible()
-  await emailField.fill(email)
+  await fillChecked(emailField, email)
   await expect(emailField).toHaveValue(email)
   const passwordField = page.getByLabel(labels.password, { exact: true })
-  await passwordField.fill(password)
+  await fillChecked(passwordField, password)
   await expect(passwordField).toHaveValue(password)
+}
+
+/** The key that moves focus to the next control: plain Tab moves none in WebKit on macOS. */
+export function tabKey(browserName: string) {
+  return browserName === 'webkit' && process.platform === 'darwin'
+    ? 'Alt+Tab'
+    : 'Tab'
 }
 
 /** Logs in through the login page with an account's credentials and waits for `cabinet`. */
