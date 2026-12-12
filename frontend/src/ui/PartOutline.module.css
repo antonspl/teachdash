@@ -16,6 +16,22 @@
   gap: var(--space-inline);
 }
 
+/* The name and its count share the first line; a long name wraps and the count follows it. */
+.identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-inline);
+  min-inline-size: 0;
+}
+
+.count {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+  white-space: nowrap;
+}
+
 .title {
   /* The focus ring of the heading wraps its text; a long word breaks, nothing is cut. */
   min-inline-size: 0;

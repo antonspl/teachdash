@@ -16,6 +16,7 @@ import { Button } from '../ui/Button'
 import { ErrorWithRetry } from '../ui/ErrorWithRetry'
 import { LessonTree, type TreeParts } from '../ui/LessonTree'
 import { BuilderBody, Page } from '../ui/Page'
+import { ItemsBody } from '../ui/ItemRows'
 import { AddPartRow, PartHead, PartList } from '../ui/PartOutline'
 import { StatusMessage } from '../ui/StatusMessage'
 import { Text } from '../ui/Text'
@@ -131,6 +132,8 @@ function LessonView({
   const addButton = useRef<HTMLButtonElement>(null)
   // The "Try again" buttons of the parts whose items failed, by part id.
   const [itemRetries] = useState(() => new Map<string, HTMLButtonElement>())
+  // The "Add item" buttons of the parts whose items are shown, by part id.
+  const [addItems] = useState(() => new Map<string, HTMLButtonElement>())
   const listRetry = useRef<HTMLButtonElement>(null)
   const showButton = useRef<HTMLButtonElement>(null)
   const hideButton = useRef<HTMLButtonElement>(null)
@@ -254,12 +257,12 @@ function LessonView({
   }
 
   // "Try again" of a part whose items failed. The button is gone once they are back: focus
-  // that was on it goes to the part's head until the part has its own "Add item".
+  // that was on it goes to that part's "Add item".
   async function retryItems(partId: string) {
     const hadFocus = document.activeElement === itemRetries.get(partId)
     const loaded = await items.retry(partId)
     if (!mounted.current || !loaded || !hadFocus) return
-    pendingFocus.current = () => heads.get(partId)?.focus()
+    pendingFocus.current = () => addItems.get(partId)?.focus()
     setSettled((count) => count + 1)
   }
 
@@ -439,6 +442,11 @@ function LessonView({
     parts,
     () => lock.current === 'move',
   )
+
+  // The selected item. Task 2.3 owns choosing a row and the rules around the id; for now
+  // the address alone decides which row is marked.
+  const selectedItemId =
+    new URLSearchParams(location.search).get('item') ?? undefined
 
   const lessonHref = (id: string) =>
     `/teacher/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(id)}`
@@ -713,7 +721,32 @@ function LessonView({
                             }}
                             onRetry={() => void retryItems(part.id)}
                           />
-                        ) : null
+                        ) : (
+                          <ItemsBody
+                            title={part.title}
+                            items={partItems.items}
+                            selectedId={selectedItemId}
+                          >
+                            <Button
+                              ref={(element) => {
+                                if (element) {
+                                  addItems.set(part.id, element)
+                                } else {
+                                  addItems.delete(part.id)
+                                }
+                              }}
+                              variant="quiet"
+                              icon="plus"
+                            >
+                              {t('items.add')}
+                            </Button>
+                          </ItemsBody>
+                        )
+                      }
+                      count={
+                        partItems.status === 'ready'
+                          ? t('items.count', { count: partItems.items.length })
+                          : undefined
                       }
                       title={part.title}
                       headingRef={(element) => {

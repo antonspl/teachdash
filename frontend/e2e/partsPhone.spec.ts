@@ -150,7 +150,7 @@ test('[web-content-structure/R9-S15] The lesson page works by keyboard in Russia
     page.getByRole('list', { name: ru.parts.listLabel }),
   ).toBeVisible()
 
-  // the order: skip link, rail, the tree, then each head as Delete, Rename, Up, Down, "Add part"
+  // the order: skip link, rail, the tree, then each head as Delete, Rename, Up, Down and its "Add item", "Add part"
   await page.evaluate(() => (document.activeElement as HTMLElement)?.blur())
   const order: string[] = []
   for (let step = 0; step < 40; step++) {
@@ -170,9 +170,11 @@ test('[web-content-structure/R9-S15] The lesson page works by keyboard in Russia
     `${ru.parts.delete.action}: Лексика`,
     `${ru.parts.rename.action}: Лексика`,
     `${ru.parts.move.down}: Лексика`,
+    ru.items.add,
     `${ru.parts.delete.action}: Диалоги`,
     `${ru.parts.rename.action}: Диалоги`,
     `${ru.parts.move.up}: Диалоги`,
+    ru.items.add,
     ru.parts.add,
   ])
 

@@ -323,13 +323,18 @@ test('[web-content-structure/R9-S2] Each part is shown in order with its actions
     ['Rename', 'Rename: Vocabulary'],
     ['Up', 'Up: Vocabulary'],
     ['Down', 'Down: Vocabulary'],
+    ['Add item', null],
   ])
   for (const part of within(list).getAllByRole('listitem')) {
-    expect(within(part).getAllByRole('button')).toHaveLength(4)
+    expect(within(part).getAllByRole('button')).toHaveLength(5)
   }
-  // and the name heading is a focus target only, no count or badge shows
+  // and the name heading is a focus target only, its count is a sibling, no badge shows
   expect(head('Vocabulary').getAttribute('tabindex')).toBe('-1')
-  expect(first.textContent).toBe('VocabularyDeleteRenameUpDown')
+  expect(head('Vocabulary').textContent).toBe('Vocabulary')
+  expect(first.textContent).toBe(
+    `Vocabulary0\u00a0items` +
+      `DeleteRenameUpDown${en.items.empty}${en.items.add}`,
+  )
   // and "Add part" is the last element after the last part
   const body = list.parentElement!
   expect(body.lastElementChild!.contains(add())).toBe(true)
@@ -375,7 +380,10 @@ test('[web-content-structure/R10-S2] A part is created and appears last', async 
     within(screen.getByRole('list', { name: en.parts.listLabel })).getAllByRole(
       'listitem',
     )[3].textContent,
-  ).toBe('HomeworkDeleteRenameUpDown')
+  ).toBe(
+    `Homework0\u00a0items` +
+      `DeleteRenameUpDown${en.items.empty}${en.items.add}`,
+  )
   expect(within(main()).getByRole('status').textContent).toBe(
     'Part “Homework” added.',
   )

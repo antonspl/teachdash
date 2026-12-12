@@ -1,0 +1,105 @@
+/* What a ready part holds below its head: the rows or the empty text, then "Add item". */
+.body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-inline);
+}
+
+.empty {
+  margin: 0;
+  color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+
+/* Rows are `--space-inline` apart, so the 4px focus ring clears the neighbour by 4px. */
+.list {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--space-inline);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--icon-size) var(--type-label-width) 1fr;
+  align-items: start;
+  column-gap: var(--space-inline);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--control-height);
+  margin: 0;
+  padding: var(--space-group);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  text-align: start;
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-divider);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast),
+    border-color var(--duration-fast);
+}
+
+/* The icon is centred on the first line of text, which is taller than the icon. */
+.icon {
+  display: flex;
+  align-items: center;
+  block-size: calc(var(--text-base) * var(--line-height));
+  color: var(--color-text-muted);
+}
+
+.type {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  /* The same first-line height as the text, so the two sit on one line. */
+  line-height: calc(var(--text-base) * var(--line-height));
+  overflow-wrap: anywhere;
+}
+
+.text {
+  min-inline-size: 0;
+  line-height: var(--line-height);
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) {
+  .row:hover:not([aria-current='true']) {
+    background: var(--color-surface-sunken);
+  }
+}
+
+.row:active:not([aria-current='true']) {
+  background: var(--color-neutral-background);
+}
+
+/* The selected row (64rem and wider): the fill, the bar over the left edge, the accent icon.
+   Hover and press leave it as it is. */
+.row[aria-current='true'] {
+  background: var(--color-accent-subtle);
+}
+
+.row[aria-current='true']::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: var(--selection-bar-width);
+  background: var(--color-accent);
+}
+
+.row[aria-current='true'] .icon {
+  color: var(--color-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    transition: none;
+  }
+}
