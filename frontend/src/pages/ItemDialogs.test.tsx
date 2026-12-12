@@ -128,7 +128,7 @@ test('[web-content-items/R3-S20] A failure stays in the dialog with the message,
   const send = vi.fn(() =>
     Promise.reject(
       new ApiError({
-        message: 'Please try again.',
+        message: 'Something went wrong on our side. Please try again later.',
         status: 500,
         code: 'INTERNAL_ERROR',
       }),
@@ -141,7 +141,7 @@ test('[web-content-items/R3-S20] A failure stays in the dialog with the message,
   fireEvent.click(confirm)
 
   const alert = await screen.findByRole('alert')
-  expect(alert.textContent).toBe('Please try again.')
+  expect(alert.textContent).toBe(en.errors.generic)
   expect(
     (screen.getByRole('button', { name: 'Keep item' }) as HTMLButtonElement)
       .disabled,

@@ -81,10 +81,11 @@
   gap: var(--space-adjacent);
 }
 
-/* The icon is centred on the first line of the title. */
+/* The icon is centred on the first line of the title; an unknown type keeps the empty slot. */
 .icon {
   display: flex;
   flex: none;
+  inline-size: var(--icon-size);
   align-items: center;
   block-size: calc(var(--text-large) * var(--line-height-large));
   color: var(--color-text-muted);

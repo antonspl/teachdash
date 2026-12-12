@@ -39,8 +39,9 @@
   outline-color: transparent;
 }
 
-/* The builder: below 64rem the outline alone, its title bar across the width. From 64rem the
-   tree and the outline sit side by side and the outline's content is capped. */
+/* The builder: below 64rem the outline alone, its title bar across the width and its content
+   filling it. From 64rem the tree, the outline and the editor pane sit side by side; the
+   outline has a fixed column beside an editor pane, else it fills the rest, capped. */
 .builder {
   padding-block: var(--space-block);
 }
@@ -53,6 +54,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-block);
+  /* The top gap under the phone title bar; from 64rem the header's own margin does it. */
+  padding-block-start: var(--space-block);
   padding-inline: var(--space-group);
 }
 
@@ -99,16 +102,24 @@
     align-items: flex-start;
   }
 
-  /* The outline is a column of its own beside the editor pane (`--outline-width` holds its
-     padding); it scrolls with the document and the editor pane stays in view. */
   .builder {
-    flex: none;
-    box-sizing: border-box;
-    inline-size: var(--outline-width);
+    flex: 1;
+    min-inline-size: 0;
+    max-inline-size: calc(var(--content-width) + 2 * var(--space-block));
     padding: var(--space-block);
   }
 
+  /* The outline is a column of its own beside the editor pane (`--outline-width` holds its
+     padding); it scrolls with the document and the editor pane stays in view. */
+  .withEditor {
+    flex: none;
+    box-sizing: border-box;
+    inline-size: var(--outline-width);
+    max-inline-size: none;
+  }
+
   .builderBody {
+    padding-block-start: 0;
     padding-inline: 0;
   }
 

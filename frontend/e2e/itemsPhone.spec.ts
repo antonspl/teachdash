@@ -31,6 +31,8 @@ type Mock = {
   items?: unknown[]
   // The second part's items request fails.
   failSecond?: boolean
+  // The second part answers with these items.
+  secondItems?: unknown[]
   // The first part's items request waits for `release()`.
   hold?: Promise<void>
 }
@@ -56,7 +58,7 @@ async function mockLesson(page: Page, mock: Mock = {}) {
     route.fulfill({
       json: [
         { id: 'p1', title: mock.partTitle ?? 'Vocabulary', position: 1 },
-        ...(mock.failSecond
+        ...(mock.failSecond || mock.secondItems
           ? [{ id: 'p2', title: 'Dialogues', position: 2 }]
           : []),
       ],
@@ -74,11 +76,13 @@ async function mockLesson(page: Page, mock: Mock = {}) {
   await page.route(
     '**/api/teacher/courses/c1/lessons/l1/parts/p2/items',
     (route) =>
-      route.fulfill({
-        status: 500,
-        contentType: 'application/problem+json',
-        body: JSON.stringify({ status: 500, code: 'INTERNAL_ERROR' }),
-      }),
+      mock.secondItems
+        ? route.fulfill({ json: mock.secondItems })
+        : route.fulfill({
+            status: 500,
+            contentType: 'application/problem+json',
+            body: JSON.stringify({ status: 500, code: 'INTERNAL_ERROR' }),
+          }),
   )
 }
 
@@ -470,6 +474,47 @@ test('[web-content-items/R2-S7] At 360 the picker is an inline panel right after
       return barBox.y - (panelBox.y + panelBox.height)
     })
     .toBeGreaterThanOrEqual(0)
+})
+
+test('[web-content-items/R2-S10] On a phone a tap on a row of a later part, on a part button and on blank space closes the inline panel without a shift under the finger', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL, {
+    secondItems: [item('i3', 'Dialogue text', 1)],
+  })
+  const requests: string[] = []
+  page.on('request', (request) => {
+    if (request.method() !== 'GET') requests.push(request.url())
+  })
+  await page.goto(LESSON)
+  await expect(rowsOf(page, 'Dialogues')).toHaveCount(1)
+
+  // a row of the later part: the tap opens that row, not the one that moved under the finger
+  await addItem(page).first().tap()
+  await expect(pickerList(page)).toBeVisible()
+  await rowsOf(page, 'Dialogues').first().tap()
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(page).toHaveURL(/\?item=i3$/)
+  await backButton(page).tap()
+  await expect(rowsOf(page, 'Dialogues')).toHaveCount(1)
+
+  // a button of the later part's head: it is the one that is pressed
+  await addItem(page).first().tap()
+  await expect(pickerList(page)).toBeVisible()
+  await page.getByRole('button', { name: 'Delete: Dialogues' }).tap()
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toContainText('Dialogues')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  // blank space: the panel closes and nothing is sent
+  await addItem(page).first().tap()
+  await expect(pickerList(page)).toBeVisible()
+  await page.getByRole('heading', { level: 1 }).tap()
+  await expect(pickerList(page)).toHaveCount(0)
+  expect(requests).toEqual([])
 })
 
 test('[web-content-items/R2-S8] At 360 Escape closes the picker and focus returns to "Add item"', async ({
