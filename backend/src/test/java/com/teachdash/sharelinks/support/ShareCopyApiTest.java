@@ -6,7 +6,9 @@ import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -16,8 +18,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import javax.sql.DataSource;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +53,9 @@ public abstract class ShareCopyApiTest extends LessonCopyApiTest {
 	@Autowired
 	private JdbcIndexedSessionRepository sessionRepository;
 
+	@Autowired
+	private DataSource dataSource;
+
 	private ShareFixtures shares;
 
 	@BeforeEach
@@ -61,6 +73,72 @@ public abstract class ShareCopyApiTest extends LessonCopyApiTest {
 
 	protected String insertLessonLink(UUID teacherId, UUID lessonId) {
 		return shares.lessonLink(teacherId, lessonId);
+	}
+
+	/**
+	 * Runs the request while the source owner's transaction holds the lock of the course, waits until the request is
+	 * blocked on a lock, then runs the owner's statement in that transaction and commits it. Returns the response.
+	 */
+	protected Response requestWhileOwnerHoldsCourseLock(
+			UUID courseId, Callable<Response> request, String ownerSql, Object... ownerParams) throws Exception {
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		try (OwnerTransaction owner = new OwnerTransaction(dataSource, courseId)) {
+			Future<Response> response = executor.submit(request);
+			awaitRequestBlockedOnLock();
+			owner.update(ownerSql, ownerParams);
+			owner.commit();
+			return response.get(30, TimeUnit.SECONDS);
+		}
+		finally {
+			executor.shutdownNow();
+		}
+	}
+
+	private void awaitRequestBlockedOnLock() throws InterruptedException {
+		for (int i = 0; i < 300; i++) {
+			long waiting = jdbc.sql("select count(*) from pg_stat_activity where wait_event_type = 'Lock'")
+					.query(Long.class)
+					.single();
+			if (waiting > 0) {
+				return;
+			}
+			Thread.sleep(100);
+		}
+		throw new AssertionError("The request never waited for the course lock");
+	}
+
+	/**
+	 * Runs the request in the background, calls {@code whileRunning} once the storage is blocked inside a put, and
+	 * releases the storage. Returns the response.
+	 */
+	protected Response requestWhileStorageBlocks(
+			BlockingPutStorage blocking, Callable<Response> request, ThrowingRunnable whileRunning) throws Exception {
+		storage.use(blocking);
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		try {
+			Future<Response> response = executor.submit(request);
+			assertTrue(blocking.awaitEntered(30), "the copy never reached the storage");
+			try {
+				whileRunning.run();
+			}
+			finally {
+				blocking.release();
+			}
+			return response.get(30, TimeUnit.SECONDS);
+		}
+		finally {
+			executor.shutdownNow();
+		}
+	}
+
+	protected interface ThrowingRunnable {
+		void run() throws Exception;
+	}
+
+	/** The owner locks and edits the course and the lesson and locks the copier user row; fails after 2 seconds if a copy holds one of the locks. */
+	protected void ownerEditsWithoutWaiting(UUID courseId, UUID lessonId, UUID copierId)
+			throws SQLException {
+		OwnerTransaction.editWithoutWaiting(dataSource, courseId, lessonId, copierId);
 	}
 
 	protected static String lessonLinkPath(Object courseId, Object lessonId) {
