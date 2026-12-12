@@ -3,8 +3,10 @@ package com.teachdash.sharelinks.api;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -19,6 +21,7 @@ import org.junit.jupiter.api.Test;
 
 import io.restassured.response.Response;
 
+import com.teachdash.sharelinks.support.BlockingPutStorage;
 import com.teachdash.sharelinks.support.RecordingFailingStorage;
 import com.teachdash.sharelinks.support.ShareCopyCourseApiTest;
 import com.teachdash.support.Parallel;
@@ -225,5 +228,36 @@ class ShareCopyCourseMediaTest extends ShareCopyCourseApiTest {
 		assertTrue(failing.deletes().contains(failing.puts().get(0)), "deletes " + failing.deletes());
 		// and a later copy with the same title and a working storage is 201
 		later.then().statusCode(201);
+	}
+
+	@Test
+	@DisplayName("[content-sharing/R10-S15] The owner is not blocked while a course copy streams file bytes")
+	void theOwnerIsNotBlockedWhileACourseCopyStreamsFileBytes() throws Exception {
+		// given teacher A with a course "English B1" with a lesson holding one image file P and a course link C1
+		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
+		MediaRow file = image(teacherA, 300, 1);
+		UUID english = courseWithFiles(teacherA, "English B1", file);
+		UUID lesson = lessonAt(english, 1);
+		String token = insertCourseLink(teacherA, english);
+		// and a logged-in teacher B with two courses
+		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
+		createCourse(teacherB, "My English", "en", "en");
+		createCourse(teacherB, "My Russian", "ru", null);
+		TestClient clientB = loggedInAs("b@example.com");
+		// and a storage that blocks while it streams the bytes of P
+		BlockingPutStorage blocking = new BlockingPutStorage(storage.disk());
+
+		// when teacher B copies the course with C1 and the title "Copy", and while the storage is streaming teacher A locks and edits the source course and lesson
+		Response response = requestWhileStorageBlocks(blocking,
+				() -> copyCourse(clientB, token, "Copy"),
+				() -> ownerEditsWithoutWaiting(english, lesson, teacherB));
+
+		// then the edit finished without waiting (it did not throw), and the copy is 201 with the image and its own new file
+		response.then().statusCode(201).body("title", equalTo("Copy"));
+		List<MediaRow> copies = rowsOf(teacherB);
+		assertEquals(1, copies.size());
+		assertNotEquals(file.id(), copies.get(0).id());
+		assertNotEquals(file.storageKey(), copies.get(0).storageKey());
+		assertArrayEquals(storedBytes(file.storageKey()), storedBytes(copies.get(0).storageKey()));
 	}
 }

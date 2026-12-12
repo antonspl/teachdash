@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import io.restassured.response.Response;
 
 import com.teachdash.common.TokenGenerator;
+import com.teachdash.common.TokenHash;
 import com.teachdash.sharelinks.support.ShareCopyCourseApiTest;
 import com.teachdash.support.TestClient;
 
@@ -318,5 +319,49 @@ class ShareCopyCourseRefusalTest extends ShareCopyCourseApiTest {
 		assertEquals(before, after);
 		assertEquals(usedBefore, usedBytes(teacherB));
 		assertEquals(4900, usedBytes(teacherB));
+	}
+
+	@Test
+	@DisplayName("[content-sharing/R10-S14] A course link regenerated or disabled while a copy waits for the course lock is refused")
+	void aCourseLinkRegeneratedOrDisabledWhileACopyWaitsForTheCourseLockIsRefused() throws Exception {
+		// given teacher A with a course "English B1" with a lesson holding one image file P and a course link C1
+		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
+		UUID english = courseWithImage(teacherA, "English B1", image(teacherA, 300, 1));
+		String link1 = insertCourseLink(teacherA, english);
+		// and a logged-in teacher B with two courses
+		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
+		createCourse(teacherB, "My English", "en", "en");
+		createCourse(teacherB, "My Russian", "ru", null);
+		TestClient clientB = loggedInAs("b@example.com");
+		String link2 = TokenGenerator.generate();
+		CourseWritten before = courseWritten();
+		long usedBefore = usedBytes(teacherB);
+
+		// when teacher B copies the course with C1 and, while that request waits for the course lock, the link is regenerated to C2
+		Response regenerated = requestWhileOwnerHoldsCourseLock(english,
+				() -> copyCourse(clientB, link1, "Copy"),
+				"update share_links set token_hash = ? where course_id = ?", TokenHash.sha256Hex(link2), english);
+
+		// then the response is the uniform 404, teacher B still has two courses, nothing is written and usedBytes is unchanged
+		assertUniformNotFound(List.of(regenerated));
+		assertEquals(2, countCourses(teacherB));
+		assertEquals(before, courseWritten());
+		assertEquals(usedBefore, usedBytes(teacherB));
+		// and copying with C2 and the title "Copy" is 201
+		copyCourse(clientB, link2, "Copy").then().statusCode(201);
+
+		// when the course link C2 is disabled while a copy with C2 waits for the course lock
+		CourseWritten beforeDisable = courseWritten();
+		long usedBeforeDisable = usedBytes(teacherB);
+		long coursesBeforeDisable = countCourses(teacherB);
+		Response disabled = requestWhileOwnerHoldsCourseLock(english,
+				() -> copyCourse(clientB, link2, "Second copy"),
+				"delete from share_links where course_id = ?", english);
+
+		// then the response is the uniform 404, nothing is written and usedBytes is unchanged
+		assertUniformNotFound(List.of(disabled));
+		assertEquals(coursesBeforeDisable, countCourses(teacherB));
+		assertEquals(beforeDisable.content(), courseWritten().content());
+		assertEquals(usedBeforeDisable, usedBytes(teacherB));
 	}
 }

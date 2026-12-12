@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import io.restassured.response.Response;
 
+import com.teachdash.common.TokenHash;
 import com.teachdash.common.TokenGenerator;
 import com.teachdash.sharelinks.support.ShareCopyApiTest;
 import com.teachdash.support.TestClient;
@@ -484,5 +486,47 @@ class ShareCopyRefusalTest extends ShareCopyApiTest {
 		assertEquals(0, countLessons(free));
 		assertEquals(4900, usedBytes(teacherB));
 		assertEquals(usedBefore, usedBytes(teacherB));
+	}
+
+	@Test
+	@DisplayName("[content-sharing/R8-S18] A lesson link regenerated or disabled while a copy waits for the course lock is refused")
+	void aLessonLinkRegeneratedOrDisabledWhileACopyWaitsForTheCourseLockIsRefused() throws Exception {
+		// given teacher A with a course with the lesson "Greetings" holding one image file P and a lesson link L1
+		UUID teacherA = namedTeacher("Ольга Петрова", "a@example.com");
+		UUID course = createCourse(teacherA, "English B1", "en", "en");
+		ImageLesson greetings = imageLesson(teacherA, course, "Greetings", 1, 300, Duration.ZERO);
+		String link1 = insertLessonLink(teacherA, greetings.lesson());
+		// and a logged-in teacher B with a course of the same language pair
+		UUID teacherB = namedTeacher("Борис Орлов", "b@example.com");
+		UUID target = createCourse(teacherB, "Мой английский", "en", "en");
+		TestClient clientB = loggedInAs("b@example.com");
+		String link2 = TokenGenerator.generate();
+		Written before = written();
+		long usedBefore = usedBytes(teacherB);
+
+		// when teacher B copies "Greetings" with L1 and, while that request waits for the course lock, the link is regenerated to L2
+		Response regenerated = requestWhileOwnerHoldsCourseLock(course,
+				() -> copyShared(clientB, link1, greetings.lesson(), target),
+				"update share_links set token_hash = ? where lesson_id = ?", TokenHash.sha256Hex(link2), greetings.lesson());
+
+		// then the response is the uniform 404, nothing is written, no new stored file remains and usedBytes is unchanged
+		assertUniformNotFound(List.of(regenerated));
+		assertEquals(before, written());
+		assertEquals(usedBefore, usedBytes(teacherB));
+		// and copying "Greetings" with L2 is 201
+		Response withNewLink = copyShared(clientB, link2, greetings.lesson(), target);
+		withNewLink.then().statusCode(201);
+
+		// when the link L2 is disabled while a copy with L2 waits for the course lock
+		Written beforeDisable = written();
+		long usedBeforeDisable = usedBytes(teacherB);
+		Response disabled = requestWhileOwnerHoldsCourseLock(course,
+				() -> copyShared(clientB, link2, greetings.lesson(), target),
+				"delete from share_links where lesson_id = ?", greetings.lesson());
+
+		// then the response is the uniform 404, nothing is written, no new stored file remains and usedBytes is unchanged
+		assertUniformNotFound(List.of(disabled));
+		assertEquals(beforeDisable, written());
+		assertEquals(usedBeforeDisable, usedBytes(teacherB));
 	}
 }
