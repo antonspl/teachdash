@@ -204,6 +204,12 @@ public abstract class ShareCopyApiTest extends LessonCopyApiTest {
 		return mediaRows().stream().filter(row -> row.teacherId().equals(teacherId)).toList();
 	}
 
+	/** How many stored keys hold the same bytes as the file. */
+	protected long keysWithBytesOf(MediaRow file) {
+		byte[] expected = storedBytes(file.storageKey());
+		return storedKeys().stream().filter(key -> Arrays.equals(expected, storedBytes(key))).count();
+	}
+
 	protected Set<UUID> idsOf(List<MediaRow> rows) {
 		Set<UUID> ids = new HashSet<>();
 		rows.forEach(row -> ids.add(row.id()));
