@@ -125,7 +125,20 @@ public class AnswerReadService {
 				projection.marks(),
 				row.checkedAt(),
 				row.comment(),
-				row.commentedAt());
+				row.commentedAt(),
+				previous(row));
+	}
+
+	private PreviousReview previous(AnswerRow row) {
+		if (row.previousSubmittedAt() == null) {
+			return null;
+		}
+		return new PreviousReview(
+				row.previousResult(),
+				row.previousCheckedAt(),
+				row.previousComment(),
+				row.previousCommentedAt(),
+				row.previousSubmittedAt());
 	}
 
 	private <P> Projection projection(AnswerRow row, JsonNode payload, JsonNode answer, ReadContext context) {
@@ -177,6 +190,7 @@ public class AnswerReadService {
 				row.checkedAt(),
 				row.comment(),
 				row.commentedAt(),
+				previous(row),
 				new TeacherAnswer.Item(type.asString(), title.isNull() ? null : title.asString(), payload));
 	}
 
@@ -209,7 +223,8 @@ public class AnswerReadService {
 			List<String> marks,
 			Instant checkedAt,
 			String comment,
-			Instant commentedAt) {
+			Instant commentedAt,
+			PreviousReview previous) {
 	}
 
 	public record UncheckedAnswer(
@@ -232,6 +247,7 @@ public class AnswerReadService {
 			Instant checkedAt,
 			String comment,
 			Instant commentedAt,
+			PreviousReview previous,
 			Item item) {
 
 		/** The item as it was when the answer was submitted. */

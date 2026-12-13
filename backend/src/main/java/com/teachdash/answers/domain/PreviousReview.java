@@ -2,7 +2,7 @@ package com.teachdash.answers.domain;
 
 import java.time.Instant;
 
-/** STUB: pass 2 builds it from the previous_* columns. */
+/** The review that a resubmission replaced. */
 public record PreviousReview(
 		String result,
 		Instant checkedAt,
