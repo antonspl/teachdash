@@ -24,11 +24,6 @@ public class AnswerReadRepository {
 			String snapshot) {
 	}
 
-	public record CourseLanguages(
-			String instructionLanguage,
-			String targetLanguage) {
-	}
-
 	private static final String SELECT = """
 			select an.item_id, an.item_type, an.result, an.answer::text as answer, an.submitted_at,
 			       coalesce(i.version <> an.item_version, false) as item_changed,
@@ -79,15 +74,6 @@ public class AnswerReadRepository {
 				.param("lessonId", lessonId)
 				.query(AnswerReadRepository::map)
 				.list();
-	}
-
-	public CourseLanguages findCourseLanguages(UUID courseId) {
-		return jdbc.sql("select instruction_language, target_language from courses where id = :courseId")
-				.param("courseId", courseId)
-				.query((rs, rowNum) -> new CourseLanguages(
-						rs.getString("instruction_language"),
-						rs.getString("target_language")))
-				.single();
 	}
 
 	private static AnswerRow map(ResultSet rs, int rowNum) throws SQLException {

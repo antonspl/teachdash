@@ -9,7 +9,8 @@ import org.springframework.stereotype.Service;
 
 import com.teachdash.answers.persistence.AnswerReadRepository;
 import com.teachdash.answers.persistence.AnswerReadRepository.AnswerRow;
-import com.teachdash.answers.persistence.AnswerReadRepository.CourseLanguages;
+import com.teachdash.answers.persistence.AnswerRepository;
+import com.teachdash.answers.persistence.AnswerRepository.CourseLanguages;
 import com.teachdash.common.ApiException;
 import com.teachdash.items.domain.AnswerContext;
 import com.teachdash.items.domain.AnswerResult;
@@ -26,15 +27,19 @@ public class AnswerReadService {
 
 	private final AnswerReadRepository answers;
 
+	private final AnswerRepository submitted;
+
 	private final ItemTypeRegistry registry;
 
 	private final ObjectMapper mapper;
 
 	private final AnswerNormaliser normaliser;
 
-	AnswerReadService(AnswerReadRepository answers, ItemTypeRegistry registry, ObjectMapper mapper,
+	AnswerReadService(AnswerReadRepository answers, AnswerRepository submitted, ItemTypeRegistry registry,
+			ObjectMapper mapper,
 			AnswerNormaliser normaliser) {
 		this.answers = answers;
+		this.submitted = submitted;
 		this.registry = registry;
 		this.mapper = mapper;
 		this.normaliser = normaliser;
@@ -110,7 +115,7 @@ public class AnswerReadService {
 				.anyMatch(row -> registry.find(row.itemType()).filter(ItemType::comparesText).isPresent());
 		CourseNormalisation normalisation = null;
 		if (comparesText) {
-			CourseLanguages languages = answers.findCourseLanguages(courseId);
+			CourseLanguages languages = submitted.findCourseLanguages(courseId);
 			normalisation = normaliser.forLanguages(languages.instructionLanguage(), languages.targetLanguage());
 		}
 		return new ReadContext(studentId, courseId, normalisation);
