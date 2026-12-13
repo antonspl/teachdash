@@ -27,4 +27,4 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 
 - [x] 5.1 `CONTRIBUTING.md`: section "Backend formatting" (run `./gradlew spotlessApply` before every commit that touches Java); the migration numbering rule in "Git"; the "CI" paragraph (a format failure is not expected red; the old exception list and the new text do not contradict). Proof: the PR diff quotes the new text; the "CI" paragraph keeps the sentence that pull requests run Playwright on desktop Chromium only and `main` runs all 3 projects.
 - [x] 5.2 `openspec validate ci-build-tooling --strict` passes. A pass for a change with no deltas is not assumed: run it in the code phase; if it errors on missing deltas, the proof is `openspec validate --all --strict` instead.
-- [ ] 5.3 Write the proofs of groups 1-5 to the PR block "Proofs" with `scripts/flow/pr-block proofs <file>`. Proof: the block is in the PR description.
+- [x] 5.3 Write the proofs of groups 1-5 to the PR block "Proofs" with `scripts/flow/pr-block proofs <file>`. Proof: the block is in the PR description.
