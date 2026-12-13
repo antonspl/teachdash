@@ -21,13 +21,14 @@ public class AnswerReadRepository {
 			String answer,
 			Instant submittedAt,
 			boolean itemChanged,
-			String snapshot) {
+			String snapshot,
+			Instant checkedAt) {
 	}
 
 	private static final String SELECT = """
 			select an.item_id, an.item_type, an.result, an.answer::text as answer, an.submitted_at,
 			       coalesce(i.version <> an.item_version, false) as item_changed,
-			       an.item_snapshot::text as snapshot
+			       an.item_snapshot::text as snapshot, an.checked_at
 			""";
 
 	private static final String TREE = """
@@ -78,6 +79,7 @@ public class AnswerReadRepository {
 
 	private static AnswerRow map(ResultSet rs, int rowNum) throws SQLException {
 		Timestamp submittedAt = rs.getTimestamp("submitted_at");
+		Timestamp checkedAt = rs.getTimestamp("checked_at");
 		return new AnswerRow(
 				rs.getObject("item_id", UUID.class),
 				rs.getString("item_type"),
@@ -85,6 +87,7 @@ public class AnswerReadRepository {
 				rs.getString("answer"),
 				submittedAt == null ? null : submittedAt.toInstant(),
 				rs.getBoolean("item_changed"),
-				rs.getString("snapshot"));
+				rs.getString("snapshot"),
+				checkedAt == null ? null : checkedAt.toInstant());
 	}
 }

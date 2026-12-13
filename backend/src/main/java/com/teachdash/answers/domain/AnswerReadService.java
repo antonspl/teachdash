@@ -93,7 +93,8 @@ public class AnswerReadService {
 				row.submittedAt(),
 				row.itemChanged(),
 				projection.acceptedAnswers(),
-				projection.marks());
+				projection.marks(),
+				row.checkedAt());
 	}
 
 	private <P> Projection projection(AnswerRow row, JsonNode payload, JsonNode answer, ReadContext context) {
@@ -142,6 +143,7 @@ public class AnswerReadService {
 				row.itemChanged(),
 				projection.acceptedAnswers(),
 				projection.marks(),
+				row.checkedAt(),
 				new TeacherAnswer.Item(type.asString(), title.isNull() ? null : title.asString(), payload));
 	}
 
@@ -167,7 +169,8 @@ public class AnswerReadService {
 			Instant submittedAt,
 			boolean itemChanged,
 			List<List<String>> acceptedAnswers,
-			List<String> marks) {
+			List<String> marks,
+			Instant checkedAt) {
 	}
 
 	public record TeacherAnswer(
@@ -178,6 +181,7 @@ public class AnswerReadService {
 			boolean itemChanged,
 			List<List<String>> acceptedAnswers,
 			List<String> marks,
+			Instant checkedAt,
 			Item item) {
 
 		/** The item as it was when the answer was submitted. */
