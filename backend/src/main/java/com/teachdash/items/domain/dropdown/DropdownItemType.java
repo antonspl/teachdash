@@ -145,6 +145,9 @@ public class DropdownItemType implements ItemType<DropdownPayload> {
 				throw corruptStored();
 			}
 		}
+		if (gaps.isEmpty()) {
+			throw corruptStored();
+		}
 		return gaps;
 	}
 

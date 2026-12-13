@@ -134,7 +134,8 @@ public class TrueFalseItemType implements ItemType<TrueFalsePayload> {
 			throw corruptStored();
 		}
 		for (TrueFalseStatement statement : payload.statements()) {
-			if (statement == null || statement.text() == null || !isAllowedAnswer(statement.answer(), true)) {
+			if (statement == null || statement.text() == null
+					|| !isAllowedAnswer(statement.answer(), Boolean.TRUE.equals(payload.allowNotStated()))) {
 				throw corruptStored();
 			}
 		}
