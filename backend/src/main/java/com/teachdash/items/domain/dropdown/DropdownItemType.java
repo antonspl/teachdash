@@ -11,7 +11,13 @@ import org.springframework.stereotype.Component;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.teachdash.common.FieldErrorCodes;
 import com.teachdash.common.FieldErrorDetail;
+import com.teachdash.items.domain.AnswerContext;
+import com.teachdash.items.domain.AnswerResult;
+import com.teachdash.items.domain.AnswerValidation;
+import com.teachdash.items.domain.ChoiceAnswerBody;
 import com.teachdash.items.domain.ItemType;
+
+import tools.jackson.databind.JsonNode;
 
 @Component
 public class DropdownItemType implements ItemType<DropdownPayload> {
@@ -74,6 +80,76 @@ public class DropdownItemType implements ItemType<DropdownPayload> {
 		}
 		Integer correct = gap.correct();
 		return correct != null && correct >= 0 && correct < options.size();
+	}
+
+	@Override
+	public boolean answerable() {
+		return true;
+	}
+
+	@Override
+	public boolean autoChecked() {
+		return true;
+	}
+
+	@Override
+	public AnswerValidation validateAnswer(DropdownPayload payload, JsonNode body, AnswerContext context) {
+		List<DropdownSegment> gaps = gaps(payload);
+		return ChoiceAnswerBody.validate(body, gaps.size(), (unit, element) -> {
+			if (!ChoiceAnswerBody.isInt(element)) {
+				return FieldErrorCodes.INVALID_TYPE;
+			}
+			int index = element.asInt();
+			return index < 0 || index >= gaps.get(unit).options().size() ? FieldErrorCodes.INVALID_FORMAT : null;
+		});
+	}
+
+	@Override
+	public AnswerResult check(DropdownPayload payload, JsonNode answer, AnswerContext context) {
+		return ChoiceAnswerBody.overall(marks(payload, answer, context));
+	}
+
+	@Override
+	public List<AnswerResult> marks(DropdownPayload payload, JsonNode answer, AnswerContext context) {
+		List<DropdownSegment> gaps = gaps(payload);
+		List<AnswerResult> marks = new ArrayList<>();
+		for (int i = 0; i < gaps.size(); i++) {
+			JsonNode chosen = ChoiceAnswerBody.element(answer, i);
+			boolean correct = chosen != null && chosen.asInt() == gaps.get(i).correct();
+			marks.add(correct ? AnswerResult.CORRECT : AnswerResult.WRONG);
+		}
+		return marks;
+	}
+
+	@Override
+	public List<List<String>> acceptedAnswers(DropdownPayload payload, JsonNode answer) {
+		return gaps(payload).stream()
+				.map(gap -> List.of(gap.options().get(gap.correct())))
+				.toList();
+	}
+
+	/** The gaps of a stored payload in order; a payload that the validation would have refused is corrupt. */
+	private List<DropdownSegment> gaps(DropdownPayload payload) {
+		if (payload == null || payload.segments() == null || payload.segments().isEmpty()) {
+			throw corruptStored();
+		}
+		List<DropdownSegment> gaps = new ArrayList<>();
+		for (DropdownSegment segment : payload.segments()) {
+			if (segment == null) {
+				throw corruptStored();
+			}
+			if (GAP.equals(segment.type()) && isCorrectGap(segment)) {
+				gaps.add(segment);
+			}
+			else if (!TEXT.equals(segment.type()) || segment.text() == null) {
+				throw corruptStored();
+			}
+		}
+		return gaps;
+	}
+
+	private IllegalStateException corruptStored() {
+		return new IllegalStateException("Corrupt stored dropdown payload");
 	}
 
 	private IllegalStateException corrupt() {
