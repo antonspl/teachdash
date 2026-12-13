@@ -518,9 +518,11 @@ test('[web-content-structure/R9-S17] A head that is not revealed renders no butt
   expect(await shownHeads(page, ['Vocabulary', 'Dialogues', 'Quiz'])).toEqual(
     [],
   )
+  // (in the "Parts" list: the outline head's lesson "Rename: Greetings" has the same name pattern)
+  const parts = page.getByRole('list', { name: en.parts.listLabel })
   for (const word of ['Rename', 'Up', 'Down']) {
     await expect(
-      page.getByRole('button', { name: new RegExp(`^${word}: `) }),
+      parts.getByRole('button', { name: new RegExp(`^${word}: `) }),
     ).toHaveCount(0)
   }
   // and the name line is followed by the rows at once: no empty line is kept
@@ -1051,6 +1053,9 @@ test('[web-content-structure/R9-S38] At the ends of the document the browser cla
   // given the window scrolled to 0, the first part's head shown by the selection and the
   // second part's by its last action
   await openParts(page, tall, 1280, '?item=p1-i1')
+  // 900 px tall, so that the clicked row (below the outline head's "Rename" row) is wholly in
+  // view at scroll 0 and Playwright does not scroll the window before the click
+  await page.setViewportSize({ width: 1280, height: 900 })
   await actInPart(page, 'Dialogues')
   await expect
     .poll(() => shownHeads(page, tallTitles))
@@ -1073,7 +1078,7 @@ test('[web-content-structure/R9-S38] At the ends of the document the browser cla
   await expect(row).toBeFocused()
 
   // and at the end of the document, where the browser clamps the scroll as the page shrinks,
-  // the last row moves by the shortfall at most
+  // the last row moves by the shortfall at most (`openParts` sets 1280x800 again)
   await openParts(page, tall, 1280, '?item=p1-i1')
   await actInPart(page, 'Quiz')
   await expect
