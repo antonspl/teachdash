@@ -105,6 +105,16 @@ public class AnswerReadRepository {
 				.single();
 	}
 
+	/** True when the student is assigned to the course. */
+	public boolean studentAssigned(UUID studentId, UUID courseId) {
+		return jdbc.sql(
+				"select exists (select 1 from course_assignments where course_id = :courseId and student_id = :studentId)")
+				.param("studentId", studentId)
+				.param("courseId", courseId)
+				.query(Boolean.class)
+				.single();
+	}
+
 	/** The counts of one lesson for a student; unanswered is not stored, it is answerable minus the three results. */
 	public record LessonCountsRow(
 			UUID lessonId,
