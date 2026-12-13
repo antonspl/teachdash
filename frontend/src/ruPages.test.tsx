@@ -626,6 +626,40 @@ test('[web-client/R15-S3] Russian pages show Russian text: the create and deacti
   ).toBeTruthy()
 })
 
+test('[web-admin-teachers/R4-S9] The warning in Russian', async () => {
+  // given
+  backend('ADMIN')
+  open('/admin')
+  await screen.findByText('Вера')
+  const row = screen.getByText('Вера').closest('tr') as HTMLElement
+
+  // when
+  fireEvent.click(
+    within(row).getByRole('button', {
+      name: ru.adminTeachers.actions.deactivate,
+    }),
+  )
+
+  // then
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Деактивировать: Вера?',
+  })
+  expect(
+    within(dialog).getByText(
+      'Вера больше не сможет войти в систему. Все ученики будут откреплены от учителя, поэтому их прикрепления к курсам, доступ к урокам и ответы вместе с файлами ответов будут удалены. Ссылки для общего доступа к курсам и урокам тоже будут удалены. Если позже активировать учётную запись снова, ничего из удалённого не вернётся.',
+    ),
+  ).toBeTruthy()
+  expect(
+    within(dialog).getByRole('button', { name: 'Оставить активной' }),
+  ).toBeTruthy()
+  expect(
+    within(dialog).getByRole('button', { name: 'Деактивировать' }),
+  ).toBeTruthy()
+  expect(
+    fetchMock.mock.calls.filter(([url]) => String(url).includes('deactivate')),
+  ).toEqual([])
+})
+
 test('[web-client/R15-S3] Russian pages show Russian text: login messages', async () => {
   // every errors.* key as the message of a failed login
   backend()
