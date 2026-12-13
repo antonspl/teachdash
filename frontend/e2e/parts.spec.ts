@@ -590,6 +590,10 @@ async function mockPartsWithItems(page: Page) {
   await page.route('**/api/teacher/courses/c1/students', (route) =>
     route.fulfill({ json: [] }),
   )
+  // The delete dialog's affected-student count: no student, so the dialog looks as before.
+  await page.route('**/delete-impact', (route) =>
+    route.fulfill({ json: { affectedStudents: 0 } }),
+  )
   await page.route('**/api/teacher/courses/c1', (route) =>
     route.fulfill({
       json: {

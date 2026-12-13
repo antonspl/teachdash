@@ -326,6 +326,8 @@ test('[web-content-structure/R8-S2] Dialogs and list fit a phone in both languag
         name: `${copy.lessons.delete.action}: ${longTitle}`,
       })
       .click()
+    // the count answered (0: no line), so the dialog no longer changes its height
+    await expect(dialog.getByRole('status')).toHaveText('')
     await expectDialogFits(page, `${code} delete`)
     await expectStacked(
       page,

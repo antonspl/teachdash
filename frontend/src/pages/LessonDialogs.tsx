@@ -178,7 +178,8 @@ export function RenameLessonDialog({
 
 // A confirmation: the safe choice first and focused, the danger button after it. With `impact`
 // the dialog reads the affected-student count when it opens and shows it after the body; the
-// count never blocks the delete, and its 404 is the same `onGone` as the delete's.
+// count never blocks the delete, and its 404 is the same `onGone` as the delete's. Without
+// `impact` there is no read and no count line.
 export function DeleteDialog({
   heading,
   body,
@@ -197,7 +198,7 @@ export function DeleteDialog({
   confirmLabel: string
   busyLabel: string
   opener: HTMLElement
-  impact: { read: DeleteImpactRead; pluralKey: string }
+  impact?: { read: DeleteImpactRead; pluralKey: string }
   // Resolves when the delete succeeded; the owner then closes (unmounts) the dialog.
   send: () => Promise<void>
   onCancel: () => void
@@ -205,7 +206,7 @@ export function DeleteDialog({
 }) {
   const keep = useRef<HTMLButtonElement>(null)
   const { error, submitting, inFlight, run } = useSubmit()
-  const count = useDeleteImpact(impact.read, onGone)
+  const count = useDeleteImpact(impact?.read, onGone)
   // The delete button leaves focus when it is disabled; bring it back into the dialog.
   useRefocusAfterError(keep, error, submitting)
 
@@ -250,7 +251,9 @@ export function DeleteDialog({
       busy={submitting}
     >
       <Text>{body}</Text>
-      <DeleteImpactLine impact={count.impact} pluralKey={impact.pluralKey} />
+      {impact ? (
+        <DeleteImpactLine impact={count.impact} pluralKey={impact.pluralKey} />
+      ) : null}
       {error ? <StatusMessage tone="danger">{error}</StatusMessage> : null}
       <DialogActions>
         <Button
