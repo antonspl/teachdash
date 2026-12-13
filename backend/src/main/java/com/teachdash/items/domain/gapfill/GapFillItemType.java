@@ -163,21 +163,19 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 	}
 
 	@Override
+	public boolean autoChecked() {
+		return true;
+	}
+
+	@Override
 	public AnswerResult check(GapFillPayload payload, JsonNode answer, AnswerContext context) {
 		List<GapFillSegment> gaps = gaps(payload);
 		if (answer.size() != gaps.size()) {
 			return AnswerResult.WRONG;
 		}
-		CourseNormalisation normalisation = context.normalisation();
-		if (normalisation == null) {
-			throw new IllegalStateException(
-					"Item type gap-fill compares text but the answer context has no normalisation");
-		}
+		CourseNormalisation normalisation = normalisation(context);
 		for (int i = 0; i < gaps.size(); i++) {
-			String given = normalisation.normalise(answer.get(i).asString());
-			boolean accepted = gaps.get(i).answers().stream()
-					.anyMatch(candidate -> normalisation.normalise(candidate).equals(given));
-			if (!accepted) {
+			if (gapResult(gaps.get(i), answer.get(i), normalisation) != AnswerResult.CORRECT) {
 				return AnswerResult.WRONG;
 			}
 		}
@@ -185,30 +183,67 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 	}
 
 	@Override
+	public List<AnswerResult> marks(GapFillPayload payload, JsonNode answer, AnswerContext context) {
+		List<GapFillSegment> gaps = storedGaps(payload);
+		CourseNormalisation normalisation = normalisation(context);
+		List<AnswerResult> marks = new ArrayList<>();
+		for (int i = 0; i < gaps.size(); i++) {
+			marks.add(gapResult(gaps.get(i), answer == null ? null : answer.get(i), normalisation));
+		}
+		return marks;
+	}
+
+	private static CourseNormalisation normalisation(AnswerContext context) {
+		CourseNormalisation normalisation = context.normalisation();
+		if (normalisation == null) {
+			throw new IllegalStateException(
+					"Item type gap-fill compares text but the answer context has no normalisation");
+		}
+		return normalisation;
+	}
+
+	private static AnswerResult gapResult(GapFillSegment gap, JsonNode given, CourseNormalisation normalisation) {
+		if (given == null || !given.isString()) {
+			return AnswerResult.WRONG;
+		}
+		String normalised = normalisation.normalise(given.asString());
+		boolean accepted = gap.answers().stream()
+				.anyMatch(candidate -> normalisation.normalise(candidate).equals(normalised));
+		return accepted ? AnswerResult.CORRECT : AnswerResult.WRONG;
+	}
+
+	@Override
 	public List<List<String>> acceptedAnswers(GapFillPayload payload, JsonNode answer) {
+		return storedGaps(payload).stream()
+				.map(gap -> List.copyOf(gap.answers()))
+				.toList();
+	}
+
+	/** The gaps of a stored payload in order; a payload that the validation would have refused is corrupt. */
+	private List<GapFillSegment> storedGaps(GapFillPayload payload) {
 		if (payload == null || payload.segments() == null || payload.segments().isEmpty()) {
 			throw corrupt();
 		}
-		List<List<String>> accepted = new ArrayList<>();
+		List<GapFillSegment> gaps = new ArrayList<>();
 		for (GapFillSegment segment : payload.segments()) {
 			if (segment == null) {
 				throw corrupt();
 			}
 			if (GAP.equals(segment.type())) {
-				accepted.add(gapAnswers(segment));
+				requireAnswers(segment);
+				gaps.add(segment);
 			}
 			else if (!TEXT.equals(segment.type())) {
 				throw corrupt();
 			}
 		}
-		return accepted;
+		return gaps;
 	}
 
-	private List<String> gapAnswers(GapFillSegment gap) {
+	private void requireAnswers(GapFillSegment gap) {
 		if (gap.answers() == null || gap.answers().isEmpty()) {
 			throw corrupt();
 		}
-		return List.copyOf(gap.answers());
 	}
 
 	private static List<GapFillSegment> gaps(GapFillPayload payload) {

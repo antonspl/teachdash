@@ -13,8 +13,8 @@
 
 ## 3. Backend
 
-- [ ] 3.1 `ItemType`: add `autoChecked()` (default false), `marks(payload, answer, context)` (default null) and change `acceptedAnswers(payload)` to `acceptedAnswers(payload, answer)`; gap-fill returns `autoChecked()` true, extracts its per-gap match from `check` into a per-gap method used by `check` and `marks`, and keeps its `acceptedAnswers`. Done when the gap-fill tests (answers R4, R8-S6, R8-S14) pass.
-- [ ] 3.2 Shared answer-body helper in `items/domain` and the three types: `answerable()` and `autoChecked()` true, `validateAnswer`, `check`, `marks` and `acceptedAnswers` per unit (design decisions 3, 4, 8). Done when the scenarios of item-dropdown R3, item-test R4 and item-true-false R3 pass at the submit endpoint.
+- [x] 3.1 `ItemType`: add `autoChecked()` (default false), `marks(payload, answer, context)` (default null) and change `acceptedAnswers(payload)` to `acceptedAnswers(payload, answer)`; gap-fill returns `autoChecked()` true, extracts its per-gap match from `check` into a per-gap method used by `check` and `marks`, and keeps its `acceptedAnswers`. Done when the gap-fill tests (answers R4, R8-S6, R8-S14) pass.
+- [x] 3.2 Shared answer-body helper in `items/domain` and the three types: `answerable()` and `autoChecked()` true, `validateAnswer`, `check`, `marks` and `acceptedAnswers` per unit (design decisions 3, 4, 8). Done when the scenarios of item-dropdown R3, item-test R4 and item-true-false R3 pass at the submit endpoint.
 - [ ] 3.3 Read path: `AnswerReadService` builds each answer's `AnswerContext` with the course normalisation, computes `marks` and (for the teacher) `acceptedAnswers` from the snapshot, and the two DTOs get `marks` (and `acceptedAnswers` in `TeacherAnswerResponse`), fields on separate lines. Done when answers R8 and R9 scenarios and the read scenarios of the three types pass.
 - [ ] 3.4 Full backend test suite and `scripts/check-scenario-coverage.sh` are green; `./gradlew spotlessApply` has been run.
 

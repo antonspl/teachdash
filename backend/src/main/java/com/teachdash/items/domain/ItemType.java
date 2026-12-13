@@ -70,13 +70,11 @@ public interface ItemType<P> {
 		return null;
 	}
 
-	// STUB: pass 2 adds the overrides; a type with no overrides is not auto-checked.
 	/** Whether the answers of this type are checked automatically. */
 	default boolean autoChecked() {
 		return false;
 	}
 
-	// STUB: pass 2 adds the overrides; a type with no overrides has no marks.
 	/** The result of each unit of the answer, or null for a type without units. */
 	default List<AnswerResult> marks(P payload, JsonNode answer, AnswerContext context) {
 		return null;

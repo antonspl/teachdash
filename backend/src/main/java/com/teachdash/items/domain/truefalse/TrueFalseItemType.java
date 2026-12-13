@@ -9,7 +9,13 @@ import org.springframework.stereotype.Component;
 
 import com.teachdash.common.FieldErrorCodes;
 import com.teachdash.common.FieldErrorDetail;
+import com.teachdash.items.domain.AnswerContext;
+import com.teachdash.items.domain.AnswerResult;
+import com.teachdash.items.domain.AnswerValidation;
+import com.teachdash.items.domain.ChoiceAnswerBody;
 import com.teachdash.items.domain.ItemType;
+
+import tools.jackson.databind.JsonNode;
 
 @Component
 public class TrueFalseItemType implements ItemType<TrueFalsePayload> {
@@ -75,6 +81,68 @@ public class TrueFalseItemType implements ItemType<TrueFalsePayload> {
 			}
 		}
 		return errors;
+	}
+
+	@Override
+	public boolean answerable() {
+		return true;
+	}
+
+	@Override
+	public boolean autoChecked() {
+		return true;
+	}
+
+	@Override
+	public AnswerValidation validateAnswer(TrueFalsePayload payload, JsonNode body, AnswerContext context) {
+		boolean allowNotStated = Boolean.TRUE.equals(payload.allowNotStated());
+		return ChoiceAnswerBody.validate(body, storedStatements(payload).size(), (unit, element) -> {
+			if (!element.isString()) {
+				return FieldErrorCodes.INVALID_TYPE;
+			}
+			return isAllowedAnswer(element.asString(), allowNotStated) ? null : FieldErrorCodes.INVALID_FORMAT;
+		});
+	}
+
+	@Override
+	public AnswerResult check(TrueFalsePayload payload, JsonNode answer, AnswerContext context) {
+		return ChoiceAnswerBody.overall(marks(payload, answer, context));
+	}
+
+	@Override
+	public List<AnswerResult> marks(TrueFalsePayload payload, JsonNode answer, AnswerContext context) {
+		List<TrueFalseStatement> statements = storedStatements(payload);
+		List<AnswerResult> marks = new ArrayList<>();
+		for (int i = 0; i < statements.size(); i++) {
+			JsonNode given = ChoiceAnswerBody.element(answer, i);
+			boolean correct = given != null && given.isString() && given.asString().equals(statements.get(i).answer());
+			marks.add(correct ? AnswerResult.CORRECT : AnswerResult.WRONG);
+		}
+		return marks;
+	}
+
+	@Override
+	public List<List<String>> acceptedAnswers(TrueFalsePayload payload, JsonNode answer) {
+		return storedStatements(payload).stream()
+				.map(statement -> List.of(statement.answer()))
+				.toList();
+	}
+
+	/** The statements of a stored payload; a payload that the validation would have refused is corrupt. */
+	private List<TrueFalseStatement> storedStatements(TrueFalsePayload payload) {
+		if (payload == null || payload.statements() == null || payload.statements().isEmpty()) {
+			throw corruptStored();
+		}
+		for (TrueFalseStatement statement : payload.statements()) {
+			if (statement == null || statement.text() == null || !isAllowedAnswer(statement.answer(), true)) {
+				throw corruptStored();
+			}
+		}
+		return payload.statements();
+	}
+
+	private IllegalStateException corruptStored() {
+		return new IllegalStateException("Corrupt stored true-false payload");
 	}
 
 	private boolean isAllowedAnswer(String answer, boolean allowNotStated) {
