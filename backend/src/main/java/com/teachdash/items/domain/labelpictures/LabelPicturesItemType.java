@@ -13,9 +13,17 @@ import org.springframework.stereotype.Component;
 import com.teachdash.common.FieldErrorCodes;
 import com.teachdash.common.FieldErrorDetail;
 import com.teachdash.common.validation.CanonicalUuidValidator;
+import com.teachdash.items.domain.AnswerContext;
+import com.teachdash.items.domain.AnswerResult;
+import com.teachdash.items.domain.AnswerText;
+import com.teachdash.items.domain.AnswerValidation;
+import com.teachdash.items.domain.ChoiceAnswerBody;
 import com.teachdash.items.domain.ItemType;
 import com.teachdash.items.domain.MediaRef;
+import com.teachdash.items.domain.normalise.CourseNormalisation;
 import com.teachdash.media.domain.MediaSniffer;
+
+import tools.jackson.databind.JsonNode;
 
 @Component
 public class LabelPicturesItemType implements ItemType<LabelPicturesPayload> {
@@ -54,6 +62,83 @@ public class LabelPicturesItemType implements ItemType<LabelPicturesPayload> {
 		}
 		Collections.shuffle(labels);
 		return labels;
+	}
+
+	@Override
+	public boolean answerable() {
+		return true;
+	}
+
+	@Override
+	public boolean autoChecked() {
+		return true;
+	}
+
+	@Override
+	public boolean comparesText() {
+		return true;
+	}
+
+	@Override
+	public AnswerValidation validateAnswer(LabelPicturesPayload payload, JsonNode body, AnswerContext context) {
+		requireComplete(payload);
+		return ChoiceAnswerBody.validate(body, payload.pictures().size(), (unit, element) -> elementError(element));
+	}
+
+	private static String elementError(JsonNode element) {
+		if (!element.isString()) {
+			return FieldErrorCodes.INVALID_TYPE;
+		}
+		String text = element.asString();
+		if (text.length() > LabelPicturesPayload.MAX_LABEL_LENGTH) {
+			return FieldErrorCodes.TOO_LONG;
+		}
+		return AnswerText.hasForbiddenCharacter(text) ? FieldErrorCodes.INVALID_FORMAT : null;
+	}
+
+	@Override
+	public AnswerResult check(LabelPicturesPayload payload, JsonNode answer, AnswerContext context) {
+		return ChoiceAnswerBody.overall(marks(payload, answer, context));
+	}
+
+	@Override
+	public List<AnswerResult> marks(LabelPicturesPayload payload, JsonNode answer, AnswerContext context) {
+		requireStored(payload, answer);
+		CourseNormalisation normalisation = context.normalisation();
+		if (normalisation == null) {
+			throw new IllegalStateException(
+					"Item type label-pictures compares text but the answer context has no normalisation");
+		}
+		List<AnswerResult> marks = new ArrayList<>();
+		for (int i = 0; i < payload.pictures().size(); i++) {
+			marks.add(mark(payload.pictures().get(i).label(), ChoiceAnswerBody.element(answer, i), normalisation));
+		}
+		return marks;
+	}
+
+	private static AnswerResult mark(String label, JsonNode given, CourseNormalisation normalisation) {
+		if (given == null || !given.isString() || AnswerText.isBlank(given.asString())) {
+			return AnswerResult.WRONG;
+		}
+		boolean same = AnswerText.sameNormalised(normalisation, label, given.asString());
+		return same ? AnswerResult.CORRECT : AnswerResult.WRONG;
+	}
+
+	@Override
+	public List<List<String>> acceptedAnswers(LabelPicturesPayload payload, JsonNode answer) {
+		requireStored(payload, answer);
+		return payload.pictures().stream()
+				.map(picture -> List.of(picture.label()))
+				.toList();
+	}
+
+	private void requireStored(LabelPicturesPayload payload, JsonNode answer) {
+		requireComplete(payload);
+		int count = payload.pictures().size();
+		if (count < LabelPicturesPayload.MIN_PICTURES || count > LabelPicturesPayload.MAX_PICTURES
+				|| answer == null || !answer.isArray()) {
+			throw new IllegalStateException(CORRUPT);
+		}
 	}
 
 	private void requireComplete(LabelPicturesPayload payload) {
