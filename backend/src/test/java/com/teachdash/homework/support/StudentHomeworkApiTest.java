@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
@@ -30,14 +29,6 @@ public abstract class StudentHomeworkApiTest extends HomeworkApiTest {
 
 	protected static final Set<String> STUDENT_ITEM_KEYS = Set.of("id", "type", "title", "content", "lessonId",
 			"lessonTitle", "available", "state", "locked", "answer");
-
-	protected static final Set<String> LOCKED_ENTRY = entryWithLocked();
-
-	private static Set<String> entryWithLocked() {
-		Set<String> keys = new HashSet<>(STUDENT_ENTRY);
-		keys.add("locked");
-		return keys;
-	}
 
 	protected static String studentHomeworkPath() {
 		return "/api/student/homework";

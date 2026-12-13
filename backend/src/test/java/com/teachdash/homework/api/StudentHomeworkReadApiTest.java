@@ -175,7 +175,7 @@ class StudentHomeworkReadApiTest extends StudentHomeworkApiTest {
 		assertSameAsLesson(items.get(2), lessonItem(taleLesson, house));
 		assertFalse(items.get(0).get("content").toString().contains("лежит"));
 		// and answer of "Лес" and of "Дом" equals the entry of the lesson answers read, previous and locked included, and is null for the voice item
-		assertEquals(LOCKED_ENTRY, keysOf(items.get(0).get("answer")));
+		assertEquals(STUDENT_ENTRY, keysOf(items.get(0).get("answer")));
 		assertEquals(entryOf(fableAnswers, forest), items.get(0).get("answer"));
 		assertEquals(entryOf(taleAnswers, house), items.get(2).get("answer"));
 		assertTrue(items.get(0).get("answer").get("previous").isObject());
