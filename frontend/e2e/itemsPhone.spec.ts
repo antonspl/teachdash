@@ -881,3 +881,140 @@ test('[web-content-items/R3-S30] On phones a move answered 404 after going back 
     ).toBe(false)
   }
 })
+
+// ---- The affected-student count of the item delete dialog (web-content-structure R13-S8,
+// R15-S3) at 360 CSS px ----
+
+const longItemTitle =
+  'Очень длинное название элемента про ёмкость, йогурт и мягкие французские булки'
+
+test('[web-content-structure/R13-S8] The item count line fits a phone in both languages', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL, {
+    items: [item('i1', 'Hello', 1), item('i2', 'Goodbye!', 2, longItemTitle)],
+  })
+  let answer: 'count' | 'failed' = 'count'
+  await page.route('**/items/i2/delete-impact', (route) =>
+    answer === 'failed'
+      ? route.fulfill(problemOf(500, 'INTERNAL_ERROR'))
+      : route.fulfill({ json: { affectedStudents: 3 } }),
+  )
+  for (const code of ['ru', 'en'] as const) {
+    const copy = code === 'ru' ? ru : en
+    await chooseLanguage(page, code)
+    for (const run of ['count', 'failed'] as const) {
+      const where = `${code} ${run}`
+      answer = run
+      await page.setViewportSize({ width: 360, height: 800 })
+      await page.goto(`${LESSON}?item=i2`)
+      await page
+        .getByRole('button', {
+          name: copy.items.delete.actionFor.replace('{{title}}', longItemTitle),
+        })
+        .click()
+      const dialog = page.getByRole('dialog')
+      const line = dialog.getByRole('status')
+      await expect(line, where).toHaveText(
+        run === 'count'
+          ? copy.items.delete.impact_other.replace('{{count, number}}', '3')
+          : copy.deleteImpact.failed,
+      )
+
+      // the dialog fits the screen, nothing in it is cut, the page has no horizontal scroll
+      const box = (await dialog.boundingBox())!
+      expect(box.x, `${where}: left`).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width, `${where}: right`).toBeLessThanOrEqual(360)
+      expect(box.height, `${where}: height`).toBeLessThanOrEqual(800)
+      const clipped = await dialog.evaluate((node) =>
+        Array.from(node.querySelectorAll('h2, p, button'))
+          .filter((el) => el.scrollWidth > el.clientWidth + 1)
+          .map((el) => el.textContent),
+      )
+      expect(clipped, `${where}: clipped text`).toEqual([])
+      const overflow = () =>
+        page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        )
+      expect(await overflow(), `${where}: page scroll`).toBeLessThanOrEqual(0)
+
+      // the safe choice is stacked above the danger button
+      const keep = dialog.getByRole('button', {
+        name: copy.items.delete.cancel,
+      })
+      const confirm = dialog.getByRole('button', {
+        name: copy.items.delete.confirm,
+      })
+      const [above, below] = [
+        (await keep.boundingBox())!,
+        (await confirm.boundingBox())!,
+      ]
+      expect(above.y + above.height, `${where}: stacked`).toBeLessThanOrEqual(
+        below.y + 1,
+      )
+      expect(
+        Math.abs(above.x - below.x),
+        `${where}: aligned`,
+      ).toBeLessThanOrEqual(1)
+
+      // the line wraps and is never cut
+      const text = await line.locator('p').evaluate((node) => {
+        const style = getComputedStyle(node)
+        return {
+          clipped: node.scrollWidth > node.clientWidth + 1,
+          nowrap: style.whiteSpace === 'nowrap',
+          ellipsis: style.textOverflow === 'ellipsis',
+          lines: Math.round(
+            node.getBoundingClientRect().height / parseFloat(style.lineHeight),
+          ),
+        }
+      })
+      expect(text.clipped, where).toBe(false)
+      expect(text.nowrap, where).toBe(false)
+      expect(text.ellipsis, where).toBe(false)
+      if (run === 'count') expect(text.lines, where).toBeGreaterThan(1)
+
+      // shorter than the dialog: it scrolls inside itself and its last button can be reached
+      await page.setViewportSize({ width: 360, height: 400 })
+      const short = (await dialog.boundingBox())!
+      expect(
+        short.y + short.height,
+        `${where}: bottom at 400`,
+      ).toBeLessThanOrEqual(400)
+      const last = dialog.getByRole('button').last()
+      await last.scrollIntoViewIfNeeded()
+      await expect(last, where).toBeInViewport()
+      expect(await overflow(), where).toBeLessThanOrEqual(0)
+      await keep.click()
+      await expect(dialog).toHaveCount(0)
+    }
+  }
+})
+
+test('[web-content-structure/R15-S3] On a phone an item whose count answers 404 returns to the outline with the entry replaced and focus on the next row', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL)
+  const server = await mockDeletable(page)
+  await page.route('**/items/i2/delete-impact', (route) =>
+    route.fulfill(problemOf(404, 'NOT_FOUND')),
+  )
+  await openSecond(page)
+  const entries = await historyLength(page)
+  // B is deleted in another tab: the list no longer holds it
+  server.rows = server.rows.filter((row) => row.id !== 'i2')
+
+  await deleteButton(page).click()
+
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveText(en.items.errors.gone)
+  await expectOutlineAfterGone(page, entries)
+  // no DELETE was sent
+  expect(server.deletes).toBe(0)
+})

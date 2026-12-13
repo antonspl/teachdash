@@ -33,6 +33,10 @@ async function mockLesson(page: Page, itemsOfP1: unknown[]) {
   await page.route('**/api/teacher/courses/c1/students', (route) =>
     route.fulfill({ json: [] }),
   )
+  // The delete dialog's affected-student count: no student, so the dialog looks as before.
+  await page.route('**/delete-impact', (route) =>
+    route.fulfill({ json: { affectedStudents: 0 } }),
+  )
   await page.route('**/api/teacher/courses/c1', (route) =>
     route.fulfill({
       json: {
@@ -3336,9 +3340,12 @@ const wordsParts: MockPart[] = [
 
 // "Words" deleted in another tab: every request under it answers 404 and the parts list no
 // longer holds it; `lessonGone`: the whole lesson is deleted, so the parts list answers 404.
+// The delete dialog's count is left to the shared route of `openParts`.
 async function deleteWords(page: Page, lessonGone: boolean) {
   const sent = { parts: 0, words: 0 }
-  await page.route(/\/lessons\/l1\/parts\/p2\/items(\/.*)?$/, (route) => {
+  const words =
+    /\/lessons\/l1\/parts\/p2\/items(?!\/[^/]+\/delete-impact$)(\/.*)?$/
+  await page.route(words, (route) => {
     if (route.request().method() === 'GET') sent.words++
     return route.fulfill(problemOf(404, 'NOT_FOUND'))
   })
@@ -3535,4 +3542,343 @@ test('[web-content-items/R2-S28] A create under the stale-list alert keeps the a
   await retry.click()
   await expect(alert).toHaveCount(0)
   await expect.poll(order).toEqual(['Item A', 'Item C', 'Item B', 'Item D'])
+})
+
+// ---- The affected-student count of the item delete dialog (web-content-structure R13 to
+// R15): the page-level item runs ----
+
+type Reply = Parameters<Route['fulfill']>[0]
+
+// Count requests on `glob` that wait until the test answers them, one entry per request; an
+// answer to a request the page has aborted (its dialog closed) is dropped.
+async function holdCounts(page: Page, glob: string) {
+  const requests: Array<{ path: string; answer: (reply: Reply) => void }> = []
+  await page.route(glob, async (route) => {
+    const reply = await new Promise<Reply>((resolve) =>
+      requests.push({
+        path: new URL(route.request().url()).pathname,
+        answer: resolve,
+      }),
+    )
+    await route.fulfill(reply).catch(() => undefined)
+  })
+  return requests
+}
+
+const itemImpact = (partId: string, itemId: string) =>
+  `/api/teacher/courses/c1/lessons/l1/parts/${partId}/items/${itemId}/delete-impact`
+const lineOf = (page: Page) => dialogOf(page).getByRole('status')
+const oneStudent = (key: 'items' | 'parts') =>
+  en[key].delete.impact_one.replace('{{count, number}}', '1')
+const threeStudents = { json: { affectedStudents: 3 } }
+const oneStudentReply = { json: { affectedStudents: 1 } }
+
+test('[web-content-structure/R13-S9] Keyboard and focus in the item delete dialog do not change with the count', async ({
+  page,
+  browserName,
+}) => {
+  const key = tabKey(browserName)
+  for (const run of ['held', 'answered'] as const) {
+    await page.unrouteAll({ behavior: 'wait' })
+    await openDeletable(page)
+    const counts = await holdCounts(page, '**/items/i2/delete-impact')
+    const writes = trackWrites(page)
+
+    // Enter on the head's "Delete" opens the dialog with focus on "Keep item"
+    await deleteOf(page).focus()
+    await page.keyboard.press('Enter')
+    await expect(keepOf(page), run).toBeFocused()
+    await expect(lineOf(page)).toHaveText(en.deleteImpact.loading)
+    if (run === 'answered') {
+      counts[0].answer(threeStudents)
+      await expect(lineOf(page)).toHaveText(
+        en.items.delete.impact_other.replace('{{count, number}}', '3'),
+      )
+      await expect(keepOf(page), run).toBeFocused()
+    }
+
+    // Tab goes on to "Delete item" and never leaves the dialog or lands on the line
+    await page.keyboard.press(key)
+    await expect(confirmOf(page), run).toBeFocused()
+    for (let step = 0; step < 6; step++) {
+      await page.keyboard.press(key)
+      const where = await page.evaluate(() => {
+        const active = document.activeElement
+        if (active === document.body) return 'body'
+        if (active?.closest('[role="status"]')) return 'line'
+        return active?.closest('dialog') ? 'dialog' : 'outside'
+      })
+      expect(['dialog', 'body'], `${run}: tab ${step}`).toContain(where)
+    }
+
+    // Escape closes the idle dialog, also while the count loads
+    await keepOf(page).focus()
+    await page.keyboard.press('Escape')
+    await expect(dialogOf(page)).toHaveCount(0)
+    await expect(deleteOf(page)).toBeFocused()
+    expect(writes, run).toEqual([])
+    if (run === 'held') counts[0].answer(threeStudents)
+  }
+})
+
+test('[web-content-structure/R14-S6] A stale count of another item never shows in the item dialog, and its 404 runs no gone path', async ({
+  page,
+}) => {
+  for (const stale of ['count', '404'] as const) {
+    await page.unrouteAll({ behavior: 'wait' })
+    const server = await openDeletable(page)
+    const counts = await holdCounts(page, '**/parts/p1/items/*/delete-impact')
+    const writes = trackWrites(page)
+
+    // the dialog of B, closed with "Keep item", then the dialog of C
+    await deleteOf(page).click()
+    await expect(lineOf(page)).toHaveText(en.deleteImpact.loading)
+    await keepOf(page).click()
+    await expect(dialogOf(page)).toHaveCount(0)
+    await rowsOf(page).nth(2).click()
+    await expect(page).toHaveURL(/\?item=i3$/)
+    await deleteOf(page).click()
+    await expect.poll(() => counts.length).toBe(2)
+    expect(counts.map((request) => request.path)).toEqual([
+      itemImpact('p1', 'i2'),
+      itemImpact('p1', 'i3'),
+    ])
+
+    // the first count answers late: nothing changes
+    counts[0].answer(
+      stale === 'count' ? threeStudents : problemOf(404, 'NOT_FOUND'),
+    )
+    await page.waitForTimeout(200)
+    await expect(lineOf(page), stale).toHaveText(en.deleteImpact.loading)
+    await expect(dialogOf(page), stale).toHaveCount(1)
+    expect(await orderOf(page), stale).toEqual(['Item A', 'Item B', 'Item C'])
+    await expect(page.getByRole('alert'), stale).toHaveCount(0)
+    await expect(page).toHaveURL(/\?item=i3$/)
+
+    // then its own answer shows
+    counts[1].answer(oneStudentReply)
+    await expect(lineOf(page), stale).toHaveText(oneStudent('items'))
+    await expect(keepOf(page)).toBeFocused()
+    expect(server.lists, stale).toBe(1)
+    expect(writes, stale).toEqual([])
+  }
+})
+
+test('[web-content-structure/R14-S6] Across dialog kinds a stale part or item count never shows in the other dialog and its 404 runs no gone path', async ({
+  page,
+}) => {
+  const runs = [
+    ['part', '404'],
+    ['part', 'count'],
+    ['item', '404'],
+    ['item', 'count'],
+  ] as const
+  for (const [first, stale] of runs) {
+    const run = `${first} first, ${stale}`
+    await page.unrouteAll({ behavior: 'wait' })
+    const server = await openDeletable(page)
+    const partCounts = await holdCounts(page, '**/parts/p2/delete-impact')
+    const itemCounts = await holdCounts(page, '**/items/i2/delete-impact')
+    const writes = trackWrites(page)
+    const partDelete = page.getByRole('button', {
+      name: 'Delete: Dialogues',
+      exact: true,
+    })
+    const openPart = async () => {
+      await partDelete.click()
+      await expect(
+        dialogOf(page).getByRole('heading', { name: 'Delete “Dialogues”?' }),
+      ).toBeVisible()
+    }
+    const openItem = async () => {
+      await deleteOf(page).click()
+      await expect(
+        dialogOf(page).getByRole('heading', { name: 'Delete “Theory”?' }),
+      ).toBeVisible()
+    }
+
+    // the first dialog opens and is closed with its safe button, then the other one opens
+    if (first === 'part') {
+      await openPart()
+      await dialogOf(page)
+        .getByRole('button', { name: en.parts.delete.cancel })
+        .click()
+      await expect(dialogOf(page)).toHaveCount(0)
+      await openItem()
+    } else {
+      await openItem()
+      await keepOf(page).click()
+      await expect(dialogOf(page)).toHaveCount(0)
+      await openPart()
+    }
+    await expect.poll(() => partCounts.length + itemCounts.length).toBe(2)
+    const [stalePending, ownPending] =
+      first === 'part'
+        ? [partCounts[0], itemCounts[0]]
+        : [itemCounts[0], partCounts[0]]
+
+    // the first count answers late: the open dialog stays as it is
+    stalePending.answer(
+      stale === 'count' ? threeStudents : problemOf(404, 'NOT_FOUND'),
+    )
+    await page.waitForTimeout(200)
+    await expect(lineOf(page), run).toHaveText(en.deleteImpact.loading)
+    await expect(dialogOf(page), run).toHaveCount(1)
+    expect(await orderOf(page), run).toEqual(['Item A', 'Item B', 'Item C'])
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Dialogues', exact: true }),
+      run,
+    ).toHaveCount(1)
+    await expect(page.getByRole('alert'), run).toHaveCount(0)
+
+    // then the open dialog's own answer shows
+    ownPending.answer(oneStudentReply)
+    await expect(lineOf(page), run).toHaveText(
+      oneStudent(first === 'part' ? 'items' : 'parts'),
+    )
+    expect(server.lists, run).toBe(1)
+    expect(writes, run).toEqual([])
+  }
+})
+
+test('[web-content-structure/R15-S3] An item whose count answers 404 is already gone: no DELETE, the dialog closes, the row leaves with the alert and focus goes to the next row', async ({
+  page,
+}) => {
+  const arrived = gate()
+  const held = gate()
+  const server = await openDeletable(page, {
+    list: async (route) => {
+      arrived.release()
+      await held.opened
+      await route.fulfill({
+        json: [item('i1', 'Item A', 1), item('i3', 'Item C', 2)],
+      })
+    },
+  })
+  await page.route('**/items/i2/delete-impact', (route) =>
+    route.fulfill(problemOf(404, 'NOT_FOUND')),
+  )
+  const writes = trackWrites(page)
+
+  await deleteOf(page).click()
+
+  // the dialog closes, the row of B leaves at once with the alert of R3-S13 above the rows,
+  // the selection and `?item` clear and the items are requested again
+  await expect(dialogOf(page)).toHaveCount(0)
+  await arrived.opened
+  expect(await orderOf(page)).toEqual(['Item A', 'Item C'])
+  const alert = part(page, 'p1').getByRole('alert')
+  await expect(alert).toHaveText(en.items.errors.gone)
+  const [notice, first] = [
+    await alert.boundingBox(),
+    await rowsOf(page).first().boundingBox(),
+  ]
+  expect(notice!.y + notice!.height).toBeLessThanOrEqual(first!.y)
+  await expect(page).not.toHaveURL(/item=/)
+  await expect(pane(page)).toContainText(en.items.editor.empty)
+  await expect(rowsOf(page).nth(1)).toBeFocused()
+  expect(server.lists).toBe(2)
+
+  // the gone path runs under the item guard: until the list answers, every other item and
+  // part request is ignored
+  await pressEverything(page, false)
+  held.release()
+  await expect.poll(() => server.lists).toBe(2)
+  await expect(alert).toHaveText(en.items.errors.gone)
+  await expect(movedStatus(page, en.items.deleted)).toHaveCount(0)
+  expect(server.deletes).toEqual([])
+  expect(writes).toEqual([])
+
+  // once it has answered, the actions act again
+  await page
+    .getByRole('button', { name: 'Rename: Vocabulary', exact: true })
+    .click()
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+})
+
+test('[web-content-structure/R15-S3] A failed list request after a count 404 keeps the rows as after a delete answered 404, and "Try again" moves focus to "Add item"', async ({
+  page,
+}) => {
+  for (const via of ['count', 'delete'] as const) {
+    await page.unrouteAll({ behavior: 'wait' })
+    let failing = true
+    const server = await openDeletable(page, {
+      del: (route, remove) => {
+        remove()
+        return route.fulfill(problemOf(404, 'NOT_FOUND'))
+      },
+      list: (route) =>
+        failing
+          ? route.fulfill(problemOf(500, 'INTERNAL_ERROR'))
+          : route.fulfill({
+              json: [item('i1', 'Item A', 1), item('i3', 'Item C', 2)],
+            }),
+    })
+    if (via === 'count') {
+      await page.route('**/items/i2/delete-impact', (route) =>
+        route.fulfill(problemOf(404, 'NOT_FOUND')),
+      )
+    }
+
+    await deleteOf(page).click()
+    if (via === 'delete') await confirmOf(page).click()
+
+    await expect(dialogOf(page), via).toHaveCount(0)
+    const alert = part(page, 'p1').getByRole('alert')
+    await expect(alert, via).toContainText(en.items.loadFailed)
+    expect(await orderOf(page), via).toEqual(['Item A', 'Item C'])
+    await expect(rowsOf(page).nth(1), via).toBeFocused()
+    await expect(movedStatus(page, en.items.deleted), via).toHaveCount(0)
+    expect(server.deletes, via).toEqual(via === 'count' ? [] : ['i2'])
+
+    failing = false
+    await part(page, 'p1').getByRole('button', { name: en.ui.tryAgain }).click()
+
+    await expect(alert, via).toHaveCount(0)
+    expect(await orderOf(page), via).toEqual(['Item A', 'Item C'])
+    await expect(addOf(page, 'p1'), via).toBeFocused()
+  }
+})
+
+test('[web-content-structure/R15-S4] An item whose count answers 404 because its part or lesson is gone leaves the outline with its part', async ({
+  page,
+}) => {
+  for (const lessonGone of [false, true]) {
+    const run = lessonGone ? 'lesson gone' : 'part gone'
+    // given the second item of "Words" selected at 1280, and "Words" deleted in another tab
+    await page.unrouteAll({ behavior: 'wait' })
+    await openParts(page, wordsParts, 1280, '?item=p2-i2')
+    await expect(upOf(page)).toBeEnabled()
+    const sent = await deleteWords(page, lessonGone)
+    await page.route('**/parts/p2/items/p2-i2/delete-impact', (route) =>
+      route.fulfill(problemOf(404, 'NOT_FOUND')),
+    )
+    const writes = trackWrites(page)
+
+    // when the teacher presses the head's "Delete"
+    await deleteOf(page).click()
+
+    // then no DELETE is sent, the items of "Words" are requested again, and on their 404 the
+    // parts list
+    await expectWordsGone(page, sent, lessonGone, run)
+    expect(sent.words, run).toBe(1)
+    await expect(dialogOf(page), run).toHaveCount(0)
+    expect(writes, run).toEqual([])
+  }
+})
+
+test('[web-content-structure/R15-S5] A 401 on the item count ends the session and sends no DELETE', async ({
+  page,
+}) => {
+  await openDeletable(page)
+  await page.route('**/items/i2/delete-impact', (route) =>
+    route.fulfill(problemOf(401, 'UNAUTHENTICATED')),
+  )
+  const writes = trackWrites(page)
+
+  await deleteOf(page).click()
+
+  await expect(page.getByText(en.login.sessionEnded)).toBeVisible()
+  await expect(page).toHaveURL(/\/login/)
+  expect(writes).toEqual([])
 })
