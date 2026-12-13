@@ -66,13 +66,20 @@ class AnswerReadController {
 				.toList();
 	}
 
-	/** STUB (pass 1): answers 501 through the stub service. */
 	@GetMapping("/api/teacher/courses/{courseId}/students/{studentId}/answers/unchecked")
 	List<UncheckedAnswerResponse> uncheckedAnswers(
 			@PathVariable UUID courseId,
 			@PathVariable UUID studentId,
 			Principal principal) {
-		answers.readUnchecked(UUID.fromString(principal.getName()), courseId, studentId);
-		return List.of();
+		UUID teacherId = UUID.fromString(principal.getName());
+		return answers.readUnchecked(teacherId, courseId, studentId).stream()
+				.map(a -> new UncheckedAnswerResponse(
+						a.lessonId(),
+						a.lessonTitle(),
+						a.itemId(),
+						a.itemType(),
+						a.itemTitle(),
+						a.submittedAt()))
+				.toList();
 	}
 }

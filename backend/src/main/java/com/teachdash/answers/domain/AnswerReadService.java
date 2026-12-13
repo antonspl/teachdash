@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import com.teachdash.answers.persistence.AnswerReadRepository;
@@ -58,9 +57,33 @@ public class AnswerReadService {
 		return project(rows, studentId, row -> teacherEntry(row, context));
 	}
 
-	/** STUB (pass 1): answers 501 until the list is implemented. */
-	public void readUnchecked(UUID teacherId, UUID courseId, UUID studentId) {
-		throw new ApiException(HttpStatus.NOT_IMPLEMENTED, "NOT_IMPLEMENTED");
+	public List<UncheckedAnswer> readUnchecked(UUID teacherId, UUID courseId, UUID studentId) {
+		if (!answers.teacherSeesStudent(teacherId, courseId, studentId)) {
+			throw ApiException.notFound();
+		}
+		return answers.findUnchecked(courseId, studentId).stream()
+				.map(row -> {
+					try {
+						JsonNode snapshot = snapshot(row.snapshot());
+						JsonNode type = snapshot.get("type");
+						JsonNode title = snapshot.get("title");
+						if (type == null || !type.isString() || title == null) {
+							throw new IllegalStateException();
+						}
+						return new UncheckedAnswer(
+								row.lessonId(),
+								row.lessonTitle(),
+								row.itemId(),
+								type.asString(),
+								title.isNull() ? null : title.asString(),
+								row.submittedAt());
+					}
+					catch (RuntimeException e) {
+						throw new IllegalStateException(
+								"Corrupt answer of item " + row.itemId() + " of student " + studentId);
+					}
+				})
+				.toList();
 	}
 
 	/**
@@ -158,7 +181,11 @@ public class AnswerReadService {
 	}
 
 	private JsonNode snapshot(AnswerRow row) {
-		return mapper.readTree(row.snapshot());
+		return snapshot(row.snapshot());
+	}
+
+	private JsonNode snapshot(String json) {
+		return mapper.readTree(json);
 	}
 
 	private record ReadContext(
@@ -183,6 +210,15 @@ public class AnswerReadService {
 			Instant checkedAt,
 			String comment,
 			Instant commentedAt) {
+	}
+
+	public record UncheckedAnswer(
+			UUID lessonId,
+			String lessonTitle,
+			UUID itemId,
+			String itemType,
+			String itemTitle,
+			Instant submittedAt) {
 	}
 
 	public record TeacherAnswer(
