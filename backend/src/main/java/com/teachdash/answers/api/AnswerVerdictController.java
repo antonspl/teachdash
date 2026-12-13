@@ -1,8 +1,5 @@
 package com.teachdash.answers.api;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.util.UUID;
 
@@ -14,7 +11,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.teachdash.answers.domain.AnswerVerdictService;
-import com.teachdash.common.ApiException;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -29,8 +25,6 @@ class AnswerVerdictController {
 		this.verdicts = verdicts;
 	}
 
-	private static final int MAX_BODY_BYTES = 64 * 1024;
-
 	/** The body is read as text whatever its content type, at most 64 KiB; the service parses it after the lookup. */
 	@PutMapping(PATH)
 	@ResponseStatus(HttpStatus.NO_CONTENT)
@@ -41,8 +35,8 @@ class AnswerVerdictController {
 			@PathVariable UUID itemId,
 			HttpServletRequest request,
 			Principal principal) {
-		String body = new String(readBody(request), StandardCharsets.UTF_8);
-		verdicts.set(UUID.fromString(principal.getName()), courseId, studentId, lessonId, itemId, body);
+		verdicts.set(UUID.fromString(principal.getName()), courseId, studentId, lessonId, itemId,
+				AnswerRequestBody.read(request));
 	}
 
 	@DeleteMapping(PATH)
@@ -54,19 +48,5 @@ class AnswerVerdictController {
 			@PathVariable UUID itemId,
 			Principal principal) {
 		verdicts.clear(UUID.fromString(principal.getName()), courseId, studentId, lessonId, itemId);
-	}
-
-	/** Reads at most one byte more than the limit, so a larger body is never buffered whole. */
-	private static byte[] readBody(HttpServletRequest request) {
-		try {
-			byte[] body = request.getInputStream().readNBytes(MAX_BODY_BYTES + 1);
-			if (body.length > MAX_BODY_BYTES) {
-				throw ApiException.fileTooLarge(MAX_BODY_BYTES);
-			}
-			return body;
-		}
-		catch (IOException e) {
-			throw new UncheckedIOException(e);
-		}
 	}
 }
