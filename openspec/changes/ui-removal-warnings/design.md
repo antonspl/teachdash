@@ -23,7 +23,7 @@ The backend already deletes what the new text names (proposal.md, research concl
 1. **Change one key in place.** `adminTeachers.deactivate.body` in `en.json` and `ru.json` gets the new text; the call site already passes `name`. Alternatives: two paragraphs or a lead sentence with a list (frontend-researcher options B and C) need a second key or a new `src/ui` list component; one paragraph matches the other destructive dialogs and is easiest to undo (proposal decision 5).
 2. **No `aria-describedby`, no alert role** (proposal decision 6). The warning is static text, not an error; the prop goes to #564.
 3. **Texts left out** (proposal decision 4): the join link, the kept courses and lessons, the timing of answer-file erasure, backups.
-4. **Tests.** R4-S1 and the Russian check of web-client R15-S3 assert the full new text instead of a fragment; R4-S9 gets its own test (proposal decision 7). No new dependency and no Flyway migration.
+4. **Tests.** One existing test changes: R4-S1 asserts the full new `en` text instead of a fragment. R4-S9 gets its own new test with the full `ru` text. The web-client R15-S3 test in `ruPages.test.tsx` is not edited: its regex `/Вера больше не сможет войти/` still matches, because the `ru` text keeps that opening (proposal decision 7). No new dependency and no Flyway migration.
 
 ## Risks / Trade-offs
 
@@ -64,10 +64,10 @@ Line counts are the frontend-researcher's estimates (about 57 `en` characters pe
 
 Changed key `adminTeachers.deactivate.body` (frontend-researcher D2; the `ru` share-link term is its D5):
 
-- `en`: "{{name}} will no longer be able to sign in. All of their students are removed, so the students' course assignments, lesson access and answers, with their answer files, are deleted. Their share links are deleted too. Reactivating the account later does not bring any of this back."
-- `ru`: «{{name}} больше не сможет войти в систему. Все ученики будут откреплены от учителя, поэтому их прикрепления к курсам, доступ к урокам и ответы вместе с файлами ответов будут удалены. Ссылки для общего доступа к курсам и урокам тоже будут удалены. Если позже активировать учётную запись снова, ничего из этого не вернётся.»
+- `en`: "{{name}} will no longer be able to sign in. All of their students are removed from the teacher, so the students' course assignments, lesson access and answers, with their answer files, are deleted. Share links to {{name}}'s courses and lessons are deleted too. Reactivating the account later does not bring back any of the deleted data."
+- `ru`: «{{name}} больше не сможет войти в систему. Все ученики будут откреплены от учителя, поэтому их прикрепления к курсам, доступ к урокам и ответы вместе с файлами ответов будут удалены. Ссылки для общего доступа к курсам и урокам тоже будут удалены. Если позже активировать учётную запись снова, ничего из удалённого не вернётся.»
 
-The `ru` text keeps «откреплены от учителя», the possessive-free form that `design-code.md#Copy and languages` quotes, and writes ё. Unchanged: `adminTeachers.deactivate.title`, `.confirm`, `.confirming`, `.cancel`. Tone: neutral, no informal address, no exclamation marks, no alarmist wording; `copyRules.test.ts` and `parity.test.ts` keep passing.
+The `ru` text keeps «откреплены от учителя», the possessive-free form that `design-code.md#Copy and languages` quotes, and writes ё. The `en` text names the owner of the share links with a name possessive ("{{name}}'s"; the possessive rule applies to `ru` only), says that the students are removed from the teacher (the student accounts stay), and its last sentence, like the `ru` one, refers to the deleted data, not to sign-in (frontend-spec-critic-1 F1, F3, F4). Unchanged: `adminTeachers.deactivate.title`, `.confirm`, `.confirming`, `.cancel`. Tone: neutral, no informal address, no exclamation marks, no alarmist wording; `copyRules.test.ts` and `parity.test.ts` keep passing.
 
 ### A11y (focus order, keyboard, aria-*)
 
@@ -84,7 +84,7 @@ Reused: `Dialog`, `Text`, `DialogActions`, `Button` (secondary and danger). No n
 - Footer: "Keep active" (secondary, first focus), "Deactivate" (danger).
 - Body: about 4-5 lines en and about 6 lines ru on desktop; about 7 en / 9 ru lines at 360. Dialog height about 460 px at most at 360x800 with a long name.
 - Spacing: header margin `--space-group`, body margin `--space-block`, actions margin-top `--space-block`, padding `--space-block`. Width `min(--dialog-width, 100% - 2*--space-group)`; scrolls inside when taller than the viewport.
-- Body text: muted `Text` (`--color-text-muted`, 6.5:1 on surface, `--text-base`, `text-wrap: pretty`). Footer: safe button first, danger second, `--space-button-gap`, stacked below 64rem.
+- Body text: muted `Text` (`--color-text-muted`, 6.5:1 on surface, `--text-base`, `text-wrap: pretty`), kept muted by proposal decision 11. Footer: safe button first, danger second, `--space-button-gap`, stacked below 64rem.
 - No new tokens, radius or shadow.
 
 **Deactivate dialog, busy (unchanged apart from the text)**
@@ -119,6 +119,7 @@ valid for this change only; on a conflict `design-code.md` wins
 - `project-rules.md#Resolved conflicts` C7: "Native elements first (... `<dialog>`). Never add key handlers to a `<button>` ..."
 - `project-rules.md#Resolved conflicts` C10: "Copy is neutral, in the second person, with no apologies. A message says what happened and how to fix it."
 - `refactoring-ui.md#1. Visual hierarchy`: "Ethical boundary: don't use hierarchy tricks to hide important information such as terms, deletions or cancellation options."
+  - How this change meets it (proposal decision 11): the warning stays the muted body `Text`, as in the 7 existing destructive dialogs. The paragraph is the only body content of the dialog, so hierarchy does not hide the deletion; no token changes. Undo: one prop on the body `Text`.
 - `refactoring-ui-patterns.md#Dialogs`: "Put the safe choice first: focus moves to the first button. A destructive action is confirmed in a dialog or has an undo window (checklist)."
 - `critique-rubric.md#4. Consistency and standards`: "the same words for the same things throughout; the same actions giving the same results everywhere"
 - `critique-rubric.md#5. Error prevention`: "confirmation or undo before destructive actions"
@@ -133,6 +134,8 @@ valid for this change only; on a conflict `design-code.md` wins
 ### Shot list
 
 Desktop 1280x800, en. Folder `frontend/screenshots/ui-removal-warnings/`. Before shots from `main` into `before/`. ru and phone are not shot (role rule); they are covered by the live-check items above and by R15-S6 and R29-S6 Playwright.
+
+Departure from the `openspec/config.yaml` rule "3-5 full screens plus crops" (proposal decision 8): 1 full screen and 1 crop. Reason: the change replaces one paragraph in one existing dialog; one full screen plus one crop show everything that changes, and more full screens would repeat the same page. Undo: add shots in the code phase.
 
 Full screens:
 1. `admin-deactivate-dialog-en-1280.png`: the deactivate dialog with the new warning. Before: `before/admin-deactivate-dialog-en-1280.png` (the text changes).
