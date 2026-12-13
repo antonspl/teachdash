@@ -12,7 +12,7 @@ Existing test that is edited (named at the spec stage, proposal decision 7): the
 
 ## 2. Shots and live check
 
-- [ ] 2.1 Capture the shot list of design.md "UI design" (1 full screen and 1 crop, plus the before shot from `main`) in `frontend/screenshots/ui-removal-warnings/` by `.agents/zshots.md`, and carry out the live-check items 1 to 4; record each state and item exercised, each not exercised and why. Proof: the PNGs and the results in the frontend-implementer's report and the PR block.
+- [x] 2.1 Capture the shot list of design.md "UI design" (1 full screen and 1 crop, plus the before shot from `main`) in `frontend/screenshots/ui-removal-warnings/` by `.agents/zshots.md`, and carry out the live-check items 1 to 4; record each state and item exercised, each not exercised and why. Proof: the PNGs and the results in the frontend-implementer's report and the PR block.
 
 ## Workflow follow-up
 
