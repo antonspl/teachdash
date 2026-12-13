@@ -68,6 +68,8 @@ class StudentAnswersTest extends AnswersReadApiTest {
 		// and the photo item is unchecked with its files and no accepted answers
 		assertStudentEntry(entries.get(2), photo, "unchecked", photoAnswer(photos), false, null, null);
 		assertEquals(photoTime, submittedAt(entries.get(2)));
+		// and checkedAt is null in all three
+		assertCheckedAtNull(entries);
 	}
 
 	@Test
