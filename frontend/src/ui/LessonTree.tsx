@@ -24,6 +24,7 @@ export function LessonTree({
   lessons,
   lessonsStatus,
   currentId,
+  currentPartId,
   lessonHref,
   expanded,
   partsOf,
@@ -40,6 +41,8 @@ export function LessonTree({
   lessons: readonly TreeLesson[] | undefined
   lessonsStatus: 'loading' | 'error' | 'ok'
   currentId: string
+  // The part of the current lesson that holds the selected item: its link is marked current.
+  currentPartId?: string
   // The address of a lesson's page: the links are real, a press is also handled by the caller.
   lessonHref: (lessonId: string) => string
   expanded: ReadonlySet<string>
@@ -183,12 +186,34 @@ export function LessonTree({
                         <li key={part.id}>
                           <Link
                             to={lessonHref(lesson.id)}
-                            className={styles.partLink}
+                            aria-current={
+                              current && part.id === currentPartId
+                                ? 'true'
+                                : undefined
+                            }
+                            className={
+                              current
+                                ? `${styles.partLink} ${styles.reserved}`
+                                : styles.partLink
+                            }
                             onClick={pressed(() =>
                               onPickPart(lesson.id, part.id),
                             )}
                           >
-                            {part.title}
+                            {current ? (
+                              // Only a part of the current lesson can be marked: its
+                              // hidden 600 copy keeps the marked height, so no row moves.
+                              <>
+                                <span>{part.title}</span>
+                                <span
+                                  aria-hidden="true"
+                                  className={styles.reserve}
+                                  data-label={part.title}
+                                />
+                              </>
+                            ) : (
+                              part.title
+                            )}
                           </Link>
                         </li>
                       ))}

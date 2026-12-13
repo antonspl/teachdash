@@ -129,6 +129,47 @@
   line-height: var(--line-height-small);
 }
 
+/* The current lesson's part links: the title and a hidden copy in 600 share one grid cell, so
+   the link is as tall as the marked title whether it is marked or not. The cell's items
+   start at the top, so the first line stays put when the title turns 600; the cell itself
+   is centred, so a single line stays centred in the row. */
+.partLink.reserved {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  align-items: start;
+  position: relative;
+}
+
+.reserved > span {
+  grid-area: 1 / 1;
+}
+
+.reserve {
+  visibility: hidden;
+  font-weight: var(--weight-strong);
+}
+
+.reserve::before {
+  content: attr(data-label);
+}
+
+/* The current part: text colour, 600 and the accent bar over the guide line, no fill. The
+   bar lies outside the link, ending at its edge, so the link's inset focus ring never
+   overlaps it. It is a border, so it stays in forced colours. */
+.partLink[aria-current='true'] {
+  color: var(--color-text);
+  font-weight: var(--weight-strong);
+}
+
+.partLink[aria-current='true']::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(-1 * var(--selection-bar-width));
+  border-inline-start: var(--selection-bar-width) solid var(--color-accent);
+}
+
 .parts > .note {
   padding-block: var(--space-adjacent);
   padding-inline-start: calc(var(--row-action-size) / 2);

@@ -771,6 +771,9 @@ test('[web-content-structure/R9-S12] Picking a part scrolls the outline to it an
   expect(within(tree()).getAllByRole('link', { current: 'page' })).toHaveLength(
     1,
   )
+  expect(within(tree()).queryAllByRole('link', { current: true })).toHaveLength(
+    0,
+  )
   expect(seen.location?.pathname).toBe(lessonPath)
 })
 
