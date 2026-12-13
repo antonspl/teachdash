@@ -19,6 +19,8 @@ public class AnswerRepository {
 			String payload) {
 	}
 
+	private static final String OLD_ROW_HAS_REVIEW = "(answers.checked_at is not null or answers.comment_text is not null)";
+
 	private final JdbcClient jdbc;
 
 	AnswerRepository(JdbcClient jdbc) {
@@ -111,8 +113,6 @@ public class AnswerRepository {
 						rs.getString("payload")))
 				.optional();
 	}
-
-	private static final String OLD_ROW_HAS_REVIEW = "(answers.checked_at is not null or answers.comment_text is not null)";
 
 	public void upsert(
 			UUID studentId,
