@@ -27,7 +27,7 @@ The backend already deletes what the new text names (proposal.md, research concl
 
 ## Risks / Trade-offs
 
-- [The longer `ru` text makes the dialog taller, about 9 lines at 360 px and about 460 px high with a long name] → The dialog has `max-height` and `overflow: auto`; web-client R15-S6 and R29-S6 (Playwright) check that the dialog fits at 360 px; live-check items 1 and 2.
+- [The longer text makes the dialog taller: at 360 px with a long name about 11 lines `en` (the name appears twice) and about 9 lines `ru`, the `ru` dialog about 460 px high and the `en` one taller] → The dialog has `max-height` and `overflow: auto`; web-client R15-S6 and R29-S6 (Playwright) check that the dialog fits at 360 px; live-check items 1 and 2.
 - [Short landscape phone: first focus on "Keep active" at the bottom can scroll the title and the warning out of view] → `design-code.md#Components/Dialog` fixes the first focus on the safe choice, so this stays a live-check item (item 2), not a change.
 - [The `ru` term for share links may differ from the one #376 chooses] → Align the key with #376 when that change names it (proposal decision 3).
 - [Without `aria-describedby` a screen reader does not read the warning when the dialog opens; focus lands on "Keep active"] → Accepted for this change (proposal decision 6); the prop is proposed on #564; live-check item 3.
@@ -47,10 +47,10 @@ None: a copy change, deployed with the frontend. Rollback is reverting the two s
 
 No layout change. The dialog is `min(var(--dialog-width), 100% - 2 * var(--space-group))` wide (28rem on desktop), has `max-height` with `overflow: auto`, and its footer stacks in a column below 64rem. The body stays one muted `Text` paragraph between the title and the footer.
 
-- Desktop 1280: about 4-5 lines `en` and about 6 lines `ru`.
-- 360 px: about 7 lines `en` and about 9 lines `ru`; the dialog is about 460 px high at most at 360x800 with a long name, with the buttons stacked; no horizontal scroll.
+- Desktop 1280: about 6 lines `en` and about 6 lines `ru`.
+- 360 px: about 9 lines `en` with a short name and about 11 with a long one (the `en` text has `{{name}}` twice), about 9 lines `ru`; at 360x800 with a long name the `ru` dialog is about 460 px high and the `en` one taller, with the buttons stacked; no horizontal scroll.
 
-Line counts are the frontend-researcher's estimates (about 57 `en` characters per line at 28rem, about 39 at 360 px), not measurements.
+Line counts are estimates (about 57 `en` characters per line at 28rem, about 39 at 360 px), not measurements. The `en` text is about 340 characters with "Anna Smith" and about 410 with the long name, the `ru` text about 363 with the long name (frontend-spec-critic-2 F6).
 
 ### States per screen (empty, error, loading, disabled, success)
 
@@ -82,7 +82,7 @@ Reused: `Dialog`, `Text`, `DialogActions`, `Button` (secondary and danger). No n
 **Deactivate dialog, idle (changed text only)**
 - Hierarchy unchanged: the title "Deactivate {{name}}?" is primary, the longer muted body is secondary, Close is tertiary.
 - Footer: "Keep active" (secondary, first focus), "Deactivate" (danger).
-- Body: about 4-5 lines en and about 6 lines ru on desktop; about 7 en / 9 ru lines at 360. Dialog height about 460 px at most at 360x800 with a long name.
+- Body: about 6 lines en and about 6 lines ru on desktop; at 360 about 9 en lines with a short name and about 11 with a long one, about 9 ru lines. At 360x800 with a long name the ru dialog is about 460 px high and the en one taller.
 - Spacing: header margin `--space-group`, body margin `--space-block`, actions margin-top `--space-block`, padding `--space-block`. Width `min(--dialog-width, 100% - 2*--space-group)`; scrolls inside when taller than the viewport.
 - Body text: muted `Text` (`--color-text-muted`, 6.5:1 on surface, `--text-base`, `text-wrap: pretty`), kept muted by proposal decision 11. Footer: safe button first, danger second, `--space-button-gap`, stacked below 64rem.
 - No new tokens, radius or shadow.
@@ -92,7 +92,7 @@ Reused: `Dialog`, `Text`, `DialogActions`, `Button` (secondary and danger). No n
 
 ### Live-check items
 
-1. `/admin`, admin, ru, 360x800: the deactivate dialog for «Мария Александровна Иванова-Ковалёва-Смирнова», body about 9 lines, fits without horizontal scroll, buttons stacked. Phone and ru.
+1. `/admin`, admin, en and ru, 360x800: the deactivate dialog for «Мария Александровна Иванова-Ковалёва-Смирнова», body about 11 lines `en` and about 9 lines `ru`, fits without horizontal scroll, buttons stacked. Phone, both languages; `en` with the long name is the tallest case.
 2. `/admin`, admin, en and ru, 640x360 (landscape phone): the dialog scrolls inside, the warning can be reached by scrolling, and first focus is on the safe button. Overflow beyond the shot list.
 3. `/admin`, admin, en, 1280x800, VoiceOver or NVDA: opening the deactivate dialog reads the title, then "Keep active" (no `aria-describedby`, proposal decision 6); the warning can be read by moving through the dialog. A screen reader cannot be shot.
 4. `/admin`, admin, en, 1280x800 at 200% zoom: the dialog reflows and scrolls, and the footer is reachable. Zoom is not shot.
