@@ -12,8 +12,8 @@
 
 ## 3. Backend
 
-- [ ] 3.1 Label-pictures: `answerable()`, `autoChecked()` and `comparesText()` true, `validateAnswer` through `ChoiceAnswerBody` with the element rule, normalised per-picture `check`, `marks` and `acceptedAnswers` from the snapshot (design decisions 2 to 6); update the Javadoc of `ChoiceAnswerBody`. Done when the scenarios of item-label-pictures R4 pass at the submit, student and teacher endpoints.
-- [ ] 3.2 Full backend test suite is green; `./gradlew spotlessApply` has been run.
+- [x] 3.1 Label-pictures: `answerable()`, `autoChecked()` and `comparesText()` true, `validateAnswer` through `ChoiceAnswerBody` with the element rule, normalised per-picture `check`, `marks` and `acceptedAnswers` from the snapshot (design decisions 2 to 6); update the Javadoc of `ChoiceAnswerBody`. Done when the scenarios of item-label-pictures R4 pass at the submit, student and teacher endpoints.
+- [x] 3.2 Full backend test suite is green; `./gradlew spotlessApply` has been run.
 
 ## Workflow follow-up
 
