@@ -2,7 +2,7 @@
 
 ## Clarifications
 
-Issue #425 (`answers-restart`). Questions asked and the answers, in the order given. Answers 1 and 2 are the engineer's; answers 3 to 10 (the run's D1 to D9, D3 and D9 being the engineer's own) are marked as the brief gave them.
+Issue #425 (`answers-restart`). Questions asked and the answers, in the order given. Answers 1 and 2 are the engineer's; answers 3 to 13 (the run's D1 to D12, D3 and D9 being the engineer's own) are marked as the brief gave them; 11 to 13 were added in the tests phase.
 
 1. Q: What is the scope, contract and reserved R range? A: The text of issue #425 (Scope, Decisions, Size) is the agreed scope, contract and reserved R range: `answers` R15 (student restarts one item or a lesson) and R16 (teacher resets), ADDED only; R8 and R9 are not modified; the homework lock 409 `HOMEWORK_LOCKED` is #423's; the `previous` review column of #579 does not exist yet, so a scenario does not assert it (it would go with the row). [engineer]
 2. Q: What may reach logs, traces and metrics, and how is teacher scoping tested? A: No answer text, comment text or file content in logs (constitution section 5); teacher scoping at every level, with another teacher's access tested (section 8); student data is never reachable through a share link (the issue's decision; no share endpoint is touched); content in both languages where content is handled. [engineer]
