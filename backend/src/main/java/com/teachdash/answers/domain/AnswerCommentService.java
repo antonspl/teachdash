@@ -15,14 +15,12 @@ import com.teachdash.answers.persistence.AnswerCommentRepository;
 import com.teachdash.common.ApiException;
 import com.teachdash.common.FieldErrorCodes;
 import com.teachdash.common.FieldErrorDetail;
-import com.teachdash.items.domain.AnswerText;
+import com.teachdash.items.domain.CommentText;
 
 import tools.jackson.databind.JsonNode;
 
 @Service
 public class AnswerCommentService {
-
-	private static final int MAX_TEXT_LENGTH = 2000;
 
 	private final AnswerLookup lookup;
 
@@ -88,7 +86,7 @@ public class AnswerCommentService {
 		}
 		else {
 			text = textNode.asString();
-			String code = textCode(text);
+			String code = CommentText.errorCode(text);
 			if (code != null) {
 				errors.add(new FieldErrorDetail("text", code));
 			}
@@ -97,18 +95,5 @@ public class AnswerCommentService {
 			throw ApiException.fields(errors);
 		}
 		return new Input(text, submittedAt);
-	}
-
-	private static String textCode(String text) {
-		if (AnswerText.isBlank(text)) {
-			return FieldErrorCodes.REQUIRED;
-		}
-		if (text.length() > MAX_TEXT_LENGTH) {
-			return FieldErrorCodes.TOO_LONG;
-		}
-		if (AnswerText.hasForbiddenCharacter(text)) {
-			return FieldErrorCodes.INVALID_FORMAT;
-		}
-		return null;
 	}
 }
