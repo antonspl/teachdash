@@ -290,4 +290,85 @@ public abstract class AnswersApiTest extends StudentContentApiTest {
 	protected JsonNode storedPayload(UUID item) {
 		return json(readItem(item).payload());
 	}
+
+	/** A homework with status new, no title, instruction or due date, created now, holding the items in order. */
+	protected UUID createHomework(UUID teacher, UUID course, UUID student, UUID... items) {
+		return createHomework(teacher, course, student, null, null, null, "new", Instant.now(clock), items);
+	}
+
+	/** A homework with the given status, created at the given time (updated_at equals it), holding the items in order. */
+	protected UUID createHomework(
+			UUID teacher,
+			UUID course,
+			UUID student,
+			String title,
+			String instruction,
+			String dueDate,
+			String status,
+			Instant createdAt,
+			UUID... items) {
+		return createHomework(UUID.randomUUID(), teacher, course, student, title, instruction, dueDate, status,
+				createdAt, items);
+	}
+
+	/** As above with the given id, for tests that order ties by id. */
+	protected UUID createHomework(
+			UUID id,
+			UUID teacher,
+			UUID course,
+			UUID student,
+			String title,
+			String instruction,
+			String dueDate,
+			String status,
+			Instant createdAt,
+			UUID... items) {
+		jdbc.sql("""
+				insert into homework (id, teacher_id, course_id, student_id, title, instruction, due_date, status,
+				                      created_at, updated_at)
+				values (:id, :teacher, :course, :student, :title, :instruction, cast(:dueDate as date), :status,
+				        :created, :created)
+				""")
+				.param("id", id)
+				.param("teacher", teacher)
+				.param("course", course)
+				.param("student", student)
+				.param("title", title)
+				.param("instruction", instruction)
+				.param("dueDate", dueDate)
+				.param("status", status)
+				.param("created", Timestamp.from(createdAt))
+				.update();
+		for (int i = 0; i < items.length; i++) {
+			addHomeworkItem(id, items[i], i + 1, "todo");
+		}
+		return id;
+	}
+
+	/** Inserts an item row of a homework directly with the given position and state. */
+	protected void addHomeworkItem(UUID homework, UUID item, int position, String state) {
+		jdbc.sql("""
+				insert into homework_items (homework_id, item_id, position, state)
+				values (:homework, :item, :position, :state)
+				""")
+				.param("homework", homework)
+				.param("item", item)
+				.param("position", position)
+				.param("state", state)
+				.update();
+	}
+
+	protected static void assertLocked(Response response) {
+		response.then().statusCode(409)
+				.body("code", equalTo("HOMEWORK_LOCKED"))
+				.body("$", not(hasKey("errors")));
+	}
+
+	protected void setItemState(UUID homework, UUID item, String state) {
+		jdbc.sql("update homework_items set state = :state where homework_id = :homework and item_id = :item")
+				.param("state", state)
+				.param("homework", homework)
+				.param("item", item)
+				.update();
+	}
 }

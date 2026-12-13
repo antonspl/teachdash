@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -476,6 +477,86 @@ class AnswerRestartApiTest extends AnswerReviewApiTest {
 					new Step(endingName, () -> {
 					}, ending));
 		}
+	}
+
+	@Test
+	@DisplayName("[answers/R15-S12] A locked item is refused by the item delete and kept by the lesson delete, with its files")
+	void aLockedItemIsRefusedByTheItemDeleteAndKeptByTheLessonDeleteWithItsFiles() {
+		// given a logged-in student "Anna Smith" and a student "Boris" assigned to the course "English B1" (instruction "en", target "en") of teacher A
+		UUID teacher = createTeacher("a@example.com", TEACHER_PASSWORD);
+		VoiceOpen open = openVoiceLesson(teacher, "English B1", "en", "en", "Anna Smith", "anna@example.com");
+		UUID anna = open.student();
+		UUID boris = anotherVoiceStudent(open, "Boris", "boris@example.com");
+		// and the lesson "Greetings" open for both holding the gap-fill items "Cats", "Dogs" and "Fish" and the voice-recording items "Скажи привет" and "Say bye"
+		UUID cats = createGapFillItem(teacher, open.part(), "Cats", 1, 1, gap("cat"));
+		UUID dogs = createGapFillItem(teacher, open.part(), "Dogs", 2, 1, gap("dog"));
+		UUID fish = createGapFillItem(teacher, open.part(), "Fish", 3, 1, gap("fish"));
+		UUID sayHello = createItem(teacher, open.part(), "voice-recording", VOICE_PAYLOAD, 4, "Скажи привет");
+		UUID sayBye = createItem(teacher, open.part(), "voice-recording", VOICE_PAYLOAD, 5, "Say bye");
+		// and Anna's answers to all four (Fish unanswered), the voice answers with the files F1 and F2, and Boris's answers to the same items
+		createAnswer(anna, cats, "correct", "[\"cat\"]");
+		createAnswer(anna, dogs, "correct", "[\"dog\"]");
+		Row f1 = files().linkedFile(anna, teacher, sayHello, RecordingFixtures.webm(1000));
+		Row f2 = files().linkedFile(anna, teacher, sayBye, RecordingFixtures.webm(1000));
+		createAnswer(boris, cats, "correct", "[\"cat\"]");
+		createAnswer(boris, dogs, "correct", "[\"dog\"]");
+		files().linkedFile(boris, teacher, sayHello, RecordingFixtures.webm(1000));
+		files().linkedFile(boris, teacher, sayBye, RecordingFixtures.webm(1000));
+		// and homework of Anna with the statuses and states of the scenario
+		Instant now = Instant.now(clock);
+		createHomework(teacher, open.course(), anna, null, null, null, "on review", now, cats, sayHello);
+		UUID returned = createHomework(teacher, open.course(), anna, null, null, null, "returned", now, sayBye);
+		setItemState(returned, sayBye, "redo");
+		createHomework(teacher, open.course(), anna, null, null, null, "on review", now, fish);
+		// and a lesson "Shut" closed for her holding an answered item of an on review homework of hers
+		UUID shut = createLesson(teacher, open.course(), "Shut", 2);
+		UUID shutItem = createGapFillItem(teacher, createPart(teacher, shut, "Part", 1), "Door", 1, 1, gap("door"));
+		createAnswer(anna, shutItem, "correct", "[\"door\"]");
+		createHomework(teacher, open.course(), anna, null, null, null, "on review", now, shutItem);
+		TestClient client = loggedInAs("anna@example.com");
+		List<String> lockedBefore = List.of(rowState(anna, cats), rowState(anna, sayHello), rowState(anna, shutItem));
+		List<String> borisBefore = List.of(rowState(boris, cats), rowState(boris, dogs), rowState(boris, sayHello),
+				rowState(boris, sayBye));
+		List<AnswerFiles.Link> f1Links = files().links().stream()
+				.filter(link -> link.mediaId().equals(f1.id()))
+				.toList();
+
+		// when Anna sends the item DELETE for "Cats", "Скажи привет", "Fish", the item of "Shut" and "Dogs", and then the lesson DELETE for "Greetings"
+		Response deleteCats = restartItem(client, open.course(), open.lesson(), cats);
+		Response deleteHello = restartItem(client, open.course(), open.lesson(), sayHello);
+		Response deleteFish = restartItem(client, open.course(), open.lesson(), fish);
+		Response deleteShut = restartItem(client, open.course(), shut, shutItem);
+		Response deleteDogs = restartItem(client, open.course(), open.lesson(), dogs);
+		Response deleteLesson = restartLesson(client, open.course(), open.lesson());
+
+		// then the first three are 409 HOMEWORK_LOCKED with no errors property and change nothing
+		assertLocked(deleteCats);
+		assertLocked(deleteHello);
+		assertLocked(deleteFish);
+		// and the item of "Shut" is 404 NOT_FOUND, "Dogs" is 204, and the lesson delete is 204
+		assertNotFoundResponse(deleteShut);
+		assertNoContent(deleteDogs);
+		assertNoContent(deleteLesson);
+		// and Anna has the rows of "Cats" and "Скажи привет" with the link and the file F1 unchanged and the answer of "Shut"
+		assertEquals(lockedBefore, List.of(rowState(anna, cats), rowState(anna, sayHello), rowState(anna, shutItem)));
+		assertEquals(f1Links, files().links().stream().filter(link -> link.mediaId().equals(f1.id())).toList());
+		assertTrue(files().rowExists(f1.id()));
+		// and no row, link or file for "Dogs" and "Say bye"
+		assertNull(readAnswer(anna, dogs));
+		assertNull(readAnswer(anna, sayBye));
+		assertEquals(0, files().linkCount(f2.id()));
+		assertFalse(files().rowExists(f2.id()));
+		// and Boris's four rows are unchanged
+		assertEquals(borisBefore,
+				List.of(rowState(boris, cats), rowState(boris, dogs), rowState(boris, sayHello),
+						rowState(boris, sayBye)));
+	}
+
+	private String rowState(UUID student, UUID item) {
+		return tableState().stream()
+				.filter(line -> line.startsWith(stateKey(student, item)))
+				.findFirst()
+				.orElse("-");
 	}
 
 	@Test

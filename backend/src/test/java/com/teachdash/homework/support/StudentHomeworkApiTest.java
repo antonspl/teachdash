@@ -91,12 +91,6 @@ public abstract class StudentHomeworkApiTest extends HomeworkApiTest {
 				.body("$", not(hasKey("errors")));
 	}
 
-	protected static void assertLocked(Response response) {
-		response.then().statusCode(409)
-				.body("code", equalTo("HOMEWORK_LOCKED"))
-				.body("$", not(hasKey("errors")));
-	}
-
 	protected void setStatus(UUID homework, String status) {
 		jdbc.sql("update homework set status = :status where id = :id")
 				.param("status", status)
@@ -115,14 +109,6 @@ public abstract class StudentHomeworkApiTest extends HomeworkApiTest {
 		jdbc.sql("update homework set completed_at = :at where id = :id")
 				.param("at", Timestamp.from(at))
 				.param("id", homework)
-				.update();
-	}
-
-	protected void setItemState(UUID homework, UUID item, String state) {
-		jdbc.sql("update homework_items set state = :state where homework_id = :homework and item_id = :item")
-				.param("state", state)
-				.param("homework", homework)
-				.param("item", item)
 				.update();
 	}
 
