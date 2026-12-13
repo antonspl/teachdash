@@ -5,7 +5,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-// STUB (pass 1): pass 2 rewrites it.
 public record HomeworkResponse(
 		UUID id,
 		String title,

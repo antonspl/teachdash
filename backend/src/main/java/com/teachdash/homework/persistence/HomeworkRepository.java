@@ -1,0 +1,256 @@
+package com.teachdash.homework.persistence;
+
+import java.sql.Timestamp;
+import java.sql.Types;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import com.teachdash.homework.domain.HomeworkItemView;
+import com.teachdash.homework.domain.HomeworkSummary;
+import com.teachdash.homework.domain.HomeworkView;
+
+@Repository
+public class HomeworkRepository {
+
+	private static final int LIST_LIMIT = 100;
+
+	/** An item of the course with the lesson it sits in. */
+	public record CourseItem(
+			UUID id,
+			UUID lessonId,
+			String type) {
+	}
+
+	/** A homework row without its items. */
+	public record Row(
+			UUID id,
+			String title,
+			String instruction,
+			LocalDate dueDate,
+			String status,
+			Instant createdAt,
+			Instant sentAt,
+			Instant completedAt,
+			String reviewComment,
+			Instant reviewCommentAt) {
+	}
+
+	private final JdbcClient jdbc;
+
+	HomeworkRepository(JdbcClient jdbc) {
+		this.jdbc = jdbc;
+	}
+
+	/** True when the student is assigned to the course; the assignment row stays locked FOR UPDATE until the commit. */
+	public boolean lockAssignmentForUpdate(UUID courseId, UUID studentId) {
+		return jdbc.sql("""
+				select student_id
+				from course_assignments
+				where course_id = :courseId and student_id = :studentId
+				for update
+				""")
+				.param("courseId", courseId)
+				.param("studentId", studentId)
+				.query(UUID.class)
+				.optional()
+				.isPresent();
+	}
+
+	/** True when the course is the teacher's and the student is assigned to it. */
+	public boolean assignmentExists(UUID teacherId, UUID courseId, UUID studentId) {
+		return jdbc.sql("""
+				select 1
+				from course_assignments a
+				join courses c on c.id = a.course_id
+				where a.course_id = :courseId and a.student_id = :studentId and c.teacher_id = :teacherId
+				""")
+				.param("courseId", courseId)
+				.param("studentId", studentId)
+				.param("teacherId", teacherId)
+				.query(Integer.class)
+				.optional()
+				.isPresent();
+	}
+
+	public Optional<CourseItem> findCourseItem(UUID courseId, UUID itemId) {
+		return jdbc.sql("""
+				select i.id, l.id as lesson_id, i.type
+				from items i
+				join parts p on p.id = i.part_id
+				join lessons l on l.id = p.lesson_id
+				where i.id = :itemId and l.course_id = :courseId
+				""")
+				.param("itemId", itemId)
+				.param("courseId", courseId)
+				.query((rs, rowNum) -> new CourseItem(
+						rs.getObject("id", UUID.class),
+						rs.getObject("lesson_id", UUID.class),
+						rs.getString("type")))
+				.optional();
+	}
+
+	public boolean isLessonOpen(UUID courseId, UUID studentId, UUID lessonId) {
+		return jdbc.sql("""
+				select 1
+				from lesson_access
+				where course_id = :courseId and student_id = :studentId and lesson_id = :lessonId
+				""")
+				.param("courseId", courseId)
+				.param("studentId", studentId)
+				.param("lessonId", lessonId)
+				.query(Integer.class)
+				.optional()
+				.isPresent();
+	}
+
+	/** True when the item is in a homework of the student in the course whose status is not completed. */
+	public boolean isItemInOpenHomework(UUID courseId, UUID studentId, UUID itemId) {
+		return jdbc.sql("""
+				select 1
+				from homework_items hi
+				join homework h on h.id = hi.homework_id
+				where h.course_id = :courseId and h.student_id = :studentId and hi.item_id = :itemId
+				  and h.status <> 'completed'
+				""")
+				.param("courseId", courseId)
+				.param("studentId", studentId)
+				.param("itemId", itemId)
+				.query(Integer.class)
+				.optional()
+				.isPresent();
+	}
+
+	public int countHomework(UUID courseId, UUID studentId) {
+		return jdbc.sql("select count(*) from homework where course_id = :courseId and student_id = :studentId")
+				.param("courseId", courseId)
+				.param("studentId", studentId)
+				.query(Integer.class)
+				.single();
+	}
+
+	public void insert(
+			UUID id,
+			UUID teacherId,
+			UUID courseId,
+			UUID studentId,
+			String title,
+			String instruction,
+			LocalDate dueDate,
+			Instant now) {
+		jdbc.sql("""
+				insert into homework (id, teacher_id, course_id, student_id, title, instruction, due_date, status,
+				                      created_at, updated_at)
+				values (:id, :teacherId, :courseId, :studentId, :title, :instruction, :dueDate, 'new', :now, :now)
+				""")
+				.param("id", id)
+				.param("teacherId", teacherId)
+				.param("courseId", courseId)
+				.param("studentId", studentId)
+				.param("title", title)
+				.param("instruction", instruction)
+				.param("dueDate", dueDate, Types.DATE)
+				.param("now", Timestamp.from(now))
+				.update();
+	}
+
+	public void insertItem(UUID homeworkId, UUID itemId, int position) {
+		jdbc.sql("insert into homework_items (homework_id, item_id, position) values (:homeworkId, :itemId, :position)")
+				.param("homeworkId", homeworkId)
+				.param("itemId", itemId)
+				.param("position", position)
+				.update();
+	}
+
+	/** The homework of the student in the course, only when the course is the teacher's. */
+	public Optional<HomeworkView> find(UUID teacherId, UUID courseId, UUID studentId, UUID homeworkId) {
+		return jdbc.sql("""
+				select h.id, h.title, h.instruction, h.due_date, h.status, h.created_at, h.sent_at, h.completed_at,
+				       h.review_comment, h.review_comment_at
+				from homework h
+				join courses c on c.id = h.course_id
+				where h.id = :homeworkId and h.course_id = :courseId and h.student_id = :studentId
+				  and c.teacher_id = :teacherId
+				""")
+				.param("homeworkId", homeworkId)
+				.param("courseId", courseId)
+				.param("studentId", studentId)
+				.param("teacherId", teacherId)
+				.query((rs, rowNum) -> new Row(
+						rs.getObject("id", UUID.class),
+						rs.getString("title"),
+						rs.getString("instruction"),
+						rs.getObject("due_date", LocalDate.class),
+						rs.getString("status"),
+						instant(rs.getTimestamp("created_at")),
+						instant(rs.getTimestamp("sent_at")),
+						instant(rs.getTimestamp("completed_at")),
+						rs.getString("review_comment"),
+						instant(rs.getTimestamp("review_comment_at"))))
+				.optional()
+				.map(row -> new HomeworkView(
+						row.id(),
+						row.title(),
+						row.instruction(),
+						row.dueDate(),
+						row.status(),
+						row.createdAt(),
+						row.sentAt(),
+						row.completedAt(),
+						row.reviewComment(),
+						row.reviewCommentAt(),
+						findItems(row.id())));
+	}
+
+	private List<HomeworkItemView> findItems(UUID homeworkId) {
+		return jdbc.sql("""
+				select i.id, l.id as lesson_id, l.title as lesson_title, i.type, i.title, hi.state
+				from homework_items hi
+				join items i on i.id = hi.item_id
+				join parts p on p.id = i.part_id
+				join lessons l on l.id = p.lesson_id
+				where hi.homework_id = :homeworkId
+				order by hi.position, i.id
+				""")
+				.param("homeworkId", homeworkId)
+				.query((rs, rowNum) -> new HomeworkItemView(
+						rs.getObject("id", UUID.class),
+						rs.getObject("lesson_id", UUID.class),
+						rs.getString("lesson_title"),
+						rs.getString("type"),
+						rs.getString("title"),
+						rs.getString("state")))
+				.list();
+	}
+
+	public List<HomeworkSummary> list(UUID courseId, UUID studentId) {
+		return jdbc.sql("""
+				select h.id, h.title, h.due_date, h.status, h.created_at,
+				       (select count(*) from homework_items hi where hi.homework_id = h.id) as item_count
+				from homework h
+				where h.course_id = :courseId and h.student_id = :studentId
+				order by h.created_at desc, h.id
+				limit :limit
+				""")
+				.param("courseId", courseId)
+				.param("studentId", studentId)
+				.param("limit", LIST_LIMIT)
+				.query((rs, rowNum) -> new HomeworkSummary(
+						rs.getObject("id", UUID.class),
+						rs.getString("title"),
+						rs.getObject("due_date", LocalDate.class),
+						rs.getString("status"),
+						rs.getInt("item_count"),
+						instant(rs.getTimestamp("created_at"))))
+				.list();
+	}
+
+	private static Instant instant(Timestamp timestamp) {
+		return timestamp == null ? null : timestamp.toInstant();
+	}
+}
