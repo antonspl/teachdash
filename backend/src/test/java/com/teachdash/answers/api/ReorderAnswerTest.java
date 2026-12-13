@@ -1,0 +1,299 @@
+package com.teachdash.answers.api;
+
+import static com.teachdash.answers.support.AnswerJson.jsonArray;
+import static com.teachdash.answers.support.AnswerJson.jsonStrings;
+import static com.teachdash.items.support.ReorderPayloads.entry;
+import static com.teachdash.items.support.ReorderPayloads.entryWithHint;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import com.teachdash.answers.support.ChoiceAnswersApiTest;
+import com.teachdash.items.domain.reorder.ReorderItemType;
+import com.teachdash.items.support.ReorderPayloads;
+import com.teachdash.media.support.LogCapture;
+import com.teachdash.support.TestClient;
+
+import io.restassured.response.Response;
+import tools.jackson.databind.JsonNode;
+
+/** item-reorder R4: a student answers a reorder item with the units of each entry in their order. */
+class ReorderAnswerTest extends ChoiceAnswersApiTest {
+
+	private static final String SENTENCES = ReorderPayloads.json(ReorderPayloads.payload("words",
+			entry("I", "like", "green", "apples"), entry("She", "reads", "books")));
+
+	private static final String SENTENCES_ANSWER = "[[\"I\", \"like\", \"green\", \"apples\"], [\"She\", \"reads\", \"books\"]]";
+
+	private static boolean logHolds(LogCapture capture, String ascii) {
+		return Pattern.compile("\\b" + Pattern.quote(ascii) + "\\b").matcher(capture.text()).find();
+	}
+
+	@Test
+	@DisplayName("[item-reorder/R4-S1] A correct reorder answer is correct, and the student reads its marks and accepted answers")
+	void aCorrectAnswerIsCorrect() {
+		// given a logged-in student "Anna Smith" assigned to the course "English B1" (en, en) with a lesson open holding the reorder item "Sentences" with hints, and the injected clock fixed
+		Open open = openItem("reorder", "Sentences", ReorderPayloads.json(ReorderPayloads.payload("words",
+				entryWithHint("Я люблю зелёные яблоки", "I", "like", "green", "apples"),
+				entry("She", "reads", "books"))));
+		TestClient anna = loggedInAs("anna@example.com");
+
+		// when Anna submits the entries in the stored order and then reads the answers of the lesson
+		Response submitted = submitRaw(anna, open.course(), open.lesson(), open.item(), body(SENTENCES_ANSWER));
+		Response read = studentReads(anna, open.course(), open.lesson());
+
+		// then the reorder type is checked automatically
+		assertTrue(new ReorderItemType().autoChecked());
+		// and the submit is 200 with exactly itemId, result and submittedAt, the result "correct" and no unit or hint in the body
+		assertSubmitted(submitted, open.item(), "correct");
+		submitted.then().body(not(containsString("apples"))).body(not(containsString("reads")))
+				.body(not(containsString("Я люблю")));
+		// and the read has one entry with the exact properties, marks and accepted answers
+		JsonNode entries = okEntries(read, 1);
+		assertStudentChoiceEntry(entries.get(0), open.item(), "correct", SENTENCES_ANSWER, false, SENTENCES_ANSWER,
+				"[\"correct\", \"correct\"]");
+	}
+
+	@Test
+	@DisplayName("[item-reorder/R4-S2] A partly wrong answer is wrong with a mark per entry, an unanswered entry is wrong, and a resubmit is checked again")
+	void aPartlyWrongAnswerIsWrongWithAMarkPerEntry() {
+		// given a logged-in student "Anna Smith" assigned to the course "English B1" (en, en) with a lesson open holding the reorder item "Sentences"
+		Open open = openItem("reorder", "Sentences", SENTENCES);
+		TestClient anna = loggedInAs("anna@example.com");
+		String she = "[\"She\", \"reads\", \"books\"]";
+
+		// when Anna submits four answers, reading after each
+		Response first = submitRaw(anna, open.course(), open.lesson(), open.item(),
+				body("[[\"like\", \"I\", \"green\", \"apples\"], " + she + "]"));
+		Response firstRead = studentReads(anna, open.course(), open.lesson());
+		testClock().advance(Duration.ofMinutes(1));
+		Response second = submitRaw(anna, open.course(), open.lesson(), open.item(), body("[null, " + she + "]"));
+		Response secondRead = studentReads(anna, open.course(), open.lesson());
+		Response third = submitRaw(anna, open.course(), open.lesson(), open.item(), body("[null, null]"));
+		Response thirdRead = studentReads(anna, open.course(), open.lesson());
+		testClock().advance(Duration.ofMinutes(1));
+		Response fourth = submitRaw(anna, open.course(), open.lesson(), open.item(), body(SENTENCES_ANSWER));
+		Response fourthRead = studentReads(anna, open.course(), open.lesson());
+
+		// then the four submits are 200 with the results wrong, wrong, wrong and correct
+		assertResults(List.of(first, second, third, fourth), open.item(), "wrong", "wrong", "wrong", "correct");
+		// and the first read has the result wrong, its marks and accepted answers
+		JsonNode firstEntries = okEntries(firstRead, 1);
+		assertStudentChoiceEntry(firstEntries.get(0), open.item(), "wrong",
+				"[[\"like\", \"I\", \"green\", \"apples\"], " + she + "]", false, SENTENCES_ANSWER,
+				"[\"wrong\", \"correct\"]");
+		// and the second read has the answer as sent and its marks
+		assertStudentChoiceEntry(okEntries(secondRead, 1).get(0), open.item(), "wrong", "[null, " + she + "]", false,
+				SENTENCES_ANSWER, "[\"wrong\", \"correct\"]");
+		// and the third read has the answer [null, null] and its marks
+		assertStudentChoiceEntry(okEntries(thirdRead, 1).get(0), open.item(), "wrong", "[null, null]", false,
+				SENTENCES_ANSWER, "[\"wrong\", \"wrong\"]");
+		// and the fourth read has the result correct, its marks and a later submittedAt
+		JsonNode fourthEntries = okEntries(fourthRead, 1);
+		assertStudentChoiceEntry(fourthEntries.get(0), open.item(), "correct", SENTENCES_ANSWER, false,
+				SENTENCES_ANSWER, "[\"correct\", \"correct\"]");
+		assertTrue(submittedAt(fourthEntries.get(0)).isAfter(submittedAt(firstEntries.get(0))));
+	}
+
+	@Test
+	@DisplayName("[item-reorder/R4-S3] In a Russian course the texts are compared exactly, so \"ё\" and \"е\" are different")
+	void inARussianCourseTheTextsAreComparedExactly() {
+		// given a logged-in student "Анна Иванова" in the course "Литература 9 класс" (ru, no target) with the reorder item "Буквы" with the mode "letters"
+		UUID teacher = createTeacher("a@example.com", TEACHER_PASSWORD);
+		Open open = openItemFor(teacher, "Литература 9 класс", "ru", null, "Анна Иванова", "anna.i@example.com",
+				"reorder", "Буквы", ReorderPayloads.json(ReorderPayloads.payload("letters",
+						entry("Ё", "ж"), entry("е", "л", "к", "а"))));
+		TestClient anna = loggedInAs("anna.i@example.com");
+
+		// when "Анна Иванова" submits the four answers and reads
+		Response first = submitRaw(anna, open.course(), open.lesson(), open.item(),
+				body("[[\"Ё\", \"ж\"], [\"к\", \"а\", \"е\", \"л\"]]"));
+		Response second = submitRaw(anna, open.course(), open.lesson(), open.item(),
+				body("[[\"Ё\", \"ж\"], [\"ё\", \"л\", \"к\", \"а\"]]"));
+		Response third = submitRaw(anna, open.course(), open.lesson(), open.item(),
+				body("[[\"Е\", \"ж\"], [\"е\", \"л\", \"к\", \"а\"]]"));
+		Response fourth = submitRaw(anna, open.course(), open.lesson(), open.item(),
+				body("[[\"Ё\", \"ж\"], [\"е\", \"л\", \"к\", \"а\"]]"));
+		Response read = studentReads(anna, open.course(), open.lesson());
+
+		// then the first submit is 200 wrong
+		assertSubmitted(first, open.item(), "wrong");
+		// and the second and the third are 400 at their entry
+		assertErrors(second, errors("answer[1]", "INVALID_FORMAT"));
+		assertErrors(third, errors("answer[0]", "INVALID_FORMAT"));
+		// and the fourth is 200 correct
+		assertSubmitted(fourth, open.item(), "correct");
+		// and the read has the fourth answer with its marks and accepted answers
+		String answer = "[[\"Ё\", \"ж\"], [\"е\", \"л\", \"к\", \"а\"]]";
+		assertStudentChoiceEntry(okEntries(read, 1).get(0), open.item(), "correct", answer, false, answer,
+				"[\"correct\", \"correct\"]");
+	}
+
+	@Test
+	@DisplayName("[item-reorder/R4-S4] A wrong number of entries, a non-list and a missing answer are refused")
+	void aWrongNumberOfEntriesANonListAndAMissingAnswerAreRefused() {
+		// given a logged-in student with an open lesson holding a reorder item with two entries
+		Open open = openItem("reorder", "Sentences", SENTENCES);
+		TestClient student = loggedInAs("anna@example.com");
+
+		// when the student submits the ten bodies
+		List<Response> responses = submitAll(student, open, open.item(),
+				body("[[\"I\", \"like\", \"green\", \"apples\"]]"),
+				body("[[\"I\", \"like\", \"green\", \"apples\"], [\"She\", \"reads\", \"books\"], [\"x\", \"y\"]]"),
+				body("[]"), body("\"I like green apples\""), body("5"), body("null"), "{}", "", "null",
+				body("[[\"x\", \"y\"], [\"She\", \"reads\", \"books\"], null]"));
+
+		// then the responses are 400 VALIDATION_FAILED with the errors exactly as listed
+		assertRejected(responses, List.of(
+				errors("answer", "TOO_SHORT"),
+				errors("answer", "TOO_LONG"),
+				errors("answer", "TOO_SHORT"),
+				errors("answer", "INVALID_TYPE"),
+				errors("answer", "INVALID_TYPE"),
+				errors("answer", "REQUIRED"),
+				errors("answer", "REQUIRED"),
+				errors("answer", "REQUIRED"),
+				errors("answer", "REQUIRED"),
+				errors("answer", "TOO_LONG", "answer[0]", "TOO_SHORT")));
+		// and answers has no row
+		assertEquals(0, countAnswers());
+	}
+
+	@Test
+	@DisplayName("[item-reorder/R4-S5] An inner value of the wrong type or length is refused at its entry without echo")
+	void anInnerValueOfTheWrongTypeOrLengthIsRefusedWithoutEcho() {
+		// given a logged-in student with an open lesson holding a reorder item with two entries, no answer yet, and the log output being captured
+		Open open = openItem("reorder", "Sentences", SENTENCES);
+		TestClient student = loggedInAs("anna@example.com");
+		String she = "[\"She\", \"reads\", \"books\"]";
+
+		try (LogCapture capture = new LogCapture()) {
+			// when the student submits the seven bodies
+			List<Response> responses = submitAll(student, open, open.item(),
+					body("[\"I like green apples\", " + she + "]"), body("[{}, 5]"),
+					body("[[\"I\", \"like\", \"green\", null], " + she + "]"),
+					body("[[\"I\", \"like\", \"green\", 4], [\"She\", \"reads\", true]]"),
+					body("[[\"I\", \"like\", \"green\"], " + she + "]"),
+					body("[[], [\"She\", \"reads\", \"books\", \"daily\"]]"),
+					body("[[\"I\", \"like\", \"green\", \"apples\", \"x\"], [\"She\"]]"));
+
+			// then every response is 400 with the errors exactly as listed, without a sent value
+			assertRejected(responses, List.of(
+					errors("answer[0]", "INVALID_TYPE"),
+					errors("answer[0]", "INVALID_TYPE", "answer[1]", "INVALID_TYPE"),
+					errors("answer[0]", "INVALID_TYPE"),
+					errors("answer[0]", "INVALID_TYPE", "answer[1]", "INVALID_TYPE"),
+					errors("answer[0]", "TOO_SHORT"),
+					errors("answer[0]", "TOO_SHORT", "answer[1]", "TOO_LONG"),
+					errors("answer[0]", "TOO_LONG", "answer[1]", "TOO_SHORT")), "daily", "I like green apples");
+			// and no captured log output contains a sent value
+			assertFalse(logHolds(capture, "daily"), "The log holds daily");
+			assertFalse(capture.text().contains("I like green apples"), "The log holds the sent sentence");
+			// and answers has no row
+			assertEquals(0, countAnswers());
+		}
+	}
+
+	@Test
+	@DisplayName("[item-reorder/R4-S6] Texts that are not the entry's units are refused, and equal units are interchangeable")
+	void textsThatAreNotTheEntrysUnitsAreRefused() {
+		// given a logged-in student with an open lesson holding a reorder item with the entries "to be or not to be" and "Yes No", no answer yet, and the log output being captured
+		Open open = openItem("reorder", "Choices", ReorderPayloads.json(ReorderPayloads.payload("words",
+				entry("to", "be", "or", "not", "to", "be"), entry("Yes", "No"))));
+		TestClient student = loggedInAs("anna@example.com");
+		String hamlet = jsonStrings("to", "be", "or", "not", "to", "be");
+
+		try (LogCapture capture = new LogCapture()) {
+			// when the student submits the four bad answers, then two good ones, and reads
+			List<Response> responses = submitAll(student, open, open.item(),
+					body(jsonArray(jsonStrings("to", "to", "or", "not", "to", "be"), jsonStrings("Yes", "No"))),
+					body(jsonArray(hamlet, jsonStrings("yes", "No"))),
+					body(jsonArray(hamlet, jsonStrings("Yes ", "No"))),
+					body(jsonArray(hamlet, jsonStrings("Yes", "Maybe"))),
+					body(jsonArray(jsonStrings("be", "to", "or", "not", "be", "to"), jsonStrings("No", "Yes"))),
+					body(jsonArray(hamlet, jsonStrings("Yes", "No"))));
+			Response read = studentReads(student, open.course(), open.lesson());
+
+			// then the four bad answers are 400 at their entry without a sent value
+			assertRejected(responses, List.of(
+					errors("answer[0]", "INVALID_FORMAT"),
+					errors("answer[1]", "INVALID_FORMAT"),
+					errors("answer[1]", "INVALID_FORMAT"),
+					errors("answer[1]", "INVALID_FORMAT")), "Maybe", "yes");
+			// and the fifth is 200 wrong and the sixth is 200 correct
+			assertSubmitted(responses.get(4), open.item(), "wrong");
+			assertSubmitted(responses.get(5), open.item(), "correct");
+			// and the read has the marks and accepted answers
+			String answer = jsonArray(hamlet, jsonStrings("Yes", "No"));
+			assertStudentChoiceEntry(okEntries(read, 1).get(0), open.item(), "correct", answer, false, answer,
+					"[\"correct\", \"correct\"]");
+			// and no captured log output contains a sent value, and answers has one row
+			assertFalse(capture.text().contains("Maybe"), "The log holds Maybe");
+			assertFalse(capture.text().contains("yes"), "The log holds yes");
+			assertEquals(1, countAnswers());
+		}
+	}
+
+	@Test
+	@DisplayName("[item-reorder/R4-S7] The marks and accepted answers come from the item as answered, after an edit")
+	void theMarksAndAcceptedAnswersComeFromTheItemAsAnswered() {
+		// given teacher A with the course "English B1" (en, en), Anna assigned and the reorder item "Sentences" answered with the second entry reversed
+		Open open = openItem("reorder", "Sentences", SENTENCES);
+		String answer = "[[\"I\", \"like\", \"green\", \"apples\"], [\"books\", \"reads\", \"She\"]]";
+		createAnswer(open.student(), open.item(), "wrong", answer);
+		// and teacher A edits the item to version 2 with the title "Sentences 2" and the first entry reversed
+		TestClient teacher = loggedInAs("a@example.com");
+		succeeds(teacher.patch(itemUrl(open.course(), open.lesson(), open.part(), open.item()),
+				editBody(1, "Sentences 2", ReorderPayloads.payload("words",
+						entry("apples", "green", "like", "I"), entry("books", "reads", "She")))));
+		TestClient anna = loggedInAs("anna@example.com");
+
+		// when teacher A reads Anna's answers of the lesson and Anna reads her own
+		Response teacherRead = teacherReads(teacher, open.course(), open.student(), open.lesson());
+		Response studentRead = studentReads(anna, open.course(), open.lesson());
+
+		// then the teacher's entry has the exact properties and the item as answered
+		assertTeacherChoiceEntry(okEntries(teacherRead, 1).get(0), open.item(), "wrong", answer, true,
+				SENTENCES_ANSWER, "[\"correct\", \"wrong\"]", "reorder", "Sentences", json(SENTENCES));
+		// and Anna's entry has the same marks and accepted answers from the snapshot
+		assertStudentChoiceEntry(okEntries(studentRead, 1).get(0), open.item(), "wrong", answer, true,
+				SENTENCES_ANSWER, "[\"correct\", \"wrong\"]");
+	}
+
+	@Test
+	@DisplayName("[item-reorder/R4-S8] A student answers only a reorder item of a lesson open for them, and only their own teacher's")
+	void aStudentAnswersOnlyAnItemOfAnOpenLessonOfTheirOwnTeacher() {
+		// given teacher A with Anna and the lessons "Greetings" (open) and "Food" (closed), and teacher B with "Борис" and an open lesson, each with a reorder item
+		Access access = accessFixture("reorder", SENTENCES);
+		TestClient anna = loggedInAs("anna@example.com");
+		TestClient boris = loggedInAs("boris@example.com");
+		TestClient teacher = loggedInAs("a@example.com");
+
+		// when Anna submits a valid answer to the item of "Food", to B's item with B's ids and to the item of "Greetings", "Борис" submits to A's item and teacher A submits to the item of "Greetings"
+		String answer = body(SENTENCES_ANSWER);
+		Response closedLesson = submitRaw(anna, access.a().course(), access.foodLesson(), access.foodItem(), answer);
+		Response otherTeachers = submitRaw(anna, access.b().course(), access.b().lesson(), access.b().item(), answer);
+		Response own = submitRaw(anna, access.a().course(), access.a().lesson(), access.a().item(), answer);
+		Response otherStudent = submitRaw(boris, access.a().course(), access.a().lesson(), access.a().item(), answer);
+		Response byTeacher = submitRaw(teacher, access.a().course(), access.a().lesson(), access.a().item(), answer);
+
+		// then the refusals are as listed and answers has only Anna's row for the item of "Greetings"
+		assertAccess(access, closedLesson, otherTeachers, own, otherStudent, byTeacher);
+
+		// and teacher B reading Anna's answers of "Greetings" gets the same 404 as the first
+		TestClient teacherB = loggedInAs("b@example.com");
+		Response teacherBReads = teacherReads(teacherB, access.a().course(), access.a().student(), access.a().lesson());
+		teacherBReads.then().statusCode(404);
+		assertEquals(bodyOf(closedLesson), bodyOf(teacherBReads));
+	}
+}

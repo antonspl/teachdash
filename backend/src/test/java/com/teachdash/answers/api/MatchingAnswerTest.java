@@ -1,0 +1,255 @@
+package com.teachdash.answers.api;
+
+import static com.teachdash.answers.support.AnswerJson.jsonStrings;
+import static com.teachdash.items.support.MatchingPayloads.pair;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import com.teachdash.answers.support.ChoiceAnswersApiTest;
+import com.teachdash.items.domain.matching.MatchingItemType;
+import com.teachdash.items.support.MatchingPayloads;
+import com.teachdash.media.support.LogCapture;
+import com.teachdash.support.TestClient;
+
+import io.restassured.response.Response;
+import tools.jackson.databind.JsonNode;
+
+/** item-matching R3: a student answers a matching item with the right chosen for each left item. */
+class MatchingAnswerTest extends ChoiceAnswersApiTest {
+
+	private static final String ANIMALS = MatchingPayloads.json(MatchingPayloads.payload(
+			pair("apple", "яблоко"), pair("dog", "собака"), pair("house", "дом")));
+
+	private static boolean logHolds(LogCapture capture, String ascii) {
+		return Pattern.compile("\\b" + Pattern.quote(ascii) + "\\b").matcher(capture.text()).find();
+	}
+
+	@Test
+	@DisplayName("[item-matching/R3-S1] A correct matching answer is correct, and the student reads its marks and accepted answers")
+	void aCorrectAnswerIsCorrect() {
+		// given a logged-in student "Anna Smith" assigned to the course "English B1" (en, en) of teacher A, with a lesson open holding the matching item "Animals" and the injected clock fixed
+		Open open = openItem("matching", "Animals", ANIMALS);
+		TestClient anna = loggedInAs("anna@example.com");
+
+		// when Anna submits the three rights in order and then reads the answers of the lesson
+		Response submitted = submitRaw(anna, open.course(), open.lesson(), open.item(),
+				body(jsonStrings("яблоко", "собака", "дом")));
+		Response read = studentReads(anna, open.course(), open.lesson());
+
+		// then the matching type is checked automatically
+		assertTrue(new MatchingItemType().autoChecked());
+		// and the submit is 200 with exactly itemId, result and submittedAt, the result "correct" and no right in the body
+		assertSubmitted(submitted, open.item(), "correct");
+		submitted.then().body(not(containsString("яблоко"))).body(not(containsString("собака")))
+				.body(not(containsString("дом")));
+		// and the read has one entry with the exact properties, marks and accepted answers
+		JsonNode entries = okEntries(read, 1);
+		assertStudentChoiceEntry(entries.get(0), open.item(), "correct", "[\"яблоко\", \"собака\", \"дом\"]", false,
+				"[[\"яблоко\"], [\"собака\"], [\"дом\"]]", "[\"correct\", \"correct\", \"correct\"]");
+	}
+
+	@Test
+	@DisplayName("[item-matching/R3-S2] A partly wrong answer is wrong with a mark per left item, an unanswered left item is wrong, and a resubmit is checked again")
+	void aPartlyWrongAnswerIsWrongWithAMarkPerLeftItem() {
+		// given a logged-in student "Anna Smith" assigned to the course "English B1" (en, en) with a lesson open holding the matching item "Animals"
+		Open open = openItem("matching", "Animals", ANIMALS);
+		TestClient anna = loggedInAs("anna@example.com");
+
+		// when Anna submits a swapped answer and reads, then an answer with nulls and reads, then the correct answer and reads
+		Response first = submitRaw(anna, open.course(), open.lesson(), open.item(),
+				body(jsonStrings("собака", "яблоко", "дом")));
+		Response firstRead = studentReads(anna, open.course(), open.lesson());
+		testClock().advance(Duration.ofMinutes(1));
+		Response second = submitRaw(anna, open.course(), open.lesson(), open.item(),
+				body("[null, \"собака\", null]"));
+		Response secondRead = studentReads(anna, open.course(), open.lesson());
+		testClock().advance(Duration.ofMinutes(1));
+		Response third = submitRaw(anna, open.course(), open.lesson(), open.item(),
+				body(jsonStrings("яблоко", "собака", "дом")));
+		Response thirdRead = studentReads(anna, open.course(), open.lesson());
+
+		// then the three submits are 200 with the results wrong, wrong and correct
+		assertResults(List.of(first, second, third), open.item(), "wrong", "wrong", "correct");
+		// and the first read has the result wrong, its marks and accepted answers
+		JsonNode firstEntries = okEntries(firstRead, 1);
+		assertStudentChoiceEntry(firstEntries.get(0), open.item(), "wrong", "[\"собака\", \"яблоко\", \"дом\"]", false,
+				"[[\"яблоко\"], [\"собака\"], [\"дом\"]]", "[\"wrong\", \"wrong\", \"correct\"]");
+		// and the second read has the answer as sent and its marks
+		JsonNode secondEntries = okEntries(secondRead, 1);
+		assertStudentChoiceEntry(secondEntries.get(0), open.item(), "wrong", "[null, \"собака\", null]", false,
+				"[[\"яблоко\"], [\"собака\"], [\"дом\"]]", "[\"wrong\", \"correct\", \"wrong\"]");
+		// and the third read has the result correct, its marks and a later submittedAt
+		JsonNode thirdEntries = okEntries(thirdRead, 1);
+		assertStudentChoiceEntry(thirdEntries.get(0), open.item(), "correct", "[\"яблоко\", \"собака\", \"дом\"]",
+				false, "[[\"яблоко\"], [\"собака\"], [\"дом\"]]", "[\"correct\", \"correct\", \"correct\"]");
+		assertTrue(submittedAt(thirdEntries.get(0)).isAfter(submittedAt(firstEntries.get(0))));
+	}
+
+	@Test
+	@DisplayName("[item-matching/R3-S3] In a Russian course the texts are compared exactly, so \"ё\" and \"е\" are different")
+	void inARussianCourseTheTextsAreComparedExactly() {
+		// given a logged-in student "Анна Иванова" in the course "Литература 9 класс" (ru, no target) with the matching item "Слова"
+		UUID teacher = createTeacher("a@example.com", TEACHER_PASSWORD);
+		Open open = openItemFor(teacher, "Литература 9 класс", "ru", null, "Анна Иванова", "anna.i@example.com",
+				"matching", "Слова", MatchingPayloads.json(MatchingPayloads.payload(
+						pair("Зверь", "ёж"), pair("Новогодняя", "ёлка"), pair("Обычная", "елка"))));
+		TestClient anna = loggedInAs("anna.i@example.com");
+
+		// when "Анна Иванова" submits the four answers and reads
+		Response first = submitRaw(anna, open.course(), open.lesson(), open.item(),
+				body(jsonStrings("ёж", "ёлка", "елка")));
+		Response second = submitRaw(anna, open.course(), open.lesson(), open.item(),
+				body(jsonStrings("ёж", "елка", "ёлка")));
+		Response third = submitRaw(anna, open.course(), open.lesson(), open.item(),
+				body(jsonStrings("еж", "ёлка", "елка")));
+		Response fourth = submitRaw(anna, open.course(), open.lesson(), open.item(),
+				body(jsonStrings("Ёж", "ёлка", "елка")));
+		Response read = studentReads(anna, open.course(), open.lesson());
+
+		// then the first submit is 200 correct, the second is 200 wrong
+		assertSubmitted(first, open.item(), "correct");
+		assertSubmitted(second, open.item(), "wrong");
+		// and the third and the fourth are 400 at answer[0] without the sent value
+		assertErrors(third, errors("answer[0]", "INVALID_FORMAT"), "еж");
+		assertErrors(fourth, errors("answer[0]", "INVALID_FORMAT"), "Ёж");
+		// and the read has the second answer with its marks and accepted answers
+		JsonNode entries = okEntries(read, 1);
+		assertStudentChoiceEntry(entries.get(0), open.item(), "wrong", "[\"ёж\", \"елка\", \"ёлка\"]", false,
+				"[[\"ёж\"], [\"ёлка\"], [\"елка\"]]", "[\"correct\", \"wrong\", \"wrong\"]");
+	}
+
+	@Test
+	@DisplayName("[item-matching/R3-S4] A wrong length, a non-list and a missing answer are refused")
+	void aWrongLengthANonListAndAMissingAnswerAreRefused() {
+		// given a logged-in student with an open lesson holding a matching item with three pairs
+		Open open = openItem("matching", "Animals", ANIMALS);
+		TestClient student = loggedInAs("anna@example.com");
+
+		// when the student submits the ten bodies
+		List<Response> responses = submitAll(student, open, open.item(),
+				body(jsonStrings("яблоко", "собака")), body(jsonStrings("яблоко", "собака", "дом", "дом")), body("[]"),
+				body("\"яблоко\""), body("5"), body("null"), "{}", "", "null",
+				body(jsonStrings("x", "собака", "дом", "y")));
+
+		// then the responses are 400 VALIDATION_FAILED with the errors exactly as listed
+		assertRejected(responses, List.of(
+				errors("answer", "TOO_SHORT"),
+				errors("answer", "TOO_LONG"),
+				errors("answer", "TOO_SHORT"),
+				errors("answer", "INVALID_TYPE"),
+				errors("answer", "INVALID_TYPE"),
+				errors("answer", "REQUIRED"),
+				errors("answer", "REQUIRED"),
+				errors("answer", "REQUIRED"),
+				errors("answer", "REQUIRED"),
+				errors("answer", "TOO_LONG", "answer[0]", "INVALID_FORMAT")));
+		// and answers has no row
+		assertEquals(0, countAnswers());
+	}
+
+	@Test
+	@DisplayName("[item-matching/R3-S5] An element that is not a right, a wrong JSON type and a repeated right are refused at the element without echo")
+	void anElementThatIsNotARightIsRefusedWithoutEcho() {
+		// given a logged-in student with an open lesson holding a matching item with three pairs, no answer yet, and the log output being captured
+		Open open = openItem("matching", "Animals", ANIMALS);
+		TestClient student = loggedInAs("anna@example.com");
+
+		try (LogCapture capture = new LogCapture()) {
+			// when the student submits the eleven bodies
+			List<Response> responses = submitAll(student, open, open.item(),
+					body("[5, \"собака\", \"дом\"]"), body("[true, {}, [\"яблоко\"]]"),
+					body(jsonStrings("cat", "собака", "дом")), body(jsonStrings("apple", "dog", "house")),
+					body(jsonStrings("Яблоко", "собака", "дом")), body(jsonStrings(" яблоко", "собака", "дом ")),
+					body(jsonStrings("", "собака", "дом")), body(jsonStrings("яблоко", "яблоко", "дом")),
+					body(jsonStrings("яблоко", "яблоко", "яблоко")), body(jsonStrings("дом", "собака", "дом")),
+					body("[\"яблоко\", null, \"яблоко\"]"));
+
+			// then every response is 400 with the errors exactly as listed and no sent value that is not a right
+			assertRejected(responses, List.of(
+					errors("answer[0]", "INVALID_TYPE"),
+					errors("answer[0]", "INVALID_TYPE", "answer[1]", "INVALID_TYPE", "answer[2]", "INVALID_TYPE"),
+					errors("answer[0]", "INVALID_FORMAT"),
+					errors("answer[0]", "INVALID_FORMAT", "answer[1]", "INVALID_FORMAT", "answer[2]",
+							"INVALID_FORMAT"),
+					errors("answer[0]", "INVALID_FORMAT"),
+					errors("answer[0]", "INVALID_FORMAT", "answer[2]", "INVALID_FORMAT"),
+					errors("answer[0]", "INVALID_FORMAT"),
+					errors("answer[1]", "INVALID_FORMAT"),
+					errors("answer[1]", "INVALID_FORMAT", "answer[2]", "INVALID_FORMAT"),
+					errors("answer[2]", "INVALID_FORMAT"),
+					errors("answer[2]", "INVALID_FORMAT")), "cat", "Яблоко", "apple");
+			// and no captured log output contains a sent value that is not a right
+			assertFalse(logHolds(capture, "cat"), "The log holds cat");
+			assertFalse(logHolds(capture, "apple"), "The log holds apple");
+			assertFalse(capture.text().contains("Яблоко"), "The log holds Яблоко");
+			// and answers has no row
+			assertEquals(0, countAnswers());
+		}
+	}
+
+	@Test
+	@DisplayName("[item-matching/R3-S6] The marks and accepted answers come from the item as answered, after an edit")
+	void theMarksAndAcceptedAnswersComeFromTheItemAsAnswered() {
+		// given teacher A with the course "English B1" (en, en), Anna assigned and the matching item "Animals" answered with a swap
+		Open open = openItem("matching", "Animals", ANIMALS);
+		createAnswer(open.student(), open.item(), "wrong", "[\"собака\", \"яблоко\", \"дом\"]");
+		// and teacher A edits the item to version 2 with the title "Pets" and other pairs
+		TestClient teacher = loggedInAs("a@example.com");
+		succeeds(teacher.patch(itemUrl(open.course(), open.lesson(), open.part(), open.item()),
+				editBody(1, "Pets", MatchingPayloads.payload(pair("apple", "собака"), pair("dog", "яблоко"),
+						pair("house", "дом")))));
+		TestClient anna = loggedInAs("anna@example.com");
+
+		// when teacher A reads Anna's answers of the lesson and Anna reads her own
+		Response teacherRead = teacherReads(teacher, open.course(), open.student(), open.lesson());
+		Response studentRead = studentReads(anna, open.course(), open.lesson());
+
+		// then the teacher's entry has the exact properties and the item as answered
+		JsonNode teacherEntries = okEntries(teacherRead, 1);
+		assertTeacherChoiceEntry(teacherEntries.get(0), open.item(), "wrong", "[\"собака\", \"яблоко\", \"дом\"]",
+				true, "[[\"яблоко\"], [\"собака\"], [\"дом\"]]", "[\"wrong\", \"wrong\", \"correct\"]", "matching",
+				"Animals", json(ANIMALS));
+		// and Anna's entry has the same marks and accepted answers from the snapshot
+		JsonNode studentEntries = okEntries(studentRead, 1);
+		assertStudentChoiceEntry(studentEntries.get(0), open.item(), "wrong", "[\"собака\", \"яблоко\", \"дом\"]",
+				true, "[[\"яблоко\"], [\"собака\"], [\"дом\"]]", "[\"wrong\", \"wrong\", \"correct\"]");
+	}
+
+	@Test
+	@DisplayName("[item-matching/R3-S7] A student answers only a matching item of a lesson open for them, and only their own teacher's")
+	void aStudentAnswersOnlyAnItemOfAnOpenLessonOfTheirOwnTeacher() {
+		// given teacher A with Anna and the lessons "Greetings" (open) and "Food" (closed), and teacher B with "Борис" and an open lesson, each with a matching item
+		Access access = accessFixture("matching", ANIMALS);
+		TestClient anna = loggedInAs("anna@example.com");
+		TestClient boris = loggedInAs("boris@example.com");
+		TestClient teacher = loggedInAs("a@example.com");
+
+		// when Anna submits a valid answer to the item of "Food", to B's item with B's ids and to the item of "Greetings", "Борис" submits to A's item and teacher A submits to the item of "Greetings"
+		String answer = body(jsonStrings("яблоко", "собака", "дом"));
+		Response closedLesson = submitRaw(anna, access.a().course(), access.foodLesson(), access.foodItem(), answer);
+		Response otherTeachers = submitRaw(anna, access.b().course(), access.b().lesson(), access.b().item(), answer);
+		Response own = submitRaw(anna, access.a().course(), access.a().lesson(), access.a().item(), answer);
+		Response otherStudent = submitRaw(boris, access.a().course(), access.a().lesson(), access.a().item(), answer);
+		Response byTeacher = submitRaw(teacher, access.a().course(), access.a().lesson(), access.a().item(), answer);
+
+		// then the refusals are as listed and answers has only Anna's row for the item of "Greetings"
+		assertAccess(access, closedLesson, otherTeachers, own, otherStudent, byTeacher);
+
+		// and teacher B reading Anna's answers of "Greetings" gets the same 404 as the first
+		TestClient teacherB = loggedInAs("b@example.com");
+		Response teacherBReads = teacherReads(teacherB, access.a().course(), access.a().student(), access.a().lesson());
+		teacherBReads.then().statusCode(404);
+		assertEquals(bodyOf(closedLesson), bodyOf(teacherBReads));
+	}
+}
