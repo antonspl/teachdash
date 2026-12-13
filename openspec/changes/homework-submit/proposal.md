@@ -2,7 +2,7 @@
 
 ## Clarifications
 
-Issue #423 (`homework-submit`). Run mode: unattended; the questions were delegated. Decisions 1 to 8 are the engineer's (the issue and the brief); D1 to D12 were decided by the orchestrator on the engineer's unattended delegation, each the option easiest to undo. The full clarify log is `.agents/reports/homework-submit/clarify.md`.
+Issue #423 (`homework-submit`). Run mode: unattended; the questions were delegated. Decisions 1 to 8 are the engineer's (the issue and the brief); D1 to D14 were decided by the orchestrator on the engineer's unattended delegation, each the option easiest to undo. The full clarify log is `.agents/reports/homework-submit/clarify.md`.
 
 1. Backend-only change. Capability `homework`: ADDED R4 (list and read), R5 (send), R6 (lock rules); `answers` R2, R8 and R15 MODIFIED, each copied in full from `openspec/specs/answers/spec.md` at the branch head, with the new scenarios numbered after the last there: R2-S16, R8-S16, R15-S12. [engineer]
 2. At most 3 ADDED requirements. Students never choose teachers; one teacher per student. [engineer]
@@ -24,6 +24,9 @@ Issue #423 (`homework-submit`). Run mode: unattended; the questions were delegat
 18. Q: Do 409 `HOMEWORK_LOCKED` and `HOMEWORK_NOT_SENDABLE` carry `errors`? A: No, like the other plain 409 codes (api-errors). Reason: the convention. Undo: add `errors`. [decided by the orchestrator on the engineer's unattended delegation, D10]
 19. Q: What code shape? A: A small public homework read component (lock state per item, by repository) that `answers` calls; the homework student read calls a new public `AnswerReadService` method that builds R8 entries for a set of items (the same `studentEntry` code) and a new public `StudentLessonService` per-item projection (the same `studentView` code). No service-to-service cycle. Reason: one code path for R8 and student-content R3. Undo: refactor. [decided by the orchestrator on the engineer's unattended delegation, D11]
 20. Q: What does a non-UUID `homeworkId` give? A: The existing path-id convention of the homework endpoints: the one identical 404. Reason: one convention. Undo: n/a. [decided by the orchestrator on the engineer's unattended delegation, D12]
+
+21. Q: Does the teacher's read of an answer (R9) carry `locked`? A: No. `locked` is only in the student's R8 entry; R9 is not modified (the issue reserves only R2, R8 and R15 of answers); R8 and the design say the shared builder adds `locked` for the student read only. Reason: smallest change, keeps R9-S1 as is. Undo: add `locked` to R9 in a later change. [decided by the orchestrator on the engineer's unattended delegation, D13]
+22. Q: What shows for the closed-lesson items in the homework read besides `content` and `answer`? A: `type`, `title` and `lessonTitle` stay (R4 says so). Reason: the issue hides only `content`; the titles are the teacher's labels the student saw in the list; nulling later is a narrowing, so this is the easiest to undo. Undo: null the title for a closed lesson. [decided by the orchestrator on the engineer's unattended delegation, D14]
 
 Stacking: this branch is stacked on `answer-review-history` (PR #660, issue #579), which is not merged yet. The draft PR targets `main` and shows the commits of #579 until #660 merges; this change's own range starts at d67c631f (the head of `answer-review-history` with `main` merged). The modified `answers` requirements are copied from that head, so R2 and R8 already hold `previous`.
 
