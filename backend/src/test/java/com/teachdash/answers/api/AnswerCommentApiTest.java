@@ -188,7 +188,8 @@ class AnswerCommentApiTest extends AnswerReviewApiTest {
 		List<Response> photos = new ArrayList<>();
 		List<Comment> stored = new ArrayList<>();
 		for (String form : forms) {
-			photos.add(put(a, photo, body("ok", form)));
+			testClock().advance(Duration.ofSeconds(1));
+			photos.add(put(a, photo, body("text " + stored.size(), form)));
 			stored.add(commentOf(a.studentId(), photo));
 		}
 
