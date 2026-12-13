@@ -2,7 +2,7 @@
 
 ### Requirement: R3 Move and delete an item from the editor head
 
-The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and "Down" move the selected item by one position and are disabled at the ends; "Delete" opens a plain confirmation dialog with the safe choice first and removes the item once confirmed. Each placement of the head and the focus after each action is a scenario.
+The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and "Down" move the selected item by one position and are disabled at the ends; "Delete" opens a confirmation dialog with the safe choice first and the affected-student line of web-content-structure R13-R15, and removes the item once confirmed. Each placement of the head and the focus after each action is a scenario.
 
 #### Scenario: web-content-items/R3-S1 The actions sit at the right of the title when they fit
 - **GIVEN** the editor column (the pane's inner width up to `--reading-width`) at 80rem and wider with enough width for the title block's minimum plus the buttons, an item "Theory" selected, UI language `en`
