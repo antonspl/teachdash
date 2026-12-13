@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { chooseLanguage, createTeacherAndLoginInUi } from './accounts'
+import { chooseLanguage, createTeacherAndLoginInUi, tabKey } from './accounts'
 import { settle } from './layout'
 
 // The current-part marker of the lesson tree (web-content-structure R19) against mocked
@@ -432,7 +432,9 @@ test('[web-content-structure/R19-S18] In Russian a 200-letter part title is mark
 })
 
 // 17 titles of 18 to 34 characters, words with spaces: some need one more line in 600.
-const phrase = 'Short dialogues at the market and in the shop'
+// Narrow letters keep each step under the 600 excess for text widths of about 140 to 166
+// CSS px, so this holds in the wider desktop links and the coarse-pointer phone links.
+const phrase = 'Short dialogues at little fruit stalls in town'
 const stepped: Part[] = Array.from({ length: 17 }, (_, index) => {
   const length = 18 + index
   let title = phrase.slice(0, length)
@@ -1216,6 +1218,7 @@ test('[web-content-structure/R20-S24] Keyboard order with "Add lesson" and "Rena
   page,
   playwright,
   baseURL,
+  browserName,
 }) => {
   // given "Greetings" (current, expanded) and "At the market", the parts "Vocabulary" and
   // "Dialogues" of "Greetings", both empty, and no item selected
@@ -1233,7 +1236,7 @@ test('[web-content-structure/R20-S24] Keyboard order with "Add lesson" and "Rena
     }
     const order: string[] = from === undefined ? [] : [from]
     for (let step = 0; step < 40; step++) {
-      await page.keyboard.press('Tab')
+      await page.keyboard.press(tabKey(browserName))
       order.push(await name())
       if (order[order.length - 1] === until) break
     }
@@ -1298,7 +1301,7 @@ test('[web-content-structure/R20-S24] Keyboard order with "Add lesson" and "Rena
     'At the market',
     en.lessons.add,
   ])
-  await page.keyboard.press('Tab')
+  await page.keyboard.press(tabKey(browserName))
   expect(['(none)', en.tree.close]).toContain(await name())
   await page.keyboard.press('Escape')
   await expect(drawer).toHaveCount(0)
@@ -1306,7 +1309,7 @@ test('[web-content-structure/R20-S24] Keyboard order with "Add lesson" and "Rena
   // when, in a third run at 360 CSS px, the teacher tabs from the top
   await openLesson(page, 360)
   const phone = await walk(en.parts.add)
-  await page.keyboard.press('Tab')
+  await page.keyboard.press(tabKey(browserName))
   const after = await page.evaluate(
     () =>
       document.activeElement?.closest('nav') !== null &&
