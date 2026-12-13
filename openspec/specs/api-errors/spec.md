@@ -83,8 +83,11 @@ only that field is listed. Rejected values MUST NOT be in the response.
 An `EMAIL_TAKEN`, `WRONG_PASSWORD` or `TITLE_TAKEN` response SHALL keep its status and
 code and carry `errors` with one entry whose code is the response code: field `email`
 for `EMAIL_TAKEN`, `currentPassword` for `WRONG_PASSWORD`, `title` for `TITLE_TAKEN`.
-Responses with any code other than `VALIDATION_FAILED`, `EMAIL_TAKEN`, `WRONG_PASSWORD`
-and `TITLE_TAKEN` MUST NOT carry `errors`.
+A `LESSON_NOT_OPEN`, `ITEM_NOT_ANSWERABLE` or `ITEM_IN_HOMEWORK` response of the homework
+create SHALL carry `errors` with one entry, field `itemIds[i]` (`i` the index of the first
+failing item) and the response code. Responses with any code other than `VALIDATION_FAILED`,
+`EMAIL_TAKEN`, `WRONG_PASSWORD`, `TITLE_TAKEN` and these three on the homework create
+MUST NOT carry `errors`.
 
 #### Scenario: api-errors/R2-S1 Taken email at teacher creation
 - **GIVEN** a logged-in admin and a teacher with email "t@example.com"
@@ -115,6 +118,11 @@ and `TITLE_TAKEN` MUST NOT carry `errors`.
 - **GIVEN** a logged-in teacher with a course titled "Грамматика"
 - **WHEN** the teacher creates a course titled " ГРАММАТИКА " with the instruction language "ru"
 - **THEN** the response is 409 with code `TITLE_TAKEN` and `errors` exactly `[{field: "title", code: "TITLE_TAKEN"}]`
+
+#### Scenario: api-errors/R2-S7 Homework create item rules name the failing item
+- **GIVEN** a logged-in teacher A with a student assigned to a course, a lesson open for them holding a gap-fill item, and a lesson closed for them holding a gap-fill item
+- **WHEN** teacher A creates a homework with `itemIds` [the open item, the closed item], and then sends `PUT` of the closed item to a homework of the student
+- **THEN** the create is 409 `LESSON_NOT_OPEN` with `errors` exactly `[{field: "itemIds[1]", code: "LESSON_NOT_OPEN"}]`, and the `PUT` is 409 `LESSON_NOT_OPEN` with no `errors` property
 
 ### Requirement: R3 A malformed path id is not found
 On every endpoint the caller is allowed to use, a path id that cannot be read as an id
