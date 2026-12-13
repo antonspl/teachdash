@@ -38,7 +38,7 @@ A test file outside these lists that needs an edit to an existing test is named 
 
 ## 3. Shots and live check
 
-- [ ] 3.1 Capture the shot list of design.md "UI design" (4 full screens, 2 before crops from `main`, 14 state crops: 7-20) in `frontend/screenshots/ui-lesson-builder-marks/` by `.agents/zshots.md`, and carry out the live-check items 1 to 14; record each state and item exercised, each not exercised and why. Proof: the PNGs and the results in the frontend-implementer's report and the PR block.
+- [x] 3.1 Capture the shot list of design.md "UI design" (4 full screens, 2 before crops from `main`, 14 state crops: 7-20) in `frontend/screenshots/ui-lesson-builder-marks/` by `.agents/zshots.md`, and carry out the live-check items 1 to 14; record each state and item exercised, each not exercised and why. Proof: the PNGs and the results in the frontend-implementer's report and the PR block.
 
 ## Workflow follow-up
 
