@@ -10,7 +10,7 @@ In the lesson tree, in place and in the drawer, the link of the part that holds 
 - **THEN** the tree's part link "Dialogues" has `aria-current="true"` and is shown in the text colour, weight 600, with the 3px accent bar over the guide line beside it
 - **AND** the part links "Vocabulary" and "Quiz" have no `aria-current` and stay muted and regular
 - **AND** the lesson link "Greetings" keeps `aria-current="page"`, and exactly one element in the tree has `aria-current="true"`
-- **AND** the part rows keep their height and nothing in the tree moves when the marker comes or goes
+- **AND** the part rows keep their height and nothing in the tree moves when the marker comes or goes, also for titles that wrap (R19-S19)
 
 #### Scenario: web-content-structure/R19-S2 The marker is not colour alone
 - **GIVEN** the marker on "Dialogues" (R19-S1)
@@ -104,6 +104,14 @@ In the lesson tree, in place and in the drawer, the link of the part that holds 
 - **WHEN** the tree is shown
 - **THEN** the long part link has `aria-current="true"` and the bar, wraps and is never truncated, and the tree has no horizontal scroll
 - **AND** «Лексика» has no `aria-current`, and no text in the tree is English
+- **AND** the long part link's row is as tall marked as unmarked, and the rows below it do not move when the marker comes or goes
+
+#### Scenario: web-content-structure/R19-S19 Titles near the wrap point keep the rows still
+- **GIVEN** the lesson "Greetings" with 17 parts, each with one item, whose titles are words with spaces stepped one character at a time from 18 to 34 characters, so that some of them need one more line in the tree in weight 600 than in regular; at 80rem and wider (the tree in place), and in a second run at 1024 CSS px (the drawer)
+- **WHEN** the teacher opens the page with no item selected, and then selects the item of each part in turn, at 1024 CSS px opening the drawer after each selection
+- **THEN** at every step every part link has the height and top edge it had with no item selected (within 1 CSS px), so no row below the marked part moves
+- **AND** the first line of the marked title stays where it was when the title turns 600, a title whose 600 form needs one more line keeps that line empty while it is not marked, and a single-line title stays vertically centred in its row
+- **AND** the marked link's accessible name and text are its title only: the bold copy that keeps the width is hidden from assistive technology
 
 ### Requirement: R20 Add a lesson from the tree and rename it from the head
 
@@ -132,7 +140,8 @@ Once the lessons have loaded, the tree SHALL show a quiet "Add lesson" button be
 - **WHEN** the teacher presses "Add lesson", enters "Past simple" and presses "Create lesson"
 - **THEN** the request body holds only `title` "Past simple", the dialog closes, and the tree shows "Past simple" as the last lesson row, placed by the `position` the response returned, collapsed (its chevron has `aria-expanded="false"`), with its link
 - **AND** the page stays on the open lesson: the address, the `h1`, the outline, the selected item, the editor pane and the marker on "Vocabulary" are unchanged
-- **AND** the status "Lesson “Past simple” added." is announced by the page's hidden status region (`role="status"`), and focus is on the "Add lesson" button
+- **AND** while the dialog is open the page's hidden status region (`role="status"`) is in the page and empty, also on the first create of the visit with no earlier item action; after the create it reads "Lesson “Past simple” added.", and focus is on the "Add lesson" button
+- **AND** in a further run a second create titled "Past simple" again (titles may repeat, R6-S5) empties the region when its dialog opens, and after that create the region reads "Lesson “Past simple” added." again
 - **AND** with the UI language `ru` the status reads «Урок «Прошедшее время» добавлен.» for the title «Прошедшее время»
 
 #### Scenario: web-content-structure/R20-S5 Cancel and Escape close the create dialog without a request
@@ -161,6 +170,7 @@ Once the lessons have loaded, the tree SHALL show a quiet "Add lesson" button be
 - **WHEN** the teacher presses the drawer's "Add lesson", and then creates the lesson "Past simple", and in further runs closes the dialog with Cancel and with Escape
 - **THEN** the create dialog opens over the open drawer with focus on Title
 - **AND** after the create the dialog closes, the drawer stays open and lists "Past simple" last, and focus is on the drawer's "Add lesson"
+- **AND** the status "Lesson “Past simple” added." is shown by a status region inside the drawer (`role="status"`, visually hidden), which is in the drawer and empty from the moment the drawer opens, because the page behind the drawer is inert (R9-S11); a second create with the same title from the same open drawer empties it when its dialog opens and then shows the status again
 - **AND** after Cancel or one Escape the dialog closes, the drawer stays open, and focus is on the drawer's "Add lesson"; a further Escape closes the drawer and focus returns to "Show lessons" (R9-S11)
 
 #### Scenario: web-content-structure/R20-S10 Focus never falls to the body when the drawer's "Add lesson" is gone
@@ -169,7 +179,7 @@ Once the lessons have loaded, the tree SHALL show a quiet "Add lesson" button be
 - **THEN** in both runs focus is on the in-place tree's "Add lesson", never on `<body>`
 - **AND** when the tree is hidden at that width (an earlier "Hide"), focus is on "Show lessons"
 - **AND** in a further run, where the window widens to 1280 CSS px and narrows back to 1024 CSS px while the dialog is open, so the drawer is closed and not reopened, focus is on "Show lessons" after the create and after Cancel
-- **AND** below 64rem focus goes to the `h1` (R20-S26)
+- **AND** below 64rem focus goes to the `h1` (R20-S26); for the in-place "Add lesson" and the head's "Rename" gone under their dialogs see R20-S28 and R20-S27
 
 #### Scenario: web-content-structure/R20-S11 Phones have no "Add lesson"
 - **GIVEN** the lesson page at 360 CSS px with its lessons loaded, in the outline view and in a second run in the editor view
@@ -189,11 +199,12 @@ Once the lessons have loaded, the tree SHALL show a quiet "Add lesson" button be
 - **THEN** in the outline view the first row under the title bar, before any banner and the parts, holds the quiet button with the pencil icon and the word "Rename", named "Rename: Greetings", with its label shown (never icon-only)
 - **AND** in the editor view there is no "Rename" button for the lesson
 
-#### Scenario: web-content-structure/R20-S14 "Rename" waits for the page and is absent on errors
+#### Scenario: web-content-structure/R20-S14 "Rename" waits for the page, keeps its row on a load error and is absent on not-found
 - **GIVEN** the course, lessons and parts requests held, in a second run the parts request failing with a server error, in a third run the lessons request failing with a server error, and in a fourth run the lesson not found (R9-S6)
 - **WHEN** the teacher opens the lesson page at 80rem and wider
 - **THEN** while held there is no "Rename" button and the space of its row under the `h1` is kept, so the outline content does not move down when it appears (R9-S3 holds)
-- **AND** in the second and third runs there is no "Rename" button until "Try again" has loaded the page, and in the fourth run there is none
+- **AND** in the second and third runs there is no "Rename" button while the load error is shown, the space of its row stays kept, so the alert starts where "Loading…" did, and "Rename" fills the kept row once "Try again" has loaded the page, with nothing under the `h1` moving
+- **AND** in the fourth run there is no "Rename" button and no kept row
 
 #### Scenario: web-content-structure/R20-S15 "Rename" opens the rename dialog with the current title
 - **GIVEN** the lesson "Greetings" loaded
@@ -206,6 +217,7 @@ Once the lessons have loaded, the tree SHALL show a quiet "Add lesson" button be
 - **THEN** the request body holds only `title` "Hello and goodbye", the dialog closes, the `h1` and the tree's lesson link read "Hello and goodbye", and the address is unchanged
 - **AND** the status "Lesson renamed to “Hello and goodbye”." is shown above the parts with `role="status"` in place of the earlier part status
 - **AND** focus is on "Rename", now named "Rename: Hello and goodbye"
+- **AND** the page replaces its history entry with the same path and search, whose router state `title` is now "Hello and goodbye" (the entry's other state kept), with no view change and no focus move, so a reload, or Back and then Forward to this entry, with the lessons request held shows "Hello and goodbye" in the `h1`, not "Greetings"
 - **AND** at 360 CSS px the title bar's `h1` reads the new title, and with the UI language `ru` and the new title «Привет и пока» the status reads «Урок переименован: «Привет и пока».»
 
 #### Scenario: web-content-structure/R20-S17 Cancel and Escape close the rename dialog without a change
@@ -262,6 +274,24 @@ Once the lessons have loaded, the tree SHALL show a quiet "Add lesson" button be
 - **WHEN** the window narrows to 900 CSS px while the dialog is open, so neither the drawer's "Add lesson", nor a tree, nor "Show lessons" is in the page, and the teacher then creates the lesson "Past simple", and in a second run presses Cancel
 - **THEN** in both runs the dialog stays open until the create or Cancel, then closes, and focus is on the lesson's `h1` "Greetings", never on `<body>`
 - **AND** after the create the page stays on "Greetings"
+
+#### Scenario: web-content-structure/R20-S27 Focus goes to the h1 when "Rename" leaves the page under its dialog
+- **GIVEN** the lesson "Greetings" at 1024 CSS px with `?item=d2` naming an item of "Dialogues", and the rename dialog opened from the head's "Rename"
+- **WHEN** the window narrows to 900 CSS px while the dialog is open, so the page shows the phone editor view, which has no "Rename", and the teacher then presses Cancel, and in a second run renames the lesson to "Hello and goodbye"
+- **THEN** in both runs the dialog stays open until Cancel or the save, then closes, and focus is on the lesson's `h1` in the title bar, never on `<body>`
+- **AND** after the save the `h1` reads "Hello and goodbye" and `?item=d2` stays
+
+#### Scenario: web-content-structure/R20-S28 Focus never falls to the body when the in-place "Add lesson" is gone
+- **GIVEN** the lesson "Greetings" with no item selected at 1280 CSS px, and the create dialog opened from the in-place tree's "Add lesson"
+- **WHEN** the window narrows to 1024 CSS px while the dialog is open, so the tree becomes a closed drawer, and the teacher then creates the lesson "Past simple", and in a second run presses Cancel; in two further runs the window narrows to 900 CSS px instead
+- **THEN** in the two runs at 1024 CSS px focus is on "Show lessons", and in the two runs at 900 CSS px focus is on the lesson's `h1` "Greetings", never on `<body>`
+- **AND** in every run the dialog stays open until the create or Cancel, and after a create the page stays on "Greetings"
+
+#### Scenario: web-content-structure/R20-S29 A lesson created during a held retry stays in the tree
+- **GIVEN** the parts request failed and the lessons loaded (R9-S5, first run), the tree listing "Greetings" and "At the market" with "Add lesson", and the teacher has pressed "Try again", whose lessons request is held and will answer "Greetings" and "At the market" only
+- **WHEN** the teacher creates the lesson "Past simple" from the tree, answered 201 at position 3, and then the held lessons request answers
+- **THEN** after that older answer the tree still lists "Past simple" as the last lesson row, placed by its `position`
+- **AND** once the retry has loaded the parts, the outline shows them and "Rename" fills its kept row (R20-S14)
 
 ## MODIFIED Requirements
 
