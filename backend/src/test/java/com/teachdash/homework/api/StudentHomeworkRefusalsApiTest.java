@@ -85,11 +85,12 @@ class StudentHomeworkRefusalsApiTest extends StudentHomeworkApiTest {
 		Response veraRead = readHomework(veraClient, vera.homework());
 		Response yanList = listHomework(yanClient);
 		Response yanRead = readHomework(yanClient, yan.homework());
-		// and teacher A, teacher B and the admin send the list and the read of Anna's, and the client sends both
+		// and teacher A and the admin send the list and the read of Anna's, deactivated teacher B and the client send both
 		List<Response> refused = List.of(
 				listHomework(teacherAClient), readHomework(teacherAClient, anna.homework()),
-				listHomework(teacherBClient), readHomework(teacherBClient, anna.homework()),
 				listHomework(admin), readHomework(admin, anna.homework()));
+		Response teacherBList = listHomework(teacherBClient);
+		Response teacherBRead = readHomework(teacherBClient, anna.homework());
 		Response visitorList = listHomework(visitor);
 		Response visitorRead = readHomework(visitor, anna.homework());
 		Response annaList = listHomework(annaClient);
@@ -104,8 +105,10 @@ class StudentHomeworkRefusalsApiTest extends StudentHomeworkApiTest {
 			response.then().body(not(containsString(BORIS_TITLE))).body(not(containsString(ANNA_TITLE)))
 					.body(not(containsString(BORIS_INSTRUCTION))).body(not(containsString(ANNA_INSTRUCTION)));
 		}
-		// and the teachers' and the admin's are 403 FORBIDDEN, the client's are 401 UNAUTHENTICATED
+		// and teacher A's and the admin's are 403 FORBIDDEN, deactivated teacher B's and the client's are 401 UNAUTHENTICATED
 		refused.forEach(StudentHomeworkRefusalsApiTest::assertForbidden);
+		assertUnauthenticated(teacherBList);
+		assertUnauthenticated(teacherBRead);
 		assertUnauthenticated(visitorList);
 		assertUnauthenticated(visitorRead);
 		// and Anna's list holds only her homework
