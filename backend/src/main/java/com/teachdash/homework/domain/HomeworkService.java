@@ -281,6 +281,7 @@ public class HomeworkService {
 		}
 		if (node.size() > HomeworkRules.MAX_ITEMS) {
 			errors.add(new FieldErrorDetail("itemIds", FieldErrorCodes.TOO_LONG));
+			return List.of();
 		}
 		List<UUID> ids = new ArrayList<>();
 		Set<UUID> seen = new HashSet<>();
