@@ -115,7 +115,7 @@ public class AnswerService {
 		return new Submitted(item.id(), result.code(), submittedAt);
 	}
 
-	private JsonNode parse(String body) {
+	JsonNode parse(String body) {
 		if (body.isBlank()) {
 			return mapper.nullNode();
 		}
