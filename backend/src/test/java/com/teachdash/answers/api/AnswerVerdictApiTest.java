@@ -448,7 +448,7 @@ class AnswerVerdictApiTest extends AnswersReadApiTest {
 		String sa = submittedAtOf(a.studentId(), a.item());
 		List<String> before = tableState();
 
-		// when teacher A sends the thirteen bodies in turn
+		// when teacher A sends the sixteen bodies in turn
 		List<String> bodies = List.of(
 				"{\"submittedAt\": \"" + sa + "\"}",
 				"{\"result\": null, \"submittedAt\": \"" + sa + "\"}",
@@ -462,7 +462,10 @@ class AnswerVerdictApiTest extends AnswersReadApiTest {
 				"{\"result\": \"wrong\", \"submittedAt\": 1767225600000}",
 				"{\"result\": \"wrong\", \"submittedAt\": \"2026-03-01\"}",
 				"{\"result\": \"bad\", \"submittedAt\": \"yesterday\"}",
-				"{\"result\": 1}");
+				"{\"result\": 1}",
+				"{\"result\": \"wrong\", \"submittedAt\": \"+300000-01-01T00:00:00Z\"}",
+				"{\"result\": \"wrong\", \"submittedAt\": \"-9999-01-01T00:00:00Z\"}",
+				"{\"result\": \"wrong\", \"submittedAt\": \"+999999999-01-01T00:00:00Z\"}");
 		List<Response> responses = new ArrayList<>();
 		for (String body : bodies) {
 			responses.add(put(a, body));
@@ -482,7 +485,10 @@ class AnswerVerdictApiTest extends AnswersReadApiTest {
 				List.of(error("submittedAt", "INVALID_FORMAT")),
 				List.of(error("submittedAt", "INVALID_FORMAT")),
 				List.of(error("result", "INVALID_FORMAT"), error("submittedAt", "INVALID_FORMAT")),
-				List.of(error("result", "INVALID_FORMAT"), error("submittedAt", "REQUIRED")));
+				List.of(error("result", "INVALID_FORMAT"), error("submittedAt", "REQUIRED")),
+				List.of(error("submittedAt", "INVALID_FORMAT")),
+				List.of(error("submittedAt", "INVALID_FORMAT")),
+				List.of(error("submittedAt", "INVALID_FORMAT")));
 		for (int i = 0; i < responses.size(); i++) {
 			assertErrors(responses.get(i), expected.get(i), SECRET_FAULT);
 		}
