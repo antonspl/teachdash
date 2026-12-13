@@ -123,7 +123,8 @@ public class AnswerRepository {
 				    answer = excluded.answer,
 				    item_version = excluded.item_version,
 				    item_snapshot = excluded.item_snapshot,
-				    submitted_at = excluded.submitted_at
+				    submitted_at = excluded.submitted_at,
+				    checked_at = null
 				""")
 				.param("studentId", studentId)
 				.param("itemId", item.id())

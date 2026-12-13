@@ -36,7 +36,7 @@ class AnswerReadController {
 						a.itemChanged(),
 						a.acceptedAnswers(),
 						a.marks(),
-						null))
+						a.checkedAt()))
 				.toList();
 	}
 
@@ -56,7 +56,7 @@ class AnswerReadController {
 						a.itemChanged(),
 						a.acceptedAnswers(),
 						a.marks(),
-						null,
+						a.checkedAt(),
 						new TeacherAnswerResponse.Item(a.item().type(), a.item().title(), a.item().payload())))
 				.toList();
 	}
