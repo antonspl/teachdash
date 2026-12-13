@@ -66,7 +66,19 @@ public interface ItemType<P> {
 	 * The accepted answers of an answered item as one list of strings per gap, or null for a type without a
 	 * projection.
 	 */
-	default List<List<String>> acceptedAnswers(P payload) {
+	default List<List<String>> acceptedAnswers(P payload, JsonNode answer) {
+		return null;
+	}
+
+	// STUB: pass 2 adds the overrides; a type with no overrides is not auto-checked.
+	/** Whether the answers of this type are checked automatically. */
+	default boolean autoChecked() {
+		return false;
+	}
+
+	// STUB: pass 2 adds the overrides; a type with no overrides has no marks.
+	/** The result of each unit of the answer, or null for a type without units. */
+	default List<AnswerResult> marks(P payload, JsonNode answer, AnswerContext context) {
 		return null;
 	}
 }

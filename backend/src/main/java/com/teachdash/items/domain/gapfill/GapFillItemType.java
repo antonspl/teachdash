@@ -185,7 +185,7 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 	}
 
 	@Override
-	public List<List<String>> acceptedAnswers(GapFillPayload payload) {
+	public List<List<String>> acceptedAnswers(GapFillPayload payload, JsonNode answer) {
 		if (payload == null || payload.segments() == null || payload.segments().isEmpty()) {
 			throw corrupt();
 		}

@@ -51,17 +51,19 @@ class TeacherAnswersTest extends AnswersReadApiTest {
 		// then the response is 200 with no-store and three entries in position order
 		JsonNode entries = okEntries(response, 3);
 		// and "Cats" is wrong with the answer and the item as stored, key included
-		assertTeacherEntry(entries.get(0), cats, "wrong", strings("kitty", "dog"), false, "gap-fill", "Cats",
+		assertTeacherEntry(entries.get(0), cats, "wrong", strings("kitty", "dog"), false,
+				perGap(new String[] { "cat", "kitty" }, new String[] { "mat", "rug" }), strings("correct", "wrong"),
+				"gap-fill", "Cats",
 				json(readItem(cats).payload()));
 		// and the voice item is unchecked with a null title and a payload without text
-		assertTeacherEntry(entries.get(1), voice, "unchecked", voiceAnswer(recording), false, "voice-recording", null,
+		assertTeacherEntry(entries.get(1), voice, "unchecked", voiceAnswer(recording), false, null, null,
+				"voice-recording", null,
 				json(VOICE_NO_TEXT));
 		assertFalse(entries.get(1).get("item").get("payload").has("text"));
 		// and the photo item is unchecked with its files
-		assertTeacherEntry(entries.get(2), photo, "unchecked", photoAnswer(photos), false, "photo-answer",
+		assertTeacherEntry(entries.get(2), photo, "unchecked", photoAnswer(photos), false, null, null,
+				"photo-answer",
 				"Photo of your room", json(PHOTO_PAYLOAD));
-		// and no entry has acceptedAnswers
-		response.then().body(not(containsString("acceptedAnswers")));
 	}
 
 	@Test
@@ -93,9 +95,11 @@ class TeacherAnswersTest extends AnswersReadApiTest {
 
 		// then the entries are "Дом" unchanged and "Лес" as it was answered, with itemChanged true
 		JsonNode entries = okEntries(response, 2);
-		assertTeacherEntry(entries.get(0), house, "correct", strings("кот"), false, "gap-fill", "Дом", houseAsAnswered);
-		assertTeacherEntry(entries.get(1), forest, "correct", strings("ёлка", "ёж"), true, "gap-fill", "Лес",
-				forestAsAnswered);
+		assertTeacherEntry(entries.get(0), house, "correct", strings("кот"), false,
+				perGap(new String[] { "кот" }), strings("correct"), "gap-fill", "Дом", houseAsAnswered);
+		assertTeacherEntry(entries.get(1), forest, "correct", strings("ёлка", "ёж"), true,
+				perGap(new String[] { "ёлка" }, new String[] { "Ёж", "ёж" }), strings("correct", "correct"),
+				"gap-fill", "Лес", forestAsAnswered);
 		// and neither the new title nor the new gap is shown
 		response.then().body(not(containsString("Бор"))).body(not(containsString("сосна")));
 	}
@@ -119,7 +123,8 @@ class TeacherAnswersTest extends AnswersReadApiTest {
 
 		// then the three responses are 200 with the same one entry
 		JsonNode entries = okEntries(closed, 1);
-		assertTeacherEntry(entries.get(0), open.item(), "wrong", strings("dog"), false, "gap-fill", "Cats",
+		assertTeacherEntry(entries.get(0), open.item(), "wrong", strings("dog"), false,
+				perGap(new String[] { "cat" }), strings("wrong"), "gap-fill", "Cats",
 				json(readItem(open.item()).payload()));
 		assertEquals(entries, okEntries(opened, 1));
 		assertEquals(entries, okEntries(closedAgain, 1));

@@ -74,13 +74,13 @@ public class AnswerReadService {
 				mapper.readTree(row.answer()),
 				row.submittedAt(),
 				row.itemChanged(),
-				acceptedAnswers(row.itemType(), payload));
+				acceptedAnswers(row.itemType(), payload, mapper.readTree(row.answer())));
 	}
 
-	private <P> List<List<String>> acceptedAnswers(String typeCode, JsonNode payload) {
+	private <P> List<List<String>> acceptedAnswers(String typeCode, JsonNode payload, JsonNode answer) {
 		@SuppressWarnings("unchecked")
 		ItemType<P> type = (ItemType<P>) registry.find(typeCode).orElseThrow();
-		return type.acceptedAnswers(mapper.convertValue(payload, type.payloadClass()));
+		return type.acceptedAnswers(mapper.convertValue(payload, type.payloadClass()), answer);
 	}
 
 	private TeacherAnswer teacherEntry(AnswerRow row) {
