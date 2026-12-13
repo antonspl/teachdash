@@ -14,7 +14,7 @@
 - [x] 3.1 Extract the comment-text rule of `AnswerCommentService.textCode` into one shared helper and use it from `AnswerCommentService` (design decision 4). Done when the `answers` R12 tests still pass unchanged.
 - [x] 3.2 `HomeworkRepository`, `lockAssignmentForUpdate`, `HomeworkRules` and `HomeworkService` for `POST`, `GET` (list and one): locks in the order of design decision 5, the 404 scoping, input validation with `@Title` (blank is `REQUIRED`), the shared text helper and the date and `itemIds` rules, the 409 rules with `errors` at `itemIds[i]`, positions, the list. Done when the scenarios of R1 and R3-S1 to R3-S7 for create pass.
 - [x] 3.3 `PATCH`, the item `PUT` and `DELETE`, `DELETE` of a homework, the removal of the last item with 204, `updated_at`, and `HOMEWORK_LOCKED` (design decisions 6 to 8). Done when the scenarios of R2 and R3-S2 to R3-S8 pass, the trigger and cascade scenarios R2-S6 to R2-S10 included.
-- [ ] 3.4 Full backend test suite is green; `./gradlew spotlessApply` has been run; no instruction, title or text of a homework is in any log call.
+- [x] 3.4 Full backend test suite is green; `./gradlew spotlessApply` has been run; no instruction, title or text of a homework is in any log call.
 
 ## Workflow follow-up
 
