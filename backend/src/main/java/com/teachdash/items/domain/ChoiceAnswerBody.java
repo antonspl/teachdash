@@ -9,7 +9,7 @@ import com.teachdash.common.FieldErrorDetail;
 
 import tools.jackson.databind.JsonNode;
 
-/** The body rules shared by the types whose answer is one element per unit (dropdown, test, true-false). */
+/** The body rules shared by the types whose answer is one element per unit (dropdown, test, true-false, numeric, word-box). */
 public final class ChoiceAnswerBody {
 
 	private ChoiceAnswerBody() {
@@ -18,8 +18,8 @@ public final class ChoiceAnswerBody {
 	/**
 	 * Validates {@code {answer: [...]}} against the unit count. A null element is an unanswered unit and is accepted;
 	 * {@code elementError} returns the error code of a non-null element of the given unit, or null; elements past the
-	 * unit count get only the count error. The errors never
-	 * hold a sent value.
+	 * unit count get only the count error. The errors never hold a
+	 * sent value.
 	 */
 	public static AnswerValidation validate(JsonNode body, int units,
 			BiFunction<Integer, JsonNode, String> elementError) {

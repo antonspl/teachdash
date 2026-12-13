@@ -15,8 +15,8 @@
 
 - [x] 3.1 Numeric: `answerable()` and `autoChecked()` true, `validateAnswer` through `ChoiceAnswerBody` with the element rule, exact-decimal `check`, `marks` and `acceptedAnswers` (design decisions 3, 4, 7). Done when the scenarios of item-numeric R3 pass at the submit, student and teacher endpoints.
 - [x] 3.2 Free-text: `answerable()` true, its own `validateAnswer`, `check` always `UNCHECKED` (design decisions 2, 5). Done when the scenarios of item-free-text R3 pass.
-- [ ] 3.3 Word-box: `answerable()`, `autoChecked()` and `comparesText()` true, `validateAnswer` through `ChoiceAnswerBody`, per-gap normalised `check`, `marks` and `acceptedAnswers` (design decisions 3, 6, 7); update the Javadoc of `ChoiceAnswerBody`. Done when the scenarios of item-gap-fill-word-box R3 pass and the gap-fill scenarios (answers R4) are unchanged.
-- [ ] 3.4 Full backend test suite is green; `./gradlew spotlessApply` has been run.
+- [x] 3.3 Word-box: `answerable()`, `autoChecked()` and `comparesText()` true, `validateAnswer` through `ChoiceAnswerBody`, per-gap normalised `check`, `marks` and `acceptedAnswers` (design decisions 3, 6, 7); update the Javadoc of `ChoiceAnswerBody`. Done when the scenarios of item-gap-fill-word-box R3 pass and the gap-fill scenarios (answers R4) are unchanged.
+- [x] 3.4 Full backend test suite is green; `./gradlew spotlessApply` has been run.
 
 ## Workflow follow-up
 
