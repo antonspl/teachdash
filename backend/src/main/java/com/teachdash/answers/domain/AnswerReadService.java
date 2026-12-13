@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import com.teachdash.answers.persistence.AnswerReadRepository;
@@ -55,6 +56,11 @@ public class AnswerReadService {
 		List<AnswerRow> rows = answers.findForTeacher(teacherId, courseId, studentId, lessonId);
 		ReadContext context = readContext(rows, studentId, courseId);
 		return project(rows, studentId, row -> teacherEntry(row, context));
+	}
+
+	/** STUB (pass 1): answers 501 until the list is implemented. */
+	public void readUnchecked(UUID teacherId, UUID courseId, UUID studentId) {
+		throw new ApiException(HttpStatus.NOT_IMPLEMENTED, "NOT_IMPLEMENTED");
 	}
 
 	/**

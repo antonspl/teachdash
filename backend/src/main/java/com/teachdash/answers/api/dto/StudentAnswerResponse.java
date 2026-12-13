@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import tools.jackson.databind.JsonNode;
 
 public record StudentAnswerResponse(
@@ -14,5 +16,8 @@ public record StudentAnswerResponse(
 		boolean itemChanged,
 		List<List<String>> acceptedAnswers,
 		List<String> marks,
-		Instant checkedAt) {
+		Instant checkedAt,
+		// STUB (answers-comment pass 1): not serialised until pass 2 reads the comment columns
+		@JsonIgnore String comment,
+		@JsonIgnore Instant commentedAt) {
 }

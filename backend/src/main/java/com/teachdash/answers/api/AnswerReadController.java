@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.teachdash.answers.api.dto.StudentAnswerResponse;
 import com.teachdash.answers.api.dto.TeacherAnswerResponse;
+import com.teachdash.answers.api.dto.UncheckedAnswerResponse;
 import com.teachdash.answers.domain.AnswerReadService;
 
 @RestController
@@ -36,7 +37,9 @@ class AnswerReadController {
 						a.itemChanged(),
 						a.acceptedAnswers(),
 						a.marks(),
-						a.checkedAt()))
+						a.checkedAt(),
+						null,
+						null))
 				.toList();
 	}
 
@@ -57,7 +60,19 @@ class AnswerReadController {
 						a.acceptedAnswers(),
 						a.marks(),
 						a.checkedAt(),
+						null,
+						null,
 						new TeacherAnswerResponse.Item(a.item().type(), a.item().title(), a.item().payload())))
 				.toList();
+	}
+
+	/** STUB (pass 1): answers 501 through the stub service. */
+	@GetMapping("/api/teacher/courses/{courseId}/students/{studentId}/answers/unchecked")
+	List<UncheckedAnswerResponse> uncheckedAnswers(
+			@PathVariable UUID courseId,
+			@PathVariable UUID studentId,
+			Principal principal) {
+		answers.readUnchecked(UUID.fromString(principal.getName()), courseId, studentId);
+		return List.of();
 	}
 }
