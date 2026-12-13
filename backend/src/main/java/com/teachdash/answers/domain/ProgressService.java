@@ -53,6 +53,17 @@ public class ProgressService {
 		return new Progress(lessons, total(lessons));
 	}
 
+	/** Lessons that are not open keep their row, but add nothing to the total. */
+	public Progress readForStudent(UUID studentId, UUID courseId) {
+		if (!answers.studentAssigned(studentId, courseId)) {
+			throw ApiException.notFound();
+		}
+		List<LessonProgress> lessons = answers.countByLesson(studentId, courseId, registry.answerableCodes()).stream()
+				.map(row -> new LessonProgress(row.lessonId(), row.title(), row.position(), row.open(), counts(row)))
+				.toList();
+		return new Progress(lessons, total(lessons.stream().filter(LessonProgress::open).toList()));
+	}
+
 	private static Counts counts(LessonCountsRow row) {
 		return new Counts(
 				row.answerable(),
