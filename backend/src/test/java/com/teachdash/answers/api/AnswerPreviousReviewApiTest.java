@@ -12,7 +12,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
@@ -187,8 +187,8 @@ class AnswerPreviousReviewApiTest extends AnswerReviewApiTest {
 		return submitRaw(client, open.course(), open.lesson(), item, idsBody(photo.id()));
 	}
 
-	private static Instant instantOf(JsonNode node) {
-		return node.isNull() ? null : OffsetDateTime.parse(node.asString()).toInstant();
+	private static String formatted(Instant instant) {
+		return instant == null ? null : DateTimeFormatter.ISO_INSTANT.format(instant);
 	}
 
 	private static String textOf(JsonNode node) {
@@ -199,14 +199,11 @@ class AnswerPreviousReviewApiTest extends AnswerReviewApiTest {
 		JsonNode previous = entry.get("previous");
 		assertNotNull(previous, "the entry has no property previous");
 		assertEquals(PREVIOUS_ENTRY, names(previous));
-		assertEquals(
-				expected,
-				new Previous(
-						textOf(previous.get("result")),
-						instantOf(previous.get("checkedAt")),
-						textOf(previous.get("comment")),
-						instantOf(previous.get("commentedAt")),
-						instantOf(previous.get("answerSubmittedAt"))));
+		assertEquals(expected.result(), textOf(previous.get("result")));
+		assertEquals(formatted(expected.checkedAt()), textOf(previous.get("checkedAt")));
+		assertEquals(expected.comment(), textOf(previous.get("comment")));
+		assertEquals(formatted(expected.commentedAt()), textOf(previous.get("commentedAt")));
+		assertEquals(formatted(expected.submittedAt()), textOf(previous.get("answerSubmittedAt")));
 	}
 
 	@Test

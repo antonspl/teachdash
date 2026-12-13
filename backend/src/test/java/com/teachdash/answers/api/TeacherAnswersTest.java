@@ -66,9 +66,10 @@ class TeacherAnswersTest extends AnswersReadApiTest {
 		assertTeacherEntry(entries.get(2), photo, "unchecked", photoAnswer(photos), false, null, null,
 				"photo-answer",
 				"Photo of your room", json(PHOTO_PAYLOAD));
-		// and checkedAt, comment and commentedAt are null in all three
+		// and checkedAt, comment, commentedAt and previous are null in all three
 		assertCheckedAtNull(entries);
 		assertCommentNull(entries);
+		assertPreviousNull(entries);
 	}
 
 	@Test

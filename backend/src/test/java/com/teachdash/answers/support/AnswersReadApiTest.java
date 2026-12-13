@@ -112,6 +112,14 @@ public abstract class AnswersReadApiTest extends PhotoAnswersApiTest {
 		}
 	}
 
+	/** No entry has a kept review: previous is present and null in each. */
+	protected static void assertPreviousNull(JsonNode entries) {
+		for (JsonNode entry : entries) {
+			assertTrue(entry.has("previous"));
+			assertTrue(entry.get("previous").isNull());
+		}
+	}
+
 	/** No entry has a comment: comment and commentedAt are present and null in each. */
 	protected static void assertCommentNull(JsonNode entries) {
 		for (JsonNode entry : entries) {
