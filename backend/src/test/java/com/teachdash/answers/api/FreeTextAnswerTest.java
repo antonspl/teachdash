@@ -137,7 +137,7 @@ class FreeTextAnswerTest extends ChoiceAnswersApiTest {
 		assertErrors(responses.get(0), errors("answer", "TOO_SHORT"), "abcd");
 		assertErrors(responses.get(3), errors("answer", "TOO_LONG"), "abcdefghijk");
 		assertErrors(responses.get(6), errors("answer", "TOO_LONG"), EMOJI);
-		assertErrors(responses.get(7), errors("answer", "TOO_SHORT"));
+		assertErrors(responses.get(7), errors("answer", "TOO_SHORT"), "a\u0000", "a\\u0000");
 		assertErrors(responses.get(8), errors("answer", "TOO_LONG"), "abcdefghijk");
 		// and the others are 200, and the stored answer is the five-emoji string
 		for (int accepted : new int[] { 1, 2, 4, 5 }) {
