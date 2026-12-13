@@ -34,14 +34,14 @@ A submit over an answer with a verdict of the teacher (`checked_at` set) or a co
 - **THEN** `previous_result` is `correct`, `previous_checked_at` is the second verdict time, `previous_comment` and `previous_commented_at` are null (the comment "First" is gone), and `previous_submitted_at` equals T2
 
 #### Scenario: answers/R21-S7 A verdict taken back before the resubmit leaves no verdict part, and a row with nothing left changes nothing
-- **GIVEN** a logged-in student with a lesson open for them holding two voice-recording items, "Hello" and "Bye", each answered at T1 with the verdict `correct` set; the comment "Keep" is set on "Hello" only, and the teacher then takes both verdicts back with `DELETE .../answer/verdict`; "Bye" has no `previous_*`
+- **GIVEN** a logged-in student with a lesson open for them holding two voice-recording items, "Hello" and "Bye", each answered at T1 with the verdict `correct` set; the comment "Keep" is set on "Hello" only, and the teacher then takes both verdicts back with `DELETE .../answer/verdict`; "Bye" had been answered once before at T0 with the verdict `wrong`, so it holds a kept `previous_*` (`previous_result` `wrong`, `previous_submitted_at` T0) from that earlier loop, and "Hello" has none
 - **WHEN** the student submits to "Hello" and to "Bye"
-- **THEN** "Hello" has `previous_comment` "Keep" with its time and `previous_submitted_at` equal to T1, and `previous_result` and `previous_checked_at` null; "Bye" has all five `previous_*` null
+- **THEN** "Hello" has `previous_comment` "Keep" with its time and `previous_submitted_at` equal to T1, and `previous_result` and `previous_checked_at` null; "Bye" has the five `previous_*` unchanged (`previous_result` `wrong`, `previous_submitted_at` T0)
 
-#### Scenario: answers/R21-S8 A verdict or a comment racing a submit ends with one outcome and never a 500
-- **GIVEN** a logged-in student with a lesson open for them holding a voice-recording item answered at T1 with no review, and the test holding its own database transactions (no production hook)
-- **WHEN** in the first case the test holds an uncommitted write of the verdict `wrong` on the row, sends the submit, waits until `pg_blocking_pids` shows the submit waiting (no sleep), commits the verdict and waits for the submit; in the second case the submit completes first and then the teacher sends the verdict `PUT` with the `submittedAt` read before the submit
-- **THEN** in the first case the submit is 200 and the row has the new answer, no current verdict and `previous_result` `wrong` with `previous_submitted_at` equal to T1; in the second case the verdict is 409 `ANSWER_CHANGED`, the row has no current verdict and its `previous_*` are unchanged; no response is 500
+#### Scenario: answers/R21-S8 A verdict racing a submit, and a comment racing a submit, each end with one outcome and never a 500
+- **GIVEN** a logged-in student with a lesson open for them holding a voice-recording item answered at T1 with no review (a second such answered item for the comment case), and the test holding its own database transactions (no production hook)
+- **WHEN** in the first case the test holds an uncommitted write of the verdict `wrong` on the row, sends the submit, waits until `pg_blocking_pids` shows the submit waiting (no sleep), commits the verdict and waits for the submit; in the second case, on a fresh answered row with no review, the same with an uncommitted comment write "Keep" in place of the verdict; in the third case the submit completes first and then the teacher sends the verdict `PUT` with the `submittedAt` read before the submit
+- **THEN** in the first case the submit is 200 and the row has the new answer, no current verdict and `previous_result` `wrong` with `previous_submitted_at` equal to T1; in the second case the submit is 200 and the row has the new answer, no current comment, `previous_comment` "Keep" with its time, `previous_result` null and `previous_submitted_at` equal to T1; in the third case the verdict is 409 `ANSWER_CHANGED`, the row has no current verdict and its `previous_*` are unchanged; no response is 500
 
 #### Scenario: answers/R21-S9 The verdict and comment endpoints never change previous
 - **GIVEN** a logged-in teacher A with a student assigned to a course, a lesson open for them holding a voice-recording item answered at T2 with `previous_*` set from a review of the answer of T1
@@ -60,7 +60,7 @@ A submit over an answer with a verdict of the teacher (`checked_at` set) or a co
 
 #### Scenario: answers/R21-S12 The table refuses a result outside correct and wrong, an unpaired verdict or comment part, and a submitted time without a review
 - **GIVEN** a row (Anna, I1, C1) stored by the test directly with all five `previous_*` null, and a row stored with a valid full `previous_*` set
-- **WHEN** the test updates, directly in the database, each of these on its own: `previous_result` "unchecked", `previous_result` "maybe" with `previous_checked_at` set, `previous_result` `correct` with `previous_checked_at` null, `previous_checked_at` set with `previous_result` null, `previous_comment` set with `previous_commented_at` null, `previous_commented_at` set with `previous_comment` null, `previous_submitted_at` set with the four others null, and `previous_submitted_at` null with `previous_comment` and `previous_commented_at` set
+- **WHEN** the test updates, directly in the database, each of these on its own: on the all-null row `previous_result` "unchecked" (with `previous_checked_at` set), `previous_result` "maybe" with `previous_checked_at` set, `previous_result` `correct` with `previous_checked_at` null, `previous_checked_at` set with `previous_result` null, `previous_comment` set with `previous_commented_at` null, `previous_commented_at` set with `previous_comment` null, and `previous_submitted_at` set with the four others null; on the full row `previous_submitted_at` null with `previous_comment` and `previous_commented_at` set
 - **THEN** all eight updates are refused by the database and both rows are unchanged; an update that sets only the comment pair and `previous_submitted_at`, or only the verdict pair and `previous_submitted_at`, is accepted
 
 ### Requirement: R22 The student and the teacher read the kept review as previous
@@ -349,3 +349,26 @@ The system SHALL keep at most one answer per student and item, with the course, 
 - **GIVEN** teacher A with the course "English B1", the student "Anna Smith" assigned to it and a lesson holding a gap-fill item answered by her, commented "Add the article" and answered again, closed for her, and teacher B with a student and a course
 - **WHEN** teacher A reads Anna's answers of the lesson (closed), the lesson is opened and teacher A reads again, and teacher B reads Anna's answers through A's course and lesson ids
 - **THEN** the first two reads are 200 with the same one entry, whose `previous` has `comment` "Add the article" and `result` null and whose `item` is the item as answered last; teacher B's response is 404 `NOT_FOUND` with no `errors` property and a body containing neither "Add the article" nor `previous`
+
+### Requirement: R11 The student and the teacher read when the verdict was set
+The reads of R8 and R9 SHALL give `checkedAt` on every entry: the instant of the teacher's verdict (ISO-8601 UTC, millisecond precision), and `null` for an answer checked by its type, for an answer whose verdict was taken back (R10 DELETE) and for an answer submitted again after a verdict. Apart from `previous` (answers R22), which describes the earlier answer, the student's read has no other property of the verdict.
+
+#### Scenario: answers/R11-S1 An answer checked by its type and an answer without a verdict have checkedAt null in both reads
+- **GIVEN** a logged-in student "Anna Smith" assigned to the course "English B1" (instruction "en", target "en") of teacher A, with a lesson open for her holding a gap-fill item "Cats" (gap ("cat")) answered with ["cat"] and a voice-recording item answered with a file, and no verdict
+- **WHEN** Anna reads her answers of the lesson and teacher A reads Anna's answers of the lesson
+- **THEN** both responses are 200 with two entries, each with the property `checkedAt` present and null; the entry of "Cats" has the result `correct` and the voice entry the result `unchecked`
+
+#### Scenario: answers/R11-S2 After a verdict both reads give the result and the time of the verdict
+- **GIVEN** a logged-in student "Anna Smith" assigned to the course "English B1" (instruction "en", target "en") of teacher A, with a lesson open for her holding a voice-recording item answered with a file and the injected clock fixed, and teacher A having set the verdict `wrong` at the fixed time, then having advanced the clock by a minute and set `correct`
+- **WHEN** Anna reads her answers of the lesson and teacher A reads Anna's answers of the lesson
+- **THEN** both entries have the result `correct`, `checkedAt` equal to the time of the second verdict as an ISO-8601 instant with milliseconds, `submittedAt` unchanged and `itemChanged` false; the student's entry has exactly the properties of R8 and the teacher's those of R9
+
+#### Scenario: answers/R11-S3 A verdict on a Russian answer reads the same, and an edit of the item changes nothing
+- **GIVEN** a logged-in student "Анна Иванова" assigned to the course "Литература 9 класс" (instruction "ru", no target) of teacher A, with a lesson open for her holding the photo-answer item "Фото тетради" answered with one photo, a verdict `wrong` set by teacher A, and then teacher A editing the item title to "Тетрадь"
+- **WHEN** "Анна Иванова" reads her answers of the lesson and teacher A reads her answers
+- **THEN** both entries have the result `wrong`, `checkedAt` equal to the time of the verdict and `itemChanged` true; the teacher's `item.title` is "Фото тетради"
+
+#### Scenario: answers/R11-S4 After DELETE and after a resubmit checkedAt is null again, in both reads
+- **GIVEN** a logged-in student "Анна Иванова" assigned to the course "Литература 9 класс" of teacher A, with a lesson open for her holding two voice-recording items "Чтение" and "Пересказ" answered with files, and a verdict `correct` set by teacher A on both answers
+- **WHEN** teacher A takes the verdict back on "Чтение", the student submits "Пересказ" again with another file, and then the student and teacher A read the answers of the lesson
+- **THEN** both reads are 200 with the result `unchecked` and `checkedAt` null on both entries, and "Пересказ" has the second file and the time of the second submit as `submittedAt`
