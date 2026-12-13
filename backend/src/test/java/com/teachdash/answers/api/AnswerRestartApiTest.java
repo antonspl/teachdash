@@ -508,9 +508,9 @@ class AnswerRestartApiTest extends AnswerReviewApiTest {
 		else {
 			assertEquals(204, deleted.statusCode(), described("the delete", deleted));
 		}
-		// and no answer, file row, lesson_access row or assignment of Борис exists
+		// and no answer, lesson_access row or assignment of Борис exists; the file row stays for media-cleanup
 		assertNothingLeft(open.student(), open.course());
-		assertFalse(files().rowExists(boris.file().id()));
+		assertTrue(files().rowExists(boris.file().id()), "the unassign keeps the file row for media-cleanup (R6-S5)");
 		assertEquals(0, files().linkCount(boris.file().id()));
 	}
 
