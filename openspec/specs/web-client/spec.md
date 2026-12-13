@@ -1476,10 +1476,10 @@ In Russian, when the main container is 72rem wide or narrower, the actions of a 
 A data table row SHALL accept an optional follow row: its own row with one cell, directly after the row, spanning every column. A row SHALL also accept a badge that renders on the name line after the name. A row that has a follow row SHALL have no divider between it and the follow row. The follow row's content SHALL line up with the name column and the follow row SHALL show no hover fill.
 
 #### Scenario: web-client/R41-S1 The follow row is its own row with one cell spanning all columns
-- **GIVEN** a data table with three columns and one row with a follow row holding a text and a button, in a unit test, and a row without one
+- **GIVEN** a data table and one row with a follow row holding a text and a button, in a unit test, and a row without one
 - **WHEN** it is rendered
 - **THEN** the row with a follow row is followed by a separate element with role `row`, holding one element with role `cell`
-- **AND** that cell spans all three columns: it has both `colspan="3"` and `aria-colspan="3"`
+- **AND** that cell spans all columns: its `colspan` and `aria-colspan` both equal the number of columns
 - **AND** the row without one has no follow row, and the number of rows in the body equals the number of rows plus follow rows
 
 #### Scenario: web-client/R41-S2 The badge sits on the name line after the name

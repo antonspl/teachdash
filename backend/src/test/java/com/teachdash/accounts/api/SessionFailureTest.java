@@ -75,7 +75,7 @@ class SessionFailureTest extends ApiTest {
 	void theCodedErrorReplacesALargeResponse() {
 		// given a logged-in admin and a teacher list too large for the response buffer
 		for (int i = 0; i < 150; i++) {
-			createTeacher("teacher" + i + "@example.com", null);
+			createUser("TEACHER", "T" + "x".repeat(199), "teacher" + i + "@example.com", null, true);
 		}
 		TestClient admin = loggedInAdmin();
 		doAnswer(invocation -> {
@@ -88,10 +88,19 @@ class SessionFailureTest extends ApiTest {
 
 		// then the response is 500 with code INTERNAL_ERROR and no internal details in the body
 		assertInternalError(response);
+		// and the session save really failed: spring_session is gone and spring_session_broken exists
+		assertEquals(0, tableCount("spring_session"));
+		assertEquals(1, tableCount(BROKEN_TABLE));
 	}
 
 	private void breakSessionStore() {
 		jdbc.sql("alter table spring_session rename to " + BROKEN_TABLE).update();
+	}
+
+	private int tableCount(String table) {
+		return jdbc.sql("select count(*) from information_schema.tables"
+				+ " where table_schema = current_schema() and table_name = ?")
+				.param(table).query(Integer.class).single();
 	}
 
 	private static void assertInternalError(Response response) {

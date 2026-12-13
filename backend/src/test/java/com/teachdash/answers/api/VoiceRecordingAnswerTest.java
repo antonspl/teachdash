@@ -168,7 +168,7 @@ class VoiceRecordingAnswerTest extends VoiceAnswersApiTest {
 		List<AnswerRow> answersBefore = readAnswers();
 		List<AnswerFiles.Link> linksBefore = files().links();
 
-		// when Anna submits to I1 {"mediaId": ...} with a random unknown uuid, the id of a deleted file, G1, H1, L1, F2, the uppercase form of F1, F1 without hyphens, "abc" and ""
+		// when Anna submits to I1 {"mediaId": ...} with a random unknown uuid, the id of a deleted file, G1, H1, L1, F2, the uppercase form of F1, F1 without hyphens, "not-a-uuid" and ""
 		List<String> ids = List.of(
 				UUID.randomUUID().toString(),
 				deleted.id().toString(),
@@ -178,7 +178,7 @@ class VoiceRecordingAnswerTest extends VoiceAnswersApiTest {
 				f2.id().toString(),
 				f1.id().toString().toUpperCase(),
 				f1.id().toString().replace("-", ""),
-				"abc",
+				"not-a-uuid",
 				"");
 		List<Response> responses = new ArrayList<>();
 		for (String id : ids) {

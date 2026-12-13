@@ -196,7 +196,7 @@ class AudioPayloadTest extends ItemApiTest {
 				add(setup, withScript(a1, " ".repeat(20001))),
 				add(setup, withScript(a1, "я".repeat(20001))),
 				add(setup, withScript(a1, EMOJI.repeat(10001))),
-				add(setup, withScript(a1, "a".repeat(20001))),
+				add(setup, withScript(a1, "z".repeat(20001))),
 				add(setup, withScript(a1, "\u00A0")));
 
 		// then the first three responses are 400 REQUIRED
@@ -211,7 +211,7 @@ class AudioPayloadTest extends ItemApiTest {
 		assertCreated(responses.get(6), withScript(a1, "\u00A0"));
 		// and no body contains the sent text, and the part has exactly one item
 		for (Response response : responses.subList(0, 6)) {
-			response.then().body(not(containsString("яяяя"))).body(not(containsString("aaaa")))
+			response.then().body(not(containsString("яяяя"))).body(not(containsString("zzzz")))
 					.body(not(containsString(EMOJI)));
 		}
 		assertEquals(1, countItems(setup.part()));
@@ -269,7 +269,7 @@ class AudioPayloadTest extends ItemApiTest {
 
 		// when teacher A adds the payloads (a) to (e)
 		var a = add(setup, payload("bad", "  ", null));
-		var b = add(setup, payload("   ", "a".repeat(20001), null));
+		var b = add(setup, payload("   ", "z".repeat(20001), null));
 		var c = addRaw(setup, "{\"mediaId\":\"" + a1 + "\",\"script\":\"a\\ud800b\"}");
 		var d = addRaw(setup, "{\"mediaId\":\"" + a1 + "\",\"script\":\"a\\u0000\"}");
 		var e = addRaw(setup, "{\"mediaId\":\"bad\",\"script\":\"  \",\"scriptHidden\":\"x\"}");
@@ -284,7 +284,7 @@ class AudioPayloadTest extends ItemApiTest {
 		expectValidation(e, error("payload.scriptHidden", "INVALID_TYPE"));
 		// and no body contains the rejected value, and the part has no item
 		for (Response response : List.of(a, b, c, d, e)) {
-			response.then().body(not(containsString("rejectedValue"))).body(not(containsString("aaaa")));
+			response.then().body(not(containsString("rejectedValue"))).body(not(containsString("zzzz")));
 		}
 		assertEquals(0, countItems(setup.part()));
 	}

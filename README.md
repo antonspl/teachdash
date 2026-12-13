@@ -1,7 +1,8 @@
 # teachdash
 
-A lightweight teaching platform for language teachers and their students — lessons,
-exercises, a shared whiteboard and video calls.
+A lightweight teaching platform for tutors of any subject and their students: courses of lessons
+with exercises, homework and live lessons. Each course has an instruction language (English or
+Russian for now) and may have a target language.
 
 Built spec-first with [OpenSpec](https://github.com/Fission-AI/OpenSpec): specs live in `openspec/`.
 

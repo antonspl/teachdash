@@ -242,6 +242,7 @@ Each student row SHALL have a quiet "Password reset link" action, for students w
 - **AND** a failed create or replace shows the translated message of the error code as an alert in the panel, the buttons are enabled again, focus stays on the pressed button and the old link, if any, is still shown
 - **AND** a failed turn off shows the translated message as an alert in the open dialog, the dialog stays open and "Turn off link" and "Keep link" are enabled again
 - **AND** a 401 in any of these goes to the session-ended flow (web-auth R6)
+- **AND** "Try again" after a failed load moves focus to the new "Try again" when the load fails again, to the link field when a link loads, and to "Create link" when there is no link
 
 #### Scenario: web-teacher-students/R4-S11 The panel and the password-link box do not disturb each other
 - **GIVEN** the panel shows a link and a student's "Password reset link" action has issued a link row

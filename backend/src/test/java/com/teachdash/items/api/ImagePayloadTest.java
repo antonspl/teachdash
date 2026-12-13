@@ -304,7 +304,7 @@ class ImagePayloadTest extends ItemApiTest {
 
 		// when teacher A adds items with the three invalid fields (a) and (b), a lone surrogate (c) and a NUL (d)
 		var a = add(setup, payload("bad", "Я".repeat(1001), "  "));
-		var b = add(setup, payload("   ", "  ", "a".repeat(301)));
+		var b = add(setup, payload("   ", "  ", "z".repeat(301)));
 		var c = addRaw(setup, "{\"mediaId\":\"" + f1 + "\",\"caption\":\"a\\ud800b\"}");
 		var d = addRaw(setup, "{\"mediaId\":\"" + f1 + "\",\"alt\":\"a\\u0000\"}");
 
@@ -319,7 +319,7 @@ class ImagePayloadTest extends ItemApiTest {
 		// and no body contains the rejected value, and the part has no item
 		for (Response response : List.of(a, b, c, d)) {
 			response.then().body(not(containsString("rejectedValue"))).body(not(containsString("ЯЯЯЯ")))
-					.body(not(containsString("aaaa")));
+					.body(not(containsString("zzzz")));
 		}
 		assertEquals(0, countItems(setup.part()));
 	}
