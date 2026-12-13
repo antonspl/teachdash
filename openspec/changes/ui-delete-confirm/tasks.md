@@ -13,7 +13,7 @@ Existing test files that are edited, each with its reason (named at the spec sta
 - `frontend/e2e/russianFit.spec.ts` (groups 1 and 2): the lesson (:363), part (:433) and item (:569-630, web-content-items R1-S27) dialog fit tests use fake ids (same reason).
 - `frontend/src/pages/ItemDialogs.test.tsx` (group 2): renders `DeleteItemDialog` alone with no fetch stub; every test passes the new reader (resolving 0) and `onGone`; R3-S14 (about :57, today synchronous) and R3-S24 (about :158) read the exact `<p>` list right after render, while "Counting students…" is there from the first frame (R13-S1), so both add a wait for the count to answer before reading the list, and their THENs (the exact `<p>` lists for n = 0) stay unchanged; the R3-S20 alert query stays true because the line is `role="status"`.
 - `frontend/e2e/items.spec.ts` (group 2): the helpers `openDeletable` and `mockLesson` use fake ids (same 404 reason): R3-S14 (exact `<p>` list), R3-S15 to R3-S22, R3-S24, R3-S28, web-content-structure R9-S25 and R9-S35.
-- `frontend/e2e/itemsPhone.spec.ts` (group 2): R3-S14, R3-S15 and R3-S23 (`mockDeletable`, same reason).
+- `frontend/e2e/itemsPhone.spec.ts` (group 2): R3-S14, R3-S15 and R3-S23 (`mockLesson`, same reason).
 
 Checked before editing (task 1.1), not expected to be edited: `frontend/e2e/parts.spec.ts` (`mockLessonPage` :22, `mockPartsWithItems` :584; R9-S11 :167, R9-S40 :659, R9-S41 :730), `frontend/e2e/courseStudentsFit.spec.ts`, `frontend/src/ruPages.test.tsx` (opens the part dialog in R12-S9 :1202 and the item dialog in R3-S24 :1367; its `backend()` answers 500 to unknown routes, so the line shows the Russian failure text), `frontend/src/auth/sessionEnded.test.tsx` (opens the part delete dialog in R9-S7 :270 and the item delete dialog in R3-S25 :438; its catch-all answers the count with the course body, a malformed 200, so the failure line shows, nothing closes, and the tests pass unchanged). New tests go into new files or into the files listed above. No other existing test file is edited without naming it first in the slice report and the PR.
 
@@ -32,7 +32,7 @@ Checked before editing (task 1.1), not expected to be edited: `frontend/e2e/part
 
 ## 3. Shots and live check
 
-- [ ] 3.1 Capture the shot list of design.md "UI design" (3 full screens, 2 before crops from `main`, 6 state crops) in `frontend/screenshots/ui-delete-confirm/` by `.agents/zshots.md`, and carry out the live-check items 1 to 7; record each state and item exercised, each not exercised and why. Proof: the PNGs and the results in the frontend-implementer's report and the PR block.
+- [x] 3.1 Capture the shot list of design.md "UI design" (3 full screens, 2 before crops from `main`, 6 state crops) in `frontend/screenshots/ui-delete-confirm/` by `.agents/zshots.md`, and carry out the live-check items 1 to 7; record each state and item exercised, each not exercised and why. Proof: the PNGs and the results in the frontend-implementer's report and the PR block.
 
 ## Workflow follow-up
 
