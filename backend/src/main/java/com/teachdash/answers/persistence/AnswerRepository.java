@@ -112,6 +112,8 @@ public class AnswerRepository {
 				.optional();
 	}
 
+	private static final String OLD_ROW_HAS_REVIEW = "(answers.checked_at is not null or answers.comment_text is not null)";
+
 	public void upsert(
 			UUID studentId,
 			UUID courseId,
@@ -133,10 +135,21 @@ public class AnswerRepository {
 				    item_version = excluded.item_version,
 				    item_snapshot = excluded.item_snapshot,
 				    submitted_at = excluded.submitted_at,
+				    previous_result = case when %1$s then
+				        case when answers.checked_at is not null then answers.result end
+				        else answers.previous_result end,
+				    previous_checked_at = case when %1$s then answers.checked_at
+				        else answers.previous_checked_at end,
+				    previous_comment = case when %1$s then answers.comment_text
+				        else answers.previous_comment end,
+				    previous_commented_at = case when %1$s then answers.commented_at
+				        else answers.previous_commented_at end,
+				    previous_submitted_at = case when %1$s then answers.submitted_at
+				        else answers.previous_submitted_at end,
 				    checked_at = null,
 				    comment_text = null,
 				    commented_at = null
-				""")
+				""".formatted(OLD_ROW_HAS_REVIEW))
 				.param("studentId", studentId)
 				.param("itemId", item.id())
 				.param("courseId", courseId)

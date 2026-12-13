@@ -12,7 +12,7 @@
 
 ## 3. Backend
 
-- [ ] 3.1 `AnswerRepository.upsert`: the `previous_*` assignment with the `case` per column on the old row (design decision 2). Done when R21-S1 to R21-S8, R1-S11 and R2-S15 pass.
+- [x] 3.1 `AnswerRepository.upsert`: the `previous_*` assignment with the `case` per column on the old row (design decision 2). Done when R21-S1 to R21-S8, R1-S11 and R2-S15 pass.
 - [ ] 3.2 Reads: `PreviousReview` built from the five columns, `previous` in `StudentAnswerResponse` and `TeacherAnswerResponse`, the read queries select the columns (design decision 5). Done when R22-S1 to R22-S3, R8-S1, R8-S15, R9-S1 and R9-S10 pass.
 - [ ] 3.3 R21-S9 to R21-S12 pass with no further code (endpoints, restart, reset, item edit, constraints); fix any that does not.
 - [ ] 3.4 Full backend test suite is green; `./gradlew spotlessApply` has been run.
