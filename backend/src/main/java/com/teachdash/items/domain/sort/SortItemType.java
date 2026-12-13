@@ -12,7 +12,13 @@ import org.springframework.stereotype.Component;
 
 import com.teachdash.common.FieldErrorCodes;
 import com.teachdash.common.FieldErrorDetail;
+import com.teachdash.items.domain.AnswerContext;
+import com.teachdash.items.domain.AnswerResult;
+import com.teachdash.items.domain.AnswerValidation;
+import com.teachdash.items.domain.ChoiceAnswerBody;
 import com.teachdash.items.domain.ItemType;
+
+import tools.jackson.databind.JsonNode;
 
 @Component
 public class SortItemType implements ItemType<SortPayload> {
@@ -104,6 +110,127 @@ public class SortItemType implements ItemType<SortPayload> {
 		else if (!seen.add(value)) {
 			errors.add(new FieldErrorDetail(path, FieldErrorCodes.INVALID_FORMAT));
 		}
+	}
+
+	@Override
+	public boolean answerable() {
+		return true;
+	}
+
+	@Override
+	public boolean autoChecked() {
+		return true;
+	}
+
+	@Override
+	public AnswerValidation validateAnswer(SortPayload payload, JsonNode body, AnswerContext context) {
+		List<SortColumn> columns = storedColumns(payload);
+		Set<String> itemWords = new HashSet<>();
+		columns.forEach(column -> itemWords.addAll(column.words()));
+		Set<String> placed = new HashSet<>();
+		return ChoiceAnswerBody.validate(body, columns.size(), (unit, element) -> {
+			if (!element.isArray()) {
+				return FieldErrorCodes.INVALID_TYPE;
+			}
+			boolean wrongType = false;
+			boolean wrongValue = false;
+			for (JsonNode word : element) {
+				if (!word.isString()) {
+					wrongType = true;
+				}
+				else if (!itemWords.contains(word.asString()) | !placed.add(word.asString())) {
+					wrongValue = true;
+				}
+			}
+			if (wrongType) {
+				return FieldErrorCodes.INVALID_TYPE;
+			}
+			return wrongValue ? FieldErrorCodes.INVALID_FORMAT : null;
+		});
+	}
+
+	@Override
+	public AnswerResult check(SortPayload payload, JsonNode answer, AnswerContext context) {
+		List<SortColumn> columns = storedColumns(payload);
+		requireList(answer);
+		int itemWords = columns.stream().mapToInt(column -> column.words().size()).sum();
+		boolean allPlaced = placedWords(columns, answer).size() == itemWords;
+		boolean allCorrect = marks(payload, answer, context).stream().allMatch(mark -> mark == AnswerResult.CORRECT);
+		return allPlaced && allCorrect ? AnswerResult.CORRECT : AnswerResult.WRONG;
+	}
+
+	@Override
+	public List<AnswerResult> marks(SortPayload payload, JsonNode answer, AnswerContext context) {
+		List<SortColumn> columns = storedColumns(payload);
+		requireList(answer);
+		return placedWords(columns, answer).stream()
+				.map(placed -> columns.get(placed.column()).words().contains(placed.word())
+						? AnswerResult.CORRECT
+						: AnswerResult.WRONG)
+				.toList();
+	}
+
+	@Override
+	public List<List<String>> acceptedAnswers(SortPayload payload, JsonNode answer) {
+		List<SortColumn> columns = storedColumns(payload);
+		requireList(answer);
+		return placedWords(columns, answer).stream()
+				.map(placed -> List.of(owningColumn(columns, placed.word()).title()))
+				.toList();
+	}
+
+	private SortColumn owningColumn(List<SortColumn> columns, String word) {
+		return columns.stream()
+				.filter(column -> column.words().contains(word))
+				.findFirst()
+				.orElseThrow(this::corruptStored);
+	}
+
+	/** The words of the answer in sent order, each with the column it was placed in. */
+	private List<Placed> placedWords(List<SortColumn> columns, JsonNode answer) {
+		List<Placed> placed = new ArrayList<>();
+		for (int i = 0; i < columns.size(); i++) {
+			JsonNode column = ChoiceAnswerBody.element(answer, i);
+			if (column == null || !column.isArray()) {
+				continue;
+			}
+			for (JsonNode word : column) {
+				if (word.isString()) {
+					placed.add(new Placed(i, word.asString()));
+				}
+			}
+		}
+		return placed;
+	}
+
+	/** The columns of a stored payload; a payload that the validation would have refused is corrupt. */
+	private List<SortColumn> storedColumns(SortPayload payload) {
+		if (payload == null || payload.columns() == null
+				|| payload.columns().size() < SortPayload.MIN_COLUMNS
+				|| payload.columns().size() > SortPayload.MAX_COLUMNS) {
+			throw corruptStored();
+		}
+		for (SortColumn column : payload.columns()) {
+			if (column == null || column.title() == null || column.words() == null || hasNullWord(column)) {
+				throw corruptStored();
+			}
+		}
+		return payload.columns();
+	}
+
+	private void requireList(JsonNode answer) {
+		if (answer == null || !answer.isArray()) {
+			throw corruptStored();
+		}
+	}
+
+	private IllegalStateException corruptStored() {
+		return new IllegalStateException("Corrupt stored sort payload or answer");
+	}
+
+	private record Placed(
+			int column,
+			String word) {
 	}
 
 	record StudentView(

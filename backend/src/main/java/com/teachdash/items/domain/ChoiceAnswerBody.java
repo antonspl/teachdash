@@ -9,7 +9,10 @@ import com.teachdash.common.FieldErrorDetail;
 
 import tools.jackson.databind.JsonNode;
 
-/** The body rules shared by the types whose answer is one element per unit (dropdown, test, true-false, numeric, word-box). */
+/**
+ * The body rules shared by the types whose answer is one element per unit (dropdown, test, true-false, numeric,
+ * word-box, matching, reorder, sort). For sort the unit is a column, so its elements are lists of placed words.
+ */
 public final class ChoiceAnswerBody {
 
 	private ChoiceAnswerBody() {
