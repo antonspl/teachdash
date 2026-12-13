@@ -17,7 +17,7 @@ import tools.jackson.databind.JsonNode;
 public abstract class ChoiceAnswersApiTest extends AnswersReadApiTest {
 
 	protected static final Set<String> STUDENT_CHOICE_ENTRY = Set.of("itemId", "result", "answer", "submittedAt",
-			"itemChanged", "acceptedAnswers", "marks", "checkedAt", "comment", "commentedAt", "previous");
+			"itemChanged", "acceptedAnswers", "marks", "checkedAt", "comment", "commentedAt", "previous", "locked");
 
 	protected static final Set<String> TEACHER_CHOICE_ENTRY = Set.of("itemId", "result", "answer", "submittedAt",
 			"itemChanged", "acceptedAnswers", "marks", "checkedAt", "comment", "commentedAt", "previous", "item");
