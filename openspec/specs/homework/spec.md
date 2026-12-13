@@ -1,0 +1,130 @@
+# homework Specification
+
+## Purpose
+Lets a teacher give one own student, in an assigned course, a homework of 1 to 50 items from lessons open for that student, with a title, an optional instruction and an optional due date, and list, read, edit, change the items of and delete it while its status is `new`. A homework is deleted with its last item and by the cascades of its assignment, course, student or teacher; answers are never deleted by it.
+
+## Requirements
+
+### Requirement: R1 The teacher creates, lists and reads a homework of one own student
+Under `/api/teacher/courses/{courseId}/students/{studentId}/homework`, `POST` SHALL create a homework of 1 to 50 distinct items for the teacher's assigned student, 201; `GET` SHALL list the student's homework in this course, newest first; `GET /{homeworkId}` SHALL read one with its items in order. Create, edit and item changes return the homework with status `new`.
+
+#### Scenario: homework/R1-S1 A homework is created with title, instruction, due date and items of two lessons, in en and ru
+- **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") and the course "Литература 9 класс" (instruction "ru"), the student "Anna Smith" assigned to both, in "English B1" the lessons "Greetings" and "Урок два" both open for her, holding a gap-fill item "Fill the gaps" and a voice-recording item "Скажи привет", and the injected clock fixed
+- **WHEN** teacher A sends `POST .../homework` in "English B1" with `{"title": "Неделя 1", "instruction": "Do both, then say it aloud 🙂", "dueDate": "2026-03-20", "itemIds": [<"Скажи привет">, <"Fill the gaps">]}`
+- **THEN** the response is 201 with a `Cache-Control` containing `no-store`, `id`, `title` "Неделя 1", `instruction` as sent, `dueDate` "2026-03-20", `status` "new", `createdAt` equal to the clock, `sentAt`, `completedAt`, `reviewComment` and `reviewCommentAt` null and `items` in the order sent, each exactly `{itemId, lessonId, lessonTitle, type, title, state}` with `state` "todo", the first holding `lessonTitle` "Урок два", `type` "voice-recording" and `title` "Скажи привет"; the rows hold teacher A, the course and Anna, `sent_at`, `completed_at` and the review columns null, and the positions in the order sent
+
+#### Scenario: homework/R1-S2 A homework with only itemIds has no title, instruction or due date, and creating it touches no answer
+- **GIVEN** teacher A with a student assigned to a course, a lesson open for them holding a gap-fill item the student has answered, and a photo-answer item
+- **WHEN** teacher A sends `POST .../homework` with `{"itemIds": [<the answered item>, <the photo item>]}` and then the same body plus `"title": null, "instruction": null, "dueDate": null`
+- **THEN** the first response is 201 with `title`, `instruction` and `dueDate` null, `status` "new" and two items; the second is 409 `ITEM_IN_HOMEWORK` at `itemIds[0]` (the items are taken, and null title, instruction and due date are accepted as none); the answer row of the answered item is unchanged
+
+#### Scenario: homework/R1-S3 A body of the wrong shape is 400 with the field and the code, and creates nothing
+- **GIVEN** teacher A with a student assigned to a course and a lesson open for them holding gap-fill items, and a valid item id I
+- **WHEN** teacher A sends `POST .../homework` with each body in turn: `{"itemIds": [I], "title": "   "}`, `"title"` of 201 characters, `"title"` of 200 characters of "ё" (accepted), `"instruction": "  "`, `"instruction"` of 2001 times "ё", of 1001 emoji, of 2000 times "ё" and of 1000 emoji (the last two accepted), `"instruction": "a\u0000b"`, `"instruction": 5`, `"dueDate": 20260320`, `"dueDate": "2026-13-01"`, `"dueDate": "2026-02-30"`, `"dueDate": "20.03.2026"`, `"dueDate": "+2026-03-20"`, `"dueDate": "12026-03-20"`, `"dueDate": "2026-3-5"`, `{}`, `{"itemIds": null}`, `{"itemIds": []}`, `{"itemIds": [I x 51 distinct ids]}`, `{"itemIds": [null]}`, `{"itemIds": ["abc"]}`, `{"itemIds": ["1-1-1-1-1"]}`, `{"itemIds": ["<I without hyphens>"]}` and `{"itemIds": [I, I]}`
+- **THEN** the refused bodies are 400 `VALIDATION_FAILED` with exactly these entries in `errors`: `REQUIRED` at `title` for the first (the rule of a part title), `TOO_LONG` at `title` for the 201 characters, `REQUIRED` at `instruction` for the blank, `TOO_LONG` at `instruction` for the two long ones, `INVALID_FORMAT` at `instruction` for the NUL, `INVALID_TYPE` at `instruction` and at `dueDate` for the numbers, `INVALID_FORMAT` at `dueDate` for the six bad dates, `REQUIRED` at `itemIds` for the next three, `TOO_LONG` at `itemIds` for the 51, `REQUIRED` at `itemIds[0]`, `INVALID_FORMAT` at `itemIds[0]` for each of "abc", "1-1-1-1-1" and the id without hyphens, and `INVALID_FORMAT` at `itemIds[1]`; the three accepted bodies are 201; no refused body creates a row and none echoes a sent value
+
+#### Scenario: homework/R1-S4 The list holds only this student's homework of this course, newest first
+- **GIVEN** teacher A with the students "Anna" and "Boris" and the courses "English B1" and "English B2" (both students assigned to both), homework of Anna in "English B1" created at 10:00, 11:00 and (two) 12:00 (ties ordered by id), one homework of Anna in "English B2" and one of Boris in "English B1", the first with title "Неделя 1" and due date "2026-03-20", the others untitled, and a student "Вера" assigned to "English B1" with no homework
+- **WHEN** teacher A sends `GET .../homework` for Anna in "English B1" and for "Вера"
+- **THEN** the first response is 200 with a `Cache-Control` containing `no-store` and a plain array of four entries, each exactly `{id, title, dueDate, status, itemCount, createdAt}`, ordered 12:00 (smaller id first), 11:00, 10:00, the last holding `title` "Неделя 1", `dueDate` "2026-03-20", `status` "new" and its `itemCount`; the second is 200 `[]`
+
+#### Scenario: homework/R1-S5 One homework is read with its items in order, with lesson and item titles in ru
+- **GIVEN** teacher A with the course "Литература 9 класс" (instruction "ru"), the student "Анна Иванова" assigned to it, the lessons "Сочинение" and "Диктант" open for her, and a homework of hers with the items "Фото тетради" (photo-answer, in "Диктант", position 1), an untitled voice-recording item (in "Сочинение", position 2) and "Лес" (gap-fill, in "Сочинение", position 3), created directly, one of them with the state `done` and the homework having a `review_comment` and `review_comment_at` set directly
+- **WHEN** teacher A sends `GET .../homework/{homeworkId}`
+- **THEN** the response is 200 with `no-store` and exactly `{id, title, instruction, dueDate, status, createdAt, sentAt, completedAt, reviewComment, reviewCommentAt, items}`, the three items in the order of their positions, each exactly `{itemId, lessonId, lessonTitle, type, title, state}`, with `lessonTitle` "Диктант" for the first, `title` null for the voice item, the stored `state` of each and `reviewComment` and `reviewCommentAt` as set
+
+### Requirement: R2 The teacher edits a homework, changes its items and deletes it
+`PATCH /{homeworkId}` SHALL replace `title`, `instruction` and `dueDate` (all present, `null` clears); the item `PUT` SHALL add an item at the end and `DELETE` remove it, 200 with the homework; `DELETE /{homeworkId}` SHALL delete it, 204. A homework left with no items, or ended with its assignment, course, student or teacher, is deleted. Answers are never deleted by these.
+
+#### Scenario: homework/R2-S1 PATCH replaces the three fields, null clears them, and the time of the change is renewed
+- **GIVEN** teacher A with a student assigned to a course, a homework of theirs with the title "Неделя 1", the instruction "Do it" and the due date "2026-03-20", created directly at 10:00, and the injected clock at 11:00
+- **WHEN** teacher A sends `PATCH .../homework/{homeworkId}` with `{"title": "Week 2", "instruction": "Сделай всё 🙂", "dueDate": "2026-04-01"}` and then with `{"title": null, "instruction": null, "dueDate": null}`
+- **THEN** both responses are 200 with the homework, the first holding the new values, the second all three null, the items and `status` "new" unchanged in both; the row has `updated_at` 11:00 after the first and `created_at` 10:00 throughout, and the list of R1-S4 shows the title and due date as stored
+
+#### Scenario: homework/R2-S2 PATCH with a missing or invalid field is 400 and changes nothing
+- **GIVEN** teacher A with a homework with the title "Неделя 1", the instruction "Do it" and the due date "2026-03-20"
+- **WHEN** teacher A sends `PATCH` with `{"title": "A", "instruction": "B"}`, `{"title": null, "dueDate": null}`, `{"title": "  ", "instruction": "", "dueDate": "2026-02-30"}` `{"title": 1, "instruction": ["a"], "dueDate": true}` and `{"title": "A", "instruction": "B", "dueDate": "+2026-03-20"}`
+- **THEN** all five are 400 `VALIDATION_FAILED` with `errors` exactly `[{dueDate, REQUIRED}]`, `[{instruction, REQUIRED}]`, `[{dueDate, INVALID_FORMAT}, {instruction, REQUIRED}, {title, REQUIRED}]` and `[{dueDate, INVALID_TYPE}, {instruction, INVALID_TYPE}, {title, INVALID_TYPE}]` and `[{dueDate, INVALID_FORMAT}]` (sorted by field), and the row keeps its values and `updated_at`
+
+#### Scenario: homework/R2-S3 PUT adds an item at the end
+- **GIVEN** teacher A with a student assigned to a course, a lesson open for them holding the gap-fill items "One", "Two" and "Три", and a homework holding "One" at position 1 and "Two" at position 5 (a gap left by removals), the clock at 12:00
+- **WHEN** teacher A sends `PUT .../homework/{homeworkId}/items/{id of "Три"}`
+- **THEN** the response is 200 with the homework and three items in the order "One", "Two", "Три", the last with `state` "todo" and position 6 in the row, `updated_at` 12:00
+
+#### Scenario: homework/R2-S4 PUT of an item already in the homework is 200 and changes nothing, whatever else is wrong with it
+- **GIVEN** teacher A with a student assigned to a course, a homework holding a gap-fill item whose lesson has since been closed and a second item, with `updated_at` at 10:00, and the clock at 11:00
+- **WHEN** teacher A sends `PUT .../homework/{homeworkId}/items/{id of the first item}`
+- **THEN** the response is 200 with the homework as it was, and the rows (items, positions, states, `updated_at` 10:00) are unchanged
+
+#### Scenario: homework/R2-S5 DELETE of an item removes it, and an item not in the homework is 404
+- **GIVEN** teacher A with a student assigned to a course, a lesson open for them holding the gap-fill items "One", "Two", "Three" (answered by the student) and "Four", a homework holding the first three, a second homework of the same student holding "Four" and a homework of another student holding "One", and the clock at 12:00
+- **WHEN** teacher A sends `DELETE .../homework/{homeworkId}/items/{id of "Two"}` and then the same again, and `DELETE` for "Four" through the first homework
+- **THEN** the first response is 200 with the homework holding "One" and "Three" in that order, `updated_at` 12:00; the second and the third are 404 `NOT_FOUND` with no `errors` property and change nothing; the item "Two" still exists with its answer, the other homework are unchanged
+
+#### Scenario: homework/R2-S6 Removing the last item deletes the homework with 204 and keeps the answer
+- **GIVEN** teacher A with a student assigned to a course, a homework holding one gap-fill item the student has answered, and a second homework of the same student
+- **WHEN** teacher A sends `DELETE .../homework/{homeworkId}/items/{itemId}` and then `GET .../homework/{homeworkId}`
+- **THEN** the delete is 204 with no body, the `homework` and `homework_items` rows of that homework are gone, the read is 404 `NOT_FOUND`, the item and its answer are unchanged and the second homework is unchanged
+
+#### Scenario: homework/R2-S7 DELETE of a homework is 204, removes only it, and keeps items and answers
+- **GIVEN** teacher A with a student assigned to a course, two homework of theirs (the first holding two answered gap-fill items) and a homework of another student holding the same items
+- **WHEN** teacher A sends `DELETE .../homework/{homeworkId}` for the first and then again
+- **THEN** the first response is 204 with no body and the second is 404 `NOT_FOUND`; the first homework and its item rows are gone, the items and their answers exist, and the other two homework are unchanged
+
+#### Scenario: homework/R2-S8 Deleting an item removes it from every homework and deletes a homework left empty
+- **GIVEN** teacher A with the students "Anna" and "Boris" assigned to a course, a lesson open for both holding the gap-fill items "One" and "Two", a homework of Anna holding "One" and "Two", a homework of Boris holding only "One", and an answered "One" for both
+- **WHEN** teacher A deletes the item "One" from its part
+- **THEN** the deletion succeeds; Anna's homework exists with "Two" only, Boris's homework and its item rows are gone, and the answers of "One" are gone with the item as the answers rules say
+
+#### Scenario: homework/R2-S9 Deleting a part deletes the homework that held only its items
+- **GIVEN** teacher A with a student assigned to a course, a lesson open for them with the parts "Warm-up" (items "One" and "Two") and "Reading" (item "Three"), a homework holding "One" and "Two", a homework holding "Two" and "Three" (created directly, so that "Two" is in both), and a homework of another student holding only "One"
+- **WHEN** teacher A deletes the part "Warm-up"
+- **THEN** the part is deleted; the first homework and the other student's are gone with their item rows, the second homework exists holding "Three" only, and the item "Three" and its answers are unchanged
+
+#### Scenario: homework/R2-S10 Ending the assignment, deleting the course, removing the student or deactivating the teacher deletes the student's homework
+- **GIVEN** teacher A with the students "Anna" and "Борис" and teacher B with the student "Вера", each assigned to a course with a lesson open for them holding an answered gap-fill item and a homework holding it, and Anna also assigned to a second course of teacher A with a homework there
+- **WHEN** in four separate runs teacher A removes Anna's assignment to the first course, teacher A deletes Anna's second course, teacher A removes "Борис" from their students, and the admin deactivates teacher B
+- **THEN** after each run the homework and item rows of that student (of "Вера" and of teacher B) are gone, Anna's homework in the second course exists after the first run and is gone after its course is deleted, the other teacher's and student's homework are unchanged, and each answer exists or is gone as the answers and enrolment rules say (answers are deleted by their own cascade, not by the homework)
+
+### Requirement: R3 The teacher is refused for access, item type, limits and a locked status
+The system SHALL refuse in this order: 403, 401, 404 (path, homework and, for the item `PUT` and `DELETE`, item), 400 of the whole body, `HOMEWORK_LOCKED` (a write to a homework whose status is not `new`), then per item in the order sent its 404, `LESSON_NOT_OPEN`, `ITEM_NOT_ANSWERABLE`, `ITEM_IN_HOMEWORK`, then `HOMEWORK_ITEM_LIMIT_REACHED` (50 items) and `HOMEWORK_LIMIT_REACHED` (100 homework). A create has no homework, so no `HOMEWORK_LOCKED`.
+
+#### Scenario: homework/R3-S1 Another teacher's course, student, homework or item and malformed ids are one identical 404
+- **GIVEN** teacher A with the students "Anna" (assigned to both courses) and "Вера" (assigned to "English B2" only), the courses "English B1" (a homework of Anna, a lesson open for her with a gap-fill item) and "English B2" (a homework of Anna, "Вера" assigned, a homework of "Вера", a lesson open holding a gap-fill item), and teacher B with the course "Грамматика", the student "Борис" assigned to it, a homework of "Борис" and a gap-fill item in an open lesson; and a student "Глеб" removed from teacher B
+- **WHEN** teacher A sends `POST`, `GET` (list), `GET`, `PATCH`, `DELETE` of the homework and `PUT` and `DELETE` of an item (valid bodies) for B's course, B's student "Борис" in A's course, "Вера" in "English B1" (unassigned there), Anna's homework through "Вера"'s path and "Вера"'s homework through Anna's, Anna's homework of "English B1" through the "English B2" path and her homework of "English B2" through the "English B1" path, an unknown id and a malformed id ("abc", "123") at each place, B's item and an item of "English B2" for Anna's homework, and "Глеб"; and teacher B sends the same for A's course and homework
+- **THEN** every response is 404 `NOT_FOUND` with no `errors` property, the bodies are equal to each other, none contains a title or an instruction, and no row has changed or been created
+
+#### Scenario: homework/R3-S2 A student and an admin get 403, a deactivated teacher and a visitor get 401, and the check order holds
+- **GIVEN** teacher A with a student assigned to a course and a homework holding an item in an open lesson, another student, an admin, a client with no session, teacher B deactivated after login with a valid session, and a homework of status `on review`
+- **WHEN** the student, the other student and the admin send `POST`, `GET` (list and one), `PATCH`, `DELETE` and the item `PUT` and `DELETE`; the client and deactivated teacher B send the same; and teacher A sends `PATCH` with an invalid body to an unknown homework, `PATCH` with an invalid body to the `on review` homework and `PATCH` with a valid body to it
+- **THEN** the responses of the students and the admin are 403 `FORBIDDEN`, those of the client and of teacher B are 401 `UNAUTHENTICATED`, none containing a title or instruction; teacher A's three are 404 `NOT_FOUND`, 400 `VALIDATION_FAILED` and 409 `HOMEWORK_LOCKED`; no row has changed
+
+#### Scenario: homework/R3-S3 An item of a closed lesson, of a lesson never opened or of another course is refused
+- **GIVEN** teacher A with a student assigned to the course "English B1", the lesson "Greetings" open for them, the lesson "Articles" closed for them and the lesson "Travel" never opened, each holding a gap-fill item, a gap-fill item in a lesson of the course "English B2" open for them, and a second student for whom "Articles" is open
+- **WHEN** teacher A sends `POST` with `itemIds` [the "Greetings" item, the "Articles" item], with [the "Travel" item], and `PUT` of the "Articles" item to a homework of the student, with [the "Articles" item, the item of "English B2"], and with `{"dueDate": "20.03.2026", "itemIds": [the item of "English B2"]}`
+- **THEN** the first is 409 `LESSON_NOT_OPEN` with `errors` exactly `[{field: "itemIds[1]", code: "LESSON_NOT_OPEN"}]`, the second 409 with `[{field: "itemIds[0]", code: "LESSON_NOT_OPEN"}]`, the `PUT` is 409 `LESSON_NOT_OPEN` with no `errors` property, nothing is created or added; teacher A's `POST` with the item of "English B2" alone is 404 (not of this course); the one with ["Articles", the item of "English B2"] is 409 `LESSON_NOT_OPEN` at `itemIds[0]` (the first failing item wins); the one with the bad `dueDate` is 400 `INVALID_FORMAT` at `dueDate` (the input check comes before any item lookup); and the lesson open for the second student does not open it for the first
+
+#### Scenario: homework/R3-S4 An item that is not answerable is refused
+- **GIVEN** teacher A with a student assigned to a course, a lesson open for them holding a gap-fill item, a link item and an image item (content types, not answerable), and a homework of the student holding a second gap-fill item
+- **WHEN** teacher A sends `POST` with `itemIds` [the gap-fill item, the link item] and [the image item], and `PUT` of the image item to the homework
+- **THEN** the first is 409 `ITEM_NOT_ANSWERABLE` with `errors` exactly `[{field: "itemIds[1]", code: "ITEM_NOT_ANSWERABLE"}]`, the second is 409 `ITEM_NOT_ANSWERABLE` at `itemIds[0]`, the `PUT` is 409 `ITEM_NOT_ANSWERABLE` with no `errors` property, and nothing is created or added
+
+#### Scenario: homework/R3-S5 An item of another open homework of the same student is refused, unless that homework is completed
+- **GIVEN** teacher A with the students "Anna" and "Boris" assigned to a course, a lesson open for both holding the gap-fill items "One", "Two", "Three", "Four" and "Five", a homework of Anna with status `new` holding "One", one with status `on review` holding "Two", one with status `completed` holding "Three", one with status `new` holding "Five" (created directly), and a homework of Boris holding "Four"
+- **WHEN** teacher A sends for Anna `POST` with [the "Four", "One"], with ["Two"] and with ["Three"], `PUT` of "One" to Anna's homework holding "Five", and for Boris `POST` with ["One"]
+- **THEN** the first is 409 `ITEM_IN_HOMEWORK` with `errors` exactly `[{field: "itemIds[1]", code: "ITEM_IN_HOMEWORK"}]`, the second is 409 `ITEM_IN_HOMEWORK` at `itemIds[0]`, the third is 201 (the item of a completed homework is free), the `PUT` is 409 `ITEM_IN_HOMEWORK` with no `errors` property, and Boris's is 201; the refused requests create nothing
+
+#### Scenario: homework/R3-S6 The limits of 50 items and 100 homework are refused
+- **GIVEN** teacher A with the students "Anna" and "Boris" assigned to a course, a lesson open for both holding 52 gap-fill items, a homework of Anna holding 50 of them and 98 further homework of Anna (created directly, each holding a different item of another lesson), and a homework of Boris holding 1 item
+- **WHEN** teacher A sends `PUT` of the 51st item to Anna's homework of 50 items, and `POST` with a free item for Anna, which gives her 100 homework, and then `POST` with another free item
+- **THEN** the `PUT` is 409 `HOMEWORK_ITEM_LIMIT_REACHED` with no `errors` property and the homework still holds 50 items; the first `POST` is 201 and the second is 409 `HOMEWORK_LIMIT_REACHED`; Boris's homework count is unaffected (the limit is per student and course)
+
+#### Scenario: homework/R3-S7 The 409 rules are checked in order and the first failing item names the error
+- **GIVEN** teacher A with a student assigned to a course, a lesson open holding the gap-fill items "Free" and "Taken" (in another open homework of the student) and a link item, a closed lesson holding a gap-fill item "Shut", and the student already having 100 homework
+- **WHEN** teacher A sends `POST` with ["Free", "Shut", "Taken"], with [the link item, "Taken"], with ["Shut"], with ["Taken"] and with ["Free"]
+- **THEN** the responses are 409 `LESSON_NOT_OPEN` at `itemIds[1]`, 409 `ITEM_NOT_ANSWERABLE` at `itemIds[0]`, 409 `LESSON_NOT_OPEN` at `itemIds[0]`, 409 `ITEM_IN_HOMEWORK` at `itemIds[0]` and 409 `HOMEWORK_LIMIT_REACHED` with no `errors` property (the item rules come before the limit, and per item `LESSON_NOT_OPEN`, `ITEM_NOT_ANSWERABLE`, `ITEM_IN_HOMEWORK`); nothing is created
+
+#### Scenario: homework/R3-S8 A homework that is not new refuses every edit, add, remove and delete
+- **GIVEN** teacher A with a student assigned to a course, a lesson open for them holding the gap-fill items "One", "Two" and "Three", and three homework of the student created directly with the statuses `on review`, `returned` and `completed`, each holding "One" (created directly), and the clock moved on
+- **WHEN** teacher A sends for each of them `PATCH` with a valid body, `PUT` of "Three", `DELETE` of its item and `DELETE` of the homework, and `GET` of it, `DELETE` of "Two" (not in it) and `PUT` of an unknown item id through the `on review` homework
+- **THEN** every write is 409 `HOMEWORK_LOCKED` with no `errors` property and changes nothing (rows, items, `updated_at`), the read is 200 with the stored status ("on review", "returned", "completed") and the items; a `PUT` of an item already in a locked homework is 409 `HOMEWORK_LOCKED` too; the `DELETE` of "Two" is 404 `NOT_FOUND` and so is the `PUT` of the unknown item (every 404 comes before `HOMEWORK_LOCKED`)
