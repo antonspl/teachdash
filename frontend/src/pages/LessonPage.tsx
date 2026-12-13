@@ -1089,6 +1089,9 @@ function LessonView({
         lessons={lessons}
         lessonsStatus={lessons ? 'ok' : lessonsFailed ? 'error' : 'loading'}
         currentId={lessonId}
+        currentPartId={
+          selection?.kind === 'found' ? selection.partId : undefined
+        }
         lessonHref={lessonHref}
         expanded={tree.expanded}
         partsOf={tree.partsOf}
