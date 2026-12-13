@@ -184,7 +184,8 @@ class AnswerCommentApiTest extends AnswerReviewApiTest {
 		Comment voiceAfter = commentOf(a.studentId(), a.item());
 		List<String> forms = List.of("2026-03-01T10:00:00.123987Z", "2026-03-01T10:00:00.124Z",
 				"2026-03-01T10:00:00.123Z", "2026-03-01T11:00:00.123+01:00", "2026-03-01T10:00:00.123",
-				"2026-03-01T10:00:00.1230000000Z", "2026-03-01 10:00:00.123Z", "2026-03-01T10:00Z", "+300000-01-01T00:00:00Z",
+				"2026-03-01T10:00:00.1230000000Z", "2026-03-01 10:00:00.123Z", "2026-03-01T10:00Z",
+				"+300000-01-01T00:00:00Z",
 				"-9999-01-01T00:00:00Z", "+999999999-01-01T00:00:00Z");
 		List<Response> photos = new ArrayList<>();
 		List<Comment> stored = new ArrayList<>();
