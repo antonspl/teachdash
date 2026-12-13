@@ -347,6 +347,8 @@ for (const code of ['en', 'ru'] as const) {
     await expect(dialog.getByRole('heading')).toHaveText(
       copy.parts.delete.title.replace('{{title}}', longTitle),
     )
+    // the count answered (0: no line), so the dialog no longer changes its height
+    await expect(dialog.getByRole('status')).toHaveText('')
     await expectDialogFits(page, 'delete dialog')
     const keep = dialog.getByRole('button', { name: copy.parts.delete.cancel })
     const confirm = dialog.getByRole('button', {

@@ -17,9 +17,10 @@ type Answer =
 // on a delete's success or 404 and drops it, and releases it when the delete failed. A 404 is
 // the content gone and calls `onGone` when it is applied; a 401 changes nothing (the session-ended
 // flow of `apiRequest` takes over); any other failure, a malformed body included, is `failed`.
-// Nothing in it knows the kind of content: the dialog passes its reader.
+// Nothing in it knows the kind of content: the dialog passes its reader. With no reader (a
+// dialog without a count) it reads nothing and nothing ever changes.
 export function useDeleteImpact(
-  read: DeleteImpactRead,
+  read: DeleteImpactRead | undefined,
   onGone: () => void,
 ): {
   impact: DeleteImpactState
@@ -50,6 +51,10 @@ export function useDeleteImpact(
   }, [])
 
   useEffect(() => {
+    const reader = readRef.current
+    if (reader === undefined) {
+      return
+    }
     mounted.current = true
     const controller = new AbortController()
     const settle = (answer: Answer | undefined) => {
@@ -63,7 +68,7 @@ export function useDeleteImpact(
         apply(answer)
       }
     }
-    readRef.current(controller.signal).then(
+    reader(controller.signal).then(
       (count) => settle({ kind: 'counted', count }),
       (failure: unknown) => {
         if (failure instanceof ApiError && failure.status === 401) {
