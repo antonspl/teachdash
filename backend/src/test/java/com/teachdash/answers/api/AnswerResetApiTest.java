@@ -515,9 +515,9 @@ class AnswerResetApiTest extends AnswerReviewApiTest {
 		else {
 			assertEquals(204, reset.statusCode(), described("the reset", reset));
 		}
-		// and no answer or assignment of Борис exists; the file row stays for media-cleanup
+		// and no answer, file row or assignment of Борис exists
 		assertNothingLeft(open.student(), open.course());
-		assertTrue(files().rowExists(boris.file().id()), "the reset keeps the file row for media-cleanup (R6-S5)");
+		assertFalse(files().rowExists(boris.file().id()));
 		assertEquals(0, files().linkCount(boris.file().id()));
 	}
 
