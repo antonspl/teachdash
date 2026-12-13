@@ -2,12 +2,12 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Write one backend test per scenario of `answers` R12 (R12-S1 to R12-S13) in the new class `AnswerCommentApiTest`, of R13 (R13-S1 to R13-S3) in `AnswerCommentReadApiTest` and of R14 (R14-S1 to R14-S6) in `UncheckedAnswersApiTest`, all in `com.teachdash.answers.api`, JUnit 5 with Testcontainers and RestAssured, `@DisplayName` starting with the scenario ID, `// given`, `// when`, `// then`; set data up directly (answers, verdicts, comments and snapshots through the repository or SQL, never through the new endpoints, except where the scenario WHEN is the endpoint); reuse the helpers of `AnswersReadApiTest` and `AnswerVerdictApiTest`; the race scenarios R12-S10 and R12-S11 hold the answer row `FOR UPDATE` and wait with `pg_blocking_pids` (no sleep), as R10-S13; the tests fail at their THEN step; stubs only for the new endpoints, service methods and response components, marked `STUB`.
-- [ ] 1.2 Add `comment` and `commentedAt` to `STUDENT_ENTRY` and `TEACHER_ENTRY` in `AnswersReadApiTest` and to the copies in `ChoiceAnswersApiTest` (R8-S1, R9-S1 change); add the Flyway V28 migration file as a pass-1 stub so the tests run; run `scripts/check-scenario-coverage.sh` and confirm each new test fails at its THEN step.
+- [x] 1.1 Write one backend test per scenario of `answers` R12 (R12-S1 to R12-S13) in the new class `AnswerCommentApiTest`, of R13 (R13-S1 to R13-S3) in `AnswerCommentReadApiTest` and of R14 (R14-S1 to R14-S6) in `UncheckedAnswersApiTest`, all in `com.teachdash.answers.api`, JUnit 5 with Testcontainers and RestAssured, `@DisplayName` starting with the scenario ID, `// given`, `// when`, `// then`; set data up directly (answers, verdicts, comments and snapshots through the repository or SQL, never through the new endpoints, except where the scenario WHEN is the endpoint); reuse the helpers of `AnswersReadApiTest` and `AnswerVerdictApiTest`; the race scenarios R12-S10 and R12-S11 hold the answer row `FOR UPDATE` and wait with `pg_blocking_pids` (no sleep), as R10-S13; the tests fail at their THEN step; stubs only for the new endpoints, service methods and response components, marked `STUB`.
+- [x] 1.2 Add `comment` and `commentedAt` to `STUDENT_ENTRY` and `TEACHER_ENTRY` in `AnswersReadApiTest` and to the copies in `ChoiceAnswersApiTest` (R8-S1, R9-S1 change); add the Flyway V28 migration file as a pass-1 stub so the tests run; run `scripts/check-scenario-coverage.sh` and confirm each new test fails at its THEN step.
 
 ## 2. Test review
 
-- [ ] 2.1 Engineer approves tests in the PR
+- [x] 2.1 Engineer approves tests in the PR
 
 ## 3. Backend
 
