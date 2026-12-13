@@ -179,12 +179,13 @@ class AnswerCommentApiTest extends AnswerReviewApiTest {
 		submitPhotos(a.student(), open.teacher(), a.studentId(), open.course(), open.lesson(), photo, 1);
 		setSubmittedAt(a.studentId(), photo, Instant.parse("2026-03-01T10:00:00.123Z"));
 
-		// when teacher A comments the voice item with the old submittedAt, and the photo item with each of the eight forms
+		// when teacher A comments the voice item with the old submittedAt, and the photo item with each of the eleven forms
 		Response voice = put(a, body("ok", readBefore));
 		Comment voiceAfter = commentOf(a.studentId(), a.item());
 		List<String> forms = List.of("2026-03-01T10:00:00.123987Z", "2026-03-01T10:00:00.124Z",
 				"2026-03-01T10:00:00.123Z", "2026-03-01T11:00:00.123+01:00", "2026-03-01T10:00:00.123",
-				"2026-03-01T10:00:00.1230000000Z", "2026-03-01 10:00:00.123Z", "2026-03-01T10:00Z");
+				"2026-03-01T10:00:00.1230000000Z", "2026-03-01 10:00:00.123Z", "2026-03-01T10:00Z", "+300000-01-01T00:00:00Z",
+				"-9999-01-01T00:00:00Z", "+999999999-01-01T00:00:00Z");
 		List<Response> photos = new ArrayList<>();
 		List<Comment> stored = new ArrayList<>();
 		for (String form : forms) {
@@ -203,7 +204,7 @@ class AnswerCommentApiTest extends AnswerReviewApiTest {
 		assertNoContent(photos.get(3));
 		// and the 409 changed nothing
 		assertEquals(stored.get(0), stored.get(1));
-		// and the last four are 400 VALIDATION_FAILED at submittedAt INVALID_FORMAT and changed nothing
+		// and the last seven are 400 VALIDATION_FAILED at submittedAt INVALID_FORMAT and changed nothing
 		for (int i = 4; i < forms.size(); i++) {
 			assertErrors(photos.get(i), List.of(error("submittedAt", "INVALID_FORMAT")));
 			assertEquals(stored.get(3), stored.get(i));
