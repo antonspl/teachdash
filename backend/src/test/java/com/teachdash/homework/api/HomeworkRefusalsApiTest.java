@@ -148,10 +148,14 @@ class HomeworkRefusalsApiTest extends HomeworkApiTest {
 		requests.addAll(all(courseB, boris, borisHomework, itemB));
 		requests.addAll(all(b1, boris, borisHomework, itemB1));
 		requests.addAll(all(b1, vera, veraB2, itemB2));
-		requests.addAll(all(b2, vera, annaB2, itemB2));
-		requests.addAll(all(b2, anna, veraB2, itemB2Other));
-		requests.addAll(all(b2, anna, annaB1, itemB1));
-		requests.addAll(all(b1, anna, annaB2, itemB2));
+		requests.addAll(one(b2, vera, annaB2));
+		requests.addAll(item(b2, vera, annaB2, itemB2));
+		requests.addAll(one(b2, anna, veraB2));
+		requests.addAll(item(b2, anna, veraB2, itemB2Other));
+		requests.addAll(one(b2, anna, annaB1));
+		requests.addAll(item(b2, anna, annaB1, itemB1));
+		requests.addAll(one(b1, anna, annaB2));
+		requests.addAll(item(b1, anna, annaB2, itemB2));
 		requests.addAll(all(b1, gleb, annaB1, itemB1));
 		requests.addAll(item(b1, anna, annaB1, itemB));
 		requests.addAll(item(b1, anna, annaB1, itemB2));
