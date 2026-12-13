@@ -175,10 +175,11 @@ Once the lessons have loaded, the tree SHALL show a quiet "Add lesson" button be
 
 #### Scenario: web-content-structure/R20-S10 Focus never falls to the body when the drawer's "Add lesson" is gone
 - **GIVEN** the create dialog opened from the drawer at 1024 CSS px
-- **WHEN** the window widens to 1280 CSS px while the dialog is open, so the drawer is gone and the tree is in place, and the teacher then creates a lesson, and in a second run presses Cancel
+- **WHEN** the window widens to 1280 CSS px while the dialog is open, so the drawer is gone and the tree is in place, and the teacher then creates the lesson "Past simple", and in a second run presses Cancel
 - **THEN** in both runs focus is on the in-place tree's "Add lesson", never on `<body>`
 - **AND** when the tree is hidden at that width (an earlier "Hide"), focus is on "Show lessons"
 - **AND** in a further run, where the window widens to 1280 CSS px and narrows back to 1024 CSS px while the dialog is open, so the drawer is closed and not reopened, focus is on "Show lessons" after the create and after Cancel
+- **AND** after every create in this scenario the page's hidden status region (`role="status"`) reads "Lesson “Past simple” added.", and no drawer status region is in the page
 - **AND** below 64rem focus goes to the `h1` (R20-S26); for the in-place "Add lesson" and the head's "Rename" gone under their dialogs see R20-S28 and R20-S27
 
 #### Scenario: web-content-structure/R20-S11 Phones have no "Add lesson"
@@ -273,7 +274,7 @@ Once the lessons have loaded, the tree SHALL show a quiet "Add lesson" button be
 - **GIVEN** the lesson "Greetings" with no item selected, and the create dialog opened from the drawer at 1024 CSS px
 - **WHEN** the window narrows to 900 CSS px while the dialog is open, so neither the drawer's "Add lesson", nor a tree, nor "Show lessons" is in the page, and the teacher then creates the lesson "Past simple", and in a second run presses Cancel
 - **THEN** in both runs the dialog stays open until the create or Cancel, then closes, and focus is on the lesson's `h1` "Greetings", never on `<body>`
-- **AND** after the create the page stays on "Greetings"
+- **AND** after the create the page stays on "Greetings", the page's hidden status region (`role="status"`) reads "Lesson “Past simple” added.", and no drawer status region is in the page
 
 #### Scenario: web-content-structure/R20-S27 Focus goes to the h1 when "Rename" leaves the page under its dialog
 - **GIVEN** the lesson "Greetings" at 1024 CSS px with `?item=d2` naming an item of "Dialogues", and the rename dialog opened from the head's "Rename"
@@ -285,7 +286,7 @@ Once the lessons have loaded, the tree SHALL show a quiet "Add lesson" button be
 - **GIVEN** the lesson "Greetings" with no item selected at 1280 CSS px, and the create dialog opened from the in-place tree's "Add lesson"
 - **WHEN** the window narrows to 1024 CSS px while the dialog is open, so the tree becomes a closed drawer, and the teacher then creates the lesson "Past simple", and in a second run presses Cancel; in two further runs the window narrows to 900 CSS px instead
 - **THEN** in the two runs at 1024 CSS px focus is on "Show lessons", and in the two runs at 900 CSS px focus is on the lesson's `h1` "Greetings", never on `<body>`
-- **AND** in every run the dialog stays open until the create or Cancel, and after a create the page stays on "Greetings"
+- **AND** in every run the dialog stays open until the create or Cancel, and after a create the page stays on "Greetings", the page's hidden status region (`role="status"`) reads "Lesson “Past simple” added.", and no drawer status region is in the page
 
 #### Scenario: web-content-structure/R20-S29 A lesson created during a held retry stays in the tree
 - **GIVEN** the parts request failed and the lessons loaded (R9-S5, first run), the tree listing "Greetings" and "At the market" with "Add lesson", and the teacher has pressed "Try again", whose lessons request is held and will answer "Greetings" and "At the market" only
