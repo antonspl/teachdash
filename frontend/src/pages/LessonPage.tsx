@@ -8,6 +8,7 @@ import {
 } from 'react-router'
 import { ApiError, messageForCode } from '../api/client'
 import { getCourse } from '../api/courses'
+import { itemDeleteImpact } from '../api/deleteImpact'
 import { createItem, deleteItem, moveItem, type Item } from '../api/items'
 import { listLessons, type Lesson } from '../api/lessons'
 import { listParts, movePart, type Part } from '../api/parts'
@@ -773,29 +774,31 @@ function LessonView({
     })
   }
 
-  // The confirm of the dialog. The request and the list reload that follows run under the one
-  // item guard. A 404 is the item already gone (R3-S21): the same removal, with the alert of
-  // R3-S13 and no "Item deleted." A failure throws back into the dialog, which stays open.
-  async function deleteOpenItem(target: NonNullable<typeof deletingItem>) {
+  // Takes the one item guard for a delete of the open item, as a move does: undefined when an
+  // item or part request already holds the page. The neighbour is read before the row goes.
+  function startItemDelete(target: NonNullable<typeof deletingItem>) {
     const release = items.hold()
-    if (!release) return
+    if (!release) return undefined
     reveal.markAction(target.partId)
     setMoveFailedFor(undefined)
     setAnnouncement('')
     const shown = items.of(target.partId)
     const rows = shown?.status === 'ready' ? shown.items : []
     const neighbour = rows[target.index + 1]?.id ?? rows[target.index - 1]?.id
-    let itemGone = false
-    try {
-      await deleteItem(courseId, lessonId, target.partId, target.itemId)
-    } catch (failure) {
-      if (!isNotFound(failure)) {
-        release()
-        throw failure
-      }
-      itemGone = true
-    }
-    if (!mounted.current) return
+    return { release, neighbour }
+  }
+
+  // What follows the answer that the open item is deleted or gone, under the guard taken by
+  // `startItemDelete`: the row leaves, `?item` is replaced, the focus waits for the neighbour
+  // row, the dialog closes and the part's items are requested again (on their 404 the parts
+  // too, R3-S28). `itemGone`: the backend no longer had the item, so the alert of R3-S13
+  // stays and no "Item deleted." is given (R3-S21).
+  async function finishItemDelete(
+    target: NonNullable<typeof deletingItem>,
+    neighbour: string | undefined,
+    itemGone: boolean,
+    release: () => void,
+  ) {
     items.remove(target.partId, target.itemId, itemGone)
     // The editor's entry is replaced by the outline address: Back never reopens the item.
     const params = new URLSearchParams(location.search)
@@ -813,6 +816,39 @@ function LessonView({
       await reloadPartsFor(target.partId)
     }
     release()
+  }
+
+  // The confirm of the dialog. The request and the list reload that follows run under the one
+  // item guard. A 404 is the item already gone (R3-S21): the same removal, with the alert of
+  // R3-S13 and no "Item deleted." A failure throws back into the dialog, which stays open.
+  // 'ignored': another request holds the page, nothing is sent and the dialog stays open.
+  async function deleteOpenItem(
+    target: NonNullable<typeof deletingItem>,
+  ): Promise<'ignored' | void> {
+    const started = startItemDelete(target)
+    if (!started) return 'ignored'
+    let itemGone = false
+    try {
+      await deleteItem(courseId, lessonId, target.partId, target.itemId)
+    } catch (failure) {
+      if (!isNotFound(failure)) {
+        started.release()
+        throw failure
+      }
+      itemGone = true
+    }
+    if (!mounted.current) return
+    await finishItemDelete(target, started.neighbour, itemGone, started.release)
+  }
+
+  // The dialog's count answered 404: the item is gone (web-content-structure R15-S3, R15-S4).
+  // The same path as a delete answered 404, with no `DELETE`. The dialog applies the answer
+  // only while no delete of its own runs, and it opens only while no item or part request
+  // runs, so the guard is free here; were it not, the answer is dropped.
+  function openItemGone(target: NonNullable<typeof deletingItem>) {
+    const started = startItemDelete(target)
+    if (!started) return
+    void finishItemDelete(target, started.neighbour, true, started.release)
   }
 
   // A row was chosen: the id goes to the address, replacing the entry from 64rem (one entry
@@ -1437,8 +1473,18 @@ function LessonView({
             partTitle={deletingItem.partTitle}
             opener={deletingItem.opener}
             fallbackFocus={deleteHead}
+            read={(signal) =>
+              itemDeleteImpact(
+                courseId,
+                lessonId,
+                deletingItem.partId,
+                deletingItem.itemId,
+                signal,
+              )
+            }
             send={() => deleteOpenItem(deletingItem)}
             onCancel={() => setDeletingItem(undefined)}
+            onGone={() => openItemGone(deletingItem)}
           />
         ) : null}
         {drawerShown ? (
