@@ -105,6 +105,13 @@ public abstract class AnswersReadApiTest extends PhotoAnswersApiTest {
 		assertMarks(entry, marks);
 	}
 
+	/** No entry has a verdict time: checkedAt is present and null in each. */
+	protected static void assertCheckedAtNull(JsonNode entries) {
+		for (JsonNode entry : entries) {
+			assertTrue(entry.get("checkedAt").isNull());
+		}
+	}
+
 	private static void assertMarks(JsonNode entry, JsonNode marks) {
 		if (marks == null) {
 			assertTrue(entry.get("marks").isNull());

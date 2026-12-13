@@ -11,7 +11,7 @@ import com.teachdash.common.ApiException;
 public class AnswerVerdictService {
 
 	/** STUB (pass 1): answers 501 until the verdict is implemented. */
-	public void set(UUID teacherId, UUID courseId, UUID studentId, UUID lessonId, UUID itemId, String body) {
+	public void set(UUID teacherId, UUID courseId, UUID studentId, UUID lessonId, UUID itemId) {
 		throw new ApiException(HttpStatus.NOT_IMPLEMENTED, "NOT_IMPLEMENTED");
 	}
 
