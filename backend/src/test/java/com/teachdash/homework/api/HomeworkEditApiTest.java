@@ -7,11 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.teachdash.answers.support.AnswersApiTest.AnswerRow;
 import com.teachdash.homework.support.HomeworkApiTest;
 import com.teachdash.support.TestClient;
 
@@ -195,6 +197,7 @@ class HomeworkEditApiTest extends HomeworkApiTest {
 		UUID three = createGapFillItem(teacher, part, "Three", 3, 1, gap("cat"));
 		UUID four = createGapFillItem(teacher, part, "Four", 4, 1, gap("cat"));
 		createAnswer(anna, two, "unchecked", ANSWER);
+		AnswerRow answerBefore = readAnswer(anna, two);
 		// and a homework holding the first three, a second homework of Anna holding "Four" and one of Boris with "One"
 		UUID homework = createHomework(teacher, course, anna, one, two, three);
 		UUID other = createHomework(teacher, course, anna, four);
@@ -223,7 +226,7 @@ class HomeworkEditApiTest extends HomeworkApiTest {
 		assertNotFoundResponse(foreign);
 		// and the item "Two" still exists with its answer, the other homework are unchanged
 		assertEquals(1, countRows("items where id = '" + two + "'"));
-		assertEquals(1, readAnswers().size());
+		assertEquals(List.of(answerBefore), readAnswers());
 		assertEquals(otherBefore, readHomework(other));
 		assertEquals(borisBefore, readHomework(borisHomework));
 		assertEquals(List.of(four), homeworkItemIds(other));
@@ -237,6 +240,7 @@ class HomeworkEditApiTest extends HomeworkApiTest {
 		Open open = openGapFill("Anna Smith", "anna@example.com", gap("cat"));
 		UUID extra = createGapFillItem(open.teacher(), open.part(), "Extra", 2, 1, gap("cat"));
 		createAnswer(open.student(), open.item(), "unchecked", ANSWER);
+		AnswerRow answerBefore = readAnswer(open.student(), open.item());
 		UUID homework = createHomework(open.teacher(), open.course(), open.student(), open.item());
 		UUID second = createHomework(open.teacher(), open.course(), open.student(), extra);
 		HomeworkRow secondBefore = readHomework(second);
@@ -255,7 +259,7 @@ class HomeworkEditApiTest extends HomeworkApiTest {
 		assertNotFoundResponse(read);
 		// and the item and its answer are unchanged and the second homework is unchanged
 		assertEquals(1, countRows("items where id = '" + open.item() + "'"));
-		assertEquals(1, readAnswers().size());
+		assertEquals(List.of(answerBefore), readAnswers());
 		assertEquals(secondBefore, readHomework(second));
 		assertEquals(List.of(extra), homeworkItemIds(second));
 	}
@@ -404,6 +408,8 @@ class HomeworkEditApiTest extends HomeworkApiTest {
 		assertEquals(List.of(item1), homeworkItemIds(borisHomework));
 		assertEquals(List.of(item3), homeworkItemIds(veraHomework));
 		assertEquals(3, countRows("items"));
+		// and only Anna's answer in that course is gone, with the assignment
+		assertEquals(Set.of(answerKey(boris, item1), answerKey(anna, item2), answerKey(vera, item3)), answerKeys());
 
 		// when teacher A deletes Anna's second course
 		succeeds(client.delete("/api/teacher/courses/" + course2));
@@ -413,6 +419,8 @@ class HomeworkEditApiTest extends HomeworkApiTest {
 		assertEquals(List.of(), readHomeworkItems(annaSecond));
 		assertEquals(List.of(item1), homeworkItemIds(borisHomework));
 		assertEquals(List.of(item3), homeworkItemIds(veraHomework));
+		// and Anna's answer in it is gone with the course and items, the other two answers exist
+		assertEquals(Set.of(answerKey(boris, item1), answerKey(vera, item3)), answerKeys());
 
 		// when teacher A removes Борис from their students
 		succeeds(client.delete("/api/teacher/students/" + boris));
@@ -421,6 +429,8 @@ class HomeworkEditApiTest extends HomeworkApiTest {
 		assertNull(readHomework(borisHomework));
 		assertEquals(List.of(), readHomeworkItems(borisHomework));
 		assertEquals(List.of(item3), homeworkItemIds(veraHomework));
+		// and Борис's answer is gone with his assignment, Вера's exists
+		assertEquals(Set.of(answerKey(vera, item3)), answerKeys());
 
 		// when the admin deactivates teacher B
 		succeeds(admin.post("/api/admin/teachers/" + teacherB + "/deactivate"));
@@ -430,6 +440,8 @@ class HomeworkEditApiTest extends HomeworkApiTest {
 		assertEquals(List.of(), readHomeworkItems(veraHomework));
 		assertEquals(0, countHomework());
 		assertEquals(0, countHomeworkItems());
+		// and Вера's answer is gone with her assignment
+		assertEquals(0, countAnswers());
 		// and the items of the surviving courses exist
 		assertEquals(1, countRows("items where id = '" + item1 + "'"));
 		assertEquals(1, countRows("items where id = '" + item3 + "'"));
