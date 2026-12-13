@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R10 The teacher of the student sets and takes back the verdict on an answer the system does not check
-`PUT` and `DELETE /api/teacher/courses/{courseId}/students/{studentId}/lessons/{lessonId}/items/{itemId}/answer/verdict` SHALL let the student's teacher, in any lesson, on a type not auto-checked, set `result` `correct` or `wrong` (PUT `{result, submittedAt}`) or reset it (DELETE), 204, setting or clearing `checkedAt`. Refusals in order: 403, 401, 404, body as answers R2, 409 `ANSWER_AUTO_CHECKED`, 409 `ANSWER_CHANGED`. A repeated PUT renews `checkedAt`; the answers R1 overwrite clears it.
+`PUT` and `DELETE /api/teacher/courses/{courseId}/students/{studentId}/lessons/{lessonId}/items/{itemId}/answer/verdict` SHALL let the student's teacher, in any lesson, on a type not auto-checked, set `result` `correct` or `wrong` (PUT `{result, submittedAt}`) or reset it (DELETE), 204, setting or clearing `checkedAt`. Refusals in order: 403, 401, 413 as answers R2, 404, 400, 409 `ANSWER_AUTO_CHECKED`, 409 `ANSWER_CHANGED`. A repeated PUT renews `checkedAt`; the answers R1 overwrite clears it.
 
 #### Scenario: answers/R10-S1 The teacher sets a verdict on a voice answer, changes and repeats it, and only the verdict columns change
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en"), the students "Anna Smith" and "Boris Black" assigned to it, the lesson "Greetings" open for both, holding a voice-recording item "Say hello" that both have answered with a file, and the injected clock fixed
