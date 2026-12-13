@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -24,6 +25,7 @@ import com.teachdash.common.OptionalTitle;
 import com.teachdash.common.validation.Normalize;
 import com.teachdash.courses.persistence.CourseRepository;
 import com.teachdash.homework.persistence.HomeworkRepository;
+import com.teachdash.homework.persistence.HomeworkRepository.CourseItem;
 import com.teachdash.items.domain.CommentText;
 
 import tools.jackson.core.JacksonException;
@@ -33,8 +35,6 @@ import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class HomeworkService {
-
-	private static final int MAX_ITEMS = 50;
 
 	private static final Pattern DUE_DATE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
 
@@ -84,7 +84,7 @@ public class HomeworkService {
 		rules.checkItems(courseId, studentId, input.itemIds());
 		rules.checkHomeworkLimit(courseId, studentId);
 		UUID id = UUID.randomUUID();
-		Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MILLIS);
+		Instant now = now();
 		homework.insert(id, teacherId, courseId, studentId, input.title(), input.instruction(), input.dueDate(), now);
 		for (int i = 0; i < input.itemIds().size(); i++) {
 			homework.insertItem(id, input.itemIds().get(i), i + 1);
@@ -105,9 +105,72 @@ public class HomeworkService {
 		return homework.find(teacherId, courseId, studentId, homeworkId).orElseThrow(ApiException::notFound);
 	}
 
-	// STUB (pass 1), rewritten by the edit slice: answers 501.
-	public void notImplemented() {
-		throw new ApiException(HttpStatus.NOT_IMPLEMENTED, "NOT_IMPLEMENTED");
+	/** Locks: teacher, course, assignment, then the homework; the 404s come before the 400 and the lock check. */
+	@Transactional
+	public HomeworkView patch(UUID teacherId, UUID courseId, UUID studentId, UUID homeworkId, String body) {
+		String status = lockWrite(teacherId, courseId, studentId, homeworkId);
+		PatchInput input = parsePatch(body);
+		requireNew(status);
+		homework.updateFields(homeworkId, input.title(), input.instruction(), input.dueDate(), now());
+		return homework.find(teacherId, courseId, studentId, homeworkId).orElseThrow();
+	}
+
+	@Transactional
+	public void delete(UUID teacherId, UUID courseId, UUID studentId, UUID homeworkId) {
+		requireNew(lockWrite(teacherId, courseId, studentId, homeworkId));
+		homework.delete(homeworkId);
+	}
+
+	@Transactional
+	public HomeworkView addItem(UUID teacherId, UUID courseId, UUID studentId, UUID homeworkId, UUID itemId) {
+		String status = lockWrite(teacherId, courseId, studentId, homeworkId);
+		CourseItem item = homework.findCourseItem(courseId, itemId).orElseThrow(ApiException::notFound);
+		requireNew(status);
+		if (!homework.hasItem(homeworkId, itemId)) {
+			rules.checkAddedItem(courseId, studentId, item);
+			rules.checkItemLimit(homeworkId);
+			homework.insertItem(homeworkId, itemId, homework.nextPosition(homeworkId));
+			homework.touch(homeworkId, now());
+		}
+		return homework.find(teacherId, courseId, studentId, homeworkId).orElseThrow();
+	}
+
+	/** The homework after the removal, or empty when the removed item was the last and the homework is gone. */
+	@Transactional
+	public Optional<HomeworkView> removeItem(UUID teacherId, UUID courseId, UUID studentId, UUID homeworkId,
+			UUID itemId) {
+		String status = lockWrite(teacherId, courseId, studentId, homeworkId);
+		if (!homework.hasItem(homeworkId, itemId)) {
+			throw ApiException.notFound();
+		}
+		requireNew(status);
+		homework.deleteItem(homeworkId, itemId);
+		Optional<HomeworkView> left = homework.find(teacherId, courseId, studentId, homeworkId);
+		if (left.isPresent()) {
+			homework.touch(homeworkId, now());
+			return homework.find(teacherId, courseId, studentId, homeworkId);
+		}
+		return Optional.empty();
+	}
+
+	/** Takes the three locks of decision 5 and the homework row; returns the status of the homework. */
+	private String lockWrite(UUID teacherId, UUID courseId, UUID studentId, UUID homeworkId) {
+		users.findActiveByIdForUpdate(teacherId)
+				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
+		if (!courses.lockCourse(courseId, teacherId) || !homework.lockAssignmentForUpdate(courseId, studentId)) {
+			throw ApiException.notFound();
+		}
+		return homework.lockHomework(courseId, studentId, homeworkId).orElseThrow(ApiException::notFound);
+	}
+
+	private static void requireNew(String status) {
+		if (!"new".equals(status)) {
+			throw new ApiException(HttpStatus.CONFLICT, "HOMEWORK_LOCKED");
+		}
+	}
+
+	private Instant now() {
+		return Instant.now(clock).truncatedTo(ChronoUnit.MILLIS);
 	}
 
 	private record CreateInput(
@@ -117,55 +180,90 @@ public class HomeworkService {
 			List<UUID> itemIds) {
 	}
 
+	private record PatchInput(
+			String title,
+			String instruction,
+			LocalDate dueDate) {
+	}
+
 	private CreateInput parseCreate(String body) {
 		JsonNode node = parse(body);
 		List<FieldErrorDetail> errors = new ArrayList<>();
-		String title = null;
-		JsonNode titleNode = property(node, "title");
-		if (titleNode != null) {
-			if (!titleNode.isString()) {
-				errors.add(new FieldErrorDetail("title", FieldErrorCodes.INVALID_TYPE));
-			}
-			else {
-				title = Normalize.name(titleNode.asString());
-				List<FieldErrorDetail> titleErrors = titles.errors(title);
-				for (FieldErrorDetail error : titleErrors) {
-					errors.add(new FieldErrorDetail("title", error.code()));
-				}
-			}
-		}
-		String instruction = null;
-		JsonNode instructionNode = property(node, "instruction");
-		if (instructionNode != null) {
-			if (!instructionNode.isString()) {
-				errors.add(new FieldErrorDetail("instruction", FieldErrorCodes.INVALID_TYPE));
-			}
-			else {
-				instruction = instructionNode.asString();
-				String code = CommentText.errorCode(instruction);
-				if (code != null) {
-					errors.add(new FieldErrorDetail("instruction", code));
-				}
-			}
-		}
-		LocalDate dueDate = null;
-		JsonNode dueDateNode = property(node, "dueDate");
-		if (dueDateNode != null) {
-			if (!dueDateNode.isString()) {
-				errors.add(new FieldErrorDetail("dueDate", FieldErrorCodes.INVALID_TYPE));
-			}
-			else {
-				dueDate = parseDueDate(dueDateNode.asString());
-				if (dueDate == null) {
-					errors.add(new FieldErrorDetail("dueDate", FieldErrorCodes.INVALID_FORMAT));
-				}
-			}
-		}
+		String title = title(property(node, "title"), errors);
+		String instruction = instruction(property(node, "instruction"), errors);
+		LocalDate dueDate = dueDate(property(node, "dueDate"), errors);
 		List<UUID> itemIds = parseItemIds(property(node, "itemIds"), errors);
 		if (!errors.isEmpty()) {
 			throw ApiException.fields(errors);
 		}
 		return new CreateInput(title, instruction, dueDate, itemIds);
+	}
+
+	/** All three fields must be present; null clears one. */
+	private PatchInput parsePatch(String body) {
+		JsonNode node = parse(body);
+		List<FieldErrorDetail> errors = new ArrayList<>();
+		for (String field : List.of("title", "instruction", "dueDate")) {
+			if (!node.isObject() || !node.has(field)) {
+				errors.add(new FieldErrorDetail(field, FieldErrorCodes.REQUIRED));
+			}
+		}
+		String title = errors.stream().anyMatch(e -> e.field().equals("title")) ? null
+				: title(property(node, "title"), errors);
+		String instruction = errors.stream().anyMatch(e -> e.field().equals("instruction")) ? null
+				: instruction(property(node, "instruction"), errors);
+		LocalDate dueDate = errors.stream().anyMatch(e -> e.field().equals("dueDate")) ? null
+				: dueDate(property(node, "dueDate"), errors);
+		if (!errors.isEmpty()) {
+			throw ApiException.fields(errors);
+		}
+		return new PatchInput(title, instruction, dueDate);
+	}
+
+	private String title(JsonNode node, List<FieldErrorDetail> errors) {
+		if (node == null) {
+			return null;
+		}
+		if (!node.isString()) {
+			errors.add(new FieldErrorDetail("title", FieldErrorCodes.INVALID_TYPE));
+			return null;
+		}
+		String title = Normalize.name(node.asString());
+		for (FieldErrorDetail error : titles.errors(title)) {
+			errors.add(new FieldErrorDetail("title", error.code()));
+		}
+		return title;
+	}
+
+	private static String instruction(JsonNode node, List<FieldErrorDetail> errors) {
+		if (node == null) {
+			return null;
+		}
+		if (!node.isString()) {
+			errors.add(new FieldErrorDetail("instruction", FieldErrorCodes.INVALID_TYPE));
+			return null;
+		}
+		String instruction = node.asString();
+		String code = CommentText.errorCode(instruction);
+		if (code != null) {
+			errors.add(new FieldErrorDetail("instruction", code));
+		}
+		return instruction;
+	}
+
+	private static LocalDate dueDate(JsonNode node, List<FieldErrorDetail> errors) {
+		if (node == null) {
+			return null;
+		}
+		if (!node.isString()) {
+			errors.add(new FieldErrorDetail("dueDate", FieldErrorCodes.INVALID_TYPE));
+			return null;
+		}
+		LocalDate dueDate = parseDueDate(node.asString());
+		if (dueDate == null) {
+			errors.add(new FieldErrorDetail("dueDate", FieldErrorCodes.INVALID_FORMAT));
+		}
+		return dueDate;
 	}
 
 	private static List<UUID> parseItemIds(JsonNode node, List<FieldErrorDetail> errors) {
@@ -181,7 +279,7 @@ public class HomeworkService {
 			errors.add(new FieldErrorDetail("itemIds", FieldErrorCodes.REQUIRED));
 			return List.of();
 		}
-		if (node.size() > MAX_ITEMS) {
+		if (node.size() > HomeworkRules.MAX_ITEMS) {
 			errors.add(new FieldErrorDetail("itemIds", FieldErrorCodes.TOO_LONG));
 		}
 		List<UUID> ids = new ArrayList<>();

@@ -167,6 +167,79 @@ public class HomeworkRepository {
 				.update();
 	}
 
+	/** The status of the homework of the student in the course, its row locked FOR UPDATE until the commit. */
+	public Optional<String> lockHomework(UUID courseId, UUID studentId, UUID homeworkId) {
+		return jdbc.sql("""
+				select status
+				from homework
+				where id = :homeworkId and course_id = :courseId and student_id = :studentId
+				for update
+				""")
+				.param("homeworkId", homeworkId)
+				.param("courseId", courseId)
+				.param("studentId", studentId)
+				.query(String.class)
+				.optional();
+	}
+
+	public boolean hasItem(UUID homeworkId, UUID itemId) {
+		return jdbc.sql("select 1 from homework_items where homework_id = :homeworkId and item_id = :itemId")
+				.param("homeworkId", homeworkId)
+				.param("itemId", itemId)
+				.query(Integer.class)
+				.optional()
+				.isPresent();
+	}
+
+	public int countItems(UUID homeworkId) {
+		return jdbc.sql("select count(*) from homework_items where homework_id = :homeworkId")
+				.param("homeworkId", homeworkId)
+				.query(Integer.class)
+				.single();
+	}
+
+	public int nextPosition(UUID homeworkId) {
+		return jdbc.sql("select coalesce(max(position), 0) + 1 from homework_items where homework_id = :homeworkId")
+				.param("homeworkId", homeworkId)
+				.query(Integer.class)
+				.single();
+	}
+
+	/** Deleting the last item row deletes the homework through the trigger. */
+	public void deleteItem(UUID homeworkId, UUID itemId) {
+		jdbc.sql("delete from homework_items where homework_id = :homeworkId and item_id = :itemId")
+				.param("homeworkId", homeworkId)
+				.param("itemId", itemId)
+				.update();
+	}
+
+	public void delete(UUID homeworkId) {
+		jdbc.sql("delete from homework where id = :homeworkId")
+				.param("homeworkId", homeworkId)
+				.update();
+	}
+
+	public void updateFields(UUID homeworkId, String title, String instruction, LocalDate dueDate, Instant now) {
+		jdbc.sql("""
+				update homework
+				set title = :title, instruction = :instruction, due_date = :dueDate, updated_at = :now
+				where id = :homeworkId
+				""")
+				.param("homeworkId", homeworkId)
+				.param("title", title)
+				.param("instruction", instruction)
+				.param("dueDate", dueDate, Types.DATE)
+				.param("now", Timestamp.from(now))
+				.update();
+	}
+
+	public void touch(UUID homeworkId, Instant now) {
+		jdbc.sql("update homework set updated_at = :now where id = :homeworkId")
+				.param("homeworkId", homeworkId)
+				.param("now", Timestamp.from(now))
+				.update();
+	}
+
 	/** The homework of the student in the course, only when the course is the teacher's. */
 	public Optional<HomeworkView> find(UUID teacherId, UUID courseId, UUID studentId, UUID homeworkId) {
 		return jdbc.sql("""

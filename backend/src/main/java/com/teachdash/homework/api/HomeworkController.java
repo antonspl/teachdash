@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -25,9 +24,7 @@ import com.teachdash.homework.domain.HomeworkService;
 import com.teachdash.homework.domain.HomeworkView;
 
 import jakarta.servlet.http.HttpServletRequest;
-import tools.jackson.databind.JsonNode;
 
-// STUB (pass 1): PATCH, DELETE and the item PUT and DELETE answer 501 through the service until the edit slice.
 @RestController
 @RequestMapping("/api/teacher/courses/{courseId}/students/{studentId}/homework")
 class HomeworkController {
@@ -101,40 +98,48 @@ class HomeworkController {
 	}
 
 	@PatchMapping("/{homeworkId}")
-	HomeworkResponse patch(
+	ResponseEntity<HomeworkResponse> patch(
 			@PathVariable UUID courseId,
 			@PathVariable UUID studentId,
 			@PathVariable UUID homeworkId,
-			@RequestBody(required = false) JsonNode body) {
-		homework.notImplemented();
-		return null;
+			HttpServletRequest request,
+			Principal principal) {
+		HomeworkView patched = homework.patch(UUID.fromString(principal.getName()), courseId, studentId, homeworkId,
+				AnswerRequestBody.read(request));
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(toResponse(patched));
 	}
 
 	@DeleteMapping("/{homeworkId}")
-	void delete(
+	ResponseEntity<Void> delete(
 			@PathVariable UUID courseId,
 			@PathVariable UUID studentId,
-			@PathVariable UUID homeworkId) {
-		homework.notImplemented();
+			@PathVariable UUID homeworkId,
+			Principal principal) {
+		homework.delete(UUID.fromString(principal.getName()), courseId, studentId, homeworkId);
+		return ResponseEntity.noContent().build();
 	}
 
 	@PutMapping("/{homeworkId}/items/{itemId}")
-	HomeworkResponse addItem(
+	ResponseEntity<HomeworkResponse> addItem(
 			@PathVariable UUID courseId,
 			@PathVariable UUID studentId,
 			@PathVariable UUID homeworkId,
-			@PathVariable UUID itemId) {
-		homework.notImplemented();
-		return null;
+			@PathVariable UUID itemId,
+			Principal principal) {
+		HomeworkView updated = homework.addItem(UUID.fromString(principal.getName()), courseId, studentId, homeworkId,
+				itemId);
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(toResponse(updated));
 	}
 
 	@DeleteMapping("/{homeworkId}/items/{itemId}")
-	HomeworkResponse removeItem(
+	ResponseEntity<HomeworkResponse> removeItem(
 			@PathVariable UUID courseId,
 			@PathVariable UUID studentId,
 			@PathVariable UUID homeworkId,
-			@PathVariable UUID itemId) {
-		homework.notImplemented();
-		return null;
+			@PathVariable UUID itemId,
+			Principal principal) {
+		return homework.removeItem(UUID.fromString(principal.getName()), courseId, studentId, homeworkId, itemId)
+				.map(h -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(toResponse(h)))
+				.orElseGet(() -> ResponseEntity.noContent().build());
 	}
 }
