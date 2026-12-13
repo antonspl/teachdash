@@ -30,10 +30,10 @@ public abstract class AnswersReadApiTest extends PhotoAnswersApiTest {
 	protected static final String PHOTO_PAYLOAD = "{\"prompt\":\"Photograph your answer.\",\"maxPhotos\":3}";
 
 	protected static final Set<String> STUDENT_ENTRY = Set.of("itemId", "result", "answer", "submittedAt",
-			"itemChanged", "acceptedAnswers", "marks", "checkedAt", "comment", "commentedAt");
+			"itemChanged", "acceptedAnswers", "marks", "checkedAt", "comment", "commentedAt", "previous");
 
 	protected static final Set<String> TEACHER_ENTRY = Set.of("itemId", "result", "answer", "submittedAt",
-			"itemChanged", "acceptedAnswers", "marks", "checkedAt", "comment", "commentedAt", "item");
+			"itemChanged", "acceptedAnswers", "marks", "checkedAt", "comment", "commentedAt", "previous", "item");
 
 	protected static String studentAnswersPath(Object courseId, Object lessonId) {
 		return "/api/student/courses/" + courseId + "/lessons/" + lessonId + "/answers";

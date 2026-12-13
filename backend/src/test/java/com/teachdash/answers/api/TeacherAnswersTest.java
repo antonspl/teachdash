@@ -5,7 +5,9 @@ import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -200,5 +202,42 @@ class TeacherAnswersTest extends AnswersReadApiTest {
 		assertEquals(strings("zqboris"), borisEntries.get(0).get("answer"));
 		okEntries(borisFood, 0);
 		okEntries(annaTravel, 0);
+	}
+
+	@Test
+	@DisplayName("[answers/R9-S10] The teacher reads previous with the item as answered, closed or open, and another teacher gets no previous")
+	void theTeacherReadsPreviousWithTheItemAsAnsweredClosedOrOpenAndAnotherTeacherGetsNoPrevious() {
+		// given teacher A with the course "English B1", the student "Anna Smith" and a lesson holding a gap-fill item answered by her, commented "Add the article" and answered again, closed for her, and teacher B with a student and a course
+		Open open = openGapFill("Anna Smith", "anna@example.com", gap("cat"));
+		createAnswer(open.student(), open.item(), "wrong", "[\"dog\"]");
+		Instant commented = Instant.now(clock);
+		storePrevious(open.student(), open.item(), null, null, "Add the article", commented, commented);
+		JsonNode itemAsAnswered = json(readItem(open.item()).payload());
+		TestClient teacherA = loggedInAs("a@example.com");
+		succeeds(close(teacherA, open.course(), open.student(), open.lesson()));
+		UUID teacherB = createTeacher("b@example.com", TEACHER_PASSWORD);
+		UUID courseB = createCourse(teacherB, "Грамматика", "ru", null);
+		assignedStudent(teacherB, courseB, "Борис", "boris@example.com");
+		TestClient teacherBClient = loggedInAs("b@example.com");
+
+		// when teacher A reads Anna's answers of the lesson (closed), the lesson is opened and teacher A reads again, and teacher B reads Anna's answers through A's course and lesson ids
+		Response closedRead = teacherReads(teacherA, open.course(), open.student(), open.lesson());
+		succeeds(open(teacherA, open.course(), open.student(), open.lesson()));
+		Response openRead = teacherReads(teacherA, open.course(), open.student(), open.lesson());
+		Response foreignRead = teacherReads(teacherBClient, open.course(), open.student(), open.lesson());
+
+		// then the first two reads are 200 with the same one entry, whose previous has comment "Add the article" and result null and whose item is the item as answered last
+		JsonNode closedEntries = okEntries(closedRead, 1);
+		JsonNode openEntries = okEntries(openRead, 1);
+		assertEquals(closedEntries, openEntries);
+		JsonNode entry = openEntries.get(0);
+		assertEquals("Add the article", entry.path("previous").path("comment").asString());
+		assertTrue(entry.path("previous").path("result").isNull());
+		assertEquals("gap-fill", entry.path("item").path("type").asString());
+		assertEquals("Cats", entry.path("item").path("title").asString());
+		assertEquals(itemAsAnswered, entry.path("item").path("payload"));
+		// and teacher B's response is 404 NOT_FOUND with no errors property and a body containing neither "Add the article" nor previous
+		assertNotFoundResponse(foreignRead);
+		foreignRead.then().body(not(containsString("Add the article"))).body(not(containsString("previous")));
 	}
 }

@@ -339,4 +339,32 @@ class StudentAnswersTest extends AnswersReadApiTest {
 		assertEquals(true, entries.get(1).get("marks").isNull());
 		assertEquals(true, entries.get(1).get("acceptedAnswers").isNull());
 	}
+
+	@Test
+	@DisplayName("[answers/R8-S15] A closed lesson gives no previous, and a reopened lesson gives it again")
+	void aClosedLessonGivesNoPreviousAndAReopenedLessonGivesItAgain() {
+		// given a logged-in student "Анна Иванова" with a lesson open for her holding a voice-recording item answered, commented "Секретная правка" and answered again, and the teacher's lesson-access endpoints
+		UUID teacher = createTeacher("a@example.com", TEACHER_PASSWORD);
+		VoiceOpen open = openVoiceLesson(teacher, "Литература 9 класс", "ru", null, "Анна Иванова",
+				"anna.ivanova@example.com");
+		UUID item = voiceItem(teacher, open.part(), 1);
+		TestClient anna = loggedInAs("anna.ivanova@example.com");
+		submitVoice(anna, teacher, open.student(), open.course(), open.lesson(), item);
+		Instant commented = Instant.now(clock);
+		storePrevious(open.student(), item, null, null, "Секретная правка", commented, commented);
+		TestClient teacherClient = loggedInAs("a@example.com");
+
+		// when the teacher closes the lesson, the student reads the answers, the teacher opens the lesson again, and the student reads the answers
+		succeeds(close(teacherClient, open.course(), open.student(), open.lesson()));
+		Response closedRead = studentReads(anna, open.course(), open.lesson());
+		succeeds(open(teacherClient, open.course(), open.student(), open.lesson()));
+		Response reopenedRead = studentReads(anna, open.course(), open.lesson());
+
+		// then the first read is 404 NOT_FOUND with no errors property and a body containing neither "Секретная правка" nor previous
+		assertNotFoundResponse(closedRead);
+		closedRead.then().body(not(containsString("Секретная правка"))).body(not(containsString("previous")));
+		// and the second read is 200 with one entry whose previous.comment is "Секретная правка"
+		JsonNode entries = okEntries(reopenedRead, 1);
+		assertEquals("Секретная правка", entries.get(0).path("previous").path("comment").asString());
+	}
 }
