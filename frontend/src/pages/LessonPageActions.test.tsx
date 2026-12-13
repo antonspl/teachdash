@@ -17,8 +17,9 @@ import en from '../i18n/en.json'
 import ru from '../i18n/ru.json'
 
 // The lesson actions of the builder (web-content-structure R20): the tree's "Add lesson" with
-// the create dialog, its statuses and its focus. The drawer stacking, Escape and the width
-// changes in a real browser are in `e2e/lessonMarks.spec.ts`.
+// the create dialog, the head's "Rename" with the rename dialog, their statuses and their
+// focus. The drawer stacking, Escape, the width changes, the head's geometry and the keyboard
+// orders in a real browser are in `e2e/lessonMarks.spec.ts`.
 
 const fetchMock = vi.fn()
 const realMatchMedia = window.matchMedia
@@ -178,12 +179,13 @@ function calls(method: string, path: string) {
   )
 }
 
-const seen: { pathname?: string; search?: string } = {}
+const seen: { pathname?: string; search?: string; state?: unknown } = {}
 function Probe() {
   const location = useLocation()
   useEffect(() => {
     seen.pathname = location.pathname
     seen.search = location.search
+    seen.state = location.state
   })
   return null
 }
@@ -242,6 +244,37 @@ async function closed() {
     ).toBeNull(),
   )
 }
+
+// The head's "Rename" of the open lesson and its dialog.
+const renameButton = (title = 'Greetings') =>
+  screen.getByRole<HTMLButtonElement>('button', {
+    name: `${en.lessons.rename.action}: ${title}`,
+  })
+const renameDialog = () =>
+  screen.getByRole('dialog', { name: en.lessons.rename.title })
+const renameField = () =>
+  within(renameDialog()).getByLabelText<HTMLInputElement>(
+    en.lessons.create.titleLabel,
+  )
+
+function typeRename(value: string) {
+  fireEvent.change(renameField(), { target: { value } })
+}
+
+function pressRename(name: string) {
+  fireEvent.click(within(renameDialog()).getByRole('button', { name }))
+}
+
+async function renameClosed() {
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('dialog', { name: en.lessons.rename.title }),
+    ).toBeNull(),
+  )
+}
+
+// The rename of "Greetings" answers 200 with `title`.
+const renamedTo = (title: string) => () => json(row('l1', title, 1))
 
 async function settled() {
   await screen.findByRole('list', { name: en.parts.listLabel })
@@ -813,31 +846,609 @@ test('[web-content-structure/R20-S11] Phones have no "Add lesson"', async () => 
   }
 })
 
-test('[web-content-structure/R20-S22] The session ends during a create', async () => {
-  // given a logged-in teacher on the lesson page whose create answers 401
-  let sessionEnded = false
-  backend({
-    'GET me': () =>
-      sessionEnded ? problem(401, 'UNAUTHENTICATED') : json(teacher),
-    [`POST ${LESSONS}`]: () => {
-      sessionEnded = true
-      return problem(401, 'UNAUTHENTICATED')
-    },
-  })
+// The outline's success and danger banners and the page's hidden region, in `main`.
+const statusTexts = () =>
+  within(screen.getByRole('main'))
+    .queryAllByRole('status')
+    .map((status) => status.textContent)
+
+test('[web-content-structure/R20-S12] "Rename" sits under the lesson title from 64rem', async () => {
+  for (const width of [1280, 1024]) {
+    // given the lesson "Greetings" loaded, at 80rem and wider, and then at 1024 CSS px
+    viewport = width
+    backend()
+
+    // when the page is shown
+    open()
+    await settled()
+
+    // then the outline head shows one quiet "Rename" with the pencil icon, named for the lesson
+    const rename = renameButton()
+    expect(rename.textContent, `${width}`).toBe(en.lessons.rename.action)
+    expect(rename.querySelector('svg[aria-hidden="true"]')).toBeTruthy()
+    expect(
+      screen.getAllByRole('button', { name: 'Rename: Greetings' }),
+    ).toEqual([rename])
+    // on its own row under the h1, before the outline's parts (its geometry is in the e2e test)
+    expect(rename.closest('h1')).toBeNull()
+    expect(
+      heading().compareDocumentPosition(rename) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    const list = screen.getByRole('list', { name: en.parts.listLabel })
+    expect(
+      rename.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(screen.getByRole('main').contains(rename)).toBe(true)
+    if (width === 1024) {
+      // and at 1024 CSS px "Show lessons" and the course line stay above the h1
+      const above = [showLessons(), screen.getByText('English B1')]
+      for (const element of above) {
+        expect(
+          element.compareDocumentPosition(heading()) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy()
+      }
+    }
+    cleanup()
+  }
+})
+
+test('[web-content-structure/R20-S13] On phones "Rename" sits under the title bar in the outline view only', async () => {
+  // given the lesson "Greetings" loaded, at 360 CSS px
+  setViewport(360)
+  backend()
+
+  // when the outline view is shown
   open()
   await settled()
 
-  // when the create request from the tree is answered with 401
-  fireEvent.click(addLessonIn(tree()))
-  await screen.findByRole('dialog', { name: en.lessons.create.title })
-  type('Past simple')
-  press(en.lessons.create.submit)
+  // then the first row under the title bar holds "Rename" with its label, before the parts
+  const rename = renameButton()
+  expect(rename.textContent).toBe(en.lessons.rename.action)
+  expect(rename.querySelector('svg[aria-hidden="true"]')).toBeTruthy()
+  const back = screen.getByRole('button', { name: 'Back: English B1' })
+  const controls = Array.from(
+    screen.getByRole('main').querySelectorAll('button, a'),
+  )
+  expect(controls.slice(0, 2)).toEqual([back, rename])
+  expect(
+    heading().compareDocumentPosition(rename) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(
+    rename.compareDocumentPosition(
+      screen.getByRole('list', { name: en.parts.listLabel }),
+    ) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  cleanup()
 
-  // then the session-ended flow runs and the login page is shown
-  expect(await screen.findByText(en.login.sessionEnded)).toBeTruthy()
-  expect(screen.getByRole('heading', { name: en.login.title })).toBeTruthy()
-  expect(seen.pathname).toBe('/login')
-  // The rename run of this scenario is added with the head's "Rename" (task 2.2).
+  // when, in a second run, the editor view is shown (`?item` naming an item)
+  backend()
+  open(`${lessonPath}?item=d2`)
+  await screen.findByRole('button', { name: 'Back: Greetings' })
+  await screen.findAllByText('On the phone')
+
+  // then there is no "Rename" for the lesson
+  expect(screen.queryByRole('button', { name: 'Rename: Greetings' })).toBeNull()
+})
+
+test('[web-content-structure/R20-S14] "Rename" waits for the page, keeps its row on a load error and is absent on not-found', async () => {
+  // given the course, lessons and parts requests held
+  const course = held(() => answer('GET teacher/courses/c1'))
+  const lessons = held(() => json(lessonList))
+  const parts = held(() => json(partList))
+  backend({
+    'GET teacher/courses/c1': course.route,
+    [`GET ${LESSONS}`]: lessons.route,
+    [`GET ${PARTS}`]: parts.route,
+  })
+
+  // when the teacher opens the lesson page at 80rem and wider
+  open()
+  await screen.findByText(en.ui.loading, { selector: 'main p' })
+
+  // then there is no "Rename" while held (the kept row's space is in the e2e test)
+  expect(screen.queryByRole('button', { name: /^Rename: / })).toBeNull()
+  course.release()
+  lessons.release()
+  parts.release()
+  await settled()
+  expect(renameButton()).toBeTruthy()
+  cleanup()
+
+  for (const failing of ['parts', 'lessons']) {
+    // given, in a second and third run, the parts or the lessons request failing
+    let fail = true
+    backend({
+      [`GET ${failing === 'parts' ? PARTS : LESSONS}`]: () =>
+        fail
+          ? problem(500, 'INTERNAL_ERROR')
+          : json(failing === 'parts' ? partList : lessonList),
+    })
+    open()
+    const retry = await waitFor(() =>
+      within(screen.getByRole('main')).getByRole('button', {
+        name: en.ui.tryAgain,
+      }),
+    )
+
+    // then there is no "Rename" while the load error is shown
+    expect(
+      screen.queryByRole('button', { name: /^Rename: / }),
+      failing,
+    ).toBeNull()
+
+    // and "Rename" comes once "Try again" has loaded the page
+    fail = false
+    fireEvent.click(retry)
+    await settled()
+    expect(renameButton(), failing).toBeTruthy()
+    cleanup()
+  }
+
+  // given, in a fourth run, the lesson not found
+  backend({ [`GET ${LESSONS}`]: () => json([row('l2', 'At the market', 1)]) })
+  open()
+  await screen.findByText(en.parts.lessonNotFound)
+
+  // then there is no "Rename"
+  expect(screen.queryByRole('button', { name: /^Rename/ })).toBeNull()
+})
+
+test('[web-content-structure/R20-S15] "Rename" opens the rename dialog with the current title', async () => {
+  // given the lesson "Greetings" loaded
+  backend()
+  open()
+  await settled()
+
+  // when the teacher presses the head's "Rename"
+  fireEvent.click(renameButton())
+
+  // then "Rename lesson" opens with Title holding "Greetings", Cancel and "Rename"
+  await screen.findByRole('dialog', { name: en.lessons.rename.title })
+  expect(renameField().value).toBe('Greetings')
+  expect(
+    within(renameDialog())
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+      .filter(Boolean),
+  ).toEqual([en.lessons.create.cancel, en.lessons.rename.submit])
+  // and focus is on Title
+  await waitFor(() => expect(document.activeElement).toBe(renameField()))
+})
+
+// Renames the open lesson from the head to `title`.
+async function renameTo(title: string) {
+  fireEvent.click(renameButton())
+  await screen.findByRole('dialog', { name: en.lessons.rename.title })
+  typeRename(title)
+  pressRename(en.lessons.rename.submit)
+  await renameClosed()
+}
+
+test('[web-content-structure/R20-S16] A renamed lesson changes in the head, the tree and the status', async () => {
+  // given "Greetings" at 80rem and wider with the part status "Part “Homework” added."
+  backend({
+    [`POST ${PARTS}`]: () => json(row('p3', 'Homework', 3), 201),
+    [`PATCH ${LESSONS}/l1`]: renamedTo('Hello and goodbye'),
+  })
+  open()
+  await settled()
+  fireEvent.click(screen.getByRole('button', { name: en.parts.add }))
+  const partDialog = await screen.findByRole('dialog', {
+    name: en.parts.create.title,
+  })
+  fireEvent.change(
+    within(partDialog).getByLabelText(en.parts.create.titleLabel),
+    { target: { value: 'Homework' } },
+  )
+  fireEvent.click(
+    within(partDialog).getByRole('button', { name: en.parts.create.submit }),
+  )
+  await screen.findByText('Part “Homework” added.')
+
+  // when the teacher renames the lesson to "Hello and goodbye"
+  await renameTo('Hello and goodbye')
+
+  // then the body holds only the title, and the h1 and the tree's link read the new title
+  const [[, init]] = calls('PATCH', `${LESSONS}/l1`)
+  expect(JSON.parse(init!.body as string)).toEqual({
+    title: 'Hello and goodbye',
+  })
+  expect(heading().textContent).toBe('Hello and goodbye')
+  expect(
+    within(tree())
+      .getByRole('link', { current: 'page' })
+      .textContent?.includes('Hello and goodbye'),
+  ).toBe(true)
+  expect(within(tree()).queryByRole('link', { name: 'Greetings' })).toBeNull()
+  // and the address is unchanged
+  expect(seen.pathname).toBe(lessonPath)
+  expect(seen.search).toBe('')
+  // and the status is shown above the parts with role="status", in place of the part status
+  const status = screen.getByText('Lesson renamed to “Hello and goodbye”.')
+  expect(status.closest('[role="status"]')).toBeTruthy()
+  expect(
+    status.compareDocumentPosition(
+      screen.getByRole('list', { name: en.parts.listLabel }),
+    ) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(screen.queryByText('Part “Homework” added.')).toBeNull()
+  expect(statusTexts()).toEqual(['Lesson renamed to “Hello and goodbye”.'])
+  // and focus is on "Rename", now named for the new title
+  await waitFor(() =>
+    expect(document.activeElement).toBe(renameButton('Hello and goodbye')),
+  )
+  // and the entry's router state carries the new title, its other state kept (the reload
+  // and Back/Forward with the lessons held are in the e2e test)
+  await waitFor(() =>
+    expect(seen.state).toMatchObject({
+      title: 'Hello and goodbye',
+      courseTitle: 'English B1',
+    }),
+  )
+  expect(seen.pathname).toBe(lessonPath)
+  expect(seen.search).toBe('')
+  cleanup()
+
+  // given, in a further run, 360 CSS px
+  setViewport(360)
+  backend({ [`PATCH ${LESSONS}/l1`]: renamedTo('Hello and goodbye') })
+  open()
+  await settled()
+  await renameTo('Hello and goodbye')
+
+  // then the title bar's h1 reads the new title
+  expect(heading().textContent).toBe('Hello and goodbye')
+  await waitFor(() =>
+    expect(document.activeElement).toBe(renameButton('Hello and goodbye')),
+  )
+  cleanup()
+
+  // given, in a further run, the UI language ru and the new title «Привет и пока»
+  setViewport(1280)
+  await i18next.changeLanguage('ru')
+  backend({ [`PATCH ${LESSONS}/l1`]: renamedTo('Привет и пока') })
+  open()
+  await screen.findByRole('list', { name: ru.parts.listLabel })
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: `${ru.lessons.rename.action}: Greetings`,
+    }),
+  )
+  const dialog = await screen.findByRole('dialog', {
+    name: ru.lessons.rename.title,
+  })
+  fireEvent.change(
+    within(dialog).getByLabelText(ru.lessons.create.titleLabel),
+    { target: { value: 'Привет и пока' } },
+  )
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: ru.lessons.rename.submit }),
+  )
+
+  // then the status reads in Russian
+  expect(
+    await screen.findByText('Урок переименован: «Привет и пока».'),
+  ).toBeTruthy()
+})
+
+test('[web-content-structure/R20-S17] Cancel and Escape close the rename dialog without a change', async () => {
+  // given the rename dialog opened from the head with the title edited
+  backend()
+  open()
+  await settled()
+  const rename = renameButton()
+
+  for (const close of ['cancel', 'escape']) {
+    fireEvent.click(rename)
+    await screen.findByRole('dialog', { name: en.lessons.rename.title })
+    typeRename('Hello and goodbye')
+
+    // when the teacher presses Cancel, and in a second run Escape
+    if (close === 'cancel') {
+      pressRename(en.lessons.create.cancel)
+    } else {
+      fireEvent(renameDialog(), new Event('cancel', { cancelable: true }))
+    }
+
+    // then the dialog closes, the h1 and the tree keep the old title, and focus is on "Rename"
+    await renameClosed()
+    expect(heading().textContent, close).toBe('Greetings')
+    expect(within(tree()).getByRole('link', { name: 'Greetings' })).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(rename))
+  }
+  // and no request was sent
+  expect(calls('PATCH', `${LESSONS}/l1`)).toHaveLength(0)
+})
+
+test('[web-content-structure/R20-S18] A rename to the unchanged title is sent as any rename', async () => {
+  // given the rename dialog holding "Greetings" unchanged, answered with "Greetings"
+  backend({ [`PATCH ${LESSONS}/l1`]: renamedTo('Greetings') })
+  open()
+  await settled()
+  fireEvent.click(renameButton())
+  await screen.findByRole('dialog', { name: en.lessons.rename.title })
+
+  // when the teacher presses "Rename"
+  pressRename(en.lessons.rename.submit)
+  await renameClosed()
+
+  // then the request carries "Greetings", the title stays, the status shows, focus on "Rename"
+  const [[, init]] = calls('PATCH', `${LESSONS}/l1`)
+  expect(JSON.parse(init!.body as string)).toEqual({ title: 'Greetings' })
+  expect(heading().textContent).toBe('Greetings')
+  expect(
+    screen
+      .getByText('Lesson renamed to “Greetings”.')
+      .closest('[role="status"]'),
+  ).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(renameButton()))
+})
+
+test('[web-content-structure/R20-S19] Rename errors stay in the dialog', async () => {
+  const runs: { name: string; answer: () => Response; message: string }[] = [
+    ...['REQUIRED', 'TOO_LONG', 'INVALID_FORMAT'].map((code) => ({
+      name: code,
+      answer: () =>
+        problem(400, 'VALIDATION_FAILED', [{ field: 'title', code }]),
+      message: en.fieldErrors[code as keyof typeof en.fieldErrors],
+    })),
+    {
+      name: '500',
+      answer: () => problem(500, 'INTERNAL_ERROR'),
+      message: en.errors.INTERNAL_ERROR,
+    },
+  ]
+  for (const run of runs) {
+    // given the rename request answered with the run's failure
+    backend({ [`PATCH ${LESSONS}/l1`]: run.answer })
+    open()
+    await settled()
+    fireEvent.click(renameButton())
+    await screen.findByRole('dialog', { name: en.lessons.rename.title })
+    typeRename('Hello and goodbye')
+
+    // when the teacher presses "Rename" in the dialog
+    pressRename(en.lessons.rename.submit)
+
+    // then the message shows: under Title for a field code, else as a banner
+    const message = await within(renameDialog()).findByText(run.message)
+    if (run.name === '500') {
+      expect(within(renameDialog()).getByRole('alert').textContent).toBe(
+        run.message,
+      )
+      expect(renameDialog().querySelector('[aria-invalid="true"]')).toBeNull()
+    } else {
+      expect(renameField().getAttribute('aria-invalid'), run.name).toBe('true')
+      expect(renameField().getAttribute('aria-describedby')).toContain(
+        message.id,
+      )
+      await waitFor(() => expect(document.activeElement).toBe(renameField()))
+    }
+    // and the dialog stays open with the entered title; the h1 and the tree keep the old one
+    expect(renameField().value, run.name).toBe('Hello and goodbye')
+    expect(heading().textContent).toBe('Greetings')
+    expect(within(tree()).getByRole('link', { name: 'Greetings' })).toBeTruthy()
+    expect(calls('PATCH', `${LESSONS}/l1`)).toHaveLength(1)
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R20-S20] The rename dialog is locked while the request runs', async () => {
+  // given the rename request held
+  const rename = held(renamedTo('Hello and goodbye'))
+  backend({ [`PATCH ${LESSONS}/l1`]: rename.route })
+  open()
+  await settled()
+  fireEvent.click(renameButton())
+  await screen.findByRole('dialog', { name: en.lessons.rename.title })
+  typeRename('Hello and goodbye')
+
+  // when the teacher presses "Rename" in the dialog, and presses it again
+  pressRename(en.lessons.rename.submit)
+  const submit = await within(renameDialog()).findByRole<HTMLButtonElement>(
+    'button',
+    { name: en.lessons.rename.submitting },
+  )
+  fireEvent.click(submit)
+
+  // then one request, the submit disabled, "Renaming…" and busy
+  expect(calls('PATCH', `${LESSONS}/l1`)).toHaveLength(1)
+  expect(submit.disabled).toBe(true)
+  expect(submit.getAttribute('aria-busy')).toBe('true')
+  // and Cancel, the close control and Escape do nothing
+  const cancel = within(renameDialog()).getByRole<HTMLButtonElement>('button', {
+    name: en.lessons.create.cancel,
+  })
+  const close = within(renameDialog()).getByRole<HTMLButtonElement>('button', {
+    name: en.ui.closeDialog,
+  })
+  expect(cancel.disabled).toBe(true)
+  expect(close.disabled).toBe(true)
+  fireEvent.click(cancel)
+  fireEvent.click(close)
+  fireEvent(renameDialog(), new Event('cancel', { cancelable: true }))
+  expect(renameDialog()).toBeTruthy()
+  rename.release()
+  await renameClosed()
+  expect(calls('PATCH', `${LESSONS}/l1`)).toHaveLength(1)
+})
+
+test('[web-content-structure/R20-S21] A rename answered 404 shows the lesson not-found state', async () => {
+  // given the backend answers the rename with 404
+  backend({ [`PATCH ${LESSONS}/l1`]: () => problem(404) })
+  open()
+  await settled()
+  fireEvent.click(renameButton())
+  await screen.findByRole('dialog', { name: en.lessons.rename.title })
+  typeRename('Hello and goodbye')
+
+  // when the teacher presses "Rename" in the dialog
+  pressRename(en.lessons.rename.submit)
+
+  // then the dialog closes and the not-found state shows, with no "Rename" and no tree
+  await renameClosed()
+  expect(await screen.findByText(en.parts.lessonNotFound)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /^Rename/ })).toBeNull()
+  expect(screen.queryByRole('navigation', { name: en.tree.label })).toBeNull()
+  // and focus is on its h1
+  await waitFor(() => expect(document.activeElement).toBe(heading()))
+})
+
+test('[web-content-structure/R20-S22] The session ends during a create or rename', async () => {
+  for (const run of ['create', 'rename']) {
+    // given a logged-in teacher on the lesson page whose create, then rename, answers 401
+    let sessionEnded = false
+    const ended = () => {
+      sessionEnded = true
+      return problem(401, 'UNAUTHENTICATED')
+    }
+    backend({
+      'GET me': () =>
+        sessionEnded ? problem(401, 'UNAUTHENTICATED') : json(teacher),
+      [`POST ${LESSONS}`]: ended,
+      [`PATCH ${LESSONS}/l1`]: ended,
+    })
+    open()
+    await settled()
+
+    // when the create request from the tree, or the rename request from the head, answers 401
+    if (run === 'create') {
+      fireEvent.click(addLessonIn(tree()))
+      await screen.findByRole('dialog', { name: en.lessons.create.title })
+      type('Past simple')
+      press(en.lessons.create.submit)
+    } else {
+      fireEvent.click(renameButton())
+      await screen.findByRole('dialog', { name: en.lessons.rename.title })
+      typeRename('Hello and goodbye')
+      pressRename(en.lessons.rename.submit)
+    }
+
+    // then the session-ended flow runs and the login page is shown
+    expect(await screen.findByText(en.login.sessionEnded), run).toBeTruthy()
+    expect(screen.getByRole('heading', { name: en.login.title })).toBeTruthy()
+    expect(seen.pathname).toBe('/login')
+    cleanup()
+  }
+})
+
+test('[web-content-structure/R20-S23] A rename keeps the selected item and the marker', async () => {
+  // given ?item=d2 selected, the editor pane showing it and the marker on "Dialogues"
+  backend({ [`PATCH ${LESSONS}/l1`]: renamedTo('Hello and goodbye') })
+  open(`${lessonPath}?item=d2`)
+  await settled()
+  const editor = () =>
+    screen.getByRole('region', { name: en.items.editor.label })
+  await within(editor()).findAllByText('On the phone')
+  const marked = () =>
+    within(tree())
+      .queryAllByRole('link', { current: true })
+      .map((link) => link.textContent)
+  await waitFor(() => expect(marked()).toEqual(['Dialogues']))
+
+  // when the teacher renames the lesson
+  await renameTo('Hello and goodbye')
+  expect(heading().textContent).toBe('Hello and goodbye')
+
+  // then ?item=d2 stays, the editor still shows the item and the marker stays on "Dialogues"
+  expect(seen.search).toBe('?item=d2')
+  expect(within(editor()).getAllByText('On the phone').length).toBeGreaterThan(
+    0,
+  )
+  expect(marked()).toEqual(['Dialogues'])
+})
+
+test('[web-content-structure/R20-S25] The buttons read in Russian and fit with a long title', async () => {
+  // given the UI language ru and a lesson with a 200-letter Cyrillic title (the fit and the
+  // 360 run are in the e2e test)
+  const long = 'Я'.repeat(200)
+  await i18next.changeLanguage('ru')
+  backend({
+    [`GET ${LESSONS}`]: () => json([row('l1', long, 1)]),
+  })
+  open()
+  await screen.findByRole('list', { name: ru.parts.listLabel })
+
+  // when the page is shown
+  const ruTree = screen.getByRole('navigation', { name: ru.tree.label })
+  const add = await within(ruTree).findByRole('button', {
+    name: ru.lessons.add,
+  })
+  const rename = screen.getByRole('button', {
+    name: `${ru.lessons.rename.action}: ${long}`,
+  })
+
+  // then the tree's button reads «Добавить урок» and the head's «Переименовать»
+  expect(add.textContent).toBe('Добавить урок')
+  expect(rename.textContent).toBe('Переименовать')
+
+  // and the create dialog reads «Новый урок», «Название», «Отмена», «Создать урок»
+  fireEvent.click(add)
+  const create = await screen.findByRole('dialog', { name: 'Новый урок' })
+  expect(within(create).getByLabelText('Название')).toBeTruthy()
+  expect(
+    within(create)
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+      .filter(Boolean),
+  ).toEqual(['Отмена', 'Создать урок'])
+  fireEvent.click(within(create).getByRole('button', { name: 'Отмена' }))
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: 'Новый урок' })).toBeNull(),
+  )
+
+  // and the rename dialog reads «Переименовать урок» with «Отмена» and «Переименовать»
+  fireEvent.click(rename)
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Переименовать урок',
+  })
+  expect(
+    within(dialog).getByLabelText<HTMLInputElement>('Название').value,
+  ).toBe(long)
+  expect(
+    within(dialog)
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+      .filter(Boolean),
+  ).toEqual(['Отмена', 'Переименовать'])
+})
+
+test('[web-content-structure/R20-S27] Focus goes to the h1 when "Rename" leaves the page under its dialog', async () => {
+  for (const end of ['cancel', 'save']) {
+    // given "Greetings" at 1024 CSS px with ?item=d2 and the rename dialog opened from the head
+    viewport = 1024
+    backend({ [`PATCH ${LESSONS}/l1`]: renamedTo('Hello and goodbye') })
+    open(`${lessonPath}?item=d2`)
+    await settled()
+    fireEvent.click(renameButton())
+    await screen.findByRole('dialog', { name: en.lessons.rename.title })
+
+    // when the window narrows to 900 CSS px while the dialog is open (the phone editor view)
+    setViewport(900)
+    await screen.findByRole('button', { name: 'Back: Greetings' })
+    expect(screen.queryByRole('button', { name: /^Rename: / })).toBeNull()
+    expect(renameDialog()).toBeTruthy()
+    if (end === 'cancel') {
+      pressRename(en.lessons.create.cancel)
+    } else {
+      typeRename('Hello and goodbye')
+      pressRename(en.lessons.rename.submit)
+    }
+    await renameClosed()
+
+    // then focus is on the lesson's h1 in the title bar
+    await waitFor(() => expect(document.activeElement, end).toBe(heading()))
+    // and after the save the h1 reads the new title and ?item=d2 stays
+    expect(heading().textContent).toBe(
+      end === 'save' ? 'Hello and goodbye' : 'Greetings',
+    )
+    expect(seen.search).toBe('?item=d2')
+    cleanup()
+  }
 })
 
 test('[web-content-structure/R20-S26] Focus goes to the h1 when the width drops below 64rem under the create dialog', async () => {
@@ -912,6 +1523,9 @@ test('[web-content-structure/R20-S29] A lesson created during a held retry stays
     }),
   )
   expect(addLessonIn(tree())).toBeTruthy()
+  expect(
+    screen.queryByRole('button', { name: /^Rename: Greetings$/ }),
+  ).toBeNull()
   partsFail = false
   fireEvent.click(retry)
   await waitFor(() => expect(lessonsCalls).toBe(2))
@@ -944,5 +1558,6 @@ test('[web-content-structure/R20-S29] A lesson created during a held retry stays
       .getAllByRole('heading', { level: 2 })
       .map((head) => head.textContent),
   ).toEqual(['Vocabulary', 'Dialogues'])
-  // The kept "Rename" row of this scenario is checked with the head's "Rename" (task 2.2).
+  // and "Rename" fills its kept row (its geometry is in `e2e/lessonMarks.spec.ts`, R20-S14)
+  expect(renameButton().textContent).toBe(en.lessons.rename.action)
 })

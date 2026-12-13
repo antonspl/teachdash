@@ -15,6 +15,18 @@
   overflow-wrap: anywhere;
 }
 
+/* The head's quiet buttons on a row of their own, left-aligned and wrapping; empty, it keeps
+   the height of a control. Below 64rem it is the first row under the title bar, inside the
+   outline's gutters (the body's top padding is the gap below it). */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-button-gap);
+  min-block-size: var(--control-height);
+  margin-block-start: var(--space-block);
+  padding-inline: var(--space-group);
+}
+
 @media (min-width: 64rem) {
   .header {
     display: flex;
@@ -26,5 +38,12 @@
 
   .tree {
     margin-block-end: var(--space-adjacent);
+  }
+
+  /* `--space-inline` under the h1, the header's own gap included. */
+  .actions {
+    align-self: stretch;
+    margin-block-start: calc(var(--space-inline) - var(--space-adjacent));
+    padding-inline: 0;
   }
 }

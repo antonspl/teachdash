@@ -432,6 +432,7 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the lesson page and 
   await dialog.getByRole('button', { name: ru.parts.create.cancel }).click()
 
   await page
+    .getByRole('list', { name: ru.parts.listLabel })
     .getByRole('button', { name: `${ru.parts.rename.action}: ${longTitle}` })
     .click()
   await expectFits(page, 'rename part dialog')

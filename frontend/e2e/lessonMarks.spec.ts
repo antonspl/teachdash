@@ -882,3 +882,576 @@ test('[web-content-structure/R20-S28] Focus never falls to the body when the in-
     }
   }
 })
+
+// "Rename" in the outline head (web-content-structure R20): the rename answers 200 with
+// `title` for the lesson "Greetings".
+async function mockRename(page: Page, title = 'Hello and goodbye') {
+  await page.route('**/api/teacher/courses/c1/lessons/l1', (route) =>
+    route.request().method() === 'PATCH'
+      ? route.fulfill({
+          json: {
+            id: 'l1',
+            title,
+            position: 1,
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+          },
+        })
+      : route.fallback(),
+  )
+}
+
+const renameOf = (page: Page, title = 'Greetings') =>
+  page.getByRole('button', { name: `${en.lessons.rename.action}: ${title}` })
+const renameDialogOf = (page: Page) =>
+  page.getByRole('dialog', { name: en.lessons.rename.title })
+const headingOf = (page: Page) => page.getByRole('heading', { level: 1 })
+
+// A token's length in CSS px.
+async function tokenPx(page: Page, token: string) {
+  return page.evaluate((name) => {
+    const probe = document.createElement('div')
+    probe.style.inlineSize = `var(${name})`
+    document.body.append(probe)
+    const width = probe.getBoundingClientRect().width
+    probe.remove()
+    return width
+  }, token)
+}
+
+async function boxOf(locator: Locator) {
+  const box = await locator.boundingBox()
+  expect(box).not.toBeNull()
+  return box!
+}
+
+// The top edge in document coordinates, so a scroll (a focus moved into view) does not count.
+async function docTop(locator: Locator) {
+  return locator.evaluate(
+    (element) => element.getBoundingClientRect().top + window.scrollY,
+  )
+}
+
+// A request that waits until `open` is called.
+function gate() {
+  let open: () => void = () => undefined
+  const wait = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  return { wait, open: () => open() }
+}
+
+async function noHorizontalScroll(page: Page, where: string) {
+  await settle(page)
+  const { scroll, client } = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    client: document.documentElement.clientWidth,
+  }))
+  expect(scroll, `${where}: scrollWidth`).toBeLessThanOrEqual(client)
+}
+
+test('[web-content-structure/R20-S12] "Rename" sits on its own row under the h1, left-aligned, at --space-inline', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockLesson(page)
+  for (const width of [1280, 1024]) {
+    // given the lesson "Greetings" loaded, at 80rem and wider, and then at 1024 CSS px
+    // when the page is shown
+    await openLesson(page, width)
+
+    // then the outline head shows one quiet "Rename" with the pencil icon, named for the lesson
+    const rename = renameOf(page)
+    await expect(rename).toBeVisible()
+    await expect(rename).toHaveText(en.lessons.rename.action)
+    await expect(rename.locator('svg')).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: /^Rename: Greetings$/ }),
+    ).toHaveCount(1)
+    const h1 = await boxOf(headingOf(page))
+    const box = await boxOf(rename)
+    // on its own row under the h1, not touching it: --space-inline between them
+    expect(box.y - (h1.y + h1.height), `${width}`).toBeCloseTo(
+      await tokenPx(page, '--space-inline'),
+      0,
+    )
+    // left-aligned with the h1, a control high, with no fill
+    expect(box.x).toBeCloseTo(h1.x, 0)
+    expect(box.height).toBeCloseTo(await tokenPx(page, '--control-height'), 0)
+    const row = await rename.evaluate((button) => {
+      const style = getComputedStyle(button.parentElement!)
+      return {
+        wrap: style.flexWrap,
+        rowGap: parseFloat(style.rowGap),
+        columnGap: parseFloat(style.columnGap),
+        background: getComputedStyle(button).backgroundColor,
+        width: button.parentElement!.getBoundingClientRect().width,
+        own: button.getBoundingClientRect().width,
+      }
+    })
+    // and the row wraps with --space-button-gap, so a later head button joins it on its right
+    const buttonGap = await tokenPx(page, '--space-button-gap')
+    expect(row.wrap).toBe('wrap')
+    expect(row.rowGap).toBeCloseTo(buttonGap, 0)
+    expect(row.columnGap).toBeCloseTo(buttonGap, 0)
+    expect(row.background).toBe('rgba(0, 0, 0, 0)')
+    expect(row.own).toBeLessThan(row.width)
+    if (width === 1024) {
+      // and at 1024 CSS px "Show lessons" and the course line stay above the h1
+      const show = await boxOf(showLessonsOf(page))
+      const course = await boxOf(
+        page.getByRole('main').getByText('English B1', { exact: true }),
+      )
+      expect(show.y + show.height).toBeLessThanOrEqual(course.y + 0.5)
+      expect(course.y + course.height).toBeLessThanOrEqual(h1.y + 0.5)
+    }
+  }
+})
+
+test('[web-content-structure/R20-S13] At 360 CSS px "Rename" is the first row under the title bar, in the outline view only', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given the lesson "Greetings" loaded, at 360 CSS px
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockLesson(page)
+
+  // when the outline view is shown
+  await openLesson(page, 360)
+
+  // then "Rename" with its label is the first row under the title bar, inside the gutters
+  const rename = renameOf(page)
+  await expect(rename).toBeVisible()
+  await expect(rename).toHaveText(en.lessons.rename.action)
+  await expect(rename.locator('svg')).toBeVisible()
+  const place = await rename.evaluate((button) => {
+    const bar = document.querySelector('h1')!.parentElement!.parentElement!
+    const main = document.querySelector('main')!.getBoundingClientRect()
+    const list = document.querySelector('main ul')!.getBoundingClientRect()
+    const box = button.getBoundingClientRect()
+    return {
+      belowBar: box.top - bar.getBoundingClientRect().bottom,
+      inset: box.left - main.left,
+      listGap: list.top - box.bottom,
+    }
+  })
+  const block = await tokenPx(page, '--space-block')
+  expect(place.belowBar).toBeCloseTo(block, 0)
+  expect(place.inset).toBeCloseTo(await tokenPx(page, '--space-group'), 0)
+  // and the parts come after it, a block gap below
+  expect(place.listGap).toBeCloseTo(block, 0)
+  await noHorizontalScroll(page, 'outline view')
+
+  // when, in a second run, the editor view is shown
+  await page.goto(`${lessonUrl}?item=p2b`)
+  await expect(page.getByText('Dialogues: second text')).toBeVisible()
+
+  // then there is no "Rename" for the lesson
+  await expect(renameOf(page)).toHaveCount(0)
+})
+
+test('[web-content-structure/R20-S14] The "Rename" row is kept while loading and on a load error, so nothing under the h1 moves, and absent on not-found', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockLesson(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const loading = page.getByRole('main').getByText(en.ui.loading)
+  const list = page.getByRole('list', { name: en.parts.listLabel })
+
+  // given the course, lessons and parts requests held
+  const held = gate()
+  await page.route(
+    /\/api\/teacher\/courses\/c1(\/lessons(\/l1\/parts)?)?$/,
+    async (route) => {
+      await held.wait
+      await route.fallback()
+    },
+  )
+
+  // when the teacher opens the lesson page at 80rem and wider
+  await page.goto(lessonUrl)
+  await expect(loading).toBeVisible()
+
+  // then there is no "Rename", and the row under the h1 is kept: "Loading…" starts below it
+  await expect(page.getByRole('button', { name: /^Rename: / })).toHaveCount(0)
+  const h1 = await boxOf(headingOf(page))
+  const loadingTop = await docTop(loading)
+  const row =
+    (await tokenPx(page, '--space-inline')) +
+    (await tokenPx(page, '--control-height'))
+  const block = await tokenPx(page, '--space-block')
+  expect(loadingTop - (h1.y + h1.height)).toBeCloseTo(row + block, 0)
+
+  // and the outline content does not move down when "Rename" appears
+  held.open()
+  await ready(page)
+  await expect(renameOf(page)).toBeVisible()
+  expect(await docTop(list)).toBeCloseTo(loadingTop, 0)
+
+  for (const failing of ['parts', 'lessons'] as const) {
+    // given, in a second and third run, the parts or the lessons request failing
+    let fail = true
+    const path =
+      failing === 'parts'
+        ? '**/api/teacher/courses/c1/lessons/l1/parts'
+        : '**/api/teacher/courses/c1/lessons'
+    await page.route(path, (route) =>
+      fail && route.request().method() === 'GET'
+        ? route.fulfill({
+            status: 500,
+            contentType: 'application/problem+json',
+            body: JSON.stringify({ status: 500, code: 'INTERNAL_ERROR' }),
+          })
+        : route.fallback(),
+    )
+    await page.goto(lessonUrl)
+    const retry = page.getByRole('main').getByRole('button', {
+      name: en.ui.tryAgain,
+    })
+    await expect(retry).toBeVisible()
+
+    // then there is no "Rename" while the error shows, and the alert starts where "Loading…" did
+    await expect(page.getByRole('button', { name: /^Rename: / })).toHaveCount(0)
+    const alert = page.getByRole('main').getByRole('alert')
+    expect(await docTop(alert), failing).toBeCloseTo(loadingTop, 0)
+
+    // and "Rename" fills the kept row once "Try again" has loaded the page, nothing moving
+    fail = false
+    await retry.click()
+    await ready(page)
+    await expect(renameOf(page)).toBeVisible()
+    expect(await docTop(list), failing).toBeCloseTo(loadingTop, 0)
+  }
+
+  // given, in a fourth run, the lesson not found
+  await page.route('**/api/teacher/courses/c1/lessons', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({
+          json: [{ id: 'l2', title: 'At the market', position: 1 }],
+        })
+      : route.fallback(),
+  )
+  await page.goto(lessonUrl)
+  const message = page.getByText(en.parts.lessonNotFound)
+  await expect(message).toBeVisible()
+
+  // then there is no "Rename" and no kept row: the message starts a block under the h1
+  await expect(page.getByRole('button', { name: /^Rename/ })).toHaveCount(0)
+  const notFoundH1 = await boxOf(headingOf(page))
+  const messageBox = await boxOf(
+    page.getByRole('main').locator('[role="alert"], [role="status"]').first(),
+  )
+  expect(messageBox.y - (notFoundH1.y + notFoundH1.height)).toBeCloseTo(
+    block,
+    0,
+  )
+})
+
+test('[web-content-structure/R20-S16] After a rename a reload, and Back then Forward, show the new title while the lessons load', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given the lesson "Greetings" open at 80rem and wider, the rename answering "Hello and goodbye"
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockLesson(page)
+  await mockRename(page)
+  await openLesson(page, 1280)
+  const scroll = await page.evaluate(() => window.scrollY)
+
+  // when the teacher renames the lesson to "Hello and goodbye"
+  await renameOf(page).click()
+  const dialog = renameDialogOf(page)
+  await dialog
+    .getByLabel(en.lessons.create.titleLabel)
+    .fill('Hello and goodbye')
+  await dialog.getByRole('button', { name: en.lessons.rename.submit }).click()
+  await expect(dialog).toHaveCount(0)
+
+  // then the h1, the tree's link and the status read it, focus is on "Rename", the address and
+  // the scroll are unchanged
+  await expect(headingOf(page)).toHaveText('Hello and goodbye')
+  await expect(
+    inPlace(page).getByRole('link', { name: 'Hello and goodbye' }),
+  ).toBeVisible()
+  await expect(page.getByRole('main').getByRole('status')).toHaveText(
+    'Lesson renamed to “Hello and goodbye”.',
+  )
+  await expect(renameOf(page, 'Hello and goodbye')).toBeFocused()
+  expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(
+    lessonUrl,
+  )
+  expect(await page.evaluate(() => window.scrollY)).toBe(scroll)
+
+  // when the page reloads with the lessons request held
+  const held = gate()
+  await page.route('**/api/teacher/courses/c1/lessons', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    await held.wait
+    await route.fallback()
+  })
+  await page.reload()
+
+  // then the h1 shows the new title while the lessons load
+  await expect(page.getByRole('main').getByText(en.ui.loading)).toBeVisible()
+  await expect(headingOf(page)).toHaveText('Hello and goodbye')
+
+  // and the same after Back and then Forward to this entry
+  await page.goBack()
+  await expect(page).not.toHaveURL(new RegExp(`${lessonUrl}$`))
+  await page.goForward()
+  await expect(page).toHaveURL(new RegExp(`${lessonUrl}$`))
+  await expect(page.getByRole('main').getByText(en.ui.loading)).toBeVisible()
+  await expect(headingOf(page)).toHaveText('Hello and goodbye')
+  held.open()
+})
+
+test('[web-content-structure/R20-S24] Keyboard order with "Add lesson" and "Rename"', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given "Greetings" (current, expanded) and "At the market", the parts "Vocabulary" and
+  // "Dialogues" of "Greetings", both empty, and no item selected
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockLesson(page, { parts: threeParts.slice(0, 2), items: () => [] })
+  const name = () =>
+    page.evaluate(() => {
+      const element = document.activeElement as HTMLElement | null
+      if (!element || element === document.body) return '(none)'
+      return element.getAttribute('aria-label') ?? element.textContent!.trim()
+    })
+  async function walk(until: string, from?: string) {
+    if (from === undefined) {
+      await page.evaluate(() => (document.activeElement as HTMLElement)?.blur())
+    }
+    const order: string[] = from === undefined ? [] : [from]
+    for (let step = 0; step < 40; step++) {
+      await page.keyboard.press('Tab')
+      order.push(await name())
+      if (order[order.length - 1] === until) break
+    }
+    return order
+  }
+  const outline = [
+    'Delete: Vocabulary',
+    'Rename: Vocabulary',
+    'Down: Vocabulary',
+    en.items.add,
+    'Delete: Dialogues',
+    'Rename: Dialogues',
+    'Up: Dialogues',
+    en.items.add,
+    en.parts.add,
+  ]
+
+  // when the teacher tabs from the top of the page at 80rem and wider
+  await openLesson(page, 1280)
+  const wide = await walk(en.parts.add)
+
+  // then the order is the skip link, the rail, the tree with "Add lesson" last, "Rename", the outline
+  expect(wide[0]).toBe(en.frame.skipToMain)
+  expect(wide.slice(wide.indexOf(en.tree.hide))).toEqual([
+    en.tree.hide,
+    'Show parts: Greetings',
+    'Greetings',
+    'Vocabulary',
+    'Dialogues',
+    'Show parts: At the market',
+    'At the market',
+    en.lessons.add,
+    'Rename: Greetings',
+    ...outline,
+  ])
+
+  // when, in a second run at 1024 CSS px, the drawer is closed
+  await openLesson(page, 1024)
+  const band = await walk(en.parts.add)
+
+  // then "Show lessons" comes before "Rename: Greetings" and the outline
+  expect(band[0]).toBe(en.frame.skipToMain)
+  expect(band.slice(band.indexOf(en.tree.show))).toEqual([
+    en.tree.show,
+    'Rename: Greetings',
+    ...outline,
+  ])
+
+  // and inside the open drawer "Add lesson" is the last stop
+  await showLessonsOf(page).click()
+  const drawer = drawerOf(page)
+  await expect(drawer.getByRole('link', { name: 'Greetings' })).toBeFocused()
+  await drawer.getByRole('button', { name: en.tree.close }).focus()
+  const inDrawer = await walk(en.lessons.add, en.tree.close)
+  expect(inDrawer).toEqual([
+    en.tree.close,
+    'Show parts: Greetings',
+    'Greetings',
+    'Vocabulary',
+    'Dialogues',
+    'Show parts: At the market',
+    'At the market',
+    en.lessons.add,
+  ])
+  await page.keyboard.press('Tab')
+  expect(['(none)', en.tree.close]).toContain(await name())
+  await page.keyboard.press('Escape')
+  await expect(drawer).toHaveCount(0)
+
+  // when, in a third run at 360 CSS px, the teacher tabs from the top
+  await openLesson(page, 360)
+  const phone = await walk(en.parts.add)
+  await page.keyboard.press('Tab')
+  const after = await page.evaluate(
+    () =>
+      document.activeElement?.closest('nav') !== null &&
+      document.activeElement?.closest('main') === null,
+  )
+
+  // then the back button, "Rename: Greetings", the outline, then the tab bar, no "Add lesson"
+  expect(phone.slice(phone.indexOf('Back: English B1'))).toEqual([
+    'Back: English B1',
+    'Rename: Greetings',
+    ...outline,
+  ])
+  expect(phone).not.toContain(en.lessons.add)
+  expect(after).toBe(true)
+})
+
+test('[web-content-structure/R20-S25] In Russian the buttons and dialogs read in Russian and fit a 200-letter title at 1280 and 360 CSS px', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given the UI language ru and a lesson with a 200-letter Cyrillic title without spaces
+  const long = 'Я'.repeat(200)
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Анна')
+  await chooseLanguage(page, 'ru')
+  await mockLesson(page, {
+    lessons: [{ id: 'l1', title: long, position: 1 }],
+    parts: [
+      { id: 'p1', title: 'Лексика', position: 1 },
+      { id: 'p2', title: 'Диалоги', position: 2 },
+    ],
+    items: () => [],
+    course: 'Английский язык',
+  })
+  for (const width of [1280, 360]) {
+    // when the lesson page is shown
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto(lessonUrl)
+    await expect(page.getByRole('button', { name: ru.parts.add })).toBeVisible()
+
+    // then the head's button reads «Переименовать», named with the lesson title
+    const rename = page.getByRole('button', {
+      name: `${ru.lessons.rename.action}: ${long}`,
+    })
+    await expect(rename).toHaveText('Переименовать')
+    // and the title wraps, is never truncated, and «Переименовать» is on its own row under it
+    const h1 = headingOf(page)
+    await expect(h1).toHaveText(long)
+    const fit = await h1.evaluate((element) => ({
+      lineHeight: parseFloat(getComputedStyle(element).lineHeight),
+      height: element.getBoundingClientRect().height,
+      clipped: element.scrollWidth > element.clientWidth,
+    }))
+    expect(fit.height, `${width}`).toBeGreaterThan(fit.lineHeight * 1.5)
+    expect(fit.clipped).toBe(false)
+    const title = await boxOf(h1)
+    const button = await boxOf(rename)
+    expect(button.y, `${width}`).toBeGreaterThan(title.y + title.height)
+    // touching no other button: it is alone on its row
+    const alone = await rename.evaluate(
+      (element) => element.parentElement!.querySelectorAll('button').length,
+    )
+    expect(alone).toBe(1)
+    await noHorizontalScroll(page, `${width} page`)
+    const english = async (locator: Locator) =>
+      (await locator.innerText()).match(/[A-Za-z]+/g)
+    expect(await english(page.getByRole('main')), `${width}`).toBeNull()
+
+    if (width === 1280) {
+      // and the tree's button reads «Добавить урок»; its dialog «Новый урок»
+      const tree = page.getByRole('navigation', { name: ru.tree.label })
+      expect(await english(tree)).toBeNull()
+      const add = tree.getByRole('button', { name: ru.lessons.add })
+      await expect(add).toHaveText('Добавить урок')
+      await add.click()
+      const create = page.getByRole('dialog', { name: 'Новый урок' })
+      await expect(create.getByLabel('Название')).toBeVisible()
+      await expect(create.getByRole('button', { name: 'Отмена' })).toBeVisible()
+      await expect(
+        create.getByRole('button', { name: 'Создать урок' }),
+      ).toBeVisible()
+      await noHorizontalScroll(page, 'create dialog')
+      await create.getByRole('button', { name: 'Отмена' }).click()
+      await expect(create).toHaveCount(0)
+    }
+
+    // and the rename dialog reads «Переименовать урок» with «Название», «Отмена», «Переименовать»
+    await rename.click()
+    const dialog = page.getByRole('dialog', { name: 'Переименовать урок' })
+    await expect(dialog.getByLabel('Название')).toHaveValue(long)
+    await expect(dialog.getByRole('button', { name: 'Отмена' })).toBeVisible()
+    await expect(
+      dialog.getByRole('button', { name: 'Переименовать', exact: true }),
+    ).toBeVisible()
+    expect(await english(dialog)).toBeNull()
+    await noHorizontalScroll(page, `${width} rename dialog`)
+    await dialog.getByRole('button', { name: 'Отмена' }).click()
+    await expect(dialog).toHaveCount(0)
+  }
+})
+
+test('[web-content-structure/R20-S27] Focus goes to the h1 when "Rename" leaves the page under its dialog', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockLesson(page)
+  await mockRename(page)
+  for (const end of ['cancel', 'save'] as const) {
+    // given "Greetings" at 1024 CSS px with an item of "Dialogues" and the rename dialog open
+    await page.setViewportSize({ width: 1024, height: 800 })
+    await page.goto(`${lessonUrl}?item=p2b`)
+    await ready(page)
+    await renameOf(page).click()
+    const dialog = renameDialogOf(page)
+    await expect(dialog.getByLabel(en.lessons.create.titleLabel)).toBeFocused()
+
+    // when the window narrows to 900 CSS px (the phone editor view has no "Rename")
+    await page.setViewportSize({ width: 900, height: 800 })
+    await expect(
+      page.getByRole('button', { name: 'Back: Greetings' }),
+    ).toBeVisible()
+    await expect(renameOf(page)).toHaveCount(0)
+    await expect(dialog).toBeVisible()
+    if (end === 'cancel') {
+      await dialog
+        .getByRole('button', { name: en.lessons.create.cancel })
+        .click()
+    } else {
+      await dialog
+        .getByLabel(en.lessons.create.titleLabel)
+        .fill('Hello and goodbye')
+      await dialog
+        .getByRole('button', { name: en.lessons.rename.submit })
+        .click()
+    }
+    await expect(dialog).toHaveCount(0)
+
+    // then focus is on the lesson's h1 in the title bar, never on <body>
+    await expect(headingOf(page), end).toBeFocused()
+    // and after the save the h1 reads the new title and ?item stays
+    await expect(headingOf(page)).toHaveText(
+      end === 'save' ? 'Hello and goodbye' : 'Greetings',
+    )
+    expect(new URL(page.url()).search).toBe('?item=p2b')
+  }
+})
