@@ -2,8 +2,8 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Write one backend test per scenario of `answers` R17 (R17-S1 to R17-S10) in the new class `ProgressApiTest`, in `com.teachdash.answers.api`, JUnit 5 with Testcontainers and RestAssured, `@DisplayName` starting with the scenario ID, `// given`, `// when`, `// then`; set courses, lessons, items, access rows and answers up directly through the repository, SQL or the existing test helpers, never through the new endpoints; the R17-S5 verdict and R17-S6 edit steps are the existing endpoints; stub only `ProgressController` with the two endpoints returning 501, marked `STUB`.
-- [ ] 1.2 Write one backend test per scenario of `answers` R18 (R18-S1 to R18-S8) in `ProgressApiTest`, with the same rules as 1.1. Run `scripts/check-scenario-coverage.sh` and confirm each new test fails at its THEN step (R17-S10 and R18-S7 are expected green at Red, since the role rules are in `SecurityConfig` and the stub returns 501 only after them; R18-S8 is red against the stub; so the red count is the new tests minus these two).
+- [x] 1.1 Write one backend test per scenario of `answers` R17 (R17-S1 to R17-S10) in the new class `ProgressApiTest`, in `com.teachdash.answers.api`, JUnit 5 with Testcontainers and RestAssured, `@DisplayName` starting with the scenario ID, `// given`, `// when`, `// then`; set courses, lessons, items, access rows and answers up directly through the repository, SQL or the existing test helpers, never through the new endpoints; the R17-S5 verdict and R17-S6 edit steps are the existing endpoints; stub only `ProgressController` with the two endpoints returning 501, marked `STUB`.
+- [x] 1.2 Write one backend test per scenario of `answers` R18 (R18-S1 to R18-S8) in `ProgressApiTest`, with the same rules as 1.1. Run `scripts/check-scenario-coverage.sh` and confirm each new test fails at its THEN step (R17-S10 and R18-S7 are expected green at Red, since the role rules are in `SecurityConfig` and the stub returns 501 only after them; R18-S8 is red against the stub; so the red count is the new tests minus these two).
 
 ## 2. Test review
 
