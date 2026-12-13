@@ -1,6 +1,5 @@
 package com.teachdash.homework.support;
 
-import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -69,13 +68,13 @@ public abstract class HomeworkApiTest extends AnswersReadApiTest {
 		return homeworkPath(courseId, studentId, homeworkId) + "/items/" + itemId;
 	}
 
-	/** Sends the JSON text as UTF-8 bytes exactly as given. */
+	/** Sends the JSON text exactly as given, as a text body, which the client sends as UTF-8 JSON. */
 	protected static Response postJson(TestClient client, String path, String json) {
-		return client.post(path, json.getBytes(StandardCharsets.UTF_8));
+		return client.post(path, json);
 	}
 
 	protected static Response patchJson(TestClient client, String path, String json) {
-		return client.patch(path, json.getBytes(StandardCharsets.UTF_8));
+		return client.patch(path, json);
 	}
 
 	/** A homework with status new, no title, instruction or due date, created now, holding the items in order. */
