@@ -2,11 +2,11 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Write one backend test per scenario of item-matching R3 (7 scenarios, R3-S1 to R3-S7) in the new class `MatchingAnswerTest` in `com.teachdash.answers.api`, JUnit 5 with Testcontainers and RestAssured, `@DisplayName` starting with the scenario ID, `// given`, `// when`, `// then`; set data up directly (items, snapshots, access rows), never through the new behaviour; reuse the helpers of `ChoiceAnswersApiTest` and `assertAccess`, and in the access scenario add teacher B's read of Anna's answers asserting the same 404 body; the tests fail at their THEN step; stubs only for the new type methods, marked `STUB`.
-- [ ] 1.2 Same for item-reorder R4 (8 scenarios, R4-S1 to R4-S8) in the new class `ReorderAnswerTest`.
-- [ ] 1.3 Same for item-sort R3 (8 scenarios, R3-S1 to R3-S8) in the new class `SortAnswerTest`.
-- [ ] 1.4 Add plain unit tests without scenario IDs for the corrupt-snapshot guards of the three types (a payload that does not parse, a count outside the limits, a stored answer that is not a list), asserting the exception message holds no stored value (as `ChoiceCorruptGuardTest`, #541 D6).
-- [ ] 1.5 Assert `autoChecked()` true inside the first scenario of each new class; no existing test changes. Run `scripts/check-scenario-coverage.sh` and confirm each new test fails at its THEN step.
+- [x] 1.1 Write one backend test per scenario of item-matching R3 (7 scenarios, R3-S1 to R3-S7) in the new class `MatchingAnswerTest` in `com.teachdash.answers.api`, JUnit 5 with Testcontainers and RestAssured, `@DisplayName` starting with the scenario ID, `// given`, `// when`, `// then`; set data up directly (items, snapshots, access rows), never through the new behaviour; reuse the helpers of `ChoiceAnswersApiTest` and `assertAccess`, and in the access scenario add teacher B's read of Anna's answers asserting the same 404 body; the tests fail at their THEN step; stubs only for the new type methods, marked `STUB`.
+- [x] 1.2 Same for item-reorder R4 (8 scenarios, R4-S1 to R4-S8) in the new class `ReorderAnswerTest`.
+- [x] 1.3 Same for item-sort R3 (8 scenarios, R3-S1 to R3-S8) in the new class `SortAnswerTest`.
+- [x] 1.4 Add plain unit tests without scenario IDs for the corrupt-snapshot guards of the three types (a payload that does not parse, a count outside the limits, a stored answer that is not a list), asserting the exception message holds no stored value (as `ChoiceCorruptGuardTest`, #541 D6).
+- [x] 1.5 Assert `autoChecked()` true inside the first scenario of each new class; no existing test changes. Run `scripts/check-scenario-coverage.sh` and confirm each new test fails at its THEN step.
 
 ## 2. Test review
 
