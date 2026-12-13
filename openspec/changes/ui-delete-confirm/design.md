@@ -74,10 +74,10 @@ New keys (frontend-researcher D5; "n" stands for `{{count, number}}`, followed b
 
 - `deleteImpact.loading`: en "Counting students…"; ru «Подсчёт учеников…»
 - `deleteImpact.failed`: en "Could not count the students who see this."; ru «Не удалось подсчитать учеников, которые это видят.»
-- `lessons.delete.impact_one`: en "n student loses access to this lesson, and answers in it are deleted."; `_other`: "n students lose access to this lesson, and answers in it are deleted."
+- `lessons.delete.impact_one`: en "n student loses access to this lesson, and the answers in it are deleted."; `_other`: "n students lose access to this lesson, and the answers in it are deleted."
   - ru `_one` «n ученик потеряет доступ к уроку, а ответы в нём будут удалены.»; `_few` and `_other` «n ученика потеряют доступ к уроку, а ответы в нём будут удалены.»; `_many` «n учеников потеряют доступ к уроку, а ответы в нём будут удалены.»
-- `parts.delete.impact_*`: en "… to this part, and answers in it are deleted."; ru «… доступ к части, а ответы в ней будут удалены.» (same forms as the lesson keys)
-- `items.delete.impact_*`: en "… to this item, and answers to it are deleted."; ru «… доступ к элементу, а ответы на него будут удалены.» (same forms); one sentence for every item type, including types that take no answers (proposal decision 16)
+- `parts.delete.impact_*`: en "… to this part, and the answers in it are deleted."; ru «… доступ к части, а ответы в ней будут удалены.» (same forms as the lesson keys)
+- `items.delete.impact_*`: en "… to this item, and the answers to it are deleted."; ru «… доступ к элементу, а ответы на него будут удалены.» (same forms); one sentence for every item type, including types that take no answers (proposal decision 16)
 
 Neither language has a possessive (en "their", ru «их», «его»; the `ru` one would be wrong for 1 or 21 in the `one` form), so `en` and `ru` say the same thing: the answers in the content are deleted, which is true because the backend deletes every answer in the deleted content (`answers` R1-S5; proposal decision 14). ru plural categories: 1 and 21 `one`; 2-4 and 22 `few`; 0, 5-20 (11-14 included) and 25 `many`. The failure line has no "how to fix" sentence (proposal decision 9; a departure from `project-rules.md` C10). Unchanged: every existing `*.delete.*` key. Tone neutral in both languages; `parity.test.ts` and `copyRules.test.ts` keep passing.
 

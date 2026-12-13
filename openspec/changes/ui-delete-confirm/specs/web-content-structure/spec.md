@@ -14,14 +14,14 @@ The lesson, part and item delete dialogs (R7, R12, web-content-items R3) SHALL r
 #### Scenario: web-content-structure/R13-S2 The count is shown in the line
 - **GIVEN** the count request answered 200 `{"affectedStudents": 3}`, UI language `en`
 - **WHEN** the teacher opens the lesson, the part and the item delete dialog, one per run
-- **THEN** the line reads "3 students lose access to this lesson, and answers in it are deleted.", "3 students lose access to this part, and answers in it are deleted." and "3 students lose access to this item, and answers to it are deleted." respectively, in the place of "Counting students…", with the number and the noun joined by U+00A0
+- **THEN** the line reads "3 students lose access to this lesson, and the answers in it are deleted.", "3 students lose access to this part, and the answers in it are deleted." and "3 students lose access to this item, and the answers to it are deleted." respectively, in the place of "Counting students…", with the number and the noun joined by U+00A0
 - **AND** the title, the body text, the position line and the buttons are those of R7-S6, R12-S1 and web-content-items/R3-S14, the delete button is enabled, and focus stays on the safe button when the answer arrives
 
 #### Scenario: web-content-structure/R13-S3 One student and several students in English
 - **GIVEN** UI language `en` and the count answered 200 with 1, in a second run with 2
 - **WHEN** the teacher opens the lesson, the part and the item delete dialog
-- **THEN** with 1 the lines read "1 student loses access to this lesson, and answers in it are deleted.", "1 student loses access to this part, and answers in it are deleted." and "1 student loses access to this item, and answers to it are deleted."
-- **AND** with 2 they read "2 students lose access to this lesson, and answers in it are deleted.", "2 students lose access to this part, and answers in it are deleted." and "2 students lose access to this item, and answers to it are deleted."
+- **THEN** with 1 the lines read "1 student loses access to this lesson, and the answers in it are deleted.", "1 student loses access to this part, and the answers in it are deleted." and "1 student loses access to this item, and the answers to it are deleted."
+- **AND** with 2 they read "2 students lose access to this lesson, and the answers in it are deleted.", "2 students lose access to this part, and the answers in it are deleted." and "2 students lose access to this item, and the answers to it are deleted."
 
 #### Scenario: web-content-structure/R13-S4 The Russian plural forms
 - **GIVEN** UI language `ru` and the count answered 200 with 1, 2, 3, 4, 5, 11, 12, 14, 21 and 22, one per run
@@ -98,7 +98,7 @@ The count SHALL be read on every open of a delete dialog and never cached, and t
 #### Scenario: web-content-structure/R14-S6 A stale answer never shows in another dialog
 - **GIVEN** every count request held, the course lists "Greetings" and "Past simple", in a second run the lesson holds the parts "Vocabulary" and "Quiz", and in a third run the part "Vocabulary" holds the items "Theory" and "Words"
 - **WHEN** the teacher opens the delete dialog of the first one ("Greetings", "Vocabulary", "Theory"), closes it with the safe button, opens the delete dialog of the second one ("Past simple", "Quiz", "Words", after selecting it), and then the first count answers 200 with 3 (in a further run 404 `NOT_FOUND`) and the second count answers 200 with 1
-- **THEN** two count requests were sent, one per open, each to its own content's endpoint, and the second dialog reads "Counting students…" until its own answer and then "1 student loses access to this lesson, and answers in it are deleted." (the part and item sentences of R13-S3 in the other runs)
+- **THEN** two count requests were sent, one per open, each to its own content's endpoint, and the second dialog reads "Counting students…" until its own answer and then "1 student loses access to this lesson, and the answers in it are deleted." (the part and item sentences of R13-S3 in the other runs)
 - **AND** the first answer is never shown, and its 404 closes nothing, removes nothing and shows no gone message
 - **AND** across dialog kinds on the lesson page, with the parts "Vocabulary" (the items "Theory" and "Words") and "Quiz": in a fourth run the teacher opens the delete dialog of "Quiz", closes it with the safe button, selects "Theory" and opens its delete dialog, and the part's count then answers 404 `NOT_FOUND` (in a further run 200 with 3) and the item's count 200 with 1; in a fifth run the reverse, the item dialog of "Theory" first and then the part dialog of "Quiz", with the item's count answering 404 (in a further run 200 with 3) and the part's 200 with 1
 - **AND** in the fourth and fifth runs the first answer is never shown and its 404 runs no gone path: the open dialog stays open, no part and no row leaves, and no alert or gone message is shown; the open dialog reads "Counting students…" until its own answer and then the item or part sentence of R13-S3 for 1
