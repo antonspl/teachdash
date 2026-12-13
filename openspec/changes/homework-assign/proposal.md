@@ -2,7 +2,7 @@
 
 ## Clarifications
 
-Issue #422 (`homework-assign`). Questions asked and the answers, in the order given. Answer 1 is the engineer's own run decision; answers 2 to 17 (this change's D2 to D16, answer 2 being the issue's own text) are marked "decided by the main agent on the engineer's delegation" (unattended run, easiest to undo).
+Issue #422 (`homework-assign`). Questions asked and the answers, in the order given. Answer 1 is the engineer's own run decision; answers 2 to 17 (this change's D2 to D17, answer 2 being the issue's own text) are marked "decided by the main agent on the engineer's delegation" (unattended run, easiest to undo).
 
 1. Q: Where does the branch start? A: From `answers-comment` (#421, archived, not merged) at feacd2a0, chained after #297 (`answers-check`) and #421, whose PRs are not merged. The PR opens against `main` and its diff includes their commits until they merge; the gate ranges start at feacd2a0. [engineer's decision for this run, D1]
 2. Q: What is the scope, contract and reserved R range? A: The text of issue #422 (Scope, Decisions, Size) is the agreed scope. New capability `homework`, ADDED R1 (create, list, read), R2 (edit, add and remove items, delete) and R3 (refusals: access, type, limits, locked status); no other requirement is added (at most 3 backend requirements, about 20 scenarios). Backend only, one layer. Flyway V29 (V27 and V28 are taken on this branch; the number is reassigned at merge if `main` has moved). Cascades and the trigger delete homework rows as the issue says; answers are never deleted by this change. [engineer, via the issue]
@@ -20,6 +20,7 @@ Issue #422 (`homework-assign`). Questions asked and the answers, in the order gi
 14. Q: Which text rules do `title` and `instruction` follow? A: One rule per field, as elsewhere: `title` is optional and follows the part-title rule (`@Title`, same codes, a blank value is none as `OptionalTitle` does it); `instruction` follows the #421 comment-text rule (blank `REQUIRED`, over 2000 UTF-16 units `TOO_LONG`, a NUL or a lone surrogate `INVALID_FORMAT`), extracted from `AnswerCommentService` into one shared helper used by both. Undo: copy the rule. [decided by the main agent on the engineer's delegation, D13]
 15. Q: How is `ITEM_IN_HOMEWORK` made race-safe? A: The check runs holding the student's `course_assignments` row `FOR UPDATE`, as the issue says, after the teacher and course locks (the order of the answers submit), so two parallel requests cannot put one item in two open homework. Undo: a unique index on open homework items. [decided by the main agent on the engineer's delegation, D14]
 16. Q: What is a student who is not assigned to the course? A: The uniform 404, as in answers. Undo: n/a. [decided by the main agent on the engineer's delegation, D15]
+17. Q: Does `api-errors` R2 change for the `errors` of the create 409s? A: Yes, a MODIFIED R2 lists `LESSON_NOT_OPEN`, `ITEM_NOT_ANSWERABLE` and `ITEM_IN_HOMEWORK` of the homework create as carrying `errors` `[{field: "itemIds[i]", code}]` for the first failing item (new scenario R2-S7); the item `PUT` and the other codes carry none. Undo: drop the delta and the `errors`. [decided by the main agent on the engineer's delegation, D17]
 
 Research: two `researcher` angles, done before the proposal (`.agents/reports/homework-assign/clarify.md`). Conclusions: `ItemType.answerable()` is the one test of answerability; `answers` has the FK to `course_assignments (course_id, student_id)` with cascade (V23), unassign and course delete delete the assignment explicitly, student removal and teacher deactivation delete `teacher_students`, which cascades to it; the answers lock order is user `FOR UPDATE`, course `FOR UPDATE`, assignment (`AnswerRepository.lockAssignment`); a 409 with a field error is `ApiException.field(CONFLICT, code, field)`; the comment rule is private in `AnswerCommentService.textCode`; there is no trigger in any migration yet, so V29 adds the first; content deletes are single statements cascading by FK.
 
@@ -42,12 +43,12 @@ A teacher needs to give one student a set of exercises to do at home. The answer
 
 ### Modified Capabilities
 
-None.
+- `api-errors`: R2 (the create 409 item-rule codes carry `errors`; new scenario R2-S7).
 
 ## Impact
 
 - Backend only: a new package `com.teachdash.homework` (api, domain, persistence), Flyway V29, the text helper shared with `com.teachdash.answers`. No frontend, no dependency.
-- `api-errors` R2 says that codes other than `VALIDATION_FAILED`, `EMAIL_TAKEN`, `WRONG_PASSWORD` and `TITLE_TAKEN` carry no `errors`; the create 409s of this change carry one (the issue's decision). See the Risks in design.md; it is an open point for the engineer.
+- `api-errors` R2 is MODIFIED (D17): the create 409s `LESSON_NOT_OPEN`, `ITEM_NOT_ANSWERABLE` and `ITEM_IN_HOMEWORK` carry `errors` `[{field: "itemIds[i]", code}]`; other codes still carry none.
 
 ## Out of scope
 

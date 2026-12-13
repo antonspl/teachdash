@@ -31,7 +31,7 @@ Non-goals: sending, answering and review (#423, #424), statuses beyond `new`, th
 ## Risks / Trade-offs
 
 - `LESSON_NOT_OPEN` is checked at assignment only: closing the lesson later makes its homework items unavailable until it is reopened (the issue's decision); a homework with such an item stays readable.
-- `api-errors` R2 forbids `errors` on codes it does not list, while the issue wants `errors` on the create 409s. This change does not modify `api-errors`; it is an open point for the engineer (a MODIFIED R2 adding these codes is one extra delta, not an ADDED requirement).
+- `api-errors` R2 is MODIFIED by this change (D17) to list the three create item-rule codes that carry `errors`.
 - The trigger deletes per row: a delete of a lesson with many items in one homework runs the trigger once per item. Bounded by 50 items per homework; accepted.
 - No unique `(homework_id, position)`: concurrent adds are serialised by the assignment lock, so positions stay distinct in practice; a constraint would block the gap-leaving paths.
 - `ItemType.answerable()` is wider than the issue's "today" list on this branch (D10): the rule follows the method.
