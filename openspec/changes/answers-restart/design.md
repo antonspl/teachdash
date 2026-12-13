@@ -1,0 +1,36 @@
+# Design
+
+## Context
+
+See proposal.md for why and for the decisions (Clarifications 1 to 10). The answer row is stored by answers R1 and R2 (`AnswerService`, `AnswerRepository`), the files by `AnswerMediaService` (media package, `lockTeacherAndStudent`, `replaceLinks`), the teacher's verdict and comment by R10 and R12 (`AnswerLookup`, `AnswerVerdictRepository.lockAnswer`). Constitution: section 3 (package by feature), section 5 (no answer, comment or file content in logs), section 7 (simplicity), section 8 (teacher scoping at every level), section 9 (both languages; the deletes read no content), section 10 (nothing new for Russia or the EU).
+
+## Goals / Non-Goals
+
+Goals: the student deletes one answer or all answers of one open lesson; the teacher does the same for one own student, open or closed lesson; the row and its files go; a race never gives a 500.
+
+Non-goals: homework locks (#423), the `previous` review column and history of #579 (it would be deleted with the row, no scenario asserts it), screens, a bulk reset across students or courses.
+
+## Decisions
+
+1. Student endpoints (`answers` R15): a new `AnswerRestartController` and `AnswerRestartService` in `com.teachdash.answers` with `DELETE /api/student/courses/{courseId}/lessons/{lessonId}/items/{itemId}/answer` and `DELETE .../lessons/{lessonId}/answers`, 204 with no body. The role check stays in `SecurityConfig` under the student rules (403 for teacher and admin, 401 for a visitor, before the lookup); no body is read. Every miss is `ApiException.notFound()`: no `Cache-Control` assertion, as the 204 and 404 of the other writes (the R9-S6 `no-store` is a read rule).
+2. Student lock order (D4), the order of the submit: `AnswerMediaService.lockTeacherAndStudent(studentId)` always (teacher `FOR SHARE`, student `FOR UPDATE`, so an unassign, removal or deactivation, which take them first, queue behind it; a deactivated teacher is 404, not 401, for the student as in R2-S6), then `lockAssignment` (`FOR KEY SHARE`), then `lockOpenLesson` (access row `FOR SHARE`, so a close queues behind the delete and a delete after the close is 404), then for the item endpoint `findItemInLesson` with the answerable filter (item `FOR KEY SHARE`). The lock is taken always, not only when files are linked as the submit does, because the delete may find files; this costs one extra lock on a rare path and keeps the code one path. The delete runs after the locks, in the same transaction.
+3. Teacher endpoints (`answers` R16): a new `AnswerResetController` and `AnswerResetService` with `DELETE /api/teacher/courses/{courseId}/students/{studentId}/lessons/{lessonId}/items/{itemId}/answer` and `DELETE .../lessons/{lessonId}/answers`, 204. The role check is in `SecurityConfig` (403 student and admin, 401 visitor and deactivated teacher, before the lookup). A new lookup is needed, not `AnswerLookup.lockAndFind`: that one requires an answer row (404 when none) and the reset must be 204 with nothing stored. The new lookup takes the locks of `AnswerLookup`, teacher `FOR UPDATE`, course `FOR UPDATE` (own course, else 404), assignment `FOR KEY SHARE` (the student assigned to the course), then checks that the lesson is in the course and, for the item endpoint, the item in the lesson and answerable (else 404), and takes no `lesson_access` row: a closed lesson has none, and closing keeps answers (D2). Every miss is the one `ApiException.notFound()` of R9-S6.
+4. Why two orders (D4): the teacher order (teacher, course, assignment) is the order of the unassign, the removal and the deactivation, so a reset queues behind or ahead of them without a deadlock; the student order is the submit's. The two sides never take locks in the opposite order from each other on the same rows: both start from the teacher row, the teacher side `FOR UPDATE` and the student side `FOR SHARE`.
+5. File deletion (D3, D8): `AnswerMediaService` is reused, not copied. The item case calls `replaceLinks(studentId, itemId, List.of())`, which deletes the `answer_media` links and the `media_files` rows in the transaction and the bytes in an after-commit hook, a failed byte delete left to media-cleanup R2. The lesson case needs the same for every item of the lesson: a new `AnswerMediaService.deleteLinksOfLesson(studentId, lessonId)` (or a loop over the lesson's answered items, whichever is shorter) that does the same per file. It runs before the answer delete, because `media_files` is `ON DELETE RESTRICT` and the answer row's cascade removes only the links. Only the lesson's items are touched, so other lessons' files stay.
+6. Row delete: `AnswerRepository` gets `deleteByStudentAndItem(studentId, itemId)` and `deleteByStudentAndLesson(studentId, lessonId)` (the lesson case deletes the student's rows whose item belongs to a part of the lesson). `answer_media` cascades with the row. No migration (D8). The result is not read back: 204 whether 0 or more rows were deleted.
+7. After the delete (D5): a verdict or comment write finds no row (`AnswerLookup.lockAndFind`, 404); a submit writes a fresh row (insert, not the conflict branch), so the verdict, comment and `checked_at` are absent. The `previous` column of #579 is not in this change; it would go with the row.
+8. Races (D4): the item row `FOR UPDATE` held by a test queues the student delete behind it at the item lock, the teacher reset at the answer row, as R6, R10-S14 and R12-S11; the endings take the teacher and the assignment first, so each ends 204 or the uniform 404, never 500. The close takes the access row, which the student delete holds `FOR SHARE`.
+9. Tests: new classes in `com.teachdash.answers.api`: `AnswerRestartApiTest` (R15) and `AnswerResetApiTest` (R16), `@DisplayName` starting with the scenario ID. The race scenarios hold their own transactions and wait with `pg_blocking_pids` (no sleep). Files are set up through the media test helpers of `item-voice-recording`; the stubs are the two controllers returning 501, marked `STUB`.
+10. Multiple teachers (constitution section 8): another teacher's course, student, lesson, item and answer give the uniform 404 for R16, with teacher B's own request tested (R16-S6); the student side tests another teacher's lesson and item (R15-S6). A share link never exposes student data and no share endpoint is touched.
+11. Observability (section 5): no new log line; the services log nothing of the answer, the comment, the titles or the files; a metric or log line holds ids and the outcome at most (R15-S11, R16-S10).
+
+## Risks / Trade-offs
+
+- A restart racing the teacher's verdict: the verdict (which locks the answer row last) is 204 and then the delete removes the row, or the delete is first and the verdict is 404. Both are normal outcomes, never 500.
+- Student restart takes the teacher `FOR SHARE` and student `FOR UPDATE` even with no files: one extra lock, accepted (decision 2).
+- A failed byte delete leaves orphaned bytes until media-cleanup runs; the quota is already freed (the replace rule).
+- The lesson endpoint deletes in one transaction every answered item of a lesson (tens of rows); no batching.
+
+## Migration Plan
+
+None: no Flyway migration, no data change on deploy. Rollback: revert the code; deleted answers do not come back.
