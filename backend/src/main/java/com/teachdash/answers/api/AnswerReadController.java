@@ -38,8 +38,8 @@ class AnswerReadController {
 						a.acceptedAnswers(),
 						a.marks(),
 						a.checkedAt(),
-						null,
-						null))
+						a.comment(),
+						a.commentedAt()))
 				.toList();
 	}
 
@@ -60,8 +60,8 @@ class AnswerReadController {
 						a.acceptedAnswers(),
 						a.marks(),
 						a.checkedAt(),
-						null,
-						null,
+						a.comment(),
+						a.commentedAt(),
 						new TeacherAnswerResponse.Item(a.item().type(), a.item().title(), a.item().payload())))
 				.toList();
 	}

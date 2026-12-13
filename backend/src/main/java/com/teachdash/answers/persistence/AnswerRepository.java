@@ -124,7 +124,9 @@ public class AnswerRepository {
 				    item_version = excluded.item_version,
 				    item_snapshot = excluded.item_snapshot,
 				    submitted_at = excluded.submitted_at,
-				    checked_at = null
+				    checked_at = null,
+				    comment_text = null,
+				    commented_at = null
 				""")
 				.param("studentId", studentId)
 				.param("itemId", item.id())
