@@ -25,14 +25,21 @@ public class AnswerReadRepository {
 			String snapshot,
 			Instant checkedAt,
 			String comment,
-			Instant commentedAt) {
+			Instant commentedAt,
+			String previousResult,
+			Instant previousCheckedAt,
+			String previousComment,
+			Instant previousCommentedAt,
+			Instant previousSubmittedAt) {
 	}
 
 	private static final String SELECT = """
 			select an.item_id, an.item_type, an.result, an.answer::text as answer, an.submitted_at,
 			       coalesce(i.version <> an.item_version, false) as item_changed,
 			       an.item_snapshot::text as snapshot, an.checked_at,
-			       an.comment_text, an.commented_at
+			       an.comment_text, an.commented_at,
+			       an.previous_result, an.previous_checked_at, an.previous_comment,
+			       an.previous_commented_at, an.previous_submitted_at
 			""";
 
 	private static final String TREE = """
@@ -198,6 +205,15 @@ public class AnswerReadRepository {
 				rs.getString("snapshot"),
 				checkedAt == null ? null : checkedAt.toInstant(),
 				rs.getString("comment_text"),
-				commentedAt == null ? null : commentedAt.toInstant());
+				commentedAt == null ? null : commentedAt.toInstant(),
+				rs.getString("previous_result"),
+				instant(rs.getTimestamp("previous_checked_at")),
+				rs.getString("previous_comment"),
+				instant(rs.getTimestamp("previous_commented_at")),
+				instant(rs.getTimestamp("previous_submitted_at")));
+	}
+
+	private static Instant instant(Timestamp timestamp) {
+		return timestamp == null ? null : timestamp.toInstant();
 	}
 }
