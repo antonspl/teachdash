@@ -1,6 +1,7 @@
 package com.teachdash.answers.api.dto;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import tools.jackson.databind.JsonNode;
@@ -11,6 +12,8 @@ public record TeacherAnswerResponse(
 		JsonNode answer,
 		Instant submittedAt,
 		boolean itemChanged,
+		List<List<String>> acceptedAnswers,
+		List<String> marks,
 		Item item) {
 
 	/** The item as it was when the answer was submitted. */
