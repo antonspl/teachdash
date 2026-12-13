@@ -286,15 +286,12 @@ the teacher's row is not in the shown view (no pin because the lookup failed, fo
 
 ### Requirement: R4 Deactivate and reactivate
 
-Deactivating SHALL first open a modal dialog naming the teacher and saying their
-students will be released and will not come back on reactivation. Only confirming SHALL
-send the request, once. Reactivating SHALL need no confirmation; a returned link SHALL
-be shown (R3). After either action, successful or not, the list SHALL load again.
+Deactivating SHALL first open a modal dialog naming the teacher and warning that the teacher can no longer sign in, that the teacher's students are removed and their course assignments, lesson access, answers and answer files are deleted, that the teacher's share links are deleted, and that reactivating restores none of the deleted data. Only confirming SHALL send the request, once. Reactivating SHALL need no confirmation. After either action, successful or not, the list SHALL load again.
 
 #### Scenario: web-admin-teachers/R4-S1 Deactivate asks first
 - **GIVEN** an active teacher "Anna Smith" in the list
 - **WHEN** the admin presses "Deactivate" on her row
-- **THEN** a modal dialog names "Anna Smith" and says her students will be released
+- **THEN** a modal dialog names "Anna Smith" and its text reads "Anna Smith will no longer be able to sign in. All of their students are removed from the teacher, so the students' course assignments, lesson access and answers, with their answer files, are deleted. Share links to Anna Smith's courses and lessons are deleted too. Reactivating the account later does not bring back any of the deleted data."
 - **AND** the safe dismissal is labeled "Keep active", the confirmation is labeled "Deactivate", and no request has been sent
 
 #### Scenario: web-admin-teachers/R4-S2 Confirming deactivates the teacher once
@@ -317,7 +314,7 @@ be shown (R3). After either action, successful or not, the list SHALL load again
 #### Scenario: web-admin-teachers/R4-S5 Reactivating a teacher who never set a password
 - **GIVEN** a deactivated teacher who never set a password
 - **WHEN** the admin presses "Reactivate" and the backend answers 200 with a link
-- **THEN** the link is shown for that teacher and their status reads "Waiting for password"
+- **THEN** the returned link is shown for that teacher (R3) and their status reads "Waiting for password"
 
 #### Scenario: web-admin-teachers/R4-S6 A failed deactivation is reported
 - **GIVEN** the backend answers the deactivate request with 404 `NOT_FOUND`
@@ -333,6 +330,12 @@ be shown (R3). After either action, successful or not, the list SHALL load again
 - **GIVEN** an active teacher in the list
 - **WHEN** the admin opens the deactivate dialog and then cancels it
 - **THEN** focus is inside the dialog while it is open, and returns to that row's "Deactivate" button after it closes
+
+#### Scenario: web-admin-teachers/R4-S9 The warning in Russian
+- **GIVEN** the UI language is `ru` and an active teacher "Вера" in the list
+- **WHEN** the admin presses «Деактивировать» on her row
+- **THEN** the dialog's text reads «Вера больше не сможет войти в систему. Все ученики будут откреплены от учителя, поэтому их прикрепления к курсам, доступ к урокам и ответы вместе с файлами ответов будут удалены. Ссылки для общего доступа к курсам и урокам тоже будут удалены. Если позже активировать учётную запись снова, ничего из удалённого не вернётся.»
+- **AND** the safe dismissal is labeled «Оставить активной», the confirmation is labeled «Деактивировать», and no request has been sent
 
 ### Requirement: R5 New link for an active teacher
 

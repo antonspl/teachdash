@@ -760,7 +760,11 @@ test('[web-admin-teachers/R4-S1] Deactivate asks first', async () => {
   expect(
     within(dialog).getByText(/Anna Smith/, { selector: 'h2' }),
   ).toBeTruthy()
-  expect(within(dialog).getByText(/students will be released/)).toBeTruthy()
+  expect(
+    within(dialog).getByText(
+      "Anna Smith will no longer be able to sign in. All of their students are removed from the teacher, so the students' course assignments, lesson access and answers, with their answer files, are deleted. Share links to Anna Smith's courses and lessons are deleted too. Reactivating the account later does not bring back any of the deleted data.",
+    ),
+  ).toBeTruthy()
   const keepActive = within(dialog).getByRole('button', {
     name: 'Keep active',
   })
