@@ -30,10 +30,10 @@ public abstract class AnswersReadApiTest extends PhotoAnswersApiTest {
 	protected static final String PHOTO_PAYLOAD = "{\"prompt\":\"Photograph your answer.\",\"maxPhotos\":3}";
 
 	protected static final Set<String> STUDENT_ENTRY = Set.of("itemId", "result", "answer", "submittedAt",
-			"itemChanged", "acceptedAnswers", "marks", "checkedAt");
+			"itemChanged", "acceptedAnswers", "marks", "checkedAt", "comment", "commentedAt");
 
 	protected static final Set<String> TEACHER_ENTRY = Set.of("itemId", "result", "answer", "submittedAt",
-			"itemChanged", "acceptedAnswers", "marks", "checkedAt", "item");
+			"itemChanged", "acceptedAnswers", "marks", "checkedAt", "comment", "commentedAt", "item");
 
 	protected static String studentAnswersPath(Object courseId, Object lessonId) {
 		return "/api/student/courses/" + courseId + "/lessons/" + lessonId + "/answers";
@@ -109,6 +109,16 @@ public abstract class AnswersReadApiTest extends PhotoAnswersApiTest {
 	protected static void assertCheckedAtNull(JsonNode entries) {
 		for (JsonNode entry : entries) {
 			assertTrue(entry.get("checkedAt").isNull());
+		}
+	}
+
+	/** No entry has a comment: comment and commentedAt are present and null in each. */
+	protected static void assertCommentNull(JsonNode entries) {
+		for (JsonNode entry : entries) {
+			assertTrue(entry.has("comment"));
+			assertTrue(entry.get("comment").isNull());
+			assertTrue(entry.has("commentedAt"));
+			assertTrue(entry.get("commentedAt").isNull());
 		}
 	}
 
