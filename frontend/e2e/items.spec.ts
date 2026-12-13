@@ -3621,6 +3621,57 @@ test('[web-content-structure/R13-S9] Keyboard and focus in the item delete dialo
   }
 })
 
+test("[web-content-structure/R14-S3] A count 404 held during a failed item delete runs the page's gone path once", async ({
+  page,
+}) => {
+  const held = gate()
+  const server = await openDeletable(page, {
+    del: async (route) => {
+      await held.opened
+      await route.fulfill(problemOf(500, 'INTERNAL_ERROR'))
+    },
+    // the item is gone on the server: the list asked again has no B
+    list: (route) =>
+      route.fulfill({
+        json: [item('i1', 'Item A', 1), item('i3', 'Item C', 2)],
+      }),
+  })
+  const counts = await holdCounts(page, '**/items/i2/delete-impact')
+
+  // Delete is pressed while the count loads; the count answers 404 while the delete runs
+  await deleteOf(page).click()
+  await expect(lineOf(page)).toHaveText(en.deleteImpact.loading)
+  await confirmOf(page).click()
+  await expect(confirmOf(page)).toHaveAttribute('aria-busy', 'true')
+  await expect.poll(() => server.deletes).toEqual(['i2'])
+  const counted = page.waitForResponse('**/items/i2/delete-impact')
+  counts[0].answer(problemOf(404, 'NOT_FOUND'))
+  await counted
+
+  // held: the dialog stays as it is while the delete runs
+  await expect(lineOf(page)).toHaveText(en.deleteImpact.loading)
+  await expect(dialogOf(page)).toHaveCount(1)
+  expect(await orderOf(page)).toEqual(['Item A', 'Item B', 'Item C'])
+  await expect(page.getByRole('alert')).toHaveCount(0)
+
+  // then the delete answers 500: the held 404 runs the gone path once
+  held.release()
+  await expect(dialogOf(page)).toHaveCount(0)
+  const alert = part(page, 'p1').getByRole('alert')
+  await expect(alert).toHaveText(en.items.errors.gone)
+  await expect(page.getByText(en.items.errors.gone)).toHaveCount(1)
+  expect(await orderOf(page)).toEqual(['Item A', 'Item C'])
+  await expect(rowsOf(page).nth(1)).toBeFocused()
+  await expect.poll(() => server.lists).toBe(2)
+
+  // no error banner is left and only one DELETE was sent
+  await expect(page.getByRole('alert')).toHaveCount(1)
+  await expect(page.getByText(en.errors.generic)).toHaveCount(0)
+  await expect(movedStatus(page, en.items.deleted)).toHaveCount(0)
+  expect(server.deletes).toEqual(['i2'])
+  expect(counts).toHaveLength(1)
+})
+
 test('[web-content-structure/R14-S6] A stale count of another item never shows in the item dialog, and its 404 runs no gone path', async ({
   page,
 }) => {
