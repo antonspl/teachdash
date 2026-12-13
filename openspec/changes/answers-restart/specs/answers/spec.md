@@ -51,7 +51,7 @@
 #### Scenario: answers/R15-S10 A delete arriving while the ending is already in progress ends 204 or the uniform 404
 - **GIVEN** a logged-in student "Борис" assigned to a course of teacher A with a lesson open for him holding a voice-recording item answered with a file, and the test holding a `FOR SHARE` lock on his `lesson_access` row in its own transaction, which stops the delete cascade after the assignment row is deleted
 - **WHEN** teacher A removes Борис's assignment, the test waits until that request waits on the lock, Борис sends the item `DELETE`, the test waits until that request waits too, and the test releases the lock
-- **THEN** the unassign is 204, the delete is 204 or the uniform 404 `NOT_FOUND` with no `errors` property and never a 500, and no answer, `lesson_access` row or assignment of Борис exists; his answer file row stays for media-cleanup, as answers R6-S5
+- **THEN** the unassign is 204, the delete is 204 or the uniform 404 `NOT_FOUND` with no `errors` property and never a 500, and no answer, `lesson_access` row or assignment of Борис exists; when the delete is 404 his answer file row stays for media-cleanup, as answers R6-S5, and when it is 204 the delete has removed it
 
 #### Scenario: answers/R15-S11 No answer, comment or file content reaches the log
 - **GIVEN** a logged-in student with a lesson open for them holding a gap-fill item with the title "секретныйключ" answered with ["секретныйответ"] and a voice-recording item answered with a file, a comment "секретныйкомментарий" set by the teacher, and the log output being captured
@@ -104,7 +104,7 @@
 #### Scenario: answers/R16-S9 A reset arriving while the ending is already in progress ends 204 or the uniform 404
 - **GIVEN** a student "Борис" assigned to a course of teacher A with a lesson open for him holding a voice-recording item answered with a file, and the test holding a `FOR SHARE` lock on his `lesson_access` row in its own transaction, which stops the delete cascade after the assignment row is deleted
 - **WHEN** teacher A removes Борис's assignment, the test waits until that request waits on the lock, teacher A sends the item reset for Борис, the test waits until that request waits too, and the test releases the lock
-- **THEN** the unassign is 204, the reset is 204 or the uniform 404 `NOT_FOUND` with no `errors` property and never a 500, and no answer or assignment of Борис exists; his answer file row stays for media-cleanup, as answers R6-S5
+- **THEN** the unassign is 204, the reset is 204 or the uniform 404 `NOT_FOUND` with no `errors` property and never a 500, and no answer or assignment of Борис exists; when the reset is 404 his answer file row stays for media-cleanup, as answers R6-S5, and when it is 204 the reset has removed it
 
 #### Scenario: answers/R16-S10 No answer, comment or file content reaches the log
 - **GIVEN** a logged-in teacher A with a student assigned to a course, a lesson open for them holding a gap-fill item with the title "секретныйключ" answered with ["секретныйответ"] and a voice-recording item answered with a file, a comment "секретныйкомментарий" on it, and the log output being captured
