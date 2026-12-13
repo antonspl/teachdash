@@ -65,11 +65,16 @@ class HomeworkCreateApiTest extends HomeworkApiTest {
 		assertEquals(2, items.size());
 		assertEquals(HOMEWORK_ITEM_KEYS, keysOf(items.get(0)));
 		assertEquals(voice.toString(), items.get(0).get("itemId").asString());
+		assertEquals(lessonTwo.toString(), items.get(0).get("lessonId").asString());
 		assertEquals("Урок два", items.get(0).get("lessonTitle").asString());
 		assertEquals("voice-recording", items.get(0).get("type").asString());
 		assertEquals("Скажи привет", items.get(0).get("title").asString());
 		assertEquals("todo", items.get(0).get("state").asString());
 		assertEquals(fill.toString(), items.get(1).get("itemId").asString());
+		assertEquals(greetings.toString(), items.get(1).get("lessonId").asString());
+		assertEquals("Greetings", items.get(1).get("lessonTitle").asString());
+		assertEquals("gap-fill", items.get(1).get("type").asString());
+		assertEquals("Fill the gaps", items.get(1).get("title").asString());
 		assertEquals("todo", items.get(1).get("state").asString());
 		// and the row holds teacher A, the course and Anna, null sent, completed and review columns
 		assertEquals(1, readAllHomework().size());
@@ -121,7 +126,9 @@ class HomeworkCreateApiTest extends HomeworkApiTest {
 		second.then().statusCode(409);
 		assertEquals("ITEM_IN_HOMEWORK", second.jsonPath().getString("code"));
 		assertEquals(List.of(error("itemIds[0]", "ITEM_IN_HOMEWORK")), second.jsonPath().getList("errors"));
-		// and the answer row is unchanged
+		// and the refused second request created no homework and the answer row is unchanged
+		assertEquals(1, readAllHomework().size());
+		assertEquals(List.of(answered, photo), homeworkItemIds(readAllHomework().get(0).id()));
 		assertEquals(answerBefore, readAnswer(student, answered));
 	}
 
@@ -311,14 +318,19 @@ class HomeworkCreateApiTest extends HomeworkApiTest {
 			assertEquals(HOMEWORK_ITEM_KEYS, keysOf(item));
 		}
 		assertEquals(photo.toString(), items.get(0).get("itemId").asString());
+		assertEquals(dictation.toString(), items.get(0).get("lessonId").asString());
 		assertEquals("Диктант", items.get(0).get("lessonTitle").asString());
 		assertEquals("Фото тетради", items.get(0).get("title").asString());
 		assertEquals("todo", items.get(0).get("state").asString());
 		assertEquals(voice.toString(), items.get(1).get("itemId").asString());
+		assertEquals(essay.toString(), items.get(1).get("lessonId").asString());
+		assertEquals("Сочинение", items.get(1).get("lessonTitle").asString());
 		assertEquals(true, items.get(1).get("title").isNull());
 		assertEquals("done", items.get(1).get("state").asString());
 		assertEquals(forest.toString(), items.get(2).get("itemId").asString());
+		assertEquals(essay.toString(), items.get(2).get("lessonId").asString());
 		assertEquals("Сочинение", items.get(2).get("lessonTitle").asString());
+		assertEquals("Лес", items.get(2).get("title").asString());
 		assertEquals("redo", items.get(2).get("state").asString());
 	}
 
