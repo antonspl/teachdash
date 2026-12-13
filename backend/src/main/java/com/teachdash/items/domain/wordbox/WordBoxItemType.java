@@ -12,7 +12,15 @@ import org.springframework.stereotype.Component;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.teachdash.common.FieldErrorCodes;
 import com.teachdash.common.FieldErrorDetail;
+import com.teachdash.items.domain.AnswerContext;
+import com.teachdash.items.domain.AnswerResult;
+import com.teachdash.items.domain.AnswerText;
+import com.teachdash.items.domain.AnswerValidation;
+import com.teachdash.items.domain.ChoiceAnswerBody;
 import com.teachdash.items.domain.ItemType;
+import com.teachdash.items.domain.normalise.CourseNormalisation;
+
+import tools.jackson.databind.JsonNode;
 
 @Component
 public class WordBoxItemType implements ItemType<WordBoxPayload> {
@@ -84,6 +92,95 @@ public class WordBoxItemType implements ItemType<WordBoxPayload> {
 			throw new IllegalStateException("Cannot build a word box with a null word");
 		}
 		return word;
+	}
+
+	@Override
+	public boolean answerable() {
+		return true;
+	}
+
+	@Override
+	public boolean autoChecked() {
+		return true;
+	}
+
+	@Override
+	public boolean comparesText() {
+		return true;
+	}
+
+	@Override
+	public AnswerValidation validateAnswer(WordBoxPayload payload, JsonNode body, AnswerContext context) {
+		return ChoiceAnswerBody.validate(body, gaps(payload).size(), (unit, element) -> elementError(element));
+	}
+
+	private static String elementError(JsonNode element) {
+		if (!element.isString()) {
+			return FieldErrorCodes.INVALID_TYPE;
+		}
+		String text = element.asString();
+		if (text.length() > MAX_WORD_LENGTH) {
+			return FieldErrorCodes.TOO_LONG;
+		}
+		return AnswerText.hasForbiddenCharacter(text) ? FieldErrorCodes.INVALID_FORMAT : null;
+	}
+
+	@Override
+	public AnswerResult check(WordBoxPayload payload, JsonNode answer, AnswerContext context) {
+		return ChoiceAnswerBody.overall(marks(payload, answer, context));
+	}
+
+	@Override
+	public List<AnswerResult> marks(WordBoxPayload payload, JsonNode answer, AnswerContext context) {
+		List<String> gaps = gaps(payload);
+		CourseNormalisation normalisation = context.normalisation();
+		if (normalisation == null) {
+			throw new IllegalStateException(
+					"Item type gap-fill-word-box compares text but the answer context has no normalisation");
+		}
+		List<AnswerResult> marks = new ArrayList<>();
+		for (int i = 0; i < gaps.size(); i++) {
+			marks.add(mark(gaps.get(i), ChoiceAnswerBody.element(answer, i), normalisation));
+		}
+		return marks;
+	}
+
+	private static AnswerResult mark(String gap, JsonNode given, CourseNormalisation normalisation) {
+		if (given == null || !given.isString() || AnswerText.isBlank(given.asString())) {
+			return AnswerResult.WRONG;
+		}
+		boolean same = normalisation.normalise(gap).equals(normalisation.normalise(given.asString()));
+		return same ? AnswerResult.CORRECT : AnswerResult.WRONG;
+	}
+
+	@Override
+	public List<List<String>> acceptedAnswers(WordBoxPayload payload, JsonNode answer) {
+		return gaps(payload).stream()
+				.map(List::of)
+				.toList();
+	}
+
+	/** The gap words of a stored payload in order; a payload without gaps is corrupt. */
+	private static List<String> gaps(WordBoxPayload payload) {
+		if (payload == null || payload.segments() == null) {
+			throw new IllegalStateException("Corrupt word-box payload");
+		}
+		List<String> gaps = new ArrayList<>();
+		for (WordBoxSegment segment : payload.segments()) {
+			if (segment == null) {
+				throw new IllegalStateException("Corrupt word-box payload");
+			}
+			if (GAP.equals(segment.type())) {
+				if (segment.answer() == null) {
+					throw new IllegalStateException("Corrupt word-box payload");
+				}
+				gaps.add(segment.answer());
+			}
+		}
+		if (gaps.isEmpty()) {
+			throw new IllegalStateException("Corrupt word-box payload");
+		}
+		return gaps;
 	}
 
 	@Override
