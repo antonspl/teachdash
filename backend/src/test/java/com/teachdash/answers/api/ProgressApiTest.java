@@ -112,7 +112,7 @@ class ProgressApiTest extends AnswerReviewApiTest {
 	/** 404 NOT_FOUND, no errors, no-store, and no title or count in the body. */
 	private static void assertHiddenWithoutData(Response response) {
 		assertHidden(response);
-		assertAbsent(response, "English", "Грамматика", "answerable", "unanswered", "lessons", "total");
+		assertAbsent(response, "English", "Грамматика", "Greetings", "answerable", "unanswered", "lessons", "total");
 	}
 
 	private static void assertAllEqualHidden(List<Response> responses) {
@@ -403,9 +403,9 @@ class ProgressApiTest extends AnswerReviewApiTest {
 		Response fromA = teacherProgress(teacherA, courseA, annaId);
 		Response fromB = teacherProgress(teacherB, courseB, borisId);
 
-		// then teacher A gets the 404 and teacher B the 401
-		assertHiddenWithoutData(fromA);
+		// then teacher B gets the 401 and teacher A the 404
 		assertUnauthenticated(fromB);
+		assertHiddenWithoutData(fromA);
 	}
 
 	@Test
