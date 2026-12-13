@@ -9,7 +9,7 @@
 - **THEN** the response is 200 with a `Cache-Control` containing `no-store`, exactly the properties `lessons` and `total`, one lesson with exactly `lessonId`, `title`, `position`, `open`, `answerable`, `correct`, `wrong`, `unchecked` and `unanswered`, the values "Greetings", 1, true, 5, 2, 1, 1, 1, and a `total` with exactly `answerable`, `correct`, `wrong`, `unchecked` and `unanswered` of 5, 2, 1, 1, 1
 
 #### Scenario: answers/R17-S2 A Russian course gives the Russian titles unchanged, in position order
-- **GIVEN** teacher A with the course "Литература 9 класс" (instruction "ru", no target), the student "Анна Иванова" assigned to it, and the lessons "Лес" (position 2) and "Дом" (position 1), created in this order, each holding one gap-fill item, "Дом" answered correctly and "Лес" not answered
+- **GIVEN** teacher A with the course "Литература 9 класс" (instruction "ru", no target), the student "Анна Иванова" assigned to it, and the lessons "Лес" and "Дом" created in this order and then "Дом" moved to position 1, so that "Дом" has position 1 and "Лес" position 2, each holding one gap-fill item, "Дом" answered correctly and "Лес" not answered
 - **WHEN** teacher A reads her progress of the course
 - **THEN** the response is 200 with the lessons "Дом" (position 1, `answerable` 1, `correct` 1, `unanswered` 0) and then "Лес" (position 2, `answerable` 1, `correct` 0, `unanswered` 1) in this order with their titles unchanged, and a `total` of `answerable` 2, `correct` 1, `wrong` 0, `unchecked` 0, `unanswered` 1
 
@@ -54,7 +54,7 @@
 - **THEN** the responses of the student and the admin are 403 `FORBIDDEN` and the response of the client is 401 `UNAUTHENTICATED`, and none contains a title or a count
 
 ### Requirement: R18 A student reads own progress of an assigned course
-`GET /api/student/courses/{courseId}/progress` SHALL return 200 `{lessons, total}` for the student's assigned course: every lesson in position order with `lessonId`, `title`, `position` and `open`; an open lesson also with the five counts of R17, a closed one without the count properties; `total` sums the open lessons. `no-store`. An unknown, foreign or unassigned course gives one identical 404; a teacher or admin 403; no session 401; the role check first.
+`GET /api/student/courses/{courseId}/progress` SHALL return 200 `{lessons, total}` for the student's assigned course: every lesson in position order with `lessonId`, `title`, `position`, `open`; an open lesson also with the five counts of R17, a closed one without them; `total` sums the open lessons. `no-store`. An unknown, foreign or unassigned course, or a removed student: one identical 404; teacher or admin 403; no session 401; role check first.
 
 #### Scenario: answers/R18-S1 An English course gives the counts of the open lessons and no counts for a closed one
 - **GIVEN** a logged-in student "Anna Smith" assigned to the course "English B1" (instruction "en", target "en") of teacher A, with the lesson "Greetings" (position 1) open for her, holding the gap-fill items "Cats" and "Dogs", the free-text item "Essay", the numeric item "Age" and a theory item, answered with "Cats" correct, "Dogs" wrong and "Essay" waiting for the teacher, and the lesson "Food" (position 2), closed for her and holding one gap-fill item
@@ -62,7 +62,7 @@
 - **THEN** the response is 200 with a `Cache-Control` containing `no-store`, exactly `lessons` and `total`; "Greetings" with exactly `lessonId`, `title`, `position`, `open`, `answerable`, `correct`, `wrong`, `unchecked` and `unanswered` of "Greetings", 1, true, 4, 1, 1, 1, 1; "Food" with exactly `lessonId`, `title`, `position` and `open` of "Food", 2 and false, and no count property; and a `total` of 4, 1, 1, 1, 1
 
 #### Scenario: answers/R18-S2 A Russian course gives the Russian titles unchanged, in position order
-- **GIVEN** a logged-in student "Анна Иванова" assigned to the course "Литература 9 класс" (instruction "ru", no target), with the lessons "Лес" (position 2) and "Дом" (position 1), created in this order and both open for her, each holding one gap-fill item, "Дом" answered wrongly and "Лес" not answered
+- **GIVEN** a logged-in student "Анна Иванова" assigned to the course "Литература 9 класс" (instruction "ru", no target), with the lessons "Лес" and "Дом" created in this order and then "Дом" moved to position 1, so that "Дом" has position 1 and "Лес" position 2, both open for her, each holding one gap-fill item, "Дом" answered wrongly and "Лес" not answered
 - **WHEN** she reads her progress of the course
 - **THEN** the response is 200 with "Дом" (position 1, `wrong` 1, `unanswered` 0) and then "Лес" (position 2, `wrong` 0, `unanswered` 1) in this order with their titles unchanged, and a `total` of `answerable` 2, `correct` 0, `wrong` 1, `unchecked` 0, `unanswered` 1
 
@@ -90,3 +90,8 @@
 - **GIVEN** a student assigned to a course, a teacher, an admin, and a client with no session
 - **WHEN** the teacher and the admin read the progress through the student endpoint, for the course and for an unknown course id, and the client reads it
 - **THEN** the responses of the teacher and the admin are 403 `FORBIDDEN` and the response of the client is 401 `UNAUTHENTICATED`, and none contains a title or a count
+
+#### Scenario: answers/R18-S8 A removed student is not found
+- **GIVEN** the student "Anna" assigned to a course of teacher A with an open lesson holding an answered item, with a valid session
+- **WHEN** teacher A removes Anna from their students and she reads her progress of the course
+- **THEN** the response is 404 `NOT_FOUND` with no `errors` property and no title or count in the body
