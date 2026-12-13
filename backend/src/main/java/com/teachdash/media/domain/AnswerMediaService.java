@@ -1,6 +1,7 @@
 package com.teachdash.media.domain;
 
 import java.io.IOException;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -62,7 +63,23 @@ public class AnswerMediaService implements AnswerFileLookup {
 		if (replaced.isEmpty()) {
 			return;
 		}
-		List<String> keys = files.deleteAnswerFiles(studentId, replaced);
+		deleteFilesAfterCommit(studentId, replaced);
+	}
+
+	/**
+	 * Deletes the student's link rows and answer files of every item of the lesson: the rows now, the bytes after the
+	 * commit. Runs before the answer rows are deleted, because the files are ON DELETE RESTRICT.
+	 */
+	public void deleteLinksOfLesson(UUID studentId, UUID lessonId) {
+		List<UUID> ids = files.answerMediaIdsOfLesson(studentId, lessonId);
+		files.deleteLinksOfLesson(studentId, lessonId);
+		if (!ids.isEmpty()) {
+			deleteFilesAfterCommit(studentId, ids);
+		}
+	}
+
+	private void deleteFilesAfterCommit(UUID studentId, Collection<UUID> ids) {
+		List<String> keys = files.deleteAnswerFiles(studentId, ids);
 		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
 			@Override
 			public void afterCommit() {

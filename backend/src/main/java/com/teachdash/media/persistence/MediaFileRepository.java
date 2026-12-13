@@ -323,6 +323,32 @@ public class MediaFileRepository {
 				.list();
 	}
 
+	/** The distinct files the student has linked from the items of the lesson. */
+	public List<UUID> answerMediaIdsOfLesson(UUID studentId, UUID lessonId) {
+		return jdbc.sql("""
+				select distinct am.media_id
+				from answer_media am
+				join items i on i.id = am.item_id
+				join parts p on p.id = i.part_id
+				where am.student_id = :student and p.lesson_id = :lesson
+				""")
+				.param("student", studentId)
+				.param("lesson", lessonId)
+				.query(UUID.class)
+				.list();
+	}
+
+	public void deleteLinksOfLesson(UUID studentId, UUID lessonId) {
+		jdbc.sql("""
+				delete from answer_media am
+				using items i, parts p
+				where am.student_id = :student and am.item_id = i.id and p.id = i.part_id and p.lesson_id = :lesson
+				""")
+				.param("student", studentId)
+				.param("lesson", lessonId)
+				.update();
+	}
+
 	public void deleteLinks(UUID studentId, UUID itemId) {
 		jdbc.sql("delete from answer_media where student_id = :student and item_id = :item")
 				.param("student", studentId)
