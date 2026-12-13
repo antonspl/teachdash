@@ -33,13 +33,6 @@ class AnswerResetApiTest extends AnswerReviewApiTest {
 
 	private static final String TEACHER_A = "a@example.com";
 
-	/** A lesson of the course with one voice item the student has answered with a file. */
-	private record AnsweredLesson(
-			UUID lesson,
-			UUID item,
-			Row file) {
-	}
-
 	private static String resetItemPath(Object course, Object student, Object lesson, Object item) {
 		return "/api/teacher/courses/" + course + "/students/" + student + "/lessons/" + lesson + "/items/" + item
 				+ "/answer";
@@ -57,62 +50,14 @@ class AnswerResetApiTest extends AnswerReviewApiTest {
 		return resetItem(a.teacher(), a.open().course(), a.studentId(), a.open().lesson(), item);
 	}
 
-	private static String stateKey(UUID student, UUID item) {
-		return student + "|" + item + "|";
-	}
-
-	private static List<String> without(List<String> state, UUID student, UUID... items) {
-		List<String> kept = new ArrayList<>();
-		for (String row : state) {
-			boolean removed = false;
-			for (UUID item : items) {
-				removed |= row.startsWith(stateKey(student, item));
-			}
-			if (!removed) {
-				kept.add(row);
-			}
-		}
-		return kept;
-	}
-
-	private static List<AnswerFiles.Link> withoutLinks(List<AnswerFiles.Link> links, UUID student, UUID... items) {
-		List<AnswerFiles.Link> kept = new ArrayList<>();
-		for (AnswerFiles.Link link : links) {
-			if (!(link.studentId().equals(student) && List.of(items).contains(link.itemId()))) {
-				kept.add(link);
-			}
-		}
-		return kept;
-	}
-
 	private static void assertNotFoundNoStore(Response response) {
 		assertNotFoundResponse(response);
 		response.then().header("Cache-Control", containsString("no-store"));
 	}
 
-	/** A new lesson of the course, open for the student, with a voice item answered with a file. */
-	private AnsweredLesson answeredLesson(Answered a, String title, int position) {
-		VoiceOpen open = a.open();
-		UUID lesson = createLesson(open.teacher(), open.course(), title, position);
-		UUID part = createPart(open.teacher(), lesson, "Part", 1);
-		UUID item = voiceItem(open.teacher(), part, 1);
-		createAccess(open.course(), open.student(), lesson);
-		Row file = submitVoice(a.student(), open.teacher(), open.student(), open.course(), lesson, item);
-		return new AnsweredLesson(lesson, item, file);
-	}
-
 	private void addVerdictAndComment(UUID student, UUID item) {
 		setVerdict(student, item, "correct", now());
 		setComment(student, item, "Good", now());
-	}
-
-	private UUID lessonOf(UUID item) {
-		return jdbc
-				.sql("select l.id from items i join parts p on p.id = i.part_id join lessons l on l.id = p.lesson_id "
-						+ "where i.id = :item")
-				.param("item", item)
-				.query(UUID.class)
-				.single();
 	}
 
 	@Test
@@ -254,6 +199,7 @@ class AnswerResetApiTest extends AnswerReviewApiTest {
 		Response readGreetings = annaClient.get("/api/media/" + annaGreetings.id());
 		List<String> afterItem = tableState();
 		Response lesson = resetLesson(teacherClient, b1.course(), anna, food);
+		Response readFood = annaClient.get("/api/media/" + annaFood.id());
 
 		// then both are 204
 		assertNoContent(item);
@@ -267,6 +213,7 @@ class AnswerResetApiTest extends AnswerReviewApiTest {
 		assertNull(readAnswer(anna, foodItem));
 		// and reading the files gives 404 and the quota is freed at once
 		assertNotFoundResponse(readGreetings);
+		assertNotFoundResponse(readFood);
 		assertEquals(2000, usedAfterItem);
 		assertEquals(1000, files().usedBytes(anna));
 		// and her answer in "B2" and all of Boris's rows, links and files are unchanged
@@ -294,6 +241,8 @@ class AnswerResetApiTest extends AnswerReviewApiTest {
 		Response unchecked = a.teacher()
 				.get("/api/teacher/courses/" + open.course() + "/students/" + a.studentId() + "/answers/unchecked");
 		Response submit = submitRaw(a.student(), open.course(), open.lesson(), a.item(), mediaBody(second.id()));
+		Response uncheckedAfterSubmit = a.teacher()
+				.get("/api/teacher/courses/" + open.course() + "/students/" + a.studentId() + "/answers/unchecked");
 
 		// then the reset is 204
 		assertNoContent(reset);
@@ -307,6 +256,7 @@ class AnswerResetApiTest extends AnswerReviewApiTest {
 		assertEquals(new Verdict("unchecked", null), verdictOf(a.studentId(), a.item()));
 		assertEquals(new Comment(null, null), commentOf(a.studentId(), a.item()));
 		assertEquals(voiceAnswer(second), answerOf(readAnswer(a.studentId(), a.item())));
+		okEntries(uncheckedAfterSubmit, 1);
 	}
 
 	@Test
@@ -486,6 +436,8 @@ class AnswerResetApiTest extends AnswerReviewApiTest {
 		// when in five runs teacher A's (or B's) reset is sent and seen waiting behind the held answer lock, the other request is sent and seen waiting too, and the lock is released
 		Raced submit = resetThenOther(anna, anna.item(), "the submit", () -> submitRaw(anna.student(),
 				anna.open().course(), anna.open().lesson(), anna.item(), mediaBody(again.id())));
+		AnswerRow afterSubmit = readAnswer(anna.studentId(), anna.item());
+		long againLinks = files().linkCount(again.id());
 		Raced close = resetThenOther(anna, annaClose.item(), "the close",
 				() -> close(anna.teacher(), anna.open().course(), anna.studentId(), annaClose.lesson()));
 		Raced removal = resetThenOther(boris, boris.item(), "the removal",
@@ -506,7 +458,8 @@ class AnswerResetApiTest extends AnswerReviewApiTest {
 					() -> assertEquals(204, ending.statusCode(), described("the ending", ending)));
 		}
 		// and the submit wrote a fresh row after the reset with the new file only
-		assertEquals(voiceAnswer(again), answerOf(readAnswer(anna.studentId(), anna.item())));
+		assertEquals(voiceAnswer(again), answerOf(afterSubmit));
+		assertEquals(1, againLinks);
 		assertFalse(files().rowExists(anna.file().id()));
 		// and the ended students have no answer, link or file row
 		assertNothingLeft(boris.studentId(), boris.open().course());

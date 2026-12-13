@@ -27,6 +27,7 @@ import javax.sql.DataSource;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
+import com.teachdash.media.support.AnswerFiles;
 import com.teachdash.media.support.AnswerFiles.Row;
 import com.teachdash.support.TestClient;
 
@@ -65,6 +66,13 @@ public abstract class AnswerReviewApiTest extends AnswersReadApiTest {
 		public UUID studentId() {
 			return open.student();
 		}
+	}
+
+	/** A lesson of the course with one voice item the student has answered with a file. */
+	public record AnsweredLesson(
+			UUID lesson,
+			UUID item,
+			Row file) {
 	}
 
 	/** The comment columns of an answer as stored. */
@@ -222,6 +230,54 @@ public abstract class AnswerReviewApiTest extends AnswersReadApiTest {
 				""")
 				.query(String.class)
 				.list();
+	}
+
+	protected static String stateKey(UUID student, UUID item) {
+		return student + "|" + item + "|";
+	}
+
+	protected static List<String> without(List<String> state, UUID student, UUID... items) {
+		List<String> kept = new ArrayList<>();
+		for (String row : state) {
+			boolean removed = false;
+			for (UUID item : items) {
+				removed |= row.startsWith(stateKey(student, item));
+			}
+			if (!removed) {
+				kept.add(row);
+			}
+		}
+		return kept;
+	}
+
+	protected static List<AnswerFiles.Link> withoutLinks(List<AnswerFiles.Link> links, UUID student, UUID... items) {
+		List<AnswerFiles.Link> kept = new ArrayList<>();
+		for (AnswerFiles.Link link : links) {
+			if (!(link.studentId().equals(student) && List.of(items).contains(link.itemId()))) {
+				kept.add(link);
+			}
+		}
+		return kept;
+	}
+
+	/** A new lesson of the course, open for the student, with a voice item answered with a file. */
+	protected AnsweredLesson answeredLesson(Answered a, String title, int position) {
+		VoiceOpen open = a.open();
+		UUID lesson = createLesson(open.teacher(), open.course(), title, position);
+		UUID part = createPart(open.teacher(), lesson, "Part", 1);
+		UUID item = voiceItem(open.teacher(), part, 1);
+		createAccess(open.course(), open.student(), lesson);
+		Row file = submitVoice(a.student(), open.teacher(), open.student(), open.course(), lesson, item);
+		return new AnsweredLesson(lesson, item, file);
+	}
+
+	protected UUID lessonOf(UUID item) {
+		return jdbc
+				.sql("select l.id from items i join parts p on p.id = i.part_id join lessons l on l.id = p.lesson_id "
+						+ "where i.id = :item")
+				.param("item", item)
+				.query(UUID.class)
+				.single();
 	}
 
 	/** An item in a new part of the lesson, answered directly by the student. */
