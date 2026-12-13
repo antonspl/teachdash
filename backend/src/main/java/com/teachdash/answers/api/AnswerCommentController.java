@@ -12,7 +12,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.teachdash.answers.domain.AnswerCommentService;
 
-/** STUB (pass 1): the endpoint exists and answers 501 through the stub service. */
+import jakarta.servlet.http.HttpServletRequest;
+
 @RestController
 class AnswerCommentController {
 
@@ -31,8 +32,10 @@ class AnswerCommentController {
 			@PathVariable UUID studentId,
 			@PathVariable UUID lessonId,
 			@PathVariable UUID itemId,
+			HttpServletRequest request,
 			Principal principal) {
-		comments.set(UUID.fromString(principal.getName()), courseId, studentId, lessonId, itemId);
+		comments.set(UUID.fromString(principal.getName()), courseId, studentId, lessonId, itemId,
+				AnswerRequestBody.read(request));
 	}
 
 	@DeleteMapping(PATH)
