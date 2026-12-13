@@ -11,7 +11,8 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * The body rules shared by the types whose answer is one element per unit (dropdown, test, true-false, numeric,
- * word-box, matching, reorder, sort, label-pictures). For sort the unit is a column, so its elements are lists of placed words. For label-pictures the unit is a picture and the element is a label text.
+ * word-box, matching, reorder, sort, label-pictures). For sort the unit is a column, so its elements are lists of
+ * placed words. For label-pictures the unit is a picture and the element is a label text.
  */
 public final class ChoiceAnswerBody {
 
