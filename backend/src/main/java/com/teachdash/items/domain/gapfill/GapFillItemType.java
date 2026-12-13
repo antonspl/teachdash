@@ -12,6 +12,7 @@ import com.teachdash.common.FieldErrorCodes;
 import com.teachdash.common.FieldErrorDetail;
 import com.teachdash.items.domain.AnswerContext;
 import com.teachdash.items.domain.AnswerResult;
+import com.teachdash.items.domain.AnswerText;
 import com.teachdash.items.domain.AnswerValidation;
 import com.teachdash.items.domain.ItemType;
 import com.teachdash.items.domain.normalise.CourseNormalisation;
@@ -143,23 +144,7 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 		if (text.length() > MAX_ANSWER_STRING_LENGTH) {
 			return FieldErrorCodes.TOO_LONG;
 		}
-		return hasForbiddenCharacter(text) ? FieldErrorCodes.INVALID_FORMAT : null;
-	}
-
-	private static boolean hasForbiddenCharacter(String text) {
-		for (int i = 0; i < text.length(); i++) {
-			char c = text.charAt(i);
-			if (c == 0) {
-				return true;
-			}
-			if (Character.isHighSurrogate(c) && i + 1 < text.length() && Character.isLowSurrogate(text.charAt(i + 1))) {
-				i++;
-			}
-			else if (Character.isSurrogate(c)) {
-				return true;
-			}
-		}
-		return false;
+		return AnswerText.hasForbiddenCharacter(text) ? FieldErrorCodes.INVALID_FORMAT : null;
 	}
 
 	@Override
@@ -206,9 +191,8 @@ public class GapFillItemType implements ItemType<GapFillPayload> {
 		if (given == null || !given.isString()) {
 			return AnswerResult.WRONG;
 		}
-		String normalised = normalisation.normalise(given.asString());
 		boolean accepted = gap.answers().stream()
-				.anyMatch(candidate -> normalisation.normalise(candidate).equals(normalised));
+				.anyMatch(candidate -> AnswerText.sameNormalised(normalisation, candidate, given.asString()));
 		return accepted ? AnswerResult.CORRECT : AnswerResult.WRONG;
 	}
 

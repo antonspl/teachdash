@@ -1,5 +1,7 @@
 package com.teachdash.items.domain;
 
+import com.teachdash.items.domain.normalise.CourseNormalisation;
+
 /** Text rules shared by the answerable types that read a string answer. */
 public final class AnswerText {
 
@@ -42,5 +44,10 @@ public final class AnswerText {
 			}
 		}
 		return false;
+	}
+
+	/** Whether two answers are equal once the course normalisation is applied to both. */
+	public static boolean sameNormalised(CourseNormalisation normalisation, String expected, String given) {
+		return normalisation.normalise(expected).equals(normalisation.normalise(given));
 	}
 }
