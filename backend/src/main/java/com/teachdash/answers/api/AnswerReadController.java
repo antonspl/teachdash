@@ -39,7 +39,8 @@ class AnswerReadController {
 						a.marks(),
 						a.checkedAt(),
 						a.comment(),
-						a.commentedAt()))
+						a.commentedAt(),
+						null)) // STUB: previous is always null until pass 2
 				.toList();
 	}
 
@@ -62,6 +63,7 @@ class AnswerReadController {
 						a.checkedAt(),
 						a.comment(),
 						a.commentedAt(),
+						null, // STUB: previous is always null until pass 2
 						new TeacherAnswerResponse.Item(a.item().type(), a.item().title(), a.item().payload())))
 				.toList();
 	}
