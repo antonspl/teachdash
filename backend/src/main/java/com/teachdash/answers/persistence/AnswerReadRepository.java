@@ -4,6 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -102,6 +103,51 @@ public class AnswerReadRepository {
 				.param("studentId", studentId)
 				.query(Boolean.class)
 				.single();
+	}
+
+	/** The counts of one lesson for a student; unanswered is not stored, it is answerable minus the three results. */
+	public record LessonCountsRow(
+			UUID lessonId,
+			String title,
+			int position,
+			boolean open,
+			int answerable,
+			int correct,
+			int wrong,
+			int unchecked) {
+	}
+
+	/** One row per lesson of the course in position order, counting only items of the given types. */
+	public List<LessonCountsRow> countByLesson(UUID studentId, UUID courseId, Collection<String> answerableCodes) {
+		return jdbc.sql("""
+				select l.id, l.title, l.position, (la.lesson_id is not null) as open,
+				       count(i.id) as answerable,
+				       count(i.id) filter (where an.result = 'correct') as correct,
+				       count(i.id) filter (where an.result = 'wrong') as wrong,
+				       count(i.id) filter (where an.result = 'unchecked') as unchecked
+				from lessons l
+				left join lesson_access la
+				       on la.lesson_id = l.id and la.course_id = l.course_id and la.student_id = :studentId
+				left join parts p on p.lesson_id = l.id
+				left join items i on i.part_id = p.id and i.type in (:codes)
+				left join answers an on an.item_id = i.id and an.student_id = :studentId and an.course_id = :courseId
+				where l.course_id = :courseId
+				group by l.id, l.title, l.position, la.lesson_id
+				order by l.position
+				""")
+				.param("studentId", studentId)
+				.param("courseId", courseId)
+				.param("codes", answerableCodes)
+				.query((rs, n) -> new LessonCountsRow(
+						rs.getObject("id", UUID.class),
+						rs.getString("title"),
+						rs.getInt("position"),
+						rs.getBoolean("open"),
+						rs.getInt("answerable"),
+						rs.getInt("correct"),
+						rs.getInt("wrong"),
+						rs.getInt("unchecked")))
+				.list();
 	}
 
 	/** The unchecked answers of the student in the course, oldest first, at most 200; open and closed lessons. */

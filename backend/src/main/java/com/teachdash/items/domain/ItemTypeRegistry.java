@@ -4,6 +4,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
@@ -24,5 +26,12 @@ public class ItemTypeRegistry {
 
 	public Optional<ItemType<?>> find(String code) {
 		return Optional.ofNullable(byCode.get(code));
+	}
+
+	public Set<String> answerableCodes() {
+		return byCode.values().stream()
+				.filter(ItemType::answerable)
+				.map(ItemType::code)
+				.collect(Collectors.toUnmodifiableSet());
 	}
 }
