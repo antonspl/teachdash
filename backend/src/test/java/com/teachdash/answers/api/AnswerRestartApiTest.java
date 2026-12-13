@@ -42,58 +42,12 @@ class AnswerRestartApiTest extends AnswerReviewApiTest {
 			select 1 from lesson_access where course_id = ? and student_id = ? and lesson_id = ? for share
 			""";
 
-	/** A lesson of the course with one voice item the student has answered with a file. */
-	private record AnsweredLesson(
-			UUID lesson,
-			UUID item,
-			Row file) {
-	}
-
 	private static Response restartItem(TestClient client, Object course, Object lesson, Object item) {
 		return client.delete(answerPath(course, lesson, item));
 	}
 
 	private static Response restartLesson(TestClient client, Object course, Object lesson) {
 		return client.delete(studentAnswersPath(course, lesson));
-	}
-
-	private static String stateKey(UUID student, UUID item) {
-		return student + "|" + item + "|";
-	}
-
-	private static List<String> without(List<String> state, UUID student, UUID... items) {
-		List<String> kept = new ArrayList<>();
-		for (String row : state) {
-			boolean removed = false;
-			for (UUID item : items) {
-				removed |= row.startsWith(stateKey(student, item));
-			}
-			if (!removed) {
-				kept.add(row);
-			}
-		}
-		return kept;
-	}
-
-	private static List<AnswerFiles.Link> withoutLinks(List<AnswerFiles.Link> links, UUID student, UUID... items) {
-		List<AnswerFiles.Link> kept = new ArrayList<>();
-		for (AnswerFiles.Link link : links) {
-			if (!(link.studentId().equals(student) && List.of(items).contains(link.itemId()))) {
-				kept.add(link);
-			}
-		}
-		return kept;
-	}
-
-	/** A new lesson of the course, open for the student, with a voice item answered with a file. */
-	private AnsweredLesson answeredLesson(Answered a, String title, int position) {
-		VoiceOpen open = a.open();
-		UUID lesson = createLesson(open.teacher(), open.course(), title, position);
-		UUID part = createPart(open.teacher(), lesson, "Part", 1);
-		UUID item = voiceItem(open.teacher(), part, 1);
-		createAccess(open.course(), open.student(), lesson);
-		Row file = submitVoice(a.student(), open.teacher(), open.student(), open.course(), lesson, item);
-		return new AnsweredLesson(lesson, item, file);
 	}
 
 	@Test
@@ -522,15 +476,6 @@ class AnswerRestartApiTest extends AnswerReviewApiTest {
 					new Step(endingName, () -> {
 					}, ending));
 		}
-	}
-
-	private UUID lessonOf(UUID item) {
-		return jdbc
-				.sql("select l.id from items i join parts p on p.id = i.part_id join lessons l on l.id = p.lesson_id "
-						+ "where i.id = :item")
-				.param("item", item)
-				.query(UUID.class)
-				.single();
 	}
 
 	@Test
