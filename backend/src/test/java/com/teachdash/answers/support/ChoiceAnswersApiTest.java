@@ -17,10 +17,10 @@ import tools.jackson.databind.JsonNode;
 public abstract class ChoiceAnswersApiTest extends AnswersReadApiTest {
 
 	protected static final Set<String> STUDENT_CHOICE_ENTRY = Set.of("itemId", "result", "answer", "submittedAt",
-			"itemChanged", "acceptedAnswers", "marks", "checkedAt", "comment", "commentedAt");
+			"itemChanged", "acceptedAnswers", "marks", "checkedAt", "comment", "commentedAt", "previous");
 
 	protected static final Set<String> TEACHER_CHOICE_ENTRY = Set.of("itemId", "result", "answer", "submittedAt",
-			"itemChanged", "acceptedAnswers", "marks", "checkedAt", "comment", "commentedAt", "item");
+			"itemChanged", "acceptedAnswers", "marks", "checkedAt", "comment", "commentedAt", "previous", "item");
 
 	/** The fixture of the access scenarios: teacher A's student with an open and a closed lesson, and teacher B's. */
 	public record Access(
