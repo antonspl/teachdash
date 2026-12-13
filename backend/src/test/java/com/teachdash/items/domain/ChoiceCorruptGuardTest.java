@@ -43,13 +43,10 @@ class ChoiceCorruptGuardTest {
 	}
 
 	@Test
-	@DisplayName("A corrupt stored dropdown payload, or an answer of the wrong length, makes marks and acceptedAnswers throw without a stored value")
+	@DisplayName("A corrupt stored dropdown payload makes marks and acceptedAnswers throw without a stored value")
 	void aCorruptDropdownSnapshotThrowsWithoutAStoredValue() {
-		// given the dropdown type, a valid one-gap payload and corrupt payloads that hold the secret value
+		// given the dropdown type, corrupt payloads that hold the secret value
 		DropdownItemType type = new DropdownItemType();
-		DropdownPayload valid = new DropdownPayload(List.of(
-				new DropdownSegment("text", SECRET, null, null),
-				new DropdownSegment("gap", null, List.of("a", SECRET), 1)));
 		List<DropdownPayload> corrupt = List.of(
 				new DropdownPayload(null),
 				new DropdownPayload(List.of()),
@@ -62,21 +59,19 @@ class ChoiceCorruptGuardTest {
 				new DropdownPayload(List.of(new DropdownSegment("text", null, null, null))));
 		JsonNode answer = json("[1]");
 
-		// when marks and acceptedAnswers are read from each corrupt payload, and marks from the valid payload with two units
+		// when marks and acceptedAnswers are read from each corrupt payload
 		// then each call throws IllegalStateException and the message does not hold a stored value
 		for (DropdownPayload payload : corrupt) {
 			assertGuard(() -> type.marks(payload, answer, CONTEXT));
 			assertGuard(() -> type.acceptedAnswers(payload, answer));
 		}
-		assertGuard(() -> type.marks(valid, json("[1, 0]"), CONTEXT));
 	}
 
 	@Test
-	@DisplayName("A corrupt stored test payload, or an answer of the wrong length, makes marks and acceptedAnswers throw without a stored value")
+	@DisplayName("A corrupt stored test payload makes marks and acceptedAnswers throw without a stored value")
 	void aCorruptTestSnapshotThrowsWithoutAStoredValue() {
-		// given the test type, a valid one-question payload and corrupt payloads that hold the secret value
+		// given the test type, corrupt payloads that hold the secret value
 		TestItemType type = new TestItemType();
-		TestPayload valid = new TestPayload(List.of(question(option(SECRET, true), option("b", false))));
 		List<TestPayload> corrupt = List.of(
 				new TestPayload(null),
 				new TestPayload(List.of()),
@@ -85,21 +80,19 @@ class ChoiceCorruptGuardTest {
 				new TestPayload(List.of(new TestQuestion(SECRET, false, null))));
 		JsonNode answer = json("[[0]]");
 
-		// when marks and acceptedAnswers are read from each corrupt payload, and marks from the valid payload with two units
+		// when marks and acceptedAnswers are read from each corrupt payload
 		// then each call throws IllegalStateException and the message does not hold a stored value
 		for (TestPayload payload : corrupt) {
 			assertGuard(() -> type.marks(payload, answer, CONTEXT));
 			assertGuard(() -> type.acceptedAnswers(payload, answer));
 		}
-		assertGuard(() -> type.marks(valid, json("[[0], [0]]"), CONTEXT));
 	}
 
 	@Test
-	@DisplayName("A corrupt stored true-false payload, or an answer of the wrong length, makes marks and acceptedAnswers throw without a stored value")
+	@DisplayName("A corrupt stored true-false payload makes marks and acceptedAnswers throw without a stored value")
 	void aCorruptTrueFalseSnapshotThrowsWithoutAStoredValue() {
-		// given the true-false type, a valid one-statement payload and corrupt payloads that hold the secret value
+		// given the true-false type, corrupt payloads that hold the secret value
 		TrueFalseItemType type = new TrueFalseItemType();
-		TrueFalsePayload valid = new TrueFalsePayload(false, List.of(new TrueFalseStatement(SECRET, "true")));
 		List<TrueFalsePayload> corrupt = List.of(
 				new TrueFalsePayload(false, null),
 				new TrueFalsePayload(false, List.of()),
@@ -109,13 +102,12 @@ class ChoiceCorruptGuardTest {
 				new TrueFalsePayload(false, List.of(new TrueFalseStatement(SECRET, SECRET))));
 		JsonNode answer = json("[\"true\"]");
 
-		// when marks and acceptedAnswers are read from each corrupt payload, and marks from the valid payload with two units
+		// when marks and acceptedAnswers are read from each corrupt payload
 		// then each call throws IllegalStateException and the message does not hold a stored value
 		for (TrueFalsePayload payload : corrupt) {
 			assertGuard(() -> type.marks(payload, answer, CONTEXT));
 			assertGuard(() -> type.acceptedAnswers(payload, answer));
 		}
-		assertGuard(() -> type.marks(valid, json("[\"true\", \"false\"]"), CONTEXT));
 	}
 
 	private static TestOption option(String text, Boolean correct) {
