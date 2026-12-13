@@ -162,9 +162,11 @@ public class AnswerVerdictService {
 			return null;
 		}
 		try {
-			return OffsetDateTime.parse(node.asString(), SUBMITTED_AT_FORMAT)
-					.toInstant()
-					.truncatedTo(ChronoUnit.MILLIS);
+			OffsetDateTime parsed = OffsetDateTime.parse(node.asString(), SUBMITTED_AT_FORMAT);
+			if (parsed.getYear() < 1 || parsed.getYear() > 9999) {
+				return null;
+			}
+			return parsed.toInstant().truncatedTo(ChronoUnit.MILLIS);
 		}
 		catch (DateTimeException e) {
 			return null;
