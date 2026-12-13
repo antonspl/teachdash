@@ -531,8 +531,23 @@ test('[web-content-structure/R9-S8] The tree at 80rem and wider lists the lesson
   fireEvent.click(chevron('At the market'))
   expect(chevron('At the market').getAttribute('aria-expanded')).toBe('false')
   expect(panel.hidden).toBe(true)
-  // and there is no count and no "Add lesson"
-  expect(pane.queryByRole('button', { name: /Add lesson/ })).toBeNull()
+  // and there is no count: each lesson row holds only its chevron and its link, and its text
+  // is the lesson title only
+  const lessonRows = items.map((item) => item.querySelector(':scope > div')!)
+  expect(
+    lessonRows.map((lessonRow) =>
+      Array.from(lessonRow.children).map((child) => child.tagName),
+    ),
+  ).toEqual([
+    ['BUTTON', 'A'],
+    ['BUTTON', 'A'],
+    ['BUTTON', 'A'],
+  ])
+  expect(lessonRows.map((lessonRow) => lessonRow.textContent)).toEqual([
+    'Greetings',
+    'At the market',
+    'Past simple',
+  ])
 })
 
 test('[web-content-structure/R9-S9] The tree shows loading and error states per lesson', async () => {

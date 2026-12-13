@@ -36,6 +36,8 @@ export function LessonTree({
   hideRef,
   currentLinkRef,
   paneId,
+  onAddLesson,
+  addLessonRef,
 }: {
   courseName: string
   lessons: readonly TreeLesson[] | undefined
@@ -56,6 +58,9 @@ export function LessonTree({
   hideRef?: Ref<HTMLButtonElement>
   currentLinkRef?: Ref<HTMLAnchorElement>
   paneId?: string
+  // The quiet "Add lesson" below the lessons, shown once they have loaded.
+  onAddLesson?: (event: MouseEvent<HTMLButtonElement>) => void
+  addLessonRef?: Ref<HTMLButtonElement>
 }) {
   const { t } = useTranslation()
   const prefix = useId()
@@ -224,6 +229,18 @@ export function LessonTree({
             )
           })}
         </ul>
+      ) : null}
+      {lessonsStatus === 'ok' && lessons && onAddLesson ? (
+        <div className={styles.add}>
+          <Button
+            ref={addLessonRef}
+            variant="quiet"
+            icon="plus"
+            onClick={onAddLesson}
+          >
+            {t('lessons.add')}
+          </Button>
+        </div>
       ) : null}
     </div>
   )

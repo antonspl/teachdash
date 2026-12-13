@@ -515,3 +515,370 @@ for (const where of ['in place', 'drawer'] as const) {
     }
   })
 }
+
+// "Add lesson" in the tree (web-content-structure R20): the create dialog answers 201 with the
+// next lesson at the next position, one new id per create, so a repeated title is two rows.
+async function mockCreate(page: Page, title = 'Past simple') {
+  let created = 0
+  await page.route('**/api/teacher/courses/c1/lessons', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    created++
+    return route.fulfill({
+      status: 201,
+      json: {
+        id: `new${created}`,
+        title,
+        position: 2 + created,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+    })
+  })
+}
+
+const drawerOf = (page: Page) =>
+  page.getByRole('dialog', { name: en.tree.label })
+const createDialogOf = (page: Page) =>
+  page.getByRole('dialog', { name: en.lessons.create.title })
+const addLessonIn = (container: Locator) =>
+  container.getByRole('button', { name: en.lessons.add })
+const showLessonsOf = (page: Page) =>
+  page.getByRole('button', { name: en.tree.show })
+const pageStatusOf = (page: Page) => page.getByRole('main').getByRole('status')
+
+// The lesson rows of a tree, by their chevrons' names.
+function lessonRowsIn(container: Locator) {
+  return container
+    .getByRole('button', { name: /^Show parts: / })
+    .evaluateAll((chevrons) =>
+      chevrons.map((chevron) =>
+        chevron.getAttribute('aria-label')!.replace('Show parts: ', ''),
+      ),
+    )
+}
+
+// Opens the create dialog with "Add lesson" in `container`; focus starts on Title.
+async function openCreate(page: Page, container: Locator) {
+  await addLessonIn(container).click()
+  await expect(createDialogOf(page)).toBeVisible()
+  await expect(
+    createDialogOf(page).getByLabel(en.lessons.create.titleLabel),
+  ).toBeFocused()
+}
+
+// Ends the open create dialog: by a create of "Past simple", or by Cancel.
+async function finishCreate(page: Page, end: 'create' | 'cancel') {
+  const dialog = createDialogOf(page)
+  if (end === 'create') {
+    await dialog.getByLabel(en.lessons.create.titleLabel).fill('Past simple')
+    await dialog.getByRole('button', { name: en.lessons.create.submit }).click()
+  } else {
+    await dialog.getByRole('button', { name: en.lessons.create.cancel }).click()
+  }
+  await expect(dialog).toHaveCount(0)
+}
+
+// After a create made where no drawer is left: the page's region reads the status and no
+// drawer region is in the page.
+async function pageAnnounced(page: Page, end: 'create' | 'cancel') {
+  await expect(drawerOf(page)).toHaveCount(0)
+  if (end === 'create') {
+    await expect(pageStatusOf(page)).toHaveText('Lesson “Past simple” added.')
+    await expect(page.getByRole('status')).toHaveCount(1)
+  }
+}
+
+async function openLesson(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 800 })
+  await page.goto(lessonUrl)
+  await ready(page)
+}
+
+test('[web-content-structure/R20-S1] "Add lesson" sits below the lessons, left-aligned, at the tree\'s group gap', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given the lessons "Greetings" (current, expanded), "At the market" and "Past simple"
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockLesson(page, {
+    lessons: [
+      { id: 'l1', title: 'Greetings', position: 1 },
+      { id: 'l2', title: 'At the market', position: 2 },
+      { id: 'l3', title: 'Past simple', position: 3 },
+    ],
+  })
+
+  // when the lesson page has loaded at 1280
+  await openLesson(page, 1280)
+
+  // then the tree's one "Add lesson" is a quiet icon + word button after the last lesson row
+  const tree = inPlace(page)
+  const add = addLessonIn(tree)
+  await expect(add).toBeVisible()
+  await expect(add).toHaveText(en.lessons.add)
+  await expect(add.locator('svg')).toBeVisible()
+  await expect(page.getByRole('button', { name: en.lessons.add })).toHaveCount(
+    1,
+  )
+  const place = await add.evaluate((button) => {
+    const content = button.parentElement!.parentElement!
+    const lessons = content.querySelector('ul')!
+    const last = lessons.lastElementChild!.getBoundingClientRect()
+    const box = button.getBoundingClientRect()
+    const hide = content.querySelector('button')!.getBoundingClientRect()
+    const probe = document.createElement('div')
+    probe.style.inlineSize = 'var(--space-group)'
+    document.body.append(probe)
+    const gap = probe.getBoundingClientRect().width
+    probe.remove()
+    return {
+      gap,
+      below: box.top - last.bottom,
+      left: box.left,
+      contentLeft: content.getBoundingClientRect().left,
+      hideLeft: hide.left,
+      width: box.width,
+      contentWidth: content.getBoundingClientRect().width,
+      background: getComputedStyle(button).backgroundColor,
+    }
+  })
+  // it does not touch the last lesson row: the tree's --space-group gap separates them
+  expect(place.below).toBeCloseTo(place.gap, 0)
+  // and it is left-aligned like "Hide", at its own width, with no fill
+  expect(place.left).toBeCloseTo(place.contentLeft, 0)
+  expect(place.left).toBeCloseTo(place.hideLeft, 0)
+  expect(place.width).toBeLessThan(place.contentWidth)
+  expect(place.background).toBe('rgba(0, 0, 0, 0)')
+  expect(await lessonRowsIn(tree)).toEqual([
+    'Greetings',
+    'At the market',
+    'Past simple',
+  ])
+})
+
+test('[web-content-structure/R20-S9] "Add lesson" in the drawer stacks the dialog over the drawer, with the drawer\'s own status', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given the lesson page at 1024 CSS px and the drawer opened with "Show lessons"
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockLesson(page)
+  await mockCreate(page)
+  await openLesson(page, 1024)
+  await showLessonsOf(page).click()
+  const drawer = drawerOf(page)
+  await expect(drawer).toBeVisible()
+  // the drawer's status region is in it and empty from the moment it opens
+  const region = drawer.getByRole('status')
+  await expect(region).toHaveCount(1)
+  await expect(region).toHaveText('')
+
+  // when the teacher presses the drawer's "Add lesson"
+  await openCreate(page, drawer)
+
+  // then the create dialog opens over the open drawer: both are open, the dialog on top
+  await expect(page.locator('dialog[open]')).toHaveCount(2)
+  const onTop = await createDialogOf(page).evaluate((dialog) => {
+    const box = dialog.getBoundingClientRect()
+    const hit = document.elementFromPoint(
+      box.left + box.width / 2,
+      box.top + box.height / 2,
+    )
+    return dialog.contains(hit)
+  })
+  expect(onTop).toBe(true)
+
+  // when the teacher creates "Past simple"
+  await finishCreate(page, 'create')
+
+  // then the drawer stays open, lists it last, and focus is on the drawer's "Add lesson"
+  await expect(drawer).toBeVisible()
+  expect(await lessonRowsIn(drawer)).toEqual([
+    'Greetings',
+    'At the market',
+    'Past simple',
+  ])
+  await expect(addLessonIn(drawer)).toBeFocused()
+  // and the drawer's region reads the status
+  await expect(region).toHaveText('Lesson “Past simple” added.')
+
+  // when a second create with the same title runs from the same open drawer
+  await openCreate(page, drawer)
+
+  // then its opening empties the region, and the create shows the status again
+  await expect(region).toHaveText('')
+  await finishCreate(page, 'create')
+  await expect(region).toHaveText('Lesson “Past simple” added.')
+  await expect(addLessonIn(drawer)).toBeFocused()
+
+  // when the dialog is closed with Cancel, and then with one Escape
+  await openCreate(page, drawer)
+  await finishCreate(page, 'cancel')
+  await expect(drawer).toBeVisible()
+  await expect(addLessonIn(drawer)).toBeFocused()
+  await openCreate(page, drawer)
+  await page.keyboard.press('Escape')
+
+  // then each time the dialog closes, the drawer stays open and focus is on its "Add lesson"
+  await expect(createDialogOf(page)).toHaveCount(0)
+  await expect(drawer).toBeVisible()
+  await expect(addLessonIn(drawer)).toBeFocused()
+
+  // and a further Escape closes the drawer and focus returns to "Show lessons"
+  await page.keyboard.press('Escape')
+  await expect(drawer).toHaveCount(0)
+  await expect(showLessonsOf(page)).toBeFocused()
+})
+
+test('[web-content-structure/R20-S10] Focus never falls to the body when the drawer\'s "Add lesson" is gone', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockLesson(page)
+  await mockCreate(page)
+  for (const end of ['create', 'cancel'] as const) {
+    // given the create dialog opened from the drawer at 1024 CSS px
+    await openLesson(page, 1024)
+    await showLessonsOf(page).click()
+    await openCreate(page, drawerOf(page))
+
+    // when the window widens to 1280 CSS px while the dialog is open
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await expect(drawerOf(page)).toHaveCount(0)
+    await expect(createDialogOf(page)).toBeVisible()
+    await finishCreate(page, end)
+
+    // then focus is on the in-place tree's "Add lesson"
+    await expect(addLessonIn(inPlace(page)), end).toBeFocused()
+    await pageAnnounced(page, end)
+
+    // given, in a further run, the tree hidden at 1280 by an earlier "Hide"
+    await openLesson(page, 1280)
+    await inPlace(page).getByRole('button', { name: en.tree.hide }).click()
+    await page.setViewportSize({ width: 1024, height: 800 })
+    await showLessonsOf(page).click()
+    await openCreate(page, drawerOf(page))
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await expect(drawerOf(page)).toHaveCount(0)
+    await finishCreate(page, end)
+
+    // then focus is on "Show lessons"
+    await expect(showLessonsOf(page), `${end} hidden`).toBeFocused()
+    await pageAnnounced(page, end)
+
+    // given, in a further run, the window widens to 1280 and narrows back to 1024
+    await openLesson(page, 1024)
+    await showLessonsOf(page).click()
+    await openCreate(page, drawerOf(page))
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await expect(drawerOf(page)).toHaveCount(0)
+    await page.setViewportSize({ width: 1024, height: 800 })
+    await expect(showLessonsOf(page)).toBeVisible()
+    await finishCreate(page, end)
+
+    // then the drawer stays closed and focus is on "Show lessons"
+    await expect(showLessonsOf(page), `${end} back`).toBeFocused()
+    await pageAnnounced(page, end)
+  }
+})
+
+test('[web-content-structure/R20-S11] At 360 CSS px there is no "Add lesson", in the outline and in the editor view', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given the lesson page at 360 CSS px with its lessons loaded
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockLesson(page)
+  await page.setViewportSize({ width: 360, height: 800 })
+
+  // when the outline view is shown
+  await page.goto(lessonUrl)
+  await ready(page)
+
+  // then there is no tree and no "Add lesson"
+  await expect(
+    page.getByRole('navigation', { name: en.tree.label }),
+  ).toHaveCount(0)
+  await expect(page.getByRole('button', { name: en.lessons.add })).toHaveCount(
+    0,
+  )
+
+  // and the same in the editor view
+  await page.goto(`${lessonUrl}?item=p2a`)
+  await expect(page.getByText('Dialogues: first text')).toBeVisible()
+  await expect(
+    page.getByRole('navigation', { name: en.tree.label }),
+  ).toHaveCount(0)
+  await expect(page.getByRole('button', { name: en.lessons.add })).toHaveCount(
+    0,
+  )
+})
+
+test('[web-content-structure/R20-S26] Focus goes to the h1 when the width drops below 64rem under the create dialog', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockLesson(page)
+  await mockCreate(page)
+  for (const end of ['create', 'cancel'] as const) {
+    // given "Greetings" with no item selected and the create dialog opened from the drawer
+    await openLesson(page, 1024)
+    await showLessonsOf(page).click()
+    await openCreate(page, drawerOf(page))
+
+    // when the window narrows to 900 CSS px while the dialog is open
+    await page.setViewportSize({ width: 900, height: 800 })
+    await expect(showLessonsOf(page)).toHaveCount(0)
+    await expect(drawerOf(page)).toHaveCount(0)
+    await expect(createDialogOf(page)).toBeVisible()
+    await finishCreate(page, end)
+
+    // then focus is on the lesson's h1 "Greetings", and the page stays on it
+    const heading = page.getByRole('heading', { level: 1 })
+    await expect(heading, end).toBeFocused()
+    await expect(heading).toHaveText('Greetings')
+    expect(new URL(page.url()).pathname).toBe(lessonUrl)
+    await pageAnnounced(page, end)
+  }
+})
+
+test('[web-content-structure/R20-S28] Focus never falls to the body when the in-place "Add lesson" is gone', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockLesson(page)
+  await mockCreate(page)
+  for (const width of [1024, 900]) {
+    for (const end of ['create', 'cancel'] as const) {
+      // given the create dialog opened from the in-place tree's "Add lesson" at 1280
+      await openLesson(page, 1280)
+      await openCreate(page, inPlace(page))
+
+      // when the window narrows while the dialog is open
+      await page.setViewportSize({ width, height: 800 })
+      await expect(inPlace(page)).toHaveCount(0)
+      await expect(createDialogOf(page)).toBeVisible()
+      await finishCreate(page, end)
+
+      // then focus is on "Show lessons" at 1024 and on the h1 at 900
+      const target =
+        width === 1024
+          ? showLessonsOf(page)
+          : page.getByRole('heading', { level: 1 })
+      await expect(target, `${width} ${end}`).toBeFocused()
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        'Greetings',
+      )
+      await pageAnnounced(page, end)
+    }
+  }
+})
