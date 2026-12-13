@@ -30,10 +30,10 @@ public abstract class AnswersReadApiTest extends PhotoAnswersApiTest {
 	protected static final String PHOTO_PAYLOAD = "{\"prompt\":\"Photograph your answer.\",\"maxPhotos\":3}";
 
 	protected static final Set<String> STUDENT_ENTRY = Set.of("itemId", "result", "answer", "submittedAt",
-			"itemChanged", "acceptedAnswers");
+			"itemChanged", "acceptedAnswers", "marks");
 
 	protected static final Set<String> TEACHER_ENTRY = Set.of("itemId", "result", "answer", "submittedAt",
-			"itemChanged", "item");
+			"itemChanged", "acceptedAnswers", "marks", "item");
 
 	protected static String studentAnswersPath(Object courseId, Object lessonId) {
 		return "/api/student/courses/" + courseId + "/lessons/" + lessonId + "/answers";
@@ -82,14 +82,15 @@ public abstract class AnswersReadApiTest extends PhotoAnswersApiTest {
 		return OffsetDateTime.parse(entry.get("submittedAt").asString()).toInstant();
 	}
 
-	/** The properties of the student entry and its values; acceptedAnswers null means a JSON null. */
+	/** The properties of the student entry and its values; acceptedAnswers and marks null mean a JSON null. */
 	protected static void assertStudentEntry(
 			JsonNode entry,
 			UUID item,
 			String result,
 			JsonNode answer,
 			boolean itemChanged,
-			JsonNode acceptedAnswers) {
+			JsonNode acceptedAnswers,
+			JsonNode marks) {
 		assertEquals(STUDENT_ENTRY, names(entry));
 		assertEquals(item.toString(), entry.get("itemId").asString());
 		assertEquals(result, entry.get("result").asString());
@@ -101,6 +102,16 @@ public abstract class AnswersReadApiTest extends PhotoAnswersApiTest {
 		else {
 			assertEquals(acceptedAnswers, entry.get("acceptedAnswers"));
 		}
+		assertMarks(entry, marks);
+	}
+
+	private static void assertMarks(JsonNode entry, JsonNode marks) {
+		if (marks == null) {
+			assertTrue(entry.get("marks").isNull());
+		}
+		else {
+			assertEquals(marks, entry.get("marks"));
+		}
 	}
 
 	/** The properties of the teacher entry, of its item, and the values of both. */
@@ -110,6 +121,8 @@ public abstract class AnswersReadApiTest extends PhotoAnswersApiTest {
 			String result,
 			JsonNode answer,
 			boolean itemChanged,
+			JsonNode acceptedAnswers,
+			JsonNode marks,
 			String type,
 			String title,
 			JsonNode payload) {
@@ -118,6 +131,13 @@ public abstract class AnswersReadApiTest extends PhotoAnswersApiTest {
 		assertEquals(result, entry.get("result").asString());
 		assertEquals(answer, entry.get("answer"));
 		assertEquals(itemChanged, entry.get("itemChanged").asBoolean());
+		if (acceptedAnswers == null) {
+			assertTrue(entry.get("acceptedAnswers").isNull());
+		}
+		else {
+			assertEquals(acceptedAnswers, entry.get("acceptedAnswers"));
+		}
+		assertMarks(entry, marks);
 		JsonNode stored = entry.get("item");
 		assertEquals(Set.of("type", "title", "payload"), names(stored));
 		assertEquals(type, stored.get("type").asString());

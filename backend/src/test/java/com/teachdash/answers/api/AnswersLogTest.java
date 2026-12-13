@@ -36,7 +36,8 @@ class AnswersLogTest extends AnswersReadApiTest {
 	}
 
 	private static void assertLogHasNoStoredValue(String log) {
-		for (String value : List.of(KEY, ANSWER, FAULT, "Fill: ")) {
+		for (String value : List.of(KEY, ANSWER, FAULT, "Fill: ", "[wrong]", "[correct]", "[\"wrong\"]",
+				"[\"correct\"]")) {
 			assertFalse(log.contains(value), "The log holds " + value);
 		}
 	}
