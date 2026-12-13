@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -83,6 +84,10 @@ function backend(routes: Record<string, Route> = {}) {
     }
     if (key === 'GET teacher/courses/c1/students') {
       return Promise.resolve(json([]))
+    }
+    // The delete dialogs' affected-student count: no student, so the dialog looks as before.
+    if (key.startsWith('GET ') && key.endsWith('/delete-impact')) {
+      return Promise.resolve(json({ affectedStudents: 0 }))
     }
     return Promise.resolve(problem(500, 'INTERNAL_ERROR'))
   })
@@ -1144,7 +1149,12 @@ test('[web-content-structure/R7-S9] The delete dialog is locked while the reques
   )
   expect(screen.queryByRole('dialog')).toBeTruthy()
   expect(rowTitles()).toEqual(['1Greetings', '2At the market', '3Past simple'])
-  expect(screen.queryByRole('status')).toBeNull()
+  // The page's status above the table: the dialog's own count region does not count.
+  expect(
+    screen
+      .queryAllByRole('status')
+      .filter((status) => !dialog.contains(status)),
+  ).toEqual([])
 })
 
 test('[web-content-structure/R7-S10] A lesson that is already gone', async () => {
@@ -1445,4 +1455,728 @@ test('[web-content-structure/R8-S1] The Russian status, gone, empty and not-foun
   } finally {
     await i18n.changeLanguage('en')
   }
+})
+
+// The affected-student count in the lesson delete dialog (R13-R15).
+
+const IMPACT = (id: string) => `${LESSONS}/${id}/delete-impact`
+
+function impactCalls() {
+  return fetchMock.mock.calls.filter((call: unknown[]) =>
+    String(call[0]).endsWith('/delete-impact'),
+  )
+}
+
+function deleteCalls() {
+  return fetchMock.mock.calls.filter(
+    (call: unknown[]) =>
+      (call[1] as RequestInit | undefined)?.method === 'DELETE',
+  )
+}
+
+function lessonLine(count: number) {
+  return count === 1
+    ? '1\u00a0student loses access to this lesson, and the answers in it are deleted.'
+    : `${count}\u00a0students lose access to this lesson, and the answers in it are deleted.`
+}
+
+function paragraphs(dialog: HTMLElement) {
+  return [...dialog.querySelectorAll('p')].map((p) => p.textContent)
+}
+
+function keepOf(dialog: HTMLElement) {
+  return within(dialog).getByRole<HTMLButtonElement>('button', {
+    name: en.lessons.delete.cancel,
+  })
+}
+
+function confirmOf(dialog: HTMLElement) {
+  return within(dialog).getByRole<HTMLButtonElement>('button', {
+    name: /^(Delete lesson|Deleting…)$/,
+  })
+}
+
+// Lets every answer that has arrived run to its end.
+function settle() {
+  return act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
+}
+
+// Count requests that wait until the test answers them, one entry per request.
+function heldCounts() {
+  const answers: Array<(response: Response | Promise<Response>) => void> = []
+  const signals: Array<AbortSignal | null | undefined> = []
+  return {
+    route: (init: RequestInit) => {
+      signals.push(init.signal)
+      return new Promise<Response>((resolve) => answers.push(resolve))
+    },
+    answer: async (index: number, response: Response | Promise<Response>) => {
+      answers[index](response)
+      await settle()
+    },
+    signals,
+    get sent() {
+      return answers.length
+    },
+  }
+}
+
+test('[web-content-structure/R13-S1] While the count loads the dialog says so and Delete stays enabled', async () => {
+  const counts = heldCounts()
+  backend({
+    [`GET ${LESSONS}`]: () => json([past]),
+    [`GET ${IMPACT('l3')}`]: counts.route,
+  })
+  open()
+  const { dialog } = await openDelete('Past simple')
+
+  expect(impactCalls()).toHaveLength(1)
+  expect(calls('GET', IMPACT('l3'))).toHaveLength(1)
+  expect(deleteCalls()).toHaveLength(0)
+  expect(paragraphs(dialog)).toEqual([
+    en.lessons.delete.body,
+    en.deleteImpact.loading,
+  ])
+  const [body, line] = [...dialog.querySelectorAll('p')]
+  expect(line.className).toBe(body.className)
+  expect(line.parentElement?.getAttribute('role')).toBe('status')
+  expect(line.parentElement?.querySelector('svg')).toBeNull()
+  expect(within(dialog).queryByRole('alert')).toBeNull()
+  const confirm = confirmOf(dialog)
+  expect(
+    line.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(confirm.disabled).toBe(false)
+  expect(confirm.getAttribute('aria-busy')).toBeNull()
+  await waitFor(() => expect(document.activeElement).toBe(keepOf(dialog)))
+  expect([...dialog.querySelectorAll('[class*="danger"]')]).toEqual([confirm])
+})
+
+test('[web-content-structure/R13-S2] The count is shown in the line', async () => {
+  const counts = heldCounts()
+  backend({
+    [`GET ${LESSONS}`]: () => json([past]),
+    [`GET ${IMPACT('l3')}`]: counts.route,
+  })
+  open()
+  const { dialog } = await openDelete('Past simple')
+  await waitFor(() => expect(document.activeElement).toBe(keepOf(dialog)))
+
+  await counts.answer(0, json({ affectedStudents: 3 }))
+
+  expect(within(dialog).getByRole('status').textContent).toBe(lessonLine(3))
+  expect(paragraphs(dialog)).toEqual([en.lessons.delete.body, lessonLine(3)])
+  expect(
+    within(dialog).getByRole('heading', { name: 'Delete “Past simple”?' }),
+  ).toBeTruthy()
+  expect(confirmOf(dialog).disabled).toBe(false)
+  expect(document.activeElement).toBe(keepOf(dialog))
+})
+
+test('[web-content-structure/R13-S3] One student and several students in English', async () => {
+  const answers = [1, 2]
+  backend({
+    [`GET ${LESSONS}`]: () => json([past]),
+    [`GET ${IMPACT('l3')}`]: () =>
+      json({ affectedStudents: answers[impactCalls().length - 1] }),
+  })
+  open()
+  for (const count of answers) {
+    const { dialog } = await openDelete('Past simple')
+    await waitFor(() =>
+      expect(within(dialog).getByRole('status').textContent).toBe(
+        lessonLine(count),
+      ),
+    )
+    fireEvent.click(keepOf(dialog))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  }
+  expect(lessonLine(1)).toBe(
+    '1\u00a0student loses access to this lesson, and the answers in it are deleted.',
+  )
+})
+
+test('[web-content-structure/R13-S4] The Russian plural forms', async () => {
+  const { default: i18n } = await import('../i18n')
+  await i18n.changeLanguage('ru')
+  try {
+    const forms: Array<[number, string]> = [
+      [1, 'ученик потеряет'],
+      [21, 'ученик потеряет'],
+      [2, 'ученика потеряют'],
+      [3, 'ученика потеряют'],
+      [4, 'ученика потеряют'],
+      [22, 'ученика потеряют'],
+      [5, 'учеников потеряют'],
+      [11, 'учеников потеряют'],
+      [12, 'учеников потеряют'],
+      [14, 'учеников потеряют'],
+    ]
+    const answers: Array<() => Response | Promise<Response>> = [
+      ...forms.map(
+        ([count]) =>
+          () =>
+            json({ affectedStudents: count }),
+      ),
+      () => new Promise<Response>(() => undefined),
+      () => problem(500, 'INTERNAL_ERROR'),
+    ]
+    backend({
+      [`GET ${LESSONS}`]: () => json([lesson('l3', 'Прошедшее время', 1)]),
+      [`GET ${IMPACT('l3')}`]: () => answers[impactCalls().length - 1](),
+    })
+    open()
+    const expected = [
+      ...forms.map(
+        ([count, words]) =>
+          `${count}\u00a0${words} доступ к уроку, а ответы в нём будут удалены.`,
+      ),
+      'Подсчёт учеников…',
+      'Не удалось подсчитать учеников, которые это видят.',
+    ]
+    for (const text of expected) {
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: 'Удалить: Прошедшее время',
+        }),
+      )
+      const dialog = await screen.findByRole('dialog')
+      await waitFor(() =>
+        expect(within(dialog).getByRole('status').textContent).toBe(text),
+      )
+      expect(dialog.textContent).not.toMatch(/[A-Za-z]/)
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: 'Оставить урок' }),
+      )
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+  } finally {
+    await i18n.changeLanguage('en')
+  }
+})
+
+test('[web-content-structure/R13-S5] No affected student, no line', async () => {
+  backend({ [`GET ${LESSONS}`]: () => json([past]) })
+  open()
+  const { dialog } = await openDelete('Past simple')
+
+  await waitFor(() =>
+    expect(paragraphs(dialog)).toEqual([en.lessons.delete.body]),
+  )
+  expect(calls('GET', IMPACT('l3'))).toHaveLength(1)
+  const region = within(dialog).getByRole('status')
+  expect(region.childNodes).toHaveLength(0)
+  expect(confirmOf(dialog).disabled).toBe(false)
+  await waitFor(() => expect(document.activeElement).toBe(keepOf(dialog)))
+})
+
+test('[web-content-structure/R13-S6] A failed count says so and does not block the delete', async () => {
+  const failures: Array<[string, () => Response | Promise<Response>]> = [
+    ['500', () => problem(500, 'INTERNAL_ERROR')],
+    ['403', () => problem(403, 'FORBIDDEN')],
+    ['network', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['{}', () => json({})],
+    ['-1', () => json({ affectedStudents: -1 })],
+    ['"3"', () => json({ affectedStudents: '3' })],
+    ['1.5', () => json({ affectedStudents: 1.5 })],
+  ]
+  for (const [name, failure] of failures) {
+    backend({
+      [`GET ${LESSONS}`]: lists(three, [
+        greetings,
+        lesson('l3', 'Past simple', 2),
+      ]),
+      [`GET ${IMPACT('l2')}`]: failure,
+      [`DELETE ${LESSONS}/l2`]: () => new Response(null, { status: 204 }),
+    })
+    open()
+    const { dialog } = await openDelete('At the market')
+
+    await waitFor(() =>
+      expect(within(dialog).getByRole('status').textContent, name).toBe(
+        en.deleteImpact.failed,
+      ),
+    )
+    const [body, line] = [...dialog.querySelectorAll('p')]
+    expect(line.className).toBe(body.className)
+    expect(line.parentElement?.querySelector('svg')).toBeNull()
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+    expect([...dialog.querySelectorAll('[class*="danger"]')]).toEqual([
+      confirmOf(dialog),
+    ])
+    await settle()
+    expect(impactCalls(), name).toHaveLength(1)
+    expect(confirmOf(dialog).disabled).toBe(false)
+    expect(document.activeElement).toBe(keepOf(dialog))
+
+    fireEvent.click(confirmOf(dialog))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(deleteCalls()).toHaveLength(1)
+    expect(screen.getByRole('status').textContent).toBe(
+      'Lesson “At the market” deleted.',
+    )
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        rowButtonFor('Rename', 'Past simple'),
+      ),
+    )
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R13-S7] The line is announced once in a polite status region', async () => {
+  const runs: Array<[string, () => Response, string]> = [
+    ['count', () => json({ affectedStudents: 3 }), lessonLine(3)],
+    ['failed', () => problem(500, 'INTERNAL_ERROR'), en.deleteImpact.failed],
+    ['zero', () => json({ affectedStudents: 0 }), ''],
+  ]
+  for (const [name, answer, text] of runs) {
+    const counts = heldCounts()
+    backend({
+      [`GET ${LESSONS}`]: () => json([past]),
+      [`GET ${IMPACT('l3')}`]: counts.route,
+    })
+    open()
+    const { dialog } = await openDelete('Past simple')
+    expect(screen.getByRole('dialog', { name: 'Delete “Past simple”?' })).toBe(
+      dialog,
+    )
+    expect(dialog.hasAttribute('aria-describedby')).toBe(false)
+    const [region] = within(dialog).getAllByRole('status')
+    expect(within(dialog).getAllByRole('status')).toHaveLength(1)
+    expect(region.textContent).toBe(en.deleteImpact.loading)
+    expect(region.getAttribute('aria-live')).not.toBe('assertive')
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(keepOf(dialog)))
+    const texts: string[] = []
+    const observer = new MutationObserver(() => texts.push(region.textContent))
+    observer.observe(region, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    })
+
+    await counts.answer(0, answer())
+    await settle()
+    observer.disconnect()
+
+    expect(texts, name).toEqual([text])
+    expect(within(dialog).getAllByRole('status')).toEqual([region])
+    expect(region.textContent).toBe(text)
+    if (name === 'zero') expect(region.querySelector('p')).toBeNull()
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+    expect(document.activeElement).toBe(keepOf(dialog))
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R14-S1] Delete pressed while the count loads, and the delete succeeds', async () => {
+  for (const run of ['count after', '404 after', '404 while held']) {
+    const counts = heldCounts()
+    const removal = held()
+    backend({
+      [`GET ${LESSONS}`]: lists(three, [
+        greetings,
+        lesson('l3', 'Past simple', 2),
+      ]),
+      [`GET ${IMPACT('l2')}`]: counts.route,
+      [`DELETE ${LESSONS}/l2`]: () => removal.response,
+    })
+    open()
+    const { dialog } = await openDelete('At the market')
+    fireEvent.click(confirmOf(dialog))
+    await within(dialog).findByRole('button', {
+      name: en.lessons.delete.confirming,
+    })
+    if (run === '404 while held') {
+      await counts.answer(0, problem(404, 'NOT_FOUND'))
+    }
+    expect(within(dialog).getByRole('status').textContent).toBe(
+      en.deleteImpact.loading,
+    )
+
+    removal.release(new Response(null, { status: 204 }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    if (run === 'count after') {
+      await counts.answer(0, json({ affectedStudents: 3 }))
+    }
+    if (run === '404 after') {
+      await counts.answer(0, problem(404, 'NOT_FOUND'))
+    }
+    await settle()
+
+    expect(deleteCalls(), run).toHaveLength(1)
+    expect(rowTitles()).toEqual(['1Greetings', '2Past simple'])
+    expect(screen.getByRole('status').textContent).toBe(
+      'Lesson “At the market” deleted.',
+    )
+    expect(screen.queryByText(en.lessons.errors.gone)).toBeNull()
+    expect(screen.queryByText(lessonLine(3))).toBeNull()
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        rowButtonFor('Rename', 'Past simple'),
+      ),
+    )
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R14-S2] Delete pressed while the count loads, and the delete fails', async () => {
+  const runs: Array<[string, () => Response, string]> = [
+    [
+      'count while deleting',
+      () => json({ affectedStudents: 3 }),
+      lessonLine(3),
+    ],
+    [
+      '500 while deleting',
+      () => problem(500, 'INTERNAL_ERROR'),
+      en.deleteImpact.failed,
+    ],
+    [
+      'count after the failure',
+      () => json({ affectedStudents: 3 }),
+      lessonLine(3),
+    ],
+  ]
+  for (const [run, answer, text] of runs) {
+    const counts = heldCounts()
+    const removal = held()
+    let removals = 0
+    backend({
+      [`GET ${LESSONS}`]: () => json(three),
+      [`GET ${IMPACT('l2')}`]: counts.route,
+      [`DELETE ${LESSONS}/l2`]: () =>
+        ++removals === 1 ? removal.response : problem(500, 'INTERNAL_ERROR'),
+    })
+    open()
+    const { dialog } = await openDelete('At the market')
+    fireEvent.click(confirmOf(dialog))
+    await within(dialog).findByRole('button', {
+      name: en.lessons.delete.confirming,
+    })
+    if (run !== 'count after the failure') {
+      await counts.answer(0, answer())
+    }
+    expect(within(dialog).getByRole('status').textContent, run).toBe(
+      en.deleteImpact.loading,
+    )
+
+    removal.release(problem(500, 'INTERNAL_ERROR'))
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(
+      en.errors.INTERNAL_ERROR,
+    )
+    await waitFor(() => expect(document.activeElement).toBe(keepOf(dialog)))
+    if (run === 'count after the failure') {
+      expect(within(dialog).getByRole('status').textContent).toBe(
+        en.deleteImpact.loading,
+      )
+      await counts.answer(0, answer())
+    }
+    await waitFor(() =>
+      expect(within(dialog).getByRole('status').textContent, run).toBe(text),
+    )
+    const line = within(dialog).getByRole('status')
+    const banner = within(dialog).getByRole('alert')
+    const body = within(dialog).getByText(en.lessons.delete.body)
+    expect(
+      body.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      line.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      banner.compareDocumentPosition(confirmOf(dialog)) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(confirmOf(dialog).disabled).toBe(false)
+    expect(document.activeElement).toBe(keepOf(dialog))
+
+    fireEvent.click(confirmOf(dialog))
+    await waitFor(() => expect(deleteCalls()).toHaveLength(2))
+    await settle()
+    expect(impactCalls()).toHaveLength(1)
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R14-S3] A count 404 held during a failed delete runs the gone path once', async () => {
+  const counts = heldCounts()
+  const removal = held()
+  backend({
+    [`GET ${LESSONS}`]: lists(three, [
+      greetings,
+      lesson('l3', 'Past simple', 2),
+    ]),
+    [`GET ${IMPACT('l2')}`]: counts.route,
+    [`DELETE ${LESSONS}/l2`]: () => removal.response,
+  })
+  open()
+  const { dialog } = await openDelete('At the market')
+  fireEvent.click(confirmOf(dialog))
+  await within(dialog).findByRole('button', {
+    name: en.lessons.delete.confirming,
+  })
+  await counts.answer(0, problem(404, 'NOT_FOUND'))
+  expect(screen.queryByText(en.lessons.errors.gone)).toBeNull()
+
+  removal.release(problem(500, 'INTERNAL_ERROR'))
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    en.lessons.errors.gone,
+  )
+  await waitFor(() => expect(calls('GET', LESSONS)).toHaveLength(2))
+  expect(screen.getAllByText(en.lessons.errors.gone)).toHaveLength(1)
+  expect(screen.queryByText(en.errors.INTERNAL_ERROR)).toBeNull()
+  expect(deleteCalls()).toHaveLength(1)
+  expect(rowTitles()).toEqual(['1Greetings', '2Past simple'])
+  await waitFor(() =>
+    expect(document.activeElement).toBe(rowButtonFor('Rename', 'Past simple')),
+  )
+})
+
+test('[web-content-structure/R14-S4] A delete answered 404 runs one gone flow', async () => {
+  for (const run of ['count 404 after', 'count 404 while held']) {
+    const counts = heldCounts()
+    const removal = held()
+    backend({
+      [`GET ${LESSONS}`]: lists(three, [
+        greetings,
+        lesson('l3', 'Past simple', 2),
+      ]),
+      [`GET ${IMPACT('l2')}`]: counts.route,
+      [`DELETE ${LESSONS}/l2`]: () => removal.response,
+    })
+    open()
+    const { dialog } = await openDelete('At the market')
+    fireEvent.click(confirmOf(dialog))
+    await within(dialog).findByRole('button', {
+      name: en.lessons.delete.confirming,
+    })
+    if (run === 'count 404 while held') {
+      await counts.answer(0, problem(404, 'NOT_FOUND'))
+    }
+    removal.release(problem(404, 'NOT_FOUND'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    if (run === 'count 404 after') {
+      await counts.answer(0, problem(404, 'NOT_FOUND'))
+    }
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      en.lessons.errors.gone,
+    )
+    await settle()
+    expect(screen.getAllByText(en.lessons.errors.gone), run).toHaveLength(1)
+    expect(calls('GET', LESSONS), run).toHaveLength(2)
+    expect(rowTitles()).toEqual(['1Greetings', '2Past simple'])
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R14-S5] A count that answers after the dialog closed is dropped', async () => {
+  for (const close of ['keep', 'escape', 'close']) {
+    for (const late of ['count', '404']) {
+      const counts = heldCounts()
+      backend({
+        [`GET ${LESSONS}`]: () => json(three),
+        [`GET ${IMPACT('l2')}`]: counts.route,
+      })
+      open()
+      const { dialog, opener } = await openDelete('At the market')
+      if (close === 'keep') fireEvent.click(keepOf(dialog))
+      if (close === 'escape') {
+        fireEvent(dialog, new Event('cancel', { cancelable: true }))
+      }
+      if (close === 'close') {
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: en.ui.closeDialog }),
+        )
+      }
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(counts.signals[0]?.aborted, close).toBe(true)
+
+      await counts.answer(
+        0,
+        late === 'count'
+          ? json({ affectedStudents: 3 })
+          : problem(404, 'NOT_FOUND'),
+      )
+
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.queryByRole('status')).toBeNull()
+      expect(deleteCalls()).toHaveLength(0)
+      expect(calls('GET', LESSONS)).toHaveLength(1)
+      expect(rowTitles()).toEqual([
+        '1Greetings',
+        '2At the market',
+        '3Past simple',
+      ])
+      await waitFor(() => expect(document.activeElement).toBe(opener))
+      cleanup()
+      fetchMock.mockReset()
+    }
+  }
+})
+
+test('[web-content-structure/R14-S6] A stale answer never shows in another dialog', async () => {
+  for (const first of ['count', '404']) {
+    const greetingsCounts = heldCounts()
+    const pastCounts = heldCounts()
+    backend({
+      [`GET ${LESSONS}`]: () => json([greetings, past]),
+      [`GET ${IMPACT('l1')}`]: greetingsCounts.route,
+      [`GET ${IMPACT('l3')}`]: pastCounts.route,
+    })
+    open()
+    const one = await openDelete('Greetings')
+    fireEvent.click(keepOf(one.dialog))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    const { dialog } = await openDelete('Past simple')
+
+    await greetingsCounts.answer(
+      0,
+      first === 'count'
+        ? json({ affectedStudents: 3 })
+        : problem(404, 'NOT_FOUND'),
+    )
+    expect(screen.getByRole('dialog')).toBe(dialog)
+    expect(within(dialog).getByRole('status').textContent).toBe(
+      en.deleteImpact.loading,
+    )
+    await pastCounts.answer(0, json({ affectedStudents: 1 }))
+
+    expect(within(dialog).getByRole('status').textContent).toBe(lessonLine(1))
+    expect(greetingsCounts.sent + pastCounts.sent).toBe(2)
+    expect(screen.queryByText(lessonLine(3))).toBeNull()
+    expect(screen.queryByText(en.lessons.errors.gone)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(rowTitles()).toEqual(['1Greetings', '3Past simple'])
+    expect(calls('GET', LESSONS)).toHaveLength(1)
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R14-S7] Reopening the same dialog reads the count again', async () => {
+  for (const run of ['answered', 'still held']) {
+    const counts = heldCounts()
+    backend({
+      [`GET ${LESSONS}`]: () => json([past]),
+      [`GET ${IMPACT('l3')}`]: counts.route,
+    })
+    open()
+    let { dialog } = await openDelete('Past simple')
+    if (run === 'answered') {
+      await counts.answer(0, json({ affectedStudents: 3 }))
+      expect(within(dialog).getByRole('status').textContent).toBe(lessonLine(3))
+    }
+    fireEvent.click(keepOf(dialog))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    ;({ dialog } = await openDelete('Past simple'))
+
+    expect(counts.sent).toBe(2)
+    expect(within(dialog).getByRole('status').textContent).toBe(
+      en.deleteImpact.loading,
+    )
+    if (run === 'still held') {
+      await counts.answer(0, json({ affectedStudents: 3 }))
+      expect(within(dialog).getByRole('status').textContent).toBe(
+        en.deleteImpact.loading,
+      )
+    }
+    await counts.answer(1, json({ affectedStudents: 0 }))
+    expect(paragraphs(dialog)).toEqual([en.lessons.delete.body])
+    expect(within(dialog).getByRole('status').textContent).toBe('')
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R15-S1] A lesson whose count answers 404 is already gone', async () => {
+  backend({
+    [`GET ${LESSONS}`]: lists(three, [
+      greetings,
+      lesson('l3', 'Past simple', 2),
+    ]),
+    [`GET ${IMPACT('l2')}`]: () => problem(404, 'NOT_FOUND'),
+  })
+  open()
+  await tableLoaded()
+  press('Delete', 'At the market')
+
+  await waitFor(() => expect(calls('GET', LESSONS)).toHaveLength(2))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(deleteCalls()).toHaveLength(0)
+  await waitFor(() =>
+    expect(rowTitles()).toEqual(['1Greetings', '2Past simple']),
+  )
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    en.lessons.errors.gone,
+  )
+  await waitFor(() =>
+    expect(document.activeElement).toBe(rowButtonFor('Rename', 'Past simple')),
+  )
+  cleanup()
+  fetchMock.mockReset()
+
+  // the whole course is gone: the reload answers 404 too
+  let courseGone = false
+  backend({
+    'GET teacher/courses/c1': () =>
+      courseGone ? problem(404, 'NOT_FOUND') : json(course),
+    [`GET ${LESSONS}`]: () =>
+      courseGone ? problem(404, 'NOT_FOUND') : json(three),
+    [`GET ${IMPACT('l2')}`]: () => {
+      courseGone = true
+      return problem(404, 'NOT_FOUND')
+    },
+  })
+  open()
+  await tableLoaded()
+  press('Delete', 'At the market')
+
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    en.lessons.courseNotFound,
+  )
+  expect(deleteCalls()).toHaveLength(0)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await waitFor(() => expect(document.activeElement).toBe(heading()))
+})
+
+test('[web-content-structure/R15-S5] The session ends during the count read', async () => {
+  const counts = heldCounts()
+  backend({
+    [`GET ${LESSONS}`]: () => json(three),
+    [`GET ${IMPACT('l2')}`]: counts.route,
+  })
+  open()
+  const { dialog } = await openDelete('At the market')
+  const failedShown: boolean[] = []
+  const observer = new MutationObserver(() =>
+    failedShown.push(
+      document.body.textContent?.includes(en.deleteImpact.failed) ?? false,
+    ),
+  )
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+  })
+  expect(within(dialog).getByRole('status').textContent).toBe(
+    en.deleteImpact.loading,
+  )
+
+  await counts.answer(0, problem(401, 'UNAUTHENTICATED'))
+
+  expect(await screen.findByText(en.login.sessionEnded)).toBeTruthy()
+  expect(screen.getByRole('heading', { name: en.login.title })).toBeTruthy()
+  observer.disconnect()
+  expect(failedShown).not.toContain(true)
+  expect(deleteCalls()).toHaveLength(0)
 })

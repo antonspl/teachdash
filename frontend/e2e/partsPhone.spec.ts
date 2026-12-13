@@ -23,6 +23,10 @@ async function mockLesson(page: Page, partsOfL1: unknown[]) {
   await page.route('**/api/teacher/courses/c1/students', (route) =>
     route.fulfill({ json: [] }),
   )
+  // The delete dialog's affected-student count: no student, so the dialog looks as before.
+  await page.route('**/delete-impact', (route) =>
+    route.fulfill({ json: { affectedStudents: 0 } }),
+  )
   await page.route('**/api/teacher/courses/c1', (route) =>
     route.fulfill({
       json: {
@@ -358,5 +362,148 @@ for (const code of ['en', 'ru'] as const) {
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
     await expect(del).toBeFocused()
+  })
+
+  test(`[web-content-structure/R13-S8] The part count line fits a phone (${code})`, async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+    if (code === 'ru') await chooseLanguage(page, 'ru')
+    await mockLesson(page, [{ id: 'p1', title: longTitle, position: 1 }])
+    let failed = false
+    await page.route('**/parts/p1/delete-impact', (route) =>
+      route.fulfill(
+        failed
+          ? problemBody(500, 'INTERNAL_ERROR')
+          : { json: { affectedStudents: 3 } },
+      ),
+    )
+    for (const run of ['count', 'failed'] as const) {
+      const where = `${code} ${run}`
+      failed = run === 'failed'
+      await page.setViewportSize({ width: 360, height: 800 })
+      await page.goto('/teacher/courses/c1/lessons/l1')
+      await page
+        .getByRole('button', {
+          name: `${copy.parts.delete.action}: ${longTitle}`,
+        })
+        .click()
+      const dialog = page.getByRole('dialog')
+      const line = dialog.getByRole('status')
+      await expect(line, where).toHaveText(
+        run === 'count'
+          ? copy.parts.delete.impact_other.replace('{{count, number}}', '3')
+          : copy.deleteImpact.failed,
+      )
+      // fits, nothing clipped (the line's paragraph included), the buttons stacked
+      await expectDialogFits(page, where)
+      await expectStacked(
+        dialog.getByRole('button', { name: copy.parts.delete.cancel }),
+        dialog.getByRole('button', { name: copy.parts.delete.confirm }),
+        where,
+      )
+      const text = await line.locator('p').evaluate((node) => {
+        const style = getComputedStyle(node)
+        return {
+          nowrap: style.whiteSpace === 'nowrap',
+          ellipsis: style.textOverflow === 'ellipsis',
+          lines: Math.round(
+            node.getBoundingClientRect().height / parseFloat(style.lineHeight),
+          ),
+        }
+      })
+      expect(text.nowrap, where).toBe(false)
+      expect(text.ellipsis, where).toBe(false)
+      if (run === 'count') expect(text.lines, where).toBeGreaterThan(1)
+
+      // shorter than the dialog: it scrolls inside itself and its last button can be reached
+      await page.setViewportSize({ width: 360, height: 400 })
+      const box = (await dialog.boundingBox())!
+      expect(box.y + box.height, `${where}: bottom at 400`).toBeLessThanOrEqual(
+        400,
+      )
+      const last = dialog.getByRole('button').last()
+      await last.scrollIntoViewIfNeeded()
+      await expect(last, where).toBeInViewport()
+      expect(await overflow(page), where).toBeLessThanOrEqual(0)
+      await dialog
+        .getByRole('button', { name: copy.parts.delete.cancel })
+        .click()
+      await expect(dialog).toHaveCount(0)
+    }
+  })
+
+  test(`[web-content-structure/R13-S9] Keyboard and focus in the part delete dialog do not change with the count (${code})`, async ({
+    page,
+    playwright,
+    baseURL,
+    browserName,
+    isMobile,
+  }) => {
+    test.skip(browserName === 'webkit' && isMobile, SKIP_WEBKIT_PHONE)
+    await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+    if (code === 'ru') await chooseLanguage(page, 'ru')
+    await mockLesson(page, [
+      { id: 'p1', title: 'Short', position: 1 },
+      { id: 'p2', title: 'Last', position: 2 },
+    ])
+    let release: () => void = () => undefined
+    await page.route('**/parts/p2/delete-impact', async (route) => {
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await route
+        .fulfill({ json: { affectedStudents: 3 } })
+        .catch(() => undefined)
+    })
+    let deletes = 0
+    page.on('request', (request) => {
+      if (request.method() === 'DELETE') deletes += 1
+    })
+    const key = tabKey(browserName)
+    for (const run of ['held', 'answered'] as const) {
+      await page.setViewportSize({ width: 360, height: 800 })
+      await page.goto('/teacher/courses/c1/lessons/l1')
+      const opener = page.getByRole('button', {
+        name: `${copy.parts.delete.action}: Last`,
+      })
+      await opener.focus()
+      await page.keyboard.press('Enter')
+      const dialog = page.getByRole('dialog')
+      const keep = dialog.getByRole('button', {
+        name: copy.parts.delete.cancel,
+      })
+      const line = dialog.getByRole('status')
+      await expect(keep, run).toBeFocused()
+      await expect(line).toHaveText(copy.deleteImpact.loading)
+      if (run === 'answered') {
+        release()
+        await expect(line).toHaveText(
+          copy.parts.delete.impact_other.replace('{{count, number}}', '3'),
+        )
+        await expect(keep, run).toBeFocused()
+      }
+
+      // Tab: Keep part, Delete part, and round again; the line takes no focus
+      await expectTrapped(page, key, [copy.parts.delete.confirm])
+      expect(
+        await page.evaluate(
+          () => document.activeElement?.closest('[role="status"]') ?? null,
+        ),
+      ).toBeNull()
+
+      // Escape closes the idle dialog, also while the count loads
+      await keep.focus()
+      if (run === 'held') {
+        await expect(line).toHaveText(copy.deleteImpact.loading)
+      }
+      await page.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
+      await expect(opener, run).toBeFocused()
+      release()
+    }
+    expect(deletes).toBe(0)
   })
 }

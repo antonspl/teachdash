@@ -350,6 +350,10 @@
       "languageUnsupported": "This language cannot be used for a course. Choose another one."
     }
   },
+  "deleteImpact": {
+    "loading": "Counting students…",
+    "failed": "Could not count the students who see this."
+  },
   "lessons": {
     "pageTitleFallback": "Course",
     "add": "Add lesson",
@@ -389,7 +393,9 @@
       "body": "The lesson and everything in it are deleted. This cannot be undone.",
       "confirm": "Delete lesson",
       "confirming": "Deleting…",
-      "cancel": "Keep lesson"
+      "cancel": "Keep lesson",
+      "impact_one": "{{count, number}}\u00a0student loses access to this lesson, and the answers in it are deleted.",
+      "impact_other": "{{count, number}}\u00a0students lose access to this lesson, and the answers in it are deleted."
     },
     "created": "Lesson “{{title}}” added.",
     "renamed": "Lesson renamed to “{{title}}”.",
@@ -434,7 +440,9 @@
       "body": "The part and everything in it are deleted. This cannot be undone.",
       "confirm": "Delete part",
       "confirming": "Deleting…",
-      "cancel": "Keep part"
+      "cancel": "Keep part",
+      "impact_one": "{{count, number}}\u00a0student loses access to this part, and the answers in it are deleted.",
+      "impact_other": "{{count, number}}\u00a0students lose access to this part, and the answers in it are deleted."
     },
     "created": "Part “{{title}}” added.",
     "renamed": "Part renamed to “{{title}}”.",
@@ -488,7 +496,9 @@
       "body": "The item is deleted. This cannot be undone.",
       "confirm": "Delete item",
       "confirming": "Deleting…",
-      "cancel": "Keep item"
+      "cancel": "Keep item",
+      "impact_one": "{{count, number}}\u00a0student loses access to this item, and the answers to it are deleted.",
+      "impact_other": "{{count, number}}\u00a0students lose access to this item, and the answers to it are deleted."
     },
     "created": "Item added.",
     "deleted": "Item deleted.",

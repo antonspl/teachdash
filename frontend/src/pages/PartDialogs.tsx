@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next'
+import { partDeleteImpact } from '../api/deleteImpact'
 import { createPart, deletePart, renamePart, type Part } from '../api/parts'
 import { DeleteDialog, TitleDialog } from './LessonDialogs'
 
 // The part dialogs are the lesson dialogs with the part copy: one Title field and no title
-// rules of their own, and a plain confirmation for the delete.
+// rules of their own, and a confirmation with the affected-student count for the delete.
 export function CreatePartDialog({
   courseId,
   lessonId,
@@ -100,6 +101,10 @@ export function DeletePartDialog({
       confirmLabel={t('parts.delete.confirm')}
       busyLabel={t('parts.delete.confirming')}
       opener={opener}
+      impact={{
+        read: (signal) => partDeleteImpact(courseId, lessonId, part.id, signal),
+        pluralKey: 'parts.delete.impact',
+      }}
       send={async () => {
         await deletePart(courseId, lessonId, part.id)
         onDeleted()
