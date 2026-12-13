@@ -138,7 +138,7 @@ public class SortItemType implements ItemType<SortPayload> {
 				if (!word.isString()) {
 					wrongType = true;
 				}
-				else if (!itemWords.contains(word.asString()) | !placed.add(word.asString())) {
+				else if (!itemWords.contains(word.asString()) || !placed.add(word.asString())) {
 					wrongValue = true;
 				}
 			}
