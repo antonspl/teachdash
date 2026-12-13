@@ -42,7 +42,7 @@ import {
   RenamePartDialog,
 } from './PartDialogs'
 import { DeleteItemDialog } from './ItemDialogs'
-import { CreateLessonDialog } from './LessonDialogs'
+import { CreateLessonDialog, RenameLessonDialog } from './LessonDialogs'
 import { useItems, type PartItems } from './useItems'
 import { useLessonTree } from './useLessonTree'
 
@@ -82,8 +82,12 @@ function isNotFound(failure: unknown) {
   return failure instanceof ApiError && failure.status === 404
 }
 
+// `lessonRenamed` is the open lesson's own rename from the head, shown in the same slot.
 type Status =
-  | { kind: 'created' | 'renamed' | 'deleted'; title: string }
+  | {
+      kind: 'created' | 'renamed' | 'deleted' | 'lessonRenamed'
+      title: string
+    }
   | { kind: 'moved'; title: string; position: number; total: number }
   | { kind: 'gone' }
   | { kind: 'error' }
@@ -183,6 +187,12 @@ function LessonView({
   }>()
   // The create-lesson dialog opened from the tree's "Add lesson" (in place or in the drawer).
   const [creatingLesson, setCreatingLesson] = useState<{
+    opener: HTMLButtonElement
+  }>()
+  // The rename dialog of the open lesson, opened from the head's "Rename" with the lesson as
+  // it was then.
+  const [renamingLesson, setRenamingLesson] = useState<{
+    lesson: Lesson
     opener: HTMLButtonElement
   }>()
   // The hidden status region inside the open drawer: the page behind it is inert (R20-S9).
@@ -312,6 +322,7 @@ function LessonView({
     setRenaming(undefined)
     setDeleting(undefined)
     setCreatingLesson(undefined)
+    setRenamingLesson(undefined)
     setGone(true)
     setSettled((count) => count + 1)
   }
@@ -1023,6 +1034,12 @@ function LessonView({
   // Whether the drawer is open as last rendered: a create that answers later reads it, to
   // write its status where it can be heard (the drawer's region, else the page's).
   const drawerLive = useRef(false)
+  // The head's "Rename" once the page has loaded; while the first load runs and on a load error
+  // its row is kept empty, so nothing under the h1 moves when it comes (R20-S14). Not on
+  // not-found, and not in the phone editor view (R20-S13).
+  const pageReady =
+    !notFound && !loadError && lesson !== undefined && parts !== undefined
+  const headActions = !notFound && !editorShown
   useLayoutEffect(() => {
     drawerLive.current = drawerShown
   })
@@ -1177,6 +1194,46 @@ function LessonView({
     closeLessonCreate(opener)
   }
 
+  // The head's "Rename" returns the focus through the dialog while it is in the page; when it
+  // left under the dialog (the width dropped below 64rem into the phone editor view) the h1
+  // takes it once the dialog is gone, never <body> (R20-S27).
+  function closeLessonRename(opener: HTMLElement) {
+    pendingFocus.current = () => {
+      if (!opener.isConnected) heading.current?.focus()
+    }
+    setRenamingLesson(undefined)
+  }
+
+  // The h1 and the tree read the lessons; the status replaces any part status. The entry is
+  // replaced with the new title in its router state (same address, the rest of the state kept),
+  // so a reload or Back and Forward show it while the lessons load. A replace and the page's
+  // own mark keep the frame from treating it as a view change (R20-S16). An answer that comes
+  // after the page left this lesson changes nothing: the page is unmounted.
+  function onLessonRenamed(renamed: Lesson, opener: HTMLElement) {
+    if (!mounted.current) return
+    setLessons((current) =>
+      current?.map((entry) => (entry.id === renamed.id ? renamed : entry)),
+    )
+    setStatus({ kind: 'lessonRenamed', title: renamed.title })
+    const current = latestLocation.current
+    const kept =
+      typeof current.state === 'object' && current.state !== null
+        ? current.state
+        : {}
+    void navigate(
+      {
+        pathname: current.pathname,
+        search: current.search,
+        hash: current.hash,
+      },
+      {
+        replace: true,
+        state: { ...kept, ...OWN_QUERY_CHANGE, title: renamed.title },
+      },
+    )
+    closeLessonRename(opener)
+  }
+
   function renderTree(inDrawer: boolean) {
     return (
       <LessonTree
@@ -1276,6 +1333,23 @@ function LessonView({
             </Button>
           ) : undefined
         }
+        reserveActions={headActions}
+        actions={
+          headActions && pageReady && lesson ? (
+            <Button
+              variant="quiet"
+              icon="pencil"
+              ariaLabel={t('lessons.rename.actionFor', {
+                title: lesson.title,
+              })}
+              onClick={(event) =>
+                setRenamingLesson({ lesson, opener: event.currentTarget })
+              }
+            >
+              {t('lessons.rename.action')}
+            </Button>
+          ) : undefined
+        }
       />
       <BuilderBody ref={body}>
         <FrameBanner />
@@ -1327,7 +1401,9 @@ function LessonView({
                 <StatusMessage tone="success">
                   {status.kind === 'moved'
                     ? t('parts.moved', status)
-                    : t(`parts.${status.kind}`, { title: status.title })}
+                    : status.kind === 'lessonRenamed'
+                      ? t('lessons.renamed', { title: status.title })
+                      : t(`parts.${status.kind}`, { title: status.title })}
                 </StatusMessage>
               )
             ) : null}
@@ -1599,6 +1675,18 @@ function LessonView({
               onLessonCreated(created, creatingLesson.opener)
             }
             onNotFound={showGone}
+          />
+        ) : null}
+        {renamingLesson ? (
+          <RenameLessonDialog
+            courseId={courseId}
+            lesson={renamingLesson.lesson}
+            opener={renamingLesson.opener}
+            onCancel={() => closeLessonRename(renamingLesson.opener)}
+            onRenamed={(renamed) =>
+              onLessonRenamed(renamed, renamingLesson.opener)
+            }
+            onGone={showGone}
           />
         ) : null}
         {drawerShown ? (

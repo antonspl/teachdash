@@ -169,6 +169,7 @@ test('[web-content-structure/R9-S15] The lesson page works by keyboard in Russia
     ru.tree.toggleFor.replace('{{title}}', 'На рынке'),
     'На рынке',
     ru.lessons.add,
+    ru.lessons.rename.actionFor.replace('{{title}}', 'Приветствия'),
     `${ru.parts.delete.action}: Лексика`,
     `${ru.parts.rename.action}: Лексика`,
     `${ru.parts.move.down}: Лексика`,
