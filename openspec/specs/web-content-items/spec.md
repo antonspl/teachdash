@@ -668,7 +668,7 @@ Each part SHALL offer the quiet button "Add item" once its items have loaded, wh
 
 ### Requirement: R3 Move and delete an item from the editor head
 
-The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and "Down" move the selected item by one position and are disabled at the ends; "Delete" opens a plain confirmation dialog with the safe choice first and removes the item once confirmed. Each placement of the head and the focus after each action is a scenario.
+The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and "Down" move the selected item by one position and are disabled at the ends; "Delete" opens a confirmation dialog with the safe choice first and the affected-student line of web-content-structure R13-R15, and removes the item once confirmed. Each placement of the head and the focus after each action is a scenario.
 
 #### Scenario: web-content-items/R3-S1 The actions sit at the right of the title when they fit
 - **GIVEN** the editor column (the pane's inner width up to `--reading-width`) at 80rem and wider with enough width for the title block's minimum plus the buttons, an item "Theory" selected, UI language `en`
@@ -748,17 +748,17 @@ The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and 
 - **GIVEN** the item "Theory" selected, in a second run the UI language `ru` and in a third run 360 CSS px
 - **WHEN** the teacher presses "Delete"
 - **THEN** a modal dialog "Delete “Theory”?" (Russian «Удалить «Теория»?») opens with the position line first, as its own paragraph ("Item 1 of 2 in “Greetings”", Russian «Элемент 1 из 2 в части «Greetings»»), then the text "The item is deleted. This cannot be undone.", and the buttons "Keep item" first and the danger "Delete item" second, as in the lesson and part delete dialogs (Russian «Оставить элемент» and «Удалить элемент»), stacked on phones
-- **AND** focus is on "Keep item", and no request is sent
+- **AND** focus is on "Keep item", and no `DELETE` is sent
 
 #### Scenario: web-content-items/R3-S15 "Keep item" closes the dialog without a request
 - **GIVEN** the delete dialog open
 - **WHEN** the teacher activates "Keep item"
-- **THEN** the dialog closes, no request is sent, and focus is on the head's "Delete" (on phones too)
+- **THEN** the dialog closes, no `DELETE` is sent, and focus is on the head's "Delete" (on phones too)
 
 #### Scenario: web-content-items/R3-S16 Escape closes the dialog without a request
 - **GIVEN** the delete dialog open and idle
 - **WHEN** the teacher presses Escape
-- **THEN** the dialog closes, no request is sent, and focus is on the head's "Delete"
+- **THEN** the dialog closes, no `DELETE` is sent, and focus is on the head's "Delete"
 
 #### Scenario: web-content-items/R3-S17 A deleted item is removed and focus goes to the next row
 - **GIVEN** the part "Vocabulary" with the items A, B, C, B selected, and the delete answering 204, at 80rem and wider
