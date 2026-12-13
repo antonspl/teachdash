@@ -2,8 +2,8 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Stubs, marked `STUB`, returning 501: the student homework controller (`GET /api/student/homework`, `GET /api/student/homework/{homeworkId}`, `POST .../send`), and `locked` added to the R8 entry record as a constant false. Verify the build compiles.
-- [ ] 1.2 Write one backend test per scenario of `homework` R4 (R4-S1 to R4-S5), R5 (R5-S1 to R5-S5) and R6 (R6-S1 to R6-S3) in new classes in `com.teachdash.homework.api`, JUnit 5 with Testcontainers and RestAssured, `@DisplayName` starting with the scenario ID, `// given`, `// when`, `// then`; set homework, states and answers up directly through the repository or SQL, never through the endpoints; the races (R5-S5: submit, item restart, lesson restart, two sends) hold their own transactions and wait with `pg_blocking_pids`. Verify each fails at its THEN step.
+- [x] 1.1 Stubs, marked `STUB`, returning 501: the student homework controller (`GET /api/student/homework`, `GET /api/student/homework/{homeworkId}`, `POST .../send`), and `locked` added to the R8 entry record as a constant false. Verify the build compiles.
+- [x] 1.2 Write one backend test per scenario of `homework` R4 (R4-S1 to R4-S5), R5 (R5-S1 to R5-S5) and R6 (R6-S1 to R6-S3) in new classes in `com.teachdash.homework.api`, JUnit 5 with Testcontainers and RestAssured, `@DisplayName` starting with the scenario ID, `// given`, `// when`, `// then`; set homework, states and answers up directly through the repository or SQL, never through the endpoints; the races (R5-S5: submit, item restart, lesson restart, two sends) hold their own transactions and wait with `pg_blocking_pids`. Verify each fails at its THEN step.
 - [ ] 1.3 Write the tests of the modified requirements: R2-S16 in `SubmitAnswerTest`, R8-S16 in the R8 test class, R15-S12 in the restart test class; change R8-S1 and the other tests that assert the exact entry properties (`STUDENT_CHOICE_ENTRY` in `ChoiceAnswersApiTest`) to include `locked`, with no assertion removed. Run `scripts/check-scenario-coverage.sh` and confirm each new test fails at its THEN step.
 
 ## 2. Test review
