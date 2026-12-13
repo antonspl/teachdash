@@ -40,7 +40,9 @@ class AnswerReadController {
 						a.checkedAt(),
 						a.comment(),
 						a.commentedAt(),
-						a.previous()))
+						a.previous(),
+						// STUB: constant false, pass 2 reads the homework lock
+						false))
 				.toList();
 	}
 

@@ -19,5 +19,6 @@ public record StudentAnswerResponse(
 		Instant checkedAt,
 		String comment,
 		Instant commentedAt,
-		PreviousReview previous) {
+		PreviousReview previous,
+		boolean locked) {
 }
