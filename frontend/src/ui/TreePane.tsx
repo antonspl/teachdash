@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconButton } from './IconButton'
+import { LiveStatus } from './LiveStatus'
 import { scrollCurrentIntoView } from './scrollToCurrent'
 import styles from './TreePane.module.css'
 
@@ -23,16 +24,20 @@ export function TreePane({
 // The lesson tree as a modal drawer, from 64rem to 79.999rem. Mount it to open it, unmount it
 // to close it. Escape, a press on the backdrop and the close button call `onClose`; the owner
 // puts focus back (it knows whether a pick moved it), so nothing here returns focus.
+// The page behind the drawer is inert, so the drawer has a hidden status region of its own,
+// in the drawer and empty from the moment it opens; the owner writes `status` into it.
 export function TreeDrawer({
   id,
   onClose,
   initialFocus,
+  status = '',
   children,
 }: {
   id: string
   onClose: () => void
   // Gets focus when the drawer opens: the current lesson's link.
   initialFocus: RefObject<HTMLElement | null>
+  status?: string
   children: ReactNode
 }) {
   const { t } = useTranslation()
@@ -82,6 +87,7 @@ export function TreeDrawer({
           />
         </div>
         {children}
+        <LiveStatus message={status} />
       </div>
     </dialog>
   )

@@ -1,4 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   useLocation,
@@ -35,6 +42,7 @@ import {
   RenamePartDialog,
 } from './PartDialogs'
 import { DeleteItemDialog } from './ItemDialogs'
+import { CreateLessonDialog } from './LessonDialogs'
 import { useItems, type PartItems } from './useItems'
 import { useLessonTree } from './useLessonTree'
 
@@ -81,6 +89,30 @@ type Status =
   | { kind: 'error' }
 
 type PartButton = 'rename' | 'up' | 'down' | 'delete'
+
+// A lesson the backend created, placed by the position it returned; a copy the list already
+// holds (a load that answered after the create was sent) is replaced, never doubled.
+function withLesson(list: Lesson[], created: Lesson) {
+  const next = list.filter((lesson) => lesson.id !== created.id)
+  next.splice(
+    Math.max(0, Math.min(created.position - 1, next.length)),
+    0,
+    created,
+  )
+  return next
+}
+
+// A list from a load that started before these lessons were created: each one it lacks is
+// added at its position.
+function withCreated(list: Lesson[], created: { lesson: Lesson }[]) {
+  return created.reduce(
+    (next, { lesson }) =>
+      next.some((entry) => entry.id === lesson.id)
+        ? next
+        : withLesson(next, lesson),
+    list,
+  )
+}
 
 // The backend numbers positions 1..n without gaps, so a local removal renumbers the rest.
 function without(list: Part[], goneId: string) {
@@ -149,6 +181,12 @@ function LessonView({
     part: Part
     opener: HTMLButtonElement
   }>()
+  // The create-lesson dialog opened from the tree's "Add lesson" (in place or in the drawer).
+  const [creatingLesson, setCreatingLesson] = useState<{
+    opener: HTMLButtonElement
+  }>()
+  // The hidden status region inside the open drawer: the page behind it is inert (R20-S9).
+  const [drawerAnnouncement, setDrawerAnnouncement] = useState('')
   // Bumped when focus must be set after the render that follows an answer.
   const [, setSettled] = useState(0)
 
@@ -164,6 +202,11 @@ function LessonView({
   const heading = useRef<HTMLHeadingElement>(null)
   const retryButton = useRef<HTMLButtonElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
+  // The tree's "Add lesson": in place or in the open drawer, never both.
+  const addLessonButton = useRef<HTMLButtonElement>(null)
+  // The lessons created from the tree, each with the load sequence at its answer: a load that
+  // was already running then may answer without it, and must not take it away (R20-S29).
+  const createdLessons = useRef<{ lesson: Lesson; seq: number }[]>([])
   // The "Try again" buttons of the parts whose items failed, by part id.
   const [itemRetries] = useState(() => new Map<string, HTMLButtonElement>())
   // The "Add item" buttons of the parts whose items are shown, by part id.
@@ -211,7 +254,13 @@ function LessonView({
     )
     setGone(missing)
     if (lessonsResult.status === 'fulfilled') {
-      setLessons(lessonsResult.value)
+      // A lesson created after this load started is kept; a load that started after a create
+      // answered is the backend's word on it.
+      const kept = createdLessons.current.filter(
+        (created) => created.seq >= seq,
+      )
+      createdLessons.current = kept
+      setLessons(withCreated(lessonsResult.value, kept))
     }
     if (partsResult.status === 'fulfilled') {
       setParts(partsResult.value)
@@ -225,7 +274,6 @@ function LessonView({
 
   useEffect(() => {
     mounted.current = true
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch
     void load()
     return () => {
       mounted.current = false
@@ -263,6 +311,7 @@ function LessonView({
     setCreating(undefined)
     setRenaming(undefined)
     setDeleting(undefined)
+    setCreatingLesson(undefined)
     setGone(true)
     setSettled((count) => count + 1)
   }
@@ -971,6 +1020,12 @@ function LessonView({
   const showButtonShown = treeShown && !treeInPlace
   const drawerBand = treeShown && !inPlace
   const drawerShown = drawerBand && drawerOpen
+  // Whether the drawer is open as last rendered: a create that answers later reads it, to
+  // write its status where it can be heard (the drawer's region, else the page's).
+  const drawerLive = useRef(false)
+  useLayoutEffect(() => {
+    drawerLive.current = drawerShown
+  })
 
   // The width left the drawer band with the drawer open: it is gone and the h1 takes the
   // focus it held; turning back does not reopen it.
@@ -1082,6 +1137,46 @@ function LessonView({
     }
   }
 
+  // "Add lesson" in the tree opens the create dialog. Both status regions are emptied first,
+  // so each is in the page and empty before its text comes, also when a title repeats (R20-S4,
+  // R20-S9).
+  function onAddLesson(event: MouseEvent<HTMLButtonElement>) {
+    setAnnouncement('')
+    setDrawerAnnouncement('')
+    setCreatingLesson({ opener: event.currentTarget })
+  }
+
+  // The dialog returns focus to its opener while it is still in the page. When the opener left
+  // under the dialog (the drawer closed, or the width crossed 64 or 80rem) the page focuses a
+  // named target once the dialog is gone, never <body>: the in-place "Add lesson", else "Show
+  // lessons", else, below 64rem, the h1 (R20-S10, R20-S26, R20-S28).
+  function closeLessonCreate(opener: HTMLElement) {
+    pendingFocus.current = () => {
+      if (opener.isConnected) return
+      ;(
+        addLessonButton.current ??
+        showButton.current ??
+        heading.current
+      )?.focus()
+    }
+    setCreatingLesson(undefined)
+  }
+
+  // The page stays on the open lesson: the new one joins the tree at its position and its
+  // status goes to the region that can be heard now.
+  function onLessonCreated(created: Lesson, opener: HTMLElement) {
+    if (!mounted.current) return
+    createdLessons.current.push({ lesson: created, seq: loadSeq.current })
+    setLessons((current) => withLesson(current ?? [], created))
+    const message = t('lessons.created', { title: created.title })
+    if (drawerLive.current) {
+      setDrawerAnnouncement(message)
+    } else {
+      setAnnouncement(message)
+    }
+    closeLessonCreate(opener)
+  }
+
   function renderTree(inDrawer: boolean) {
     return (
       <LessonTree
@@ -1112,6 +1207,8 @@ function LessonView({
         hideRef={hideButton}
         currentLinkRef={currentLink}
         paneId={treeId}
+        onAddLesson={onAddLesson}
+        addLessonRef={addLessonButton}
       />
     )
   }
@@ -1170,6 +1267,7 @@ function LessonView({
                   pendingFocus.current = () =>
                     (currentLink.current ?? hideButton.current)?.focus()
                 } else {
+                  setDrawerAnnouncement('')
                   setDrawerOpen(true)
                 }
               }}
@@ -1490,11 +1588,25 @@ function LessonView({
             onGone={() => openItemGone(deletingItem)}
           />
         ) : null}
+        {creatingLesson ? (
+          // Rendered outside the drawer: a dialog's cancel and close would reach the
+          // drawer's own handlers through the React tree.
+          <CreateLessonDialog
+            courseId={courseId}
+            opener={creatingLesson.opener}
+            onCancel={() => closeLessonCreate(creatingLesson.opener)}
+            onCreated={(created) =>
+              onLessonCreated(created, creatingLesson.opener)
+            }
+            onNotFound={showGone}
+          />
+        ) : null}
         {drawerShown ? (
           <TreeDrawer
             id={treeId}
             onClose={() => closeDrawer()}
             initialFocus={currentLink}
+            status={drawerAnnouncement}
           >
             {renderTree(true)}
           </TreeDrawer>

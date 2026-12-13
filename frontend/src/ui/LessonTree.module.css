@@ -6,7 +6,9 @@
   gap: var(--space-group);
 }
 
-.hide {
+/* "Hide" and "Add lesson" keep their own width, at the start of the pane. */
+.hide,
+.add {
   display: flex;
 }
 
