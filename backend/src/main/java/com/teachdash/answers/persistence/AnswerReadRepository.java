@@ -80,6 +80,54 @@ public class AnswerReadRepository {
 				.list();
 	}
 
+	/** A row of the unchecked list; the type and title are read from the answer's snapshot. */
+	public record UncheckedRow(
+			UUID lessonId,
+			String lessonTitle,
+			UUID itemId,
+			String snapshot,
+			Instant submittedAt) {
+	}
+
+	/** True when the course is the teacher's and the student is assigned to it. */
+	public boolean teacherSeesStudent(UUID teacherId, UUID courseId, UUID studentId) {
+		return jdbc.sql("""
+				select exists (
+				    select 1 from courses c
+				    join course_assignments ca on ca.course_id = c.id
+				    where c.id = :courseId and c.teacher_id = :teacherId and ca.student_id = :studentId)
+				""")
+				.param("teacherId", teacherId)
+				.param("courseId", courseId)
+				.param("studentId", studentId)
+				.query(Boolean.class)
+				.single();
+	}
+
+	/** The unchecked answers of the student in the course, oldest first, at most 200; open and closed lessons. */
+	public List<UncheckedRow> findUnchecked(UUID courseId, UUID studentId) {
+		return jdbc.sql("""
+				select l.id as lesson_id, l.title as lesson_title, i.id as item_id,
+				       a.item_snapshot::text as snapshot, a.submitted_at
+				from answers a
+				join items i on i.id = a.item_id
+				join parts p on p.id = i.part_id
+				join lessons l on l.id = p.lesson_id and l.course_id = a.course_id
+				where a.course_id = :courseId and a.student_id = :studentId and a.result = 'unchecked'
+				order by a.submitted_at, l.id, i.id
+				limit 200
+				""")
+				.param("courseId", courseId)
+				.param("studentId", studentId)
+				.query((rs, n) -> new UncheckedRow(
+						rs.getObject("lesson_id", UUID.class),
+						rs.getString("lesson_title"),
+						rs.getObject("item_id", UUID.class),
+						rs.getString("snapshot"),
+						rs.getTimestamp("submitted_at").toInstant()))
+				.list();
+	}
+
 	private static AnswerRow map(ResultSet rs, int rowNum) throws SQLException {
 		Timestamp submittedAt = rs.getTimestamp("submitted_at");
 		Timestamp checkedAt = rs.getTimestamp("checked_at");
