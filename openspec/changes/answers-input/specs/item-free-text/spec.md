@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R3 A student answers a free-text item with one string and the answer stays unchecked
-The type `free-text` SHALL be answerable, not auto-checked, through answers R2 with `{answer: string}`. `answer` missing, null or blank is `REQUIRED`; a non-string `INVALID_TYPE`; a string over `maxLength` (10000 when absent) `TOO_LONG`, below `minLength` `TOO_SHORT`, with a NUL or a lone surrogate `INVALID_FORMAT`, counted in UTF-16 units as sent. One error, in that order. The answer is stored as sent, the `result` is always `unchecked`, and `marks` and `acceptedAnswers` are `null`.
+The type `free-text` SHALL be answerable, not auto-checked, through answers R2 with `{answer: string}`, stored as sent. `answer` missing, null or only whitespace (`isWhitespace` or `isSpaceChar`, so U+00A0) is `REQUIRED`; a non-string `INVALID_TYPE`; over `maxLength` (10000 when absent) `TOO_LONG`, below `minLength` `TOO_SHORT`, a NUL or lone surrogate `INVALID_FORMAT`, in UTF-16 units, one error. The `result` is always `unchecked`; `marks` and `acceptedAnswers` are `null`.
 
 #### Scenario: item-free-text/R3-S1 A valid answer is stored as sent and unchecked, and the student reads it with no marks
 - **GIVEN** a logged-in student "Anna Smith" assigned to the course "English B1" (instruction "en", target "en") of teacher A, with a lesson open for her holding the free-text item "My day" with the prompt "Describe your day." (`minLength` 10, `maxLength` 200), and the injected clock fixed
@@ -15,8 +15,8 @@ The type `free-text` SHALL be answerable, not auto-checked, through answers R2 w
 
 #### Scenario: item-free-text/R3-S3 A missing, blank, non-string or forbidden answer is refused at `answer` without echo
 - **GIVEN** a logged-in student with an open lesson holding a free-text item with no limits, and the log output being captured
-- **WHEN** the student submits `{}`, `{"answer": null}`, `{"answer": ""}`, `{"answer": "   \n\t"}`, an empty body, the JSON `null`, `{"answer": 5}`, `{"answer": true}`, `{"answer": ["text"]}`, `{"answer": {}}`, `{"answer": "secret\u0000text"}` and `{"answer": "secret\ud800text"}`
-- **THEN** the responses are 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "answer", code: "REQUIRED"}]` for the first six, `[{field: "answer", code: "INVALID_TYPE"}]` for the next four and `[{field: "answer", code: "INVALID_FORMAT"}]` for the last two; no body or captured log output contains "secret" or `rejectedValue`; and `answers` has no row
+- **WHEN** the student submits `{}`, `{"answer": null}`, `{"answer": ""}`, `{"answer": "   \n\t"}`, `{"answer": "\u00a0\u2007\u202f"}`, an empty body, the JSON `null`, `{"answer": 5}`, `{"answer": true}`, `{"answer": ["text"]}`, `{"answer": {}}`, `{"answer": "secret\u0000text"}` and `{"answer": "secret\ud800text"}`
+- **THEN** the responses are 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "answer", code: "REQUIRED"}]` for the first seven, `[{field: "answer", code: "INVALID_TYPE"}]` for the next four and `[{field: "answer", code: "INVALID_FORMAT"}]` for the last two; no body or captured log output contains "secret" or `rejectedValue`; and `answers` has no row
 
 #### Scenario: item-free-text/R3-S4 The length limits count UTF-16 units of the string as sent, and one error is given in a fixed order
 - **GIVEN** a logged-in student with an open lesson holding a free-text item "Short" with `minLength` 5 and `maxLength` 10
