@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md for why and for the decisions (Clarifications 1 to 17). `ItemType<P>` has `answerable()`, `autoChecked()`, `validateAnswer(payload, body, context)`, `check(payload, answer, context)`, `marks(payload, answer, context)`, `comparesText()` and `acceptedAnswers(payload, answer)`, all from #541 on this branch. Answers are stored by answers R1 to R3 and read by answers R8 and R9 (`AnswerReadService`, `StudentAnswerResponse`, `TeacherAnswerResponse`). The three student views are seeded shuffles with no ids, so an answer carries the texts the student placed. Constitution: section 3 (package by feature), section 5 (the answer is never logged or put in a metric), section 8 (scoping, tests for another teacher), section 9 (`en` and `ru`).
+See proposal.md for why and for the decisions (Clarifications 1 to 19). `ItemType<P>` has `answerable()`, `autoChecked()`, `validateAnswer(payload, body, context)`, `check(payload, answer, context)`, `marks(payload, answer, context)`, `comparesText()` and `acceptedAnswers(payload, answer)`, all from #541 on this branch. Answers are stored by answers R1 to R3 and read by answers R8 and R9 (`AnswerReadService`, `StudentAnswerResponse`, `TeacherAnswerResponse`). The three student views are seeded shuffles with no ids, so an answer carries the texts the student placed. Constitution: section 3 (package by feature), section 5 (the answer is never logged or put in a metric), section 8 (scoping, tests for another teacher), section 9 (`en` and `ru`).
 
 ## Goals / Non-Goals
 
