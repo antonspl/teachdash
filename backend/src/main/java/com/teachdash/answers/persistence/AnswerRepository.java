@@ -71,6 +71,15 @@ public class AnswerRepository {
 				.isPresent();
 	}
 
+	public boolean lessonInCourse(UUID courseId, UUID lessonId) {
+		return jdbc.sql("select 1 from lessons where id = :lessonId and course_id = :courseId")
+				.param("lessonId", lessonId)
+				.param("courseId", courseId)
+				.query(Integer.class)
+				.optional()
+				.isPresent();
+	}
+
 	public Optional<String> findItemTypeUnlocked(UUID lessonId, UUID itemId) {
 		return jdbc.sql("""
 				select i.type
