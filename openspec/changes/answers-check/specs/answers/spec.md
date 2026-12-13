@@ -51,7 +51,7 @@
 #### Scenario: answers/R10-S10 The verdict works in an open and in a closed lesson
 - **GIVEN** a logged-in teacher A with a student assigned to a course, a lesson holding a voice-recording item answered with a file, closed for the student, and the lesson-access endpoints
 - **WHEN** teacher A sets the verdict `wrong` on the closed lesson, opens the lesson and sets `correct`, closes it again and takes the verdict back
-- **THEN** the three responses are 204 and the row shows `wrong`, `correct` and then `unchecked` with `checked_at` null after each step
+- **THEN** the three responses are 204 and the row shows `wrong`, `correct` and then `unchecked`, with `checked_at` null after the last step
 
 #### Scenario: answers/R10-S11 A student and an admin get 403, a deactivated teacher and a visitor get 401, and the check order holds
 - **GIVEN** teacher A and a student assigned to a course with a lesson open for them holding an answered voice-recording item and an answered gap-fill item, another student of teacher A, an admin, a client with no session, and teacher B deactivated after login, with a valid session
