@@ -14,8 +14,8 @@
 
 ## 3. Backend
 
-- [ ] 3.1 Matching: `answerable()` and `autoChecked()` true, `validateAnswer` through `ChoiceAnswerBody` with the element rule and the repeat rule, exact `check`, `marks` and `acceptedAnswers` (design decisions 3 to 5, 8). Done when the scenarios of item-matching R3 pass at the submit, student and teacher endpoints.
-- [ ] 3.2 Reorder: the same with the inner-list rules and the multiset check (design decisions 3, 4, 6, 8). Done when the scenarios of item-reorder R4 pass.
+- [x] 3.1 Matching: `answerable()` and `autoChecked()` true, `validateAnswer` through `ChoiceAnswerBody` with the element rule and the repeat rule, exact `check`, `marks` and `acceptedAnswers` (design decisions 3 to 5, 8). Done when the scenarios of item-matching R3 pass at the submit, student and teacher endpoints.
+- [x] 3.2 Reorder: the same with the inner-list rules and the multiset check (design decisions 3, 4, 6, 8). Done when the scenarios of item-reorder R4 pass.
 - [ ] 3.3 Sort: the same with the placed-word projection in sent order and its own `check` (design decisions 3, 4, 7, 8); update the Javadoc of `ChoiceAnswerBody`. Done when the scenarios of item-sort R3 pass.
 - [ ] 3.4 Full backend test suite is green; `./gradlew spotlessApply` has been run.
 

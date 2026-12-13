@@ -13,7 +13,13 @@ import org.springframework.stereotype.Component;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.teachdash.common.FieldErrorCodes;
 import com.teachdash.common.FieldErrorDetail;
+import com.teachdash.items.domain.AnswerContext;
+import com.teachdash.items.domain.AnswerResult;
+import com.teachdash.items.domain.AnswerValidation;
+import com.teachdash.items.domain.ChoiceAnswerBody;
 import com.teachdash.items.domain.ItemType;
+
+import tools.jackson.databind.JsonNode;
 
 @Component
 public class ReorderItemType implements ItemType<ReorderPayload> {
@@ -150,6 +156,127 @@ public class ReorderItemType implements ItemType<ReorderPayload> {
 		else if (hint.length() > MAX_HINT_LENGTH) {
 			errors.add(new FieldErrorDetail(path, FieldErrorCodes.TOO_LONG));
 		}
+	}
+
+	@Override
+	public boolean answerable() {
+		return true;
+	}
+
+	@Override
+	public boolean autoChecked() {
+		return true;
+	}
+
+	@Override
+	public AnswerValidation validateAnswer(ReorderPayload payload, JsonNode body, AnswerContext context) {
+		List<ReorderEntry> entries = storedEntries(payload);
+		return ChoiceAnswerBody.validate(body, entries.size(),
+				(unit, element) -> entryError(entries.get(unit).units(), element));
+	}
+
+	/** The order is type, length, multiset. */
+	private String entryError(List<String> units, JsonNode element) {
+		if (!element.isArray() || !isAllStrings(element)) {
+			return FieldErrorCodes.INVALID_TYPE;
+		}
+		if (element.size() < units.size()) {
+			return FieldErrorCodes.TOO_SHORT;
+		}
+		if (element.size() > units.size()) {
+			return FieldErrorCodes.TOO_LONG;
+		}
+		return sortedTexts(element).equals(sorted(units)) ? null : FieldErrorCodes.INVALID_FORMAT;
+	}
+
+	private boolean isAllStrings(JsonNode array) {
+		for (JsonNode word : array) {
+			if (!word.isString()) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private List<String> sortedTexts(JsonNode array) {
+		List<String> texts = new ArrayList<>();
+		array.forEach(word -> texts.add(word.asString()));
+		Collections.sort(texts);
+		return texts;
+	}
+
+	private List<String> sorted(List<String> units) {
+		List<String> copy = new ArrayList<>(units);
+		Collections.sort(copy);
+		return copy;
+	}
+
+	@Override
+	public AnswerResult check(ReorderPayload payload, JsonNode answer, AnswerContext context) {
+		return ChoiceAnswerBody.overall(marks(payload, answer, context));
+	}
+
+	@Override
+	public List<AnswerResult> marks(ReorderPayload payload, JsonNode answer, AnswerContext context) {
+		List<ReorderEntry> entries = storedEntries(payload);
+		requireList(answer);
+		List<AnswerResult> marks = new ArrayList<>();
+		for (int i = 0; i < entries.size(); i++) {
+			JsonNode given = ChoiceAnswerBody.element(answer, i);
+			boolean correct = given != null && matches(entries.get(i).units(), given);
+			marks.add(correct ? AnswerResult.CORRECT : AnswerResult.WRONG);
+		}
+		return marks;
+	}
+
+	private boolean matches(List<String> units, JsonNode given) {
+		if (!given.isArray() || given.size() != units.size()) {
+			return false;
+		}
+		for (int i = 0; i < units.size(); i++) {
+			JsonNode word = given.get(i);
+			if (!word.isString() || !word.asString().equals(units.get(i))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	@Override
+	public List<List<String>> acceptedAnswers(ReorderPayload payload, JsonNode answer) {
+		List<ReorderEntry> entries = storedEntries(payload);
+		requireList(answer);
+		return entries.stream()
+				.map(entry -> List.copyOf(entry.units()))
+				.toList();
+	}
+
+	/** The entries of a stored payload; a payload that the validation would have refused is corrupt. */
+	private List<ReorderEntry> storedEntries(ReorderPayload payload) {
+		if (payload == null || payload.entries() == null
+				|| payload.entries().isEmpty()
+				|| payload.entries().size() > ReorderPayload.MAX_ENTRIES) {
+			throw corruptStored();
+		}
+		for (ReorderEntry entry : payload.entries()) {
+			if (entry == null || entry.units() == null
+					|| entry.units().size() < ReorderEntry.MIN_UNITS
+					|| entry.units().size() > ReorderEntry.MAX_UNITS
+					|| entry.units().stream().anyMatch(Objects::isNull)) {
+				throw corruptStored();
+			}
+		}
+		return payload.entries();
+	}
+
+	private void requireList(JsonNode answer) {
+		if (answer == null || !answer.isArray()) {
+			throw corruptStored();
+		}
+	}
+
+	private IllegalStateException corruptStored() {
+		return new IllegalStateException("Corrupt stored reorder payload or answer");
 	}
 
 	record StudentView(
