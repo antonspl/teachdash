@@ -139,10 +139,10 @@ class NumericAnswerTest extends ChoiceAnswersApiTest {
 			// then the first sixteen are 400 VALIDATION_FAILED with one INVALID_FORMAT at answer[0] and no echo
 			for (int i = 0; i < refused.size(); i++) {
 				assertErrors(responses.get(i), errors("answer[0]", "INVALID_FORMAT"), "Infinity", "1,000.5", "1.2.3",
-						"1 000");
+						"1 000", "abc", "NaN", "1e3");
 			}
 			// and no captured log output contains a sent value
-			for (String value : List.of("Infinity", "1,000.5", "1.2.3", "1 000")) {
+			for (String value : List.of("Infinity", "1,000.5", "1.2.3", "1 000", "abc", "NaN", "1e3")) {
 				assertFalse(capture.text().contains(value), "The log holds " + value);
 			}
 			// and the last three are 200 with the result correct, and answers has only the row of the last submit
