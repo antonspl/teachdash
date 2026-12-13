@@ -149,7 +149,7 @@ public class WordBoxItemType implements ItemType<WordBoxPayload> {
 		if (given == null || !given.isString() || AnswerText.isBlank(given.asString())) {
 			return AnswerResult.WRONG;
 		}
-		boolean same = normalisation.normalise(gap).equals(normalisation.normalise(given.asString()));
+		boolean same = AnswerText.sameNormalised(normalisation, gap, given.asString());
 		return same ? AnswerResult.CORRECT : AnswerResult.WRONG;
 	}
 
