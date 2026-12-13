@@ -11,8 +11,8 @@
 
 ## 3. Backend
 
-- [ ] 3.1 `ItemTypeRegistry.answerableCodes()` and the count method of `AnswerReadRepository` (one query per course and student, design decisions 2 and 3). Done when R17-S1, R17-S3 and R17-S6 pass.
-- [ ] 3.2 Teacher read: replace the stub with the service and the response records, the `teacherSeesStudent` check and `no-store` (design decisions 1 and 4). Done when the scenarios of R17 pass.
+- [x] 3.1 `ItemTypeRegistry.answerableCodes()` and the count method of `AnswerReadRepository` (one query per course and student, design decisions 2 and 3). Done when R17-S1, R17-S3 and R17-S6 pass.
+- [x] 3.2 Teacher read: replace the stub with the service and the response records, the `teacherSeesStudent` check and `no-store` (design decisions 1 and 4). Done when the scenarios of R17 pass.
 - [ ] 3.3 Student read: the assignment check, the open flag from `lesson_access`, the closed lessons with no count properties and the totals of open lessons (design decisions 1 and 5). Done when the scenarios of R18 pass.
 - [ ] 3.4 Full backend test suite is green; `./gradlew spotlessApply` has been run and `./gradlew spotlessCheck` is clean.
 
