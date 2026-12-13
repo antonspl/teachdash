@@ -518,13 +518,15 @@ test('[web-content-structure/R9-S17] A head that is not revealed renders no butt
   expect(await shownHeads(page, ['Vocabulary', 'Dialogues', 'Quiz'])).toEqual(
     [],
   )
-  // (in the "Parts" list: the outline head's lesson "Rename: Greetings" has the same name pattern)
-  const parts = page.getByRole('list', { name: en.parts.listLabel })
-  for (const word of ['Rename', 'Up', 'Down']) {
+  for (const word of ['Up', 'Down']) {
     await expect(
-      parts.getByRole('button', { name: new RegExp(`^${word}: `) }),
+      page.getByRole('button', { name: new RegExp(`^${word}: `) }),
     ).toHaveCount(0)
   }
+  // (the one "Rename: " button is the outline head's, for the lesson "Greetings")
+  const renames = page.getByRole('button', { name: /^Rename: / })
+  await expect(renames).toHaveCount(1)
+  await expect(renames).toHaveAccessibleName('Rename: Greetings')
   // and the name line is followed by the rows at once: no empty line is kept
   const heading = (await page
     .getByRole('heading', { level: 2, name: 'Dialogues' })
