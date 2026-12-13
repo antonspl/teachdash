@@ -1,0 +1,56 @@
+# Proposal
+
+## Clarifications
+
+Issue #422 (`homework-assign`). Questions asked and the answers, in the order given. Answer 1 is the engineer's own run decision; answers 2 to 17 (this change's D2 to D16, answer 2 being the issue's own text) are marked "decided by the main agent on the engineer's delegation" (unattended run, easiest to undo).
+
+1. Q: Where does the branch start? A: From `answers-comment` (#421, archived, not merged) at feacd2a0, chained after #297 (`answers-check`) and #421, whose PRs are not merged. The PR opens against `main` and its diff includes their commits until they merge; the gate ranges start at feacd2a0. [engineer's decision for this run, D1]
+2. Q: What is the scope, contract and reserved R range? A: The text of issue #422 (Scope, Decisions, Size) is the agreed scope. New capability `homework`, ADDED R1 (create, list, read), R2 (edit, add and remove items, delete) and R3 (refusals: access, type, limits, locked status); no other requirement is added (at most 3 backend requirements, about 20 scenarios). Backend only, one layer. Flyway V29 (V27 and V28 are taken on this branch; the number is reassigned at merge if `main` has moved). Cascades and the trigger delete homework rows as the issue says; answers are never deleted by this change. [engineer, via the issue]
+3. Q: What is the shape of the list? A: A plain JSON array of at most 100 entries (the per-student-and-course limit), ordered `created_at` descending, then `id`; no paging. Undo: add paging. [decided by the main agent on the engineer's delegation, D2]
+4. Q: How are item positions kept? A: An added item gets `max(position) + 1` (1 for the first); a removal leaves a gap (the trigger and the cascade paths leave gaps anyway); items are read ordered by position; no unique constraint on `(homework_id, position)`. Undo: renumber on removal. [decided by the main agent on the engineer's delegation, D3]
+5. Q: Is `PATCH` partial? A: No, a full replace: `title`, `instruction` and `dueDate` must all be present (a missing key is 400 `REQUIRED` at that field), and `null` clears the field. Undo: make it a merge patch. [decided by the main agent on the engineer's delegation, D4]
+6. Q: Which changes touch `updated_at`? A: `PATCH`, an item add and an item remove (an item removed by the cascade or the trigger does not). The no-op `PUT` does not. Undo: leave `updated_at` alone. [decided by the main agent on the engineer's delegation, D5]
+7. Q: In which order does the item `PUT` check its refusals? A: Malformed or unknown ids 404, input 400 (there is no body), `HOMEWORK_LOCKED`, then the item already in this homework gives 200 with no change (no other 409 rule is checked), then `LESSON_NOT_OPEN`, `ITEM_NOT_ANSWERABLE`, `ITEM_IN_HOMEWORK`, `HOMEWORK_ITEM_LIMIT_REACHED`. On create the item rules come per item in the same order, the first failing item names the error, then `HOMEWORK_LIMIT_REACHED`. Undo: change the order. [decided by the main agent on the engineer's delegation, D6]
+8. Q: How are the status and item state spelled? A: As the issue spells them: status `new`, `on review`, `returned`, `completed`; item state `todo`, `done`, `redo`. Only `new` and `todo` are written by this change. Undo: n/a. [decided by the main agent on the engineer's delegation, D7]
+9. Q: How is `dueDate` validated? A: A value of the wrong JSON type is 400 `INVALID_TYPE`; a string that is not `YYYY-MM-DD` or not an existing date is `INVALID_FORMAT`; `null` or missing on create is none; the date is not compared with today. Undo: change the codes. [decided by the main agent on the engineer's delegation, D8]
+10. Q: How is `itemIds` validated on create? A: Missing, null or empty is `REQUIRED` at `itemIds`; more than 50 is `TOO_LONG` at `itemIds` (400); a null entry is `REQUIRED` at `itemIds[i]`; a non-UUID entry is `INVALID_FORMAT` at `itemIds[i]`; a duplicate is `INVALID_FORMAT` at `itemIds[i]` of the later copy. `HOMEWORK_ITEM_LIMIT_REACHED` is reached by the item `PUT` only. Undo: change the codes. [decided by the main agent on the engineer's delegation, D9]
+11. Q: What is answerable? A: `ItemType.answerable()` as it is on this branch (it is true for more types than the issue's "today" list, because #541 to #544 are merged here); the rule follows the method, no list is copied into the spec. Undo: n/a. [decided by the main agent on the engineer's delegation, D10]
+12. Q: Does `LESSON_NOT_OPEN` replace the 404 of the answers submit? A: No. `LESSON_NOT_OPEN` is a new 409 code of this change, as the issue says; the answers submit keeps its 404 for a closed lesson. Undo: n/a. [decided by the main agent on the engineer's delegation, D11]
+13. Q: Does the delete-impact count homework? A: No, unchanged: it counts `lesson_access` rows only, and the move of an item to another lesson (#432) is not done here. Undo: count homework in a later change. [decided by the main agent on the engineer's delegation, D12, D16]
+14. Q: Which text rules do `title` and `instruction` follow? A: One rule per field, as elsewhere: `title` is optional and follows the part-title rule (`@Title`, same codes, a blank value is none as `OptionalTitle` does it); `instruction` follows the #421 comment-text rule (blank `REQUIRED`, over 2000 UTF-16 units `TOO_LONG`, a NUL or a lone surrogate `INVALID_FORMAT`), extracted from `AnswerCommentService` into one shared helper used by both. Undo: copy the rule. [decided by the main agent on the engineer's delegation, D13]
+15. Q: How is `ITEM_IN_HOMEWORK` made race-safe? A: The check runs holding the student's `course_assignments` row `FOR UPDATE`, as the issue says, after the teacher and course locks (the order of the answers submit), so two parallel requests cannot put one item in two open homework. Undo: a unique index on open homework items. [decided by the main agent on the engineer's delegation, D14]
+16. Q: What is a student who is not assigned to the course? A: The uniform 404, as in answers. Undo: n/a. [decided by the main agent on the engineer's delegation, D15]
+
+Research: two `researcher` angles, done before the proposal (`.agents/reports/homework-assign/clarify.md`). Conclusions: `ItemType.answerable()` is the one test of answerability; `answers` has the FK to `course_assignments (course_id, student_id)` with cascade (V23), unassign and course delete delete the assignment explicitly, student removal and teacher deactivation delete `teacher_students`, which cascades to it; the answers lock order is user `FOR UPDATE`, course `FOR UPDATE`, assignment (`AnswerRepository.lockAssignment`); a 409 with a field error is `ApiException.field(CONFLICT, code, field)`; the comment rule is private in `AnswerCommentService.textCode`; there is no trigger in any migration yet, so V29 adds the first; content deletes are single statements cascading by FK.
+
+## Why
+
+A teacher needs to give one student a set of exercises to do at home. The answers already exist (#126, #128, #297, #421); this change adds the homework itself: a set of existing items for one student of one course, which the teacher creates, edits and deletes. Sending, answering and review of homework (#423, #424) build on it.
+
+## What Changes
+
+- New tables `homework` and `homework_items` (V29), the first trigger of the repo (a homework left with no items is deleted), the foreign key to `course_assignments` with cascade as `answers`.
+- New endpoints under `/api/teacher/courses/{courseId}/students/{studentId}/homework`: `POST`, `GET`, `GET /{homeworkId}`, `PATCH /{homeworkId}`, `PUT` and `DELETE /{homeworkId}/items/{itemId}`, `DELETE /{homeworkId}` (`homework` R1, R2).
+- Refusals with the new 409 codes `LESSON_NOT_OPEN`, `ITEM_NOT_ANSWERABLE`, `ITEM_IN_HOMEWORK`, `HOMEWORK_ITEM_LIMIT_REACHED`, `HOMEWORK_LIMIT_REACHED` and `HOMEWORK_LOCKED` (`homework` R3).
+- One shared text-rule helper extracted from `AnswerCommentService` (no behaviour change).
+
+## Capabilities
+
+### New Capabilities
+
+- `homework`: R1 (create, list, read), R2 (edit, add and remove items, delete), R3 (refusals: access, type, limits, locked status).
+
+### Modified Capabilities
+
+None.
+
+## Impact
+
+- Backend only: a new package `com.teachdash.homework` (api, domain, persistence), Flyway V29, the text helper shared with `com.teachdash.answers`. No frontend, no dependency.
+- `api-errors` R2 says that codes other than `VALIDATION_FAILED`, `EMAIL_TAKEN`, `WRONG_PASSWORD` and `TITLE_TAKEN` carry no `errors`; the create 409s of this change carry one (the issue's decision). See the Risks in design.md; it is an open point for the engineer.
+
+## Out of scope
+
+- Sending, answering and review of homework (#423, #424), the status changes beyond `new`, `reviewComment` writes.
+- Refusing teacher-only items (#427), the move of an item to another lesson (#432), delete-impact counts of homework.
+- Homework for a group, a teacher list of all homework or all unchecked answers across students (not planned), paging of the list, notifications.
