@@ -125,7 +125,10 @@ class HomeworkCreateApiTest extends HomeworkApiTest {
 		assertEquals(answerBefore, readAnswer(student, answered));
 	}
 
-	private record Case(String body, String field, String code) {
+	private record Case(
+			String body,
+			String field,
+			String code) {
 	}
 
 	@Test
@@ -197,7 +200,8 @@ class HomeworkCreateApiTest extends HomeworkApiTest {
 		// then each refused body is 400 with exactly its one error and no echo of a sent value
 		for (int i = 0; i < refused.size(); i++) {
 			Case c = refused.get(i);
-			assertErrors(refusals.get(i), List.of(error(c.field(), c.code())), "20.03.2026", "abc", "12026", "2026-3-5");
+			assertErrors(refusals.get(i), List.of(error(c.field(), c.code())), "20.03.2026", "abc", "12026",
+					"2026-3-5");
 		}
 		// and the three accepted bodies are 201
 		for (Response response : accepted) {
