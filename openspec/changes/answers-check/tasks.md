@@ -12,8 +12,8 @@
 ## 3. Backend
 
 - [x] 3.1 Migration `V27__answers_checked_at.sql` (nullable `checked_at timestamptz`), `checked_at = null` in the upsert, `checkedAt` in `StudentAnswerResponse`, `TeacherAnswerResponse` and the read repository (design decisions 1 and 6). Done when R11 and R8-S1, R9-S1 pass.
-- [ ] 3.2 `AnswerVerdictController` and the service: body read as text and parsed after the lookup, order of the refusals, the conditional `update ... where submitted_at = ?`, `DELETE`, locks in the order of the submit (design decisions 2 to 5). Done when the scenarios of R10 pass, the races included.
-- [ ] 3.3 Full backend test suite is green; `./gradlew spotlessApply` has been run.
+- [x] 3.2 `AnswerVerdictController` and the service: body read as text and parsed after the lookup, order of the refusals, the conditional `update ... where submitted_at = ?`, `DELETE`, locks in the order of the submit (design decisions 2 to 5). Done when the scenarios of R10 pass, the races included.
+- [x] 3.3 Full backend test suite is green; `./gradlew spotlessApply` has been run.
 
 ## Workflow follow-up
 
