@@ -136,19 +136,18 @@ class SubmitAnswerTest extends AnswersApiTest {
 				1, 1,
 				gap("pear"));
 		createAccess(open.course(), open.student(), foodLesson);
-		// and "Greetings" also holding a theory item, a gap-fill-word-box item and a link item
+		// and "Greetings" also holding a theory item, an embed item and a link item
 		Map<String, String> payloads = allTypePayloads();
 		UUID theory = createItem(open.teacher(), open.part(), "theory", payloads.get("theory"), 2, "Rule");
-		UUID wordBox = createItem(open.teacher(), open.part(), "gap-fill-word-box", payloads.get("gap-fill-word-box"),
-				3, "Box");
+		UUID embed = createItem(open.teacher(), open.part(), "embed", payloads.get("embed"), 3, "Clip");
 		UUID link = createItem(open.teacher(), open.part(), "link", payloads.get("link"), 4, "Page");
 		TestClient student = loggedInAs("anna@example.com");
 
-		// when the student submits an answer to the gap-fill item of "Food" through the path of "Greetings", and submits ["cat"] to the theory item, the gap-fill-word-box item, the link item and an unknown item id of "Greetings"
+		// when the student submits an answer to the gap-fill item of "Food" through the path of "Greetings", and submits ["cat"] to the theory item, the embed item, the link item and an unknown item id of "Greetings"
 		List<Response> responses = List.of(
 				submit(student, open.course(), open.lesson(), foodItem, "pear"),
 				submit(student, open.course(), open.lesson(), theory, "cat"),
-				submit(student, open.course(), open.lesson(), wordBox, "cat"),
+				submit(student, open.course(), open.lesson(), embed, "cat"),
 				submit(student, open.course(), open.lesson(), link, "cat"),
 				submit(student, open.course(), open.lesson(), UUID.randomUUID(), "cat"));
 

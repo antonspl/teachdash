@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,9 @@ class AnswersLogTest extends AnswersReadApiTest {
 
 	private static final String FAULT = "секретныйсбой";
 
+	private static final Pattern MARKS_LIST = Pattern.compile(
+			"\\[\\s*\"?(correct|wrong)\"?(\\s*,\\s*\"?(correct|wrong)\"?)*\\s*\\]", Pattern.CASE_INSENSITIVE);
+
 	private static void assertGenericFailure(Response response) {
 		response.then().statusCode(500)
 				.body("code", equalTo("INTERNAL_ERROR"))
@@ -36,10 +40,11 @@ class AnswersLogTest extends AnswersReadApiTest {
 	}
 
 	private static void assertLogHasNoStoredValue(String log) {
-		for (String value : List.of(KEY, ANSWER, FAULT, "Fill: ", "[wrong]", "[correct]", "[\"wrong\"]",
-				"[\"correct\"]")) {
+		for (String value : List.of(KEY, ANSWER, FAULT, "Fill: ")) {
 			assertFalse(log.contains(value), "The log holds " + value);
 		}
+		// marks print as [WRONG], [CORRECT, WRONG] (a list of the enum) or as quoted codes, in any case
+		assertFalse(MARKS_LIST.matcher(log).find(), "The log holds marks");
 	}
 
 	/** Applies the corruption, reads with the given reader, then restores. */
