@@ -139,4 +139,22 @@ public class AnswerRepository {
 				.param("submittedAt", Timestamp.from(submittedAt))
 				.update();
 	}
+
+	public void deleteByStudentAndItem(UUID studentId, UUID itemId) {
+		jdbc.sql("delete from answers where student_id = :studentId and item_id = :itemId")
+				.param("studentId", studentId)
+				.param("itemId", itemId)
+				.update();
+	}
+
+	public void deleteByStudentAndLesson(UUID studentId, UUID lessonId) {
+		jdbc.sql("""
+				delete from answers a
+				using items i, parts p
+				where a.student_id = :studentId and a.item_id = i.id and p.id = i.part_id and p.lesson_id = :lessonId
+				""")
+				.param("studentId", studentId)
+				.param("lessonId", lessonId)
+				.update();
+	}
 }
