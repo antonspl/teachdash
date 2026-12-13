@@ -11,7 +11,13 @@ import org.springframework.stereotype.Component;
 
 import com.teachdash.common.FieldErrorCodes;
 import com.teachdash.common.FieldErrorDetail;
+import com.teachdash.items.domain.AnswerContext;
+import com.teachdash.items.domain.AnswerResult;
+import com.teachdash.items.domain.AnswerValidation;
+import com.teachdash.items.domain.ChoiceAnswerBody;
 import com.teachdash.items.domain.ItemType;
+
+import tools.jackson.databind.JsonNode;
 
 @Component
 public class MatchingItemType implements ItemType<MatchingPayload> {
@@ -103,6 +109,83 @@ public class MatchingItemType implements ItemType<MatchingPayload> {
 		else if (!seen.add(value)) {
 			errors.add(new FieldErrorDetail(path, FieldErrorCodes.INVALID_FORMAT));
 		}
+	}
+
+	@Override
+	public boolean answerable() {
+		return true;
+	}
+
+	@Override
+	public boolean autoChecked() {
+		return true;
+	}
+
+	@Override
+	public AnswerValidation validateAnswer(MatchingPayload payload, JsonNode body, AnswerContext context) {
+		List<MatchingPair> pairs = storedPairs(payload);
+		Set<String> rights = new HashSet<>();
+		pairs.forEach(pair -> rights.add(pair.right()));
+		Set<String> used = new HashSet<>();
+		return ChoiceAnswerBody.validate(body, pairs.size(), (unit, element) -> {
+			if (!element.isString()) {
+				return FieldErrorCodes.INVALID_TYPE;
+			}
+			String text = element.asString();
+			return rights.contains(text) && used.add(text) ? null : FieldErrorCodes.INVALID_FORMAT;
+		});
+	}
+
+	@Override
+	public AnswerResult check(MatchingPayload payload, JsonNode answer, AnswerContext context) {
+		return ChoiceAnswerBody.overall(marks(payload, answer, context));
+	}
+
+	@Override
+	public List<AnswerResult> marks(MatchingPayload payload, JsonNode answer, AnswerContext context) {
+		List<MatchingPair> pairs = storedPairs(payload);
+		requireList(answer);
+		List<AnswerResult> marks = new ArrayList<>();
+		for (int i = 0; i < pairs.size(); i++) {
+			JsonNode given = ChoiceAnswerBody.element(answer, i);
+			boolean correct = given != null && given.isString() && given.asString().equals(pairs.get(i).right());
+			marks.add(correct ? AnswerResult.CORRECT : AnswerResult.WRONG);
+		}
+		return marks;
+	}
+
+	@Override
+	public List<List<String>> acceptedAnswers(MatchingPayload payload, JsonNode answer) {
+		List<MatchingPair> pairs = storedPairs(payload);
+		requireList(answer);
+		return pairs.stream()
+				.map(pair -> List.of(pair.right()))
+				.toList();
+	}
+
+	/** The pairs of a stored payload; a payload that the validation would have refused is corrupt. */
+	private List<MatchingPair> storedPairs(MatchingPayload payload) {
+		if (payload == null || payload.pairs() == null
+				|| payload.pairs().size() < MatchingPayload.MIN_PAIRS
+				|| payload.pairs().size() > MatchingPayload.MAX_PAIRS) {
+			throw corruptStored();
+		}
+		for (MatchingPair pair : payload.pairs()) {
+			if (pair == null || pair.left() == null || pair.right() == null) {
+				throw corruptStored();
+			}
+		}
+		return payload.pairs();
+	}
+
+	private void requireList(JsonNode answer) {
+		if (answer == null || !answer.isArray()) {
+			throw corruptStored();
+		}
+	}
+
+	private IllegalStateException corruptStored() {
+		return new IllegalStateException("Corrupt stored matching payload or answer");
 	}
 
 	record StudentView(
