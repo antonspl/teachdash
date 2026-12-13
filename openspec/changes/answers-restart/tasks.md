@@ -12,9 +12,9 @@
 ## 3. Backend
 
 - [x] 3.1 `AnswerRepository` delete methods (one item, one lesson) and the `AnswerMediaService` delete of a lesson's links and files, reusing the replace rule (design decisions 5 and 6). Done when R15-S5 and R16-S4 pass (rows now, bytes after commit, quota freed, other lessons' files stay).
-- [ ] 3.2 Student restart: `AnswerRestartController` and `AnswerRestartService` with the item and lesson endpoints, the lock order of the submit and the uniform 404 (design decisions 1 and 2). Done when the scenarios of R15 pass, the races included.
-- [ ] 3.3 Teacher reset: `AnswerResetController` and `AnswerResetService` with the new lookup that needs no answer row, the lock order of `AnswerLookup` and the uniform 404 of R9-S6 (design decisions 3 and 4). Done when the scenarios of R16 pass, the races included.
-- [ ] 3.4 Full backend test suite is green; `./gradlew spotlessApply` has been run.
+- [x] 3.2 Student restart: `AnswerRestartController` and `AnswerRestartService` with the item and lesson endpoints, the lock order of the submit and the uniform 404 (design decisions 1 and 2). Done when the scenarios of R15 pass, the races included.
+- [x] 3.3 Teacher reset: `AnswerResetController` and `AnswerResetService` with the new lookup that needs no answer row, the lock order of `AnswerLookup` and the uniform 404 of R9-S6 (design decisions 3 and 4). Done when the scenarios of R16 pass, the races included.
+- [x] 3.4 Full backend test suite is green; `./gradlew spotlessApply` has been run.
 
 ## Workflow follow-up
 
