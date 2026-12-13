@@ -1561,3 +1561,125 @@ test('[web-content-structure/R20-S29] A lesson created during a held retry stays
   // and "Rename" fills its kept row (its geometry is in `e2e/lessonMarks.spec.ts`, R20-S14)
   expect(renameButton().textContent).toBe(en.lessons.rename.action)
 })
+
+// Lets a released answer run through the page before a check that nothing changed.
+async function drained() {
+  for (let tick = 0; tick < 5; tick++) {
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  }
+}
+
+test('A create or rename answered after a parts reload found the lesson gone changes nothing', async () => {
+  for (const action of ['create', 'rename']) {
+    // given the items of "Vocabulary" answering 404, so the parts list is requested again and
+    // that request is held
+    let partsCalls = 0
+    const reload = held(() => problem(404))
+    const sent = held(() =>
+      action === 'create'
+        ? json(pastSimple, 201)
+        : json(row('l1', 'Hello and goodbye', 1)),
+    )
+    backend({
+      [`GET ${PARTS}`]: () =>
+        ++partsCalls === 1 ? json(partList) : reload.route({}),
+      [`GET ${PARTS}/p1/items`]: () => problem(404),
+      [`POST ${LESSONS}`]: sent.route,
+      [`PATCH ${LESSONS}/l1`]: sent.route,
+    })
+    open()
+    await screen.findByRole('list', { name: en.parts.listLabel })
+    await waitFor(() => expect(partsCalls, action).toBe(2))
+    // and the create, or in a second run the rename, sent with its answer held
+    if (action === 'create') {
+      fireEvent.click(addLessonIn(tree()))
+      await screen.findByRole('dialog', { name: en.lessons.create.title })
+      type('Past simple')
+      press(en.lessons.create.submit)
+    } else {
+      fireEvent.click(renameButton())
+      await screen.findByRole('dialog', { name: en.lessons.rename.title })
+      typeRename('Hello and goodbye')
+      pressRename(en.lessons.rename.submit)
+    }
+    const statusesBefore = statusTexts()
+
+    // when the reload answers 404, so the not-found state closes the dialog
+    reload.release()
+    await screen.findByText(en.parts.lessonNotFound)
+    await waitFor(() => expect(document.activeElement).toBe(heading()))
+    // and the teacher moves on to "Go to the course" before the held request answers
+    const toCourse = screen.getByRole('link', { name: en.parts.toCourse })
+    act(() => toCourse.focus())
+    sent.release()
+    await drained()
+
+    // then focus stays on the link, and no status is written or shown
+    expect(document.activeElement, action).toBe(toCourse)
+    expect(statusTexts(), action).toEqual(statusesBefore)
+    expect(
+      screen.queryByText(/Lesson “Past simple” added\.|Lesson renamed to/),
+      action,
+    ).toBeNull()
+    // and the history entry keeps the old title
+    expect(seen.state, action).toMatchObject({ title: 'Greetings' })
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('The lesson rename status shows while the parts list alert is shown', async () => {
+  // given the items of "Vocabulary" answering 404 and the parts list then failing, so the list
+  // alert with "Try again" is shown
+  let partsCalls = 0
+  backend({
+    [`GET ${PARTS}`]: () =>
+      ++partsCalls === 1 ? json(partList) : problem(500, 'INTERNAL_ERROR'),
+    [`GET ${PARTS}/p1/items`]: () => problem(404),
+    [`PATCH ${LESSONS}/l1`]: renamedTo('Hello and goodbye'),
+  })
+  open()
+  const alert = await waitFor(() => {
+    const found = within(screen.getByRole('main'))
+      .getAllByRole('alert')
+      .find((element) => element.textContent?.includes(en.parts.loadFailed))
+    expect(found).toBeTruthy()
+    return found!
+  })
+
+  // when the teacher renames the lesson to "Hello and goodbye"
+  await renameTo('Hello and goodbye')
+
+  // then the status is shown with role="status" above the alert, which stays
+  const status = screen.getByText('Lesson renamed to “Hello and goodbye”.')
+  expect(status.closest('[role="status"]')).toBeTruthy()
+  expect(
+    status.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(alert.isConnected).toBe(true)
+})
+
+test('A second rename with the same resulting title shows its status anew', async () => {
+  // given the lesson renamed to "Greetings" once, with its status shown
+  backend({ [`PATCH ${LESSONS}/l1`]: renamedTo('Greetings') })
+  open()
+  await settled()
+  await renameTo('Greetings')
+  const first = screen.getByText('Lesson renamed to “Greetings”.')
+
+  // when the teacher presses "Rename" again
+  fireEvent.click(renameButton())
+  await screen.findByRole('dialog', { name: en.lessons.rename.title })
+
+  // then the earlier status is gone while the dialog is open
+  expect(first.isConnected).toBe(false)
+  expect(screen.queryByText('Lesson renamed to “Greetings”.')).toBeNull()
+
+  // and after the second rename a new status node reads the same text
+  pressRename(en.lessons.rename.submit)
+  await renameClosed()
+  const second = screen.getByText('Lesson renamed to “Greetings”.')
+  expect(second).not.toBe(first)
+  expect(second.closest('[role="status"]')).toBeTruthy()
+  expect(calls('PATCH', `${LESSONS}/l1`)).toHaveLength(2)
+})

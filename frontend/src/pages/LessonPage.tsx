@@ -195,6 +195,9 @@ function LessonView({
     lesson: Lesson
     opener: HTMLButtonElement
   }>()
+  // The lesson dialog that is open (`creatingLesson` or `renamingLesson`). The not-found state
+  // clears it when it closes the dialog, so an answer that comes after that changes nothing.
+  const lessonDialog = useRef<object>(undefined)
   // The hidden status region inside the open drawer: the page behind it is inert (R20-S9).
   const [drawerAnnouncement, setDrawerAnnouncement] = useState('')
   // Bumped when focus must be set after the render that follows an answer.
@@ -321,6 +324,7 @@ function LessonView({
     setCreating(undefined)
     setRenaming(undefined)
     setDeleting(undefined)
+    lessonDialog.current = undefined
     setCreatingLesson(undefined)
     setRenamingLesson(undefined)
     setGone(true)
@@ -1160,7 +1164,9 @@ function LessonView({
   function onAddLesson(event: MouseEvent<HTMLButtonElement>) {
     setAnnouncement('')
     setDrawerAnnouncement('')
-    setCreatingLesson({ opener: event.currentTarget })
+    const dialog = { opener: event.currentTarget }
+    lessonDialog.current = dialog
+    setCreatingLesson(dialog)
   }
 
   // The dialog returns focus to its opener while it is still in the page. When the opener left
@@ -1176,13 +1182,19 @@ function LessonView({
         heading.current
       )?.focus()
     }
+    lessonDialog.current = undefined
     setCreatingLesson(undefined)
   }
 
   // The page stays on the open lesson: the new one joins the tree at its position and its
-  // status goes to the region that can be heard now.
-  function onLessonCreated(created: Lesson, opener: HTMLElement) {
-    if (!mounted.current) return
+  // status goes to the region that can be heard now. An answer for a dialog that the
+  // not-found state has closed changes nothing.
+  function onLessonCreated(
+    created: Lesson,
+    dialog: { opener: HTMLButtonElement },
+  ) {
+    if (!mounted.current || lessonDialog.current !== dialog) return
+    const { opener } = dialog
     createdLessons.current.push({ lesson: created, seq: loadSeq.current })
     setLessons((current) => withLesson(current ?? [], created))
     const message = t('lessons.created', { title: created.title })
@@ -1201,6 +1213,7 @@ function LessonView({
     pendingFocus.current = () => {
       if (!opener.isConnected) heading.current?.focus()
     }
+    lessonDialog.current = undefined
     setRenamingLesson(undefined)
   }
 
@@ -1208,9 +1221,14 @@ function LessonView({
   // replaced with the new title in its router state (same address, the rest of the state kept),
   // so a reload or Back and Forward show it while the lessons load. A replace and the page's
   // own mark keep the frame from treating it as a view change (R20-S16). An answer that comes
-  // after the page left this lesson changes nothing: the page is unmounted.
-  function onLessonRenamed(renamed: Lesson, opener: HTMLElement) {
-    if (!mounted.current) return
+  // after the page left this lesson changes nothing: the page is unmounted; nor does one for a
+  // dialog that the not-found state has closed.
+  function onLessonRenamed(
+    renamed: Lesson,
+    dialog: { lesson: Lesson; opener: HTMLButtonElement },
+  ) {
+    if (!mounted.current || lessonDialog.current !== dialog) return
+    const { opener } = dialog
     setLessons((current) =>
       current?.map((entry) => (entry.id === renamed.id ? renamed : entry)),
     )
@@ -1342,9 +1360,13 @@ function LessonView({
               ariaLabel={t('lessons.rename.actionFor', {
                 title: lesson.title,
               })}
-              onClick={(event) =>
-                setRenamingLesson({ lesson, opener: event.currentTarget })
-              }
+              onClick={(event) => {
+                // As the part buttons do, so the same status text after the rename is new.
+                setStatus(undefined)
+                const dialog = { lesson, opener: event.currentTarget }
+                lessonDialog.current = dialog
+                setRenamingLesson(dialog)
+              }}
             >
               {t('lessons.rename.action')}
             </Button>
@@ -1385,11 +1407,13 @@ function LessonView({
           <Text>{t('ui.loading')}</Text>
         ) : (
           <>
+            {/* The list alert hides the part statuses, not the lesson's own rename. */}
             {status &&
             !(
               listError &&
               status.kind !== 'gone' &&
-              status.kind !== 'error'
+              status.kind !== 'error' &&
+              status.kind !== 'lessonRenamed'
             ) ? (
               status.kind === 'gone' || status.kind === 'error' ? (
                 <StatusMessage tone="danger">
@@ -1671,9 +1695,7 @@ function LessonView({
             courseId={courseId}
             opener={creatingLesson.opener}
             onCancel={() => closeLessonCreate(creatingLesson.opener)}
-            onCreated={(created) =>
-              onLessonCreated(created, creatingLesson.opener)
-            }
+            onCreated={(created) => onLessonCreated(created, creatingLesson)}
             onNotFound={showGone}
           />
         ) : null}
@@ -1683,9 +1705,7 @@ function LessonView({
             lesson={renamingLesson.lesson}
             opener={renamingLesson.opener}
             onCancel={() => closeLessonRename(renamingLesson.opener)}
-            onRenamed={(renamed) =>
-              onLessonRenamed(renamed, renamingLesson.opener)
-            }
+            onRenamed={(renamed) => onLessonRenamed(renamed, renamingLesson)}
             onGone={showGone}
           />
         ) : null}
