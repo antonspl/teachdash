@@ -18,6 +18,8 @@ class HomeworkRules {
 
 	static final int MAX_HOMEWORK = 100;
 
+	static final int MAX_ITEMS = 50;
+
 	private final HomeworkRepository homework;
 
 	private final ItemTypeRegistry registry;
@@ -41,6 +43,25 @@ class HomeworkRules {
 			if (homework.isItemInOpenHomework(courseId, studentId, item.id())) {
 				throw ApiException.field(HttpStatus.CONFLICT, "ITEM_IN_HOMEWORK", field);
 			}
+		}
+	}
+
+	/** The rules of one item added to an existing homework; the item is already known to be of the course. */
+	void checkAddedItem(UUID courseId, UUID studentId, CourseItem item) {
+		if (!homework.isLessonOpen(courseId, studentId, item.lessonId())) {
+			throw new ApiException(HttpStatus.CONFLICT, "LESSON_NOT_OPEN");
+		}
+		if (registry.find(item.type()).filter(ItemType::answerable).isEmpty()) {
+			throw new ApiException(HttpStatus.CONFLICT, "ITEM_NOT_ANSWERABLE");
+		}
+		if (homework.isItemInOpenHomework(courseId, studentId, item.id())) {
+			throw new ApiException(HttpStatus.CONFLICT, "ITEM_IN_HOMEWORK");
+		}
+	}
+
+	void checkItemLimit(UUID homeworkId) {
+		if (homework.countItems(homeworkId) >= MAX_ITEMS) {
+			throw new ApiException(HttpStatus.CONFLICT, "HOMEWORK_ITEM_LIMIT_REACHED");
 		}
 	}
 
