@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -367,5 +368,64 @@ class StudentAnswersTest extends AnswersReadApiTest {
 		// and the second read is 200 with one entry whose previous.comment is "Секретная правка"
 		JsonNode entries = okEntries(reopenedRead, 1);
 		assertEquals("Секретная правка", entries.get(0).path("previous").path("comment").asString());
+	}
+
+	@Test
+	@DisplayName("[answers/R8-S16] The entry says whether the item is locked by its homework")
+	void theEntrySaysWhetherTheItemIsLockedByItsHomework() {
+		// given a logged-in student "Анна Иванова" assigned to the course "Литература 9 класс" (instruction "ru", no target) of teacher A, with the lesson "Сказки" open for her holding six gap-fill items answered by her
+		UUID teacher = createTeacher("a@example.com", TEACHER_PASSWORD);
+		UUID course = createCourse(teacher, "Литература 9 класс", "ru", null);
+		UUID anna = assignedStudent(teacher, course, "Анна Иванова", "anna@example.com");
+		UUID lesson = createLesson(teacher, course, "Сказки", 1);
+		createAccess(course, anna, lesson);
+		UUID part = createPart(teacher, lesson, "Часть", 1);
+		List<UUID> items = new java.util.ArrayList<>();
+		for (int position = 1; position <= 6; position++) {
+			UUID item = createGapFillItem(teacher, part, "Задание " + position, position, 1, gap("кот"));
+			createAnswer(anna, item, "correct", "[\"кот\"]");
+			items.add(item);
+		}
+		UUID a = items.get(0);
+		UUID b = items.get(1);
+		UUID v = items.get(2);
+		UUID g = items.get(3);
+		UUID d = items.get(4);
+		UUID e = items.get(5);
+		// and "А" in a homework with the status on review, "Б" in one with completed, "В" with the state done and "Г" with the state redo in one with returned, "Д" in one with new, and "Е" in no homework
+		Instant now = Instant.now(clock);
+		createHomework(teacher, course, anna, null, null, null, "on review", now, a);
+		createHomework(teacher, course, anna, null, null, null, "completed", now, b);
+		UUID returned = createHomework(teacher, course, anna, null, null, null, "returned", now, v, g);
+		setItemState(returned, v, "done");
+		setItemState(returned, g, "redo");
+		createHomework(teacher, course, anna, null, null, null, "new", now, d);
+		TestClient client = loggedInAs("anna@example.com");
+
+		// when Анна reads the answers of "Сказки"
+		Response response = studentReads(client, course, lesson);
+
+		// then the response is 200 with six entries, each with locked a boolean
+		JsonNode entries = okEntries(response, 6);
+		for (JsonNode entry : entries) {
+			assertTrue(entry.get("locked").isBoolean());
+		}
+		// and locked is true for "А", "Б" and "В" and false for "Г", "Д" and "Е"
+		assertEquals(List.of(true, true, true, false, false, false), List.of(
+				entryOf(entries, a).get("locked").asBoolean(),
+				entryOf(entries, b).get("locked").asBoolean(),
+				entryOf(entries, v).get("locked").asBoolean(),
+				entryOf(entries, g).get("locked").asBoolean(),
+				entryOf(entries, d).get("locked").asBoolean(),
+				entryOf(entries, e).get("locked").asBoolean()));
+	}
+
+	private static JsonNode entryOf(JsonNode entries, UUID item) {
+		for (JsonNode entry : entries) {
+			if (item.toString().equals(entry.get("itemId").asString())) {
+				return entry;
+			}
+		}
+		throw new IllegalStateException("No entry for item " + item);
 	}
 }

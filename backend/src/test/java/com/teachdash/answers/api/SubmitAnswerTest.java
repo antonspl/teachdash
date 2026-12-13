@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
@@ -648,6 +649,87 @@ class SubmitAnswerTest extends AnswersApiTest {
 		// and both rows are unchanged, with the same answer, result, submitted_at and five previous_* columns
 		assertEquals(openBefore, rowState(open.student(), open.item()));
 		assertEquals(shutBefore, rowState(open.student(), shutItem));
+	}
+
+	@Test
+	@DisplayName("[answers/R2-S16] A locked item is refused after the lookup and the validation, and an open item is answered")
+	void aLockedItemIsRefusedAfterTheLookupAndTheValidationAndAnOpenItemIsAnswered() {
+		// given a logged-in student "Anna Smith" assigned to the course "English B1" (instruction "en", target "en") and to the course "Литература 9 класс" (instruction "ru") of teacher A
+		UUID teacher = createTeacher("a@example.com", TEACHER_PASSWORD);
+		UUID course = createCourse(teacher, "English B1", "en", "en");
+		UUID anna = assignedStudent(teacher, course, "Anna Smith", "anna@example.com");
+		UUID russian = createCourse(teacher, "Литература 9 класс", "ru", null);
+		assignCourse(russian, anna);
+		// and the lesson "Greetings" open for her holding the answered gap-fill items "One" to "Six", the unanswered "Eight", and the closed lesson "Shut" holding the answered "Seven"
+		UUID greetings = createLesson(teacher, course, "Greetings", 1);
+		createAccess(course, anna, greetings);
+		UUID part = createPart(teacher, greetings, "Hello", 1);
+		UUID one = answeredGapFill(teacher, part, anna, "One", 1, "cat");
+		UUID two = answeredGapFill(teacher, part, anna, "Two", 2, "cat");
+		UUID three = answeredGapFill(teacher, part, anna, "Three", 3, "cat");
+		UUID four = answeredGapFill(teacher, part, anna, "Four", 4, "cat");
+		UUID five = answeredGapFill(teacher, part, anna, "Five", 5, "cat");
+		UUID six = answeredGapFill(teacher, part, anna, "Six", 6, "cat");
+		UUID eight = createGapFillItem(teacher, part, "Eight", 7, 1, gap("cat"));
+		UUID shut = createLesson(teacher, course, "Shut", 2);
+		UUID seven = answeredGapFill(teacher, createPart(teacher, shut, "Part", 1), anna, "Seven", 1, "cat");
+		// and in the Russian course a lesson open for her holding an answered gap-fill item "Лес"
+		UUID forest = createLesson(teacher, russian, "Лес", 1);
+		createAccess(russian, anna, forest);
+		UUID forestItem = answeredGapFill(teacher, createPart(teacher, forest, "Часть", 1), anna, "Лес", 1, "кот");
+		// and homework of Anna created directly with the statuses and states of the scenario, "Six" in no homework
+		Instant now = Instant.now(clock);
+		createHomework(teacher, course, anna, null, null, null, "on review", now, one);
+		createHomework(teacher, russian, anna, null, null, null, "on review", now, forestItem);
+		createHomework(teacher, course, anna, null, null, null, "completed", now, two);
+		UUID returned = createHomework(teacher, course, anna, null, null, null, "returned", now, three, four);
+		setItemState(returned, three, "done");
+		setItemState(returned, four, "redo");
+		createHomework(teacher, course, anna, null, null, null, "new", now, five);
+		createHomework(teacher, course, anna, null, null, null, "on review", now, seven, eight);
+		TestClient client = loggedInAs("anna@example.com");
+		List<String> lockedBefore = List.of(rowState(anna, one), rowState(anna, two), rowState(anna, three),
+				rowState(anna, forestItem), rowState(anna, seven));
+
+		// when Anna submits a new valid answer to each of "One", "Two", "Three", "Лес", "Eight", "Four", "Five" and "Six", the body {"answer": 5} to "One", and a valid answer to "Seven"
+		Response submitOne = submit(client, course, greetings, one, "dog");
+		Response submitTwo = submit(client, course, greetings, two, "dog");
+		Response submitThree = submit(client, course, greetings, three, "dog");
+		Response submitForest = submit(client, russian, forest, forestItem, "пёс");
+		Response submitEight = submit(client, course, greetings, eight, "dog");
+		Response submitFour = submit(client, course, greetings, four, "dog");
+		Response submitFive = submit(client, course, greetings, five, "dog");
+		Response submitSix = submit(client, course, greetings, six, "dog");
+		Response invalidOne = submitRaw(client, course, greetings, one, "{\"answer\": 5}");
+		Response submitSeven = submit(client, course, shut, seven, "dog");
+
+		// then the first five are 409 HOMEWORK_LOCKED with no errors property and "Eight" still has no row
+		assertLocked(submitOne);
+		assertLocked(submitTwo);
+		assertLocked(submitThree);
+		assertLocked(submitForest);
+		assertLocked(submitEight);
+		assertNull(readAnswer(anna, eight));
+		// and "Four", "Five" and "Six" are 200 with their rows holding the new answer
+		for (Response response : List.of(submitFour, submitFive, submitSix)) {
+			assertEquals(200, response.statusCode(), response.asString());
+		}
+		for (UUID item : List.of(four, five, six)) {
+			assertEquals(json("[\"dog\"]"), answerOf(readAnswer(anna, item)));
+		}
+		// and the invalid body to "One" is 400 VALIDATION_FAILED (the validation comes before the lock)
+		invalidOne.then().statusCode(400).body("code", equalTo("VALIDATION_FAILED"));
+		// and "Seven" is 404 NOT_FOUND (the lookup comes before the lock)
+		assertNotFoundResponse(submitSeven);
+		// and the rows of "One", "Two", "Three", "Лес" and "Seven" are unchanged
+		assertEquals(lockedBefore, List.of(rowState(anna, one), rowState(anna, two), rowState(anna, three),
+				rowState(anna, forestItem), rowState(anna, seven)));
+	}
+
+	private UUID answeredGapFill(UUID teacher, UUID part, UUID student, String title, int position, String accepted) {
+		UUID item = createGapFillItem(teacher, part, title, position, 1, gap(accepted));
+		createAnswer(student, item, "correct", "[\"" + accepted + "\"]");
+		return item;
 	}
 
 	private String rowState(UUID student, UUID item) {
