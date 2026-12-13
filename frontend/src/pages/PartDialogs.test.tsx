@@ -144,6 +144,10 @@ function backend(routes: Record<string, Route> = {}) {
     if (key.startsWith(`GET ${PARTS}/`) && key.endsWith('/items')) {
       return Promise.resolve(json([]))
     }
+    // The delete dialogs' affected-student count: no student, so the dialog looks as before.
+    if (key.startsWith('GET ') && key.endsWith('/delete-impact')) {
+      return Promise.resolve(json({ affectedStudents: 0 }))
+    }
     return Promise.resolve(problem(500, 'INTERNAL_ERROR'))
   })
 }
@@ -1179,7 +1183,12 @@ test('[web-content-structure/R12-S6] The delete dialog is locked while the reque
   )
   expect(screen.getByRole('dialog')).toBeTruthy()
   expect(titles()).toEqual(['Vocabulary', 'Quiz'])
-  expect(within(main()).queryByRole('status')).toBeNull()
+  // The page's status above the list: the dialog's own count region does not count.
+  expect(
+    within(main())
+      .queryAllByRole('status')
+      .filter((status) => !dialog.contains(status)),
+  ).toEqual([])
 })
 
 test('[web-content-structure/R12-S7] A part that is already gone', async () => {
@@ -1524,4 +1533,678 @@ test('[web-content-structure/R9-S36] A part moved by keyboard from a head shown 
   fireEvent.click(button('Up: Quiz'))
   await waitFor(() => expect(calls('GET', PARTS)).toHaveLength(3))
   expect(headButton('Delete', 'Dialogues')).toBeNull()
+})
+
+// The affected-student count in the part delete dialog (R13-R15).
+
+const IMPACT = (id: string) => `${PARTS}/${id}/delete-impact`
+
+function impactCalls() {
+  return fetchMock.mock.calls.filter((call: unknown[]) =>
+    String(call[0]).endsWith('/delete-impact'),
+  )
+}
+
+function deleteCalls() {
+  return fetchMock.mock.calls.filter(
+    (call: unknown[]) =>
+      (call[1] as RequestInit | undefined)?.method === 'DELETE',
+  )
+}
+
+function partLine(count: number) {
+  return count === 1
+    ? '1\u00a0student loses access to this part, and the answers in it are deleted.'
+    : `${count}\u00a0students lose access to this part, and the answers in it are deleted.`
+}
+
+function paragraphs(dialog: HTMLElement) {
+  return [...dialog.querySelectorAll('p')].map((p) => p.textContent)
+}
+
+function keepOf(dialog: HTMLElement) {
+  return within(dialog).getByRole<HTMLButtonElement>('button', {
+    name: en.parts.delete.cancel,
+  })
+}
+
+function confirmOf(dialog: HTMLElement) {
+  return within(dialog).getByRole<HTMLButtonElement>('button', {
+    name: /^(Delete part|Deleting…)$/,
+  })
+}
+
+function lineOf(dialog: HTMLElement) {
+  return within(dialog).getByRole('status').textContent
+}
+
+// Lets every answer that has arrived run to its end.
+function settle() {
+  return act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
+}
+
+// Count requests that wait until the test answers them, one entry per request.
+function heldCounts() {
+  const answers: Array<(response: Response | Promise<Response>) => void> = []
+  const signals: Array<AbortSignal | null | undefined> = []
+  return {
+    route: ((init: RequestInit) => {
+      signals.push(init.signal)
+      return new Promise<Response>((resolve) => answers.push(resolve))
+    }) as Route,
+    answer: async (index: number, response: Response | Promise<Response>) => {
+      answers[index](response)
+      await settle()
+    },
+    signals,
+    get sent() {
+      return answers.length
+    },
+  }
+}
+
+async function confirmAndWaitBusy(dialog: HTMLElement) {
+  fireEvent.click(confirmOf(dialog))
+  await within(dialog).findByRole('button', {
+    name: en.parts.delete.confirming,
+  })
+}
+
+test('[web-content-structure/R13-S1] While the count loads the dialog says so and Delete stays enabled', async () => {
+  setStored(vocabulary(), quiz())
+  const counts = heldCounts()
+  backend({ [`GET ${IMPACT('p3')}`]: counts.route })
+  open()
+  await outline()
+  const { dialog } = await openDelete('Quiz')
+
+  expect(impactCalls()).toHaveLength(1)
+  expect(calls('GET', IMPACT('p3'))).toHaveLength(1)
+  expect(deleteCalls()).toHaveLength(0)
+  expect(paragraphs(dialog)).toEqual([
+    en.parts.delete.body,
+    en.deleteImpact.loading,
+  ])
+  const [body, line] = [...dialog.querySelectorAll('p')]
+  expect(line.className).toBe(body.className)
+  expect(line.parentElement?.getAttribute('role')).toBe('status')
+  expect(line.parentElement?.querySelector('svg')).toBeNull()
+  expect(within(dialog).queryByRole('alert')).toBeNull()
+  const confirm = confirmOf(dialog)
+  expect(
+    line.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(confirm.disabled).toBe(false)
+  expect(confirm.getAttribute('aria-busy')).toBeNull()
+  await focusIs(() => keepOf(dialog))
+  expect([...dialog.querySelectorAll('[class*="danger"]')]).toEqual([confirm])
+})
+
+test('[web-content-structure/R13-S2] The count is shown in the line', async () => {
+  setStored(vocabulary(), quiz())
+  const counts = heldCounts()
+  backend({ [`GET ${IMPACT('p3')}`]: counts.route })
+  open()
+  await outline()
+  const { dialog } = await openDelete('Quiz')
+  await focusIs(() => keepOf(dialog))
+
+  await counts.answer(0, json({ affectedStudents: 3 }))
+
+  expect(lineOf(dialog)).toBe(partLine(3))
+  expect(paragraphs(dialog)).toEqual([en.parts.delete.body, partLine(3)])
+  expect(
+    within(dialog).getByRole('heading', { name: 'Delete “Quiz”?' }),
+  ).toBeTruthy()
+  expect(confirmOf(dialog).disabled).toBe(false)
+  expect(focused()).toBe(keepOf(dialog))
+})
+
+test('[web-content-structure/R13-S3] One student and several students in English', async () => {
+  setStored(vocabulary(), quiz())
+  const answers = [1, 2]
+  backend({
+    [`GET ${IMPACT('p3')}`]: () =>
+      json({ affectedStudents: answers[impactCalls().length - 1] }),
+  })
+  open()
+  await outline()
+  for (const count of answers) {
+    const { dialog } = await openDelete('Quiz')
+    await waitFor(() => expect(lineOf(dialog)).toBe(partLine(count)))
+    fireEvent.click(keepOf(dialog))
+    await noDialog()
+  }
+  expect(partLine(1)).toBe(
+    '1\u00a0student loses access to this part, and the answers in it are deleted.',
+  )
+})
+
+test('[web-content-structure/R13-S4] The Russian plural forms', async () => {
+  const { default: i18n } = await import('../i18n')
+  await i18n.changeLanguage('ru')
+  try {
+    const forms: Array<[number, string]> = [
+      [1, 'ученик потеряет'],
+      [21, 'ученик потеряет'],
+      [2, 'ученика потеряют'],
+      [3, 'ученика потеряют'],
+      [4, 'ученика потеряют'],
+      [22, 'ученика потеряют'],
+      [5, 'учеников потеряют'],
+      [11, 'учеников потеряют'],
+      [12, 'учеников потеряют'],
+      [14, 'учеников потеряют'],
+    ]
+    const answers: Array<() => Response | Promise<Response>> = [
+      ...forms.map(
+        ([count]) =>
+          () =>
+            json({ affectedStudents: count }),
+      ),
+      () => new Promise<Response>(() => undefined),
+      () => problem(500, 'INTERNAL_ERROR'),
+    ]
+    setStored(item('p1', 'Словарь', 1), item('p3', 'Тест', 2))
+    backend({
+      'GET teacher/courses/c1/lessons': () =>
+        json([item('l1', 'Приветствия', 1)]),
+      [`GET ${IMPACT('p3')}`]: () => answers[impactCalls().length - 1](),
+    })
+    open()
+    await screen.findByRole('list', { name: 'Части' })
+    const expected = [
+      ...forms.map(
+        ([count, words]) =>
+          `${count}\u00a0${words} доступ к части, а ответы в ней будут удалены.`,
+      ),
+      'Подсчёт учеников…',
+      'Не удалось подсчитать учеников, которые это видят.',
+    ]
+    for (const text of expected) {
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Удалить: Тест' }),
+      )
+      const dialog = await screen.findByRole('dialog')
+      await waitFor(() => expect(lineOf(dialog)).toBe(text))
+      expect(dialog.textContent).not.toMatch(/[A-Za-z]/)
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: 'Оставить часть' }),
+      )
+      await noDialog()
+    }
+  } finally {
+    await i18n.changeLanguage('en')
+  }
+})
+
+test('[web-content-structure/R13-S5] No affected student, no line', async () => {
+  setStored(vocabulary(), quiz())
+  backend()
+  open()
+  await outline()
+  const { dialog } = await openDelete('Quiz')
+
+  await waitFor(() =>
+    expect(paragraphs(dialog)).toEqual([en.parts.delete.body]),
+  )
+  expect(calls('GET', IMPACT('p3'))).toHaveLength(1)
+  expect(within(dialog).getByRole('status').childNodes).toHaveLength(0)
+  expect(confirmOf(dialog).disabled).toBe(false)
+  await focusIs(() => keepOf(dialog))
+})
+
+test('[web-content-structure/R13-S6] A failed count says so and does not block the delete', async () => {
+  const failures: Array<[string, () => Response | Promise<Response>]> = [
+    ['500', () => problem(500, 'INTERNAL_ERROR')],
+    ['403', () => problem(403, 'FORBIDDEN')],
+    ['network', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['{}', () => json({})],
+    ['-1', () => json({ affectedStudents: -1 })],
+    ['"3"', () => json({ affectedStudents: '3' })],
+    ['1.5', () => json({ affectedStudents: 1.5 })],
+  ]
+  for (const [name, failure] of failures) {
+    setStored(vocabulary(), dialogues(), quiz())
+    backend({
+      [`GET ${IMPACT('p2')}`]: failure,
+      [DELETE('p2')]: removing('p2'),
+    })
+    const view = open()
+    await outline()
+    const { dialog } = await openDelete('Dialogues')
+
+    await waitFor(() =>
+      expect(lineOf(dialog), name).toBe(en.deleteImpact.failed),
+    )
+    const [body, line] = [...dialog.querySelectorAll('p')]
+    expect(line.className).toBe(body.className)
+    expect(line.parentElement?.querySelector('svg')).toBeNull()
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+    expect([...dialog.querySelectorAll('[class*="danger"]')]).toEqual([
+      confirmOf(dialog),
+    ])
+    await settle()
+    expect(impactCalls(), name).toHaveLength(1)
+    expect(confirmOf(dialog).disabled).toBe(false)
+    expect(focused()).toBe(keepOf(dialog))
+
+    fireEvent.click(confirmOf(dialog))
+    await noDialog()
+    expect(deleteCalls()).toHaveLength(1)
+    expect(within(main()).getByRole('status').textContent).toBe(
+      'Part “Dialogues” deleted.',
+    )
+    await focusIs(() => head('Quiz'))
+    view.unmount()
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R13-S7] The line is announced once in a polite status region', async () => {
+  const runs: Array<[string, () => Response, string]> = [
+    ['count', () => json({ affectedStudents: 3 }), partLine(3)],
+    ['failed', () => problem(500, 'INTERNAL_ERROR'), en.deleteImpact.failed],
+    ['zero', () => json({ affectedStudents: 0 }), ''],
+  ]
+  for (const [name, answer, text] of runs) {
+    setStored(vocabulary(), quiz())
+    const counts = heldCounts()
+    backend({ [`GET ${IMPACT('p3')}`]: counts.route })
+    const view = open()
+    await outline()
+    const { dialog } = await openDelete('Quiz')
+    expect(screen.getByRole('dialog', { name: 'Delete “Quiz”?' })).toBe(dialog)
+    expect(dialog.hasAttribute('aria-describedby')).toBe(false)
+    const [region] = within(dialog).getAllByRole('status')
+    expect(within(dialog).getAllByRole('status')).toHaveLength(1)
+    expect(region.textContent).toBe(en.deleteImpact.loading)
+    expect(region.getAttribute('aria-live')).not.toBe('assertive')
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+    await focusIs(() => keepOf(dialog))
+    const texts: string[] = []
+    const observer = new MutationObserver(() => texts.push(region.textContent))
+    observer.observe(region, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    })
+
+    await counts.answer(0, answer())
+    await settle()
+    observer.disconnect()
+
+    expect(texts, name).toEqual([text])
+    expect(within(dialog).getAllByRole('status')).toEqual([region])
+    expect(region.textContent).toBe(text)
+    if (name === 'zero') expect(region.querySelector('p')).toBeNull()
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+    expect(focused()).toBe(keepOf(dialog))
+    view.unmount()
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R14-S1] Delete pressed while the count loads, and the delete succeeds', async () => {
+  for (const run of ['count after', '404 after', '404 while held']) {
+    setStored(vocabulary(), dialogues(), quiz())
+    const counts = heldCounts()
+    const removal = held()
+    backend({
+      [`GET ${IMPACT('p2')}`]: counts.route,
+      [DELETE('p2')]: () => removal.response as unknown as Response,
+    })
+    const view = open()
+    await outline()
+    const { dialog } = await openDelete('Dialogues')
+    await confirmAndWaitBusy(dialog)
+    if (run === '404 while held') {
+      await counts.answer(0, problem(404, 'NOT_FOUND'))
+    }
+    expect(lineOf(dialog), run).toBe(en.deleteImpact.loading)
+
+    await removal.release(removing('p2')({}) as Response)
+    await noDialog()
+    if (run === 'count after') {
+      await counts.answer(0, json({ affectedStudents: 3 }))
+    }
+    if (run === '404 after') {
+      await counts.answer(0, problem(404, 'NOT_FOUND'))
+    }
+    await settle()
+
+    expect(deleteCalls(), run).toHaveLength(1)
+    expect(titles()).toEqual(['Vocabulary', 'Quiz'])
+    expect(within(main()).getByRole('status').textContent).toBe(
+      'Part “Dialogues” deleted.',
+    )
+    expect(screen.queryByText(en.parts.errors.gone)).toBeNull()
+    expect(screen.queryByText(partLine(3))).toBeNull()
+    await focusIs(() => head('Quiz'))
+    view.unmount()
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R14-S2] Delete pressed while the count loads, and the delete fails', async () => {
+  const runs: Array<[string, () => Response, string]> = [
+    ['count while deleting', () => json({ affectedStudents: 3 }), partLine(3)],
+    [
+      '500 while deleting',
+      () => problem(500, 'INTERNAL_ERROR'),
+      en.deleteImpact.failed,
+    ],
+    [
+      'count after the failure',
+      () => json({ affectedStudents: 3 }),
+      partLine(3),
+    ],
+  ]
+  for (const [run, answer, text] of runs) {
+    setStored(vocabulary(), dialogues(), quiz())
+    const counts = heldCounts()
+    const removal = held()
+    let removals = 0
+    backend({
+      [`GET ${IMPACT('p2')}`]: counts.route,
+      [DELETE('p2')]: () =>
+        ++removals === 1
+          ? (removal.response as unknown as Response)
+          : problem(500, 'INTERNAL_ERROR'),
+    })
+    const view = open()
+    await outline()
+    const { dialog } = await openDelete('Dialogues')
+    await confirmAndWaitBusy(dialog)
+    if (run !== 'count after the failure') {
+      await counts.answer(0, answer())
+    }
+    expect(lineOf(dialog), run).toBe(en.deleteImpact.loading)
+
+    await removal.release(problem(500, 'INTERNAL_ERROR'))
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(
+      en.errors.INTERNAL_ERROR,
+    )
+    await focusIs(() => keepOf(dialog))
+    if (run === 'count after the failure') {
+      expect(lineOf(dialog)).toBe(en.deleteImpact.loading)
+      await counts.answer(0, answer())
+    }
+    await waitFor(() => expect(lineOf(dialog), run).toBe(text))
+    const line = within(dialog).getByRole('status')
+    const banner = within(dialog).getByRole('alert')
+    const body = within(dialog).getByText(en.parts.delete.body)
+    expect(
+      body.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      line.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      banner.compareDocumentPosition(confirmOf(dialog)) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(confirmOf(dialog).disabled).toBe(false)
+    expect(focused()).toBe(keepOf(dialog))
+
+    fireEvent.click(confirmOf(dialog))
+    await waitFor(() => expect(deleteCalls()).toHaveLength(2))
+    await settle()
+    expect(impactCalls()).toHaveLength(1)
+    view.unmount()
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R14-S3] A count 404 held during a failed delete runs the gone path once', async () => {
+  setStored(vocabulary(), dialogues(), quiz())
+  const counts = heldCounts()
+  const removal = held()
+  backend({
+    [`GET ${IMPACT('p2')}`]: counts.route,
+    [DELETE('p2')]: () => removal.response as unknown as Response,
+  })
+  open()
+  await outline()
+  const { dialog } = await openDelete('Dialogues')
+  await confirmAndWaitBusy(dialog)
+  // the part was deleted in another tab
+  stored = numbered(stored.filter((part) => part.id !== 'p2'))
+  await counts.answer(0, problem(404, 'NOT_FOUND'))
+  expect(screen.queryByText(en.parts.errors.gone)).toBeNull()
+
+  await removal.release(problem(500, 'INTERNAL_ERROR'))
+
+  await noDialog()
+  expect((await within(main()).findByRole('alert')).textContent).toBe(
+    en.parts.errors.gone,
+  )
+  await waitFor(() => expect(calls('GET', PARTS)).toHaveLength(2))
+  expect(screen.getAllByText(en.parts.errors.gone)).toHaveLength(1)
+  expect(screen.queryByText(en.errors.INTERNAL_ERROR)).toBeNull()
+  expect(deleteCalls()).toHaveLength(1)
+  expect(titles()).toEqual(['Vocabulary', 'Quiz'])
+  await focusIs(() => head('Quiz'))
+})
+
+test('[web-content-structure/R14-S4] A delete answered 404 runs one gone flow', async () => {
+  for (const run of ['count 404 after', 'count 404 while held']) {
+    setStored(vocabulary(), dialogues(), quiz())
+    const counts = heldCounts()
+    const removal = held()
+    backend({
+      [`GET ${IMPACT('p2')}`]: counts.route,
+      [DELETE('p2')]: () => removal.response as unknown as Response,
+    })
+    const view = open()
+    await outline()
+    const { dialog } = await openDelete('Dialogues')
+    await confirmAndWaitBusy(dialog)
+    stored = numbered(stored.filter((part) => part.id !== 'p2'))
+    if (run === 'count 404 while held') {
+      await counts.answer(0, problem(404, 'NOT_FOUND'))
+    }
+    await removal.release(problem(404, 'NOT_FOUND'))
+    await noDialog()
+    if (run === 'count 404 after') {
+      await counts.answer(0, problem(404, 'NOT_FOUND'))
+    }
+    expect((await within(main()).findByRole('alert')).textContent).toBe(
+      en.parts.errors.gone,
+    )
+    await settle()
+    expect(screen.getAllByText(en.parts.errors.gone), run).toHaveLength(1)
+    expect(calls('GET', PARTS), run).toHaveLength(2)
+    expect(titles()).toEqual(['Vocabulary', 'Quiz'])
+    view.unmount()
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R14-S5] A count that answers after the dialog closed is dropped', async () => {
+  for (const close of ['keep', 'escape', 'close']) {
+    for (const late of ['count', '404']) {
+      setStored(vocabulary(), dialogues(), quiz())
+      const counts = heldCounts()
+      backend({ [`GET ${IMPACT('p2')}`]: counts.route })
+      const view = open()
+      await outline()
+      const { dialog, opener } = await openDelete('Dialogues')
+      if (close === 'keep') fireEvent.click(keepOf(dialog))
+      if (close === 'escape') escape()
+      if (close === 'close') {
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: en.ui.closeDialog }),
+        )
+      }
+      await noDialog()
+      expect(counts.signals[0]?.aborted, close).toBe(true)
+
+      await counts.answer(
+        0,
+        late === 'count'
+          ? json({ affectedStudents: 3 })
+          : problem(404, 'NOT_FOUND'),
+      )
+
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(within(main()).queryByRole('alert')).toBeNull()
+      expect(within(main()).queryByRole('status')).toBeNull()
+      expect(deleteCalls()).toHaveLength(0)
+      expect(calls('GET', PARTS)).toHaveLength(1)
+      expect(titles()).toEqual(['Vocabulary', 'Dialogues', 'Quiz'])
+      await focusIs(() => opener)
+      view.unmount()
+      cleanup()
+      fetchMock.mockReset()
+    }
+  }
+})
+
+test('[web-content-structure/R14-S6] A stale answer never shows in another dialog', async () => {
+  for (const first of ['count', '404']) {
+    setStored(vocabulary(), quiz())
+    const vocabularyCounts = heldCounts()
+    const quizCounts = heldCounts()
+    backend({
+      [`GET ${IMPACT('p1')}`]: vocabularyCounts.route,
+      [`GET ${IMPACT('p3')}`]: quizCounts.route,
+    })
+    const view = open()
+    await outline()
+    const one = await openDelete('Vocabulary')
+    fireEvent.click(keepOf(one.dialog))
+    await noDialog()
+    const { dialog } = await openDelete('Quiz')
+
+    await vocabularyCounts.answer(
+      0,
+      first === 'count'
+        ? json({ affectedStudents: 3 })
+        : problem(404, 'NOT_FOUND'),
+    )
+    expect(screen.getByRole('dialog')).toBe(dialog)
+    expect(lineOf(dialog)).toBe(en.deleteImpact.loading)
+    await quizCounts.answer(0, json({ affectedStudents: 1 }))
+
+    expect(lineOf(dialog)).toBe(partLine(1))
+    expect(vocabularyCounts.sent + quizCounts.sent).toBe(2)
+    expect(screen.queryByText(partLine(3))).toBeNull()
+    expect(screen.queryByText(en.parts.errors.gone)).toBeNull()
+    expect(within(main()).queryByRole('alert')).toBeNull()
+    expect(titles()).toEqual(['Vocabulary', 'Quiz'])
+    expect(calls('GET', PARTS)).toHaveLength(1)
+    view.unmount()
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R14-S7] Reopening the same dialog reads the count again', async () => {
+  for (const run of ['answered', 'still held']) {
+    setStored(vocabulary(), quiz())
+    const counts = heldCounts()
+    backend({ [`GET ${IMPACT('p3')}`]: counts.route })
+    const view = open()
+    await outline()
+    let { dialog } = await openDelete('Quiz')
+    if (run === 'answered') {
+      await counts.answer(0, json({ affectedStudents: 3 }))
+      expect(lineOf(dialog)).toBe(partLine(3))
+    }
+    fireEvent.click(keepOf(dialog))
+    await noDialog()
+    ;({ dialog } = await openDelete('Quiz'))
+
+    expect(counts.sent).toBe(2)
+    expect(lineOf(dialog)).toBe(en.deleteImpact.loading)
+    if (run === 'still held') {
+      await counts.answer(0, json({ affectedStudents: 3 }))
+      expect(lineOf(dialog)).toBe(en.deleteImpact.loading)
+    }
+    await counts.answer(1, json({ affectedStudents: 0 }))
+    expect(paragraphs(dialog)).toEqual([en.parts.delete.body])
+    expect(lineOf(dialog)).toBe('')
+    view.unmount()
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-structure/R15-S2] A part whose count answers 404 is already gone', async () => {
+  // "Dialogues" was deleted in another tab
+  setStored(vocabulary(), dialogues(), quiz())
+  backend({
+    [`GET ${IMPACT('p2')}`]: () => {
+      stored = numbered(stored.filter((part) => part.id !== 'p2'))
+      return problem(404, 'NOT_FOUND')
+    },
+  })
+  const view = open()
+  await outline()
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Delete: Dialogues' }),
+  )
+
+  await noDialog()
+  expect((await within(main()).findByRole('alert')).textContent).toBe(
+    en.parts.errors.gone,
+  )
+  await waitFor(() => expect(calls('GET', PARTS)).toHaveLength(2))
+  expect(deleteCalls()).toHaveLength(0)
+  expect(titles()).toEqual(['Vocabulary', 'Quiz'])
+  await focusIs(() => head('Quiz'))
+  view.unmount()
+  cleanup()
+
+  // the whole lesson is gone: the reloaded list answers 404
+  setStored(vocabulary(), dialogues())
+  let lists = 0
+  backend({
+    [`GET ${IMPACT('p2')}`]: () => problem(404, 'NOT_FOUND'),
+    [`GET ${PARTS}`]: () =>
+      ++lists === 1 ? json(stored) : problem(404, 'NOT_FOUND'),
+  })
+  open()
+  await outline()
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Delete: Dialogues' }),
+  )
+  expect(await screen.findByText(en.parts.lessonNotFound)).toBeTruthy()
+  expect(deleteCalls()).toHaveLength(0)
+  await focusIs(h1)
+})
+
+test('[web-content-structure/R15-S5] The session ends during the count read', async () => {
+  setStored(vocabulary(), quiz())
+  const counts = heldCounts()
+  backend({ [`GET ${IMPACT('p3')}`]: counts.route })
+  open()
+  await outline()
+  const { dialog } = await openDelete('Quiz')
+  const failedShown: boolean[] = []
+  const observer = new MutationObserver(() =>
+    failedShown.push(
+      document.body.textContent?.includes(en.deleteImpact.failed) ?? false,
+    ),
+  )
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+  })
+  expect(lineOf(dialog)).toBe(en.deleteImpact.loading)
+
+  await counts.answer(0, problem(401, 'UNAUTHENTICATED'))
+
+  expect(await screen.findByText(en.login.sessionEnded)).toBeTruthy()
+  expect(screen.getByRole('heading', { name: en.login.title })).toBeTruthy()
+  observer.disconnect()
+  expect(failedShown).not.toContain(true)
+  expect(deleteCalls()).toHaveLength(0)
 })

@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../api/client'
+import { lessonDeleteImpact } from '../api/deleteImpact'
 import {
   createLesson,
   deleteLesson,
@@ -14,6 +15,8 @@ import { StatusMessage } from '../ui/StatusMessage'
 import { Text } from '../ui/Text'
 import { TextInput } from '../ui/TextInput'
 import { useFieldErrors } from '../ui/useFieldErrors'
+import { DeleteImpactLine } from './DeleteImpactLine'
+import { useDeleteImpact, type DeleteImpactRead } from './useDeleteImpact'
 import { useRefocusAfterError, useSubmit } from './useSubmit'
 
 // One Title field and no title rules of its own: the backend's codes are shown under it.
@@ -173,7 +176,9 @@ export function RenameLessonDialog({
   )
 }
 
-// A plain confirmation: the safe choice first and focused, the danger button after it.
+// A confirmation: the safe choice first and focused, the danger button after it. With `impact`
+// the dialog reads the affected-student count when it opens and shows it after the body; the
+// count never blocks the delete, and its 404 is the same `onGone` as the delete's.
 export function DeleteDialog({
   heading,
   body,
@@ -181,6 +186,7 @@ export function DeleteDialog({
   confirmLabel,
   busyLabel,
   opener,
+  impact,
   send,
   onCancel,
   onGone,
@@ -191,23 +197,43 @@ export function DeleteDialog({
   confirmLabel: string
   busyLabel: string
   opener: HTMLElement
+  impact: { read: DeleteImpactRead; pluralKey: string }
+  // Resolves when the delete succeeded; the owner then closes (unmounts) the dialog.
   send: () => Promise<void>
   onCancel: () => void
   onGone: () => void
 }) {
   const keep = useRef<HTMLButtonElement>(null)
   const { error, submitting, inFlight, run } = useSubmit()
+  const count = useDeleteImpact(impact.read, onGone)
   // The delete button leaves focus when it is disabled; bring it back into the dialog.
   useRefocusAfterError(keep, error, submitting)
 
-  function onConfirm() {
-    void run(send, (failure) => {
-      if (failure instanceof ApiError && failure.status === 404) {
-        onGone()
-        return true
-      }
-      return false
-    })
+  async function onConfirm() {
+    if (inFlight.current) {
+      return
+    }
+    // The count's answer waits while the delete runs. A success or a 404 closes the dialog and
+    // drops it; any other end of the run leaves the dialog open and lets it show.
+    let closes = false
+    count.hold()
+    await run(
+      async () => {
+        await send()
+        closes = true
+      },
+      (failure) => {
+        if (failure instanceof ApiError && failure.status === 404) {
+          closes = true
+          onGone()
+          return true
+        }
+        return false
+      },
+    )
+    if (!closes) {
+      count.release()
+    }
   }
 
   return (
@@ -224,6 +250,7 @@ export function DeleteDialog({
       busy={submitting}
     >
       <Text>{body}</Text>
+      <DeleteImpactLine impact={count.impact} pluralKey={impact.pluralKey} />
       {error ? <StatusMessage tone="danger">{error}</StatusMessage> : null}
       <DialogActions>
         <Button
@@ -238,7 +265,7 @@ export function DeleteDialog({
           variant="danger"
           busy={submitting}
           busyLabel={busyLabel}
-          onClick={onConfirm}
+          onClick={() => void onConfirm()}
         >
           {confirmLabel}
         </Button>
@@ -271,6 +298,10 @@ export function DeleteLessonDialog({
       confirmLabel={t('lessons.delete.confirm')}
       busyLabel={t('lessons.delete.confirming')}
       opener={opener}
+      impact={{
+        read: (signal) => lessonDeleteImpact(courseId, lesson.id, signal),
+        pluralKey: 'lessons.delete.impact',
+      }}
       send={async () => {
         await deleteLesson(courseId, lesson.id)
         onDeleted()

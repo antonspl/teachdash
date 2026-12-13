@@ -336,6 +336,10 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the course page and 
           body: JSON.stringify({ status: 409, code: 'LESSON_LIMIT_REACHED' }),
         }),
   )
+  // The delete dialog's affected-student count: no student, so the dialog looks as before.
+  await page.route('**/delete-impact', (route) =>
+    route.fulfill({ json: { affectedStudents: 0 } }),
+  )
   await page.goto('/teacher/courses/c1')
   await expect(
     page.getByRole('table', { name: ru.lessons.tableLabel }),
@@ -407,6 +411,10 @@ test('[web-client/R15-S6] Russian pages fit a phone screen: the lesson page and 
           ],
         })
       : route.fulfill(problem(409, 'PART_LIMIT_REACHED')),
+  )
+  // The delete dialog's affected-student count: no student, so the dialog looks as before.
+  await page.route('**/delete-impact', (route) =>
+    route.fulfill({ json: { affectedStudents: 0 } }),
   )
   await page.goto('/teacher/courses/c1/lessons/l1')
   await expect(

@@ -174,6 +174,10 @@ async function mockCourse(page: Page, titles: string[]) {
   await page.route('**/api/teacher/courses/c1/students', (route) =>
     route.fulfill({ json: [] }),
   )
+  // The delete dialog's affected-student count: no student, so the dialog looks as before.
+  await page.route('**/delete-impact', (route) =>
+    route.fulfill({ json: { affectedStudents: 0 } }),
+  )
   await page.route('**/api/teacher/courses/c1', (route) =>
     route.fulfill({
       json: {
@@ -494,4 +498,173 @@ test('[web-content-structure/R8-S4] The page works at 200% zoom', async ({
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
   }
+})
+
+// The delete dialog's count line (R13): a count answered by `answer`, or held until released.
+async function routeCount(page: Page) {
+  let answer: 'count' | 'failed' | 'held' = 'count'
+  let release: () => void = () => undefined
+  await page.route(
+    '**/api/teacher/courses/c1/lessons/*/delete-impact',
+    async (route) => {
+      if (answer === 'held') {
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+      }
+      await route
+        .fulfill(
+          answer === 'failed'
+            ? problemBody(500, 'INTERNAL_ERROR')
+            : { json: { affectedStudents: 3 } },
+        )
+        .catch(() => undefined)
+    },
+  )
+  return {
+    set: (next: 'count' | 'failed' | 'held') => {
+      answer = next
+    },
+    release: () => release(),
+  }
+}
+
+test('[web-content-structure/R13-S8] The lesson count line fits a phone in both languages', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockCourse(page, [longTitle, 'Short'])
+  const count = await routeCount(page)
+  for (const code of ['ru', 'en'] as const) {
+    const copy = code === 'ru' ? ru : en
+    if (code === 'ru') await chooseLanguage(page, 'ru')
+    else await chooseLanguage(page, 'en')
+    for (const run of ['count', 'failed'] as const) {
+      const where = `${code} ${run}`
+      count.set(run)
+      await page.setViewportSize({ width: 360, height: 800 })
+      await page.goto('/teacher/courses/c1')
+      await page
+        .getByRole('button', {
+          name: `${copy.lessons.delete.action}: ${longTitle}`,
+        })
+        .click()
+      const dialog = page.getByRole('dialog')
+      const line = dialog.getByRole('status')
+      await expect(line, where).toHaveText(
+        run === 'count'
+          ? copy.lessons.delete.impact_other.replace('{{count, number}}', '3')
+          : copy.deleteImpact.failed,
+      )
+      await expectDialogFits(page, where)
+      await expectStacked(
+        page,
+        copy.lessons.delete.cancel,
+        copy.lessons.delete.confirm,
+      )
+      // the line wraps and is never cut
+      const text = await line.locator('p').evaluate((node) => {
+        const style = getComputedStyle(node)
+        return {
+          clipped: node.scrollWidth > node.clientWidth + 1,
+          nowrap: style.whiteSpace === 'nowrap',
+          ellipsis: style.textOverflow === 'ellipsis',
+          lines: Math.round(
+            node.getBoundingClientRect().height / parseFloat(style.lineHeight),
+          ),
+        }
+      })
+      expect(text.clipped, where).toBe(false)
+      expect(text.nowrap, where).toBe(false)
+      expect(text.ellipsis, where).toBe(false)
+      if (run === 'count') expect(text.lines, where).toBeGreaterThan(1)
+
+      // shorter than the dialog: it scrolls inside itself and its last button can be reached
+      await page.setViewportSize({ width: 360, height: 400 })
+      const box = (await dialog.boundingBox())!
+      expect(box.y + box.height, `${where}: bottom at 400`).toBeLessThanOrEqual(
+        400,
+      )
+      const last = dialog.getByRole('button').last()
+      await last.scrollIntoViewIfNeeded()
+      await expect(last, where).toBeInViewport()
+      expect(await horizontalOverflow(page), where).toBeLessThanOrEqual(0)
+      await dialog
+        .getByRole('button', { name: copy.lessons.delete.cancel })
+        .click()
+      await expect(dialog).toHaveCount(0)
+    }
+  }
+})
+
+test('[web-content-structure/R13-S9] Keyboard and focus in the lesson delete dialog do not change with the count', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+  isMobile,
+}) => {
+  test.skip(
+    browserName === 'webkit' && isMobile,
+    'Mobile WebKit emulation moves no focus with the Tab key',
+  )
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  await mockCourse(page, ['Greetings', 'Short'])
+  const count = await routeCount(page)
+  let deletes = 0
+  page.on('request', (request) => {
+    if (request.method() === 'DELETE') deletes += 1
+  })
+  for (const run of ['held', 'answered'] as const) {
+    count.set('held')
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto('/teacher/courses/c1')
+    const opener = page.getByRole('button', { name: 'Delete: Short' })
+    await opener.focus()
+    await page.keyboard.press('Enter')
+    const dialog = page.getByRole('dialog')
+    const keep = dialog.getByRole('button', { name: en.lessons.delete.cancel })
+    const line = dialog.getByRole('status')
+    await expect(keep, run).toBeFocused()
+    await expect(line).toHaveText(en.deleteImpact.loading)
+    if (run === 'answered') {
+      count.release()
+      await expect(line).toHaveText(
+        en.lessons.delete.impact_other.replace('{{count, number}}', '3'),
+      )
+      await expect(keep, run).toBeFocused()
+    }
+
+    // Tab: from "Keep lesson" to "Delete lesson", then round the dialog; the line takes no
+    // focus and Tab never reaches the page behind
+    const seen: string[] = []
+    for (let step = 0; step < 8; step++) {
+      await page.keyboard.press(tabKey(browserName))
+      seen.push(
+        await page.evaluate(() => {
+          const el = document.activeElement as HTMLElement | null
+          if (el === document.body) return 'BODY'
+          if (el?.closest('dialog') === null) return 'OUTSIDE'
+          if (el?.closest('[role="status"]')) return 'LINE'
+          return el?.getAttribute('aria-label') ?? el?.textContent?.trim() ?? ''
+        }),
+      )
+    }
+    expect(seen[0], run).toBe(en.lessons.delete.confirm)
+    expect(seen, run).not.toContain('OUTSIDE')
+    expect(seen, run).not.toContain('LINE')
+
+    // Escape closes the idle dialog, also while the count loads
+    await keep.focus()
+    if (run === 'held') {
+      await expect(line).toHaveText(en.deleteImpact.loading)
+    }
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(opener, run).toBeFocused()
+    count.release()
+  }
+  expect(deletes).toBe(0)
 })
