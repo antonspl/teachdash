@@ -40,5 +40,5 @@
 
 #### Scenario: item-label-pictures/R4-S8 The mode does not change the rule
 - **GIVEN** a logged-in student with a lesson open for them holding three label-pictures items with the same two pictures labelled "cat" and "dog" and the extra label "bird", in the modes "type", "pick" and "drag" (the "type" item without the extra label)
-- **WHEN** the student submits `{"answer": ["Cat", " DOG "]}`, `{"answer": ["cat", "bird"]}`, `{"answer": [null, "dog"]}` and `{"answer": ["cat", "q" repeated 101 times]}` to each of the three items
+- **WHEN** the student submits `{"answer": ["Cat", " DOG "]}`, `{"answer": ["cat", "bird"]}`, `{"answer": [null, "dog"]}` and `{"answer": ["cat", "q" repeated 101 times]}` to each of the three items, and then reads the answers of the lesson
 - **THEN** for each item the four responses are 200 with the result `correct`, 200 with `wrong`, 200 with `wrong` and 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "answer[1]", code: "TOO_LONG"}]`; the fourth submit changes nothing, so a read of each item has the stored answer [null, "dog"] (the third submit, as sent) in the three modes alike
