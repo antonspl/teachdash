@@ -16,7 +16,6 @@ fail() {
   failed=1
 }
 
-# version_of <file name>: prints the number after the V.
 version_of() {
   local rest="${1#V}"
   echo "${rest%%__*}"

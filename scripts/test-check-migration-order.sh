@@ -35,12 +35,10 @@ new_repo() {
   git -C "$repo" update-ref refs/remotes/origin/main HEAD
 }
 
-# add_file <file>: adds a migration in the working tree.
 add_file() {
   echo "select 2;" >"$repo/$migration_dir/$1"
 }
 
-# commit_changes: commits everything as the PR commit.
 commit_changes() {
   git_quiet -C "$repo" add -A
   git_quiet -C "$repo" commit -m pr
