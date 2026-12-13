@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import com.teachdash.answers.domain.PreviousReview;
+
 import tools.jackson.databind.JsonNode;
 
 public record StudentAnswerResponse(
@@ -16,5 +18,6 @@ public record StudentAnswerResponse(
 		List<String> marks,
 		Instant checkedAt,
 		String comment,
-		Instant commentedAt) {
+		Instant commentedAt,
+		PreviousReview previous) {
 }
