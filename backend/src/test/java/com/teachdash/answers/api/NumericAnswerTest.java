@@ -258,6 +258,12 @@ class NumericAnswerTest extends ChoiceAnswersApiTest {
 
 		// then the refusals are as listed and answers has only Anna's row for the item of "Greetings"
 		assertAccess(access, closedLesson, otherTeachers, own, otherStudent, byTeacher);
+
+		// and teacher B reading Anna's answers of "Greetings" gets the same 404 as the first
+		TestClient teacherB = loggedInAs("b@example.com");
+		Response teacherBReads = teacherReads(teacherB, access.a().course(), access.a().student(), access.a().lesson());
+		teacherBReads.then().statusCode(404);
+		assertEquals(bodyOf(closedLesson), bodyOf(teacherBReads));
 	}
 
 	@Test
