@@ -13,6 +13,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -612,5 +613,54 @@ class SubmitAnswerTest extends AnswersApiTest {
 				assertFalse(text.contains(secret), "the log contains " + secret);
 			}
 		}
+	}
+
+	@Test
+	@DisplayName("[answers/R2-S15] A refused submit changes nothing, previous included")
+	void aRefusedSubmitChangesNothingPreviousIncluded() {
+		// given a logged-in student with a lesson open for them holding a gap-fill item with two gaps, answered and reviewed by the teacher with the comment "Check" and answered again, so the row has previous_* set, and a lesson "Shut" closed for them holding a gap-fill item with a row of the same kind
+		Open open = openGapFill("Anna", "anna@example.com", gap("cat"), gap("dog"));
+		UUID shutLesson = createLesson(open.teacher(), open.course(), "Shut", 2);
+		UUID shutItem = createGapFillItem(open.teacher(), createPart(open.teacher(), shutLesson, "Part", 1), "Dogs", 1,
+				1, gap("cat"), gap("dog"));
+		Instant checkedBefore = Instant.now(clock);
+		for (UUID item : List.of(open.item(), shutItem)) {
+			createAnswer(open.student(), item, "wrong", "[\"x\", \"y\"]");
+			storePrevious(open.student(), item, null, null, "Check", checkedBefore, checkedBefore);
+		}
+		String openBefore = rowState(open.student(), open.item());
+		String shutBefore = rowState(open.student(), shutItem);
+		TestClient student = loggedInAs("anna@example.com");
+
+		// when the student submits a body of 65537 bytes to the item, the answer ["a"] and the answer {"answer": 5} to it, and ["cat", "dog"] to the item of "Shut"
+		String valid = "{\"answer\": [\"cat\", \"dog\"]}";
+		String over = valid + " ".repeat(65537 - valid.length());
+		Response tooLarge = submitRaw(student, open.course(), open.lesson(), open.item(), over);
+		Response tooShort = submit(student, open.course(), open.lesson(), open.item(), "a");
+		Response notAList = submitRaw(student, open.course(), open.lesson(), open.item(), "{\"answer\": 5}");
+		Response closed = submit(student, open.course(), shutLesson, shutItem, "cat", "dog");
+
+		// then the responses are 413 FILE_TOO_LARGE, 400 VALIDATION_FAILED, 400 VALIDATION_FAILED and 404 NOT_FOUND
+		tooLarge.then().statusCode(413).body("code", equalTo("FILE_TOO_LARGE"));
+		tooShort.then().statusCode(400).body("code", equalTo("VALIDATION_FAILED"));
+		notAList.then().statusCode(400).body("code", equalTo("VALIDATION_FAILED"));
+		assertNotFoundResponse(closed);
+		// and both rows are unchanged, with the same answer, result, submitted_at and five previous_* columns
+		assertEquals(openBefore, rowState(open.student(), open.item()));
+		assertEquals(shutBefore, rowState(open.student(), shutItem));
+	}
+
+	private String rowState(UUID student, UUID item) {
+		return jdbc.sql("""
+				select answer::text || '|' || result || '|' || submitted_at::text || '|'
+				       || coalesce(previous_result, '-') || '|' || coalesce(previous_checked_at::text, '-') || '|'
+				       || coalesce(previous_comment, '-') || '|' || coalesce(previous_commented_at::text, '-') || '|'
+				       || coalesce(previous_submitted_at::text, '-')
+				from answers where student_id = :student and item_id = :item
+				""")
+				.param("student", student)
+				.param("item", item)
+				.query(String.class)
+				.single();
 	}
 }

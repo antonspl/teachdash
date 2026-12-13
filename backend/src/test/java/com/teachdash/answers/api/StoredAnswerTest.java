@@ -3,9 +3,11 @@ package com.teachdash.answers.api;
 import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
@@ -15,11 +17,13 @@ import org.junit.jupiter.api.Test;
 import io.restassured.response.Response;
 import tools.jackson.databind.JsonNode;
 
-import com.teachdash.answers.support.AnswersApiTest;
+import com.teachdash.answers.support.AnswerReviewApiTest;
+import com.teachdash.media.support.AnswerFiles.Row;
+import com.teachdash.media.support.RecordingFixtures;
 import com.teachdash.support.TestClient;
 
 /** answers R1: the stored answer. */
-class StoredAnswerTest extends AnswersApiTest {
+class StoredAnswerTest extends AnswerReviewApiTest {
 
 	@Test
 	@DisplayName("[answers/R1-S1] A first submit stores the answer, the result and a snapshot of the item")
@@ -192,5 +196,45 @@ class StoredAnswerTest extends AnswersApiTest {
 		assertEquals("correct", annaRow.result());
 		assertEquals(json("[\"dog\"]"), answerOf(borisRow));
 		assertEquals("wrong", borisRow.result());
+	}
+
+	@Test
+	@DisplayName("[answers/R1-S11] A resubmit over a reviewed answer overwrites the row and keeps the review as previous in it")
+	void aResubmitOverAReviewedAnswerOverwritesTheRowAndKeepsTheReviewAsPreviousInIt() {
+		// given a logged-in student with a lesson open for them holding a voice-recording item answered with a file at T1, with the verdict correct set, and the injected clock fixed
+		Answered a = answeredVoice();
+		Instant t1 = now();
+		setVerdict(a.studentId(), a.item(), "correct", t1);
+
+		// when the clock is advanced by one minute and the student submits a new file
+		testClock().advance(Duration.ofMinutes(1));
+		Row file = files().create(a.studentId(), a.open().teacher(), RecordingFixtures.webm(300));
+		Response response = submitRaw(a.student(), a.open().course(), a.open().lesson(), a.item(),
+				mediaBody(file.id()));
+
+		// then answers still has exactly one row for the student and the item, with the new file, the result unchecked, submitted_at one minute after T1 and no verdict
+		response.then().statusCode(200);
+		assertEquals(1, countAnswers());
+		AnswerRow row = readAnswer(a.studentId(), a.item());
+		assertEquals(json(mediaBody(file.id())), answerOf(row));
+		assertEquals("unchecked", row.result());
+		assertEquals(t1.plus(Duration.ofMinutes(1)), row.submittedAt());
+		assertNull(verdictOf(a.studentId(), a.item()).checkedAt());
+		// and previous_result is correct with previous_submitted_at equal to T1
+		String previousResult = jdbc
+				.sql("select previous_result from answers where student_id = :student and item_id = :item")
+				.param("student", a.studentId())
+				.param("item", a.item())
+				.query((rs, i) -> rs.getString(1))
+				.single();
+		assertEquals("correct", previousResult);
+		Instant previousSubmittedAt = jdbc
+				.sql("select previous_submitted_at from answers where student_id = :student and item_id = :item")
+				.param("student", a.studentId())
+				.param("item", a.item())
+				.query((rs, i) -> rs.getTimestamp(1) == null ? null
+						: rs.getTimestamp(1).toInstant().truncatedTo(ChronoUnit.MILLIS))
+				.single();
+		assertEquals(t1, previousSubmittedAt);
 	}
 }

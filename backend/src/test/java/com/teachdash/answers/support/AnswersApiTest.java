@@ -194,6 +194,31 @@ public abstract class AnswersApiTest extends StudentContentApiTest {
 		return "/api/teacher/courses/" + course + "/lessons/" + lesson + "/parts/" + part + "/items/" + item;
 	}
 
+	/** Stores the five previous_* columns of an answer directly. */
+	protected void storePrevious(
+			UUID student,
+			UUID item,
+			String result,
+			Instant checkedAt,
+			String comment,
+			Instant commentedAt,
+			Instant submittedAt) {
+		jdbc.sql("""
+				update answers
+				set previous_result = :result, previous_checked_at = :checkedAt, previous_comment = :comment,
+				    previous_commented_at = :commentedAt, previous_submitted_at = :submittedAt
+				where student_id = :student and item_id = :item
+				""")
+				.param("result", result)
+				.param("checkedAt", checkedAt == null ? null : Timestamp.from(checkedAt))
+				.param("comment", comment)
+				.param("commentedAt", commentedAt == null ? null : Timestamp.from(commentedAt))
+				.param("submittedAt", submittedAt == null ? null : Timestamp.from(submittedAt))
+				.param("student", student)
+				.param("item", item)
+				.update();
+	}
+
 	/** Stores an answer directly for an item, with its course, type, version, title and payload as now stored. */
 	protected void createAnswer(UUID student, UUID item, String result, String answerJson) {
 		jdbc.sql("""
