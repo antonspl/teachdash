@@ -5,6 +5,9 @@ import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.format.ResolverStyle;
+import java.time.temporal.ChronoField;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,6 +34,16 @@ import tools.jackson.databind.JsonNode;
 public class AnswerVerdictService {
 
 	private static final Set<String> RESULTS = Set.of("correct", "wrong");
+
+	// Seconds are required, the fraction has 0 to 9 digits, the offset is Z or +-HH:mm.
+	private static final DateTimeFormatter SUBMITTED_AT_FORMAT = new DateTimeFormatterBuilder()
+			.appendPattern("uuuu-MM-dd'T'HH:mm:ss")
+			.optionalStart()
+			.appendFraction(ChronoField.NANO_OF_SECOND, 1, 9, true)
+			.optionalEnd()
+			.appendOffset("+HH:MM", "Z")
+			.toFormatter()
+			.withResolverStyle(ResolverStyle.STRICT);
 
 	private final UserRepository users;
 
@@ -149,7 +162,7 @@ public class AnswerVerdictService {
 			return null;
 		}
 		try {
-			return OffsetDateTime.parse(node.asString(), DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+			return OffsetDateTime.parse(node.asString(), SUBMITTED_AT_FORMAT)
 					.toInstant()
 					.truncatedTo(ChronoUnit.MILLIS);
 		}
