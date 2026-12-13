@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R3 A student answers a matching item with the right chosen for each left item and is checked per left item
-`matching` SHALL be answerable and auto-checked (answers R2), one string or null per left item in stored order: the text of the chosen right. A text that is not a right, or a repeat of an earlier element, is `INVALID_FORMAT` at `answer[i]`; a null is `wrong`. A left item is `correct` iff the text equals its pair's right exactly (no normalisation). `marks` is per left item; `acceptedAnswers` is `[its right]`, both from the answered snapshot.
+`matching` SHALL be answerable and auto-checked (answers R2), one string or null per left item in stored order: the text of the chosen right. A non-string element is `INVALID_TYPE`; a text that is not a right, or a repeat of an earlier element, is `INVALID_FORMAT`; both at `answer[i]`; a null is `wrong`. A left item is `correct` iff the text equals its pair's right exactly (no normalisation). `marks` is per left item; `acceptedAnswers` is `[its right]`, both from the answered snapshot.
 
 #### Scenario: item-matching/R3-S1 A correct matching answer is correct, and the student reads its marks and accepted answers
 - **GIVEN** a logged-in student "Anna Smith" assigned to the course "English B1" (instruction "en", target "en") of teacher A, with a lesson open for her holding the matching item "Animals" with the pairs ("apple", "яблоко"), ("dog", "собака") and ("house", "дом"), and the injected clock fixed
