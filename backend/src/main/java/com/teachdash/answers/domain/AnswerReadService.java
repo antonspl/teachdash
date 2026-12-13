@@ -9,9 +9,14 @@ import org.springframework.stereotype.Service;
 
 import com.teachdash.answers.persistence.AnswerReadRepository;
 import com.teachdash.answers.persistence.AnswerReadRepository.AnswerRow;
+import com.teachdash.answers.persistence.AnswerReadRepository.CourseLanguages;
 import com.teachdash.common.ApiException;
+import com.teachdash.items.domain.AnswerContext;
+import com.teachdash.items.domain.AnswerResult;
 import com.teachdash.items.domain.ItemType;
 import com.teachdash.items.domain.ItemTypeRegistry;
+import com.teachdash.items.domain.normalise.AnswerNormaliser;
+import com.teachdash.items.domain.normalise.CourseNormalisation;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -25,20 +30,26 @@ public class AnswerReadService {
 
 	private final ObjectMapper mapper;
 
-	AnswerReadService(AnswerReadRepository answers, ItemTypeRegistry registry, ObjectMapper mapper) {
+	private final AnswerNormaliser normaliser;
+
+	AnswerReadService(AnswerReadRepository answers, ItemTypeRegistry registry, ObjectMapper mapper,
+			AnswerNormaliser normaliser) {
 		this.answers = answers;
 		this.registry = registry;
 		this.mapper = mapper;
+		this.normaliser = normaliser;
 	}
 
 	public List<StudentAnswer> readForStudent(UUID studentId, UUID courseId, UUID lessonId) {
 		List<AnswerRow> rows = answers.findForStudent(studentId, courseId, lessonId);
-		return project(rows, studentId, this::studentEntry);
+		ReadContext context = readContext(rows, studentId, courseId);
+		return project(rows, studentId, row -> studentEntry(row, context));
 	}
 
 	public List<TeacherAnswer> readForTeacher(UUID teacherId, UUID courseId, UUID studentId, UUID lessonId) {
 		List<AnswerRow> rows = answers.findForTeacher(teacherId, courseId, studentId, lessonId);
-		return project(rows, studentId, this::teacherEntry);
+		ReadContext context = readContext(rows, studentId, courseId);
+		return project(rows, studentId, row -> teacherEntry(row, context));
 	}
 
 	/**
@@ -63,27 +74,49 @@ public class AnswerReadService {
 				.toList();
 	}
 
-	private StudentAnswer studentEntry(AnswerRow row) {
+	private StudentAnswer studentEntry(AnswerRow row, ReadContext context) {
 		JsonNode payload = snapshot(row).get("payload");
 		if (payload == null || payload.isNull()) {
 			throw new IllegalStateException();
 		}
+		JsonNode answer = mapper.readTree(row.answer());
+		Projection projection = projection(row, payload, answer, context);
 		return new StudentAnswer(
 				row.itemId(),
 				row.result(),
-				mapper.readTree(row.answer()),
+				answer,
 				row.submittedAt(),
 				row.itemChanged(),
-				acceptedAnswers(row.itemType(), payload, mapper.readTree(row.answer())));
+				projection.acceptedAnswers(),
+				projection.marks());
 	}
 
-	private <P> List<List<String>> acceptedAnswers(String typeCode, JsonNode payload, JsonNode answer) {
+	private <P> Projection projection(AnswerRow row, JsonNode payload, JsonNode answer, ReadContext context) {
 		@SuppressWarnings("unchecked")
-		ItemType<P> type = (ItemType<P>) registry.find(typeCode).orElseThrow();
-		return type.acceptedAnswers(mapper.convertValue(payload, type.payloadClass()), answer);
+		ItemType<P> type = (ItemType<P>) registry.find(row.itemType()).orElseThrow();
+		P typed = mapper.convertValue(payload, type.payloadClass());
+		AnswerContext answerContext = new AnswerContext(
+				context.studentId(), context.courseId(), row.itemId(), null, context.normalisation());
+		List<AnswerResult> marks = type.marks(typed, answer, answerContext);
+		return new Projection(
+				type.acceptedAnswers(typed, answer),
+				marks == null ? null : marks.stream().map(AnswerResult::code).toList());
 	}
 
-	private TeacherAnswer teacherEntry(AnswerRow row) {
+	/** The course normalisation is loaded only when an answered item compares text. */
+	private ReadContext readContext(List<AnswerRow> rows, UUID studentId, UUID courseId) {
+		boolean comparesText = rows.stream()
+				.filter(row -> row.itemId() != null && row.itemType() != null)
+				.anyMatch(row -> registry.find(row.itemType()).filter(ItemType::comparesText).isPresent());
+		CourseNormalisation normalisation = null;
+		if (comparesText) {
+			CourseLanguages languages = answers.findCourseLanguages(courseId);
+			normalisation = normaliser.forLanguages(languages.instructionLanguage(), languages.targetLanguage());
+		}
+		return new ReadContext(studentId, courseId, normalisation);
+	}
+
+	private TeacherAnswer teacherEntry(AnswerRow row, ReadContext context) {
 		JsonNode snapshot = snapshot(row);
 		JsonNode type = snapshot.get("type");
 		JsonNode title = snapshot.get("title");
@@ -94,17 +127,32 @@ public class AnswerReadService {
 		if (!valid) {
 			throw new IllegalStateException();
 		}
+		JsonNode answer = mapper.readTree(row.answer());
+		Projection projection = projection(row, payload, answer, context);
 		return new TeacherAnswer(
 				row.itemId(),
 				row.result(),
-				mapper.readTree(row.answer()),
+				answer,
 				row.submittedAt(),
 				row.itemChanged(),
+				projection.acceptedAnswers(),
+				projection.marks(),
 				new TeacherAnswer.Item(type.asString(), title.isNull() ? null : title.asString(), payload));
 	}
 
 	private JsonNode snapshot(AnswerRow row) {
 		return mapper.readTree(row.snapshot());
+	}
+
+	private record ReadContext(
+			UUID studentId,
+			UUID courseId,
+			CourseNormalisation normalisation) {
+	}
+
+	private record Projection(
+			List<List<String>> acceptedAnswers,
+			List<String> marks) {
 	}
 
 	public record StudentAnswer(
@@ -113,7 +161,8 @@ public class AnswerReadService {
 			JsonNode answer,
 			Instant submittedAt,
 			boolean itemChanged,
-			List<List<String>> acceptedAnswers) {
+			List<List<String>> acceptedAnswers,
+			List<String> marks) {
 	}
 
 	public record TeacherAnswer(
@@ -122,6 +171,8 @@ public class AnswerReadService {
 			JsonNode answer,
 			Instant submittedAt,
 			boolean itemChanged,
+			List<List<String>> acceptedAnswers,
+			List<String> marks,
 			Item item) {
 
 		/** The item as it was when the answer was submitted. */

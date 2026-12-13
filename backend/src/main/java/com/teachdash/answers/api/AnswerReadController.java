@@ -34,7 +34,8 @@ class AnswerReadController {
 						a.answer(),
 						a.submittedAt(),
 						a.itemChanged(),
-						a.acceptedAnswers()))
+						a.acceptedAnswers(),
+						a.marks()))
 				.toList();
 	}
 
@@ -52,6 +53,8 @@ class AnswerReadController {
 						a.answer(),
 						a.submittedAt(),
 						a.itemChanged(),
+						a.acceptedAnswers(),
+						a.marks(),
 						new TeacherAnswerResponse.Item(a.item().type(), a.item().title(), a.item().payload())))
 				.toList();
 	}

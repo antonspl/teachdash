@@ -12,5 +12,6 @@ public record StudentAnswerResponse(
 		JsonNode answer,
 		Instant submittedAt,
 		boolean itemChanged,
-		List<List<String>> acceptedAnswers) {
+		List<List<String>> acceptedAnswers,
+		List<String> marks) {
 }
