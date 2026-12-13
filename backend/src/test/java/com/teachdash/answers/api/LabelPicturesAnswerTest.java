@@ -171,11 +171,11 @@ class LabelPicturesAnswerTest extends ChoiceAnswersApiTest {
 					errors("answer[1]", "INVALID_FORMAT"),
 					errors("answer[0]", "INVALID_FORMAT"),
 					errors("answer[1]", "TOO_LONG"),
-					errors("answer[0]", "TOO_LONG")), "qqqqq", "zzzzz");
+					errors("answer[0]", "TOO_LONG")), "qqqqq", "zzzzz", "x\\u0000", "x\u0000");
 			// and the last three are 200 with the result wrong
 			assertResults(responses.subList(7, 10), open.item(), "wrong", "wrong", "wrong");
 			// and no captured log output contains a sent text
-			for (String text : List.of("zebra", "qqqqq", "zzzzz")) {
+			for (String text : List.of("zebra", "qqqqq", "zzzzz", "x\\u0000", "x\u0000")) {
 				assertFalse(capture.text().contains(text), "The log holds " + text);
 			}
 		}
