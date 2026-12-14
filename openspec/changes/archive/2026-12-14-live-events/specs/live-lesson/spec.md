@@ -77,7 +77,7 @@
 - **THEN** no answer of the rolled-back submit is stored, the teacher's stream receives no `answer-saved` for it, and it receives exactly one `answer-saved` for the committed submit
 
 ### Requirement: R6 Streams close when access ends, are capped per user and start from the current state
-Each heartbeat tick SHALL close a stream whose user, version, HTTP session or participant is gone, and send `ended` first when its session is deleted, ended or expired (checked after the user and the HTTP session, before the participant). A user SHALL have at most 5 streams, the sixth is 429 `RATE_LIMITED`; a slot frees within two heartbeats of a client close. A reconnect starts with `state`. On shutdown every open stream SHALL complete with no `ended` before the web server waits for requests.
+Each tick SHALL send `ended` then close a stream whose session is deleted, ended or expired (checked after user, version and HTTP session, before participant), and just close one whose user is deactivated, version changed, HTTP session gone or participant removed. Max 5 streams per user, checked after access; a sixth is 429 `RATE_LIMITED`. A slot frees within two heartbeats of a client close. Reconnects start with `state`. Shutdown SHALL close all streams, no `ended`, before the graceful wait.
 
 #### Scenario: live-lesson/R6-S1 A deactivated user's streams close at the next tick
 - **GIVEN** a teacher A with an open stream on an active session with the students "Anna" and "Boris", each with an open student stream
@@ -125,6 +125,6 @@ Each heartbeat tick SHALL close a stream whose user, version, HTTP session or pa
 - **THEN** both streams receive `ended` whose data is exactly `sessionId` and `endedAt` (the stored end time) and are closed by the server
 
 #### Scenario: live-lesson/R6-S10 A shutdown completes the open streams at once
-- **GIVEN** an active session of teacher A with the student "Anna", an open teacher stream and an open stream of "Anna"
-- **WHEN** the application shuts down
-- **THEN** both streams are closed by the server with no further event before the web server's graceful shutdown starts waiting for open requests, and the shutdown does not wait for them
+- **GIVEN** an application context of its own with an active session of teacher A with the student "Anna", an open teacher stream and an open stream of "Anna"
+- **WHEN** the application context is closed
+- **THEN** both streams are closed by the server with no further event within one heartbeat of the close starting, and the close finishes in less than half of `spring.lifecycle.timeout-per-shutdown-phase`, so the graceful shutdown does not wait for the streams
