@@ -13,8 +13,8 @@
 
 - [x] 3.1 `LiveSessionRepository`, `LiveSessionProperties` and the start of `LiveSessionService` with `POST /api/teacher/live-sessions`: body validation, the scoped 404 read, the lock order, expiry write, the `LIVE_SESSION_ACTIVE` and `LESSON_NOT_OPEN` checks and the inserts (design decisions 2 and 3). Done when the scenarios of R1 pass.
 - [x] 3.2 `GET /current`, `GET /{id}`, `POST /{id}/end` and the computed expiry with `no-store` (design decisions 4 and 5). Done when the scenarios of R2 pass.
-- [ ] 3.3 `GET /api/student/live-session` and the cascade scenarios (design decision 5). Done when the scenarios of R3 pass.
-- [ ] 3.4 Full backend test suite is green; `./gradlew spotlessApply` has been run; no name, answer or text of a student is in any log call of the new package.
+- [x] 3.3 `GET /api/student/live-session` and the cascade scenarios (design decision 5). Done when the scenarios of R3 pass.
+- [x] 3.4 Full backend test suite is green; `./gradlew spotlessApply` has been run; no name, answer or text of a student is in any log call of the new package.
 
 ## Workflow follow-up
 
