@@ -13,8 +13,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.teachdash.live.api.dto.LiveSessionResponse;
-import com.teachdash.live.api.dto.StartLiveSessionRequest;
+import com.teachdash.live.domain.LiveSessionResponse;
+import com.teachdash.live.domain.StartLiveSessionRequest;
 import com.teachdash.live.domain.LiveSessionService;
 
 @RestController

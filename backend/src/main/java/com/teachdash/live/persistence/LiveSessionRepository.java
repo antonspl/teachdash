@@ -10,8 +10,8 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-import com.teachdash.live.api.dto.LiveParticipantResponse;
-import com.teachdash.live.api.dto.StudentLiveSessionResponse;
+import com.teachdash.live.domain.LiveParticipantResponse;
+import com.teachdash.live.domain.StudentLiveSessionResponse;
 
 @Repository
 public class LiveSessionRepository {

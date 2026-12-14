@@ -8,7 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.teachdash.live.api.dto.StudentLiveSessionResponse;
+import com.teachdash.live.domain.StudentLiveSessionResponse;
 import com.teachdash.live.domain.LiveSessionService;
 
 @RestController

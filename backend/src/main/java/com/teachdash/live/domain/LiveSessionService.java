@@ -21,9 +21,6 @@ import com.teachdash.accounts.persistence.UserRepository;
 import com.teachdash.common.ApiException;
 import com.teachdash.common.FieldErrorCodes;
 import com.teachdash.common.FieldErrorDetail;
-import com.teachdash.live.api.dto.LiveSessionResponse;
-import com.teachdash.live.api.dto.StartLiveSessionRequest;
-import com.teachdash.live.api.dto.StudentLiveSessionResponse;
 import com.teachdash.live.persistence.LiveSessionRepository;
 import com.teachdash.live.persistence.LiveSessionRepository.SessionRow;
 
