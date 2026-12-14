@@ -720,7 +720,8 @@ test('[web-content-structure/R19-S17] Phones have no tree and no marker', async 
   backend()
   open([`${lessonPath}?item=d1`])
   const back = await screen.findByRole('button', { name: 'Back: Greetings' })
-  await screen.findByText('At the door')
+  // (#119: the text shows in the textarea and in the "How students see it" box)
+  await screen.findAllByText('At the door')
 
   // then there is no tree and nothing has aria-current="true"
   expect(screen.queryByRole('navigation', { name: en.tree.label })).toBeNull()
