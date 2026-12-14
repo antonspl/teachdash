@@ -7,6 +7,7 @@ Read this only when the engineer asks for orchestrator mode ("run an orchestrato
 `.agents/reports/orchestrator-state.md` (gitignored). Only you write it. One block per issue, `key: value` lines that the flow scripts read:
 
 - `issue`: the issue number; `change`: the change name, which must equal the branch of the PR;
+- `base` (stacked change only): the parent change's branch; `pr-draft` opens the PR against it, and you set `base: main` after `scripts/flow/restack`;
 - `phase`: `clarify` (to the spec gate), `tests`, `code` (to the code gate) or `archive` (archive the change, `pr-ready`);
 - `orchestrator`: the active orchestrator's name or ID;
 - `state`: `active`, `waiting`, `parked`, `blocked` or `done`;
@@ -56,6 +57,10 @@ This is a guideline to keep context small, not a ban. You and the orchestrators 
 - `DONE`: the PR is marked ready. In an unattended run (or when `archived` is in `gates`) run `scripts/flow/gate-approve archived`; it ticks "Change archived" after it checked the archive. Then tell the engineer the PR is ready for the final review, and set the state to `done`. Without a delegation of `archived` the engineer ticks the box. The final review stays with a code owner.
 
 CI: at the spec and tests gates the orchestrator waits for no CI (push, post the request, return at once), `gate-check` reads none, and you do not start `scripts/flow/ci-watch` for them. Only the code gate and `archived` wait for CI, through `gate-check`. A failed CI that looks like a flaky backend `Test` step is handled with `scripts/flow/flake <pr>` (`.agents/orchestrator.md`).
+
+## Stacked changes
+
+A change that depends on an unmerged parent change starts with `scripts/flow/change-start <name> <issue> --base <parent-branch>` and has `base: <parent-branch>` in its state block before `pr-draft`. When the parent has landed on `main`, only you run `scripts/flow/restack <parent-old-head>` (the full hash of the parent PR's last head) for the child: it is the one force-push of a change's branch, with an exact lease and after a proof that the child's own diff did not change. An orchestrator never runs it and never force-pushes; it returns `BLOCKED` if a push needs a force. After `restack` set `base: main` and start the next phase as usual; the Restack comment carries the approvals, so no gate request is posted again.
 
 ## Approving a delegated gate
 

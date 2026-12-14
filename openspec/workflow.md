@@ -44,6 +44,8 @@ The later change starts only after the earlier one is merged, copies the require
 `main` (a MODIFIED delta replaces the whole requirement), and renumbers the scenarios of
 the modified requirement so that new scenario IDs continue after the last `S<n>` on `main`.
 
+A change that depends on an unmerged parent change may be stacked: `scripts/flow/change-start <name> <issue> --base <parent-branch>` branches from the parent, and the state file key `base: <parent-branch>` makes `scripts/flow/pr-draft` open the PR against it. When the parent has landed on `main`, the main agent runs `scripts/flow/restack <parent-old-head>`. It is the only force-push of a change's branch: it rebases onto `origin/main`, proves that the branch's own diff is unchanged, pushes with `--force-with-lease=<branch>:<exact old head>` (own branch only; never `main`, never plain `--force`), posts a `Restack:` comment that maps the old commits to the new ones, so the gate approvals carry to the new hashes without new reviews (`gate-check` and `gate-status` read the comment only from the PR author), and retargets the PR to `main`. The main agent then sets `base: main` in the state file. An orchestrator never runs `restack`.
+
 1. **Explore** (optional) — discuss the idea; no artifacts. The engineer decides
    whether it is needed: skip it when the issue already has the exploration.
 2. **Clarify** — before writing a proposal, restate the task in plain words, list
