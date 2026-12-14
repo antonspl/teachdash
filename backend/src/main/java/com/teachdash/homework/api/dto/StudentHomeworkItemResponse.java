@@ -1,0 +1,18 @@
+package com.teachdash.homework.api.dto;
+
+import java.util.UUID;
+
+import com.teachdash.answers.api.dto.StudentAnswerResponse;
+
+public record StudentHomeworkItemResponse(
+		UUID id,
+		String type,
+		String title,
+		Object content,
+		UUID lessonId,
+		String lessonTitle,
+		boolean available,
+		String state,
+		boolean locked,
+		StudentAnswerResponse answer) {
+}

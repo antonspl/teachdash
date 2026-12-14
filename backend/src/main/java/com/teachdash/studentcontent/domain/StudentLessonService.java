@@ -1,6 +1,8 @@
 package com.teachdash.studentcontent.domain;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +59,15 @@ public class StudentLessonService {
 	/** The lesson of the course in the student projection, whatever its student access; of the given teacher. */
 	public StudentLesson readUnrestricted(UUID teacherId, UUID courseId, UUID lessonId) {
 		return toStudentLesson(content.findLesson(teacherId, courseId, lessonId));
+	}
+
+	/** The student projection of the given items, by item id; no check of access, the caller owns it. */
+	public Map<UUID, StudentItem> projectItems(Collection<UUID> itemIds) {
+		Map<UUID, StudentItem> items = new HashMap<>();
+		for (LessonRow row : content.findItems(itemIds)) {
+			items.put(row.itemId(), project(row));
+		}
+		return items;
 	}
 
 	private StudentLesson toStudentLesson(List<LessonRow> rows) {

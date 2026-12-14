@@ -71,6 +71,23 @@ public class AnswerReadRepository {
 				.list();
 	}
 
+	/** The answer rows of the student for the given items of the course; items without an answer give no row. */
+	public List<AnswerRow> findForItems(UUID studentId, UUID courseId, Collection<UUID> itemIds) {
+		if (itemIds.isEmpty()) {
+			return List.of();
+		}
+		return jdbc.sql(SELECT + """
+				from answers an
+				join items i on i.id = an.item_id
+				where an.student_id = :studentId and an.course_id = :courseId and an.item_id in (:itemIds)
+				""")
+				.param("studentId", studentId)
+				.param("courseId", courseId)
+				.param("itemIds", itemIds)
+				.query(AnswerReadRepository::map)
+				.list();
+	}
+
 	/** Rows of a lesson of the teacher's course for a student assigned to it, open or closed. */
 	public List<AnswerRow> findForTeacher(UUID teacherId, UUID courseId, UUID studentId, UUID lessonId) {
 		return jdbc.sql(SELECT + """

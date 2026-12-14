@@ -1,7 +1,10 @@
 package com.teachdash.answers.domain;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -59,6 +62,21 @@ public class AnswerReadService {
 				.filter(Objects::nonNull)
 				.toList());
 		return project(rows, studentId, row -> studentEntry(row, context, locked));
+	}
+
+	/** The R8 entries of the student's answers to the given items of the course, by item id. */
+	public Map<UUID, StudentAnswer> entriesForItems(UUID studentId, UUID courseId, Collection<UUID> itemIds) {
+		List<AnswerRow> rows = answers.findForItems(studentId, courseId, itemIds);
+		if (rows.isEmpty()) {
+			return Map.of();
+		}
+		ReadContext context = readContext(rows, studentId, courseId);
+		Set<UUID> locked = locks.lockedItems(studentId, itemIds);
+		Map<UUID, StudentAnswer> entries = new HashMap<>();
+		for (StudentAnswer entry : project(rows, studentId, row -> studentEntry(row, context, locked))) {
+			entries.put(entry.itemId(), entry);
+		}
+		return entries;
 	}
 
 	public List<TeacherAnswer> readForTeacher(UUID teacherId, UUID courseId, UUID studentId, UUID lessonId) {
