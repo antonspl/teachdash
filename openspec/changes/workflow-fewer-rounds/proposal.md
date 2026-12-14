@@ -10,7 +10,7 @@ Decisions, each decided by the main agent on the engineer's delegation:
 2. **D2.** The task requires changing `scripts/flow/`, `.agents/roles/`, `openspec/workflow.md`, `.agents/orchestrator.md`, `.agents/delegated-mode.md` and, for the new scripts (`flake`, `report-lint`), the permission files, as narrow as the existing entries. Twin role files change together. `scripts/setup-agents --check` runs after role edits.
 3. **D3.** Size: the change may be split by sections; if the critic reports it too big, the largest coherent part stays and the rest goes to follow-up issues (searched first), logged as a decision to check.
 4. **D4.** The proof "one unattended backend run and one frontend run after the change" is owed after the merge. It is in the design and "Proofs", not a blocker.
-5. **D5.** Stacked-change force-push rules (section D): only `scripts/flow/restack`, `--force-with-lease=<branch>:<exact old head>`, own branch, after an identical-tree proof; never `main`, never plain `--force`. Not implemented here (O1); kept for #683.
+5. **D5.** Stacked-change force-push rules (section D): only `scripts/flow/restack`, `--force-with-lease=<branch>:<exact old head>`, own branch, after an identical-tree proof; never `main`, never plain `--force`. Implemented here: the section D scripts and text (O13).
 6. **D6.** #637 is closed by this change.
 7. **D7.** E `ci-watch`: prefer following the started-for commit; fallback: drop the watch at the spec and tests gates if that is not reliable.
 8. **D8.** F `gh issue create`: the orchestrator and the main agent file issues; other roles mark `issue` and return it.
@@ -18,7 +18,7 @@ Decisions, each decided by the main agent on the engineer's delegation:
 
 Run decisions, each decided by the orchestrator in the unattended run (easiest to undo), logged for "Decisions to check":
 
-1. **O1.** Split (D3): section D (stacked changes) moves to follow-up #683; this PR is sections A, B, C, E, F and #637. Reason: D alone is about 400-500 lines with its own approval-carry design in `gate-check` and `gate-status`; A+E about 500 and B+C+F about 300; D is functionally independent. Undo: fold D back in. Engineer must look (a deviation from the issue).
+1. **O1. WITHDRAWN (see O13).** ~~Split (D3): section D (stacked changes) moves to a follow-up; this PR is sections A, B, C, E, F and #637. Reason: D alone is about 400-500 lines with its own approval-carry design in `gate-check` and `gate-status`; A+E about 500 and B+C+F about 300; D is functionally independent. Undo: fold D back in.~~ Withdrawn by the engineer: "bring the section b back, I want you to do everything here" (read as section D, the only split-off section). #683 was the split-off follow-up issue; it is closed as not planned, in favour of this PR.
 2. **O2.** A2: the script unions the test commits since the last tests approval (option a), because the issue asks for it. Undo: drop the union code; one request per phase stays as text.
 3. **O3.** A3: a whitespace-stripped per-file comparison proves a format-only change; the string-literal risk is documented, CI is the second check. The path applies only when every changed file is `backend/src/test/**/*.java`, and it refuses a comment line joined with the next line (design A3). Undo: remove the path.
 4. **O4.** A5 / #637: strict form: `skip_specs: true` waives the backend tests-gate demand only when the change touches nothing under `backend/src/main`, `frontend/src` or `backend/src/main/resources/db/migration` (as `openspec/workflow.md` "Tooling changes"). Undo: drop the path condition.
@@ -29,13 +29,15 @@ Run decisions, each decided by the orchestrator in the unattended run (easiest t
 9. **O9.** #637 closing: `pr-draft` writes only `Closes #679`; this change closes #637 and the main agent links it.
 10. **O10.** This change's `.openspec.yaml` has `skip_specs: true`.
 11. **O11.** Q1 (size, spec-critic-1): keep A+B+C+E+F in one PR (the D3 default; the easiest to undo). Undo: split `flake` (F4) off into its own issue later.
-12. **O12.** spec-critic-1 F1-F6 are fixed as the critic suggests (F1 A3 scope and comment rule, F2 A2 chain source and union rule, F3 `flake` refusals and write order, F4 narrow permission entries only, F5 `ci-watch` text, F6 proofs). F7 is an `issue` and changes nothing here except the out-of-scope line for #683.
+12. **O12.** spec-critic-1 F1-F6 are fixed as the critic suggests (F1 A3 scope and comment rule, F2 A2 chain source and union rule, F3 `flake` refusals and write order, F4 narrow permission entries only, F5 `ci-watch` text, F6 proofs). F7 (the approval carry reuses A2's `S..HEAD` chain, no second approval model) is built in section D (O13).
+13. **O13.** Section D (stacked changes) is back in this change (the engineer withdrew O1, quote at O1). It is implemented as the issue and R3 describe it: `change-start --base`, the state key `base:`, `pr-draft --base`, the `gate-check` archived check against the PR's base, `scripts/flow/restack` with the approval carry (a `Restack:` range-mapping comment read by `gate-check` and `gate-status`). D5 stands. The size is about 1300 lines in one PR (Q1 stands: the engineer asked for everything here). Undo: none needed beyond reverting the D commits; each D script item reverts alone.
+14. **O14.** `restack` is added to `.claude/hooks/gate-approve-guard`, so subagents cannot run it (the main agent runs it, as D5 says). Permission entries for `restack` are only `scripts/flow/restack *` and `./scripts/flow/restack *`; there is no raw `git push --force-with-lease` entry. Undo (hook): remove the `restack` line from the hook.
 
 Research angles, decided by the orchestrator on the delegation, with conclusions:
 
 - **R1 (scripts A, E, #637).** The tests re-approval fails every file outside `backend/src/test/` and bookkeeping (`gate-check:402-408`); only the newest Tests request and a boolean last approval are read; `gate-check:425` sets `tests_needed` for any `backend/` diff without a `skip_specs` check (the cause of #637); several `gh` reads die without a retry; pinning `ci-watch` to the start SHA fails because `ci.yml:10-12` `cancel-in-progress` cancels the old run and a cancelled run polls to timeout; `check-scenario-coverage.sh:258` exits on the frontend before the backend loop. Baseline `scripts/flow/test`: 655 passed.
 - **R2 (roles B, C, F).** About 12 existing files (~90 lines) and a new `flake` script (~120 lines with permission entries). The triage line "everything else, are for an issue" is the cause of in-scope low findings going to issues.
-- **R3 (stacking D).** `restack`, `change-start --base`, `pr-draft --base` and an approval carry in `gate-check`/`gate-status` come to about 400-500 lines and are independent of A/E; hence O1.
+- **R3 (stacking D).** `restack`, `change-start --base`, `pr-draft --base` and an approval carry in `gate-check`/`gate-status` come to about 400-500 lines and are independent of A/E; section D is brought back into this change (O13).
 
 ## Why
 
@@ -48,11 +50,11 @@ Issue #679: one run needed many tests-gate requests (a retry of a format-only co
 - **C. Review passes.** A failure-mode pass, a mutation per claim, a sibling grep listed in the report, pre-review checklists.
 - **E. Scripts.** E1 `gh` read retry and exit 3; E2 spec and tests gates stop starting `ci-watch`; E3 new `report-lint`; E4 `check-scenario-coverage.sh` finishes the backend when the frontend is unavailable.
 - **F. Orchestrator rules.** F1 no return while a started role runs; F2 "Decisions to check" in two parts; F3 who files issues; F4 new `flake` script for flaky CI tests.
+- **D. Stacked changes.** `change-start --base <branch>`; the state key `base:`; `pr-draft` opens the PR against the base; `gate-check` archived check uses the PR's base; new `restack <parent-old-head>` (rebase onto `origin/main`, identical-tree proof, exact-lease push, retarget to `main`, re-post gate ranges); approvals carry through a `Restack:` range-mapping comment (D5, O13, O14).
 - **#637.** This change closes #637 through A5. The PR `Closes` line names only #679 (O9); the main agent links #637.
 
 ## Out of scope
 
-- Section D, stacked changes: follow-up #683. The design keeps only a note of the R3 findings as the reason. #683 is built after this change and reuses A2's `S..HEAD` chain for its approval carry (no second approval model).
 - Flaky frontend tests (#633, #669, #675, #612): `flake` only handles the CI-failed-test flow (F4).
 - The gates, the size limits (150-line diff check) and the final code owner review do not change.
 
@@ -68,8 +70,8 @@ None.
 
 ## Impact
 
-- Scripts: `scripts/flow/lib.sh`, `gate-check`, `gate-approve`, `gate-status`, new `report-lint` and `flake`, `scripts/check-scenario-coverage.sh`, `scripts/flow/test`.
+- Scripts: `scripts/flow/lib.sh`, `gate-check`, `gate-approve`, `gate-status`, `change-start`, `pr-draft`, new `report-lint`, `flake` and `restack`, `.claude/hooks/gate-approve-guard`, `scripts/check-scenario-coverage.sh`, `scripts/flow/test`.
 - Text: `openspec/workflow.md`, `.agents/orchestrator.md`, `.agents/delegated-mode.md`, `.agents/roles/` (`change-orchestrator`, `implementer`, `frontend-implementer`, `code-gate-reviewer`, `visual-reviewer`, `reviewer`, `spec-writer`, `spec-critic`, `frontend-spec-critic`, snippets `triage.md`, `report-format.md`, `past-misses-code.md`), `.github/pull_request_template.md`.
-- Permissions: `.claude/settings.json`, `opencode.json`, `.codex/rules/flow.rules` (new `scripts/flow/report-lint *` and `scripts/flow/flake *` only, each in both the `scripts/flow/x` and `./scripts/flow/x` forms; no raw `gh run rerun` entry, the script runs it inside).
+- Permissions: `.claude/settings.json`, `opencode.json`, `.codex/rules/flow.rules` (new `scripts/flow/report-lint *`, `scripts/flow/flake *` and `scripts/flow/restack *` only, each in both the `scripts/flow/x` and `./scripts/flow/x` forms; no raw `gh run rerun` and no raw `git push --force-with-lease` entry, the scripts run them inside).
 - Owner approval is needed for the final review because the change edits `scripts/flow/`, `.agents/roles/`, `openspec/workflow.md` and the permission files.
 - After the role edits, `scripts/setup-agents --check` must be clean (generated agent files are not in git). The PR block "Decisions to check" uses the two-part form this change introduces (F2).
