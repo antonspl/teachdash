@@ -225,881 +225,844 @@ test('[web-content-items/R5-S9] A broken formula is a wavy underlined source in 
   }
 })
 
+// ---------------------------------------------------------------------------------------
+// R5: the display formula's group and its one reference gap
+// ---------------------------------------------------------------------------------------
+
+// The gap rule of R5-S2, the same for every place a display formula may stand: the gap from
+// the group's box to a neighbouring box is the larger of `--space-block` and that
+// neighbour's own margin on the side facing the group (its computed style), within 1 px.
+// A box is an element's border box; text with no element of its own (an item of a tight
+// list) is measured by the box of its lines. The neighbours of a group are the boxes just
+// before and after it in the order of the text, whatever holds them. A group with no box
+// before (or after) it lies at an edge of the root: there the root's own first-child (or
+// last-child) rule puts a child of the root on the root's edge, and a nested group keeps the
+// reference gap inside the root (R5-S17). With the group focused, its ring is whole (no
+// ancestor clips it), overlaps no other box, and lies at least `--space-block` minus
+// (`--focus-offset` plus `--border-width-strong`) from each neighbouring box.
+
+const FRAC = '$$\\frac{a}{b}$$'
+const lines = (...parts: string[]) => parts.join('\n')
+
+type Gap = {
+  side: 'above' | 'below'
+  // what the neighbouring box is, for the failure message
+  neighbour: string
+  gap: number
+  // the neighbour's margin on the side facing the group; null at the root's edge
+  facing: number | null
+  // the group is a child of the root
+  atRoot: boolean
+  // the distance from the focus ring to the neighbouring box
+  ringClearance: number | null
+}
+
+async function measure(page: Page, text: string, content?: string) {
+  await mountContent(page, { text, content })
+  return root(page).evaluate((element) => {
+    const host = document.querySelector('main')!
+    const column = document.querySelector('[data-testid="column"]')!
+    const after = document.createElement('div')
+    column.after(after)
+    const rootBox = element.getBoundingClientRect()
+    // a margin that collapsed out of the root would move the root's own box off the host's
+    // content edges, so the root is measured against the host and the next element
+    const edge = {
+      top:
+        rootBox.top -
+        (host.getBoundingClientRect().top +
+          parseFloat(getComputedStyle(host).paddingTop)),
+      bottom: after.getBoundingClientRect().top - rootBox.bottom,
+    }
+    after.remove()
+
+    // The boxes of the text, top to bottom: each block element that holds no other block
+    // (a paragraph, a heading, a rule, a code, table or formula region) by its border box,
+    // and each run of text with no block element of its own by the box of its lines (the
+    // range of a text gives the font's content area; the half-leading of the line height
+    // on each side makes it the line box).
+    type Placed = {
+      top: number
+      bottom: number
+      left: number
+      right: number
+      element: HTMLElement | null
+      marginTop: number
+      marginBottom: number
+    }
+    const LEAF = 'p, h1, h2, h3, h4, h5, h6, hr, [role="group"]'
+    const boxes: Placed[] = []
+    let run: Placed | null = null
+    const flush = () => {
+      if (run) boxes.push(run)
+      run = null
+    }
+    const extend = (rect: {
+      top: number
+      bottom: number
+      left: number
+      right: number
+    }) => {
+      run = run
+        ? {
+            ...run,
+            top: Math.min(run.top, rect.top),
+            bottom: Math.max(run.bottom, rect.bottom),
+            left: Math.min(run.left, rect.left),
+            right: Math.max(run.right, rect.right),
+          }
+        : { ...rect, element: null, marginTop: 0, marginBottom: 0 }
+    }
+    const visit = (parent: Node) => {
+      for (const node of parent.childNodes) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          if (!node.textContent!.trim()) continue
+          const lineHeight = parseFloat(
+            getComputedStyle(node.parentElement!).lineHeight,
+          )
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          for (const rect of range.getClientRects()) {
+            const leading = (lineHeight - rect.height) / 2
+            extend({
+              top: rect.top - leading,
+              bottom: rect.bottom + leading,
+              left: rect.left,
+              right: rect.right,
+            })
+          }
+          continue
+        }
+        if (!(node instanceof HTMLElement)) continue
+        const style = getComputedStyle(node)
+        if (style.position === 'absolute') continue
+        if (node.matches(LEAF)) {
+          flush()
+          const box = node.getBoundingClientRect()
+          boxes.push({
+            top: box.top,
+            bottom: box.bottom,
+            left: box.left,
+            right: box.right,
+            element: node,
+            marginTop: parseFloat(style.marginTop),
+            marginBottom: parseFloat(style.marginBottom),
+          })
+        } else if (style.display === 'inline') {
+          visit(node)
+        } else if (style.display.startsWith('inline')) {
+          extend(node.getBoundingClientRect())
+        } else {
+          flush()
+          visit(node)
+          flush()
+        }
+      }
+    }
+    visit(element)
+    flush()
+
+    const describe = (box: Placed) =>
+      box.element
+        ? box.element.matches('[role="group"]')
+          ? `group "${box.element.getAttribute('aria-label')}"`
+          : box.element.localName
+        : 'lines'
+    const groups = boxes.flatMap((box, index) => {
+      const group = box.element
+      if (!group?.querySelector('[data-formula="display"]')) return []
+      const ink = group.querySelector('.katex')!.getBoundingClientRect()
+      // the ring of the focused group: its width and offset come from the focus style
+      group.focus({ preventScroll: true })
+      const focused = getComputedStyle(group)
+      const ringShown =
+        document.activeElement === group && focused.outlineStyle !== 'none'
+      const ring =
+        parseFloat(focused.outlineWidth) + parseFloat(focused.outlineOffset)
+      group.blur()
+      const ringBox = {
+        top: box.top - ring,
+        bottom: box.bottom + ring,
+        left: box.left - ring,
+        right: box.right + ring,
+      }
+      // nothing between the group and the page clips its ring
+      let ringClipped = false
+      for (
+        let up: HTMLElement | null = group.parentElement;
+        up && up !== host;
+        up = up.parentElement
+      ) {
+        if (getComputedStyle(up).overflow !== 'visible') ringClipped = true
+      }
+      // the ring overlaps no other box of the text
+      const ringOverlaps = boxes
+        .filter(
+          (other) =>
+            other !== box &&
+            other.top < ringBox.bottom &&
+            other.bottom > ringBox.top &&
+            other.left < ringBox.right &&
+            other.right > ringBox.left,
+        )
+        .map(describe)
+      const atRoot = group.parentElement === element
+      const listItems: string[] = []
+      for (
+        let item = group.closest('li');
+        item && element.contains(item);
+        item = item.parentElement!.closest('li')
+      ) {
+        listItems.push(getComputedStyle(item).display)
+      }
+      const before = boxes[index - 1]
+      const next = boxes[index + 1]
+      const gaps = [
+        before
+          ? {
+              side: 'above',
+              neighbour: describe(before),
+              gap: box.top - before.bottom,
+              facing: before.marginBottom,
+              atRoot,
+              ringClearance: ringBox.top - before.bottom,
+            }
+          : {
+              side: 'above',
+              neighbour: 'the root edge',
+              gap: box.top - rootBox.top,
+              facing: null,
+              atRoot,
+              ringClearance: null,
+            },
+        next
+          ? {
+              side: 'below',
+              neighbour: describe(next),
+              gap: next.top - box.bottom,
+              facing: next.marginTop,
+              atRoot,
+              ringClearance: next.top - ringBox.bottom,
+            }
+          : {
+              side: 'below',
+              neighbour: 'the root edge',
+              gap: rootBox.bottom - box.bottom,
+              facing: null,
+              atRoot,
+              ringClearance: null,
+            },
+      ] as Gap[]
+      return [
+        {
+          gaps,
+          // the ink is inside the group's box and the group does not clip it
+          clipped:
+            ink.top < box.top - 0.5 ||
+            ink.bottom > box.bottom + 0.5 ||
+            group.scrollHeight > group.clientHeight,
+          ringShown,
+          ringClipped,
+          ringOverlaps,
+          // every list item that holds the group keeps its marker
+          listItems,
+        },
+      ]
+    })
+    const copy = element.cloneNode(true) as HTMLElement
+    copy.querySelectorAll('.katex-mathml').forEach((node) => node.remove())
+    return { ...edge, groups, shown: copy.textContent ?? '' }
+  })
+}
+
+type Measured = Awaited<ReturnType<typeof measure>>
+
+// Checks a measured text against the one rule above; every `$$` pair of the text must be a
+// display formula in its own group.
+async function expectReferenceGaps(page: Page, text: string, result: Measured) {
+  const block = parseFloat(await token(page, 'margin-top', '--space-block'))
+  const offset = parseFloat(await token(page, 'margin-top', '--focus-offset'))
+  const strong = parseFloat(
+    await token(page, 'margin-top', '--border-width-strong'),
+  )
+  expect(block).toBeGreaterThan(0)
+  const label = JSON.stringify(text)
+  expect(result.groups.length, label).toBe((text.split('$$').length - 1) / 2)
+  expect(result.groups.length, label).toBeGreaterThan(0)
+  for (const group of result.groups) {
+    for (const gap of group.gaps) {
+      const where = `${label}: ${gap.side}, ${gap.neighbour}`
+      const expected =
+        gap.facing === null
+          ? gap.atRoot
+            ? 0
+            : block
+          : Math.max(block, gap.facing)
+      expect(
+        Math.abs(gap.gap - expected),
+        `${where}: ${gap.gap}`,
+      ).toBeLessThanOrEqual(1)
+      if (gap.ringClearance !== null) {
+        expect(gap.ringClearance, where).toBeGreaterThanOrEqual(
+          block - (offset + strong) - 1,
+        )
+      }
+    }
+    expect(group.clipped, label).toBe(false)
+    expect(group.ringShown, label).toBe(true)
+    expect(group.ringClipped, label).toBe(false)
+    expect(group.ringOverlaps, label).toEqual([])
+    for (const display of group.listItems) {
+      expect(display, label).toContain('list-item')
+    }
+  }
+  // no margin escapes the root, and no dollar sign is shown
+  expect(result.top, label).toBe(0)
+  expect(result.bottom, label).toBe(0)
+  expect(result.shown, label).not.toContain('$')
+}
+
+type Row = { id: string; name: string; text: string; content?: string }
+
+// Every allowed place of a display formula, one test per text, all checked by the one rule
+// (no list of gaps per place): the inputs of the place scenarios, the cases the reviewers
+// of PR #404 found (design.md "PR #404 reviewer cases") and the block rows of the earlier
+// matrix.
+const MATRIX: Row[] = [
+  // R5-S14: a block that interrupts a paragraph
+  {
+    id: 'R5-S14',
+    name: 'interrupting a paragraph, the $$ lines alone',
+    text: lines('before', '$$', 'E = mc^2', '$$', 'after'),
+  },
+  {
+    id: 'R5-S14',
+    name: 'interrupting a paragraph, source on the $$ lines',
+    text: lines(
+      'before',
+      '$$\\begin{aligned}',
+      'a &= b \\\\',
+      '- c &= d',
+      '\\end{aligned}$$',
+      'after',
+    ),
+  },
+  // R5-S17: the start and the end of the content
+  { id: 'R5-S17', name: 'alone', text: FRAC },
+  { id: 'R5-S17', name: 'first', text: `${FRAC}\n\ngypsy jug` },
+  { id: 'R5-S17', name: 'last', text: `gypsy jug\n\n${FRAC}` },
+  { id: 'R5-S17', name: 'a list as the whole text', text: `- ${FRAC}` },
+  { id: 'R5-S17', name: 'a quote as the whole text', text: `> ${FRAC}` },
+  {
+    id: 'R5-S17',
+    name: 'alone at both edges',
+    text: '$$a$$\n\nBetween\n\n$$b$$',
+  },
+  { id: 'R5-S17', name: 'tight, one item: alone', text: '- $$a$$' },
+  { id: 'R5-S17', name: 'tight, in a quote: alone', text: '> - $$a$$' },
+  // R5-S18: next to a heading
+  {
+    id: 'R5-S18',
+    name: 'between two headings',
+    text: `## Ёлка Йод\n\n${FRAC}\n\n## Gypsy jug\n\ngypsy jug`,
+  },
+  // R5-S19: next to a code block, a table or a thematic break
+  {
+    id: 'R5-S19',
+    name: 'code, table and thematic break',
+    text: [
+      'gypsy jug',
+      FRAC,
+      '```\ngypsy jug\n```',
+      FRAC,
+      '| Ёлка | Йод |\n|---|---|\n| a | b |',
+      FRAC,
+      '---',
+      FRAC,
+    ].join('\n\n'),
+  },
+  {
+    id: 'R5-S19',
+    name: 'a code block after it in a tight item (cg-5 F25)',
+    text: lines(`- ${FRAC}`, '  ```', '  gypsy jug', '  ```', '- Ёлка Йод'),
+  },
+  // R5-S20: two in a row
+  {
+    id: 'R5-S20',
+    name: 'with and without a blank line',
+    text: 'gypsy jug\n\n$$a$$\n$$b$$\n\n$$c$$\n\nЁлка Йод',
+  },
+  {
+    id: 'R5-S20',
+    name: 'two formula-only paragraphs in a row',
+    text: 'Intro\n\n$$a$$\n\n$$b$$\n\nNext',
+  },
+  {
+    id: 'R5-S20',
+    name: 'two in a row at the start',
+    text: '$$a$$\n\n$$b$$\n\nNext',
+  },
+  {
+    id: 'R5-S20',
+    name: 'two in a row at the end',
+    text: 'Intro\n\n$$a$$\n\n$$b$$',
+  },
+  // R5-S21: a block of a list item
+  {
+    id: 'R5-S21',
+    name: 'tight, numbered, the middle item',
+    text: lines('1. gypsy jug', `2. ${FRAC}`, '3. Ёлка Йод'),
+    content: 'ru',
+  },
+  {
+    id: 'R5-S21',
+    name: 'loose, the middle item',
+    text: `- gypsy jug\n\n- ${FRAC}\n\n- Ёлка Йод`,
+    content: 'ru',
+  },
+  {
+    id: 'R5-S21',
+    name: 'tight, first in its item, then text',
+    text: lines(`- ${FRAC}`, '  gypsy jug', '- Ёлка Йод'),
+    content: 'ru',
+  },
+  {
+    id: 'R5-S21',
+    name: "tight, between the item's text lines",
+    text: lines('- gypsy jug', `  ${FRAC}`, '  Ёлка Йод'),
+    content: 'ru',
+  },
+  {
+    id: 'R5-S21',
+    name: 'tight, last in its item',
+    text: lines('- gypsy jug', `  ${FRAC}`, '- Ёлка Йод'),
+    content: 'ru',
+  },
+  {
+    id: 'R5-S21',
+    name: 'loose: alone, mid-text',
+    text: 'Intro\n\n- one\n\n  $$a$$\n\n  two\n\nNext',
+  },
+  {
+    id: 'R5-S21',
+    name: 'loose: two in a row',
+    text: 'Intro\n\n- one\n\n  $$a$$\n\n  $$b$$\n\n  two',
+  },
+  {
+    id: 'R5-S21',
+    name: 'loose: alone at both edges',
+    text: '- $$a$$\n\n- $$b$$',
+  },
+  {
+    id: 'R5-S21',
+    name: 'tight, several items: alone in the middle one',
+    text: '- one\n- $$a$$\n- two',
+  },
+  {
+    id: 'R5-S21',
+    name: 'tight, several items: alone at the start',
+    text: '- $$a$$\n- two',
+  },
+  {
+    id: 'R5-S21',
+    name: 'tight, several items: alone at the end',
+    text: '- one\n- $$a$$',
+  },
+  {
+    id: 'R5-S21',
+    name: 'tight, numbered, several items: alone in the middle one',
+    text: '1. one\n2. $$a$$\n3. two',
+  },
+  {
+    id: 'R5-S21',
+    name: 'tight, descenders and Ё around: alone in the middle one',
+    text: '1. gypsy jug\n2. $$a$$\n3. Ёлка Йод',
+  },
+  {
+    id: 'R5-S21',
+    name: 'loose, descenders and Ё around: alone in the middle one',
+    text: '- gypsy jug\n\n- $$a$$\n\n- Ёлка Йод',
+  },
+  // R5-S22: followed by a nested list in the same item
+  {
+    id: 'R5-S22',
+    name: 'then a nested list, between items (vr-8 F19)',
+    text: lines('- gypsy jug', `- ${FRAC}`, '  - Ёлка Йод', '- three'),
+  },
+  {
+    id: 'R5-S22',
+    name: 'then a nested list (cg-3 F19)',
+    text: '- $$a$$\n  - gypsy jug',
+  },
+  {
+    id: 'R5-S22',
+    name: 'then a nested list, loose (vr-8 F19)',
+    text: '- $$a$$\n\n  - Ёлка',
+  },
+  {
+    id: 'R5-S22',
+    name: 'then a nested ordered list (vr-8 F19)',
+    text: '- $$a$$\n  1. gypsy jug',
+  },
+  // R5-S23: the first block of a nested item
+  {
+    id: 'R5-S23',
+    name: 'under a loose parent (cg-3 F18)',
+    text: '- gypsy jug\n\n  - $$a$$\n- Ёлка Йод',
+  },
+  {
+    id: 'R5-S23',
+    name: 'under a tight parent',
+    text: '- gypsy jug\n  - $$a$$\n- Ёлка Йод',
+  },
+  // R5-S24: the end of a list, then a paragraph
+  {
+    id: 'R5-S24',
+    name: 'the last item, then a paragraph',
+    text: `- gypsy jug\n- ${FRAC}\n\nЁлка Йод`,
+  },
+  // R5-S25: in a block quote
+  {
+    id: 'R5-S25',
+    name: 'first in the quote',
+    text: `gypsy jug\n\n> ${FRAC}\n> Ёлка Йод`,
+  },
+  {
+    id: 'R5-S25',
+    name: 'between two paragraphs of the quote',
+    text: lines('> gypsy jug', `> ${FRAC}`, '> Ёлка Йод'),
+  },
+  {
+    id: 'R5-S25',
+    name: 'alone, mid-text',
+    text: 'Intro\n\n> one\n>\n> $$a$$\n>\n> two\n\nNext',
+  },
+  {
+    id: 'R5-S25',
+    name: 'two in a row',
+    text: '> one\n>\n> $$a$$\n>\n> $$b$$\n>\n> two',
+  },
+  {
+    id: 'R5-S25',
+    name: 'alone at both edges',
+    text: '> $$a$$\n\nBetween\n\n> $$b$$',
+  },
+  {
+    id: 'R5-S25',
+    name: 'a list in a quote at both edges',
+    text: '> - $$a$$\n>\n> - $$b$$',
+  },
+  {
+    id: 'R5-S25',
+    name: 'a quote in a list at both edges',
+    text: '- > $$a$$\n\n  > $$b$$',
+  },
+  {
+    id: 'R5-S25',
+    name: 'tight, in a quote, several items: alone in the middle one',
+    text: 'Intro\n\n> - one\n> - $$a$$\n> - two\n\nNext',
+  },
+  // R5-S33: after a nested list in the same item
+  {
+    id: 'R5-S33',
+    name: 'after a nested list (the mirror of cg-3 F19)',
+    text: lines('- gypsy jug', '  - Ёлка Йод', `  ${FRAC}`, '- three'),
+  },
+]
+
+for (const { id, name, text, content } of MATRIX) {
+  test(`[web-content-items/${id}] A display formula keeps the reference gap: ${name}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(DESKTOP)
+    await expectReferenceGaps(page, text, await measure(page, text, content))
+  })
+}
+
 test('[web-content-items/R5-S2] A display formula is its own block, centred in the column', async ({
   page,
 }) => {
   await page.setViewportSize(DESKTOP)
-  await mountContent(page, {
-    text: String.raw`$$E = mc^2$$
-
-Before $$a^2 + b^2 = c^2$$ after`,
-  })
-
-  const column = await root(page).boundingBox()
-  const displays = root(page).locator('.katex-display')
-  await expect(displays).toHaveCount(2)
-  for (let index = 0; index < 2; index++) {
-    const formula = await displays
-      .nth(index)
-      .locator('.katex')
-      .first()
-      .boundingBox()
-    // its centre is the centre of the column
+  for (const text of [`gypsy jug\n\n${FRAC}\n\nЁлка Йод`, '$$E = mc^2$$']) {
+    const result = await measure(page, text)
+    // the reference gap, the ink inside the group, the ring whole and clear, no dollar sign
+    await expectReferenceGaps(page, text, result)
+    // a KaTeX display element in its own named scroll group
+    const group = root(page).getByRole('group', {
+      name: 'Formula, scrolls sideways',
+      exact: true,
+    })
+    await expect(group).toHaveCount(1)
+    await expect(group).toHaveAttribute('tabindex', '0')
+    await expect(group.locator('.katex-display')).toHaveCount(1)
+    // centred: its centre is within 2 px of the centre of the column
+    const column = await root(page).boundingBox()
+    const formula = await group.locator('.katex').first().boundingBox()
     expect(
       Math.abs(
         formula!.x + formula!.width / 2 - (column!.x + column!.width / 2),
       ),
     ).toBeLessThan(2)
   }
-
-  // the text before and after it are in separate blocks, above and below
-  const second = await displays.nth(1).locator('.katex').first().boundingBox()
-  const block = parseFloat(await token(page, 'margin-top', '--space-block'))
-  expect(block).toBeGreaterThan(0)
-  const around = await root(page)
-    .locator('p')
-    .last()
-    .evaluate((paragraph) => {
-      const rangeOf = (node: Node) => {
-        const range = document.createRange()
-        range.selectNodeContents(node)
-        const box = range.getBoundingClientRect()
-        return { top: box.top, bottom: box.bottom, text: node.textContent }
-      }
-      return {
-        before: rangeOf(paragraph.firstChild!),
-        after: rangeOf(paragraph.lastChild!),
-      }
-    })
-  expect(around.before.text).toBe('Before ')
-  expect(around.after.text).toBe(' after')
-  // with at least the block space between the text and the formula's ink (the region's own
-  // padding and the font's leading come on top, so the font does not decide the result)
-  expect(second!.y - around.before.bottom).toBeGreaterThanOrEqual(block - 1)
-  expect(
-    around.after.top - (second!.y + second!.height),
-  ).toBeGreaterThanOrEqual(block - 1)
-  // and no dollar sign is shown
-  expect(
-    await root(page).evaluate((element) => {
-      const copy = element.cloneNode(true) as HTMLElement
-      copy.querySelectorAll('.katex-mathml').forEach((node) => node.remove())
-      return copy.textContent
-    }),
-  ).not.toContain('$')
+  // in the first text the paragraphs are separate blocks above and below the group
+  await mountContent(page, { text: `gypsy jug\n\n${FRAC}\n\nЁлка Йод` })
+  const shape = await root(page).evaluate((element) =>
+    [...element.children].map((child) =>
+      child.localName === 'p' ? child.textContent : child.getAttribute('role'),
+    ),
+  )
+  expect(shape).toEqual(['gypsy jug', 'group', 'Ёлка Йод'])
 })
 
-// The matrix of positions and contexts of a display formula, one test per row, measured the
-// same way. The reference is a formula alone in a top-level paragraph between two
-// paragraphs: its text-to-ink gap above and below. Every other row must give the same gaps
-// (within 1px) between a block of text and a formula, and `--space-block` between two
-// formula-only paragraphs, whatever the position (alone, first, last, in the middle, two in
-// a row, in emphasis or a link) and the context (top level, loose or tight list item, block
-// quote, heading, the start and the end of the text, the middle of it). The root's box
-// starts on the content edge of the page and ends where the next element starts (a margin
-// that collapses through the root moves the root's own box, so the root is not measured
-// against its own children), the ink is inside the group, and the focus ring of each group
-// is shown, is not clipped by an ancestor and covers no text beside it.
+test('[web-content-items/R5-S21] Neighbouring items with no formula between them stay --space-adjacent apart', async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP)
+  const text = lines(`- ${FRAC}`, '  gypsy jug', '- Ёлка Йод')
+  await expectReferenceGaps(page, text, await measure(page, text, 'ru'))
+  const adjacent = parseFloat(
+    await token(page, 'margin-top', '--space-adjacent'),
+  )
+  // the first item ends with its text "gypsy jug", the second is "Ёлка Йод": two
+  // neighbouring items with no formula between them
+  const items = root(page).locator('li')
+  await expect(items).toHaveCount(2)
+  const first = await items.nth(0).boundingBox()
+  const second = await items.nth(1).boundingBox()
+  expect(
+    Math.abs(second!.y - (first!.y + first!.height) - adjacent),
+  ).toBeLessThanOrEqual(1)
+  for (let index = 0; index < 2; index++) {
+    await expect(items.nth(index)).toHaveCSS('display', 'list-item')
+  }
+})
 
-async function measure(page: Page, text: string) {
-  await mountContent(page, { text })
-  const result = await root(page).evaluate((element) => {
-    const host = document.querySelector('main')!
-    const style = getComputedStyle(host)
-    const column = document.querySelector('[data-testid="column"]')!
-    const after = document.createElement('div')
-    column.after(after)
-    const box = element.getBoundingClientRect()
-    const edge = {
-      top:
-        box.top -
-        (host.getBoundingClientRect().top + parseFloat(style.paddingTop)),
-      bottom: after.getBoundingClientRect().top - box.bottom,
-    }
-    after.remove()
-    // text blocks and display formulas, top to bottom
-    const items: {
-      kind: 'text' | 'ink'
+test('[web-content-items/R5-S25] The quote rule runs alongside a display formula in a block quote', async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP)
+  for (const text of [
+    `gypsy jug\n\n> ${FRAC}\n> Ёлка Йод`,
+    lines('> gypsy jug', `> ${FRAC}`, '> Ёлка Йод'),
+  ]) {
+    await mountContent(page, { text })
+    const quote = root(page).locator('blockquote')
+    const group = quote.getByRole('group')
+    await expect(group).toHaveCount(1)
+    const rule = await quote.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return {
+        width: parseFloat(style.borderInlineStartWidth),
+        style: style.borderInlineStartStyle,
+      }
+    })
+    expect(rule.width, text).toBeGreaterThan(0)
+    expect(rule.style, text).toBe('solid')
+    const quoteBox = await quote.boundingBox()
+    const groupBox = await group.boundingBox()
+    expect(quoteBox!.y, text).toBeLessThanOrEqual(groupBox!.y + 0.5)
+    expect(quoteBox!.y + quoteBox!.height, text).toBeGreaterThanOrEqual(
+      groupBox!.y + groupBox!.height - 0.5,
+    )
+  }
+})
+
+// The visible text nodes and the inline formula wrappers of a paragraph, with their line
+// boxes, to show that the paragraph is one line.
+async function lineOf(paragraph: Locator) {
+  return paragraph.evaluate((element) => {
+    const texts: {
+      text: string
+      rects: number
       top: number
       bottom: number
-      left: number
-      right: number
     }[] = []
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const parent = node.parentElement!
       if (
-        parent.closest('[data-formula], [class*="visuallyHidden"]') ||
-        !node.textContent!.trim()
+        !node.textContent!.trim() ||
+        node.parentElement!.closest('[data-formula], [class*="visuallyHidden"]')
       ) {
         continue
       }
       const range = document.createRange()
       range.selectNodeContents(node)
       const rect = range.getBoundingClientRect()
-      items.push({
-        kind: 'text',
+      texts.push({
+        text: node.textContent!,
+        rects: [...range.getClientRects()].filter((box) => box.width > 0)
+          .length,
         top: rect.top,
         bottom: rect.bottom,
-        left: rect.left,
-        right: rect.right,
       })
     }
-    // a formula group (a link around a display formula is dropped, so each has its own)
-    const groups = [...element.querySelectorAll<HTMLElement>('[role="group"]')]
-    let clipped = false
-    let ringOutside = false
-    let ringMissing = false
-    const rings: {
-      top: number
-      bottom: number
-      left: number
-      right: number
-    }[] = []
-    for (const group of groups) {
-      const ink = group.querySelector('.katex')!.getBoundingClientRect()
-      const region = group.getBoundingClientRect()
-      items.push({
-        kind: 'ink',
-        top: ink.top,
-        bottom: ink.bottom,
-        left: ink.left,
-        right: ink.right,
-      })
-      if (
-        ink.top < region.top - 0.5 ||
-        ink.bottom > region.bottom + 0.5 ||
-        group.scrollHeight > group.clientHeight
-      ) {
-        clipped = true
+    const formulas = [
+      ...element.querySelectorAll<HTMLElement>('[data-formula]'),
+    ].map((formula) => {
+      const box = formula.getBoundingClientRect()
+      return {
+        top: box.top,
+        bottom: box.bottom,
+        left: box.left,
+        right: box.right,
       }
-      // nothing between the group and the page clips its ring
-      for (
-        let up: HTMLElement | null = group.parentElement;
-        up && up !== host;
-        up = up.parentElement
-      ) {
-        if (getComputedStyle(up).overflow !== 'visible') ringOutside = true
-      }
-      // the ring of the focused group: its width and offset come from the focus style
-      group.focus({ preventScroll: true })
-      const focused = getComputedStyle(group)
-      if (document.activeElement !== group || focused.outlineStyle === 'none') {
-        ringMissing = true
-      }
-      const ring =
-        parseFloat(focused.outlineWidth) + parseFloat(focused.outlineOffset)
-      rings.push({
-        top: region.top - ring,
-        bottom: region.bottom + ring,
-        left: region.left - ring,
-        right: region.right + ring,
-      })
-      group.blur()
-    }
-    // The ring covers no text beside the formula. The box of a text is the font's content
-    // area, which holds every glyph, descenders and the marks of Ё and Й too, so the ring
-    // must stay out of the box itself, without a margin.
-    for (const ring of rings) {
-      for (const item of items) {
-        if (
-          item.kind === 'text' &&
-          item.top < ring.bottom &&
-          item.bottom > ring.top &&
-          item.left < ring.right &&
-          item.right > ring.left
-        ) {
-          ringOutside = true
-        }
-      }
-    }
-    items.sort((x, y) => x.top - y.top)
-    return {
-      ...edge,
-      items,
-      clipped,
-      ringOutside,
-      ringMissing,
-      inkTop:
-        Math.min(...items.filter((i) => i.kind === 'ink').map((i) => i.top)) -
-        box.top,
-      inkBottom:
-        box.bottom -
-        Math.max(...items.filter((i) => i.kind === 'ink').map((i) => i.bottom)),
-    }
-  })
-  return result
-}
-
-type Row = {
-  name: string
-  text: string
-  pairs: string[]
-  items?: boolean
-  // indexes of the pairs that cross from one list item to the next
-  across?: number[]
-  // the gaps to the text belong to the heading's own rhythm: only the edges are compared
-  edgesOnly?: boolean
-}
-
-const MATRIX: Row[] = [
-  // top level
-  {
-    name: 'first with text after, mid-text',
-    text: 'Intro\n\n$$a$$ after',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'last with text before, mid-text',
-    text: 'before $$b$$\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'in the middle of text',
-    text: 'Before $$a$$ after',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'in the middle of a line, mid-text',
-    text: 'Intro\n\nBefore $$a$$ after\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'two formula-only paragraphs in a row',
-    text: 'Intro\n\n$$a$$\n\n$$b$$\n\nNext',
-    pairs: ['text-ink', 'ink-ink', 'ink-text'],
-  },
-  // the root edges
-  {
-    name: 'alone at both edges',
-    text: '$$a$$\n\nBetween\n\n$$b$$',
-    pairs: ['ink-text', 'text-ink'],
-  },
-  {
-    name: 'first at the start',
-    text: '$$a$$ after\n\nNext',
-    pairs: ['ink-text'],
-  },
-  {
-    name: 'last at the end',
-    text: 'Intro\n\nbefore $$b$$',
-    pairs: ['text-ink'],
-  },
-  {
-    name: 'first at the start, with text',
-    text: '$$a$$ after',
-    pairs: ['ink-text'],
-  },
-  {
-    name: 'last at the end, with text',
-    text: 'before $$b$$',
-    pairs: ['text-ink'],
-  },
-  {
-    name: 'first and last at the edges',
-    text: '$$a$$ after\n\nBetween\n\nbefore $$b$$',
-    pairs: ['ink-text', 'text-ink'],
-  },
-  {
-    name: 'two in a row at the start',
-    text: '$$a$$\n\n$$b$$\n\nNext',
-    pairs: ['ink-ink', 'ink-text'],
-  },
-  {
-    name: 'two in a row at the end',
-    text: 'Intro\n\n$$a$$\n\n$$b$$',
-    pairs: ['text-ink', 'ink-ink'],
-  },
-  // a loose list item
-  {
-    name: 'list: alone, mid-text',
-    text: 'Intro\n\n- one\n\n  $$a$$\n\n  two\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'list: first with text after, mid-text',
-    text: 'Intro\n\n- one\n\n  $$a$$ after\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'list: last with text before, mid-text',
-    text: 'Intro\n\n- before $$b$$\n\n  two\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'list: two in a row',
-    text: 'Intro\n\n- one\n\n  $$a$$\n\n  $$b$$\n\n  two',
-    pairs: ['text-ink', 'ink-ink', 'ink-text'],
-  },
-  {
-    name: 'list: alone at both edges',
-    text: '- $$a$$\n\n- $$b$$',
-    pairs: ['ink-ink'],
-    items: true,
-  },
-  {
-    name: 'list: first at the start',
-    text: '- $$a$$ after\n\n- next',
-    pairs: ['ink-text'],
-  },
-  {
-    name: 'list: last at the end',
-    text: '- one\n\n- before $$b$$',
-    pairs: ['text-ink'],
-  },
-  // a block quote
-  {
-    name: 'quote: alone, mid-text',
-    text: 'Intro\n\n> one\n>\n> $$a$$\n>\n> two\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'quote: first with text after, mid-text',
-    text: 'Intro\n\n> $$a$$ after\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'quote: last with text before, mid-text',
-    text: 'Intro\n\n> before $$b$$\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'quote: two in a row',
-    text: '> one\n>\n> $$a$$\n>\n> $$b$$\n>\n> two',
-    pairs: ['text-ink', 'ink-ink', 'ink-text'],
-  },
-  {
-    name: 'quote: alone at both edges',
-    text: '> $$a$$\n\nBetween\n\n> $$b$$',
-    pairs: ['ink-text', 'text-ink'],
-  },
-  {
-    name: 'quote: first at the start',
-    text: '> $$a$$ after',
-    pairs: ['ink-text'],
-  },
-  {
-    name: 'quote: last at the end',
-    text: 'Intro\n\n> before $$b$$',
-    pairs: ['text-ink'],
-  },
-  // nested
-  {
-    name: 'list in a quote at both edges',
-    text: '> - $$a$$\n>\n> - $$b$$',
-    pairs: ['ink-ink'],
-    items: true,
-  },
-  {
-    name: 'quote in a list at both edges',
-    text: '- > $$a$$\n\n  > $$b$$',
-    pairs: ['ink-ink'],
-  },
-  {
-    name: 'quote in a list, first with text',
-    text: '- > $$a$$ after',
-    pairs: ['ink-text'],
-  },
-  {
-    name: 'list in a quote, last with text',
-    text: '> - one\n>\n> - before $$b$$',
-    pairs: ['text-ink'],
-  },
-  // a tight list: no paragraph inside the item, the formula group is the item's child
-  {
-    name: 'tight, one item: alone',
-    text: '- $$a$$',
-    pairs: [],
-  },
-  {
-    name: 'tight, one item: first with text after',
-    text: '- $$a$$ after',
-    pairs: ['ink-text'],
-  },
-  {
-    name: 'tight, one item: last with text before',
-    text: '- before $$b$$',
-    pairs: ['text-ink'],
-  },
-  {
-    name: 'tight, one item: in the middle',
-    text: '- before $$a$$ after',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'tight, one item: mid-text',
-    text: 'Intro\n\n- $$a$$ after\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'tight, one item: last, mid-text',
-    text: 'Intro\n\n- before $$b$$\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'tight, several items: alone in the middle one',
-    text: '- one\n- $$a$$\n- two',
-    pairs: ['text-ink', 'ink-text'],
-    across: [0, 1],
-  },
-  {
-    name: 'tight, several items: first with text after, at the start',
-    text: '- $$a$$ after\n- two',
-    pairs: ['ink-text'],
-  },
-  {
-    name: 'tight, several items: last with text before, at the end',
-    text: '- one\n- before $$b$$',
-    pairs: ['text-ink'],
-  },
-  {
-    name: 'tight, several items: in the middle of the middle one',
-    text: '- one\n- before $$a$$ after\n- two',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'tight, several items: first with text after, in the middle one',
-    text: '- one\n- $$a$$ after\n- two',
-    pairs: ['text-ink', 'ink-text'],
-    across: [0],
-  },
-  {
-    name: 'tight, several items: last with text before, in the middle one',
-    text: '- one\n- before $$b$$\n- two',
-    pairs: ['text-ink', 'ink-text'],
-    across: [1],
-  },
-  {
-    name: 'tight, several items: alone at the start',
-    text: '- $$a$$\n- two',
-    pairs: ['ink-text'],
-    across: [0],
-  },
-  {
-    name: 'tight, several items: alone at the end',
-    text: '- one\n- $$a$$',
-    pairs: ['text-ink'],
-    across: [0],
-  },
-  {
-    name: 'tight, numbered, several items: alone in the middle one',
-    text: '1. one\n2. $$a$$\n3. two',
-    pairs: ['text-ink', 'ink-text'],
-    across: [0, 1],
-  },
-  {
-    name: 'tight, in a quote: alone',
-    text: '> - $$a$$',
-    pairs: [],
-  },
-  {
-    name: 'tight, in a quote: first with text after',
-    text: '> - $$a$$ after',
-    pairs: ['ink-text'],
-  },
-  {
-    name: 'tight, in a quote: last with text before',
-    text: '> - before $$b$$',
-    pairs: ['text-ink'],
-  },
-  {
-    name: 'tight, in a quote: in the middle',
-    text: '> - before $$a$$ after',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'tight, in a quote, several items: alone in the middle one',
-    text: 'Intro\n\n> - one\n> - $$a$$\n> - two\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-    across: [0, 1],
-  },
-  {
-    name: 'tight, in a quote, several items: first and last at the edges',
-    text: '> - $$a$$ after\n> - before $$b$$',
-    pairs: ['ink-text', 'text-ink'],
-  },
-  // a display formula in emphasis or a link is alone or first or last all the same
-  {
-    name: 'strong: alone at both edges',
-    text: '**$$a$$**',
-    pairs: [],
-  },
-  {
-    name: 'strong: alone, mid-text',
-    text: 'Intro\n\n**$$a$$**\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'emphasis: alone, mid-text',
-    text: 'Intro\n\n*$$a$$*\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'strong in emphasis: alone, mid-text',
-    text: 'Intro\n\n***$$a$$***\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'dropped link: alone at both edges',
-    text: '[$$a$$](https://x)',
-    pairs: [],
-  },
-  {
-    name: 'dropped link: alone, mid-text',
-    text: 'Intro\n\n[$$a$$](https://x)\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'strong: first with text after',
-    text: 'Intro\n\n**$$a$$** after\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'strong: last with text before',
-    text: 'Intro\n\nbefore **$$b$$**\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'dropped link: first with text after, at the start',
-    text: '[$$a$$](https://x) after',
-    pairs: ['ink-text'],
-  },
-  {
-    name: 'strong: two in a row',
-    text: 'Intro\n\n**$$a$$**\n\n[$$b$$](https://x)\n\nNext',
-    pairs: ['text-ink', 'ink-ink', 'ink-text'],
-  },
-  {
-    name: 'strong in a loose list item: alone',
-    text: 'Intro\n\n- one\n\n  **$$a$$**\n\n  two\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'strong in a quote: alone',
-    text: 'Intro\n\n> **$$a$$**\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'strong in a quote: alone at both edges',
-    text: '> **$$a$$**',
-    pairs: [],
-  },
-  {
-    name: 'strong in a tight list item: alone',
-    text: '- **$$a$$**',
-    pairs: [],
-  },
-  {
-    name: 'strong in a tight list: alone in the middle one',
-    text: '- one\n- **$$a$$**\n- two',
-    pairs: ['text-ink', 'ink-text'],
-    across: [0, 1],
-  },
-  {
-    name: 'dropped link in a tight list: first with text after',
-    text: '- [$$a$$](https://x) after\n- two',
-    pairs: ['ink-text'],
-  },
-  // neighbouring items with descenders and Ё/Й marks: the ring stays out of their text boxes
-  {
-    name: 'tight, descenders and Ё around: alone in the middle one',
-    text: '1. gypsy jug\n2. $$a$$\n3. Ёлка Йод',
-    pairs: ['text-ink', 'ink-text'],
-    across: [0, 1],
-  },
-  {
-    name: 'loose, descenders and Ё around: alone in the middle one',
-    text: '- gypsy jug\n\n- $$a$$\n\n- Ёлка Йод',
-    pairs: ['text-ink', 'ink-text'],
-    across: [0, 1],
-  },
-  {
-    name: 'tight, descenders and Ё around: strong in the middle one',
-    text: '- gypsy jug\n- **$$a$$**\n- Ёлка Йод',
-    pairs: ['text-ink', 'ink-text'],
-    across: [0, 1],
-  },
-  {
-    name: 'tight, descenders and Ё around: dropped link in the middle one',
-    text: '- gypsy jug\n- [$$a$$](https://x)\n- Ёлка Йод',
-    pairs: ['text-ink', 'ink-text'],
-    across: [0, 1],
-  },
-  {
-    name: 'tight, descenders and Ё around: first with text after',
-    text: '- gypsy jug\n- $$a$$ after\n- Ёлка Йод',
-    pairs: ['text-ink', 'ink-text'],
-    across: [0],
-  },
-  {
-    name: 'tight, descenders and Ё around: last with text before',
-    text: '- gypsy jug\n- before $$b$$\n- Ёлка Йод',
-    pairs: ['text-ink', 'ink-text'],
-    across: [1],
-  },
-  {
-    name: 'nested list, descenders and Ё around: alone in the nested item',
-    text: '- gypsy jug\n  - $$a$$\n- Ёлка Йод',
-    pairs: ['text-ink', 'ink-text'],
-    // the nested list has its own gap to the text above; the ring check is what counts
-    edgesOnly: true,
-  },
-  // an image with no text to show is no content
-  {
-    name: 'empty image after: alone',
-    text: 'Intro\n\n$$a$$ ![](x)\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  {
-    name: 'empty image before: alone',
-    text: 'Intro\n\n![](x) $$a$$\n\nNext',
-    pairs: ['text-ink', 'ink-text'],
-  },
-  // a heading keeps its own rhythm; only its edges are asserted
-  {
-    name: 'heading: alone at both edges',
-    text: '# $$a$$',
-    pairs: [],
-    edgesOnly: true,
-  },
-  {
-    name: 'heading: at the start',
-    text: '# $$a$$\n\nNext',
-    pairs: ['ink-text'],
-    edgesOnly: true,
-  },
-  {
-    name: 'heading: at the end',
-    text: 'Intro\n\n## $$a$$',
-    pairs: ['text-ink'],
-    edgesOnly: true,
-  },
-  {
-    name: 'heading: with text on both sides',
-    text: '### before $$a$$ after',
-    pairs: ['text-ink', 'ink-text'],
-    edgesOnly: true,
-  },
-  {
-    name: 'heading: in strong, alone at both edges',
-    text: '# **$$a$$**',
-    pairs: [],
-    edgesOnly: true,
-  },
-]
-type Measured = Awaited<ReturnType<typeof measure>>
-
-function gapsOf(items: Measured['items']) {
-  return items.slice(1).map((item, index) => ({
-    pair: `${items[index].kind}-${item.kind}`,
-    gap: item.top - items[index].bottom,
-  }))
-}
-
-// The reference gaps are the same for every row of a worker (one viewport), so the first
-// row measures them and the rest reuse them.
-let references:
-  | Promise<{
-      block: number
-      adjacent: number
-      above: number
-      below: number
-      acrossAbove: number
-      acrossBelow: number
-    }>
-  | undefined
-
-function referencesOf(page: Page) {
-  references ??= (async () => {
-    const reference = gapsOf(
-      (await measure(page, 'Intro\n\n$$a$$\n\nNext')).items,
-    )
-    const block = parseFloat(await token(page, 'margin-top', '--space-block'))
-    const adjacent = parseFloat(
-      await token(page, 'margin-top', '--space-adjacent'),
-    )
-    expect(reference.map((gap) => gap.pair)).toEqual(['text-ink', 'ink-text'])
-    const [above, below] = reference.map((gap) => gap.gap)
-    // the gap is the block space and the font's own leading, not more
-    expect(above).toBeGreaterThanOrEqual(block - 1)
-    expect(above).toBeLessThan(block + 8)
-    expect(below).toBeGreaterThanOrEqual(block - 1)
-    expect(below).toBeLessThan(block + 8)
-    // the same formula in a loose list item, next to the text of the neighbouring item: the
-    // gaps a tight list must give across items too
-    const loose = gapsOf(
-      (await measure(page, '- one\n\n- $$a$$\n\n- two')).items,
-    ).filter((gap) => gap.pair !== 'text-text')
-    expect(loose.map((gap) => gap.pair)).toEqual(['text-ink', 'ink-text'])
-    return {
-      block,
-      adjacent,
-      above,
-      below,
-      acrossAbove: loose[0].gap,
-      acrossBelow: loose[1].gap,
-    }
-  })()
-  references.catch(() => {
-    references = undefined
-  })
-  return references
-}
-
-for (const { name, text, pairs, items, across, edgesOnly } of MATRIX) {
-  test(`[web-content-items/R5-S2] A display formula keeps its spacing: ${name}`, async ({
-    page,
-  }) => {
-    await page.setViewportSize(DESKTOP)
-    const { block, adjacent, above, below, acrossAbove, acrossBelow } =
-      await referencesOf(page)
-    const result = await measure(page, text)
-    const label = JSON.stringify(text)
-    const gaps = gapsOf(result.items).filter((gap) => gap.pair !== 'text-text')
-    expect(
-      gaps.map((gap) => gap.pair),
-      label,
-    ).toEqual(pairs)
-    for (const [index, { pair, gap }] of edgesOnly ? [] : gaps.entries()) {
-      const crossing = across?.includes(index) ?? false
-      const expected =
-        pair === 'text-ink'
-          ? crossing
-            ? acrossAbove
-            : above
-          : pair === 'ink-text'
-            ? crossing
-              ? acrossBelow
-              : below
-            : undefined
-      if (expected === undefined) {
-        // two formula-only blocks: the block space from ink to ink, or, between two items,
-        // the list's own gap and the room for the ring on each side
-        const space = items ? adjacent * 3 : block
-        expect(gap, label).toBeGreaterThanOrEqual(space - 1)
-        expect(gap, label).toBeLessThanOrEqual(space + 1)
-      } else {
-        expect(Math.abs(gap - expected), label).toBeLessThanOrEqual(1)
-      }
-    }
-    // no margin escapes the root
-    expect(result.top, label).toBe(0)
-    expect(result.bottom, label).toBe(0)
-    // the ink is inside the box of the text, the group does not clip it, the ring is whole
-    expect(result.inkTop, label).toBeGreaterThanOrEqual(-0.5)
-    expect(result.inkBottom, label).toBeGreaterThanOrEqual(-0.5)
-    expect(result.clipped, label).toBe(false)
-    expect(result.ringMissing, label).toBe(false)
-    expect(result.ringOutside, label).toBe(false)
+    })
+    return { texts, formulas }
   })
 }
 
-test('[web-content-items/R4-S16] A link whose label holds a display formula is shown as its label, and the formula keeps its group', async ({
+function expectOneLine(
+  line: Awaited<ReturnType<typeof lineOf>>,
+  label: string,
+) {
+  expect(line.formulas.length, label).toBe(1)
+  const [formula] = line.formulas
+  for (const text of line.texts) {
+    // each text is on one line, and that line is the formula's
+    expect(text.rects, `${label}: ${text.text}`).toBe(1)
+    expect(text.top, `${label}: ${text.text}`).toBeLessThan(formula.bottom)
+    expect(text.bottom, `${label}: ${text.text}`).toBeGreaterThan(formula.top)
+  }
+}
+
+test('[web-content-items/R5-S26] A $$ formula inside paragraph text sits on the line of the text around it', async ({
   page,
 }) => {
   await page.setViewportSize(DESKTOP)
-  await mountContent(page, {
-    text: 'Before.\n\n[$$\\frac{a}{b}$$](https://example.com)\n\nAfter.',
-    width: 'narrow',
-  })
-  await expect(root(page).getByRole('link')).toHaveCount(0)
-  const group = root(page).getByRole('group')
-  await expect(group).toHaveCount(1)
-  await expect(group).toHaveAttribute('tabindex', '0')
-  await group.focus()
-  await expect(group).toBeFocused()
-  await expect(group).toHaveCSS('outline-style', 'solid')
-  expect(
-    await group.evaluate((element) => {
-      const ink = element.querySelector('.katex')!.getBoundingClientRect()
-      const box = element.getBoundingClientRect()
-      return ink.top >= box.top - 0.5 && ink.bottom <= box.bottom + 0.5
-    }),
-  ).toBe(true)
-  await mountContent(page, {
-    text: 'See [the proof $$a$$ here](https://example.com).',
-    width: 'narrow',
-  })
-  await expect(root(page).getByRole('link')).toHaveCount(0)
-  await expect(root(page).getByRole('group')).toHaveCount(1)
-  await expect(root(page).locator('p')).toContainText('the proof')
-  await expect(root(page).locator('p')).toContainText('here')
+  for (const [text, before, after] of [
+    ['Before $$a^2 + b^2 = c^2$$ after', 'Before ', ' after'],
+    ['gypsy $$\\frac{a}{b}$$ jug', 'gypsy ', ' jug'],
+    ['a $$x +\ny$$ b', 'a ', ' b'],
+  ]) {
+    await mountContent(page, { text })
+    const label = JSON.stringify(text)
+    // one paragraph with the text before, one inline formula and the text after
+    await expect(root(page).locator('> *')).toHaveCount(1)
+    const paragraph = root(page).locator('> p')
+    await expect(paragraph).toHaveCount(1)
+    await expect(root(page).getByRole('group')).toHaveCount(0)
+    await expect(paragraph.locator('.katex-display')).toHaveCount(0)
+    const formula = paragraph.locator('[data-formula="inline"]')
+    await expect(formula).toHaveCount(1)
+    await expect(formula).toHaveAttribute('tabindex', '-1')
+    const ends = await paragraph.evaluate((element) => [
+      element.firstChild!.textContent,
+      element.lastChild!.textContent,
+    ])
+    expect(ends, label).toEqual([before, after])
+    // on the line of the text, left to right, and the paragraph is a single line
+    const line = await lineOf(paragraph)
+    expectOneLine(line, label)
+    const [first, last] = await paragraph.evaluate((element) =>
+      [element.firstChild!, element.lastChild!].map((node) => {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        const box = range.getBoundingClientRect()
+        return { left: box.left, right: box.right }
+      }),
+    )
+    expect(first.right, label).toBeLessThanOrEqual(line.formulas[0].left + 1)
+    expect(line.formulas[0].right, label).toBeLessThanOrEqual(last.left + 1)
+    // no dollar sign is shown
+    expect(
+      await root(page).evaluate((element) => {
+        const copy = element.cloneNode(true) as HTMLElement
+        copy.querySelectorAll('.katex-mathml').forEach((node) => node.remove())
+        return copy.textContent
+      }),
+      label,
+    ).not.toContain('$')
+  }
 })
 
-test('[web-content-items/R6-S3] The group of a display formula that was in a link is reached by Tab and scrolls with the arrow keys', async ({
+test('[web-content-items/R4-S16] A link whose label holds a $$ formula stays a link, with a formula-wide rule in its colour', async ({
   page,
   browserName,
 }) => {
-  await page.setViewportSize(PHONE)
-  await mountContent(page, {
-    text: `[$$${'x+'.repeat(120)}x$$](https://example.com)`,
-  })
+  await page.setViewportSize(DESKTOP)
   const tab =
     browserName === 'webkit' && process.platform === 'darwin'
       ? 'Alt+Tab'
       : 'Tab'
-  const group = root(page).getByRole('group')
-  await expect(group).toHaveCount(1)
-  await page.keyboard.press(tab)
-  await expect(group).toBeFocused()
-  expect(
-    await group.evaluate(
-      (element) => element.scrollWidth > element.clientWidth,
-    ),
-  ).toBe(true)
-  await expect
-    .poll(async () => {
-      await page.keyboard.press('ArrowRight')
-      return group.evaluate((element) => element.scrollLeft)
-    })
-    .toBeGreaterThan(0)
-})
-
-test('[web-content-items/R5-S2] A paragraph with a display formula keeps text-wrap pretty unless the formula is wrapped in emphasis', async ({
-  page,
-}) => {
-  await page.setViewportSize(DESKTOP)
-  const wrap = async (text: string) => {
+  const F20 =
+    'Read the gypsy jug [proof that $$\\frac{a}{b}$$ holds](https://example.com) Ёлка Йод now.'
+  for (const text of [
+    'Before.\n\n[$$\\frac{a}{b}$$](https://example.com)\n\nAfter.',
+    'See [the proof $$a$$ here](https://example.com).',
+    F20,
+    '[the $a$ link](https://example.com)',
+  ]) {
     await mountContent(page, { text })
-    return root(page)
-      .locator('p')
-      .first()
-      .evaluate((p) => ({
-        wrap:
-          getComputedStyle(p).textWrapMode +
-          '/' +
-          getComputedStyle(p).textWrapStyle,
-        flow: getComputedStyle(p).display,
-      }))
+    const border = await token(
+      page,
+      'border-top-width',
+      '--border-width',
+      'border-top-style: solid',
+    )
+    const ringWidth = await token(
+      page,
+      'outline-width',
+      '--border-width-strong',
+      'outline-style: solid',
+    )
+    const ringColour = await token(page, 'color', '--color-focus-ring')
+    const label = JSON.stringify(text)
+    // one link, no group: the link is the only tab stop
+    const link = root(page).getByRole('link')
+    await expect(link).toHaveCount(1)
+    await expect(link).toHaveAttribute('href', 'https://example.com')
+    await expect(root(page).getByRole('group')).toHaveCount(0)
+    const formula = link.locator('[data-formula="inline"]')
+    await expect(formula).toHaveCount(1)
+    // the link's text keeps its underline; the formula carries a rule as wide as its
+    // wrapper, `--border-width` thick, in the link's text colour
+    const look = await link.evaluate((element) => {
+      const wrapper = element.querySelector<HTMLElement>('[data-formula]')!
+      const style = getComputedStyle(wrapper)
+      const linkStyle = getComputedStyle(element)
+      return {
+        underline: linkStyle.textDecorationLine,
+        linkColour: linkStyle.color,
+        linkBorder: linkStyle.borderBottomStyle,
+        width: style.borderBottomWidth,
+        style: style.borderBottomStyle,
+        colour: style.borderBottomColor,
+        start:
+          style.borderTopStyle + style.borderLeftStyle + style.borderRightStyle,
+      }
+    })
+    expect(look.underline, label).toContain('underline')
+    expect(look.linkBorder, label).toBe('none')
+    expect(look.width, label).toBe(border)
+    expect(look.style, label).toBe('solid')
+    expect(look.colour, label).toBe(look.linkColour)
+    expect(look.start, label).toBe('nonenonenone')
+    // focused by Tab, the link shows the global focus ring
+    await page.keyboard.press(tab)
+    await expect(link).toBeFocused()
+    await expect(link).toHaveCSS('outline-style', 'solid')
+    await expect(link).toHaveCSS('outline-width', ringWidth)
+    await expect(link).toHaveCSS('outline-color', ringColour)
   }
-  const supported = await page.evaluate(() =>
-    CSS.supports('text-wrap', 'pretty'),
+  // at 1280 px the paragraph of the third text is a single line with the link inline
+  await mountContent(page, { text: F20 })
+  const paragraph = root(page).locator('p')
+  await expect(paragraph).toHaveCount(1)
+  expectOneLine(await lineOf(paragraph), F20)
+  await expect(paragraph).toContainText('Read the gypsy jug proof that')
+  await expect(paragraph.getByRole('link')).toContainText('holds')
+  await expect(paragraph).toContainText('Ёлка Йод now.')
+  // a $$ line inside a label that spans lines is a block: no link, the markers show as text
+  const split = '[see\n$$a$$\nhere](https://example.com)'
+  await mountContent(page, { text: split })
+  await expect(root(page).getByRole('link')).toHaveCount(0)
+  await expect(root(page).getByRole('group')).toHaveCount(1)
+  const shape = await root(page).evaluate((element) =>
+    [...element.children].map((child) =>
+      child.localName === 'p' ? child.textContent : child.getAttribute('role'),
+    ),
   )
-  const plain = await wrap('Before $$a$$ after the formula.')
-  expect(plain.flow).toBe('flow-root')
-  if (supported) expect(plain.wrap).toBe('wrap/pretty')
-  for (const text of ['**$$a$$**', '*$$a$$*', 'x **$$a$$** y']) {
-    const wrapped = await wrap(text)
-    expect(wrapped.flow, text).toBe('flow-root')
-    expect(wrapped.wrap, text).toBe('wrap/auto')
-  }
-})
-
-test('[web-content-items/R5-S2] A tight list item that holds a formula is still a list item', async ({
-  page,
-}) => {
-  await page.setViewportSize(DESKTOP)
-  // an item that holds its formula as a block formatting context keeps its marker
-  await mountContent(page, { text: '- before $$b$$\n- two' })
-  const marker = await root(page)
-    .locator('li')
-    .first()
-    .evaluate((item) => ({
-      display: getComputedStyle(item).display,
-      type: getComputedStyle(item).listStyleType,
-    }))
-  expect(marker.display).toContain('list-item')
-  expect(marker.type).toBe('disc')
+  expect(shape).toEqual(['[see', 'group', 'here](https://example.com)'])
 })
 
 test('[web-content-items/R5-S8] A huge rule or space is limited to 10em and does not widen the page', async ({

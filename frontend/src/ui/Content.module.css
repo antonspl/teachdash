@@ -2,7 +2,10 @@
    rules key off its elements; block margins stay inside the component (a stated departure
    from "parents use gap", see design.md "Components and tokens"). */
 
+/* A block formatting context: a margin of a nested first or last block (a display formula
+   that opens or closes a list or a quote) stays inside the root (D8). */
 .content {
+  display: flow-root;
   max-inline-size: var(--reading-width);
   min-inline-size: 0;
   color: var(--color-text);
@@ -89,11 +92,11 @@
   border-inline-start: var(--border-width-strong) solid var(--color-tree-guide);
 }
 
-.content blockquote > :first-child {
+.content blockquote > :first-child:not(.formulaScroll) {
   margin-block-start: 0;
 }
 
-.content blockquote > :last-child {
+.content blockquote > :last-child:not(.formulaScroll) {
   margin-block-end: 0;
 }
 
@@ -123,6 +126,12 @@
 
 .content a:active {
   color: var(--color-accent-active);
+}
+
+/* A formula in a link label: the link's underline does not reach the inline formula wrapper
+   (an atomic inline), so the wrapper carries a rule of its own in the link's colour (D9). */
+.content a .formula {
+  border-block-end: var(--border-width) solid currentColor;
 }
 
 /* Inline code and the code block (the body font, D9). */
@@ -235,73 +244,27 @@
   hyphens: none;
 }
 
+/* The display formula's group. One rule in every place it may stand: `--space-block` on
+   both sides collapses with the neighbour's own margin, so the gap from the group's box to a
+   neighbouring box is the larger of the two. Only the root's own first and last child rules
+   reset it; the list item and block quote resets leave it alone (design.md decision 4). */
 .formulaScroll {
   position: relative;
   display: block;
   max-inline-size: 100%;
-  /* The padding keeps ink that KaTeX draws outside its box inside the scroll region; the
-     margin makes up the rest, so the block space around the formula is `--space-block`. */
-  padding-block: var(--space-adjacent);
-  margin-block: calc(var(--space-block) - var(--space-adjacent));
+  margin-block: var(--space-block);
   overflow-x: auto;
   hyphens: none;
 }
 
-/* The first or the last thing in its paragraph: the paragraph's own margin gives the block
-   space on that side, and the negative margin trims the scroll region's padding off the gap
-   to the text. A formula alone in its paragraph is both. */
-.formulaFirst {
-  margin-block-start: calc(var(--space-adjacent) * -1);
-}
-
-.formulaLast {
-  margin-block-end: calc(var(--space-adjacent) * -1);
-}
-
-/* The edge toward a neighbouring list item keeps the padding: with the item gap it leaves
-   `--space-adjacent` between the group and the item's text box, the room of the focus ring
-   (`--focus-offset` and `--border-width-strong`). */
-.formulaRoomBefore {
-  margin-block-start: 0;
-}
-
-.formulaRoomAfter {
-  margin-block-end: 0;
-}
-
-/* The first item of a list under the text of an item has no gap above it (a tight item's
-   list is its first element), so the formula brings the item gap itself. */
-.formulaRoomNested {
-  margin-block-start: var(--space-adjacent);
-}
-
-/* The component sets no outer margin: a paragraph or heading with a display formula (in
-   emphasis too) is its own block formatting context, so no margin of the formula
-   collapses out of it, through a list item, a quote or the root, at any depth. At the start
-   or end of the text only the formula's own empty padding reaches past the box of the text;
-   the ink does not. */
-.content :is(p, h1, h2, h3, h4, h5, h6):has(.formulaScroll) {
-  display: flow-root;
-}
-
-/* A formula inside emphasis wraps its text the plain way: in WebKit,
-   `text-wrap: pretty` (and `balance`) drops the negative margin of such a formula at the
-   start of the block. Any other block keeps `pretty` or `balance`. */
-.content :is(p, h1, h2, h3, h4, h5, h6):has(> :is(strong, em) .formulaScroll) {
-  text-wrap: wrap;
-}
-
-/* A tight list item has no paragraph: the formula group is the item's own child, or a child
-   of the emphasis that holds it. It keeps its own edge margin (see `formulaFirst`,
-   `formulaLast`), and the item contains it the same way: layout containment makes it a block
-   formatting context and keeps it a list item, so the marker stays (`display: flow-root`
-   would drop the marker, and WebKit ignores the two-keyword `list-item flow-root`). */
-.content li:has(> .formulaScroll, > :is(strong, em) .formulaScroll) {
-  contain: layout;
-}
-
+/* The padding keeps ink that KaTeX draws outside its box inside the group's box. KaTeX's
+   glyph boxes reach further than the ink; clipping them here, at the padding edge, keeps
+   that empty overflow out of the group, so the group scrolls sideways only (no vertical
+   scroll range, no vertical scroll bar where scroll bars are classic). */
 .formulaDisplay {
   display: block;
+  padding-block: var(--space-adjacent);
+  overflow-y: clip;
 }
 
 .formulaDisplay :global(.katex-display) {
