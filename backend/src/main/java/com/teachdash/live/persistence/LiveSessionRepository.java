@@ -1,0 +1,149 @@
+package com.teachdash.live.persistence;
+
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import com.teachdash.live.api.dto.LiveParticipantResponse;
+
+@Repository
+public class LiveSessionRepository {
+
+	/** A session as stored; the end time of an expired session is computed by the service. */
+	public record SessionRow(
+			UUID id,
+			UUID courseId,
+			UUID lessonId,
+			Instant startedAt,
+			Instant endedAt) {
+	}
+
+	private final JdbcClient jdbc;
+
+	LiveSessionRepository(JdbcClient jdbc) {
+		this.jdbc = jdbc;
+	}
+
+	/** True when the course is the teacher's, the lesson is in it and every student is the teacher's and assigned. */
+	public boolean ownsCourseLessonAndStudents(UUID teacherId, UUID courseId, UUID lessonId, List<UUID> studentIds) {
+		return jdbc.sql("""
+				select (select count(*) from courses where id = :courseId and teacher_id = :teacherId) = 1
+				   and (select count(*) from lessons where id = :lessonId and course_id = :courseId) = 1
+				   and (select count(*) from course_assignments
+				        where course_id = :courseId and teacher_id = :teacherId and student_id in (:studentIds))
+				       = :studentCount
+				""")
+				.param("courseId", courseId)
+				.param("teacherId", teacherId)
+				.param("lessonId", lessonId)
+				.param("studentIds", studentIds)
+				.param("studentCount", (long) studentIds.size())
+				.query(Boolean.class)
+				.single();
+	}
+
+	/** Frees the unique index of a session that is older than the maximum duration. */
+	public void endExpired(UUID teacherId, Instant now, Duration maxDuration) {
+		jdbc.sql("""
+				update live_sessions
+				set ended_at = started_at + make_interval(secs => :seconds)
+				where teacher_id = :teacherId and ended_at is null
+				  and started_at <= :cutoff
+				""")
+				.param("seconds", (double) maxDuration.toSeconds())
+				.param("teacherId", teacherId)
+				.param("cutoff", Timestamp.from(now.minus(maxDuration)))
+				.update();
+	}
+
+	public boolean hasActive(UUID teacherId) {
+		return jdbc.sql("select 1 from live_sessions where teacher_id = :teacherId and ended_at is null")
+				.param("teacherId", teacherId)
+				.query(Integer.class)
+				.optional()
+				.isPresent();
+	}
+
+	/** Locks the access rows FOR SHARE in student order; returns how many of the students have the lesson open. */
+	public int lockOpenAccess(UUID courseId, UUID lessonId, List<UUID> studentIds) {
+		return jdbc.sql("""
+				select student_id from lesson_access
+				where course_id = :courseId and lesson_id = :lessonId and student_id in (:studentIds)
+				order by student_id
+				for share
+				""")
+				.param("courseId", courseId)
+				.param("lessonId", lessonId)
+				.param("studentIds", studentIds)
+				.query(UUID.class)
+				.list()
+				.size();
+	}
+
+	public void insertSession(UUID id, UUID teacherId, UUID courseId, UUID lessonId, Instant startedAt) {
+		jdbc.sql("""
+				insert into live_sessions (id, teacher_id, course_id, lesson_id, started_at)
+				values (:id, :teacherId, :courseId, :lessonId, :startedAt)
+				""")
+				.param("id", id)
+				.param("teacherId", teacherId)
+				.param("courseId", courseId)
+				.param("lessonId", lessonId)
+				.param("startedAt", Timestamp.from(startedAt))
+				.update();
+	}
+
+	public void insertParticipants(UUID sessionId, UUID courseId, UUID lessonId, List<UUID> studentIds) {
+		for (UUID studentId : studentIds) {
+			jdbc.sql("""
+					insert into live_session_participants (session_id, course_id, student_id, lesson_id)
+					values (:sessionId, :courseId, :studentId, :lessonId)
+					""")
+					.param("sessionId", sessionId)
+					.param("courseId", courseId)
+					.param("studentId", studentId)
+					.param("lessonId", lessonId)
+					.update();
+		}
+	}
+
+	public Optional<SessionRow> findByIdAndTeacher(UUID id, UUID teacherId) {
+		return jdbc.sql("""
+				select id, course_id, lesson_id, started_at, ended_at
+				from live_sessions where id = :id and teacher_id = :teacherId
+				""")
+				.param("id", id)
+				.param("teacherId", teacherId)
+				.query((rs, rowNum) -> {
+					Timestamp endedAt = rs.getTimestamp("ended_at");
+					return new SessionRow(
+							rs.getObject("id", UUID.class),
+							rs.getObject("course_id", UUID.class),
+							rs.getObject("lesson_id", UUID.class),
+							rs.getTimestamp("started_at").toInstant(),
+							endedAt == null ? null : endedAt.toInstant());
+				})
+				.optional();
+	}
+
+	public List<LiveParticipantResponse> findParticipants(UUID sessionId) {
+		return jdbc.sql("""
+				select p.student_id, u.name
+				from live_session_participants p
+				join users u on u.id = p.student_id
+				where p.session_id = :sessionId
+				order by u.name collate "und-x-icu", p.student_id
+				""")
+				.param("sessionId", sessionId)
+				.query((rs, rowNum) -> new LiveParticipantResponse(
+						rs.getObject("student_id", UUID.class),
+						rs.getString("name")))
+				.list();
+	}
+}

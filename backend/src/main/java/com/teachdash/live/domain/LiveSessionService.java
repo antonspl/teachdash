@@ -1,21 +1,90 @@
 package com.teachdash.live.domain;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import com.teachdash.accounts.persistence.UserRepository;
 import com.teachdash.common.ApiException;
+import com.teachdash.common.FieldErrorCodes;
+import com.teachdash.common.FieldErrorDetail;
 import com.teachdash.live.api.dto.LiveSessionResponse;
+import com.teachdash.live.api.dto.StartLiveSessionRequest;
 import com.teachdash.live.api.dto.StudentLiveSessionResponse;
+import com.teachdash.live.persistence.LiveSessionRepository;
+import com.teachdash.live.persistence.LiveSessionRepository.SessionRow;
 
-// STUB: every method answers 501; pass 2 rewrites the class
 @Service
 public class LiveSessionService {
 
-	public LiveSessionResponse start(UUID teacherId) {
-		throw notImplemented();
+	private static final Logger log = LoggerFactory.getLogger(LiveSessionService.class);
+
+	private final UserRepository users;
+
+	private final LiveSessionRepository sessions;
+
+	private final LiveSessionProperties properties;
+
+	private final Clock clock;
+
+	LiveSessionService(
+			UserRepository users,
+			LiveSessionRepository sessions,
+			LiveSessionProperties properties,
+			Clock clock) {
+		this.users = users;
+		this.sessions = sessions;
+		this.properties = properties;
+		this.clock = clock;
+	}
+
+	@Transactional
+	public LiveSessionResponse start(UUID teacherId, StartLiveSessionRequest request) {
+		users.findActiveByIdForUpdate(teacherId)
+				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
+		validate(request);
+		UUID courseId = parse(request.courseId());
+		UUID lessonId = parse(request.lessonId());
+		List<UUID> studentIds = new ArrayList<>();
+		for (String studentId : request.studentIds()) {
+			studentIds.add(parse(studentId));
+		}
+		if (!sessions.ownsCourseLessonAndStudents(teacherId, courseId, lessonId, studentIds)) {
+			throw ApiException.notFound();
+		}
+		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+		sessions.endExpired(teacherId, now, properties.maxDuration());
+		if (sessions.hasActive(teacherId)) {
+			throw ApiException.conflict("LIVE_SESSION_ACTIVE");
+		}
+		if (sessions.lockOpenAccess(courseId, lessonId, studentIds) != studentIds.size()) {
+			throw ApiException.conflict("LESSON_NOT_OPEN");
+		}
+		UUID sessionId = UUID.randomUUID();
+		try {
+			sessions.insertSession(sessionId, teacherId, courseId, lessonId, now);
+		}
+		catch (DuplicateKeyException e) {
+			throw ApiException.conflict("LIVE_SESSION_ACTIVE");
+		}
+		sessions.insertParticipants(sessionId, courseId, lessonId, studentIds);
+		log.info("Live session {} started with {} participants", sessionId, studentIds.size());
+		return sessions.findByIdAndTeacher(sessionId, teacherId)
+				.map(this::toResponse)
+				.orElseThrow();
 	}
 
 	public Optional<LiveSessionResponse> current(UUID teacherId) {
@@ -32,6 +101,54 @@ public class LiveSessionService {
 
 	public Optional<StudentLiveSessionResponse> studentSession(UUID studentId) {
 		throw notImplemented();
+	}
+
+	private void validate(StartLiveSessionRequest request) {
+		List<FieldErrorDetail> errors = new ArrayList<>();
+		if (request.courseId() == null) {
+			errors.add(new FieldErrorDetail("courseId", FieldErrorCodes.REQUIRED));
+		}
+		if (request.lessonId() == null) {
+			errors.add(new FieldErrorDetail("lessonId", FieldErrorCodes.REQUIRED));
+		}
+		List<String> ids = request.studentIds();
+		if (ids == null || ids.isEmpty()) {
+			errors.add(new FieldErrorDetail("studentIds", FieldErrorCodes.REQUIRED));
+		}
+		else if (ids.contains(null) || new HashSet<>(ids).size() != ids.size()) {
+			errors.add(new FieldErrorDetail("studentIds", FieldErrorCodes.INVALID_FORMAT));
+		}
+		else if (ids.size() > properties.maxParticipants()) {
+			errors.add(new FieldErrorDetail("studentIds", FieldErrorCodes.TOO_LONG));
+		}
+		if (!errors.isEmpty()) {
+			throw ApiException.fields(errors);
+		}
+	}
+
+	/** A malformed id names nothing the caller owns, so it is a 404 like an unknown one. */
+	private static UUID parse(String id) {
+		try {
+			return UUID.fromString(id);
+		}
+		catch (IllegalArgumentException e) {
+			throw ApiException.notFound();
+		}
+	}
+
+	private LiveSessionResponse toResponse(SessionRow row) {
+		Instant endedAt = row.endedAt();
+		Instant expiresAt = row.startedAt().plus(properties.maxDuration());
+		if (endedAt == null && !expiresAt.isAfter(clock.instant())) {
+			endedAt = expiresAt;
+		}
+		return new LiveSessionResponse(
+				row.id(),
+				row.courseId(),
+				row.lessonId(),
+				row.startedAt(),
+				endedAt,
+				sessions.findParticipants(row.id()));
 	}
 
 	private static ApiException notImplemented() {

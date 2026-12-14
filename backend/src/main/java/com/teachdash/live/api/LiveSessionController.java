@@ -9,10 +9,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.teachdash.live.api.dto.LiveSessionResponse;
+import com.teachdash.live.api.dto.StartLiveSessionRequest;
 import com.teachdash.live.domain.LiveSessionService;
 
 // STUB: every endpoint answers 501; pass 2 rewrites the class
@@ -27,8 +29,8 @@ class LiveSessionController {
 
 	@PostMapping("/api/teacher/live-sessions")
 	@ResponseStatus(HttpStatus.CREATED)
-	LiveSessionResponse start(Principal principal) {
-		return sessions.start(UUID.fromString(principal.getName()));
+	LiveSessionResponse start(@RequestBody StartLiveSessionRequest request, Principal principal) {
+		return sessions.start(UUID.fromString(principal.getName()), request);
 	}
 
 	@GetMapping("/api/teacher/live-sessions/current")
