@@ -2,6 +2,7 @@ package com.teachdash.homework.api;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.teachdash.homework.support.StudentHomeworkApiTest;
+import com.teachdash.media.support.AnswerFiles.Row;
 import com.teachdash.support.TestClient;
 
 import io.restassured.response.Response;
@@ -155,9 +157,9 @@ class StudentHomeworkLockApiTest extends StudentHomeworkApiTest {
 		UUID third = createItem(teacher, part, "voice-recording", VOICE_NO_TEXT, 3, "Third");
 		TestClient student = loggedInAs("anna@example.com");
 		TestClient teacherClient = loggedInAs("a@example.com");
-		submitVoice(student, teacher, anna, course, lesson, hello);
-		submitVoice(student, teacher, anna, course, lesson, bye);
-		submitVoice(student, teacher, anna, course, lesson, third);
+		Row helloFile = submitVoice(student, teacher, anna, course, lesson, hello);
+		Row byeFile = submitVoice(student, teacher, anna, course, lesson, bye);
+		Row thirdFile = submitVoice(student, teacher, anna, course, lesson, third);
 		// and the first two in a homework on review and the third in a completed homework, created directly
 		Instant now = Instant.now(clock);
 		createHomework(teacher, course, anna, null, null, null, "on review", now, hello, bye);
@@ -185,5 +187,8 @@ class StudentHomeworkLockApiTest extends StudentHomeworkApiTest {
 		// and after the lesson reset the student has no answer row for the lesson's items and the files go as in item-voice-recording R2
 		assertEquals(0, countAnswers());
 		assertTrue(files().links().isEmpty());
+		for (Row file : List.of(helloFile, byeFile, thirdFile)) {
+			assertFalse(files().rowExists(file.id()));
+		}
 	}
 }
