@@ -18,7 +18,13 @@ import {
 import { ApiError, messageForCode } from '../api/client'
 import { getCourse } from '../api/courses'
 import { itemDeleteImpact } from '../api/deleteImpact'
-import { createItem, deleteItem, moveItem, type Item } from '../api/items'
+import {
+  createItem,
+  deleteItem,
+  moveItem,
+  updateItem,
+  type Item,
+} from '../api/items'
 import { listLessons, type Lesson } from '../api/lessons'
 import { listParts, movePart, type Part } from '../api/parts'
 import { entryFor, ItemTypesContext, typeNames } from '../items/registry'
@@ -38,6 +44,7 @@ import { Text } from '../ui/Text'
 import { TextLink } from '../ui/TextLink'
 import { TreeDrawer, TreePane } from '../ui/TreePane'
 import { useRevealedParts } from '../ui/useRevealedParts'
+import { useFieldErrors } from '../ui/useFieldErrors'
 import { TREE_IN_PLACE_QUERY, useMediaQuery } from '../ui/useMediaQuery'
 import {
   CreatePartDialog,
@@ -46,7 +53,7 @@ import {
 } from './PartDialogs'
 import { DeleteItemDialog, DiscardChangesDialog } from './ItemDialogs'
 import { CreateLessonDialog, RenameLessonDialog } from './LessonDialogs'
-import { useItemDraft } from './useItemDraft'
+import { normaliseTitle, useItemDraft } from './useItemDraft'
 import { useItems, type PartItems } from './useItems'
 import { useLessonTree } from './useLessonTree'
 
@@ -609,6 +616,17 @@ function LessonView({
 
   const unknownSelection = selection?.kind === 'unknown'
 
+  // The item whose Save is in flight, and the run of that Save: `left` once the selection
+  // changed while it ran, so its answer only updates the row (R8-S35). The focus restore of
+  // the editor form after a Save (the opt-in restore of `useFieldErrors`).
+  const [savingItem, setSavingItem] = useState<string>()
+  const saveRun = useRef<{ itemId: string; left: boolean }>(undefined)
+  useEffect(() => {
+    const run = saveRun.current
+    if (run && run.itemId !== selectedItemId) run.left = true
+  })
+  const saveFocus = useFieldErrors<never>([])
+
   // The editor pane (64rem and wider): the item once found, "Loading…" while the id is
   // unresolved and a part loads, else the prompt (no id, an unknown id, a part failed).
   const foundPart =
@@ -627,6 +645,7 @@ function LessonView({
           // course request failed.
           lang: course?.language ?? i18n.resolvedLanguage ?? i18n.language,
           draft: itemDraft,
+          saving: savingItem === selection.item.id,
         }
       : selection?.kind === 'loading' && !loadError && !notFound
         ? { kind: 'loading' }
@@ -1068,8 +1087,57 @@ function LessonView({
     })
   }
 
+  // "Save" of the open item (design.md decision 3): one `PATCH` with the version the draft is
+  // based on, the title as typed (`null` for an empty field) and the whole payload, under the
+  // one item guard, so it sends nothing while another item request runs and every other item
+  // request is ignored while it runs (R8-S7). While it runs "Save" is busy and "Discard"
+  // disabled; the fields stay editable (R8-S6). On 200 the row and the head show the answer,
+  // `base` becomes it, the draft too unless it changed meanwhile, and "Changes saved." is
+  // announced; focus returns to "Save" unless the teacher moved it (R8-S5). A failure keeps the
+  // draft unsaved (its message is group 3.2's). When the item was left while the Save ran, a
+  // 200 only updates its row and a failure is dropped (R8-S35).
+  async function onSave(form: HTMLFormElement) {
+    if (selection?.kind !== 'found' || itemDraft === undefined) return
+    const draft = itemDraft
+    if (draft.itemId !== selection.item.id) return
+    const { partId } = selection
+    const release = items.hold()
+    if (!release) return
+    const sent = {
+      version: draft.base.version,
+      title: normaliseTitle(draft.title),
+      payload: draft.payload,
+    }
+    const run = { itemId: draft.itemId, left: false }
+    saveRun.current = run
+    setAnnouncement('')
+    saveFocus.rememberFocus(form)
+    setSavingItem(draft.itemId)
+    let answer: Item | undefined
+    try {
+      answer = await updateItem(courseId, lessonId, partId, draft.itemId, sent)
+    } catch {
+      answer = undefined
+    }
+    release()
+    if (!mounted.current) return
+    if (saveRun.current === run) saveRun.current = undefined
+    setSavingItem(undefined)
+    saveFocus.endRequest()
+    if (answer) items.replaceItem(partId, answer)
+    const open =
+      new URLSearchParams(latestLocation.current.search).get('item') ===
+      run.itemId
+    if (run.left || !open || answer === undefined) return
+    draft.saved(answer, sent)
+    const message = t('items.editor.saved')
+    if (drawerLive.current) setDrawerAnnouncement(message)
+    else setAnnouncement(message)
+  }
+
   const editorActions = {
     onMove: (direction: 'up' | 'down') => void onMoveItem(direction),
+    onSave: (form: HTMLFormElement) => void onSave(form),
     onDiscard,
     registerUp: (element: HTMLButtonElement | null) => {
       if (element) headButtons.set('up', element)

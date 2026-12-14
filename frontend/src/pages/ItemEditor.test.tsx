@@ -377,14 +377,24 @@ test("[web-content-items/R7-S4] The pane renders the entry's Editor with the con
   expect(note().textContent).toBe(en.items.editor.note.unsaved)
 })
 
-// Started in group 2 of #119; task 3.1 adds the PATCH of the second press, task 5.1 the
-// "Discard changes?" of the second run, and 5.1 covers it.
+// Started in group 2 of #119, with the PATCH of the second press from task 3.1; task 5.1
+// adds the "Discard changes?" of the second run and covers it.
 test('[web-content-items/R7-S5] onBusy holds Save until the Editor is ready, and ends with the item', async () => {
   // given the `stub` item with unsaved changes
-  backend([
-    item('s1', 'stub', { value: 1 }, { version: 4 }),
-    item('t1', 'theory', { text: 'Hello' }, { position: 2 }),
-  ])
+  const patched: unknown[] = []
+  backend(
+    [
+      item('s1', 'stub', { value: 1 }, { version: 4 }),
+      item('t1', 'theory', { text: 'Hello' }, { position: 2 }),
+    ],
+    undefined,
+    {
+      [`PATCH ${itemsPath}/s1`]: (init) => {
+        patched.push(JSON.parse(String(init?.body)))
+        return json(item('s1', 'stub', { value: 2 }, { version: 5 }))
+      },
+    },
+  )
   open('?item=s1', stubRegistry)
   fireEvent.click(
     await within(
@@ -426,6 +436,15 @@ test('[web-content-items/R7-S5] onBusy holds Save until the Editor is ready, and
   // then "Save" is enabled and the note reads "Unsaved changes"
   await waitFor(() => expect(saveButton().disabled).toBe(false))
   expect(note().textContent).toBe(en.items.editor.note.unsaved)
+  expect(writes()).toEqual([])
+
+  // and the second press of "Save" sends one PATCH
+  fireEvent.click(saveButton())
+  await waitFor(() =>
+    expect(note().textContent).toBe(en.items.editor.note.saved),
+  )
+  expect(writes()).toEqual([`PATCH ${itemsPath}/s1`])
+  expect(patched).toEqual([{ version: 4, title: null, payload: { value: 2 } }])
   cleanup()
 
   // and in a second run the busy state ends with the item, and late calls change nothing
@@ -461,7 +480,8 @@ test('[web-content-items/R7-S5] onBusy holds Save until the Editor is ready, and
   expect(note().textContent).toBe(en.items.editor.note.saved)
 })
 
-// Started in group 2 of #119; task 3.1 adds Enter in the Title field and covers it.
+// Group 2 of #119; task 3.1 covers Enter in the Title field with the e2e test of the same ID
+// in `e2e/items.spec.ts` (jsdom has no implicit submission).
 test('[web-content-items/R7-S12] The Title field above the editor holds the saved title, and typing in it keeps the head', async () => {
   const runs = [
     { title: 'Greetings', language: 'en', heading: 'Greetings' },

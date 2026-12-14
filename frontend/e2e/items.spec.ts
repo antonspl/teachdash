@@ -1687,16 +1687,23 @@ test('[web-content-items/R8-S11] "Keep editing" and Escape keep the changes with
   }
 })
 
-// Task 6.1 adds the preview check and covers R8-S12; the next Save's version is checked there
-// too, since Save sends nothing before task 3.1.
+// Task 6.1 adds the preview check and covers R8-S12; task 3.1 added the next Save's version.
 test('[web-content-items/R8-S12] "Discard changes" returns the form to the saved version with focus on the Title field and sends nothing', async ({
   page,
 }) => {
-  const { bundle, title, text, discard, note } = await openChanged(
+  const { bundle, editor, title, text, discard, note } = await openChanged(
     page,
     1280,
     'en',
   )
+  const saves: unknown[] = []
+  await page.route(`${itemsUrl('p1')}/i1`, async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    saves.push(route.request().postDataJSON())
+    await route.fulfill({
+      json: { ...item('i1', 'Hello', 1), title: 'Greetings', version: 2 },
+    })
+  })
   const writes = trackWrites(page)
   await discard.click()
 
@@ -1709,6 +1716,14 @@ test('[web-content-items/R8-S12] "Discard changes" returns the form to the saved
   await expect(discard).toBeDisabled()
   await expect(title).toBeFocused()
   expect(writes).toEqual([])
+  // and the next Save sends the same version as before (the item was opened at version 1)
+  await editor
+    .getByRole('button', { name: bundle.items.editor.save, exact: true })
+    .click()
+  await expect.poll(() => saves.length).toBe(1)
+  expect(saves).toEqual([
+    { version: 1, title: 'Greetings', payload: { text: 'Hello' } },
+  ])
 })
 
 test('[web-content-items/R1-S23] The lesson page has three panes at 1280 and the editor pane stays in view while the outline scrolls; at 1024 the tree is the drawer', async ({
@@ -4363,4 +4378,598 @@ test('[web-content-structure/R15-S5] A 401 on the item count ends the session an
   await expect(page.getByText(en.login.sessionEnded)).toBeVisible()
   await expect(page).toHaveURL(/\/login/)
   expect(writes).toEqual([])
+})
+
+// ---- Save (task 3.1 of #119): one PATCH of the open item ----
+
+type SaveBody = { version: number; title: string | null; payload: unknown }
+// A row whose title may be text: the shape of `item` with a title.
+type Saved = Omit<Row, 'title'> & { title: string | null }
+
+const savedRow = (
+  id: string,
+  text: string,
+  position: number,
+  title: string | null,
+  version: number,
+) => ({ ...item(id, text, position), title, version }) as Saved as Row
+
+// `openMovable` with the PATCH of an item answered too: the backend stores the title (trimmed,
+// a blank one as null) and the payload and answers the item with its next version. `save`
+// takes over an answer, `apply()` stores the body and returns that item. `saves` holds the
+// bodies that were sent.
+async function openSavable(
+  page: Page,
+  options: Parameters<typeof openMovable>[1] & {
+    save?: (
+      route: Route,
+      apply: () => Saved,
+      count: number,
+    ) => Promise<void> | void
+  } = {},
+) {
+  const { save, ...rest } = options
+  const server = await openMovable(page, rest)
+  const saves: SaveBody[] = []
+  await page.route(`${itemsUrl('p1')}/*`, async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    const id = new URL(route.request().url()).pathname.split('/').at(-1)!
+    const body = route.request().postDataJSON() as SaveBody
+    saves.push(body)
+    const apply = () => {
+      const rows = server.rows as Saved[]
+      const index = rows.findIndex((row) => row.id === id)
+      rows[index] = {
+        ...rows[index],
+        title: body.title?.trim() ? body.title.trim() : null,
+        payload: body.payload as { text: string },
+        version: rows[index].version + 1,
+        position: index + 1,
+      }
+      return rows[index]
+    }
+    if (save) return save(route, apply, saves.length)
+    await route.fulfill({ json: apply() })
+  })
+  return Object.assign(server, { saves })
+}
+
+// The rows A, B and C of "Vocabulary" with B open: titled "Greetings", the text "Hello" and
+// the version 3 (R8-S3, R8-S5, R8-S7 to R8-S9).
+const greetingRows = () => [
+  item('i1', 'Item A', 1),
+  savedRow('i2', 'Hello', 2, 'Greetings', 3),
+  item('i3', 'Item C', 3),
+]
+
+// The form of the open item in the UI language `bundle`.
+function formOf(page: Page, bundle: typeof en = en) {
+  const editor = editorOf(page)
+  return {
+    title: editor.getByRole('textbox', {
+      name: bundle.items.editor.titleLabel,
+    }),
+    text: editor.getByRole('textbox', {
+      name: bundle.items.theory.textLabel,
+      exact: true,
+    }),
+    // "Save", and "Saving…" while a Save runs.
+    save: editor.locator('form button[type="submit"]').and(
+      page.getByRole('button', {
+        name: new RegExp(
+          `^(${bundle.items.editor.save}|${bundle.items.editor.saving})$`,
+        ),
+      }),
+    ),
+    discard: editor.getByRole('button', {
+      name: bundle.items.editor.discard,
+      exact: true,
+    }),
+    note: editor.locator('footer p'),
+    heading: editor.getByRole('heading', { level: 2 }),
+  }
+}
+
+// The row of an item, in either UI language.
+const itemRow = (page: Page, id: string) =>
+  part(page, 'p1').locator(`[data-item-id="${id}"]`)
+
+const savedStatus = (page: Page, bundle: typeof en = en) =>
+  page.getByRole('status').filter({ hasText: bundle.items.editor.saved })
+
+// Switches the UI to Russian with a course whose target language is `ru`, and reloads.
+async function russianCourse(page: Page) {
+  await page.route('**/api/teacher/courses/c1', (route) =>
+    route.fulfill({
+      json: {
+        id: 'c1',
+        title: 'English B1',
+        instructionLanguage: 'en',
+        targetLanguage: 'ru',
+      },
+    }),
+  )
+  await page.evaluate(() => localStorage.setItem('teachdash.lang', 'ru'))
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
+  await expect(editorOf(page).getByRole('heading', { level: 2 })).toBeVisible()
+}
+
+const russianTitle = 'Немного теории'
+const russianText = 'Падежи: **ёж** и $x^2$'
+
+test('[web-content-items/R7-S12] Enter in the Title field submits the editor form: one PATCH, and nothing while "Save" is disabled by a Save in flight', async ({
+  page,
+}) => {
+  // given the theory item "Greetings" with "!" typed at the end of its title, the PATCH held
+  const held = gate()
+  const server = await openSavable(page, {
+    rows: greetingRows(),
+    save: async (route, apply) => {
+      await held.opened
+      await route.fulfill({ json: apply() })
+    },
+  })
+  const form = formOf(page)
+  await form.title.press('End')
+  await page.keyboard.type('!')
+  await expect(form.note).toHaveText(en.items.editor.note.unsaved)
+  const writes = trackWrites(page)
+
+  // when the teacher presses Enter in the Title field, and again while the Save runs
+  await form.title.press('Enter')
+  await expect(form.save).toHaveAttribute('aria-busy', 'true')
+  await form.title.press('Enter')
+
+  // then one PATCH is sent, as a press of "Save" sends it
+  await expect.poll(() => server.saves.length).toBe(1)
+  expect(server.saves).toEqual([
+    { version: 3, title: 'Greetings!', payload: { text: 'Hello' } },
+  ])
+  held.release()
+  await expect(form.note).toHaveText(en.items.editor.note.saved)
+  expect(writes).toEqual(
+    ['/api/teacher/courses/c1/lessons/l1/parts/p1/items/i2'].map(
+      (path) => `PATCH ${path}`,
+    ),
+  )
+})
+
+test('[web-content-items/R8-S3] Save sends one PATCH with the version, the title and the payload, and while it runs only "Save" is busy and "Discard" is disabled', async ({
+  page,
+}) => {
+  const runs = [
+    { name: 'title changed', ui: 'en', title: 'Hi', text: 'Hello!' },
+    { name: 'title emptied', ui: 'en', title: '', text: 'Hello!' },
+    { name: 'Russian', ui: 'ru', title: russianTitle, text: russianText },
+  ] as const
+  for (const run of runs) {
+    // given B with the version 3, its title and text changed, and the PATCH held
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await page.evaluate(() => localStorage.removeItem('teachdash.lang'))
+    const held = gate()
+    const server = await openSavable(page, {
+      rows: greetingRows(),
+      save: async (route, apply) => {
+        await held.opened
+        await route.fulfill({ json: apply() })
+      },
+    })
+    if (run.ui === 'ru') await russianCourse(page)
+    const bundle = run.ui === 'ru' ? ru : en
+    const form = formOf(page, bundle)
+    await form.title.fill(run.title)
+    await form.text.fill(run.text)
+    await expect(form.note).toHaveText(bundle.items.editor.note.unsaved)
+    const idle = (await form.save.boundingBox())!
+    const writes = trackWrites(page)
+
+    // when the teacher presses "Save", and presses it again while the request is held
+    await form.save.click()
+    await expect(form.save, run.name).toHaveAccessibleName(
+      bundle.items.editor.saving,
+    )
+    await form.save.click({ force: true })
+
+    // then exactly one PATCH is sent with the version 3, the title as typed (null when empty)
+    // and the text as typed, every letter kept
+    await expect.poll(() => server.saves.length).toBe(1)
+    expect(server.saves, run.name).toEqual([
+      {
+        version: 3,
+        title: run.title === '' ? null : run.title,
+        payload: { text: run.text },
+      },
+    ])
+    expect(writes, run.name).toEqual([
+      'PATCH /api/teacher/courses/c1/lessons/l1/parts/p1/items/i2',
+    ])
+    // and "Save" reads "Saving…", busy, natively disabled and never narrower
+    await expect(form.save, run.name).toHaveAttribute('aria-busy', 'true')
+    await expect(form.save, run.name).toBeDisabled()
+    const busy = (await form.save.boundingBox())!
+    expect(busy.width, run.name).toBeGreaterThanOrEqual(idle.width - 0.01)
+    expect(busy.height, run.name).toBeCloseTo(idle.height, 1)
+    // and the note keeps "Unsaved changes", with no second "Saving…" in the pane
+    await expect(form.note, run.name).toHaveText(
+      bundle.items.editor.note.unsaved,
+    )
+    await expect(
+      editorOf(page).getByText(bundle.items.editor.saving),
+      run.name,
+    ).toHaveCount(1)
+    // and "Discard" is natively disabled, and no status is announced
+    await expect(form.discard, run.name).toBeDisabled()
+    await expect(savedStatus(page, bundle), run.name).toHaveCount(0)
+    // and the Title field and the textarea stay editable
+    await expect(form.title, run.name).toBeEditable()
+    await expect(form.text, run.name).toBeEditable()
+    expect(server.saves, run.name).toHaveLength(1)
+
+    held.release()
+    await expect(form.save, run.name).toHaveText(bundle.items.editor.save)
+  }
+})
+
+test('[web-content-items/R8-S4] Save with no unsaved changes still sends, and the next Save sends the answered version', async ({
+  page,
+}) => {
+  // given B with the version 3, no title, the text "Hello" and no unsaved changes
+  const server = await openSavable(page, {
+    rows: [
+      item('i1', 'Item A', 1),
+      savedRow('i2', 'Hello', 2, null, 3),
+      item('i3', 'Item C', 3),
+    ],
+  })
+  const form = formOf(page)
+  await expect(form.note).toHaveText(en.items.editor.note.saved)
+
+  // when the teacher presses "Save" and the PATCH answers 200 with the version 4
+  await form.save.click()
+
+  // then one PATCH was sent with the saved values, and the note reads "Saved"
+  await expect.poll(() => server.saves.length).toBe(1)
+  await expect(form.save).toHaveText(en.items.editor.save)
+  await expect(form.note).toHaveText(en.items.editor.note.saved)
+  expect(server.saves).toEqual([
+    { version: 3, title: null, payload: { text: 'Hello' } },
+  ])
+  // and the next Save sends the version 4
+  await form.save.click()
+  await expect.poll(() => server.saves.length).toBe(2)
+  expect(server.saves[1]).toEqual({
+    version: 4,
+    title: null,
+    payload: { text: 'Hello' },
+  })
+})
+
+// Task 6.1 adds the preview check of the fourth run and covers R8-S5.
+test('[web-content-items/R8-S5] A successful Save shows "Saved", announces "Changes saved." and puts focus back on "Save", or leaves it where the teacher moved it', async ({
+  page,
+}) => {
+  const runs = [
+    { name: 'focus on Save', ui: 'en', title: 'Hi', text: 'Hello!' },
+    { name: 'title with spaces', ui: 'en', title: '  Hi  ', text: 'Hello!' },
+    { name: 'focus moved', ui: 'en', title: 'Hi', text: 'Hello!' },
+    { name: 'Russian', ui: 'ru', title: russianTitle, text: russianText },
+  ] as const
+  for (const run of runs) {
+    // given the Save of R8-S3 pressed with focus on "Save" and held
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await page.evaluate(() => localStorage.removeItem('teachdash.lang'))
+    const held = gate()
+    const server = await openSavable(page, {
+      rows: greetingRows(),
+      save: async (route, apply) => {
+        await held.opened
+        await route.fulfill({ json: apply() })
+      },
+    })
+    if (run.ui === 'ru') await russianCourse(page)
+    const bundle = run.ui === 'ru' ? ru : en
+    const form = formOf(page, bundle)
+    await form.title.fill(run.title)
+    await form.text.fill(run.text)
+    await form.save.click()
+    await expect(form.save).toHaveAttribute('aria-busy', 'true')
+    // in the third run the teacher moves focus to the textarea while the request is held
+    if (run.name === 'focus moved') await form.text.focus()
+
+    // when the answer arrives (the title stored trimmed, the version 4)
+    held.release()
+
+    // then the note reads "Saved" with the check icon, "Discard" is disabled and "Save" reads
+    // "Save", enabled, with focus on it, or in the textarea in the third run
+    await expect(form.note, run.name).toHaveText(bundle.items.editor.note.saved)
+    await expect(form.note.locator('svg'), run.name).toHaveCount(1)
+    await expect(form.discard, run.name).toBeDisabled()
+    await expect(form.save, run.name).toHaveText(bundle.items.editor.save)
+    await expect(form.save, run.name).toBeEnabled()
+    await expect(form.save, run.name).not.toHaveAttribute('aria-busy', 'true')
+    if (run.name === 'focus moved') {
+      await expect(form.text, run.name).toBeFocused()
+    } else {
+      await expect(form.save, run.name).toBeFocused()
+    }
+    // and the hidden status announces "Changes saved." with no visible success banner
+    await expect(savedStatus(page, bundle), run.name).toHaveCount(1)
+    await expect(
+      page.getByText(bundle.items.editor.saved),
+      run.name,
+    ).toHaveCount(1)
+    expect(
+      await savedStatus(page, bundle).evaluate(
+        (el) => el.getBoundingClientRect().width,
+      ),
+      run.name,
+    ).toBeLessThanOrEqual(1)
+    // and the head, the row and the form show the answer
+    const title = run.ui === 'ru' ? russianTitle : 'Hi'
+    await expect(form.heading, run.name).toHaveText(title)
+    await expect(form.title, run.name).toHaveValue(title)
+    await expect(form.text, run.name).toHaveValue(run.text)
+    await expect(itemRow(page, 'i2'), run.name).toContainText(run.text)
+    // and the next Save sends the version 4
+    await form.save.click()
+    await expect.poll(() => server.saves.length).toBe(2)
+    expect(server.saves[1].version, run.name).toBe(4)
+  }
+})
+
+test('[web-content-items/R8-S6] Text typed while a Save runs stays unsaved after the answer, and the next Save sends it with the new version', async ({
+  page,
+}) => {
+  // given B with the version 3, untitled, its text "Hello" changed to "Hello!", the PATCH held
+  const held = gate()
+  const server = await openSavable(page, {
+    rows: [
+      item('i1', 'Item A', 1),
+      savedRow('i2', 'Hello', 2, null, 3),
+      item('i3', 'Item C', 3),
+    ],
+    save: async (route, apply, count) => {
+      if (count === 1) await held.opened
+      await route.fulfill({ json: apply() })
+    },
+  })
+  const form = formOf(page)
+  await form.text.fill('Hello!')
+  await form.save.click()
+  await expect(form.save).toHaveAttribute('aria-busy', 'true')
+  await expect(form.discard).toBeDisabled()
+  // and the teacher types "?" at the end of the text while it is held
+  await form.text.press('End')
+  await page.keyboard.type('?')
+  await expect(form.text).toHaveValue('Hello!?')
+  await expect(form.discard).toBeDisabled()
+
+  // when the PATCH answers 200 with the version 4 and the text "Hello!"
+  held.release()
+
+  // then the textarea holds "Hello!?", the note reads "Unsaved changes", and the head and the
+  // row show the saved "Hello!"
+  await expect(form.save).toHaveText(en.items.editor.save)
+  await expect(form.text).toHaveValue('Hello!?')
+  await expect(form.note).toHaveText(en.items.editor.note.unsaved)
+  await expect(form.heading).toHaveText(en.items.types.theory.full)
+  await expect(rowsOf(page).nth(1)).toContainText('Hello!')
+  await expect(rowsOf(page).nth(1)).not.toContainText('Hello!?')
+  // and "Discard" is enabled once the answer has arrived
+  await expect(form.discard).toBeEnabled()
+  // and the next Save sends the typed text with the version 4
+  await form.save.click()
+  await expect.poll(() => server.saves.length).toBe(2)
+  expect(server.saves[1]).toEqual({
+    version: 4,
+    title: null,
+    payload: { text: 'Hello!?' },
+  })
+  await expect(form.note).toHaveText(en.items.editor.note.saved)
+})
+
+test('[web-content-items/R8-S7] While a Save runs the head buttons and "Add item" are ignored, and while a move runs Save sends nothing', async ({
+  page,
+}) => {
+  // first run: B with unsaved changes and its PATCH held
+  const held = gate()
+  const server = await openSavable(page, {
+    rows: greetingRows(),
+    save: async (route, apply) => {
+      await held.opened
+      await route.fulfill({ json: apply() })
+    },
+  })
+  const form = formOf(page)
+  await form.text.fill('Hello!')
+  await form.save.click()
+  await expect(form.save).toHaveAttribute('aria-busy', 'true')
+  const writes = trackWrites(page)
+
+  // when the teacher presses "Up", "Down" and "Delete" of the head and "Add item" of each part
+  for (const button of [upOf(page), downOf(page), deleteOf(page)]) {
+    await button.click()
+    // the head's buttons are not disabled by the guard, so focus stays on the pressed one
+    await expect(button).toBeEnabled()
+    await expect(button).toBeFocused()
+  }
+  await addOf(page, 'p1').click()
+  await addOf(page, 'p2').click()
+
+  // then no request besides the held PATCH is sent and no dialog or picker opens
+  await expect(dialogOf(page)).toHaveCount(0)
+  await expect(pickerList(page)).toHaveCount(0)
+  expect(writes).toEqual([])
+  expect(server.patches).toEqual([])
+  expect(server.saves).toHaveLength(1)
+  held.release()
+  await expect(form.note).toHaveText(en.items.editor.note.saved)
+
+  // second run: a move of B held
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  const move = gate()
+  const second = await openSavable(page, {
+    rows: greetingRows(),
+    patch: async (route, apply) => {
+      await move.opened
+      await route.fulfill({ json: apply() })
+    },
+  })
+  await form.text.fill('Hello!')
+  await downOf(page).click()
+
+  // when the teacher presses "Save" while the move runs
+  await form.save.click()
+  await form.title.press('Enter')
+
+  // then no PATCH is sent and the draft stays
+  expect(second.patches).toEqual([{ position: 3 }])
+  expect(second.saves).toEqual([])
+  await expect(form.text).toHaveValue('Hello!')
+  await expect(form.note).toHaveText(en.items.editor.note.unsaved)
+  move.release()
+  await positionLine(page, 'Item 3 of 3 in “Vocabulary”')
+  expect(second.saves).toEqual([])
+})
+
+// Task 4.1 adds the third run (another tab saved B, so the next Save answers 409) and covers
+// R8-S8.
+test('[web-content-items/R8-S8] A move and a list reload keep the unsaved draft and its version, and a saved editor follows the listed item', async ({
+  page,
+}) => {
+  for (const run of ['move', 'Try again'] as const) {
+    // given B with the version 3, the title "Greetings" and the unsaved text "Hello!"; in the
+    // second run the list request after the move fails
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    let failing = run === 'Try again'
+    const server = await openSavable(page, {
+      rows: greetingRows(),
+      list: (route) =>
+        failing
+          ? route.fulfill(problemOf(500, 'INTERNAL_ERROR'))
+          : route.fulfill({
+              json: [
+                item('i1', 'Item A', 1),
+                item('i3', 'Item C', 2),
+                savedRow('i2', 'Hello', 3, 'Greetings', 3),
+              ],
+            }),
+    })
+    const form = formOf(page)
+    await form.text.fill('Hello!')
+
+    // when the teacher presses "Down" and the move and the list answer, B keeping its version
+    await downOf(page).click()
+    if (run === 'Try again') {
+      const retry = part(page, 'p1').getByRole('button', {
+        name: en.ui.tryAgain,
+      })
+      await expect(retry).toBeVisible()
+      failing = false
+      await retry.click()
+      await expect(retry).toHaveCount(0)
+    }
+
+    // then the textarea still holds "Hello!", the note reads "Unsaved changes", no dialog
+    // opened, and the head reads "Item 3 of 3"
+    await positionLine(page, 'Item 3 of 3 in “Vocabulary”')
+    await expect(form.text, run).toHaveValue('Hello!')
+    await expect(form.title, run).toHaveValue('Greetings')
+    await expect(form.note, run).toHaveText(en.items.editor.note.unsaved)
+    await expect(dialogOf(page), run).toHaveCount(0)
+    // and the next Save sends the version 3 and succeeds
+    await form.save.click()
+    await expect.poll(() => server.saves.length).toBe(1)
+    expect(server.saves[0], run).toEqual({
+      version: 3,
+      title: 'Greetings',
+      payload: { text: 'Hello!' },
+    })
+    await expect(form.note, run).toHaveText(en.items.editor.note.saved)
+  }
+
+  // fourth run: B with no unsaved changes, focus in the textarea, and B saved in another tab
+  // (the title "Welcome", the text "Hello there", the version 4) before the list answers
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  const server = await openSavable(page, {
+    rows: greetingRows(),
+    list: (route) => {
+      const rows = server.rows as Saved[]
+      const index = rows.findIndex((row) => row.id === 'i2')
+      rows[index] = {
+        ...rows[index],
+        title: 'Welcome',
+        payload: { text: 'Hello there' },
+        version: 4,
+      }
+      return route.fulfill({
+        json: rows.map((row, position) => ({ ...row, position: position + 1 })),
+      })
+    },
+  })
+  const form = formOf(page)
+  await form.text.focus()
+  // "Down" is pressed by a click that moves no focus, as Safari's click does
+  await downOf(page).dispatchEvent('click')
+
+  // then the editor follows the listed item, the note reads "Saved" and focus stays in the
+  // textarea
+  await positionLine(page, 'Item 3 of 3 in “Vocabulary”')
+  await expect(form.title).toHaveValue('Welcome')
+  await expect(form.text).toHaveValue('Hello there')
+  await expect(form.heading).toHaveText('Welcome')
+  await expect(form.note).toHaveText(en.items.editor.note.saved)
+  await expect(form.text).toBeFocused()
+  // and the next Save sends the version 4
+  await form.save.click()
+  await expect.poll(() => server.saves.length).toBe(1)
+  expect(server.saves[0]).toEqual({
+    version: 4,
+    title: 'Welcome',
+    payload: { text: 'Hello there' },
+  })
+})
+
+test('[web-content-items/R8-S9] "Delete" with unsaved changes opens only the delete dialog, "Keep item" keeps the draft, and the confirmed delete takes the changes with it', async ({
+  page,
+}) => {
+  // given B with unsaved changes
+  const server = await openDeletable(page, { rows: greetingRows() })
+  const form = formOf(page)
+  await form.title.fill('Hi')
+  await form.text.fill('Hello!')
+  await expect(form.note).toHaveText(en.items.editor.note.unsaved)
+
+  // when the teacher presses "Delete" and activates "Keep item"
+  await deleteOf(page).click()
+
+  // then the delete dialog of R3-S14 opens, and no "Discard changes?" dialog
+  await expect(dialogOf(page)).toHaveCount(1)
+  await expect(keepOf(page)).toBeFocused()
+  await expect(
+    page.getByRole('dialog', { name: en.items.discard.title }),
+  ).toHaveCount(0)
+  await keepOf(page).click()
+  // and "Keep item" closes it with the draft kept
+  await expect(dialogOf(page)).toHaveCount(0)
+  await expect(form.title).toHaveValue('Hi')
+  await expect(form.text).toHaveValue('Hello!')
+  await expect(form.note).toHaveText(en.items.editor.note.unsaved)
+
+  // when the teacher presses "Delete" again and confirms "Delete item"
+  await deleteOf(page).click()
+  await expect(keepOf(page)).toBeFocused()
+  await expect(
+    page.getByRole('dialog', { name: en.items.discard.title }),
+  ).toHaveCount(0)
+  await confirmOf(page).click()
+
+  // then the item is removed as R3-S17 says, the changes going with it with no question
+  await expect(dialogOf(page)).toHaveCount(0)
+  await expect(rowsOf(page)).toHaveCount(2)
+  await expect(page).not.toHaveURL(/item=/)
+  await expect(pane(page)).toContainText(en.items.editor.empty)
+  await expect(rowsOf(page).nth(1)).toBeFocused()
+  expect(server.deletes).toEqual(['i2'])
 })

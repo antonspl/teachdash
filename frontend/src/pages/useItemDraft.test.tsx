@@ -124,6 +124,66 @@ test('Discard returns the draft to the saved state', () => {
   })
 })
 
+test('A Save answer becomes the base, and the draft too unless it changed after the Save was sent', () => {
+  // the draft equals what was sent: it takes the answered values, the normalised title too
+  const first = setup({ id: 'i1', listed: item() })
+  act(() => first.result.current!.setTitle('  Hi  '))
+  const answer = item({ title: 'Hi', version: 4 })
+  act(() =>
+    first.result.current!.saved(answer, {
+      title: '  Hi  ',
+      payload: { text: 'Hello' },
+    }),
+  )
+  first.rerender({ id: 'i1', listed: answer })
+  expect(first.result.current).toMatchObject({
+    base: { title: 'Hi', payload: { text: 'Hello' }, version: 4 },
+    title: 'Hi',
+    unsaved: false,
+  })
+
+  // typed after the Save was sent: the draft stays, unsaved against the answered base
+  const second = setup({ id: 'i1', listed: item({ title: null }) })
+  act(() => second.result.current!.setPayload({ text: 'Hello!' }))
+  const sent = { title: null, payload: second.result.current!.payload }
+  act(() => second.result.current!.setPayload({ text: 'Hello!?' }))
+  const saved = item({ title: null, payload: { text: 'Hello!' }, version: 4 })
+  act(() => second.result.current!.saved(saved, sent))
+  second.rerender({ id: 'i1', listed: saved })
+  expect(second.result.current).toMatchObject({
+    base: { payload: { text: 'Hello!' }, version: 4 },
+    payload: { text: 'Hello!?' },
+    unsaved: true,
+  })
+
+  // a Save with no changes: the base takes the next version
+  const third = setup({ id: 'i1', listed: item() })
+  const same = item({ version: 4 })
+  act(() =>
+    third.result.current!.saved(same, {
+      title: 'Greetings',
+      payload: { text: 'Hello' },
+    }),
+  )
+  third.rerender({ id: 'i1', listed: same })
+  expect(third.result.current).toMatchObject({
+    base: { version: 4 },
+    unsaved: false,
+  })
+
+  // an answer for an item no longer selected changes nothing
+  const fourth = setup({ id: 'i1', listed: item() })
+  const late = fourth.result.current!.saved
+  fourth.rerender({ id: 'i2', listed: item({ id: 'i2' }) })
+  act(() =>
+    late(item({ title: 'Late', version: 9 }), { title: 'Late', payload: {} }),
+  )
+  expect(fourth.result.current).toMatchObject({
+    itemId: 'i2',
+    base: { title: 'Greetings', version: 3 },
+  })
+})
+
 test('normaliseTitle and jsonEqual', () => {
   expect(normaliseTitle('')).toBe(null)
   expect(normaliseTitle(' a ')).toBe(' a ')
