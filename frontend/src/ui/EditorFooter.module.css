@@ -1,16 +1,34 @@
-/* The editor footer: surface fill, a divider on its top edge, `--space-group` above and below.
-   From 64rem one row: "Save" and "Discard" `--space-button-gap` apart, then the note
+/* The editor footer: surface fill, a divider on its top edge, `--space-group` above and below,
+   sticky at the bottom of the scrolling editor while the form passes under it, and in its place
+   at the form's end (a sticky box stays inside the form). From 64rem one row in the pane, flush
+   with the pane's bottom edge (the sticky offset counts from inside the pane's
+   `--space-block` padding): "Save" and "Discard" `--space-button-gap` apart, then the note
    `--space-inline` after them, start-aligned, at least `--action-bar-height` high; a long note
    wraps under the buttons. */
 .footer {
+  position: sticky;
+  inset-block-end: calc(-1 * var(--space-block));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-inline);
   min-block-size: var(--action-bar-height);
-  padding-block: var(--space-group);
+  /* The band reaches past the form's edges by the focus ring, so a focused field passing under
+     it shows no ring beside it; the content keeps the form's edges. */
+  margin-inline: calc(-1 * (var(--border-width-strong) + var(--focus-offset)));
+  padding: var(--space-group)
+    calc(var(--border-width-strong) + var(--focus-offset));
   background: var(--color-surface);
   border-block-start: var(--border-width) solid var(--color-divider);
+}
+
+/* The scrolling editor reserves the footer's height at its bottom (`scroll-padding`, the pane's
+   from 64rem, the document's below). The footer's own controls sit in that reserve while it
+   sticks, so their scroll target is moved up by it: focusing "Save" or a banner button where
+   the footer sticks scrolls nothing, while a field under the footer is still scrolled above it. */
+.footer * {
+  scroll-margin-block: calc(var(--action-bar-height) + var(--border-width))
+    calc(-1 * (var(--action-bar-height) + var(--border-width)));
 }
 
 /* A failed Save's banner from 64rem: the first line of the footer, across its width, with
@@ -21,9 +39,11 @@
 }
 
 /* Below 64rem the banner is not in the footer but directly above it in the flow (the textarea's
-   field keeps its `--space-block` above it). */
+   field keeps its `--space-block` above it). Scrolled into view, it keeps that gap above the
+   sticky footer. */
 .flowBanner {
   margin-block-end: var(--space-block);
+  scroll-margin-block-end: var(--space-block);
 }
 
 /* A banner with buttons of its own: the buttons `--space-group` under the message, and the
@@ -70,10 +90,43 @@
 }
 
 /* Below 64rem: the note on its own line above the buttons, which share the width (grid items
-   stretch to their tracks). */
+   stretch to their tracks). The footer sticks directly above the tab bar, and its band runs
+   from the window's start edge to the end of the app's main container across the page gutters,
+   as the tab bar under it does, with the note and the buttons kept on the column's edges by
+   `--space-group` inside it. The document reserves the tab bar and the footer's two lines:
+   the button row with its padding (`--action-bar-height`), the note line, the gap between them
+   and the divider; a banner sits in the flow above it, so the footer never grows. */
 @media (max-width: 63.999rem) {
+  :root:has(form > .footer) {
+    scroll-padding-bottom: calc(
+      var(--tabbar-occupied-height) + var(--action-bar-height) +
+        var(--text-small) * var(--line-height-small) + var(--space-inline) +
+        var(--border-width)
+    );
+  }
+
+  .footer * {
+    scroll-margin-block: calc(
+        var(--tabbar-occupied-height) + var(--action-bar-height) +
+          var(--text-small) * var(--line-height-small) + var(--space-inline) +
+          var(--border-width)
+      )
+      calc(
+        -1 *
+          (
+            var(--tabbar-occupied-height) + var(--action-bar-height) +
+              var(--text-small) * var(--line-height-small) +
+              var(--space-inline) + var(--border-width)
+          )
+      );
+  }
+
   .footer {
+    inset-block-end: var(--tabbar-occupied-height);
     display: grid;
+    margin-inline: calc(-1 * var(--space-group))
+      calc(100% + var(--space-group) - 100cqi);
+    padding-inline: var(--space-group);
   }
 
   .note {

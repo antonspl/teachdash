@@ -1194,8 +1194,8 @@ test('[web-content-items/R1-S18] With no selection the pane shows the muted prom
   expect(text.x - box.x).toBeLessThan(40)
 })
 
-// Started in group 2 of #119; task 6.1 added the preview, task 6.2 adds the layout and covers it.
-test('[web-content-items/R1-S19] A selected item shows its head, then the empty Title field, the textarea with the text, the footer and "How students see it" over the box, in one column of at most the reading width, start-aligned', async ({
+// Started in group 2 of #119; task 6.1 added the preview, task 6.2 added the layout and covers it.
+test('[web-content-items/R1-S19] A selected item shows its head, then the empty Title field, the textarea with the text, the footer and "How students see it" over the box, in one column of at most the reading width, start-aligned, and with the box beside the form from an editor of 50rem', async ({
   page,
 }) => {
   await openLesson(
@@ -1275,6 +1275,30 @@ test('[web-content-items/R1-S19] A selected item shows its head, then the empty 
       Boolean(el.closest('[aria-live], [role="status"], [role="alert"]')),
     ),
   ).toBe(false)
+  // the footer is sticky at the bottom of the pane, so it stays in view while the form scrolls
+  expect(
+    await editor
+      .locator('footer')
+      .evaluate((el) => getComputedStyle(el).position),
+  ).toBe('sticky')
+
+  // and the head, the form and the box are laid out as R3-S27 says below an editor of 50rem
+  // (above) and as R3-S31 says from it: at 1920 with the tree hidden the head spans the
+  // editor, the form is on the left and the section with the box on the right, at the form's top
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await page.getByRole('button', { name: en.tree.hide }).click()
+  await expect
+    .poll(async () => (await editor.locator('form').boundingBox())!.width)
+    .toBeGreaterThan(640)
+  const wide = await headGeometry(page)
+  expect(wide.inner.w).toBeGreaterThanOrEqual(800)
+  expect(wide.column.w).toBeCloseTo(wide.inner.w, 0)
+  expect(wide.form!.x).toBeCloseTo(wide.inner.x, 0)
+  expect(wide.preview!.x).toBeGreaterThan(wide.form!.right)
+  expect(wide.preview!.y).toBeCloseTo(wide.form!.y, 0)
+  const wideBox = (await box.boundingBox())!
+  expect(wideBox.x).toBeCloseTo(wide.preview!.x, 0)
+  expect(wideBox.y).toBeGreaterThan(wide.preview!.y)
 })
 
 test('[web-content-items/R1-S20] An item with no title is headed by its type name in the pane', async ({
@@ -2006,13 +2030,24 @@ async function useRussianUi(page: Page) {
 }
 
 // Where the head's pieces sit: the heading, the icon and the three buttons, and the baselines
-// of the title and of the button words (a zero-size inline box sits on the baseline).
+// of the title and of the button words (a zero-size inline box sits on the baseline); and the
+// editor's layout: its inner box (the pane inside its padding, as the pane is scrolled), the
+// item's form with the Title field, the textarea, the footer and "Save", and the "How students
+// see it" section (absent for a type with no registry entry).
 function headGeometry(page: Page) {
   return editorOf(page).evaluate((el) => {
     const heading = el.querySelector('h2')!
-    const box = (node: Element) => {
+    const box = (node: Element | null) => {
+      if (node === null) return null
       const r = node.getBoundingClientRect()
-      return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, w: r.width }
+      return {
+        x: r.x,
+        y: r.y,
+        right: r.right,
+        bottom: r.bottom,
+        w: r.width,
+        h: r.height,
+      }
     }
     const baseline = (node: Element) => {
       const mark = document.createElement('span')
@@ -2024,16 +2059,34 @@ function headGeometry(page: Page) {
     }
     const buttons = [...el.querySelectorAll('button:not(form button)')]
     const identity = heading.closest('div')!.parentElement!
+    const pane = el.getBoundingClientRect()
+    const style = getComputedStyle(el)
+    // inside the divider on the left, the padding and any scroll bar
+    const left = pane.x + el.clientLeft + parseFloat(style.paddingLeft)
+    const right =
+      pane.x + el.clientLeft + el.clientWidth - parseFloat(style.paddingRight)
     return {
-      icon: box(el.querySelector('svg')!),
-      heading: box(heading),
-      identity: box(identity),
-      buttons: buttons.map(box),
+      icon: box(el.querySelector('svg'))!,
+      heading: box(heading)!,
+      identity: box(identity)!,
+      buttons: buttons.map((b) => box(b)!),
       titleBaseline: baseline(heading),
       wordBaselines: buttons.map((b) => baseline(b.querySelector('span') ?? b)),
-      column: box(identity.parentElement!.parentElement!),
-      // the content under the head: the item's form (the preview box returns with #119 6.1)
-      textBox: box(el.querySelector('form')!),
+      // the head's block: the head and the alert under it
+      column: box(identity.parentElement!.parentElement!)!,
+      inner: {
+        x: left,
+        right,
+        w: right - left,
+        top: pane.y,
+        bottom: pane.bottom,
+      },
+      form: box(el.querySelector('form')),
+      title: box(el.querySelector('form input')),
+      text: box(el.querySelector('form textarea')),
+      footer: box(el.querySelector('form footer')),
+      save: box(el.querySelector('form footer button[type="submit"]')),
+      preview: box(el.querySelector('div:has(> div > h3)')),
     }
   })
 }
@@ -2186,34 +2239,148 @@ test('[web-content-items/R3-S5] "Up" is disabled on the first item and "Down" on
   await expect(buttons.nth(2)).toBeEnabled()
 })
 
-test('[web-content-items/R3-S27] At 1440 with the tree and at 1920 with it hidden the head and the box share one 40rem column and Delete is level with the box edge', async ({
+// Rewritten by task 6.2 of #119 for the one-column case; the two-column case is R3-S31.
+test('[web-content-items/R3-S27] At 1440 and at 1280 with the tree the head, the Title field, the editor, the footer and "How students see it" share one start-aligned column of at most 40rem, and Delete is level with its right edge', async ({
   page,
 }) => {
   await openLesson(page, threeItems, '?item=i2')
-  await page.setViewportSize({ width: 1440, height: 800 })
-  let g = await headGeometry(page)
-  const editor = (await editorOf(page).boundingBox())!
-  expect(g.column.w).toBeCloseTo(640, 0)
-  expect(g.textBox.w).toBeCloseTo(640, 0)
-  expect(g.textBox.x).toBeCloseTo(g.column.x, 0)
-  expect(g.buttons[2].right).toBeCloseTo(g.textBox.right, 0)
-  // the column is start-aligned, so the surface to its right is empty
-  expect(editor.x + editor.width - g.column.right).toBeGreaterThan(40)
-  // EH1 by the column's width, not the pane's (the column must fit the head on this font)
-  const need = await headNeed(page)
-  expect(
-    need.columnWidth,
-    `the head needs ${need.need}px`,
-  ).toBeGreaterThanOrEqual(need.need)
-  expect(g.buttons[0].x).toBeGreaterThan(g.identity.right)
+  for (const width of [1440, 1280]) {
+    const run = `${width}`
+    await page.setViewportSize({ width, height: 800 })
+    await expect(headButtons(page)).toHaveCount(3)
+    const g = await headGeometry(page)
+    const [form, title, text, footer, save, preview] = [
+      g.form!,
+      g.title!,
+      g.text!,
+      g.footer!,
+      g.save!,
+      g.preview!,
+    ]
+    // the editor's inner width is below 50rem (at 1440 about 711px)
+    expect(g.inner.w, run).toBeLessThan(800)
+    // one column of at most 640px, start-aligned in the pane; at 1280 it fills the pane
+    const columnWidth = Math.min(640, g.inner.w)
+    expect(g.column.w, run).toBeCloseTo(columnWidth, 0)
+    expect(g.column.x, run).toBeCloseTo(g.inner.x, 0)
+    for (const part of [form, title, text, preview]) {
+      expect(part.x, run).toBeCloseTo(g.column.x, 0)
+      expect(part.w, run).toBeCloseTo(columnWidth, 0)
+    }
+    expect(save.x, run).toBeCloseTo(g.column.x, 0)
+    // in this order: the head, the Title field, the editor, the footer, the section
+    expect(title.y, run).toBeGreaterThan(g.column.bottom)
+    expect(text.y, run).toBeGreaterThan(title.bottom)
+    expect(footer.y, run).toBeGreaterThanOrEqual(text.bottom)
+    expect(preview.y, run).toBeGreaterThan(footer.bottom)
+    // and the right edge of "Delete" is level with the right edge of the column
+    expect(g.buttons[2].right, run).toBeCloseTo(g.column.right, 0)
+    if (width === 1440) {
+      // the surface to the right of the column is empty
+      expect(g.inner.right - g.column.right, run).toBeGreaterThan(40)
+    } else {
+      expect(g.column.right, run).toBeCloseTo(g.inner.right, 0)
+    }
+    // EH1 or EH2 by the column's width (on the machine's fonts), not the pane's
+    const need = await headNeed(page)
+    expect(need.columnWidth, run).toBeCloseTo(columnWidth, 0)
+    if (need.fits) {
+      expect(g.buttons[0].x, run).toBeGreaterThan(g.identity.right)
+    } else {
+      expect(g.buttons[0].y, run).toBeGreaterThanOrEqual(g.identity.bottom)
+    }
+  }
+})
 
-  await page.setViewportSize({ width: 1920, height: 800 })
+// Task 6.2 of #119: an item of a registered type with a text taller than the pane, and the
+// unregistered type of R1-S4.
+const longText = Array.from(
+  { length: 60 },
+  (_, index) => `Paragraph ${index + 1} of a text taller than the pane.`,
+).join('\n\n')
+
+test('[web-content-items/R3-S31] At 1920 with the tree hidden the head spans the editor, the form sits on the left and "How students see it" on the right, which stays in view while the pane scrolls; an unknown type shows the head alone', async ({
+  page,
+}) => {
+  await openLesson(
+    page,
+    [item('i1', longText, 1), { ...item('i2', 'Other', 2), type: 'matching' }],
+    '?item=i1',
+  )
+  await page.setViewportSize({ width: 1920, height: 1080 })
   await page.getByRole('button', { name: en.tree.hide }).click()
-  await expect
-    .poll(async () => (await headGeometry(page)).column.w)
-    .toBeCloseTo(640, 0)
-  g = await headGeometry(page)
-  expect(g.buttons[2].right).toBeCloseTo(g.textBox.right, 0)
+  await expect(previewOf(page)).toContainText('Paragraph 60')
+  const editor = editorOf(page)
+  const g = await headGeometry(page)
+  const [form, preview] = [g.form!, g.preview!]
+  // the editor's inner width is 50rem or more
+  expect(g.inner.w).toBeGreaterThanOrEqual(800)
+  // the head spans the editor's inner width, and EH1 by the head's width
+  expect(g.column.x).toBeCloseTo(g.inner.x, 0)
+  expect(g.column.w).toBeCloseTo(g.inner.w, 0)
+  expect(g.buttons[2].right).toBeCloseTo(g.inner.right, 0)
+  expect(g.buttons[0].x).toBeGreaterThan(g.identity.right)
+  // below it the form on the left and the section on the right, each at least 24rem wide,
+  // 2rem apart, with no 40rem cap
+  expect(form.y).toBeGreaterThan(g.column.bottom)
+  expect(preview.y).toBeCloseTo(form.y, 0)
+  expect(form.x).toBeCloseTo(g.inner.x, 0)
+  expect(preview.right).toBeCloseTo(g.inner.right, 0)
+  expect(preview.x - form.right).toBeCloseTo(32, 0)
+  for (const column of [form, preview]) {
+    expect(column.w).toBeGreaterThanOrEqual(384)
+    expect(column.w).toBeGreaterThan(640)
+  }
+  expect(g.title!.x).toBeCloseTo(form.x, 0)
+  expect(g.text!.w).toBeCloseTo(form.w, 0)
+  expect(g.save!.x).toBeCloseTo(form.x, 0)
+  // the text is taller than the pane
+  expect(preview.h).toBeGreaterThan(g.inner.bottom - g.inner.top)
+
+  // when the teacher scrolls the pane to the end of the text, and again with the textarea
+  // resized taller than the text, then at each step the section is in view at the top of
+  // the pane, and the footer stays in the form column and never covers the section
+  const scrollThrough = async (run: string) => {
+    const end = await editor.evaluate((el) => el.scrollHeight - el.clientHeight)
+    expect(end, run).toBeGreaterThan(400)
+    for (const at of [400, end / 2, end]) {
+      await editor.evaluate((el, top) => (el.scrollTop = top), at)
+      const step = await headGeometry(page)
+      const [f, s, p] = [step.form!, step.footer!, step.preview!]
+      const where = `${run} at ${Math.round(at)}`
+      expect(p.y, where).toBeLessThanOrEqual(step.inner.top + 20 + 1)
+      expect(p.bottom, where).toBeGreaterThan(step.inner.top + 20)
+      expect(s.x, where).toBeGreaterThanOrEqual(f.x - 4 - 1)
+      expect(s.right, where).toBeLessThanOrEqual(f.right + 4 + 1)
+      expect(s.right, where).toBeLessThan(p.x)
+    }
+  }
+  await scrollThrough('text')
+  await editor
+    .locator('textarea')
+    .evaluate((el: HTMLTextAreaElement) => (el.rows = 200))
+  await scrollThrough('resized')
+  // the form is the taller column now, so the section sticks at the top of the pane
+  {
+    await editor.evaluate((el) => (el.scrollTop = 800))
+    const step = await headGeometry(page)
+    expect(step.form!.h).toBeGreaterThan(step.preview!.h + 800)
+    expect(step.form!.y).toBeLessThan(step.inner.top)
+    expect(step.preview!.y).toBeCloseTo(step.inner.top + 20, 0)
+    // and the footer sticks at the bottom of the pane, in the form column
+    expect(step.footer!.bottom).toBeCloseTo(step.inner.bottom, 0)
+  }
+
+  // and in a second run an item of a type with no registry entry shows the head alone (R1-S4)
+  await rowsOf(page).nth(1).click()
+  await expect(editor.getByRole('heading', { level: 2 })).toHaveText(
+    en.items.types.other.full,
+  )
+  await expect(editor.locator('form')).toHaveCount(0)
+  await expect(previewOf(page)).toHaveCount(0)
+  const head = await headGeometry(page)
+  expect(head.column.w).toBeCloseTo(head.inner.w, 0)
+  expect(head.buttons[2].right).toBeCloseTo(head.inner.right, 0)
 })
 
 // R1-S36 resizes between desktop and phone widths, so it runs on the desktop project only.
@@ -7456,4 +7623,216 @@ test('[web-content-items/R8-S30] The preview follows the typing about 300 ms aft
     )
     await expect(line).toHaveAttribute('lang', ui)
   }
+})
+
+// ---- Layout: long input and the sticky footer (task 6.2 of #119) ----
+
+// A theory text of exactly 20000 characters holding a 300-letter word with no break and a
+// code line of 400 characters, and a title of 200 letters with no space (R8-S31).
+const longWordOf300 = 'ж'.repeat(300)
+const longInput = (() => {
+  const head = `Start ${longWordOf300} end.\n\n\`\`\`\n${'x'.repeat(400)}\n\`\`\`\n\n`
+  const filler = 'A line of the long text that wraps in the preview box. '
+  let text = head
+  while (text.length < 20000) text += filler
+  return text.slice(0, 20000)
+})()
+const longTitle = 'щ'.repeat(200)
+
+// Whether some point of `locator` that lies in the window is the topmost element there, so
+// the element is not entirely hidden behind the footer, the tab bar or anything else.
+function notHidden(locator: Locator) {
+  return locator.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const x = r.x + Math.min(r.width / 2, 8)
+    const top = Math.max(r.top, 0)
+    const bottom = Math.min(r.bottom, window.innerHeight)
+    for (let y = top + 1; y < bottom; y += 4) {
+      const hit = document.elementFromPoint(x, y)
+      if (hit !== null && (hit === el || el.contains(hit))) return true
+    }
+    return false
+  })
+}
+
+test('[web-content-items/R8-S31] At 1280 a 20000-character text with a long word and a long code line and a 200-letter title stay inside their fields and the box, with no horizontal scroll, and "Save" can be pressed', async ({
+  page,
+}) => {
+  // given B at 1280 CSS px
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const server = await openSavable(page, { rows: greetingRows() })
+  const form = formOf(page)
+
+  // when the text and the title are pasted and the preview has updated
+  await form.title.fill(longTitle)
+  await form.text.fill(longInput)
+  await expect(previewOf(page)).toContainText(longWordOf300)
+  await expect(previewOf(page).locator('pre')).toContainText('x'.repeat(400))
+
+  // then the page and the pane have no horizontal scroll
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0)
+  expect(
+    await editorOf(page).evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(0)
+  const g = await headGeometry(page)
+  // the Title field scrolls its own line inside the column
+  expect(
+    await form.title.evaluate((el) => el.scrollWidth > el.clientWidth),
+  ).toBe(true)
+  expect(g.title!.right).toBeLessThanOrEqual(g.inner.right)
+  // the textarea wraps the long word and scrolls its own content
+  expect(
+    await form.text.evaluate((el) => ({
+      wide: el.scrollWidth - el.clientWidth,
+      tall: el.scrollHeight > el.clientHeight,
+    })),
+  ).toEqual({ wide: 0, tall: true })
+  // the box wraps the word and scrolls the code line inside itself (R6)
+  const box = previewOf(page)
+  expect(
+    await box.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(0)
+  const word = box.locator('p').filter({ hasText: longWordOf300 })
+  expect((await word.boundingBox())!.height).toBeGreaterThan(60)
+  expect(
+    await box
+      .locator('div:has(> pre)')
+      .evaluate((el) => el.scrollWidth > el.clientWidth),
+  ).toBe(true)
+  expect(g.preview!.right).toBeLessThanOrEqual(g.inner.right)
+
+  // and the footer is in view and "Save" can be reached and pressed
+  await expect(form.save).toBeInViewport({ ratio: 1 })
+  expect(await notHidden(form.save)).toBe(true)
+  await form.save.click()
+  await expect(footerNote(page)).toHaveText(en.items.editor.note.saved)
+  expect(server.saves).toEqual([
+    { version: 3, title: longTitle, payload: { text: longInput } },
+  ])
+})
+
+test("[web-content-items/R8-S32] At 1280 the footer stays at the bottom of the pane while the form passes under it, takes its place at the form's end, never covers the box, and no focused control is hidden; from 64rem a banner sits at the top of the footer", async ({
+  page,
+}) => {
+  // given B at 1280x800 whose textarea the teacher made taller than the pane, its text with a
+  // link and a code block for the box
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openConflicting(page)
+  const form = formOf(page)
+  const editor = editorOf(page)
+  await form.text.fill('Hello [a link](https://example.com)\n\n```\ncode\n```')
+  await expect(previewOf(page).getByRole('link')).toBeVisible()
+  await form.text.evaluate((el: HTMLTextAreaElement) => (el.rows = 60))
+  const footer = editor.locator('footer')
+
+  // when the teacher scrolls the pane through the form
+  const end = await editor.evaluate((el) => el.scrollHeight - el.clientHeight)
+  for (const at of [0, 300, 700, end]) {
+    await editor.evaluate((el, top) => (el.scrollTop = top), at)
+    const g = await headGeometry(page)
+    const [f, s, t] = [g.form!, g.footer!, g.text!]
+    const box = (await previewOf(page).boundingBox())!
+    const where = `at ${at}`
+    if (t.bottom > g.inner.bottom) {
+      // then the footer stays at the bottom of the pane's visible area while the textarea
+      // passes under it
+      expect(s.bottom, where).toBeCloseTo(g.inner.bottom, 0)
+      expect(t.y, where).toBeLessThan(s.y)
+    } else {
+      // and it takes its place in the flow at the form's end
+      expect(f.bottom, where).toBeLessThanOrEqual(g.inner.bottom)
+      expect(s.bottom, where).toBeCloseTo(f.bottom, 0)
+    }
+    // and never covers the box
+    expect(s.bottom, where).toBeLessThanOrEqual(box.y)
+  }
+  // with a divider on its top edge
+  expect(
+    await footer.evaluate((el) => {
+      const style = getComputedStyle(el)
+      return [style.borderTopWidth, style.borderTopColor]
+    }),
+  ).toEqual(['1px', await tokenColour(page, '--color-divider')])
+
+  // and focus moved into the Title field and the textarea from the pane's end is never
+  // entirely hidden behind the footer
+  await form.title.focus()
+  expect(await notHidden(form.title)).toBe(true)
+  await editor.evaluate((el) => (el.scrollTop = el.scrollHeight))
+  await form.text.focus()
+  expect(await notHidden(form.text)).toBe(true)
+
+  // and by keyboard at 1280 and at 1024 every control of the form and of the box is shown
+  // as it takes focus: Title, Text, Save, Discard, then the link and the code block's region
+  // in the box; where the footer sticks, "Save" takes focus without moving the pane
+  const walk = async (run: string, controls: Locator[]) => {
+    await editor.evaluate((el) => (el.scrollTop = 0))
+    await form.title.focus()
+    for (const [index, control] of controls.entries()) {
+      if (index > 0) {
+        const before = await editor.evaluate((el) => el.scrollTop)
+        await page.keyboard.press('Tab')
+        await expect(control, `${run} ${index}`).toBeFocused()
+        if (control === form.save) {
+          expect(
+            await editor.evaluate((el) => el.scrollTop),
+            `${run}: the pane did not move`,
+          ).toBe(before)
+        }
+      }
+      expect(await notHidden(control), `${run} ${index}`).toBe(true)
+    }
+  }
+  const boxControls = [
+    previewOf(page).getByRole('link'),
+    previewOf(page).getByRole('group'),
+  ]
+  await walk('1280', [
+    form.title,
+    form.text,
+    form.save,
+    form.discard,
+    ...boxControls,
+  ])
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await walk('1024', [
+    form.title,
+    form.text,
+    form.save,
+    form.discard,
+    ...boxControls,
+  ])
+
+  // and from 64rem a banner sits at the top of the footer region, above the note and the
+  // buttons (R8-S14): at 1024 the Save answers 409, and the conflict banner's buttons are
+  // shown as they take focus too
+  await editor.evaluate((el) => (el.scrollTop = 0))
+  await page.route(`${itemsUrl('p1')}/*`, (route) =>
+    route.request().method() === 'PATCH'
+      ? route.fulfill(problemOf(409, 'VERSION_CONFLICT'))
+      : route.fallback(),
+  )
+  await form.save.click()
+  const conflict = conflictOf(page)
+  await expect(conflict.saveAgain).toBeVisible()
+  await expect(footer.getByRole('alert')).toHaveCount(1)
+  const alert = (await conflict.banner.boundingBox())!
+  for (const below of [form.save, footerNote(page)]) {
+    expect(alert.y + alert.height).toBeLessThan((await below.boundingBox())!.y)
+  }
+  await walk('1024 conflict', [
+    form.title,
+    form.text,
+    conflict.saveAgain,
+    conflict.load,
+    form.save,
+    form.discard,
+    ...boxControls,
+  ])
 })
