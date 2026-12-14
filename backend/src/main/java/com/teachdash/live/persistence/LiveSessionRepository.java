@@ -161,9 +161,13 @@ public class LiveSessionRepository {
 				.optional();
 	}
 
-	/** True when the part belongs to the lesson and to the teacher. */
-	public boolean partInLesson(UUID partId, UUID lessonId, UUID teacherId) {
-		return jdbc.sql("select 1 from parts where id = :partId and lesson_id = :lessonId and teacher_id = :teacherId")
+	/** True when the part belongs to the lesson and to the teacher; the row is locked FOR KEY SHARE until the transaction ends. */
+	public boolean lockPartInLesson(UUID partId, UUID lessonId, UUID teacherId) {
+		return jdbc.sql("""
+				select 1 from parts
+				where id = :partId and lesson_id = :lessonId and teacher_id = :teacherId
+				for key share
+				""")
 				.param("partId", partId)
 				.param("lessonId", lessonId)
 				.param("teacherId", teacherId)
@@ -172,13 +176,14 @@ public class LiveSessionRepository {
 				.isPresent();
 	}
 
-	/** The part of an item of the lesson and of the teacher; empty when the item is not one. */
-	public Optional<UUID> findItemPartInLesson(UUID itemId, UUID lessonId, UUID teacherId) {
+	/** The part of an item of the lesson and of the teacher, the item row locked FOR KEY SHARE; empty when the item is not one. */
+	public Optional<UUID> lockItemPartInLesson(UUID itemId, UUID lessonId, UUID teacherId) {
 		return jdbc.sql("""
 				select p.id
 				from items i
 				join parts p on p.id = i.part_id
 				where i.id = :itemId and p.lesson_id = :lessonId and p.teacher_id = :teacherId
+				for key share of i
 				""")
 				.param("itemId", itemId)
 				.param("lessonId", lessonId)

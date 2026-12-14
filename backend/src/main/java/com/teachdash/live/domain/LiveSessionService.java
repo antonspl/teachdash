@@ -121,15 +121,15 @@ public class LiveSessionService {
 		events.publishEvent(new LiveSessionEnded(sessionId, endedAt.get()));
 	}
 
-	/** Sets the shared follow state; the checks run in the order of the spec and the session row is locked. */
+	/**
+	 * Sets the shared follow state; the checks run in the order of the spec. Lock order (D24): the named part and item
+	 * rows first, then the session row, the order a part or item delete takes through ON DELETE SET NULL.
+	 */
 	@Transactional
 	public void setState(UUID teacherId, String id, JsonNode body) {
 		UUID sessionId = parse(id);
-		SessionRow session = sessions.lockByIdAndTeacher(sessionId, teacherId).orElseThrow(ApiException::notFound);
-		Instant now = clock.instant();
-		if (session.endedAt() != null || !session.startedAt().plus(properties.maxDuration()).isAfter(now)) {
-			throw ApiException.conflict("LIVE_SESSION_ENDED");
-		}
+		SessionRow session = sessions.findByIdAndTeacher(sessionId, teacherId).orElseThrow(ApiException::notFound);
+		requireRunning(session, clock.instant());
 		List<FieldErrorDetail> errors = new ArrayList<>();
 		checkKey(body, "partId", errors);
 		checkKey(body, "itemId", errors);
@@ -145,18 +145,21 @@ public class LiveSessionService {
 		UUID itemId = null;
 		if (partText != null) {
 			partId = parse(partText);
-			if (!sessions.partInLesson(partId, session.lessonId(), teacherId)) {
+			if (!sessions.lockPartInLesson(partId, session.lessonId(), teacherId)) {
 				throw ApiException.notFound();
 			}
 		}
 		if (itemText != null) {
 			itemId = parse(itemText);
-			UUID itemPart = sessions.findItemPartInLesson(itemId, session.lessonId(), teacherId)
+			UUID itemPart = sessions.lockItemPartInLesson(itemId, session.lessonId(), teacherId)
 					.orElseThrow(ApiException::notFound);
 			if (!itemPart.equals(partId)) {
 				throw ApiException.fields(List.of(new FieldErrorDetail("itemId", FieldErrorCodes.INVALID_FORMAT)));
 			}
 		}
+		Instant now = clock.instant();
+		SessionRow locked = sessions.lockByIdAndTeacher(sessionId, teacherId).orElseThrow(ApiException::notFound);
+		requireRunning(locked, now);
 		StateRow stored = sessions.findState(sessionId).orElseThrow(ApiException::notFound);
 		if (Objects.equals(stored.partId(), partId) && Objects.equals(stored.itemId(), itemId)) {
 			return;
@@ -172,6 +175,12 @@ public class LiveSessionService {
 		}
 		log.info("Live session {} state changed", sessionId);
 		events.publishEvent(new LiveStateChanged(sessionId));
+	}
+
+	private void requireRunning(SessionRow session, Instant now) {
+		if (session.endedAt() != null || !session.startedAt().plus(properties.maxDuration()).isAfter(now)) {
+			throw ApiException.conflict("LIVE_SESSION_ENDED");
+		}
 	}
 
 	private static boolean isForeignKeyViolation(Throwable error) {
