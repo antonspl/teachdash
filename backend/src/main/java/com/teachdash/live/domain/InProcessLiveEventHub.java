@@ -17,8 +17,8 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.context.SmartLifecycle;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.session.SessionRepository;
 import org.springframework.stereotype.Component;
@@ -35,10 +35,11 @@ import jakarta.annotation.PreDestroy;
 
 /**
  * Streams of one process: a map of session id to open streams. Writes to a client run on virtual threads, one at a
- * time per stream, so a stalled client holds only its own thread.
+ * time per stream, so a stalled client holds only its own thread. As a {@link SmartLifecycle} with the default phase
+ * it stops before the web server's graceful shutdown, so open streams do not hold the shutdown wait.
  */
 @Component
-class InProcessLiveEventHub implements LiveEventHub {
+class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	private static final Logger log = LoggerFactory.getLogger(InProcessLiveEventHub.class);
 
@@ -52,17 +53,19 @@ class InProcessLiveEventHub implements LiveEventHub {
 
 	private final Clock clock;
 
-	private final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+	private volatile ThreadPoolTaskScheduler scheduler;
 
 	private static final int MAX_QUEUED_PER_STREAM = 64;
 
-	private final ExecutorService writers = Executors.newVirtualThreadPerTaskExecutor();
+	private volatile ExecutorService writers;
 
 	private final Semaphore tickChecks = new Semaphore(4);
 
 	private final Map<UUID, Slots> slots = new ConcurrentHashMap<>();
 
 	private final Map<UUID, List<Stream>> streams = new ConcurrentHashMap<>();
+
+	private final AtomicBoolean stopped = new AtomicBoolean();
 
 	InProcessLiveEventHub(
 			LiveSessionProperties properties,
@@ -75,21 +78,47 @@ class InProcessLiveEventHub implements LiveEventHub {
 		this.httpSessions = httpSessions;
 		this.liveSessions = liveSessions;
 		this.clock = clock;
-		scheduler.setThreadNamePrefix("live-event-hub-");
-		scheduler.setPoolSize(4);
-		scheduler.setRemoveOnCancelPolicy(true);
 	}
 
+	/** Also runs again after a stop, because Spring's test context cache pauses and restarts idle contexts. */
+	@Override
 	@PostConstruct
-	void start() {
-		scheduler.initialize();
-		scheduler.scheduleWithFixedDelay(this::tick, properties.heartbeat());
+	public void start() {
+		ThreadPoolTaskScheduler next = new ThreadPoolTaskScheduler();
+		next.setThreadNamePrefix("live-event-hub-");
+		next.setPoolSize(4);
+		next.setRemoveOnCancelPolicy(true);
+		next.initialize();
+		writers = Executors.newVirtualThreadPerTaskExecutor();
+		scheduler = next;
+		stopped.set(false);
+		next.scheduleWithFixedDelay(this::tick, properties.heartbeat());
+	}
+
+	@Override
+	public boolean isRunning() {
+		return !stopped.get();
+	}
+
+	/** Completes every open stream with nothing more: the session is not ended, clients reconnect. */
+	@Override
+	public void stop() {
+		if (!stopped.compareAndSet(false, true)) {
+			return;
+		}
+		scheduler.shutdown();
+		writers.shutdownNow();
+		for (List<Stream> open : List.copyOf(streams.values())) {
+			for (Stream stream : open) {
+				close(stream);
+			}
+		}
+		log.info("Live event hub stopped");
 	}
 
 	@PreDestroy
-	void stop() {
-		scheduler.shutdown();
-		writers.shutdownNow();
+	void destroy() {
+		stop();
 	}
 
 	@Override
@@ -113,6 +142,9 @@ class InProcessLiveEventHub implements LiveEventHub {
 			});
 			if (opened.released.get()) {
 				removeEntry(opened);
+			}
+			if (stopped.get()) {
+				close(opened);
 			}
 			log.info("Live stream opened for session {}, user {}", request.sessionId(), request.userId());
 			return emitter;
@@ -302,37 +334,44 @@ class InProcessLiveEventHub implements LiveEventHub {
 		}
 	}
 
+	/** Checks the stream under the permit, then writes the outcome outside it, so a stalled client holds no permit. */
 	private void tick(Stream stream) {
 		if (!write(stream, SseEmitter.event().comment("keepalive"))) {
 			return;
 		}
+		Decision decision;
 		tickChecks.acquireUninterruptibly();
 		try {
-			check(stream);
+			decision = check(stream);
 		}
 		finally {
 			tickChecks.release();
 		}
+		switch (decision) {
+			case Ended ended -> sendEnded(stream, ended.endedAt());
+			case Close close -> close(stream);
+			case Keep keep -> {
+			}
+		}
 	}
 
-	private void check(Stream stream) {
+	private Decision check(Stream stream) {
 		StreamRequest request = stream.request;
 		User user = users.findById(request.userId()).orElse(null);
 		if (user == null || !user.isActive() || user.getSessionVersion() != request.sessionVersion()
 				|| httpSessions.findById(request.httpSessionId()) == null) {
-			close(stream);
-			return;
+			return new Close();
 		}
 		Instant now = clock.instant();
 		SessionRow session = liveSessions.findById(request.sessionId()).orElse(null);
 		Instant endedAt = session == null ? now : endedAt(session, now);
 		if (endedAt != null) {
-			sendEnded(stream, endedAt);
-			return;
+			return new Ended(endedAt);
 		}
 		if (request.student() && !liveSessions.isParticipant(request.sessionId(), request.userId())) {
-			close(stream);
+			return new Close();
 		}
+		return new Keep();
 	}
 
 	/** The end time of an ended or expired session, or null while it is running. */
@@ -342,6 +381,19 @@ class InProcessLiveEventHub implements LiveEventHub {
 		}
 		Instant expiresAt = session.startedAt().plus(properties.maxDuration());
 		return expiresAt.isAfter(now) ? null : expiresAt;
+	}
+
+	private sealed interface Decision permits Keep, Ended, Close {
+	}
+
+	private record Keep() implements Decision {
+	}
+
+	private record Ended(
+			Instant endedAt) implements Decision {
+	}
+
+	private record Close() implements Decision {
 	}
 
 	private static final class Slots {
