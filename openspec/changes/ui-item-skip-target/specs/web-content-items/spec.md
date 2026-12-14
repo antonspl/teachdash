@@ -165,7 +165,7 @@ The lesson page SHALL show each part's items as rows under its head with the par
 - **GIVEN** the UI language `ru`, a part with eight items including a 200-letter Cyrillic text and a 40-letter word, at 360 CSS px, and in a second run at 80rem and wider
 - **WHEN** the teacher opens the lesson page and tabs from the top of the outline
 - **THEN** the list is named «Элементы части «Лексика»», each row reads «Теория, » and its text, the short name «Теория» fits its column without clipping, and the page has no horizontal scroll at 360 CSS px
-- **AND** the tab order at 80rem and wider, with no item selected as in this run, is each part's revealed actions, then its rows in order, then its "Add item", then the next part, and after "Add part" the editor pane's controls; with an item selected the first stop of the outline is the skip link "Go to the item editor" and a second one follows the selected row (R14), and the rest of the order is the same
+- **AND** the tab order at 80rem and wider, with no item selected as in this run, is each part's revealed actions, then its rows in order, then its "Add item", then the next part, and after "Add part" the editor pane's controls; with an item selected the first stop of the part list (after the outline head's "Rename") is the skip link "Go to the item editor" and a second one follows the selected row (R14), and the rest of the order is the same
 
 #### Scenario: web-content-items/R1-S28 The session ends during an items request
 - **GIVEN** a logged-in teacher
@@ -247,23 +247,24 @@ The lesson page SHALL show each part's items as rows under its head with the par
 
 From 64rem, while an item is selected and the editor pane shows its head (also when the item is gone), the lesson page SHALL offer two skip links "Go to the item editor", each visible only while focused: one before the part list, one right after the selected row. Activating a link moves focus to the editor head's title and changes nothing else. With no selection, while the editor loads, when the item is not found and below 64rem there is none.
 
-#### Scenario: web-content-items/R14-S1 The first link is the first stop of the outline and shows only while focused
+#### Scenario: web-content-items/R14-S1 The first link is the first stop of the part list and shows only while focused
 - **GIVEN** the lesson page at 80rem and wider with the parts "Vocabulary" (three items, the second selected) and "Dialogues" (one item), the course language `en`
 - **WHEN** the teacher tabs forward from the lesson title into the outline, and in a second run reads the page without focusing the link
-- **THEN** the first stop of the outline is a link named "Go to the item editor" that comes before the first part's head and its revealed actions, and the link is the only one before the part list
-- **AND** while the link is not focused it takes no space and shows nothing (the outline's layout and the position of every other element are the same with and without the link), and while it is focused it is shown over the top of the first part's head with a focus ring, and no other element moves
+- **THEN** the outline head's "Rename" comes first, and the first stop of the part list is a link named "Go to the item editor" that comes before the first part's head and its revealed actions, and it is the only skip link before the part list
+- **AND** while the link is not focused it takes no space and shows nothing (the outline's layout and the position of every other element are the same with and without the link), and while it is focused it is shown with a focus ring over the top of the first part's head (its bounding box lies within the part list's top edge and the first head's box, and no other element's box changes), and no other element moves
+- **AND** this scenario and R14-S3 carry the with-selection case of the tab-order clause of R1-S27, whose own run has no item selected
 
 #### Scenario: web-content-items/R14-S2 Enter on the first link focuses the editor head's title and changes nothing else
 - **GIVEN** the lesson page at 80rem and wider with an item selected (`?item=<id>`), unsaved text in the editor's field, and the focus on the first skip link
-- **WHEN** the teacher presses Enter, and in a second run clicks the link with the mouse
-- **THEN** in both runs focus is on the editor head's title heading, which shows the focus ring, and the link is hidden again
+- **WHEN** the teacher presses Enter, and in a second run clicks the focused link
+- **THEN** in the Enter run focus is on the editor head's title heading, which shows the focus ring, and in the click run focus is on the same heading (no ring is claimed, since programmatic focus after a click does not match `:focus-visible`), and in both runs the link is hidden again
 - **AND** the address and the history length are unchanged (no `#` is added), the selected item and the unsaved text are unchanged, no "Discard changes?" dialog opens and no request is sent
 
 #### Scenario: web-content-items/R14-S3 A second link follows the selected row and Tab from the row reaches it in one press
 - **GIVEN** the lesson page at 80rem and wider with no item selected, and a part "Vocabulary" with three items
 - **WHEN** the teacher activates the second row (R1-S15) and presses Tab, and in a second run presses Enter on the link
-- **THEN** after the press on the row the focus is still on the row, and the first Tab moves focus to a link named "Go to the item editor" inside that row's list item, after the row's button, shown over the start of what follows the row while it is focused, with no other element moving
-- **AND** Enter on that link focuses the editor head's title with the selection, the address and the unsaved text unchanged and no dialog, and a Tab from the title goes to "Up"
+- **THEN** after the press on the row the focus is still on the row, and the first Tab moves focus to a link named "Go to the item editor" inside that row's list item, after the row's button, shown while it is focused over the start of what follows the row (its bounding box lies below the row's button and within the list item's box), with no other element moving
+- **AND** Enter on that link focuses the editor head's title, which shows the focus ring, with the selection, the address and the unsaved text unchanged and no dialog, and a Tab from the title goes to "Up"
 - **AND** the other rows have no such link, so the list item of an unselected row holds only its button
 
 #### Scenario: web-content-items/R14-S4 In a part with 50 items the editor controls are a few presses away
@@ -287,7 +288,7 @@ From 64rem, while an item is selected and the editor pane shows its head (also w
 #### Scenario: web-content-items/R14-S7 The links stay while the selected item is gone
 - **GIVEN** the lesson page at 80rem and wider with an item selected that another tab then deleted, so that the editor shows its "no longer exists" state and its head
 - **WHEN** the teacher presses Tab from the top of the outline, and presses Enter on the first link
-- **THEN** the first link is the first stop and focus goes to the head's title, and the head's own buttons and the banner are unchanged
+- **THEN** the first link is the first stop of the part list and focus goes to the head's title, and the head's own buttons and the banner are unchanged
 - **AND** when the selected row is still listed the second link follows it, and when the row is no longer listed there is no second link
 
 #### Scenario: web-content-items/R14-S8 The links read and fit in Russian

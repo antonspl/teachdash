@@ -51,7 +51,7 @@ Each is named at the spec stage; an existing test file not listed here is named 
 
 ### Layout (desktop and 360 px)
 
-- Desktop (64rem and wider): the first link sits at the top-start of the part list, over the first part's head while focused; the second sits at the block-end edge of the selected row's `li`, over the start of what follows (the next row or "Add item") while focused. Both are absolute overlays inside a positioned container, `z-index: 1`, width `max-content` capped at the outline column, text wrapping. Nothing is reserved at rest and nothing moves while focused.
+- Desktop (64rem and wider): the first link sits at the top-start of the part list, over the first part's head while focused; the second sits at the block-end edge of the selected row's `li`, over the start of what follows (the next row or "Add item") while focused. Both are absolute overlays, `z-index: 1`, each inside a `position: relative` container: the first in a wrapper around the link and `PartList` in `LessonPage`, the second in the selected row's `li` in `ItemRows.module.css`; width `max-content` capped at the outline column, text wrapping. Nothing is reserved at rest and nothing moves while focused.
 - 360 px and below 64rem: no link; the layout is unchanged.
 
 ```text
@@ -78,9 +78,9 @@ Each is named at the spec stage; an existing test file not listed here is named 
 
 ### A11y (focus order, keyboard, aria-*)
 
-- Tab order from 64rem with an item selected: the global skip link, the rail, the lesson tree, then in the outline the first skip link, each part's revealed actions, its rows (the second skip link right after the selected row's button), its "Add item", the next part, "Add part", then the editor pane. Without a selection the outline order is as before (R1-S27).
+- Tab order from 64rem with an item selected: the global skip link, the rail, the lesson tree, the outline head's "Rename", then the first skip link (the first stop of the part list), each part's revealed actions, its rows (the second skip link right after the selected row's button), its "Add item", the next part, "Add part", then the editor pane. Without a selection the outline order is as before (R1-S27).
 - Both links are native `<a>` elements; Enter activates, and a click does the same. No `aria-*`, no `aria-controls`, no key handler. The accessible name is the text.
-- Activation focuses the head's `h2` (`tabindex="-1"`, a focus target, not a tab stop) with the global `:focus-visible` ring; selection, address and unsaved text are unchanged and no dialog opens.
+- Activation focuses the head's `h2` (`tabindex="-1"`, a focus target, not a tab stop) (after a keyboard activation the global `:focus-visible` ring shows; after a pointer activation no ring is claimed, since programmatic focus after a click does not match `:focus-visible`, as in R1-S15); selection, address and unsaved text are unchanged and no dialog opens.
 - A link that unmounts while focused: focus may fall to `<body>` (M7).
 - Target size: not smaller than `--control-height`; contrast of the accent text on the surface 8.0:1; the edge is at least 3:1.
 
@@ -104,7 +104,7 @@ State: link focused (the one new look; the same for both links)
 - Forced colours: the edge and the ring stay drawn (an `outline`, not a shadow).
 
 State: after activation (editor head focused)
-- Hierarchy: the head `h2` (`--text-large`, 600) is the focused element with the global ring and is the primary of the pane; the link hides again. The pane scrolls its own content, so the heading is brought into view at the pane top.
+- Hierarchy: the head `h2` (`--text-large`, 600) is the focused element, with the global ring after a keyboard activation and is the primary of the pane; the link hides again. The pane scrolls its own content, so the heading is brought into view at the pane top.
 
 State: loading, prompt, gone, not-found, phone
 - Loading, prompt, not-found, phone: no link, no layout change. Gone: the first link present, the second only while the row is listed.
@@ -146,7 +146,7 @@ valid for this change only; on a conflict `design-code.md` wins.
 Desktop 1280x800, `en`:
 1. Full: the lesson page, an item selected, focus on the first skip link (keyboard Tab), the link over the first part's head. Reason: the first new look in context.
 2. Full: the same page with the focus on the second link right after the selected row (Tab from the focused row), the link over what follows the row. Reason: the second placement and its overlay.
-3. Full: the same page after Enter on a link, focus on the editor head's title with its ring, no link visible. Reason: the target and the hidden state in one shot; no separate "before" is needed because the resting look does not change.
+3. Full: the same page after Enter on a link (keyboard run), focus on the editor head's title with its ring, no link visible. Reason: the target and the hidden state in one shot; no separate "before" is needed because the resting look does not change.
 4. Element crop, 2x: the focused first link at the outline top. Reason: edge, ring and padding legible.
 5. Element crop, 2x: the focused second link under the selected row. Reason: the overlay over the next row legible.
 
