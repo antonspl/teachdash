@@ -288,8 +288,9 @@ public class HomeworkRepository {
 				.update();
 	}
 
-	public void setItemState(UUID homeworkId, UUID itemId, String state) {
-		jdbc.sql("update homework_items set state = :state where homework_id = :homeworkId and item_id = :itemId")
+	public int setItemState(UUID homeworkId, UUID itemId, String state) {
+		return jdbc.sql(
+				"update homework_items set state = :state where homework_id = :homeworkId and item_id = :itemId and state <> :state")
 				.param("homeworkId", homeworkId)
 				.param("itemId", itemId)
 				.param("state", state)
