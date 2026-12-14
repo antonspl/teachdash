@@ -1,6 +1,7 @@
 import MarkdownIt from 'markdown-it'
 import type {
   MarkdownIt as Markdown,
+  StateBlock,
   StateCore,
   StateInline,
   Token,
@@ -68,12 +69,16 @@ function createMarkdown(labels: ContentLabels): Markdown {
   })
   md.disable('strikethrough')
   md.inline.ruler.before('escape', 'math', mathRule)
+  // A display formula is a block of its own; it may interrupt a paragraph, a reference,
+  // a block quote and a list, so its lines are never read as those blocks.
+  md.block.ruler.before('fence', 'math_block', mathBlockRule, {
+    alt: ['paragraph', 'reference', 'blockquote', 'list'],
+  })
   // Accept every address here: the core rule below turns the unsafe ones into their
   // label, which markdown-it's own check would show as source text, address included.
   md.validateLink = () => true
   md.core.ruler.after('block', 'content_headings', mapHeadings)
   md.core.ruler.after('inline', 'content_links', dropUnsafeLinksAndImages)
-  md.core.ruler.after('content_links', 'content_item_edges', markItemEdges)
 
   const esc = md.utils.escapeHtml
   const defaultRender = md.renderer.renderToken.bind(md.renderer)
@@ -94,33 +99,10 @@ function createMarkdown(labels: ContentLabels): Markdown {
   // when it overflows; an inline formula must have none (R6-S3).
   rules.math_inline = (tokens, idx) =>
     `<span class="${styles.formula}" tabindex="-1" ${FORMULA_ATTRIBUTE}="inline">${esc(tokens[idx].content)}</span>`
-  // A formula that opens or closes its paragraph takes the paragraph's own margin on that
-  // side; one with text on a side keeps the block space itself on that side
-  // (`:first-child` cannot tell, as it counts element siblings only). Wrapper tokens
-  // (emphasis, link) and text with nothing to show are not content: `**$$a$$**` is alone.
-  rules.math_display = (tokens, idx) => {
-    const shown = (token: Token) =>
-      !token.type.endsWith('_open') &&
-      !token.type.endsWith('_close') &&
-      !(token.type === 'text' && token.content.trim() === '')
-    const first = !tokens.slice(0, idx).some(shown)
-    const last = !tokens.slice(idx + 1).some(shown)
-    const meta = (tokens[idx].meta ?? {}) as ItemEdges
-    const names = [
-      styles.formulaScroll,
-      first && styles.formulaFirst,
-      last && styles.formulaLast,
-      first && meta.roomBefore && styles.formulaRoomBefore,
-      first && meta.nested && styles.formulaRoomNested,
-      last && meta.roomAfter && styles.formulaRoomAfter,
-    ]
-      .filter(Boolean)
-      .join(' ')
-    return (
-      `<span class="${names}" role="group" tabindex="0" aria-label="${esc(labels.scrollFormula)}">` +
-      `<span class="${styles.formulaDisplay}" ${FORMULA_ATTRIBUTE}="display">${esc(tokens[idx].content)}</span></span>`
-    )
-  }
+  // A display formula is its own keyboard-reachable scroll group, a block like a paragraph.
+  rules.math_block = (tokens, idx) =>
+    `<div class="${styles.formulaScroll}" role="group" tabindex="0" aria-label="${esc(labels.scrollFormula)}">` +
+    `<span class="${styles.formulaDisplay}" ${FORMULA_ATTRIBUTE}="display">${esc(tokens[idx].content)}</span></div>\n`
 
   const region = (name: string) =>
     `<div class="${styles.scroll}" role="group" tabindex="0" aria-label="${esc(name)}">`
@@ -180,99 +162,93 @@ function mapHeadings(state: StateCore) {
   }
 }
 
-type ItemEdges = {
-  roomBefore?: boolean
-  /** The first item of a list under the text of an item: it has no gap of its own. */
-  nested?: boolean
-  roomAfter?: boolean
-}
-
-const BLOCK_WRAPPERS = new Set([
-  'paragraph_open',
-  'blockquote_open',
-  'heading_open',
-])
-const BLOCK_WRAPPERS_END = new Set([
-  'paragraph_close',
-  'blockquote_close',
-  'heading_close',
-])
-
-/** A display formula that opens or closes a list item with a neighbouring item on that side
- * gets room for its focus ring there (the item gap is smaller than the ring). The core rule
- * marks the formula tokens; `math_display` reads the mark. */
-function markItemEdges(state: StateCore) {
-  const t = state.tokens
-  // an item (opened at `open`, closed at `close`) has an item beside it, above or below
-  const before = (open: number): false | 'item' | 'nested' => {
-    const prev = t[open - 1]
-    if (prev?.type === 'list_item_close') return 'item'
-    if (!/_list_open$/.test(prev?.type ?? '')) return false
-    // the first item of a list nested under the text of an item
-    for (let k = open - 2; k >= 0; k--) {
-      if (t[k].level < prev.level && t[k].nesting === 1) {
-        return t[k].type === 'list_item_open' && k !== open - 2 && 'nested'
-      }
-    }
-    return false
-  }
-  const after = (close: number) => {
-    let j = close + 1
+/** A display formula block (R5): its opening line, indented under four columns, starts with
+ * `$$`. When the rest of that line holds another `$$`, the first one closes the formula and
+ * only spaces may follow it. Otherwise the text after the opening `$$` is the first line of
+ * the source, and the search looks at each later line once: a line that ends with `$$`
+ * closes the block (the text before that `$$` is the last line of the source); a blank line,
+ * a line that starts with `$$` (the next possible opening line) or the end of the container
+ * ends the search with no block, so the parse stays linear (R5-S32). The lines in between
+ * are formula text whatever they start with. An empty source or one over
+ * MAX_FORMULA_LENGTH is no block either: the lines fall to the paragraph rule, which draws
+ * a `$$` pair inline. */
+function mathBlockRule(
+  state: StateBlock,
+  startLine: number,
+  endLine: number,
+  silent: boolean,
+): boolean {
+  if (state.sCount[startLine] - state.blkIndent >= 4) return false
+  const { src } = state
+  const lineStart = (line: number) => state.bMarks[line] + state.tShift[line]
+  // the end of a line without its trailing spaces
+  const lineEnd = (line: number) => {
+    let end = state.eMarks[line]
     while (
-      /_list_close$/.test(t[j]?.type ?? '') &&
-      t[j + 1]?.type === 'list_item_close'
-    ) {
-      j += 2
-    }
-    return t[j]?.type === 'list_item_open'
+      end > lineStart(line) &&
+      (src[end - 1] === ' ' || src[end - 1] === '\t')
+    )
+      end--
+    return end
   }
-  for (let i = 0; i < t.length; i++) {
-    const block = t[i]
-    if (block.type !== 'inline' || !block.children) continue
-    let open = i - 1
-    while (open >= 0 && BLOCK_WRAPPERS.has(t[open].type)) open--
-    let close = i + 1
-    while (close < t.length && BLOCK_WRAPPERS_END.has(t[close].type)) close++
-    const side =
-      t[open]?.type === 'list_item_open' ? before(open) : (false as const)
-    const meta: ItemEdges = {
-      roomBefore: side !== false,
-      nested: side === 'nested',
-      roomAfter: t[close]?.type === 'list_item_close' && after(close),
-    }
-    if (!meta.roomBefore && !meta.roomAfter) continue
-    for (const child of block.children) {
-      if (child.type === 'math_display') child.meta = meta
+  const open = lineStart(startLine)
+  if (!src.startsWith('$$', open)) return false
+
+  let closeLine = startLine
+  const close = src.slice(open + 2, state.eMarks[startLine]).indexOf('$$')
+  if (close >= 0) {
+    if (open + 2 + close + 2 !== lineEnd(startLine)) return false
+  } else {
+    for (closeLine = startLine + 1; ; closeLine++) {
+      if (closeLine >= endLine || state.isEmpty(closeLine)) return false
+      // a line outdented from the container (a lazy line) ends it
+      if (state.sCount[closeLine] < state.blkIndent) return false
+      const start = lineStart(closeLine)
+      const end = lineEnd(closeLine)
+      if (end - start >= 2 && src.startsWith('$$', end - 2)) break
+      if (src.startsWith('$$', start)) return false
     }
   }
+  const lines = state.getLines(startLine, closeLine + 1, state.blkIndent, false)
+  const content = lines.trim().slice(2, -2).trim()
+  if (content === '' || content.length > MAX_FORMULA_LENGTH) return false
+  if (silent) return true
+  state.line = closeLine + 1
+  const token = state.push('math_block', 'div', 0)
+  token.block = true
+  token.content = content
+  token.markup = '$$'
+  token.map = [startLine, state.line]
+  return true
 }
 
 const isSpace = (c: string) => c === ' ' || c === '\t' || c === '\n'
 
-/** `$$...$$` (display, may span soft line breaks) and `$...$` (inline, one line), with the
+/** `$$...$$` (may span soft line breaks) and `$...$` (one line), both drawn inline, with the
  * pandoc rules: the opening `$` is not followed by a space or `$`, the closing `$` is not
  * preceded by a space or a backslash and not followed by a digit; `\$` is a literal `$`
- * (the escape rule takes it first); a source over MAX_FORMULA_LENGTH stays text. */
+ * (the escape rule takes it first); a source over MAX_FORMULA_LENGTH stays text. A `$$`
+ * formula that stands as a block of its own is taken by `mathBlockRule` first. */
 function mathRule(state: StateInline, silent: boolean): boolean {
   const { src, posMax: max, pos: start } = state
   if (src[start] !== '$') return false
-  const display = src[start + 1] === '$'
+  const double = src[start + 1] === '$'
   // The second `$` of a `$$` that was not a formula never opens an inline formula.
-  if (!display && src[start - 1] === '$') return false
-  const open = start + (display ? 2 : 1)
+  if (!double && src[start - 1] === '$') return false
+  const open = start + (double ? 2 : 1)
   if (open >= max) return false
-  if (!display && (isSpace(src[open]) || src[open] === '$')) return false
+  if (!double && (isSpace(src[open]) || src[open] === '$')) return false
 
   let end = -1
   for (let i = open; i < max && i - open <= MAX_FORMULA_LENGTH; i++) {
     const c = src[i]
     if (c === '\\') {
-      if (!display && src[i + 1] === '\n') return false
+      if (!double && src[i + 1] === '\n') return false
       i++
-    } else if (c === '\n' && !display) {
+    } else if (c === '\n' && !double) {
       return false
     } else if (c === '$') {
-      if (display) {
+      if (double) {
         if (src[i + 1] === '$') {
           end = i
           break
@@ -292,10 +268,10 @@ function mathRule(state: StateInline, silent: boolean): boolean {
   const content = src.slice(open, end)
   if (content.trim() === '') return false
   if (!silent) {
-    const token = state.push(display ? 'math_display' : 'math_inline', '', 0)
+    const token = state.push('math_inline', '', 0)
     token.content = content
   }
-  state.pos = end + (display ? 2 : 1)
+  state.pos = end + (double ? 2 : 1)
   return true
 }
 
@@ -334,8 +310,7 @@ function dropUnsafeLinksAndImages(state: StateCore) {
     if (block.type !== 'inline' || !block.children) continue
     const kept: Token[] = []
     const keep: boolean[] = []
-    const children = block.children
-    for (const [at, child] of children.entries()) {
+    for (const child of block.children) {
       if (child.type === 'image') {
         const alt = altText(child.children ?? [])
         if (alt !== '') {
@@ -344,23 +319,10 @@ function dropUnsafeLinksAndImages(state: StateCore) {
           kept.push(text)
         }
       } else if (child.type === 'link_open') {
-        // A link whose label holds a display formula is dropped (its label stays): the
-        // formula keeps its own keyboard-reachable scroll region (R6).
-        // The search runs to the matching close (links can nest, e.g. an autolink in a label).
-        let end = at + 1
-        for (let depth = 1; end < children.length; end++) {
-          if (children[end].type === 'link_open') depth++
-          else if (children[end].type === 'link_close' && --depth === 0) break
-        }
-        const formula = children
-          .slice(at + 1, end)
-          .some((token) => token.type === 'math_display')
-        // A link inside a kept link is dropped too (its label stays): the author's outer
-        // link wins, and no `a` ends up inside an `a` (R4-S17).
+        // A link inside a kept link is dropped (its label stays): the author's outer link
+        // wins, and no `a` ends up inside an `a` (R4-S17).
         const open =
-          isWebLink(String(child.attrGet('href') ?? '')) &&
-          !formula &&
-          !keep.includes(true)
+          isWebLink(String(child.attrGet('href') ?? '')) && !keep.includes(true)
         keep.push(open)
         if (open) kept.push(child)
       } else if (child.type === 'link_close') {
