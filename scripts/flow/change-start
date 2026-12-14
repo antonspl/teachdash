@@ -1,26 +1,47 @@
 #!/usr/bin/env bash
 # Creates the change branch from an updated main and the OpenSpec change.
 # Run it from a checkout; it does not need to be on main.
-# Usage: scripts/flow/change-start <name> <issue>
+# Usage: scripts/flow/change-start <name> <issue> [--base <branch>]
+# --base starts a stacked change from origin/<branch> (the parent change's branch) instead of
+# origin/main. Any other usage prints the usage and exits 2.
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
 
-[ $# -eq 2 ] || die "usage: change-start <name> <issue>"
+usage="usage: change-start <name> <issue> [--base <branch>]"
+base=main
+explicit_base=0
+if [ $# -eq 4 ] && [ "$3" = --base ]; then
+  base=$4
+  explicit_base=1
+elif [ $# -ne 2 ]; then
+  printf '%s: %s\n' "$(basename "$0")" "$usage" >&2
+  exit 2
+fi
 name=$1
 require_name "$name"
 require_number "$2" issue
 
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$(git rev-parse --show-toplevel)"
+if [ "$explicit_base" = 1 ]; then
+  require_branch_name "$base"
+  [ "$base" != main ] || die "--base main: a stack base is another change's branch, run change-start without --base"
+  [ "$base" != "$name" ] || die "--base $base is the change's own name; name the parent change's branch"
+fi
 
 git symbolic-ref -q HEAD >/dev/null || die "detached HEAD, check out a branch first"
 [ -z "$(git status --porcelain --untracked-files=normal)" ] || die "uncommitted changes, commit or stash them first"
 git show-ref --verify --quiet "refs/heads/$name" && die "branch $name already exists"
 
-git fetch --quiet origin main
+if [ "$explicit_base" = 0 ]; then
+  git fetch --quiet origin main
+else
+  git ls-remote --exit-code --heads origin "refs/heads/$base" >/dev/null 2>&1 || die "--base $base: no such branch on origin"
+  git fetch --quiet origin "+refs/heads/$base:refs/remotes/origin/$base" || die "could not fetch origin/$base"
+fi
 start=$(git symbolic-ref --short HEAD)
-git switch --quiet --no-track -c "$name" origin/main
+git switch --quiet --no-track -c "$name" "refs/remotes/origin/$base"
 
 if ! "$here/../setup-agents" --check >/dev/null; then
   echo "warning: agent files are stale, run scripts/setup-agents and restart the session" >&2
@@ -49,4 +70,4 @@ if ! "${openspec_cmd[@]}" new change "$name" >/dev/null; then
   git branch --quiet -D "$name"
   die "openspec new change failed; went back to $start and removed branch $name"
 fi
-echo "branch $name from origin/main, change openspec/changes/$name/ (issue #$2)"
+echo "branch $name from origin/$base, change openspec/changes/$name/ (issue #$2)"

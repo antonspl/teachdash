@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
 # Pushes the change branch and opens a draft PR from the template.
-# Usage: scripts/flow/pr-draft <name> <issue>
+# Usage: scripts/flow/pr-draft <name> <issue> [--base <branch>]
+# A stacked change opens its PR against the parent change's branch: the state file key `base`
+# (written by the main agent) or --base; the key wins, and a different --base is refused.
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
 
-[ $# -eq 2 ] || die "usage: pr-draft <name> <issue>"
+flag_base=""
+if [ $# -eq 4 ] && [ "$3" = --base ]; then
+  flag_base=$4
+elif [ $# -ne 2 ]; then
+  die "usage: pr-draft <name> <issue> [--base <branch>]"
+fi
 name=$1
 issue=$2
 require_name "$name"
@@ -40,12 +47,25 @@ if deleg=$(state_get "$state_file" "$issue" delegation) && [ -n "$deleg" ]; then
     $0 == closes && !done { print "Delegation: " ENVIRON["DELEG"]; done = 1 }
     END { if (!done) exit 3 }') || die "no 'Closes #$issue' line in the template, no PR opened"
 fi
+# The base of a stacked change: the state key wins; --base is used when the key is absent.
+key_base=$(state_get "$state_file" "$issue" base || true)
+base=${key_base:-$flag_base}
+if [ -n "$key_base" ] && [ -n "$flag_base" ] && [ "$key_base" != "$flag_base" ]; then
+  die "the state file base is '$key_base' but --base is '$flag_base'; nothing pushed"
+fi
+base_args=()
+if [ -n "$base" ] && [ "$base" != main ]; then
+  require_branch_name "$base"
+  [ "$base" != "$name" ] || die "the base '$base' is the change's own branch; nothing pushed"
+  git ls-remote --exit-code --heads origin "refs/heads/$base" >/dev/null 2>&1 || die "the base '$base' is not on origin; nothing pushed"
+  base_args=(--base "$base")
+fi
 if ! out=$(git push -u origin HEAD 2>&1); then
   printf '%s\n' "$out" >&2
   die "push failed, no PR opened"
 fi
 
-gh pr create --draft --title "$title" --body "$body"
+gh pr create --draft ${base_args[@]+"${base_args[@]}"} --title "$title" --body "$body"
 if ! gh issue edit "$issue" --remove-label needs-spec >/dev/null 2>&1; then
   echo "warning: could not remove the needs-spec label from issue #$issue" >&2
 fi
