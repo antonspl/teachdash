@@ -1679,11 +1679,17 @@ test('[web-content-items/R8-S33] On a phone the type name stands on a small mute
     })
     const box = previewOf(page)
     await expect(box).toHaveText('Goodbye!')
+    // (at the end of the page, where the sticky footer is in its place in the flow)
+    await page.evaluate(() =>
+      window.scrollTo(0, document.documentElement.scrollHeight),
+    )
     const order = await Promise.all(
       [title, text, footer, line, heading, box].map(
         async (locator) => (await locator.boundingBox())!,
       ),
     )
+    // the footer's band runs across the page gutters (task 6.2): its note keeps the column
+    order[2].x = (await footer.locator('p').boundingBox())!.x
     for (let index = 1; index < order.length; index++) {
       expect(order[index].y, `${ui} ${index}`).toBeGreaterThanOrEqual(
         order[index - 1].y + order[index - 1].height - 1,
@@ -1742,5 +1748,322 @@ test('[web-content-items/R8-S33] On a phone the type name stands on a small mute
     await expect(heading).toBeVisible()
     await expect(typeLine()).toHaveCount(0)
     await page.unrouteAll({ behavior: 'ignoreErrors' })
+  }
+})
+
+// ---- Layout on a phone: long input and the sticky footer (task 6.2 of #119) ----
+
+// A theory text of exactly 20000 characters holding a 300-letter word with no break and a
+// code line of 400 characters, and a title of 200 letters with no space (R8-S31).
+const longWordOf300 = 'ж'.repeat(300)
+const longInput = (() => {
+  const head = `Start ${longWordOf300} end.\n\n\`\`\`\n${'x'.repeat(400)}\n\`\`\`\n\n`
+  const filler = 'A line of the long text that wraps in the preview box. '
+  let text = head
+  while (text.length < 20000) text += filler
+  return text.slice(0, 20000)
+})()
+const longTitle = 'щ'.repeat(200)
+
+// Answers the PATCH of an item with the item it sends, at the next version; returns the bodies.
+async function mockSave(page: Page) {
+  const saves: { title: string | null; payload: unknown }[] = []
+  await page.route(`${itemsUrl('p1')}/*`, (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    const body = route.request().postDataJSON() as {
+      title: string | null
+      payload: { text: string }
+      version: number
+    }
+    saves.push({ title: body.title, payload: body.payload })
+    return route.fulfill({
+      json: {
+        ...item('i1', body.payload.text, 1, body.title),
+        version: body.version + 1,
+      },
+    })
+  })
+  return saves
+}
+
+// Whether some point of `locator` that lies in the window is the topmost element there, so
+// the element is not entirely hidden behind the footer, the tab bar or anything else.
+function notHidden(locator: ReturnType<Page['locator']>) {
+  return locator.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const x = r.x + Math.min(r.width / 2, 8)
+    const top = Math.max(r.top, 0)
+    const bottom = Math.min(r.bottom, window.innerHeight)
+    for (let y = top + 1; y < bottom; y += 4) {
+      const hit = document.elementFromPoint(x, y)
+      if (hit !== null && (hit === el || el.contains(hit))) return true
+    }
+    return false
+  })
+}
+
+const noSideScroll = (page: Page) =>
+  page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  )
+
+test('[web-content-items/R8-S31] At 360 a 20000-character text with a long word and a long code line and a 200-letter title stay inside their fields and the box, with no horizontal scroll, and "Save" can be pressed', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given the editor view of "Hello" at 360 CSS px
+  await start(page, playwright, baseURL)
+  const saves = await mockSave(page)
+  await page.goto(`${LESSON}?item=i1`)
+  const title = pane(page).getByRole('textbox', {
+    name: en.items.editor.titleLabel,
+  })
+  const text = textOf(page)
+  await expect(text).toHaveValue('Hello')
+
+  // when the text and the title are pasted and the preview has updated
+  await title.fill(longTitle)
+  await text.fill(longInput)
+  const box = previewOf(page)
+  await expect(box).toContainText(longWordOf300)
+  await expect(box.locator('pre')).toContainText('x'.repeat(400))
+
+  // then the page has no horizontal scroll
+  expect(await noSideScroll(page)).toBeLessThanOrEqual(0)
+  // the Title field scrolls its own line, inside the window
+  expect(await title.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
+    true,
+  )
+  expect(
+    (await title.boundingBox())!.x + (await title.boundingBox())!.width,
+  ).toBeLessThanOrEqual(360)
+  // the textarea wraps the long word and scrolls its own content
+  expect(
+    await text.evaluate((el) => ({
+      wide: el.scrollWidth - el.clientWidth,
+      tall: el.scrollHeight > el.clientHeight,
+    })),
+  ).toEqual({ wide: 0, tall: true })
+  // the box wraps the word and scrolls the code line inside itself (R6)
+  expect(
+    await box.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(0)
+  const word = box.locator('p').filter({ hasText: longWordOf300 })
+  expect((await word.boundingBox())!.height).toBeGreaterThan(60)
+  expect(
+    await box
+      .locator('div:has(> pre)')
+      .evaluate((el) => el.scrollWidth > el.clientWidth),
+  ).toBe(true)
+
+  // and the footer is in view above the tab bar and "Save" can be reached and pressed
+  const save = pane(page).getByRole('button', {
+    name: en.items.editor.save,
+    exact: true,
+  })
+  await expect(save).toBeInViewport({ ratio: 1 })
+  await expect.poll(() => notHidden(save)).toBe(true)
+  await save.click()
+  await expect(pane(page).locator('footer p')).toHaveText(
+    en.items.editor.note.saved,
+  )
+  expect(saves).toEqual([{ title: longTitle, payload: { text: longInput } }])
+})
+
+test('[web-content-items/R8-S32] At 360x800 the footer stays directly above the tab bar across the width, with the note on its own line over "Save" and "Discard", and no focused field is hidden', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+  isMobile,
+}) => {
+  // given the editor view of "Hello" at 360x800 whose textarea the teacher made taller than
+  // the window
+  await start(page, playwright, baseURL)
+  await page.setViewportSize({ width: 360, height: 800 })
+  await mockSave(page)
+  await page.goto(`${LESSON}?item=i1`)
+  const title = pane(page).getByRole('textbox', {
+    name: en.items.editor.titleLabel,
+  })
+  const text = textOf(page)
+  await text.fill('Hello [a link](https://example.com)')
+  await expect(previewOf(page).getByRole('link')).toBeVisible()
+  await text.evaluate((el: HTMLTextAreaElement) => (el.rows = 60))
+  const footer = pane(page).locator('footer')
+  const save = footer.getByRole('button', {
+    name: en.items.editor.save,
+    exact: true,
+  })
+  const discard = footer.getByRole('button', {
+    name: en.items.editor.discard,
+    exact: true,
+  })
+  const note = footer.locator('p')
+  const bar = page.getByRole('navigation', { name: en.rail.label })
+
+  // when the teacher scrolls the page through the form
+  const end = await page.evaluate(
+    () => document.documentElement.scrollHeight - window.innerHeight,
+  )
+  for (const at of [0, 400, 800, end]) {
+    await page.evaluate((top) => window.scrollTo(0, top), at)
+    const where = `at ${at}`
+    const [f, t, s, b] = await Promise.all(
+      [pane(page).locator('form'), text, footer, bar].map(
+        async (locator) => (await locator.boundingBox())!,
+      ),
+    )
+    if (t.y + t.height > b.y) {
+      // then the footer stays directly above the tab bar while the textarea passes under it
+      expect(s.y + s.height, where).toBeCloseTo(b.y, 0)
+      expect(t.y, where).toBeLessThan(s.y)
+    } else {
+      // and takes its place at the form's end
+      expect(s.y + s.height, where).toBeCloseTo(f.y + f.height, 0)
+    }
+    // across the width of the window, as the tab bar is
+    expect(s.x, where).toBeCloseTo(0, 0)
+    expect(s.width, where).toBeCloseTo(360, 0)
+  }
+
+  // and the note is on its own line above "Save" and "Discard", which share the width on the
+  // column's edges
+  const [n, sv, d, t] = await Promise.all(
+    [note, save, discard, text].map(
+      async (locator) => (await locator.boundingBox())!,
+    ),
+  )
+  expect(n.y + n.height).toBeLessThanOrEqual(sv.y)
+  expect(Math.abs(sv.y - d.y)).toBeLessThan(1)
+  expect(sv.width).toBeCloseTo(d.width, 0)
+  expect(sv.x).toBeCloseTo(t.x, 0)
+  expect(d.x + d.width).toBeCloseTo(t.x + t.width, 0)
+  expect(n.x).toBeCloseTo(t.x, 0)
+  expect(d.x - (sv.x + sv.width)).toBeCloseTo(12, 0)
+
+  // and focus moved into the Title field and the textarea is never entirely hidden behind the
+  // footer or the tab bar
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  await title.focus()
+  await expect.poll(() => notHidden(title)).toBe(true)
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  await text.focus()
+  await expect.poll(() => notHidden(text)).toBe(true)
+  expect(await noSideScroll(page)).toBeLessThanOrEqual(0)
+
+  // and by keyboard every control is shown as it takes focus: Title, Text, Save, Discard and
+  // the link in the box; where the footer sticks, "Save" takes focus without moving the page
+  test.skip(browserName === 'webkit' && isMobile, SKIP_WEBKIT_PHONE)
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await title.focus()
+  const controls = [
+    title,
+    text,
+    save,
+    discard,
+    previewOf(page).getByRole('link'),
+  ]
+  for (const [index, control] of controls.entries()) {
+    if (index > 0) {
+      const before = await page.evaluate(() => window.scrollY)
+      await page.keyboard.press(tabKey(browserName))
+      await expect(control, `${index}`).toBeFocused()
+      if (control === save) {
+        expect(await page.evaluate(() => window.scrollY)).toBe(before)
+      }
+    }
+    await expect.poll(() => notHidden(control), `${index}`).toBe(true)
+  }
+})
+
+test('[web-content-items/R8-S32] At 360x640 in Russian the conflict and the gone banner sit in the flow above the sticky footer, which keeps its two lines, and the textarea stays reachable and copyable', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given the editor view of "Hello" at 360x640 in Russian with its text changed, the PATCH
+  // answering 409 VERSION_CONFLICT, and in a second run 404 NOT_FOUND
+  await start(page, playwright, baseURL, {}, 'ru')
+  await page.setViewportSize({ width: 360, height: 640 })
+  let answer: 409 | 404 = 409
+  await page.route(`${itemsUrl('p1')}/*`, (route) =>
+    route.request().method() !== 'PATCH'
+      ? route.fallback()
+      : route.fulfill(
+          answer === 409
+            ? problemOf(409, 'VERSION_CONFLICT')
+            : problemOf(404, 'NOT_FOUND'),
+        ),
+  )
+  for (const run of [409, 404] as const) {
+    answer = run
+    // (the first run's typed text is left through the browser's own question)
+    if (run === 404) page.once('dialog', (question) => void question.accept())
+    await page.goto(`${LESSON}?item=i1`)
+    const editor = page.getByRole('region', { name: ru.items.editor.label })
+    const text = editor.getByRole('textbox', {
+      name: ru.items.theory.textLabel,
+      exact: true,
+    })
+    const typed = `Hello!\n\n${'Строка текста.\n'.repeat(30)}`
+    await text.fill(typed)
+    const footer = editor.locator('footer')
+    const idle = (await footer.boundingBox())!
+
+    // when the teacher presses «Сохранить»
+    await editor
+      .getByRole('button', { name: ru.items.editor.save, exact: true })
+      .click()
+
+    // then the banner is not inside the sticky footer but in the flow directly above it,
+    // after the textarea's field, and it is scrolled into view with its buttons
+    const banner = editor.getByRole('alert')
+    await expect(banner, `${run}`).toHaveText(
+      run === 409
+        ? ru.items.editor.conflict.message
+        : ru.items.editor.gone.message,
+    )
+    const last = editor.getByRole('button', {
+      name:
+        run === 409
+          ? ru.items.editor.conflict.load
+          : ru.items.editor.gone.close,
+    })
+    await expect(last, `${run}`).toBeVisible()
+    await expect(footer.getByRole('alert'), `${run}`).toHaveCount(0)
+    const block = banner.locator('..')
+    expect(
+      await block.evaluate((el) => ({
+        before: el.previousElementSibling?.contains(
+          document.querySelector('textarea'),
+        ),
+        after: el.nextElementSibling?.tagName,
+      })),
+      `${run}`,
+    ).toEqual({ before: true, after: 'FOOTER' })
+    await expect(block, `${run}`).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => notHidden(last), `${run}`).toBe(true)
+    const [b, s] = [(await block.boundingBox())!, (await footer.boundingBox())!]
+    expect(b.y + b.height, `${run}`).toBeLessThan(s.y)
+    // and the sticky footer keeps its two lines: it never grows with the banner (the gone
+    // state holds the note only)
+    expect(s.height, `${run}`).toBeLessThanOrEqual(idle.height + 0.5)
+
+    // and the textarea can be scrolled to, focused and copied from
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await text.focus()
+    await expect.poll(() => notHidden(text), `${run}`).toBe(true)
+    await text.selectText()
+    expect(
+      await text.evaluate(
+        (el: HTMLTextAreaElement) => el.selectionEnd - el.selectionStart,
+      ),
+      `${run}`,
+    ).toBe(typed.length)
+    expect(await noSideScroll(page), `${run}`).toBeLessThanOrEqual(0)
   }
 })

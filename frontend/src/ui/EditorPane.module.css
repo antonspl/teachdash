@@ -1,6 +1,9 @@
 /* The editor pane: the surface beside the outline, a divider on its left edge, sticky at the
-   height of the window like the tree pane and scrolling its own content. */
+   height of the window like the tree pane and scrolling its own content. It is the `editor`
+   size container of the two-column layout, and its scrolling reserves the sticky footer's row
+   and divider (WCAG 2.4.11, design.md decision 9). */
 .pane {
+  container: editor / inline-size;
   position: sticky;
   inset-block-start: 0;
   flex: 1;
@@ -11,6 +14,9 @@
   background: var(--color-surface);
   border-inline-start: var(--border-width) solid var(--color-divider);
   overflow-y: auto;
+  scroll-padding-block-end: calc(
+    var(--action-bar-height) + var(--border-width)
+  );
 }
 
 /* The phone editor view: the page's gutters hold it, no sticky pane, no divider. */
@@ -24,12 +30,36 @@
   text-wrap: pretty;
 }
 
-/* The head and the form share one column, start-aligned in the pane. */
+/* Below an editor of 50rem (and on phones) the head, the form and the preview share one
+   column, start-aligned in the pane. */
 .column {
   display: flex;
   flex-direction: column;
   gap: var(--space-block);
   max-inline-size: var(--reading-width);
+}
+
+/* From an editor of 50rem (two `--editor-column-min` and `--space-section`): the head across
+   both columns, the form on the left and the preview on the right, sticky at the top of the
+   pane, with no reading-width cap on the columns. Each column is as tall as its content, so
+   the form's sticky footer stays in the form column and the preview slides beside it. */
+@container editor (min-width: 50rem) {
+  .column {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(var(--editor-column-min), 1fr));
+    align-items: start;
+    column-gap: var(--space-section);
+    max-inline-size: none;
+  }
+
+  .headBlock {
+    grid-column: 1 / -1;
+  }
+
+  .preview {
+    position: sticky;
+    inset-block-start: 0;
+  }
 }
 
 /* The head, then an alert `--space-inline` under it. */

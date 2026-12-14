@@ -209,6 +209,14 @@ function EditorHead({
 // No error at any payload path.
 const NO_ERRORS: PayloadErrors = Object.freeze({})
 
+// Brings the form's banner into view with the buttons under it (its block, the alert's parent),
+// above the sticky footer and the tab bar that the scroll padding reserves (design.md decision 9).
+function showBanner(form: HTMLFormElement) {
+  form
+    .querySelector('[role="alert"]')
+    ?.parentElement?.scrollIntoView?.({ block: 'nearest' })
+}
+
 // The form of an item of a registered type: the Title field, the type's Editor and the
 // footer. It is mounted per item (keyed by its id), so the Editor's busy state belongs to one
 // mounted Editor of one item: it starts "not busy" for another item and after a remount (the
@@ -276,11 +284,7 @@ function ItemForm({
     if (errors.banner !== undefined) {
       // A banner that has just appeared is brought into view (the focus stays where the page
       // puts it, on "Save").
-      if (previous?.banner === undefined) {
-        element
-          .querySelector('[role="alert"]')
-          ?.scrollIntoView?.({ block: 'nearest' })
-      }
+      if (previous?.banner === undefined) showBanner(element)
       return
     }
     const invalid = element.querySelector<HTMLElement>('[aria-invalid="true"]')
@@ -315,10 +319,8 @@ function ItemForm({
   useEffect(() => {
     if (conflictShown === conflictHandled.current) return
     conflictHandled.current = conflictShown
-    if (conflictShown === undefined) return
-    form.current
-      ?.querySelector('[role="alert"]')
-      ?.scrollIntoView?.({ block: 'nearest' })
+    if (conflictShown === undefined || !form.current) return
+    showBanner(form.current)
   }, [conflictShown])
   const mounted = useRef(true)
   useEffect(() => {
@@ -478,7 +480,9 @@ function ItemPreview({
 // The third pane of the lesson page, from 64rem, and the phone editor view. One column at most
 // `--reading-width` wide, start-aligned: the head, then for a registered type the form (the
 // Title field, the type's Editor and the footer) and, after the form, "How students see it".
-// A type with no registry entry ("Other") shows the head alone (M8).
+// From a pane of 50rem inner width the head spans two columns, the form on the left and the
+// preview, sticky, on the right (R3-S31). A type with no registry entry ("Other") shows the
+// head alone (M8).
 export function EditorPane({
   view,
   actions = {},
