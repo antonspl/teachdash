@@ -266,7 +266,8 @@ class LiveEventStreamApiTest extends LiveEventApiTest {
 		UUID lesson = createLesson(teacher, course, "Падежи и склонения", 1);
 		UUID anna = openStudent(teacher, course, lesson, "Анна Иванова", "anna@example.com");
 		UUID part = createPart(teacher, lesson, "Именительный падеж", 1);
-		UUID item = createItem(teacher, part, "free-text", FreeTextPayloads.json(FreeTextPayloads.payload("Задание 2")), 1);
+		UUID item = createItem(teacher, part, "free-text", FreeTextPayloads.json(FreeTextPayloads.payload("Задание 2")),
+				1);
 		UUID session = createSession(teacher, course, lesson, Instant.now(clock), null, anna);
 		storeState(session, part, item, Instant.now(clock));
 
