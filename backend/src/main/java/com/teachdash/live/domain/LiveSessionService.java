@@ -122,8 +122,9 @@ public class LiveSessionService {
 	}
 
 	/**
-	 * Sets the shared follow state; the checks run in the order of the spec. Lock order (D24): the named part and item
-	 * rows first, then the session row, the order a part or item delete takes through ON DELETE SET NULL.
+	 * Sets the shared follow state; the checks run in the order of the spec. Lock order (D24, D26): the lesson row
+	 * FOR KEY SHARE, then the named part and item rows, then the session row. A part or item delete locks the lesson FOR
+	 * UPDATE first, so it runs before or after this call, never between its locks.
 	 */
 	@Transactional
 	public void setState(UUID teacherId, String id, JsonNode body) {
@@ -144,6 +145,9 @@ public class LiveSessionService {
 		UUID partId = null;
 		UUID itemId = null;
 		if (partText != null) {
+			if (!sessions.lockLesson(session.lessonId(), teacherId)) {
+				throw ApiException.notFound();
+			}
 			partId = parse(partText);
 			if (!sessions.lockPartInLesson(partId, session.lessonId(), teacherId)) {
 				throw ApiException.notFound();
