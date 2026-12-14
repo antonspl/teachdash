@@ -99,12 +99,13 @@ The shared content renderer SHALL turn a teacher's Markdown text into safe HTML:
 
 #### Scenario: web-content-items/R4-S16 A link whose label holds a display formula is shown as its label
 - **GIVEN** the renderer with the UI language `en`
-- **WHEN** it renders `Before.`, a blank line, `[$$\frac{a}{b}$$](https://example.com)`, a blank line and `After.`; the text `See [the proof $$a$$ here](https://example.com).`; the text `Read the gypsy jug [proof that $$\frac{a}{b}$$ holds](https://example.com) Ёлка Йод now.`; and the text `[the $a$ link](https://example.com)`
-- **THEN** each text holds exactly one `a` element, its `href` is `https://example.com`, and its label, its formula and the "(opens in a new tab)" hint of R4-S5 are inside it
-- **AND** each formula is drawn inline as R5-S26 says (no KaTeX display element, the inline wrapper with `tabindex="-1"`), and no text holds an element with `role="group"`, so the link is the only tab stop
+- **WHEN** it renders `Before.`, a blank line, `[$$\frac{a}{b}$$](https://example.com)`, a blank line and `After.`; the text `See [the proof $$a$$ here](https://example.com).`; the text `Read the gypsy jug [proof that $$\frac{a}{b}$$ holds](https://example.com) Ёлка Йод now.`; and the text `[the $a$ link](https://example.com)`; and in a second run the three lines `[see`, `$$a$$` and `here](https://example.com)` (a `$$` line inside a link label that spans lines)
+- **THEN** each text of the first run holds exactly one `a` element, its `href` is `https://example.com`, and its label, its formula and the "(opens in a new tab)" hint of R4-S5 are inside it
+- **AND** each formula is drawn inline as R5-S26 says (no KaTeX display element, the inline wrapper with `tabindex="-1"`), and no text of the first run holds an element with `role="group"`, so the link is the only tab stop
 - **AND** in a browser at 1280 px the link is inline: the paragraph of the third text is a single line, with "Read the gypsy jug proof that", the formula, "holds Ёлка Йод now." on it
 - **AND** in a browser the formula inside each link carries a rule under it as wide as the formula's wrapper (not the link or the column), `--border-width` thick and in the link's text colour, and the link's text keeps its underline
 - **AND** with the link focused by Tab it shows the global focus ring
+- **AND** in the second run the `$$a$$` line is a display formula in its own group that interrupts the paragraph (R5-S14): the block wins, there is no `a` element, and the lines before and after it show as text with their link markers, `[see` and `here](https://example.com)`, the address included
 
 #### Scenario: web-content-items/R4-S17 A link inside a kept link is shown as its label
 - **GIVEN** the renderer
@@ -126,7 +127,7 @@ The shared content renderer SHALL render `$...$` inline and `$$...$$` display fo
 - **GIVEN** the renderer with the UI language `en`, in a browser at 1280 px
 - **WHEN** it renders `gypsy jug`, a blank line, `$$\frac{a}{b}$$`, a blank line and `Ёлка Йод`, and the text `$$E = mc^2$$`
 - **THEN** each formula is a KaTeX display element in its own scroll group (`role="group"`, `tabindex="0"`, named "Formula, scrolls sideways"), centred (its centre is within 2 px of the centre of the column), and in the first text the paragraphs "gypsy jug" and "Ёлка Йод" are separate blocks above and below the group
-- **AND** the gap from the group's box to the box of each neighbouring paragraph equals `--space-block` within 1 px; this is the reference gap: every allowed place of a display formula (R5-S14 and R5-S17 to R5-S25) keeps it, with no smaller gap and no gap of its own per place, and a larger gap only where the neighbour brings a larger margin of its own (a heading below, a thematic break: R5-S18, R5-S19)
+- **AND** the gap from the group's box to the box of each neighbouring paragraph equals `--space-block` within 1 px; this is the reference gap, one rule for every allowed place of a display formula (R5-S14, R5-S17 to R5-S25 and R5-S33): the gap from the group's box to a neighbouring box is the larger of `--space-block` and that neighbour's own margin on the side facing the group (its computed style), within 1 px, with no other gap and no exception per place
 - **AND** a box is an element's border box; text with no element of its own (an item of a tight list) is measured by the box of its lines
 - **AND** the formula's ink is inside the group's box and not clipped, and with the group focused its focus ring is whole and lies at least `--space-block` minus (`--focus-offset` plus `--border-width-strong`) from every neighbouring box
 - **AND** no dollar sign is shown; a `$$` written anywhere else is drawn inline (R4-S16, R5-S26 to R5-S30)
@@ -198,11 +199,13 @@ The shared content renderer SHALL render `$...$` inline and `$$...$$` display fo
 
 #### Scenario: web-content-items/R5-S14 A display formula may span lines inside one paragraph
 - **GIVEN** the renderer, in a browser at 1280 px for the gaps
-- **WHEN** it renders the five lines `before`, `$$`, `E = mc^2`, `$$` and `after` with no blank line between them; in a second run the six lines `$$`, `- a`, `+ b`, `> c`, `x`, `$$`; in a third run the four lines `$$`, `# d`, `x`, `$$`; and in a fourth run the lines `$$`, a blank line, `E = mc^2`, a blank line and `$$`
+- **WHEN** it renders the five lines `before`, `$$`, `E = mc^2`, `$$` and `after` with no blank line between them; in a second run the six lines `$$`, `- a`, `+ b`, `> c`, `x`, `$$`; in a third run the four lines `$$`, `# d`, `x`, `$$`; in a fourth run the lines `$$`, a blank line, `E = mc^2`, a blank line and `$$`; in a fifth run the six lines `before`, `$$\begin{aligned}`, `a &= b \\`, `- c &= d`, `\end{aligned}$$` and `after` with no blank line between them; and in a sixth run the three lines `$$a +`, `+ b`, `$$`, and as another text the three lines `$$`, `> a +`, `b$$`
 - **THEN** the first run gives the paragraph "before", one display formula drawn from `E = mc^2` in its own group, and the paragraph "after", with the reference gap of R5-S2 between the group and each paragraph, and no dollar sign is shown
 - **AND** the second run gives one display formula in its own group whose TeX source is the four lines `- a`, `+ b`, `> c` and `x`, and the root holds no list and no block quote
 - **AND** the third run gives one display formula group whose TeX source is `# d` and `x` (KaTeX refuses a bare `#`, so the group holds the error node of R5-S9 with that source), and the root holds no heading
 - **AND** in the fourth run no formula is drawn and the dollar signs show as text, and an inline `$...$` formula still does not cross a line break (R5-S4)
+- **AND** the fifth run gives the paragraph "before", one display formula in its own group whose TeX source is the four lines `\begin{aligned}`, `a &= b \\`, `- c &= d` and `\end{aligned}`, and the paragraph "after", with the reference gap of R5-S2 between the group and each paragraph; the root holds no list and no dollar sign is shown (a `$$` line may hold source: the opening `$$` starts its line and the closing `$$` ends its line)
+- **AND** each text of the sixth run gives one display formula in its own group, whose TeX source is the lines `a +` and `+ b`, and the lines `> a +` and `b`, and the root holds no list and no block quote
 
 #### Scenario: web-content-items/R5-S15 A formula over the length cap stays text
 - **GIVEN** the renderer
@@ -227,12 +230,12 @@ The shared content renderer SHALL render `$...$` inline and `$$...$$` display fo
 - **GIVEN** the renderer, in a browser at 1280 px
 - **WHEN** it renders `## Ёлка Йод`, a blank line, `$$\frac{a}{b}$$`, a blank line, `## Gypsy jug`, a blank line and `gypsy jug`
 - **THEN** the formula is a display formula in its own group between the two headings
-- **AND** the gap from the box of "Ёлка Йод" to the group is the reference gap of R5-S2 within 1 px (larger than the heading's `--space-group` before a paragraph), and the gap from the group to the box of "Gypsy jug" is the heading's own `--space-section` within 1 px
+- **AND** the gap from the box of "Ёлка Йод" to the group and the gap from the group to the box of "Gypsy jug" are each the reference gap of R5-S2 within 1 px: `--space-block` above the group (the heading's own bottom margin, `--space-group`, is smaller) and `--space-section` below it (the heading's own top margin is larger)
 
 #### Scenario: web-content-items/R5-S19 A display formula next to a code block, a table or a thematic break
 - **GIVEN** the renderer, in a browser at 1280 px
 - **WHEN** it renders, separated by blank lines, `gypsy jug`, `$$\frac{a}{b}$$`, a fenced code block holding `gypsy jug`, `$$\frac{a}{b}$$`, the table `| Ёлка | Йод |`, `|---|---|`, `| a | b |`, `$$\frac{a}{b}$$`, the thematic break `---` and `$$\frac{a}{b}$$`; and in a second run the tight list whose first item is `- $$\frac{a}{b}$$` followed, indented by two spaces, by a fenced code block (a line of three backticks, `gypsy jug`, a line of three backticks), and whose second item is `- Ёлка Йод`
-- **THEN** the gap between a group and a code region or a table region, in either order, is the reference gap of R5-S2 within 1 px, box to box, and the gap between a group and the thematic break is the rule's own `--space-section` within 1 px
+- **THEN** the gap between a group and a code region or a table region, in either order, is the reference gap of R5-S2 within 1 px, box to box, and so is the gap between a group and the thematic break, which there is the rule's own margin `--space-section` (larger than `--space-block`)
 - **AND** in the second run the code region starts the reference gap below the group's box, so the two do not overlap, and the focused group's ring touches no part of the code region
 
 #### Scenario: web-content-items/R5-S20 Two display formulas in a row
@@ -281,8 +284,9 @@ The shared content renderer SHALL render `$...$` inline and `$$...$$` display fo
 
 #### Scenario: web-content-items/R5-S27 A `$$` formula inside emphasis is drawn inline
 - **GIVEN** the renderer
-- **WHEN** it renders `**gypsy $$\frac{a}{b}$$ jug**`, `*$$\frac{a}{b}$$*` and `x **$$a$$** y`
-- **THEN** each formula is drawn inline as R5-S26 says, inside its `strong` or `em` element, with no element with `role="group"`
+- **WHEN** it renders `**gypsy $$\frac{a}{b}$$ jug**`, `*$$\frac{a}{b}$$*` and `x **$$a$$** y`; and in a second run the three lines `**gypsy`, `$$a$$` and `jug**` (a `$$` line inside emphasis that spans lines)
+- **THEN** each formula of the first run is drawn inline as R5-S26 says, inside its `strong` or `em` element, with no element with `role="group"`
+- **AND** in the second run the `$$a$$` line is a display formula in its own group that interrupts the paragraph (R5-S14): the block wins, there is no `strong` element, and the lines before and after it show as text with their asterisks, `**gypsy` and `jug**`
 
 #### Scenario: web-content-items/R5-S28 A `$$` formula inside a heading is drawn inline
 - **GIVEN** the renderer
@@ -296,13 +300,14 @@ The shared content renderer SHALL render `$...$` inline and `$$...$$` display fo
 
 #### Scenario: web-content-items/R5-S30 A line that starts with `$$` and has text after the closing `$$` is a paragraph
 - **GIVEN** the renderer
-- **WHEN** it renders `$$\frac{a}{b}$$ gypsy jug` and `$$a$$ $$b$$`
-- **THEN** each text is one paragraph whose formulas are drawn inline as R5-S26 says, with the text after the first formula kept (" gypsy jug" in the first text), and no element with `role="group"`
+- **WHEN** it renders `$$\frac{a}{b}$$ gypsy jug` and `$$a$$ $$b$$`; the three lines `$$\begin{aligned}`, `a &= b`, `\end{aligned}$$ (1)`; and the three lines `$$`, `a`, `$$ (1)`
+- **THEN** each text is one paragraph whose formulas are drawn inline as R5-S26 says, with the text after the first formula kept (" gypsy jug" in the first text, " (1)" in the third and the fourth), and no element with `role="group"`: the closing `$$` of a block must end its line
 
 #### Scenario: web-content-items/R5-S31 A `$$` that does not make a formula stays text
 - **GIVEN** the renderer
-- **WHEN** it renders `$$\frac{a}{b}`, `gypsy jug`, a blank line, `Ёлка Йод`, a blank line and `$$c$$` (an unclosed `$$`, then a formula); the text `$$ $$`; the two lines `$$` and `$$`; and the line `    $$a$$` (indented four spaces)
+- **WHEN** it renders `$$\frac{a}{b}`, `gypsy jug`, a blank line, `Ёлка Йод`, a blank line and `$$c$$` (an unclosed `$$`, then a formula); the text `$$ $$`; the two lines `$$` and `$$`; the line `    $$a$$` (indented four spaces); and the lines `$$\begin{aligned}`, `a &= b`, a blank line and `\end{aligned}$$` (source on both `$$` lines, a blank line inside)
 - **THEN** in the first text one paragraph shows `$$\frac{a}{b}` and `gypsy jug` as text, the dollar signs included, "Ёлка Йод" is a paragraph of its own, and `$$c$$` is a display formula in its own group: the unclosed `$$` takes no following text
+- **AND** in the last text the blank line ends the search: two paragraphs show `$$\begin{aligned}` with `a &= b`, and `\end{aligned}$$`, as text with their dollar signs, with no formula and no element with `role="group"`
 - **AND** `$$ $$` and the two `$$` lines show their dollar signs as text, with no formula and no element with `role="group"` (no empty tab stop)
 - **AND** the indented line is a code block that shows `$$a$$` as code, with no formula
 
@@ -311,3 +316,10 @@ The shared content renderer SHALL render `$...$` inline and `$$...$$` display fo
 - **WHEN** it parses a text of 100000 characters made of `$$a$$ ` repeated on one line, and a text of 100000 characters made of lines `$$x`
 - **THEN** each parse returns within 100 ms
 - **AND** in the first text every `$$a$$` is an inline formula placeholder and none is a display formula group, as R5-S30 says
+
+#### Scenario: web-content-items/R5-S33 A display formula after a nested list in the same item
+- **GIVEN** the renderer, in a browser at 1280 px
+- **WHEN** it renders the tight list `- gypsy jug`, `  - Ёлка Йод`, `  $$\frac{a}{b}$$`, `- three` (the formula indented to the first item's content, after its nested list)
+- **THEN** the formula is a display formula in its own group in the first `li`, after the nested list and not inside the nested item, and "three" is the second item
+- **AND** the gap from the box of the nested item "Ёлка Йод" to the group's box is the reference gap of R5-S2 within 1 px (the nested list's own zero bottom margin does not lower it), and the gap from the group to the item "three" is the reference gap too
+- **AND** with the group focused its ring lies at least `--space-block` minus (`--focus-offset` plus `--border-width-strong`) from those boxes, so it touches no descender and no mark over Ё or Й

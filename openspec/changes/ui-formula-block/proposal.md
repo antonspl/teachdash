@@ -2,9 +2,9 @@
 
 ## Clarifications
 
-Issue #412 (`ui-formula-block`), no PR yet. Unattended run: the gates spec, code and archived and all questions are delegated to the main agent. Sources: the issue body and its four comments (`scripts/flow/issue-brief 412`), `.agents/reports/ui-formula-block/clarify.md` and `.agents/reports/ui-formula-block/frontend-researcher-1.md` (Q1-Q6, O1-O6 below are that report's design and open questions).
+Issue #412 (`ui-formula-block`), draft PR #663. Unattended run: the gates spec, code and archived and all questions are delegated to the main agent. Sources: the issue body and its four comments (`scripts/flow/issue-brief 412`), `.agents/reports/ui-formula-block/clarify.md`, `.agents/reports/ui-formula-block/frontend-researcher-1.md` (Q1-Q6, O1-O6 below are that report's design and open questions) and `.agents/reports/ui-formula-block/frontend-spec-critic-1.md` (its Q1 is D15).
 
-Numbering restarts for this change. E1-E8 are the engineer's decisions; D1-D12 are the main agent's decisions of this change (the labels of `clarify.md`). A decision of the archived change `ui-content-render` is always written with its change name, for example "ui-content-render D29", and never as a bare "D29".
+Numbering restarts for this change. E1-E8 are the engineer's decisions; D1-D15 are the main agent's decisions of this change (the labels of `clarify.md`). A decision of the archived change `ui-content-render` is always written with its change name, for example "ui-content-render D29", and never as a bare "D29".
 
 ### The engineer's decisions (issue #412 "Decisions" and comments)
 
@@ -35,6 +35,7 @@ Each item below is decided by the main agent on the engineer's delegation (unatt
 - D12. Q: which existing tests change? A: the existing tests to edit are named at the spec stage (design.md "Existing tests this change edits"). None weakens a scenario that stays; R4-S16's THEN changes with the R4 delta, which the spec gate decides. decided by the main agent on the engineer's delegation
 - D13. Q: openspec 1.15.0 matches the scenarios of a MODIFIED requirement by full title and cannot rename one; what happens to the titles of R4-S16, R5-S2 and R5-S14? A: they keep their titles from `main` with the new bodies; R4-S16's title reads against its body. Decided by the main agent on the engineer's delegation. Options: keep the titles (chosen, no file outside the change) / rename them in `openspec/specs/` in this PR / rename only R4-S16. Reason: easiest to undo; the body is what the tests check. Undo or follow-up: rename the titles in the main spec after the archive (noted on #572).
 - D14. Q: does the 100 ms bound cover only the engineer's `$$a$$ ` line? A: R5-S32 also bounds the unclosed-block input (100000 characters of `$$x` lines) at 100 ms, the guard of D4. Decided by the main agent on the engineer's delegation. Reason: stricter, and the block rule runs on every line. Undo: drop the second input from R5-S32.
+- D15. Q (Q1 of frontend-spec-critic-1, finding F1): how is a multi-line formula with source on its `$$` lines (`$$\begin{aligned}` ... `\end{aligned}$$`) treated? Options: (a) an allowed place (chosen); (b) a forbidden place N7, drawn inline. A: (a), an allowed place: the opening line may hold source after `$$`, and a line that ends in `$$` closes the block; lines inside that start with `- `, `+ `, `#` or `>` are formula text. Reason: the engineer's scope says "a `$$` that opens at the start of a line"; (a) keeps the display that `main` gives this common LaTeX form and removes the ui-content-render D29 limit fully; (b) is the drafted rule plus a scenario and would be easier to undo, but turns an existing display formula inline. Consistent with D3 (the closing `$$` must end its line) and D4 (a later line that starts with `$$` and does not end the block stops the search). Undo: require the `$$` lines to hold nothing else. Decided by the main agent on the engineer's delegation.
 
 ### Follow-ups (logged in clarify.md, no new issue)
 
@@ -42,6 +43,7 @@ Each item below is decided by the main agent on the engineer's delegation (unatt
 - The inline `$` rule is not linear either (`$1` repeated over 100000 characters: 620 ms): already the first item of #572.
 - The ring's clearance from the list marker (Q5): already in #573.
 - #572 notes that the R4 text was over the openspec 500-character limit: the R4 text of this delta is 478 characters, with the same meaning less the clause this change removes.
+- The inline formula wrapper keeps `tabindex="-1"` inside a link, which HTML's content model for `a` forbids (frontend-spec-critic-1 F8; it exists on `main` for `$...$` in a link): commented on #573, https://github.com/teachdash-org/teachdash/issues/573 (second comment of 2026-12-14). No spec change here.
 
 ### Research angles (agreed by the main agent on the engineer's delegation) and conclusions
 
@@ -54,7 +56,7 @@ A display formula today is an inline rule that a CSS case per context (`formulaF
 
 ## What Changes
 
-- `$$...$$` becomes a markdown-it block rule: a display formula is a block only where it stands as a block of its own (its own lines, a list item, a block quote; R5-S2, R5-S14, R5-S17 to R5-S25), and it may interrupt a paragraph and hold lines that start with `- `, `+ `, `#` or `>`.
+- `$$...$$` becomes a markdown-it block rule: a display formula is a block only where it stands as a block of its own (its own lines, a list item, a block quote; R5-S2, R5-S14, R5-S17 to R5-S25, R5-S33), and it may interrupt a paragraph, hold source on its opening and closing `$$` lines (D15) and hold lines that start with `- `, `+ `, `#` or `>`.
 - Everywhere else (paragraph text, emphasis, a link label, a heading, a table cell, a line with text after the closing `$$`) `$$...$$` is drawn inline exactly as `$...$` (R5-S26 to R5-S30, R4-S16).
 - One spacing rule: `--space-block` between the formula's group and every neighbouring box, in every allowed place, tight lists included (R5-S2 and the place scenarios).
 - **BREAKING (display only, nothing stored changes):** `Before $$a$$ after` and `[$$a$$](url)` no longer give a display block; the link is kept (R4-S16 rewritten, ui-content-render D49 superseded).
@@ -70,7 +72,7 @@ None.
 
 ### Modified Capabilities
 
-- `web-content-items`: MODIFIED R5 (the requirement text, R5-S2, R5-S14 and R5-S15 rewritten, R5-S17 to R5-S32 new) and MODIFIED R4 (the requirement text and R4-S16 rewritten). No ADDED requirement. R6 is unchanged: its scenarios write `$$` on its own line.
+- `web-content-items`: MODIFIED R5 (the requirement text, R5-S2, R5-S14 and R5-S15 rewritten, R5-S17 to R5-S33 new) and MODIFIED R4 (the requirement text and R4-S16 rewritten). No ADDED requirement. R6 is unchanged: its scenarios write `$$` on its own line.
 
 ## Impact
 
