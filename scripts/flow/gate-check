@@ -9,6 +9,8 @@
 # The archived gate needs no report: spec and code (and tests, when the change has
 # them) are approved and not STALE, the change folder is under openspec/changes/archive/,
 # the commits after the last code request touch only bookkeeping files, ci-ok is green.
+# A Restack comment of the PR author (scripts/flow/restack) maps the hashes of a rebased branch:
+# request ranges, report heads, closures and the approved log are read through that map (lib.sh).
 # --diff-checked (gate-approve) accepts low fix-in-pr and low fix-in-spec findings, up to 150 lines.
 # CI is read from the newest pull_request run of ci.yml for the head (ci_read in lib.sh); the
 # spec and tests gates read no CI. The tests gate needs a reviewer report's `red` field of the
@@ -67,6 +69,25 @@ requests=$(retry gh api --paginate "repos/{owner}/{repo}/issues/$pr/comments" \
   --jq ".[] | select((.body // \"\") | startswith(\"$MARKER\")) | .created_at + \"\\t\" + (.body | split(\"\\n\")[0])") ||
   retry_exit "the PR comments"
 range_re='([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})'
+
+# The restack carry (SD5): the Restack comments of the PR author map the hashes of a rebased branch.
+pr_author=$(retry gh pr view "$pr" --json author --jq .author.login) || retry_exit "the PR author"
+restack_raw=$(retry gh api --paginate "repos/{owner}/{repo}/issues/$pr/comments" \
+  --jq ".[] | select((.body // \"\") | startswith(\"$MARKER Restack:\")) | (.user.login // \"\") + \"\\t\" + .created_at + \"\\t\" + (.body | split(\"\\n\")[0])") ||
+  retry_exit "the PR comments"
+rs_comments_file=$(mktemp) || die "could not create a temporary file"
+rs_requests_file=$(mktemp) || die "could not create a temporary file"
+RS_AMBIG_FILE=$(mktemp) || die "could not create a temporary file"
+trap 'rm -f "$errf" "$rs_comments_file" "$rs_requests_file" "$RS_AMBIG_FILE"' EXIT
+rx_req='^<!-- flow --> (Spec|Tests|Code) gate: please review `?([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})'
+while IFS=$'\t' read -r rq_time rq_line; do
+  if [[ $rq_line =~ $rx_req ]]; then printf '%s\t%s\t%s\t%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "$rq_time" >>"$rs_requests_file"; fi
+done <<<"$requests"
+while IFS=$'\t' read -r rs_login rs_time rs_line; do
+  [ -n "$rs_login" ] && [ "$rs_login" = "$pr_author" ] && printf '%s\t%s\n' "$rs_time" "$rs_line" >>"$rs_comments_file"
+done <<<"$restack_raw"
+restack_load "$rs_comments_file" "$rs_requests_file" "$head" "$([ "$gate" = archived ] || printf %s "$label")"
+[ -z "$RS_ERR" ] || fail "$RS_ERR"
 range_ok=0
 req_a=""
 req_b=""
@@ -76,7 +97,7 @@ if [ "$gate" != archived ]; then
   if [[ $request =~ $range_re ]]; then
     req_a=${BASH_REMATCH[1]}
     req_b=${BASH_REMATCH[2]}
-    range_end=$(git rev-parse --verify -q "$req_b^{commit}" || true)
+    range_end=$(commit_of "$req_b")
     if [ "$range_end" = "$head" ]; then
       range_ok=1
       pass "request range ${BASH_REMATCH[1]}..${BASH_REMATCH[2]} ends at the pushed head"
@@ -95,7 +116,7 @@ fi
 # approval (A2: one approval over several test commits) and a range that only changes whitespace
 # in test files (A3: needs no report).
 earlier_approval=0
-req_a_full=$(git rev-parse --verify -q "${req_a:-none}^{commit}" 2>/dev/null || true)
+req_a_full=$(commit_of "${req_a:-none}")
 span_a=$req_a_full
 union_n=0
 union_s=""
@@ -151,7 +172,7 @@ if [ "$gate" = tests ]; then
   s_full=""
   rx_logged='^tests: approved [0-9a-f]+\.\.([0-9a-f]+)'
   if [[ $last_logged =~ $rx_logged ]]; then
-    s_full=$(git rev-parse --verify -q "${BASH_REMATCH[1]}^{commit}" 2>/dev/null || true)
+    s_full=$(commit_of "${BASH_REMATCH[1]}")
     if [ -n "$s_full" ] && ! git merge-base --is-ancestor "$s_full" "$head" 2>/dev/null; then s_full=""; fi
   fi
   chain_a=()
@@ -159,8 +180,8 @@ if [ "$gate" = tests ]; then
   if [ "$range_ok" = 1 ] && { [ -n "$s_full" ] || [ -n "$last_logged" ] || [ "$earlier_approval" = 0 ]; }; then
     while IFS= read -r rline; do
       [[ $rline =~ $range_re ]] || continue
-      ca=$(git rev-parse --verify -q "${BASH_REMATCH[1]}^{commit}" 2>/dev/null || true)
-      cb=$(git rev-parse --verify -q "${BASH_REMATCH[2]}^{commit}" 2>/dev/null || true)
+      ca=$(commit_of "${BASH_REMATCH[1]}")
+      cb=$(commit_of "${BASH_REMATCH[2]}")
       [ -n "$ca" ] && [ -n "$cb" ] || continue
       git merge-base --is-ancestor "$ca" "$cb" 2>/dev/null || continue
       git merge-base --is-ancestor "$cb" "$head" 2>/dev/null || continue
@@ -218,8 +239,8 @@ if [ -n "$issue" ] && approved_log=$(state_get "$state_file" "$issue" approved 2
       [[ $word_ids =~ ^([^:]+):(.+)$ ]] || continue
       closure_role=${BASH_REMATCH[1]}
       closure_ids=${BASH_REMATCH[2]}
-      full_a=$(git rev-parse --verify -q "$short_a^{commit}" || true)
-      full_b=$(git rev-parse --verify -q "$short_b^{commit}" || true)
+      full_a=$(commit_of "$short_a")
+      full_b=$(commit_of "$short_b")
       [ -n "$full_a" ] && [ -n "$full_b" ] || continue
       for closure_id in ${closure_ids//,/ }; do
         closures="$closures$closure_role $closure_id $full_a $full_b"$'\n'
@@ -289,7 +310,7 @@ for path in "$@"; do
   diff_b=""
   # Head of the latest round: a closure whose b it already contains was judged by that round.
   latest_head=$(parse_report "$expected_dir/$role-$round.md" 2>/dev/null | awk '$1 == "H" { print $2 }' || true)
-  latest_head=$(git rev-parse --verify -q "$latest_head^{commit}" 2>/dev/null || true)
+  latest_head=$(commit_of "$latest_head")
   for n in $(printf '%s' "$rounds" | tr ' ' '\n' | sort -n); do
     f=$expected_dir/$role-$n.md
     if ! parsed=$(parse_report "$f" 2>"$errf"); then
@@ -369,7 +390,7 @@ for path in "$@"; do
       reapproval=$(printf '%s\n' "$parsed" | sed -n 's/^A //p')
     fi
     # The recorded diff-checked closures of this round's Head (see gate-approve).
-    round_head=$(git rev-parse --verify -q "$reviewed^{commit}" || true)
+    round_head=$(commit_of "$reviewed")
     if [ -n "$closures" ] && [ -n "$round_head" ]; then
       while read -r closure_role closure_id full_a full_b; do
         [ "$closure_role" = "$role" ] && [ "$full_a" = "$round_head" ] || continue
@@ -393,7 +414,7 @@ for path in "$@"; do
   done
   [ "$broken" = 0 ] || continue
 
-  reviewed_full=$(git rev-parse --verify -q "$reviewed^{commit}" || true)
+  reviewed_full=$(commit_of "$reviewed")
   if [ -z "$reviewed_full" ]; then
     fail "UNPARSEABLE $base: reviewed commit $reviewed not found"
     continue
@@ -504,8 +525,8 @@ if [ "$gate" = tests ] && [ "$ws_only" = 0 ]; then
     fi
     rep_a="" rep_b=""
     if [[ $report_range =~ ^([0-9a-f]+)\.\.([0-9a-f]+)$ ]]; then
-      rep_a=$(git rev-parse --verify -q "${BASH_REMATCH[1]}^{commit}" || true)
-      rep_b=$(git rev-parse --verify -q "${BASH_REMATCH[2]}^{commit}" || true)
+      rep_a=$(commit_of "${BASH_REMATCH[1]}")
+      rep_b=$(commit_of "${BASH_REMATCH[2]}")
     fi
     if [ -z "$req_a_full" ] || [ "$rep_a" != "$req_a_full" ] || [ "$rep_b" != "$range_end" ]; then
       reapproval_bad="${reapproval_bad:+$reapproval_bad; }the report range ${report_range:-(none)} is not the request range $req_a..$req_b"
@@ -540,7 +561,34 @@ if [ "$gate" = archived ]; then
   tests_needed=0
   [[ $tests_line == *"approved by"* ]] && tests_needed=1
   printf '%s\n' "$requests" | grep -qF "Tests gate: please review" && tests_needed=1
-  base=$(git merge-base HEAD origin/main 2>/dev/null || true)
+  # The base is the PR's own (a stacked change has its parent's branch, SD3). Fetched read-only with
+  # an explicit refspec before the merge-base: a fetch that fails is RETRY unless origin confirms the
+  # branch is gone (FAIL); an unreadable base is RETRY; a missing merge-base is FAIL, never a skip.
+  merge_base=""
+  pr_base_rc=0
+  pr_base=$(retry gh pr view "$pr" --json baseRefName --jq .baseRefName) || pr_base_rc=$?
+  if [ "$pr_base_rc" != 0 ] || [ -z "$pr_base" ] || [ "$pr_base" = null ]; then
+    echo "RETRY could not read the PR base branch"
+    unreadable=1
+  elif ! git check-ref-format --branch "$pr_base" >/dev/null 2>&1 || [[ $pr_base == -* ]]; then
+    fail "the PR base '$pr_base' is not a valid branch name"
+  else
+    fetch_rc=0
+    git fetch -q origin "+refs/heads/$pr_base:refs/remotes/origin/$pr_base" >/dev/null 2>&1 || fetch_rc=$?
+    if [ "$fetch_rc" != 0 ]; then
+      ls_rc=0
+      git ls-remote --exit-code --heads origin "refs/heads/$pr_base" >/dev/null 2>&1 || ls_rc=$?
+      if [ "$ls_rc" = 2 ]; then
+        fail "the PR base branch $pr_base is gone from origin; no merge-base for the tests-needed check"
+      else
+        echo "RETRY could not fetch origin/$pr_base"
+        unreadable=1
+      fi
+    else
+      merge_base=$(git merge-base HEAD "refs/remotes/origin/$pr_base" 2>/dev/null || true)
+      [ -n "$merge_base" ] || fail "no merge-base of HEAD with origin/$pr_base; the tests-needed check cannot run"
+    fi
+  fi
   # A backend diff needs the tests gate, unless the change is a skip_specs tooling change (its
   # .openspec.yaml, active or archived) and the diff touches nothing under backend/src/main or
   # frontend/src (#637; the migration folder is under backend/src/main).
@@ -550,8 +598,8 @@ if [ "$gate" = archived ]; then
     if grep -qE '^skip_specs:[[:space:]]*true[[:space:]]*$' "$yaml"; then skip_specs=1; fi
     break
   done
-  if [ -n "$base" ] && git diff --name-only "$base" HEAD | grep -q '^backend/'; then
-    if [ "$skip_specs" = 1 ] && ! git diff --name-only "$base" HEAD | grep -qE '^(backend/src/main/|frontend/src/)'; then
+  if [ -n "$merge_base" ] && git diff --name-only "$merge_base" HEAD | grep -q '^backend/'; then
+    if [ "$skip_specs" = 1 ] && ! git diff --name-only "$merge_base" HEAD | grep -qE '^(backend/src/main/|frontend/src/)'; then
       pass "skip_specs tooling change: a backend diff outside backend/src/main needs no tests gate"
     else
       tests_needed=1
@@ -574,7 +622,7 @@ if [ "$gate" = archived ]; then
   fi
   code_request=$(printf '%s\n' "$requests" | grep -F "Code gate: please review" | sort | tail -n 1 || true)
   if [[ $code_request =~ $range_re ]]; then
-    code_end=$(git rev-parse --verify -q "${BASH_REMATCH[2]}^{commit}" || true)
+    code_end=$(commit_of "${BASH_REMATCH[2]}")
     if [ -z "$code_end" ] || ! git merge-base --is-ancestor "$code_end" "$head" 2>/dev/null; then
       fail "the last code request range does not end on this branch"
     elif only_bookkeeping "$code_end" "$head"; then
@@ -666,6 +714,10 @@ if [ -n "$issue" ]; then
   else
     pass "the state block is for $change and delegates the $gate gate"
   fi
+fi
+
+if [ -s "$RS_AMBIG_FILE" ]; then
+  fail "ambiguous short hash $(head -n 1 "$RS_AMBIG_FILE"): it is a prefix of more than one commit mapped by the Restack comments"
 fi
 
 if [ "$fails" -gt 0 ]; then
