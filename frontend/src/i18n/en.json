@@ -481,7 +481,35 @@
       "label": "Item",
       "empty": "Select an item to open it here.",
       "position": "Item {{position}} of {{total}} in “{{part}}”",
-      "back": "Back: {{lesson}}"
+      "back": "Back: {{lesson}}",
+      "titleLabel": "Title (optional)",
+      "titleErrors": {
+        "TOO_LONG": "The title is too long: at most 200 characters.",
+        "INVALID_FORMAT": "Use at least one letter or digit in the title."
+      },
+      "save": "Save",
+      "saving": "Saving…",
+      "discard": "Discard",
+      "note": {
+        "saved": "Saved",
+        "unsaved": "Unsaved changes",
+        "busy": "Wait for the upload to finish"
+      },
+      "saved": "Changes saved.",
+      "preview": {
+        "heading": "How students see it",
+        "empty": "The text appears here as students will see it."
+      },
+      "conflict": {
+        "message": "This item was changed after you opened it, for example in another tab or on another device. Save again to replace that change with your text, or load the saved version.",
+        "saveAgain": "Save again",
+        "load": "Load saved version",
+        "reloadFailed": "The saved version could not be loaded."
+      },
+      "gone": {
+        "message": "This item no longer exists, so the changes cannot be saved. Copy the text if you need it.",
+        "close": "Close item"
+      }
     },
     "move": {
       "up": "Up",
@@ -505,6 +533,19 @@
     "moved": "Item moved to position {{position}} of {{total}}.",
     "errors": {
       "gone": "This item no longer exists. The list has been updated."
+    },
+    "theory": {
+      "textLabel": "Text",
+      "errors": {
+        "REQUIRED": "Enter the text.",
+        "TOO_LONG": "The text is too long: at most 20,000 characters."
+      }
+    },
+    "discard": {
+      "title": "Discard changes?",
+      "body": "The unsaved changes to this item will be lost.",
+      "cancel": "Keep editing",
+      "confirm": "Discard changes"
     }
   },
   "tree": {
