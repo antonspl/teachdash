@@ -88,15 +88,24 @@ public class LiveSessionService {
 	}
 
 	public Optional<LiveSessionResponse> current(UUID teacherId) {
-		throw notImplemented();
+		Instant cutoff = clock.instant().minus(properties.maxDuration());
+		return sessions.findActiveByTeacher(teacherId, cutoff).map(this::toResponse);
 	}
 
 	public LiveSessionResponse read(UUID teacherId, String id) {
-		throw notImplemented();
+		return sessions.findByIdAndTeacher(parse(id), teacherId)
+				.map(this::toResponse)
+				.orElseThrow(ApiException::notFound);
 	}
 
+	@Transactional
 	public void end(UUID teacherId, String id) {
-		throw notImplemented();
+		int matched = sessions.end(parse(id), teacherId, clock.instant().truncatedTo(ChronoUnit.MILLIS),
+				properties.maxDuration());
+		if (matched == 0) {
+			throw ApiException.notFound();
+		}
+		log.info("Live session {} ended", id);
 	}
 
 	public Optional<StudentLiveSessionResponse> studentSession(UUID studentId) {
