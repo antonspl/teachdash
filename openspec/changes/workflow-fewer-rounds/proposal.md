@@ -28,6 +28,8 @@ Run decisions, each decided by the orchestrator in the unattended run (easiest t
 8. **O8.** A4: role text only, no `gate-check` field.
 9. **O9.** #637 closing: `pr-draft` writes only `Closes #679`; this change closes #637 and the main agent links it.
 10. **O10.** This change's `.openspec.yaml` has `skip_specs: true`.
+11. **O11.** Q1 (size, spec-critic-1): keep A+B+C+E+F in one PR (the D3 default; the easiest to undo). Undo: split `flake` (F4) off into its own issue later.
+12. **O12.** spec-critic-1 F1-F6 are fixed as the critic suggests (F1 A3 scope and comment rule, F2 A2 chain source and union rule, F3 `flake` refusals and write order, F4 narrow permission entries only, F5 `ci-watch` text, F6 proofs). F7 is an `issue` and changes nothing here except the out-of-scope line for #683.
 
 Research angles, decided by the orchestrator on the delegation, with conclusions:
 
@@ -50,7 +52,7 @@ Issue #679: one run needed many tests-gate requests (a retry of a format-only co
 
 ## Out of scope
 
-- Section D, stacked changes: follow-up #683. The design keeps only a note of the R3 findings as the reason.
+- Section D, stacked changes: follow-up #683. The design keeps only a note of the R3 findings as the reason. #683 is built after this change and reuses A2's `S..HEAD` chain for its approval carry (no second approval model).
 - Flaky frontend tests (#633, #669, #675, #612): `flake` only handles the CI-failed-test flow (F4).
 - The gates, the size limits (150-line diff check) and the final code owner review do not change.
 
@@ -68,6 +70,6 @@ None.
 
 - Scripts: `scripts/flow/lib.sh`, `gate-check`, `gate-approve`, `gate-status`, new `report-lint` and `flake`, `scripts/check-scenario-coverage.sh`, `scripts/flow/test`.
 - Text: `openspec/workflow.md`, `.agents/orchestrator.md`, `.agents/delegated-mode.md`, `.agents/roles/` (`change-orchestrator`, `implementer`, `frontend-implementer`, `code-gate-reviewer`, `visual-reviewer`, `reviewer`, `spec-writer`, `spec-critic`, `frontend-spec-critic`, snippets `triage.md`, `report-format.md`, `past-misses-code.md`), `.github/pull_request_template.md`.
-- Permissions: `.claude/settings.json`, `opencode.json`, `.codex/rules/flow.rules` (new `report-lint`, `flake`, `gh run rerun`).
+- Permissions: `.claude/settings.json`, `opencode.json`, `.codex/rules/flow.rules` (new `scripts/flow/report-lint *` and `scripts/flow/flake *` only, each in both the `scripts/flow/x` and `./scripts/flow/x` forms; no raw `gh run rerun` entry, the script runs it inside).
 - Owner approval is needed for the final review because the change edits `scripts/flow/`, `.agents/roles/`, `openspec/workflow.md` and the permission files.
 - After the role edits, `scripts/setup-agents --check` must be clean (generated agent files are not in git). The PR block "Decisions to check" uses the two-part form this change introduces (F2).
