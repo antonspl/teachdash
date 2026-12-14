@@ -56,10 +56,10 @@ class StudentHomeworkController {
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(toResponse(view));
 	}
 
-	// STUB: slice 3 rewrites it.
 	@PostMapping("/api/student/homework/{homeworkId}/send")
-	@ResponseStatus(HttpStatus.NOT_IMPLEMENTED)
-	void send(@PathVariable String homeworkId) {
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void send(@PathVariable String homeworkId, Principal principal) {
+		homework.send(UUID.fromString(principal.getName()), parse(homeworkId));
 	}
 
 	private static UUID parse(String homeworkId) {

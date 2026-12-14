@@ -263,6 +263,22 @@ public class HomeworkRepository {
 				.update();
 	}
 
+	/** The course of the student's homework, read without a lock. */
+	public Optional<UUID> findStudentHomeworkCourse(UUID studentId, UUID homeworkId) {
+		return jdbc.sql("select course_id from homework where id = :homeworkId and student_id = :studentId")
+				.param("homeworkId", homeworkId)
+				.param("studentId", studentId)
+				.query(UUID.class)
+				.optional();
+	}
+
+	public void markSent(UUID homeworkId, Instant now) {
+		jdbc.sql("update homework set status = 'on review', sent_at = :now, updated_at = :now where id = :homeworkId")
+				.param("homeworkId", homeworkId)
+				.param("now", Timestamp.from(now))
+				.update();
+	}
+
 	public void touch(UUID homeworkId, Instant now) {
 		jdbc.sql("update homework set updated_at = :now where id = :homeworkId")
 				.param("homeworkId", homeworkId)

@@ -1,5 +1,7 @@
 package com.teachdash.homework.domain;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,8 +28,11 @@ public class StudentHomeworkService {
 
 	private final HomeworkLockReader locks;
 
+	private final Clock clock;
+
 	StudentHomeworkService(HomeworkRepository homework, StudentLessonService lessons, AnswerReadService answers,
-			HomeworkLockReader locks) {
+			HomeworkLockReader locks, Clock clock) {
+		this.clock = clock;
 		this.homework = homework;
 		this.lessons = lessons;
 		this.answers = answers;
@@ -56,6 +61,21 @@ public class StudentHomeworkService {
 				.map(row -> toItem(row, projections, entries, locked))
 				.toList();
 		return new StudentHomeworkView(head, items);
+	}
+
+	@Transactional
+	public void send(UUID studentId, UUID homeworkId) {
+		UUID courseId = homework.findStudentHomeworkCourse(studentId, homeworkId)
+				.orElseThrow(ApiException::notFound);
+		if (!homework.lockAssignmentForUpdate(courseId, studentId)) {
+			throw ApiException.notFound();
+		}
+		String status = homework.lockHomework(courseId, studentId, homeworkId)
+				.orElseThrow(ApiException::notFound);
+		if (!status.equals("new") && !status.equals("returned")) {
+			throw ApiException.homeworkNotSendable();
+		}
+		homework.markSent(homeworkId, Instant.now(clock));
 	}
 
 	private StudentHomeworkItem toItem(StudentHomeworkItemRow row, Map<UUID, StudentItem> projections,
