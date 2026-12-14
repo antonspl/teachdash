@@ -1,0 +1,156 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import type { Item } from '../api/items'
+
+// The saved state of the open item: what the next Save is based on.
+export type SavedItem = {
+  title: string | null
+  payload: unknown
+  version: number
+}
+
+type DraftState = {
+  itemId: string
+  base: SavedItem
+  // The Title field's text (empty for no title) and the payload being edited.
+  draft: { title: string; payload: unknown }
+}
+
+// The draft of the open item and what changes it (design.md decision 2). Each setter belongs
+// to the item it was made for: a late call made for another item changes nothing.
+export type ItemDraft = {
+  itemId: string
+  base: SavedItem
+  title: string
+  payload: unknown
+  unsaved: boolean
+  setTitle: (title: string) => void
+  setPayload: (payload: unknown) => void
+  // The draft becomes the saved state again (a confirmed Discard, "Load saved version").
+  discard: () => void
+}
+
+// An empty Title field is no title; the text is not trimmed (the backend normalises it).
+export function normaliseTitle(title: string): string | null {
+  return title === '' ? null : title
+}
+
+// Two JSON values are equal when they have the same shape and values, whatever the order of
+// the keys of an object.
+export function jsonEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (
+    typeof a !== 'object' ||
+    typeof b !== 'object' ||
+    a === null ||
+    b === null
+  ) {
+    return false
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((value, index) => jsonEqual(value, b[index]))
+    )
+  }
+  const left = a as Record<string, unknown>
+  const right = b as Record<string, unknown>
+  const keys = Object.keys(left)
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every(
+      (key) =>
+        Object.prototype.hasOwnProperty.call(right, key) &&
+        jsonEqual(left[key], right[key]),
+    )
+  )
+}
+
+function isUnsaved(state: DraftState): boolean {
+  return (
+    normaliseTitle(state.draft.title) !== state.base.title ||
+    !jsonEqual(state.draft.payload, state.base.payload)
+  )
+}
+
+function fromItem(item: Item): DraftState {
+  return {
+    itemId: item.id,
+    base: { title: item.title, payload: item.payload, version: item.version },
+    draft: { title: item.title ?? '', payload: item.payload },
+  }
+}
+
+// The draft for the item as listed now. Another item starts from its listed state (choosing
+// another item drops the draft). A list reload never resets a draft with unsaved changes: it
+// keeps its `base`, so the next Save carries the version the typed text was based on, while
+// the head and the row show the listed item. A draft with no unsaved changes follows the
+// listed item (title, payload and version).
+function resolve(
+  state: DraftState | undefined,
+  item: Item | undefined,
+): DraftState | undefined {
+  if (!item) return undefined
+  if (!state || state.itemId !== item.id) return fromItem(item)
+  if (isUnsaved(state)) return state
+  const { base } = state
+  return base.version === item.version &&
+    base.title === item.title &&
+    jsonEqual(base.payload, item.payload)
+    ? state
+    : fromItem(item)
+}
+
+// Keeps the draft of the selected item, keyed by its id: `base` (the saved title, payload and
+// version) and `draft` (the Title field's text and the payload). Unsaved means the
+// normalised title differs from the saved one, or the payloads differ as JSON. `selectedId`
+// is the selection (`?item`) and `item` the selected item as listed, undefined while it is not
+// resolved (a part reloading): the draft stays then, and it is dropped only when the selection
+// changes.
+export function useItemDraft(
+  selectedId: string | undefined,
+  item: Item | undefined,
+): ItemDraft | undefined {
+  const [stored, setStored] = useState<DraftState>()
+  // Another selection drops the draft (adjusted while rendering, so no frame shows it).
+  if (stored && stored.itemId !== selectedId) {
+    setStored(undefined)
+  }
+  const listed = item && item.id === selectedId ? item : undefined
+  // The listed item as last rendered: a setter called later resolves against it.
+  const latestItem = useRef(listed)
+  useLayoutEffect(() => {
+    latestItem.current = listed
+  })
+  const current = resolve(
+    stored && stored.itemId === selectedId ? stored : undefined,
+    listed,
+  )
+  if (!current) return undefined
+
+  const { itemId } = current
+  // Changes the draft of `itemId` only, starting from its state as resolved now.
+  function update(change: (state: DraftState) => DraftState) {
+    setStored((previous) => {
+      const state = resolve(previous, latestItem.current)
+      return state && state.itemId === itemId ? change(state) : previous
+    })
+  }
+  return {
+    itemId,
+    base: current.base,
+    title: current.draft.title,
+    payload: current.draft.payload,
+    unsaved: isUnsaved(current),
+    setTitle: (title) =>
+      update((state) => ({ ...state, draft: { ...state.draft, title } })),
+    setPayload: (payload) =>
+      update((state) => ({ ...state, draft: { ...state.draft, payload } })),
+    discard: () =>
+      update((state) => ({
+        ...state,
+        draft: { title: state.base.title ?? '', payload: state.base.payload },
+      })),
+  }
+}
