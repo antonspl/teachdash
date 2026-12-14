@@ -55,7 +55,7 @@
 
 #### Scenario: live-lesson/R7-S2 The teacher sets a part without an item, replaces it and clears it, with Cyrillic data
 - **GIVEN** the teacher "Мария Петрова" with the course "Литература 9 класс", the lesson "Падежи и склонения" with the parts "Именительный падеж" and "Родительный падеж", the item "Задание 1" in the second part, an active session with the student "Анна Иванова", and an open stream of "Анна Иванова"
-- **WHEN** the teacher sends `PUT` state with the first part and `itemId` null, then with the second part and "Задание 1", then with `partId` null and `itemId` null
+- **WHEN** the teacher sends `PUT` state with the first part and `itemId` null, then with the second part and "Задание 1", then with `partId` null and `itemId` null, each sent after the previous `state-changed` was received on the stream
 - **THEN** all three responses are 204 and "Анна Иванова"'s stream receives three `state-changed` events in that order, sent by the PUTs, with data exactly `partId` and `itemId`: the first part and null, the second part and the item, then null and null, none containing a name or a title, and the stored state is then empty
 
 #### Scenario: live-lesson/R7-S3 An item without a part, or in another part, is a 400 on itemId
@@ -90,7 +90,7 @@
 
 #### Scenario: live-lesson/R7-S9 Checks run in a fixed order
 - **GIVEN** an admin, a teacher C who is then deactivated, teacher A with an active session on a lesson with the parts "Reading" and "Writing" and the item "Exercise 2" in "Writing", an ended session of teacher A, and teacher B logged in
-- **WHEN** the admin and teacher C send `PUT` state to the session id "not-a-uuid" with `itemId` and no `partId`, teacher B sends that body to teacher A's session, teacher A sends `{}` to the ended session, then to the active session `{}`, then `itemId` without `partId`, then an unknown part with an item, then "Reading" with an unknown item, then "Reading" with "Exercise 2"
+- **WHEN** the admin and teacher C send `PUT` state to the session id "not-a-uuid" with `itemId` and no `partId`, teacher B sends that body to teacher A's session, teacher A sends `{}` to the ended session, then to the active session `{}`, then `partId` null with an item id, then an unknown part with an item, then "Reading" with an unknown item, then "Reading" with "Exercise 2"
 - **THEN** the admin's response is 403, teacher C's is 401, teacher B's is 404 `NOT_FOUND`, the ended session gives 409 `LIVE_SESSION_ENDED`, and on the active session the five responses are, in order, 400 on `partId` and `itemId` (the body check, which the ended session's 409 precedes), 400 on `itemId`, 404, 404 and 400 on `itemId`, so no check hides one that runs after it
 
 #### Scenario: live-lesson/R7-S10 Deleting the focused item clears the item and tells the streams
