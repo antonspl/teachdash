@@ -55,8 +55,8 @@ public class StudentHomeworkService {
 				.map(row -> row.item().itemId())
 				.toList();
 		Map<UUID, StudentItem> projections = lessons.projectItems(openIds);
-		Map<UUID, StudentAnswer> entries = answers.entriesForItems(studentId, head.courseId(), openIds);
 		Set<UUID> locked = locks.lockedItems(studentId, allIds);
+		Map<UUID, StudentAnswer> entries = answers.entriesForItems(studentId, head.courseId(), openIds, locked);
 		List<StudentHomeworkItem> items = rows.stream()
 				.map(row -> toItem(row, projections, entries, locked))
 				.toList();

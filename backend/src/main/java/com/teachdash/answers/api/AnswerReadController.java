@@ -29,19 +29,7 @@ class AnswerReadController {
 			Principal principal) {
 		UUID studentId = UUID.fromString(principal.getName());
 		return answers.readForStudent(studentId, courseId, lessonId).stream()
-				.map(a -> new StudentAnswerResponse(
-						a.itemId(),
-						a.result(),
-						a.answer(),
-						a.submittedAt(),
-						a.itemChanged(),
-						a.acceptedAnswers(),
-						a.marks(),
-						a.checkedAt(),
-						a.comment(),
-						a.commentedAt(),
-						a.previous(),
-						a.locked()))
+				.map(StudentAnswerResponse::from)
 				.toList();
 	}
 
