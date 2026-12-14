@@ -93,7 +93,8 @@ class HomeworkController {
 								i.lessonTitle(),
 								i.type(),
 								i.title(),
-								i.state()))
+								i.state(),
+								null))
 						.toList());
 	}
 
@@ -141,5 +142,33 @@ class HomeworkController {
 		return homework.removeItem(UUID.fromString(principal.getName()), courseId, studentId, homeworkId, itemId)
 				.map(h -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(toResponse(h)))
 				.orElseGet(() -> ResponseEntity.noContent().build());
+	}
+
+	// STUB: homework R7, pass 2 rewrites it
+	@PutMapping("/{homeworkId}/items/{itemId}/state")
+	ResponseEntity<Void> setItemState(
+			@PathVariable UUID courseId,
+			@PathVariable UUID studentId,
+			@PathVariable UUID homeworkId,
+			@PathVariable UUID itemId) {
+		return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+	}
+
+	// STUB: homework R8, pass 2 rewrites it
+	@PostMapping("/{homeworkId}/return")
+	ResponseEntity<Void> returnHomework(
+			@PathVariable UUID courseId,
+			@PathVariable UUID studentId,
+			@PathVariable UUID homeworkId) {
+		return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+	}
+
+	// STUB: homework R8, pass 2 rewrites it
+	@PostMapping("/{homeworkId}/complete")
+	ResponseEntity<Void> completeHomework(
+			@PathVariable UUID courseId,
+			@PathVariable UUID studentId,
+			@PathVariable UUID homeworkId) {
+		return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
 	}
 }
