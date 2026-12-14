@@ -136,6 +136,8 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			});
 			emitter.onCompletion(() -> release(opened, opened.timedOut ? CloseReason.TIMEOUT : CloseReason.COMPLETED));
 			emitter.onError(error -> release(opened, CloseReason.ERROR));
+			// Queued before registration so no event can be queued ahead of the first state.
+			opened.queue.add(() -> sendFirstState(opened));
 			streams.compute(request.sessionId(), (id, open) -> {
 				List<Stream> list = open == null ? new CopyOnWriteArrayList<>() : open;
 				list.add(opened);
@@ -144,7 +146,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			if (opened.released.get()) {
 				removeEntry(opened);
 			}
-			submit(opened, () -> sendFirstState(opened));
+			drain(opened);
 			if (stopped.get()) {
 				close(opened, CloseReason.HUB_STOPPED);
 			}
