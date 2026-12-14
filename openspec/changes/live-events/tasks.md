@@ -3,7 +3,7 @@
 ## 1. Failing tests
 
 - [x] 1.1 Write one backend test per scenario of `live-lesson` R4 (R4-S1 to R4-S7) in `LiveEventStreamApiTest`, R5 (R5-S1 to R5-S5) in `LiveEventAnswerApiTest` and R6 (R6-S1 to R6-S9) in `LiveEventClosingApiTest`, all in `com.teachdash.live.api`, JUnit 5 with Testcontainers; `@DisplayName` starting with the scenario ID, `// given`, `// when`, `// then`; the streams are read with `java.net.http` as the design's test approach says, with a helper in `com.teachdash.live.support` that reads on a separate thread with a timeout, sends `Accept: text/event-stream` and closes in `finally`; set data up directly (sessions, participants, assignments, lesson access, users through SQL or repositories), never through the new endpoints; R5 submits through the existing answer endpoint because that is the scenario's WHEN; R5-S4 and R6-S6 advance the `MutableClock`; R6-S9 sets `ended_at` directly in the database; the tests fail at their THEN step; stubs only for the two stream mappings (answering 501, marked `STUB`) and the two properties.
-- [ ] 1.2 Add the properties `teachdash.live.heartbeat` and `teachdash.live.max-streams-per-user` and a short heartbeat in `application-test.properties`; run `scripts/check-scenario-coverage.sh` and confirm each test fails at its THEN step, not in setup; list the stubs in `.agents/reports/live-events/stubs.md`.
+- [x] 1.2 Add the properties `teachdash.live.heartbeat` and `teachdash.live.max-streams-per-user` and a short heartbeat in `application-test.properties`; run `scripts/check-scenario-coverage.sh` and confirm each test fails at its THEN step, not in setup; list the stubs in `.agents/reports/live-events/stubs.md`.
 
 ## 2. Test review
 
