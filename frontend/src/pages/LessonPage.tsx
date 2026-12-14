@@ -1,4 +1,5 @@
 import {
+  use,
   useEffect,
   useId,
   useLayoutEffect,
@@ -19,6 +20,7 @@ import { itemDeleteImpact } from '../api/deleteImpact'
 import { createItem, deleteItem, moveItem, type Item } from '../api/items'
 import { listLessons, type Lesson } from '../api/lessons'
 import { listParts, movePart, type Part } from '../api/parts'
+import { entryFor, ItemTypesContext, typeNames } from '../items/registry'
 import { FrameBanner, OWN_QUERY_CHANGE } from '../ui/AppFrame'
 import { BuilderHeader } from '../ui/BuilderHeader'
 import { Button } from '../ui/Button'
@@ -26,8 +28,8 @@ import { ErrorWithRetry } from '../ui/ErrorWithRetry'
 import { LessonTree, type TreeParts } from '../ui/LessonTree'
 import { EditorPane, type EditorView } from '../ui/EditorPane'
 import { BuilderBody, Page } from '../ui/Page'
-import { ItemPicker, useItemPicker, type PickerType } from '../ui/ItemPicker'
-import { ItemsBody, itemTypeKey } from '../ui/ItemRows'
+import { ItemPicker, useItemPicker } from '../ui/ItemPicker'
+import { ItemsBody } from '../ui/ItemRows'
 import { LiveStatus } from '../ui/LiveStatus'
 import { AddPartRow, PartHead, PartList } from '../ui/PartOutline'
 import { StatusMessage } from '../ui/StatusMessage'
@@ -145,6 +147,7 @@ function LessonView({
   lessonId: string
 }) {
   const { t, i18n } = useTranslation()
+  const itemTypes = use(ItemTypesContext)
   const location = useLocation()
   const navigate = useNavigate()
   // The address as last rendered: an answer that arrives after another choice reads this,
@@ -637,16 +640,19 @@ function LessonView({
   const [announcement, setAnnouncement] = useState<string>()
 
   // An entry of the picker was pressed: the create runs under the one item guard (any other
-  // request holds it, and the press is ignored), with the panel locked and busy. The theory
-  // placeholder is in the UI language and is stored as data. On success the item is the
-  // last of its part and is selected (the new item wins over a row chosen meanwhile, R2-S26);
+  // request holds it, and the press is ignored), with the panel locked and busy. The payload
+  // is the registry entry's `initialPayload` for the content language (the theory placeholder
+  // is in the UI language and is stored as data). On success the item is the last of its
+  // part and is selected (the new item wins over a row chosen meanwhile, R2-S26);
   // on failure the panel stays with its banner and focus returns to the pressed entry. A 404
   // reloads the parts list under the guard; a part gone leaves with its picker (R2-S27).
   async function pickType(
     partId: string,
-    type: PickerType,
+    type: string,
     entry: HTMLButtonElement,
   ) {
+    const typeEntry = entryFor(type, itemTypes)
+    if (!typeEntry) return
     const release = items.hold()
     if (!release) return
     pickers.begin(type)
@@ -654,9 +660,15 @@ function LessonView({
     let created: Item | undefined
     let failure: unknown
     try {
-      created = await createItem(courseId, lessonId, partId, type, {
-        text: t(`items.placeholder.${type}`),
-      })
+      created = await createItem(
+        courseId,
+        lessonId,
+        partId,
+        type,
+        typeEntry.initialPayload(
+          course?.language ?? i18n.resolvedLanguage ?? i18n.language,
+        ),
+      )
     } catch (caught) {
       failure = caught
     }
@@ -831,7 +843,7 @@ function LessonView({
       index: selection.index,
       heading: item.title?.trim()
         ? item.title
-        : t(`items.types.${itemTypeKey(item.type)}.full`),
+        : t(typeNames(entryFor(item.type, itemTypes)).full),
       total: selection.count,
       partTitle: part.title,
       opener: deleteHead.current,

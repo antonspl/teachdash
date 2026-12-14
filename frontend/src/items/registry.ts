@@ -1,0 +1,107 @@
+import { createContext, type ComponentType } from 'react'
+import type { IconName } from '../ui/icons'
+import { theoryEntry } from './theory/entry'
+
+// The item type registry and the contract every item editor plugs into (web-content-items
+// R7, design.md decision 1). The picker lists the registered types; a row and the editor
+// pane take a type's parts from its entry; a type with no entry is "Other".
+
+// An ISO 639-1 code: the content language of the course (its target language, else its
+// instruction language).
+export type Lang = string
+
+// A backend field path "payload.<path>" (indexes as numbers, "payload.items.0.text") to its
+// error codes.
+export type PayloadErrors = Readonly<Record<string, readonly string[]>>
+
+export type EditorProps<P> = {
+  payload: P
+  onChange: (payload: P) => void
+  errors: PayloadErrors
+  lang: Lang
+  // `true` holds the footer's Save until `false` (an upload in progress).
+  onBusy: (busy: boolean) => void
+}
+
+// Without `onAnswer` a View keeps its own state and sends nothing (the teacher's preview);
+// with it the answer frame of #135 controls it.
+export type ViewProps<C, A> = {
+  content: C
+  lang: Lang
+  answer?: A
+  onAnswer?: (value: A) => void
+  disabled?: boolean
+}
+
+export type AnswerResultProps<C, A> = {
+  content: C
+  answer: A
+  // The per-unit marks of a results entry (answers R8); typed by #135.
+  marks: unknown
+  // The right answer per wrong unit; typed by #135.
+  acceptedAnswers: unknown
+  lang: Lang
+}
+
+type EntryCommon<P, C, A> = {
+  code: string
+  // i18n keys, so #545 can move the texts into the catalogue; a `group` can be added later.
+  names: { short: string; full: string; description: string }
+  icon: IconName
+  // The text of the item's row in the outline.
+  outlineText: (payload: P) => string
+  Editor: ComponentType<EditorProps<P>>
+  // The student's content, computed on the client.
+  project: (payload: P) => C
+  View: ComponentType<ViewProps<C, A>>
+  // The body of an answer; the default is `{answer: value}` (voice and photo return value).
+  answerBody?: (value: A) => unknown
+  // Answerable types only.
+  AnswerResult?: ComponentType<AnswerResultProps<C, A>>
+}
+
+// `initialPayload` is the payload a new item is created with. A type with no valid one
+// returns `null` and then gives `draftPayload`, the incomplete object its Editor starts from,
+// never sent as it is (#578).
+export type ItemTypeEntry<P = unknown, C = unknown, A = unknown> = EntryCommon<
+  P,
+  C,
+  A
+> &
+  (
+    | { initialPayload: (lang: Lang) => P; draftPayload?: never }
+    | {
+        initialPayload: (lang: Lang) => P | null
+        draftPayload: (lang: Lang) => P
+      }
+  )
+
+// An entry of any type, as the registry holds it: the payload, content and answer types are
+// each in and out positions of an entry, so entries of different types share no narrower type.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyItemTypeEntry = ItemTypeEntry<any, any, any>
+
+// The application's registry, in the picker's order. Theory is the only entry (#119).
+export const ITEM_TYPES: readonly AnyItemTypeEntry[] = [theoryEntry]
+
+// The registry the picker, the rows and the editor pane read; a component test gives a stub.
+export const ItemTypesContext =
+  createContext<readonly AnyItemTypeEntry[]>(ITEM_TYPES)
+
+// The entry of a type, undefined for a type with no entry ("Other").
+export function entryFor(
+  type: string,
+  types: readonly AnyItemTypeEntry[] = ITEM_TYPES,
+): AnyItemTypeEntry | undefined {
+  return types.find((entry) => entry.code === type)
+}
+
+// The i18n keys of a type's short and full name; "Other" for a type with no entry.
+export function typeNames(entry: AnyItemTypeEntry | undefined): {
+  short: string
+  full: string
+} {
+  return entry
+    ? entry.names
+    : { short: 'items.types.other.short', full: 'items.types.other.full' }
+}

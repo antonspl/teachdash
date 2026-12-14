@@ -1,0 +1,152 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import i18next from 'i18next'
+import { useState } from 'react'
+import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
+import '../i18n'
+import type { Item } from '../api/items'
+import en from '../i18n/en.json'
+import {
+  ItemTypesContext,
+  type AnyItemTypeEntry,
+  type ItemTypeEntry,
+} from '../items/registry'
+import { theoryEntry } from '../items/theory/entry'
+import { setWide } from '../test-viewport'
+import { EditorPane } from './EditorPane'
+import { ItemRows } from './ItemRows'
+
+// A test entry `stub`: the Theory type icon, the short name "Stub" and an outline text that
+// counts the gaps of its payload.
+type StubPayload = { gaps: string[] }
+const stubEntry: ItemTypeEntry<StubPayload> = {
+  code: 'stub',
+  names: {
+    short: 'test.stub.short',
+    full: 'test.stub.full',
+    description: 'test.stub.description',
+  },
+  icon: 'tTheory',
+  initialPayload: () => ({ gaps: [] }),
+  outlineText: (payload) => `${payload.gaps.length} gaps`,
+  Editor: () => null,
+  project: (payload) => payload,
+  View: () => null,
+}
+const registry: readonly AnyItemTypeEntry[] = [stubEntry, theoryEntry]
+
+beforeAll(() => {
+  i18next.addResources('en', 'translation', {
+    'test.stub.short': 'Stub',
+    'test.stub.full': 'Stub exercise',
+    'test.stub.description': 'A test type.',
+  })
+})
+
+beforeEach(async () => {
+  await i18next.changeLanguage('en')
+  setWide(true)
+})
+
+afterEach(() => {
+  cleanup()
+})
+
+function item(id: string, type: string, payload: unknown): Item {
+  return {
+    id,
+    type,
+    title: null,
+    payload,
+    position: 1,
+    version: 1,
+    createdAt: '',
+    updatedAt: '',
+  }
+}
+
+const stubItem = item('s1', 'stub', { gaps: ['a', 'b', 'c'] })
+const theoryItem = item('t1', 'theory', {
+  text: '\n\nFirst line\nSecond line',
+})
+
+// The rows of a part and the editor pane of the chosen item, as the lesson page shows them.
+function Harness() {
+  const [chosen, setChosen] = useState<Item>()
+  return (
+    <>
+      <ItemRows
+        title="Vocabulary"
+        items={[stubItem, theoryItem]}
+        onChoose={(choice) => setChosen(choice)}
+      />
+      <EditorPane
+        view={
+          chosen
+            ? {
+                kind: 'item',
+                item: chosen,
+                partTitle: 'Vocabulary',
+                position: 1,
+                total: 2,
+                lang: 'en',
+              }
+            : { kind: 'prompt' }
+        }
+      />
+    </>
+  )
+}
+
+function iconOf(row: HTMLElement) {
+  return row.querySelector('[aria-hidden="true"]')!.innerHTML
+}
+
+test('[web-content-items/R7-S2] A row takes its icon, short name and outline text from the entry', () => {
+  // given a part with an untitled `stub` item and a theory item, under a test registry
+  render(
+    <ItemTypesContext value={registry}>
+      <Harness />
+    </ItemTypesContext>,
+  )
+
+  // when the rows are shown
+  const stubRow = screen.getByRole('button', { name: 'Stub, 3 gaps' })
+  const theoryRow = screen.getByRole('button', {
+    name: `${en.items.types.theory.short}, First line`,
+  })
+
+  // then the `stub` row shows the entry's icon (the Theory type icon), "Stub" and "3 gaps"
+  expect(stubRow.textContent).toBe('Stub3 gaps')
+  expect(iconOf(stubRow)).toContain('<svg')
+  expect(iconOf(stubRow)).toBe(iconOf(theoryRow))
+  // and the theory row shows the Theory icon, "Theory" and "First line"
+  expect(theoryRow.textContent).toBe(`${en.items.types.theory.short}First line`)
+
+  // and when the `stub` item is chosen, the editor heading is the entry's full name
+  fireEvent.click(stubRow)
+  expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(
+    'Stub exercise',
+  )
+})
+
+test('A type with no entry keeps the "Other" fallback under a test registry', () => {
+  render(
+    <ItemTypesContext value={registry}>
+      <ItemRows
+        title="Vocabulary"
+        items={[
+          item('o1', 'gap-fill', { text: 'Fill in\nmore' }),
+          item('o2', 'gap-fill', { gaps: [] }),
+        ]}
+      />
+    </ItemTypesContext>,
+  )
+  const withText = screen.getByRole('button', {
+    name: `${en.items.types.other.short}, Fill in`,
+  })
+  const without = screen.getByRole('button', {
+    name: en.items.types.other.short,
+  })
+  expect(iconOf(withText)).toBe('')
+  expect(iconOf(without)).toBe('')
+})

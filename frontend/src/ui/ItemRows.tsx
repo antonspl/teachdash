@@ -1,38 +1,11 @@
-import type { ReactNode } from 'react'
+import { use, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Item } from '../api/items'
-import { icons, type IconName } from './icons'
+import { entryFor, ItemTypesContext, typeNames } from '../items/registry'
+import { firstLine, payloadText } from '../items/text'
+import { icons } from './icons'
 import { useIsWide } from './useIsWide'
 import styles from './ItemRows.module.css'
-
-// The icon of each known item type; any other type has an empty icon slot and "Other".
-const TYPE_ICONS: Readonly<Record<string, IconName>> = { theory: 'tTheory' }
-
-// The first line of the item's text that is not blank, as written (no Markdown); empty for
-// an item with no text.
-export function firstLine(item: Item): string {
-  const payload = item.payload
-  const text =
-    typeof payload === 'object' && payload !== null && 'text' in payload
-      ? (payload as { text: unknown }).text
-      : undefined
-  if (typeof text !== 'string') return ''
-  return (
-    text
-      .split(/\r\n|\r|\n/)
-      .find((line) => line.trim() !== '')
-      ?.trim() ?? ''
-  )
-}
-
-// The icon of an item's type, undefined for a type with none (an empty slot).
-export function typeIconName(type: string): IconName | undefined {
-  return TYPE_ICONS[type]
-}
-
-export function itemTypeKey(type: string): 'theory' | 'other' {
-  return type in TYPE_ICONS ? 'theory' : 'other'
-}
 
 // What a ready part holds below its head: the rows, or the empty text, then `children`
 // ("Add item"), `--space-inline` apart.
@@ -88,14 +61,18 @@ export function ItemRows({
 }) {
   const { t } = useTranslation()
   const wide = useIsWide()
+  const types = use(ItemTypesContext)
   return (
     <ul aria-label={t('items.listLabel', { title })} className={styles.list}>
       {items.map((item) => {
-        const kind = itemTypeKey(item.type)
-        const name = t(`items.types.${kind}.short`)
-        const text = firstLine(item)
-        const iconName = typeIconName(item.type)
-        const Icon = iconName ? icons[iconName] : null
+        // A type with no entry is "Other": an empty icon slot and the first line of a
+        // `payload.text` when there is one.
+        const entry = entryFor(item.type, types)
+        const name = t(typeNames(entry).short)
+        const text = entry
+          ? entry.outlineText(item.payload)
+          : firstLine(payloadText(item.payload))
+        const Icon = entry ? icons[entry.icon] : null
         const selected = wide && selectedId === item.id
         return (
           <li key={item.id}>

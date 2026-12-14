@@ -1,4 +1,5 @@
 import {
+  use,
   useEffect,
   useId,
   useLayoutEffect,
@@ -8,16 +9,13 @@ import {
   type KeyboardEvent,
 } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ItemTypesContext } from '../items/registry'
 import { Button } from './Button'
 import { icons } from './icons'
 import styles from './ItemPicker.module.css'
 import { placePicker } from './pickerPlacement'
 import { StatusMessage } from './StatusMessage'
 import { useIsWide } from './useIsWide'
-
-// The types the picker offers (#118: theory only; #120 adds more).
-const PICKER_TYPES = [{ type: 'theory', icon: 'tTheory' }] as const
-export type PickerType = (typeof PICKER_TYPES)[number]['type']
 
 // Converts a `--space-*` token (rem) to CSS pixels with the root font size.
 function tokenPx(name: string): number {
@@ -68,7 +66,7 @@ function anchorInView(
 export function useItemPicker() {
   const [state, setState] = useState<{
     partId: string
-    busyType?: PickerType
+    busyType?: string
     error?: string
   }>()
   const busy = state?.busyType !== undefined
@@ -89,7 +87,7 @@ export function useItemPicker() {
       },
     }),
     // A create of `type` runs in the open picker: the panel is locked, the banner goes.
-    begin: (type: PickerType) =>
+    begin: (type: string) =>
       setState((current) =>
         current ? { partId: current.partId, busyType: type } : current,
       ),
@@ -105,7 +103,7 @@ export function useItemPicker() {
 }
 
 // The quiet "Add item" button and its type picker: a disclosure whose panel is a list of
-// native buttons, a popover right of the button from 64rem and an inline panel under it
+// native buttons, one per entry of the item type registry in its order, a popover right of the button from 64rem and an inline panel under it
 // below. The page owns whether it is open (one picker at a time) and what a pick does;
 // while `busyType` is set a create runs and the panel is locked: nothing closes it and
 // every entry is disabled. The panel follows the button in the DOM.
@@ -119,18 +117,19 @@ export function ItemPicker({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  // The type being created (its entry reads "Adding…"), undefined while idle.
-  busyType?: PickerType
+  // The code of the type being created (its entry reads "Adding…"), undefined while idle.
+  busyType?: string
   // The banner at the bottom of the panel (a failed create); the page clears it on close.
   error?: string
-  // An entry was pressed.
-  onPick: (type: PickerType, entry: HTMLButtonElement) => void
+  // An entry was pressed: the code of its type.
+  onPick: (type: string, entry: HTMLButtonElement) => void
   // Receives "Add item" when it mounts and null when it goes (the page gives it focus).
   triggerRef?: (element: HTMLButtonElement | null) => void
 }) {
   const { t } = useTranslation()
   const id = useId()
   const wide = useIsWide()
+  const types = use(ItemTypesContext)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const busy = busyType !== undefined
@@ -368,29 +367,27 @@ export function ItemPicker({
           onFocus={onPanelFocus}
         >
           <ul aria-label={t('items.picker.label')} className={styles.list}>
-            {PICKER_TYPES.map(({ type, icon }) => {
+            {types.map(({ code, icon, names }) => {
               const Icon = icons[icon]
-              const pressed = busyType === type
+              const pressed = busyType === code
               return (
-                <li key={type}>
+                <li key={code}>
                   <button
                     type="button"
                     className={styles.entry}
                     disabled={busy}
                     aria-busy={pressed ? true : undefined}
-                    onClick={(event) => onPick(type, event.currentTarget)}
+                    onClick={(event) => onPick(code, event.currentTarget)}
                   >
                     <span className={styles.icon} aria-hidden="true">
                       <Icon />
                     </span>
                     <span className={styles.text}>
                       <span className={styles.name}>
-                        {pressed
-                          ? t('items.adding')
-                          : t(`items.types.${type}.full`)}
+                        {pressed ? t('items.adding') : t(names.full)}
                       </span>
                       <span className={styles.description}>
-                        {t(`items.types.${type}.description`)}
+                        {t(names.description)}
                       </span>
                     </span>
                   </button>
