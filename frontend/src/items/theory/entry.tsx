@@ -1,16 +1,26 @@
+import { useTranslation } from 'react-i18next'
 import i18n from '../../i18n'
 import { Content } from '../../ui/Content'
-import type { ItemTypeEntry, ViewProps } from '../registry'
+import { TextArea } from '../../ui/TextArea'
+import type { EditorProps, ItemTypeEntry, ViewProps } from '../registry'
 import { firstLine, payloadText } from '../text'
 
 // The payload of a theory item: Markdown with `$…$` formulas (items R5). A student sees it
 // unchanged (student-content R3).
 export type TheoryPayload = { text: string }
 
-// Placeholder until group 2 of #119 builds the textarea: it takes the props of
-// `EditorProps<TheoryPayload>` and renders nothing yet.
-function TheoryEditor() {
-  return null
+// The Theory editor: the Markdown text in a plain textarea "Text" of 12 rows, in the content
+// language (web-content-items R7-S10). Nothing is checked on the client (M18).
+function TheoryEditor({ payload, onChange, lang }: EditorProps<TheoryPayload>) {
+  const { t } = useTranslation()
+  return (
+    <TextArea
+      label={t('items.theory.textLabel')}
+      value={payloadText(payload) ?? ''}
+      lang={lang}
+      onChange={(text) => onChange({ ...payload, text })}
+    />
+  )
 }
 
 // Placeholder until group 6 of #119 adds the line for a blank text.
