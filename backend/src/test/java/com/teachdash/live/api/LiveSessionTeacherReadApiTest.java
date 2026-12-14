@@ -201,7 +201,8 @@ class LiveSessionTeacherReadApiTest extends LiveSessionApiTest {
 				.toList();
 		Response csrf = noCsrf.post(endPath(session));
 		// and the admin and teacher A read and end "not-a-uuid"
-		List<Response> adminMalformed = List.of(admin.get(sessionPath("not-a-uuid")), admin.post(endPath("not-a-uuid")));
+		List<Response> adminMalformed = List.of(admin.get(sessionPath("not-a-uuid")),
+				admin.post(endPath("not-a-uuid")));
 		List<Response> teacherMalformed = List.of(deactivated.get(sessionPath("not-a-uuid")),
 				deactivated.post(endPath("not-a-uuid")));
 
