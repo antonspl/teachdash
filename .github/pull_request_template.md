@@ -33,6 +33,8 @@ Closes #
 
 ## Decisions to check
 
+<!-- Two parts in the block body: "Engineer must look" (access, API behaviour, a deviation from the issue, a changed approved test), then "Routine". -->
+
 <!-- block:decisions -->
 <!-- /block -->
 
