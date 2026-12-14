@@ -1,7 +1,7 @@
 # lesson-access Specification
 
 ## Purpose
-Lets a teacher open and close each lesson of a course for each assigned student, and read the course's lessons with their open state for one student. Access rows go away with the assignment, student, teacher, lesson or course they depend on.
+Lets a teacher open and close each lesson of a course for each assigned student, read the course's lessons with their open state for one student, and read the course's students with their open state for one lesson. Access rows go away with the assignment, student, teacher, lesson or course they depend on.
 
 ## Requirements
 
