@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R4 A teacher and a participant open the event stream of a live session
-`GET /api/teacher/live-sessions/{id}/events` (owner) and `GET /api/student/live-session/events` (participant) SHALL answer 200 `text/event-stream` with `Cache-Control: no-store`, send `state` `{sessionId, lessonId, endedAt}` first, `:keepalive` every `teachdash.live.heartbeat` (20 s), and `ended` then close; `Last-Event-ID` is ignored. Others get the 404 `NOT_FOUND` of an unknown session; roles and 401 as `course-assignment` R1. Errors are JSON.
+`GET /api/teacher/live-sessions/{id}/events` (owner) and `GET /api/student/live-session/events` (participant) SHALL answer 200 `text/event-stream` with `Cache-Control: no-store`, send `state` `{sessionId, lessonId, endedAt}` first, `:keepalive` every `teachdash.live.heartbeat` (20 s), and `ended` `{sessionId, endedAt}` then close; `Last-Event-ID` is ignored. Others get the 404 `NOT_FOUND` of an unknown session; roles and 401 as `course-assignment` R1. Errors are JSON.
 
 #### Scenario: live-lesson/R4-S1 The teacher opens the stream and gets the state first
 - **GIVEN** a logged-in teacher A with the course "English B1", its lesson "Past simple" and an active session with the students "Anna" and "Boris"
@@ -21,7 +21,7 @@
 #### Scenario: live-lesson/R4-S4 Ending the session sends ended to every stream and closes them
 - **GIVEN** an active session of teacher A with the student "Anna", two open teacher streams of teacher A (two tabs) and one open stream of "Anna", and a second teacher B with an active session and an open stream
 - **WHEN** teacher A ends the session
-- **THEN** each of the three streams receives `ended` and is then closed by the server, teacher B's stream receives no `ended` and stays open, and a second end of the session sends nothing
+- **THEN** each of the three streams receives `ended` whose data is exactly `sessionId` and `endedAt` (the stored end time), and is then closed by the server, and teacher B's stream receives no `ended` and stays open
 
 #### Scenario: live-lesson/R4-S5 Last-Event-ID is ignored
 - **GIVEN** an active session of teacher A with a student "Boris" who has saved an answer, and a logged-in teacher A
@@ -31,17 +31,12 @@
 #### Scenario: live-lesson/R4-S6 Other sessions, unknown, ended and malformed ids give the same 404
 - **GIVEN** teacher A with an active session and the student "Anna", teacher B with an active session and the student "Борис", an ended session of teacher A, a student "Вера" of teacher A who is in no session, and a student "Глеб" of teacher A whose session was ended
 - **WHEN** teacher A opens the stream of teacher B's session, of an unknown id, of the ended session and of "not-a-uuid", and "Вера" and "Глеб" open the student stream, all with `Accept: text/event-stream`
-- **THEN** the six responses are 404 with `Content-Type` `application/problem+json`, code `NOT_FOUND` and no `errors` property, none contains "Борис", and no stream is opened
+- **THEN** the six responses are 404 with `Content-Type` `application/problem+json`, code `NOT_FOUND` and no `errors` property, none contains "Борис", and no stream is opened, and teacher A's open stream is unaffected
 
 #### Scenario: live-lesson/R4-S7 Roles and sessions are checked before the id, as in course-assignment R1
-- **GIVEN** a live session of teacher A, a logged-in admin, a logged-in student, a logged-in teacher A who is then deactivated, a logged-in teacher, and a client with no session
+- **GIVEN** a live session of teacher A, a logged-in admin, a logged-in student, a logged-in teacher A who is then deactivated, a logged-in teacher, a client with no session, and an open stream of teacher A
 - **WHEN** the admin and the student open the teacher stream, the teacher and the admin open the student stream, the deactivated teacher and the client open both streams, and the admin and the student open the teacher stream of "not-a-uuid", all with `Accept: text/event-stream`
 - **THEN** the admin's and the student's responses on the teacher stream, and the teacher's and the admin's on the student stream, are 403 with code `FORBIDDEN`, the deactivated teacher's and the client's four responses are 401 with code `UNAUTHENTICATED`, the two for "not-a-uuid" are 403, none is a 404, all are JSON problem bodies and no stream is opened
-
-#### Scenario: live-lesson/R4-S8 The ASYNC permit does not open the endpoints to a request
-- **GIVEN** an active session of teacher A with its stream open for teacher A, a client with no session, and teacher B who is deactivated
-- **WHEN** the client and the deactivated teacher B each send a new `GET` to both stream endpoints with `Accept: text/event-stream` while teacher A's stream is open
-- **THEN** all four responses are 401 with code `UNAUTHENTICATED` and a problem body, not an empty or event-stream answer, teacher A's stream is unaffected, and only the container's ASYNC dispatch of an already authorised stream request is permitted without a rule check, never a request dispatch
 
 ### Requirement: R5 A saved answer is announced to the teacher's streams after commit
 `AnswerService.submit` SHALL, after its transaction commits, send `answer-saved` `{studentId, itemId}` to every open stream of the owning teacher on the session, only when the student takes part in an active session on that lesson. A student's stream never gets it, a rejected or rolled-back submit sends nothing, and the event holds ids only, no answer text, name or result.
@@ -72,7 +67,7 @@
 - **THEN** the stream receives `answer-saved` with exactly `studentId` and `itemId` and the whole event text contains neither "Анна Иванова" nor "родительный"
 
 ### Requirement: R6 Streams close when access ends, are capped per user and start from the current state
-Each `teachdash.live.heartbeat` tick SHALL close a stream, writing nothing more, when the user is deactivated, their `session_version` changed, their HTTP session is gone (logout, idle expiry) or a student's participant row is gone; a deleted or expired session gets `ended` first. No error body is written into an open stream. A user SHALL have at most `teachdash.live.max-streams-per-user` (5) open streams, the sixth is 429 `RATE_LIMITED` with `Retry-After`. A reconnect starts with `state`.
+Each heartbeat tick SHALL send `ended` then close a stream whose session is deleted, ended or expired (checked first), and close with nothing more a stream whose user is deactivated, version changed, HTTP session gone or participant removed. A user SHALL have at most 5 streams, checked after access; the sixth is 429 `RATE_LIMITED`. A slot is freed when the server sees the stream end, at most one heartbeat after a client close. A reconnect starts with `state`.
 
 #### Scenario: live-lesson/R6-S1 A deactivated user's streams close at the next tick
 - **GIVEN** a teacher A with an open stream on an active session with the students "Anna" and "Boris", each with an open student stream
@@ -100,16 +95,21 @@ Each `teachdash.live.heartbeat` tick SHALL close a stream, writing nothing more,
 - **THEN** within one heartbeat the stream of "Борис" is closed with no further event, the streams of "Anna" and teacher A stay open and still receive keepalives, and "Борис" opening the student stream is 404 `NOT_FOUND`
 
 #### Scenario: live-lesson/R6-S6 An expired or deleted session sends ended and closes the streams
-- **GIVEN** teacher A with an active session started at T with the student "Anna" and open streams of both, `teachdash.live.max-duration` of 12 hours, and teacher B with an active session with an open stream whose lesson is then deleted
+- **GIVEN** teacher A with an active session started at T with the student "Anna" and open streams of both, `teachdash.live.max-duration` of 12 hours, and teacher B with an active session with the student "Борис", an open teacher stream and an open stream of "Борис", whose lesson is then deleted
 - **WHEN** the clock reaches T plus 12 hours and a heartbeat passes, and teacher B deletes the lesson and a heartbeat passes
-- **THEN** both streams of teacher A's session receive `ended` and are closed, teacher B's stream receives `ended` and is closed, and a new stream request on each of the two sessions is 404 `NOT_FOUND`
+- **THEN** both streams of teacher A's session receive `ended` whose data is exactly `sessionId` and `endedAt` and are closed, teacher B's stream and "Борис"'s stream receive `ended` with the same two fields and are closed (the student's participant row is gone with the lesson, yet `ended` comes first), and a new stream request on each of the two sessions is 404 `NOT_FOUND`
 
 #### Scenario: live-lesson/R6-S7 At most five streams per user, the sixth is 429
 - **GIVEN** a logged-in teacher A with five open streams on an active session, a logged-in teacher B with one open stream, and the heartbeat of the test profile
-- **WHEN** teacher A opens a sixth stream with `Accept: text/event-stream`, then closes one of the five and opens a stream again, and teacher B opens a second stream
-- **THEN** the sixth is 429 with `Content-Type` `application/problem+json`, code `RATE_LIMITED`, no `errors` property and a `Retry-After` equal to the heartbeat in whole seconds, the next is 200 with a first `state` event, teacher B's second is 200, and a student "Анна" with five streams gets 429 on the sixth in the same way
+- **WHEN** teacher A opens a sixth stream with `Accept: text/event-stream`, then closes one of the five, waits one heartbeat and opens a stream again, and teacher B opens a second stream, and teacher A, at five streams again, opens the stream of an unknown session id
+- **THEN** the sixth is 429 with `Content-Type` `application/problem+json`, code `RATE_LIMITED`, no `errors` property and a `Retry-After` equal to the heartbeat in whole seconds, the next is 200 with a first `state` event, teacher B's second is 200, teacher A's request for the unknown id is 404 `NOT_FOUND`, not 429, and a student "Анна" with five streams gets 429 on the sixth in the same way
 
 #### Scenario: live-lesson/R6-S8 A reconnect starts with the current state and replays nothing
 - **GIVEN** an active session of teacher A with the student "Anna" and an open teacher stream that is then closed by the client, and "Anna" has saved an answer while no stream was open
 - **WHEN** teacher A opens the stream again
 - **THEN** the first event is `state` with the session id, the lesson id and `endedAt` null, the missed `answer-saved` is not sent, and a second reconnect gives the same single `state`
+
+#### Scenario: live-lesson/R6-S9 A session that was ended while the stream connected still sends ended
+- **GIVEN** an active session of teacher A with the student "Anna", an open teacher stream and an open stream of "Anna", whose `ended_at` is then set directly in the database with no event published, as when `end` commits between the access check and the registration of a stream
+- **WHEN** one heartbeat passes
+- **THEN** both streams receive `ended` whose data is exactly `sessionId` and `endedAt` (the stored end time) and are closed by the server
