@@ -1,0 +1,61 @@
+# Skip links from the item rows to the editor head
+
+## Clarifications
+
+Unattended run (orchestrator mode): the engineer delegated every gate and question of #490 to the main agent. Marks: **E** is the engineer's decision (from the issue body: Decisions); **M** is "decided by the main agent on the engineer's delegation (unattended run)"; "stop-list decision" marks a decision that touches the stop list. Source: `.agents/reports/ui-item-skip-target/clarify.md`; the frontend-researcher's options and design questions are in `.agents/reports/ui-item-skip-target/frontend-researcher-1.md`.
+
+### Engineer's decisions (issue #490)
+
+- **E1** A skip target is chosen; a roving tab stop for the rows is not built. The first item editor (#119) does not change the choice.
+- **E2** Strings are added in `en` and `ru`.
+
+### Decisions by the main agent on the engineer's delegation (unattended run)
+
+- **M1** Two links, not one: one before the part list (the first tab stop of the outline, before every part's rows) and one right after the selected row, inside that row's list item. This widens the issue's Scope, which names one link. Reason: a row press at 64rem keeps focus on the row (R1-S15), so the first link alone does not shorten the select-then-Tab path that the issue's live check repeats. Undo: drop the second link (R14-S3, the second-link parts of S4, S5 and S7).
+- **M2** Each link is visually hidden until it has focus, then shown as an overlay (absolute, no layout shift). No new token.
+- **M3** A new `frontend/src/ui/SkipLink.tsx` (an anchor with `href="#<id>"`, `preventDefault`, focuses the target, no URL change). The global skip link of `AppFrame` is not touched.
+- **M4** The target is the editor head's title `h2` (already `tabindex="-1"`), which gets an exported id; focus goes through the existing `editorHeading` ref. Activating a link changes no selection, opens no "Discard changes?" dialog and changes no URL.
+- **M5** The links show only from 64rem while the editor view is an item (the gone state included): not while it loads, with no item selected (the prompt), when the item is not found, or below 64rem (on phones the editor is its own view and focus already goes to its title).
+- **M6** The i18n key `items.editor.skip`: en "Go to the item editor", ru «Перейти к редактору элемента».
+- **M7** If a link unmounts while it has focus (the item is deleted in another tab, the part is found gone, the window crosses 64rem), focus may fall to `<body>`. Accepted, listed in the live check, not specified as a fallback. Undo: add a fallback (the first row of the former selection's part).
+- **M8** (stop-list decision: the issue lists only ADDED R14) MODIFIED R1 with a change to R1-S27 only: its AND clause on the tab order names the links when an item is selected. Undo: reword R14 around R1-S27 and restore the scenario from `main`. `.agents/design/design-code.md` is NOT edited: its Builder editor text (the "tab order follows ..." sentence) is stale after this change, and the PR lists it for the engineer with proposed wording (list-only, as in #119 M38).
+- **M9** The existing e2e tab-order tests (`frontend/e2e/items.spec.ts` R9-S33 near line 1101 and the editor head order test near line 503) gain the new stop in the code phase (the test change adds a stop and weakens nothing); a test-diff `reviewer` checks it.
+
+## Research
+
+Agreed angle and its conclusion (`.agents/reports/ui-item-skip-target/clarify.md`):
+
+- **frontend-researcher-1: the lesson page outline and editor head.** There is one skip link in the application (`AppFrame`), hidden by a transform that works only at the viewport top, so it cannot be reused in the outline; the outline is one `PartList`, so one link before it precedes every part's rows; the editor head `h2` is a focus target (`tabindex="-1"`, the `editorHeading` ref) and needs only an id; the head exists only for `editorView.kind === 'item'`; activating a link only calls `focus()`, so the unsaved-changes guard is not reached. Gap found: a link before the list does not shorten the select-then-Tab path (M1). The visual plan, shot list, live-check items and "Design rules in play" are in design.md "UI design".
+
+## Why
+
+#118 lists the items as rows, one tab stop each, and tab distance was accepted there with this follow-up: a keyboard user who selects a row of a part with up to 50 items must tab past every remaining row of the part, and every later part, to reach "Up", "Down" and "Delete" in the editor head. A skip target lets the keyboard user jump to the editor head from the start of the outline and from the selected row.
+
+## What Changes
+
+- A skip link "Go to the item editor" before the part list and a second one right after the selected row, each visible only while focused, from 64rem while an item is selected.
+- Activating a link focuses the editor head's title heading; selection, address and unsaved text are unchanged and no dialog opens.
+- A new shared `SkipLink` component, an id on the editor head's title, the i18n key `items.editor.skip` in `en` and `ru`.
+- The two existing e2e tab-order tests gain the new stop (M9).
+
+## Capabilities
+
+### New Capabilities
+
+None.
+
+### Modified Capabilities
+
+- `web-content-items`: ADDED R14 (skip links from the item rows to the editor head). MODIFIED R1 (only the AND clause of R1-S27, the tab order, changes; the other R1 scenarios are as on `main`, M8).
+
+## Impact
+
+Frontend only: `frontend/src/ui/SkipLink.tsx` and its CSS module, `ui/EditorPane.tsx` (an id on the head's title), `ui/ItemRows.tsx` (a slot after the selected row), `pages/LessonPage.tsx` (the two call sites), the `en` and `ru` bundles, unit and Playwright tests. No backend, API, migration, dependency or token change. `web-content-items` is already in `FRONTEND_CAPABILITIES`.
+
+## Out of scope
+
+- A roving tab stop for the rows (E1) and any change to how rows are focused or selected.
+- The global skip link of `AppFrame`: it is not touched, and sharing one component between it and `SkipLink` is not planned (no issue; not needed now).
+- Edits to `.agents/design/design-code.md` (M8: listed in the PR for the engineer).
+- A focus fallback when a focused link unmounts (M7).
+- The phone editor view (no link there) and the editors of other item types.
