@@ -600,7 +600,7 @@ test('[web-content-items/R2-S26] On a phone a row press during a create is ignor
   await expect(page).not.toHaveURL(/item=/)
 })
 
-test('[web-content-items/R2-S15] On a phone a created item is pushed as a history entry, the editor view replaces the outline with focus on the heading, and Back returns to its row', async ({
+test('[web-content-items/R2-S15] On a phone a created item is pushed as a history entry, the editor view replaces the outline with focus on its Title field, and Back returns to its row', async ({
   page,
   playwright,
   baseURL,
@@ -623,7 +623,9 @@ test('[web-content-items/R2-S15] On a phone a created item is pushed as a histor
     page.getByRole('list', { name: 'Items in “Vocabulary”' }),
   ).toHaveCount(0)
   await expect(pane(page)).toContainText('Theory text goes here.')
-  await expect(pane(page).getByRole('heading', { level: 2 })).toBeFocused()
+  await expect(
+    pane(page).getByRole('textbox', { name: en.items.editor.titleLabel }),
+  ).toBeFocused()
   await expect(
     page.getByRole('status').filter({ hasText: en.items.created }),
   ).toHaveText(en.items.created)

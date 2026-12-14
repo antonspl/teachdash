@@ -710,7 +710,7 @@ function LessonView({
     setAnnouncement(t('items.created'))
     const params = new URLSearchParams(location.search)
     params.set('item', created.id)
-    focusItem.current = created.id
+    focusItem.current = { id: created.id, on: 'title' }
     if (wide) {
       void navigate(
         { pathname: location.pathname, search: params.toString() },
@@ -953,7 +953,7 @@ function LessonView({
     // Below 64rem the entry is marked, so the back button knows it may go back (R1-S25); a
     // replace carries no state, so no marker (R1-S36). The editor view's heading of this
     // item takes focus once it is shown (R1-S37).
-    if (!wide) focusItem.current = item.id
+    if (!wide) focusItem.current = { id: item.id, on: 'heading' }
     void navigate(
       { pathname: location.pathname, search: params.toString() },
       wide
@@ -1000,21 +1000,27 @@ function LessonView({
   // Focus on the phone editor view: the heading after a tap, the row that was open after
   // the view went back to the outline (the back button and the browser's Back).
   const openId = useRef<string>(undefined)
-  // The id of an item whose heading takes focus once it is shown: a created item, or on
-  // phones a tapped row. The address and the item arrive in renders of their own, after a
-  // closing picker or alert, so a flag would be cleared too early (R1-S37); the id is
-  // cleared only once its heading has taken focus.
-  const focusItem = useRef<string>(undefined)
+  // The item that takes focus once it is shown: a created item on its Title input (R2-S14,
+  // R2-S15), on phones a tapped row on its heading (R1-S37). The address and the item arrive
+  // in renders of their own, after a closing picker or alert, so a flag would be cleared too
+  // early (R1-S37); the id is cleared only once the item has taken focus.
+  const focusItem = useRef<{ id: string; on: 'title' | 'heading' }>(undefined)
   const editorHeading = useRef<HTMLHeadingElement>(null)
+  // The Title input of the open item's form (pane or phone editor view).
+  const titleInput = useRef<HTMLInputElement>(null)
   useEffect(() => {
+    const target = focusItem.current
     if (
-      focusItem.current !== undefined &&
-      focusItem.current === selectedItemId &&
+      target !== undefined &&
+      target.id === selectedItemId &&
       editorView.kind === 'item' &&
       editorHeading.current
     ) {
       focusItem.current = undefined
-      editorHeading.current.focus()
+      ;(
+        (target.on === 'title' ? titleInput.current : null) ??
+        editorHeading.current
+      ).focus()
     }
     if (editorShown) {
       openId.current = selectedItemId
@@ -1319,6 +1325,7 @@ function LessonView({
           <EditorPane
             view={editorView}
             headingRef={editorHeading}
+            titleRef={titleInput}
             actions={editorActions}
             notice={moveNotice}
           />
@@ -1406,6 +1413,7 @@ function LessonView({
             phone
             view={editorView}
             headingRef={editorHeading}
+            titleRef={titleInput}
             actions={editorActions}
             notice={moveNotice}
           />
