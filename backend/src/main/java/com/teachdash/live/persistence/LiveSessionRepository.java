@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import com.teachdash.live.api.dto.LiveParticipantResponse;
+import com.teachdash.live.api.dto.StudentLiveSessionResponse;
 
 @Repository
 public class LiveSessionRepository {
@@ -146,6 +147,28 @@ public class LiveSessionRepository {
 				.param("id", id)
 				.param("teacherId", teacherId)
 				.update();
+	}
+
+	/** The active session the student takes part in, with the lesson title and the teacher's name. */
+	public Optional<StudentLiveSessionResponse> findActiveForStudent(UUID studentId, Instant cutoff) {
+		return jdbc.sql("""
+				select s.id, s.course_id, s.lesson_id, l.title, t.name as teacher_name, s.started_at
+				from live_session_participants p
+				join live_sessions s on s.id = p.session_id
+				join lessons l on l.id = s.lesson_id
+				join users t on t.id = s.teacher_id
+				where p.student_id = :studentId and s.ended_at is null and s.started_at > :cutoff
+				""")
+				.param("studentId", studentId)
+				.param("cutoff", Timestamp.from(cutoff))
+				.query((rs, rowNum) -> new StudentLiveSessionResponse(
+						rs.getObject("id", UUID.class),
+						rs.getObject("course_id", UUID.class),
+						rs.getObject("lesson_id", UUID.class),
+						rs.getString("title"),
+						rs.getString("teacher_name"),
+						rs.getTimestamp("started_at").toInstant()))
+				.optional();
 	}
 
 	private static SessionRow mapSession(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {

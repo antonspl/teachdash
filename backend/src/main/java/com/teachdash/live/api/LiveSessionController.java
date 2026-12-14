@@ -17,7 +17,6 @@ import com.teachdash.live.api.dto.LiveSessionResponse;
 import com.teachdash.live.api.dto.StartLiveSessionRequest;
 import com.teachdash.live.domain.LiveSessionService;
 
-// STUB: every endpoint answers 501; pass 2 rewrites the class
 @RestController
 class LiveSessionController {
 

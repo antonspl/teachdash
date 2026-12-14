@@ -11,7 +11,6 @@ import org.springframework.web.bind.annotation.RestController;
 import com.teachdash.live.api.dto.StudentLiveSessionResponse;
 import com.teachdash.live.domain.LiveSessionService;
 
-// STUB: the endpoint answers 501; pass 2 rewrites the class
 @RestController
 class StudentLiveSessionController {
 
