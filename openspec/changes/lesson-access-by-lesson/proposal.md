@@ -10,6 +10,7 @@ Issue #550. The engineer's decisions are only what the issue says; the main agen
 | 2 | Endpoint? | `GET /api/teacher/courses/{courseId}/lessons/{lessonId}/students` returns 200, an unpaginated array of `{id, name, open, openedAt}` and no other property, one item per student assigned to the caller's course, ordered by name as `course-assignment` R2 (as student-enrolment R2), then by id. `openedAt` is null when closed. No assigned students gives an empty array. |
 | 3 | Errors and checks? | 404 `NOT_FOUND` with no `errors` property and no leaked names or titles for a foreign, unknown or malformed course or lesson id, and for a lesson of another course (also another course of the same teacher). Order as `lesson-access` R2 and `course-assignment` R2: role 403 `FORBIDDEN`, deactivated or no session 401 `UNAUTHENTICATED`, malformed id 404, course and lesson 404. No CSRF check on a GET. Responses carry a `Cache-Control` containing `no-store`. |
 | 4 | Used by? | #504 (start dialog) and #606 ui-live-group-shortcut. |
+| 5 | D5: the approved test `ListLessonStudentsTest` fails `spotlessCheck` (CI backend job) at `} else {`. Change it? | Yes, a whitespace-only spotless wrap (`}` and `else {` on separate lines); no assertion or THEN changes. Tests gate re-requested with a fresh reviewer (reapproval). Decided by the main agent on the engineer's delegation (unattended run). |
 
 ## Research angles
 
