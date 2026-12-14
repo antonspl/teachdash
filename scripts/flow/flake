@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# Handles one failed CI run of a PR that looks like a flaky backend test: finds the failed
+# test in the log, comments on the open issue for it or files one in the milestone
+# "01 Run a lesson", then reruns the failed jobs of the run. Prints `issue #<n>` and `RERUN`.
+# Usage: scripts/flow/flake <pr>
+# Exit 0 after the rerun; 1 with a reason for every refusal; 2 for a usage error; 3 with
+# `RETRY could not read <x>` when a gh read keeps failing (including an unreadable CI log).
+# Refuses, with nothing written: no failed run for the PR's branch, a run still in progress,
+# a newest run of another head than the PR's, a run already rerun (attempt above 1), a failed
+# step that is not the step named `Test`, no or several failed tests in the log, the PR diff
+# touching the test's file, the same test failed in an earlier run of the same head, a second
+# call for the same head (marker comment on the issue), and a missing milestone.
+# Writes, in this order: issue comment or issue, the rerun, the marker comment. Writes are
+# never retried; if the rerun fails the issue exists and a re-run of this script finds it.
+# CI text is untrusted: the title is `Flaky test: <name>` with the name reduced to
+# [A-Za-z0-9_.$ -], the log excerpt is a code block, and the body goes in a file.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=lib.sh
+. "$here/lib.sh"
+
+[ $# -eq 1 ] || { echo "usage: scripts/flow/flake <pr>" >&2; exit 2; }
+[[ $1 =~ ^[0-9]+$ ]] || { echo "usage: scripts/flow/flake <pr>" >&2; exit 2; }
+pr=$1
+milestone="01 Run a lesson"
+command -v jq >/dev/null || die "jq is required"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# read_gh <what> <gh args>...: a gh read with retry into $out; exit 3 when it keeps failing.
+# Not called in a command substitution, so the RETRY line and the exit reach the caller.
+out=""
+read_gh() {
+  local what=$1
+  shift
+  out=$(retry gh "$@") || retry_exit "$what"
+}
+
+tab=$'\t'
+
+# Extracts the failed tests of a Gradle log as `<Class>.<method>` lines (the simple class name).
+failed_tests() {
+  sed -E "s/^[^${tab}]*${tab}[^${tab}]*${tab}[^ ]* //" |
+    sed -nE 's/^([A-Za-z0-9_.$]+) > ([A-Za-z0-9_$]+)[^ ]*.* FAILED$/\1 \2/p' |
+    awk '{ n = split($1, p, "."); print p[n] "." $2 }' | sort -u
+}
+
+read_gh "the pull request" pr view "$pr" --json headRefOid,headRefName
+pr_json=$out
+head=$(jq -r .headRefOid <<<"$pr_json")
+branch=$(jq -r .headRefName <<<"$pr_json")
+[ -n "$head" ] && [ "$head" != null ] || die "PR #$pr has no head commit"
+
+read_gh "the CI runs" run list --workflow ci.yml --branch "$branch" --event pull_request \
+  --json databaseId,status,conclusion,headSha,createdAt
+runs=$out
+run_line=$(jq -r 'sort_by([.createdAt, .databaseId]) | reverse | .[0] // empty
+  | [.databaseId, .status, (.conclusion // ""), .headSha] | @tsv' <<<"$runs")
+[ -n "$run_line" ] || die "no CI run for the branch of PR #$pr"
+IFS=$'\t' read -r run status conclusion run_head <<<"$run_line"
+[ "$status" = completed ] || die "run $run is still $status, wait for it"
+[ "$conclusion" = failure ] || die "run $run did not fail ($conclusion), nothing to rerun"
+[ "$run_head" = "$head" ] || die "run $run is of ${run_head:0:7}, not the PR head ${head:0:7}, wait for the run of the head"
+
+read_gh "the CI run" run view "$run" --json attempt,jobs
+view=$out
+attempt=$(jq -r '.attempt // 1' <<<"$view")
+[ "$attempt" -le 1 ] || die "run $run is already rerun (attempt $attempt)"
+other_steps=$(jq -r '[.jobs[] | .steps[]? | select(.conclusion == "failure") | .name] | map(select(. != "Test")) | join(", ")' <<<"$view")
+[ -z "$other_steps" ] || die "a failed step is not a test step ($other_steps): no rerun for build, lint or infrastructure failures"
+test_steps=$(jq -r '[.jobs[] | .steps[]? | select(.conclusion == "failure" and .name == "Test")] | length' <<<"$view")
+[ "$test_steps" -gt 0 ] || die "no failed Test step in run $run"
+
+read_gh "the CI log" run view "$run" --log-failed
+log=$out
+[ -n "$log" ] || retry_exit "the CI log"
+tests=$(failed_tests <<<"$log")
+[ -n "$tests" ] || die "no failed test found in the log of run $run"
+[ "$(wc -l <<<"$tests" | tr -d ' ')" -eq 1 ] || die "several tests failed ($(tr '\n' ' ' <<<"$tests")): not a single flake"
+name=$(printf '%s' "$tests" | tr -cd 'A-Za-z0-9_.$ -')
+class=${name%%.*}
+
+read_gh "the PR diff" pr diff "$pr" --name-only
+diff_files=$out
+if awk -v c="$class" '{ n = split($0, p, "/"); f = p[n]; sub(/\.[A-Za-z]+$/, "", f); if (f == c) found = 1 } END { exit found ? 0 : 1 }' <<<"$diff_files"; then
+  die "the PR changes $class, so $name is a deterministic failure, not a flake: fix it"
+fi
+previous=$(jq -r --arg head "$head" --argjson run "$run" '[.[] | select(.headSha == $head and .databaseId != $run and .conclusion == "failure") | .databaseId] | .[0] // empty' <<<"$runs")
+if [ -n "$previous" ]; then
+  read_gh "the CI log" run view "$previous" --log-failed
+  if failed_tests <<<"$out" | grep -qxF -- "$name"; then
+    die "$name also failed in the earlier run $previous of this head: a deterministic failure, not a flake"
+  fi
+fi
+
+# Sets $issue to the open issue whose title holds the test name, or "".
+issue=""
+find_issue() {
+  read_gh "the issues" issue list --state open --search "$name in:title" --json number,title --limit 30
+  issue=$(jq -r --arg n "$name" '[.[] | select(.title | contains($n)) | .number] | .[0] // empty' <<<"$out")
+}
+
+# Excerpt: the failing line and what follows, without backticks or control characters.
+excerpt=$(printf '%s\n' "$log" | sed -E "s/^[^${tab}]*${tab}[^${tab}]*${tab}[^ ]* //" | tr -d '\000-\010\013-\037`' |
+  awk -v n="${name#*.}" 'index($0, n) { on = 1 } on && c < 30 { print substr($0, 1, 300); c++ }')
+body=$work/body.md
+{
+  printf 'CI run %s of PR #%s (head %s) failed in the Test step.\n\n' "$run" "$pr" "${head:0:7}"
+  # shellcheck disable=SC2016 # the backticks are the code fence
+  printf '```\n%s\n```\n' "$excerpt"
+} >"$body"
+
+find_issue
+if [ -n "$issue" ]; then
+  read_gh "the issue" issue view "$issue" --json comments
+  marker_count=$(jq -r --arg m "flake-rerun: head $head" '[.comments[].body | select(contains($m))] | length' <<<"$out")
+  [ "$marker_count" -eq 0 ] || die "already rerun for head ${head:0:7} (see issue #$issue)"
+  "$here/issue-comment" "$issue" "$body" >/dev/null
+else
+  read_gh "the milestones" api "repos/{owner}/{repo}/milestones"
+  jq -e --arg m "$milestone" 'any(.[]; .title == $m)' >/dev/null <<<"$out" ||
+    die "milestone '$milestone' not found: no issue is filed without it"
+  find_issue
+  if [ -n "$issue" ]; then
+    "$here/issue-comment" "$issue" "$body" >/dev/null
+  else
+    url=$(gh issue create --title "Flaky test: $name" --milestone "$milestone" --body-file "$body")
+    issue=${url##*/}
+    [[ $issue =~ ^[0-9]+$ ]] || die "could not read the new issue number from: $url"
+  fi
+fi
+
+gh run rerun "$run" --failed >/dev/null || die "could not rerun run $run; issue #$issue exists, run flake again"
+printf 'issue #%s\nRERUN\n' "$issue"
+
+printf 'flake-rerun: head %s\n' "$head" >"$work/marker.md"
+"$here/issue-comment" "$issue" "$work/marker.md" >/dev/null ||
+  echo "warning: the rerun marker was not posted to issue #$issue" >&2

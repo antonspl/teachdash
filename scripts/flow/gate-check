@@ -477,14 +477,13 @@ if [ "$gate" = tests ] && [ "$ws_only" = 0 ]; then
       pass "tests union ${union_s:0:7}..${head:0:7} ($union_n requests)"
     fi
   fi
-  red_re='^([0-9]+) failing, all new$'
   if [ -z "$reapproval" ]; then
     if [ "$earlier_approval" = 1 ] && [ -n "$changed_tests" ]; then
       fail "re-approval needed: the request range modifies or deletes a test file approved earlier (${changed_tests% }); set reapproval to \"$reapproval_text\" with the request range (a red field alone is not accepted)"
     elif [ "$earlier_approval" = 1 ] && [ "$range_ok" = 0 ]; then
       fail "re-approval needed: an earlier tests approval exists and the request range is not usable, so new tests cannot be told from changed ones"
     elif [ -n "$red_text" ]; then
-      if [[ $red_text =~ $red_re ]] && [ $((10#${BASH_REMATCH[1]})) -gt 0 ]; then
+      if [[ $red_text =~ $RED_RE ]] && [ $((10#${BASH_REMATCH[1]})) -gt 0 ]; then
         pass "the reviewer report has a red proof ($red_text)"
       else
         fail "red is \"$red_text\", not \"<n> failing, all new\" with n above 0"

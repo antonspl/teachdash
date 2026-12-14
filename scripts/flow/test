@@ -1929,6 +1929,43 @@ if [ "$have_jq" = 1 ]; then
   rm -rf "$rep/old"
   rm -f "$rep"/*.md
 
+  # report-lint reads the findings block with the same parser as gate-check: the same cases
+  # give the same reason (E3).
+  rl_cases=(
+    "$gc_ok_json"
+    '{"head":"zzz","sources_skipped":"none","findings":[],"questions":[],"closes":[]}'
+    '{"head":"'"$gc_h"'","findings":[],"questions":[],"closes":[]}'
+    '{"head":"'"$gc_h"'","sources_skipped":"none","findings":[{"id":"F1","severity":"low","mark":"maybe","class":"x"}],"questions":[],"closes":[]}'
+    '{"head":"'"$gc_h"'", '
+    '[]'
+  )
+  rl_i=0
+  for rl_json in "${rl_cases[@]}"; do
+    rl_i=$((rl_i + 1))
+    gc_raw code-gate-reviewer-1.md "$rl_json"
+    out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+    gate_reason=$(printf '%s\n' "$out" | sed -nE 's/^.*UNPARSEABLE code-gate-reviewer-1.md: (.*)$/\1/p' | head -n 1)
+    lint_out=$("$here/report-lint" "$rep/code-gate-reviewer-1.md" 2>&1)
+    lint_rc=$?
+    lint_reason=${lint_out#"$rep/code-gate-reviewer-1.md: "}
+    if [ -z "$gate_reason" ]; then
+      check "report-lint matches parse_report: case $rl_i parses in both" "0 " "$lint_rc $lint_out"
+    else
+      check "report-lint matches parse_report: case $rl_i has the same reason" "1 $gate_reason" "$lint_rc $lint_reason"
+    fi
+  done
+  printf '%s\n' 'no block here' >"$rep/code-gate-reviewer-1.md"
+  gc_raw code-gate-reviewer-2.md "$gc_ok_json"
+  lint_out=$("$here/report-lint" "$rep/code-gate-reviewer-2.md" "$rep/code-gate-reviewer-1.md" 2>&1)
+  lint_rc=$?
+  check "report-lint: one bad file of two fails and names that file only" "1 $rep/code-gate-reviewer-1.md: no findings block" "$lint_rc $lint_out"
+  lint_out=$("$here/report-lint" "$rep/missing.md" 2>&1)
+  lint_rc=$?
+  check "report-lint: a missing file is a problem" "1 $rep/missing.md: empty file" "$lint_rc $lint_out"
+  "$here/report-lint" >/dev/null 2>&1
+  check "report-lint: no argument is a usage error" 2 $?
+  rm -f "$rep"/*.md
+
   # The CI wait never sleeps past FLOW_CI_WAIT (F26): 60 s is 2 sleeps, 59 s is 1, 29 s is 0.
   mkdir -p "$work/fakesleep"
   # shellcheck disable=SC2016
@@ -2974,6 +3011,218 @@ ic_refused "a wrong argument count"
 ic_run 574 "$ic/body.md"
 check "issue-comment: an issue number posts with --body-file" "0 issue comment 574 --body-file $ic/body.md" "$ic_rc $(cat "$ic/log")"
 check "issue-comment: prints the comment URL" "https://github.com/o/r/issues/574#issuecomment-1" "$ic_out"
+
+# flake: fake gh over a fixture directory ($FK); every call is logged to $FK/calls.
+fk=$work/fk
+mkdir -p "$fk/bin"
+cat >"$fk/bin/gh" <<'SH'
+#!/bin/bash
+echo "$*" >>"$FK/calls"
+fail_once() { # a flag file with a count: fail that many times
+  local f=$FK/fail-$1 n
+  [ -f "$f" ] || return 1
+  n=$(cat "$f")
+  [ "$n" -gt 0 ] || return 1
+  echo $((n - 1)) >"$f"
+  return 0
+}
+case "$1 $2" in
+  "pr view") fail_once prview && exit 1; cat "$FK/pr.json" ;;
+  "run list") cat "$FK/runs.json" ;;
+  "pr diff") cat "$FK/diff.txt" ;;
+  "run view")
+    if [ "$4" = --log-failed ] || [ "$3" = --log-failed ]; then
+      fail_once log && exit 1
+      cat "$FK/log-$3.txt" 2>/dev/null || exit 1
+    else
+      cat "$FK/view-$3.json"
+    fi ;;
+  "run rerun") fail_once rerun && exit 1; echo "$3" >>"$FK/reruns" ;;
+  "api repos/{owner}/{repo}/milestones") cat "$FK/milestones.json" ;;
+  "issue list") cat "$FK/issues.json" ;;
+  "issue view") if [ -f "$FK/comments-$3" ]; then jq -Rs '{comments: [{body: .}]}' "$FK/comments-$3"; else echo '{"comments":[]}'; fi ;;
+  "issue create")
+    while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" "$FK/create-body"; [ "$1" = --title ] && printf '%s' "$2" >"$FK/create-title"; shift; done
+    jq '. + [{"number": 900, "title": "'"$(cat "$FK/create-title")"'"}]' "$FK/issues.json" >"$FK/issues.new" && mv "$FK/issues.new" "$FK/issues.json"
+    echo "https://github.com/o/r/issues/900" ;;
+  "issue comment")
+    num=$3
+    while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cat "$2" >>"$FK/comments-$num"; shift; done ;;
+  "api repos/{owner}/{repo}/issues/"*) echo false ;;
+  *) exit 1 ;;
+esac
+SH
+chmod +x "$fk/bin/gh"
+fk_head=1111111111111111111111111111111111111111
+fk_other=2222222222222222222222222222222222222222
+fk_log=$'backend\tTest\t2026-01-01T00:00:00Z com.x.LessonServiceTest > startsLesson() FAILED\nbackend\tTest\t2026-01-01T00:00:01Z     java.lang.AssertionError: expected 1 @alice see #99 ``` end\n'
+fk_reset() {
+  rm -f "$fk"/calls "$fk"/reruns "$fk"/fail-* "$fk"/comments-* "$fk"/create-* "$fk"/log-*
+  printf '{"headRefOid":"%s","headRefName":"feat"}\n' "$fk_head" >"$fk/pr.json"
+  printf '[{"databaseId":50,"status":"completed","conclusion":"failure","headSha":"%s","createdAt":"2026-01-01T00:00:00Z"}]\n' "$fk_head" >"$fk/runs.json"
+  printf '{"attempt":1,"jobs":[{"name":"backend","conclusion":"failure","steps":[{"name":"Set up job","conclusion":"success"},{"name":"Test","conclusion":"failure"}]}]}\n' >"$fk/view-50.json"
+  printf '%s' "$fk_log" >"$fk/log-50.txt"
+  printf 'backend/src/main/java/Other.java\n' >"$fk/diff.txt"
+  printf '[{"title":"01 Run a lesson","number":3}]\n' >"$fk/milestones.json"
+  printf '[]\n' >"$fk/issues.json"
+  : >"$fk/calls"
+}
+fk_run() {
+  fk_out=$(FK=$fk PATH="$fk/bin:$PATH" "$here/flake" "$@" 2>&1)
+  fk_rc=$?
+}
+fk_writes() { grep -cE '^(issue create|issue comment|run rerun|pr edit)' "$fk/calls" | tr -d ' '; }
+fk_refused() { # label, rc, text
+  check "flake refuses $1: exit and no write" "$2 0" "$fk_rc $(fk_writes)"
+  check "flake refuses $1: says why" 1 "$(printf '%s\n' "$fk_out" | grep -cE -- "$3")"
+}
+
+if [ "$have_jq" = 1 ]; then
+  fk_reset
+  printf '[{"number":77,"title":"Flaky test: LessonServiceTest.startsLesson"}]\n' >"$fk/issues.json"
+  fk_run 684
+  check "flake finds the test and comments" "0 2 1" "$fk_rc $(grep -c '^issue comment 77 --body-file' "$fk/calls") $(grep -c 'LessonServiceTest.startsLesson in:title' "$fk/calls")"
+  check "flake reruns failed jobs" "50" "$(cat "$fk/reruns")"
+  check "flake prints the issue number and RERUN" $'issue #77\nRERUN' "$fk_out"
+  check "flake posts the rerun marker for the head" 1 "$(grep -c "flake-rerun: head $fk_head" "$fk/comments-77")"
+  check "flake creates no issue when one is found" 0 "$(grep -c '^issue create' "$fk/calls")"
+  check "flake never retries a write" 1 "$(grep -c '^run rerun' "$fk/calls")"
+
+  fk_reset
+  fk_run 684
+  check "flake creates an issue in the milestone" "0 1" "$fk_rc $(grep -c -- '^issue create --title Flaky test: LessonServiceTest.startsLesson --milestone 01 Run a lesson --body-file' "$fk/calls")"
+  check "flake creates an issue: prints it and reruns" $'issue #900\nRERUN 50' "$fk_out $(cat "$fk/reruns")"
+  check "flake title has no # and no mention" "Flaky test: LessonServiceTest.startsLesson" "$(cat "$fk/create-title")"
+  check "flake body holds CI text as a code block via a body file" "1 1 1 0" "$(grep -c '^```$' "$fk/create-body" | awk '{ print ($1 == 2) }') $(grep -c 'expected 1 @alice see #99' "$fk/create-body") $(awk '/^```$/ { f = !f; next } f && /@alice/ { found = 1 } END { print found + 0 }' "$fk/create-body") $(grep -c -- '--body ' "$fk/calls")"
+
+  fk_reset
+  printf '[{"title":"02 Other","number":4}]\n' >"$fk/milestones.json"
+  fk_run 684
+  fk_refused "a missing milestone" 1 "milestone '01 Run a lesson' not found"
+
+  fk_reset
+  printf '[]\n' >"$fk/runs.json"
+  fk_run 684
+  fk_refused "no run" 1 "no CI run"
+  fk_reset
+  printf '[{"databaseId":50,"status":"completed","conclusion":"success","headSha":"%s","createdAt":"2026-01-01T00:00:00Z"}]\n' "$fk_head" >"$fk/runs.json"
+  fk_run 684
+  fk_refused "no failed run" 1 "did not fail"
+  fk_reset
+  printf '[{"databaseId":50,"status":"in_progress","conclusion":null,"headSha":"%s","createdAt":"2026-01-01T00:00:00Z"}]\n' "$fk_head" >"$fk/runs.json"
+  fk_run 684
+  fk_refused "a run in progress" 1 "still in_progress"
+  fk_reset
+  printf '[{"databaseId":50,"status":"completed","conclusion":"failure","headSha":"%s","createdAt":"2026-01-01T00:00:00Z"}]\n' "$fk_other" >"$fk/runs.json"
+  fk_run 684
+  fk_refused "a run of another head" 1 "not the PR head"
+  fk_reset
+  printf '{"attempt":1,"jobs":[{"name":"backend","conclusion":"failure","steps":[{"name":"Check formatting","conclusion":"failure"}]}]}\n' >"$fk/view-50.json"
+  fk_run 684
+  fk_refused "a step that is not a Test step" 1 "not a test step"
+  fk_reset
+  printf '{"attempt":1,"jobs":[{"name":"backend","conclusion":"failure","steps":[{"name":"Test","conclusion":"failure"}]},{"name":"e2e","conclusion":"failure","steps":[{"name":"Start the stack","conclusion":"failure"}]}]}\n' >"$fk/view-50.json"
+  fk_run 684
+  fk_refused "a Test failure next to an infrastructure failure" 1 "not a test step"
+  fk_reset
+  printf '{"attempt":2,"jobs":[{"name":"backend","conclusion":"failure","steps":[{"name":"Test","conclusion":"failure"}]}]}\n' >"$fk/view-50.json"
+  fk_run 684
+  fk_refused "a run already rerun (attempt 2)" 1 "already rerun"
+  fk_reset
+  rm -f "$fk/log-50.txt"
+  fk_run 684
+  check "flake refuses an unreadable log: exit 3 RETRY and no write" "3 0 1" "$fk_rc $(fk_writes) $(printf '%s\n' "$fk_out" | grep -c '^RETRY could not read the CI log')"
+  fk_reset
+  : >"$fk/log-50.txt"
+  fk_run 684
+  check "flake refuses an empty log: exit 3 RETRY and no write" "3 0" "$fk_rc $(fk_writes)"
+  fk_reset
+  printf 'backend/src/test/java/com/x/LessonServiceTest.java\n' >"$fk/diff.txt"
+  fk_run 684
+  fk_refused "a PR diff that touches the test" 1 "deterministic failure"
+  fk_reset
+  printf '[{"databaseId":50,"status":"completed","conclusion":"failure","headSha":"%s","createdAt":"2026-01-02T00:00:00Z"},{"databaseId":40,"status":"completed","conclusion":"failure","headSha":"%s","createdAt":"2026-01-01T00:00:00Z"}]\n' "$fk_head" "$fk_head" >"$fk/runs.json"
+  printf '%s' "$fk_log" >"$fk/log-40.txt"
+  fk_run 684
+  fk_refused "the same test failing in the previous run of the head" 1 "also failed in the earlier run 40"
+  fk_reset
+  printf 'a\nb\n' >/dev/null
+  printf 'backend\tTest\tt com.x.ATest > a() FAILED\nbackend\tTest\tt com.x.BTest > b() FAILED\n' >"$fk/log-50.txt"
+  fk_run 684
+  fk_refused "two failed tests" 1 "several tests failed"
+  fk_reset
+  printf 'backend\tTest\tt nothing recognisable\n' >"$fk/log-50.txt"
+  fk_run 684
+  fk_refused "a log without a failed test" 1 "no failed test found"
+
+  fk_reset
+  printf '[{"number":77,"title":"Flaky test: LessonServiceTest.startsLesson"}]\n' >"$fk/issues.json"
+  fk_run 684
+  : >"$fk/calls"
+  fk_run 684
+  check "flake refuses a second call for the same head (marker)" "1 0" "$fk_rc $(fk_writes)"
+  check "flake second call says already rerun" 1 "$(printf '%s\n' "$fk_out" | grep -c 'already rerun for head')"
+
+  fk_reset
+  echo 1 >"$fk/fail-rerun"
+  fk_run 684
+  check "flake rerun failure keeps the issue and exits 1" "1 1 1" "$fk_rc $(grep -c '^issue create' "$fk/calls") $(grep -c '^run rerun' "$fk/calls")"
+  : >"$fk/calls"
+  fk_run 684
+  check "rerun failure then re-run finds the issue, no duplicate" "0 0 2 1" "$fk_rc $(grep -c '^issue create' "$fk/calls") $(grep -c '^issue comment 900 --body-file' "$fk/calls") $(grep -c '^run rerun' "$fk/calls")"
+
+  fk_reset
+  echo 2 >"$fk/fail-prview"
+  fk_run 684
+  check "flake read fails twice then passes" "0 1" "$fk_rc $(grep -c '^run rerun' "$fk/calls")"
+  fk_reset
+  echo 9 >"$fk/fail-prview"
+  fk_run 684
+  check "flake persistent read failure exits 3 RETRY, no write" "3 0 1" "$fk_rc $(fk_writes) $(printf '%s\n' "$fk_out" | grep -c '^RETRY could not read the pull request')"
+  fk_run
+  check "flake without an argument is a usage error" 2 "$fk_rc"
+  fk_run x
+  check "flake with a non-number is a usage error" 2 "$fk_rc"
+fi
+
+# Permission patterns: each flow script named below is allowed in both forms (`scripts/flow/x *`
+# and `./scripts/flow/x *`) in the three permission files, and no `gh run rerun` entry exists
+# (the scripts call it inside, behind their refusals). Group 3 adds restack to this list.
+repo_root=$(cd "$here/../.." && pwd)
+perm_scripts="report-lint flake"
+if [ "$have_jq" = 1 ]; then
+  check "permission files: settings.json and opencode.json are valid JSON" "0 0" "$(jq -e . "$repo_root/.claude/settings.json" >/dev/null 2>&1; echo -n "$? "; jq -e . "$repo_root/opencode.json" >/dev/null 2>&1; echo $?)"
+fi
+for perm_script in $perm_scripts; do
+  for perm_form in "scripts/flow/$perm_script" "./scripts/flow/$perm_script"; do
+    check "permissions: settings.json allows '$perm_form *'" 1 "$(grep -cF -- "\"Bash($perm_form *)\"" "$repo_root/.claude/settings.json")"
+    check "permissions: opencode.json allows '$perm_form *'" 1 "$(grep -cF -- "\"resource\": \"$perm_form *\"" "$repo_root/opencode.json")"
+    check "permissions: flow.rules allows '$perm_form'" 1 "$(grep -cF -- "pattern = [\"$perm_form\"]" "$repo_root/.codex/rules/flow.rules")"
+  done
+  check "permissions: flow.rules has a match example for ./scripts/flow/$perm_script" 1 "$(grep -cF -- "match = [\"./scripts/flow/$perm_script" "$repo_root/.codex/rules/flow.rules")"
+  check "permissions: every $perm_script entry is one of the two forms" 0 "$(grep -hF "scripts/flow/$perm_script" "$repo_root/.claude/settings.json" "$repo_root/opencode.json" "$repo_root/.codex/rules/flow.rules" | grep -vcE "(Bash\\(|\"resource\": \"|pattern = \\[\")(\\./)?scripts/flow/$perm_script( \\*)?(\\)|\"|\"\\])|match = \\[\"\\./scripts/flow/$perm_script")"
+done
+check "permissions: no gh run rerun entry in any permission file" 0 "$(grep -cE 'gh run rerun|"run", *"rerun"' "$repo_root/.claude/settings.json" "$repo_root/opencode.json" "$repo_root/.codex/rules/flow.rules" | awk -F: '{ n += $2 } END { print n + 0 }')"
+
+# check-scenario-coverage.sh: an unavailable frontend does not hide the backend MISSING lines (E4).
+if true; then
+  cov=$work/cov
+  mkdir -p "$cov/scripts" "$cov/openspec/specs/web-client" "$cov/openspec/specs/lessons" "$cov/backend/src/test"
+  cp "$here/../check-scenario-coverage.sh" "$cov/scripts/"
+  printf '### Requirement: R\n\n#### Scenario: web-client/R1-S1 a\n' >"$cov/openspec/specs/web-client/spec.md"
+  printf '### Requirement: R\n\n#### Scenario: lessons/R1-S1 b\n\n#### Scenario: lessons/R1-S2 c\n' >"$cov/openspec/specs/lessons/spec.md"
+  printf '@DisplayName("[lessons/R1-S1] b")\n' >"$cov/backend/src/test/BTest.java"
+  cov_out=$("$cov/scripts/check-scenario-coverage.sh" 2>&1)
+  cov_rc=$?
+  check "frontend unavailable still reports backend MISSING: exit 1" 1 "$cov_rc"
+  check "frontend unavailable still reports backend MISSING: the backend line" 1 "$(printf '%s\n' "$cov_out" | grep -cF 'MISSING test for scenario [lessons/R1-S2]')"
+  check "frontend unavailable still reports backend MISSING: frontend not checked" 1 "$(printf '%s\n' "$cov_out" | grep -c 'frontend scenarios not checked')"
+  check "frontend unavailable: the frontend scenario is not reported MISSING" 0 "$(printf '%s\n' "$cov_out" | grep -cF 'MISSING test for scenario [web-client')"
+  printf '@DisplayName("[lessons/R1-S2] c")\n' >>"$cov/backend/src/test/BTest.java"
+  cov_out=$("$cov/scripts/check-scenario-coverage.sh" 2>&1)
+  cov_rc=$?
+  check "frontend unavailable with a covered backend still exits 1" "1 1" "$cov_rc $(printf '%s\n' "$cov_out" | grep -c 'frontend scenarios not checked')"
+fi
 
 echo "flow tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

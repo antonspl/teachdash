@@ -251,12 +251,18 @@ NODE
   fi
 }
 
+# A frontend that cannot be listed does not stop the backend check: the backend scenarios are
+# still reported, the frontend ones are not checked, and the exit status is 1.
 frontend_ids=""
+frontend_unavailable=0
 for id in $ids; do
   if is_frontend_capability "$id"; then
     tmp="$work"
-    collect_frontend_ids "$tmp" || exit 1
-    frontend_ids="$tmp/ids.txt"
+    if collect_frontend_ids "$tmp"; then
+      frontend_ids="$tmp/ids.txt"
+    else
+      frontend_unavailable=1
+    fi
     break
   fi
 done
@@ -298,6 +304,9 @@ pending=0
 frontend_missing=0
 total=0
 for id in $ids; do
+  if [ "$frontend_unavailable" -eq 1 ] && is_frontend_capability "$id"; then
+    continue
+  fi
   total=$((total + 1))
   if ! has_test "$id"; then
     pending_change=$(awk -F'|' -v id="$id" '$1 == id { print $2; exit }' "$pending_file")
@@ -324,6 +333,13 @@ if [ "$missing" -gt 0 ]; then
   if [ "$frontend_missing" -gt 0 ]; then
     echo "For frontend scenarios, also look for a stray test.only: it hides other tests." >&2
   fi
+  if [ "$frontend_unavailable" -eq 1 ]; then
+    echo "frontend scenarios not checked (the frontend test lists could not be read)" >&2
+  fi
+  exit 1
+fi
+if [ "$frontend_unavailable" -eq 1 ]; then
+  echo "frontend scenarios not checked (the frontend test lists could not be read)" >&2
   exit 1
 fi
 if [ "$pending" -gt 0 ]; then

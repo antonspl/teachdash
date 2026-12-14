@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Checks the findings block of review reports with the parser gate-check uses (parse_report).
+# Prints one line `<file>: <problem>` per report that does not parse and exits 1 if there is
+# any; exits 0 and prints nothing when every report parses. No rules beyond parse_report.
+# Usage: scripts/flow/report-lint <report-file>...
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=lib.sh
+. "$here/lib.sh"
+
+[ $# -ge 1 ] || { echo "usage: scripts/flow/report-lint <report-file>..." >&2; exit 2; }
+command -v jq >/dev/null || die "jq is required"
+
+bad=0
+for file in "$@"; do
+  err=$(parse_report "$file" 2>&1 >/dev/null) || {
+    printf '%s: %s\n' "$file" "$(printf '%s\n' "$err" | head -n 1)"
+    bad=1
+  }
+done
+exit "$bad"
