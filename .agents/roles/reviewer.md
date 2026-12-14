@@ -39,7 +39,7 @@ Check:
 - No unrequested changes to the paths the "Rules for every agent" block of `AGENTS.md` protects.
 
 A finding's place is file:line; it names a concrete failure scenario. The report file ends with the `findings` JSON block described below.
-Pass-1 review (tests, stubs and migrations before any production code, the review of the tests gate), every round of it and re-reviews too: the `findings` block also has `red` (`"<n> failing, all new"`), with the number of failing tests, all of them new tests. The delegated tests gate check needs it. Also run `./gradlew spotlessCheck` and record in the report that it is green (or that it is red, as a finding): the formatter is run before the pass-1 commit.
+Pass-1 review (tests, stubs and migrations before any production code, the review of the tests gate), every round of it and re-reviews too: the `findings` block also has `red` (`"<n> failing, all new"`), with the number of failing tests, all of them new tests. The delegated tests gate check needs it. Also record the `spotlessCheck` result the implementer's report states (you run no Gradle; the implementer runs `spotlessApply` and `spotlessCheck` before the pass-1 commit): green is recorded, red is a finding, and a report without it goes under Not checked.
 {{snippet:report-format}}
 
 {{snippet:triage}}
