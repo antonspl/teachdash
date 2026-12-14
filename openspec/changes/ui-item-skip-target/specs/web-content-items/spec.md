@@ -1,0 +1,297 @@
+## MODIFIED Requirements
+
+### Requirement: R1 Items in a part, selection and the editor pane
+
+The lesson page SHALL show each part's items as rows under its head with the part's item count beside its name and its own loading, failed and empty states, keep the selected item in the address as `?item=<id>`, and from 64rem show an editor pane with the item's head and, for a registered type, its editor (R7, R8; below 64rem the outline and the editor are two views). A row is one button with no button inside, showing the type's short name and outline text (R7), wrapping and never truncated.
+
+#### Scenario: web-content-items/R1-S1 Each part lists its items as rows
+- **GIVEN** the lesson "Greetings" with the parts "Vocabulary" (items "Hello, my name is Anna." and "Goodbye!", both theory) and "Dialogues" (no items), and the course language `en`
+- **WHEN** the teacher opens the lesson page at 80rem and wider
+- **THEN** under the head of "Vocabulary" a list named "Items in “Vocabulary”" holds two rows in the order returned, each a `button` with the type icon, the short type name "Theory" and the item text, and the accessible name "Theory, " followed by the text
+- **AND** no row contains a button, and each row is one tab stop
+- **AND** one items request per part is sent
+
+#### Scenario: web-content-items/R1-S2 The part head shows the item count beside the name
+- **GIVEN** the parts "Vocabulary" with 12 items, "Dialogues" with 1 item and "Quiz" with none, and in a second run the UI language `ru`
+- **WHEN** the teacher opens the lesson page
+- **THEN** each head shows its count as muted plain text beside the name, in a sibling of the `h2`, so the heading's text is still the part title: "12 items", "1 item" and "0 items" (the space between the number and the word is U+00A0 in both languages, as in the existing count strings)
+- **AND** in Russian the counts read «12 элементов», «1 элемент» and «0 элементов», and 2 reads «2 элемента»
+- **AND** the count is not a live region and the head shows no badge
+
+#### Scenario: web-content-items/R1-S3 A row shows the first non-blank line and wraps it
+- **GIVEN** a part with an item whose text is "\n\nЙогурт и ёмкость: Съешьте ещё этих мягких французских булок\nSecond line" and an item whose text is one 200-letter Cyrillic word, at 360 CSS px and at 80rem and wider
+- **WHEN** the teacher opens the lesson page
+- **THEN** the first row shows only "Йогурт и ёмкость: Съешьте ещё этих мягких французских булок", shown as written (no Markdown) and wrapped over as many lines as it needs, never clamped or ended with an ellipsis, and the icon and the type name sit on its first line
+- **AND** the second row shows the whole 200-letter word wrapped, and the page has no horizontal scroll at 360 CSS px
+
+#### Scenario: web-content-items/R1-S4 An item of another type is shown as "Other"
+- **GIVEN** a part whose items include one of the type `gap-fill`, and in a second run the UI language `ru`
+- **WHEN** the teacher opens the lesson page
+- **THEN** the row has an empty icon slot and the short type name "Other" («Другое»), and no text line when its payload holds no `text`
+- **AND** choosing it opens the editor with the heading "Other item" («Другой элемент») and no body: no sunken box is drawn, since an empty box could pass for an input, and the pane shows the head alone
+
+#### Scenario: web-content-items/R1-S5 A part whose items are loading shows "Loading…"
+- **GIVEN** the items request of "Vocabulary" is held and the one of "Dialogues" answers
+- **WHEN** the teacher opens the lesson page
+- **THEN** the body of "Vocabulary" shows the muted text "Loading…" with `aria-busy="true"` and no rows, no count and no "Add item" button, and its head shows its actions
+- **AND** "Dialogues" shows its rows and its count at once, and the page is not disabled as a whole
+
+#### Scenario: web-content-items/R1-S6 A part whose items could not be loaded can retry
+- **GIVEN** the items request of "Vocabulary" fails with a server error and the one of "Dialogues" answers
+- **WHEN** the teacher opens the lesson page, and then presses "Try again" after the backend recovers
+- **THEN** the body of "Vocabulary" shows an alert "The items could not be loaded." (Russian «Не удалось загрузить элементы.») with a secondary "Try again" button, no rows, no count and no "Add item", and its head shows its actions
+- **AND** "Dialogues" is unaffected
+- **AND** after "Try again" the rows, the count and "Add item" of "Vocabulary" are shown, and when focus was on "Try again" it moves to that part's "Add item"
+
+#### Scenario: web-content-items/R1-S7 An empty part shows its text and "Add item"
+- **GIVEN** the items request of "Dialogues" answers an empty list
+- **WHEN** the teacher opens the lesson page
+- **THEN** the part shows the text "No items yet. Use the button below to add the first one." (Russian «Элементов пока нет. Добавьте первый элемент кнопкой ниже.») and then the quiet button "Add item", with no list
+- **AND** its count reads "0 items" and its head shows its actions
+
+#### Scenario: web-content-items/R1-S8 A row in its default state
+- **GIVEN** a part with three items and no item selected
+- **WHEN** the teacher opens the lesson page at 80rem and wider
+- **THEN** each row has the surface fill, a divider edge and no `aria-current`, the rows are the same distance apart, and the type names line up in one column
+
+#### Scenario: web-content-items/R1-S9 A row under the pointer turns sunken
+- **GIVEN** a device that can hover and a row that is not selected
+- **WHEN** the pointer is over the row
+- **THEN** its fill is the sunken surface, and the selected row's fill does not change on hover (R1-S11)
+
+#### Scenario: web-content-items/R1-S10 A row being pressed shows the pressed fill
+- **GIVEN** a row that is not selected
+- **WHEN** the mouse button is held down on it
+- **THEN** its fill is the neutral background colour, and after the button is released off the row (a release on the row chooses it, R1-S15) the row shows the hover fill again when hovered
+
+#### Scenario: web-content-items/R1-S11 The selected row at 64rem and wider
+- **GIVEN** the lesson page at 64rem and wider with a row selected
+- **WHEN** the page is shown
+- **THEN** that row alone has `aria-current="true"`, the accent-subtle fill, a 3px accent bar over its left edge and an accent type icon
+- **AND** no other row has any of these
+
+#### Scenario: web-content-items/R1-S12 A focused row shows the focus ring
+- **GIVEN** a row that is not selected
+- **WHEN** it receives keyboard focus
+- **THEN** it shows the outer focus ring (`:focus-visible`), clear of the row's edge
+- **AND** the ring reaches out 4px and the rows are `--space-inline` (8px) apart, so the ring clears the neighbouring row by 4px and touches nothing
+
+#### Scenario: web-content-items/R1-S13 A focused selected row keeps its ring clear of the bar
+- **GIVEN** the selected row at 64rem and wider
+- **WHEN** it receives keyboard focus
+- **THEN** the outer ring is shown beside the 3px bar without covering it, and the fill is unchanged
+
+#### Scenario: web-content-items/R1-S14 Phones have no selected row
+- **GIVEN** the lesson page at 360 CSS px, an item chosen and then the back button pressed (R1-S25)
+- **WHEN** the outline is shown again
+- **THEN** no row has `aria-current`, the accent-subtle fill, the bar or an accent icon, and no row has a hover fill
+
+#### Scenario: web-content-items/R1-S15 Choosing a row at 64rem and wider selects it and keeps focus
+- **GIVEN** the lesson page at 80rem and wider with no item selected, and the address `/teacher/courses/c1/lessons/l1`
+- **WHEN** the teacher activates a row with a click, and in a second run with Enter, and in a third run with Space
+- **THEN** in every run the address gets `?item=` and the item's id by replacing the history entry (the history length does not grow), the row is selected (R1-S11) and the editor pane shows the item (R1-S19)
+- **AND** focus is on the row: the page focuses it after the activation (programmatic, so a click shows no ring and is not a keyboard focus source for web-content-structure/R9-S23), because Safari and Firefox on macOS do not focus a clicked button
+
+#### Scenario: web-content-items/R1-S16 A deep link selects the item after the items load
+- **GIVEN** the address `/teacher/courses/c1/lessons/l1?item=i2`, where `i2` is an item of "Dialogues", and the items request of "Dialogues" is held
+- **WHEN** the teacher opens the page at 80rem and wider, and then the request answers
+- **THEN** while held (the id is found in no loaded part and a part is loading), the editor pane shows the muted text "Loading…" and no head
+- **AND** once answered, the row is selected and the editor pane shows its head and body
+
+#### Scenario: web-content-items/R1-S17 An unknown item id is dropped
+- **GIVEN** the address `/teacher/courses/c1/lessons/l1?item=nope`, in a second run an id that belongs to another lesson, and every items request has answered
+- **WHEN** the page is shown at 80rem and wider
+- **THEN** the search string is removed by replacing the history entry, no row is selected and the editor pane shows the prompt of R1-S18, with no message
+- **AND** while the items of any part are still loading or have failed, the id is kept in the address, since it may belong to that part
+
+#### Scenario: web-content-items/R1-S18 With no selection the editor pane shows a prompt
+- **GIVEN** the lesson page at 64rem and wider with no item selected
+- **WHEN** the page is shown
+- **THEN** the editor pane shows the muted text "Select an item to open it here." (Russian «Выберите элемент в списке, чтобы открыть его здесь.») at the top of the pane, not centred, and no head
+- **AND** the pane has the surface fill and a divider on its left edge
+
+#### Scenario: web-content-items/R1-S19 A selected item shows its head and its text read-only
+- **GIVEN** the second of three theory items of "Vocabulary", untitled, with the text "Hello, my name is Anna.", selected at 80rem and wider, in a course whose language is `en`
+- **WHEN** the editor pane is shown
+- **THEN** the head shows the muted type icon, the heading (`h2`, `tabindex="-1"`) "Theory", and the muted line "Item 2 of 3 in “Vocabulary”" (Russian «Элемент 2 из 3 в части «Лексика»»)
+- **AND** below the head, in this order, the pane shows the empty field "Title (optional)", the Theory editor (web-content-items/R7) whose textarea "Text" holds "Hello, my name is Anna.", the footer of web-content-items/R8 with "Save", "Discard" and the note "Saved", and the heading "How students see it" (`h3`) over a read-only sunken box that shows the text through the shared content renderer with `lang="en"` and headings placed from level 4
+- **AND** the head, the form and the box are laid out as R3-S27 and R3-S31 say for the editor's width
+- **AND** the pane is named "Item" and its Up, Down and Delete buttons are specified in web-content-items/R3
+
+#### Scenario: web-content-items/R1-S20 An item with no title is headed by its type name
+- **GIVEN** an item whose `title` is null, of the type `theory`, and in a second run of an unknown type, UI language `en`, and in a third run `ru`
+- **WHEN** it is selected
+- **THEN** the heading reads "Theory" in the first run, "Other item" in the second and «Теория» in the third, and the same string is the name used in the button names and the delete dialog
+
+#### Scenario: web-content-items/R1-S21 A long title wraps and is never truncated
+- **GIVEN** an item with a 200-letter Cyrillic title and in a second run a 40-letter word with no spaces, at 80rem and wider
+- **WHEN** the item is selected
+- **THEN** the heading wraps over as many lines as it needs, the position line follows below it, and neither is truncated or ended with an ellipsis
+- **AND** the editor head has no horizontal scroll, and the placement of the buttons is R3-S1 or R3-S2 by the width
+
+#### Scenario: web-content-items/R1-S22 The item text is shown in the course language and as safe content
+- **GIVEN** the UI language `en` and a theory item whose text holds `**bold**` and a formula, in a course with the instruction language `ru` and the target language `en`; in a second run a course with the instruction language `ru` and no target language; in a third run the UI language `ru` and the course request failed
+- **WHEN** the item is selected
+- **THEN** in the first run the Title field, the textarea and the root of the "How students see it" box carry `lang="en"` (the target language), and the type's `Editor` and `View` receive `en` as `lang`
+- **AND** in the second run they carry `lang="ru"` and receive `ru` (the instruction language), and in the third run they carry the UI language `ru`
+- **AND** the box renders the text as in web-content-items/R4 and R5 and holds nothing that can be typed into, and the labels, the footer and the other UI text carry the UI language
+
+#### Scenario: web-content-items/R1-S23 The lesson page has three panes from 64rem
+- **GIVEN** the lesson page at 1280 CSS px, then at 1024 CSS px
+- **WHEN** the page is shown with an item selected
+- **THEN** at 1280 the tree, the outline and the editor pane sit side by side, the editor pane has the rest of the width and stays in view while the outline scrolls (sticky, the height of the viewport, scrolling its own content)
+- **AND** at 1024 the tree is the drawer of web-content-structure/R9-S11, and the outline and the editor pane sit side by side, with no horizontal scroll
+
+#### Scenario: web-content-items/R1-S24 On phones a row opens the editor view
+- **GIVEN** the lesson page at 360 CSS px with the outline shown
+- **WHEN** the teacher taps a row
+- **THEN** the address gets `?item=` and the item's id by adding a history entry, the outline is replaced by the editor view, the title bar keeps the lesson `h1` and the course parent line, and its back button is named "Back: " followed by the lesson title
+- **AND** the editor view shows the head and the text (R3-S3 gives the head's placement) and focus is on the item's heading
+- **AND** the editor pane and the outline are never shown together below 64rem
+
+#### Scenario: web-content-items/R1-S25 On phones back returns to the outline and the open row
+- **GIVEN** the editor view of an item opened from the outline by a tap at 360 CSS px, the tap having pushed an entry that carries the page's marker in its state
+- **WHEN** the teacher presses the title bar's back button, and in a second run the browser's Back
+- **THEN** in both runs the outline is shown, the `?item` search string is gone, and focus is on the row of the item that was open
+- **AND** the back button goes back one history entry because the current entry carries the marker (the history length does not grow), so the browser's Forward would reopen the item
+
+#### Scenario: web-content-items/R1-S26 A deep link on phones opens the editor view and back reaches the outline
+- **GIVEN** the address `/teacher/courses/c1/lessons/l1?item=i2` opened directly at 360 CSS px, in a second run with an item that has been deleted in another tab
+- **WHEN** the items have loaded, and the teacher presses the title bar's back button
+- **THEN** the editor view of the item is shown, and the back button shows the outline with `?item` removed by replacing the history entry (the entry carries no marker: a deep link has no previous entry of the page to go back to), and focus is on the row of the item that was open
+- **AND** in the second run, once every part has answered, the id is unknown, so the outline is shown (R1-S17) with no message; before that the editor view shows "Loading…" (R1-S31)
+
+#### Scenario: web-content-items/R1-S27 Items load in Russian, fit a phone and are reachable by keyboard
+- **GIVEN** the UI language `ru`, a part with eight items including a 200-letter Cyrillic text and a 40-letter word, at 360 CSS px, and in a second run at 80rem and wider
+- **WHEN** the teacher opens the lesson page and tabs from the top of the outline
+- **THEN** the list is named «Элементы части «Лексика»», each row reads «Теория, » and its text, the short name «Теория» fits its column without clipping, and the page has no horizontal scroll at 360 CSS px
+- **AND** the tab order at 80rem and wider, with no item selected as in this run, is each part's revealed actions, then its rows in order, then its "Add item", then the next part, and after "Add part" the editor pane's controls; with an item selected the first stop of the outline is the skip link "Go to the item editor" and a second one follows the selected row (R14), and the rest of the order is the same
+
+#### Scenario: web-content-items/R1-S28 The session ends during an items request
+- **GIVEN** a logged-in teacher
+- **WHEN** an items request of a part is answered with 401, and in a second run the list request after an action is
+- **THEN** in every run the session-ended flow of web-auth R6 runs and the login page is shown
+
+#### Scenario: web-content-items/R1-S29 A found item is shown while another part is still loading
+- **GIVEN** the address `/teacher/courses/c1/lessons/l1?item=i2`, where `i2` is an item of "Vocabulary", the items request of "Vocabulary" answered and the one of "Dialogues" held, at 80rem and wider
+- **WHEN** the page is shown
+- **THEN** the row of `i2` is selected and the editor pane shows its head and body, not "Loading…"
+- **AND** "Dialogues" shows its own "Loading…" and the id stays in the address
+
+#### Scenario: web-content-items/R1-S30 An id that cannot be resolved while a part failed is kept
+- **GIVEN** the address `/teacher/courses/c1/lessons/l1?item=i9`, where `i9` is in no loaded part, every items request answered and the one of "Dialogues" failed, at 80rem and wider, and in a second run at 360 CSS px
+- **WHEN** the page is shown
+- **THEN** at 80rem and wider the editor pane shows the prompt of R1-S18 and the id stays in the address, with no row selected
+- **AND** at 360 CSS px the editor view is shown with the title bar's back button named "Back: " followed by the lesson title and the same prompt text as its body, and the back button leads to the outline (replacing the entry, as in R1-S26)
+- **AND** after "Try again" of "Dialogues" brings its items, an `i9` found there is selected, and one not found is dropped (R1-S17)
+
+#### Scenario: web-content-items/R1-S31 The phone editor view shows "Loading…" while the id is unresolved and a part loads
+- **GIVEN** the address `/teacher/courses/c1/lessons/l1?item=i2` opened at 360 CSS px with the items request of the part holding `i2` held
+- **WHEN** the page is shown
+- **THEN** the editor view shows the title bar with the back button named "Back: " followed by the lesson title and the muted text "Loading…" as its body, no head
+- **AND** once the request answers, the head and the body of the item are shown, and the back button works while loading
+
+#### Scenario: web-content-items/R1-S32 A part created after the page loaded shows no items and "Add item"
+- **GIVEN** the lesson page with a loaded part and the teacher adds a part "Quiz" (web-content-structure/R10), the exact-URL mock answering 500 for any items request of the new part
+- **WHEN** the new part appears
+- **THEN** it shows the empty text of R1-S7, the count "0 items", its actions (web-content-structure/R9-S18) and "Add item", and no items request is sent for it
+
+#### Scenario: web-content-items/R1-S33 A renamed or moved part keeps its items and its selected item
+- **GIVEN** the item B of "Vocabulary" selected at 80rem and wider
+- **WHEN** the teacher renames "Vocabulary" to "Words" (web-content-structure/R11), and in a second run moves it down
+- **THEN** its rows, count and the selection are unchanged, the position line reads "Item 2 of 3 in “Words”" after the rename, and no items request is sent for the part
+- **AND** `?item` is unchanged
+
+#### Scenario: web-content-items/R1-S34 Deleting the part that holds the selected item clears the selection
+- **GIVEN** the item B of "Vocabulary" selected at 80rem and wider, and the part delete dialog of "Vocabulary" (web-content-structure/R12) confirmed with 204
+- **WHEN** the part leaves the list
+- **THEN** `?item` is removed by replacing the history entry, no row is selected and the editor pane shows the prompt of R1-S18
+- **AND** the delete dialog's text "The part and everything in it are deleted. This cannot be undone." stays true, the items of the part being deleted with it
+
+#### Scenario: web-content-items/R1-S35 A selected row pressed keeps its fill, a hovered focused row shows the ring
+- **GIVEN** the selected row at 80rem and wider on a device that can hover, and a second row that is not selected
+- **WHEN** the mouse button is held down on the selected row, and in a second run the second row is focused by keyboard with the pointer over it
+- **THEN** in the first run the selected row keeps the accent-subtle fill and the bar (as under hover, R1-S11)
+- **AND** in the second run the row shows the outer focus ring on the sunken hover fill
+
+#### Scenario: web-content-items/R1-S36 Back after the window was narrowed decides by the entry's marker
+- **GIVEN** the lesson page at 1024 CSS px with an item chosen by a row (the entry replaced, no marker, R1-S15), and in a second run an item chosen by a tap at 360 (the entry pushed, with the marker), then the window widened to 1100 and narrowed again
+- **WHEN** the window is narrowed below 64rem (1024 to 768 in the first run) so that the editor view is shown, and the teacher presses the title bar's back button
+- **THEN** in the first run the entry has no marker, so the back button replaces it with the outline address (the history length does not grow), the outline is shown, `?item` is gone, focus is on the row that was open, and the page does not leave the lesson page for the course page
+- **AND** in the second run the entry still carries the marker, so the back button goes back one entry to the outline, as in R1-S25
+- **AND** an entry replaced by a later choice of a row at 64rem and wider carries no marker
+
+#### Scenario: web-content-items/R1-S37 On phones a tapped row focuses the item heading after a picker or a move alert
+- **GIVEN** the lesson page at 360 CSS px with the outline shown and a part with items whose "Add item" was pressed, so its inline panel is open (R2-S7); in a second run a failed move (R3-S11) whose alert was shown in the editor view, and the back button then pressed to the outline
+- **WHEN** the teacher taps a row of that part
+- **THEN** in both runs the editor view of the tapped item is shown as in R1-S24 and focus is on the item's heading, not on `<body>`
+
+#### Scenario: web-content-items/R1-S38 An items request answered 404 reloads the parts list
+- **GIVEN** the parts "Vocabulary", "Words" and "Dialogues" at 80rem and wider, and "Words" deleted in another tab after the parts list answered, so the first items request of "Words" answers 404 `NOT_FOUND`; in a second run the items of "Words" failed with 500, so its alert "The items could not be loaded." with "Try again" is shown (R1-S6), and "Words" then deleted in another tab; in a third run the same with the alert of R3-S12 left by a failed list request after a move; in a fourth run the second run with the whole lesson deleted in another tab, so the parts request answers 404 as well
+- **WHEN** the teacher opens the lesson page, and in the second to fourth runs presses "Try again" of "Words", which answers 404 `NOT_FOUND`
+- **THEN** in the first three runs the parts list is requested again and no longer holds "Words", so "Words" leaves the outline with its alert, and the message "This part no longer exists. The list has been updated." is shown above the list as an alert, as in R3-S28
+- **AND** in the second and third runs focus, which was on "Try again", is on the head of "Dialogues", the next part (else the previous part's head, else "Add part")
+- **AND** in the fourth run the page shows the lesson not-found state of web-content-structure/R9-S6 with focus on its `h1`
+- **AND** in no run is a "Try again" left that can never succeed
+
+#### Scenario: web-content-items/R1-S39 A part found gone by a create or an items request drops the selection of its item
+- **GIVEN** at 80rem and wider the items of "Dialogues" failed (so an id found in no part would be kept, R1-S30), "Words" deleted in another tab, and the item X of "Words" selected with `?item` naming X; in a second run the items A and X of "Words" with A selected, the move of A held, and X then chosen by a row press (R3-S29)
+- **WHEN** the teacher picks "Theory" in the picker of "Words", so the create answers 404 and the parts list no longer holds "Words" (R2-S27), and in the second run the move of A answers 404 and the items request of "Words" after it answers 404 too (R3-S28)
+- **THEN** in both runs `?item` is removed by replacing the history entry, no row is selected and the editor pane shows the prompt of R1-S18, as when a part action finds the part gone (R1-S34)
+- **AND** the id is dropped although "Dialogues" failed, since X belonged to the part that left
+- **AND** when X has unsaved changes (web-content-items/R8; typed after the row press, or during the create), "Words" leaves the outline as above, but the editor pane shows the state of web-content-items/R8-S19 with the typed title and text kept, `?item` still naming X and focus on "Close item", and "Close item" then drops the selection and the id as above and moves focus to the head of the part after "Words", as in web-content-items/R3-S28 (else the previous part's head, else "Add part"), never to `<body>`
+
+## ADDED Requirements
+
+### Requirement: R14 Skip links from the item rows to the editor head
+
+From 64rem, while an item is selected and the editor pane shows its head (also when the item is gone), the lesson page SHALL offer two skip links "Go to the item editor", each visible only while focused: one before the part list, one right after the selected row. Activating a link moves focus to the editor head's title and changes nothing else. With no selection, while the editor loads, when the item is not found and below 64rem there is none.
+
+#### Scenario: web-content-items/R14-S1 The first link is the first stop of the outline and shows only while focused
+- **GIVEN** the lesson page at 80rem and wider with the parts "Vocabulary" (three items, the second selected) and "Dialogues" (one item), the course language `en`
+- **WHEN** the teacher tabs forward from the lesson title into the outline, and in a second run reads the page without focusing the link
+- **THEN** the first stop of the outline is a link named "Go to the item editor" that comes before the first part's head and its revealed actions, and the link is the only one before the part list
+- **AND** while the link is not focused it takes no space and shows nothing (the outline's layout and the position of every other element are the same with and without the link), and while it is focused it is shown over the top of the first part's head with a focus ring, and no other element moves
+
+#### Scenario: web-content-items/R14-S2 Enter on the first link focuses the editor head's title and changes nothing else
+- **GIVEN** the lesson page at 80rem and wider with an item selected (`?item=<id>`), unsaved text in the editor's field, and the focus on the first skip link
+- **WHEN** the teacher presses Enter, and in a second run clicks the link with the mouse
+- **THEN** in both runs focus is on the editor head's title heading, which shows the focus ring, and the link is hidden again
+- **AND** the address and the history length are unchanged (no `#` is added), the selected item and the unsaved text are unchanged, no "Discard changes?" dialog opens and no request is sent
+
+#### Scenario: web-content-items/R14-S3 A second link follows the selected row and Tab from the row reaches it in one press
+- **GIVEN** the lesson page at 80rem and wider with no item selected, and a part "Vocabulary" with three items
+- **WHEN** the teacher activates the second row (R1-S15) and presses Tab, and in a second run presses Enter on the link
+- **THEN** after the press on the row the focus is still on the row, and the first Tab moves focus to a link named "Go to the item editor" inside that row's list item, after the row's button, shown over the start of what follows the row while it is focused, with no other element moving
+- **AND** Enter on that link focuses the editor head's title with the selection, the address and the unsaved text unchanged and no dialog, and a Tab from the title goes to "Up"
+- **AND** the other rows have no such link, so the list item of an unselected row holds only its button
+
+#### Scenario: web-content-items/R14-S4 In a part with 50 items the editor controls are a few presses away
+- **GIVEN** the lesson page at 80rem and wider with a part of 50 items, the item of row 30 selected through `?item=<id>` in one run and by pressing its row in a second run, and the part's rows 31 to 50 below it
+- **WHEN** in the first run the teacher tabs from the top of the page, and in the second run presses Tab from the focused row 30
+- **THEN** in the first run the first skip link is reached before any row, and after Enter on it "Up", "Down" and "Delete" are reached with one, two and three presses of Tab
+- **AND** in the second run the second link is reached with one press of Tab (not 20), and after Enter on it "Up", "Down" and "Delete" are reached with one, two and three presses of Tab
+
+#### Scenario: web-content-items/R14-S5 Choosing another row moves the second link
+- **GIVEN** the lesson page at 80rem and wider with the second row of "Vocabulary" selected, so that a second link follows it, and the part "Dialogues" with two items
+- **WHEN** the teacher selects the first row of "Dialogues", and in a second run closes the item from the editor head
+- **THEN** after the selection the second link follows the first row of "Dialogues" and the list item of the second row of "Vocabulary" holds only its button, and there is exactly one second link on the page and one first link
+- **AND** after the item is closed no skip link is on the page
+
+#### Scenario: web-content-items/R14-S6 No skip link without an editor head to go to
+- **GIVEN** the lesson page at 80rem and wider in each of these runs: no item selected (the prompt is shown), an item selected while its request is still loading, `?item=` with an id no part holds once every part has answered, and a selected item shown at 1023 px wide and at 360 px wide
+- **WHEN** the page is shown and the teacher tabs through the outline
+- **THEN** in every run the page holds no link named "Go to the item editor" and the tab order is the one of R1-S27 without it
+- **AND** in the run where the window is widened from 1000 px to 1100 px with the item selected both links appear, and when narrowed again both disappear
+
+#### Scenario: web-content-items/R14-S7 The links stay while the selected item is gone
+- **GIVEN** the lesson page at 80rem and wider with an item selected that another tab then deleted, so that the editor shows its "no longer exists" state and its head
+- **WHEN** the teacher presses Tab from the top of the outline, and presses Enter on the first link
+- **THEN** the first link is the first stop and focus goes to the head's title, and the head's own buttons and the banner are unchanged
+- **AND** when the selected row is still listed the second link follows it, and when the row is no longer listed there is no second link
+
+#### Scenario: web-content-items/R14-S8 The links read and fit in Russian
+- **GIVEN** the UI language `ru`, the lesson page at 80rem and wider with an item selected, and a part whose name is a 40-letter word
+- **WHEN** the teacher tabs to each of the two links
+- **THEN** each link reads «Перейти к редактору элемента», wraps when the outline column is narrower than the text and is never clipped or truncated, and the page has no horizontal scroll
+- **AND** Enter on either focuses the editor head's title
