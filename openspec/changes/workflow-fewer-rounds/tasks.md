@@ -16,20 +16,29 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 - [ ] 2.2 `scripts/check-scenario-coverage.sh` finishes the backend when the frontend is unavailable (E4). Proof: case "frontend unavailable still reports backend MISSING".
 - [ ] 2.3 `flake` and its permission entries (F4). Proof: cases "flake finds the test and comments", "flake creates an issue in the milestone", "flake reruns failed jobs", and each refusal (no run, in progress, not a `Test` step, other head, unreadable log, PR diff touches the test, second call for the same head, milestone not found), "rerun failure then re-run finds the issue, no duplicate", "title (no `#`, same reduced name as the search) and body hold CI text as a code block via a body file"; the permission-pattern check of 2.1 covers `flake`.
 
-## 3. Role and workflow text: A4, B, C, E2, F1-F3
+## 3. Stacked changes: D (scripts/flow, permissions, hook)
 
-- [ ] 3.1 B1-B3 and the frontend batch: `openspec/workflow.md`, `.agents/orchestrator.md`, `.agents/roles/change-orchestrator.md`, `implementer.md`, `frontend-implementer.md`, `spec-writer.md`, `snippets/triage.md`, `spec-critic.md`, `frontend-spec-critic.md`. Proof: by the diff.
-- [ ] 3.2 C1-C4 and A4: `code-gate-reviewer.md`, `snippets/past-misses-code.md`, `reviewer.md`, `snippets/report-format.md` (sibling grep, `report-lint` line), `spec-writer.md`, `implementer.md`, `frontend-implementer.md` (twins together). Proof: by the diff.
-- [ ] 3.3 E2, F1, F2, F3: `workflow.md` (including the `ci-watch` sentences of the gates paragraph, item (3): the tests-gate `CI expected red (backend)` and "`CI green` is also fine" lines), `orchestrator.md`, `delegated-mode.md` (the park rule agrees with the E1 cap), `change-orchestrator.md`, `.agents/roles/snippets/tooling-change.md`, `.github/pull_request_template.md`. Proof: by the diff.
+- [ ] 3.1 `change-start --base`, state key `base:`, `pr-draft --base`, `gate-check` archived check with the PR's base (D1-D3). Proof: cases "change-start --base branches from origin/base", "change-start --base main refused", "change-start --base own name refused", "change-start --base not on origin refused", "pr-draft --base from the state key", "pr-draft without base still opens against main", "archived check with a non-main base".
+- [ ] 3.2 `scripts/flow/restack` (D4). Proof: cases "restack identical passes and pushes with the exact lease", "restack tree not identical refused, nothing pushed", "restack conflict aborts and resets to the old head", "restack lease rejected", "restack refuses main", "restack refuses another branch", "restack refuses unsynced", "restack refuses a parent that is not an ancestor"; the fake `gh` log shows `pr edit --base main` and the Restack comment; no `--force` and no `+` refspec in the push log.
+- [ ] 3.3 Approval carry in `gate-check` and `gate-status` (D5). Proof: cases "carried approval shows no STALE in gate-status", "carried approval passes gate-check", "a Restack comment is not counted as an approval", "carry through A2's chain".
+- [ ] 3.4 Permission entries for `restack` in `.claude/settings.json`, `opencode.json`, `.codex/rules/flow.rules` (with a match example), and `restack` in `.claude/hooks/gate-approve-guard` (D6, O14). Proof: the permission-pattern check of 2.1 covers `restack` (both forms, no raw `git push --force-with-lease` entry); a case that the hook refuses `restack` from a subagent, if the hook has a test (else by the diff).
 
-## 4. Proofs (PR block "Proofs")
+## 4. Role and workflow text: A4, B, C, D, E2, F1-F3
 
-- [ ] 4.1 Run `scripts/setup-agents`, then `scripts/setup-agents --check`. Proof: no `stale`.
-- [ ] 4.2 Run the whole `scripts/flow/test` (and `shellcheck` on changed scripts if used) and `openspec validate workflow-fewer-rounds --strict`. Proof: output next to the baseline.
+- [ ] 4.1 B1-B3 and the frontend batch: `openspec/workflow.md`, `.agents/orchestrator.md`, `.agents/roles/change-orchestrator.md`, `implementer.md`, `frontend-implementer.md`, `spec-writer.md`, `snippets/triage.md`, `spec-critic.md`, `frontend-spec-critic.md`. Proof: by the diff.
+- [ ] 4.2 C1-C4 and A4: `code-gate-reviewer.md`, `snippets/past-misses-code.md`, `reviewer.md`, `snippets/report-format.md` (sibling grep, `report-lint` line), `spec-writer.md`, `implementer.md`, `frontend-implementer.md` (twins together). Proof: by the diff.
+- [ ] 4.3 E2, F1, F2, F3: `workflow.md` (including the `ci-watch` sentences of the gates paragraph, item (3): the tests-gate `CI expected red (backend)` and "`CI green` is also fine" lines), `orchestrator.md`, `delegated-mode.md` (the park rule agrees with the E1 cap), `change-orchestrator.md`, `.agents/roles/snippets/tooling-change.md`, `.github/pull_request_template.md`. Proof: by the diff.
+
+- [ ] 4.4 D text: `workflow.md`, `orchestrator.md` (Git flow, the `--force-with-lease` bullet), `change-orchestrator.md`, `delegated-mode.md`: only `restack`, by the main agent, may force-push a change's branch; the `base:` state key. Proof: by the diff.
+
+## 5. Proofs (PR block "Proofs")
+
+- [ ] 5.1 Run `scripts/setup-agents`, then `scripts/setup-agents --check`. Proof: no `stale`.
+- [ ] 5.2 Run the whole `scripts/flow/test` (and `shellcheck` on changed scripts if used) and `openspec validate workflow-fewer-rounds --strict`. Proof: output next to the baseline.
 
 ## Done when
 
-- every item A1-A5, B, C, E1-E4, F1-F4 is proven by a named case or the diff;
+- every item A1-A5, B, C, D, E1-E4, F1-F4 is proven by a named case or the diff;
 - `scripts/flow/test` is green and baseline cases are unchanged except where the items change them.
 
 ## Workflow follow-up
@@ -37,4 +46,4 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 - Request the code review gate after independent review and record the proofs in the PR.
 - Archive the change in the same PR after code approval.
 - Mark the PR ready for the final code owner review.
-- After the merge: one unattended backend run and one frontend run, counting tests-gate requests and review rounds (D4); stacked changes continue in #683.
+- After the merge: one unattended backend run and one frontend run, counting tests-gate requests and review rounds (D4).
