@@ -252,6 +252,16 @@ public class LiveSessionRepository {
 				.optional();
 	}
 
+	/** The ids of the sessions on the lesson that are not ended and started after the cutoff. */
+	public List<UUID> findActiveSessionIdsForLesson(UUID lessonId, Instant cutoff) {
+		return jdbc.sql(
+				"select id from live_sessions where lesson_id = :lessonId and ended_at is null and started_at > :cutoff")
+				.param("lessonId", lessonId)
+				.param("cutoff", Timestamp.from(cutoff))
+				.query(UUID.class)
+				.list();
+	}
+
 	/** The active session the student takes part in, with the lesson title and the teacher's name. */
 	public Optional<StudentLiveSessionResponse> findActiveForStudent(UUID studentId, Instant cutoff) {
 		return jdbc.sql("""

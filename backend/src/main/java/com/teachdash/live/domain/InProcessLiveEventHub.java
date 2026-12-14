@@ -192,6 +192,9 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	public void stateChanged(UUID sessionId) {
 		scheduler.execute(() -> {
 			try {
+				if (!streams.containsKey(sessionId)) {
+					return;
+				}
 				LastSent last = lastSent.computeIfAbsent(sessionId, id -> new LastSent());
 				LiveFollowState state;
 				synchronized (last) {
