@@ -372,5 +372,6 @@ public final class SseStream implements AutoCloseable {
 			}
 		}
 		reader.interrupt();
+		client.shutdownNow();
 	}
 }

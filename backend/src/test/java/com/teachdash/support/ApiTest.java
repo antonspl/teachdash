@@ -115,6 +115,7 @@ public abstract class ApiTest {
 				select table_name from information_schema.tables
 				where table_schema = 'public' and table_type = 'BASE TABLE'
 				  and table_name not in ('flyway_schema_history', 'languages')
+				order by table_name
 				""").query(String.class).list();
 		if (!tables.isEmpty()) {
 			jdbc.sql("truncate table " + String.join(", ", tables) + " restart identity cascade")

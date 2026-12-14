@@ -177,6 +177,7 @@ class LiveEventClosingApiTest extends LiveEventApiTest {
 	@DisplayName("[live-lesson/R6-S6] An expired or deleted session sends ended and closes the streams")
 	void anExpiredOrDeletedSessionSendsEndedAndClosesTheStreams() {
 		// given teacher A with an active session started at T with "Anna" and open streams of both
+		Instant startedA = testClock().instant();
 		UUID teacherA = teacher("Teacher A", "a@example.com");
 		Teaching english = teaching(teacherA, "English B1", "Past simple");
 		UUID sessionA = activeSession(english, openStudent(english, "Anna", "anna@example.com"));
@@ -200,13 +201,17 @@ class LiveEventClosingApiTest extends LiveEventApiTest {
 		// then both streams of teacher A's session receive ended with exactly sessionId and endedAt and are closed
 		for (SseStream stream : List.of(aTeacher, aAnna)) {
 			stream.awaitEvent("state");
-			assertEnded(stream.awaitEvent("ended", heartbeats(2)), sessionA);
+			// an expired session ends at started_at plus max-duration (12 hours)
+			assertEquals(startedA.plus(Duration.ofHours(12)),
+					assertEnded(stream.awaitEvent("ended", heartbeats(2)), sessionA));
 			stream.awaitClosed(heartbeats(2));
 		}
 		// and teacher B's stream and "Борис"'s stream receive ended with the same two fields and are closed
 		for (SseStream stream : List.of(bTeacher, bBoris)) {
 			stream.awaitEvent("state");
-			assertEnded(stream.awaitEvent("ended", heartbeats(2)), sessionB);
+			// a deleted session ends at the clock instant of the tick, which has not moved since the deletion
+			assertEquals(startedA.plus(Duration.ofHours(12)),
+					assertEnded(stream.awaitEvent("ended", heartbeats(2)), sessionB));
 			stream.awaitClosed(heartbeats(2));
 		}
 		// and a new stream request on each of the two sessions is 404 NOT_FOUND
