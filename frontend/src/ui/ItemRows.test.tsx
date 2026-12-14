@@ -89,6 +89,13 @@ function Harness() {
                 position: 1,
                 total: 2,
                 lang: 'en',
+                draft: {
+                  title: '',
+                  payload: chosen.payload,
+                  unsaved: false,
+                  setTitle: () => undefined,
+                  setPayload: () => undefined,
+                },
               }
             : { kind: 'prompt' }
         }

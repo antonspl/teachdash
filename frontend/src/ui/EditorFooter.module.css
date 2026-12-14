@@ -1,0 +1,55 @@
+/* The editor footer: surface fill, a divider on its top edge, `--space-group` above and below.
+   From 64rem one row: "Save" and "Discard" `--space-button-gap` apart, then the note
+   `--space-inline` after them, start-aligned, at least `--action-bar-height` high; a long note
+   wraps under the buttons. */
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-inline);
+  min-block-size: var(--action-bar-height);
+  padding-block: var(--space-group);
+  background: var(--color-surface);
+  border-block-start: var(--border-width) solid var(--color-divider);
+}
+
+.buttons {
+  display: flex;
+  gap: var(--space-button-gap);
+}
+
+/* The status note: muted small text, the `check` icon on its first line. */
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-inline);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+  text-wrap: pretty;
+}
+
+.note > svg {
+  flex: none;
+  margin-block-start: calc(
+    (var(--text-small) * var(--line-height-small) - var(--icon-size-small)) / 2
+  );
+}
+
+/* Below 64rem: the note on its own line above the buttons, which share the width (grid items
+   stretch to their tracks). */
+@media (max-width: 63.999rem) {
+  .footer {
+    display: grid;
+  }
+
+  .note {
+    grid-row: 1;
+  }
+
+  .buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}

@@ -1194,7 +1194,7 @@ test('[web-content-items/R1-S18] With no selection the pane shows the muted prom
   expect(text.x - box.x).toBeLessThan(40)
 })
 
-test('[web-content-items/R1-S19] A selected item shows its head and its text in one column of at most the reading width, start-aligned', async ({
+test('[web-content-items/R1-S19] A selected item shows its head, then the empty Title field, the textarea with the text and the footer, in one column of at most the reading width, start-aligned', async ({
   page,
 }) => {
   await openLesson(
@@ -1210,24 +1210,40 @@ test('[web-content-items/R1-S19] A selected item shows its head and its text in 
   const heading = editor.getByRole('heading', { level: 2 })
   await expect(heading).toHaveText('Theory')
   await expect(heading).toHaveAttribute('tabindex', '-1')
-  await expect(editor.getByText('Item 2 of 3 in “Vocabulary”')).toBeVisible()
-  const body = editor.locator('[lang]')
-  await expect(body).toHaveAttribute('lang', 'en')
-  await expect(body).toHaveText('Hello, my name is Anna.')
-  await expect(editor.locator('input, textarea, select, footer')).toHaveCount(0)
-  // the box is sunken and rounded; head and box share one column from the pane's start
-  const boxEl = body.locator('xpath=..')
-  expect(
-    await boxEl.evaluate((el) => getComputedStyle(el).backgroundColor),
-  ).toBe(await tokenColour(page, '--color-surface-sunken'))
+  const position = editor.getByText('Item 2 of 3 in “Vocabulary”')
+  await expect(position).toBeVisible()
+  // below the head, in this order: the empty field "Title (optional)", the Theory editor's
+  // textarea "Text" holding the text, and the footer with "Save", "Discard" and "Saved"
+  const title = editor.getByRole('textbox', { name: 'Title (optional)' })
+  const text = editor.getByRole('textbox', { name: 'Text', exact: true })
+  await expect(title).toHaveValue('')
+  await expect(text).toHaveValue('Hello, my name is Anna.')
+  const save = editor.getByRole('button', { name: 'Save', exact: true })
+  const discard = editor.getByRole('button', { name: 'Discard', exact: true })
+  const note = editor.getByText('Saved', { exact: true })
+  const [p, t, x, s, d, n] = await Promise.all(
+    [position, title, text, save, discard, note].map(
+      async (locator) => (await locator.boundingBox())!,
+    ),
+  )
+  expect(t.y).toBeGreaterThanOrEqual(p.y + p.height)
+  expect(x.y).toBeGreaterThanOrEqual(t.y + t.height)
+  expect(s.y).toBeGreaterThanOrEqual(x.y + x.height)
+  // the footer is one row: Save, Discard, then the note
+  expect(d.x).toBeGreaterThan(s.x + s.width)
+  expect(n.x).toBeGreaterThan(d.x + d.width)
+  expect(Math.abs(d.y - s.y)).toBeLessThan(1)
+  // the head and the form share one column of at most 640px from the pane's start
   const pane0 = (await editor.boundingBox())!
   const head = (await heading.boundingBox())!
-  const box = (await boxEl.boundingBox())!
-  expect(box.width).toBeLessThanOrEqual(640)
-  expect(box.x - pane0.x).toBeLessThanOrEqual(24)
-  expect(head.x).toBeGreaterThan(box.x)
-  expect(head.x + head.width).toBeLessThanOrEqual(box.x + box.width)
-  expect(box.y).toBeGreaterThan(head.y + head.height)
+  const form = (await editor.locator('form').boundingBox())!
+  expect(form.width).toBeLessThanOrEqual(640)
+  expect(form.x - pane0.x).toBeLessThanOrEqual(24)
+  expect(t.x).toBeCloseTo(form.x, 0)
+  expect(x.width).toBeCloseTo(form.width, 0)
+  expect(head.x).toBeGreaterThan(form.x)
+  expect(head.x + head.width).toBeLessThanOrEqual(form.x + form.width)
+  expect(form.y).toBeGreaterThan(head.y + head.height)
   // the type icon sits left of the heading, centred on its first line
   const icon = (await editor.locator('svg').first().boundingBox())!
   expect(icon.x + icon.width).toBeLessThanOrEqual(head.x)
@@ -1277,34 +1293,237 @@ test('[web-content-items/R1-S21] A 200-letter title and a 40-letter word wrap wh
   }
 })
 
-test('[web-content-items/R1-S22] The text is shown under the course language as safe content', async ({
+test('[web-content-items/R1-S22] The Title field and the textarea carry the content language: the target language, else the instruction language, else the UI language', async ({
   page,
 }) => {
-  await mockLesson(page, [
-    item('i1', '**bold** <script>window.__x = 1</script> $x^2$', 1),
-  ])
-  await page.route('**/api/teacher/courses/c1', (route) =>
-    route.fulfill({
-      json: {
-        id: 'c1',
-        title: 'English B1',
-        instructionLanguage: 'ru',
-        targetLanguage: null,
-      },
-    }),
+  const runs = [
+    {
+      course: { instructionLanguage: 'ru', targetLanguage: 'en' },
+      ui: 'en',
+      lang: 'en',
+    },
+    {
+      course: { instructionLanguage: 'ru', targetLanguage: null },
+      ui: 'en',
+      lang: 'ru',
+    },
+    // the course request failed: the UI language stands in
+    { course: undefined, ui: 'ru', lang: 'ru' },
+  ]
+  const typed = '**bold** <script>window.__x = 1</script> $x^2$'
+  for (const run of runs) {
+    await mockLesson(page, [{ ...item('i1', typed, 1), title: 'Hi' }])
+    await page.route('**/api/teacher/courses/c1', (route) =>
+      run.course
+        ? route.fulfill({
+            json: { id: 'c1', title: 'English B1', ...run.course },
+          })
+        : route.fulfill({
+            status: 500,
+            contentType: 'application/problem+json',
+            body: JSON.stringify({ status: 500, code: 'INTERNAL_ERROR' }),
+          }),
+    )
+    await page.evaluate(
+      (lang) => localStorage.setItem('teachdash.lang', lang),
+      run.ui,
+    )
+    await page.goto('/teacher/courses/c1/lessons/l1?item=i1')
+    await expect(page.locator('html')).toHaveAttribute('lang', run.ui)
+    const editor = editorOf(page)
+    const bundle = run.ui === 'ru' ? ru : en
+    const title = editor.getByRole('textbox', {
+      name: bundle.items.editor.titleLabel,
+    })
+    const text = editor.getByRole('textbox', {
+      name: bundle.items.theory.textLabel,
+      exact: true,
+    })
+    await expect(title).toHaveAttribute('lang', run.lang)
+    await expect(text).toHaveAttribute('lang', run.lang)
+    // the text is edited as written: nothing in it is rendered or run
+    await expect(text).toHaveValue(typed)
+    await expect(editor.locator('strong, .katex')).toHaveCount(0)
+    expect(await page.evaluate(() => '__x' in window)).toBe(false)
+    // the labels, the footer and the other UI text carry the UI language
+    expect(
+      await editor.evaluate((el) =>
+        [...el.querySelectorAll('[lang]')].map((node) => node.tagName),
+      ),
+    ).toEqual(['INPUT', 'TEXTAREA'])
+    expect(
+      await editor
+        .locator('label, footer')
+        .evaluateAll((nodes) =>
+          nodes.map(
+            (node) => node.closest('[lang]') === document.documentElement,
+          ),
+        ),
+    ).toEqual([true, true, true])
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  }
+})
+
+// The Theory editor (R7-S10) and the footer (R8-S1) at 80rem and wider, at 360 and in Russian.
+const editorRuns = [
+  { width: 1280, ui: 'en' },
+  { width: 360, ui: 'en' },
+  { width: 1280, ui: 'ru' },
+] as const
+
+async function openEditor(page: Page, width: number, ui: string) {
+  await mockLesson(page, [{ ...item('i1', 'Hello', 1), title: 'Greetings' }])
+  await page.setViewportSize({ width, height: 800 })
+  await page.evaluate(
+    (lang) => localStorage.setItem('teachdash.lang', lang),
+    ui,
   )
   await page.goto('/teacher/courses/c1/lessons/l1?item=i1')
-  const body = pane(page).locator('[lang]')
-  await expect(body).toHaveAttribute('lang', 'ru')
-  await expect(body.locator('strong')).toHaveText('bold')
-  await expect(body.locator('.katex')).toHaveCount(1)
-  await expect(body.locator('script')).toHaveCount(0)
-  expect(await page.evaluate(() => 'x' in window && '__x' in window)).toBe(
-    false,
-  )
-  await expect(
-    pane(page).locator('input, textarea, [contenteditable]'),
-  ).toHaveCount(0)
+  await expect(page.locator('html')).toHaveAttribute('lang', ui)
+  const editor = editorOf(page)
+  await expect(editor.getByRole('heading', { level: 2 })).toBeVisible()
+  return editor
+}
+
+test('[web-content-items/R7-S10] The Theory editor is a native textarea "Text" of 12 rows, resized vertically, in the body font, that keeps what is typed and pasted', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const pasted = 'ё'.repeat(150) + 'x'.repeat(150)
+  for (const run of editorRuns) {
+    const editor = await openEditor(page, run.width, run.ui)
+    const bundle = run.ui === 'ru' ? ru : en
+    const text = editor.getByRole('textbox', {
+      name: bundle.items.theory.textLabel,
+      exact: true,
+    })
+    // a native textarea labelled "Text" that holds "Hello": 12 rows, vertical resize only, the
+    // body font and size, no maxlength
+    await expect(text).toHaveValue('Hello')
+    expect(
+      await text.evaluate((el) => {
+        const style = getComputedStyle(el)
+        const body = getComputedStyle(document.body)
+        return {
+          tag: el.tagName,
+          rows: el.getAttribute('rows'),
+          maxlength: el.hasAttribute('maxlength'),
+          resize: style.resize,
+          sameFont: style.fontFamily === body.fontFamily,
+          size: style.fontSize,
+        }
+      }),
+    ).toEqual({
+      tag: 'TEXTAREA',
+      rows: '12',
+      maxlength: false,
+      resize: 'vertical',
+      sameFont: true,
+      size: await tokenValue(page, '--text-base').then(
+        (rem) => `${parseFloat(rem) * 16}px`,
+      ),
+    })
+    // when the teacher types " world" at the end, presses Enter and pastes 300 characters
+    await text.focus()
+    await text.evaluate((el: HTMLTextAreaElement) =>
+      el.setSelectionRange(el.value.length, el.value.length),
+    )
+    await page.keyboard.type(' world')
+    await page.keyboard.press('Enter')
+    await page.evaluate((value) => navigator.clipboard.writeText(value), pasted)
+    await page.keyboard.press('ControlOrMeta+V')
+    // then everything is in the textarea, nothing cut, and the changes are unsaved
+    await expect(text).toHaveValue(`Hello world\n${pasted}`)
+    await expect(
+      editor.getByText(bundle.items.editor.note.unsaved, { exact: true }),
+    ).toBeVisible()
+    // and Tab moves focus on to the next control, "Save"
+    await page.keyboard.press('Tab')
+    await expect(
+      editor.getByRole('button', {
+        name: bundle.items.editor.save,
+        exact: true,
+      }),
+    ).toBeFocused()
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  }
+})
+
+// Started in group 2 of #119; task 6.1 adds the tab order into the preview box and covers it.
+test('[web-content-items/R8-S1] With no unsaved changes the footer after the editor holds the primary "Save", the disabled secondary "Discard" and the muted note "Saved", and Tab goes Title, Text, Save', async ({
+  page,
+}) => {
+  for (const ui of ['en', 'ru'] as const) {
+    const editor = await openEditor(page, 1280, ui)
+    const bundle = ui === 'ru' ? ru : en
+    const text = editor.getByRole('textbox', {
+      name: bundle.items.theory.textLabel,
+      exact: true,
+    })
+    const save = editor.getByRole('button', {
+      name: bundle.items.editor.save,
+      exact: true,
+    })
+    const discard = editor.getByRole('button', {
+      name: bundle.items.editor.discard,
+      exact: true,
+    })
+    const footer = editor.locator('footer')
+    const note = footer.locator('p')
+    // the footer follows the type's editor and holds the two buttons and the note
+    expect((await footer.boundingBox())!.y).toBeGreaterThanOrEqual(
+      (await text.boundingBox())!.y + (await text.boundingBox())!.height,
+    )
+    await expect(save).toBeEnabled()
+    await expect(discard).toBeDisabled()
+    // "Save" is the primary button, "Discard" the secondary one
+    const look = (locator: Locator) =>
+      locator.evaluate((el) => {
+        const style = getComputedStyle(el)
+        return [style.backgroundColor, style.borderTopColor]
+      })
+    expect(await look(save)).toEqual([
+      await tokenColour(page, '--color-accent'),
+      await tokenColour(page, '--color-accent'),
+    ])
+    expect(await look(discard)).toEqual([
+      await tokenColour(page, '--color-surface'),
+      await tokenColour(page, '--color-control-border'),
+    ])
+    // the note reads "Saved" with the check icon, muted, and is no live region
+    await expect(note).toHaveText(bundle.items.editor.note.saved)
+    await expect(note.locator('svg')).toHaveCount(1)
+    expect(await note.evaluate((el) => getComputedStyle(el).color)).toBe(
+      await tokenColour(page, '--color-text-muted'),
+    )
+    expect(
+      await note.evaluate((el) =>
+        Boolean(el.closest('[role], [aria-live]')?.closest('footer')),
+      ),
+    ).toBe(false)
+    expect(await note.getAttribute('role')).toBe(null)
+    expect(await note.getAttribute('aria-live')).toBe(null)
+    // the tab order after the head's buttons: the Title field, the textarea, "Save", and the
+    // disabled "Discard" is skipped
+    await editor.getByRole('button', { name: /^(Delete|Удалить):/ }).focus()
+    await page.keyboard.press('Tab')
+    await expect(
+      editor.getByRole('textbox', { name: bundle.items.editor.titleLabel }),
+    ).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(text).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(save).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(discard).not.toBeFocused()
+    expect(
+      await editor.evaluate((el) =>
+        Boolean(el.querySelector('form')?.contains(document.activeElement)),
+      ),
+    ).toBe(false)
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  }
 })
 
 test('[web-content-items/R1-S23] The lesson page has three panes at 1280 and the editor pane stays in view while the outline scrolls; at 1024 the tree is the drawer', async ({
@@ -1466,7 +1685,11 @@ const threeItems = [
 const editorOf = (page: Page) =>
   page.getByRole('region', { name: /^(Item|Элемент)$/ })
 
-const headButtons = (page: Page) => editorOf(page).getByRole('button')
+// The head's word buttons, not the buttons of the item's form below it.
+const headButtons = (page: Page) =>
+  editorOf(page)
+    .getByRole('button')
+    .and(page.locator('button:not(form button)'))
 
 // A number token as the browser computes it on the page.
 function tokenValue(page: Page, name: string) {
@@ -1500,7 +1723,7 @@ function headGeometry(page: Page) {
       mark.remove()
       return y
     }
-    const buttons = [...el.querySelectorAll('button')]
+    const buttons = [...el.querySelectorAll('button:not(form button)')]
     const identity = heading.closest('div')!.parentElement!
     return {
       icon: box(el.querySelector('svg')!),
@@ -1510,7 +1733,8 @@ function headGeometry(page: Page) {
       titleBaseline: baseline(heading),
       wordBaselines: buttons.map((b) => baseline(b.querySelector('span') ?? b)),
       column: box(identity.parentElement!.parentElement!),
-      textBox: box(el.querySelector('[lang]')!.parentElement!),
+      // the content under the head: the item's form (the preview box returns with #119 6.1)
+      textBox: box(el.querySelector('form')!),
     }
   })
 }

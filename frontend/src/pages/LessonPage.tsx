@@ -45,6 +45,7 @@ import {
 } from './PartDialogs'
 import { DeleteItemDialog } from './ItemDialogs'
 import { CreateLessonDialog, RenameLessonDialog } from './LessonDialogs'
+import { useItemDraft } from './useItemDraft'
 import { useItems, type PartItems } from './useItems'
 import { useLessonTree } from './useLessonTree'
 
@@ -259,7 +260,10 @@ function LessonView({
       courseResult.status === 'fulfilled'
         ? {
             title: courseResult.value.title,
-            language: courseResult.value.instructionLanguage,
+            // The content language: the target language, else the instruction language.
+            language:
+              courseResult.value.targetLanguage ??
+              courseResult.value.instructionLanguage,
             failed: false,
           }
         : { failed: true },
@@ -585,6 +589,12 @@ function LessonView({
     new URLSearchParams(location.search).get('item') ?? undefined
   const selection =
     selectedItemId === undefined ? undefined : items.resolve(selectedItemId)
+  // The draft of the selected item: kept while the item reloads, dropped when the selection
+  // changes (design.md decision 2).
+  const itemDraft = useItemDraft(
+    selectedItemId,
+    selection?.kind === 'found' ? selection.item : undefined,
+  )
 
   // An id found in no part is dropped, replacing the entry, once every part has answered;
   // while a part loads or failed it may belong to that part, so it stays (R1-S17, R1-S30).
@@ -605,16 +615,17 @@ function LessonView({
       ? parts?.find((part) => part.id === selection.partId)
       : undefined
   const editorView: EditorView =
-    selection?.kind === 'found' && foundPart
+    selection?.kind === 'found' && foundPart && itemDraft
       ? {
           kind: 'item',
           item: selection.item,
           partTitle: foundPart.title,
           position: selection.index + 1,
           total: selection.count,
-          // The text is in the course's language; the UI language stands in only when the
+          // The content is in the course's language; the UI language stands in only when the
           // course request failed.
           lang: course?.language ?? i18n.resolvedLanguage ?? i18n.language,
+          draft: itemDraft,
         }
       : selection?.kind === 'loading' && !loadError && !notFound
         ? { kind: 'loading' }

@@ -1,0 +1,583 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
+import i18next from 'i18next'
+import { useEffect, type ReactNode } from 'react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import '../i18n'
+import { App } from '../App'
+import en from '../i18n/en.json'
+import ru from '../i18n/ru.json'
+import {
+  ItemTypesContext,
+  type AnyItemTypeEntry,
+  type EditorProps,
+  type ItemTypeEntry,
+} from '../items/registry'
+import { theoryEntry } from '../items/theory/entry'
+import { setWide } from '../test-viewport'
+
+// The item editor of the lesson page (web-content-items R7, R8): the page with the backend
+// answered by `fetch` stubs, and a test registry where a scenario names a `stub` entry.
+
+const fetchMock = vi.fn()
+
+beforeAll(() => {
+  i18next.addResources('en', 'translation', {
+    'test.stub.short': 'Stub',
+    'test.stub.full': 'Stub exercise',
+    'test.stub.description': 'A test type.',
+    'test.stubA.short': 'A',
+    'test.stubA.full': 'Stub A',
+    'test.stubA.description': 'The first test type.',
+    'test.stubB.short': 'B',
+    'test.stubB.full': 'Stub B',
+    'test.stubB.description': 'The second test type.',
+  })
+})
+
+beforeEach(async () => {
+  await i18next.changeLanguage('en')
+  vi.stubGlobal('fetch', fetchMock)
+  Element.prototype.scrollIntoView = vi.fn()
+  window.scrollTo = vi.fn()
+  setWide(true)
+  editorCalls.length = 0
+})
+
+afterEach(async () => {
+  cleanup()
+  await i18next.changeLanguage('en')
+  fetchMock.mockReset()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+function problem(status: number, code = 'NOT_FOUND') {
+  return new Response(JSON.stringify({ status, code }), {
+    status,
+    headers: { 'Content-Type': 'application/problem+json' },
+  })
+}
+
+const teacher = {
+  id: '1',
+  name: 'Anna Smith',
+  email: 'anna@example.com',
+  role: 'TEACHER',
+  timeZone: 'UTC',
+}
+
+type Course = { instructionLanguage: string; targetLanguage: string | null }
+
+function item(
+  id: string,
+  type: string,
+  payload: unknown,
+  overrides: {
+    title?: string | null
+    position?: number
+    version?: number
+  } = {},
+) {
+  return {
+    id,
+    type,
+    title: overrides.title ?? null,
+    payload,
+    position: overrides.position ?? 1,
+    version: overrides.version ?? 1,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+  }
+}
+
+const itemsPath = 'teacher/courses/c1/lessons/l1/parts/p1/items'
+
+type Route = (init?: RequestInit) => Response | Promise<Response>
+
+// Answers by "METHOD path": the lesson "Greetings" with the part "Vocabulary" holding `items`.
+function backend(
+  items: unknown[],
+  course: Course = { instructionLanguage: 'en', targetLanguage: null },
+  routes: Record<string, Route> = {},
+) {
+  const all: Record<string, Route> = {
+    'GET me': () => json(teacher),
+    'GET teacher/courses/c1': () =>
+      json({ id: 'c1', title: 'English B1', ...course }),
+    'GET teacher/courses/c1/lessons': () =>
+      json([{ id: 'l1', title: 'Greetings', position: 1 }]),
+    'GET teacher/courses/c1/lessons/l1/parts': () =>
+      json([{ id: 'p1', title: 'Vocabulary', position: 1 }]),
+    [`GET ${itemsPath}`]: () => json(items),
+    ...routes,
+  }
+  fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+    const key = `${init?.method ?? 'GET'} ${String(url).replace('/api/', '')}`
+    const handler = all[key]
+    return Promise.resolve(handler ? handler(init) : problem(404))
+  })
+}
+
+// The requests sent with a method other than GET, as "METHOD path".
+function writes() {
+  return (fetchMock.mock.calls as [string, RequestInit | undefined][])
+    .map(([url, init]) => [
+      init?.method ?? 'GET',
+      String(url).replace('/api/', ''),
+    ])
+    .filter(([method]) => method !== 'GET')
+    .map(([method, path]) => `${method} ${path}`)
+}
+
+function open(query: string, registry?: readonly AnyItemTypeEntry[]) {
+  const page = (
+    <MemoryRouter initialEntries={[`/teacher/courses/c1/lessons/l1${query}`]}>
+      <App />
+    </MemoryRouter>
+  )
+  const wrapped: ReactNode = registry ? (
+    <ItemTypesContext value={registry}>{page}</ItemTypesContext>
+  ) : (
+    page
+  )
+  return render(wrapped)
+}
+
+const pane = () => screen.getByRole('region', { name: /^(Item|Элемент)$/ })
+const rows = async () =>
+  within(
+    await screen.findByRole('list', { name: 'Items in “Vocabulary”' }),
+  ).getAllByRole('button')
+const titleField = () =>
+  within(pane()).getByRole('textbox', {
+    name: new RegExp(
+      `^(${escape(en.items.editor.titleLabel)}|${escape(ru.items.editor.titleLabel)})$`,
+    ),
+  }) as HTMLInputElement
+const textArea = () =>
+  within(pane()).getByRole('textbox', {
+    name: new RegExp(
+      `^(${en.items.theory.textLabel}|${ru.items.theory.textLabel})$`,
+    ),
+  }) as HTMLTextAreaElement
+const saveButton = () =>
+  within(pane()).getByRole('button', {
+    name: new RegExp(`^(${en.items.editor.save}|${ru.items.editor.save})$`),
+  }) as HTMLButtonElement
+const discardButton = () =>
+  within(pane()).getByRole('button', {
+    name: new RegExp(
+      `^(${en.items.editor.discard}|${ru.items.editor.discard})$`,
+    ),
+  }) as HTMLButtonElement
+// The status note: the last paragraph of the form's footer.
+const note = () =>
+  saveButton().closest('footer')!.lastElementChild as HTMLElement
+
+function escape(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+// The `stub` entry of R7-S4 and R7-S5: its Editor records the props of every render and
+// offers "Change", "Start upload" and "End upload".
+type StubPayload = { value: number }
+const editorCalls: EditorProps<StubPayload>[] = []
+function StubEditor(props: EditorProps<StubPayload>) {
+  useEffect(() => {
+    editorCalls.push(props)
+  })
+  return (
+    <div>
+      <button type="button" onClick={() => props.onChange({ value: 2 })}>
+        Change
+      </button>
+      <button type="button" onClick={() => props.onBusy(true)}>
+        Start upload
+      </button>
+      <button type="button" onClick={() => props.onBusy(false)}>
+        End upload
+      </button>
+    </div>
+  )
+}
+const stubEntry: ItemTypeEntry<StubPayload> = {
+  code: 'stub',
+  names: {
+    short: 'test.stub.short',
+    full: 'test.stub.full',
+    description: 'test.stub.description',
+  },
+  icon: 'tTheory',
+  initialPayload: () => ({ value: 1 }),
+  outlineText: (payload) => `Value ${payload.value}`,
+  Editor: StubEditor,
+  project: (payload) => payload,
+  View: () => null,
+}
+const stubRegistry: readonly AnyItemTypeEntry[] = [stubEntry, theoryEntry]
+const lastEditorCall = () => editorCalls[editorCalls.length - 1]
+
+test("[web-content-items/R7-S1] The picker lists the registered types in order, and a pick sends the entry's code and its initialPayload for the content language", async () => {
+  // given a test registry of "Stub A" and "Stub B", in a course whose target language is `ru`
+  type Starting = { lang: string; from: string }
+  const entryOf = (
+    letter: 'A' | 'B',
+    icon: 'tImage' | 'tPick',
+  ): ItemTypeEntry<Starting> => ({
+    code: `stub-${letter.toLowerCase()}`,
+    names: {
+      short: `test.stub${letter}.short`,
+      full: `test.stub${letter}.full`,
+      description: `test.stub${letter}.description`,
+    },
+    icon,
+    initialPayload: (lang) => ({ lang, from: letter }),
+    outlineText: (payload) => payload.from,
+    Editor: () => null,
+    project: (payload) => payload,
+    View: () => null,
+  })
+  const created = item('n1', 'stub-b', { lang: 'ru', from: 'B' })
+  const posted: unknown[] = []
+  backend(
+    [],
+    { instructionLanguage: 'en', targetLanguage: 'ru' },
+    {
+      [`POST ${itemsPath}`]: (init) => {
+        posted.push(JSON.parse(String(init?.body)))
+        return json(created, 201)
+      },
+    },
+  )
+  open('', [entryOf('A', 'tImage'), entryOf('B', 'tPick')])
+
+  // when the teacher opens the picker
+  fireEvent.click(await screen.findByRole('button', { name: en.items.add }))
+
+  // then it shows the two entries in the registry's order, each with its icon, its full name
+  // and its description
+  const entries = within(
+    screen.getByRole('list', { name: en.items.picker.label }),
+  ).getAllByRole('button')
+  expect(entries.map((entry) => entry.textContent)).toEqual([
+    'Stub AThe first test type.',
+    'Stub BThe second test type.',
+  ])
+  for (const entry of entries) expect(entry.querySelector('svg')).not.toBeNull()
+  expect(entries[0].querySelector('svg')!.innerHTML).not.toBe(
+    entries[1].querySelector('svg')!.innerHTML,
+  )
+
+  // and picking "Stub B" sends one POST with its code and its initialPayload("ru")
+  fireEvent.click(entries[1])
+  await waitFor(() => expect(posted).toHaveLength(1))
+  expect(posted[0]).toEqual({
+    type: 'stub-b',
+    payload: { lang: 'ru', from: 'B' },
+  })
+  expect(writes()).toEqual([`POST ${itemsPath}`])
+
+  // and in a second run the application's registry gives the one entry "Theory"
+  cleanup()
+  backend([])
+  open('')
+  fireEvent.click(await screen.findByRole('button', { name: en.items.add }))
+  const theory = within(
+    screen.getByRole('list', { name: en.items.picker.label }),
+  ).getAllByRole('button')
+  expect(theory.map((entry) => entry.textContent)).toEqual([
+    `${en.items.types.theory.full}${en.items.types.theory.description}`,
+  ])
+})
+
+// Started in group 2 of #119; task 5.1 adds "no question" when leaving and covers it.
+test('[web-content-items/R7-S3] A type with no entry keeps the "Other" row and its pane shows the head alone', async () => {
+  for (const payload of [{ text: 'Fill in' }, {}]) {
+    // given an item of the type `gap-fill`, with a text and in a second run with none
+    backend([item('g1', 'gap-fill', payload)])
+    open('?item=g1')
+
+    // when its row is shown and chosen
+    const [row] = await rows()
+    await within(pane()).findByRole('heading', { level: 2 })
+
+    // then the row has an empty icon slot, the short name "Other" and the text line or none
+    expect(row.querySelector('svg')).toBeNull()
+    expect(row.textContent).toBe(
+      'text' in payload
+        ? `${en.items.types.other.short}Fill in`
+        : en.items.types.other.short,
+    )
+    // and the pane shows the head alone: no Title field, editor, footer or preview
+    expect(within(pane()).getByRole('heading', { level: 2 }).textContent).toBe(
+      en.items.types.other.full,
+    )
+    expect(pane().querySelector('form, input, textarea, footer')).toBeNull()
+    expect(
+      within(pane()).queryByRole('button', { name: en.items.editor.save }),
+    ).toBeNull()
+    expect(
+      within(pane()).queryByRole('button', { name: en.items.editor.discard }),
+    ).toBeNull()
+    expect(within(pane()).queryByText(en.items.editor.preview.heading)).toBe(
+      null,
+    )
+    expect(within(pane()).getAllByRole('heading')).toHaveLength(1)
+    // and nothing sends a PATCH
+    expect(writes()).toEqual([])
+    cleanup()
+  }
+})
+
+// Started in group 2 of #119; task 6.1 adds the View in the preview and the PATCH of "Save"
+// and covers it.
+test("[web-content-items/R7-S4] The pane renders the entry's Editor with the contract props and follows its onChange", async () => {
+  // given a selected untitled `stub` item with the payload {"value": 1} and the version 4, in a
+  // course whose target language is `en`
+  backend([item('s1', 'stub', { value: 1 }, { version: 4 })], {
+    instructionLanguage: 'ru',
+    targetLanguage: 'en',
+  })
+  open('?item=s1', stubRegistry)
+
+  // when the pane is shown
+  await within(await screen.findByRole('region', { name: 'Item' })).findByRole(
+    'button',
+    { name: 'Change' },
+  )
+
+  // then the Editor first receives the payload, no errors, the content language and onBusy
+  const first = editorCalls[0]
+  expect(first.payload).toEqual({ value: 1 })
+  expect(first.errors).toEqual({})
+  expect(first.lang).toBe('en')
+  expect(typeof first.onBusy).toBe('function')
+  expect(typeof first.onChange).toBe('function')
+  expect(note().textContent).toBe(en.items.editor.note.saved)
+
+  // and after "Change" it receives {"value": 2} and the note reads "Unsaved changes"
+  fireEvent.click(within(pane()).getByRole('button', { name: 'Change' }))
+  await waitFor(() => expect(lastEditorCall().payload).toEqual({ value: 2 }))
+  expect(note().textContent).toBe(en.items.editor.note.unsaved)
+})
+
+// Started in group 2 of #119; task 3.1 adds the PATCH of the second press, task 5.1 the
+// "Discard changes?" of the second run, and 5.1 covers it.
+test('[web-content-items/R7-S5] onBusy holds Save until the Editor is ready, and ends with the item', async () => {
+  // given the `stub` item with unsaved changes
+  backend([
+    item('s1', 'stub', { value: 1 }, { version: 4 }),
+    item('t1', 'theory', { text: 'Hello' }, { position: 2 }),
+  ])
+  open('?item=s1', stubRegistry)
+  fireEvent.click(
+    await within(
+      await screen.findByRole('region', { name: 'Item' }),
+    ).findByRole('button', { name: 'Change' }),
+  )
+  await waitFor(() =>
+    expect(note().textContent).toBe(en.items.editor.note.unsaved),
+  )
+
+  // when the teacher presses "Start upload"
+  fireEvent.click(within(pane()).getByRole('button', { name: 'Start upload' }))
+
+  // then "Save" is natively disabled and the note reads "Wait for the upload to finish"
+  await waitFor(() => expect(saveButton().disabled).toBe(true))
+  expect(note().textContent).toBe(en.items.editor.note.busy)
+  expect(note().querySelector('svg')).toBeNull()
+  await act(() => i18next.changeLanguage('ru'))
+  expect(note().textContent).toBe(ru.items.editor.note.busy)
+  await act(() => i18next.changeLanguage('en'))
+  // and the fields stay editable and "Discard" stays enabled
+  expect(titleField().disabled || titleField().readOnly).toBe(false)
+  expect(
+    (
+      within(pane()).getByRole('button', {
+        name: 'Change',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(false)
+  expect(discardButton().disabled).toBe(false)
+  // and a press of "Save" sends nothing
+  fireEvent.click(saveButton())
+  fireEvent.submit(saveButton().closest('form')!)
+  expect(writes()).toEqual([])
+
+  // when the teacher presses "End upload"
+  fireEvent.click(within(pane()).getByRole('button', { name: 'End upload' }))
+
+  // then "Save" is enabled and the note reads "Unsaved changes"
+  await waitFor(() => expect(saveButton().disabled).toBe(false))
+  expect(note().textContent).toBe(en.items.editor.note.unsaved)
+  cleanup()
+
+  // and in a second run the busy state ends with the item, and late calls change nothing
+  editorCalls.length = 0
+  backend([
+    item('s1', 'stub', { value: 1 }, { version: 4 }),
+    item('t1', 'theory', { text: 'Hello' }, { position: 2 }),
+  ])
+  open('?item=s1', stubRegistry)
+  fireEvent.click(
+    await within(
+      await screen.findByRole('region', { name: 'Item' }),
+    ).findByRole('button', { name: 'Change' }),
+  )
+  fireEvent.click(within(pane()).getByRole('button', { name: 'Start upload' }))
+  await waitFor(() => expect(saveButton().disabled).toBe(true))
+  const kept = lastEditorCall()
+  // the teacher chooses the theory item
+  fireEvent.click((await rows())[1])
+  await waitFor(() => expect(textArea().value).toBe('Hello'))
+  act(() => {
+    kept.onBusy(true)
+    kept.onChange({ value: 3 })
+  })
+  expect(saveButton().disabled).toBe(false)
+  expect(note().textContent).toBe(en.items.editor.note.saved)
+  // and choosing the `stub` item again shows its saved payload with "Save" enabled
+  const callsBefore = editorCalls.length
+  fireEvent.click((await rows())[0])
+  await waitFor(() => expect(editorCalls.length).toBeGreaterThan(callsBefore))
+  expect(lastEditorCall().payload).toEqual({ value: 1 })
+  expect(saveButton().disabled).toBe(false)
+  expect(note().textContent).toBe(en.items.editor.note.saved)
+})
+
+// Started in group 2 of #119; task 3.1 adds Enter in the Title field and covers it.
+test('[web-content-items/R7-S12] The Title field above the editor holds the saved title, and typing in it keeps the head', async () => {
+  const runs = [
+    { title: 'Greetings', language: 'en', heading: 'Greetings' },
+    { title: null, language: 'en', heading: en.items.types.theory.full },
+    { title: 'Greetings', language: 'ru', heading: 'Greetings' },
+  ]
+  for (const run of runs) {
+    // given a selected theory item, titled or not, in the UI language of the run
+    await i18next.changeLanguage(run.language)
+    const bundle = run.language === 'ru' ? ru : en
+    backend([item('t1', 'theory', { text: 'Hello' }, { title: run.title })])
+    open('?item=t1')
+    await within(
+      await screen.findByRole('region', { name: /^(Item|Элемент)$/ }),
+    ).findByRole('heading', { level: 2 })
+
+    // when the editor is shown
+    const title = titleField()
+
+    // then above the type's editor a single-line field "Title (optional)" holds the title,
+    // with no maxlength and no placeholder in place of the label
+    expect(within(pane()).getByLabelText(bundle.items.editor.titleLabel)).toBe(
+      title,
+    )
+    expect(title.tagName).toBe('INPUT')
+    expect(title.type).toBe('text')
+    expect(title.value).toBe(run.title ?? '')
+    expect(title.hasAttribute('maxlength')).toBe(false)
+    expect(title.hasAttribute('placeholder')).toBe(false)
+    expect(
+      title.compareDocumentPosition(textArea()) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+
+    // and after typing "!" at its end the note reads "Unsaved changes" and the heading keeps
+    // the saved title, or the type's full name
+    fireEvent.change(title, { target: { value: `${run.title ?? ''}!` } })
+    expect(titleField().value).toBe(`${run.title ?? ''}!`)
+    expect(note().textContent).toBe(bundle.items.editor.note.unsaved)
+    expect(within(pane()).getByRole('heading', { level: 2 }).textContent).toBe(
+      run.heading,
+    )
+    cleanup()
+  }
+})
+
+test('[web-content-items/R8-S2] Typing makes the changes unsaved while the head and the row keep the saved state', async () => {
+  const runs: {
+    change: () => void
+    unsaved: boolean
+  }[] = [
+    // the teacher types "!" at the end of the text
+    {
+      change: () =>
+        fireEvent.change(textArea(), { target: { value: 'Hello!' } }),
+      unsaved: true,
+    },
+    // the teacher changes the title to "Hi"
+    {
+      change: () => fireEvent.change(titleField(), { target: { value: 'Hi' } }),
+      unsaved: true,
+    },
+    // the teacher types "!" and deletes it again
+    {
+      change: () => {
+        fireEvent.change(textArea(), { target: { value: 'Hello!' } })
+        fireEvent.change(textArea(), { target: { value: 'Hello' } })
+      },
+      unsaved: false,
+    },
+  ]
+  for (const run of runs) {
+    // given a theory item saved with the title "Greetings" and the text "Hello"
+    backend([item('t1', 'theory', { text: 'Hello' }, { title: 'Greetings' })])
+    open('?item=t1')
+    await within(
+      await screen.findByRole('region', { name: 'Item' }),
+    ).findByRole('heading', { level: 2 })
+    expect(discardButton().disabled).toBe(true)
+
+    // when the teacher changes the draft
+    run.change()
+
+    // then the note and "Discard" say whether there are unsaved changes
+    if (run.unsaved) {
+      expect(note().textContent).toBe(en.items.editor.note.unsaved)
+      expect(note().querySelector('svg')).toBeNull()
+      expect(discardButton().disabled).toBe(false)
+      await act(() => i18next.changeLanguage('ru'))
+      expect(note().textContent).toBe(ru.items.editor.note.unsaved)
+      await act(() => i18next.changeLanguage('en'))
+    } else {
+      expect(note().textContent).toBe(en.items.editor.note.saved)
+      expect(note().querySelector('svg')).not.toBeNull()
+      expect(discardButton().disabled).toBe(true)
+    }
+    // and the head and the row show the saved state
+    expect(within(pane()).getByRole('heading', { level: 2 }).textContent).toBe(
+      'Greetings',
+    )
+    expect((await rows())[0].textContent).toBe(
+      `${en.items.types.theory.short}Hello`,
+    )
+    cleanup()
+  }
+
+  // and an emptied Title field equals a saved title that is null
+  backend([item('t1', 'theory', { text: 'Hello' })])
+  open('?item=t1')
+  await within(await screen.findByRole('region', { name: 'Item' })).findByRole(
+    'heading',
+    { level: 2 },
+  )
+  fireEvent.change(titleField(), { target: { value: 'a' } })
+  expect(note().textContent).toBe(en.items.editor.note.unsaved)
+  fireEvent.change(titleField(), { target: { value: '' } })
+  expect(note().textContent).toBe(en.items.editor.note.saved)
+  expect(discardButton().disabled).toBe(true)
+})

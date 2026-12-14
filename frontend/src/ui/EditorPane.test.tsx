@@ -5,7 +5,7 @@ import '../i18n'
 import type { Item } from '../api/items'
 import en from '../i18n/en.json'
 import ru from '../i18n/ru.json'
-import { EditorPane, type EditorView } from './EditorPane'
+import { EditorPane, type EditorDraft, type EditorView } from './EditorPane'
 
 beforeEach(async () => {
   await i18next.changeLanguage('en')
@@ -30,21 +30,39 @@ function item(overrides: Partial<Item> = {}): Item {
   }
 }
 
+// The draft of an item with no unsaved changes, as the page gives it.
+function draftOf(shownItem: Item): EditorDraft {
+  return {
+    title: shownItem.title ?? '',
+    payload: shownItem.payload,
+    unsaved: false,
+    setTitle: () => undefined,
+    setPayload: () => undefined,
+  }
+}
+
 function shown(
   overrides: Partial<Extract<EditorView, { kind: 'item' }>> = {},
 ): EditorView {
+  const shownItem = overrides.item ?? item()
   return {
     kind: 'item',
-    item: item(),
+    item: shownItem,
     partTitle: 'Vocabulary',
     position: 2,
     total: 3,
     lang: 'en',
+    draft: draftOf(shownItem),
     ...overrides,
   }
 }
 
 const pane = () => screen.getByRole('region', { name: en.items.editor.label })
+// The head's word buttons, not the form's.
+const headButtons = () =>
+  within(pane())
+    .getAllByRole('button')
+    .filter((button) => !button.closest('form'))
 
 test('[web-content-items/R1-S18] With no selection the pane is a region with the muted prompt and no head', () => {
   render(<EditorPane view={{ kind: 'prompt' }} />)
@@ -53,24 +71,48 @@ test('[web-content-items/R1-S18] With no selection the pane is a region with the
   expect(within(pane()).queryByRole('heading')).toBeNull()
 })
 
-test('[web-content-items/R1-S19] A selected item shows the icon, the h2, the position line and the read-only text in a box', () => {
+test('[web-content-items/R1-S19] A selected item shows the icon, the h2 and the position line, then the empty Title field, the textarea with the text and the footer', () => {
   const { container } = render(<EditorPane view={shown()} />)
   const heading = within(pane()).getByRole('heading', { level: 2 })
   expect(heading.textContent).toBe('Theory')
   expect(heading.getAttribute('tabindex')).toBe('-1')
-  expect(within(pane()).getByText('Item 2 of 3 in “Vocabulary”')).toBeTruthy()
+  const position = within(pane()).getByText('Item 2 of 3 in “Vocabulary”')
   // the muted type icon sits in the head, hidden from the accessibility tree
   expect(container.querySelector('svg')).not.toBeNull()
   expect(heading.closest('div')!.parentElement!.querySelector('svg')).not.toBe(
     null,
   )
-  // the text is shown read-only: no input, textarea or select (the head's three buttons are R3-S1)
-  expect(within(pane()).getByText('Hello, my name is Anna.')).toBeTruthy()
-  expect(pane().querySelector('input, textarea, select')).toBeNull()
-  expect(within(pane()).getAllByRole('heading')).toHaveLength(1)
-  // the head and the box share one column
+  // below the head, in this order: the empty field "Title (optional)", the Theory editor's
+  // textarea "Text" holding the text, and the footer with "Save", "Discard" and "Saved"
+  const title = within(pane()).getByRole('textbox', {
+    name: en.items.editor.titleLabel,
+  }) as HTMLInputElement
+  expect(title.tagName).toBe('INPUT')
+  expect(title.value).toBe('')
+  const text = within(pane()).getByRole('textbox', {
+    name: en.items.theory.textLabel,
+  }) as HTMLTextAreaElement
+  expect(text.tagName).toBe('TEXTAREA')
+  expect(text.value).toBe('Hello, my name is Anna.')
+  const save = within(pane()).getByRole('button', {
+    name: en.items.editor.save,
+  })
+  const discard = within(pane()).getByRole('button', {
+    name: en.items.editor.discard,
+  })
+  const note = within(pane()).getByText(en.items.editor.note.saved)
+  const order = [position, title, text, save, discard, note]
+  for (const [index, element] of order.slice(1).entries()) {
+    expect(
+      order[index].compareDocumentPosition(element) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  }
+  // the head and the form share one column
   const column = heading.closest('section > div')!
-  expect(column.querySelector('[lang]')).not.toBeNull()
+  expect(column.contains(title.closest('form'))).toBe(true)
+  // the only heading of the pane is the item's
+  expect(within(pane()).getAllByRole('heading')).toHaveLength(1)
 })
 
 test('[web-content-items/R1-S19] The Russian position line reads as in the spec', async () => {
@@ -114,30 +156,45 @@ test('[web-content-items/R1-S21] A 200-letter title and a long word are in the h
   )
 })
 
-test('[web-content-items/R1-S22] The text is rendered as safe content under the course language, whatever the UI language', () => {
+test('[web-content-items/R1-S22] The Title field and the textarea carry the content language, the labels and the footer the UI language', () => {
   render(
     <EditorPane
       view={shown({
         lang: 'ru',
         item: item({
+          title: 'Приветствие',
           payload: { text: '**bold** and <script>x</script> $x^2$' },
         }),
       })}
     />,
   )
-  const root = pane().querySelector('[lang]')!
-  expect(root.getAttribute('lang')).toBe('ru')
-  expect(root.querySelector('strong')!.textContent).toBe('bold')
-  expect(root.querySelector('script')).toBeNull()
-  expect(root.querySelector('.katex')).not.toBeNull()
-  expect(pane().querySelector('input, textarea, [contenteditable]')).toBeNull()
+  const title = within(pane()).getByRole('textbox', {
+    name: en.items.editor.titleLabel,
+  })
+  const text = within(pane()).getByRole('textbox', {
+    name: en.items.theory.textLabel,
+  }) as HTMLTextAreaElement
+  expect(title.getAttribute('lang')).toBe('ru')
+  expect(text.getAttribute('lang')).toBe('ru')
+  // the text is edited as written: nothing in it is rendered or run
+  expect(text.value).toBe('**bold** and <script>x</script> $x^2$')
+  expect(pane().querySelector('strong, script, .katex')).toBeNull()
+  // nothing else in the pane carries a language of its own
+  expect([...pane().querySelectorAll('[lang]')]).toEqual([title, text])
 })
 
-test('[web-content-items/R1-S19] Headings of the text start at level 3, below the h2 of the item', () => {
+test('[web-content-items/R1-S19] A Markdown heading of the text stays in the textarea: the h2 is the only heading of the pane', () => {
   render(
     <EditorPane view={shown({ item: item({ payload: { text: '# Top' } }) })} />,
   )
-  expect(screen.getByRole('heading', { level: 3 }).textContent).toBe('Top')
+  expect(
+    (
+      screen.getByRole('textbox', {
+        name: en.items.theory.textLabel,
+      }) as HTMLTextAreaElement
+    ).value,
+  ).toBe('# Top')
+  expect(screen.getAllByRole('heading').map((h) => h.tagName)).toEqual(['H2'])
 })
 
 test('[web-content-items/R1-S4] An item of an unknown type shows its head alone, with no box', () => {
@@ -161,7 +218,7 @@ test('[web-content-items/R1-S31] While the id is unresolved the pane shows the m
 
 test('[web-content-items/R3-S1] The head holds "Up", "Down" and "Delete" in that order, named with the title', () => {
   render(<EditorPane view={shown({ item: item({ title: 'Greetings' }) })} />)
-  const buttons = within(pane()).getAllByRole('button')
+  const buttons = headButtons()
   expect(buttons.map((b) => b.textContent)).toEqual(['Up', 'Down', 'Delete'])
   expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
     'Up: Greetings',
@@ -171,11 +228,11 @@ test('[web-content-items/R3-S1] The head holds "Up", "Down" and "Delete" in that
   // an item with no title is named by its type name
   cleanup()
   render(<EditorPane view={shown()} />)
-  expect(
-    within(pane())
-      .getAllByRole('button')
-      .map((b) => b.getAttribute('aria-label')),
-  ).toEqual(['Up: Theory', 'Down: Theory', 'Delete: Theory'])
+  expect(headButtons().map((b) => b.getAttribute('aria-label'))).toEqual([
+    'Up: Theory',
+    'Down: Theory',
+    'Delete: Theory',
+  ])
 })
 
 test('[web-content-items/R3-S1] The Russian head reads «Вверх», «Вниз» and «Удалить»', async () => {
@@ -184,6 +241,7 @@ test('[web-content-items/R3-S1] The Russian head reads «Вверх», «Вни�
   expect(
     within(container)
       .getAllByRole('button')
+      .filter((b) => !b.closest('form'))
       .map((b) => [b.textContent, b.getAttribute('aria-label')]),
   ).toEqual([
     [ru.items.move.up, `${ru.items.move.up}: ${ru.items.types.theory.full}`],
@@ -202,9 +260,7 @@ test('[web-content-items/R3-S5] "Up" is disabled on the first item, "Down" on th
   const state = (position: number, total: number) => {
     cleanup()
     render(<EditorPane view={shown({ position, total })} />)
-    return within(pane())
-      .getAllByRole('button')
-      .map((b) => (b as HTMLButtonElement).disabled)
+    return headButtons().map((b) => (b as HTMLButtonElement).disabled)
   }
   expect(state(1, 3)).toEqual([true, false, false])
   expect(state(2, 3)).toEqual([false, false, false])
