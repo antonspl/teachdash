@@ -165,6 +165,20 @@ public abstract class LiveSessionApiTest extends LessonAccessApiTest {
 				students);
 	}
 
+	/** Stores the shared follow state of a session directly; null clears a column. */
+	protected void storeState(UUID session, UUID part, UUID item, Instant updatedAt) {
+		jdbc.sql("""
+				update live_sessions
+				set follow_part_id = :part, focus_item_id = :item, state_updated_at = :updatedAt
+				where id = :session
+				""")
+				.param("session", session)
+				.param("part", part)
+				.param("item", item)
+				.param("updatedAt", updatedAt == null ? null : Timestamp.from(updatedAt))
+				.update();
+	}
+
 	protected List<SessionRow> readSessions() {
 		return jdbc.sql("""
 				select id, teacher_id, course_id, lesson_id, started_at, ended_at
