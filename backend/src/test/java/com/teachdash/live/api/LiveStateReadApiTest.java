@@ -36,7 +36,8 @@ class LiveStateReadApiTest extends LiveEventApiTest {
 	}
 
 	private UUID freeText(UUID teacher, UUID part, String prompt, int position) {
-		return createItem(teacher, part, "free-text", FreeTextPayloads.json(FreeTextPayloads.payload(prompt)), position);
+		return createItem(teacher, part, "free-text", FreeTextPayloads.json(FreeTextPayloads.payload(prompt)),
+				position);
 	}
 
 	@Test
