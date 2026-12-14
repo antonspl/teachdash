@@ -16,6 +16,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.teachdash.items.support.FreeTextPayloads;
 import com.teachdash.items.support.GapFillPayloads;
 import com.teachdash.live.support.LiveEventApiTest;
 import com.teachdash.live.support.SseStream;
@@ -28,7 +29,7 @@ import tools.jackson.databind.JsonNode;
 
 class LiveEventStreamApiTest extends LiveEventApiTest {
 
-	private static final Set<String> STATE_KEYS = Set.of("sessionId", "lessonId", "endedAt");
+	private static final Set<String> STATE_KEYS = Set.of("sessionId", "lessonId", "endedAt", "partId", "itemId");
 
 	private static final Set<String> ENDED_KEYS = Set.of("sessionId", "endedAt");
 
@@ -50,7 +51,7 @@ class LiveEventStreamApiTest extends LiveEventApiTest {
 		assertEquals(200, stream.status());
 		assertTrue(stream.contentType().startsWith("text/event-stream"), stream.contentType());
 		assertTrue(stream.header("Cache-Control").contains("no-store"), stream.header("Cache-Control"));
-		// and the first event is state with exactly the three properties
+		// and the first event is state with exactly the five properties, partId and itemId null
 		assertState(stream.awaitEvent(), session, english.lesson());
 	}
 
@@ -256,6 +257,41 @@ class LiveEventStreamApiTest extends LiveEventApiTest {
 		open.awaitComments(1, heartbeats(1));
 	}
 
+	@Test
+	@DisplayName("[live-lesson/R4-S8] A stream opened after the teacher set a part and an item starts with them")
+	void aStreamOpenedAfterTheTeacherSetAPartAndAnItemStartsWithThem() {
+		// given an active session of "Мария Петрова" on "Падежи и склонения" with "Анна Иванова", whose part and item are stored as the state with state_updated_at at a known time
+		UUID teacher = teacher("Мария Петрова", "maria@example.com");
+		UUID course = createCourse(teacher, "Литература 9 класс", "ru", null);
+		UUID lesson = createLesson(teacher, course, "Падежи и склонения", 1);
+		UUID anna = openStudent(teacher, course, lesson, "Анна Иванова", "anna@example.com");
+		UUID part = createPart(teacher, lesson, "Именительный падеж", 1);
+		UUID item = createItem(teacher, part, "free-text", FreeTextPayloads.json(FreeTextPayloads.payload("Задание 2")), 1);
+		UUID session = createSession(teacher, course, lesson, Instant.now(clock), null, anna);
+		storeState(session, part, item, Instant.now(clock));
+
+		// when the teacher opens her stream and then "Анна Иванова" opens the student stream
+		SseStream teacherStream = stream(loggedInAs("maria@example.com"), teacherEvents(session));
+		SseStream annaStream = stream(loggedInAs("anna@example.com"), STUDENT_EVENTS);
+
+		// then on each stream the first event is state with exactly the five properties, the part and the item, and no name
+		for (SseStream stream : List.of(teacherStream, annaStream)) {
+			Event state = stream.awaitEvent();
+			assertEquals("state", state.name());
+			JsonNode data = state.json();
+			assertEquals(STATE_KEYS, keys(data));
+			assertEquals(session.toString(), data.get("sessionId").asString());
+			assertEquals(lesson.toString(), data.get("lessonId").asString());
+			assertTrue(data.get("endedAt").isNull());
+			assertEquals(part.toString(), data.get("partId").asString());
+			assertEquals(item.toString(), data.get("itemId").asString());
+			assertFalse(state.data().contains("Анна") || state.data().contains("Мария"), state.data());
+			// and it is read until the second keepalive and holds exactly one state and no state-changed
+			List<Item> after = stream.awaitComments(2, heartbeats(2));
+			assertTrue(after.stream().noneMatch(Event.class::isInstance), after.toString());
+		}
+	}
+
 	private static void assertState(Event event, UUID session, UUID lesson) {
 		assertEquals("state", event.name());
 		JsonNode data = event.json();
@@ -263,6 +299,8 @@ class LiveEventStreamApiTest extends LiveEventApiTest {
 		assertEquals(session.toString(), data.get("sessionId").asString());
 		assertEquals(lesson.toString(), data.get("lessonId").asString());
 		assertTrue(data.get("endedAt").isNull());
+		assertTrue(data.get("partId").isNull());
+		assertTrue(data.get("itemId").isNull());
 	}
 
 	/** The response has the status, a problem+json content type and the code; returns the parsed body. */

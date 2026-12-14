@@ -305,6 +305,8 @@ class LiveEventClosingApiTest extends LiveEventApiTest {
 			assertEquals(session.toString(), data.get("sessionId").asString());
 			assertEquals(english.lesson().toString(), data.get("lessonId").asString());
 			assertTrue(data.get("endedAt").isNull());
+			assertTrue(data.get("partId").isNull());
+			assertTrue(data.get("itemId").isNull());
 			// and the missed answer-saved is not sent, so state stays the single event
 			assertOpenAndQuiet(stream);
 		}
