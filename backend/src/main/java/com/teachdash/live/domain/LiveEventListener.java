@@ -1,0 +1,28 @@
+package com.teachdash.live.domain;
+
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+import com.teachdash.answers.domain.AnswerSaved;
+
+/** Receives the events after commit and hands them to the hub; no database work here. */
+@Component
+class LiveEventListener {
+
+	private final LiveEventHub hub;
+
+	LiveEventListener(LiveEventHub hub) {
+		this.hub = hub;
+	}
+
+	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+	void onAnswerSaved(AnswerSaved event) {
+		hub.answerSaved(event.studentId(), event.lessonId(), event.itemId());
+	}
+
+	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+	void onSessionEnded(LiveSessionEnded event) {
+		hub.sessionEnded(event.sessionId(), event.endedAt());
+	}
+}
