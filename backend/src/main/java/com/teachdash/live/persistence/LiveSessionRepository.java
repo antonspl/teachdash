@@ -25,6 +25,13 @@ public class LiveSessionRepository {
 			Instant endedAt) {
 	}
 
+	/** The shared follow state of a session as stored. */
+	public record StateRow(
+			UUID partId,
+			UUID itemId,
+			Instant updatedAt) {
+	}
+
 	private static final String SELECT_SESSION = "select id, course_id, lesson_id, started_at, ended_at from live_sessions";
 
 	private final JdbcClient jdbc;
@@ -129,6 +136,11 @@ public class LiveSessionRepository {
 				.param("id", id)
 				.query(LiveSessionRepository::mapSession)
 				.optional();
+	}
+
+	/** STUB: pass 2 reads follow_part_id, focus_item_id and state_updated_at of the session. */
+	public Optional<StateRow> findState(UUID sessionId) {
+		return Optional.empty();
 	}
 
 	public boolean isParticipant(UUID sessionId, UUID studentId) {

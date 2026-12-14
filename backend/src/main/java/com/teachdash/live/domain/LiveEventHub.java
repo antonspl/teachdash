@@ -36,6 +36,12 @@ public interface LiveEventHub {
 	/** On the hub executor: finds the active session of the student on the lesson and tells its teacher streams. */
 	void answerSaved(UUID studentId, UUID lessonId, UUID itemId);
 
+	/**
+	 * STUB: on the hub executor: reads the stored state of the session and, when it differs from the last state sent
+	 * to the session, sends state-changed to every stream. Pass 2 implements it.
+	 */
+	void stateChanged(UUID sessionId);
+
 	/** On the hub executor: sends ended to every stream of the session, then completes them. */
 	void sessionEnded(UUID sessionId, Instant endedAt);
 }

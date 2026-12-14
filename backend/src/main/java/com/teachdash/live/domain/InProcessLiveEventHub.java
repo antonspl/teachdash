@@ -190,6 +190,11 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	}
 
 	@Override
+	public void stateChanged(UUID sessionId) {
+		// STUB: pass 2 reads the stored state and sends state-changed when it differs from the last sent
+	}
+
+	@Override
 	public void sessionEnded(UUID sessionId, Instant endedAt) {
 		List<Stream> open = streams.getOrDefault(sessionId, List.of());
 		log.info("Live session {} ended, {} streams", sessionId, open.size());
