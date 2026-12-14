@@ -119,6 +119,17 @@ type Status =
 
 type PartButton = 'rename' | 'up' | 'down' | 'delete'
 
+// An item of a part at its index in the rows shown.
+type ItemTarget = { itemId: string; partId: string; index: number }
+
+// The open item as the editor pane shows it in its head.
+type ShownItem = {
+  item: Item
+  partTitle: string
+  position: number
+  total: number
+}
+
 // A lesson the backend created, placed by the position it returned; a copy the list already
 // holds (a load that answered after the create was sent) is replaced, never doubled.
 function withLesson(list: Lesson[], created: Lesson) {
@@ -434,7 +445,10 @@ function LessonView({
   // lesson, may be gone. The list is requested again as the part flows do: a part it no
   // longer holds leaves with the message and focus of R11-S11 and drops the selection of its
   // item, a lesson gone shows the not-found state (R1-S38, R1-S39, R2-S27, R3-S28). A first
-  // load moves no focus. Resolves true when the part has left the page.
+  // load moves no focus. When the selected item of that part has unsaved changes (or already
+  // shows the gone state), the selection stays and the editor shows the gone state with focus
+  // on "Close item", which then focuses the head the part leaves the focus to (M27). Resolves
+  // true when the part has left the page.
   async function reloadPartsFor(
     partId: string,
     moveFocus = true,
@@ -446,8 +460,10 @@ function LessonView({
       return false
     }
     if (result.some((part) => part.id === partId)) return false
-    dropSelectionOf(partId)
-    if (moveFocus) focusAfterGone(shown, partId)
+    if (!keepGoneOfPart(partId, shown)) {
+      dropSelectionOf(partId)
+      if (moveFocus) focusAfterGone(shown, partId)
+    }
     setStatus({ kind: 'gone' })
     setSettled((count) => count + 1)
     return true
@@ -496,12 +512,17 @@ function LessonView({
   }
 
   // The part that holds the selected item is leaving: `?item` goes, replacing the entry. The
-  // address read is the latest one, since an answer may arrive after another choice.
+  // address read is the latest one, since an answer may arrive after another choice. An item in
+  // the gone state belongs to the part it was found gone in, although its row has gone.
   function dropSelectionOf(partId: string) {
     const current = latestLocation.current
     const params = new URLSearchParams(current.search)
     const selected = params.get('item')
-    if (selected === null || items.partOfItem(selected) !== partId) return
+    if (selected === null) return
+    const kept = latestGone.current
+    const holder =
+      kept?.itemId === selected ? kept.partId : items.partOfItem(selected)
+    if (holder !== partId) return
     params.delete('item')
     void navigate(
       { pathname: current.pathname, search: params.toString() },
@@ -611,12 +632,38 @@ function LessonView({
     new URLSearchParams(location.search).get('item') ?? undefined
   const selection =
     selectedItemId === undefined ? undefined : items.resolve(selectedItemId)
+  // The selected item no longer exists (design.md decision 5; M15, M27, M33): the editor shows
+  // the gone state with "Close item", the typed text kept. `shown` is the item as the editor
+  // last showed it, for the head and the draft once no part lists it. `close` is what "Close
+  // item" does: 'path' (a Save, "Save again" or the list after a 409 found it gone, the row
+  // still listed) runs the gone path of R3-S13; 'row' and 'part' (the page's own gone path
+  // already showed the alert, removed the row or the part and requested the list) only clear
+  // the selection and `?item` and focus the neighbour row or part head (`neighbour`, R8-S20).
+  // Cleared when the selection changes.
+  const [goneItem, setGoneItem] = useState<{
+    itemId: string
+    partId: string
+    shown: ShownItem
+    close: 'path' | 'row' | 'part'
+    neighbour?: string
+  }>()
+  if (goneItem && goneItem.itemId !== selectedItemId) {
+    setGoneItem(undefined)
+  }
+  const openGone = goneItem?.itemId === selectedItemId ? goneItem : undefined
   // The draft of the selected item: kept while the item reloads, dropped when the selection
-  // changes (design.md decision 2).
+  // changes (design.md decision 2); kept in the gone state while no part lists the item.
   const itemDraft = useItemDraft(
     selectedItemId,
-    selection?.kind === 'found' ? selection.item : undefined,
+    selection?.kind === 'found' ? selection.item : openGone?.shown.item,
   )
+  // The draft and the gone state as last rendered, for answers that arrive later.
+  const latestDraft = useRef(itemDraft)
+  const latestGone = useRef(openGone)
+  useLayoutEffect(() => {
+    latestDraft.current = itemDraft
+    latestGone.current = openGone
+  })
 
   // An id found in no part is dropped, replacing the entry, once every part has answered;
   // while a part loads or failed it may belong to that part, so it stays (R1-S17, R1-S30).
@@ -628,7 +675,9 @@ function LessonView({
     selectedPartId: selection?.kind === 'found' ? selection.partId : undefined,
   })
 
-  const unknownSelection = selection?.kind === 'unknown'
+  // An item in the gone state keeps its id although no part lists it (M27).
+  const unknownSelection =
+    selection?.kind === 'unknown' && openGone === undefined
 
   // The item whose Save is in flight, and the run of that Save: `left` once the selection
   // changed while it ran, so its answer only updates the row (R8-S35). The focus restore of
@@ -662,6 +711,10 @@ function LessonView({
   // The conflict banner's "Save again", the focus target after a "Try again" that loaded the
   // list (R8-S18).
   const saveAgain = useRef<HTMLButtonElement | null>(null)
+  // The gone banner's "Close item", focused when the gone state appears (R8-S19).
+  const closeItem = useRef<HTMLButtonElement | null>(null)
+  // Focus after "Close item" of a part found gone: on a phone it waits for the outline.
+  const closedFocus = useRef<() => void>(undefined)
 
   // The editor pane (64rem and wider): the item once found, "Loading…" while the id is
   // unresolved and a part loads, else the prompt (no id, an unknown id, a part failed).
@@ -687,11 +740,29 @@ function LessonView({
               ? saveErrors.errors
               : undefined,
           conflict:
-            conflict?.itemId === selection.item.id ? conflict.state : undefined,
+            openGone === undefined && conflict?.itemId === selection.item.id
+              ? conflict.state
+              : undefined,
+          gone: openGone !== undefined,
         }
-      : selection?.kind === 'loading' && !loadError && !notFound
-        ? { kind: 'loading' }
-        : { kind: 'prompt' }
+      : openGone && itemDraft
+        ? {
+            kind: 'item',
+            ...openGone.shown,
+            lang: course?.language ?? i18n.resolvedLanguage ?? i18n.language,
+            draft: itemDraft,
+            gone: true,
+          }
+        : selection?.kind === 'loading' && !loadError && !notFound
+          ? { kind: 'loading' }
+          : { kind: 'prompt' }
+  // The item as the editor last showed it: what the gone state keeps showing.
+  const lastShown = useRef<ShownItem>(undefined)
+  useLayoutEffect(() => {
+    if (editorView.kind !== 'item') return
+    const { item, partTitle, position, total } = editorView
+    lastShown.current = { item, partTitle, position, total }
+  })
   useEffect(() => {
     if (!unknownSelection) return
     const params = new URLSearchParams(location.search)
@@ -829,6 +900,8 @@ function LessonView({
     const itemGone = failure !== undefined && isNotFound(failure)
     // The row that takes the focus the gone item leaves: the next, else the previous.
     const neighbour = rows[index + 1]?.id ?? rows[index - 1]?.id
+    // The editor shows the gone state, with focus on "Close item".
+    let keptGone = false
     if (itemGone) {
       // The row and the selection go at once; the list follows and keeps the notice. The
       // selection and the focus go only while the gone item is still the selected one: a
@@ -840,15 +913,22 @@ function LessonView({
       const active = document.activeElement
       const rowFocused =
         active instanceof HTMLElement && active.dataset.itemId === item.id
+      // Unsaved changes: the editor (on a phone the editor view) stays in the gone state with
+      // `?item` kept; "Close item" then clears it and focuses the neighbour (R3-S13, R3-S23).
+      keptGone = selected && keepsGone(item.id)
       items.remove(partId, item.id)
-      // The focus waits for the outline (a phone shows it once the address is replaced).
-      if (selected || rowFocused) deleteFocus.current = { partId, neighbour }
-      if (selected) {
-        params.delete('item')
-        void navigate(
-          { pathname: current.pathname, search: params.toString() },
-          { replace: true, state: withoutMarker(current.state) },
-        )
+      if (keptGone) {
+        enterGone(item.id, partId, 'row', neighbour)
+      } else {
+        // The focus waits for the outline (a phone shows it once the address is replaced).
+        if (selected || rowFocused) deleteFocus.current = { partId, neighbour }
+        if (selected) {
+          params.delete('item')
+          void navigate(
+            { pathname: current.pathname, search: params.toString() },
+            { replace: true, state: withoutMarker(current.state) },
+          )
+        }
       }
     } else if (failure !== undefined) {
       setMoveFailedFor(item.id)
@@ -860,7 +940,7 @@ function LessonView({
         ? await reloadPartsFor(partId)
         : false
     release()
-    if (!mounted.current || partLeft) return
+    if (!mounted.current || partLeft || keptGone) return
     if (moved && reloaded === 'loaded') {
       setAnnouncement(
         t('items.moved', { position: moved.position, total: count }),
@@ -925,7 +1005,7 @@ function LessonView({
 
   // Takes the one item guard for a delete of the open item, as a move does: undefined when an
   // item or part request already holds the page. The neighbour is read before the row goes.
-  function startItemDelete(target: NonNullable<typeof deletingItem>) {
+  function startItemDelete(target: ItemTarget) {
     const release = items.hold()
     if (!release) return undefined
     reveal.markAction(target.partId)
@@ -943,7 +1023,7 @@ function LessonView({
   // too, R3-S28). `itemGone`: the backend no longer had the item, so the alert of R3-S13
   // stays and no "Item deleted." is given (R3-S21).
   async function finishItemDelete(
-    target: NonNullable<typeof deletingItem>,
+    target: ItemTarget,
     neighbour: string | undefined,
     itemGone: boolean,
     release: () => void,
@@ -1150,13 +1230,14 @@ function LessonView({
   // row show the saved state), `base` becomes the listed item and the banner offers "Save
   // again" and "Load saved version"; a failed request keeps the banner with "Try again". When
   // the item was left or the conflict ended meanwhile (M25), the answer only updates the rows.
-  // A list without the item, or a part answered 404, is the item gone: task 4.1's second half
-  // (the gone state of R8-S19) takes it over; until then the save-failed banner shows.
+  // A list without the item, or a part answered 404, is the item gone: the gone state of
+  // R8-S19, with the row kept until "Close item" (R8-S18). Resolves what the editor shows now,
+  // or 'left' when the answer no longer acts.
   async function listAfterConflict(
     partId: string,
     run: { itemId: string; left: boolean },
     draft: NonNullable<typeof itemDraft>,
-  ) {
+  ): Promise<'ready' | 'failed' | 'gone' | 'left'> {
     const token = {}
     conflictRun.current = token
     const acting = () =>
@@ -1165,29 +1246,26 @@ function LessonView({
       partId,
       (list) => !acting() || list.some((entry) => entry.id === run.itemId),
     )
-    if (!mounted.current || !acting()) return
+    if (!mounted.current || !acting()) return 'left'
     const listed = Array.isArray(answer)
       ? answer.find((entry) => entry.id === run.itemId)
       : undefined
     if (listed) {
       draft.rebase(listed)
       setConflict({ itemId: run.itemId, state: 'ready' })
-      return
+      return 'ready'
     }
     if (answer === 'failed' || answer === 'stale') {
       setConflict({ itemId: run.itemId, state: 'failed' })
-      return
+      return 'failed'
     }
-    endConflict()
-    setSaveErrors({
-      itemId: run.itemId,
-      errors: { payload: {}, banner: 'errors.generic' },
-    })
+    enterGone(run.itemId, partId, 'path')
+    return 'gone'
   }
 
   // "Try again" of the conflict banner: the list request again, under the item guard (ignored
   // while another item request runs). Focus, kept on "Try again" while it runs, moves to "Save
-  // again" once the list holds the item (R8-S18).
+  // again" once the list holds the item, and to "Close item" when it no longer does (R8-S18).
   async function retryConflict() {
     if (selection?.kind !== 'found' || itemDraft === undefined) return
     const draft = itemDraft
@@ -1198,10 +1276,11 @@ function LessonView({
     const run = { itemId: draft.itemId, left: false }
     saveRun.current = run
     setConflict({ itemId: run.itemId, state: 'retrying' })
-    await listAfterConflict(partId, run, draft)
+    const shown = await listAfterConflict(partId, run, draft)
     release()
     if (saveRun.current === run) saveRun.current = undefined
-    if (!mounted.current) return
+    // The gone state puts focus on "Close item" itself.
+    if (!mounted.current || shown === 'gone') return
     pendingFocus.current = () => {
       const active = document.activeElement
       if (active === null || active === document.body) {
@@ -1231,6 +1310,101 @@ function LessonView({
     setDiscarding({ itemId: draft.itemId, opener, proceed })
   }
 
+  // Whether the open item `itemId` takes the gone state when it is found gone: it has unsaved
+  // changes, or already shows that state (M27, M33).
+  function keepsGone(itemId: string) {
+    const draft = latestDraft.current
+    return (
+      latestGone.current?.itemId === itemId ||
+      (draft?.itemId === itemId && draft.unsaved)
+    )
+  }
+
+  // A part found gone holds the selected item that keeps the gone state: the editor shows it,
+  // `?item` stays, and "Close item" then focuses the head the part leaves the focus to (the next
+  // part's, else the previous part's, else "Add part"; R1-S39, R3-S28).
+  function keepGoneOfPart(partId: string, shownParts: Part[]) {
+    const selected = new URLSearchParams(latestLocation.current.search).get(
+      'item',
+    )
+    if (selected === null || !keepsGone(selected)) return false
+    const current = latestGone.current
+    const holder =
+      current?.itemId === selected ? current.partId : items.partOfItem(selected)
+    if (holder !== partId) return false
+    const index = shownParts.findIndex((part) => part.id === partId)
+    const neighbour = shownParts[index + 1] ?? shownParts[index - 1]
+    enterGone(selected, partId, 'part', neighbour?.id)
+    return true
+  }
+
+  // The open item is gone (design.md decision 5): the editor shows the gone banner with "Close
+  // item" and focuses it, unless focus is in an open dialog; the errors and the conflict go.
+  function enterGone(
+    itemId: string,
+    partId: string,
+    close: 'path' | 'row' | 'part',
+    neighbour?: string,
+  ) {
+    const previous = latestGone.current
+    const shown =
+      lastShown.current?.item.id === itemId
+        ? lastShown.current
+        : previous?.itemId === itemId
+          ? previous.shown
+          : undefined
+    if (shown === undefined) return
+    setGoneItem({ itemId, partId, shown, close, neighbour })
+    setSaveErrors(undefined)
+    endConflict()
+    pendingFocus.current = () => {
+      if (document.activeElement?.closest('dialog[open]')) return
+      closeItem.current?.focus()
+    }
+    setSettled((count) => count + 1)
+  }
+
+  // "Close item" of the gone banner, with no "Discard changes?" (R8-S20). After a Save, "Save
+  // again" or the list after a 409 found the item gone, it runs the gone path of R3-S13 under
+  // the item guard (ignored while another item request runs): the alert, the row removed, the
+  // selection and `?item` cleared by replacing the entry, the list requested again (on its 404
+  // the part leaves, R3-S28) and focus on the neighbour row. After the page's own gone path,
+  // which already did all that, it only clears the selection and `?item` and places the focus.
+  function onCloseGone() {
+    const current = openGone
+    if (current === undefined) return
+    if (current.close === 'path') {
+      const listed = items.of(current.partId)
+      const rows = listed?.status === 'ready' ? listed.items : []
+      const target = {
+        itemId: current.itemId,
+        partId: current.partId,
+        index: rows.findIndex((row) => row.id === current.itemId),
+      }
+      const started = startItemDelete(target)
+      if (!started) return
+      void finishItemDelete(target, started.neighbour, true, started.release)
+      return
+    }
+    const params = new URLSearchParams(location.search)
+    params.delete('item')
+    void navigate(
+      { pathname: location.pathname, search: params.toString() },
+      { replace: true, state: withoutMarker(location.state) },
+    )
+    if (current.close === 'row') {
+      deleteFocus.current = {
+        partId: current.partId,
+        neighbour: current.neighbour,
+      }
+    } else {
+      const neighbour = current.neighbour
+      closedFocus.current = () =>
+        ((neighbour && heads.get(neighbour)) || addButton.current)?.focus()
+    }
+    setSettled((count) => count + 1)
+  }
+
   // "Save" of the open item (design.md decision 3): one `PATCH` with the version the draft is
   // based on, the title as typed (`null` for an empty field) and the whole payload, under the
   // one item guard, so it sends nothing while another item request runs and every other item
@@ -1242,8 +1416,9 @@ function LessonView({
   // with focus on the first one (the form moves it), else the footer banner with focus back on
   // "Save" by the restore; a 401 shows nothing (the session-ended flow runs). A 409
   // `VERSION_CONFLICT` keeps the guard for the part's list request and shows the conflict banner
-  // (design.md decision 5). When the item was left while the Save ran, a 200 only updates its
-  // row and a failure is dropped (R8-S35). `fromBanner`: "Save again" of the conflict banner,
+  // (design.md decision 5), and a 404 `NOT_FOUND` the gone state with focus on "Close item"
+  // (R8-S19). When the item was left while the Save ran, a 200 only updates its row and a
+  // failure is dropped (R8-S35). `fromBanner`: "Save again" of the conflict banner,
   // which leaves with the banner as the Save starts, so focus returns to "Save" (R8-S16).
   async function onSave(form: HTMLFormElement, fromBanner = false) {
     if (selection?.kind !== 'found' || itemDraft === undefined) return
@@ -1294,6 +1469,11 @@ function LessonView({
       if (saveRun.current === run) saveRun.current = undefined
       return
     }
+    if (answer === undefined && isNotFound(failure)) {
+      // The item (or its part) was deleted elsewhere: the gone state, the row kept (R8-S19).
+      enterGone(run.itemId, partId, 'path')
+      return
+    }
     if (answer === undefined) {
       const errors = saveErrorsFor(failure)
       if (errors) setSaveErrors({ itemId: run.itemId, errors })
@@ -1312,8 +1492,12 @@ function LessonView({
     onDiscard,
     onLoadSaved,
     onRetryConflict: () => void retryConflict(),
+    onCloseGone,
     registerSaveAgain: (element: HTMLButtonElement | null) => {
       saveAgain.current = element
+    },
+    registerCloseItem: (element: HTMLButtonElement | null) => {
+      closeItem.current = element
     },
     // The type's Editor showed none of the payload errors: the banner says so (R7-S13).
     onErrorsUnshown: () =>
@@ -1391,6 +1575,12 @@ function LessonView({
             body.current?.querySelectorAll<HTMLElement>('[data-item-id]') ?? [],
           ).find((element) => element.dataset.itemId === target.neighbour)
     ;(row ?? addItems.get(target.partId))?.focus()
+  })
+  useEffect(() => {
+    const focus = closedFocus.current
+    if (!focus || (!wide && editorShown)) return
+    closedFocus.current = undefined
+    focus()
   })
 
   // A reload that finds the lesson gone removes the focused button: the h1 takes the focus.
