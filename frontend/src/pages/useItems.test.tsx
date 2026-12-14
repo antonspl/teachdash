@@ -269,3 +269,34 @@ test('[web-content-items/R2-S28] A created item appended under the stale-list no
     items: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }],
   })
 })
+
+test('A saved item replaces its row in place with no request, and a part without it is left as it is', async () => {
+  // given "Vocabulary" with A, B, C and "Dialogues" empty, both loaded
+  backend({
+    [items('p1')]: () => json([theory('a', 1), theory('b', 2), theory('c', 3)]),
+    [items('p2')]: () => json([]),
+  })
+  const { result } = hook([vocabulary, dialogues])
+  await waitFor(() => expect(result.current.of('p1')?.status).toBe('ready'))
+  await waitFor(() => expect(result.current.of('p2')?.status).toBe('ready'))
+  const before = fetchMock.mock.calls.length
+  const saved = {
+    ...theory('b', 2),
+    title: 'Greetings',
+    payload: { text: 'Hello!' },
+    version: 2,
+  }
+
+  // when the save answer of B is placed, and the same item is placed in "Dialogues"
+  act(() => result.current.replaceItem('p1', saved))
+  act(() => result.current.replaceItem('p2', saved))
+
+  // then B keeps its place with the saved title, payload and version, the other rows and
+  // "Dialogues" are unchanged, and nothing was requested
+  expect(result.current.of('p1')).toMatchObject({
+    status: 'ready',
+    items: [{ id: 'a', version: 1 }, saved, { id: 'c', version: 1 }],
+  })
+  expect(result.current.of('p2')).toEqual({ status: 'ready', items: [] })
+  expect(fetchMock.mock.calls.length).toBe(before)
+})

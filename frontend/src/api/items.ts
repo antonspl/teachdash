@@ -97,6 +97,30 @@ export async function moveItem(
   return toItem(await response.json())
 }
 
+// Saves the title and the whole payload of an item at the version it was read with. The
+// title is always sent (the backend clears an omitted one): `null` for an empty field. The
+// backend answers the saved item with the next version.
+export async function updateItem(
+  courseId: string,
+  lessonId: string,
+  partId: string,
+  itemId: string,
+  body: { version: number; title: string | null; payload: unknown },
+): Promise<Item> {
+  const response = await apiRequest(
+    itemPath(courseId, lessonId, partId, itemId),
+    {
+      method: 'PATCH',
+      body: {
+        version: body.version,
+        title: body.title,
+        payload: body.payload,
+      },
+    },
+  )
+  return toItem(await response.json())
+}
+
 export async function deleteItem(
   courseId: string,
   lessonId: string,
