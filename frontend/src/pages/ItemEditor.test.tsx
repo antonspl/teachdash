@@ -20,6 +20,7 @@ import {
   type AnyItemTypeEntry,
   type EditorProps,
   type ItemTypeEntry,
+  type PayloadErrors,
 } from '../items/registry'
 import { theoryEntry } from '../items/theory/entry'
 import { setWide } from '../test-viewport'
@@ -600,4 +601,205 @@ test('[web-content-items/R8-S2] Typing makes the changes unsaved while the head 
   fireEvent.change(titleField(), { target: { value: '' } })
   expect(note().textContent).toBe(en.items.editor.note.saved)
   expect(discardButton().disabled).toBe(true)
+})
+
+// ---- Save errors at payload paths (task 3.2 of #119) ----
+
+// A 400 `VALIDATION_FAILED` answer with the field errors given.
+function invalid(errors: { field: string; code: string }[]) {
+  return new Response(
+    JSON.stringify({ status: 400, code: 'VALIDATION_FAILED', errors }),
+    {
+      status: 400,
+      headers: { 'Content-Type': 'application/problem+json' },
+    },
+  )
+}
+
+// A promise that opens when `release()` is called: a held PATCH answers after it.
+function gate() {
+  let release!: () => void
+  const opened = new Promise<void>((resolve) => (release = resolve))
+  return { opened, release }
+}
+
+// The `stub` entry of R7-S6 and R7-S13: a list of texts whose Editor renders one input per
+// path of `paths` ("Text 1", "Text 2", …), marks an input invalid when its path is a key of
+// `errors`, and records the `errors` of every render.
+type ListPayload = { items: { text: string }[] }
+const listErrors: PayloadErrors[] = []
+function listEntry(paths: readonly string[]): ItemTypeEntry<ListPayload> {
+  function ListEditor({ payload, onChange, errors }: EditorProps<ListPayload>) {
+    useEffect(() => {
+      listErrors.push(errors)
+    })
+    return (
+      <div>
+        {paths.map((path, index) => (
+          <label key={path}>
+            {`Text ${index + 1}`}
+            <input
+              value={payload.items[index]?.text ?? ''}
+              aria-invalid={errors[path] ? true : undefined}
+              onChange={(event) =>
+                onChange({
+                  items: payload.items.map((entry, at) =>
+                    at === index ? { text: event.target.value } : entry,
+                  ),
+                })
+              }
+            />
+          </label>
+        ))}
+      </div>
+    )
+  }
+  return {
+    code: 'stub',
+    names: {
+      short: 'test.stub.short',
+      full: 'test.stub.full',
+      description: 'test.stub.description',
+    },
+    icon: 'tTheory',
+    initialPayload: () => ({ items: [{ text: '' }] }),
+    outlineText: (payload) => payload.items[0]?.text ?? '',
+    Editor: ListEditor,
+    project: (payload) => payload,
+    View: () => null,
+  }
+}
+const lastListErrors = () => listErrors[listErrors.length - 1]
+const textInput = (index: number) =>
+  within(pane()).getByRole('textbox', {
+    name: `Text ${index}`,
+  }) as HTMLInputElement
+
+test('[web-content-items/R7-S6] The Editor receives the errors at its payload paths, focus goes to its first invalid control, and the next Save clears them', async () => {
+  // given the `stub` entry with two texts, and the PATCH answered 400 VALIDATION_FAILED at
+  // `payload.items.0.text` and `payload.items.1.text`; the second PATCH held
+  listErrors.length = 0
+  const held = gate()
+  let patches = 0
+  backend(
+    [
+      item(
+        's1',
+        'stub',
+        { items: [{ text: 'one' }, { text: 'two' }] },
+        { version: 2 },
+      ),
+    ],
+    undefined,
+    {
+      [`PATCH ${itemsPath}/s1`]: async () => {
+        patches++
+        if (patches === 1) {
+          return invalid([
+            { field: 'payload.items.0.text', code: 'REQUIRED' },
+            { field: 'payload.items.1.text', code: 'TOO_LONG' },
+          ])
+        }
+        await held.opened
+        return json(
+          item(
+            's1',
+            'stub',
+            { items: [{ text: '' }, { text: 'two' }] },
+            { version: 3 },
+          ),
+        )
+      },
+    },
+  )
+  open('?item=s1', [
+    listEntry(['payload.items.0.text', 'payload.items.1.text']),
+  ])
+  await within(await screen.findByRole('region', { name: 'Item' })).findByRole(
+    'textbox',
+    { name: 'Text 2' },
+  )
+  fireEvent.change(textInput(1), { target: { value: '' } })
+  saveButton().focus()
+
+  // when the teacher presses "Save"
+  fireEvent.click(saveButton())
+
+  // then the Editor receives the errors keyed by the backend field path, indexes as numbers
+  await waitFor(() =>
+    expect(lastListErrors()).toEqual({
+      'payload.items.0.text': ['REQUIRED'],
+      'payload.items.1.text': ['TOO_LONG'],
+    }),
+  )
+  // and focus is on the first control in document order that the Editor marks invalid
+  expect(textInput(1).getAttribute('aria-invalid')).toBe('true')
+  expect(textInput(2).getAttribute('aria-invalid')).toBe('true')
+  await waitFor(() => expect(document.activeElement).toBe(textInput(1)))
+  // and no banner is shown in the footer and the Title field is not marked invalid
+  expect(within(pane()).queryByRole('alert')).toBeNull()
+  expect(titleField().getAttribute('aria-invalid')).toBeNull()
+  expect(saveButton().disabled).toBe(false)
+  // and focus stays there after the request has ended
+  await act(() => Promise.resolve())
+  expect(document.activeElement).toBe(textInput(1))
+
+  // and when the next Save starts the Editor receives `errors` {} again
+  fireEvent.click(saveButton())
+  await waitFor(() => expect(patches).toBe(2))
+  await waitFor(() => expect(lastListErrors()).toEqual({}))
+  expect(textInput(1).getAttribute('aria-invalid')).toBeNull()
+  expect(textInput(2).getAttribute('aria-invalid')).toBeNull()
+  held.release()
+  await waitFor(() =>
+    expect(note().textContent).toBe(en.items.editor.note.saved),
+  )
+  expect(writes()).toEqual([`PATCH ${itemsPath}/s1`, `PATCH ${itemsPath}/s1`])
+})
+
+test('[web-content-items/R7-S13] A payload error the Editor shows at no control falls back to the footer banner with focus on "Save"', async () => {
+  // given the `stub` entry with a control only for `payload.items.0.text`, unsaved changes,
+  // focus on "Save" and the PATCH answered 400 VALIDATION_FAILED at `payload.items.5.text`
+  listErrors.length = 0
+  backend(
+    [item('s1', 'stub', { items: [{ text: 'one' }] }, { version: 2 })],
+    undefined,
+    {
+      [`PATCH ${itemsPath}/s1`]: () =>
+        invalid([{ field: 'payload.items.5.text', code: 'REQUIRED' }]),
+    },
+  )
+  open('?item=s1', [listEntry(['payload.items.0.text'])])
+  await within(await screen.findByRole('region', { name: 'Item' })).findByRole(
+    'textbox',
+    { name: 'Text 1' },
+  )
+  fireEvent.change(textInput(1), { target: { value: 'one!' } })
+  saveButton().focus()
+
+  // when the teacher presses "Save"
+  fireEvent.click(saveButton())
+
+  // then the Editor receives the error at its path
+  await waitFor(() =>
+    expect(lastListErrors()).toEqual({ 'payload.items.5.text': ['REQUIRED'] }),
+  )
+  // and, no control being marked invalid, the footer banner reads "Some of the entered values
+  // are not valid." with role="alert"
+  const banner = await within(pane()).findByRole('alert')
+  expect(banner.textContent).toBe(en.errors.VALIDATION_FAILED)
+  expect(saveButton().closest('footer')!.contains(banner)).toBe(true)
+  expect(pane().querySelector('form [aria-invalid="true"]')).toBeNull()
+  // and focus is on "Save", not on <body>
+  await waitFor(() => expect(document.activeElement).toBe(saveButton()))
+  expect(saveButton().disabled).toBe(false)
+  // and the typed payload stays and the note reads "Unsaved changes"
+  expect(textInput(1).value).toBe('one!')
+  expect(note().textContent).toBe(en.items.editor.note.unsaved)
+  // and the banner follows the UI language
+  await act(() => i18next.changeLanguage('ru'))
+  expect(within(pane()).getByRole('alert').textContent).toBe(
+    ru.errors.VALIDATION_FAILED,
+  )
+  expect(writes()).toEqual([`PATCH ${itemsPath}/s1`])
 })

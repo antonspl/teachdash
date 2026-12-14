@@ -13,6 +13,19 @@
   border-block-start: var(--border-width) solid var(--color-divider);
 }
 
+/* A failed Save's banner from 64rem: the first line of the footer, across its width, with
+   `--space-group` to the buttons under it. */
+.banner {
+  flex: 1 0 100%;
+  margin-block-end: calc(var(--space-group) - var(--space-inline));
+}
+
+/* Below 64rem the banner is not in the footer but directly above it in the flow (the textarea's
+   field keeps its `--space-block` above it). */
+.flowBanner {
+  margin-block-end: var(--space-block);
+}
+
 .buttons {
   display: flex;
   gap: var(--space-button-gap);

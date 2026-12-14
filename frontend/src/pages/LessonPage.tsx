@@ -33,7 +33,7 @@ import { BuilderHeader } from '../ui/BuilderHeader'
 import { Button } from '../ui/Button'
 import { ErrorWithRetry } from '../ui/ErrorWithRetry'
 import { LessonTree, type TreeParts } from '../ui/LessonTree'
-import { EditorPane, type EditorView } from '../ui/EditorPane'
+import { EditorPane, type EditorView, type SaveErrors } from '../ui/EditorPane'
 import { BuilderBody, Page } from '../ui/Page'
 import { ItemPicker, useItemPicker } from '../ui/ItemPicker'
 import { ItemsBody } from '../ui/ItemRows'
@@ -53,6 +53,7 @@ import {
 } from './PartDialogs'
 import { DeleteItemDialog, DiscardChangesDialog } from './ItemDialogs'
 import { CreateLessonDialog, RenameLessonDialog } from './LessonDialogs'
+import { saveErrorsFor, withUnshownBanner } from './saveErrors'
 import { normaliseTitle, useItemDraft } from './useItemDraft'
 import { useItems, type PartItems } from './useItems'
 import { useLessonTree } from './useLessonTree'
@@ -626,6 +627,14 @@ function LessonView({
     if (run && run.itemId !== selectedItemId) run.left = true
   })
   const saveFocus = useFieldErrors<never>([])
+  // The errors of the open item's last Save (design.md decision 4): cleared when the next Save
+  // starts, on a confirmed Discard and when the selection changes (the draft goes then too).
+  const [saveErrors, setSaveErrors] = useState<
+    { itemId: string; errors: SaveErrors } | undefined
+  >()
+  if (saveErrors && saveErrors.itemId !== selectedItemId) {
+    setSaveErrors(undefined)
+  }
 
   // The editor pane (64rem and wider): the item once found, "Loading…" while the id is
   // unresolved and a part loads, else the prompt (no id, an unknown id, a part failed).
@@ -646,6 +655,10 @@ function LessonView({
           lang: course?.language ?? i18n.resolvedLanguage ?? i18n.language,
           draft: itemDraft,
           saving: savingItem === selection.item.id,
+          errors:
+            saveErrors?.itemId === selection.item.id
+              ? saveErrors.errors
+              : undefined,
         }
       : selection?.kind === 'loading' && !loadError && !notFound
         ? { kind: 'loading' }
@@ -1082,6 +1095,7 @@ function LessonView({
       opener,
       proceed: () => {
         draft.discard()
+        setSaveErrors(undefined)
         pendingFocus.current = () => editorFallback.current?.focus()
       },
     })
@@ -1094,8 +1108,10 @@ function LessonView({
   // disabled; the fields stay editable (R8-S6). On 200 the row and the head show the answer,
   // `base` becomes it, the draft too unless it changed meanwhile, and "Changes saved." is
   // announced; focus returns to "Save" unless the teacher moved it (R8-S5). A failure keeps the
-  // draft unsaved (its message is group 3.2's). When the item was left while the Save ran, a
-  // 200 only updates its row and a failure is dropped (R8-S35).
+  // draft unsaved and shows its errors (design.md decision 4): field errors at their controls
+  // with focus on the first one (the form moves it), else the footer banner with focus back on
+  // "Save" by the restore; a 401 shows nothing (the session-ended flow runs). When the item was
+  // left while the Save ran, a 200 only updates its row and a failure is dropped (R8-S35).
   async function onSave(form: HTMLFormElement) {
     if (selection?.kind !== 'found' || itemDraft === undefined) return
     const draft = itemDraft
@@ -1111,13 +1127,15 @@ function LessonView({
     const run = { itemId: draft.itemId, left: false }
     saveRun.current = run
     setAnnouncement('')
+    setSaveErrors(undefined)
     saveFocus.rememberFocus(form)
     setSavingItem(draft.itemId)
     let answer: Item | undefined
+    let failure: unknown
     try {
       answer = await updateItem(courseId, lessonId, partId, draft.itemId, sent)
-    } catch {
-      answer = undefined
+    } catch (caught) {
+      failure = caught
     }
     release()
     if (!mounted.current) return
@@ -1128,7 +1146,12 @@ function LessonView({
     const open =
       new URLSearchParams(latestLocation.current.search).get('item') ===
       run.itemId
-    if (run.left || !open || answer === undefined) return
+    if (run.left || !open) return
+    if (answer === undefined) {
+      const errors = saveErrorsFor(failure)
+      if (errors) setSaveErrors({ itemId: run.itemId, errors })
+      return
+    }
     draft.saved(answer, sent)
     const message = t('items.editor.saved')
     if (drawerLive.current) setDrawerAnnouncement(message)
@@ -1139,6 +1162,13 @@ function LessonView({
     onMove: (direction: 'up' | 'down') => void onMoveItem(direction),
     onSave: (form: HTMLFormElement) => void onSave(form),
     onDiscard,
+    // The type's Editor showed none of the payload errors: the banner says so (R7-S13).
+    onErrorsUnshown: () =>
+      setSaveErrors((current) =>
+        current && current.errors.banner === undefined
+          ? { ...current, errors: withUnshownBanner(current.errors) }
+          : current,
+      ),
     registerUp: (element: HTMLButtonElement | null) => {
       if (element) headButtons.set('up', element)
       else headButtons.delete('up')

@@ -1020,3 +1020,82 @@ test('[web-content-structure/R15-S3] On a phone an item whose count answers 404 
   // no DELETE was sent
   expect(server.deletes).toBe(0)
 })
+
+// ---- Save errors on a phone (task 3.2 of #119) ----
+
+test('[web-content-items/R8-S14] On a phone the save-failed banner sits in the flow directly above the footer, not in it, and is scrolled into view', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given the editor view of "Hello" with unsaved changes at 360x640, the PATCH answering 500,
+  // the second one once released
+  await start(page, playwright, baseURL)
+  await page.setViewportSize({ width: 360, height: 640 })
+  let patches = 0
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(`${itemsUrl('p1')}/*`, async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    patches++
+    if (patches > 1) await held
+    await route.fulfill(problemOf(500, 'INTERNAL_ERROR'))
+  })
+  await page.goto(`${LESSON}?item=i1`)
+  const text = pane(page).getByRole('textbox', {
+    name: en.items.theory.textLabel,
+    exact: true,
+  })
+  await text.fill('Hello!')
+  const save = pane(page).getByRole('button', {
+    name: en.items.editor.save,
+    exact: true,
+  })
+  const footer = pane(page).locator('footer')
+  const idle = (await footer.boundingBox())!
+
+  // when the teacher presses "Save" and the PATCH answers 500
+  await save.click()
+
+  // then a danger banner reads "Something went wrong. Please try again."
+  const banner = pane(page).getByRole('alert')
+  await expect(banner).toHaveText(en.errors.generic)
+
+  // then the banner is not inside the footer but directly before it in the flow, above it
+  await expect(footer.getByRole('alert')).toHaveCount(0)
+  expect(
+    await banner.evaluate(
+      (element) => element.parentElement?.nextElementSibling?.tagName,
+    ),
+  ).toBe('FOOTER')
+  const placed = (await banner.boundingBox())!
+  const below = (await footer.boundingBox())!
+  expect(placed.y + placed.height).toBeLessThan(below.y)
+  // and the footer keeps its two lines: its height does not grow with the banner
+  expect(below.height).toBeCloseTo(idle.height, 0)
+  // and the banner is in view, not covered by the tab bar
+  await expect(banner).toBeInViewport({ ratio: 1 })
+  expect(
+    await banner.evaluate((element) => {
+      const box = element.getBoundingClientRect()
+      const hit = document.elementFromPoint(
+        box.left + box.width / 2,
+        box.bottom - 1,
+      )
+      return hit !== null && element.contains(hit)
+    }),
+  ).toBe(true)
+  // and focus is on "Save" with the typed text kept
+  await expect(save).toBeFocused()
+  await expect(text).toHaveValue('Hello!')
+
+  // and when the next Save starts the banner goes; when the page is scrolled to its top while
+  // it runs and it fails too, the banner is scrolled into view again
+  await save.click()
+  await expect(banner).toHaveCount(0)
+  await page.evaluate(() => window.scrollTo(0, 0))
+  release()
+  await expect(banner).toHaveText(en.errors.generic)
+  await expect(banner).toBeInViewport({ ratio: 1 })
+  expect(patches).toBe(2)
+})

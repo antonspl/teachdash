@@ -10,14 +10,30 @@ import { firstLine, payloadText } from '../text'
 export type TheoryPayload = { text: string }
 
 // The Theory editor: the Markdown text in a plain textarea "Text" of 12 rows, in the content
-// language (web-content-items R7-S10). Nothing is checked on the client (M18).
-function TheoryEditor({ payload, onChange, lang }: EditorProps<TheoryPayload>) {
-  const { t } = useTranslation()
+// language (web-content-items R7-S10). Nothing is checked on the client (M18): an error at
+// `payload.text` comes from the backend and shows at the textarea, the message of its first
+// code being the editor's own ("Enter the text.") or else the shared field message; a code
+// with neither marks nothing, so the footer banner shows it (R7-S11, R7-S13).
+function TheoryEditor({
+  payload,
+  onChange,
+  errors,
+  lang,
+}: EditorProps<TheoryPayload>) {
+  const { t, i18n } = useTranslation()
+  const code = errors['payload.text']?.[0]
+  const messageKey =
+    code === undefined
+      ? undefined
+      : [`items.theory.errors.${code}`, `fieldErrors.${code}`].find((key) =>
+          i18n.exists(key),
+        )
   return (
     <TextArea
       label={t('items.theory.textLabel')}
       value={payloadText(payload) ?? ''}
       lang={lang}
+      error={messageKey === undefined ? undefined : t(messageKey)}
       onChange={(text) => onChange({ ...payload, text })}
     />
   )

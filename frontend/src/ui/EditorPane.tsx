@@ -20,6 +20,7 @@ import {
 import { Button } from './Button'
 import { EditorFooter } from './EditorFooter'
 import { icons } from './icons'
+import { StatusMessage } from './StatusMessage'
 import { TextInput } from './TextInput'
 import styles from './EditorPane.module.css'
 
@@ -31,6 +32,16 @@ export type EditorDraft = {
   unsaved: boolean
   setTitle: (title: string) => void
   setPayload: (payload: unknown) => void
+}
+
+// A failed Save of the open item as the form shows it (design.md decision 4, web-client R17):
+// the i18n key of the message at the Title field, the codes per backend path `payload.<path>`
+// for the type's Editor, and the i18n key of the footer banner. Keys, not texts, so a
+// language switch translates them again.
+export type SaveErrors = {
+  title?: string
+  payload: PayloadErrors
+  banner?: string
 }
 
 // What the pane shows: the prompt (no item, an unknown id, an id kept while a part failed),
@@ -50,17 +61,22 @@ export type EditorView =
       draft: EditorDraft
       // A Save of this item is in flight: "Save" shows "Saving…" and "Discard" is disabled.
       saving?: boolean
+      // The errors of this item's last Save; cleared when the next one starts.
+      errors?: SaveErrors
     }
 
 // The actions of the head: "Up" and "Down" move the item, "Delete" opens the page's dialog.
 // The page reads the buttons through the refs to give focus (R3-S8, R3-S9, R3-S15). The
 // form's: `onSave` is its submit, given the form (not called while the type's Editor is busy
-// or a Save runs), `onDiscard` the footer's "Discard", given the pressed button.
+// or a Save runs), `onDiscard` the footer's "Discard", given the pressed button, and
+// `onErrorsUnshown` the report that the type's Editor marked no control invalid for the
+// payload errors it was given (R7-S13).
 export type EditorActions = {
   onMove?: (direction: 'up' | 'down') => void
   onDelete?: () => void
   onSave?: (form: HTMLFormElement) => void
   onDiscard?: (opener: HTMLButtonElement) => void
+  onErrorsUnshown?: () => void
   registerUp?: (element: HTMLButtonElement | null) => void
   registerDown?: (element: HTMLButtonElement | null) => void
   registerDelete?: (element: HTMLButtonElement | null) => void
@@ -162,7 +178,7 @@ function EditorHead({
   )
 }
 
-// No error at any payload path (the save errors arrive with group 3 of #119).
+// No error at any payload path.
 const NO_ERRORS: PayloadErrors = Object.freeze({})
 
 // The form of an item of a registered type: the Title field, the type's Editor and the
@@ -170,11 +186,20 @@ const NO_ERRORS: PayloadErrors = Object.freeze({})
 // mounted Editor of one item: it starts "not busy" for another item and after a remount (the
 // window crossing 64rem), and the `onChange` and `onBusy` calls of an Editor that has
 // unmounted are ignored (design.md decision 1).
+//
+// A failed Save (design.md decision 4): the Title field shows its message, the Editor gets the
+// payload errors, and once they have rendered focus goes to the first control marked invalid
+// in document order (web-client R17); when the Editor marked none, the page is told so and
+// shows the banner instead, focus going back to "Save" by the page's restore (R7-S13). The
+// banner sits at the top of the footer from 64rem and in the flow directly above it below
+// 64rem (`phone`), and is scrolled into view when it appears (design.md decision 9).
 function ItemForm({
   entry,
   draft,
   lang,
   saving,
+  errors,
+  phone,
   actions,
   titleRef,
 }: {
@@ -182,16 +207,58 @@ function ItemForm({
   draft: EditorDraft
   lang: string
   saving: boolean
+  errors?: SaveErrors
+  phone: boolean
   actions: EditorActions
   titleRef?: Ref<HTMLInputElement>
 }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
-  // The draft as last rendered, so the Editor's callbacks keep one identity.
+  // The draft and the actions as last rendered, so the Editor's callbacks keep one identity
+  // and the error effect reads the page's current report function.
   const latest = useRef(draft)
+  const latestActions = useRef(actions)
   useLayoutEffect(() => {
     latest.current = draft
+    latestActions.current = actions
   })
+  const form = useRef<HTMLFormElement>(null)
+  // The errors this form has acted on: those present when it mounted (a remount when the
+  // window crosses 64rem moves no focus), then each new set once.
+  const handled = useRef(errors)
+  useEffect(() => {
+    if (errors === handled.current) return
+    const previous = handled.current
+    handled.current = errors
+    const element = form.current
+    if (!errors || !element) return
+    if (errors.banner !== undefined) {
+      // A banner that has just appeared is brought into view (the focus stays where the page
+      // puts it, on "Save").
+      if (previous?.banner === undefined) {
+        element
+          .querySelector('[role="alert"]')
+          ?.scrollIntoView?.({ block: 'nearest' })
+      }
+      return
+    }
+    const invalid = element.querySelector<HTMLElement>('[aria-invalid="true"]')
+    if (!invalid) {
+      latestActions.current.onErrorsUnshown?.()
+      return
+    }
+    // Focus moves only from the page body or from a control of this form (the pressed "Save",
+    // or the field Enter was pressed in), never out of a dialog or another region the teacher
+    // moved to meanwhile.
+    const active = document.activeElement
+    if (
+      active === null ||
+      active === document.body ||
+      element.contains(active)
+    ) {
+      invalid.focus()
+    }
+  }, [errors])
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -208,6 +275,7 @@ function ItemForm({
   const Editor = entry.Editor
   return (
     <form
+      ref={form}
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
@@ -220,11 +288,12 @@ function ItemForm({
         lang={lang}
         onChange={draft.setTitle}
         inputRef={titleRef}
+        error={errors?.title === undefined ? undefined : t(errors.title)}
       />
       <Editor
         payload={draft.payload}
         onChange={onChange}
-        errors={NO_ERRORS}
+        errors={errors?.payload ?? NO_ERRORS}
         lang={lang}
         onBusy={onBusy}
       />
@@ -233,6 +302,12 @@ function ItemForm({
         editorBusy={busy}
         saving={saving}
         onDiscard={actions.onDiscard}
+        banner={
+          errors?.banner === undefined ? undefined : (
+            <StatusMessage tone="danger">{t(errors.banner)}</StatusMessage>
+          )
+        }
+        bannerInFlow={phone}
       />
     </form>
   )
@@ -294,6 +369,8 @@ export function EditorPane({
               draft={view.draft}
               lang={view.lang}
               saving={view.saving ?? false}
+              errors={view.errors}
+              phone={phone}
               actions={actions}
               titleRef={titleRef}
             />

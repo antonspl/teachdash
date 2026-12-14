@@ -4973,3 +4973,340 @@ test('[web-content-items/R8-S9] "Delete" with unsaved changes opens only the del
   await expect(rowsOf(page).nth(1)).toBeFocused()
   expect(server.deletes).toEqual(['i2'])
 })
+
+// ---- Save errors (task 3.2 of #119) ----
+
+const NBSP = '\u00a0'
+
+// A 400 `VALIDATION_FAILED` answer with the field errors given.
+const invalidAnswer = (errors: { field: string; code: string }[]) => ({
+  status: 400,
+  contentType: 'application/problem+json',
+  body: JSON.stringify({ status: 400, code: 'VALIDATION_FAILED', errors }),
+})
+
+// The banner of a failed Save, and the status note (the footer's last paragraph; the banner is
+// a paragraph of the footer too).
+const saveBanner = (page: Page) => editorOf(page).getByRole('alert')
+const footerNote = (page: Page) =>
+  editorOf(page).locator('footer > p:last-child')
+
+// Where a field's text starts inside it: border plus padding on the top and the start side.
+const textStart = (field: Locator) =>
+  field.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return [
+      parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop),
+      parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft),
+    ]
+  })
+
+// A field marked invalid as web-client R30 says: `aria-invalid`, a 2px border in the danger
+// text colour (the colour of its message), the message as its description, with the alert
+// icon first and no `role="alert"`.
+async function expectInvalid(field: Locator, message: string, run: string) {
+  await expect(field, run).toHaveAttribute('aria-invalid', 'true')
+  await expect(field, run).toHaveAccessibleDescription(message)
+  const look = await field.evaluate((element) => {
+    const note = document.getElementById(
+      element.getAttribute('aria-describedby') ?? '',
+    )!
+    const style = getComputedStyle(element)
+    return {
+      text: note.textContent,
+      role: note.getAttribute('role'),
+      icon: note.firstElementChild?.tagName.toLowerCase(),
+      width: style.borderTopWidth,
+      danger: getComputedStyle(note).color,
+    }
+  })
+  expect(look.text, run).toBe(message)
+  expect(look.role, run).toBeNull()
+  expect(look.icon, run).toBe('svg')
+  expect(look.width, run).toBe('2px')
+  // (the border colour has a short transition)
+  await expect(field, run).toHaveCSS('border-top-color', look.danger)
+}
+
+test('[web-content-items/R7-S11] Errors at the theory text show at the textarea per code with focus on it, and blank and long texts go to the backend as typed', async ({
+  page,
+}) => {
+  const long = 'a'.repeat(20001)
+  const runs = [
+    {
+      name: 'REQUIRED',
+      ui: 'en',
+      text: '',
+      code: 'REQUIRED',
+      message: 'Enter the text.',
+    },
+    {
+      name: 'TOO_LONG',
+      ui: 'en',
+      text: long,
+      code: 'TOO_LONG',
+      message: 'The text is too long: at most 20,000 characters.',
+    },
+    {
+      name: 'INVALID_TYPE',
+      ui: 'en',
+      text: 'Hello!',
+      code: 'INVALID_TYPE',
+      message: 'This value is not valid. Please check it.',
+    },
+    {
+      name: 'REQUIRED ru',
+      ui: 'ru',
+      text: '',
+      code: 'REQUIRED',
+      message: 'Введите текст.',
+    },
+    {
+      name: 'TOO_LONG ru',
+      ui: 'ru',
+      text: long,
+      code: 'TOO_LONG',
+      // Both spaces of the number and its unit are U+00A0.
+      message:
+        'Текст слишком длинный: не больше 20' +
+        NBSP +
+        '000' +
+        NBSP +
+        'символов.',
+    },
+  ] as const
+  for (const run of runs) {
+    // given B whose PATCH answers 400 VALIDATION_FAILED at `payload.text` with the run's code
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await page.evaluate(() => localStorage.removeItem('teachdash.lang'))
+    const server = await openSavable(page, {
+      rows: greetingRows(),
+      save: (route) =>
+        route.fulfill(
+          invalidAnswer([{ field: 'payload.text', code: run.code }]),
+        ),
+    })
+    if (run.ui === 'ru') await russianCourse(page)
+    const bundle = run.ui === 'ru' ? ru : en
+    const form = formOf(page, bundle)
+    const start = await textStart(form.text)
+    await form.text.fill(run.text)
+    await expect(footerNote(page)).toHaveText(bundle.items.editor.note.unsaved)
+
+    // when the teacher presses "Save"
+    await form.save.click()
+
+    // then the textarea is marked invalid with the run's message, its text not moved
+    await expectInvalid(form.text, run.message, run.name)
+    expect(await textStart(form.text), run.name).toEqual(start)
+    // and focus is on the textarea, the typed text stays, no banner is shown and the note reads
+    // "Unsaved changes"
+    await expect(form.text, run.name).toBeFocused()
+    await expect(form.text, run.name).toHaveValue(run.text)
+    await expect(form.title, run.name).toHaveValue('Greetings')
+    await expect(saveBanner(page), run.name).toHaveCount(0)
+    await expect(form.title, run.name).not.toHaveAttribute('aria-invalid')
+    await expect(footerNote(page), run.name).toHaveText(
+      bundle.items.editor.note.unsaved,
+    )
+    await expect(form.save, run.name).toBeEnabled()
+    // and the client sent the text as typed: no blank or length check of its own
+    expect(server.saves, run.name).toEqual([
+      { version: 3, title: 'Greetings', payload: { text: run.text } },
+    ])
+  }
+
+  // and a text of only U+00A0 characters, which the backend accepts, is saved
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await page.evaluate(() => localStorage.removeItem('teachdash.lang'))
+  const server = await openSavable(page, { rows: greetingRows() })
+  const form = formOf(page)
+  await form.text.fill(NBSP.repeat(3))
+  await form.save.click()
+  await expect(footerNote(page)).toHaveText(en.items.editor.note.saved)
+  await expect(form.text).not.toHaveAttribute('aria-invalid')
+  expect(server.saves).toEqual([
+    { version: 3, title: 'Greetings', payload: { text: NBSP.repeat(3) } },
+  ])
+})
+
+test('[web-content-items/R8-S13] Errors at the title show at the Title field per code with focus on it, and a long title goes to the backend as typed', async ({
+  page,
+}) => {
+  const runs = [
+    {
+      name: 'TOO_LONG',
+      ui: 'en',
+      title: 'a'.repeat(201),
+      code: 'TOO_LONG',
+      message: 'The title is too long: at most 200 characters.',
+    },
+    {
+      name: 'INVALID_FORMAT',
+      ui: 'en',
+      title: '!!!',
+      code: 'INVALID_FORMAT',
+      message: 'Use at least one letter or digit in the title.',
+    },
+    {
+      name: 'INVALID_TYPE',
+      ui: 'en',
+      title: 'Hi',
+      code: 'INVALID_TYPE',
+      message: 'This value is not valid. Please check it.',
+    },
+    {
+      name: 'TOO_LONG ru',
+      ui: 'ru',
+      title: 'я'.repeat(201),
+      code: 'TOO_LONG',
+      // The space between the number and the word is U+00A0.
+      message: 'Название слишком длинное: не больше 200' + NBSP + 'символов.',
+    },
+    {
+      name: 'INVALID_FORMAT ru',
+      ui: 'ru',
+      title: '!!!',
+      code: 'INVALID_FORMAT',
+      message: 'Добавьте в название хотя бы одну букву или цифру.',
+    },
+  ] as const
+  for (const run of runs) {
+    // given B whose PATCH answers 400 VALIDATION_FAILED at `title` with the run's code
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await page.evaluate(() => localStorage.removeItem('teachdash.lang'))
+    const server = await openSavable(page, {
+      rows: greetingRows(),
+      save: (route) =>
+        route.fulfill(invalidAnswer([{ field: 'title', code: run.code }])),
+    })
+    if (run.ui === 'ru') await russianCourse(page)
+    const bundle = run.ui === 'ru' ? ru : en
+    const form = formOf(page, bundle)
+    const start = await textStart(form.title)
+    await form.title.fill(run.title)
+    await form.text.fill('Hello!')
+
+    // when the teacher presses "Save"
+    await form.save.click()
+
+    // then the Title field is marked invalid with the run's message, its text not moved
+    await expectInvalid(form.title, run.message, run.name)
+    // (an input centres its line, so only the start side matters)
+    expect((await textStart(form.title))[1], run.name).toBe(start[1])
+    // and focus is on the Title field, the typed title and text stay, no banner is shown, and
+    // the textarea is not marked invalid
+    await expect(form.title, run.name).toBeFocused()
+    await expect(form.title, run.name).toHaveValue(run.title)
+    await expect(form.text, run.name).toHaveValue('Hello!')
+    await expect(saveBanner(page), run.name).toHaveCount(0)
+    await expect(form.text, run.name).not.toHaveAttribute('aria-invalid')
+    await expect(footerNote(page), run.name).toHaveText(
+      bundle.items.editor.note.unsaved,
+    )
+    // and the client sent the title as typed: no length check of its own
+    expect(server.saves, run.name).toEqual([
+      { version: 3, title: run.title, payload: { text: 'Hello!' } },
+    ])
+  }
+})
+
+test('[web-content-items/R8-S14] A failure that names no shown field is a danger banner at the top of the footer, with focus on "Save", and the next Save removes it', async ({
+  page,
+}) => {
+  const runs = [
+    {
+      name: '500',
+      answer: (route: Route) => route.fulfill(problemOf(500, 'INTERNAL_ERROR')),
+      message: 'Something went wrong. Please try again.',
+    },
+    {
+      name: 'network error',
+      answer: (route: Route) => route.abort('failed'),
+      message: 'Something went wrong. Please try again.',
+    },
+    {
+      name: 'bare payload',
+      answer: (route: Route) =>
+        route.fulfill(
+          invalidAnswer([{ field: 'payload', code: 'INVALID_FORMAT' }]),
+        ),
+      message: 'Some of the entered values are not valid.',
+    },
+    {
+      name: 'version',
+      answer: (route: Route) =>
+        route.fulfill(invalidAnswer([{ field: 'version', code: 'REQUIRED' }])),
+      message: 'Some of the entered values are not valid.',
+    },
+    {
+      name: 'MALFORMED_REQUEST',
+      answer: (route: Route) =>
+        route.fulfill(problemOf(400, 'MALFORMED_REQUEST')),
+      message: 'The request could not be understood.',
+    },
+  ]
+  for (const run of runs) {
+    // given B with unsaved changes, the first PATCH answered as the run says and the second
+    // held
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    const held = gate()
+    const server = await openSavable(page, {
+      rows: greetingRows(),
+      save: async (route, apply, count) => {
+        if (count === 1) return run.answer(route)
+        await held.opened
+        await route.fulfill({ json: apply() })
+      },
+    })
+    const form = formOf(page)
+    await form.title.fill('Hi')
+    await form.text.fill('Hello!')
+
+    // when the teacher presses "Save"
+    await form.save.click()
+
+    // then a danger banner with role="alert" reads the run's message at the top of the footer,
+    // above the buttons and the note, not touching them
+    await expect(saveBanner(page), run.name).toHaveText(run.message)
+    await expect(
+      editorOf(page).locator('footer [role="alert"]'),
+      run.name,
+    ).toHaveCount(1)
+    const banner = (await saveBanner(page).boundingBox())!
+    const save = (await form.save.boundingBox())!
+    const note = (await footerNote(page).boundingBox())!
+    expect(banner.y + banner.height, run.name).toBeLessThan(save.y)
+    expect(banner.y + banner.height, run.name).toBeLessThan(note.y)
+    // and the typed title and text stay, no field is marked invalid, the note reads "Unsaved
+    // changes", and "Save" is enabled with its idle label and focus on it
+    await expect(form.title, run.name).toHaveValue('Hi')
+    await expect(form.text, run.name).toHaveValue('Hello!')
+    await expect(
+      editorOf(page).locator('form [aria-invalid="true"]'),
+      run.name,
+    ).toHaveCount(0)
+    await expect(footerNote(page), run.name).toHaveText(
+      en.items.editor.note.unsaved,
+    )
+    await expect(form.save, run.name).toBeEnabled()
+    await expect(form.save, run.name).toHaveText(en.items.editor.save)
+    await expect(form.save, run.name).not.toHaveAttribute('aria-busy', 'true')
+    await expect(form.save, run.name).toBeFocused()
+
+    // and the next press of "Save" removes the banner as the request starts and sends it again
+    await form.save.click()
+    await expect(form.save, run.name).toHaveAttribute('aria-busy', 'true')
+    await expect(saveBanner(page), run.name).toHaveCount(0)
+    await expect.poll(() => server.saves.length, run.name).toBe(2)
+    expect(server.saves, run.name).toEqual([
+      { version: 3, title: 'Hi', payload: { text: 'Hello!' } },
+      { version: 3, title: 'Hi', payload: { text: 'Hello!' } },
+    ])
+    held.release()
+    await expect(footerNote(page), run.name).toHaveText(
+      en.items.editor.note.saved,
+    )
+    await expect(saveBanner(page), run.name).toHaveCount(0)
+  }
+})
