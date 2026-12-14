@@ -21,6 +21,8 @@ import com.teachdash.answers.api.dto.TeacherAnswerResponse;
 import com.teachdash.homework.api.dto.HomeworkItemResponse;
 import com.teachdash.homework.api.dto.HomeworkListEntry;
 import com.teachdash.homework.api.dto.HomeworkResponse;
+import com.teachdash.homework.api.dto.HomeworkWriteItemResponse;
+import com.teachdash.homework.api.dto.HomeworkWriteResponse;
 import com.teachdash.homework.domain.HomeworkService;
 import com.teachdash.homework.domain.HomeworkView;
 
@@ -37,14 +39,15 @@ class HomeworkController {
 	}
 
 	@PostMapping
-	ResponseEntity<HomeworkResponse> create(
+	ResponseEntity<HomeworkWriteResponse> create(
 			@PathVariable UUID courseId,
 			@PathVariable UUID studentId,
 			HttpServletRequest request,
 			Principal principal) {
 		HomeworkView created = homework.create(UUID.fromString(principal.getName()), courseId, studentId,
 				AnswerRequestBody.read(request));
-		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(toResponse(created));
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+				.body(toWriteResponse(created));
 	}
 
 	@GetMapping
@@ -99,8 +102,31 @@ class HomeworkController {
 						.toList());
 	}
 
+	private static HomeworkWriteResponse toWriteResponse(HomeworkView h) {
+		return new HomeworkWriteResponse(
+				h.id(),
+				h.title(),
+				h.instruction(),
+				h.dueDate(),
+				h.status(),
+				h.createdAt(),
+				h.sentAt(),
+				h.completedAt(),
+				h.reviewComment(),
+				h.reviewCommentAt(),
+				h.items().stream()
+						.map(i -> new HomeworkWriteItemResponse(
+								i.itemId(),
+								i.lessonId(),
+								i.lessonTitle(),
+								i.type(),
+								i.title(),
+								i.state()))
+						.toList());
+	}
+
 	@PatchMapping("/{homeworkId}")
-	ResponseEntity<HomeworkResponse> patch(
+	ResponseEntity<HomeworkWriteResponse> patch(
 			@PathVariable UUID courseId,
 			@PathVariable UUID studentId,
 			@PathVariable UUID homeworkId,
@@ -108,7 +134,7 @@ class HomeworkController {
 			Principal principal) {
 		HomeworkView patched = homework.patch(UUID.fromString(principal.getName()), courseId, studentId, homeworkId,
 				AnswerRequestBody.read(request));
-		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(toResponse(patched));
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(toWriteResponse(patched));
 	}
 
 	@DeleteMapping("/{homeworkId}")
@@ -122,7 +148,7 @@ class HomeworkController {
 	}
 
 	@PutMapping("/{homeworkId}/items/{itemId}")
-	ResponseEntity<HomeworkResponse> addItem(
+	ResponseEntity<HomeworkWriteResponse> addItem(
 			@PathVariable UUID courseId,
 			@PathVariable UUID studentId,
 			@PathVariable UUID homeworkId,
@@ -130,18 +156,18 @@ class HomeworkController {
 			Principal principal) {
 		HomeworkView updated = homework.addItem(UUID.fromString(principal.getName()), courseId, studentId, homeworkId,
 				itemId);
-		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(toResponse(updated));
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(toWriteResponse(updated));
 	}
 
 	@DeleteMapping("/{homeworkId}/items/{itemId}")
-	ResponseEntity<HomeworkResponse> removeItem(
+	ResponseEntity<HomeworkWriteResponse> removeItem(
 			@PathVariable UUID courseId,
 			@PathVariable UUID studentId,
 			@PathVariable UUID homeworkId,
 			@PathVariable UUID itemId,
 			Principal principal) {
 		return homework.removeItem(UUID.fromString(principal.getName()), courseId, studentId, homeworkId, itemId)
-				.map(h -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(toResponse(h)))
+				.map(h -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(toWriteResponse(h)))
 				.orElseGet(() -> ResponseEntity.noContent().build());
 	}
 
