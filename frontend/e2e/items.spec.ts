@@ -1696,11 +1696,33 @@ test('[web-content-items/R8-S10] "Discard" opens the modal dialog "Discard chang
         first.y + first.height + gap - 1,
       )
       expect(Math.abs(second.x - first.x), where).toBeLessThanOrEqual(1)
-    } else {
+    } else if (
+      Math.abs(second.y - first.y) <= 1 ||
+      !(run.width === 1280 && run.ui === 'ru')
+    ) {
       expect(Math.abs(second.y - first.y), where).toBeLessThanOrEqual(1)
       expect(second.x, where).toBeGreaterThanOrEqual(
         first.x + first.width + gap - 1,
       )
+    } else {
+      // the Russian pair does not fit one row of the dialog: the row wraps (M41), the buttons
+      // stay at the dialog's end and never touch
+      expect(second.y, where).toBeGreaterThanOrEqual(
+        first.y + first.height + gap - 1,
+      )
+    }
+    if (run.width !== 360) {
+      // each label keeps one line inside its button, in both languages
+      for (const button of [keep, confirm]) {
+        const lines = await button.evaluate((el) => {
+          const range = document.createRange()
+          range.selectNodeContents(el)
+          return new Set(
+            Array.from(range.getClientRects()).map((r) => Math.round(r.top)),
+          ).size
+        })
+        expect(lines, where).toBe(1)
+      }
     }
     const frame = await box(dialog)
     expect(frame.x, where).toBeGreaterThanOrEqual(0)
@@ -5023,11 +5045,11 @@ test('[web-content-items/R8-S3] Save sends one PATCH with the version, the title
     expect(writes, run.name).toEqual([
       'PATCH /api/teacher/courses/c1/lessons/l1/parts/p1/items/i2',
     ])
-    // and "Save" reads "Saving…", busy, natively disabled and never narrower
+    // and "Save" reads "Saving…", busy, natively disabled and keeps its width
     await expect(form.save, run.name).toHaveAttribute('aria-busy', 'true')
     await expect(form.save, run.name).toBeDisabled()
     const busy = (await form.save.boundingBox())!
-    expect(busy.width, run.name).toBeGreaterThanOrEqual(idle.width - 0.01)
+    expect(busy.width, run.name).toBeCloseTo(idle.width, 0)
     expect(busy.height, run.name).toBeCloseTo(idle.height, 1)
     // and the note keeps "Unsaved changes", with no second "Saving…" in the pane
     await expect(form.note, run.name).toHaveText(
