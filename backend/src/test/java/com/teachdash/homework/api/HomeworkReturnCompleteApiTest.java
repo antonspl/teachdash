@@ -1,8 +1,6 @@
 package com.teachdash.homework.api;
 
-import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
@@ -252,6 +250,7 @@ class HomeworkReturnCompleteApiTest extends HomeworkReviewApiTest {
 			returns.put(c, homeworkWithItem(setup, "on review", "todo"));
 			completes.put(c, homeworkWithItem(setup, "on review", "done"));
 		}
+		testClock().advance(Duration.ofHours(1));
 		Map<UUID, String> refusedBefore = new LinkedHashMap<>();
 		for (Case c : cases) {
 			if (c.code() != null) {
@@ -309,6 +308,7 @@ class HomeworkReturnCompleteApiTest extends HomeworkReviewApiTest {
 		UUID allDone = homeworkWithItem(setup, "on review", "done");
 		UUID open = homeworkWithStates(setup, "on review", List.of(item(setup, "A"), item(setup, "B")), "done",
 				"todo");
+		testClock().advance(Duration.ofHours(1));
 		Rows before = rows();
 		TestClient client = loggedInAs("a@example.com");
 		String invalid = "{\"comment\": \"\"}";

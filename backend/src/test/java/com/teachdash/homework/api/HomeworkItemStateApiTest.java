@@ -79,6 +79,7 @@ class HomeworkItemStateApiTest extends HomeworkReviewApiTest {
 		UUID fresh = homeworkWithStates(setup, "new", List.of(newItem), "todo");
 		UUID returned = homeworkWithStates(setup, "returned", List.of(returnedItem), "todo");
 		UUID completed = homeworkWithStates(setup, "completed", List.of(completedItem), "done");
+		testClock().advance(Duration.ofHours(1));
 		Rows before = rows();
 		TestClient client = loggedInAs("a@example.com");
 		String path = statePath(setup.course(), setup.student(), onReview, one);

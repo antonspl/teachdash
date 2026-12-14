@@ -66,8 +66,16 @@ class HomeworkReviewReadApiTest extends HomeworkReviewApiTest {
 		for (JsonNode item : items) {
 			assertEquals(HOMEWORK_ITEM_KEYS, keysOf(item));
 		}
+		assertEquals(List.of(cats, dogs, sayHi, untitled).stream().map(UUID::toString).toList(),
+				items.valueStream().map(i -> i.get("itemId").asString()).toList());
+		assertEquals(
+				List.of(setup.lesson(), setup.lesson(), setup.lesson(), birds).stream().map(UUID::toString).toList(),
+				items.valueStream().map(i -> i.get("lessonId").asString()).toList());
+		assertEquals(List.of("Greetings", "Greetings", "Greetings", "Birds"),
+				items.valueStream().map(i -> i.get("lessonTitle").asString()).toList());
+		assertEquals(List.of("gap-fill", "gap-fill", "voice-recording", "gap-fill"),
+				items.valueStream().map(i -> i.get("type").asString()).toList());
 		assertTrue(items.get(3).get("title").isNull());
-		assertEquals(birds.toString(), items.get(3).get("lessonId").asString());
 		// and the answers of "Cats", "Say hi" and the untitled item equal the R9 entries property for property, with no locked
 		assertEquals(entryOf(greetings, cats), items.get(0).get("answer"));
 		assertEquals(entryOf(greetings, sayHi), items.get(2).get("answer"));
