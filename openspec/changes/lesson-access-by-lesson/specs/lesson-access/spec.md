@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R4 A teacher reads the students of a course with one lesson's access
-`GET /api/teacher/courses/{courseId}/lessons/{lessonId}/students` SHALL return 200 with the students assigned to the caller's course, as an unpaginated array of `{id, name, open, openedAt}` and no other property, ordered by name as course-assignment R2, then by id; `openedAt` is null when closed. A foreign, unknown or malformed id or a lesson of another course gives 404 `NOT_FOUND`. Checks: role (403), session (401), then 404; no CSRF. `no-store`.
+`GET /api/teacher/courses/{courseId}/lessons/{lessonId}/students` SHALL return 200 with the students assigned to the caller's course, as an unpaginated array of `{id, name, open, openedAt}` and no other property, ordered by name as course-assignment R2, then by id; `openedAt` is null when closed. A foreign, unknown or malformed id or a lesson of another course gives 404 `NOT_FOUND`. Checks: role (403), session (401), then 404; no CSRF. The 200 carries `no-store`.
 
 #### Scenario: lesson-access/R4-S1 Students are listed by name, in English and Russian, with the lesson's state
 - **GIVEN** a logged-in teacher A with the course "English B1" with the lessons "Greetings" and "Food", and the students "Boris", "anna", "Ёлка", "Анна", "яна" and two students both named "Zed" assigned to it, inserted in that order, with "Greetings" open for "Анна" since a time T and closed for the others

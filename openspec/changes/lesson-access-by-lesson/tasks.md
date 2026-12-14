@@ -13,11 +13,12 @@
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 `LessonAccessRepository` list query and `LessonAccessService.listStudents` (D1, D2); verify R4-S1, R4-S3, R4-S4 and R4-S5 pass
-- [ ] 3.2 `LessonAccessController` `GET` with the response record and `Cache-Control: no-store` (D3); verify R4-S2 and R4-S6 pass; run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
+- [ ] 3.1 `LessonAccessRepository` list query and `LessonAccessService.listStudents` (D1, D2); verify it compiles and no scenario turns green yet (every scenario is an HTTP test and the controller is still the 501 stub)
+- [ ] 3.2 `LessonAccessController` `GET` with the response record and `Cache-Control: no-store` (D3); verify all six scenarios R4-S1 to R4-S6 turn green; run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## Workflow follow-up
 
 - Code review gate: the `code-gate-reviewer` runs, then the engineer approves the code in the PR.
 - Archive in the same PR, after confirming every scenario ID has a matching test.
+- At archive, extend the Purpose of `openspec/specs/lesson-access/spec.md` with a clause for reading a course's students with one lesson's access.
 - Mark the PR ready for the final review by a code owner other than the engineer.
