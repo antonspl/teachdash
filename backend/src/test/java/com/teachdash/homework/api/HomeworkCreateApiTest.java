@@ -315,7 +315,7 @@ class HomeworkCreateApiTest extends HomeworkApiTest {
 		JsonNode items = body.get("items");
 		assertEquals(3, items.size());
 		for (JsonNode item : items) {
-			assertEquals(HOMEWORK_ITEM_KEYS, keysOf(item));
+			assertEquals(HOMEWORK_READ_ITEM_KEYS, keysOf(item));
 		}
 		assertEquals(photo.toString(), items.get(0).get("itemId").asString());
 		assertEquals(dictation.toString(), items.get(0).get("lessonId").asString());

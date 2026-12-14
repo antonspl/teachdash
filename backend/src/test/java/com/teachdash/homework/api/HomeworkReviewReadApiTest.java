@@ -18,6 +18,7 @@ import com.teachdash.support.TestClient;
 
 import io.restassured.response.Response;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /** homework R7: the teacher reads a homework with the student's answers. */
 class HomeworkReviewReadApiTest extends HomeworkReviewApiTest {
@@ -64,7 +65,7 @@ class HomeworkReviewReadApiTest extends HomeworkReviewApiTest {
 		assertEquals(List.of("todo", "done", "todo", "todo"),
 				items.valueStream().map(i -> i.get("state").asString()).toList());
 		for (JsonNode item : items) {
-			assertEquals(HOMEWORK_ITEM_KEYS, keysOf(item));
+			assertEquals(HOMEWORK_READ_ITEM_KEYS, keysOf(item));
 		}
 		assertEquals(List.of(cats, dogs, sayHi, untitled).stream().map(UUID::toString).toList(),
 				items.valueStream().map(i -> i.get("itemId").asString()).toList());
@@ -127,5 +128,97 @@ class HomeworkReviewReadApiTest extends HomeworkReviewApiTest {
 		assertTrue(payload.contains("ёлка") && payload.contains("Ёж"), payload);
 		assertFalse(payload.contains("сосна"), payload);
 		assertFalse(answer.toString().contains("Бор"), answer.toString());
+	}
+
+	@Test
+	@DisplayName("[homework/R7-S8] A completed homework shows the student's current answer, not the reviewed one")
+	void aCompletedHomeworkShowsTheCurrentAnswer() {
+		// given teacher A with a student, a lesson open for them holding the gap-fill item "X"
+		Setup setup = englishSetup();
+		UUID teacher = setup.teacher();
+		UUID anna = setup.student();
+		UUID x = createGapFillItem(teacher, setup.part(), "X", 1, 1, gap("cat"));
+		// and a completed homework 1 holding "X" with the state done, and the student's answer with the verdict correct
+		createAnswer(anna, x, "wrong", "[\"dog\"]");
+		setVerdict(anna, x, "correct", Instant.now(clock).plus(Duration.ofMinutes(1)));
+		UUID first = homeworkWithStates(setup, "completed", List.of(x), "done");
+		TestClient client = loggedInAs("a@example.com");
+		// and a new homework 2 of the same student then given "X" by teacher A
+		testClock().advance(Duration.ofHours(1));
+		postJson(client, homeworkPath(setup.course(), anna), "{\"itemIds\": [\"%s\"]}".formatted(x)).then()
+				.statusCode(201);
+		// and the student answering "X" again with a different answer
+		TestClient annaClient = loggedInAs("anna@example.com");
+		succeeds(submit(annaClient, setup.course(), setup.lesson(), x, "bird"));
+
+		// when teacher A reads homework 1
+		Response read = client.get(homeworkPath(setup.course(), anna, first));
+		JsonNode entries = okEntries(teacherReads(client, setup.course(), anna, setup.lesson()), 1);
+
+		// then it is 200 with the status completed and the item "X" with the state done
+		read.then().statusCode(200);
+		JsonNode body = tree(read);
+		assertEquals("completed", body.get("status").asString());
+		assertEquals(1, body.get("items").size());
+		JsonNode item = body.get("items").get(0);
+		assertEquals(x.toString(), item.get("itemId").asString());
+		assertEquals("done", item.get("state").asString());
+		// and its answer is the new one, equal to the entry of the R9 read, with no verdict and the old verdict in previous
+		JsonNode answer = item.get("answer");
+		assertEquals(entryOf(entries, x), answer);
+		assertEquals("wrong", answer.get("result").asString());
+		assertTrue(answer.get("checkedAt").isNull());
+		assertEquals("correct", answer.get("previous").get("result").asString());
+		assertEquals("bird", answer.get("answer").get(0).asString());
+	}
+
+	@Test
+	@DisplayName("[homework/R7-S9] The writes of a homework answer with the six R1 properties and no answer, even when a stored answer cannot be read")
+	void theWritesAnswerWithSixPropertiesEvenWhenAnAnswerCannotBeRead() {
+		// given teacher A with a student, a lesson open for them holding the gap-fill items "Broken" and "Fine"
+		Setup setup = englishSetup();
+		UUID anna = setup.student();
+		UUID broken = createGapFillItem(setup.teacher(), setup.part(), "Broken", 1, 1, gap("cat"));
+		UUID fine = createGapFillItem(setup.teacher(), setup.part(), "Fine", 2, 1, gap("dog"));
+		// and the student's answer to "Broken" whose stored item snapshot is damaged, and her answer to "Fine"
+		createAnswer(anna, broken, "wrong", "[\"dog\"]");
+		createAnswer(anna, fine, "correct", "[\"dog\"]");
+		ObjectNode damaged = snapshotCopy(anna, broken);
+		damaged.remove("payload");
+		storeSnapshot(anna, broken, damaged);
+		TestClient client = loggedInAs("a@example.com");
+
+		// when teacher A creates a homework holding "Broken", edits it with PATCH, adds "Fine" and removes "Broken"
+		Response created = postJson(client, homeworkPath(setup.course(), anna),
+				"{\"itemIds\": [\"%s\"]}".formatted(broken));
+		created.then().statusCode(201);
+		UUID homework = UUID.fromString(tree(created).get("id").asString());
+		List<UUID> afterCreate = homeworkItemIds(homework);
+		Response patched = patchJson(client, homeworkPath(setup.course(), anna, homework),
+				"{\"title\": \"Week 1\", \"instruction\": null, \"dueDate\": null}");
+		String titleAfterPatch = readHomework(homework).title();
+		Response added = client.put(homeworkItemPath(setup.course(), anna, homework, fine));
+		List<UUID> afterAdd = homeworkItemIds(homework);
+		Response removed = client.delete(homeworkItemPath(setup.course(), anna, homework, broken));
+		List<UUID> afterRemove = homeworkItemIds(homework);
+
+		// then the responses are 201, 200, 200 and 200, each with items of exactly the six properties and no answer
+		created.then().statusCode(201);
+		patched.then().statusCode(200);
+		added.then().statusCode(200);
+		removed.then().statusCode(200);
+		for (Response response : List.of(created, patched, added, removed)) {
+			JsonNode items = tree(response).get("items");
+			assertFalse(items.isEmpty());
+			for (JsonNode item : items) {
+				assertEquals(HOMEWORK_ITEM_KEYS, keysOf(item));
+				assertFalse(item.has("answer"));
+			}
+		}
+		// and the homework stored after each call holds the change
+		assertEquals(List.of(broken), afterCreate);
+		assertEquals("Week 1", titleAfterPatch);
+		assertEquals(List.of(broken, fine), afterAdd);
+		assertEquals(List.of(fine), afterRemove);
 	}
 }
