@@ -639,7 +639,10 @@ for arg in "$@"; do
   prev=$arg
 done
 case "$*" in
-  "pr view"*) jq -r "$filter" "$GH_FIX/pr.json" ;;
+  "pr view"*)
+    [ ! -f "$GH_FIX/fail-base" ] || case "$*" in *baseRefName*) exit 1 ;; esac
+    jq '. + {baseRefName: (.baseRefName // "main")}' "$GH_FIX/pr.json" | jq -r "$filter"
+    ;;
   "pr comment"*)
     prev=
     for arg in "$@"; do
@@ -1828,6 +1831,13 @@ EOT"
   hk_pass "$(printf '# note; %s is main-only\nls' "$hk_gs")"
   hk_block "$(printf '# note\n%s code a' "$hk_gs")"
   hk_pass "echo a#b; ls"
+  # restack (section D): the one force-pushing script is the main agent's.
+  hk_rs=0123456789abcdef0123456789abcdef01234567
+  check "hook: subagent restack blocked" 2 "$(hk_run "$(hk_json "$hk_sub" "scripts/flow/restack $hk_rs")")"
+  check "hook: subagent ./scripts/flow/restack after && blocked" 2 "$(hk_run "$(hk_json "$hk_sub" "cd x && ./scripts/flow/restack $hk_rs")")"
+  check "hook: main agent restack passes" 0 "$(hk_run "$(hk_json "$hk_main" "scripts/flow/restack $hk_rs")")"
+  check "hook: grep restack passes" 0 "$(hk_run "$(hk_json "$hk_sub" 'grep -n restack openspec/workflow.md')")"
+  check "hook: a subagent reading restack with shellcheck passes" 0 "$(hk_run "$(hk_json "$hk_sub" 'shellcheck -x scripts/flow/restack')")"
   # Without jq the hook cannot read the input and passes everything (fail open).
   mkdir -p "$work/nojq"
   for tool in bash cat grep tr awk sed; do ln -sf "$(command -v "$tool")" "$work/nojq/$tool"; done
@@ -2262,6 +2272,54 @@ rc=0" "$out"
   ar_comments "$(git -C "$gc" rev-parse HEAD)"
   out=$(gc_run archived)
   check "skip_specs: a backend test edit without skip_specs still needs the tests gate" 1 "$(gc_has 'FAIL tests gate is not approved' "$out")"
+
+  # --- workflow-fewer-rounds, section D (SD3): the archived check reads the PR's own base. The tests-needed
+  # check takes its merge-base with refs/remotes/origin/<base>, fetched first with an explicit refspec.
+  git -C "$gc" push -q origin chg:par 2>/dev/null
+  mkdir -p "$work/gitspy"
+  gc_real_git=$(command -v git)
+  # shellcheck disable=SC2016 # $* and $GIT_SPY_FAIL must expand in the spy, not here
+  printf '%s\n' '#!/bin/sh' 'if [ "$1" = fetch ]; then echo "$*" >>"$GIT_SPY_LOG"; case "$*" in *"$GIT_SPY_FAIL"*) [ -z "$GIT_SPY_FAIL" ] || exit 1 ;; esac; fi' "exec $gc_real_git \"\$@\"" >"$work/gitspy/git"
+  chmod +x "$work/gitspy/git"
+  ab_base() { jq --arg b "$1" '.baseRefName = $b' "$gc_fix/pr.json" >"$gc_fix/pr.tmp" && mv "$gc_fix/pr.tmp" "$gc_fix/pr.json"; }
+  ab_run() {
+    local o
+    o=$(cd "$gc" && GIT_SPY_LOG=$work/gitspy/log GIT_SPY_FAIL=${GIT_SPY_FAIL:-} GH_FIX=$gc_fix FLOW_CI_WAIT=0 FLOW_STATE_FILE=$gc_state PATH="$work/gitspy:$work/fakegc:$PATH" "$here/gate-check" archived 2>&1)
+    printf '%s\nrc=%s' "$o" "$?"
+  }
+  ar_reset
+  ar_comments "$(git -C "$gc" rev-parse HEAD)"
+  ab_base par
+  git -C "$gc" update-ref -d refs/remotes/origin/par
+  : >"$work/gitspy/log"
+  out=$(ab_run)
+  check "archived check with a non-main base" 0 "$(gc_has 'FAIL tests gate' "$out")"
+  check "archived check: base fetched before the merge-base" 1 "$([ -n "$(git -C "$gc" rev-parse -q --verify refs/remotes/origin/par)" ] && echo 1 || echo 0)"
+  check "archived check: fetch uses the explicit refspec" 1 "$(grep -cF 'fetch -q origin +refs/heads/par:refs/remotes/origin/par' "$work/gitspy/log")"
+  ab_base main
+  : >"$work/gitspy/log"
+  out=$(ab_run)
+  check "archived check: fetch uses the explicit refspec also for a PR on main" 1 "$(grep -cF 'fetch -q origin +refs/heads/main:refs/remotes/origin/main' "$work/gitspy/log")"
+  check "archived check: a PR on main still needs the tests gate for the backend diff" 1 "$(gc_has 'FAIL tests gate is not approved' "$out")"
+  ab_base gone-branch
+  out=$(ab_run)
+  check "archived check: base branch gone -> FAIL, not pass" 1 "$(gc_has 'FAIL the PR base branch gone-branch is gone from origin' "$out")"
+  check "archived check: base branch gone exits 1" 1 "$(gc_has 'rc=1$' "$out")"
+  ab_base par
+  out=$(GIT_SPY_FAIL=refs/remotes/origin/par ab_run)
+  check "archived check: failing fetch -> RETRY" 1 "$(gc_has 'RETRY could not fetch origin/par' "$out")"
+  check "archived check: failing fetch exits 3" 1 "$(gc_has 'rc=3$' "$out")"
+  ab_base ""
+  out=$(ab_run)
+  check "archived check: unreadable baseRefName -> RETRY" 1 "$(gc_has 'RETRY could not read the PR base branch' "$out")"
+  check "archived check: unreadable baseRefName exits 3" 1 "$(gc_has 'rc=3$' "$out")"
+  ab_base par
+  : >"$gc_fix/fail-base"
+  out=$(ab_run)
+  rm -f "$gc_fix/fail-base"
+  check "archived check: a failing gh read of the base -> RETRY" 1 "$(gc_has 'RETRY could not read the PR base branch' "$out")"
+  ab_base main
+  git -C "$gc" push -q origin :par 2>/dev/null
   echo 'skip_specs: true' >"$gc/openspec/changes/archive/2026-12-07-chg/.openspec.yaml"
   git -C "$gc" add -f openspec/changes/archive/2026-12-07-chg/.openspec.yaml
   gitc -C "$gc" commit -q -m "skip_specs"
@@ -3187,9 +3245,10 @@ fi
 
 # Permission patterns: each flow script named below is allowed in both forms (`scripts/flow/x *`
 # and `./scripts/flow/x *`) in the three permission files, and no `gh run rerun` entry exists
-# (the scripts call it inside, behind their refusals). Group 3 adds restack to this list.
+# (the scripts call it inside, behind their refusals). restack (section D) is in the list; no raw
+# `git push --force-with-lease` entry is allowed.
 repo_root=$(cd "$here/../.." && pwd)
-perm_scripts="report-lint flake"
+perm_scripts="report-lint flake restack"
 if [ "$have_jq" = 1 ]; then
   check "permission files: settings.json and opencode.json are valid JSON" "0 0" "$(jq -e . "$repo_root/.claude/settings.json" >/dev/null 2>&1; echo -n "$? "; jq -e . "$repo_root/opencode.json" >/dev/null 2>&1; echo $?)"
 fi
@@ -3202,6 +3261,10 @@ for perm_script in $perm_scripts; do
   check "permissions: flow.rules has a match example for ./scripts/flow/$perm_script" 1 "$(grep -cF -- "match = [\"./scripts/flow/$perm_script" "$repo_root/.codex/rules/flow.rules")"
   check "permissions: every $perm_script entry is one of the two forms" 0 "$(grep -hF "scripts/flow/$perm_script" "$repo_root/.claude/settings.json" "$repo_root/opencode.json" "$repo_root/.codex/rules/flow.rules" | grep -vcE "(Bash\\(|\"resource\": \"|pattern = \\[\")(\\./)?scripts/flow/$perm_script( \\*)?(\\)|\"|\"\\])|match = \\[\"\\./scripts/flow/$perm_script")"
 done
+if [ "$have_jq" = 1 ]; then
+  check "permissions: no raw git push --force-with-lease allow entry (settings.json, opencode.json)" "0 0" "$(jq '[.permissions.allow[] | select(test("force-with-lease"))] | length' "$repo_root/.claude/settings.json") $(jq '[.permissions[] | select(.effect == "allow" and (.resource | test("force-with-lease")))] | length' "$repo_root/opencode.json")"
+fi
+check "permissions: no raw git push allow rule in flow.rules" 0 "$(tr -d '\n' <"$repo_root/.codex/rules/flow.rules" | sed 's/prefix_rule(/\n&/g' | grep -F '"git", "push"' | grep -cF 'decision = "allow"')"
 check "permissions: no gh run rerun entry in any permission file" 0 "$(grep -cE 'gh run rerun|"run", *"rerun"' "$repo_root/.claude/settings.json" "$repo_root/opencode.json" "$repo_root/.codex/rules/flow.rules" | awk -F: '{ n += $2 } END { print n + 0 }')"
 
 # check-scenario-coverage.sh: an unavailable frontend does not hide the backend MISSING lines (E4).
@@ -3222,6 +3285,623 @@ if true; then
   cov_out=$("$cov/scripts/check-scenario-coverage.sh" 2>&1)
   cov_rc=$?
   check "frontend unavailable with a covered backend still exits 1" "1 1" "$cov_rc $(printf '%s\n' "$cov_out" | grep -c 'frontend scenarios not checked')"
+fi
+
+# --- workflow-fewer-rounds, section D (SD1, SD2): change-start --base and pr-draft --base.
+if [ "$have_jq" = 1 ]; then
+  cb_origin=$work/cb-origin.git
+  git init -q --bare -b main "$cb_origin"
+  cb=$work/cb
+  git clone -q "$cb_origin" "$cb" 2>/dev/null
+  gitc -C "$cb" commit -q --allow-empty -m init
+  git -C "$cb" push -q origin main 2>/dev/null
+  git -C "$cb" checkout -q -b parent-x
+  echo p >"$cb/p.txt"
+  git -C "$cb" add p.txt
+  gitc -C "$cb" commit -q -m "parent work"
+  git -C "$cb" push -q origin parent-x 2>/dev/null
+  cb_parent=$(git -C "$cb" rev-parse HEAD)
+  git -C "$cb" checkout -q main
+  git -C "$cb" branch -q -D parent-x
+  mkdir -p "$work/cbbin"
+  # shellcheck disable=SC2016 # $3 must expand in the fake openspec, not here
+  printf '%s\n' '#!/bin/sh' 'mkdir -p "openspec/changes/$3"' 'exit 0' >"$work/cbbin/openspec"
+  chmod +x "$work/cbbin/openspec"
+  cb_run() { (cd "$cb" && PATH="$work/cbbin:$PATH" "$here/change-start" "$@") >"$work/cb.out" 2>&1; echo $?; }
+  check "change-start --base branches from origin/base" "0 $cb_parent" "$(cb_run child-a 5 --base parent-x) $(git -C "$cb" rev-parse HEAD)"
+  check "change-start --base switches to the new branch" child-a "$(git -C "$cb" symbolic-ref --short HEAD)"
+  check "change-start --base: no upstream is set" "" "$(git -C "$cb" config branch.child-a.remote)"
+  git -C "$cb" checkout -q -f main
+  check "change-start --base main refused" "1" "$(cb_run child-b 5 --base main)"
+  check "change-start --base main says why" 1 "$(grep -c "a stack base is another change's branch" "$work/cb.out")"
+  check "change-start --base own name refused" "1" "$(cb_run child-b 5 --base child-b)"
+  check "change-start --base own name says why" 1 "$(grep -c "own name" "$work/cb.out")"
+  check "change-start --base not on origin refused" "1" "$(cb_run child-b 5 --base no-such-branch)"
+  check "change-start --base not on origin says why" 1 "$(grep -c 'no such branch on origin' "$work/cb.out")"
+  check "change-start --base -x refused" "1" "$(cb_run child-b 5 --base -x)"
+  check "change-start --base -x says why" 1 "$(grep -c 'invalid branch name' "$work/cb.out")"
+  check "change-start --base with a bad ref name refused" "1" "$(cb_run child-b 5 --base 'bad..name')"
+  check "change-start wrong usage exits 2: --base without a value" "2" "$(cb_run child-b 5 --base)"
+  check "change-start wrong usage exits 2: another option" "2" "$(cb_run child-b 5 --force parent-x)"
+  check "change-start wrong usage exits 2: one argument" "2" "$(cb_run child-b)"
+  check "change-start wrong usage exits 2: five arguments" "2" "$(cb_run child-b 5 --base parent-x extra)"
+  check "change-start wrong usage prints the usage" 1 "$(grep -c 'usage: change-start <name> <issue> \[--base <branch>\]' "$work/cb.out")"
+  check "change-start refusals create no branch" "" "$(git -C "$cb" branch --list child-b)"
+  check "change-start without --base still branches from origin/main" "0 $(git -C "$cb" rev-parse origin/main)" "$(cb_run child-c 6) $(git -C "$cb" rev-parse HEAD)"
+  git -C "$cb" checkout -q -f main
+
+  # pr-draft --base: the state key `base`, the flag, precedence, the origin check before any push.
+  mkdir -p "$work/fakedraft2" "$cb/.github"
+  cp "$here/../../.github/pull_request_template.md" "$cb/.github/"
+  cat >"$work/fakedraft2/gh" <<'SH'
+#!/bin/sh
+case "$1 $2" in
+  "issue view") echo "A title" ;;
+  "pr create") printf '%s\n' "$*" >>"$PD_LOG" ;;
+esac
+SH
+  chmod +x "$work/fakedraft2/gh"
+  cb_state=$work/cb-state.md
+  pd2_run() {
+    local name=$1
+    shift
+    (cd "$cb" && FLOW_STATE_FILE=$cb_state PATH="$work/fakedraft2:$PATH" PD_LOG=$work/pd2.log "$here/pr-draft" "$name" 7 "$@") >"$work/pd2.out" 2>&1
+    echo $?
+  }
+  pd2_branch() { git -C "$cb" checkout -q -f -B "$1" main 2>/dev/null; }
+  pd2_branch pdb-a
+  printf '%s\n' 'change: pdb-a' 'issue: 7' 'base: parent-x' >"$cb_state"
+  : >"$work/pd2.log"
+  check "pr-draft --base from the state key: exit" 0 "$(pd2_run pdb-a)"
+  check "pr-draft --base from the state key: gh pr create --base" 1 "$(grep -c -- '--base parent-x' "$work/pd2.log")"
+  pd2_branch pdb-b
+  printf '%s\n' 'change: pdb-b' 'issue: 7' >"$cb_state"
+  : >"$work/pd2.log"
+  check "pr-draft --base from the flag when the key is absent: exit" 0 "$(pd2_run pdb-b --base parent-x)"
+  check "pr-draft --base from the flag: gh pr create --base" 1 "$(grep -c -- '--base parent-x' "$work/pd2.log")"
+  pd2_branch pdb-c
+  printf '%s\n' 'change: pdb-c' 'issue: 7' 'base: parent-x' >"$cb_state"
+  : >"$work/pd2.log"
+  check "pr-draft key and --base both present and different refused" 1 "$(pd2_run pdb-c --base other)"
+  check "pr-draft key and --base refusal names both" 1 "$(grep -c "base is 'parent-x' but --base is 'other'" "$work/pd2.out")"
+  check "pr-draft key and --base refusal pushes nothing" "" "$(git -C "$cb" ls-remote --heads origin pdb-c)"
+  check "pr-draft key and --base refusal opens no PR" 0 "$(wc -l <"$work/pd2.log" | tr -d ' ')"
+  check "pr-draft key and --base present and equal passes" 0 "$(pd2_run pdb-c --base parent-x)"
+  pd2_branch pdb-d
+  printf '%s\n' 'change: pdb-d' 'issue: 7' 'base: not-on-origin' >"$cb_state"
+  : >"$work/pd2.log"
+  check "pr-draft base missing on origin refused before any push" 1 "$(pd2_run pdb-d)"
+  check "pr-draft base missing on origin says so" 1 "$(grep -c 'is not on origin; nothing pushed' "$work/pd2.out")"
+  check "pr-draft base missing on origin: nothing pushed" "" "$(git -C "$cb" ls-remote --heads origin pdb-d)"
+  check "pr-draft base missing on origin: no PR" 0 "$(wc -l <"$work/pd2.log" | tr -d ' ')"
+  pd2_branch pdb-e
+  printf '%s\n' 'change: pdb-e' 'issue: 7' >"$cb_state"
+  : >"$work/pd2.log"
+  check "pr-draft without base still opens against main: exit" 0 "$(pd2_run pdb-e)"
+  check "pr-draft without base still opens against main: no --base" 0 "$(grep -c -- '--base' "$work/pd2.log")"
+  pd2_branch pdb-f
+  printf '%s\n' 'change: pdb-f' 'issue: 7' 'base: main' >"$cb_state"
+  : >"$work/pd2.log"
+  check "pr-draft with base: main (after a restack) opens against main" "0 0" "$(pd2_run pdb-f) $(grep -c -- '--base' "$work/pd2.log")"
+  pd2_branch pdb-g
+  printf '%s\n' 'change: pdb-g' 'issue: 7' >"$cb_state"
+  check "pr-draft --base -x refused" 1 "$(pd2_run pdb-g --base -x)"
+  check "pr-draft wrong usage" 1 "$(pd2_run pdb-g --base)"
+  git -C "$cb" checkout -q -f main
+fi
+
+# --- workflow-fewer-rounds, section D (SD4-SD5): restack and the approval carry. Bare remotes in temp
+# dirs, a fake gh over saved JSON and a git spy that logs every push. Nothing here touches the real remote.
+if [ "$have_jq" = 1 ]; then
+  rs_real_git=$(command -v git)
+  rs_fake=$work/rsfake
+  rs_spy=$work/rsspy
+  mkdir -p "$rs_fake" "$rs_spy"
+  cat >"$rs_spy/git" <<SH
+#!/bin/sh
+if [ "\$1" = push ]; then
+  echo "\$*" >>"\$RS_FIX/push.log"
+  [ ! -f "\$RS_FIX/kill-push" ] || { kill -9 \$PPID; exit 1; }
+  if [ -f "\$RS_FIX/race" ]; then $rs_real_git --git-dir="\$RS_REMOTE" update-ref refs/heads/child "\$(cat "\$RS_FIX/race")"; fi
+fi
+exec $rs_real_git "\$@"
+SH
+  chmod +x "$rs_spy/git"
+  cat >"$rs_fake/gh" <<'SH'
+#!/bin/sh
+echo "$*" >>"$RS_FIX/gh.log"
+filter=
+prev=
+for arg in "$@"; do
+  [ "$prev" = --jq ] && filter=$arg
+  prev=$arg
+done
+case "$*" in
+  "pr comment"*)
+    [ ! -f "$RS_FIX/fail-comment" ] || { rm -f "$RS_FIX/fail-comment"; exit 1; }
+    prev=
+    for arg in "$@"; do
+      if [ "$prev" = --body ]; then
+        printf '%s\n' "$arg" >>"$RS_FIX/posted.log"
+        jq --arg b "$arg" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '. + [{user: {login: "alice"}, created_at: $t, body: $b}]' "$RS_FIX/comments.json" >"$RS_FIX/c.tmp" && mv "$RS_FIX/c.tmp" "$RS_FIX/comments.json"
+      fi
+      prev=$arg
+    done
+    ;;
+  "pr edit"*)
+    [ ! -f "$RS_FIX/fail-edit" ] || { rm -f "$RS_FIX/fail-edit"; exit 1; }
+    echo "$*" >>"$RS_FIX/edits.log"
+    jq '.baseRefName = "main"' "$RS_FIX/pr.json" >"$RS_FIX/pr.tmp" && mv "$RS_FIX/pr.tmp" "$RS_FIX/pr.json"
+    ;;
+  "pr view"*) jq '. + {baseRefName: (.baseRefName // "main")}' "$RS_FIX/pr.json" | jq -r "$filter" ;;
+  "api --paginate repos/{owner}/{repo}/commits/"*) jq -r "$filter" "$RS_FIX/pulls.json" ;;
+  "api --paginate repos/{owner}/{repo}/issues/8/comments"*) jq -r "$filter" "$RS_FIX/comments.json" ;;
+  "api --paginate repos/{owner}/{repo}/pulls/8/commits"*) echo '[]' | jq -r "$filter" ;;
+  "api --paginate repos/{owner}/{repo}/pulls/8/reviews"*) echo '[]' | jq -r "$filter" ;;
+  "api --paginate repos/{owner}/{repo}/issues/8/timeline"*) true ;;
+  "run list"*) jq -r "$filter" "$RS_FIX/runs.json" ;;
+  "run view"*) jq -r "$filter" "$RS_FIX/jobs.json" ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod +x "$rs_fake/gh"
+
+  # rs_setup <tag> [flag...]: a parent change squash-merged into main, a child branch of two commits
+  # (c1: a text file and a binary file; c2: a text file and an edit of a file the parent added).
+  # Flags: edit (the squash edits an own file elsewhere), conflict (the squash edits the same line),
+  # merge (a merge commit in the own range), extra (another main commit on another file),
+  # notests (the tests gate is not approved), chain (two Tests requests), noapprove (no approval at all).
+  rs_setup() {
+    local tag=$1 flag
+    shift
+    rs_remote=$work/rs-$tag.git
+    rs=$work/rs-$tag
+    rs_fix=$work/rsfix-$tag
+    rs_state=$work/rs-$tag-state.md
+    rs_flags=" $* "
+    mkdir -p "$rs_fix"
+    git init -q --bare -b main "$rs_remote"
+    git clone -q "$rs_remote" "$rs" 2>/dev/null
+    printf 'r\n' >"$rs/README"
+    git -C "$rs" add README
+    gitc -C "$rs" commit -q -m base
+    git -C "$rs" push -q origin main 2>/dev/null
+    git -C "$rs" checkout -q -b parent
+    printf 'p1\n' >"$rs/p1.txt"
+    git -C "$rs" add p1.txt
+    gitc -C "$rs" commit -q -m p1
+    printf 'l1\nl2\nl3\nl4\nl5\n' >"$rs/p2.txt"
+    git -C "$rs" add p2.txt
+    gitc -C "$rs" commit -q -m p2
+    git -C "$rs" push -q origin parent 2>/dev/null
+    rs_pold=$(git -C "$rs" rev-parse HEAD)
+    git -C "$rs" checkout -q -b child
+    printf 'c1\n' >"$rs/c1.txt"
+    printf '\000\001\002bin' >"$rs/c.bin"
+    git -C "$rs" add c1.txt c.bin
+    gitc -C "$rs" commit -q -m c1
+    rs_c1=$(git -C "$rs" rev-parse HEAD)
+    case $rs_flags in
+      *" merge "*)
+        git -C "$rs" checkout -q -b side "$rs_pold"
+        printf 's\n' >"$rs/s.txt"
+        git -C "$rs" add s.txt
+        gitc -C "$rs" commit -q -m side
+        git -C "$rs" checkout -q child
+        gitc -C "$rs" merge -q --no-ff side -m "merge side" >/dev/null
+        ;;
+    esac
+    printf 'c2\n' >"$rs/c2.txt"
+    printf 'child l1\nl2\nl3\nl4\nl5\n' >"$rs/p2.txt"
+    git -C "$rs" add c2.txt p2.txt
+    gitc -C "$rs" commit -q -m c2
+    rs_c2=$(git -C "$rs" rev-parse HEAD)
+    git -C "$rs" push -q -u origin child 2>/dev/null
+    git -C "$rs" checkout -q main
+    git -C "$rs" merge -q --squash parent >/dev/null
+    case $rs_flags in
+      *" edit "*) printf 'l1\nl2\nl3\nl4\nmain l5\n' >"$rs/p2.txt" ;;
+      *" conflict "*) printf 'main l1\nl2\nl3\nl4\nl5\n' >"$rs/p2.txt" ;;
+    esac
+    git -C "$rs" add -A
+    gitc -C "$rs" commit -q -m "squash of parent"
+    case $rs_flags in
+      *" extra "*)
+        printf 'o\n' >"$rs/other.txt"
+        git -C "$rs" add other.txt
+        gitc -C "$rs" commit -q -m "other main work"
+        ;;
+    esac
+    git -C "$rs" push -q origin main 2>/dev/null
+    rs_main=$(git -C "$rs" rev-parse HEAD)
+    git -C "$rs" checkout -q child
+    rs_deleg='spec, tests and code gates of #9: I delegate them'
+    printf '%s\n' 'change: child' 'issue: 9' 'gates: spec tests code' "delegation: $rs_deleg" >"$rs_state"
+    printf '{"number":8,"author":{"login":"alice"},"headRefName":"child","baseRefName":"parent","state":"OPEN","body":"Closes #9\\nDelegation: %s\\n\\n## Gates\\n\\n- [x] Spec approved by @\\n- [x] Tests approved by @\\n- [x] Code approved by @\\n- [ ] Change archived (openspec/specs/ updated)"}\n' "$rs_deleg" >"$rs_fix/pr.json"
+    printf '[{"number":5,"head":{"sha":"%s","ref":"parent"},"merged_at":"2026-12-02T00:00:00Z"}]\n' "$rs_pold" >"$rs_fix/pulls.json"
+    printf '[{"databaseId":1,"status":"completed","conclusion":"success","createdAt":"2026-12-01T09:00:00Z"}]\n' >"$rs_fix/runs.json"
+    printf '{"jobs":[{"name":"ci-ok","conclusion":"success"}]}\n' >"$rs_fix/jobs.json"
+    rs_comments
+    mkdir -p "$rs/.agents/reports/child"
+  }
+  # rs_comments: the request and approval comments (ranges are short hashes, as gate-request writes them).
+  rs_comments() {
+    local req tests_req="" ap=""
+    req() { printf '{"user":{"login":"alice"},"created_at":"%s","body":"<!-- flow --> %s gate: please review `%s..%s`"}' "$1" "$2" "${3:0:7}" "${4:0:7}"; }
+    apr() { printf '{"user":{"login":"alice"},"created_at":"2026-12-01T12:00:00Z","body":"%s approved"}' "$1"; }
+    case $rs_flags in
+      *" chain "*) tests_req="$(req 2026-12-01T10:00:00Z Tests "$rs_pold" "$rs_c1"),$(req 2026-12-01T10:30:00Z Tests "$rs_c1" "$rs_c2")" ;;
+      *) tests_req=$(req 2026-12-01T10:00:00Z Tests "$rs_pold" "$rs_c2") ;;
+    esac
+    ap="$(apr Spec),$(apr Code)"
+    case $rs_flags in *" notests "* | *" noapprove "*) ;; *) ap="$ap,$(apr Tests)" ;; esac
+    case $rs_flags in *" noapprove "*) ap="" ;; esac
+    printf '[%s,%s,%s%s]\n' "$(req 2026-12-01T10:00:00Z Spec "$rs_pold" "$rs_c2")" "$tests_req" "$(req 2026-12-01T10:00:00Z Code "$rs_pold" "$rs_c2")" "${ap:+,$ap}" >"$rs_fix/comments.json"
+  }
+  rs_run() {
+    (cd "$rs" && RS_FIX=$rs_fix RS_REMOTE=$rs_remote FLOW_STATE_FILE=$rs_state PATH="$rs_spy:$rs_fake:$PATH" "$here/restack" "$@") >"$rs_fix/out.txt" 2>&1
+    echo $?
+  }
+  rs_out() { cat "$rs_fix/out.txt"; }
+  rs_log() { cat "$rs_fix/$1" 2>/dev/null || true; }
+  rs_count() { local n; n=$(grep -c -- "$1" "$rs_fix/$2" 2>/dev/null) || n=0; echo "$n"; }
+  rs_clean() { git -C "$rs" status --porcelain --untracked-files=no | wc -l | tr -d ' '; }
+  rs_resume_file() { git -C "$rs" rev-parse --path-format=absolute --git-path restack-resume-child; }
+  rs_head() { git -C "$rs" rev-parse HEAD; }
+  rs_origin_child() { git -C "$rs_remote" rev-parse refs/heads/child; }
+  # The state after a refusal: nothing pushed, no comment, no edit, branch at the old head, clean tree.
+  rs_untouched() {
+    echo "$(rs_count push "push.log") $(rs_count . posted.log) $(rs_count . edits.log) $([ "$(rs_head)" = "$rs_c2" ] && echo old || echo moved) $(rs_clean) $([ "$(rs_origin_child)" = "$rs_c2" ] && echo same || echo moved) $([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
+  }
+  RS_UNTOUCHED="0 0 0 old 0 same nofile"
+
+  # --- restack: the identical case, the exact lease, the comment, the retarget.
+  rs_setup ok notests
+  rs_rc=$(rs_run "$rs_pold")
+  check "restack identical passes: exit 0" 0 "$rs_rc"
+  check "restack identical passes and pushes with the exact lease: one push" 1 "$(rs_count . push.log)"
+  check "restack pushes with the exact lease on the own branch" "push --force-with-lease=child:$rs_c2 origin HEAD:refs/heads/child" "$(rs_log push.log)"
+  check "restack push has no --force, no + refspec, no main" 0 "$(grep -cE -- ' --force( |$)| \+|:main|refs/heads/main| -f ' "$rs_fix/push.log")"
+  check "restack: origin/child is the new head, not the old one" "yes" "$([ "$(rs_origin_child)" = "$(rs_head)" ] && [ "$(rs_head)" != "$rs_c2" ] && echo yes || echo no)"
+  check "restack: the branch sits on origin/main" "$rs_main" "$(git -C "$rs" rev-parse HEAD~2)"
+  check "restack: the own diff is byte-identical" "" "$(git -C "$rs" diff "$rs_c2" HEAD -- c1.txt c2.txt c.bin p2.txt)"
+  check "restack: main is not touched on origin" "$rs_main" "$(git -C "$rs_remote" rev-parse refs/heads/main)"
+  check "restack: pr edit --base main once" "pr edit 8 --base main" "$(rs_log edits.log)"
+  check "restack: one Restack comment" 1 "$(rs_count 'Restack:' posted.log)"
+  check "restack: the comment starts with the marker" 1 "$(grep -c '^<!-- flow --> Restack: ' "$rs_fix/posted.log")"
+  new_head=$(rs_head)
+  check "restack: the comment names old and new head" 1 "$(grep -cF "Restack: $rs_c2 -> $new_head;" "$rs_fix/posted.log")"
+  check "restack: the comment maps every own commit (and the base)" 3 "$(grep -o '[0-9a-f]\{40\}=[0-9a-f]\{40\}' "$rs_fix/posted.log" | wc -l | tr -d ' ')"
+  check "restack: the map has c1 and c2" 2 "$(grep -oE "($rs_c1|$rs_c2)=[0-9a-f]{40}" "$rs_fix/posted.log" | wc -l | tr -d ' ')"
+  check "restack: the comment carries the approved Spec gate" 1 "$(grep -c 'Spec: ' "$rs_fix/posted.log")"
+  check "restack: the comment carries the approved Code gate" 1 "$(grep -c 'Code: ' "$rs_fix/posted.log")"
+  check "restack: none for an unapproved gate (Tests)" 0 "$(grep -c 'Tests: ' "$rs_fix/posted.log")"
+  check "restack: the resume file is gone after the run" "nofile" "$([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
+  check "restack: the comment is posted before the retarget" "comment edit" "$(grep -oE 'pr (comment|edit)' "$rs_fix/gh.log" | sed 's/pr //' | paste -sd' ' -)"
+  check "restack: the state file is not written" "change: child issue: 9 gates: spec tests code delegation: $rs_deleg" "$(paste -sd' ' "$rs_state")"
+
+  # --- restack: the proof refuses what changed the own diff; nothing is pushed or posted.
+  rs_setup edit edit
+  check "restack squash with an edit to an own file refused: exit" 1 "$(rs_run "$rs_pold")"
+  check "restack squash with an edit to an own file refused: why" 1 "$(rs_out | grep -c 'own file p2.txt differs between the parent head and origin/main')"
+  check "restack failed proof pushes nothing and posts no comment" "$RS_UNTOUCHED" "$(rs_untouched)"
+
+  rs_setup merge merge
+  check "restack merge commit in the own range refused: exit" 1 "$(rs_run "$rs_pold")"
+  check "restack merge commit in the own range refused: why" 1 "$(rs_out | grep -c 'a merge commit in the own range')"
+  check "restack merge commit refusal leaves everything" "$RS_UNTOUCHED" "$(rs_untouched)"
+
+  rs_setup extra extra
+  check "restack main commit on another file passes" 0 "$(rs_run "$rs_pold")"
+  check "restack main commit on another file: the branch sits on the new main" "$(git -C "$rs" rev-parse origin/main)" "$(git -C "$rs" rev-parse HEAD~2)"
+  check "restack main commit on another file: one push" 1 "$(rs_count . push.log)"
+
+  rs_setup conflict conflict
+  check "restack conflict aborts: exit" 1 "$(rs_run "$rs_pold")"
+  check "restack conflict aborts and resets to the old head" "$RS_UNTOUCHED" "$(rs_untouched)"
+  check "restack conflict: no rebase left in progress" 0 "$([ -d "$rs/.git/rebase-merge" ] || [ -d "$rs/.git/rebase-apply" ] && echo 1 || echo 0)"
+
+  # The binary change is compared: the identical case passes with c.bin in the own range.
+  rs_setup bin
+  check "restack binary change compared: passes with an own binary file" 0 "$(rs_run "$rs_pold")"
+  check "restack binary change compared: the binary file is byte-identical" "" "$(git -C "$rs" diff --binary "$rs_c2" HEAD -- c.bin)"
+
+  # A lease rejected by origin: origin/child moves between the guards and the push.
+  rs_setup race
+  printf '%s\n' "$rs_c1" >"$rs_fix/race"
+  check "restack lease rejected: exit" 1 "$(rs_run "$rs_pold")"
+  check "restack lease rejected resets to the old head, tree clean" "1 0 0 old 0 moved nofile" "$(rs_untouched)"
+  check "restack lease rejected: origin keeps what the other writer pushed" "$rs_c1" "$(rs_origin_child)"
+  check "restack lease rejected says so" 1 "$(rs_out | grep -c 'push was rejected')"
+
+  # A failed pr edit after the push: the re-run finishes without a second push or a duplicate comment.
+  rs_setup resume
+  : >"$rs_fix/fail-edit"
+  check "restack failed pr edit: exit" 1 "$(rs_run "$rs_pold")"
+  check "restack failed pr edit: the comment and one push are done" "1 1" "$(rs_count . push.log) $(rs_count 'Restack:' posted.log)"
+  check "restack failed pr edit: the resume file stays" "file" "$([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
+  check "restack resume file lives under git rev-parse --git-path" "1 file" "$(find "$rs/.git" -name 'restack-resume-child' | wc -l | tr -d ' ') $([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
+  resumed_head=$(rs_head)
+  check "restack resume refuses a different argument" 1 "$(rs_run "$rs_c1")"
+  check "restack resume refuses a different argument: why" 1 "$(rs_out | grep -c 'unfinished')"
+  check "restack resume refusal changes nothing" "$resumed_head 1 1" "$(rs_head) $(rs_count . push.log) $(rs_count 'Restack:' posted.log)"
+  check "restack failed pr edit then re-run finishes: exit" 0 "$(rs_run "$rs_pold")"
+  check "restack failed pr edit then re-run finishes without a second push" 1 "$(rs_count . push.log)"
+  check "restack failed pr edit then re-run: no duplicate comment" 1 "$(rs_count 'Restack:' posted.log)"
+  check "restack failed pr edit then re-run: the retarget is done" "pr edit 8 --base main" "$(rs_log edits.log)"
+  check "restack resume: the resume file is removed at the end" "nofile" "$([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
+  check "restack resume: the head is unchanged" "$resumed_head" "$(rs_head)"
+
+  # A failed comment after the push: the re-run posts it once and retargets.
+  rs_setup resume2
+  : >"$rs_fix/fail-comment"
+  check "restack failed comment: exit" 1 "$(rs_run "$rs_pold")"
+  check "restack failed comment: pushed, no comment, no edit" "1 0 0" "$(rs_count . push.log) $(rs_count 'Restack:' posted.log) $(rs_count . edits.log)"
+  check "restack failed comment then re-run: exit" 0 "$(rs_run "$rs_pold")"
+  check "restack failed comment then re-run: one push, one comment, one edit" "1 1 1" "$(rs_count . push.log) $(rs_count 'Restack:' posted.log) $(rs_count . edits.log)"
+
+  # A resume file with origin at a third head is refused and nothing changes.
+  rs_setup third
+  : >"$rs_fix/fail-edit"
+  rs_run "$rs_pold" >/dev/null
+  third_head=$(rs_head)
+  git -C "$rs_remote" update-ref refs/heads/child "$rs_c1"
+  check "restack resume with origin at a third head refused: exit" 1 "$(rs_run "$rs_pold")"
+  check "restack resume with origin at a third head refused: why" 1 "$(rs_out | grep -c 'neither the recorded old head')"
+  check "restack resume with origin at a third head: nothing changes" "$third_head file 1" "$(rs_head) $([ -e "$(rs_resume_file)" ] && echo file || echo nofile) $(rs_count . push.log)"
+
+  # A kill between the rebase and the push (the trap cannot run): stale file, local branch rebased,
+  # origin still at the old head; guard (2) would refuse it, the resume decision does not.
+  rs_setup kill
+  : >"$rs_fix/kill-push"
+  rs_run "$rs_pold" >/dev/null
+  check "restack kill before the push leaves the rebased branch and the file" "moved file same" "$([ "$(rs_head)" = "$rs_c2" ] && echo old || echo moved) $([ -e "$(rs_resume_file)" ] && echo file || echo nofile) $([ "$(rs_origin_child)" = "$rs_c2" ] && echo same || echo moved)"
+  rm -f "$rs_fix/kill-push"
+  check "restack re-run after a kill before the push resets and removes the resume file: exit" 0 "$(rs_run "$rs_pold")"
+  check "restack re-run after a kill before the push resets and removes the resume file" "$RS_UNTOUCHED" "$(rs_untouched | sed 's/^[0-9]* /0 /')"
+  check "restack re-run after a kill says to run it again" 1 "$(rs_out | grep -c 'Run restack')"
+  check "restack after the reset runs from the start and pushes once" "0 1" "$(rs_run "$rs_pold") $(rs_count 'force-with-lease=child:' push.log | awk '{ print $1 - 1 }')"
+
+  # The resume file of a worktree is under the worktree's own git dir ($GIT_DIR is a file in .git).
+  rs_setup wt
+  git -C "$rs" checkout -q main
+  git -C "$rs" worktree add -q "$work/rs-wt-tree" child 2>/dev/null
+  rs_main_clone=$rs
+  rs=$work/rs-wt-tree
+  : >"$rs_fix/kill-push"
+  rs_run "$rs_pold" >/dev/null
+  check "restack resume file in a worktree: .git is a file" "file" "$([ -f "$rs/.git" ] && echo file || echo dir)"
+  check "restack resume file in a worktree: under git rev-parse --git-path" "file" "$([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
+  check "restack resume file in a worktree: not in the main .git" "0" "$(find "$rs_main_clone/.git" -maxdepth 1 -name 'restack-resume-child' | wc -l | tr -d ' ')"
+  rs=$rs_main_clone
+
+  # --- restack: the refusals. Each leaves branch, origin, comments and files as they were.
+  rs_refusal() {
+    # rs_refusal <label> <why regex> -- <args...>: runs restack, expects exit 1 and an untouched state.
+    local label=$1 why=$2
+    shift 3
+    check "$label: exit" 1 "$(rs_run "$@")"
+    check "$label: says why" 1 "$(rs_out | grep -cE -- "$why")"
+    check "$label: nothing changes" "$RS_UNTOUCHED" "$(rs_untouched)"
+  }
+  rs_setup ref
+  git -C "$rs" checkout -q main
+  check "restack refuses main: exit" 1 "$(rs_run "$rs_pold")"
+  check "restack refuses main: why" 1 "$(rs_out | grep -c 'on main')"
+  git -C "$rs" checkout -q child
+  jq '.headRefName = "other-branch"' "$rs_fix/pr.json" >"$rs_fix/t" && mv "$rs_fix/t" "$rs_fix/pr.json"
+  rs_refusal "restack refuses another branch" "the PR head is 'other-branch'" -- "$rs_pold"
+  jq '.headRefName = "child"' "$rs_fix/pr.json" >"$rs_fix/t" && mv "$rs_fix/t" "$rs_fix/pr.json"
+  git -C "$rs" push -q origin child:child-alt 2>/dev/null
+  git -C "$rs" branch -q -u origin/child-alt
+  rs_refusal "restack refuses upstream name differs" "upstream is 'origin/child-alt'" -- "$rs_pold"
+  git -C "$rs" branch -q -u origin/child
+  jq '.state = "CLOSED"' "$rs_fix/pr.json" >"$rs_fix/t" && mv "$rs_fix/t" "$rs_fix/pr.json"
+  rs_refusal "restack refuses PR not open" "is CLOSED, not open" -- "$rs_pold"
+  jq '.state = "OPEN"' "$rs_fix/pr.json" >"$rs_fix/t" && mv "$rs_fix/t" "$rs_fix/pr.json"
+  printf '%s\n' 'change: another' 'issue: 9' >"$rs_state"
+  rs_refusal "restack refuses a branch that is not the state block's change" "not for the change child" -- "$rs_pold"
+  printf '%s\n' 'change: child' 'issue: 9' >"$rs_state"
+  jq '.headRefName = "parent" | .baseRefName = "main" | .state = "MERGED"' "$rs_fix/pr.json" >"$rs_fix/t" && mv "$rs_fix/t" "$rs_fix/pr.json"
+  git -C "$rs" checkout -q parent
+  check "restack on the parent branch refused: exit" 1 "$(rs_run "$rs_pold")"
+  check "restack on the parent branch refused: why" 1 "$(rs_out | grep -cE 'is MERGED, not open|is the parent')"
+  git -C "$rs" checkout -q child
+  jq '.headRefName = "child" | .baseRefName = "child" | .state = "OPEN"' "$rs_fix/pr.json" >"$rs_fix/t" && mv "$rs_fix/t" "$rs_fix/pr.json"
+  rs_refusal "restack on the parent branch refused (branch is the PR base)" "is the parent" -- "$rs_pold"
+  jq '.baseRefName = "parent"' "$rs_fix/pr.json" >"$rs_fix/t" && mv "$rs_fix/t" "$rs_fix/pr.json"
+  rs_refusal "restack refuses an earlier own commit as the argument" "not the head of a parent PR" -- "$rs_c1"
+  printf '[{"number":5,"head":{"sha":"%s","ref":"parent"},"merged_at":null}]\n' "$rs_pold" >"$rs_fix/pulls.json"
+  rs_refusal "restack refuses the parent PR not merged" "parent PR not merged" -- "$rs_pold"
+  printf '[{"number":5,"head":{"sha":"%s","ref":"parent"},"merged_at":"2026-12-02T00:00:00Z"},{"number":6,"head":{"sha":"%s","ref":"parent"},"merged_at":"2026-12-03T00:00:00Z"}]\n' "$rs_pold" "$rs_pold" >"$rs_fix/pulls.json"
+  rs_refusal "restack refuses an ambiguous parent PR" "parent PR ambiguous" -- "$rs_pold"
+  printf '[{"number":5,"head":{"sha":"%s","ref":"some-other-branch"},"merged_at":"2026-12-02T00:00:00Z"}]\n' "$rs_pold" >"$rs_fix/pulls.json"
+  rs_refusal "restack refuses a parent PR whose head ref is not the PR base" "not the head of a parent PR" -- "$rs_pold"
+  printf '[{"number":5,"head":{"sha":"%s","ref":"parent"},"merged_at":"2026-12-02T00:00:00Z"}]\n' "$rs_pold" >"$rs_fix/pulls.json"
+  rs_refusal "restack refuses a parent that is not an ancestor" "not an ancestor" -- "$rs_main"
+  rs_refusal "restack rejects the head itself as the argument" "is not the head of a parent PR|is the head itself" -- "$rs_c2"
+  check "restack rejects a non-hex or option-like argument: non-hex" 1 "$(rs_run notahash)"
+  check "restack rejects a non-hex or option-like argument: option-like" 1 "$(rs_run --force)"
+  check "restack rejects an option-like argument: why" 1 "$(rs_out | grep -c 'full 40-hex')"
+  check "restack rejects a short hash" 1 "$(rs_run "${rs_pold:0:12}")"
+  check "restack rejects an upper-case hash" 1 "$(rs_run "$(printf '%s' "$rs_pold" | tr 'a-f' 'A-F')")"
+  check "restack rejects two arguments: exit 2" 2 "$(rs_run "$rs_pold" extra)"
+  check "restack rejects no argument: exit 2" 2 "$(rs_run)"
+  echo "$RS_UNTOUCHED" >/dev/null
+  # Unsynced: an unpushed commit.
+  echo more >"$rs/more.txt"
+  git -C "$rs" add more.txt
+  gitc -C "$rs" commit -q -m "unpushed"
+  check "restack refuses unsynced: exit" 1 "$(rs_run "$rs_pold")"
+  check "restack refuses unsynced: why" 1 "$(rs_out | grep -c 'differs from origin/child')"
+  check "restack refuses unsynced: nothing pushed or posted" "0 0 0" "$(rs_count . push.log) $(rs_count . posted.log) $(rs_count . edits.log)"
+  git -C "$rs" reset -q --hard "$rs_c2"
+  echo dirty >>"$rs/c1.txt"
+  check "restack refuses a dirty tree: exit" 1 "$(rs_run "$rs_pold")"
+  git -C "$rs" checkout -q -- c1.txt
+
+  # A PR that GitHub already retargeted to main: restacked, no pr edit.
+  rs_setup retarget
+  jq '.baseRefName = "main"' "$rs_fix/pr.json" >"$rs_fix/t" && mv "$rs_fix/t" "$rs_fix/pr.json"
+  check "restack with the PR base already main (retargeted by GitHub) passes" 0 "$(rs_run "$rs_pold")"
+  check "restack with the PR base already main (retargeted by GitHub) skips pr edit" 0 "$(rs_count 'pr edit' gh.log)"
+  check "restack with the PR base already main still pushes and comments" "1 1" "$(rs_count . push.log) $(rs_count 'Restack:' posted.log)"
+
+  # --- the approval carry: gate-check and gate-status read the Restack comment.
+  rs_gc() {
+    local o
+    o=$(cd "$rs" && RS_FIX=$rs_fix FLOW_CI_WAIT=0 FLOW_STATE_FILE=$rs_state PATH="$rs_spy:$rs_fake:$PATH" "$here/gate-check" "$@" 2>&1)
+    printf '%s\nrc=%s' "$o" "$?"
+  }
+  rs_gs() { (cd "$rs" && RS_FIX=$rs_fix PATH="$rs_spy:$rs_fake:$PATH" "$here/gate-status" 8 2>&1); }
+  rs_rep() { gc_block "$2" "${@:3}" >"$rs/.agents/reports/child/$1.md"; }
+  rs_post() {
+    # rs_post <login> <comment first line>: appends a comment to the fake PR.
+    jq --arg l "$1" --arg b "$2" --arg t "${3:-2099-01-01T00:00:00Z}" '. + [{user: {login: $l}, created_at: $t, body: $b}]' "$rs_fix/comments.json" >"$rs_fix/t" && mv "$rs_fix/t" "$rs_fix/comments.json"
+  }
+  rs_restack_comment() { jq -r '[.[] | select(.body | startswith("<!-- flow --> Restack:"))][0].body' "$rs_fix/comments.json"; }
+
+  rs_setup carry
+  rs_run "$rs_pold" >/dev/null
+  carry_old=$rs_c2
+  rs_rep spec-critic-1 "${carry_old:0:7}" 'F1 (low, issue) wording' "$gc_src"
+  out=$(rs_gc spec "$rs/.agents/reports/child/spec-critic-1.md")
+  check "spec: a report written at an old head passes after restack" 1 "$(gc_has 'gate-check spec: PASSED' "$out")"
+  check "a short report head maps by unique prefix" 1 "$(gc_has 'ok   spec-critic-1.md: head' "$out")"
+  check "spec: the request range ends at the new head" 1 "$(gc_has 'ok   request range .* ends at the pushed head' "$out")"
+  rm -f "$rs/.agents/reports/child/spec-critic-1.md"
+  rs_rep code-gate-reviewer-1 "${carry_old:0:7}" 'F1 (low, issue) wording' "$gc_src"
+  out=$(rs_gc code "$rs/.agents/reports/child/code-gate-reviewer-1.md")
+  check "code: a report written at an old head passes after restack" 1 "$(gc_has 'gate-check code: PASSED' "$out")"
+  rm -f "$rs/.agents/reports/child/code-gate-reviewer-1.md"
+  rs_rep reviewer-1 "${carry_old:0:7}" 'Red: 2 failing, all new' "$gc_src"
+  out=$(rs_gc tests "$rs/.agents/reports/child/reviewer-1.md")
+  check "tests: a report written at an old head passes after restack" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  rm -f "$rs/.agents/reports/child/reviewer-1.md"
+  # A mid-range head of an earlier round: round 1 at the old c1 (one finding), round 2 at the old head closes it.
+  rs_rep spec-critic-1 "${rs_c1:0:7}" 'F1 (medium, fix-in-pr) a gap' "$gc_src"
+  rs_rep spec-critic-2 "${carry_old:0:7}" 'Closes: F1' "$gc_src"
+  out=$(rs_gc spec "$rs/.agents/reports/child/spec-critic-2.md")
+  check "spec: a mid-range head of an earlier round maps and passes after restack" 1 "$(gc_has 'gate-check spec: PASSED' "$out")"
+  rm -f "$rs/.agents/reports/child/spec-critic-"*.md
+  # A --diff-checked closure recorded at old hashes: low finding, fixed in the old head, closed by the log.
+  rs_rep spec-critic-1 "${rs_c1:0:7}" 'F1 (low, fix-in-pr) wording' "$gc_src"
+  printf '%s\n' 'change: child' 'issue: 9' 'gates: spec tests code' "delegation: $rs_deleg" "approved: spec: approved ${rs_pold:0:7}..${carry_old:0:7} 2026-12-01 diff-checked ${rs_c1:0:7}..${carry_old:0:7} spec-critic:F1" >"$rs_state"
+  out=$(rs_gc spec "$rs/.agents/reports/child/spec-critic-1.md")
+  check "spec: a --diff-checked closure at old hashes passes after restack" 1 "$(gc_has 'gate-check spec: PASSED' "$out")"
+  check "spec: the closure is the reason" 1 "$(gc_has 'were diff-checked' "$out")"
+  printf '%s\n' 'change: child' 'issue: 9' 'gates: spec tests code' "delegation: $rs_deleg" >"$rs_state"
+  rm -f "$rs/.agents/reports/child/spec-critic-"*.md
+
+  # gate-status: no STALE for the carried approvals.
+  out=$(rs_gs)
+  check "carried approval shows no STALE in gate-status" 0 "$(gc_has 'STALE' "$out")"
+  check "carried approval shows the carry in gate-status" 3 "$(gc_has '^(spec|tests|code): .*carried by the Restack comment' "$out")"
+
+  # A carried approval passes gate-check archived's gate lines; the code gate still needs ci-ok on the head.
+  out=$(rs_gc archived)
+  check "carried approval passes gate-check: spec" 1 "$(gc_has 'ok   spec gate is approved and its box is ticked' "$out")"
+  check "carried approval passes gate-check: code" 1 "$(gc_has 'ok   code gate is approved and its box is ticked' "$out")"
+  check "code gate carry still needs ci-ok on the head at the archived check: green" 1 "$(gc_has 'ok   ci-ok is green' "$out")"
+  printf '{"jobs":[{"name":"ci-ok","conclusion":"failure"}]}\n' >"$rs_fix/jobs.json"
+  out=$(rs_gc archived)
+  check "code gate carry still needs ci-ok on the head at the archived check: red fails" 1 "$(gc_has 'FAIL ci-ok is not green' "$out")"
+  printf '{"jobs":[{"name":"ci-ok","conclusion":"success"}]}\n' >"$rs_fix/jobs.json"
+  check "carried approval: the commits after the last code request are only the restack" 1 "$(gc_has 'ok   commits after the last code request touch only' "$(rs_gc archived)")"
+
+  # A request posted after the Restack comment makes the gate STALE again.
+  cp "$rs_fix/comments.json" "$rs_fix/comments.keep"
+  rs_post alice "<!-- flow --> Spec gate: please review \`${rs_pold:0:7}..$(git -C "$rs" rev-parse --short HEAD)\`" 2099-06-01T00:00:00Z
+  out=$(rs_gs)
+  check "request after the Restack comment makes the gate STALE again" 1 "$(gc_has '^spec: .*STALE, a request after the Restack comment' "$out")"
+  check "request after the Restack comment leaves the other gates carried" 1 "$(gc_has '^code: .*carried by the Restack comment' "$out")"
+  cp "$rs_fix/comments.keep" "$rs_fix/comments.json"
+
+  # A commit after the mapped range end: STALE by git, not by dates; bookkeeping after it is fine.
+  mkdir -p "$rs/openspec/changes/child"
+  printf -- '- [ ] 1.1 x\n' >"$rs/openspec/changes/child/tasks.md"
+  git -C "$rs" add -f openspec/changes/child/tasks.md
+  gitc -C "$rs" commit -q -m "tick"
+  git -C "$rs" push -q origin child 2>/dev/null
+  out=$(rs_gs)
+  check "a bookkeeping commit after the mapped range end keeps the carry" 0 "$(gc_has 'STALE' "$out")"
+  echo late >"$rs/late.txt"
+  git -C "$rs" add late.txt
+  GIT_COMMITTER_DATE="2000-01-01T00:00:00Z" GIT_AUTHOR_DATE="2000-01-01T00:00:00Z" gitc -C "$rs" commit -q -m "late code"
+  git -C "$rs" push -q origin child 2>/dev/null
+  out=$(rs_gs)
+  check "a non-bookkeeping commit after the mapped range end is STALE by git, not by dates" 3 "$(gc_has '^(spec|tests|code): .*STALE, 2 commits after the approval' "$out")"
+  git -C "$rs" reset -q --hard HEAD~2
+  git -C "$rs" push -q -f origin child 2>/dev/null
+
+  # A Restack comment by another user is ignored.
+  cp "$rs_fix/comments.json" "$rs_fix/comments.keep"
+  jq 'map(if (.body | startswith("<!-- flow --> Restack:")) then .user.login = "mallory" else . end)' "$rs_fix/comments.json" >"$rs_fix/t" && mv "$rs_fix/t" "$rs_fix/comments.json"
+  rs_rep spec-critic-1 "${carry_old:0:7}" 'F1 (low, issue) wording' "$gc_src"
+  out=$(rs_gc spec "$rs/.agents/reports/child/spec-critic-1.md")
+  check "a Restack comment by another user is ignored: gate-check fails" 1 "$(gc_has 'FAIL request range .* does not end at the pushed head' "$out")"
+  check "a Restack comment by another user is ignored: gate-status shows STALE or no carry" 0 "$(gc_has 'carried by the Restack comment' "$(rs_gs)")"
+  cp "$rs_fix/comments.keep" "$rs_fix/comments.json"
+
+  # A mapping that does not start at an approved range is ignored.
+  jq 'map(if (.body | startswith("<!-- flow --> Restack:")) then .body |= gsub("Spec: [0-9a-f]+\\.\\.[0-9a-f]+ ->"; "Spec: 1111111..2222222 ->") else . end)' "$rs_fix/comments.json" >"$rs_fix/t" && mv "$rs_fix/t" "$rs_fix/comments.json"
+  out=$(rs_gc spec "$rs/.agents/reports/child/spec-critic-1.md")
+  check "a mapping that does not start at an approved range is ignored: gate-check fails" 1 "$(gc_has 'FAIL request range .* does not end at the pushed head' "$out")"
+  check "a mapping that does not start at an approved range is ignored: the other gates still carry" 1 "$(gc_has '^code: .*carried by the Restack comment' "$(rs_gs)")"
+  check "a mapping that does not start at an approved range is ignored: spec shows no carry" 0 "$(gc_has '^spec: .*carried' "$(rs_gs)")"
+  cp "$rs_fix/comments.keep" "$rs_fix/comments.json"
+
+  # A short report head maps by a unique prefix (the reports above use 7 characters); an ambiguous prefix is refused.
+  restack_text=$(rs_restack_comment)
+  fake_old="${rs_c2:0:7}$(printf '0%.0s' $(seq 33))"
+  check "ambiguous setup: the forged key shares the 7-character prefix" "${rs_c2:0:7}" "${fake_old:0:7}"
+  rs_post alice "$(printf '%s' "$restack_text" | sed "s/; map: /; map: $fake_old=$(rs_head) /")"
+  out=$(rs_gc spec "$rs/.agents/reports/child/spec-critic-1.md")
+  check "an ambiguous short hash is refused" 1 "$(gc_has 'FAIL ambiguous short hash' "$out")"
+  check "an ambiguous short hash is refused: exit 1" 1 "$(gc_has 'rc=1$' "$out")"
+  cp "$rs_fix/comments.keep" "$rs_fix/comments.json"
+
+  # Two Restack comments mapping one hash differently: refused.
+  rs_post alice "$(printf '%s' "$restack_text" | sed "s/$rs_c1=[0-9a-f]*/$rs_c1=$rs_main/")"
+  out=$(rs_gc spec "$rs/.agents/reports/child/spec-critic-1.md")
+  check "two Restack comments mapping one hash differently refused" 1 "$(gc_has 'FAIL two Restack comments map .* to different commits' "$out")"
+  check "two Restack comments mapping one hash differently: gate-status ignores them" 0 "$(gc_has 'carried by the Restack comment' "$(rs_gs)")"
+  cp "$rs_fix/comments.keep" "$rs_fix/comments.json"
+
+  # Two restacks chain: the branch is rebased once more onto a newer main; the second comment maps new -> newer.
+  first_new_head=$(rs_head)
+  first_new_c1=$(git -C "$rs" rev-parse HEAD~1)
+  git -C "$rs" checkout -q main
+  printf 'x\n' >"$rs/x.txt"
+  git -C "$rs" add x.txt
+  gitc -C "$rs" commit -q -m "more main work"
+  git -C "$rs" push -q origin main 2>/dev/null
+  newer_base=$(git -C "$rs" rev-parse HEAD)
+  git -C "$rs" checkout -q child
+  git -C "$rs" rebase -q --onto "$newer_base" "$(git -C "$rs" rev-parse HEAD~2)" >/dev/null 2>&1
+  git -C "$rs" push -q -f origin child 2>/dev/null
+  second_new_head=$(rs_head)
+  second_new_c1=$(git -C "$rs" rev-parse HEAD~1)
+  old_base2=$(git -C "$rs" rev-parse "$first_new_head~2" 2>/dev/null || true)
+  rs_post alice "<!-- flow --> Restack: $first_new_head -> $second_new_head; own diff unchanged (byte-identical, own files); map: $old_base2=$newer_base $first_new_c1=$second_new_c1 $first_new_head=$second_new_head; Spec: $old_base2..$first_new_head -> $newer_base..$second_new_head"
+  out=$(rs_gc spec "$rs/.agents/reports/child/spec-critic-1.md")
+  check "two restacks chain: a report at the first old head passes after the second restack" 1 "$(gc_has 'gate-check spec: PASSED' "$out")"
+  check "two restacks chain: the carry shows in gate-status" 1 "$(gc_has '^spec: .*carried by the Restack comment' "$(rs_gs)")"
+
+  # A Restack comment is not counted as an approval.
+  rs_setup noappr noapprove
+  rs_run "$rs_pold" >/dev/null
+  out=$(rs_gs)
+  check "a Restack comment is not counted as an approval" 3 "$(gc_has '^(spec|tests|code): +no approving comment' "$out")"
+
+  # A.2 chain: two Tests requests (old ranges) with the tests approval, after a restack.
+  rs_setup tchain chain
+  rs_run "$rs_pold" >/dev/null
+  rs_rep reviewer-1 "${rs_c1:0:7}" "$gc_src"
+  rs_rep reviewer-2 "${rs_c2:0:7}" 'Red: 2 failing, all new' "$gc_src"
+  out=$(rs_gc tests "$rs/.agents/reports/child/reviewer-2.md")
+  check "tests: A2's chain of old requests passes after restack" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  check "tests: A2's chain is read as a union" 1 "$(gc_has 'ok   tests union' "$out")"
 fi
 
 echo "flow tests: $passed passed, $failed failed"

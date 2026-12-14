@@ -44,6 +44,8 @@
       "Bash(./scripts/flow/report-lint *)",
       "Bash(scripts/flow/flake *)",
       "Bash(./scripts/flow/flake *)",
+      "Bash(scripts/flow/restack *)",
+      "Bash(./scripts/flow/restack *)",
       "Bash(openspec validate *)",
       "Bash(openspec instructions *)",
       "Bash(openspec status *)",
