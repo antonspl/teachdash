@@ -67,3 +67,4 @@ None.
 ## Stacking
 
 This branch is stacked on `homework-submit` (PR #661, issue #423), itself stacked on `answer-review-history` (PR #660, issue #579). The draft PR targets `main` and shows their commits until both merge; this change's own range starts at bee2a846. The `answers` R9 entry and the homework R4 to R6 are those at that head.
+23. Q: spec-critic-3 F7/Q2 (medium): R1-S5 says the teacher read's item has exactly six properties while R7 adds `answer`. Options: R7 states it extends the R1 item on this read (chosen) / MODIFIED R1 in the delta to amend R1-S5. A: R7 says plainly that the item of the read is the item of R1 with `answer` added, so on this one read R7 extends R1-S5; every other teacher homework response has exactly the six. Reason: keeps M2 (R1 not modified), one place says it. Undo: add a MODIFIED R1 that amends R1-S5. [decided by the orchestrator on the engineer's unattended delegation, D14]
