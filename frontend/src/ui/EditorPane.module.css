@@ -24,7 +24,7 @@
   text-wrap: pretty;
 }
 
-/* The head and the text box share one column, start-aligned in the pane. */
+/* The head and the form share one column, start-aligned in the pane. */
 .column {
   display: flex;
   flex-direction: column;
@@ -115,10 +115,4 @@
   font-size: var(--text-small);
   line-height: var(--line-height-small);
   overflow-wrap: anywhere;
-}
-
-.box {
-  padding: var(--space-group);
-  background: var(--color-surface-sunken);
-  border-radius: var(--radius);
 }

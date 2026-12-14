@@ -1,12 +1,37 @@
-import { use, type ReactNode, type Ref } from 'react'
+import {
+  use,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Item } from '../api/items'
-import { entryFor, ItemTypesContext, typeNames } from '../items/registry'
-import { payloadText } from '../items/text'
+import {
+  entryFor,
+  ItemTypesContext,
+  typeNames,
+  type AnyItemTypeEntry,
+  type PayloadErrors,
+} from '../items/registry'
 import { Button } from './Button'
-import { Content } from './Content'
+import { EditorFooter } from './EditorFooter'
 import { icons } from './icons'
+import { TextInput } from './TextInput'
 import styles from './EditorPane.module.css'
+
+// The draft of the open item as the form edits it; the page keeps it (`pages/useItemDraft`).
+// `setTitle` and `setPayload` belong to the item they were made for.
+export type EditorDraft = {
+  title: string
+  payload: unknown
+  unsaved: boolean
+  setTitle: (title: string) => void
+  setPayload: (payload: unknown) => void
+}
 
 // What the pane shows: the prompt (no item, an unknown id, an id kept while a part failed),
 // "Loading…" while the id is unresolved and a part loads, or the item.
@@ -19,15 +44,21 @@ export type EditorView =
       partTitle: string
       position: number
       total: number
-      // The course's instruction language: the language of the text.
+      // The content language: the course's target language, else its instruction language
+      // (the UI language when the course request failed).
       lang: string
+      draft: EditorDraft
     }
 
 // The actions of the head: "Up" and "Down" move the item, "Delete" opens the page's dialog.
-// The page reads the buttons through the refs to give focus (R3-S8, R3-S9, R3-S15).
+// The page reads the buttons through the refs to give focus (R3-S8, R3-S9, R3-S15). The
+// form's: `onSave` is its submit (not called while the type's Editor is busy), `onDiscard`
+// the footer's "Discard".
 export type EditorActions = {
   onMove?: (direction: 'up' | 'down') => void
   onDelete?: () => void
+  onSave?: () => void
+  onDiscard?: () => void
   registerUp?: (element: HTMLButtonElement | null) => void
   registerDown?: (element: HTMLButtonElement | null) => void
   registerDelete?: (element: HTMLButtonElement | null) => void
@@ -129,9 +160,80 @@ function EditorHead({
   )
 }
 
-// The third pane of the lesson page, from 64rem: read-only. The head and the text box share
-// one column at most `--reading-width` wide; a type with no registry entry ("Other") shows the
-// head alone.
+// No error at any payload path (the save errors arrive with group 3 of #119).
+const NO_ERRORS: PayloadErrors = Object.freeze({})
+
+// The form of an item of a registered type: the Title field, the type's Editor and the
+// footer. It is mounted per item (keyed by its id), so the Editor's busy state belongs to one
+// mounted Editor of one item: it starts "not busy" for another item and after a remount (the
+// window crossing 64rem), and the `onChange` and `onBusy` calls of an Editor that has
+// unmounted are ignored (design.md decision 1).
+function ItemForm({
+  entry,
+  draft,
+  lang,
+  actions,
+}: {
+  entry: AnyItemTypeEntry
+  draft: EditorDraft
+  lang: string
+  actions: EditorActions
+}) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  // The draft as last rendered, so the Editor's callbacks keep one identity.
+  const latest = useRef(draft)
+  useLayoutEffect(() => {
+    latest.current = draft
+  })
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  const onChange = useCallback((payload: unknown) => {
+    if (mounted.current) latest.current.setPayload(payload)
+  }, [])
+  const onBusy = useCallback((next: boolean) => {
+    if (mounted.current) setBusy(next)
+  }, [])
+  const Editor = entry.Editor
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!busy) actions.onSave?.()
+      }}
+    >
+      <TextInput
+        label={t('items.editor.titleLabel')}
+        value={draft.title}
+        lang={lang}
+        onChange={draft.setTitle}
+      />
+      <Editor
+        payload={draft.payload}
+        onChange={onChange}
+        errors={NO_ERRORS}
+        lang={lang}
+        onBusy={onBusy}
+      />
+      <EditorFooter
+        unsaved={draft.unsaved}
+        editorBusy={busy}
+        onDiscard={actions.onDiscard}
+      />
+    </form>
+  )
+}
+
+// The third pane of the lesson page, from 64rem, and the phone editor view. One column at most
+// `--reading-width` wide, start-aligned: the head, then for a registered type the form (the
+// Title field, the type's Editor and the footer). A type with no registry entry ("Other")
+// shows the head alone (M8).
 export function EditorPane({
   view,
   actions = {},
@@ -149,6 +251,8 @@ export function EditorPane({
 }) {
   const { t } = useTranslation()
   const types = use(ItemTypesContext)
+  const entry =
+    view.kind === 'item' ? entryFor(view.item.type, types) : undefined
   return (
     <section
       aria-label={t('items.editor.label')}
@@ -172,14 +276,14 @@ export function EditorPane({
             />
             {notice}
           </div>
-          {entryFor(view.item.type, types) ? (
-            <div className={styles.box}>
-              <Content
-                text={payloadText(view.item.payload) ?? ''}
-                lang={view.lang}
-                headingLevel={3}
-              />
-            </div>
+          {entry ? (
+            <ItemForm
+              key={view.item.id}
+              entry={entry}
+              draft={view.draft}
+              lang={view.lang}
+              actions={actions}
+            />
           ) : null}
         </div>
       )}

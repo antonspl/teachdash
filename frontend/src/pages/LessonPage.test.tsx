@@ -1836,11 +1836,12 @@ test('[web-content-items/R3-S3] The phone head has "Delete" before "Up" and "Dow
   // given the editor view of a middle item
   await phoneTap()
 
-  // then the buttons of the head are Delete, Up, Down in the DOM order
+  // then the buttons of the head (not the form's) are Delete, Up, Down in the DOM order
   const names = within(
     screen.getByRole('region', { name: en.items.editor.label }),
   )
     .getAllByRole('button')
+    .filter((button) => !button.closest('form'))
     .map((button) => button.textContent)
   expect(names).toEqual(['Delete', 'Up', 'Down'])
 })
