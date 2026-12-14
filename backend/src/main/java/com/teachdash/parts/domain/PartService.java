@@ -8,12 +8,14 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.teachdash.accounts.persistence.UserRepository;
 import com.teachdash.common.ApiException;
+import com.teachdash.common.LessonContentDeleted;
 import com.teachdash.parts.persistence.PartRepository;
 
 @Service
@@ -25,16 +27,20 @@ public class PartService {
 
 	private final Clock clock;
 
+	private final ApplicationEventPublisher events;
+
 	private final int maxPerLesson;
 
 	PartService(
 			UserRepository users,
 			PartRepository parts,
 			Clock clock,
+			ApplicationEventPublisher events,
 			@Value("${teachdash.parts.max-per-lesson}") int maxPerLesson) {
 		this.users = users;
 		this.parts = parts;
 		this.clock = clock;
+		this.events = events;
 		this.maxPerLesson = maxPerLesson;
 	}
 
@@ -84,6 +90,7 @@ public class PartService {
 		lockForWrite(teacherId, courseId, lessonId);
 		int old = parts.deleteReturningPosition(partId, lessonId, teacherId).orElseThrow(ApiException::notFound);
 		parts.closeGap(lessonId, teacherId, old);
+		events.publishEvent(new LessonContentDeleted(lessonId));
 	}
 
 	private void lockForWrite(UUID teacherId, UUID courseId, UUID lessonId) {

@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +19,7 @@ import com.teachdash.accounts.persistence.UserRepository;
 import com.teachdash.common.ApiException;
 import com.teachdash.common.FieldErrorCodes;
 import com.teachdash.common.FieldErrorDetail;
+import com.teachdash.common.LessonContentDeleted;
 import com.teachdash.items.persistence.ItemRepository;
 import com.teachdash.media.domain.MediaLookup;
 import com.teachdash.parts.persistence.PartRepository;
@@ -39,6 +41,8 @@ public class ItemService {
 
 	private final Clock clock;
 
+	private final ApplicationEventPublisher events;
+
 	private final int maxPerPart;
 
 	ItemService(
@@ -49,6 +53,7 @@ public class ItemService {
 			ItemPayloadValidator validator,
 			MediaLookup media,
 			Clock clock,
+			ApplicationEventPublisher events,
 			@Value("${teachdash.items.max-per-part}") int maxPerPart) {
 		this.users = users;
 		this.parts = parts;
@@ -57,6 +62,7 @@ public class ItemService {
 		this.validator = validator;
 		this.media = media;
 		this.clock = clock;
+		this.events = events;
 		this.maxPerPart = maxPerPart;
 	}
 
@@ -111,6 +117,7 @@ public class ItemService {
 		lockForWrite(teacherId, courseId, lessonId, partId);
 		int old = items.deleteReturningPosition(itemId, partId, teacherId).orElseThrow(ApiException::notFound);
 		items.closeGap(partId, teacherId, old);
+		events.publishEvent(new LessonContentDeleted(lessonId));
 	}
 
 	private void lockForWrite(UUID teacherId, UUID courseId, UUID lessonId, UUID partId) {
