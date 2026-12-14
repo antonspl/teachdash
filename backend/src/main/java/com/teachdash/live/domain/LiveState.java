@@ -7,5 +7,7 @@ import java.util.UUID;
 public record LiveState(
 		UUID sessionId,
 		UUID lessonId,
-		Instant endedAt) {
+		Instant endedAt,
+		UUID partId,
+		UUID itemId) {
 }

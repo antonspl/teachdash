@@ -25,4 +25,9 @@ class LiveEventListener {
 	void onSessionEnded(LiveSessionEnded event) {
 		hub.sessionEnded(event.sessionId(), event.endedAt());
 	}
+
+	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+	void onStateChanged(LiveStateChanged event) {
+		hub.stateChanged(event.sessionId());
+	}
 }

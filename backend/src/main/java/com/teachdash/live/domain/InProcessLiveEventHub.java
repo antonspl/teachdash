@@ -1,6 +1,5 @@
 package com.teachdash.live.domain;
 
-import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
@@ -64,6 +63,8 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	private final Map<UUID, Slots> slots = new ConcurrentHashMap<>();
 
 	private final Map<UUID, List<Stream>> streams = new ConcurrentHashMap<>();
+
+	private final Map<UUID, LastSent> lastSent = new ConcurrentHashMap<>();
 
 	private final AtomicBoolean stopped = new AtomicBoolean();
 
@@ -135,9 +136,6 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			});
 			emitter.onCompletion(() -> release(opened, opened.timedOut ? CloseReason.TIMEOUT : CloseReason.COMPLETED));
 			emitter.onError(error -> release(opened, CloseReason.ERROR));
-			emitter.send(SseEmitter.event()
-					.name("state")
-					.data(new LiveState(request.sessionId(), request.lessonId(), null), MediaType.APPLICATION_JSON));
 			streams.compute(request.sessionId(), (id, open) -> {
 				List<Stream> list = open == null ? new CopyOnWriteArrayList<>() : open;
 				list.add(opened);
@@ -146,13 +144,14 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			if (opened.released.get()) {
 				removeEntry(opened);
 			}
+			submit(opened, () -> sendFirstState(opened));
 			if (stopped.get()) {
 				close(opened, CloseReason.HUB_STOPPED);
 			}
 			log.info("Live stream opened for session {}, user {}", request.sessionId(), request.userId());
 			return emitter;
 		}
-		catch (IOException | RuntimeException e) {
+		catch (RuntimeException e) {
 			if (stream != null) {
 				release(stream, CloseReason.OPEN_FAILED);
 			}
@@ -191,7 +190,46 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	@Override
 	public void stateChanged(UUID sessionId) {
-		// STUB: pass 2 reads the stored state and sends state-changed when it differs from the last sent
+		scheduler.execute(() -> {
+			try {
+				LastSent last = lastSent.computeIfAbsent(sessionId, id -> new LastSent());
+				LiveFollowState state;
+				synchronized (last) {
+					state = readState(sessionId);
+					if (state.equals(last.state)) {
+						return;
+					}
+					last.state = state;
+					publish(sessionId, Audience.ALL, "state-changed", state);
+				}
+			}
+			catch (Exception e) {
+				log.warn("Live state event failed for session {}: {}", sessionId, e.getClass().getSimpleName());
+			}
+		});
+	}
+
+	private LiveFollowState readState(UUID sessionId) {
+		return liveSessions.findState(sessionId)
+				.map(row -> new LiveFollowState(row.partId(), row.itemId()))
+				.orElse(new LiveFollowState(null, null));
+	}
+
+	/** Runs on the stream's own queue: reads the stored state and writes the first event. */
+	private void sendFirstState(Stream stream) {
+		StreamRequest request = stream.request;
+		LastSent last = lastSent.computeIfAbsent(request.sessionId(), id -> new LastSent());
+		LiveFollowState state;
+		synchronized (last) {
+			state = readState(request.sessionId());
+			if (last.state == null) {
+				last.state = state;
+			}
+		}
+		write(stream, SseEmitter.event()
+				.name("state")
+				.data(new LiveState(request.sessionId(), request.lessonId(), null, state.partId(), state.itemId()),
+						MediaType.APPLICATION_JSON));
 	}
 
 	@Override
@@ -243,7 +281,11 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	private void removeEntry(Stream stream) {
 		streams.computeIfPresent(stream.request.sessionId(), (id, open) -> {
 			open.remove(stream);
-			return open.isEmpty() ? null : open;
+			if (open.isEmpty()) {
+				lastSent.remove(id);
+				return null;
+			}
+			return open;
 		});
 	}
 
@@ -408,6 +450,12 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	/** Why a stream was released, logged once per stream. */
 	private enum CloseReason {
 		SESSION_ENDED, TICK_REVOKED, WRITE_FAILED, QUEUE_OVERFLOW, HUB_STOPPED, OPEN_FAILED, TIMEOUT, COMPLETED, ERROR
+	}
+
+	/** The state last sent to a session; its monitor serializes the reads and sends of that session. */
+	private static final class LastSent {
+
+		LiveFollowState state;
 	}
 
 	private static final class Slots {

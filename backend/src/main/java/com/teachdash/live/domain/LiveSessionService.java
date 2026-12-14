@@ -6,6 +6,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -13,6 +14,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -24,6 +26,9 @@ import com.teachdash.common.FieldErrorCodes;
 import com.teachdash.common.FieldErrorDetail;
 import com.teachdash.live.persistence.LiveSessionRepository;
 import com.teachdash.live.persistence.LiveSessionRepository.SessionRow;
+import com.teachdash.live.persistence.LiveSessionRepository.StateRow;
+
+import tools.jackson.databind.JsonNode;
 
 @Service
 public class LiveSessionService {
@@ -113,6 +118,67 @@ public class LiveSessionService {
 		}
 		log.info("Live session {} ended", sessionId);
 		events.publishEvent(new LiveSessionEnded(sessionId, endedAt.get()));
+	}
+
+	/** Sets the shared follow state; the checks run in the order of the spec and the session row is locked. */
+	@Transactional
+	public void setState(UUID teacherId, String id, JsonNode body) {
+		UUID sessionId = parse(id);
+		SessionRow session = sessions.lockByIdAndTeacher(sessionId, teacherId).orElseThrow(ApiException::notFound);
+		Instant now = clock.instant();
+		if (session.endedAt() != null || !session.startedAt().plus(properties.maxDuration()).isAfter(now)) {
+			throw ApiException.conflict("LIVE_SESSION_ENDED");
+		}
+		List<FieldErrorDetail> errors = new ArrayList<>();
+		checkKey(body, "partId", errors);
+		checkKey(body, "itemId", errors);
+		if (!errors.isEmpty()) {
+			throw ApiException.fields(errors);
+		}
+		String partText = body.get("partId").isNull() ? null : body.get("partId").asString();
+		String itemText = body.get("itemId").isNull() ? null : body.get("itemId").asString();
+		if (partText == null && itemText != null) {
+			throw ApiException.fields(List.of(new FieldErrorDetail("itemId", FieldErrorCodes.INVALID_FORMAT)));
+		}
+		UUID partId = null;
+		UUID itemId = null;
+		if (partText != null) {
+			partId = parse(partText);
+			if (!sessions.partInLesson(partId, session.lessonId(), teacherId)) {
+				throw ApiException.notFound();
+			}
+		}
+		if (itemText != null) {
+			itemId = parse(itemText);
+			UUID itemPart = sessions.findItemPartInLesson(itemId, session.lessonId(), teacherId)
+					.orElseThrow(ApiException::notFound);
+			if (!itemPart.equals(partId)) {
+				throw ApiException.fields(List.of(new FieldErrorDetail("itemId", FieldErrorCodes.INVALID_FORMAT)));
+			}
+		}
+		StateRow stored = sessions.findState(sessionId).orElseThrow(ApiException::notFound);
+		if (Objects.equals(stored.partId(), partId) && Objects.equals(stored.itemId(), itemId)) {
+			return;
+		}
+		try {
+			sessions.updateState(sessionId, partId, itemId, now.truncatedTo(ChronoUnit.MILLIS));
+		}
+		catch (DataIntegrityViolationException e) {
+			throw ApiException.notFound();
+		}
+		log.info("Live session {} state changed", sessionId);
+		events.publishEvent(new LiveStateChanged(sessionId));
+	}
+
+	/** A key must be present and be a string or null. */
+	private static void checkKey(JsonNode body, String key, List<FieldErrorDetail> errors) {
+		JsonNode value = body == null || !body.isObject() ? null : body.get(key);
+		if (value == null) {
+			errors.add(new FieldErrorDetail(key, FieldErrorCodes.REQUIRED));
+		}
+		else if (!value.isNull() && !value.isString()) {
+			errors.add(new FieldErrorDetail(key, FieldErrorCodes.INVALID_TYPE));
+		}
 	}
 
 	public Optional<StudentLiveSessionResponse> studentSession(UUID studentId) {
