@@ -1,0 +1,155 @@
+## ADDED Requirements
+
+### Requirement: R7 The teacher reads a homework with the student's answers and marks its items
+`GET /api/teacher/courses/{courseId}/students/{studentId}/homework/{homeworkId}` SHALL give each item an `answer`, the entry of `answers` R9 (all its properties) or null when unanswered, with `Cache-Control: no-store`. `PUT .../items/{itemId}/state` with `{state}` (`todo`, `done`, `redo`) SHALL set the item state, 204, while the status is `on review`, else 409 `HOMEWORK_NOT_ON_REVIEW`. Any other teacher's data gives the one 404.
+
+#### Scenario: homework/R7-S1 The read holds each item's answer as the R9 entry, null when unanswered
+- **GIVEN** teacher A with the course "English B1" (instruction "en", target "en"), the student "Anna Smith" assigned to it, a lesson "Greetings" open for her holding the gap-fill items "Cats" (gaps ("cat", "kitty")) and "Dogs" and a voice-recording item "Say hi", an `on review` homework of hers holding the three items with the states `todo`, `done` and `todo`, Anna's answers to "Cats" (answered twice, the first reviewed with the comment "Add the article") and to "Say hi" (one audio file), none to "Dogs", and teacher A's verdict `wrong` on "Cats"
+- **WHEN** teacher A reads the homework, and reads the answers of the lesson with the endpoint of `answers` R9
+- **THEN** the homework read is 200 with a `Cache-Control` containing `no-store`, the three items in order with their `state`, `lessonId` and the existing properties, the `answer` of "Cats" and of "Say hi" each equal property for property to the entry of the same item in the R9 read (exactly `itemId`, `result`, `answer`, `submittedAt`, `itemChanged`, `acceptedAnswers`, `marks`, `checkedAt`, `comment`, `commentedAt`, `previous` and `item`, and no `locked`), the one of "Cats" with the result `wrong` and a `previous` holding the comment "Add the article", and the `answer` of "Dogs" null
+
+#### Scenario: homework/R7-S2 A Russian homework shows the answer with the item as answered, the teacher's comment and the new state
+- **GIVEN** teacher A with the course "Литература 9 класс" (instruction "ru", no target), the student "Анна Иванова" assigned to it, a lesson open for her holding the gap-fill item "Лес" (gaps ("ёлка") and ("Ёж", "ёж")) answered by her, a comment "Хорошо, ёлка 🙂" put by teacher A on the answer, an `on review` homework holding the item, and the item then edited to the title "Бор" and the gaps ("сосна") and ("ёж")
+- **WHEN** teacher A reads the homework
+- **THEN** it is 200 with one item whose `title` is "Бор", whose `answer` has `itemChanged` true, `comment` "Хорошо, ёлка 🙂" with a `commentedAt`, and `item.title` "Лес" with the gaps ("ёлка") and ("Ёж", "ёж"), not "Бор" or "сосна"
+
+#### Scenario: homework/R7-S3 The item state is set while the homework is on review, changes only that item and may repeat
+- **GIVEN** teacher A with a student assigned to a course, an `on review` homework (created directly) holding the answered gap-fill items "One" (state `todo`) and "Two" (state `todo`), the clock moved on
+- **WHEN** teacher A sends `PUT` of the state `done` for "One", `done` for "One" again, `redo` for "Two" and `todo` for "One"
+- **THEN** each response is 204 with no body; the states after each are `done`/`todo`, `done`/`todo`, `done`/`redo` and `todo`/`redo`, the status stays `on review`, no answer, verdict or comment of the student has changed, and the read of the homework shows the last states
+
+#### Scenario: homework/R7-S4 A bad state is 400, an item not in the homework is 404 before the status, and any other status is 409
+- **GIVEN** teacher A with a student assigned to a course, a lesson holding the gap-fill items "One" and "Two" open for them ("Two" in no homework), an `on review` homework holding "One" (created directly), and three more, each holding an item of its own, with the statuses `new`, `returned` and `completed`
+- **WHEN** teacher A sends to the `on review` homework `PUT` with `{}`, `{"state": null}`, `{"state": "finished"}`, `{"state": 1}` and `{"state": "done"}` for "Two", and `{"state": "done"}` for the item of the `new`, `returned` and `completed` homework, and `{"state": "finished"}` to the `completed` homework
+- **THEN** the first four are 400 `VALIDATION_FAILED` with `errors` exactly `[{state, REQUIRED}]`, `[{state, REQUIRED}]`, `[{state, INVALID_FORMAT}]` and `[{state, INVALID_TYPE}]`, the fifth is 404 `NOT_FOUND`, the three are 409 `HOMEWORK_NOT_ON_REVIEW` with no `errors` property, the last is 400 (the body check comes before the status), and no state or `updated_at` has changed
+
+#### Scenario: homework/R7-S5 Another teacher's course, student, homework and item and malformed ids are one identical 404 on the read and the state PUT
+- **GIVEN** teacher A with the students "Anna" (assigned to both courses) and "Вера" (assigned to "English B2" only), the courses "English B1" and "English B2", each with an answered item in an open lesson and an `on review` homework of Anna, one of "Вера" in "English B2", and teacher B with the course "Грамматика", the student "Борис" assigned to it, an `on review` homework of "Борис" holding an answered item
+- **WHEN** teacher A sends `GET` of the homework and `PUT` of the state (a valid body) for B's course, B's student "Борис" in A's course, "Вера" in "English B1", Anna's homework through "Вера"'s path and through the other course's path, B's homework through A's path, an item of B and an item of "English B2" for Anna's homework, an unknown id and a malformed id ("abc", "123") at each place; and teacher B sends the same for A's course, student and homework
+- **THEN** every response is 404 `NOT_FOUND` with no `errors` property, the bodies are equal to each other, none contains a title, an answer or a comment, and no row has changed
+
+#### Scenario: homework/R7-S6 A student and an admin get 403, a deactivated teacher and a visitor get 401 on the read and the state PUT
+- **GIVEN** teacher A with a student assigned to a course and an `on review` homework holding an answered item, another student, an admin, a client with no session, and teacher B deactivated after login with a valid session
+- **WHEN** the students and the admin, then the client and teacher B, send `GET` of the homework and `PUT` of the state, with an unknown homework id too
+- **THEN** the responses of the students and the admin are 403 `FORBIDDEN` and those of the client and teacher B are 401 `UNAUTHENTICATED`, none containing a title, an answer or a comment, and no row has changed
+
+#### Scenario: homework/R7-S7 No answer, comment or title reaches the log on the read and the state PUT
+- **GIVEN** teacher A with a student assigned to a course, an `on review` homework holding a gap-fill item with the gap ("секретныйключ") answered with ["секретныйответ"] and commented "секретныйкомментарий", and the log output being captured
+- **WHEN** teacher A reads the homework and sends the state `done`, and the same requests are refused for an unknown homework
+- **THEN** the responses are 200 and 204 and 404, and the captured log output contains none of "секретныйключ", "секретныйответ" and "секретныйкомментарий", nor the title of the item, and may contain the ids
+
+### Requirement: R8 The teacher returns or completes a homework with an overall comment
+`POST .../homework/{homeworkId}/return` SHALL, on an `on review` homework with an item not `done`, set those items to `redo` and the status to `returned`; `POST .../complete`, with every item `done`, SHALL set `completed` and `completedAt`. Both answer 204 with an optional `comment` (1 to 2000 UTF-16 characters), kept as `reviewComment` and `reviewCommentAt` or both null. Refusals: 400, then 409 `HOMEWORK_NOT_ON_REVIEW`, `HOMEWORK_ITEMS_ALL_DONE` or `HOMEWORK_ITEMS_OPEN`.
+
+#### Scenario: homework/R8-S1 A return sets the items not done to redo and the comment on both sides, and answers stay as they were
+- **GIVEN** teacher A with the student "Anna Smith" assigned to the course "English B1", an `on review` homework holding the answered items "One" (state `done`), "Two" (`todo`) and "Three" (`redo`), the verdict `correct` and the comment "Nice" on the answer of "One", the clock fixed at 12:00, and Anna logged in
+- **WHEN** teacher A sends `POST .../return` with `{"comment": "Fix two and three, please"}`, then teacher A and Anna read the homework
+- **THEN** the return is 204; both reads show the status `returned`, the states `done`, `redo` and `redo`, `completedAt` null, `reviewComment` "Fix two and three, please" and `reviewCommentAt` 12:00; the verdict and the comment of "One" and all answers are unchanged
+
+#### Scenario: homework/R8-S2 A return can repeat, and each round replaces the comment and without one clears it
+- **GIVEN** teacher A with the student "Анна Иванова" assigned to the course "Литература 9 класс", a homework `on review` with the items "А" (`done`) and "Б" (`todo`), the clock at 12:00, and Анна logged in
+- **WHEN** teacher A returns it with `{"comment": "Исправь «Б» 🙂"}`, Анна sends it (the clock at 13:00), the clock moves to 14:00, teacher A sets "Б" to `done`, "А" to `todo` and returns it again with `{"comment": "Ещё раз"}`, Анна sends it again, and teacher A returns it with the body `{}` after setting "А" to `todo`
+- **THEN** every return and send is 204; after the first return `reviewComment` is "Исправь «Б» 🙂" at 12:00, the send leaves it, after the second return it is "Ещё раз" at 14:00 with "А" `redo` and "Б" `done`, and after the last one `reviewComment` and `reviewCommentAt` are both null in the reads of both sides
+
+#### Scenario: homework/R8-S3 A completion sets the status and time and the comment, and the student reads the outcome
+- **GIVEN** teacher A with the student "Анна Иванова" assigned to the course "Литература 9 класс" (instruction "ru"), a homework `on review` with the answered items "А" and "Б" both `done`, a comment "Хорошо" put on the answer of "А", the clock at 15:00, and Анна logged in
+- **WHEN** teacher A sends `POST .../complete` with `{"comment": "Молодец, ёлка!"}`, then Анна reads the homework with `GET /api/student/homework/{homeworkId}` and the list, and teacher A reads it
+- **THEN** the completion is 204; the reads show `completed`, `completedAt` and `reviewCommentAt` 15:00, `reviewComment` "Молодец, ёлка!", both items `done` and the comment "Хорошо" of "А" in the entry, and the list of Анна shows the status `completed`
+
+#### Scenario: homework/R8-S4 A return or completion without a comment, with an empty body or with a null comment stores none
+- **GIVEN** teacher A with a student assigned to a course, two homework `on review`, one with an item `todo` and one with an item `done`, each holding a stored `review_comment` "Old" and `review_comment_at` (created directly)
+- **WHEN** teacher A sends `POST .../return` with no body to the first and `POST .../complete` with `{"comment": null}` to the second
+- **THEN** both are 204, the first is `returned` with its item `redo`, the second `completed`, and in each the `reviewComment` and `reviewCommentAt` are null in the read
+
+#### Scenario: homework/R8-S5 The comment is 1 to 2000 UTF-16 characters, not blank, and the same rule holds for both endpoints
+- **GIVEN** teacher A with a student assigned to a course, and `on review` homework (created directly) each holding an item `todo`, for the returns, and each holding an item `done`, for the completions
+- **WHEN** teacher A sends `return` and `complete` with `{"comment": ""}`, `{"comment": "   "}`, a comment of 2001 characters, a comment of 1000 emoji (2000 UTF-16 units), `{"comment": "a\u0000b"}`, `{"comment": "a\ud800b"}` and `{"comment": 5}`
+- **THEN** the comment of 2000 UTF-16 units gives 204, the others give 400 `VALIDATION_FAILED` with `errors` exactly `[{comment, REQUIRED}]` for the empty and blank ones, `[{comment, TOO_LONG}]`, `[{comment, INVALID_FORMAT}]` for the NUL and the lone surrogate and `[{comment, INVALID_TYPE}]`, and the rows of the refused requests are unchanged; the stored comment of the accepted one equals the sent one, byte for byte
+
+#### Scenario: homework/R8-S6 A homework that is not on review, a return with every item done and a completion with an open item are 409 in this order
+- **GIVEN** teacher A with a student assigned to a course, homework created directly with the statuses `new`, `returned` and `completed` holding an item `done` or `todo`, an `on review` homework with all items `done`, and one `on review` with items `done` and `todo`
+- **WHEN** teacher A sends `return` and `complete` to the `new`, `returned` and `completed` homework with a valid and with an invalid comment, `return` to the all-`done` homework, `complete` to the one with an open item, and the same two with an invalid comment
+- **THEN** the valid-comment requests to a homework that is not `on review` are 409 `HOMEWORK_NOT_ON_REVIEW`, `return` to the all-`done` one is 409 `HOMEWORK_ITEMS_ALL_DONE`, `complete` to the open one is 409 `HOMEWORK_ITEMS_OPEN`, all with no `errors` property; the invalid-comment requests are 400 `VALIDATION_FAILED` (the body comes before every 409); nothing has changed in any row
+
+#### Scenario: homework/R8-S7 Another teacher's course, student and homework and malformed ids are one identical 404 for return and complete
+- **GIVEN** teacher A with the students "Anna" (assigned to both courses) and "Вера" ("English B2" only), the courses "English B1" and "English B2" with an `on review` homework of Anna in each and one of "Вера", and teacher B with the course "Грамматика", the student "Борис" and an `on review` homework of "Борис"
+- **WHEN** teacher A sends `return` and `complete` (valid bodies, and an invalid one for B's homework) for B's course, B's student in A's course, "Вера" in "English B1", Anna's homework through the other student's and the other course's path, B's homework through A's path, an unknown id and a malformed id ("abc", "123") at each place; and teacher B sends the same for A's course, student and homework
+- **THEN** every response is 404 `NOT_FOUND` with no `errors` property (also for the invalid body: the 404 comes first), the bodies are equal to each other, none contains a title or a comment, and no row has changed
+
+#### Scenario: homework/R8-S8 A student and an admin get 403, a deactivated teacher and a visitor get 401 for return and complete
+- **GIVEN** teacher A with a student assigned to a course and an `on review` homework, another student, an admin, a client with no session, and teacher B deactivated after login with a valid session
+- **WHEN** the students and the admin, then the client and teacher B, send `return` and `complete` with a comment, with an unknown homework id too
+- **THEN** the responses of the students and the admin are 403 `FORBIDDEN` and those of the client and teacher B are 401 `UNAUTHENTICATED`, none containing a title or the comment, and no row has changed
+
+#### Scenario: homework/R8-S9 No comment text reaches the log
+- **GIVEN** teacher A with a student assigned to a course, two `on review` homework (one with an item `todo`, one with an item `done`), and the log output being captured
+- **WHEN** teacher A returns the first with the comment "секретныйкомментарий", completes the second with "секретныйвывод", and sends a return with an invalid comment "секретный\u0000сбой" to an unknown homework and to the first
+- **THEN** the responses are 204, 204, 404 and 400, and the captured log output contains none of "секретныйкомментарий", "секретныйвывод" and "секретный", and may contain the ids
+
+### Requirement: R9 The teacher reads the count of homework waiting for review
+`GET /api/teacher/homework/waiting` SHALL return 200 `{total, students: [{studentId, count, courses: [{courseId, courseTitle, count}]}]}` for the caller's homework with the status `on review`: students and courses with a count of 0 left out, students ordered by name and courses by title (ties by id), `total` the sum. It SHALL have `no-store`; a student or admin gets 403, a deactivated teacher or no session 401.
+
+#### Scenario: homework/R9-S1 The count groups the on-review homework by student and course in name and title order, in en and ru
+- **GIVEN** teacher A with the students "Борис Орлов" (assigned to the courses "English B1" and "Литература 9 класс"), "Anna Smith" (assigned to "English B1") and "Вера" (assigned to "English B1", with homework of statuses `new`, `returned` and `completed` only), with `on review` homework created directly: Anna 1 in "English B1", "Борис Орлов" 2 in "English B1" and 1 in "Литература 9 класс", and teacher B with a student and an `on review` homework
+- **WHEN** teacher A reads `GET /api/teacher/homework/waiting`
+- **THEN** it is 200 with a `Cache-Control` containing `no-store` and exactly `{"total": 4, "students": [{studentId: Anna, count: 1, courses: [{courseId, courseTitle: "English B1", count: 1}]}, {studentId: "Борис Орлов", count: 3, courses: [{"English B1", 2}, {"Литература 9 класс", 1}]}]}` (the students by name, the courses by title, "Вера" and the homework of teacher B left out), with the properties of each object exactly as named
+
+#### Scenario: homework/R9-S2 The count is empty when nothing waits and follows the send, the return, the completion and the removal
+- **GIVEN** teacher A with the students "Anna" and "Boris" assigned to a course, a `new` homework of Boris with an item `done` (created directly), and an `on review` homework of Anna with an item `todo`, and no other homework
+- **WHEN** teacher A reads the count; Boris sends his homework and teacher A reads; teacher A returns Anna's and reads; teacher A completes Boris's (its item set `done` first) and reads; Anna sends hers again and teacher A reads; teacher A removes Anna's assignment to the course and reads
+- **THEN** the reads give `total` 1 (Anna), 2 (Anna and Boris), 1 (Boris), 0 with `students` `[]`, 1 (Anna) and 0 with `students` `[]`, each response 200 with the groups as R9-S1 describes
+
+#### Scenario: homework/R9-S3 A student and an admin get 403, a deactivated teacher and a visitor get 401, and another teacher's homework is not counted
+- **GIVEN** teacher A with a student and an `on review` homework, teacher B with a student and two `on review` homework, a student, an admin, a client with no session, and teacher C deactivated after login with a valid session
+- **WHEN** the student and the admin, then the client and teacher C, read the count, and teachers A and B read it
+- **THEN** the responses of the student and the admin are 403 `FORBIDDEN` and those of the client and teacher C are 401 `UNAUTHENTICATED`, none containing a student name or a course title, and teacher A's total is 1 and teacher B's 2
+
+## MODIFIED Requirements
+
+### Requirement: R3 The teacher is refused for access, item type, limits and a locked status
+The system SHALL refuse in this order: 403, 401, 404 (path, homework and, for the item `PUT` and `DELETE`, item), 400 of the whole body, `HOMEWORK_LOCKED` (a write to a homework whose status is not `new`), then per item in the order sent its 404, `LESSON_NOT_OPEN`, `ITEM_NOT_ANSWERABLE`, `ITEM_IN_HOMEWORK`, then `HOMEWORK_ITEM_LIMIT_REACHED` (50 items) and `HOMEWORK_LIMIT_REACHED` (100 homework not yet completed). A create has no homework, so no `HOMEWORK_LOCKED`.
+
+#### Scenario: homework/R3-S1 Another teacher's course, student, homework or item and malformed ids are one identical 404
+- **GIVEN** teacher A with the students "Anna" (assigned to both courses) and "Вера" (assigned to "English B2" only), the courses "English B1" (a homework of Anna, a lesson open for her with a gap-fill item) and "English B2" (a homework of Anna, "Вера" assigned, a homework of "Вера", a lesson open holding a gap-fill item), and teacher B with the course "Грамматика", the student "Борис" assigned to it, a homework of "Борис" and a gap-fill item in an open lesson; and a student "Глеб" removed from teacher B
+- **WHEN** teacher A sends `POST`, `GET` (list), `GET`, `PATCH`, `DELETE` of the homework and `PUT` and `DELETE` of an item (valid bodies) for B's course, B's student "Борис" in A's course, "Вера" in "English B1" (unassigned there), Anna's homework through "Вера"'s path and "Вера"'s homework through Anna's, Anna's homework of "English B1" through the "English B2" path and her homework of "English B2" through the "English B1" path, an unknown id and a malformed id ("abc", "123") at each place, B's item and an item of "English B2" for Anna's homework, and "Глеб"; and teacher B sends the same for A's course and homework
+- **THEN** every response is 404 `NOT_FOUND` with no `errors` property, the bodies are equal to each other, none contains a title or an instruction, and no row has changed or been created
+
+#### Scenario: homework/R3-S2 A student and an admin get 403, a deactivated teacher and a visitor get 401, and the check order holds
+- **GIVEN** teacher A with a student assigned to a course and a homework holding an item in an open lesson, another student, an admin, a client with no session, teacher B deactivated after login with a valid session, and a homework of status `on review`
+- **WHEN** the student, the other student and the admin send `POST`, `GET` (list and one), `PATCH`, `DELETE` and the item `PUT` and `DELETE`; the client and deactivated teacher B send the same; and teacher A sends `PATCH` with an invalid body to an unknown homework, `PATCH` with an invalid body to the `on review` homework and `PATCH` with a valid body to it
+- **THEN** the responses of the students and the admin are 403 `FORBIDDEN`, those of the client and of teacher B are 401 `UNAUTHENTICATED`, none containing a title or instruction; teacher A's three are 404 `NOT_FOUND`, 400 `VALIDATION_FAILED` and 409 `HOMEWORK_LOCKED`; no row has changed
+
+#### Scenario: homework/R3-S3 An item of a closed lesson, of a lesson never opened or of another course is refused
+- **GIVEN** teacher A with a student assigned to the course "English B1", the lesson "Greetings" open for them, the lesson "Articles" closed for them and the lesson "Travel" never opened, each holding a gap-fill item, a gap-fill item in a lesson of the course "English B2" open for them, and a second student for whom "Articles" is open
+- **WHEN** teacher A sends `POST` with `itemIds` [the "Greetings" item, the "Articles" item], with [the "Travel" item], and `PUT` of the "Articles" item to a homework of the student, with [the "Articles" item, the item of "English B2"], and with `{"dueDate": "20.03.2026", "itemIds": [the item of "English B2"]}`
+- **THEN** the first is 409 `LESSON_NOT_OPEN` with `errors` exactly `[{field: "itemIds[1]", code: "LESSON_NOT_OPEN"}]`, the second 409 with `[{field: "itemIds[0]", code: "LESSON_NOT_OPEN"}]`, the `PUT` is 409 `LESSON_NOT_OPEN` with no `errors` property, nothing is created or added; teacher A's `POST` with the item of "English B2" alone is 404 (not of this course); the one with ["Articles", the item of "English B2"] is 409 `LESSON_NOT_OPEN` at `itemIds[0]` (the first failing item wins); the one with the bad `dueDate` is 400 `INVALID_FORMAT` at `dueDate` (the input check comes before any item lookup); and the lesson open for the second student does not open it for the first
+
+#### Scenario: homework/R3-S4 An item that is not answerable is refused
+- **GIVEN** teacher A with a student assigned to a course, a lesson open for them holding a gap-fill item, a link item and an image item (content types, not answerable), and a homework of the student holding a second gap-fill item
+- **WHEN** teacher A sends `POST` with `itemIds` [the gap-fill item, the link item] and [the image item], and `PUT` of the image item to the homework
+- **THEN** the first is 409 `ITEM_NOT_ANSWERABLE` with `errors` exactly `[{field: "itemIds[1]", code: "ITEM_NOT_ANSWERABLE"}]`, the second is 409 `ITEM_NOT_ANSWERABLE` at `itemIds[0]`, the `PUT` is 409 `ITEM_NOT_ANSWERABLE` with no `errors` property, and nothing is created or added
+
+#### Scenario: homework/R3-S5 An item of another open homework of the same student is refused, unless that homework is completed
+- **GIVEN** teacher A with the students "Anna" and "Boris" assigned to a course, a lesson open for both holding the gap-fill items "One", "Two", "Three", "Four" and "Five", a homework of Anna with status `new` holding "One", one with status `on review` holding "Two", one with status `completed` holding "Three", one with status `new` holding "Five" (created directly), and a homework of Boris holding "Four"
+- **WHEN** teacher A sends for Anna `POST` with [the "Four", "One"], with ["Two"] and with ["Three"], `PUT` of "One" to Anna's homework holding "Five", and for Boris `POST` with ["One"]
+- **THEN** the first is 409 `ITEM_IN_HOMEWORK` with `errors` exactly `[{field: "itemIds[1]", code: "ITEM_IN_HOMEWORK"}]`, the second is 409 `ITEM_IN_HOMEWORK` at `itemIds[0]`, the third is 201 (the item of a completed homework is free), the `PUT` is 409 `ITEM_IN_HOMEWORK` with no `errors` property, and Boris's is 201; the refused requests create nothing
+
+#### Scenario: homework/R3-S6 The limits of 50 items and 100 homework are refused
+- **GIVEN** teacher A with the students "Anna" and "Boris" assigned to a course, a lesson open for both holding 52 gap-fill items, a homework of Anna holding 50 of them and 98 further homework of Anna (created directly, each holding a different item of another lesson), and a homework of Boris holding 1 item
+- **WHEN** teacher A sends `PUT` of the 51st item to Anna's homework of 50 items, and `POST` with a free item for Anna, which gives her 100 homework, and then `POST` with another free item
+- **THEN** the `PUT` is 409 `HOMEWORK_ITEM_LIMIT_REACHED` with no `errors` property and the homework still holds 50 items; the first `POST` is 201 and the second is 409 `HOMEWORK_LIMIT_REACHED`; Boris's homework count is unaffected (the limit is per student and course)
+
+#### Scenario: homework/R3-S7 The 409 rules are checked in order and the first failing item names the error
+- **GIVEN** teacher A with a student assigned to a course, a lesson open holding the gap-fill items "Free" and "Taken" (in another open homework of the student) and a link item, a closed lesson holding a gap-fill item "Shut", and the student already having 100 homework
+- **WHEN** teacher A sends `POST` with ["Free", "Shut", "Taken"], with [the link item, "Taken"], with ["Shut"], with ["Taken"] and with ["Free"]
+- **THEN** the responses are 409 `LESSON_NOT_OPEN` at `itemIds[1]`, 409 `ITEM_NOT_ANSWERABLE` at `itemIds[0]`, 409 `LESSON_NOT_OPEN` at `itemIds[0]`, 409 `ITEM_IN_HOMEWORK` at `itemIds[0]` and 409 `HOMEWORK_LIMIT_REACHED` with no `errors` property (the item rules come before the limit, and per item `LESSON_NOT_OPEN`, `ITEM_NOT_ANSWERABLE`, `ITEM_IN_HOMEWORK`); nothing is created
+
+#### Scenario: homework/R3-S8 A homework that is not new refuses every edit, add, remove and delete
+- **GIVEN** teacher A with a student assigned to a course, a lesson open for them holding the gap-fill items "One", "Two" and "Three", and three homework of the student created directly with the statuses `on review`, `returned` and `completed`, each holding "One" (created directly), and the clock moved on
+- **WHEN** teacher A sends for each of them `PATCH` with a valid body, `PUT` of "Three", `DELETE` of its item and `DELETE` of the homework, and `GET` of it, `DELETE` of "Two" (not in it) and `PUT` of an unknown item id through the `on review` homework
+- **THEN** every write is 409 `HOMEWORK_LOCKED` with no `errors` property and changes nothing (rows, items, `updated_at`), the read is 200 with the stored status ("on review", "returned", "completed") and the items; a `PUT` of an item already in a locked homework is 409 `HOMEWORK_LOCKED` too; the `DELETE` of "Two" is 404 `NOT_FOUND` and so is the `PUT` of the unknown item (every 404 comes before `HOMEWORK_LOCKED`)
+
+#### Scenario: homework/R3-S9 The limit of 100 counts only homework that is not completed
+- **GIVEN** teacher A with the students "Anna" and "Boris" assigned to a course, a lesson open for both holding free gap-fill items, 100 homework of Anna (created directly), 30 of them `completed` and 70 `new`, `on review` or `returned`, and 100 homework of Boris, none completed
+- **WHEN** teacher A sends `POST` with a free item for Anna and for Boris, and then `DELETE` of one of Anna's `completed` homework
+- **THEN** Anna's `POST` is 201 (70 counted, now 71) and Boris's is 409 `HOMEWORK_LIMIT_REACHED` with no `errors` property, and the `DELETE` is 409 `HOMEWORK_LOCKED` (a completed homework still cannot be deleted)
