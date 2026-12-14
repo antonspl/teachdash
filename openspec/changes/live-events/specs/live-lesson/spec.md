@@ -36,7 +36,7 @@
 #### Scenario: live-lesson/R4-S7 Roles and sessions are checked before the id, as in course-assignment R1
 - **GIVEN** a live session of teacher A, a logged-in admin, a logged-in student, a logged-in teacher A who is then deactivated, a logged-in teacher, a client with no session, and an open stream of teacher A
 - **WHEN** the admin and the student open the teacher stream, the teacher and the admin open the student stream, the deactivated teacher and the client open both streams, and the admin and the student open the teacher stream of "not-a-uuid", all with `Accept: text/event-stream`
-- **THEN** the admin's and the student's responses on the teacher stream, and the teacher's and the admin's on the student stream, are 403 with code `FORBIDDEN`, the deactivated teacher's and the client's four responses are 401 with code `UNAUTHENTICATED`, the two for "not-a-uuid" are 403, none is a 404, all are JSON problem bodies and no stream is opened
+- **THEN** the admin's and the student's responses on the teacher stream, and the teacher's and the admin's on the student stream, are 403 with code `FORBIDDEN`, the deactivated teacher's and the client's four responses are 401 with code `UNAUTHENTICATED`, the two for "not-a-uuid" are 403, none is a 404, all are JSON problem bodies and no stream is opened, and teacher A's open stream stays open and still receives its next keepalive
 
 ### Requirement: R5 A saved answer is announced to the teacher's streams after commit
 `AnswerService.submit` SHALL, after its transaction commits, send `answer-saved` `{studentId, itemId}` to every open stream of the owning teacher on the session, only when the student takes part in an active session on that lesson. A student's stream never gets it, a rejected or rolled-back submit sends nothing, and the event holds ids only, no answer text, name or result.
@@ -67,7 +67,7 @@
 - **THEN** the stream receives `answer-saved` with exactly `studentId` and `itemId` and the whole event text contains neither "Анна Иванова" nor "родительный"
 
 ### Requirement: R6 Streams close when access ends, are capped per user and start from the current state
-Each heartbeat tick SHALL send `ended` then close a stream whose session is deleted, ended or expired (checked first), and close with nothing more a stream whose user is deactivated, version changed, HTTP session gone or participant removed. A user SHALL have at most 5 streams, checked after access; the sixth is 429 `RATE_LIMITED`. A slot is freed when the server sees the stream end, at most one heartbeat after a client close. A reconnect starts with `state`.
+Each heartbeat tick SHALL send `ended` then close a stream whose session is deleted, ended or expired (checked first), and close with nothing more a stream whose user is deactivated, version changed, HTTP session gone or participant removed. A user SHALL have at most 5 streams, checked after access; the sixth is 429 `RATE_LIMITED`. A slot is freed when the server sees the stream end, within two heartbeats of a client close. A reconnect starts with `state`.
 
 #### Scenario: live-lesson/R6-S1 A deactivated user's streams close at the next tick
 - **GIVEN** a teacher A with an open stream on an active session with the students "Anna" and "Boris", each with an open student stream
@@ -101,7 +101,7 @@ Each heartbeat tick SHALL send `ended` then close a stream whose session is dele
 
 #### Scenario: live-lesson/R6-S7 At most five streams per user, the sixth is 429
 - **GIVEN** a logged-in teacher A with five open streams on an active session, a logged-in teacher B with one open stream, and the heartbeat of the test profile
-- **WHEN** teacher A opens a sixth stream with `Accept: text/event-stream`, then closes one of the five, waits one heartbeat and opens a stream again, and teacher B opens a second stream, and teacher A, at five streams again, opens the stream of an unknown session id
+- **WHEN** teacher A opens a sixth stream with `Accept: text/event-stream`, then closes one of the five, then polls opening a stream until it is 200 within three heartbeats, and teacher B opens a second stream, and teacher A, at five streams again, opens the stream of an unknown session id
 - **THEN** the sixth is 429 with `Content-Type` `application/problem+json`, code `RATE_LIMITED`, no `errors` property and a `Retry-After` equal to the heartbeat in whole seconds, the next is 200 with a first `state` event, teacher B's second is 200, teacher A's request for the unknown id is 404 `NOT_FOUND`, not 429, and a student "Анна" with five streams gets 429 on the sixth in the same way
 
 #### Scenario: live-lesson/R6-S8 A reconnect starts with the current state and replays nothing

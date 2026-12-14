@@ -38,5 +38,5 @@ None. No new dependency (Spring MVC `SseEmitter`, the Spring task scheduler and 
 
 - A stream held per user is a thread-free but connection-holding resource; the cap of 5 and the timeout bound it. A slow client blocks only its own write, on the hub executor, never the request that published.
 - Polling the database on each tick costs about one small query set per open stream every 20 s; with a class of at most 30 participants and one session per teacher this is small. The interval is the property.
-- A client that closes and reconnects within one heartbeat can get 429 until the server notices the close; `Retry-After` is the heartbeat and #587 must cope, because `EventSource` does not retry after a non-200 reply.
+- A client that closes and reconnects within two heartbeats can get 429 until the server notices the close (the first keepalive write to a closed socket can succeed); `Retry-After` is the heartbeat and #587 must cope, because `EventSource` does not retry after a non-200 reply.
 - A clock or tick skew shows a revoked user a stream for up to one heartbeat; accepted and stated in R6.
