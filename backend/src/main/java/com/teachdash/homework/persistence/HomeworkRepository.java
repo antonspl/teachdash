@@ -16,6 +16,9 @@ import org.springframework.stereotype.Repository;
 import com.teachdash.homework.domain.HomeworkItemView;
 import com.teachdash.homework.domain.HomeworkSummary;
 import com.teachdash.homework.domain.HomeworkView;
+import com.teachdash.homework.domain.StudentHomeworkHead;
+import com.teachdash.homework.domain.StudentHomeworkItemRow;
+import com.teachdash.homework.domain.StudentHomeworkSummary;
 
 @Repository
 public class HomeworkRepository {
@@ -347,6 +350,88 @@ public class HomeworkRepository {
 						rs.getString("status"),
 						rs.getInt("item_count"),
 						instant(rs.getTimestamp("created_at"))))
+				.list();
+	}
+
+	/** The student's homework of every course, newest first. */
+	public List<StudentHomeworkSummary> findStudentList(UUID studentId) {
+		return jdbc.sql("""
+				select h.id, h.course_id, c.title as course_title, h.title, h.due_date, h.status,
+				       (select count(*) from homework_items hi where hi.homework_id = h.id) as item_count,
+				       (select count(*) from homework_items hi
+				         join answers an on an.item_id = hi.item_id and an.student_id = h.student_id
+				         where hi.homework_id = h.id) as answered_count
+				from homework h
+				join courses c on c.id = h.course_id
+				where h.student_id = :studentId
+				order by h.created_at desc, h.id asc
+				""")
+				.param("studentId", studentId)
+				.query((rs, rowNum) -> new StudentHomeworkSummary(
+						rs.getObject("id", UUID.class),
+						rs.getObject("course_id", UUID.class),
+						rs.getString("course_title"),
+						rs.getString("title"),
+						rs.getObject("due_date", LocalDate.class),
+						rs.getString("status"),
+						rs.getInt("item_count"),
+						rs.getInt("answered_count")))
+				.list();
+	}
+
+	/** One homework of the student, found by id and student in one query. */
+	public Optional<StudentHomeworkHead> findStudentHomework(UUID studentId, UUID homeworkId) {
+		return jdbc.sql("""
+				select h.id, h.course_id, c.title as course_title, t.name as teacher_name, h.title, h.instruction,
+				       h.due_date, h.status, h.sent_at, h.completed_at, h.review_comment, h.review_comment_at
+				from homework h
+				join courses c on c.id = h.course_id
+				join users t on t.id = h.teacher_id
+				where h.id = :homeworkId and h.student_id = :studentId
+				""")
+				.param("homeworkId", homeworkId)
+				.param("studentId", studentId)
+				.query((rs, rowNum) -> new StudentHomeworkHead(
+						rs.getObject("id", UUID.class),
+						rs.getObject("course_id", UUID.class),
+						rs.getString("course_title"),
+						rs.getString("teacher_name"),
+						rs.getString("title"),
+						rs.getString("instruction"),
+						rs.getObject("due_date", LocalDate.class),
+						rs.getString("status"),
+						instant(rs.getTimestamp("sent_at")),
+						instant(rs.getTimestamp("completed_at")),
+						rs.getString("review_comment"),
+						instant(rs.getTimestamp("review_comment_at"))))
+				.optional();
+	}
+
+	/** The items of a homework in position order; available when the lesson is open for the homework's student. */
+	public List<StudentHomeworkItemRow> findStudentItems(UUID homeworkId) {
+		return jdbc.sql("""
+				select i.id, l.id as lesson_id, l.title as lesson_title, i.type, i.title, hi.state,
+				       exists (select 1 from lesson_access la
+				                where la.lesson_id = l.id and la.course_id = h.course_id
+				                  and la.student_id = h.student_id) as available
+				from homework h
+				join homework_items hi on hi.homework_id = h.id
+				join items i on i.id = hi.item_id
+				join parts p on p.id = i.part_id
+				join lessons l on l.id = p.lesson_id
+				where h.id = :homeworkId
+				order by hi.position, i.id
+				""")
+				.param("homeworkId", homeworkId)
+				.query((rs, rowNum) -> new StudentHomeworkItemRow(
+						new HomeworkItemView(
+								rs.getObject("id", UUID.class),
+								rs.getObject("lesson_id", UUID.class),
+								rs.getString("lesson_title"),
+								rs.getString("type"),
+								rs.getString("title"),
+								rs.getString("state")),
+						rs.getBoolean("available")))
 				.list();
 	}
 

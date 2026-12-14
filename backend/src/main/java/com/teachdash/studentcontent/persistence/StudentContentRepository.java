@@ -1,5 +1,6 @@
 package com.teachdash.studentcontent.persistence;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -89,6 +90,21 @@ public class StudentContentRepository {
 				.param("teacherId", teacherId)
 				.param("courseId", courseId)
 				.param("lessonId", lessonId)
+				.query(LESSON_ROW)
+				.list();
+	}
+
+	/** One row per given item, with the lesson and part it sits in. */
+	public List<LessonRow> findItems(Collection<UUID> itemIds) {
+		if (itemIds.isEmpty()) {
+			return List.of();
+		}
+		return jdbc.sql(LESSON_SELECT + """
+				join parts p on p.lesson_id = l.id
+				join items i on i.part_id = p.id
+				where i.id in (:itemIds)
+				""")
+				.param("itemIds", itemIds)
 				.query(LESSON_ROW)
 				.list();
 	}

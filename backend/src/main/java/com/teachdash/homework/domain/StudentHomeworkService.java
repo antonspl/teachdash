@@ -1,0 +1,77 @@
+package com.teachdash.homework.domain;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.teachdash.answers.domain.AnswerReadService;
+import com.teachdash.answers.domain.AnswerReadService.StudentAnswer;
+import com.teachdash.common.ApiException;
+import com.teachdash.homework.persistence.HomeworkRepository;
+import com.teachdash.studentcontent.domain.StudentLessonService;
+import com.teachdash.studentcontent.domain.StudentLessonService.StudentItem;
+
+@Service
+public class StudentHomeworkService {
+
+	private final HomeworkRepository homework;
+
+	private final StudentLessonService lessons;
+
+	private final AnswerReadService answers;
+
+	private final HomeworkLockReader locks;
+
+	StudentHomeworkService(HomeworkRepository homework, StudentLessonService lessons, AnswerReadService answers,
+			HomeworkLockReader locks) {
+		this.homework = homework;
+		this.lessons = lessons;
+		this.answers = answers;
+		this.locks = locks;
+	}
+
+	@Transactional(readOnly = true)
+	public List<StudentHomeworkSummary> list(UUID studentId) {
+		return homework.findStudentList(studentId);
+	}
+
+	@Transactional(readOnly = true)
+	public StudentHomeworkView read(UUID studentId, UUID homeworkId) {
+		StudentHomeworkHead head = homework.findStudentHomework(studentId, homeworkId)
+				.orElseThrow(ApiException::notFound);
+		List<StudentHomeworkItemRow> rows = homework.findStudentItems(homeworkId);
+		List<UUID> allIds = rows.stream().map(row -> row.item().itemId()).toList();
+		List<UUID> openIds = rows.stream()
+				.filter(StudentHomeworkItemRow::available)
+				.map(row -> row.item().itemId())
+				.toList();
+		Map<UUID, StudentItem> projections = lessons.projectItems(openIds);
+		Map<UUID, StudentAnswer> entries = answers.entriesForItems(studentId, head.courseId(), openIds);
+		Set<UUID> locked = locks.lockedItems(studentId, allIds);
+		List<StudentHomeworkItem> items = rows.stream()
+				.map(row -> toItem(row, projections, entries, locked))
+				.toList();
+		return new StudentHomeworkView(head, items);
+	}
+
+	private StudentHomeworkItem toItem(StudentHomeworkItemRow row, Map<UUID, StudentItem> projections,
+			Map<UUID, StudentAnswer> entries, Set<UUID> locked) {
+		HomeworkItemView item = row.item();
+		StudentItem projection = projections.get(item.itemId());
+		return new StudentHomeworkItem(
+				item.itemId(),
+				item.type(),
+				item.title(),
+				projection == null ? null : projection.content(),
+				item.lessonId(),
+				item.lessonTitle(),
+				row.available(),
+				item.state(),
+				locked.contains(item.itemId()),
+				entries.get(item.itemId()));
+	}
+}
