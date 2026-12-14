@@ -14,7 +14,7 @@
 - [x] 3.1 The PUT: `LIVE_SESSION_ENDED`, the locked session read, the checks in the order of D1, the part and item queries, the write and `updatedAt` rule, `LiveStateChanged` and the AFTER_COMMIT publish to every stream (design decisions 2 to 4). Done when the scenarios of R7-S1 to R7-S9 and R7-S13 pass.
 - [x] 3.2 The delete path: the events from `PartService.delete` and `ItemService.delete`, the listener, the hub's last-sent state (design decision 5). Done when R7-S10 to R7-S12 pass.
 - [x] 3.3 The two GET endpoints and the `state` first event with `partId` and `itemId` read after registration (design decisions 6 and 7). Done when R4-S1 to R4-S8 and R8-S1 to R8-S7 pass.
-- [ ] 3.4 Full backend test suite is green; `./gradlew spotlessApply` has been run; no name, title, answer or event payload is in any log call of the new code.
+- [x] 3.4 Full backend test suite is green; `./gradlew spotlessApply` has been run; no name, title, answer or event payload is in any log call of the new code.
 
 ## Workflow follow-up
 

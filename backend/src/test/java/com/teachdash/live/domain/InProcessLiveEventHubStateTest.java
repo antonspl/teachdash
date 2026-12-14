@@ -66,7 +66,7 @@ class InProcessLiveEventHubStateTest {
 	@BeforeEach
 	void setUp() {
 		Clock clock = Clock.systemUTC();
-		LiveSessionProperties properties = new LiveSessionProperties(10, Duration.ofHours(12), Duration.ofHours(1), 5);
+		LiveSessionProperties properties = new LiveSessionProperties(10, Duration.ofHours(12), Duration.ofHours(1), 50);
 		User user = mock(User.class);
 		when(user.isActive()).thenReturn(true);
 		when(user.getSessionVersion()).thenReturn(0);
