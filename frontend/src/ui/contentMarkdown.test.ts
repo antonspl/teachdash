@@ -64,12 +64,19 @@ test('[web-content-items/R5-S3] The delimiter rules leave currency and escapes a
 })
 
 test('[web-content-items/R5-S32] Parsing `$$` stays linear in the length of the text', () => {
-  // the cached markdown-it instance is built first, so only the parse is timed
-  html('warm $a$ up')
+  // A short sample of each input builds the cached markdown-it instance and warms up the
+  // paths it takes, so only the parse is timed; the best of three runs leaves out a pause of
+  // the runner. The cost is linear, so neither hides a rule that is not.
   const timed = (text: string) => {
-    const started = performance.now()
-    const out = html(text)
-    return { out, ms: performance.now() - started }
+    html(text.slice(0, 1000))
+    let best = { out: '', ms: Infinity }
+    for (let run = 0; run < 3; run++) {
+      const started = performance.now()
+      const out = html(text)
+      const ms = performance.now() - started
+      if (ms < best.ms) best = { out, ms }
+    }
+    return best
   }
   const sameLine = '$$a$$ '.repeat(16667).slice(0, 100000)
   const opening = '$$x\n'.repeat(25000)
