@@ -63,6 +63,28 @@ test('[web-content-items/R5-S3] The delimiter rules leave currency and escapes a
   expect(html('Pay \\$5 or \\$10.')).toContain('Pay $5 or $10.')
 })
 
+test('[web-content-items/R5-S32] Parsing `$$` stays linear in the length of the text', () => {
+  // the cached markdown-it instance is built first, so only the parse is timed
+  html('warm $a$ up')
+  const timed = (text: string) => {
+    const started = performance.now()
+    const out = html(text)
+    return { out, ms: performance.now() - started }
+  }
+  const sameLine = '$$a$$ '.repeat(16667).slice(0, 100000)
+  const opening = '$$x\n'.repeat(25000)
+  expect(sameLine).toHaveLength(100000)
+  expect(opening).toHaveLength(100000)
+
+  const first = timed(sameLine)
+  expect(first.ms).toBeLessThan(100)
+  expect(first.out.match(/data-formula="inline">a</g)).toHaveLength(16666)
+  expect(first.out).not.toContain('data-formula="display"')
+  expect(first.out).not.toContain('role="group"')
+
+  expect(timed(opening).ms).toBeLessThan(100)
+})
+
 test('[web-content-items/R5-S15] The cap is 2000 characters of source', () => {
   expect(html(`$${'x'.repeat(2000)}$`)).toContain('data-formula')
   expect(html(`$${'x'.repeat(2001)}$`)).not.toContain('data-formula')

@@ -339,32 +339,54 @@ test('[web-content-items/R4-S14] Table alignment markers become classes, not sty
 })
 
 test('[web-content-items/R4-S16] A link whose label holds a display formula is shown as its label', () => {
-  const alone = show(
-    'Before.\n\n[$$\\frac{a}{b}$$](https://example.com)\n\nAfter.',
-  )
-  expect(alone.querySelector('a')).toBeNull()
-  const groups = alone.querySelectorAll('[role="group"]')
-  expect(groups).toHaveLength(1)
-  expect(groups[0].getAttribute('tabindex')).toBe('0')
-  expect(groups[0].getAttribute('aria-label')).toBeTruthy()
-  expect(alone.querySelector('[tabindex="-1"]')).toBeNull()
-
-  const inText = show('See [the proof $$a$$ here](https://example.com).')
-  expect(inText.querySelector('a')).toBeNull()
-  expect(inText.querySelectorAll('[role="group"]')).toHaveLength(1)
-  expect(inText.textContent).toContain('See the proof')
-  expect(inText.textContent).toContain('here.')
-  // a link with an inline formula only is still a link
-  expect(
-    show('[the $a$ link](https://example.com)').querySelector('a'),
-  ).not.toBeNull()
-  // a link nested in the label (an autolink) does not take the formula into its own `a`
+  const texts: [string, string[]][] = [
+    ['Before.\n\n[$$\\frac{a}{b}$$](https://example.com)\n\nAfter.', []],
+    ['See [the proof $$a$$ here](https://example.com).', ['the proof', 'here']],
+    [
+      'Read the gypsy jug [proof that $$\\frac{a}{b}$$ holds](https://example.com) Ёлка Йод now.',
+      ['proof that', 'holds'],
+    ],
+    ['[the $a$ link](https://example.com)', ['the', 'link']],
+  ]
+  for (const [text, label] of texts) {
+    const root = show(text)
+    const links = root.querySelectorAll('a')
+    expect(links).toHaveLength(1)
+    const link = links[0]
+    expect(link.getAttribute('href')).toBe('https://example.com')
+    for (const part of label) expect(link.textContent).toContain(part)
+    expect(link.textContent).toContain('(opens in a new tab)')
+    // the formula is drawn inline inside the link, and the link is the only tab stop
+    const formulas = root.querySelectorAll('.katex')
+    expect(formulas).toHaveLength(1)
+    expect(link.contains(formulas[0])).toBe(true)
+    expect(root.querySelector('.katex-display')).toBeNull()
+    expect(
+      formulas[0].closest('[data-formula]')?.getAttribute('tabindex'),
+    ).toBe('-1')
+    expect(root.querySelector('[role="group"]')).toBeNull()
+    cleanup()
+  }
+  // a link nested in the label (an autolink): no group, and no `a` inside another
   for (const href of ['javascript:alert(1)', 'https://y.example']) {
     const nested = show(`[a <https://a.example> $$b$$](${href})`)
-    expect(nested.querySelectorAll('[role="group"]')).toHaveLength(1)
+    expect(nested.querySelector('[role="group"]')).toBeNull()
+    expect(nested.querySelector('.katex')).not.toBeNull()
     for (const a of nested.querySelectorAll('a'))
-      expect(a.querySelector('[role="group"]')).toBeNull()
+      expect(a.querySelector('a')).toBeNull()
   }
+})
+
+test('[web-content-items/R4-S16] A `$$` line inside a link label that spans lines is a block, and there is no link', () => {
+  const root = show('[see\n$$a$$\nhere](https://example.com)')
+  expect(root.querySelector('a')).toBeNull()
+  const groups = root.querySelectorAll('[role="group"]')
+  expect(groups).toHaveLength(1)
+  expect(groups[0].querySelector('.katex-display')).not.toBeNull()
+  expect(Array.from(root.querySelectorAll('p'), (p) => p.textContent)).toEqual([
+    '[see',
+    'here](https://example.com)',
+  ])
 })
 
 test('[web-content-items/R4-S17] A link inside a kept link is shown as its label', () => {
@@ -449,6 +471,47 @@ test('the text is replaced when it changes, and the root keeps its language', ()
 const errorNodes = (root: HTMLElement) =>
   Array.from(root.querySelectorAll(`.${styles.formulaError}`))
 
+/** Every formula is drawn inline (R5-S26): text style, the inline wrapper with
+ * `tabindex="-1"`, and no formula group (a table's scroll region may be a group). */
+function expectInline(root: HTMLElement) {
+  const placeholders = Array.from(root.querySelectorAll('[data-formula]'))
+  expect(placeholders.length).toBeGreaterThan(0)
+  for (const placeholder of placeholders) {
+    expect(placeholder.getAttribute('data-formula')).toBe('inline')
+    expect(placeholder.getAttribute('tabindex')).toBe('-1')
+    expect(placeholder.querySelector('.katex')).not.toBeNull()
+  }
+  expect(root.querySelector('.katex-display')).toBeNull()
+  for (const group of root.querySelectorAll('[role="group"]'))
+    expect(group.querySelector('table')).not.toBeNull()
+}
+
+/** The display formula groups of a text, each checked as R5-S2 names it. */
+function formulaGroups(root: HTMLElement) {
+  return Array.from(root.querySelectorAll('[data-formula]'), (placeholder) => {
+    expect(placeholder.getAttribute('data-formula')).toBe('display')
+    const group = placeholder.parentElement!
+    expect(group.tagName).toBe('DIV')
+    expect(group.getAttribute('role')).toBe('group')
+    expect(group.getAttribute('tabindex')).toBe('0')
+    expect(group.getAttribute('aria-label')).toBe('Formula, scrolls sideways')
+    expect(
+      group.querySelector('.katex-display') ?? errorNodes(group)[0],
+    ).toBeTruthy()
+    return group
+  })
+}
+
+/** The TeX source of each formula placeholder: the MathML annotation, or the error node. */
+const sources = (root: HTMLElement) =>
+  Array.from(
+    root.querySelectorAll('[data-formula]'),
+    (placeholder) =>
+      placeholder.querySelector('annotation')?.textContent ??
+      placeholder.querySelector(`.${styles.formulaError}`)?.lastChild
+        ?.textContent,
+  )
+
 test('[web-content-items/R5-S1] An inline formula is rendered inside a sentence', () => {
   const root = show('The root is $x = \\frac{-b}{2a}$ here.')
   const p = root.querySelector('p')!
@@ -465,36 +528,44 @@ test('[web-content-items/R5-S1] An inline formula is rendered inside a sentence'
 })
 
 test('[web-content-items/R5-S2] A display formula is its own block', () => {
-  const root = show('$$E = mc^2$$\n\nBefore $$a^2 + b^2 = c^2$$ after')
-  const displays = root.querySelectorAll('.katex-display')
-  expect(displays).toHaveLength(2)
-  for (const display of displays) {
-    const group = display.closest('[role="group"]')!
+  const between = show('gypsy jug\n\n$$\\frac{a}{b}$$\n\nЁлка Йод')
+  const alone = show('$$E = mc^2$$')
+  for (const root of [between, alone]) {
+    const displays = root.querySelectorAll('.katex-display')
+    expect(displays).toHaveLength(1)
+    const group = displays[0].closest('[role="group"]')!
     expect(group.getAttribute('tabindex')).toBe('0')
     expect(group.getAttribute('aria-label')).toBe('Formula, scrolls sideways')
+    expect(group.parentElement).toBe(root)
+    expect(SHOWN(root)).not.toContain('$')
   }
-  expect(SHOWN(root)).not.toContain('$')
-  const second = root.querySelectorAll('p')[1]
-  expect(second.firstChild?.textContent).toBe('Before ')
-  expect(second.lastChild?.textContent).toBe(' after')
+  // the paragraphs are separate blocks above and below the group
+  const group = between.querySelector('[role="group"]')!
+  expect(group.previousElementSibling?.tagName).toBe('P')
+  expect(group.previousElementSibling?.textContent).toBe('gypsy jug')
+  expect(group.nextElementSibling?.tagName).toBe('P')
+  expect(group.nextElementSibling?.textContent).toBe('Ёлка Йод')
 })
 
-test('[web-content-items/R5-S2] A display formula that closes or opens a list item gets room only toward a neighbouring item', () => {
-  const room = (text: string) =>
-    Array.from(
-      show(text).querySelectorAll('[class*="formulaScroll"]'),
-      (element) => [
-        element.className.includes('formulaRoomBefore'),
-        element.className.includes('formulaRoomAfter'),
-      ],
-    )
-  expect(room('1. one\n2. $$a$$\n3. three')).toEqual([[true, true]])
-  expect(room('- $$a$$\n- two')).toEqual([[false, true]])
-  expect(room('- one\n- $$a$$')).toEqual([[true, false]])
-  expect(room('- $$a$$')).toEqual([[false, false]])
-  expect(room('- one\n\n- $$a$$\n\n- three')).toEqual([[true, true]])
-  expect(room('- one\n- before $$a$$ after\n- three')).toEqual([[false, false]])
-  expect(room('para\n\n$$a$$\n\nnext')).toEqual([[false, false]])
+test('[web-content-items/R5-S26] A `$$` formula inside paragraph text is drawn inline', () => {
+  const texts: [string, string, string][] = [
+    ['Before $$a^2 + b^2 = c^2$$ after', 'Before ', ' after'],
+    ['gypsy $$\\frac{a}{b}$$ jug', 'gypsy ', ' jug'],
+    ['a $$x +\ny$$ b', 'a ', ' b'],
+  ]
+  for (const [text, before, after] of texts) {
+    const root = show(text)
+    const paragraphs = root.querySelectorAll('p')
+    expect(paragraphs).toHaveLength(1)
+    expect(root.children).toHaveLength(1)
+    const p = paragraphs[0]
+    expect(p.querySelectorAll('.katex')).toHaveLength(1)
+    expect(p.firstChild?.textContent).toBe(before)
+    expect(p.lastChild?.textContent).toBe(after)
+    expectInline(root)
+    expect(SHOWN(root)).not.toContain('$')
+    cleanup()
+  }
 })
 
 test('[web-content-items/R5-S3] Dollar signs that are not formulas stay text', () => {
@@ -589,7 +660,7 @@ test('[web-content-items/R5-S7] A self-recursive macro stops at the expansion li
 
 test('[web-content-items/R5-S7] KaTeX is given the expansion and size limits', () => {
   const render = vi.spyOn(katex, 'render')
-  show('$x$ and $$y$$')
+  show('$x$ and\n\n$$y$$')
   expect(render).toHaveBeenCalledTimes(2)
   const [first, second] = render.mock.calls.map((c) => c[2]!)
   for (const options of [first, second]) {
@@ -703,36 +774,57 @@ test('[web-content-items/R5-S14] A display formula may span lines inside one par
   const root = show('before\n$$\nE = mc^2\n$$\nafter')
   expect(root.querySelectorAll('.katex-display')).toHaveLength(1)
   expect(root.textContent).not.toContain('$')
-  expect(root.querySelectorAll('p')).toHaveLength(1)
+  expect(
+    Array.from(root.children, (child) => child.tagName + child.textContent),
+  ).toEqual(['Pbefore', expect.stringMatching(/^DIV/), 'Pafter'])
+  expect(formulaGroups(root)).toHaveLength(1)
+  expect(sources(root)).toEqual(['E = mc^2'])
   const blank = show('$$\n\nE = mc^2\n\n$$')
   expect(blank.querySelector('.katex')).toBeNull()
   expect(blank.textContent).toContain('$$')
+  // an inline `$...$` formula still does not cross a line break (R5-S4)
+  expect(show('a $x +\ny$ b').querySelector('.katex')).toBeNull()
   const block = show('$$\n- a\n$$')
-  expect(block.querySelector('.katex')).toBeNull()
-  expect(block.querySelector('li')).not.toBeNull()
-  expect(block.textContent).toContain('$$')
+  expect(block.querySelectorAll('.katex')).toHaveLength(1)
+  expect(formulaGroups(block)).toHaveLength(1)
+  expect(block.querySelector('li')).toBeNull()
+  expect(block.textContent).not.toContain('$')
 })
 
 test('[web-content-items/R5-S15] A formula over the length cap stays text', () => {
   const at = 'x'.repeat(2000)
   const over = 'x'.repeat(2001)
-  expect(
-    markdownMs(
-      `a $${at}$ b\n\nc $${over}$ d\n\ne $$${at}$$ f\n\ng $$${over}$$ h`,
-    ),
-  ).toBeLessThan(1000)
-  const root = show(
-    `a $${at}$ b\n\nc $${over}$ d\n\ne $$${at}$$ f\n\ng $$${over}$$ h`,
-  )
-  const [p1, p2, p3, p4] = Array.from(root.querySelectorAll('p'))
+  const text = [
+    `a $${at}$ b`,
+    `c $${over}$ d`,
+    `e $$${at}$$ f`,
+    `g $$${over}$$ h`,
+    `$$${at}$$`,
+    `$$${over}$$`,
+    'i',
+  ].join('\n\n')
+  expect(markdownMs(text)).toBeLessThan(1000)
+  const root = show(text)
+  const [p1, p2, p3, p4, p5, p6] = Array.from(root.querySelectorAll('p'))
   expect(p1.querySelector('.katex')).not.toBeNull()
-  expect(p3.querySelector('.katex-display')).not.toBeNull()
+  // a `$$` formula in a sentence is drawn inline
+  expect(p3.querySelector('.katex')).not.toBeNull()
+  expect(p3.querySelector('.katex-display')).toBeNull()
+  expect(p3.textContent).toContain('e ')
+  expect(p3.textContent).toContain(' f')
   expect(p2.querySelector('.katex')).toBeNull()
   expect(p2.textContent).toBe(`c $${over}$ d`)
   expect(p4.querySelector('.katex')).toBeNull()
   expect(p4.textContent).toBe(`g $$${over}$$ h`)
   expect(p1.textContent).toContain('a ')
   expect(p1.textContent).toContain(' b')
+  // on its own line, 2000 characters is a display formula in its group; 2001 stays text
+  const groups = root.querySelectorAll('[role="group"]')
+  expect(groups).toHaveLength(1)
+  expect(groups[0].querySelector('.katex-display')).not.toBeNull()
+  expect(p5.querySelector('.katex')).toBeNull()
+  expect(p5.textContent).toBe(`$$${over}$$`)
+  expect(p6.textContent).toBe('i')
 })
 
 test('[web-content-items/R5-S16] A macro defined in one formula does not reach another', () => {
@@ -743,4 +835,314 @@ test('[web-content-items/R5-S16] A macro defined in one formula does not reach a
   expect(errorNodes(second).map((n) => n.lastChild?.textContent)).toEqual([
     '\\q',
   ])
+})
+
+test('[web-content-items/R5-S14] Lines that start with `- `, `+ `, `>` or `#` inside a `$$` block are formula text', () => {
+  const list = show('$$\n- a\n+ b\n> c\nx\n$$')
+  expect(formulaGroups(list)).toHaveLength(1)
+  expect(sources(list)).toEqual(['- a\n+ b\n> c\nx'])
+  expect(list.querySelector('ul, ol, li, blockquote')).toBeNull()
+
+  const heading = show('$$\n# d\nx\n$$')
+  expect(formulaGroups(heading)).toHaveLength(1)
+  expect(errorNodes(heading).map((n) => n.lastChild?.textContent)).toEqual([
+    '# d\nx',
+  ])
+  expect(heading.querySelector('h1, h2, h3, h4, h5, h6')).toBeNull()
+
+  // source on the `$$` lines: the opening `$$` starts its line, the closing one ends it
+  const aligned = show(
+    'before\n$$\\begin{aligned}\na &= b \\\\\n- c &= d\n\\end{aligned}$$\nafter',
+  )
+  expect(
+    Array.from(aligned.children, (child) => child.tagName + child.textContent),
+  ).toEqual(['Pbefore', expect.stringMatching(/^DIV/), 'Pafter'])
+  expect(formulaGroups(aligned)).toHaveLength(1)
+  expect(sources(aligned)).toEqual([
+    '\\begin{aligned}\na &= b \\\\\n- c &= d\n\\end{aligned}',
+  ])
+  expect(aligned.querySelector('ul, ol, li')).toBeNull()
+  expect(SHOWN(aligned)).not.toContain('$')
+
+  for (const [text, source] of [
+    ['$$a +\n+ b\n$$', 'a +\n+ b'],
+    ['$$\n> a +\nb$$', '> a +\nb'],
+  ]) {
+    const root = show(text)
+    expect(formulaGroups(root)).toHaveLength(1)
+    expect(sources(root)).toEqual([source])
+    expect(root.querySelector('ul, ol, li, blockquote')).toBeNull()
+    expect(SHOWN(root)).not.toContain('$')
+  }
+})
+
+/** The tag names of an element's children, the formula group written as `G`. */
+const shape = (element: Element) =>
+  Array.from(element.children, (child) =>
+    child.getAttribute('role') === 'group' &&
+    child.querySelector('[data-formula]')
+      ? 'G'
+      : child.tagName,
+  )
+
+const FRAC = '$$\\frac{a}{b}$$'
+
+test('[web-content-items/R5-S17] A display formula at the start or the end of the content', () => {
+  for (const [text, expected] of [
+    [FRAC, ['G']],
+    [`${FRAC}\n\ngypsy jug`, ['G', 'P']],
+    [`gypsy jug\n\n${FRAC}`, ['P', 'G']],
+  ] as const) {
+    const root = show(text)
+    expect(formulaGroups(root)).toHaveLength(1)
+    expect(shape(root)).toEqual(expected)
+    expect(SHOWN(root)).not.toContain('$')
+    cleanup()
+  }
+  for (const [text, wrapper] of [
+    [`- ${FRAC}`, 'LI'],
+    [`> ${FRAC}`, 'BLOCKQUOTE'],
+  ]) {
+    const root = show(text)
+    const [group] = formulaGroups(root)
+    expect(group.parentElement?.tagName).toBe(wrapper)
+    expect(shape(group.parentElement!)).toEqual(['G'])
+    expect(root.children).toHaveLength(1)
+    expect(SHOWN(root)).not.toContain('$')
+    cleanup()
+  }
+})
+
+test('[web-content-items/R5-S18] A display formula next to a heading', () => {
+  const root = show(`## Ёлка Йод\n\n${FRAC}\n\n## Gypsy jug\n\ngypsy jug`)
+  expect(formulaGroups(root)).toHaveLength(1)
+  expect(shape(root)).toEqual(['H2', 'G', 'H3', 'P'])
+  expect(SHOWN(root)).not.toContain('$')
+})
+
+test('[web-content-items/R5-S19] A display formula next to a code block, a table or a thematic break', () => {
+  const root = show(
+    [
+      'gypsy jug',
+      FRAC,
+      '```\ngypsy jug\n```',
+      FRAC,
+      '| Ёлка | Йод |\n|---|---|\n| a | b |',
+      FRAC,
+      '---',
+      FRAC,
+    ].join('\n\n'),
+  )
+  expect(formulaGroups(root)).toHaveLength(4)
+  expect(shape(root)).toEqual(['P', 'G', 'DIV', 'G', 'DIV', 'G', 'HR', 'G'])
+  expect(root.children[2].querySelector('pre code')).not.toBeNull()
+  expect(root.children[4].querySelector('table')).not.toBeNull()
+  expect(SHOWN(root)).not.toContain('$')
+  cleanup()
+
+  const tight = show(`- ${FRAC}\n  \`\`\`\n  gypsy jug\n  \`\`\`\n- Ёлка Йод`)
+  const items = tight.querySelectorAll('li')
+  expect(items).toHaveLength(2)
+  expect(formulaGroups(tight)).toHaveLength(1)
+  expect(shape(items[0])).toEqual(['G', 'DIV'])
+  expect(items[0].querySelector('pre code')?.textContent).toBe('gypsy jug\n')
+  expect(items[1].textContent).toBe('Ёлка Йод')
+})
+
+test('[web-content-items/R5-S20] Two display formulas in a row', () => {
+  const root = show('gypsy jug\n\n$$a$$\n$$b$$\n\n$$c$$\n\nЁлка Йод')
+  expect(formulaGroups(root)).toHaveLength(3)
+  expect(shape(root)).toEqual(['P', 'G', 'G', 'G', 'P'])
+  expect(sources(root)).toEqual(['a', 'b', 'c'])
+  expect(SHOWN(root)).not.toContain('$')
+})
+
+test('[web-content-items/R5-S21] A display formula as a block of a list item', () => {
+  // [text, the item that holds the formula, its text before and after the formula]
+  const lists: [string, number, number, string, string][] = [
+    [`1. gypsy jug\n2. ${FRAC}\n3. Ёлка Йод`, 3, 1, '', ''],
+    [`- gypsy jug\n\n- ${FRAC}\n\n- Ёлка Йод`, 3, 1, '', ''],
+    [`- ${FRAC}\n  gypsy jug\n- Ёлка Йод`, 2, 0, '', 'gypsy jug'],
+    [`- gypsy jug\n  ${FRAC}\n  Ёлка Йод`, 1, 0, 'gypsy jug', 'Ёлка Йод'],
+    [`- gypsy jug\n  ${FRAC}\n- Ёлка Йод`, 2, 0, 'gypsy jug', ''],
+  ]
+  for (const [text, count, at, before, after] of lists) {
+    const root = show(text, 'ru')
+    const items = root.querySelectorAll('li')
+    expect(items).toHaveLength(count)
+    const [group] = formulaGroups(root)
+    expect(group.parentElement).toBe(items[at])
+    const around = (
+      node: ChildNode | null,
+      step: 'previousSibling' | 'nextSibling',
+    ) => {
+      let text = ''
+      for (; node; node = node[step]) text += node.textContent
+      return text.trim()
+    }
+    expect(around(group.previousSibling, 'previousSibling')).toBe(before)
+    expect(around(group.nextSibling, 'nextSibling')).toBe(after)
+    expect(SHOWN(root)).not.toContain('$')
+    cleanup()
+  }
+})
+
+test('[web-content-items/R5-S22] A display formula followed by a nested list in the same item', () => {
+  for (const [text, at, nested] of [
+    [`- gypsy jug\n- ${FRAC}\n  - Ёлка Йод\n- three`, 1, 'UL'],
+    ['- $$a$$\n  - gypsy jug', 0, 'UL'],
+    ['- $$a$$\n\n  - Ёлка', 0, 'UL'],
+    ['- $$a$$\n  1. gypsy jug', 0, 'OL'],
+  ] as const) {
+    const root = show(text)
+    const [group] = formulaGroups(root)
+    const item = root.querySelector('ul')!.children[at]
+    expect(group.parentElement).toBe(item)
+    expect(group.nextElementSibling?.tagName).toBe(nested)
+    expect(group.nextElementSibling?.querySelector('[data-formula]')).toBeNull()
+    expect(SHOWN(root)).not.toContain('$')
+    cleanup()
+  }
+})
+
+test('[web-content-items/R5-S23] A display formula as the first block of a nested item', () => {
+  for (const text of [
+    '- gypsy jug\n\n  - $$a$$\n- Ёлка Йод',
+    '- gypsy jug\n  - $$a$$\n- Ёлка Йод',
+  ]) {
+    const root = show(text)
+    const [group] = formulaGroups(root)
+    const nestedItem = group.parentElement!
+    expect(nestedItem.tagName).toBe('LI')
+    expect(nestedItem.firstElementChild).toBe(group)
+    const outer = root.querySelector(':scope > ul')!.children
+    expect(outer).toHaveLength(2)
+    expect(outer[0].contains(group)).toBe(true)
+    expect(outer[0].textContent).toContain('gypsy jug')
+    expect(outer[1].textContent?.trim()).toBe('Ёлка Йод')
+    cleanup()
+  }
+})
+
+test('[web-content-items/R5-S24] A display formula that ends a list, followed by a paragraph', () => {
+  const root = show(`- gypsy jug\n- ${FRAC}\n\nЁлка Йод`)
+  const [group] = formulaGroups(root)
+  expect(shape(root)).toEqual(['UL', 'P'])
+  expect(group.parentElement).toBe(root.querySelector('li:last-child'))
+  expect(root.lastElementChild?.textContent).toBe('Ёлка Йод')
+})
+
+test('[web-content-items/R5-S25] A display formula in a block quote', () => {
+  const first = show(`gypsy jug\n\n> ${FRAC}\n> Ёлка Йод`)
+  expect(formulaGroups(first)).toHaveLength(1)
+  expect(shape(first)).toEqual(['P', 'BLOCKQUOTE'])
+  expect(shape(first.querySelector('blockquote')!)).toEqual(['G', 'P'])
+  cleanup()
+  const between = show(`> gypsy jug\n> ${FRAC}\n> Ёлка Йод`)
+  expect(formulaGroups(between)).toHaveLength(1)
+  expect(shape(between.querySelector('blockquote')!)).toEqual(['P', 'G', 'P'])
+  expect(SHOWN(between)).not.toContain('$')
+})
+
+test('[web-content-items/R5-S33] A display formula after a nested list in the same item', () => {
+  const root = show(`- gypsy jug\n  - Ёлка Йод\n  ${FRAC}\n- three`)
+  const [group] = formulaGroups(root)
+  const items = root.querySelector(':scope > ul')!.children
+  expect(items).toHaveLength(2)
+  expect(group.parentElement).toBe(items[0])
+  expect(group.previousElementSibling?.tagName).toBe('UL')
+  expect(group.previousElementSibling?.textContent?.trim()).toBe('Ёлка Йод')
+  expect(items[1].textContent).toBe('three')
+  expect(SHOWN(root)).not.toContain('$')
+})
+
+test('[web-content-items/R5-S27] A `$$` formula inside emphasis is drawn inline', () => {
+  for (const text of [`**gypsy ${FRAC} jug**`, `*${FRAC}*`, 'x **$$a$$** y']) {
+    const root = show(text)
+    expectInline(root)
+    for (const placeholder of root.querySelectorAll('[data-formula]'))
+      expect(placeholder.closest('strong, em')).not.toBeNull()
+    expect(root.querySelector('[role="group"]')).toBeNull()
+    cleanup()
+  }
+  const lines = show('**gypsy\n$$a$$\njug**')
+  expect(formulaGroups(lines)).toHaveLength(1)
+  expect(lines.querySelector('strong')).toBeNull()
+  expect(Array.from(lines.querySelectorAll('p'), (p) => p.textContent)).toEqual(
+    ['**gypsy', 'jug**'],
+  )
+})
+
+test('[web-content-items/R5-S28] A `$$` formula inside a heading is drawn inline', () => {
+  for (const text of [`## Area ${FRAC} of Ёлка`, '## $$a$$']) {
+    const root = show(text)
+    expect(root.children).toHaveLength(1)
+    expect(root.firstElementChild?.tagName).toBe('H2')
+    expectInline(root)
+    expect(root.querySelector('[role="group"]')).toBeNull()
+    cleanup()
+  }
+})
+
+test('[web-content-items/R5-S29] A `$$` formula inside a table cell is drawn inline', () => {
+  const root = show(`| Ёлка | ${FRAC} |\n|---|---|\n| gypsy | jug |`)
+  expectInline(root)
+  const cells = root.querySelectorAll('th')
+  expect(cells[1].querySelector('[data-formula]')).not.toBeNull()
+  const groups = root.querySelectorAll('[role="group"]')
+  expect(groups).toHaveLength(1)
+  expect(groups[0].getAttribute('aria-label')).toBe('Table, scrolls sideways')
+})
+
+test('[web-content-items/R5-S30] A line that starts with `$$` and has text after the closing `$$` is a paragraph', () => {
+  for (const [text, formulas, after] of [
+    [`${FRAC} gypsy jug`, 1, ' gypsy jug'],
+    ['$$a$$ $$b$$', 2, ''],
+    ['$$\\begin{aligned}\na &= b\n\\end{aligned}$$ (1)', 1, ' (1)'],
+    ['$$\na\n$$ (1)', 1, ' (1)'],
+  ] as const) {
+    const root = show(text)
+    expect(shape(root)).toEqual(['P'])
+    expect(root.querySelectorAll('.katex')).toHaveLength(formulas)
+    expectInline(root)
+    expect(root.querySelector('[role="group"]')).toBeNull()
+    if (after)
+      expect(root.firstElementChild?.lastChild?.textContent).toBe(after)
+    expect(SHOWN(root)).not.toContain('$')
+    cleanup()
+  }
+})
+
+test('[web-content-items/R5-S31] A `$$` that does not make a formula stays text', () => {
+  const unclosed = show('$$\\frac{a}{b}\ngypsy jug\n\nЁлка Йод\n\n$$c$$')
+  expect(shape(unclosed)).toEqual(['P', 'P', 'G'])
+  expect(unclosed.children[0].textContent).toBe('$$\\frac{a}{b}\ngypsy jug')
+  expect(unclosed.children[0].querySelector('[data-formula]')).toBeNull()
+  expect(unclosed.children[1].textContent).toBe('Ёлка Йод')
+  expect(formulaGroups(unclosed)).toHaveLength(1)
+  expect(sources(unclosed)).toEqual(['c'])
+  cleanup()
+
+  for (const text of ['$$ $$', '$$\n$$']) {
+    const root = show(text)
+    expect(root.textContent).toBe(text)
+    expect(
+      root.querySelector('.katex, [data-formula], [role="group"]'),
+    ).toBeNull()
+    cleanup()
+  }
+
+  const indented = show('    $$a$$')
+  expect(indented.querySelector('pre code')?.textContent).toBe('$$a$$\n')
+  expect(indented.querySelector('.katex, [data-formula]')).toBeNull()
+  cleanup()
+
+  const blank = show('$$\\begin{aligned}\na &= b\n\n\\end{aligned}$$')
+  expect(Array.from(blank.children, (p) => p.tagName + p.textContent)).toEqual([
+    'P$$\\begin{aligned}\na &= b',
+    'P\\end{aligned}$$',
+  ])
+  expect(
+    blank.querySelector('.katex, [data-formula], [role="group"]'),
+  ).toBeNull()
 })
