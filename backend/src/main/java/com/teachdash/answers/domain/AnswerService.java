@@ -13,6 +13,7 @@ import com.teachdash.answers.persistence.AnswerRepository;
 import com.teachdash.answers.persistence.AnswerRepository.AnswerableItem;
 import com.teachdash.answers.persistence.AnswerRepository.CourseLanguages;
 import com.teachdash.common.ApiException;
+import com.teachdash.homework.domain.HomeworkLockReader;
 import com.teachdash.items.domain.AnswerContext;
 import com.teachdash.items.domain.AnswerResult;
 import com.teachdash.items.domain.AnswerValidation;
@@ -49,19 +50,23 @@ public class AnswerService {
 
 	private final AnswerNormaliser normaliser;
 
+	private final HomeworkLockReader locks;
+
 	AnswerService(
 			AnswerRepository answers,
 			ItemTypeRegistry registry,
 			ObjectMapper mapper,
 			Clock clock,
 			AnswerMediaService answerMedia,
-			AnswerNormaliser normaliser) {
+			AnswerNormaliser normaliser,
+			HomeworkLockReader locks) {
 		this.answers = answers;
 		this.registry = registry;
 		this.mapper = mapper;
 		this.clock = clock;
 		this.answerMedia = answerMedia;
 		this.normaliser = normaliser;
+		this.locks = locks;
 	}
 
 	@Transactional
@@ -99,6 +104,9 @@ public class AnswerService {
 		AnswerValidation validation = type.validateAnswer(payload, body, context);
 		if (!validation.errors().isEmpty()) {
 			throw ApiException.fields(validation.errors());
+		}
+		if (locks.isLocked(studentId, item.id())) {
+			throw ApiException.homeworkLocked();
 		}
 		AnswerResult result = type.check(payload, validation.value(), context);
 		ObjectNode snapshot = mapper.createObjectNode();

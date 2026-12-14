@@ -2,6 +2,7 @@ package com.teachdash.answers.persistence;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -160,6 +161,20 @@ public class AnswerRepository {
 				.param("snapshot", snapshotJson)
 				.param("submittedAt", Timestamp.from(submittedAt))
 				.update();
+	}
+
+	public List<UUID> findAnsweredItemIdsOfLesson(UUID studentId, UUID lessonId) {
+		return jdbc.sql("""
+				select a.item_id
+				from answers a
+				join items i on i.id = a.item_id
+				join parts p on p.id = i.part_id
+				where a.student_id = :studentId and p.lesson_id = :lessonId
+				""")
+				.param("studentId", studentId)
+				.param("lessonId", lessonId)
+				.query(UUID.class)
+				.list();
 	}
 
 	public void deleteByStudentAndItem(UUID studentId, UUID itemId) {

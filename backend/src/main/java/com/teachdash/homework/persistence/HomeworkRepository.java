@@ -4,8 +4,10 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -45,6 +47,31 @@ public class HomeworkRepository {
 
 	HomeworkRepository(JdbcClient jdbc) {
 		this.jdbc = jdbc;
+	}
+
+	/**
+	 * The items among the given ones whose current homework (newest by creation, then id) is on review or completed,
+	 * or returned with the item done.
+	 */
+	public Set<UUID> findLockedItems(UUID studentId, Collection<UUID> itemIds) {
+		if (itemIds.isEmpty()) {
+			return Set.of();
+		}
+		return Set.copyOf(jdbc.sql("""
+				select item_id
+				from (
+					select distinct on (i.item_id) i.item_id, h.status, i.state
+					from homework_items i
+					join homework h on h.id = i.homework_id
+					where h.student_id = :studentId and i.item_id in (:itemIds)
+					order by i.item_id, h.created_at desc, h.id asc
+				) current
+				where status in ('on review', 'completed') or (status = 'returned' and state = 'done')
+				""")
+				.param("studentId", studentId)
+				.param("itemIds", itemIds)
+				.query(UUID.class)
+				.list());
 	}
 
 	/** True when the student is assigned to the course; the assignment row stays locked FOR UPDATE until the commit. */
