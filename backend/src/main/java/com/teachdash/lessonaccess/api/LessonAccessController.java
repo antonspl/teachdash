@@ -43,4 +43,10 @@ class LessonAccessController {
 		UUID teacherId = UUID.fromString(principal.getName());
 		return access.list(teacherId, courseId, studentId).stream().map(LessonAccessResponse::from).toList();
 	}
+
+	// STUB (lesson-access-by-lesson, temporary): pass 2 returns the students with the lesson's access.
+	@GetMapping("/api/teacher/courses/{courseId}/lessons/{lessonId}/students")
+	@ResponseStatus(HttpStatus.NOT_IMPLEMENTED)
+	void listStudents(@PathVariable UUID courseId, @PathVariable UUID lessonId, Principal principal) {
+	}
 }
