@@ -66,7 +66,8 @@ class ListLessonStudentsTest extends LessonAccessApiTest {
 		for (int i = 0; i < 7; i++) {
 			if (i == 4) {
 				assertEquals(opened, Instant.parse(openedAt.get(i)));
-			} else {
+			}
+			else {
 				assertEquals(null, openedAt.get(i));
 			}
 		}
