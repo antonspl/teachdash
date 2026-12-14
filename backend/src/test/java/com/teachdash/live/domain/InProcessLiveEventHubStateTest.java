@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
@@ -59,6 +60,8 @@ class InProcessLiveEventHubStateTest {
 
 	private final AtomicReference<StateRow> stored = new AtomicReference<>(new StateRow(null, null, null));
 
+	private final AtomicBoolean failNextRead = new AtomicBoolean();
+
 	private InProcessLiveEventHub hub;
 
 	private MockMvc mvc;
@@ -78,7 +81,12 @@ class InProcessLiveEventHubStateTest {
 		LiveSessionRepository liveSessions = mock(LiveSessionRepository.class);
 		when(liveSessions.findById(sessionId)).thenReturn(
 				Optional.of(new SessionRow(sessionId, UUID.randomUUID(), lessonId, clock.instant(), null)));
-		when(liveSessions.findState(sessionId)).thenAnswer(call -> Optional.of(stored.get()));
+		when(liveSessions.findState(sessionId)).thenAnswer(call -> {
+			if (failNextRead.getAndSet(false)) {
+				throw new IllegalStateException("the read failed");
+			}
+			return Optional.of(stored.get());
+		});
 		hub = new InProcessLiveEventHub(properties, users, httpSessions, liveSessions, clock);
 		hub.start();
 		mvc = MockMvcBuilders.standaloneSetup(new Probe(hub)).build();
@@ -240,5 +248,29 @@ class InProcessLiveEventHubStateTest {
 		catch (Exception e) {
 			throw new IllegalStateException(e);
 		}
+	}
+
+	@Test
+	@DisplayName("[live-lesson/hub] A stream whose first state read fails is closed without a state, and a new stream gets its state")
+	void aFailedFirstStateReadClosesTheStream() throws Exception {
+		// given a stored state and a first read that fails once
+		UUID part = UUID.randomUUID();
+		UUID item = UUID.randomUUID();
+		stored.set(new StateRow(part, item, Instant.now()));
+		failNextRead.set(true);
+
+		// when a stream is opened
+		MvcResult failed = open();
+
+		// then the server closes it with no state event
+		failed.getAsyncResult(BOUND.toMillis());
+		assertTrue(events(failed).isEmpty(), names(events(failed)));
+
+		// and a second stream of the same session gets its state
+		MvcResult second = open();
+		assertTrue(await(() -> !eventsOf(second).isEmpty()), "no state event on the second stream");
+		List<Sent> sent = events(second);
+		assertEquals("state", sent.get(0).name(), names(sent));
+		assertTrue(carries(sent.get(0), part, item), sent.get(0).data().toString());
 	}
 }
