@@ -1,4 +1,4 @@
-package com.teachdash.live.api.dto;
+package com.teachdash.live.domain;
 
 import java.time.Instant;
 import java.util.UUID;
