@@ -151,19 +151,36 @@ public class LiveSessionRepository {
 				.optional();
 	}
 
-	/** Keeps the first end time; an end after the maximum duration is the expiry time. Returns the rows matched. */
-	public int end(UUID id, UUID teacherId, Instant now, Duration maxDuration) {
+	/** Sets the end time of a running session, an end after the maximum duration being the expiry time; empty when it was already ended. */
+	public Optional<Instant> endIfRunning(UUID id, UUID teacherId, Instant now, Duration maxDuration) {
 		return jdbc.sql("""
 				update live_sessions
-				set ended_at = coalesce(ended_at,
-				    least(:now, started_at + make_interval(secs => :seconds)))
-				where id = :id and teacher_id = :teacherId
+				set ended_at = least(:now, started_at + make_interval(secs => :seconds))
+				where id = :id and teacher_id = :teacherId and ended_at is null
+				returning ended_at
 				""")
 				.param("now", Timestamp.from(now))
 				.param("seconds", maxDuration.toMillis() / 1000.0)
 				.param("id", id)
 				.param("teacherId", teacherId)
-				.update();
+				.query((rs, rowNum) -> rs.getTimestamp("ended_at").toInstant())
+				.optional();
+	}
+
+	/** The active session in which the student is a participant on the lesson; same cutoff as the student's own session. */
+	public Optional<UUID> findActiveSessionIdForParticipant(UUID studentId, UUID lessonId, Instant cutoff) {
+		return jdbc.sql("""
+				select s.id
+				from live_session_participants p
+				join live_sessions s on s.id = p.session_id
+				where p.student_id = :studentId and p.lesson_id = :lessonId
+				  and s.ended_at is null and s.started_at > :cutoff
+				""")
+				.param("studentId", studentId)
+				.param("lessonId", lessonId)
+				.param("cutoff", Timestamp.from(cutoff))
+				.query(UUID.class)
+				.optional();
 	}
 
 	/** The active session the student takes part in, with the lesson title and the teacher's name. */

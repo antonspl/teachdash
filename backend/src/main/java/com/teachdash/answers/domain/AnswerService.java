@@ -6,6 +6,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,6 +53,8 @@ public class AnswerService {
 
 	private final HomeworkLockReader locks;
 
+	private final ApplicationEventPublisher events;
+
 	AnswerService(
 			AnswerRepository answers,
 			ItemTypeRegistry registry,
@@ -59,7 +62,8 @@ public class AnswerService {
 			Clock clock,
 			AnswerMediaService answerMedia,
 			AnswerNormaliser normaliser,
-			HomeworkLockReader locks) {
+			HomeworkLockReader locks,
+			ApplicationEventPublisher events) {
 		this.answers = answers;
 		this.registry = registry;
 		this.mapper = mapper;
@@ -67,6 +71,7 @@ public class AnswerService {
 		this.answerMedia = answerMedia;
 		this.normaliser = normaliser;
 		this.locks = locks;
+		this.events = events;
 	}
 
 	@Transactional
@@ -93,7 +98,9 @@ public class AnswerService {
 			CourseLanguages languages = answers.findCourseLanguages(courseId);
 			normalisation = normaliser.forLanguages(languages.instructionLanguage(), languages.targetLanguage());
 		}
-		return submit(studentId, courseId, item, type, parse(body), normalisation);
+		Submitted submitted = submit(studentId, courseId, item, type, parse(body), normalisation);
+		events.publishEvent(new AnswerSaved(studentId, lessonId, itemId));
+		return submitted;
 	}
 
 	private <P> Submitted submit(UUID studentId, UUID courseId, AnswerableItem item, ItemType<P> type, JsonNode body,

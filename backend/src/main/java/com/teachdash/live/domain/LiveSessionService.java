@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -37,15 +38,19 @@ public class LiveSessionService {
 
 	private final Clock clock;
 
+	private final ApplicationEventPublisher events;
+
 	LiveSessionService(
 			UserRepository users,
 			LiveSessionRepository sessions,
 			LiveSessionProperties properties,
-			Clock clock) {
+			Clock clock,
+			ApplicationEventPublisher events) {
 		this.users = users;
 		this.sessions = sessions;
 		this.properties = properties;
 		this.clock = clock;
+		this.events = events;
 	}
 
 	@Transactional
@@ -100,12 +105,14 @@ public class LiveSessionService {
 	@Transactional
 	public void end(UUID teacherId, String id) {
 		UUID sessionId = parse(id);
-		int matched = sessions.end(sessionId, teacherId, clock.instant().truncatedTo(ChronoUnit.MILLIS),
-				properties.maxDuration());
-		if (matched == 0) {
-			throw ApiException.notFound();
+		Optional<Instant> endedAt = sessions.endIfRunning(sessionId, teacherId,
+				clock.instant().truncatedTo(ChronoUnit.MILLIS), properties.maxDuration());
+		if (endedAt.isEmpty()) {
+			sessions.findByIdAndTeacher(sessionId, teacherId).orElseThrow(ApiException::notFound);
+			return;
 		}
 		log.info("Live session {} ended", sessionId);
+		events.publishEvent(new LiveSessionEnded(sessionId, endedAt.get()));
 	}
 
 	public Optional<StudentLiveSessionResponse> studentSession(UUID studentId) {

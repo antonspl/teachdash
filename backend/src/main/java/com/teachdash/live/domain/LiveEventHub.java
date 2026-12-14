@@ -1,5 +1,6 @@
 package com.teachdash.live.domain;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -31,4 +32,10 @@ public interface LiveEventHub {
 
 	/** Writes the event to the streams of the session on the hub executor. */
 	void publish(UUID sessionId, Audience audience, String type, Object payload);
+
+	/** On the hub executor: finds the active session of the student on the lesson and tells its teacher streams. */
+	void answerSaved(UUID studentId, UUID lessonId, UUID itemId);
+
+	/** On the hub executor: sends ended to every stream of the session, then completes them. */
+	void sessionEnded(UUID sessionId, Instant endedAt);
 }

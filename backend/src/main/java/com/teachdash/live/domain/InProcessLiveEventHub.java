@@ -121,6 +121,36 @@ class InProcessLiveEventHub implements LiveEventHub {
 		}
 	}
 
+	@Override
+	public void answerSaved(UUID studentId, UUID lessonId, UUID itemId) {
+		scheduler.execute(() -> {
+			try {
+				Instant cutoff = clock.instant().minus(properties.maxDuration());
+				liveSessions.findActiveSessionIdForParticipant(studentId, lessonId, cutoff)
+						.ifPresent(sessionId -> publish(sessionId, Audience.TEACHERS, "answer-saved",
+								new LiveAnswerSaved(studentId, itemId)));
+			}
+			catch (Exception e) {
+				log.warn("Live answer event failed for lesson {}: {}", lessonId, e.getClass().getSimpleName());
+			}
+		});
+	}
+
+	@Override
+	public void sessionEnded(UUID sessionId, Instant endedAt) {
+		scheduler.execute(() -> {
+			List<Stream> open = streams.getOrDefault(sessionId, List.of());
+			log.info("Live session {} ended, {} streams", sessionId, open.size());
+			for (Stream stream : open) {
+				if (write(stream, SseEmitter.event()
+						.name("ended")
+						.data(new LiveEnded(sessionId, endedAt), MediaType.APPLICATION_JSON))) {
+					close(stream);
+				}
+			}
+		});
+	}
+
 	private void reserve(UUID userId) {
 		boolean[] reserved = { false };
 		slots.compute(userId, (id, current) -> {
