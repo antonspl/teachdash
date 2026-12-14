@@ -1205,3 +1205,21 @@ test('[web-content-items/R5-S31] A `$$` that does not make a formula stays text'
     blank.querySelector('.katex, [data-formula], [role="group"]'),
   ).toBeNull()
 })
+
+test('[web-content-items/R5-S31] An unclosed `$$` in a list item takes no following item', () => {
+  const root = show('- $$x\n- y$$\n- z')
+  expect(shape(root)).toEqual(['UL'])
+  expect(
+    Array.from(root.querySelectorAll('li'), (li) => li.textContent),
+  ).toEqual(['$$x', 'y$$', 'z'])
+  expect(
+    root.querySelector('.katex, [data-formula], [role="group"]'),
+  ).toBeNull()
+})
+
+test('[web-content-items/R5-S31] A lazy line ends the search of an unclosed `$$` in a block quote', () => {
+  const root = show('> $$\na\n> $$')
+  expect(shape(root)).toEqual(['BLOCKQUOTE'])
+  expect(shape(root.firstElementChild!)).toEqual(['P'])
+  expect(root.querySelector('[role="group"]')).toBeNull()
+})
