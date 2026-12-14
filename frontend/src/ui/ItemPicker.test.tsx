@@ -13,12 +13,12 @@ import '../i18n'
 import en from '../i18n/en.json'
 import ru from '../i18n/ru.json'
 import { setWide } from '../test-viewport'
-import { ItemPicker, useItemPicker, type PickerType } from './ItemPicker'
+import { ItemPicker, useItemPicker } from './ItemPicker'
 
 // Two parts, each with "Add item" and its picker, a row outside them and a control after the
 // pickers, like the lesson page. `api` hands the hook's seams (busy, fail, finish) to a test.
 let api: ReturnType<typeof useItemPicker>
-const picked = vi.fn<(type: PickerType, partId: string) => void>()
+const picked = vi.fn<(type: string, partId: string) => void>()
 
 function Harness() {
   const pickers = useItemPicker()
