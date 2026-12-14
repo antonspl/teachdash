@@ -74,6 +74,6 @@ Open the report with a summary line; it ends with the `findings` JSON block desc
 Between the findings and the Checked block the report has a "Design" section with the design pass, which keeps its own cap of 15 lines. After the Checked block and before the `Future:` line it has a "Sources used" block (the files and sections read, and the doubt trigger for any source read beyond the excerpt, the core files and the index). These parts go in the report file.
 
 Mark each finding as one of:
-- **Fix in spec** (`fix-in-spec`): the right answer is clear.
+- **Fix in spec** (`fix-in-spec`): the right answer is clear. A finding inside the scope of the change is never `issue`.
 - **Engineer decision** (`engineer-decision`): there is a real trade-off, or it changes scope.
-- **Issue** (`issue`): real, but outside this change.
+- **Issue** (`issue`): real, but outside the scope of this change.

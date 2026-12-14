@@ -76,7 +76,7 @@ agents' commits after reading the report (the flow scripts push too).
     asking for the code gate.
 
   Fix findings as `openspec/workflow.md` step 10 says; whether a reviewer runs again is the
-  re-review rule in `openspec/workflow.md`.
+  re-review rule in `openspec/workflow.md`. A review round ends before any fix starts: wait for every report of the round, stop a hung role and name it in the return, then give one fix round all the findings of the round. A backend fix round goes in this order: spec and docs first, production code, tests last; then one test re-review, one CI run and one code-gate re-review. The diff check (`gate-approve --diff-checked`) is the default for low findings; ask for a re-review report only above the 150-line cap or for a non-low finding.
 
   A tooling change runs only the `code-gate-reviewer`, unless it has a final screenshot set; then the `visual-reviewer` runs too. For a change touching `frontend/`, the
   PR-level review is the `code-gate-reviewer` and the `visual-reviewer` (strong model class) in parallel; the
@@ -93,7 +93,7 @@ agents' commits after reading the report (the flow scripts push too).
   the PR-level reviews from the live-check items in `design.md` and the
   `frontend-implementer`'s final-run report); the engineer
   looks and decides whether to attach anything. Fix findings as `openspec/workflow.md` step 10 says and re-review as the rule
-  in `openspec/workflow.md` says. The fix retakes by what it touched, by the retake rule in `.agents/zshots.md`. The
+  in `openspec/workflow.md` says. The frontend batch: one `frontend-implementer` fix round for the findings of the `code-gate-reviewer` and the `visual-reviewer` together, one `test-runner` run, one retake set and one re-review per role. The fix retakes by what it touched, by the retake rule in `.agents/zshots.md`. The
   `visual-reviewer` re-review gets only the retaken shots, the earlier report path(s) with the finding IDs and the fix diff.
 
   Fresh agents: no agent is resumed, except that the main agent resumes a `change-orchestrator` by message for the same phase when a gate is not approved or the engineer comments (`.agents/delegated-mode.md`); after an approved gate a fresh orchestrator starts the next phase (clarify, tests, code, archive). A re-review (only when the re-review rule calls for one), a fix round of the `implementer`,

@@ -27,6 +27,8 @@ Rules:
 - A fix round goes to a fresh agent, not a resumed one: you start from the brief's fix diff,
   the earlier report path(s) and the finding IDs to fix; read the report file, including each
   finding's `Fix touches`.
+  A fix round takes all the findings of the review round together; inside it work in this
+  order: spec and docs first, production code, tests last.
 - Commit messages are a single line with no `Co-Authored-By` or other trailer; this
   overrides any attribution reminder from the tool.
 
