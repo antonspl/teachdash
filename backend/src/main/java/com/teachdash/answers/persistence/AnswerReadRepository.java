@@ -71,7 +71,6 @@ public class AnswerReadRepository {
 				.list();
 	}
 
-	/** The answer rows of the student for the given items of the course; items without an answer give no row. */
 	public List<AnswerRow> findForItems(UUID studentId, UUID courseId, Collection<UUID> itemIds) {
 		if (itemIds.isEmpty()) {
 			return List.of();

@@ -2,6 +2,7 @@ package com.teachdash.homework.domain;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -75,7 +76,7 @@ public class StudentHomeworkService {
 		if (!status.equals("new") && !status.equals("returned")) {
 			throw ApiException.homeworkNotSendable();
 		}
-		homework.markSent(homeworkId, Instant.now(clock));
+		homework.markSent(homeworkId, Instant.now(clock).truncatedTo(ChronoUnit.MILLIS));
 	}
 
 	private StudentHomeworkItem toItem(StudentHomeworkItemRow row, Map<UUID, StudentItem> projections,

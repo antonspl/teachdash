@@ -369,7 +369,6 @@ public class HomeworkRepository {
 				.list();
 	}
 
-	/** The student's homework of every course, newest first. */
 	public List<StudentHomeworkSummary> findStudentList(UUID studentId) {
 		return jdbc.sql("""
 				select h.id, h.course_id, c.title as course_title, h.title, h.due_date, h.status,
@@ -395,7 +394,6 @@ public class HomeworkRepository {
 				.list();
 	}
 
-	/** One homework of the student, found by id and student in one query. */
 	public Optional<StudentHomeworkHead> findStudentHomework(UUID studentId, UUID homeworkId) {
 		return jdbc.sql("""
 				select h.id, h.course_id, c.title as course_title, t.name as teacher_name, h.title, h.instruction,

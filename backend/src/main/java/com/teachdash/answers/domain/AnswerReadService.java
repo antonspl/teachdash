@@ -64,7 +64,6 @@ public class AnswerReadService {
 		return project(rows, studentId, row -> studentEntry(row, context, locked));
 	}
 
-	/** The R8 entries of the student's answers to the given items of the course, by item id. */
 	public Map<UUID, StudentAnswer> entriesForItems(UUID studentId, UUID courseId, Collection<UUID> itemIds,
 			Set<UUID> locked) {
 		List<AnswerRow> rows = answers.findForItems(studentId, courseId, itemIds);

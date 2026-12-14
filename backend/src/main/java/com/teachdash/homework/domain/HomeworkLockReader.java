@@ -8,7 +8,6 @@ import org.springframework.stereotype.Component;
 
 import com.teachdash.homework.persistence.HomeworkRepository;
 
-/** Tells which items of a student are locked by the current homework that holds them. */
 @Component
 public class HomeworkLockReader {
 
