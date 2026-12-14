@@ -20,8 +20,8 @@
 
 #### Scenario: live-lesson/R1-S4 A malformed body is rejected with field errors
 - **GIVEN** a logged-in teacher A with a course, a lesson and a student "Anna" assigned with the lesson open
-- **WHEN** teacher A starts a session with each of these bodies: no `studentIds`, `studentIds` null, `studentIds` a string, `studentIds` empty, `studentIds` with the id of "Anna" twice, `studentIds` with the id of "Anna" and null, `studentIds` with the id of "Anna" and the number 5, no `courseId`, `courseId` null and no `lessonId`
-- **THEN** each response is 400 with code `VALIDATION_FAILED`: `REQUIRED` at `studentIds` for the first four, `INVALID_FORMAT` at `studentIds` for the next three, `REQUIRED` at `courseId` for the eighth and ninth, `REQUIRED` at `lessonId` for the tenth; and no session is stored
+- **WHEN** teacher A starts a session with each of these bodies: no `studentIds`, `studentIds` null, `studentIds` a string, `studentIds` empty, `studentIds` with the id of "Anna" twice, `studentIds` with the id of "Anna" and null, `studentIds` with the id of "Anna" and an empty object, no `courseId`, `courseId` null and no `lessonId`
+- **THEN** each response is 400 with code `VALIDATION_FAILED`: `REQUIRED` at `studentIds` for the missing, the null and the empty one, `INVALID_TYPE` at `studentIds` for the string, `INVALID_FORMAT` at `studentIds` for the duplicate and the null element, `INVALID_TYPE` at `studentIds[1]` for the object element, `REQUIRED` at `courseId` for the eighth and ninth, `REQUIRED` at `lessonId` for the tenth; and no session is stored
 
 #### Scenario: live-lesson/R1-S5 Another teacher's, unknown and malformed ids are not found
 - **GIVEN** teacher A logged in with the course "English B1", its lesson "Past simple" and a second lesson "Грамматика" in the course "Литература 9 класс", the student "Anna" assigned to "English B1" with "Past simple" open, a student "Борис" of teacher B, a student "Вера" with no teacher, a student "Глеб" of teacher A assigned to no course, an admin, and teacher B's course "Maths" with its lesson "Алгебра"
@@ -54,12 +54,12 @@
 - **THEN** the admin's response is 403 with code `FORBIDDEN`, teacher A's is 401 with code `UNAUTHENTICATED`, teacher B's responses are in turn 400 `VALIDATION_FAILED`, 404 `NOT_FOUND` and 409 `LIVE_SESSION_ACTIVE`, and no new session is stored
 
 ### Requirement: R2 A teacher reads the current session, reads one by id and ends it
-`GET /api/teacher/live-sessions/current` SHALL return 200 with the caller's active session, else 204 with an empty body; `GET /{id}` 200 with the caller's session (also an ended one, shape of R1) or 404 `NOT_FOUND`; `POST /{id}/end` 204, also when already ended (the first end time is kept). Active: not ended and started less than `teachdash.live.max-duration` (12 h) ago; an older one has `endedAt` = `startedAt` + max-duration. Reads carry `no-store`.
+`GET /api/teacher/live-sessions/current` SHALL return 200 with the caller's active session, else 204 with an empty body; `GET /{id}` 200 with the caller's session (also ended, shape of R1) or 404; `POST /{id}/end` 204, also when already ended or expired (the first end time is kept). Active: not ended and started less than `teachdash.live.max-duration` (12 h) ago; an older one has `endedAt` = `startedAt` + max-duration. `current` (200, 204) and `/{id}` (200) carry `no-store`.
 
 #### Scenario: live-lesson/R2-S1 The current session is returned, or 204
 - **GIVEN** a logged-in teacher A with no session, a logged-in teacher B with an active session, and the clock fixed
 - **WHEN** teacher A reads the current session, then starts a session with a student, reads the current session again, ends it and reads the current session a third time
-- **THEN** the first read is 204 with an empty body, the second is 200 with the started session and `endedAt` null, the third is 204, teacher B's session is never returned to teacher A, and every response has a `Cache-Control` containing `no-store`
+- **THEN** the first read is 204 with an empty body, the second is 200 with the started session and `endedAt` null, the third is 204, teacher B's session is never returned to teacher A, and the three reads of teacher A (204, 200, 204) have a `Cache-Control` containing `no-store`
 
 #### Scenario: live-lesson/R2-S2 A session is read by id, also after it ended
 - **GIVEN** a logged-in teacher A with an ended session and an active session, each with participants, and teacher B with a session and a Cyrillic-named student "Борис"
@@ -81,8 +81,13 @@
 - **WHEN** each of them reads the current session and the session by id, and ends it, with teacher B ending it without a CSRF token, and the admin and teacher A then read and end the session "not-a-uuid"
 - **THEN** the admin's and the student's responses are 403 with code `FORBIDDEN`, the deactivated teacher's and the client's are 401 with code `UNAUTHENTICATED`, teacher B's end is 403 with code `CSRF_INVALID`, for "not-a-uuid" the admin's responses are 403 and teacher A's are 401, neither a 404, and the session is still active
 
+#### Scenario: live-lesson/R2-S6 Ending an expired session keeps the computed end
+- **GIVEN** a logged-in teacher A with an active session started at T, `teachdash.live.max-duration` of 12 hours, and a clock at T plus 13 hours
+- **WHEN** teacher A ends the session, and then reads it by id
+- **THEN** the end is 204 with an empty body, and the read is 200 with `endedAt` equal to T plus 12 hours, not the clock value
+
 ### Requirement: R3 A student reads the session they take part in, and participants end with their access
-`GET /api/student/live-session` SHALL return 200 `{id, courseId, lessonId, lessonTitle, teacherName, startedAt}` for the active session the caller takes part in, else 204; `Cache-Control` SHALL contain `no-store`; no other participant is visible. Closing the lesson, unassigning or removing the student, and deactivating the teacher SHALL remove the participant, and the session goes on; deleting the lesson, course or teacher deletes the session. Teacher and admin 403, no session 401.
+`GET /api/student/live-session` SHALL return 200 `{id, courseId, lessonId, lessonTitle, teacherName, startedAt}` for the active session the caller takes part in, else 204; `Cache-Control` SHALL contain `no-store` on the 200 and the 204; no other participant is visible. Closing the lesson, unassigning or removing the student and deactivating the teacher SHALL remove the participant, the session goes on; deleting the lesson or the course deletes the session. Teacher, admin 403; no login 401.
 
 #### Scenario: live-lesson/R3-S1 A student reads the session with a Cyrillic lesson title and sees no one else
 - **GIVEN** a teacher "Мария Петрова" with the course "Литература 9 класс", the lesson "Падежи и склонения" and an active session started at T with the students "Анна Иванова" and "Boris", and the student "Вера" of the same teacher who is not in the session
@@ -109,7 +114,7 @@
 - **WHEN** the admin deactivates teacher A, and then "Anna", "Анна" and "Глеб" read the student session
 - **THEN** the deactivation response is 204, the responses of "Anna" and "Анна" are 204, "Глеб"'s response is 200, and no participant of teacher A's session is stored
 
-#### Scenario: live-lesson/R3-S6 Deleting the lesson of an active session deletes the session
+#### Scenario: live-lesson/R3-S6 Deleting the lesson or the course of an active session deletes the session
 - **GIVEN** a logged-in teacher A with the course "Литература 9 класс", the lesson "Падежи и склонения" and a second lesson, an active session on the first lesson with the student "Анна", and the lesson open for her
-- **WHEN** teacher A deletes the first lesson, and then reads the session by id and the current session, "Анна" reads the student session, and teacher A starts a session on the second lesson
-- **THEN** the deletion succeeds, the read by id is 404 with code `NOT_FOUND`, the current session is 204, "Анна"'s read is 204, no session and no participant row of the lesson is stored, and the new start is 201
+- **WHEN** teacher A deletes the first lesson, and then reads the session by id and the current session, "Анна" reads the student session, and teacher A starts a session on the second lesson, and then, with the new session active, teacher A deletes the course
+- **THEN** the deletion succeeds, the read by id is 404 with code `NOT_FOUND`, the current session is 204, "Анна"'s read is 204, no session and no participant row of the lesson is stored, the new start is 201, the course deletion succeeds and no session and no participant row of the course is stored
