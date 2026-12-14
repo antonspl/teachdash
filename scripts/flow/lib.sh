@@ -270,6 +270,40 @@ gate_delegated() {
 # Task ticks and review reports: the files that need no review in any range.
 TICKS_AND_REPORTS='openspec/changes/[^/]+/tasks\.md$|\.agents/reports/'
 
+# The proposal and design of the change itself (active or archived folder) may change inside
+# a tests range; CHANGE is replaced by the change name (gate-check). only_bookkeeping does not use it.
+# shellcheck disable=SC2034
+TESTS_RANGE_EXTRA='openspec/changes/(archive/[0-9-]+-)?CHANGE/(proposal|design)\.md$'
+
+# retry <command>...: runs a gh read up to three times with a pause (FLOW_RETRY_SLEEP seconds,
+# default 2). Prints the output of the first success and returns 0, else returns the last
+# status. Only for reads; a write (gh pr edit, a comment, gh run rerun) is never retried.
+retry() {
+  local n=1 rc tmp
+  tmp=$(mktemp) || return 1
+  while :; do
+    rc=0
+    "$@" >"$tmp" || rc=$?
+    if [ "$rc" -eq 0 ]; then
+      cat "$tmp"
+      rm -f "$tmp"
+      return 0
+    fi
+    [ "$n" -lt 3 ] || break
+    n=$((n + 1))
+    sleep "${FLOW_RETRY_SLEEP:-2}"
+  done
+  rm -f "$tmp"
+  return "$rc"
+}
+
+# retry_exit <what>: a read that still fails after retry: prints `RETRY could not read <what>`
+# and exits 3 (run again; the role text parks after three such runs in a row).
+retry_exit() {
+  printf 'RETRY could not read %s\n' "$1"
+  exit 3
+}
+
 # only_bookkeeping <from> <to>: succeeds if the commits between the two touch only
 # files that need no review: task ticks (openspec/changes/<name>/tasks.md), the
 # archive move (openspec/changes/archive/**, and deletions under openspec/changes/),
