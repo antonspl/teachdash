@@ -1993,6 +1993,51 @@ test('[web-content-items/R1-S38] "Try again" of the alert left by a failed list 
   await waitFor(() => expect(document.activeElement).toBe(h2('Dialogues')))
 })
 
+// The open item's text field, and the run with unsaved changes in X (M27): "Words" has left
+// the outline with its message, but the editor shows the gone state of R8-S19 with the typed
+// text kept, `?item` still naming X and focus on "Close item"; "Close item" then drops the
+// selection and the id by replacing the entry and focuses the head of "Dialogues", the part
+// after "Words", with no second alert and no request (R8-S20).
+const editorText = () =>
+  within(screen.getByRole('region', { name: en.items.editor.label })).getByRole(
+    'textbox',
+    { name: en.items.theory.textLabel },
+  )
+
+async function expectGoneThenClosed(sent: { parts: number }, typed: string) {
+  expect(await within(main()).findByText(en.parts.errors.gone)).toBeTruthy()
+  expect(sent.parts).toBe(2)
+  expect(h2('Words')).toBeNull()
+  const editor = screen.getByRole('region', { name: en.items.editor.label })
+  const close = await within(editor).findByRole('button', {
+    name: en.items.editor.gone.close,
+  })
+  await waitFor(() => expect(document.activeElement).toBe(close))
+  expect(within(editor).getByRole('alert').textContent).toBe(
+    en.items.editor.gone.message,
+  )
+  expect((editorText() as HTMLTextAreaElement).value).toBe(typed)
+  expect(
+    within(editor).queryByRole('button', { name: en.items.editor.save }),
+  ).toBeNull()
+  expect(
+    within(editor).queryByRole('button', { name: en.items.editor.discard }),
+  ).toBeNull()
+  expect(seen.location?.search).toBe('?item=x')
+  expect(screen.queryByText(en.items.editor.empty)).toBeNull()
+
+  const requests = fetchMock.mock.calls.length
+  fireEvent.click(close)
+
+  await waitFor(() => expect(seen.location?.search).toBe(''))
+  expect(seen.navigation).toBe('REPLACE')
+  expect(await screen.findByText(en.items.editor.empty)).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(h2('Dialogues')))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(within(main()).getAllByText(en.parts.errors.gone)).toHaveLength(1)
+  expect(fetchMock.mock.calls.length).toBe(requests)
+}
+
 test('[web-content-items/R1-S39] A create that finds the part gone drops the selection of its item although another part failed', async () => {
   // given "Dialogues" failed, the item X of "Words" selected, and "Words" deleted
   let words = 0
@@ -2033,6 +2078,40 @@ test('[web-content-items/R1-S39] A create that finds the part gone drops the sel
     ),
   ).toEqual([null])
   expect(await screen.findByText(en.items.editor.empty)).toBeTruthy()
+  cleanup()
+
+  // given the same with the create held, and X given unsaved changes while it runs
+  let calls = 0
+  const create = held(() => problem(404))
+  const again = wordsBackend(
+    {
+      [itemsOf('p1')]: () => json([theory('i1', 'A')]),
+      [itemsOf('p2')]: () => {
+        calls++
+        return calls === 1 ? json([theory('x', 'X')]) : create.route()
+      },
+      [itemsOf('p3')]: () => problem(500, 'INTERNAL_ERROR'),
+    },
+    () => 'partGone',
+  )
+  open(`${lessonPath}?item=x`, linkState)
+  await rowsOfPart('Words')
+  await within(partItem('Dialogues')).findByRole('alert')
+  fireEvent.click(
+    within(partItem('Words')).getByRole('button', { name: en.items.add }),
+  )
+  fireEvent.click(
+    within(
+      screen.getByRole('list', { name: en.items.picker.label }),
+    ).getAllByRole('button')[0],
+  )
+  fireEvent.change(editorText(), { target: { value: 'X typed' } })
+
+  // when the create answers 404 and the parts list no longer holds "Words"
+  create.release()
+
+  // then the editor shows the gone state, and "Close item" drops the selection
+  await expectGoneThenClosed(again, 'X typed')
 })
 
 test('[web-content-items/R1-S39] A move whose list request finds the part gone drops the selection of an item chosen meanwhile', async () => {
@@ -2077,4 +2156,43 @@ test('[web-content-items/R1-S39] A move whose list request finds the part gone d
     ),
   ).toEqual([null])
   expect(await screen.findByText(en.items.editor.empty)).toBeTruthy()
+  cleanup()
+
+  // given the same, and X given unsaved changes after the row press, while the move runs
+  let calls = 0
+  const moving = held(() => problem(404))
+  const again = wordsBackend(
+    {
+      [itemsOf('p1')]: () => json([theory('i1', 'One')]),
+      [itemsOf('p2')]: () => {
+        calls++
+        return calls === 1
+          ? json([theory('a', 'A'), theory('x', 'X', 2)])
+          : problem(404)
+      },
+      [`${itemsOf('p2')}/a/position`]: moving.route,
+      [itemsOf('p3')]: () => problem(500, 'INTERNAL_ERROR'),
+    },
+    () => 'partGone',
+  )
+  open(`${lessonPath}?item=a`, linkState)
+  await rowsOfPart('Words')
+  await within(partItem('Dialogues')).findByRole('alert')
+  fireEvent.click(
+    await within(
+      screen.getByRole('region', { name: en.items.editor.label }),
+    ).findByRole('button', { name: /^Down:/ }),
+  )
+  fireEvent.click((await rowsOfPart('Words'))[1])
+  await waitFor(() => expect(seen.location?.search).toBe('?item=x'))
+  await waitFor(() =>
+    expect((editorText() as HTMLTextAreaElement).value).toBe('X'),
+  )
+  fireEvent.change(editorText(), { target: { value: 'X typed' } })
+
+  // when the move answers 404 and the items request of "Words" after it answers 404 too
+  moving.release()
+
+  // then the editor shows the gone state, and "Close item" drops the selection
+  await expectGoneThenClosed(again, 'X typed')
 })

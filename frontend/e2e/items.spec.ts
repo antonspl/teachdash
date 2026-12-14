@@ -3216,6 +3216,55 @@ test('[web-content-items/R3-S13] An item that is gone when it is moved shows an 
   expect(await gapBetween(alert, list)).toBe(8)
   // the part of the last action stays revealed although nothing is selected (R9-S25)
   await expect(headButton(page, 'Rename', 'Vocabulary')).toBeVisible()
+
+  // given in a second run the item with unsaved changes (web-content-items/R8)
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  const kept = await openMovable(page, {
+    patch: (route, apply) => {
+      apply()
+      return route.fulfill(problemOf(404, 'NOT_FOUND'))
+    },
+    list: (route) =>
+      route.fulfill({
+        json: [item('i1', 'Item A', 1), item('i3', 'Item C', 2)],
+      }),
+  })
+  const form = formOf(page)
+  await form.text.fill('Item B typed')
+
+  // when the teacher presses "Down"
+  await downOf(page).click()
+
+  // then the alert is shown and the row removed as above
+  await expect(part(page, 'p1').getByRole('alert')).toHaveText(
+    en.items.errors.gone,
+  )
+  await expect.poll(() => kept.lists).toBe(2)
+  expect(await orderOf(page)).toEqual(['Item A', 'Item C'])
+  // but the editor shows the state of R8-S19 with the typed text kept, ?item still naming the
+  // item and focus on "Close item"
+  const gone = goneOf(page)
+  await expect(gone.close).toBeFocused()
+  await expect(gone.banner).toHaveText(en.items.editor.gone.message)
+  await expect(form.text).toHaveValue('Item B typed')
+  await expect(page).toHaveURL(/\?item=i2$/)
+  await expect(form.save).toHaveCount(0)
+  await expect(pane(page)).not.toContainText(en.items.editor.empty)
+
+  // when the teacher presses "Close item"
+  const writes = trackWrites(page)
+  await gone.close.click()
+
+  // then the selection and ?item are cleared and focus moves to the next row, with no second
+  // alert, nothing removed and no request (R8-S20)
+  await expect(page).not.toHaveURL(/item=/)
+  await expect(pane(page)).toContainText(en.items.editor.empty)
+  await expect(rowsOf(page).nth(1)).toBeFocused()
+  await expect(part(page, 'p1').getByRole('alert')).toHaveCount(1)
+  expect(await orderOf(page)).toEqual(['Item A', 'Item C'])
+  await expect(dialogOf(page)).toHaveCount(0)
+  expect(kept.lists).toBe(2)
+  expect(writes).toEqual([])
 })
 
 test('[web-content-structure/R9-S25] The part of a moved item stays shown as the part of the last action until another action is done in another part', async ({
@@ -3894,6 +3943,65 @@ test('[web-content-items/R3-S28] A part that is gone when its item is moved or d
     // then the items of "Words" were requested again, and on their 404 the parts list
     await expectWordsGone(page, sent, lessonGone, run)
     expect(sent.words, run).toBe(1)
+  }
+
+  // given in further runs the item with unsaved changes (web-content-items/R8), in the first
+  // run of them "Words" deleted, in the second the whole lesson
+  for (const lessonGone of [false, true]) {
+    const run = `move with unsaved changes${lessonGone ? ', lesson gone' : ''}`
+    await page.unrouteAll({ behavior: 'wait' })
+    await openParts(page, wordsParts, 1280, '?item=p2-i2')
+    const form = formOf(page)
+    await form.text.fill('Typed in Words')
+    const sent = await deleteWords(page, lessonGone)
+
+    // when the teacher presses "Up"
+    await upOf(page).click()
+
+    if (lessonGone) {
+      // then the not-found state replaces the page and the typed text with it
+      await expectWordsGone(page, sent, true, run)
+      await expect(form.text, run).toHaveCount(0)
+      continue
+    }
+    // then "Words" leaves the outline and the message is shown as above
+    await expect(
+      page.getByRole('alert').filter({ hasText: en.parts.errors.gone }),
+      run,
+    ).toBeVisible()
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Words' }),
+      run,
+    ).toHaveCount(0)
+    expect(sent.parts, run).toBe(1)
+    expect(sent.words, run).toBe(1)
+    // but the editor shows the state of R8-S19 with the typed text kept, ?item still naming the
+    // item and focus on "Close item"
+    const gone = goneOf(page)
+    await expect(gone.close, run).toBeFocused()
+    await expect(gone.banner, run).toHaveText(en.items.editor.gone.message)
+    await expect(form.text, run).toHaveValue('Typed in Words')
+    await expect(page, run).toHaveURL(/\?item=p2-i2$/)
+
+    // when the teacher presses "Close item"
+    const writes = trackWrites(page)
+    await gone.close.click()
+
+    // then the selection and ?item are cleared and focus is on the head of "Dialogues", with
+    // no second message and no request (R8-S20)
+    await expect(page, run).not.toHaveURL(/item=/)
+    await expect(pane(page), run).toContainText(en.items.editor.empty)
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Dialogues' }),
+      run,
+    ).toBeFocused()
+    await expect(
+      page.getByRole('alert').filter({ hasText: en.parts.errors.gone }),
+      run,
+    ).toHaveCount(1)
+    expect(sent.parts, run).toBe(1)
+    expect(sent.words, run).toBe(1)
+    expect(writes, run).toEqual([])
   }
 })
 
@@ -5365,6 +5473,24 @@ function conflictOf(page: Page, bundle: typeof en = en) {
   }
 }
 
+// The gone banner of the open item and its "Close item", in the UI language `bundle`.
+function goneOf(page: Page, bundle: typeof en = en) {
+  const editor = editorOf(page)
+  return {
+    banner: editor.getByRole('alert'),
+    close: editor.getByRole('button', {
+      name: bundle.items.editor.gone.close,
+      exact: true,
+    }),
+  }
+}
+
+// B deleted in another tab: the backend no longer holds it, so its PATCH answers 404 and the
+// list leaves it out (R8-S18, R8-S19).
+function deletedElsewhere(server: { rows: Row[] }) {
+  server.rows = server.rows.filter((row) => row.id !== 'i2')
+}
+
 // B saved in another tab: by default the title "Welcome", the text "Hello there" and the
 // version 4 (R8-S15).
 function savedElsewhere(
@@ -5390,8 +5516,8 @@ const numberedRows = (server: { rows: Row[] }) =>
   server.rows.map((row, index) => ({ ...row, position: index + 1 }))
 
 // The rows A, B and C with B open (`greetingRows`), the PATCH answered as the backend checks
-// it: 409 `VERSION_CONFLICT` when the version sent is not the stored one, else the stored item
-// with the next version. `held` holds the PATCH of the count given until `held.release()`.
+// it: 404 `NOT_FOUND` when B is no longer stored, 409 `VERSION_CONFLICT` when the version sent
+// is not the stored one, else the stored item with the next version. `held` holds the PATCH of the count given until `held.release()`.
 async function openConflicting(
   page: Page,
   options: {
@@ -5405,7 +5531,10 @@ async function openConflicting(
     save: async (route, apply, count) => {
       if (options.held?.count === count) await options.held.gate.opened
       const body = route.request().postDataJSON() as SaveBody
-      const stored = (server.rows as Saved[]).find((row) => row.id === 'i2')!
+      const stored = (server.rows as Saved[]).find((row) => row.id === 'i2')
+      if (stored === undefined) {
+        return route.fulfill(problemOf(404, 'NOT_FOUND'))
+      }
       if (body.version !== stored.version) {
         return route.fulfill(problemOf(409, 'VERSION_CONFLICT'))
       }
@@ -5633,6 +5762,25 @@ test('[web-content-items/R8-S16] "Save again" and "Save" send the typed text wit
     title: 'Greetings',
     payload: { text: 'Hello!?' },
   })
+
+  // when after a fifth change (the version 9) and its conflict B is deleted in another tab, so
+  // "Save again" answers 404
+  savedElsewhere(server, { title: 'Fifth', text: 'Fifth text', version: 9 })
+  await form.text.fill('Hello!?!')
+  await form.save.click()
+  await expect(form.heading).toHaveText('Fifth')
+  deletedElsewhere(server)
+  await conflict.saveAgain.click()
+
+  // then focus is on "Close item" of the gone state (R8-S19), never on <body>, although the
+  // pressed "Save again" has left the page, and "Save" is no longer shown
+  const gone = goneOf(page)
+  await expect(gone.banner).toHaveText(en.items.editor.gone.message)
+  await expect(gone.close).toBeFocused()
+  await expect(form.save).toHaveCount(0)
+  await expect(conflict.saveAgain).toHaveCount(0)
+  await expect(form.text).toHaveValue('Hello!?!')
+  expect(server.saves.at(-1)?.version).toBe(9)
 })
 
 // Task 6.1 adds the preview check (the preview shows the stored text) and covers R8-S17.
@@ -5699,9 +5847,7 @@ test('[web-content-items/R8-S17] "Load saved version" asks "Discard changes?" fi
   await expect(footerNote(page)).toHaveText(en.items.editor.note.saved)
 })
 
-// Task 4.1's second half adds the second run (the list without B, the gone state of R8-S19)
-// and covers R8-S18.
-test('[web-content-items/R8-S18] A failed list request after a conflict keeps the banner with "Try again", and once it answers the banner offers "Save again" with focus on it', async ({
+test('[web-content-items/R8-S18] A failed list request after a conflict keeps the banner with "Try again", once it answers the banner offers "Save again" with focus on it, and a list without the item shows the gone state', async ({
   page,
 }) => {
   for (const bundle of [en, ru]) {
@@ -5786,4 +5932,233 @@ test('[web-content-items/R8-S18] A failed list request after a conflict keeps th
       run,
     ).toEqual([3, 4])
   }
+
+  // given in a second run the list request after the 409 answering without B, B having been
+  // deleted in another tab; also with the part's list answered 404 ("Vocabulary" deleted too),
+  // and with the list first failing and then, through "Try again", answering without B
+  await page.evaluate(() => localStorage.removeItem('teachdash.lang'))
+  for (const variant of ['without B', 'part 404', 'try again'] as const) {
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    let mode: 'pass' | 'fail' | 'gone' = 'pass'
+    const server = await openConflicting(page, {
+      list: async (route) => {
+        if (mode === 'fail') {
+          return route.fulfill(problemOf(500, 'INTERNAL_ERROR'))
+        }
+        if (mode === 'gone') {
+          deletedElsewhere(server)
+          if (variant === 'part 404') {
+            return route.fulfill(problemOf(404, 'NOT_FOUND'))
+          }
+        }
+        await route.fulfill({ json: numberedRows(server) })
+      },
+    })
+    const form = formOf(page)
+    const conflict = conflictOf(page)
+    const gone = goneOf(page)
+    await form.title.fill('Hi')
+    await form.text.fill('Hello!')
+    savedElsewhere(server)
+    mode = variant === 'try again' ? 'fail' : 'gone'
+
+    // when the teacher presses "Save" and the list answers (after "Try again")
+    await form.save.click()
+    if (variant === 'try again') {
+      await expect(conflict.tryAgain, variant).toBeVisible()
+      mode = 'gone'
+      await conflict.tryAgain.click()
+    }
+
+    // then the editor shows the state of R8-S19: the gone banner with "Close item" focused, no
+    // conflict buttons, "Save" or "Discard", the typed title and text kept
+    await expect(gone.banner, variant).toHaveText(en.items.editor.gone.message)
+    await expect(gone.close, variant).toBeFocused()
+    await expect(conflict.saveAgain, variant).toHaveCount(0)
+    await expect(conflict.load, variant).toHaveCount(0)
+    await expect(conflict.tryAgain, variant).toHaveCount(0)
+    await expect(form.save, variant).toHaveCount(0)
+    await expect(form.discard, variant).toHaveCount(0)
+    await expect(form.title, variant).toHaveValue('Hi')
+    await expect(form.text, variant).toHaveValue('Hello!')
+    await expect(footerNote(page), variant).toHaveText(
+      en.items.editor.note.unsaved,
+    )
+    // and B's row stays until the item is closed, with no alert above the rows
+    await expect(itemRow(page, 'i2'), variant).toBeVisible()
+    await expect(page, variant).toHaveURL(/\?item=i2$/)
+    await expect(part(page, 'p1').getByRole('alert'), variant).toHaveCount(0)
+    expect(server.saves, variant).toHaveLength(1)
+  }
+})
+
+// Task 5.1 adds the guard from the gone state (another item, a guarded link and the phone back
+// control ask "Discard changes?") and covers R8-S19.
+test('[web-content-items/R8-S19] A Save answered 404 shows the gone banner with "Close item" in place of "Save" and "Discard", keeps the typed text editable and the row, and Enter in the Title field sends nothing', async ({
+  page,
+}) => {
+  for (const bundle of [en, ru]) {
+    const run = bundle === en ? 'en' : 'ru'
+    // given B with unsaved changes at 1280, B deleted in another tab, so the PATCH answers 404
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await page.setViewportSize({ width: 1280, height: 800 })
+    const server = await openConflicting(page)
+    if (bundle === ru) await russianCourse(page)
+    const form = formOf(page, bundle)
+    const gone = goneOf(page, bundle)
+    await form.title.fill('Hi')
+    await form.text.fill('Hello!')
+    deletedElsewhere(server)
+
+    // when the teacher presses "Save"
+    await form.save.click()
+
+    // then a danger banner with role="alert" at the top of the footer region says the item no
+    // longer exists, followed by the secondary "Close item", and "Save" and "Discard" are gone
+    await expect(gone.banner, run).toHaveText(bundle.items.editor.gone.message)
+    await expect(
+      editorOf(page).locator('footer [role="alert"]'),
+      run,
+    ).toHaveCount(1)
+    await expect(gone.close, run).toBeVisible()
+    await expect(form.save, run).toHaveCount(0)
+    await expect(form.discard, run).toHaveCount(0)
+    await page.mouse.move(0, 0)
+    await expect(gone.close, run).toHaveCSS(
+      'background-color',
+      await tokenColour(page, '--color-surface'),
+    )
+    // and focus is on "Close item", the typed title and text stay, the row of B stays
+    await expect(gone.close, run).toBeFocused()
+    await expect(form.title, run).toHaveValue('Hi')
+    await expect(form.text, run).toHaveValue('Hello!')
+    await expect(itemRow(page, 'i2'), run).toBeVisible()
+    await expect(page, run).toHaveURL(/\?item=i2$/)
+    // and the banner, "Close item" and the note sit one under the other, none touching
+    expect(await verticalGap(gone.banner, gone.close), run).toBeGreaterThan(0)
+    expect(
+      await verticalGap(gone.close, footerNote(page)),
+      run,
+    ).toBeGreaterThan(0)
+    // and the fields stay editable and the note reads "Unsaved changes"
+    await expect(form.title, run).toBeEditable()
+    await expect(form.text, run).toBeEditable()
+    await form.text.press('End')
+    await page.keyboard.type('?')
+    await expect(form.text, run).toHaveValue('Hello!?')
+    await expect(footerNote(page), run).toHaveText(
+      bundle.items.editor.note.unsaved,
+    )
+
+    // when the teacher presses Enter in the Title field
+    await form.title.focus()
+    await page.keyboard.press('Enter')
+
+    // then nothing is sent, the banner stays and focus stays in the Title field
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(resolve)),
+    )
+    await expect(gone.banner, run).toHaveText(bundle.items.editor.gone.message)
+    await expect(form.title, run).toBeFocused()
+    expect(server.saves, run).toHaveLength(1)
+  }
+})
+
+test('[web-content-items/R8-S20] "Close item" leaves with no dialog through the gone path, the part leaves when it is gone too, and after the page\'s own gone path it only clears the selection', async ({
+  page,
+}) => {
+  // given the banner of R8-S19 at 1280
+  const server = await openConflicting(page)
+  const form = formOf(page)
+  const gone = goneOf(page)
+  await form.text.fill('Hello!')
+  deletedElsewhere(server)
+  await form.save.click()
+  await expect(gone.close).toBeFocused()
+  const lists = server.lists
+
+  // when the teacher presses "Close item"
+  await gone.close.click()
+
+  // then no dialog opens and the item leaves as R3-S13 says: the alert above the rows, the row
+  // removed, the selection and ?item cleared, the list requested again and focus on the next
+  // row
+  await expect(dialogOf(page)).toHaveCount(0)
+  const alert = part(page, 'p1').getByRole('alert')
+  await expect(alert).toHaveText(en.items.errors.gone)
+  await expect(itemRow(page, 'i2')).toHaveCount(0)
+  await expect(page).not.toHaveURL(/item=/)
+  await expect(pane(page)).toContainText(en.items.editor.empty)
+  await expect.poll(() => server.lists).toBe(lists + 1)
+  await expect(itemRow(page, 'i3')).toBeFocused()
+  const list = page.getByRole('list', { name: 'Items in “Vocabulary”' })
+  expect(await gapBetween(alert, list)).toBe(8)
+
+  // given in a third run "Vocabulary" itself deleted in another tab: its list answers 404 and
+  // the parts list no longer holds it
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  const third = await openConflicting(page, {
+    list: (route) => route.fulfill(problemOf(404, 'NOT_FOUND')),
+  })
+  let partLists = 0
+  await page.route('**/api/teacher/courses/c1/lessons/l1/parts', (route) => {
+    partLists++
+    return route.fulfill({
+      json: [{ id: 'p2', title: 'Dialogues', position: 1 }],
+    })
+  })
+  await form.text.fill('Hello!')
+  deletedElsewhere(third)
+  await form.save.click()
+  await expect(gone.close).toBeFocused()
+
+  // when the teacher presses "Close item"
+  await gone.close.click()
+
+  // then the part leaves the outline as R3-S28 says, with focus on the head of "Dialogues"
+  await expect(
+    page.getByRole('alert').filter({ hasText: en.parts.errors.gone }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Vocabulary' }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Dialogues' }),
+  ).toBeFocused()
+  await expect(page).not.toHaveURL(/item=/)
+  expect(partLists).toBe(1)
+  await expect(page.getByText(en.items.loadFailed)).toHaveCount(0)
+
+  // given in a further run the state entered by the page's own gone path (R3-S13: a move
+  // answered 404 with unsaved changes), where the alert, the removal and the list request have
+  // already happened
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  const moved = await openMovable(page, {
+    patch: (route, apply) => {
+      apply()
+      return route.fulfill(problemOf(404, 'NOT_FOUND'))
+    },
+    list: (route) =>
+      route.fulfill({
+        json: [item('i1', 'Item A', 1), item('i3', 'Item C', 2)],
+      }),
+  })
+  await form.text.fill('Item B typed')
+  await downOf(page).click()
+  await expect(gone.close).toBeFocused()
+  await expect.poll(() => moved.lists).toBe(2)
+  const writes = trackWrites(page)
+
+  // when the teacher presses "Close item"
+  await gone.close.click()
+
+  // then it shows no second alert, removes nothing and sends no request: the selection and
+  // ?item are cleared and focus is on the next row
+  await expect(dialogOf(page)).toHaveCount(0)
+  await expect(page).not.toHaveURL(/item=/)
+  await expect(rowsOf(page).nth(1)).toBeFocused()
+  await expect(part(page, 'p1').getByRole('alert')).toHaveCount(1)
+  expect(await orderOf(page)).toEqual(['Item A', 'Item C'])
+  expect(moved.lists).toBe(2)
+  expect(writes).toEqual([])
 })

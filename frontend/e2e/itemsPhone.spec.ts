@@ -788,6 +788,40 @@ test('[web-content-items/R3-S23] On a phone an item that is gone when it is move
 
   await expect(page.getByRole('alert')).toHaveText(en.items.errors.gone)
   await expectOutlineAfterGone(page, entries)
+
+  // given in a second run the item with unsaved changes (web-content-items/R8)
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await mockLesson(page)
+  await mockDeletable(page)
+  await openSecond(page)
+  const kept = await historyLength(page)
+  const text = pane(page).getByRole('textbox', {
+    name: en.items.theory.textLabel,
+    exact: true,
+  })
+  await text.fill('Goodbye, typed')
+
+  // when the teacher presses "Down", which answers 404
+  await page.getByRole('button', { name: /^Down: / }).click()
+
+  // then the editor view stays open in the state of R8-S19 with the typed text kept, ?item
+  // still naming the item and focus on "Close item"
+  const close = pane(page).getByRole('button', {
+    name: en.items.editor.gone.close,
+  })
+  await expect(close).toBeFocused()
+  await expect(pane(page).getByRole('alert')).toHaveText(
+    en.items.editor.gone.message,
+  )
+  await expect(text).toHaveValue('Goodbye, typed')
+  await expect(page).toHaveURL(/\?item=i2$/)
+  await expect(backButton(page)).toBeVisible()
+
+  // when the teacher presses "Close item"
+  await close.click()
+
+  // then the outline is shown exactly as the second run says above
+  await expectOutlineAfterGone(page, kept)
 })
 
 test('[web-content-items/R1-S37] On phones a tapped row focuses the item heading after a picker or a move alert', async ({
@@ -1190,4 +1224,69 @@ test('[web-content-items/R8-S15] On a phone in Russian the conflict banner and i
   ).toBe(true)
   await expect(save).toBeFocused()
   await expect(text).toHaveValue('Hello!')
+})
+
+// ---- The item gone on a phone (task 4.1 of #119) ----
+
+test('[web-content-items/R8-S20] On a phone "Close item" after a Save answered 404 returns to the outline with the entry replaced and focus on the next row', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given the editor view of the second of three items at 360x640 with unsaved changes, the
+  // item deleted in another tab, so its PATCH answers 404
+  await start(page, playwright, baseURL)
+  await page.setViewportSize({ width: 360, height: 640 })
+  const server = await mockDeletable(page)
+  await page.route(`${itemsUrl('p1')}/*`, (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    server.rows = server.rows.filter((row) => row.id !== 'i2')
+    return route.fulfill(problemOf(404, 'NOT_FOUND'))
+  })
+  await openSecond(page)
+  const entries = await historyLength(page)
+  const text = pane(page).getByRole('textbox', {
+    name: en.items.theory.textLabel,
+    exact: true,
+  })
+  await text.fill('Goodbye, typed')
+  const footer = pane(page).locator('footer')
+
+  // when the teacher presses "Save"
+  await pane(page)
+    .getByRole('button', { name: en.items.editor.save, exact: true })
+    .click()
+
+  // then the gone banner and "Close item" sit in the flow directly above the footer, which
+  // holds no "Save" or "Discard", with focus on "Close item"
+  const banner = pane(page).getByRole('alert')
+  const close = pane(page).getByRole('button', {
+    name: en.items.editor.gone.close,
+  })
+  await expect(banner).toHaveText(en.items.editor.gone.message)
+  await expect(close).toBeFocused()
+  await expect(footer.getByRole('alert')).toHaveCount(0)
+  await expect(footer.getByRole('button')).toHaveCount(0)
+  expect(
+    await banner.evaluate(
+      (element) => element.parentElement?.nextElementSibling?.tagName,
+    ),
+  ).toBe('FOOTER')
+  const [placed, below] = [
+    (await close.boundingBox())!,
+    (await footer.boundingBox())!,
+  ]
+  expect(placed.y + placed.height).toBeLessThan(below.y)
+  expect(placed.x + placed.width).toBeLessThanOrEqual(360)
+  await expect(banner).toBeInViewport({ ratio: 1 })
+  await expect(text).toHaveValue('Goodbye, typed')
+
+  // when the teacher presses "Close item"
+  await close.click()
+
+  // then no dialog opens and the outline is shown as R3-S23 says: the row removed, ?item
+  // removed by replacing the entry, focus on the next row, with the alert above the rows
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveText(en.items.errors.gone)
+  await expectOutlineAfterGone(page, entries)
 })

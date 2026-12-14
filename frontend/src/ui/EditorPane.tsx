@@ -71,6 +71,9 @@ export type EditorView =
       errors?: SaveErrors
       // The version conflict of this item's last Save; cleared when the next one starts.
       conflict?: ConflictState
+      // The item no longer exists (a Save, the list after a 409, or the page's own gone path
+      // found it gone): the gone banner with "Close item", and no "Save" or "Discard".
+      gone?: boolean
     }
 
 // The actions of the head: "Up" and "Down" move the item, "Delete" opens the page's dialog.
@@ -81,7 +84,8 @@ export type EditorView =
 // payload errors it was given (R7-S13). The conflict banner's: `onSave` with `fromBanner`
 // for "Save again" (the same Save, whose focus then returns to "Save", since the pressed
 // button leaves with the banner), `onLoadSaved` for "Load saved version", given the pressed
-// button, and `onRetryConflict` for its "Try again".
+// button, and `onRetryConflict` for its "Try again". The gone banner's: `onCloseGone` for
+// "Close item", which the page focuses through `registerCloseItem`.
 export type EditorActions = {
   onMove?: (direction: 'up' | 'down') => void
   onDelete?: () => void
@@ -90,7 +94,9 @@ export type EditorActions = {
   onErrorsUnshown?: () => void
   onLoadSaved?: (opener: HTMLButtonElement) => void
   onRetryConflict?: () => void
+  onCloseGone?: () => void
   registerSaveAgain?: (element: HTMLButtonElement | null) => void
+  registerCloseItem?: (element: HTMLButtonElement | null) => void
   registerUp?: (element: HTMLButtonElement | null) => void
   registerDown?: (element: HTMLButtonElement | null) => void
   registerDelete?: (element: HTMLButtonElement | null) => void
@@ -212,6 +218,10 @@ const NO_ERRORS: PayloadErrors = Object.freeze({})
 // secondary buttons "Save again" and "Load saved version" under it, or, once the list request
 // after the 409 failed, the line that the saved version could not be loaded and "Try again"
 // (kept focusable while its request runs).
+//
+// An item that no longer exists (design.md decision 5, R8-S19) shows the gone banner with
+// "Close item" in the same place, and no "Save" or "Discard": the fields stay editable, so the
+// text can be copied, and the form sends nothing (Enter in the Title field included).
 function ItemForm({
   entry,
   draft,
@@ -219,6 +229,7 @@ function ItemForm({
   saving,
   errors,
   conflict,
+  gone,
   phone,
   actions,
   titleRef,
@@ -229,6 +240,7 @@ function ItemForm({
   saving: boolean
   errors?: SaveErrors
   conflict?: ConflictState
+  gone: boolean
   phone: boolean
   actions: EditorActions
   titleRef?: Ref<HTMLInputElement>
@@ -281,10 +293,16 @@ function ItemForm({
     }
   }, [errors])
   // The conflict banner is brought into view when it appears, and again when it grows by the
-  // line of a failed list request (the focus stays where the page puts it).
+  // line of a failed list request; so is the gone banner (the focus stays where the page puts
+  // it).
   const reloadFailed = conflict === 'failed' || conflict === 'retrying'
-  const conflictShown =
-    conflict === undefined ? undefined : reloadFailed ? 'failed' : 'shown'
+  const conflictShown = gone
+    ? 'gone'
+    : conflict === undefined
+      ? undefined
+      : reloadFailed
+        ? 'failed'
+        : 'shown'
   const conflictHandled = useRef(conflictShown)
   useEffect(() => {
     if (conflictShown === conflictHandled.current) return
@@ -308,22 +326,34 @@ function ItemForm({
     if (mounted.current) setBusy(next)
   }, [])
   const Editor = entry.Editor
-  const showConflict = conflict !== undefined && errors?.banner === undefined
-  const banner =
-    errors?.banner !== undefined ? (
-      <StatusMessage tone="danger">{t(errors.banner)}</StatusMessage>
-    ) : showConflict ? (
-      <StatusMessage tone="danger">
-        {t('items.editor.conflict.message')}
-        {reloadFailed ? (
-          <>
-            <br />
-            {t('items.editor.conflict.reloadFailed')}
-          </>
-        ) : null}
-      </StatusMessage>
-    ) : undefined
-  const bannerActions = !showConflict ? undefined : reloadFailed ? (
+  const showConflict =
+    !gone && conflict !== undefined && errors?.banner === undefined
+  const banner = gone ? (
+    <StatusMessage tone="danger">
+      {t('items.editor.gone.message')}
+    </StatusMessage>
+  ) : errors?.banner !== undefined ? (
+    <StatusMessage tone="danger">{t(errors.banner)}</StatusMessage>
+  ) : showConflict ? (
+    <StatusMessage tone="danger">
+      {t('items.editor.conflict.message')}
+      {reloadFailed ? (
+        <>
+          <br />
+          {t('items.editor.conflict.reloadFailed')}
+        </>
+      ) : null}
+    </StatusMessage>
+  ) : undefined
+  const bannerActions = gone ? (
+    <Button
+      variant="secondary"
+      ref={(element) => actions.registerCloseItem?.(element)}
+      onClick={() => actions.onCloseGone?.()}
+    >
+      {t('items.editor.gone.close')}
+    </Button>
+  ) : !showConflict ? undefined : reloadFailed ? (
     <Button
       variant="secondary"
       ariaDisabled={conflict === 'retrying'}
@@ -360,7 +390,7 @@ function ItemForm({
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
-        if (!busy && !saving) actions.onSave?.(event.currentTarget)
+        if (!busy && !saving && !gone) actions.onSave?.(event.currentTarget)
       }}
     >
       <TextInput
@@ -383,6 +413,7 @@ function ItemForm({
         editorBusy={busy}
         saving={saving}
         onDiscard={actions.onDiscard}
+        buttonsHidden={gone}
         banner={banner}
         bannerActions={bannerActions}
         bannerInFlow={phone}
@@ -449,6 +480,7 @@ export function EditorPane({
               saving={view.saving ?? false}
               errors={view.errors}
               conflict={view.conflict}
+              gone={view.gone ?? false}
               phone={phone}
               actions={actions}
               titleRef={titleRef}

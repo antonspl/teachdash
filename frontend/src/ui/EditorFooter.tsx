@@ -14,11 +14,14 @@ import { CheckIcon } from './icons'
 // the flow directly before the footer, so the footer keeps its two lines (design.md decision 9).
 // The banner's own buttons (the version conflict's) sit on a row under it, `--space-group`
 // below, and `--space-block` above the footer's buttons, so they read as the banner's group.
+// `buttonsHidden` (the item no longer exists) leaves out "Save" and "Discard": the footer holds
+// the banner and the note, and the form has no submit button.
 export function EditorFooter({
   unsaved,
   editorBusy,
   saving = false,
   onDiscard,
+  buttonsHidden = false,
   banner,
   bannerActions,
   bannerInFlow = false,
@@ -28,6 +31,7 @@ export function EditorFooter({
   saving?: boolean
   // Gets the pressed "Discard", the control focus returns to when the teacher keeps editing.
   onDiscard?: (opener: HTMLButtonElement) => void
+  buttonsHidden?: boolean
   // The danger banner of a failed Save.
   banner?: ReactNode
   // The banner's buttons, on a row of their own under it.
@@ -53,23 +57,25 @@ export function EditorFooter({
       {bannerInFlow ? bannerBlock : null}
       <footer className={styles.footer}>
         {bannerInFlow ? null : bannerBlock}
-        <div className={styles.buttons}>
-          <Button
-            type="submit"
-            busy={saving}
-            busyLabel={t('items.editor.saving')}
-            disabled={editorBusy}
-          >
-            {t('items.editor.save')}
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={!unsaved || saving}
-            onClick={(event) => onDiscard?.(event.currentTarget)}
-          >
-            {t('items.editor.discard')}
-          </Button>
-        </div>
+        {buttonsHidden ? null : (
+          <div className={styles.buttons}>
+            <Button
+              type="submit"
+              busy={saving}
+              busyLabel={t('items.editor.saving')}
+              disabled={editorBusy}
+            >
+              {t('items.editor.save')}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={!unsaved || saving}
+              onClick={(event) => onDiscard?.(event.currentTarget)}
+            >
+              {t('items.editor.discard')}
+            </Button>
+          </div>
+        )}
         <p className={styles.note}>
           {editorBusy ? (
             t('items.editor.note.busy')
