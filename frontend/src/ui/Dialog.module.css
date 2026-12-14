@@ -39,9 +39,19 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-button-gap);
   margin-top: var(--space-block);
+}
+
+/* From 64rem a button keeps its one-line label and the row wraps instead (the Russian pairs);
+   below it the column stacks them at the dialog's width. */
+@media (min-width: 64rem) {
+  .actions > * {
+    flex: none;
+    white-space: nowrap;
+  }
 }
 
 @media (max-width: 63.999rem) {

@@ -63,6 +63,7 @@ export function EditorFooter({
               type="submit"
               busy={saving}
               busyLabel={t('items.editor.saving')}
+              reserveLabel={t('items.editor.saving')}
               disabled={editorBusy}
             >
               {t('items.editor.save')}
