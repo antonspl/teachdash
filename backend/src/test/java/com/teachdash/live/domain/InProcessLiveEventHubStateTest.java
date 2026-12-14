@@ -1,0 +1,241 @@
+package com.teachdash.live.domain;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.session.Session;
+import org.springframework.session.SessionRepository;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import com.teachdash.accounts.domain.User;
+import com.teachdash.accounts.persistence.UserRepository;
+import com.teachdash.live.domain.LiveEventHub.StreamRequest;
+import com.teachdash.live.persistence.LiveSessionRepository;
+import com.teachdash.live.persistence.LiveSessionRepository.SessionRow;
+import com.teachdash.live.persistence.LiveSessionRepository.StateRow;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * The hub with a mocked database: the stored state is a value the test changes, and a stream is read from the body of a
+ * MockMvc response (design decisions 4 and 7, D15, D16).
+ */
+class InProcessLiveEventHubStateTest {
+
+	private static final Duration BOUND = Duration.ofSeconds(5);
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	private final UUID sessionId = UUID.randomUUID();
+
+	private final UUID lessonId = UUID.randomUUID();
+
+	private final UUID teacherId = UUID.randomUUID();
+
+	private final AtomicReference<StateRow> stored = new AtomicReference<>(new StateRow(null, null, null));
+
+	private InProcessLiveEventHub hub;
+
+	private MockMvc mvc;
+
+	@BeforeEach
+	void setUp() {
+		Clock clock = Clock.systemUTC();
+		LiveSessionProperties properties = new LiveSessionProperties(10, Duration.ofHours(12), Duration.ofHours(1), 5);
+		User user = mock(User.class);
+		when(user.isActive()).thenReturn(true);
+		when(user.getSessionVersion()).thenReturn(0);
+		UserRepository users = mock(UserRepository.class);
+		when(users.findById(any())).thenReturn(Optional.of(user));
+		@SuppressWarnings("unchecked")
+		SessionRepository<Session> httpSessions = mock(SessionRepository.class);
+		when(httpSessions.findById(any())).thenReturn(mock(Session.class));
+		LiveSessionRepository liveSessions = mock(LiveSessionRepository.class);
+		when(liveSessions.findById(sessionId)).thenReturn(
+				Optional.of(new SessionRow(sessionId, UUID.randomUUID(), lessonId, clock.instant(), null)));
+		when(liveSessions.findState(sessionId)).thenAnswer(call -> Optional.of(stored.get()));
+		hub = new InProcessLiveEventHub(properties, users, httpSessions, liveSessions, clock);
+		hub.start();
+		mvc = MockMvcBuilders.standaloneSetup(new Probe(hub)).build();
+	}
+
+	@AfterEach
+	void tearDown() {
+		hub.stop();
+	}
+
+	@RestController
+	static class Probe {
+
+		private final LiveEventHub hub;
+
+		Probe(LiveEventHub hub) {
+			this.hub = hub;
+		}
+
+		@GetMapping("/stream/{sessionId}/{lessonId}/{userId}")
+		SseEmitter stream(
+				@org.springframework.web.bind.annotation.PathVariable UUID sessionId,
+				@org.springframework.web.bind.annotation.PathVariable UUID lessonId,
+				@org.springframework.web.bind.annotation.PathVariable UUID userId) {
+			return hub.open(new StreamRequest(userId, sessionId, lessonId, false, "http-session", 0));
+		}
+	}
+
+	private record Sent(
+			String name,
+			JsonNode data) {
+	}
+
+	private MvcResult open() throws Exception {
+		return mvc.perform(get("/stream/" + sessionId + "/" + lessonId + "/" + teacherId))
+				.andExpect(request().asyncStarted())
+				.andReturn();
+	}
+
+	/** The events written so far; comments are skipped. */
+	private static List<Sent> events(MvcResult result) throws Exception {
+		List<Sent> events = new ArrayList<>();
+		for (String block : result.getResponse().getContentAsString().split("\n\n")) {
+			String name = null;
+			String data = null;
+			for (String line : block.split("\n")) {
+				if (line.startsWith("event:")) {
+					name = line.substring("event:".length()).trim();
+				}
+				else if (line.startsWith("data:")) {
+					data = line.substring("data:".length());
+				}
+			}
+			if (name != null && data != null) {
+				events.add(new Sent(name, JSON.readTree(data)));
+			}
+		}
+		return events;
+	}
+
+	private static boolean await(BooleanSupplier condition) throws InterruptedException {
+		long deadline = System.nanoTime() + BOUND.toNanos();
+		while (System.nanoTime() < deadline) {
+			if (condition.getAsBoolean()) {
+				return true;
+			}
+			Thread.sleep(20);
+		}
+		return condition.getAsBoolean();
+	}
+
+	private static boolean carries(Sent event, UUID part, UUID item) {
+		return part.toString().equals(event.data().path("partId").asString(null))
+				&& item.toString().equals(event.data().path("itemId").asString(null));
+	}
+
+	private static String names(List<Sent> events) {
+		return events.stream().map(Sent::name).toList().toString();
+	}
+
+	@Test
+	@DisplayName("[live-lesson/hub] The first state comes before any state-changed and carries the stored state")
+	void theFirstStateComesBeforeAnyStateChanged() throws Exception {
+		// given a stored state that changes right after each stream is opened, over many streams
+		for (int round = 0; round < 20; round++) {
+			UUID firstPart = UUID.randomUUID();
+			UUID firstItem = UUID.randomUUID();
+			UUID laterPart = UUID.randomUUID();
+			UUID laterItem = UUID.randomUUID();
+			stored.set(new StateRow(firstPart, firstItem, Instant.now()));
+
+			// when the stream is opened and the change is published at once
+			MvcResult stream = open();
+			stored.set(new StateRow(laterPart, laterItem, Instant.now()));
+			hub.stateChanged(sessionId);
+
+			// then the first event is state, and the last event carries the later stored state
+			assertTrue(await(() -> {
+				try {
+					List<Sent> sent = events(stream);
+					return !sent.isEmpty() && carries(sent.get(sent.size() - 1), laterPart, laterItem);
+				}
+				catch (Exception e) {
+					throw new IllegalStateException(e);
+				}
+			}), "no event with the later state: " + names(events(stream)));
+			List<Sent> sent = events(stream);
+			assertEquals("state", sent.get(0).name(), names(sent));
+			assertTrue(sent.stream().skip(1).allMatch(event -> event.name().equals("state-changed")), names(sent));
+			assertTrue(sent.size() <= 2, names(sent));
+		}
+	}
+
+	@Test
+	@DisplayName("[live-lesson/hub] A publish that finds the state already sent sends nothing, a stale one included")
+	void aStalePublishSendsNothing() throws Exception {
+		// given an open stream whose first state was read with the stored state A
+		UUID partA = UUID.randomUUID();
+		UUID itemA = UUID.randomUUID();
+		stored.set(new StateRow(partA, itemA, Instant.now()));
+		MvcResult stream = open();
+		assertTrue(await(() -> !eventsOf(stream).isEmpty()), "no state event");
+
+		// when the state is changed to B and published, then to C and published, then the publish of B arrives late
+		UUID partB = UUID.randomUUID();
+		UUID itemB = UUID.randomUUID();
+		stored.set(new StateRow(partB, itemB, Instant.now()));
+		hub.stateChanged(sessionId);
+		assertTrue(await(() -> eventsOf(stream).size() >= 2), "no event for B");
+		UUID partC = UUID.randomUUID();
+		stored.set(new StateRow(partC, null, Instant.now()));
+		hub.stateChanged(sessionId);
+		assertTrue(await(() -> eventsOf(stream).size() >= 3), "no event for C");
+		hub.stateChanged(sessionId);
+		// and a later change D, so that the late publish has been handled once D arrives
+		UUID partD = UUID.randomUUID();
+		stored.set(new StateRow(partD, null, Instant.now()));
+		hub.stateChanged(sessionId);
+
+		// then the events are state, then one state-changed each for B, C and D: the late publish sent C only once
+		assertTrue(await(() -> eventsOf(stream).size() >= 4), "no event for D");
+		List<Sent> sent = events(stream);
+		assertEquals(List.of("state", "state-changed", "state-changed", "state-changed"),
+				sent.stream().map(Sent::name).toList(), names(sent));
+		assertTrue(carries(sent.get(0), partA, itemA), sent.get(0).data().toString());
+		assertTrue(carries(sent.get(1), partB, itemB), sent.get(1).data().toString());
+		assertEquals(partC.toString(), sent.get(2).data().get("partId").asString());
+		assertTrue(sent.get(2).data().get("itemId").isNull());
+		assertEquals(partD.toString(), sent.get(3).data().get("partId").asString());
+	}
+
+	private static List<Sent> eventsOf(MvcResult result) {
+		try {
+			return events(result);
+		}
+		catch (Exception e) {
+			throw new IllegalStateException(e);
+		}
+	}
+}
