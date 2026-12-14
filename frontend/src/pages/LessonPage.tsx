@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type MouseEvent,
+  type RefObject,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -43,7 +44,7 @@ import {
   DeletePartDialog,
   RenamePartDialog,
 } from './PartDialogs'
-import { DeleteItemDialog } from './ItemDialogs'
+import { DeleteItemDialog, DiscardChangesDialog } from './ItemDialogs'
 import { CreateLessonDialog, RenameLessonDialog } from './LessonDialogs'
 import { useItemDraft } from './useItemDraft'
 import { useItems, type PartItems } from './useItems'
@@ -1035,8 +1036,41 @@ function LessonView({
     row?.focus()
   })
 
+  // The "Discard changes?" dialog of the open item (design.md decision 6): the control that
+  // opened it and what "Discard changes" then does. It closes when the selection changes.
+  const [discarding, setDiscarding] = useState<{
+    itemId: string
+    opener: HTMLElement
+    proceed: () => void
+  }>()
+  if (discarding && discarding.itemId !== selectedItemId) {
+    setDiscarding(undefined)
+  }
+  // Focus when the dialog's opener has left the page (the window crossed 64rem, so the pane
+  // was rebuilt): the Title input, else the editor's heading, never <body> (R8-S11).
+  const [editorFallback] = useState<RefObject<HTMLElement | null>>(() => ({
+    get current() {
+      return titleInput.current ?? editorHeading.current
+    },
+  }))
+  // "Discard": asks first; "Discard changes" returns the form to the saved version and puts
+  // focus on the Title input, sending nothing (R8-S10 to R8-S12).
+  function onDiscard(opener: HTMLButtonElement) {
+    const draft = itemDraft
+    if (!draft?.unsaved) return
+    setDiscarding({
+      itemId: draft.itemId,
+      opener,
+      proceed: () => {
+        draft.discard()
+        pendingFocus.current = () => editorFallback.current?.focus()
+      },
+    })
+  }
+
   const editorActions = {
     onMove: (direction: 'up' | 'down') => void onMoveItem(direction),
+    onDiscard,
     registerUp: (element: HTMLButtonElement | null) => {
       if (element) headButtons.set('up', element)
       else headButtons.delete('up')
@@ -1717,6 +1751,17 @@ function LessonView({
             send={() => deleteOpenItem(deletingItem)}
             onCancel={() => setDeletingItem(undefined)}
             onGone={() => openItemGone(deletingItem)}
+          />
+        ) : null}
+        {discarding ? (
+          <DiscardChangesDialog
+            opener={discarding.opener}
+            fallbackFocus={editorFallback}
+            onCancel={() => setDiscarding(undefined)}
+            onConfirm={() => {
+              setDiscarding(undefined)
+              discarding.proceed()
+            }}
           />
         ) : null}
         {creatingLesson ? (

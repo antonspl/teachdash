@@ -53,12 +53,12 @@ export type EditorView =
 // The actions of the head: "Up" and "Down" move the item, "Delete" opens the page's dialog.
 // The page reads the buttons through the refs to give focus (R3-S8, R3-S9, R3-S15). The
 // form's: `onSave` is its submit (not called while the type's Editor is busy), `onDiscard`
-// the footer's "Discard".
+// the footer's "Discard", given the pressed button.
 export type EditorActions = {
   onMove?: (direction: 'up' | 'down') => void
   onDelete?: () => void
   onSave?: () => void
-  onDiscard?: () => void
+  onDiscard?: (opener: HTMLButtonElement) => void
   registerUp?: (element: HTMLButtonElement | null) => void
   registerDown?: (element: HTMLButtonElement | null) => void
   registerDelete?: (element: HTMLButtonElement | null) => void

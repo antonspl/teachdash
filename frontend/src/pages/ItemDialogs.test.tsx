@@ -14,7 +14,7 @@ import en from '../i18n/en.json'
 import ru from '../i18n/ru.json'
 import { ApiError, setUnauthorizedHandler } from '../api/client'
 import { itemDeleteImpact } from '../api/deleteImpact'
-import { DeleteItemDialog } from './ItemDialogs'
+import { DeleteItemDialog, DiscardChangesDialog } from './ItemDialogs'
 
 // The delete dialog of an item on its own (jsdom has no real modal, so Escape is the
 // dialog's native "cancel" event, sent by hand). The page flow (removal, reload, focus) is
@@ -916,4 +916,92 @@ test('[web-content-structure/R15-S5] A 401 on the item count runs the session-en
   expect(lineOf()).toBe(en.deleteImpact.loading)
   expect(onGone).not.toHaveBeenCalled()
   expect(send).not.toHaveBeenCalled()
+})
+
+// ---- "Discard changes?" (R8-S10 to R8-S12): the dialog on its own. The page flow (the
+// draft, the footer, the focus after a confirm, the window crossing 64rem) is in
+// `e2e/items.spec.ts`. ----
+
+function setupDiscard() {
+  const onCancel = vi.fn()
+  const onConfirm = vi.fn()
+  const opener = document.createElement('button')
+  const fallback = document.createElement('input')
+  document.body.append(opener, fallback)
+  const view = render(
+    <DiscardChangesDialog
+      opener={opener}
+      fallbackFocus={{ current: fallback }}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />,
+  )
+  return { onCancel, onConfirm, opener, fallback, view }
+}
+
+test.each([
+  { ui: 'en', bundle: en },
+  { ui: 'ru', bundle: ru },
+])(
+  '[web-content-items/R8-S10] In $ui the dialog reads "Discard changes?" with its text, "Keep editing" first and focused, the danger "Discard changes" second, and calls nothing',
+  async ({ ui, bundle }) => {
+    await i18n.changeLanguage(ui)
+    const { onCancel, onConfirm, opener, fallback } = setupDiscard()
+
+    const dialog = screen.getByRole('dialog', {
+      name: bundle.items.discard.title,
+    })
+    expect(
+      Array.from(dialog.querySelectorAll('p')).map((p) => p.textContent),
+    ).toEqual([bundle.items.discard.body])
+    const buttons = within(dialog).getAllByRole('button')
+    expect(buttons.slice(-2).map((button) => button.textContent)).toEqual([
+      bundle.items.discard.cancel,
+      bundle.items.discard.confirm,
+    ])
+    const confirm = buttons.at(-1)
+    expect([...dialog.querySelectorAll('[class*="danger"]')]).toEqual([confirm])
+    expect(document.activeElement).toBe(buttons.at(-2))
+    expect(onCancel).not.toHaveBeenCalled()
+    expect(onConfirm).not.toHaveBeenCalled()
+    opener.remove()
+    fallback.remove()
+  },
+)
+
+test('[web-content-items/R8-S11] "Keep editing" and Escape call onCancel only, and closing returns focus to the opener, or to the fallback once the opener has left the page', () => {
+  // "Keep editing", then Escape: onCancel only, and the unmounted dialog focuses its opener
+  for (const close of ['keep', 'escape'] as const) {
+    const { onCancel, onConfirm, opener, fallback, view } = setupDiscard()
+    if (close === 'keep') {
+      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+    } else {
+      escape()
+    }
+    expect(onCancel, close).toHaveBeenCalledTimes(1)
+    expect(onConfirm, close).not.toHaveBeenCalled()
+    view.unmount()
+    expect(document.activeElement, close).toBe(opener)
+    opener.remove()
+    fallback.remove()
+  }
+  // the opener has left the page while the dialog was open: focus goes to the fallback
+  const { onCancel, opener, fallback, view } = setupDiscard()
+  opener.remove()
+  escape()
+  expect(onCancel).toHaveBeenCalledTimes(1)
+  view.unmount()
+  expect(document.activeElement).toBe(fallback)
+  fallback.remove()
+})
+
+test('[web-content-items/R8-S12] "Discard changes" calls onConfirm only', () => {
+  const { onCancel, onConfirm, opener, fallback } = setupDiscard()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+
+  expect(onConfirm).toHaveBeenCalledTimes(1)
+  expect(onCancel).not.toHaveBeenCalled()
+  opener.remove()
+  fallback.remove()
 })

@@ -1526,6 +1526,191 @@ test('[web-content-items/R8-S1] With no unsaved changes the footer after the edi
   }
 })
 
+// "Discard changes?" (R8-S10 to R8-S12): the item saved as "Greetings" and "Hello", its title
+// changed to "Hi" and its text to "Hello!".
+async function openChanged(page: Page, width: number, ui: string) {
+  const editor = await openEditor(page, width, ui)
+  const bundle = ui === 'ru' ? ru : en
+  const fields = {
+    bundle,
+    editor,
+    title: editor.getByRole('textbox', {
+      name: bundle.items.editor.titleLabel,
+    }),
+    text: editor.getByRole('textbox', {
+      name: bundle.items.theory.textLabel,
+      exact: true,
+    }),
+    discard: editor.getByRole('button', {
+      name: bundle.items.editor.discard,
+      exact: true,
+    }),
+    note: editor.locator('footer p'),
+  }
+  await fields.title.fill('Hi')
+  await fields.text.fill('Hello!')
+  await expect(fields.note).toHaveText(bundle.items.editor.note.unsaved)
+  return fields
+}
+
+const keepEditingOf = (page: Page, bundle: typeof en) =>
+  dialogOf(page).getByRole('button', {
+    name: bundle.items.discard.cancel,
+    exact: true,
+  })
+const discardChangesOf = (page: Page, bundle: typeof en) =>
+  dialogOf(page).getByRole('button', {
+    name: bundle.items.discard.confirm,
+    exact: true,
+  })
+
+test('[web-content-items/R8-S10] "Discard" opens the modal dialog "Discard changes?" with its text, "Keep editing" first and focused and the danger "Discard changes" second, stacked at 360, and sends nothing', async ({
+  page,
+}) => {
+  const runs = [
+    { width: 1280, ui: 'en' },
+    { width: 1280, ui: 'ru' },
+    { width: 360, ui: 'en' },
+  ] as const
+  for (const run of runs) {
+    const where = `${run.width} ${run.ui}`
+    const { bundle, discard } = await openChanged(page, run.width, run.ui)
+    const writes = trackWrites(page)
+
+    await discard.click()
+
+    const dialog = dialogOf(page)
+    await expect(
+      dialog.getByRole('heading', { name: bundle.items.discard.title }),
+      where,
+    ).toBeVisible()
+    expect(await dialog.evaluate((el) => el.matches(':modal')), where).toBe(
+      true,
+    )
+    await expect(dialog.locator('p'), where).toHaveText([
+      bundle.items.discard.body,
+    ])
+    const names = await dialog
+      .getByRole('button')
+      .evaluateAll((buttons) => buttons.map((button) => button.textContent))
+    expect(names.slice(-2), where).toEqual([
+      bundle.items.discard.cancel,
+      bundle.items.discard.confirm,
+    ])
+    const keep = keepEditingOf(page, bundle)
+    const confirm = discardChangesOf(page, bundle)
+    await expect(keep, where).toBeFocused()
+    // "Keep editing" is the secondary button, "Discard changes" the danger one
+    expect(
+      await keep.evaluate((el) => getComputedStyle(el).backgroundColor),
+      where,
+    ).toBe(await tokenColour(page, '--color-surface'))
+    expect(
+      await confirm.evaluate((el) => getComputedStyle(el).backgroundColor),
+      where,
+    ).toBe(await tokenColour(page, '--color-danger-action'))
+    // side by side from 64rem and stacked on phones, never touching, inside the viewport
+    const gap = parseFloat(await tokenValue(page, '--space-button-gap')) * 16
+    const [first, second] = [await box(keep), await box(confirm)]
+    if (run.width === 360) {
+      expect(second.y, where).toBeGreaterThanOrEqual(
+        first.y + first.height + gap - 1,
+      )
+      expect(Math.abs(second.x - first.x), where).toBeLessThanOrEqual(1)
+    } else {
+      expect(Math.abs(second.y - first.y), where).toBeLessThanOrEqual(1)
+      expect(second.x, where).toBeGreaterThanOrEqual(
+        first.x + first.width + gap - 1,
+      )
+    }
+    const frame = await box(dialog)
+    expect(frame.x, where).toBeGreaterThanOrEqual(0)
+    expect(frame.x + frame.width, where).toBeLessThanOrEqual(run.width)
+    // no request is sent
+    expect(writes, where).toEqual([])
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  }
+})
+
+// Task 5.1 extends this test with the fallback for a guarded opener and covers R8-S11.
+test('[web-content-items/R8-S11] "Keep editing" and Escape keep the changes with focus on "Discard", and after the window crossed 64rem on the Title field', async ({
+  page,
+}) => {
+  for (const close of ['Keep editing', 'Escape'] as const) {
+    // the dialog opened by "Discard" at 1280
+    const { bundle, title, text, discard, note } = await openChanged(
+      page,
+      1280,
+      'en',
+    )
+    const writes = trackWrites(page)
+    await discard.click()
+    await expect(keepEditingOf(page, bundle)).toBeFocused()
+
+    if (close === 'Escape') await page.keyboard.press('Escape')
+    else await keepEditingOf(page, bundle).click()
+
+    await expect(dialogOf(page), close).toHaveCount(0)
+    await expect(title, close).toHaveValue('Hi')
+    await expect(text, close).toHaveValue('Hello!')
+    await expect(note, close).toHaveText(bundle.items.editor.note.unsaved)
+    await expect(discard, close).toBeFocused()
+
+    // third run: the window crosses 64rem (1100 to 1000 CSS px) while the dialog is open, so
+    // "Discard" has left the page with the pane; focus goes to the Title field of the phone
+    // editor view
+    await page.setViewportSize({ width: 1100, height: 800 })
+    const opener = await discard.elementHandle()
+    await discard.click()
+    await expect(keepEditingOf(page, bundle)).toBeFocused()
+    await page.setViewportSize({ width: 1000, height: 800 })
+    await expect
+      .poll(() => opener!.evaluate((el) => el.isConnected))
+      .toBe(false)
+    await expect(keepEditingOf(page, bundle)).toBeVisible()
+
+    if (close === 'Escape') await page.keyboard.press('Escape')
+    else await keepEditingOf(page, bundle).click()
+
+    await expect(dialogOf(page), `${close} at 1000`).toHaveCount(0)
+    const phoneTitle = editorOf(page).getByRole('textbox', {
+      name: bundle.items.editor.titleLabel,
+    })
+    await expect(phoneTitle, `${close} at 1000`).toBeFocused()
+    await expect(phoneTitle).toHaveValue('Hi')
+    await expect(text).toHaveValue('Hello!')
+    await expect(note).toHaveText(bundle.items.editor.note.unsaved)
+    expect(writes, close).toEqual([])
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  }
+})
+
+// Task 6.1 adds the preview check and covers R8-S12; the next Save's version is checked there
+// too, since Save sends nothing before task 3.1.
+test('[web-content-items/R8-S12] "Discard changes" returns the form to the saved version with focus on the Title field and sends nothing', async ({
+  page,
+}) => {
+  const { bundle, title, text, discard, note } = await openChanged(
+    page,
+    1280,
+    'en',
+  )
+  const writes = trackWrites(page)
+  await discard.click()
+
+  await discardChangesOf(page, bundle).click()
+
+  await expect(dialogOf(page)).toHaveCount(0)
+  await expect(title).toHaveValue('Greetings')
+  await expect(text).toHaveValue('Hello')
+  await expect(note).toHaveText(bundle.items.editor.note.saved)
+  await expect(discard).toBeDisabled()
+  await expect(title).toBeFocused()
+  expect(writes).toEqual([])
+})
+
 test('[web-content-items/R1-S23] The lesson page has three panes at 1280 and the editor pane stays in view while the outline scrolls; at 1024 the tree is the drawer', async ({
   page,
 }) => {
