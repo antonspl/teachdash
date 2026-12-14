@@ -4,7 +4,9 @@ import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -13,6 +15,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.teachdash.lessonaccess.api.dto.LessonAccessResponse;
+import com.teachdash.lessonaccess.api.dto.LessonStudentAccessResponse;
 import com.teachdash.lessonaccess.domain.LessonAccessService;
 
 @RestController
@@ -44,9 +47,13 @@ class LessonAccessController {
 		return access.list(teacherId, courseId, studentId).stream().map(LessonAccessResponse::from).toList();
 	}
 
-	// STUB (lesson-access-by-lesson, temporary): pass 2 returns the students with the lesson's access.
 	@GetMapping("/api/teacher/courses/{courseId}/lessons/{lessonId}/students")
-	@ResponseStatus(HttpStatus.NOT_IMPLEMENTED)
-	void listStudents(@PathVariable UUID courseId, @PathVariable UUID lessonId, Principal principal) {
+	ResponseEntity<List<LessonStudentAccessResponse>> listStudents(@PathVariable UUID courseId,
+			@PathVariable UUID lessonId, Principal principal) {
+		UUID teacherId = UUID.fromString(principal.getName());
+		List<LessonStudentAccessResponse> body = access.listStudents(teacherId, courseId, lessonId).stream()
+				.map(LessonStudentAccessResponse::from)
+				.toList();
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
 	}
 }
