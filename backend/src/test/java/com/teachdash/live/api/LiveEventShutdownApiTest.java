@@ -6,6 +6,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -55,14 +57,18 @@ class LiveEventShutdownApiTest extends LiveEventApiTest {
 
 				// when the application context is closed
 				long started = System.nanoTime();
-				own.close();
-				Duration closeTook = Duration.ofNanos(System.nanoTime() - started);
+				CompletableFuture<Duration> close = CompletableFuture.supplyAsync(() -> {
+					own.close();
+					return Duration.ofNanos(System.nanoTime() - started);
+				});
 
 				// then both streams are closed by the server with no further event within one heartbeat of the close starting
 				for (SseStream stream : List.of(teacherStream, annaStream)) {
-					List<Item> before = stream.awaitClosed(ownHeartbeat);
+					Duration left = ownHeartbeat.minus(Duration.ofNanos(System.nanoTime() - started));
+					List<Item> before = stream.awaitClosed(left.isNegative() ? Duration.ZERO : left);
 					assertTrue(before.stream().noneMatch(Event.class::isInstance), before.toString());
 				}
+				Duration closeTook = close.orTimeout(timeout.toSeconds() * 2, TimeUnit.SECONDS).join();
 				// and the close finishes in less than half of the shutdown timeout, so it did not wait for the streams
 				assertTrue(closeTook.compareTo(timeout.dividedBy(2)) < 0, closeTook.toString());
 			}
