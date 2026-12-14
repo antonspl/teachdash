@@ -44,6 +44,9 @@ export function useFieldErrors<K extends string>(
   const restore = useRef<{
     target: HTMLElement | null
     submit: HTMLElement | null
+    // What had the focus when the request started: WebKit gives a clicked button no focus,
+    // so it can be the page body or a focusable region such as `main`, not the button.
+    started: Element | null
     ended: boolean
   } | null>(null)
 
@@ -66,7 +69,12 @@ export function useFieldErrors<K extends string>(
     }
     restore.current = null
     const active = document.activeElement
-    if (active === null || active === document.body || active === element) {
+    if (
+      active === null ||
+      active === document.body ||
+      active === element ||
+      active === pending.started
+    ) {
       element.focus()
     }
   }
@@ -173,6 +181,7 @@ export function useFieldErrors<K extends string>(
     restore.current = {
       target: own ? active : submit,
       submit,
+      started: active,
       ended: false,
     }
   }
