@@ -32,6 +32,10 @@ export type ItemDraft = {
   // backend normalised it) when it still equals what was sent, else it stays, still unsaved
   // (typed while the Save ran, R8-S6).
   saved: (answer: Item, sent: SentDraft) => void
+  // A Save of this item answered 409 and the part's list holds it as `listed`: `base` becomes
+  // the listed item, so the next Save carries its version, and the draft stays as it is (the
+  // typed title and payload, also when they equal the old base), design.md decision 5.
+  rebase: (listed: Item) => void
 }
 
 // The title and payload a Save sent.
@@ -175,6 +179,29 @@ export function useItemDraft(
           draft: unchanged
             ? { title: answer.title ?? '', payload: answer.payload }
             : state.draft,
+        }
+      }),
+    // Not through `resolve`: a draft with no unsaved changes would follow a newer listed item
+    // there, and the text the Save sent would go. With nothing stored yet the draft is the one
+    // this object was made from.
+    rebase: (listed) =>
+      setStored((previous) => {
+        if (listed.id !== itemId) return previous
+        const state =
+          previous === undefined
+            ? current
+            : previous.itemId === itemId
+              ? previous
+              : undefined
+        if (state === undefined) return previous
+        return {
+          itemId,
+          base: {
+            title: listed.title,
+            payload: listed.payload,
+            version: listed.version,
+          },
+          draft: state.draft,
         }
       }),
   }

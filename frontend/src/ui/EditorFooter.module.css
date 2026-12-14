@@ -26,6 +26,25 @@
   margin-block-end: var(--space-block);
 }
 
+/* A banner with buttons of its own: the buttons `--space-group` under the message, and the
+   block `--space-block` above the footer's buttons (from 64rem) or its divider (below), so the
+   two button rows read as two groups. */
+.withActions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-group);
+}
+
+.banner.withActions {
+  margin-block-end: calc(var(--space-block) - var(--space-inline));
+}
+
+.bannerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-button-gap);
+}
+
 .buttons {
   display: flex;
   gap: var(--space-button-gap);

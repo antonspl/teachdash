@@ -1099,3 +1099,95 @@ test('[web-content-items/R8-S14] On a phone the save-failed banner sits in the f
   await expect(banner).toBeInViewport({ ratio: 1 })
   expect(patches).toBe(2)
 })
+
+// ---- Version conflict on a phone (task 4.1 of #119) ----
+
+test('[web-content-items/R8-S15] On a phone in Russian the conflict banner and its buttons sit in the flow directly above the footer, not in it, and are scrolled into view', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given the editor view of "Hello" at 360x640 in Russian with its text changed, the PATCH
+  // answering 409 VERSION_CONFLICT and the list request after it holding the item saved
+  // elsewhere (the version 2)
+  await start(page, playwright, baseURL, {}, 'ru')
+  await page.setViewportSize({ width: 360, height: 640 })
+  let lists = 0
+  await page.route(itemsUrl('p1'), async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    lists++
+    await route.fulfill({
+      json: [
+        lists === 1
+          ? item('i1', 'Hello', 1)
+          : { ...item('i1', 'Hello there', 1, 'Welcome'), version: 2 },
+        item('i2', 'Goodbye!', 2),
+      ],
+    })
+  })
+  await page.route(`${itemsUrl('p1')}/*`, (route) =>
+    route.request().method() === 'PATCH'
+      ? route.fulfill(problemOf(409, 'VERSION_CONFLICT'))
+      : route.fallback(),
+  )
+  await page.goto(`${LESSON}?item=i1`)
+  const editor = page.getByRole('region', { name: ru.items.editor.label })
+  const text = editor.getByRole('textbox', {
+    name: ru.items.theory.textLabel,
+    exact: true,
+  })
+  await text.fill('Hello!')
+  const save = editor.getByRole('button', {
+    name: ru.items.editor.save,
+    exact: true,
+  })
+  const footer = editor.locator('footer')
+  const idle = (await footer.boundingBox())!
+
+  // when the teacher presses «Сохранить», the PATCH answers 409 and the list answers
+  await save.click()
+
+  // then the banner reads the conflict text with «Сохранить ещё раз» and «Загрузить
+  // сохранённую версию» under it
+  const banner = editor.getByRole('alert')
+  await expect(banner).toHaveText(ru.items.editor.conflict.message)
+  const saveAgain = editor.getByRole('button', {
+    name: ru.items.editor.conflict.saveAgain,
+  })
+  const load = editor.getByRole('button', {
+    name: ru.items.editor.conflict.load,
+  })
+  await expect(saveAgain).toBeVisible()
+  await expect(load).toBeVisible()
+  await expect(editor.getByRole('heading', { level: 2 })).toHaveText('Welcome')
+  expect(lists).toBe(2)
+
+  // and the banner and its buttons are not inside the footer but directly before it in the
+  // flow, above it
+  await expect(footer.getByRole('alert')).toHaveCount(0)
+  await expect(footer.getByRole('button')).toHaveCount(2)
+  expect(
+    await banner.evaluate(
+      (element) => element.parentElement?.nextElementSibling?.tagName,
+    ),
+  ).toBe('FOOTER')
+  const placed = (await load.boundingBox())!
+  const below = (await footer.boundingBox())!
+  expect(placed.y + placed.height).toBeLessThan(below.y)
+  // and the footer keeps its two lines: its height does not grow with the banner
+  expect(below.height).toBeCloseTo(idle.height, 0)
+  // and the banner is in view, the buttons fit the width, focus is on «Сохранить» and the
+  // typed text stays
+  await expect(banner).toBeInViewport({ ratio: 1 })
+  for (const button of [saveAgain, load]) {
+    const box = (await button.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(360)
+  }
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true)
+  await expect(save).toBeFocused()
+  await expect(text).toHaveValue('Hello!')
+})

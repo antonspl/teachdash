@@ -33,7 +33,12 @@ import { BuilderHeader } from '../ui/BuilderHeader'
 import { Button } from '../ui/Button'
 import { ErrorWithRetry } from '../ui/ErrorWithRetry'
 import { LessonTree, type TreeParts } from '../ui/LessonTree'
-import { EditorPane, type EditorView, type SaveErrors } from '../ui/EditorPane'
+import {
+  EditorPane,
+  type ConflictState,
+  type EditorView,
+  type SaveErrors,
+} from '../ui/EditorPane'
 import { BuilderBody, Page } from '../ui/Page'
 import { ItemPicker, useItemPicker } from '../ui/ItemPicker'
 import { ItemsBody } from '../ui/ItemRows'
@@ -92,6 +97,14 @@ function withoutMarker(state: unknown) {
 
 function isNotFound(failure: unknown) {
   return failure instanceof ApiError && failure.status === 404
+}
+
+function isVersionConflict(failure: unknown) {
+  return (
+    failure instanceof ApiError &&
+    failure.status === 409 &&
+    failure.code === 'VERSION_CONFLICT'
+  )
 }
 
 // `lessonRenamed` is the open lesson's own rename from the head, shown in the same slot.
@@ -635,6 +648,20 @@ function LessonView({
   if (saveErrors && saveErrors.itemId !== selectedItemId) {
     setSaveErrors(undefined)
   }
+  // The version conflict of the open item's last Save (design.md decision 5): cleared when the
+  // next Save starts, on a confirmed Discard or "Load saved version", and when the selection
+  // changes. `conflictRun` is the conflict the list request after the 409 (or its "Try again")
+  // answers for: once it is cleared, that answer only updates the rows.
+  const [conflict, setConflict] = useState<
+    { itemId: string; state: ConflictState } | undefined
+  >()
+  if (conflict && conflict.itemId !== selectedItemId) {
+    setConflict(undefined)
+  }
+  const conflictRun = useRef<object>(undefined)
+  // The conflict banner's "Save again", the focus target after a "Try again" that loaded the
+  // list (R8-S18).
+  const saveAgain = useRef<HTMLButtonElement | null>(null)
 
   // The editor pane (64rem and wider): the item once found, "Loading…" while the id is
   // unresolved and a part loads, else the prompt (no id, an unknown id, a part failed).
@@ -659,6 +686,8 @@ function LessonView({
             saveErrors?.itemId === selection.item.id
               ? saveErrors.errors
               : undefined,
+          conflict:
+            conflict?.itemId === selection.item.id ? conflict.state : undefined,
         }
       : selection?.kind === 'loading' && !loadError && !notFound
         ? { kind: 'loading' }
@@ -1096,9 +1125,110 @@ function LessonView({
       proceed: () => {
         draft.discard()
         setSaveErrors(undefined)
+        endConflict()
         pendingFocus.current = () => editorFallback.current?.focus()
       },
     })
+  }
+
+  // The conflict banner goes; a list request still running for it only updates the rows.
+  function endConflict() {
+    conflictRun.current = undefined
+    setConflict(undefined)
+  }
+
+  // Whether `itemId` is the item open now (`?item` as last rendered).
+  function isOpen(itemId: string) {
+    return (
+      new URLSearchParams(latestLocation.current.search).get('item') === itemId
+    )
+  }
+
+  // The list request of a version conflict (design.md decision 5, M14), under the item guard
+  // the caller holds: the part's list again, to learn the item's saved version. While the
+  // conflict is still the open item's, a list that holds it places its rows (the head and the
+  // row show the saved state), `base` becomes the listed item and the banner offers "Save
+  // again" and "Load saved version"; a failed request keeps the banner with "Try again". When
+  // the item was left or the conflict ended meanwhile (M25), the answer only updates the rows.
+  // A list without the item, or a part answered 404, is the item gone: task 4.1's second half
+  // (the gone state of R8-S19) takes it over; until then the save-failed banner shows.
+  async function listAfterConflict(
+    partId: string,
+    run: { itemId: string; left: boolean },
+    draft: NonNullable<typeof itemDraft>,
+  ) {
+    const token = {}
+    conflictRun.current = token
+    const acting = () =>
+      !run.left && isOpen(run.itemId) && conflictRun.current === token
+    const answer = await items.relist(
+      partId,
+      (list) => !acting() || list.some((entry) => entry.id === run.itemId),
+    )
+    if (!mounted.current || !acting()) return
+    const listed = Array.isArray(answer)
+      ? answer.find((entry) => entry.id === run.itemId)
+      : undefined
+    if (listed) {
+      draft.rebase(listed)
+      setConflict({ itemId: run.itemId, state: 'ready' })
+      return
+    }
+    if (answer === 'failed' || answer === 'stale') {
+      setConflict({ itemId: run.itemId, state: 'failed' })
+      return
+    }
+    endConflict()
+    setSaveErrors({
+      itemId: run.itemId,
+      errors: { payload: {}, banner: 'errors.generic' },
+    })
+  }
+
+  // "Try again" of the conflict banner: the list request again, under the item guard (ignored
+  // while another item request runs). Focus, kept on "Try again" while it runs, moves to "Save
+  // again" once the list holds the item (R8-S18).
+  async function retryConflict() {
+    if (selection?.kind !== 'found' || itemDraft === undefined) return
+    const draft = itemDraft
+    if (conflict?.itemId !== draft.itemId) return
+    const { partId } = selection
+    const release = items.hold()
+    if (!release) return
+    const run = { itemId: draft.itemId, left: false }
+    saveRun.current = run
+    setConflict({ itemId: run.itemId, state: 'retrying' })
+    await listAfterConflict(partId, run, draft)
+    release()
+    if (saveRun.current === run) saveRun.current = undefined
+    if (!mounted.current) return
+    pendingFocus.current = () => {
+      const active = document.activeElement
+      if (active === null || active === document.body) {
+        saveAgain.current?.focus()
+      }
+    }
+    setSettled((count) => count + 1)
+  }
+
+  // "Load saved version" of the conflict banner: asks "Discard changes?" first, then shows the
+  // listed item's title and payload with focus on the Title input (R8-S17). Ignored while the
+  // list request runs, so the saved version is the listed one (R8-S15).
+  function onLoadSaved(opener: HTMLButtonElement) {
+    const draft = itemDraft
+    if (!draft || items.busy() || conflict?.itemId !== draft.itemId) return
+    const proceed = () => {
+      draft.discard()
+      setSaveErrors(undefined)
+      endConflict()
+      pendingFocus.current = () => editorFallback.current?.focus()
+    }
+    // Nothing typed differs from the saved version: nothing is lost, so nothing is asked.
+    if (!draft.unsaved) {
+      proceed()
+      return
+    }
+    setDiscarding({ itemId: draft.itemId, opener, proceed })
   }
 
   // "Save" of the open item (design.md decision 3): one `PATCH` with the version the draft is
@@ -1110,9 +1240,12 @@ function LessonView({
   // announced; focus returns to "Save" unless the teacher moved it (R8-S5). A failure keeps the
   // draft unsaved and shows its errors (design.md decision 4): field errors at their controls
   // with focus on the first one (the form moves it), else the footer banner with focus back on
-  // "Save" by the restore; a 401 shows nothing (the session-ended flow runs). When the item was
-  // left while the Save ran, a 200 only updates its row and a failure is dropped (R8-S35).
-  async function onSave(form: HTMLFormElement) {
+  // "Save" by the restore; a 401 shows nothing (the session-ended flow runs). A 409
+  // `VERSION_CONFLICT` keeps the guard for the part's list request and shows the conflict banner
+  // (design.md decision 5). When the item was left while the Save ran, a 200 only updates its
+  // row and a failure is dropped (R8-S35). `fromBanner`: "Save again" of the conflict banner,
+  // which leaves with the banner as the Save starts, so focus returns to "Save" (R8-S16).
+  async function onSave(form: HTMLFormElement, fromBanner = false) {
     if (selection?.kind !== 'found' || itemDraft === undefined) return
     const draft = itemDraft
     if (draft.itemId !== selection.item.id) return
@@ -1128,6 +1261,7 @@ function LessonView({
     saveRun.current = run
     setAnnouncement('')
     setSaveErrors(undefined)
+    endConflict()
     saveFocus.rememberFocus(form)
     setSavingItem(draft.itemId)
     let answer: Item | undefined
@@ -1137,16 +1271,29 @@ function LessonView({
     } catch (caught) {
       failure = caught
     }
-    release()
-    if (!mounted.current) return
-    if (saveRun.current === run) saveRun.current = undefined
+    if (!mounted.current) {
+      release()
+      return
+    }
+    const open = !run.left && isOpen(run.itemId)
+    // A conflict of the item still open keeps the guard and the run for its list request.
+    const conflicted =
+      open && answer === undefined && isVersionConflict(failure)
+    if (!conflicted) {
+      release()
+      if (saveRun.current === run) saveRun.current = undefined
+    }
     setSavingItem(undefined)
-    saveFocus.endRequest()
+    saveFocus.endRequest(fromBanner)
     if (answer) items.replaceItem(partId, answer)
-    const open =
-      new URLSearchParams(latestLocation.current.search).get('item') ===
-      run.itemId
-    if (run.left || !open) return
+    if (!open) return
+    if (conflicted) {
+      setConflict({ itemId: run.itemId, state: 'listing' })
+      await listAfterConflict(partId, run, draft)
+      release()
+      if (saveRun.current === run) saveRun.current = undefined
+      return
+    }
     if (answer === undefined) {
       const errors = saveErrorsFor(failure)
       if (errors) setSaveErrors({ itemId: run.itemId, errors })
@@ -1160,8 +1307,14 @@ function LessonView({
 
   const editorActions = {
     onMove: (direction: 'up' | 'down') => void onMoveItem(direction),
-    onSave: (form: HTMLFormElement) => void onSave(form),
+    onSave: (form: HTMLFormElement, fromBanner?: boolean) =>
+      void onSave(form, fromBanner),
     onDiscard,
+    onLoadSaved,
+    onRetryConflict: () => void retryConflict(),
+    registerSaveAgain: (element: HTMLButtonElement | null) => {
+      saveAgain.current = element
+    },
     // The type's Editor showed none of the payload errors: the banner says so (R7-S13).
     onErrorsUnshown: () =>
       setSaveErrors((current) =>
