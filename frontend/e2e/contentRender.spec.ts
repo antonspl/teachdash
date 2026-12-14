@@ -239,9 +239,111 @@ test('[web-content-items/R5-S9] A broken formula is a wavy underlined source in 
 // last-child) rule puts a child of the root on the root's edge, and a nested group keeps the
 // reference gap inside the root (R5-S17). With the group focused, its ring is whole (no
 // ancestor clips it), overlaps no other box, and lies at least `--space-block` minus
-// (`--focus-offset` plus `--border-width-strong`) from each neighbouring box.
+// (`--focus-offset` plus `--border-width-strong`) from each neighbouring box: exactly from an
+// element's border box, and within 1 px from the box of lines, which is estimated from the
+// lines with half the leading on each side. Nothing the formula draws is clipped.
 
 const FRAC = '$$\\frac{a}{b}$$'
+
+// How far the drawn parts of each display formula reach past an edge that clips them, in px
+// (above 0: cut), in the order of the text. The drawn parts are the ink of its glyphs (the
+// outline bounds the font gives for the text, placed on the baseline of the text's own box,
+// not the font's taller content area), its svg drawings and its rules (a box with a border or
+// a fill). Each element from the formula's placeholder up to its group that does not show
+// vertical overflow gives an edge, its padding box. An `overflow-y: clip` among them is lifted
+// while the parts are measured (it does not move them) and put back after.
+function drawnBeyondClip(element: Element) {
+  const placeholders = element.querySelectorAll<HTMLElement>(
+    '[data-formula="display"]',
+  )
+  return [...placeholders].map((display) => {
+    const clippers: HTMLElement[] = []
+    for (
+      let node: HTMLElement | null = display;
+      node && element.contains(node);
+      node = node.parentElement
+    ) {
+      if (getComputedStyle(node).overflowY !== 'visible') clippers.push(node)
+      if (node.matches('[role="group"]')) break
+    }
+    const edges = clippers.map((node) => {
+      const box = node.getBoundingClientRect()
+      const style = getComputedStyle(node)
+      return {
+        top: box.top + parseFloat(style.borderTopWidth),
+        bottom: box.bottom - parseFloat(style.borderBottomWidth),
+      }
+    })
+    const lifted = clippers
+      .filter((node) => getComputedStyle(node).overflowY === 'clip')
+      .map((node) => [node, node.style.overflowY] as const)
+    for (const [node] of lifted) node.style.overflowY = 'visible'
+
+    const parts: { top: number; bottom: number }[] = []
+    let fontsLoaded = true
+    const shown = (node: Element) =>
+      !node.closest('.katex-mathml') &&
+      getComputedStyle(node).visibility === 'visible'
+    const context = document.createElement('canvas').getContext('2d')!
+    const walker = document.createTreeWalker(display, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent!
+      if (!text.trim() || !shown(node.parentElement!)) continue
+      const style = getComputedStyle(node.parentElement!)
+      context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+      if (!document.fonts.check(context.font, text)) fontsLoaded = false
+      const metrics = context.measureText(text)
+      const ascent = metrics.fontBoundingBoxAscent
+      const descent = metrics.fontBoundingBoxDescent
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      for (const rect of range.getClientRects()) {
+        // the text's box is the font's content area: ascent above the baseline, descent below
+        const baseline = rect.top + (rect.height * ascent) / (ascent + descent)
+        parts.push({
+          top: baseline - metrics.actualBoundingBoxAscent,
+          bottom: baseline + metrics.actualBoundingBoxDescent,
+        })
+      }
+    }
+    for (const node of display.querySelectorAll('*')) {
+      // an svg counts by its own box, so the shapes inside it are not visited
+      if (!shown(node) || node.parentElement?.closest('svg')) continue
+      const style = getComputedStyle(node)
+      const sides = ['top', 'right', 'bottom', 'left']
+      const ruled = sides.some(
+        (side) =>
+          parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0 &&
+          !['none', 'hidden'].includes(
+            style.getPropertyValue(`border-${side}-style`),
+          ),
+      )
+      const filled = !['transparent', 'rgba(0, 0, 0, 0)'].includes(
+        style.backgroundColor,
+      )
+      if (node.localName !== 'svg' && !ruled && !filled) continue
+      const box = node.getBoundingClientRect()
+      if (box.width === 0 || box.height === 0) continue
+      parts.push({ top: box.top, bottom: box.bottom })
+    }
+
+    for (const [node, value] of lifted) node.style.overflowY = value
+    return {
+      edges: edges.length,
+      parts: parts.length,
+      fontsLoaded,
+      beyond: Math.max(
+        ...edges.flatMap((edge) =>
+          parts.flatMap((part) => [
+            edge.top - part.top,
+            part.bottom - edge.bottom,
+          ]),
+        ),
+      ),
+    }
+  })
+}
+
 const lines = (...parts: string[]) => parts.join('\n')
 
 type Gap = {
@@ -259,7 +361,7 @@ type Gap = {
 
 async function measure(page: Page, text: string, content?: string) {
   await mountContent(page, { text, content })
-  return root(page).evaluate((element) => {
+  const result = await root(page).evaluate((element) => {
     const host = document.querySelector('main')!
     const column = document.querySelector('[data-testid="column"]')!
     const after = document.createElement('div')
@@ -456,7 +558,8 @@ async function measure(page: Page, text: string, content?: string) {
       return [
         {
           gaps,
-          // the ink is inside the group's box and the group does not clip it
+          // the formula's box is inside the group's box and the group does not scroll
+          // vertically (what the formula draws past a clip edge is `drawn` below)
           clipped:
             ink.top < box.top - 0.5 ||
             ink.bottom > box.bottom + 0.5 ||
@@ -473,6 +576,20 @@ async function measure(page: Page, text: string, content?: string) {
     copy.querySelectorAll('.katex-mathml').forEach((node) => node.remove())
     return { ...edge, groups, shown: copy.textContent ?? '' }
   })
+  return { ...result, drawn: await root(page).evaluate(drawnBeyondClip) }
+}
+
+// Nothing a display formula draws is cut by its placeholder or its group.
+function expectDrawnUnclipped(
+  drawn: ReturnType<typeof drawnBeyondClip>,
+  label: string,
+) {
+  for (const formula of drawn) {
+    expect(formula.fontsLoaded, label).toBe(true)
+    expect(formula.edges, label).toBeGreaterThan(0)
+    expect(formula.parts, label).toBeGreaterThan(0)
+    expect(formula.beyond, label).toBeLessThanOrEqual(0)
+  }
 }
 
 type Measured = Awaited<ReturnType<typeof measure>>
@@ -503,8 +620,10 @@ async function expectReferenceGaps(page: Page, text: string, result: Measured) {
         `${where}: ${gap.gap}`,
       ).toBeLessThanOrEqual(1)
       if (gap.ringClearance !== null) {
+        // exact from an element's border box; the box of lines is an estimate (see above)
+        const tolerance = gap.neighbour === 'lines' ? 1 : 0
         expect(gap.ringClearance, where).toBeGreaterThanOrEqual(
-          block - (offset + strong) - 1,
+          block - (offset + strong) - tolerance,
         )
       }
     }
@@ -516,6 +635,8 @@ async function expectReferenceGaps(page: Page, text: string, result: Measured) {
       expect(display, label).toContain('list-item')
     }
   }
+  expect(result.drawn.length, label).toBe(result.groups.length)
+  expectDrawnUnclipped(result.drawn, label)
   // no margin escapes the root, and no dollar sign is shown
   expect(result.top, label).toBe(0)
   expect(result.bottom, label).toBe(0)
@@ -778,6 +899,92 @@ for (const { id, name, text, content } of MATRIX) {
     await expectReferenceGaps(page, text, await measure(page, text, content))
   })
 }
+
+// The rule takes the gap next to a heading or a thematic break from that element's computed
+// margin; R5-S18 and R5-S19 also name the tokens those margins and gaps are.
+async function spaceTokens(page: Page) {
+  const value = async (name: string) =>
+    parseFloat(await token(page, 'margin-top', name))
+  const space = {
+    group: await value('--space-group'),
+    block: await value('--space-block'),
+    section: await value('--space-section'),
+  }
+  expect(space.group).toBeLessThan(space.block)
+  expect(space.block).toBeLessThan(space.section)
+  return space
+}
+
+test('[web-content-items/R5-S18] Between two headings the gap is --space-block above the group and --space-section below it', async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP)
+  const text = `## Ёлка Йод\n\n${FRAC}\n\n## Gypsy jug\n\ngypsy jug`
+  const result = await measure(page, text)
+  const space = await spaceTokens(page)
+  const headings = root(page).locator('h1, h2, h3, h4, h5, h6')
+  await expect(headings).toHaveText(['Ёлка Йод', 'Gypsy jug'])
+  const margins = await headings.evaluateAll((elements) =>
+    elements.map((element) => {
+      const style = getComputedStyle(element)
+      return {
+        top: parseFloat(style.marginTop),
+        bottom: parseFloat(style.marginBottom),
+      }
+    }),
+  )
+  // the heading above has the smaller bottom margin, --space-group, below --space-block;
+  // the heading below has the larger top margin, --space-section
+  expect(margins[0].bottom).toBe(space.group)
+  expect(margins[0].bottom).toBeLessThan(space.block)
+  expect(margins[1].top).toBe(space.section)
+  expect(result.groups).toHaveLength(1)
+  const [above, below] = result.groups[0].gaps
+  expect(above.neighbour).toMatch(/^h[1-6]$/)
+  expect(below.neighbour).toMatch(/^h[1-6]$/)
+  expect(Math.abs(above.gap - space.block), `${above.gap}`).toBeLessThanOrEqual(
+    1,
+  )
+  expect(
+    Math.abs(below.gap - space.section),
+    `${below.gap}`,
+  ).toBeLessThanOrEqual(1)
+})
+
+test('[web-content-items/R5-S19] Next to a thematic break the gap is the rule own margin, --space-section', async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP)
+  // the first run of the scenario: the thematic break stands between the last two groups
+  const text = [
+    'gypsy jug',
+    FRAC,
+    '```\ngypsy jug\n```',
+    FRAC,
+    '| Ёлка | Йод |\n|---|---|\n| a | b |',
+    FRAC,
+    '---',
+    FRAC,
+  ].join('\n\n')
+  const result = await measure(page, text)
+  const space = await spaceTokens(page)
+  const rule = root(page).locator('hr')
+  await expect(rule).toHaveCount(1)
+  const margins = await rule.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return [parseFloat(style.marginTop), parseFloat(style.marginBottom)]
+  })
+  expect(margins).toEqual([space.section, space.section])
+  expect(result.groups).toHaveLength(4)
+  const gaps = [result.groups[2].gaps[1], result.groups[3].gaps[0]]
+  for (const gap of gaps) {
+    expect(gap.neighbour).toBe('hr')
+    expect(
+      Math.abs(gap.gap - space.section),
+      `${gap.side}: ${gap.gap}`,
+    ).toBeLessThanOrEqual(1)
+  }
+})
 
 test('[web-content-items/R5-S2] A display formula is its own block, centred in the column', async ({
   page,
@@ -1610,6 +1817,10 @@ for (const lang of ['en', 'ru'] as const) {
       expect(result.scrollWidth).toBeGreaterThan(result.clientWidth)
       expect(result.contentRight).toBeLessThanOrEqual(result.regionRight + 1)
     }
+    // and nothing the display formula draws is cut at its top or bottom
+    const drawn = await root(page).evaluate(drawnBeyondClip)
+    expect(drawn).toHaveLength(1)
+    expectDrawnUnclipped(drawn, lang)
     await expectPageNotScrolling(page, PHONE.width)
   })
 }
