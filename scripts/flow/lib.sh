@@ -17,6 +17,13 @@ require_name() {
   [[ $1 =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "name must be kebab-case"
 }
 
+# Validates a branch name given to a flow script (--base, the `base:` state key): a valid ref
+# name that does not start with `-`. `main` is allowed here; the callers refuse it where needed.
+require_branch_name() {
+  case $1 in -* | "") die "invalid branch name '$1'" ;; esac
+  git check-ref-format --branch "$1" >/dev/null 2>&1 || die "invalid branch name '$1'"
+}
+
 # Validates a number argument; $2 names it in the error.
 require_number() {
   [[ $1 =~ ^[0-9]+$ ]] || die "$2 must be a number"
@@ -454,4 +461,175 @@ report_max_ids() {
       if ($1 == "F") { if (n > f) f = n } else if (n > q) q = n
     }
     END { print f + 0, q + 0 }'
+}
+
+# Restack carry (design SD5). `restack` posts one comment per run:
+#   <!-- flow --> Restack: <old head> -> <new head>; own diff unchanged (...); map: <old>=<new> ...; <Gate>: a..b -> c..d
+# gate-check and gate-status read it with restack_load and map old hashes with rs_resolve.
+# Globals: RS_MAP (lines "<old> <new>", full hashes), RS_ITEMS (lines "<Gate> a b c d <time>"),
+# RS_ERR (set when two comments map one hash differently).
+
+# restack_load <comments-file> <requests-file> [<head> [<Gate>]]: <comments-file> has the Restack comments
+# of the PR author, one `<time><TAB><first line>` per line; <requests-file> has every gate request,
+# `<Gate><TAB><a><TAB><b><TAB><time>`. A comment counts only when (a) at least one of its gate
+# items has an old range that is a request range of that gate or the new range of an earlier
+# accepted item (a hash matches by prefix), and (b) every mapped commit chains to HEAD (the last
+# new commit of the chain exists and is HEAD or an ancestor of it). Others are ignored. With a
+# <Gate> (Spec, Tests or Code) only the items of that gate count, so a comment without an item
+# for the gate being read maps nothing.
+restack_load() {
+  RS_MAP=""
+  RS_ITEMS=""
+  RS_ERR=""
+  local comments=$1 requests=$2 head=${3:-} only=${4:-} time line seg segs pair k v item_gate a b c d
+  local cand_map cand_items ok accepted rg_re old_re changed=0 pass
+  [ -n "$head" ] || head=$(git rev-parse HEAD 2>/dev/null) || return 0
+  rg_re='^(Spec|Tests|Code): ([0-9a-f]{7,40})\.\.([0-9a-f]{7,40}) -> ([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})$'
+  old_re='^<!-- flow --> Restack: [0-9a-f]{40} -> [0-9a-f]{40}$'
+  local -a ctime=() cmap=() citems=()
+  while IFS=$'\t' read -r time line; do
+    [ -n "$time" ] || continue
+    cand_map=""
+    cand_items=""
+    ok=1
+    accepted=0
+    IFS=';' read -r -a segs <<<"$line"
+    [[ ${segs[0]} =~ $old_re ]] || continue
+    for seg in "${segs[@]:1}"; do
+      seg=${seg# }
+      if [[ $seg == "map: "* ]]; then
+        for pair in ${seg#map: }; do
+          k=${pair%%=*}
+          v=${pair#*=}
+          if [[ $k =~ ^[0-9a-f]{40}$ && $v =~ ^[0-9a-f]{40}$ ]]; then cand_map="$cand_map$k $v"$'\n'; else ok=0; fi
+        done
+      elif [[ $seg =~ $rg_re ]]; then
+        [ -z "$only" ] || [ "${BASH_REMATCH[1]}" = "$only" ] || continue
+        cand_items="$cand_items${BASH_REMATCH[1]} ${BASH_REMATCH[2]} ${BASH_REMATCH[3]} ${BASH_REMATCH[4]} ${BASH_REMATCH[5]} $time"$'\n'
+      fi
+    done
+    [ "$ok" = 1 ] && [ -n "$cand_map" ] || continue
+    ctime+=("$time")
+    cmap+=("$cand_map")
+    citems+=("$cand_items")
+  done <"$comments"
+  # Validate the old ranges in time order (a later comment may chain on an earlier one), then
+  # drop the comments whose commits do not chain to HEAD; repeat while something drops.
+  local -a keep=()
+  local i n=${#ctime[@]}
+  for ((i = 0; i < n; i++)); do keep[i]=1; done
+  for pass in 1 2 3 4 5; do
+    changed=0
+    RS_MAP=""
+    RS_ITEMS=""
+    for ((i = 0; i < n; i++)); do
+      [ "${keep[i]}" = 1 ] || continue
+      accepted=""
+      while read -r item_gate a b c d time; do
+        [ -n "$item_gate" ] || continue
+        if rs_range_known "$item_gate" "$a" "$b" "$requests"; then
+          accepted="$accepted$item_gate $a $b $c $d $time"$'\n'
+        fi
+      done <<<"${citems[i]}"
+      if [ -z "$accepted" ]; then
+        keep[i]=0
+        changed=1
+        continue
+      fi
+      RS_MAP="$RS_MAP${cmap[i]}"
+      RS_ITEMS="$RS_ITEMS$accepted"
+    done
+    # The chain of every kept pair must end at HEAD or an ancestor of it.
+    for ((i = 0; i < n; i++)); do
+      [ "${keep[i]}" = 1 ] || continue
+      while read -r k v; do
+        [ -n "$k" ] || continue
+        v=$(rs_final "$v")
+        if ! git cat-file -e "$v^{commit}" 2>/dev/null || ! git merge-base --is-ancestor "$v" "$head" 2>/dev/null; then
+          keep[i]=0
+          changed=1
+          break
+        fi
+      done <<<"${cmap[i]}"
+    done
+    [ "$changed" = 1 ] || break
+  done
+  RS_MAP=""
+  RS_ITEMS=""
+  for ((i = 0; i < n; i++)); do
+    [ "${keep[i]}" = 1 ] || continue
+    RS_MAP="$RS_MAP${cmap[i]}"
+    while read -r item_gate a b c d time; do
+      [ -n "$item_gate" ] || continue
+      rs_range_known "$item_gate" "$a" "$b" "$requests" && RS_ITEMS="$RS_ITEMS$item_gate $a $b $c $d $time"$'\n'
+    done <<<"${citems[i]}"
+  done
+  RS_MAP=$(printf '%s' "$RS_MAP" | sort -u)
+  # One old hash must not map to two different new hashes.
+  if [ -n "$RS_MAP" ] && [ "$(printf '%s\n' "$RS_MAP" | awk '{ print $1 }' | uniq -d | head -n 1)" != "" ]; then
+    RS_ERR="two Restack comments map $(printf '%s\n' "$RS_MAP" | awk '{ print $1 }' | uniq -d | head -n 1 | cut -c1-7) to different commits"
+  fi
+  return 0
+}
+
+# rs_prefix <x> <y>: succeeds when one hash is a prefix of the other.
+rs_prefix() {
+  case $1 in "$2"*) return 0 ;; esac
+  case $2 in "$1"*) return 0 ;; esac
+  return 1
+}
+
+# rs_range_known <Gate> <a> <b> <requests-file>: the range is a request range of the gate, or the
+# new range of an item accepted so far (two restacks chain).
+rs_range_known() {
+  local g a b ra rb t
+  while IFS=$'\t' read -r g ra rb t; do
+    [ "$g" = "$1" ] || continue
+    rs_prefix "$ra" "$2" && rs_prefix "$rb" "$3" && return 0
+  done <"$4"
+  while read -r g _ _ ra rb _; do
+    [ "$g" = "$1" ] || continue
+    rs_prefix "$ra" "$2" && rs_prefix "$rb" "$3" && return 0
+  done <<<"$RS_ITEMS"
+  return 1
+}
+
+# rs_final <full hash>: follows the map to its last new hash.
+rs_final() {
+  local h=$1 n=0 nxt
+  while [ "$n" -lt 20 ]; do
+    nxt=$(printf '%s\n' "$RS_MAP" | awk -v k="$h" '$1 == k { print $2; exit }')
+    [ -n "$nxt" ] || break
+    h=$nxt
+    n=$((n + 1))
+  done
+  printf '%s\n' "$h"
+}
+
+# rs_resolve <hex, 7-40>: prints the full new hash when the argument is (a prefix of) exactly one
+# old hash of the map. Returns 1 for no match, 2 for an ambiguous prefix.
+rs_resolve() {
+  local keys
+  [ -n "$RS_MAP" ] || return 1
+  keys=$(printf '%s\n' "$RS_MAP" | awk -v p="$1" 'index($1, p) == 1 { print $1 }' | sort -u)
+  [ -n "$keys" ] || return 1
+  [ "$(printf '%s\n' "$keys" | wc -l | tr -d ' ')" = 1 ] || return 2
+  rs_final "$keys"
+}
+
+# commit_of <hash>: the full commit a report, request or log hash means: through the restack map
+# first, then rev-parse. An ambiguous prefix prints nothing and appends a line to $RS_AMBIG_FILE.
+commit_of() {
+  local r rc=0
+  if [[ $1 =~ ^[0-9a-f]{7,40}$ ]]; then
+    r=$(rs_resolve "$1") || rc=$?
+    if [ "$rc" = 0 ]; then
+      printf '%s\n' "$r"
+      return 0
+    elif [ "$rc" = 2 ]; then
+      [ -z "${RS_AMBIG_FILE:-}" ] || printf '%s\n' "$1" >>"$RS_AMBIG_FILE"
+      return 0
+    fi
+  fi
+  git rev-parse --verify -q "$1^{commit}" 2>/dev/null || true
 }

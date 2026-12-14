@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+# Rebases a stacked change onto main after its parent change landed, proves that the branch's
+# own diff did not change, force-pushes with an exact lease and retargets the PR to main.
+# Run by the main agent only (not by a subagent). The one force-push of a change branch.
+# Usage: scripts/flow/restack <parent-old-head>   (the full 40-hex head of the merged parent PR)
+#
+# Guards, in order, all before anything changes: (1) own branch: the current branch is the
+# state block's `change`, the PR head, has upstream origin/<branch>, the PR is open and the
+# branch is neither the parent branch nor main; (2) guard_synced; (3) the argument is an
+# ancestor of the old head (not equal) and the head of exactly one merged parent PR
+# (`gh api commits/<arg>/pulls`; its head ref is the PR base unless that is already main).
+# With a resume file (left by a run that stopped after the push, or was killed) the resume
+# decision runs after (1) and a clean-tree check, before (2) and (3).
+# Then: rebase --onto origin/main <arg>; the own-diff identity proof; push
+# `--force-with-lease=<branch>:<old head> origin HEAD:refs/heads/<branch>` (never --force,
+# never a `+` refspec, never main); the Restack comment (lib.sh restack_load reads it); `gh pr
+# edit --base main` unless the base is main already. Any failure before the push resets the
+# branch to the old head. It does not re-post gate requests and writes no state file: set
+# `base: main` in the state file afterwards.
+# FLOW_STATE_FILE overrides the state file path (tests).
+set -euo pipefail
+# shellcheck source=lib.sh
+. "$(dirname "$0")/lib.sh"
+here=$(cd "$(dirname "$0")" && pwd)
+
+if [ $# -ne 1 ]; then
+  printf '%s: usage: restack <parent-old-head> (one full 40-hex commit)\n' "$(basename "$0")" >&2
+  exit 2
+fi
+arg=$1
+[[ $arg =~ ^[0-9a-f]{40}$ ]] || die "the argument must be a full 40-hex commit hash"
+git rev-parse --verify --end-of-options "$arg^{commit}" >/dev/null 2>&1 || die "$arg is not a commit in this repository"
+
+top=$(git rev-parse --show-toplevel)
+cd "$top"
+state_file=${FLOW_STATE_FILE:-$top/.agents/reports/orchestrator-state.md}
+
+# (1) The own-branch criterion.
+branch=$(guard_branch)
+[ "$branch" != main ] || die "on main"
+pr_info=$(retry gh pr view --json number,headRefName,baseRefName,state --jq '[.number, .headRefName, .baseRefName, .state] | @tsv') || retry_exit "the pull request"
+IFS=$'\t' read -r pr pr_head pr_base pr_state <<<"$pr_info"
+body=$(retry gh pr view "$pr" --json body --jq .body) || retry_exit "the PR description"
+[ "$pr_head" = "$branch" ] || die "the PR head is '$pr_head', the branch is '$branch'"
+[ "$pr_state" = OPEN ] || die "PR #$pr is $pr_state, not open"
+[ "$pr_base" != "$branch" ] || die "the branch $branch is the parent (base) branch of the PR"
+rx_issue='Closes #([0-9]+)'
+[[ $body =~ $rx_issue ]] || die "the PR description has no 'Closes #<issue>'"
+issue=${BASH_REMATCH[1]}
+[ "$(state_get "$state_file" "$issue" change || true)" = "$branch" ] || die "the state file block of issue #$issue is not for the change $branch"
+upstream=$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null) || die "the branch has no upstream, push it first"
+[ "$upstream" = "origin/$branch" ] || die "the upstream is '$upstream', expected origin/$branch"
+
+old=$(git rev-parse HEAD)
+resume=$(git rev-parse --git-path "restack-resume-${branch//\//__}")
+[ -z "$(git status --porcelain --untracked-files=no)" ] || die "uncommitted changes to tracked files, commit or stash them first"
+
+# The comment: old -> new, the per-commit map, one item per approved gate.
+# build_comment <old head> <new head> <new base>
+build_comment() {
+  local o=$1 n=$2 nb=$3 olds news map i status gate label line g_a g_b ma mb items="" req
+  olds=$(git rev-list --reverse "$arg..$o")
+  news=$(git rev-list --reverse "$nb..$n")
+  [ "$(printf '%s\n' "$olds" | wc -l | tr -d ' ')" = "$(printf '%s\n' "$news" | wc -l | tr -d ' ')" ] || return 1
+  map="$arg=$nb"
+  i=0
+  while IFS= read -r ofull; do
+    i=$((i + 1))
+    map="$map $ofull=$(printf '%s\n' "$news" | sed -n "${i}p")"
+  done <<<"$olds"
+  status=$(retry "$here/gate-status" "$pr") || retry_exit "the gate status"
+  for gate in spec tests code; do
+    line=$(printf '%s\n' "$status" | grep "^$gate:" || true)
+    [[ $line == *"approved by"* && $line != *STALE* && $line != *"(not the PR author)"* ]] || continue
+    label=$(gate_label "$gate")
+    req=$(printf '%s\n' "$comments_raw" | grep -F "$label gate: please review" | sort | tail -n 1 || true)
+    [[ $req =~ ([0-9a-f]{7,40})\.\.([0-9a-f]{7,40}) ]] || continue
+    g_a=$(git rev-parse --verify -q "${BASH_REMATCH[1]}^{commit}" || true)
+    g_b=$(git rev-parse --verify -q "${BASH_REMATCH[2]}^{commit}" || true)
+    [ -n "$g_a" ] && [ -n "$g_b" ] || continue
+    ma=$(printf '%s\n' "$map" | tr ' ' '\n' | awk -F= -v k="$g_a" '$1 == k { print $2 }')
+    mb=$(printf '%s\n' "$map" | tr ' ' '\n' | awk -F= -v k="$g_b" '$1 == k { print $2 }')
+    [ -n "$ma" ] && [ -n "$mb" ] || continue
+    items="$items; $label: $g_a..$g_b -> $ma..$mb"
+  done
+  printf '%s Restack: %s -> %s; own diff unchanged (byte-identical, own files); map: %s%s\n' "$MARKER" "$o" "$n" "$map" "$items"
+}
+
+read_comments() {
+  comments_raw=$(retry gh api --paginate "repos/{owner}/{repo}/issues/$pr/comments" \
+    --jq ".[] | select((.body // \"\") | startswith(\"$MARKER\")) | .created_at + \"\\t\" + (.body | split(\"\\n\")[0])") ||
+    retry_exit "the PR comments"
+}
+
+# finish <old head> <new head> <new base>: the Restack comment unless the PR has it, then the retarget.
+finish() {
+  local o=$1 n=$2 nb=$3 text
+  read_comments
+  if printf '%s\n' "$comments_raw" | grep -qF "$MARKER Restack: $o -> $n;"; then
+    echo "the Restack comment for ${n:0:7} is already posted"
+  else
+    text=$(build_comment "$o" "$n" "$nb") || die "the old and the new range differ in length, no Restack comment built"
+    gh pr comment "$pr" --body "$text" >/dev/null || die "the push is done but the Restack comment failed; run restack $arg again to finish"
+  fi
+  if [ "$pr_base" != main ]; then
+    gh pr edit "$pr" --base main >/dev/null || die "the push and the comment are done but 'gh pr edit --base main' failed; run restack $arg again to finish"
+  fi
+  rm -f "$resume"
+  echo "PR #$pr: restacked ${o:0:7} -> ${n:0:7}, base main; set 'base: main' in the state file"
+}
+
+# The resume decision (O18, O21).
+if [ -f "$resume" ]; then
+  r_old=$(sed -n 's/^old=//p' "$resume")
+  r_arg=$(sed -n 's/^arg=//p' "$resume")
+  [ "$r_arg" = "$arg" ] || die "a restack of $r_arg is unfinished (resume file $resume); run it with the same argument"
+  up=$(fetch_upstream) || die "could not fetch the upstream branch"
+  origin_head=$(git rev-parse "$up")
+  if [ "$origin_head" = "$old" ] && [ "$origin_head" != "$r_old" ]; then
+    n=$(git rev-list --count "$arg..$r_old")
+    finish "$r_old" "$old" "$(git rev-parse "HEAD~$n")"
+    exit 0
+  elif [ "$origin_head" = "$r_old" ]; then
+    git reset -q --hard "$r_old"
+    rm -f "$resume"
+    echo "the earlier run stopped before the push; reset to ${r_old:0:7}. Run restack $arg again"
+    exit 0
+  else
+    die "origin/$branch is ${origin_head:0:7}, neither the recorded old head ${r_old:0:7} nor the head ${old:0:7}; nothing changed"
+  fi
+fi
+
+# (2) In sync with origin, (3) the parent.
+guard_synced >/dev/null
+git merge-base --is-ancestor "$arg" "$old" 2>/dev/null || die "the argument ${arg:0:7} is not an ancestor of the head ${old:0:7}"
+[ "$arg" != "$old" ] || die "the argument is the head itself"
+pulls=$(retry gh api --paginate "repos/{owner}/{repo}/commits/$arg/pulls" \
+  --jq ".[] | select(.head.sha == \"$arg\") | [.number, .head.ref, (.merged_at // \"\" | if . == \"\" then \"open\" else \"merged\" end)] | @tsv") ||
+  retry_exit "the pull requests of the parent commit"
+merged=0
+unmerged=0
+while IFS=$'\t' read -r p_num p_ref p_state; do
+  [ -n "$p_num" ] || continue
+  [ "$pr_base" = main ] || [ "$p_ref" = "$pr_base" ] || continue
+  if [ "$p_state" = merged ]; then merged=$((merged + 1)); else unmerged=$((unmerged + 1)); fi
+done <<<"$pulls"
+if [ "$merged" -gt 1 ]; then die "parent PR ambiguous: $merged merged pull requests have ${arg:0:7} as their head"; fi
+if [ "$merged" = 0 ] && [ "$unmerged" -gt 0 ]; then die "parent PR not merged: merge it first, the child would be rebased onto main without it"; fi
+if [ "$merged" = 0 ]; then die "${arg:0:7} is not the head of a parent PR (an earlier own commit would make the rebase drop own commits); parent PR not merged or wrong argument"; fi
+
+# (4) The resume file, then the rebase; any failure before the push resets to the old head.
+reset_to_old() {
+  git rebase --abort >/dev/null 2>&1 || true
+  git reset -q --hard "$old"
+  rm -f "$resume"
+}
+fail_reset() {
+  trap - EXIT INT TERM
+  reset_to_old
+  die "$1; reset to ${old:0:7}, nothing pushed"
+}
+printf 'old=%s\narg=%s\n' "$old" "$arg" >"$resume"
+on_abort() {
+  reset_to_old
+  echo "restack: interrupted or failed before the push; reset to ${old:0:7}" >&2
+}
+trap on_abort EXIT
+trap 'exit 130' INT TERM
+
+git fetch -q origin "+refs/heads/main:refs/remotes/origin/main" || fail_reset "could not fetch origin/main"
+new_base=$(git rev-parse refs/remotes/origin/main)
+[ -z "$(git rev-list --merges "$arg..$old")" ] || fail_reset "a merge commit in the own range ${arg:0:7}..${old:0:7}: rebase --onto would flatten it"
+git rebase --quiet --empty=keep --reapply-cherry-picks --onto "$new_base" "$arg" >/dev/null 2>&1 || fail_reset "the rebase onto origin/main has a conflict"
+new=$(git rev-parse HEAD)
+
+# The own-diff identity proof.
+own_files=()
+while IFS= read -r -d '' f; do own_files+=("$f"); done < <(git diff --name-only --no-renames -z "$arg" "$old")
+[ "$(git rev-list --count "$arg..$old")" = "$(git rev-list --count "$new_base..$new")" ] || fail_reset "the rebase changed the number of commits"
+if [ "${#own_files[@]}" -gt 0 ]; then
+  for f in "${own_files[@]}"; do
+    pre_parent=$(git rev-parse -q --verify "$arg:$f" 2>/dev/null || echo missing)
+    pre_main=$(git rev-parse -q --verify "$new_base:$f" 2>/dev/null || echo missing)
+    [ "$pre_parent" = "$pre_main" ] || fail_reset "own file $f differs between the parent head and origin/main (the parent was squashed with an edit?)"
+  done
+  cmp -s <(git diff --binary --full-index "$arg" "$old" -- "${own_files[@]}") \
+    <(git diff --binary --full-index "$new_base" "$new" -- "${own_files[@]}") ||
+    fail_reset "the own diff is not byte-identical after the rebase"
+  git diff --quiet "$old" "$new" -- "${own_files[@]}" || fail_reset "an own file differs between the old and the new head"
+fi
+read_comments
+build_comment "$old" "$new" "$new_base" >/dev/null || fail_reset "could not build the Restack comment"
+
+# The push: the exact lease on the own branch, nothing else.
+if ! git push --force-with-lease="$branch:$old" origin "HEAD:refs/heads/$branch" >/dev/null 2>&1; then
+  fail_reset "the push was rejected (the lease or the remote)"
+fi
+trap - EXIT INT TERM
+finish "$old" "$new" "$new_base"
