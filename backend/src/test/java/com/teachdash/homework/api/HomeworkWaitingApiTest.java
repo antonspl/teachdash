@@ -166,6 +166,8 @@ class HomeworkWaitingApiTest extends HomeworkReviewApiTest {
 		assertEquals(1, first.get("students").size());
 		assertGroup(first.get("students").get(0), anna.id(), 1);
 		assertEquals(2, second.get("students").size());
+		assertGroup(second.get("students").get(0), anna.id(), 1);
+		assertGroup(second.get("students").get(1), boris.id(), 1);
 		assertEquals(1, third.get("students").size());
 		assertGroup(third.get("students").get(0), boris.id(), 1);
 		assertTrue(fourth.get("students").isArray());
