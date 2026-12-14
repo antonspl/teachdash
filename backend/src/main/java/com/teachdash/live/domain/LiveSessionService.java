@@ -194,6 +194,28 @@ public class LiveSessionService {
 		}
 	}
 
+	/** The state of the teacher's own session that is neither ended nor expired. */
+	public LiveStateResponse readState(UUID teacherId, String id) {
+		UUID sessionId = parse(id);
+		Instant now = clock.instant();
+		SessionRow session = sessions.findByIdAndTeacher(sessionId, teacherId).orElseThrow(ApiException::notFound);
+		if (session.endedAt() != null || !session.startedAt().plus(properties.maxDuration()).isAfter(now)) {
+			throw ApiException.notFound();
+		}
+		return stateOf(sessionId);
+	}
+
+	/** The state of the active session the student takes part in. */
+	public LiveStateResponse readStudentState(UUID studentId) {
+		StudentLiveSessionResponse session = studentSession(studentId).orElseThrow(ApiException::notFound);
+		return stateOf(session.id());
+	}
+
+	private LiveStateResponse stateOf(UUID sessionId) {
+		StateRow row = sessions.findState(sessionId).orElseThrow(ApiException::notFound);
+		return new LiveStateResponse(row.partId(), row.itemId(), row.updatedAt());
+	}
+
 	public Optional<StudentLiveSessionResponse> studentSession(UUID studentId) {
 		Instant cutoff = clock.instant().minus(properties.maxDuration());
 		return sessions.findActiveForStudent(studentId, cutoff);
