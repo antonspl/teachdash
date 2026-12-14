@@ -1,0 +1,35 @@
+# Design
+
+## Context
+
+See proposal.md for why and for the decisions (Clarifications 2 to 11, D1 to D10). #444 provides `live_sessions`, #445 the stream hub (`InProcessLiveEventHub`, `LiveEventListener`, `publish` by audience). Constitution: section 3 (package by feature), section 5 (ids only in logs and events), section 7 (no new dependency), section 8 (a teacher sees only own data; students never learn about other students), section 9 (events carry ids, so any language works; Cyrillic scenarios).
+
+## Goals / Non-Goals
+
+Goals: one shared state per session, set only by the owning teacher, announced to every stream and recoverable by a read or by the first `state` event. Non-goals: the frontend (#507), presence (#447), a student-side "stop following" (a UI choice), several backend instances.
+
+## Decisions
+
+1. Migration V32 (the number is the next free one; Flyway number assigned at merge). `live_sessions` gets `follow_part_id uuid references parts (id) on delete set null`, `focus_item_id uuid references items (id) on delete set null` and `state_updated_at timestamptz`, all nullable. Deleting the focused item clears `focus_item_id`; deleting the part clears `follow_part_id` and, through the cascade of its items, `focus_item_id`. No migration test (only constraints that the scenarios exercise are tested).
+2. The PUT in `LiveSessionService` (one transaction). Role and CSRF come from `SecurityConfig`. The session row is read `FOR UPDATE` scoped to the caller (D2, D1): malformed, unknown or another teacher's id is `ApiException.notFound()`; ended or past `max-duration` is `ApiException.conflict` with the new code `LIVE_SESSION_ENDED`. `end` takes the same row lock through its update, so a racing PUT is 204 before or 409 after (R7-S7). Then the body checks in the order of D1: `itemId` without `partId` is 400 with `ApiException.fields` on `itemId`; a part is looked up with a query that joins `parts` to the session's lesson and teacher (a missing row is 404, which covers malformed, unknown, other lesson and other teacher); an item is looked up with a query that joins `items` to `parts` on the session's lesson and teacher (missing is 404), and an item whose part differs from `partId` is 400 on `itemId`. A malformed uuid in the body is a 404, not a 400. No endpoint moves an item to another part or a part to another lesson, so there is no case where a stored state points outside the lesson.
+3. Writing the state. A same-state PUT (equal `partId` and `itemId` after the checks) returns 204 and writes nothing: no `updatedAt` change, no event (D3). A changed state updates the two columns and `state_updated_at` (the injected `Clock`) and publishes `LiveStateChanged(sessionId, partId, itemId)` through `ApplicationEventPublisher`.
+4. Events. `LiveEventListener` receives `LiveStateChanged` AFTER_COMMIT with no `fallbackExecution`, so a rolled-back PUT sends nothing, and hands it to the hub, which does `publish(sessionId, Audience.ALL, "state-changed", {partId, itemId})` (D5); no stream is told who wrote. The hub records the last state it sent per session (in memory, with the streams) to compare in the delete path; this is the only new hub state. The heartbeat tick is not changed: it never sends `state-changed` (D8).
+5. Deletes (D4). `PartService.delete` and `ItemService.delete` publish `LiveLessonContentDeleted(lessonId, partId or itemId)` with `ApplicationEventPublisher` after their delete (admin deletes go through the same services). A new AFTER_COMMIT listener in `com.teachdash.live.domain` reads the active sessions of that lesson (the existing `ended_at is null` and `started_at` cutoff rule) with their stored state, and for each session whose state differs from the hub's last-sent state sends `state-changed` with the stored values and updates the last-sent state. A delete of another item of the lesson, a session with no open stream, or a lesson with no active session sends nothing. A lesson or course delete cascades the session itself (R6-S6) and needs no event. `state_updated_at` is not touched by a delete (D3).
+6. Reads (R8). `GET /api/teacher/live-sessions/{id}/state` reads the session scoped to the caller with the same active rule as the stream (ended, expired, other teacher's, unknown and malformed ids are one 404, D6); `GET /api/student/live-session/state` uses `findActiveForStudent` and is 404 without a participant row. The response is `{partId, itemId, updatedAt}` with `Cache-Control: no-store` (the existing helper of the live controllers), in `live/api/dto`.
+7. The first `state` event (R4). `LiveState` becomes `{sessionId, lessonId, endedAt, partId, itemId}`; `open()` registers the stream, then reads the stored state from the database and sends `state` on the request thread (D7). A concurrent change that commits between registration and read may produce a `state-changed` with the same value after the `state` event; clients treat the events as idempotent. The hub's last-sent state of a session is set from the same read when it has none, so a later delete comparison starts from what the first stream saw.
+8. Errors and logs. `LIVE_SESSION_ENDED` is added next to the other codes with `ApiException.conflict`. Logs carry the session id and the number of streams only, never part or item ids tied to a name, titles or payload text (section 5). No metric is added.
+9. Tests to extend (D9). `backend/src/test/java/com/teachdash/live/api/LiveEventStreamApiTest.java`: `STATE_KEYS` gets `partId` and `itemId` and R4-S1 and R4-S2 assert both null; `LiveEventClosingApiTest` R6-S8 asserts the two fields by name. These add assertions and remove none; they are listed as a run decision (Clarification 10).
+
+## Test approach
+
+- New tests in `com.teachdash.live.api` use the `SseStream` helper of `com.teachdash.live.support` (HTTP/1.1 client, reader thread, timeouts) and the short test heartbeat. "No `state-changed`" is asserted by reading until the next keepalive after the action, so a missing event is told from a slow one, and a scenario that waits for `state-changed` has no other source than the PUT or the delete because the tick sends none (D8). Setup writes sessions, parts, items and state columns directly; the writes under test use the new endpoint or the existing delete endpoints. R7-S7 runs the PUT and the end from two threads many times.
+- A user whose stream a scenario expects to stay open is never deactivated or removed in that scenario (R7-S8 uses a separate deactivated teacher).
+
+## Flyway migrations
+
+V32: three nullable columns and two foreign keys with `on delete set null` on `live_sessions`. No new dependency.
+
+## Risks
+
+- A delete can race a PUT: the lock on the session row does not cover the part and item rows, so a part deleted between the lookup and the update makes the update fail on the foreign key; the PUT then answers the 404 of an unknown part (the part is gone), and the delete listener sends only when the stored state differs from the last sent.
+- The hub's last-sent state is per process memory; after a restart it is rebuilt from the first `state` read of each stream (decision 7).
