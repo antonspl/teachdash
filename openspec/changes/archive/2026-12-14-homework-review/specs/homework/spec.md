@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R7 The teacher reads a homework with the student's answers and marks its items
-`GET /api/teacher/courses/{courseId}/students/{studentId}/homework/{homeworkId}` SHALL give each item an `answer`, the entry of `answers` R9 (all its properties) or null when unanswered, with `Cache-Control: no-store`. `PUT .../items/{itemId}/state` with `{state}` (`todo`, `done`, `redo`) SHALL set the item state, 204, while the status is `on review`, else 409 `HOMEWORK_NOT_ON_REVIEW`; an item not in the homework is 404 before the body 400. Any other teacher's data gives the one 404.
+`GET .../homework/{homeworkId}` SHALL give each item an `answer`: the student's current answer in any status (no snapshot kept), as the `answers` R9 entry, or null; `no-store`. Only this read carries `answer`; the writes keep the R1 item and read no answers. `PUT .../items/{itemId}/state` with `{state}` (`todo`, `done`, `redo`) SHALL set it, 204, while `on review`, else 409 `HOMEWORK_NOT_ON_REVIEW`; an item not in the homework is 404 before the body 400. Other teachers' data: one 404.
 
 #### Scenario: homework/R7-S1 The read holds each item's answer as the R9 entry, null when unanswered
 - **GIVEN** teacher A with the course "English B1" (instruction "en", target "en"), the student "Anna Smith" assigned to it, a lesson "Greetings" open for her holding the gap-fill items "Cats" (gaps ("cat", "kitty")) and "Dogs" and a voice-recording item "Say hi", a lesson "Birds" holding a gap-fill item with no title (null), an `on review` homework of hers holding the four items with the states `todo`, `done`, `todo` and `todo`, Anna's answers to "Cats" (answered twice, the first reviewed with the comment "Add the article"), to "Say hi" (one audio file) and to the untitled item, none to "Dogs", teacher A's verdict `wrong` on "Cats", and the lesson "Birds" closed for Anna after she answered
@@ -37,6 +37,16 @@
 - **GIVEN** teacher A with a student assigned to a course, an `on review` homework holding a gap-fill item with the gap ("секретныйключ") answered with ["секретныйответ"] and commented "секретныйкомментарий", and the log output being captured
 - **WHEN** teacher A reads the homework and sends the state `done`, and the same requests are refused for an unknown homework
 - **THEN** the responses are 200 and 204 and 404, and the captured log output contains none of "секретныйключ", "секретныйответ" and "секретныйкомментарий", nor the title of the item, and may contain the ids
+
+#### Scenario: homework/R7-S8 A completed homework shows the student's current answer, not the reviewed one
+- **GIVEN** teacher A with a student assigned to a course, a lesson open for them holding the gap-fill item "X", a `completed` homework 1 holding "X" with the state `done`, the student's answer to "X" with the teacher's verdict `correct`, a `new` homework 2 of the same student then given "X" by teacher A, and the student answering "X" again with a different answer
+- **WHEN** teacher A reads homework 1
+- **THEN** it is 200 with the status `completed` and the item "X" with the state `done` and an `answer` that is the new one (equal to the entry of the R9 read, with the result `unchecked`, no verdict and a `previous` holding the verdict `correct`), not the reviewed answer
+
+#### Scenario: homework/R7-S9 The writes of a homework answer with the six R1 properties and no answer, even when a stored answer cannot be read
+- **GIVEN** teacher A with a student assigned to a course, a lesson open for them holding the gap-fill items "Broken", "Fine" and "Extra", the student's answer to "Broken" whose stored item snapshot is damaged so that it cannot be read, and the student's answer to "Fine"
+- **WHEN** teacher A creates a homework holding "Broken", edits that `new` homework with `PATCH` (a title), adds "Fine" to it and removes "Broken" from it
+- **THEN** each response is the success status of R1 or R2 with items of exactly `itemId`, `lessonId`, `lessonTitle`, `type`, `title` and `state` and no `answer`, and the homework stored after each call holds the change (the title, then "Broken" and "Fine", then "Fine" only)
 
 ### Requirement: R8 The teacher returns or completes a homework with an overall comment
 
