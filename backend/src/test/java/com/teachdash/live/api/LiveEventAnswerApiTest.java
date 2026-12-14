@@ -197,6 +197,32 @@ class LiveEventAnswerApiTest extends LiveEventApiTest {
 	}
 
 	@Test
+	@DisplayName("[live-lesson/R5-S4] A new session of the same student after an ended one is announced once")
+	void aNewSessionOfTheSameStudentAfterAnEndedOneIsAnnouncedOnce() {
+		// given teacher A with "Anna", a gap-fill item, a session of "Anna" on the lesson that teacher A has ended, and a new session with "Anna" on the same lesson
+		UUID teacherA = teacher("Teacher A", "a@example.com");
+		Teaching english = teaching(teacherA, "English B1", "Past simple");
+		UUID anna = openStudent(english, "Anna", "anna@example.com");
+		UUID item = gapFillItem(teacherA, english.lesson(), 1);
+		UUID ended = activeSession(english, anna);
+		TestClient teacher = loggedInAs("a@example.com");
+		teacher.post(endPath(ended)).then().statusCode(204);
+		UUID next = activeSession(english, anna);
+		SseStream nextStream = stream(teacher, teacherEvents(next));
+
+		// when "Anna" submits an answer
+		Response submitted = submitAnswer(loggedInAs("anna@example.com"), english.course(), english.lesson(), item,
+				gapAnswer("went"));
+
+		// then the new session's stream receives exactly one answer-saved
+		submitted.then().statusCode(200);
+		nextStream.awaitEvent("state");
+		assertSaved(nextStream.awaitEvent(), anna, item);
+		List<Item> after = nextStream.readFor(heartbeat.multipliedBy(2));
+		assertTrue(eventsOf(after).isEmpty(), after.toString());
+	}
+
+	@Test
 	@DisplayName("[live-lesson/R5-S5] The event of a Russian answer holds ids only")
 	void theEventOfARussianAnswerHoldsIdsOnly() {
 		// given an active session of teacher "Мария Петрова" on the lesson "Падежи и склонения" with "Анна Иванова" and an open teacher stream
