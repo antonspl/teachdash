@@ -124,6 +124,23 @@ public class LiveSessionRepository {
 				.optional();
 	}
 
+	public Optional<SessionRow> findById(UUID id) {
+		return jdbc.sql(SELECT_SESSION + " where id = :id")
+				.param("id", id)
+				.query(LiveSessionRepository::mapSession)
+				.optional();
+	}
+
+	public boolean isParticipant(UUID sessionId, UUID studentId) {
+		return jdbc.sql(
+				"select 1 from live_session_participants where session_id = :sessionId and student_id = :studentId")
+				.param("sessionId", sessionId)
+				.param("studentId", studentId)
+				.query(Integer.class)
+				.optional()
+				.isPresent();
+	}
+
 	/** The teacher's session that is not ended and started after the cutoff. */
 	public Optional<SessionRow> findActiveByTeacher(UUID teacherId, Instant cutoff) {
 		return jdbc.sql(SELECT_SESSION

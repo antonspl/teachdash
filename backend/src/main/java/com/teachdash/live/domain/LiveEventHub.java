@@ -1,0 +1,34 @@
+package com.teachdash.live.domain;
+
+import java.util.UUID;
+
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+/** The only seam of the live event streams; a later multi-instance hub replaces the implementation only. */
+public interface LiveEventHub {
+
+	/** Which streams of a session get an event. */
+	enum Audience {
+		TEACHERS,
+		ALL
+	}
+
+	/** What the hub keeps of a stream; read on the request thread, the HTTP session object is never kept. */
+	record StreamRequest(
+			UUID userId,
+			UUID sessionId,
+			UUID lessonId,
+			boolean student,
+			String httpSessionId,
+			int sessionVersion) {
+	}
+
+	/**
+	 * Reserves one of the user's slots, creates the emitter, sends the first state event and registers the stream.
+	 * Throws a 429 {@code ApiException} when the user is at the cap, before any emitter exists.
+	 */
+	SseEmitter open(StreamRequest request);
+
+	/** Writes the event to the streams of the session on the hub executor. */
+	void publish(UUID sessionId, Audience audience, String type, Object payload);
+}

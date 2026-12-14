@@ -21,6 +21,7 @@ import org.springframework.security.web.context.SecurityContextHolderFilter;
 import com.teachdash.accounts.api.SessionRevocationFilter;
 import com.teachdash.accounts.persistence.UserRepository;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 
 @Configuration(proxyBeanMethods = false)
@@ -53,6 +54,7 @@ class SecurityConfig {
 			UserRepository users) throws Exception {
 		return http
 				.authorizeHttpRequests(requests -> requests
+						.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
 						.requestMatchers("/api/teacher/**").hasRole("TEACHER")
 						.requestMatchers("/api/student/**").hasRole("STUDENT")
