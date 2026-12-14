@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { createItem, deleteItem, listItems, moveItem } from './items'
+import { ApiError } from './client'
+import {
+  createItem,
+  deleteItem,
+  listItems,
+  moveItem,
+  updateItem,
+} from './items'
 
 const fetchMock = vi.fn()
 
@@ -94,4 +101,78 @@ test('an item is deleted with a DELETE and a 204 answer', async () => {
   fetchMock.mockResolvedValue(new Response(null, { status: 204 }))
   await expect(deleteItem('c 1', 'l1', 'p2', '7')).resolves.toBeUndefined()
   expect(lastCall()).toMatchObject({ url: `${base}/7`, method: 'DELETE' })
+})
+
+test('an item is saved with a PATCH of the version, the title and the whole payload, and the saved item is returned', async () => {
+  answer({ ...valid, title: 'Rules', version: 2 })
+  const saved = await updateItem('c 1', 'l1', 'p2', '7', {
+    version: 1,
+    title: 'Rules',
+    payload: { text: 'Use **do/does**.' },
+  })
+  expect(saved).toEqual({ ...valid, id: '7', title: 'Rules', version: 2 })
+  expect(lastCall()).toMatchObject({ url: `${base}/7`, method: 'PATCH' })
+  expect(JSON.parse(lastCall().body)).toEqual({
+    version: 1,
+    title: 'Rules',
+    payload: { text: 'Use **do/does**.' },
+  })
+})
+
+test('an empty title is sent as null, never left out', async () => {
+  answer(valid)
+  await updateItem('c 1', 'l1', 'p2', '7', {
+    version: 3,
+    title: null,
+    payload: { text: 'a' },
+  })
+  const body = JSON.parse(lastCall().body) as Record<string, unknown>
+  expect('title' in body).toBe(true)
+  expect(body).toEqual({ version: 3, title: null, payload: { text: 'a' } })
+})
+
+test.each([
+  [
+    'a validation failure keeps its field errors',
+    400,
+    {
+      status: 400,
+      code: 'VALIDATION_FAILED',
+      errors: [{ field: 'payload.text', code: 'REQUIRED' }],
+    },
+    'VALIDATION_FAILED',
+    [{ field: 'payload.text', code: 'REQUIRED' }],
+  ],
+  [
+    'a version conflict',
+    409,
+    { status: 409, code: 'VERSION_CONFLICT' },
+    'VERSION_CONFLICT',
+    [],
+  ],
+  ['a deleted item', 404, { status: 404, code: 'NOT_FOUND' }, 'NOT_FOUND', []],
+])(
+  'a save that fails rejects with an ApiError: %s',
+  async (_name, status, body, code, fieldErrors) => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/problem+json' },
+      }),
+    )
+    const failure = await updateItem('1', '2', '3', '4', {
+      version: 1,
+      title: null,
+      payload: { text: '' },
+    }).catch((caught: unknown) => caught)
+    expect(failure).toBeInstanceOf(ApiError)
+    expect(failure).toMatchObject({ status, code, fieldErrors })
+  },
+)
+
+test('a save answer that is not an item is rejected', async () => {
+  answer({ saved: true })
+  await expect(
+    updateItem('1', '2', '3', '4', { version: 1, title: null, payload: {} }),
+  ).rejects.toThrow('not an item')
 })

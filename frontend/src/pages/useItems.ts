@@ -182,6 +182,26 @@ export function useItems(
     })
   }
 
+  // A saved item takes the place of the row with its id (its title, payload and version),
+  // with no list request (M20). A part that is not ready or no longer holds the item is left
+  // as it is, and a notice above the rows stays.
+  function replaceItem(partId: string, item: Item) {
+    setState((current) => {
+      const entry = current[partId]
+      if (entry?.status !== 'ready') return current
+      if (!entry.items.some((other) => other.id === item.id)) return current
+      return {
+        ...current,
+        [partId]: {
+          ...entry,
+          items: entry.items.map((other) =>
+            other.id === item.id ? item : other,
+          ),
+        },
+      }
+    })
+  }
+
   // The list of a part again after a move: the rows stay on screen meanwhile; a failure
   // keeps them under the notice with "Try again" (R3-S12). `gone` leaves the notice of the
   // gone item above the rows once the list is back (R3-S13). A 404 ('notFound') tells the
@@ -253,6 +273,7 @@ export function useItems(
     retry,
     placeEmpty,
     append,
+    replaceItem,
     reload,
     remove,
     partOfItem,
