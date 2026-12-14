@@ -59,7 +59,7 @@ public class LiveSessionRepository {
 				where teacher_id = :teacherId and ended_at is null
 				  and started_at <= :cutoff
 				""")
-				.param("seconds", (double) maxDuration.toSeconds())
+				.param("seconds", maxDuration.toMillis() / 1000.0)
 				.param("teacherId", teacherId)
 				.param("cutoff", Timestamp.from(now.minus(maxDuration)))
 				.update();
@@ -143,7 +143,7 @@ public class LiveSessionRepository {
 				where id = :id and teacher_id = :teacherId
 				""")
 				.param("now", Timestamp.from(now))
-				.param("seconds", (double) maxDuration.toSeconds())
+				.param("seconds", maxDuration.toMillis() / 1000.0)
 				.param("id", id)
 				.param("teacherId", teacherId)
 				.update();
