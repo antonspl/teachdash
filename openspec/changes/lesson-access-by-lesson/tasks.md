@@ -2,10 +2,10 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Add stubs so the tests compile and fail at their THEN step: the `GET` in `LessonAccessController` returning 501 (STUB), and empty `listStudents` stubs in `LessonAccessService` and `LessonAccessRepository` (STUB). Verify with `./gradlew compileTestJava`. List the stubs (temporary) in the PR description
-- [ ] 1.2 Add a `TestClient` call for the endpoint and test setup of students and access rows (not through the endpoint under test)
-- [ ] 1.3 Write tests for lesson-access R4-S1 to R4-S6, one per scenario, with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; verify each fails at its THEN step
-- [ ] 1.4 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test fails at its THEN step, not in setup, and every scenario ID has a test
+- [x] 1.1 Add stubs so the tests compile and fail at their THEN step: the `GET` in `LessonAccessController` returning 501 (STUB), and empty `listStudents` stubs in `LessonAccessService` and `LessonAccessRepository` (STUB). Verify with `./gradlew compileTestJava`. List the stubs (temporary) in the PR description
+- [x] 1.2 Add a `TestClient` call for the endpoint and test setup of students and access rows (not through the endpoint under test)
+- [x] 1.3 Write tests for lesson-access R4-S1 to R4-S6, one per scenario, with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; verify each fails at its THEN step
+- [x] 1.4 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test fails at its THEN step, not in setup, and every scenario ID has a test
 
 ## 2. Test review
 

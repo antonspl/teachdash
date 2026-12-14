@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import com.teachdash.lessonaccess.domain.LessonAccessItem;
+import com.teachdash.lessonaccess.domain.LessonAccessStudent;
 
 @Repository
 public class LessonAccessRepository {
@@ -81,5 +82,10 @@ public class LessonAccessRepository {
 							openedAt == null ? null : openedAt.toInstant());
 				})
 				.list();
+	}
+
+	// STUB (lesson-access-by-lesson, temporary): pass 2 adds the query.
+	public List<LessonAccessStudent> findStudentsWithAccess(UUID courseId, UUID lessonId) {
+		return List.of();
 	}
 }

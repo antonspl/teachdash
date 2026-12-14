@@ -59,6 +59,12 @@ public class LessonAccessService {
 		return access.findLessonsWithAccess(courseId, studentId);
 	}
 
+	// STUB (lesson-access-by-lesson, temporary): pass 2 checks course and lesson, then reads the students.
+	@Transactional(readOnly = true)
+	public List<LessonAccessStudent> listStudents(UUID teacherId, UUID courseId, UUID lessonId) {
+		return List.of();
+	}
+
 	private void lockAndCheck(UUID teacherId, UUID courseId, UUID studentId, UUID lessonId) {
 		// Teacher row before course row, so lock orders cannot cycle.
 		users.findActiveByIdForUpdate(teacherId)

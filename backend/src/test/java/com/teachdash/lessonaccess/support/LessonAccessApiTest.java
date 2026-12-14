@@ -37,6 +37,14 @@ public abstract class LessonAccessApiTest extends ApiTest {
 		return "/api/teacher/courses/" + courseId + "/students/" + studentId + "/lessons";
 	}
 
+	protected static String studentsPath(Object courseId, Object lessonId) {
+		return "/api/teacher/courses/" + courseId + "/lessons/" + lessonId + "/students";
+	}
+
+	protected static Response listStudents(TestClient client, Object courseId, Object lessonId) {
+		return client.get(studentsPath(courseId, lessonId));
+	}
+
 	/** Calls the open endpoint; a client built with withoutCsrfHeader() sends no CSRF token. */
 	protected static Response open(TestClient client, Object courseId, Object studentId, Object lessonId) {
 		return client.put(accessPath(courseId, studentId, lessonId));
