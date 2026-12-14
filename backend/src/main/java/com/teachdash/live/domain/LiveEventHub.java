@@ -42,6 +42,12 @@ public interface LiveEventHub {
 	 */
 	void stateChanged(UUID sessionId);
 
+	/**
+	 * On the hub executor: finds the active sessions of the lesson, whose stored state a deleted part or item may
+	 * have cleared, and runs {@link #stateChanged} for each.
+	 */
+	void lessonContentDeleted(UUID lessonId);
+
 	/** On the hub executor: sends ended to every stream of the session, then completes them. */
 	void sessionEnded(UUID sessionId, Instant endedAt);
 }

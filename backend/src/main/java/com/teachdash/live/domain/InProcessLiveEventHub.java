@@ -192,10 +192,10 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	public void stateChanged(UUID sessionId) {
 		scheduler.execute(() -> {
 			try {
-				if (!streams.containsKey(sessionId)) {
+				LastSent last = lastSentOfOpen(sessionId);
+				if (last == null) {
 					return;
 				}
-				LastSent last = lastSent.computeIfAbsent(sessionId, id -> new LastSent());
 				LiveFollowState state;
 				synchronized (last) {
 					state = readState(sessionId);
@@ -212,6 +212,29 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		});
 	}
 
+	/** The last sent state of a session, created only while it has an open stream; null otherwise. */
+	private LastSent lastSentOfOpen(UUID sessionId) {
+		LastSent[] result = { null };
+		streams.computeIfPresent(sessionId, (id, open) -> {
+			result[0] = lastSent.computeIfAbsent(id, key -> new LastSent());
+			return open;
+		});
+		return result[0];
+	}
+
+	@Override
+	public void lessonContentDeleted(UUID lessonId) {
+		scheduler.execute(() -> {
+			try {
+				Instant cutoff = clock.instant().minus(properties.maxDuration());
+				liveSessions.findActiveSessionIdsForLesson(lessonId, cutoff).forEach(this::stateChanged);
+			}
+			catch (Exception e) {
+				log.warn("Live content-deleted event failed for lesson {}: {}", lessonId, e.getClass().getSimpleName());
+			}
+		});
+	}
+
 	private LiveFollowState readState(UUID sessionId) {
 		return liveSessions.findState(sessionId)
 				.map(row -> new LiveFollowState(row.partId(), row.itemId()))
@@ -221,7 +244,10 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	/** Runs on the stream's own queue: reads the stored state and writes the first event. */
 	private void sendFirstState(Stream stream) {
 		StreamRequest request = stream.request;
-		LastSent last = lastSent.computeIfAbsent(request.sessionId(), id -> new LastSent());
+		LastSent last = lastSentOfOpen(request.sessionId());
+		if (last == null) {
+			return;
+		}
 		LiveFollowState state;
 		synchronized (last) {
 			state = readState(request.sessionId());

@@ -1,5 +1,6 @@
 package com.teachdash.live.domain;
 
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -164,10 +165,22 @@ public class LiveSessionService {
 			sessions.updateState(sessionId, partId, itemId, now.truncatedTo(ChronoUnit.MILLIS));
 		}
 		catch (DataIntegrityViolationException e) {
+			if (!isForeignKeyViolation(e)) {
+				throw e;
+			}
 			throw ApiException.notFound();
 		}
 		log.info("Live session {} state changed", sessionId);
 		events.publishEvent(new LiveStateChanged(sessionId));
+	}
+
+	private static boolean isForeignKeyViolation(Throwable error) {
+		for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+			if (cause instanceof SQLException sql && "23503".equals(sql.getSQLState())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** A key must be present and be a string or null. */
