@@ -141,6 +141,110 @@ const сумма = числа.reduce((итог, число) => итог + чис
     lang: 'en',
     text: '1. gypsy jug\n2. $$\\frac{a}{b}$$\n3. Ёлка Йод',
   },
+  // Shot 2 of ui-formula-block: the display formula next to every other block, the multi-line
+  // forms whose lines start with `- ` or `#`, and the forms that stay inline or text.
+  formulaBlocks: {
+    lang: 'en',
+    text: String.raw`## Ёлка and the gypsy jug
+
+$$\frac{a}{b}$$
+
+${'```'}js
+const jug = 'gypsy'
+${'```'}
+
+$$\sum_{i=1}^{n} i^2$$
+
+| Ёлка | Йод |
+|--|--|
+| gypsy | jug |
+
+$$E = mc^2$$
+
+---
+
+$$a^2 + b^2 = c^2$$
+$$\frac{a}{b} + \frac{c}{d}$$
+
+> $$\frac{a}{b}$$
+> gypsy jug Ёлка Йод
+>
+> $$x^2$$
+
+gypsy jug
+$$
+\def\sq#1{
+#1^2}
+\sq{(a - b)} = \sq{a}
+- 2ab + \sq{b}
+$$
+Ёлка Йод
+
+$$\begin{aligned}
+a &= b \\
+- c &= d
+\end{aligned}$$
+
+$$\frac{a}{b}$$ gypsy jug
+
+$$\frac{a}{b}
+Ёлка Йод stays text.
+`,
+  },
+  // Shot 3 of ui-formula-block: the display formula in tight, loose and nested lists.
+  formulaLists: {
+    lang: 'en',
+    text: String.raw`A tight list:
+
+1. $$\frac{a}{b}$$
+2. gypsy jug
+3. $$x^2$$
+4. Ёлка Йод
+5. $$\frac{c}{d}$$
+
+A loose list:
+
+- $$\frac{a}{b}$$
+  gypsy jug
+
+- gypsy jug
+
+  $$x^2$$
+
+  Ёлка Йод
+
+- Ёлка Йод
+  $$\frac{c}{d}$$
+
+A formula followed by a nested list:
+
+- gypsy jug
+- $$\frac{a}{b}$$
+  - Ёлка Йод
+- three
+
+A formula after a nested list:
+
+- gypsy jug
+  - Ёлка Йод
+  $$\frac{a}{b}$$
+- three
+
+A nested formula under a loose parent:
+
+- gypsy jug
+
+  - $$a$$
+- Ёлка Йод
+
+The list ends with its formula:
+
+- gypsy jug
+- $$\frac{a}{b}$$
+
+Ёлка Йод after the list.
+`,
+  },
 }
 
 const copy = {
