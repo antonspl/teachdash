@@ -13,7 +13,7 @@
 
 - [x] 3.1 `LiveEventHub` and its in-process implementation, the hub scheduler, `LiveEventController` for both streams with the access checks, the cap and the first `state`, `SecurityConfig` ASYNC permit and the `ApiExceptionHandler` guard (design decisions 2 to 6 and 8). Done when the scenarios of R4 pass.
 - [x] 3.2 `AnswerSaved` and `LiveSessionEnded` events, the AFTER_COMMIT listener, the participant-on-lesson query and the delivery to the teacher streams (design decision 7). Done when the scenarios of R5 pass.
-- [ ] 3.3 The tick checks, closing rules, the 429 cap and the reconnect (design decisions 5, 6 and 9). Done when the scenarios of R6 pass.
+- [x] 3.3 The tick checks, closing rules, the 429 cap and the reconnect (design decisions 5, 6 and 9). Done when the scenarios of R6 pass.
 - [ ] 3.4 Full backend test suite is green; `./gradlew spotlessApply` has been run; no name, answer or event payload is in any log call of the new code.
 
 ## Workflow follow-up
