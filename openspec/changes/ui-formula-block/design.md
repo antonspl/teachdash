@@ -275,6 +275,7 @@ Crops (20rem container, the formula focused unless stated):
 10. Block formula error `$$\frac{1}{$$` between `gypsy jug` and `Ёлка Йод`, focused. Reason: the error state of the block.
 11. Inline fallback, unfocused: a sentence, a heading, emphasis and a table cell, each holding `$$\frac{a}{b}$$`. Reason: F1-F5 identical to `$...$`. "Before" crop: the existing `content-display-formula-inline-text-focused.png`.
 12. vr-8 F20 input with the link focused by Tab. Reason: a kept link with an inline formula and its cue (Q4). "Before" crop: the existing `content-formula-link-dropped-focused.png`.
-13. `- $$\frac{a}{b}$$` as the whole text on the sunken host (`?lang=en&sample=text&text=- $$\frac{a}{b}$$&host=sunken&width=narrow`), focused. Reason: P2, the `--space-block` that `flow-root` on the root (D8) keeps inside the root at the top and the bottom of the content, seen against the sunken box.
+13. `- $$\frac{a}{b}$$` as the whole theory text on the lesson page (teacher account, the item selected), focused; the crop is the editor pane's sunken `.box` plus 20 px, so its edges are in the frame (visual-reviewer-1 F3). Reason: P2, the `--space-block` that `flow-root` on the root (D8) keeps inside the root at the top and the bottom of the content, seen against the sunken box.
+14. The F20 text and `[the $a$ link](https://example.com)`, unfocused (`content-formula-link.png`, visual-reviewer-1 F4). Reason: the rest look of a link whose label holds a formula (D9), for `$$...$$` and `$...$`, with no ring over the cue.
 
 Remove `content-display-formula-inline-text-focused.png` and `content-formula-link-dropped-focused.png` from the final set: they show behaviour that no longer exists.
