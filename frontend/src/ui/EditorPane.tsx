@@ -48,16 +48,18 @@ export type EditorView =
       // (the UI language when the course request failed).
       lang: string
       draft: EditorDraft
+      // A Save of this item is in flight: "Save" shows "Saving…" and "Discard" is disabled.
+      saving?: boolean
     }
 
 // The actions of the head: "Up" and "Down" move the item, "Delete" opens the page's dialog.
 // The page reads the buttons through the refs to give focus (R3-S8, R3-S9, R3-S15). The
-// form's: `onSave` is its submit (not called while the type's Editor is busy), `onDiscard`
-// the footer's "Discard", given the pressed button.
+// form's: `onSave` is its submit, given the form (not called while the type's Editor is busy
+// or a Save runs), `onDiscard` the footer's "Discard", given the pressed button.
 export type EditorActions = {
   onMove?: (direction: 'up' | 'down') => void
   onDelete?: () => void
-  onSave?: () => void
+  onSave?: (form: HTMLFormElement) => void
   onDiscard?: (opener: HTMLButtonElement) => void
   registerUp?: (element: HTMLButtonElement | null) => void
   registerDown?: (element: HTMLButtonElement | null) => void
@@ -172,12 +174,14 @@ function ItemForm({
   entry,
   draft,
   lang,
+  saving,
   actions,
   titleRef,
 }: {
   entry: AnyItemTypeEntry
   draft: EditorDraft
   lang: string
+  saving: boolean
   actions: EditorActions
   titleRef?: Ref<HTMLInputElement>
 }) {
@@ -207,7 +211,7 @@ function ItemForm({
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
-        if (!busy) actions.onSave?.()
+        if (!busy && !saving) actions.onSave?.(event.currentTarget)
       }}
     >
       <TextInput
@@ -227,6 +231,7 @@ function ItemForm({
       <EditorFooter
         unsaved={draft.unsaved}
         editorBusy={busy}
+        saving={saving}
         onDiscard={actions.onDiscard}
       />
     </form>
@@ -288,6 +293,7 @@ export function EditorPane({
               entry={entry}
               draft={view.draft}
               lang={view.lang}
+              saving={view.saving ?? false}
               actions={actions}
               titleRef={titleRef}
             />

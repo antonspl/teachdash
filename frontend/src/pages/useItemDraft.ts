@@ -27,7 +27,15 @@ export type ItemDraft = {
   setPayload: (payload: unknown) => void
   // The draft becomes the saved state again (a confirmed Discard, "Load saved version").
   discard: () => void
+  // A Save of this item answered 200 with `answer` for the request that sent `sent`: `base`
+  // becomes the answered item; the draft becomes the answered values (the title as the
+  // backend normalised it) when it still equals what was sent, else it stays, still unsaved
+  // (typed while the Save ran, R8-S6).
+  saved: (answer: Item, sent: SentDraft) => void
 }
+
+// The title and payload a Save sent.
+export type SentDraft = { title: string | null; payload: unknown }
 
 // An empty Title field is no title; the text is not trimmed (the backend normalises it).
 export function normaliseTitle(title: string): string | null {
@@ -152,5 +160,22 @@ export function useItemDraft(
         ...state,
         draft: { title: state.base.title ?? '', payload: state.base.payload },
       })),
+    saved: (answer, sent) =>
+      update((state) => {
+        const unchanged =
+          normaliseTitle(state.draft.title) === sent.title &&
+          jsonEqual(state.draft.payload, sent.payload)
+        return {
+          itemId: state.itemId,
+          base: {
+            title: answer.title,
+            payload: answer.payload,
+            version: answer.version,
+          },
+          draft: unchanged
+            ? { title: answer.title ?? '', payload: answer.payload }
+            : state.draft,
+        }
+      }),
   }
 }
