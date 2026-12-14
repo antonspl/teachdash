@@ -19,8 +19,8 @@ create table live_session_participants (
     student_id uuid not null,
     lesson_id  uuid not null,
     primary key (session_id, student_id),
-    foreign key (course_id, student_id, lesson_id)
-        references lesson_access (course_id, student_id, lesson_id) on delete cascade
+    foreign key (student_id, course_id, lesson_id)
+        references lesson_access (student_id, course_id, lesson_id) on delete cascade
 );
 create index live_session_participants_access_idx
-    on live_session_participants (course_id, student_id, lesson_id);
+    on live_session_participants (student_id, course_id, lesson_id);
