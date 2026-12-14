@@ -84,8 +84,25 @@ public class LessonAccessRepository {
 				.list();
 	}
 
-	// STUB (lesson-access-by-lesson, temporary): pass 2 adds the query.
 	public List<LessonAccessStudent> findStudentsWithAccess(UUID courseId, UUID lessonId) {
-		return List.of();
+		return jdbc.sql("""
+				select u.id, u.name, a.opened_at
+				from course_assignments ca
+				join users u on u.id = ca.student_id
+				left join lesson_access a
+				  on a.course_id = ca.course_id and a.student_id = ca.student_id and a.lesson_id = :lessonId
+				where ca.course_id = :courseId
+				order by u.name collate "und-x-icu", u.id
+				""")
+				.param("courseId", courseId)
+				.param("lessonId", lessonId)
+				.query((rs, rowNum) -> {
+					Timestamp openedAt = rs.getTimestamp("opened_at");
+					return new LessonAccessStudent(
+							rs.getObject("id", UUID.class),
+							rs.getString("name"),
+							openedAt == null ? null : openedAt.toInstant());
+				})
+				.list();
 	}
 }
