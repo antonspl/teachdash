@@ -42,6 +42,7 @@ import {
 import { BuilderBody, Page } from '../ui/Page'
 import { ItemPicker, useItemPicker } from '../ui/ItemPicker'
 import { ItemsBody } from '../ui/ItemRows'
+import { useLeaveGuardRegistration } from '../ui/LeaveGuard'
 import { LiveStatus } from '../ui/LiveStatus'
 import { AddPartRow, PartHead, PartList } from '../ui/PartOutline'
 import { StatusMessage } from '../ui/StatusMessage'
@@ -787,9 +788,11 @@ function LessonView({
   // request holds it, and the press is ignored), with the panel locked and busy. The payload
   // is the registry entry's `initialPayload` for the content language (the theory placeholder
   // is in the UI language and is stored as data). On success the item is the last of its
-  // part and is selected (the new item wins over a row chosen meanwhile, R2-S26);
-  // on failure the panel stays with its banner and focus returns to the pressed entry. A 404
-  // reloads the parts list under the guard; a part gone leaves with its picker (R2-S27).
+  // part and is selected (the new item wins over a row chosen meanwhile, R2-S26), unless the
+  // item open then has unsaved changes (also in the gone state): it stays open with its draft
+  // and focus where it was, and the new item is only placed and announced (M26). On failure
+  // the panel stays with its banner and focus returns to the pressed entry. A 404 reloads the
+  // parts list under the guard; a part gone leaves with its picker (R2-S27).
   async function pickType(
     partId: string,
     type: string,
@@ -841,6 +844,7 @@ function LessonView({
     reveal.markAction(partId)
     pickers.finish()
     setAnnouncement(t('items.created'))
+    if (openItemUnsaved()) return
     const params = new URLSearchParams(location.search)
     params.set('item', created.id)
     focusItem.current = { id: created.id, on: 'title' }
@@ -1084,9 +1088,20 @@ function LessonView({
   // for the page's selection) and pushing below it (Back leaves the editor view). From 64rem
   // the page focuses the row itself, since Safari and Firefox on macOS do not focus a
   // clicked button (programmatic: a click shows no ring).
+  // Another item while the open one has unsaved changes asks "Discard changes?" first, with
+  // the row as the opener; the open item's own row asks nothing (R8-S22).
   function chooseItem(item: Item, row: HTMLButtonElement) {
     // On phones a row press during a create is ignored: the view stays on the outline, so a
     // failure shows its banner and focus there (R2-S26). From 64rem it only selects.
+    if (!wide && pickers.busy) return
+    if (item.id === selectedItemId) {
+      selectItem(item, row)
+      return
+    }
+    leaveItem(() => latestActions.current?.selectItem(item, row), row)
+  }
+
+  function selectItem(item: Item, row: HTMLButtonElement) {
     if (!wide && pickers.busy) return
     setMoveFailedFor(undefined)
     const params = new URLSearchParams(location.search)
@@ -1178,15 +1193,33 @@ function LessonView({
   })
 
   // The "Discard changes?" dialog of the open item (design.md decision 6): the control that
-  // opened it and what "Discard changes" then does. It closes when the selection changes.
+  // opened it and what "Discard changes" then does. It closes when the selection changes. One
+  // dialog serves "Discard", "Load saved version" and every guarded way out (`ask`).
   const [discarding, setDiscarding] = useState<{
     itemId: string
-    opener: HTMLElement
+    opener: HTMLElement | null
     proceed: () => void
   }>()
   if (discarding && discarding.itemId !== selectedItemId) {
     setDiscarding(undefined)
   }
+  // The dialog as last asked or rendered: a second press while it is open asks no second
+  // question and keeps the first `proceed`.
+  const discardingNow = useRef(discarding)
+  useLayoutEffect(() => {
+    discardingNow.current = discarding
+  })
+  // What a confirmed "Discard changes" does, run once the dialog has closed and handed focus
+  // back to its opener, so the leave's own focus (the picker's entry, the outline's row) comes
+  // after it.
+  const confirmed = useRef<() => void>(undefined)
+  // The functions of the latest render, for a leave confirmed after the address or the width
+  // changed under the dialog.
+  const latestActions = useRef<{
+    selectItem: typeof selectItem
+    backToOutline: typeof backToOutline
+    openPickerDiscarding: typeof openPickerDiscarding
+  }>(undefined)
   // Focus when the dialog's opener has left the page (the window crossed 64rem, so the pane
   // was rebuilt): the Title input, else the editor's heading, never <body> (R8-S11).
   const [editorFallback] = useState<RefObject<HTMLElement | null>>(() => ({
@@ -1194,21 +1227,71 @@ function LessonView({
       return titleInput.current ?? editorHeading.current
     },
   }))
+  // Asks "Discard changes?" about the open item: `proceed` runs once "Discard changes" is
+  // confirmed; "Keep editing" and Escape return focus to `opener`, else to `editorFallback`
+  // (R8-S11). Only a confirmed Discard or "Load saved version" focuses the Title input; a
+  // confirmed leave puts focus where that leave does (M12). Also what the rail and the tree ask
+  // through the guard (design.md decision 6).
+  function ask(proceed: () => void, opener: HTMLElement | null) {
+    const draft = itemDraft
+    if (draft === undefined) {
+      proceed()
+      return
+    }
+    if (discardingNow.current) return
+    const next = { itemId: draft.itemId, opener, proceed }
+    discardingNow.current = next
+    setDiscarding(next)
+  }
+
+  // A guarded way out of the open item (a row press, "Add item", the phone back button): asks
+  // while it has unsaved changes, also in the gone state (R8-S19), else leaves at once. Until a
+  // Save answers 200 the changes stay unsaved, so a leave during a Save asks too (M25).
+  function leaveItem(proceed: () => void, opener: HTMLElement | null) {
+    if (itemDraft?.unsaved) ask(proceed, opener)
+    else proceed()
+  }
+
+  useLeaveGuardRegistration(itemDraft?.unsaved === true, ask)
+
+  // Whether the item open now (the latest `?item`) has unsaved changes: a create answering 201
+  // then leaves it open (R2-S26).
+  function openItemUnsaved() {
+    const selected = new URLSearchParams(latestLocation.current.search).get(
+      'item',
+    )
+    const draft = latestDraft.current
+    return selected !== null && draft?.itemId === selected && draft.unsaved
+  }
+
+  // The open item's draft goes back to the saved version, with its errors and conflict banner.
+  function dropDraft(draft: NonNullable<typeof itemDraft>) {
+    draft.discard()
+    setSaveErrors(undefined)
+    endConflict()
+  }
+
+  // "Add item" asked "Discard changes?" and it was confirmed: the draft goes and the picker
+  // opens, so no dialog ever sits over an open picker (M24, R8-S23). A request that started
+  // meanwhile holds the page, and nothing happens.
+  function openPickerDiscarding(partId: string) {
+    if (moveLocked()) return
+    if (itemDraft) dropDraft(itemDraft)
+    pickers.propsFor(partId).onOpenChange(true)
+  }
+  useLayoutEffect(() => {
+    latestActions.current = { selectItem, backToOutline, openPickerDiscarding }
+  })
+
   // "Discard": asks first; "Discard changes" returns the form to the saved version and puts
   // focus on the Title input, sending nothing (R8-S10 to R8-S12).
   function onDiscard(opener: HTMLButtonElement) {
     const draft = itemDraft
     if (!draft?.unsaved) return
-    setDiscarding({
-      itemId: draft.itemId,
-      opener,
-      proceed: () => {
-        draft.discard()
-        setSaveErrors(undefined)
-        endConflict()
-        pendingFocus.current = () => editorFallback.current?.focus()
-      },
-    })
+    ask(() => {
+      dropDraft(draft)
+      pendingFocus.current = () => editorFallback.current?.focus()
+    }, opener)
   }
 
   // The conflict banner goes; a list request still running for it only updates the rows.
@@ -1297,9 +1380,7 @@ function LessonView({
     const draft = itemDraft
     if (!draft || items.busy() || conflict?.itemId !== draft.itemId) return
     const proceed = () => {
-      draft.discard()
-      setSaveErrors(undefined)
-      endConflict()
+      dropDraft(draft)
       pendingFocus.current = () => editorFallback.current?.focus()
     }
     // Nothing typed differs from the saved version: nothing is lost, so nothing is asked.
@@ -1307,7 +1388,7 @@ function LessonView({
       proceed()
       return
     }
-    setDiscarding({ itemId: draft.itemId, opener, proceed })
+    ask(proceed, opener)
   }
 
   // Whether the open item `itemId` takes the gone state when it is found gone: it has unsaved
@@ -1555,6 +1636,15 @@ function LessonView({
       if (document.activeElement === document.body) heading.current?.focus()
     }
   }, [drawerOpen, drawerBand])
+
+  // A confirmed "Discard changes" acts once the dialog has closed (its cleanup has returned
+  // focus to the opener), before the focus that waits below.
+  useEffect(() => {
+    const proceed = confirmed.current
+    if (proceed === undefined || discarding) return
+    confirmed.current = undefined
+    proceed()
+  })
 
   // Focus that waits for the render of the state it follows.
   useEffect(() => {
@@ -1822,7 +1912,12 @@ function LessonView({
               ? {
                   label: courseName,
                   target: title,
-                  onClick: backToOutline,
+                  // With unsaved changes it asks first (R8-S26).
+                  onClick: (event) =>
+                    leaveItem(
+                      () => latestActions.current?.backToOutline(),
+                      event.currentTarget,
+                    ),
                   avoidBelow: body,
                 }
               : {
@@ -2034,6 +2129,18 @@ function LessonView({
                                 // A running item request or part move holds the page: a
                                 // picker does not open meanwhile (R3-S10, R3-S26).
                                 if (open && moveLocked()) return
+                                // With unsaved changes it asks before the picker opens, and
+                                // "Keep editing" returns to this "Add item" (M24, R8-S23).
+                                if (open && itemDraft?.unsaved) {
+                                  ask(
+                                    () =>
+                                      latestActions.current?.openPickerDiscarding(
+                                        part.id,
+                                      ),
+                                    addItems.get(part.id) ?? null,
+                                  )
+                                  return
+                                }
                                 pickers.propsFor(part.id).onOpenChange(open)
                               }}
                               onPick={(type, entry) =>
@@ -2200,8 +2307,8 @@ function LessonView({
             fallbackFocus={editorFallback}
             onCancel={() => setDiscarding(undefined)}
             onConfirm={() => {
+              confirmed.current = discarding.proceed
               setDiscarding(undefined)
-              discarding.proceed()
             }}
           />
         ) : null}

@@ -23,6 +23,7 @@ import {
   type PayloadErrors,
 } from '../items/registry'
 import { theoryEntry } from '../items/theory/entry'
+import { waitForFocus } from '../test-focus'
 import { setWide } from '../test-viewport'
 
 // The item editor of the lesson page (web-content-items R7, R8): the page with the backend
@@ -307,11 +308,14 @@ test("[web-content-items/R7-S1] The picker lists the registered types in order, 
   ])
 })
 
-// Started in group 2 of #119; task 5.1 adds "no question" when leaving and covers it.
+// Group 2 of #119; task 5.1 added "no question" when leaving.
 test('[web-content-items/R7-S3] A type with no entry keeps the "Other" row and its pane shows the head alone', async () => {
   for (const payload of [{ text: 'Fill in' }, {}]) {
     // given an item of the type `gap-fill`, with a text and in a second run with none
-    backend([item('g1', 'gap-fill', payload)])
+    backend([
+      item('g1', 'gap-fill', payload),
+      item('t1', 'theory', { text: 'Hello' }, { position: 2 }),
+    ])
     open('?item=g1')
 
     // when its row is shown and chosen
@@ -342,6 +346,30 @@ test('[web-content-items/R7-S3] A type with no entry keeps the "Other" row and i
     expect(within(pane()).getAllByRole('heading')).toHaveLength(1)
     // and nothing sends a PATCH
     expect(writes()).toEqual([])
+
+    // and closing or reloading the tab, "Add item" and choosing another item ask nothing
+    const unload = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(unload)
+    expect(unload.defaultPrevented).toBe(false)
+    const add = screen.getByRole('button', { name: en.items.add })
+    fireEvent.click(add)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(add.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(add)
+    fireEvent.click((await rows())[1])
+    await waitFor(() => expect(textArea().value).toBe('Hello'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    // and so does leaving the page through the rail
+    fireEvent.click((await rows())[0])
+    await within(pane()).findByRole('heading', {
+      level: 2,
+      name: en.items.types.other.full,
+    })
+    fireEvent.click(screen.getByRole('link', { name: en.rail.courses }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Item' })).toBeNull(),
+    )
     cleanup()
   }
 })
@@ -378,8 +406,8 @@ test("[web-content-items/R7-S4] The pane renders the entry's Editor with the con
   expect(note().textContent).toBe(en.items.editor.note.unsaved)
 })
 
-// Started in group 2 of #119, with the PATCH of the second press from task 3.1; task 5.1
-// adds the "Discard changes?" of the second run and covers it.
+// Group 2 of #119, with the PATCH of the second press from task 3.1 and the "Discard
+// changes?" of the second run from task 5.1.
 test('[web-content-items/R7-S5] onBusy holds Save until the Editor is ready, and ends with the item', async () => {
   // given the `stub` item with unsaved changes
   const patched: unknown[] = []
@@ -463,9 +491,15 @@ test('[web-content-items/R7-S5] onBusy holds Save until the Editor is ready, and
   fireEvent.click(within(pane()).getByRole('button', { name: 'Start upload' }))
   await waitFor(() => expect(saveButton().disabled).toBe(true))
   const kept = lastEditorCall()
-  // the teacher chooses the theory item
+  // the teacher chooses the theory item and confirms "Discard changes" (R8-S22)
   fireEvent.click((await rows())[1])
+  fireEvent.click(
+    within(await screen.findByRole('dialog')).getByRole('button', {
+      name: en.items.discard.confirm,
+    }),
+  )
   await waitFor(() => expect(textArea().value).toBe('Hello'))
+  expect(screen.queryByRole('dialog')).toBeNull()
   act(() => {
     kept.onBusy(true)
     kept.onChange({ value: 3 })
@@ -802,4 +836,51 @@ test('[web-content-items/R7-S13] A payload error the Editor shows at no control 
     ru.errors.VALIDATION_FAILED,
   )
   expect(writes()).toEqual([`PATCH ${itemsPath}/s1`])
+})
+
+test('[web-content-items/R8-S22] A second press while "Discard changes?" is open asks no second question and keeps the first leave, which runs once the dialog has closed', async () => {
+  // given the items A, B and C, B open with unsaved changes
+  backend([
+    item('a1', 'theory', { text: 'Item A' }),
+    item('b1', 'theory', { text: 'Item B' }, { position: 2 }),
+    item('c1', 'theory', { text: 'Item C' }, { position: 3 }),
+  ])
+  open('?item=b1')
+  await waitFor(() => expect(textArea().value).toBe('Item B'))
+  fireEvent.change(textArea(), { target: { value: 'Item B typed' } })
+  const [rowA, , rowC] = await rows()
+  const add = screen.getByRole('button', { name: en.items.add })
+
+  // when the teacher presses the row of C, and then, with the dialog open, the row of A and
+  // "Add item" (jsdom has no inert page behind a modal dialog)
+  fireEvent.click(rowC)
+  await screen.findByRole('dialog')
+  fireEvent.click(rowA)
+  fireEvent.click(add)
+
+  // then one dialog is open, B stays open with its draft, and no picker opened
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  expect(textArea().value).toBe('Item B typed')
+  expect(add.getAttribute('aria-expanded')).toBe('false')
+
+  // when the teacher activates "Discard changes"
+  fireEvent.click(
+    within(screen.getByRole('dialog')).getByRole('button', {
+      name: en.items.discard.confirm,
+    }),
+  )
+
+  // then the first press's leave runs: C is selected with focus on its row, not A, and the
+  // Title field does not take the focus
+  await waitFor(() => expect(textArea().value).toBe('Item C'))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(rowC.getAttribute('aria-current')).toBe('true')
+  expect(rowA.getAttribute('aria-current')).toBeNull()
+  await waitForFocus(rowC)
+  // and choosing B again shows its saved text
+  fireEvent.click(rowA)
+  await waitFor(() => expect(textArea().value).toBe('Item A'))
+  fireEvent.click((await rows())[1])
+  await waitFor(() => expect(textArea().value).toBe('Item B'))
+  expect(note().textContent).toBe(en.items.editor.note.saved)
 })

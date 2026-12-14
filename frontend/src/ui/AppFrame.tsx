@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { Outlet, useLocation, useNavigationType } from 'react-router'
 import { useAuth } from '../auth/AuthProvider'
 import styles from './AppFrame.module.css'
+import { LeaveGuardProvider } from './LeaveGuard'
 import { MAIN_ID } from './Page'
 import { Rail } from './Rail'
 import { StatusMessage } from './StatusMessage'
@@ -106,29 +107,32 @@ export function AppFrame() {
   ) : null
 
   return (
-    <LogoutFailed value={logoutMessage}>
-      {/* Only the signed-in frame has navigation to skip; the anonymous and loading
-          not-found pages stay bare (web-client R44). */}
-      {user ? (
-        <a
-          href={`#${MAIN_ID}`}
-          className={styles.skipLink}
-          onClick={(event) => {
-            // Move focus without adding a hash to the router's URL.
-            event.preventDefault()
-            document.getElementById(MAIN_ID)?.focus()
-          }}
-        >
-          {t('frame.skipToMain')}
-        </a>
-      ) : null}
-      <div className={user && (wide ? styles.withRail : styles.withTabs)}>
-        {wide ? navigation : null}
-        <div ref={column} className={styles.column}>
-          <Outlet context={wide} />
+    // The page registers its unsaved changes; the rail asks it before it leaves (R8).
+    <LeaveGuardProvider>
+      <LogoutFailed value={logoutMessage}>
+        {/* Only the signed-in frame has navigation to skip; the anonymous and loading
+            not-found pages stay bare (web-client R44). */}
+        {user ? (
+          <a
+            href={`#${MAIN_ID}`}
+            className={styles.skipLink}
+            onClick={(event) => {
+              // Move focus without adding a hash to the router's URL.
+              event.preventDefault()
+              document.getElementById(MAIN_ID)?.focus()
+            }}
+          >
+            {t('frame.skipToMain')}
+          </a>
+        ) : null}
+        <div className={user && (wide ? styles.withRail : styles.withTabs)}>
+          {wide ? navigation : null}
+          <div ref={column} className={styles.column}>
+            <Outlet context={wide} />
+          </div>
+          {wide ? null : navigation}
         </div>
-        {wide ? null : navigation}
-      </div>
-    </LogoutFailed>
+      </LogoutFailed>
+    </LeaveGuardProvider>
   )
 }

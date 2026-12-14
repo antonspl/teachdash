@@ -1,4 +1,4 @@
-import type { Ref, RefObject } from 'react'
+import type { MouseEvent, Ref, RefObject } from 'react'
 import { IconButton } from './IconButton'
 import { Title } from './Title'
 import styles from './TitleBar.module.css'
@@ -7,7 +7,8 @@ export type Back = {
   label: string
   // What the button leads to when that is not the parent line (the editor view's "Back: lesson").
   target?: string
-  onClick: () => void
+  // The press; a page that asks before it leaves (R8-S26) takes the button from it.
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void
   avoidBelow: RefObject<HTMLElement | null>
 }
 

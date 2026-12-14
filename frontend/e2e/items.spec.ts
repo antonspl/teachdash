@@ -1634,7 +1634,7 @@ test('[web-content-items/R8-S10] "Discard" opens the modal dialog "Discard chang
   }
 })
 
-// Task 5.1 extends this test with the fallback for a guarded opener and covers R8-S11.
+// Task 2.3, with the fallback for a guarded opener from task 5.1.
 test('[web-content-items/R8-S11] "Keep editing" and Escape keep the changes with focus on "Discard", and after the window crossed 64rem on the Title field', async ({
   page,
 }) => {
@@ -1683,6 +1683,40 @@ test('[web-content-items/R8-S11] "Keep editing" and Escape keep the changes with
     await expect(text).toHaveValue('Hello!')
     await expect(note).toHaveText(bundle.items.editor.note.unsaved)
     expect(writes, close).toEqual([])
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+
+    // and the same fallback for a guarded opener: the row of another item pressed at 1100
+    // (R8-S22), which leaves the page with the outline when the window crosses 64rem
+    await mockLesson(page, [
+      { ...item('i1', 'Hello', 1), title: 'Greetings' },
+      item('i2', 'Other item', 2),
+    ])
+    await page.setViewportSize({ width: 1100, height: 800 })
+    await page.goto('/teacher/courses/c1/lessons/l1?item=i1')
+    const wideTitle = editorOf(page).getByRole('textbox', {
+      name: bundle.items.editor.titleLabel,
+    })
+    await wideTitle.fill('Hi')
+    const row = rowsOf(page).nth(1)
+    const rowHandle = await row.elementHandle()
+    await row.click()
+    await expect(keepEditingOf(page, bundle)).toBeFocused()
+    await page.setViewportSize({ width: 1000, height: 800 })
+    await expect
+      .poll(() => rowHandle!.evaluate((el) => el.isConnected))
+      .toBe(false)
+    await expect(keepEditingOf(page, bundle)).toBeVisible()
+
+    if (close === 'Escape') await page.keyboard.press('Escape')
+    else await keepEditingOf(page, bundle).click()
+
+    await expect(dialogOf(page), `${close} after a row press`).toHaveCount(0)
+    const rowTitle = editorOf(page).getByRole('textbox', {
+      name: bundle.items.editor.titleLabel,
+    })
+    await expect(rowTitle, `${close} after a row press`).toBeFocused()
+    await expect(rowTitle).toHaveValue('Hi')
+    await expect(page).toHaveURL(/\?item=i1$/)
     await page.unrouteAll({ behavior: 'ignoreErrors' })
   }
 })
@@ -2917,6 +2951,70 @@ test('[web-content-items/R2-S26] While a create runs every other request is igno
   await expect(page.getByText('Theory text goes here.')).toHaveCount(2)
   await expect(rowsOf(page).nth(2)).toHaveAttribute('aria-current', 'true')
   await expect(dialogueRow(page)).not.toHaveAttribute('aria-current', 'true')
+
+  // and in a further run the teacher types in the row's item before the 201 (M26): the new
+  // item is placed last and announced but not selected, and the item with unsaved changes
+  // stays open with its draft and focus where it was
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await openBusy(page)
+  const typedHeld = gate()
+  await mockCreate(page, async (route) => {
+    await typedHeld.opened
+    await route.fulfill({ status: 201, json: created(3) })
+  })
+  await addOf(page).click()
+  await pickerEntry(page).click()
+  await expect(pickerEntry(page)).toBeDisabled()
+  await dialogueRow(page).click()
+  await expect(page).toHaveURL(/\?item=d1$/)
+  const typed = formOf(page)
+  await expect(typed.text).toHaveValue('Dialogue one')
+  await typed.text.fill('Dialogue one, typed')
+  await expect(typed.note).toHaveText(en.items.editor.note.unsaved)
+
+  typedHeld.release()
+
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(rowsOf(page)).toHaveCount(3)
+  await expect(hiddenStatus(page)).toHaveText(en.items.created)
+  await expect(page).toHaveURL(/\?item=d1$/)
+  await expect(dialogueRow(page)).toHaveAttribute('aria-current', 'true')
+  await expect(rowsOf(page).nth(2)).not.toHaveAttribute('aria-current', 'true')
+  await expect(typed.text).toHaveValue('Dialogue one, typed')
+  await expect(typed.text).toBeFocused()
+  await expect(typed.note).toHaveText(en.items.editor.note.unsaved)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  // and so in the gone state: B's Save answered 404 with unsaved changes, "Add item" confirmed
+  // through "Discard changes?", and text typed in B while the create runs
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  const server = await openConflicting(page)
+  const gone = goneOf(page)
+  const form = formOf(page)
+  await form.text.fill('Hello!')
+  deletedElsewhere(server)
+  await form.save.click()
+  await expect(gone.close).toBeFocused()
+  const goneHeld = gate()
+  await mockCreate(page, async (route) => {
+    await goneHeld.opened
+    await route.fulfill({ status: 201, json: created(4, 'n4') })
+  })
+  await addOf(page).click()
+  await discardChangesOf(page, en).click()
+  await pickerEntry(page).click()
+  await expect(pickerEntry(page)).toBeDisabled()
+  await form.text.fill('Hello again')
+  await expect(footerNote(page)).toHaveText(en.items.editor.note.unsaved)
+
+  goneHeld.release()
+
+  await expect(pickerList(page)).toHaveCount(0)
+  await expect(rowsOf(page)).toHaveCount(4)
+  await expect(page).toHaveURL(/\?item=i2$/)
+  await expect(gone.banner).toHaveText(en.items.editor.gone.message)
+  await expect(form.text).toHaveValue('Hello again')
+  await expect(form.text).toBeFocused()
 })
 
 test('[web-content-items/R2-S26] When the create fails the row chosen meanwhile stays selected and the banner shows', async ({
@@ -5992,8 +6090,9 @@ test('[web-content-items/R8-S18] A failed list request after a conflict keeps th
   }
 })
 
-// Task 5.1 adds the guard from the gone state (another item, a guarded link and the phone back
-// control ask "Discard changes?") and covers R8-S19.
+// Task 4.1, with the guard from the gone state from task 5.1 (another item and "Add item" here,
+// the phone back control in `itemsPhone.spec.ts`; the rail and tree links ask through the same
+// guard, task 5.1's second slice).
 test('[web-content-items/R8-S19] A Save answered 404 shows the gone banner with "Close item" in place of "Save" and "Discard", keeps the typed text editable and the row, and Enter in the Title field sends nothing', async ({
   page,
 }) => {
@@ -6060,6 +6159,38 @@ test('[web-content-items/R8-S19] A Save answered 404 shows the gone banner with 
     )
     await expect(gone.banner, run).toHaveText(bundle.items.editor.gone.message)
     await expect(form.title, run).toBeFocused()
+    expect(server.saves, run).toHaveLength(1)
+
+    // when the teacher chooses another item from this state
+    const rowA = itemRow(page, 'i1')
+    await rowA.click()
+
+    // then "Discard changes?" opens with ?item still naming B, and "Keep editing" keeps the
+    // gone state with the typed text and focus on the row of A
+    await expect(keepEditingOf(page, bundle), run).toBeFocused()
+    await expect(page, run).toHaveURL(/\?item=i2$/)
+    await keepEditingOf(page, bundle).click()
+    await expect(dialogOf(page), run).toHaveCount(0)
+    await expect(rowA, run).toBeFocused()
+    await expect(gone.banner, run).toHaveText(bundle.items.editor.gone.message)
+    await expect(form.text, run).toHaveValue('Hello!?')
+
+    // and "Add item" asks too before its picker opens, Escape keeping the state
+    const add = part(page, 'p1').getByRole('button', { name: bundle.items.add })
+    await add.click()
+    await expect(keepEditingOf(page, bundle), run).toBeFocused()
+    await expect(add, run).toHaveAttribute('aria-expanded', 'false')
+    await page.keyboard.press('Escape')
+    await expect(dialogOf(page), run).toHaveCount(0)
+    await expect(add, run).toBeFocused()
+    await expect(form.text, run).toHaveValue('Hello!?')
+
+    // and "Discard changes" leaves to A, sending nothing
+    await rowA.click()
+    await discardChangesOf(page, bundle).click()
+    await expect(page, run).toHaveURL(/\?item=i1$/)
+    await expect(rowA, run).toBeFocused()
+    await expect(gone.banner, run).toHaveCount(0)
     expect(server.saves, run).toHaveLength(1)
   }
 })
@@ -6161,4 +6292,258 @@ test('[web-content-items/R8-S20] "Close item" leaves with no dialog through the 
   expect(await orderOf(page)).toEqual(['Item A', 'Item C'])
   expect(moved.lists).toBe(2)
   expect(writes).toEqual([])
+})
+
+// ---- The unsaved-changes guard on the lesson page (task 5.1) ----
+
+test('[web-content-items/R8-S22] Choosing another item with unsaved changes asks first: "Keep editing" keeps B with focus on the pressed row, "Discard changes" selects it, and with no changes or on the open row nothing is asked', async ({
+  page,
+}) => {
+  // given at 1280 the rows A, B and C of "Vocabulary" and B open with unsaved changes
+  await openSavable(page, { rows: greetingRows() })
+  const form = formOf(page)
+  await form.title.fill('Hi')
+  await form.text.fill('Hello!')
+  const writes = trackWrites(page)
+  const rowB = itemRow(page, 'i2')
+  const rowC = itemRow(page, 'i3')
+
+  // when the teacher presses the row of C
+  await rowC.click()
+
+  // then the "Discard changes?" dialog of R8-S10 opens with ?item still naming B, and a press
+  // on its backdrop keeps it open
+  await expect(
+    dialogOf(page).getByRole('heading', { name: en.items.discard.title }),
+  ).toBeVisible()
+  await expect(keepEditingOf(page, en)).toBeFocused()
+  await expect(page).toHaveURL(/\?item=i2$/)
+  await page.mouse.click(4, 4)
+  await expect(dialogOf(page)).toHaveCount(1)
+
+  // when the teacher activates "Keep editing"
+  await keepEditingOf(page, en).click()
+
+  // then the dialog closes with B open, its draft kept and focus on the row of C
+  await expect(dialogOf(page)).toHaveCount(0)
+  await expect(rowC).toBeFocused()
+  await expect(rowB).toHaveAttribute('aria-current', 'true')
+  await expect(form.title).toHaveValue('Hi')
+  await expect(form.text).toHaveValue('Hello!')
+  await expect(form.note).toHaveText(en.items.editor.note.unsaved)
+
+  // and with the keyboard, Escape does the same and a second Escape changes nothing
+  await page.keyboard.press('Enter')
+  await expect(keepEditingOf(page, en)).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialogOf(page)).toHaveCount(0)
+  await expect(rowC).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialogOf(page)).toHaveCount(0)
+  await expect(page).toHaveURL(/\?item=i2$/)
+  await expect(form.text).toHaveValue('Hello!')
+
+  // when the teacher presses the row of C again and activates "Discard changes"
+  await rowC.click()
+  await discardChangesOf(page, en).click()
+
+  // then C is selected as R1-S15 says, with ?item naming C and focus on its row
+  await expect(dialogOf(page)).toHaveCount(0)
+  await expect(page).toHaveURL(/\?item=i3$/)
+  await expect(rowC).toHaveAttribute('aria-current', 'true')
+  await expect(rowC).toBeFocused()
+  await expect(form.text).toHaveValue('Item C')
+  // and choosing B again shows its saved title and text
+  await rowB.click()
+  await expect(page).toHaveURL(/\?item=i2$/)
+  await expect(form.title).toHaveValue('Greetings')
+  await expect(form.text).toHaveValue('Hello')
+  await expect(form.note).toHaveText(en.items.editor.note.saved)
+  expect(writes).toEqual([])
+
+  // and in a second run, with B open with no unsaved changes, the press selects C at once
+  await rowC.click()
+  await expect(dialogOf(page)).toHaveCount(0)
+  await expect(page).toHaveURL(/\?item=i3$/)
+  await expect(rowC).toBeFocused()
+  await expect(form.text).toHaveValue('Item C')
+
+  // and a press on the row of the open item opens no dialog and keeps the draft
+  await form.text.fill('Item C!')
+  await expect(form.note).toHaveText(en.items.editor.note.unsaved)
+  await rowC.click()
+  await expect(dialogOf(page)).toHaveCount(0)
+  await expect(page).toHaveURL(/\?item=i3$/)
+  await expect(form.text).toHaveValue('Item C!')
+  await expect(form.note).toHaveText(en.items.editor.note.unsaved)
+})
+
+test('[web-content-items/R8-S23] "Add item" with unsaved changes asks before its picker opens: "Keep editing" returns to it, "Discard changes" drops the changes and opens the picker', async ({
+  page,
+}) => {
+  const runs = [
+    { name: 'created', partId: 'p1', fails: false },
+    { name: 'create failed', partId: 'p1', fails: true },
+    { name: 'Dialogues', partId: 'p2', fails: false },
+  ]
+  for (const run of runs) {
+    // given at 1280 B of "Vocabulary" open with unsaved changes and no picker open
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await openSavable(page, { rows: greetingRows() })
+    const newId = `n-${run.partId}`
+    const bodies = await mockCreate(
+      page,
+      (route) =>
+        run.fails
+          ? route.fulfill(problemOf(500, 'INTERNAL_ERROR'))
+          : route.fulfill({
+              status: 201,
+              json: created(run.partId === 'p1' ? 4 : 1, newId),
+            }),
+      run.partId,
+    )
+    const form = formOf(page)
+    await form.title.fill('Hi')
+    await form.text.fill('Hello!')
+    const writes = trackWrites(page)
+    const add = addOf(page, run.partId)
+
+    // when the teacher presses "Add item"
+    await add.click()
+
+    // then the dialog of R8-S10 opens and no picker: nothing is sent
+    await expect(keepEditingOf(page, en), run.name).toBeFocused()
+    await expect(add, run.name).toHaveAttribute('aria-expanded', 'false')
+    await expect(pickerList(page), run.name).toHaveCount(0)
+    expect(writes, run.name).toEqual([])
+
+    // when the teacher activates "Keep editing"
+    await keepEditingOf(page, en).click()
+
+    // then B's draft is kept and focus is on that "Add item"
+    await expect(dialogOf(page), run.name).toHaveCount(0)
+    await expect(add, run.name).toBeFocused()
+    await expect(form.text, run.name).toHaveValue('Hello!')
+    await expect(pickerList(page), run.name).toHaveCount(0)
+
+    // when the teacher presses the same "Add item" again and activates "Discard changes"
+    await add.click()
+    await discardChangesOf(page, en).click()
+
+    // then B shows its saved title and text with the note "Saved", and the picker opens with
+    // focus on its entry
+    await expect(dialogOf(page), run.name).toHaveCount(0)
+    await expect(form.title, run.name).toHaveValue('Greetings')
+    await expect(form.text, run.name).toHaveValue('Hello')
+    await expect(form.note, run.name).toHaveText(en.items.editor.note.saved)
+    await expect(add, run.name).toHaveAttribute('aria-expanded', 'true')
+    await expect(pickerEntry(page), run.name).toBeFocused()
+
+    // when the teacher picks "Theory"
+    await pickerEntry(page).click()
+
+    // then the POST of R2-S13 is sent
+    await expect.poll(() => bodies.length, run.name).toBe(1)
+    if (run.fails) {
+      // and a failure shows the banner of R2-S16 with focus on "Theory", B staying selected
+      // with its saved title and text
+      await expect(pickerPanel(page).getByRole('alert'), run.name).toHaveText(
+        en.errors.generic,
+      )
+      await expect(pickerEntry(page), run.name).toBeFocused()
+      await expect(page, run.name).toHaveURL(/\?item=i2$/)
+      await expect(form.title, run.name).toHaveValue('Greetings')
+      await expect(form.text, run.name).toHaveValue('Hello')
+    } else {
+      // and on its 201 the new item is appended, selected and its Title field focused
+      await expect(page, run.name).toHaveURL(new RegExp(`\\?item=${newId}$`))
+      await expect(form.title, run.name).toBeFocused()
+      await expect(form.text, run.name).toHaveValue('Theory text goes here.')
+    }
+  }
+
+  // and with no unsaved changes "Add item" opens the picker at once
+  const add = addOf(page, 'p1')
+  await add.click()
+  await expect(dialogOf(page)).toHaveCount(0)
+  await expect(add).toHaveAttribute('aria-expanded', 'true')
+  await expect(pickerEntry(page)).toBeFocused()
+})
+
+test("[web-content-items/R8-S27] Closing the tab with unsaved changes shows the browser's own prompt, and with none or after a Save it closes at once", async ({
+  page,
+  context,
+}) => {
+  // given B open with unsaved changes after the teacher typed in it
+  await openSavable(page, { rows: greetingRows() })
+  const form = formOf(page)
+  await form.text.click()
+  await page.keyboard.press('End')
+  await page.keyboard.type('!')
+  await expect(form.note).toHaveText(en.items.editor.note.unsaved)
+
+  // when the browser tab is closed
+  const prompt = page.waitForEvent('dialog')
+  await page.close({ runBeforeUnload: true })
+
+  // then the page cancels beforeunload: the browser shows its own prompt and the page none
+  const asked = await prompt
+  expect(asked.type()).toBe('beforeunload')
+  await asked.dismiss()
+  expect(page.isClosed()).toBe(false)
+  await expect(dialogOf(page)).toHaveCount(0)
+  await expect(form.text).toHaveValue('Hello!')
+
+  // and in a second run with no unsaved changes, and in a third after a successful Save, the
+  // tab closes at once with no prompt
+  for (const run of ['none', 'saved'] as const) {
+    const tab = await context.newPage()
+    await tab.setViewportSize({ width: 1280, height: 800 })
+    await openSavable(tab, { rows: greetingRows() })
+    const tabForm = formOf(tab)
+    if (run === 'saved') {
+      await tabForm.text.click()
+      await tab.keyboard.press('End')
+      await tab.keyboard.type('!')
+      await tabForm.save.click()
+      await expect(tabForm.note).toHaveText(en.items.editor.note.saved)
+    }
+    const prompts: string[] = []
+    tab.on('dialog', (shown) => {
+      prompts.push(shown.type())
+      void shown.accept()
+    })
+    const closed = tab.waitForEvent('close')
+    await tab.close({ runBeforeUnload: true })
+    await closed
+    expect(prompts, run).toEqual([])
+  }
+})
+
+test("[web-content-items/R8-S28] The browser Back with unsaved changes asks nothing and leaves for the course page, and no item shows another item's text", async ({
+  page,
+}) => {
+  // given at 1280 B open with unsaved changes, chosen by a row press after the teacher came
+  // from the course page (the entry was replaced)
+  await openSavable(page, { rows: greetingRows(), query: '' })
+  await page.goto('/teacher/courses/c1')
+  await page.getByRole('link', { name: 'Greetings', exact: true }).click()
+  await expect(rowsOf(page)).toHaveCount(3)
+  await itemRow(page, 'i2').click()
+  await expect(page).toHaveURL(/\/lessons\/l1\?item=i2$/)
+  const form = formOf(page)
+  await form.text.fill('Hello!')
+
+  // when the teacher uses the browser's Back
+  await page.goBack()
+
+  // then no dialog opens and the browser leaves the lesson page for the course page
+  await expect(page).toHaveURL(/\/teacher\/courses\/c1$/)
+  await expect(dialogOf(page)).toHaveCount(0)
+
+  // and Forward shows B with its saved text, not the typed one
+  await page.goForward()
+  await expect(page).toHaveURL(/\?item=i2$/)
+  await expect(form.text).toHaveValue('Hello')
+  await expect(form.note).toHaveText(en.items.editor.note.saved)
 })
