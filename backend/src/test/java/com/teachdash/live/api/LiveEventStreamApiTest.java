@@ -1,0 +1,297 @@
+package com.teachdash.live.api;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import com.teachdash.items.support.GapFillPayloads;
+import com.teachdash.live.support.LiveEventApiTest;
+import com.teachdash.live.support.SseStream;
+import com.teachdash.live.support.SseStream.Comment;
+import com.teachdash.live.support.SseStream.Event;
+import com.teachdash.live.support.SseStream.Item;
+import com.teachdash.support.TestClient;
+
+import tools.jackson.databind.JsonNode;
+
+class LiveEventStreamApiTest extends LiveEventApiTest {
+
+	private static final Set<String> STATE_KEYS = Set.of("sessionId", "lessonId", "endedAt");
+
+	private static final Set<String> ENDED_KEYS = Set.of("sessionId", "endedAt");
+
+	@Test
+	@DisplayName("[live-lesson/R4-S1] The teacher opens the stream and gets the state first")
+	void theTeacherOpensTheStreamAndGetsTheStateFirst() {
+		// given a logged-in teacher A with the course "English B1", its lesson "Past simple" and an active session with "Anna" and "Boris"
+		UUID teacherA = teacher("Teacher A", "a@example.com");
+		Teaching english = teaching(teacherA, "English B1", "Past simple");
+		UUID anna = openStudent(english, "Anna", "anna@example.com");
+		UUID boris = openStudent(english, "Boris", "boris@example.com");
+		UUID session = activeSession(english, anna, boris);
+		TestClient teacher = loggedInAs("a@example.com");
+
+		// when teacher A opens the stream with Accept: text/event-stream
+		SseStream stream = stream(teacher, teacherEvents(session));
+
+		// then the response is 200 text/event-stream with no-store
+		assertEquals(200, stream.status());
+		assertTrue(stream.contentType().startsWith("text/event-stream"), stream.contentType());
+		assertTrue(stream.header("Cache-Control").contains("no-store"), stream.header("Cache-Control"));
+		// and the first event is state with exactly the three properties
+		assertState(stream.awaitEvent(), session, english.lesson());
+	}
+
+	@Test
+	@DisplayName("[live-lesson/R4-S2] A participant opens the student stream, with a Cyrillic session")
+	void aParticipantOpensTheStudentStreamWithACyrillicSession() {
+		// given the teacher "Мария Петрова" with the course "Литература 9 класс", the lesson "Падежи и склонения", an active session with "Анна Иванова" and "Ёлка", and the student "Вера" not in the session
+		UUID teacher = teacher("Мария Петрова", "maria@example.com");
+		UUID course = createCourse(teacher, "Литература 9 класс", "ru", null);
+		UUID lesson = createLesson(teacher, course, "Падежи и склонения", 1);
+		UUID anna = openStudent(teacher, course, lesson, "Анна Иванова", "anna@example.com");
+		UUID elka = openStudent(teacher, course, lesson, "Ёлка", "elka@example.com");
+		assignedStudent(teacher, course, "Вера", "vera@example.com");
+		UUID session = createSession(teacher, course, lesson, Instant.now(clock), null, anna, elka);
+		TestClient annaClient = loggedInAs("anna@example.com");
+		TestClient veraClient = loggedInAs("vera@example.com");
+
+		// when "Анна Иванова" opens the student stream, then "Вера" does
+		SseStream annaStream = stream(annaClient, STUDENT_EVENTS);
+		SseStream veraStream = stream(veraClient, STUDENT_EVENTS);
+
+		// then "Анна Иванова"'s response is 200 text/event-stream with no-store and a first state event with no name
+		assertEquals(200, annaStream.status());
+		assertTrue(annaStream.contentType().startsWith("text/event-stream"), annaStream.contentType());
+		assertTrue(annaStream.header("Cache-Control").contains("no-store"));
+		Event state = annaStream.awaitEvent();
+		assertState(state, session, lesson);
+		assertFalse(state.data().contains("Анна") || state.data().contains("Ёлка"), state.data());
+		// and "Вера"'s response is 404 with code NOT_FOUND
+		assertProblem(veraStream, 404, "NOT_FOUND");
+	}
+
+	@Test
+	@DisplayName("[live-lesson/R4-S3] A keepalive comment follows each heartbeat")
+	void aKeepaliveCommentFollowsEachHeartbeat() {
+		// given a stream of an active session opened by its teacher, and the heartbeat of the test profile
+		UUID teacherA = teacher("Teacher A", "a@example.com");
+		Teaching english = teaching(teacherA, "English B1", "Past simple");
+		UUID session = activeSession(english, openStudent(english, "Anna", "anna@example.com"));
+		SseStream stream = stream(loggedInAs("a@example.com"), teacherEvents(session));
+
+		// when the stream is read for three heartbeats without any other event
+		Event state = stream.awaitEvent("state");
+		List<Item> items = stream.awaitComments(3, heartbeats(3));
+
+		// then after the state event the stream holds the comment :keepalive at least three times, each followed by an empty line
+		assertEquals(session.toString(), state.json().get("sessionId").asString());
+		assertTrue(items.size() >= 3);
+		for (Item item : items) {
+			Comment comment = assertInstanceOf(Comment.class, item, "no other event: " + item);
+			assertEquals(":keepalive", comment.text());
+			assertTrue(comment.terminated(), "an empty line follows the comment");
+		}
+	}
+
+	@Test
+	@DisplayName("[live-lesson/R4-S4] Ending the session sends ended to every stream and closes them")
+	void endingTheSessionSendsEndedToEveryStreamAndClosesThem() {
+		// given an active session of teacher A with "Anna", two teacher streams of A and one stream of "Anna", and teacher B with an active session and an open stream
+		UUID teacherA = teacher("Teacher A", "a@example.com");
+		Teaching english = teaching(teacherA, "English B1", "Past simple");
+		UUID anna = openStudent(english, "Anna", "anna@example.com");
+		UUID session = activeSession(english, anna);
+		UUID teacherB = teacher("Teacher B", "b@example.com");
+		Teaching german = teaching(teacherB, "German A1", "Akkusativ");
+		UUID sessionB = activeSession(german, openStudent(german, "Борис", "boris@example.com"));
+		TestClient teacher = loggedInAs("a@example.com");
+		SseStream tabOne = stream(teacher, teacherEvents(session));
+		SseStream tabTwo = stream(teacher, teacherEvents(session));
+		SseStream annaStream = stream(loggedInAs("anna@example.com"), STUDENT_EVENTS);
+		SseStream otherTeacher = stream(loggedInAs("b@example.com"), teacherEvents(sessionB));
+
+		// when teacher A ends the session
+		client(teacher).post(endPath(session)).then().statusCode(204);
+
+		// then each of the three streams receives ended with exactly sessionId and endedAt, and is closed by the server
+		Instant endedAt = readSession(session).endedAt();
+		for (SseStream stream : List.of(tabOne, tabTwo, annaStream)) {
+			stream.awaitEvent("state");
+			Event ended = stream.awaitEvent("ended");
+			JsonNode data = ended.json();
+			assertEquals(ENDED_KEYS, keys(data));
+			assertEquals(session.toString(), data.get("sessionId").asString());
+			assertEquals(endedAt, Instant.parse(data.get("endedAt").asString()));
+			assertTrue(stream.awaitClosed().stream().noneMatch(Event.class::isInstance));
+		}
+		// and teacher B's stream receives no ended and stays open
+		otherTeacher.awaitEvent("state");
+		List<Item> other = otherTeacher.readFor(heartbeat.multipliedBy(2));
+		assertTrue(other.stream().noneMatch(Event.class::isInstance), other.toString());
+		assertFalse(other.stream().anyMatch(SseStream.Closed.class::isInstance));
+	}
+
+	@Test
+	@DisplayName("[live-lesson/R4-S5] Last-Event-ID is ignored")
+	void lastEventIdIsIgnored() {
+		// given an active session of teacher A with "Boris" who has saved an answer, and a logged-in teacher A
+		UUID teacherA = teacher("Teacher A", "a@example.com");
+		Teaching english = teaching(teacherA, "English B1", "Past simple");
+		UUID boris = openStudent(english, "Boris", "boris@example.com");
+		UUID session = activeSession(english, boris);
+		UUID part = createPart(teacherA, english.lesson(), "Practice", 1);
+		UUID item = createItem(teacherA, part, "gap-fill", GapFillPayloads.json(GapFillPayloads.payload(
+				GapFillPayloads.text("I "), GapFillPayloads.gap("went"))), 1);
+		storeAnswer(boris, item);
+		TestClient teacher = loggedInAs("a@example.com");
+
+		// when teacher A opens the stream with Last-Event-ID 41 and with Last-Event-ID not-a-number
+		SseStream numeric = stream(teacher, teacherEvents(session), Map.of("Last-Event-ID", "41"));
+		SseStream text = stream(teacher, teacherEvents(session), Map.of("Last-Event-ID", "not-a-number"));
+
+		// then both responses are 200 and each stream starts with exactly one state event and nothing replayed
+		for (SseStream stream : List.of(numeric, text)) {
+			assertEquals(200, stream.status());
+			assertState(stream.awaitEvent(), session, english.lesson());
+			List<Item> after = stream.readFor(heartbeat.multipliedBy(2));
+			assertTrue(after.stream().noneMatch(Event.class::isInstance), after.toString());
+		}
+	}
+
+	@Test
+	@DisplayName("[live-lesson/R4-S6] Other sessions, unknown, ended and malformed ids give the same 404")
+	void otherSessionsUnknownEndedAndMalformedIdsGiveTheSame404() {
+		// given teacher A with an active session and "Anna", teacher B with an active session and "Борис", an ended session of A, "Вера" of A in no session and "Глеб" of A whose session was ended
+		UUID teacherA = teacher("Teacher A", "a@example.com");
+		Teaching english = teaching(teacherA, "English B1", "Past simple");
+		UUID anna = openStudent(english, "Anna", "anna@example.com");
+		openStudent(english, "Вера", "vera@example.com");
+		UUID gleb = openStudent(english, "Глеб", "gleb@example.com");
+		Instant now = Instant.now(clock);
+		UUID ended = createSession(teacherA, english.course(), english.lesson(), now.minus(Duration.ofHours(2)),
+				now.minus(Duration.ofHours(1)), gleb);
+		UUID own = activeSession(english, anna);
+		UUID teacherB = teacher("Teacher B", "b@example.com");
+		Teaching german = teaching(teacherB, "German A1", "Akkusativ");
+		UUID foreign = activeSession(german, openStudent(german, "Борис", "boris@example.com"));
+		TestClient teacher = loggedInAs("a@example.com");
+		SseStream open = stream(teacher, teacherEvents(own));
+
+		// when teacher A opens the stream of B's session, of an unknown id, of the ended session and of "not-a-uuid", and "Вера" and "Глеб" open the student stream
+		List<SseStream> responses = List.of(
+				stream(teacher, teacherEvents(foreign)),
+				stream(teacher, teacherEvents(UUID.randomUUID())),
+				stream(teacher, teacherEvents(ended)),
+				stream(teacher, teacherEvents("not-a-uuid")),
+				stream(loggedInAs("vera@example.com"), STUDENT_EVENTS),
+				stream(loggedInAs("gleb@example.com"), STUDENT_EVENTS));
+
+		// then the six responses are 404 problem+json with code NOT_FOUND and no errors property, none contains "Борис", and no stream is opened
+		for (SseStream response : responses) {
+			JsonNode problem = assertProblem(response, 404, "NOT_FOUND");
+			assertFalse(problem.has("errors"));
+			assertFalse(response.bodyText().contains("Борис"));
+			assertFalse(response.isEventStream());
+		}
+		// and teacher A's open stream is unaffected
+		open.awaitEvent("state");
+		open.awaitComments(1, heartbeats(1));
+	}
+
+	@Test
+	@DisplayName("[live-lesson/R4-S7] Roles and sessions are checked before the id, as in course-assignment R1")
+	void rolesAndSessionsAreCheckedBeforeTheId() {
+		// given a live session of teacher A, a logged-in admin, student, teacher, a deactivated teacher, a client with no session, and an open stream of teacher A
+		UUID teacherA = teacher("Teacher A", "a@example.com");
+		Teaching english = teaching(teacherA, "English B1", "Past simple");
+		UUID session = activeSession(english, openStudent(english, "Anna", "anna@example.com"));
+		createAdmin("admin@example.com", "admin-password-1");
+		UUID gone = teacher("Gone", "gone@example.com");
+		TestClient teacher = loggedInAs("a@example.com");
+		TestClient admin = loggedInAs("admin@example.com");
+		TestClient student = loggedInAs("anna@example.com");
+		TestClient deactivated = loggedInAs("gone@example.com");
+		deactivate(gone);
+		TestClient anonymous = newClient();
+		SseStream open = stream(teacher, teacherEvents(session));
+
+		// when the admin and the student open the teacher stream, the teacher and the admin the student stream, the deactivated teacher and the client both, and the admin and the student the stream of "not-a-uuid"
+		List<SseStream> forbidden = List.of(
+				stream(admin, teacherEvents(session)),
+				stream(student, teacherEvents(session)),
+				stream(teacher, STUDENT_EVENTS),
+				stream(admin, STUDENT_EVENTS),
+				stream(admin, teacherEvents("not-a-uuid")),
+				stream(student, teacherEvents("not-a-uuid")));
+		List<SseStream> unauthenticated = List.of(
+				stream(deactivated, teacherEvents(session)),
+				stream(deactivated, STUDENT_EVENTS),
+				stream(anonymous, teacherEvents(session)),
+				stream(anonymous, STUDENT_EVENTS));
+
+		// then the 403 and 401 responses are JSON problems with their codes, none is a 404, and no stream is opened
+		for (SseStream response : forbidden) {
+			assertProblem(response, 403, "FORBIDDEN");
+			assertFalse(response.isEventStream());
+		}
+		for (SseStream response : unauthenticated) {
+			assertProblem(response, 401, "UNAUTHENTICATED");
+			assertFalse(response.isEventStream());
+		}
+		// and teacher A's open stream stays open and still receives its next keepalive
+		open.awaitEvent("state");
+		open.awaitComments(1, heartbeats(1));
+	}
+
+	private static void assertState(Event event, UUID session, UUID lesson) {
+		assertEquals("state", event.name());
+		JsonNode data = event.json();
+		assertEquals(STATE_KEYS, keys(data));
+		assertEquals(session.toString(), data.get("sessionId").asString());
+		assertEquals(lesson.toString(), data.get("lessonId").asString());
+		assertTrue(data.get("endedAt").isNull());
+	}
+
+	/** The response has the status, a problem+json content type and the code; returns the parsed body. */
+	private static JsonNode assertProblem(SseStream response, int status, String code) {
+		assertEquals(status, response.status());
+		assertTrue(response.contentType().startsWith("application/problem+json"), response.contentType());
+		JsonNode problem = response.problem();
+		assertEquals(code, problem.get("code").asString());
+		return problem;
+	}
+
+	private void storeAnswer(UUID student, UUID item) {
+		jdbc.sql("""
+				insert into answers (student_id, item_id, course_id, item_type, result, answer, item_version,
+				                     item_snapshot, submitted_at)
+				select :student, i.id, l.course_id, i.type, 'unchecked', cast('["went"]' as jsonb), i.version,
+				       jsonb_build_object('type', i.type, 'title', i.title, 'payload', i.payload), :now
+				from items i
+				join parts p on p.id = i.part_id
+				join lessons l on l.id = p.lesson_id
+				where i.id = :item
+				""")
+				.param("student", student)
+				.param("item", item)
+				.param("now", Timestamp.from(Instant.now(clock)))
+				.update();
+	}
+
+	private static TestClient client(TestClient client) {
+		return client;
+	}
+}
