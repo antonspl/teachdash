@@ -1,19 +1,37 @@
 package com.teachdash.live.support;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Value;
 
+import com.teachdash.items.support.FreeTextPayloads;
+import com.teachdash.items.support.GapFillPayloads;
+import com.teachdash.live.support.SseStream.Event;
+import com.teachdash.live.support.SseStream.Item;
 import com.teachdash.support.TestClient;
+
+import io.restassured.response.Response;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Base of the live event stream tests: opens streams with the login of a test client and closes them after each test. */
 public abstract class LiveEventApiTest extends LiveSessionApiTest {
 
 	protected static final String STUDENT_EVENTS = "/api/student/live-session/events";
+
+	private static final Set<String> ENDED_EVENT_KEYS = Set.of("sessionId", "endedAt");
+
+	private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
 	/** The heartbeat of the test profile. */
 	@Value("${teachdash.live.heartbeat}")
@@ -45,5 +63,56 @@ public abstract class LiveEventApiTest extends LiveSessionApiTest {
 	void closeStreams() {
 		opened.forEach(SseStream::close);
 		opened.clear();
+	}
+
+	/** A part with one gap-fill item with the gap "went". */
+	protected UUID gapFillItem(UUID teacher, UUID lesson, int position) {
+		UUID part = createPart(teacher, lesson, "Practice " + position, position);
+		return createItem(teacher, part, "gap-fill", GapFillPayloads.json(GapFillPayloads.payload(
+				GapFillPayloads.text("I "), GapFillPayloads.gap("went"))), 1);
+	}
+
+	/** A part with one free-text item. */
+	protected UUID freeTextItem(UUID teacher, UUID lesson, int position, String prompt) {
+		UUID part = createPart(teacher, lesson, "Part " + position, position);
+		return createItem(teacher, part, "free-text", FreeTextPayloads.json(FreeTextPayloads.payload(prompt)), 1);
+	}
+
+	/** The existing answer endpoint, with the body as is. */
+	protected static Response submitAnswer(TestClient client, UUID course, UUID lesson, UUID item, String body) {
+		return client.put("/api/student/courses/" + course + "/lessons/" + lesson + "/items/" + item + "/answer",
+				body);
+	}
+
+	/** The body of a gap-fill answer. */
+	protected static String gapAnswer(String... values) {
+		return MAPPER.writeValueAsString(Map.of("answer", List.of(values)));
+	}
+
+	/** The body of a free-text answer. */
+	protected static String textAnswer(String text) {
+		return MAPPER.writeValueAsString(Map.of("answer", text));
+	}
+
+	/** The event is ended with exactly sessionId and endedAt; returns the end time. */
+	protected static Instant assertEnded(Event event, UUID session) {
+		assertEquals("ended", event.name());
+		JsonNode data = event.json();
+		assertEquals(ENDED_EVENT_KEYS, keys(data));
+		assertEquals(session.toString(), data.get("sessionId").asString());
+		return Instant.parse(data.get("endedAt").asString());
+	}
+
+	/** Reads until the server closes the stream within the bound; the items before the close hold no event. */
+	protected void assertClosedWithNoEvent(SseStream stream, Duration within) {
+		List<Item> before = stream.awaitClosed(within);
+		assertTrue(before.stream().noneMatch(Event.class::isInstance), before.toString());
+	}
+
+	/** Reads for a few heartbeats; no event came and the stream stayed open. */
+	protected void assertOpenAndQuiet(SseStream stream) {
+		List<Item> items = stream.readFor(heartbeat.multipliedBy(2));
+		assertTrue(items.stream().noneMatch(Event.class::isInstance), items.toString());
+		assertTrue(items.stream().noneMatch(SseStream.Closed.class::isInstance), "the stream was closed");
 	}
 }
