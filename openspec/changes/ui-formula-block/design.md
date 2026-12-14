@@ -1,6 +1,6 @@
 # Design
 
-Numbering restarts for this change: E1-E8 are the engineer's decisions and D1-D12 the main agent's decisions of this change (proposal.md "Clarifications"). A decision of the archived change `ui-content-render` is always written with its change name ("ui-content-render D29"). A1-A14 and F1-F6 are frontend-researcher-1's place labels; P1-P11 and N1-N6 below are the closed list of this change.
+Numbering restarts for this change: E1-E8 are the engineer's decisions and D1-D15 the main agent's decisions of this change (proposal.md "Clarifications"). A decision of the archived change `ui-content-render` is always written with its change name ("ui-content-render D29"). A1-A14 and F1-F6 are frontend-researcher-1's place labels; P1-P12 and N1-N6 below are the closed list of this change.
 
 ## Context
 
@@ -15,7 +15,7 @@ A line inside a `$$` formula that starts with `- `, `+ `, `#` or `>` is parsed a
 
 ## Goals / Non-Goals
 
-- Goals: `$$` as a block rule with a closed list of places (P1-P11) and forbidden places (N1-N6); one spacing rule measured box to box; deletion of the per-context code and CSS; linear parse time; one reference gap in the e2e spacing test.
+- Goals: `$$` as a block rule with a closed list of places (P1-P12) and forbidden places (N1-N6); one spacing rule measured box to box; deletion of the per-context code and CSS; linear parse time; one reference gap in the e2e spacing test.
 - Non-goals: the inline `$` rule's cost (#572); the marker clearance and the 0px gap of a code block or table after text in a tight item (#573); any host page (#119, #135); any change to R6 or to the KaTeX options.
 
 ## Decisions
@@ -30,28 +30,31 @@ A line inside a `$$` formula that starts with `- `, `+ `, `#` or `>` is parsed a
    | P4 (A6) next to a code block, a table or a thematic break, also in a tight item (cg-5 F25) | formula, fence, formula, table, formula, `---`, formula | R5-S19 |
    | P5 (A7) two formulas in a row, with or without a blank line | `$$a$$` / `$$b$$` | R5-S20 |
    | P6 (A8) a block of a list item (first, middle, last; tight or loose) | `1. gypsy jug` / `2. $$\frac{a}{b}$$` / `3. Ёлка Йод` | R5-S21 |
-   | P7 (A9) followed by a nested list in the same item | `- $$a$$` / `  - gypsy jug` | R5-S22 |
+   | P7 (A9) followed by a nested list in the same item, or after one (cg-3 F19 and its mirror) | `- $$a$$` / `  - gypsy jug`; `- gypsy jug` / `  - Ёлка Йод` / `  $$\frac{a}{b}$$` / `- three` | R5-S22, R5-S33 |
    | P8 (A10) the first block of a nested item | `- gypsy jug` / blank / `  - $$a$$` / `- Ёлка Йод` | R5-S23 |
    | P9 (A11) the last block of a list, then a paragraph | `- gypsy jug` / `- $$\frac{a}{b}$$` / blank / `Ёлка Йод` | R5-S24 |
    | P10 (A12) in a block quote, first or later block | `> $$\frac{a}{b}$$` / `> Ёлка Йод` | R5-S25 |
    | P11 (A14, D2) a multi-line block that interrupts a paragraph and holds lines starting with `- `, `+ `, `#`, `>` | `before` / `$$` / `E = mc^2` / `$$` / `after` | R5-S14 |
+   | P12 (D15) a multi-line block with source on its `$$` lines: the opening `$$` starts its line, the closing `$$` ends its line | `before` / `$$\begin{aligned}` / `a &= b \\` / `- c &= d` / `\end{aligned}$$` / `after`; `$$a +` / `+ b` / `$$`; `$$` / `> a +` / `b$$` | R5-S14 (fifth and sixth runs) |
    | N1 (F1) inside paragraph text | `gypsy $$\frac{a}{b}$$ jug` | R5-S26 |
-   | N2 (F2) inside emphasis or strong | `**gypsy $$\frac{a}{b}$$ jug**` | R5-S27 |
-   | N3 (F3) inside a link label | `[$$\frac{a}{b}$$](https://example.com)` | R4-S16 |
+   | N2 (F2) inside emphasis or strong. A `$$` line inside emphasis that spans lines interrupts the paragraph (P11): the block wins and the asterisks show as text | `**gypsy $$\frac{a}{b}$$ jug**`; `**gypsy` / `$$a$$` / `jug**` | R5-S27 |
+   | N3 (F3) inside a link label. A `$$` line inside a label that spans lines interrupts the paragraph (P11): the block wins, there is no link and `[see` and `here](https://example.com)` show as text, the address included | `[$$\frac{a}{b}$$](https://example.com)`; `[see` / `$$a$$` / `here](https://example.com)` | R4-S16 |
    | N4 (F4) inside a heading | `## Area $$\frac{a}{b}$$ of Ёлка` | R5-S28 |
    | N5 (F5) inside a table cell | `| Ёлка | $$\frac{a}{b}$$ |` | R5-S29 |
-   | N6 (F6, D3) a line that starts with `$$` and has text after the closing `$$` | `$$\frac{a}{b}$$ gypsy jug` | R5-S30 |
+   | N6 (F6, D3) a line that starts with `$$` and has text after the closing `$$`, on one line or on the last line of a multi-line form | `$$\frac{a}{b}$$ gypsy jug`; `$$\begin{aligned}` / `a &= b` / `\end{aligned}$$ (1)`; `$$` / `a` / `$$ (1)` | R5-S30 |
 
-   Fallbacks that stay text: an unclosed `$$`, an empty block and a block indented four spaces (R5-S31), a blank line inside (R5-S14), a source over 2000 characters (R5-S15). Linear cost: R5-S32.
+   Fallbacks that stay text: an unclosed `$$`, an empty block, a block indented four spaces and a blank line between `$$` lines that hold source (R5-S31), a blank line inside (R5-S14), a source over 2000 characters (R5-S15). Linear cost: R5-S32.
 
 2. **Parser: block rule option A (D2).** `md.block.ruler.before('fence', 'math_block', rule, { alt: ['paragraph', 'reference', 'blockquote', 'list'] })`, about 40 lines, no new dependency.
-   - It opens on a line (indent under four columns) that starts with `$$`. One line `$$<source>$$` followed only by spaces is a block. Otherwise the source runs to the first later line that starts with `$$`; that line must hold only `$$` and spaces (D3).
-   - It is not a block, and returns false so the lines fall to the paragraph rule, when: text follows the closing `$$` on its line (D3); a blank line or the end of the container comes before a closing line (D4); the closing search meets a line that starts with `$$` with anything after it (D4); the source is empty or only spaces (D5); the source is over the 2000-character cap (R5-S15).
-   - Lines inside the block are formula text whatever they start with (E3): the rule consumes them before the list, heading and quote rules see them. This also covers lines that start with a number and a dot or a fence, which ui-content-render's risk list named.
+   - It opens on a line (indent under four columns) that starts with `$$`.
+   - One line: when the rest of the opening line holds another `$$`, the first such `$$` closes the formula. It is a one-line block when only spaces follow that `$$`, and not a block when anything else follows it (D3: `$$a$$ after`, `$$a$$ $$b$$`).
+   - Several lines (D15): otherwise the text after the opening `$$` is the first line of the source (it may be empty). The closing search looks at each later line once and stops at the first line that is blank, that starts with `$$`, or that ends with `$$` (only spaces after it), or at the end of the container. A stop at a line that ends with `$$` closes the block: the text before that final `$$` on the line is the last line of the source (empty for a `$$`-only line). A stop at a blank line, at a line that starts with `$$` and does not end with `$$`, or at the end of the container means no block (D4). So a closing `$$` with text after it never closes (D3): `\end{aligned}$$ (1)` is passed over and the search runs on to a stop, and `$$ (1)` stops it.
+   - It is not a block, and returns false so the lines fall to the paragraph rule, when: text follows the closing `$$` on the one line (D3); the closing search stops without a closing line (D4); the source is empty or only spaces (D5); the source is over the 2000-character cap (R5-S15).
+   - Lines inside the block, the source on its `$$` lines included, are formula text whatever they start with (E3, D15): the rule consumes them before the list, heading and quote rules see them. This also covers lines that start with a number and a dot or a fence, which ui-content-render's risk list named.
    - Output: a `div` scroll group (`role="group"`, `tabindex="0"`, `aria-label` = `content.scroll.formula`) holding the display placeholder (`data-formula="display"`, the TeX source as escaped text). `Content.tsx` keeps drawing `display` placeholders with `displayMode: true` and `inline` ones with `false`; it has no per-context code.
    - Inline `$$` (N1-N6): the `$$` branch of the inline `mathRule` stays (the pandoc delimiter rules, crossing a soft break, the 2000 cap) and emits the inline formula token, so it renders exactly as `$...$` (D6). The `math_display` token type and its renderer go.
-3. **Linear cost (E8, D4).** The block rule reads no earlier or later token (no first/last check); each line is looked at a bounded number of times, because the closing search stops at the first blank line or the first line that starts with `$$`. Prototype: 7.6 ms for 100000 characters of `$$a$$ ` (268 ms today) and 14 ms for 100000 characters of `$$x` lines (272 ms without the stop). R5-S32 bounds both at 100 ms in Node (Vitest on the Markdown step, `renderContentHtml`, without KaTeX).
-4. **One spacing rule (D7).** The group: `display: block`, `padding-block: var(--space-adjacent)` (keeps KaTeX ink inside the clipping scroller), `margin-block: var(--space-block)` on both sides, no negative margin, `overflow-x: auto`, `max-inline-size: 100%`. Margins collapse as usual, so the gap from the group's box to any neighbouring box is `--space-block`, or the neighbour's own larger margin (a heading below: `--space-section`; a thematic break: `--space-section`). The ring (`--focus-offset` + `--border-width-strong`, 4px outside the group) is always at least 16px from any neighbour's box.
+3. **Linear cost (E8, D4).** The block rule reads no earlier or later token (no first/last check); each line is looked at a bounded number of times, because the closing search stops at the first blank line, the first line that starts with `$$` (the next possible opening line) or the first line that ends with `$$` (which closes the block and is consumed with it), so a search never passes over a later opening line and no line is passed over by more than a bounded number of searches. Under D15 the two R5-S32 inputs keep their meaning: each `$$x` line opens a search that the next `$$x` line stops, and `$$a$$ ` on one line is decided on its own line (D3). Prototype: 7.6 ms for 100000 characters of `$$a$$ ` (268 ms today) and 14 ms for 100000 characters of `$$x` lines (272 ms without the stop). R5-S32 bounds both at 100 ms in Node (Vitest on the Markdown step, `renderContentHtml`, without KaTeX).
+4. **One spacing rule (D7).** The group: `display: block`, `padding-block: var(--space-adjacent)` (keeps KaTeX ink inside the clipping scroller), `margin-block: var(--space-block)` on both sides, no negative margin, `overflow-x: auto`, `max-inline-size: 100%`. Margins collapse as usual, so the gap from the group's box to any neighbouring box is one rule: the larger of `--space-block` and the neighbour's own margin on the side facing the group (R5-S2). There is no list of places with another gap; the values follow from the neighbours' own margins (for example a heading below brings its top margin `--space-section`, a heading above its bottom margin `--space-group`, which is smaller). The ring (`--focus-offset` + `--border-width-strong`, 4px outside the group) is always at least 16px from any neighbour's box.
    - Nothing resets the group's margin except the root's own `:first-child`/`:last-child` rules. The list-item `:first-child`/`:last-child` resets keep excluding the group (today `:not(.formulaScroll)` at `Content.module.css` about :72 and :76), and the block-quote resets (about :92-98) exclude it too (frontend-researcher-1 answer b).
    - Note: `clarify.md` lists the `:not(.formulaScroll)` exceptions at :72 and :76 among the deletions. Under D7 the group's margin must not be reset in a list item (R5-S21 to R5-S24), so those lines may go only if the group escapes the list-item resets another way; the implementer keeps whichever form holds R5-S21 to R5-S25.
    - `.content { display: flow-root }` (D8), so a formula nested at the start or end of the content keeps its margin inside the root (R5-S17).
@@ -60,7 +63,7 @@ A line inside a `$$` formula that starts with `- `, `+ `, `#` or `>` is parsed a
    - `frontend/src/ui/contentMarkdown.ts`: the `math_display` renderer with its first/last scan (about :97-123); `ItemEdges`, `BLOCK_WRAPPERS`, `BLOCK_WRAPPERS_END` and `markItemEdges` with its core-rule registration (about :183-248); the display-formula check in the link rule (about :347-363: the `formula` search and its comment; the R4-S17 nested-link guard stays).
    - `frontend/src/ui/Content.module.css` (about :238-301): the negative margin of `.formulaScroll`, `.formulaFirst`, `.formulaLast`, `.formulaRoomBefore`, `.formulaRoomAfter`, `.formulaRoomNested`, `display: flow-root` on `:is(p, h1-h6):has(.formulaScroll)`, the D46 `text-wrap: wrap` exception, and `contain: layout` on `li:has(> .formulaScroll …)`. The group rule itself is rewritten as decision 4 says.
    - `frontend/src/ui/Content.tsx`: no per-context code; not expected to change.
-7. **Proof.** Vitest (`frontend/src/ui/Content.test.tsx`, `frontend/src/ui/contentMarkdown.test.ts`) for the markup of every place scenario (group or inline, `role`, `tabindex`, no `li` or heading from formula lines), R4-S16's markup, R5-S31 and the R5-S32 time bound. Playwright (`frontend/e2e/contentRender.spec.ts`, fixture `frontend/e2e/fixtures/content.tsx`) for every gap, the ring, the single-line checks, the formula underline and `display: list-item`. The e2e spacing test measures every allowed place against one reference gap, `--space-block` from the group's box to the neighbouring box within 1 px, with no per-context exception (E8); a heading or thematic break below is checked against its own `--space-section`, as R5-S18 and R5-S19 say.
+7. **Proof.** Vitest (`frontend/src/ui/Content.test.tsx`, `frontend/src/ui/contentMarkdown.test.ts`) for the markup of every place scenario (group or inline, `role`, `tabindex`, no `li` or heading from formula lines), R4-S16's markup, R5-S31 and the R5-S32 time bound. Playwright (`frontend/e2e/contentRender.spec.ts`, fixture `frontend/e2e/fixtures/content.tsx`) for every gap, the ring, the single-line checks, the formula underline and `display: list-item`. The e2e spacing test measures every allowed place against one reference gap, from the group's box to the neighbouring box within 1 px, with no per-context exception (E8): the expected value is computed once per neighbour as the larger of `--space-block` and the neighbour's computed margin on the side facing the group, with no list of places (R5-S2, R5-S18, R5-S19).
 
 ## PR #404 reviewer cases (E6)
 
@@ -70,7 +73,7 @@ A line inside a `$$` formula that starts with `- `, `+ `, `#` or `>` is parsed a
 | visual-reviewer-8 F20 | `Read the gypsy jug [proof that $$\frac{a}{b}$$ holds](https://example.com) Ёлка Йод now.` | R4-S16: moot as a spacing case, since the label's `$$` is inline (N3): one `a`, no link block, the paragraph is one line at 1280 px |
 | visual-reviewer-8 F21 | `[$$\frac{a}{b}$$](https://example.com)` focused (`content-formula-link-focused.png`) | Moot: there is no link box and no column-wide rule (no display group in a link). The formula-wide underline (D9, F21's own proposed fix shape) is asserted in R4-S16 |
 | code-gate-reviewer-3 F18 | `- gypsy jug\n\n  - $$a$$\n- Ёлка Йод` | R5-S23 (loose and tight parent; never the sum of the two gaps) |
-| code-gate-reviewer-3 F19 | `- $$a$$\n  - gypsy jug` | R5-S22 |
+| code-gate-reviewer-3 F19 | `- $$a$$\n  - gypsy jug`, and its mirror (frontend-spec-critic-1 F5) `- gypsy jug\n  - Ёлка Йод\n  $$\frac{a}{b}$$\n- three` | R5-S22; the mirror R5-S33 (reference gap from the nested item to the group, ring clear) |
 | code-gate-reviewer-3 F21 | the e2e link rows' ink and `scrollHeight` checks ran on the `a`, not the clipping scroller | Moot: no matrix row holds a display group inside a link; every row's group is the scroller, and the ink and clip checks run on it |
 | ui-content-render D49 with R4-S16 | `[$$\frac{a}{b}$$](https://example.com)`, `See [the proof $$a$$ here](https://example.com).` | Moot as a display case; R4-S16 rewritten: the link is kept with an inline formula (D1) |
 | code-gate-reviewer-5 F25 | a tight item, a formula then a code block (input inferred): `- $$\frac{a}{b}$$` + a two-space-indented fence holding `gypsy jug` + `- Ёлка Йод` | R5-S19 second run (reference gap, no overlap, ring clear of the code region) |
@@ -91,15 +94,15 @@ Named at the spec stage (D12). Every edit follows a THEN that the R4 or R5 delta
 - `frontend/e2e/contentRender.spec.ts`
   - `[R5-S2]` (about :228-290): the input becomes the R5-S2 texts; the gap assertion changes from "the ink at least `--space-block` from the text" to "the group's box to the paragraph's box equals `--space-block` within 1 px"; the `Before $$...$$ after` part moves to a `[R5-S26]` test (same line). THEN rewritten by the delta.
   - `measure()` (about :292-432): measures the group's box instead of the ink; the link-row branch (code-gate-reviewer-3 F21) goes.
-  - `MATRIX` (about :445-889, 82 rows): the 22 rows that stay blocks remain, each re-tagged with the ID of its place scenario (R5-S14, R5-S17 to R5-S25); the 60 rows whose `$$` is now inline, or which test the deleted per-context CSS, go; the forbidden places are tested by R5-S26 to R5-S30 instead; rows for the PR #404 inputs are added.
-  - `referencesOf` and the matrix loop (about :891-995): collapse to one reference gap, `--space-block` box to box within 1 px: no ink references `above`/`below`, no `across`, no `items ? adjacent * 3`, no `edgesOnly`. The checks that no margin escapes the root, the ink is not clipped and the ring is whole stay.
+  - `MATRIX` (about :445-889, 82 rows): the 22 rows that stay blocks remain, each re-tagged with the ID of its place scenario (R5-S14, R5-S17 to R5-S25, R5-S33); the 60 rows whose `$$` is now inline, or which test the deleted per-context CSS, go; the forbidden places are tested by R5-S26 to R5-S30 instead; rows for the PR #404 inputs are added.
+  - `referencesOf` and the matrix loop (about :891-995): collapse to one reference gap, box to box within 1 px, computed per neighbour as the larger of `--space-block` and the neighbour's computed facing margin: no list of places, no ink references `above`/`below`, no `across`, no `items ? adjacent * 3`, no `edgesOnly`. The checks that no margin escapes the root, the ink is not clipped and the ring is whole stay.
   - `[R4-S16]` (about :997-1027): rewritten to the new THEN (one link, no group, the formula-wide underline, one line).
-  - `[R6-S3]` "The group of a display formula that was in a link…" (about :1029-1056): deleted; its premise (a display group inside a link) no longer exists. R6-S3's THEN is unchanged and stays covered by the `[R6-S3]` e2e test at about :1536 (the display formula group reached by Tab and scrolled with the arrow keys) and the Vitest test at about :415. Not a weakening of R6-S3.
+  - `[R6-S3]` "The group of a display formula that was in a link…" (about :1029-1056): deleted; its premise (a display group inside a link) no longer exists. R6-S3's THEN is unchanged and stays covered by the `[R6-S3]` e2e test at `frontend/e2e/contentRender.spec.ts`:1536 (the display formula group reached by Tab and scrolled with the arrow keys). Not a weakening of R6-S3.
   - `[R5-S2]` `text-wrap` (about :1058-1086) and `[R5-S2]` "A tight list item that holds a formula is still a list item" (`contain: layout`, about :1088-1103): deleted, they test deleted CSS (D11); `display: list-item` is asserted again by R5-S21.
 
 Checked and not expected to be edited (new tests may be added to these files; an existing test is not changed):
 
-- `frontend/e2e/fixtures/content.tsx`: its samples write `$$` on its own line, and the list sample `1. gypsy jug` / `2. $$\frac{a}{b}$$` / `3. Ёлка Йод` stays a block.
+- `frontend/e2e/fixtures/content.tsx`: its samples write `$$` on its own line, and the list sample `1. gypsy jug` / `2. $$\frac{a}{b}$$` / `3. Ёлка Йод` stays a block. Two samples are added for shots 2 and 3 and the live check (`formulaBlocks` and `formulaLists`, "Shot list"); no existing sample changes.
 - `frontend/src/ui/contentMarkdown.test.ts` `[R5-S15]` "The cap is 2000 characters of source" (about :66-71): `$$<2000>$$` alone is a one-line block, `$$<2001>$$` alone stays text.
 - `frontend/src/ui/Content.test.tsx` `[R5-S5]` (about :544, `$$c^2$$` on its own line) and `[R5-S13]` (about :696, inline only).
 - `frontend/e2e/contentRender.spec.ts`: `[web-client/R8-S2]` (about :84-95), `[R5-S12]` (about :1166-1190), `[R5-S7] [R5-S15]` timing (about :1240-1290, `$$<2000>$$` on its own line), `[R6-S6]` (about :1722-1760): all write `$$` on its own line.
@@ -126,6 +129,7 @@ No data migration (E4: nothing stored uses the renderer), no Flyway migration, n
 
 - #573: the code block or table after text in a tight list item (0px gap, O5; comment https://github.com/teachdash-org/teachdash/issues/573#issuecomment-7683844958) and the ring's clearance from the list marker (Q5).
 - #572: the inline `$` rule is not linear (`$1` over 100000 characters: 620 ms).
+- #573: the inline formula wrapper's `tabindex="-1"` inside a link (HTML forbids a `tabindex` descendant in `a`; exists on `main`; frontend-spec-critic-1 F8), second comment of 2026-12-14 on https://github.com/teachdash-org/teachdash/issues/573.
 
 ## UI design
 
@@ -150,7 +154,7 @@ tight list, today (ring room per context)    tight list, this change (one rule)
 
 | State | Behaviour |
 | --- | --- |
-| Display formula, rest | Centred in its group, `--space-block` from every neighbouring box in every allowed place (P1-P11). |
+| Display formula, rest | Centred in its group, the reference gap of R5-S2 from every neighbouring box in every allowed place (P1-P12). |
 | Display formula, focused | The global ring around the column-wide group, at least 16px from any neighbour's box. |
 | Display formula, wide, focused and scrolled | The group scrolls sideways; the ring stays whole; the page does not scroll. |
 | Display formula error | The error node (danger text, wavy underline, hidden "Formula error:") at the start of the group; group spacing and tab stop as for a drawn formula. |
@@ -185,7 +189,7 @@ From frontend-researcher-1 "Visual plan", as given. Renderer `Content` (fixture,
   - Primary: the formula, centred in the column, KaTeX's own size, colour inherited.
   - Secondary: the neighbouring text; tertiary: none, since the group has no fill, edge or rule.
   - Group: `padding-block: --space-adjacent`, `margin-block: --space-block` both sides, collapsing with neighbours.
-  - Gap from group box to neighbouring box: `--space-block` (a heading below brings its `--space-section`). Reading density, no card.
+  - Gap from group box to neighbouring box: the larger of `--space-block` and the neighbour's own facing margin (a heading below brings its `--space-section`). Reading density, no card.
 - **Focused.**
   - The global ring: `--border-width-strong` `--color-focus-ring` at `--focus-offset`, around the whole column-wide group.
   - Clear of every neighbour's box by `--space-block` minus (`--focus-offset` + `--border-width-strong`). Nothing else changes.
@@ -201,22 +205,22 @@ From frontend-researcher-1 "Visual plan", as given. Renderer `Content` (fixture,
   - Same as `$...$`: on the text line, baseline aligned, line height unchanged, no tab stop. Wider than the line, it takes its own line box and scrolls in its wrapper.
   - In a link label (Q4 (b), D9): the link stays accent with its text underlined at `--underline-offset`, and the formula part gets a `--border-width` rule in `currentColor`, as wide as the formula.
   - A focused link shows the global ring around the label.
-- **Multi-line block with `- `, `#`, `>` lines (A14).** One formula, the same as top level.
+- **Multi-line block with `- `, `#`, `>` lines (A14), also with source on its `$$` lines (P12, D15).** One formula, the same as top level.
 - **Editor pane host (lesson page, theory item).** The sunken `.box` with `--space-group` padding holds the ring; nothing else changes.
 - **Not covered by a shot:** the ordered nested list, the loose variant of A9, quote later block plus list combos, and the before-heading case (A5). They are in the live check or the e2e matrix.
 
 ### Live-check items
 
-From frontend-researcher-1, as given.
+From frontend-researcher-1, as given, with the fixture route of each item added (frontend-spec-critic-1 F6). Items 1-8 run on the content fixture: the page `/__content/?<query>` that `mountContent` (`frontend/e2e/fixtures/mountContent.ts`) serves on the running stack with its security headers; account: none (fixture). The query keys are those of `frontend/e2e/fixtures/content.tsx` (`lang`, `sample`, `text`, `content`, `host`, `width`); a `sample=text` page takes its text from `text`, URL-encoded as `URLSearchParams` does. The samples `formulaBlocks` and `formulaLists` are the new samples of shots 2 and 3; "the F20 text" is `Read the gypsy jug [proof that $$\frac{a}{b}$$ holds](https://example.com) Ёлка Йод now.`
 
-1. Fixture at 360px (phone-chrome and phone-safari, plus one real phone), en: every allowed place (tight and loose lists, nested, quote, code-adjacent, adjacent formulas) with the formula focused by keyboard. The ring touches no glyph and the page does not scroll sideways. Not shot: phone width is not shot (index.md).
-2. Same, ru UI and `lang="ru"` content with Ё/Й neighbours. The group label reads "Формула, прокручивается по горизонтали". Not shot: other locales are not shot.
-3. A `10.` ordered list item whose first block is a formula, at 1280 and 360: the ring clears the marker horizontally (Q5). Not shot: an edge of a crop state.
-4. Inline-drawn wide `$$` in a sentence at 360px: it takes its own line and scrolls with no page scroll. The keyboard cannot reach it (ui-content-render D39); confirm this is acceptable on a real device. Not shot: phone only.
-5. Windows forced colours: the ring on a group, and the link's formula rule (Q4 (b)) still show. Not shot: it is an OS mode.
-6. Firefox, desktop, fixture under the production policy: all places keep the same gaps; `flow-root` on the root (Q3) puts no extra space at the top of normal content. Not shot: Firefox is not in CI.
-7. VoiceOver with Safari and NVDA with Firefox: an inline-drawn `$$` in a link reads the link with the maths once; a block formula reads its group name, then the maths. Not shot: audio.
-8. 200% zoom and a 20px default font size: the gaps scale and the ring stays clear. Not shot: a browser setting.
+1. Fixture at 360px (phone-chrome and phone-safari, plus one real phone), en: every allowed place (tight and loose lists, nested, quote, code-adjacent, adjacent formulas) with the formula focused by keyboard. The ring touches no glyph and the page does not scroll sideways. Route: `/__content/?lang=en&sample=formulaBlocks` and `/__content/?lang=en&sample=formulaLists`; state: each group focused by Tab in turn. Not shot: phone width is not shot (index.md).
+2. Same, ru UI and `lang="ru"` content with Ё/Й neighbours. The group label reads "Формула, прокручивается по горизонтали". Route: `/__content/?lang=ru&sample=formulaBlocks&content=ru` and `/__content/?lang=ru&sample=formulaLists&content=ru`; state: as item 1. Not shot: other locales are not shot.
+3. A `10.` ordered list item whose first block is a formula, at 1280 and 360: the ring clears the marker horizontally (Q5). Route: `/__content/?lang=en&sample=text&text=` with the three lines `9. gypsy jug`, `10. $$\frac{a}{b}$$`, `11. Ёлка Йод`; state: the group focused by Tab. Not shot: an edge of a crop state.
+4. Inline-drawn wide `$$` in a sentence at 360px: it takes its own line and scrolls with no page scroll. The keyboard cannot reach it (ui-content-render D39); confirm this is acceptable on a real device. Route: `/__content/?lang=en&sample=text&text=` with the text `Before $$`, the fixture's `WIDE_INLINE` source and `$$ after.`; state: rest, then Tab through the page. Not shot: phone only.
+5. Windows forced colours: the ring on a group, and the link's formula rule (Q4 (b)) still show. Route: `/__content/?lang=en&sample=formulaBlocks` (a group focused by Tab) and `/__content/?lang=en&sample=text&text=` with the F20 text (the link focused by Tab). Not shot: it is an OS mode.
+6. Firefox, desktop, fixture under the production policy: all places keep the same gaps; `flow-root` on the root (Q3) puts no extra space at the top of normal content. Route: `/__content/?lang=en&sample=formulaBlocks`, `/__content/?lang=en&sample=formulaLists`, `/__content/?lang=en&sample=prose` (normal content) and `/__content/?lang=en&sample=text&text=- $$\frac{a}{b}$$` (a formula nested at both edges); state: rest. Not shot: Firefox is not in CI.
+7. VoiceOver with Safari and NVDA with Firefox: an inline-drawn `$$` in a link reads the link with the maths once; a block formula reads its group name, then the maths. Route: `/__content/?lang=en&sample=text&text=` with the F20 text, and `/__content/?lang=en&sample=formulaBlocks`; state: the link and each group reached by Tab and read. Not shot: audio.
+8. 200% zoom and a 20px default font size: the gaps scale and the ring stays clear. Route: `/__content/?lang=en&sample=formulaBlocks` and `/__content/?lang=en&sample=formulaLists`; state: rest and each group focused by Tab. Not shot: a browser setting.
 9. Lesson page (`/teacher/courses/:id/lessons/:lessonId?item=<theory item>`), teacher account, en, 1280 and 360: a theory item with a top-level and a list formula; the ring fits the sunken box padding. Not shot at 360: phone.
 
 ### Design rules in play
@@ -256,8 +260,8 @@ From frontend-researcher-1, as given. Desktop 1280x800 on the fixture (en UI, co
 
 Full screens:
 1. The maths, code and table sample (retake of `content-maths-code-table`). Reason: the top-level formula between a paragraph and a code block under the one rule (A1, A6). Plus a "before" crop of the formula and its neighbours from main, because the gap measure changes from ink to box.
-2. New "formula places, blocks" sample: a heading then a formula, a formula then a code block, a code block then a formula, two adjacent formulas, a quote with the formula first and later, and a multi-line block with `- ` and `#` lines. Reason: A4, A6, A7, A12 and A14 side by side, checked against the one gap.
-3. New "formula places, lists" sample: tight and loose lists with the formula as the first, middle and last item block, a formula followed by a nested list (F19), and a nested formula under a loose parent (F18). Reason: list rhythm under Q1.
+2. New "formula places, blocks" sample, `formulaBlocks` in `frontend/e2e/fixtures/content.tsx` (`?lang=en&sample=formulaBlocks`): a heading then a formula, a formula then a code block, a code block then a formula, a formula then a table, a table then a formula, a formula then a thematic break `---` and a formula after it, two adjacent formulas, a quote with the formula first and later, a multi-line block with `- ` and `#` lines, the multi-line block `$$\begin{aligned}` / `a &= b \\` / `- c &= d` / `\end{aligned}$$` (P12), the N6 line `$$\frac{a}{b}$$ gypsy jug`, and an unclosed `$$\frac{a}{b}` line followed by text (the "Fallback text" state). Reason: A4, A6, A7, A12, A14, P4 (code, table, thematic break), P12, N6 and the fallback side by side, checked against the one gap.
+3. New "formula places, lists" sample, `formulaLists` in `frontend/e2e/fixtures/content.tsx` (`?lang=en&sample=formulaLists`): tight and loose lists with the formula as the first, middle and last item block, a formula followed by a nested list (F19), a formula after a nested list in the same item (R5-S33), and a nested formula under a loose parent (F18); the last list ends with its formula and a paragraph follows it (P9). Reason: list rhythm under Q1.
 4. The lesson page with a theory item selected whose text holds a top-level and a list formula, one formula focused (teacher account). Reason: the only real host, with the sunken box and the ring.
 
 Crops (20rem container, the formula focused unless stated):
@@ -269,5 +273,6 @@ Crops (20rem container, the formula focused unless stated):
 10. Block formula error `$$\frac{1}{$$` between `gypsy jug` and `Ёлка Йод`, focused. Reason: the error state of the block.
 11. Inline fallback, unfocused: a sentence, a heading, emphasis and a table cell, each holding `$$\frac{a}{b}$$`. Reason: F1-F5 identical to `$...$`. "Before" crop: the existing `content-display-formula-inline-text-focused.png`.
 12. vr-8 F20 input with the link focused by Tab. Reason: a kept link with an inline formula and its cue (Q4). "Before" crop: the existing `content-formula-link-dropped-focused.png`.
+13. `- $$\frac{a}{b}$$` as the whole text on the sunken host (`?lang=en&sample=text&text=- $$\frac{a}{b}$$&host=sunken&width=narrow`), focused. Reason: P2, the `--space-block` that `flow-root` on the root (D8) keeps inside the root at the top and the bottom of the content, seen against the sunken box.
 
 Remove `content-display-formula-inline-text-focused.png` and `content-formula-link-dropped-focused.png` from the final set: they show behaviour that no longer exists.
