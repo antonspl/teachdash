@@ -34,11 +34,12 @@ Check:
 - Constitution rules: per-teacher data scoping, Flyway-only schema changes, no
   secrets in code or logs, no unjustified dependencies.
 - Correctness bugs, security issues, missing error cases.
+- Mutation per claim, as the `code-gate-reviewer` does it: for each claim a test makes, name the production line whose break the test must catch and check that the test would fail.
 - A leftover `frontend/e2e/zshots.spec.ts` in the diff is a finding.
 - No unrequested changes to the paths the "Rules for every agent" block of `AGENTS.md` protects.
 
 A finding's place is file:line; it names a concrete failure scenario. The report file ends with the `findings` JSON block described below.
-Pass-1 review (tests, stubs and migrations before any production code, the review of the tests gate), every round of it and re-reviews too: the `findings` block also has `red` (`"<n> failing, all new"`), with the number of failing tests, all of them new tests. The delegated tests gate check needs it.
+Pass-1 review (tests, stubs and migrations before any production code, the review of the tests gate), every round of it and re-reviews too: the `findings` block also has `red` (`"<n> failing, all new"`), with the number of failing tests, all of them new tests. The delegated tests gate check needs it. Also run `./gradlew spotlessCheck` and record in the report that it is green (or that it is red, as a finding): the formatter is run before the pass-1 commit.
 {{snippet:report-format}}
 
 {{snippet:triage}}
