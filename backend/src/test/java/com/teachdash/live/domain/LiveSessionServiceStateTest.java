@@ -56,6 +56,7 @@ class LiveSessionServiceStateTest {
 		SessionRow row = new SessionRow(session, UUID.randomUUID(), lesson, NOW.minusSeconds(60), null);
 		when(sessions.findByIdAndTeacher(session, teacher)).thenReturn(Optional.of(row));
 		when(sessions.lockByIdAndTeacher(session, teacher)).thenReturn(Optional.of(row));
+		when(sessions.lockLesson(lesson, teacher)).thenReturn(true);
 		when(sessions.lockPartInLesson(part, lesson, teacher)).thenReturn(true);
 		when(sessions.findState(session)).thenReturn(Optional.of(new StateRow(null, null, null)));
 	}
