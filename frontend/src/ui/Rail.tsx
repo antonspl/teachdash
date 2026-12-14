@@ -18,6 +18,7 @@ import {
 import type { User } from '../auth/AuthProvider'
 import { setUiLanguage } from '../i18n'
 import { icons, type IconName } from './icons'
+import { useLeaveGuard } from './LeaveGuard'
 import { Menu, type MenuTriggerProps } from './Menu'
 import styles from './Rail.module.css'
 import { useUiLanguages } from './useUiLanguages'
@@ -126,6 +127,10 @@ export function Rail({
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  // While the page has unsaved changes, a plain click on a rail link, "Profile" or "Log out"
+  // asks "Discard changes?" first; the leave runs once it is confirmed (web-content-items
+  // R8-S25, R8-S37). Idle otherwise.
+  const guard = useLeaveGuard()
   const { codes, labels, current } = useUiLanguages()
   const { pathname } = useLocation()
   const roleLinks = roleItems[user.role]
@@ -182,6 +187,10 @@ export function Rail({
             className={styles.item}
             aria-current={current ? 'page' : undefined}
             data-touch-pressed={touchPressed === item.to ? '' : undefined}
+            onClick={(event) => {
+              // A prevented click is not followed by the router: it navigates on confirm.
+              guard.guardClick(event, () => void navigate(item.to))
+            }}
           >
             <Icon size="rail" />
             <span>{t(item.label)}</span>
@@ -203,9 +212,17 @@ export function Rail({
                 icon: 'profile',
                 href: '/profile',
                 onSelect: (opener, event) => {
-                  // A plain click: the router navigates, the browser does not load.
-                  event.preventDefault()
+                  // A plain click: the router navigates, the browser does not load. With
+                  // unsaved changes it asks first, and "Keep editing" returns to the menu
+                  // button, since the menu has closed.
                   opener.focus()
+                  const asked = guard.guardClick(
+                    event,
+                    () => void navigate('/profile'),
+                    opener,
+                  )
+                  if (asked) return
+                  event.preventDefault()
                   void navigate('/profile')
                 },
               },
@@ -235,7 +252,12 @@ export function Rail({
                 icon: 'logOut',
                 onSelect: (opener) => {
                   opener.focus()
-                  onLogout()
+                  // Asks first with unsaved changes. The draft is dropped only when the
+                  // page leaves, so a failed Log out keeps it and the guard (M22).
+                  guard.leave(() => {
+                    ;(profileButton.current ?? opener).focus()
+                    onLogout()
+                  }, opener)
                 },
               },
             ],

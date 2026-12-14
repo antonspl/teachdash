@@ -6185,6 +6185,21 @@ test('[web-content-items/R8-S19] A Save answered 404 shows the gone banner with 
     await expect(add, run).toBeFocused()
     await expect(form.text, run).toHaveValue('Hello!?')
 
+    // and a guarded link asks too: the rail's courses link, Escape keeping the state with
+    // focus on the link and the address unchanged (R8-S25)
+    const courses = page
+      .getByRole('navigation', { name: bundle.rail.label })
+      .getByRole('link', { name: bundle.rail.courses, exact: true })
+    await courses.click()
+    await expect(keepEditingOf(page, bundle), run).toBeFocused()
+    await expect(page, run).toHaveURL(/\/lessons\/l1\?item=i2$/)
+    await page.keyboard.press('Escape')
+    await expect(dialogOf(page), run).toHaveCount(0)
+    await expect(courses, run).toBeFocused()
+    await expect(page, run).toHaveURL(/\/lessons\/l1\?item=i2$/)
+    await expect(gone.banner, run).toHaveText(bundle.items.editor.gone.message)
+    await expect(form.text, run).toHaveValue('Hello!?')
+
     // and "Discard changes" leaves to A, sending nothing
     await rowA.click()
     await discardChangesOf(page, bundle).click()
@@ -6545,5 +6560,665 @@ test("[web-content-items/R8-S28] The browser Back with unsaved changes asks noth
   await page.goForward()
   await expect(page).toHaveURL(/\?item=i2$/)
   await expect(form.text).toHaveValue('Hello')
+  await expect(form.note).toHaveText(en.items.editor.note.saved)
+})
+
+// ---- The guard on the lesson tree, the rail, the profile menu and Log out (task 5.1) ----
+
+const discardDialogOf = (page: Page, bundle: typeof en = en) =>
+  page.getByRole('dialog', { name: bundle.items.discard.title })
+const railLinkOf = (page: Page, bundle: typeof en = en) =>
+  page
+    .getByRole('navigation', { name: bundle.rail.label })
+    .getByRole('link', { name: bundle.rail.courses, exact: true })
+const profileButtonOf = (page: Page, bundle: typeof en = en) =>
+  page.getByRole('button', { name: bundle.header.profile, exact: true })
+const menuItemOf = (page: Page, name: string) =>
+  page.getByRole('menuitem', { name, exact: true })
+
+// Two frames: the effects of an answer that has just arrived have run.
+const frames = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  )
+
+// The course gets a second lesson "At the market" with the parts "Prices" and "Bargaining"
+// (no items), and the page is loaded again with B open.
+async function withSecondLesson(page: Page) {
+  await page.route('**/api/teacher/courses/c1/lessons', (route) =>
+    route.fulfill({
+      json: [
+        { id: 'l1', title: 'Greetings', position: 1 },
+        { id: 'l2', title: 'At the market', position: 2 },
+      ],
+    }),
+  )
+  await page.route('**/api/teacher/courses/c1/lessons/l2/parts', (route) =>
+    route.fulfill({
+      json: [
+        { id: 'p91', title: 'Prices', position: 1 },
+        { id: 'p92', title: 'Bargaining', position: 2 },
+      ],
+    }),
+  )
+  await page.route(
+    '**/api/teacher/courses/c1/lessons/l2/parts/*/items',
+    (route) => route.fulfill({ json: [] }),
+  )
+  await page.reload()
+  await expect(rowsOf(page)).toHaveCount(3)
+}
+
+// Records, for each click and middle click on a link from now on, whether its default action was
+// prevented once the event had passed the page's handlers; `read()` returns the record and
+// empties it. A Cmd, Ctrl or middle click left to the browser opens a new tab, closed here.
+async function watchLinkDefaults(page: Page) {
+  await page.evaluate(() => {
+    const record: boolean[] = []
+    Object.assign(window, { linkDefaults: record })
+    for (const type of ['click', 'auxclick']) {
+      window.addEventListener(type, (event) => {
+        if (event.target instanceof Element && event.target.closest('a')) {
+          record.push(event.defaultPrevented)
+        }
+      })
+    }
+  })
+  return async () => {
+    const read = await page.evaluate(() => {
+      const record = (window as unknown as { linkDefaults: boolean[] })
+        .linkDefaults
+      return record.splice(0)
+    })
+    for (const other of page.context().pages()) {
+      if (other !== page) await other.close()
+    }
+    return read
+  }
+}
+
+const newTabClicks = [
+  {
+    name: 'Ctrl or Cmd click',
+    options: { modifiers: ['ControlOrMeta' as const] },
+  },
+  { name: 'middle click', options: { button: 'middle' as const } },
+]
+
+test('[web-content-items/R8-S24] A tree link to another lesson or to a part of another lesson asks first, in place and in the drawer; a link inside the lesson and a new-tab click ask nothing', async ({
+  page,
+}) => {
+  const runs = [
+    { name: 'lesson, tree in place', width: 1280, link: 'At the market' },
+    { name: 'lesson, tree in its drawer', width: 1024, link: 'At the market' },
+    { name: 'part of another lesson', width: 1280, link: 'Bargaining' },
+  ]
+  for (const run of runs) {
+    // given B open with unsaved changes with the tree shown, in a second run in its drawer
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await page.setViewportSize({ width: run.width, height: 800 })
+    await openSavable(page, { rows: greetingRows() })
+    await withSecondLesson(page)
+    const form = formOf(page)
+    await form.title.fill('Hi')
+    await form.text.fill('Hello!')
+    const writes = trackWrites(page)
+    const inDrawer = run.width < 1280
+    const drawer = page.getByRole('dialog', { name: en.tree.label })
+    const tree = inDrawer
+      ? drawer
+      : page.getByRole('navigation', { name: en.tree.label })
+    if (inDrawer) {
+      await page.getByRole('button', { name: en.tree.show }).click()
+      await expect(drawer, run.name).toBeVisible()
+    }
+    if (run.link === 'Bargaining') {
+      await tree
+        .getByRole('button', { name: 'Show parts: At the market' })
+        .click()
+    }
+    const link = tree.getByRole('link', { name: run.link, exact: true })
+    const address = /\/lessons\/l1\?item=i2$/
+
+    // when the teacher activates the link
+    await link.click()
+
+    // then "Discard changes?" opens and the address does not change
+    await expect(discardDialogOf(page), run.name).toBeVisible()
+    await expect(keepEditingOf(page, en), run.name).toBeFocused()
+    await expect(page, run.name).toHaveURL(address)
+
+    // when the teacher activates "Keep editing"
+    await keepEditingOf(page, en).click()
+
+    // then B's draft is kept and focus is on the pressed link, the drawer still open
+    await expect(discardDialogOf(page), run.name).toHaveCount(0)
+    await expect(link, run.name).toBeFocused()
+    if (inDrawer) await expect(drawer, run.name).toBeVisible()
+    await expect(page, run.name).toHaveURL(address)
+    await expect(form.title, run.name).toHaveValue('Hi')
+    await expect(form.text, run.name).toHaveValue('Hello!')
+
+    // and Escape does the same: the drawer's own Escape does not run, so it stays open
+    await link.click()
+    await expect(keepEditingOf(page, en), run.name).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(discardDialogOf(page), run.name).toHaveCount(0)
+    await expect(link, run.name).toBeFocused()
+    if (inDrawer) await expect(drawer, run.name).toBeVisible()
+    await expect(form.text, run.name).toHaveValue('Hello!')
+
+    // when the teacher activates the same link again and "Discard changes"
+    await link.click()
+    await discardChangesOf(page, en).click()
+
+    // then the other lesson opens as web-content-structure says: its address and its focus
+    await expect(page, run.name).toHaveURL(/\/lessons\/l2$/)
+    if (run.link === 'Bargaining') {
+      await expect(
+        page.getByRole('heading', { level: 2, name: 'Bargaining' }),
+        run.name,
+      ).toBeFocused()
+    } else {
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'At the market' }),
+        run.name,
+      ).toBeFocused()
+    }
+    await expect(drawer, run.name).toHaveCount(0)
+    expect(writes, run.name).toEqual([])
+    // and the unsaved changes are gone: back on B it shows its saved title and text
+    await page.goBack()
+    await expect(page, run.name).toHaveURL(address)
+    await expect(form.title, run.name).toHaveValue('Greetings')
+    await expect(form.text, run.name).toHaveValue('Hello')
+  }
+
+  // given B open with unsaved changes at 1280 with the tree in place
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openSavable(page, { rows: greetingRows() })
+  await withSecondLesson(page)
+  const form = formOf(page)
+  await form.text.fill('Hello!')
+  const tree = page.getByRole('navigation', { name: en.tree.label })
+
+  // when the teacher activates the tree link of the part "Dialogues" of the same lesson
+  await tree.getByRole('link', { name: 'Dialogues', exact: true }).click()
+
+  // then it only brings that part's head into view as today: no dialog, B open with its draft
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Dialogues' }),
+  ).toBeFocused()
+  await expect(discardDialogOf(page)).toHaveCount(0)
+  await expect(page).toHaveURL(/\/lessons\/l1\?item=i2$/)
+  await expect(form.text).toHaveValue('Hello!')
+
+  // when the teacher opens the link of another lesson with a Ctrl or Cmd click and a middle
+  // click
+  const readDefaults = await watchLinkDefaults(page)
+  for (const how of newTabClicks) {
+    await tree
+      .getByRole('link', { name: 'At the market', exact: true })
+      .click(how.options)
+
+    // then no dialog opens, the link's default action (a new tab) is not prevented, and B
+    // stays open with its draft
+    await expect.poll(readDefaults, how.name).toEqual([false])
+    await expect(discardDialogOf(page), how.name).toHaveCount(0)
+    await expect(page, how.name).toHaveURL(/\/lessons\/l1\?item=i2$/)
+    await expect(form.text, how.name).toHaveValue('Hello!')
+  }
+})
+
+test('[web-content-items/R8-S25] Rail links and the profile menu\'s "Profile" ask first; a language choice and a new-tab click ask nothing, and after the window crossed 64rem focus goes to the Title field', async ({
+  page,
+}) => {
+  const runs = [
+    { name: 'rail link', page: /\/teacher$/ },
+    { name: 'Profile', page: /\/profile$/ },
+  ]
+  for (const run of runs) {
+    // given B open with unsaved changes at 1280
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await openSavable(page, { rows: greetingRows() })
+    const form = formOf(page)
+    await form.title.fill('Hi')
+    await form.text.fill('Hello!')
+    const rail = run.name === 'rail link'
+    const opener = rail ? railLinkOf(page) : profileButtonOf(page)
+    const activate = async () => {
+      if (rail) {
+        await railLinkOf(page).click()
+      } else {
+        await profileButtonOf(page).click()
+        await menuItemOf(page, en.header.profile).click()
+      }
+    }
+
+    // when the teacher activates the rail link, in a second run the menu's "Profile"
+    await activate()
+
+    // then "Discard changes?" opens and the address does not change
+    await expect(discardDialogOf(page), run.name).toBeVisible()
+    await expect(keepEditingOf(page, en), run.name).toBeFocused()
+    await expect(page, run.name).toHaveURL(/\/lessons\/l1\?item=i2$/)
+
+    // when the teacher activates "Keep editing"
+    await keepEditingOf(page, en).click()
+
+    // then the draft is kept and focus is on the pressed rail link, or on the profile menu
+    // button, the menu closed
+    await expect(discardDialogOf(page), run.name).toHaveCount(0)
+    await expect(opener, run.name).toBeFocused()
+    await expect(profileButtonOf(page), run.name).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+    await expect(form.title, run.name).toHaveValue('Hi')
+    await expect(form.text, run.name).toHaveValue('Hello!')
+    await expect(page, run.name).toHaveURL(/\/lessons\/l1\?item=i2$/)
+
+    // when the teacher activates the same link again and "Discard changes"
+    await activate()
+    await discardChangesOf(page, en).click()
+
+    // then the link's page opens with focus where that page puts it today, its h1
+    await expect(page, run.name).toHaveURL(run.page)
+    await expect(
+      page.getByRole('heading', { level: 1 }),
+      run.name,
+    ).toBeFocused()
+  }
+
+  // given B open with unsaved changes at 1280
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await openSavable(page, { rows: greetingRows() })
+  const form = formOf(page)
+  await form.text.fill('Hello!')
+
+  // when the teacher chooses a language in the profile menu
+  await profileButtonOf(page).click()
+  await page.getByRole('menuitemradio', { name: 'Русский' }).click()
+
+  // then the UI language changes with no dialog and the draft stays
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
+  await expect(dialogOf(page)).toHaveCount(0)
+  await expect(formOf(page, ru).text).toHaveValue('Hello!')
+  await profileButtonOf(page, ru).click()
+  await page.getByRole('menuitemradio', { name: 'English' }).click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(form.text).toHaveValue('Hello!')
+
+  // when the teacher opens the rail link and "Profile" with a Ctrl or Cmd click and a middle
+  // click
+  const readDefaults = await watchLinkDefaults(page)
+  for (const target of ['rail link', 'Profile']) {
+    for (const how of newTabClicks) {
+      const name = `${target}, ${how.name}`
+      if (target === 'rail link') {
+        await railLinkOf(page).click(how.options)
+      } else {
+        await profileButtonOf(page).click()
+        await menuItemOf(page, en.header.profile).click(how.options)
+        // a middle click leaves the menu open
+        if (
+          (await profileButtonOf(page).getAttribute('aria-expanded')) === 'true'
+        ) {
+          await profileButtonOf(page).click()
+        }
+      }
+
+      // then no dialog opens, the default action (a new tab) is not prevented and the draft
+      // stays
+      await expect.poll(readDefaults, name).toEqual([false])
+      await expect(dialogOf(page), name).toHaveCount(0)
+      await expect(page, name).toHaveURL(/\/lessons\/l1\?item=i2$/)
+      await expect(form.text, name).toHaveValue('Hello!')
+    }
+  }
+
+  // when the window crosses 64rem while the dialog opened by the rail link is open (1100 to
+  // 1000 CSS px), so the rail becomes the tab bar and the pressed link has left the page
+  for (const close of ['Keep editing', 'Escape']) {
+    await page.setViewportSize({ width: 1100, height: 800 })
+    await railLinkOf(page).click()
+    await expect(keepEditingOf(page, en), close).toBeFocused()
+    await page.setViewportSize({ width: 1000, height: 800 })
+    await expect(
+      page.locator('[data-frame-layout="tabs"]'),
+      close,
+    ).toBeVisible()
+    if (close === 'Escape') await page.keyboard.press('Escape')
+    else await keepEditingOf(page, en).click()
+
+    // then focus is on the Title field and the draft stays
+    await expect(dialogOf(page), close).toHaveCount(0)
+    await expect(formOf(page).title, close).toBeFocused()
+    await expect(formOf(page).text, close).toHaveValue('Hello!')
+    await expect(page, close).toHaveURL(/\/lessons\/l1\?item=i2$/)
+  }
+})
+
+test('[web-content-items/R8-S37] Log out with unsaved changes asks first, a failed logout keeps the typed text and the guard, and a confirmed one shows the login page', async ({
+  page,
+}) => {
+  // given B open with unsaved changes at 1280, the logout request failing with 500 at first
+  await openSavable(page, { rows: greetingRows() })
+  const form = formOf(page)
+  await form.title.fill('Hi')
+  await form.text.fill('Hello!')
+  const logouts: string[] = []
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/auth/logout') {
+      logouts.push(request.method())
+    }
+  })
+  await page.route('**/api/auth/logout', (route) =>
+    route.fulfill(problemOf(500, 'INTERNAL_ERROR')),
+  )
+  const chooseLogOut = async () => {
+    await profileButtonOf(page).click()
+    await menuItemOf(page, en.header.logout).click()
+  }
+
+  // when the teacher chooses "Log out"
+  await chooseLogOut()
+
+  // then "Discard changes?" opens and no logout request is sent
+  await expect(discardDialogOf(page)).toBeVisible()
+  await expect(keepEditingOf(page, en)).toBeFocused()
+  expect(logouts).toEqual([])
+
+  // when the teacher activates "Keep editing"
+  await keepEditingOf(page, en).click()
+
+  // then the draft is kept and focus is on the profile menu button, the menu closed
+  await expect(discardDialogOf(page)).toHaveCount(0)
+  await expect(profileButtonOf(page)).toBeFocused()
+  await expect(profileButtonOf(page)).toHaveAttribute('aria-expanded', 'false')
+  await expect(form.text).toHaveValue('Hello!')
+  expect(logouts).toEqual([])
+
+  // when the teacher chooses "Log out" again and activates "Discard changes", the logout
+  // failing (web-auth/R4-S3)
+  await chooseLogOut()
+  await discardChangesOf(page, en).click()
+
+  // then one logout request is sent, the page stays with the translated error and focus on
+  // the profile menu button, and the editor still holds the typed title and text
+  await expect(
+    page.getByRole('alert').filter({ hasText: en.header.logoutError }),
+  ).toBeVisible()
+  expect(logouts).toEqual(['POST'])
+  await expect(profileButtonOf(page)).toBeFocused()
+  await expect(page).toHaveURL(/\/lessons\/l1\?item=i2$/)
+  await expect(form.title).toHaveValue('Hi')
+  await expect(form.text).toHaveValue('Hello!')
+  await expect(form.note).toHaveText(en.items.editor.note.unsaved)
+
+  // and the next guarded way out asks again
+  await chooseLogOut()
+  await expect(keepEditingOf(page, en)).toBeFocused()
+  expect(logouts).toEqual(['POST'])
+
+  // when "Discard changes" is activated with the logout answered by the backend
+  await page.unroute('**/api/auth/logout')
+  await discardChangesOf(page, en).click()
+
+  // then the logout of web-auth/R4 runs: one more logout request and the login page
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(
+    page.getByRole('heading', { level: 1, name: en.login.title }),
+  ).toBeVisible()
+  expect(logouts).toEqual(['POST', 'POST'])
+})
+
+// B of `greetingRows` open with its text changed to "Hello!" and "Save" pressed: the PATCH is
+// held until `held.release()`, then `answer` answers it. `list` takes over the list requests
+// after the page's own load.
+async function openSaving(
+  page: Page,
+  answer: (route: Route, apply: () => Saved) => Promise<void> | void,
+  list?: (route: Route, count: number) => Promise<void> | void,
+) {
+  const held = gate()
+  const server = await openSavable(page, {
+    rows: greetingRows(),
+    list,
+    save: async (route, apply) => {
+      await held.opened
+      await answer(route, apply)
+    },
+  })
+  const form = formOf(page)
+  await form.text.fill('Hello!')
+  await form.save.click()
+  await expect(form.save).toHaveAttribute('aria-busy', 'true')
+  const answered = page.waitForResponse(
+    (response) => response.request().method() === 'PATCH',
+  )
+  return {
+    server,
+    form,
+    // Releases the PATCH and waits until its answer has been handled.
+    async release() {
+      held.release()
+      await answered
+      await frames(page)
+    },
+  }
+}
+
+const lateAnswers = {
+  '200': (route: Route, apply: () => Saved) => route.fulfill({ json: apply() }),
+  '409': (route: Route) => route.fulfill(problemOf(409, 'VERSION_CONFLICT')),
+  '500': (route: Route) => route.fulfill(problemOf(500, 'INTERNAL_ERROR')),
+  '400': (route: Route) =>
+    route.fulfill(invalidAnswer([{ field: 'payload.text', code: 'REQUIRED' }])),
+  '404': (route: Route) => route.fulfill(problemOf(404, 'NOT_FOUND')),
+}
+
+test('[web-content-items/R8-S35] Leaving while a Save runs asks first, and a late answer only updates the row: nothing is announced, shown or focused', async ({
+  page,
+}) => {
+  for (const code of ['200', '409', '500', '400', '404'] as const) {
+    // given at 1280 B open with the version 3, its text changed to "Hello!", "Save" pressed and
+    // the PATCH held
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    const saving = await openSaving(page, lateAnswers[code])
+    const { server, form } = saving
+    const rowC = itemRow(page, 'i3')
+
+    // when the teacher presses the row of C
+    await rowC.click()
+
+    // then "Discard changes?" opens, since the changes count as unsaved until a 200
+    await expect(discardDialogOf(page), code).toBeVisible()
+    await expect(keepEditingOf(page, en), code).toBeFocused()
+    await expect(page, code).toHaveURL(/\?item=i2$/)
+
+    // when the teacher activates "Discard changes"
+    await discardChangesOf(page, en).click()
+
+    // then C is selected as R8-S22 says, with focus on its row
+    await expect(page, code).toHaveURL(/\?item=i3$/)
+    await expect(rowC, code).toBeFocused()
+    await expect(form.text, code).toHaveValue('Item C')
+    const lists = server.lists
+
+    // when the PATCH then answers
+    await saving.release()
+
+    // then nothing is announced, no banner or field error is shown, no list is requested, focus
+    // stays where the leave put it and C stays open as it was
+    await expect(savedStatus(page), code).toHaveCount(0)
+    await expect(editorOf(page).getByRole('alert'), code).toHaveCount(0)
+    await expect(
+      editorOf(page).locator('[aria-invalid="true"]'),
+      code,
+    ).toHaveCount(0)
+    await expect(rowC, code).toBeFocused()
+    await expect(page, code).toHaveURL(/\?item=i3$/)
+    await expect(form.text, code).toHaveValue('Item C')
+    await expect(form.note, code).toHaveText(en.items.editor.note.saved)
+    expect(server.lists, code).toBe(lists)
+    if (code !== '200') {
+      // and a failure is dropped: B's row keeps its saved text
+      await expect(itemRow(page, 'i2'), code).not.toContainText('Hello!')
+      continue
+    }
+    // and on the 200 only B's row changes: it shows "Hello!", and choosing B again shows the
+    // answer with "Saved" and a next Save sends the version 4
+    await expect(itemRow(page, 'i2')).toContainText('Hello!')
+    await itemRow(page, 'i2').click()
+    await expect(form.title).toHaveValue('Greetings')
+    await expect(form.text).toHaveValue('Hello!')
+    await expect(form.note).toHaveText(en.items.editor.note.saved)
+    await form.save.click()
+    await expect.poll(() => server.saves.length).toBe(2)
+    expect(server.saves[1].version).toBe(4)
+  }
+})
+
+test('[web-content-items/R8-S35] "Keep editing" during a Save keeps B open and the answer acts on it; an answer while the dialog is open acts on B but moves no focus out of the dialog', async ({
+  page,
+}) => {
+  for (const code of ['200', '500'] as const) {
+    // given B with its Save held, and the dialog opened by a press on the row of C
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    const saving = await openSaving(page, lateAnswers[code])
+    const { form } = saving
+    const rowC = itemRow(page, 'i3')
+    await rowC.click()
+
+    // when the teacher activates "Keep editing" and the PATCH then answers
+    await keepEditingOf(page, en).click()
+    await expect(rowC, code).toBeFocused()
+    await saving.release()
+
+    // then B stays open and the answer acts on it as R8-S5 and R8-S14 say, focus staying on
+    // the row of C where the teacher moved it (R8-S5, third run)
+    await expect(page, code).toHaveURL(/\?item=i2$/)
+    await expect(form.text, code).toHaveValue('Hello!')
+    if (code === '200') {
+      await expect(form.note).toHaveText(en.items.editor.note.saved)
+      await expect(savedStatus(page)).toHaveCount(1)
+      await expect(itemRow(page, 'i2')).toContainText('Hello!')
+    } else {
+      await expect(saveBanner(page)).toHaveText(en.errors.generic)
+      await expect(footerNote(page)).toHaveText(en.items.editor.note.unsaved)
+    }
+    await expect(rowC, code).toBeFocused()
+  }
+
+  for (const code of ['200', '409', '500', '404'] as const) {
+    // given B with its Save held, B saved in another tab (409) or deleted there (404), and the
+    // dialog opened by a press on the row of C
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    const saving = await openSaving(page, lateAnswers[code])
+    const { server, form } = saving
+    if (code === '409') savedElsewhere(server)
+    if (code === '404') deletedElsewhere(server)
+    const rowC = itemRow(page, 'i3')
+    await rowC.click()
+    await expect(keepEditingOf(page, en), code).toBeFocused()
+    const lists = server.lists
+
+    // when the PATCH answers while the dialog is still open
+    await saving.release()
+
+    // then the answer acts on B: its row, its version, its note, its banner
+    if (code === '200') {
+      await expect(form.note).toHaveText(en.items.editor.note.saved)
+      await expect(itemRow(page, 'i2')).toContainText('Hello!')
+    } else if (code === '409') {
+      await expect(conflictOf(page).banner).toContainText(
+        en.items.editor.conflict.message,
+      )
+      // and the list request after it answers while the dialog is open too
+      await expect.poll(() => server.lists).toBe(lists + 1)
+      await expect(itemRow(page, 'i2')).toContainText('Hello there')
+      await expect(form.heading).toHaveText('Welcome')
+      await expect(conflictOf(page).saveAgain).toBeVisible()
+      await frames(page)
+    } else if (code === '500') {
+      await expect(saveBanner(page)).toHaveText(en.errors.generic)
+    } else {
+      await expect(goneOf(page).banner).toHaveText(en.items.editor.gone.message)
+    }
+    // but no focus moves while the dialog is open: it stays on "Keep editing"
+    await expect(discardDialogOf(page), code).toBeVisible()
+    await expect(keepEditingOf(page, en), code).toBeFocused()
+    await expect(page, code).toHaveURL(/\?item=i2$/)
+    await expect(form.text, code).toHaveValue('Hello!')
+
+    if (code === '200' || code === '409') {
+      // when the teacher activates "Keep editing"
+      await keepEditingOf(page, en).click()
+      // then it acts as R8-S11 and R8-S22 say: B kept, focus on the row of C
+      await expect(discardDialogOf(page), code).toHaveCount(0)
+      await expect(rowC, code).toBeFocused()
+      await expect(page, code).toHaveURL(/\?item=i2$/)
+      await expect(form.text, code).toHaveValue('Hello!')
+    } else {
+      // when the teacher activates "Discard changes"
+      await discardChangesOf(page, en).click()
+      // then C is selected with focus on its row
+      await expect(page, code).toHaveURL(/\?item=i3$/)
+      await expect(rowC, code).toBeFocused()
+      await expect(form.text, code).toHaveValue('Item C')
+    }
+  }
+})
+
+test('[web-content-items/R8-S35] Leaving while the list request after a conflict runs: its answer only updates the rows', async ({
+  page,
+}) => {
+  // given B with its Save answered 409, B saved in another tab, and the list request after the
+  // 409 held
+  const listed = gate()
+  const saving = await openSaving(page, lateAnswers['409'], async (route) => {
+    await listed.opened
+    await route.fulfill({ json: numberedRows(saving.server) })
+  })
+  const { server, form } = saving
+  savedElsewhere(server)
+  await saving.release()
+  await expect(conflictOf(page).banner).toContainText(
+    en.items.editor.conflict.message,
+  )
+  await expect.poll(() => server.lists).toBe(2)
+  const rowC = itemRow(page, 'i3')
+
+  // when the teacher leaves B for C while that list request runs
+  await rowC.click()
+  await discardChangesOf(page, en).click()
+  await expect(page).toHaveURL(/\?item=i3$/)
+  await expect(rowC).toBeFocused()
+
+  // and the list request then answers
+  const answered = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'GET' &&
+      response.url().endsWith('/parts/p1/items'),
+  )
+  listed.release()
+  await answered
+  await frames(page)
+
+  // then it only updates the rows: B's row shows the saved "Hello there", no banner is shown
+  // and focus stays on the row of C
+  await expect(itemRow(page, 'i2')).toContainText('Hello there')
+  await expect(editorOf(page).getByRole('alert')).toHaveCount(0)
+  await expect(rowC).toBeFocused()
+  await expect(form.text).toHaveValue('Item C')
+  // and choosing B again shows its saved title and text
+  await itemRow(page, 'i2').click()
+  await expect(form.title).toHaveValue('Welcome')
+  await expect(form.text).toHaveValue('Hello there')
   await expect(form.note).toHaveText(en.items.editor.note.saved)
 })

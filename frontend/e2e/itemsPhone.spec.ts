@@ -1437,3 +1437,196 @@ test('[web-content-items/R8-S28] On a phone the browser Back with unsaved change
   )
   await expect(dialog(page)).toHaveCount(0)
 })
+
+const tabLink = (page: Page) =>
+  page
+    .getByRole('navigation', { name: en.rail.label })
+    .getByRole('link', { name: en.rail.courses, exact: true })
+const profileButton = (page: Page) =>
+  page.getByRole('button', { name: en.header.profile, exact: true })
+
+test('[web-content-items/R8-S25] On a phone the tab bar\'s link and the profile menu\'s "Profile" ask first: "Keep editing" returns to the pressed control, "Discard changes" opens the page', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL)
+  await mockDeletable(page)
+  const runs = [
+    { name: 'tab bar link', page: /\/teacher$/ },
+    { name: 'Profile', page: /\/profile$/ },
+  ]
+  for (const run of runs) {
+    // given at 360 the editor view of B with unsaved changes, the tab bar below
+    await openSecond(page)
+    await textOf(page).fill('Goodbye, typed')
+    const tab = run.name === 'tab bar link'
+    const activate = async () => {
+      if (tab) {
+        await tabLink(page).click()
+      } else {
+        await profileButton(page).click()
+        await page
+          .getByRole('menuitem', { name: en.header.profile, exact: true })
+          .click()
+      }
+    }
+
+    // when the teacher activates the link
+    await activate()
+
+    // then "Discard changes?" opens and the address does not change
+    await expect(keepEditing(page), run.name).toBeFocused()
+    await expect(page, run.name).toHaveURL(/\?item=i2$/)
+
+    // when the teacher activates "Keep editing"
+    await keepEditing(page).click()
+
+    // then the draft is kept, with focus on the pressed tab link or on the profile menu button
+    await expect(dialog(page), run.name).toHaveCount(0)
+    await expect(
+      tab ? tabLink(page) : profileButton(page),
+      run.name,
+    ).toBeFocused()
+    await expect(textOf(page), run.name).toHaveValue('Goodbye, typed')
+    await expect(page, run.name).toHaveURL(/\?item=i2$/)
+
+    // when the teacher activates it again and "Discard changes"
+    await activate()
+    await discardChanges(page).click()
+
+    // then the link's page opens with focus on its h1
+    await expect(page, run.name).toHaveURL(run.page)
+    await expect(
+      page.getByRole('heading', { level: 1 }),
+      run.name,
+    ).toBeFocused()
+  }
+})
+
+test('[web-content-items/R8-S37] On a phone "Log out" with unsaved changes asks first, and "Discard changes" logs out', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given at 360 the editor view of B with unsaved changes
+  await start(page, playwright, baseURL)
+  await mockDeletable(page)
+  await openSecond(page)
+  await textOf(page).fill('Goodbye, typed')
+  let logouts = 0
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/auth/logout') logouts++
+  })
+  const chooseLogOut = async () => {
+    await profileButton(page).click()
+    await page
+      .getByRole('menuitem', { name: en.header.logout, exact: true })
+      .click()
+  }
+
+  // when the teacher chooses "Log out" in the profile menu
+  await chooseLogOut()
+
+  // then "Discard changes?" opens and no logout request is sent
+  await expect(keepEditing(page)).toBeFocused()
+  expect(logouts).toBe(0)
+
+  // when the teacher activates "Keep editing"
+  await keepEditing(page).click()
+
+  // then the draft is kept and focus is on the profile menu button, the menu closed
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(profileButton(page)).toBeFocused()
+  await expect(profileButton(page)).toHaveAttribute('aria-expanded', 'false')
+  await expect(textOf(page)).toHaveValue('Goodbye, typed')
+
+  // when the teacher chooses "Log out" again and activates "Discard changes"
+  await chooseLogOut()
+  await discardChanges(page).click()
+
+  // then one logout request is sent and the login page is shown
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(
+    page.getByRole('heading', { level: 1, name: en.login.title }),
+  ).toBeVisible()
+  expect(logouts).toBe(1)
+})
+
+test('[web-content-items/R8-S35] On a phone the back button during a Save asks first, and a late answer only updates the row', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await start(page, playwright, baseURL)
+  await mockDeletable(page)
+  for (const code of [200, 500]) {
+    // given at 360 the editor view of B opened by a tap, its text changed and its Save held
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const answer = async (route: Route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback()
+      await held
+      return code === 200
+        ? route.fulfill({
+            json: { ...item('i2', 'Goodbye, typed', 2), version: 2 },
+          })
+        : route.fulfill(problemOf(500, 'INTERNAL_ERROR'))
+    }
+    await page.route(`${itemsUrl('p1')}/*`, answer)
+    await openSecond(page)
+    await textOf(page).fill('Goodbye, typed')
+    const save = pane(page).locator('form button[type="submit"]')
+    await save.click()
+    await expect(save).toHaveAttribute('aria-busy', 'true')
+
+    // when the teacher presses the title bar's back button
+    await backButton(page).click()
+
+    // then "Discard changes?" opens, since the changes count as unsaved until a 200
+    await expect(keepEditing(page), `${code}`).toBeFocused()
+    await expect(page, `${code}`).toHaveURL(/\?item=i2$/)
+
+    // when the teacher activates "Discard changes"
+    await discardChanges(page).click()
+
+    // then the outline is shown as R8-S26 says, with focus on the row of B
+    await expect(page, `${code}`).toHaveURL(/\/lessons\/l1$/)
+    await expect(rowsOf(page).nth(1), `${code}`).toBeFocused()
+
+    // when the PATCH then answers
+    const answered = page.waitForResponse(
+      (response) => response.request().method() === 'PATCH',
+    )
+    release()
+    await answered
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    )
+
+    // then nothing is announced or shown, the outline stays and focus stays on the row of B
+    await expect(
+      page.getByRole('status').filter({ hasText: en.items.editor.saved }),
+      `${code}`,
+    ).toHaveCount(0)
+    await expect(page.getByRole('alert'), `${code}`).toHaveCount(0)
+    await expect(page, `${code}`).toHaveURL(/\/lessons\/l1$/)
+    await expect(rowsOf(page).nth(1), `${code}`).toBeFocused()
+    if (code === 200) {
+      // and only B's row changes; B opens with the answered text and "Saved"
+      await expect(rowsOf(page).nth(1)).toContainText('Goodbye, typed')
+      await rowsOf(page).nth(1).click()
+      await expect(textOf(page)).toHaveValue('Goodbye, typed')
+      await expect(pane(page).locator('footer p')).toHaveText(
+        en.items.editor.note.saved,
+      )
+    } else {
+      // and the failure is dropped: B's row keeps its saved text
+      await expect(rowsOf(page).nth(1)).toContainText('Goodbye!')
+    }
+    await page.unroute(`${itemsUrl('p1')}/*`, answer)
+  }
+})
