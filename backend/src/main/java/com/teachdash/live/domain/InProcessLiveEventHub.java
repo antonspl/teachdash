@@ -62,7 +62,7 @@ class InProcessLiveEventHub implements LiveEventHub {
 		this.liveSessions = liveSessions;
 		this.clock = clock;
 		scheduler.setThreadNamePrefix("live-event-hub-");
-		scheduler.setPoolSize(2);
+		scheduler.setPoolSize(4);
 		scheduler.setRemoveOnCancelPolicy(true);
 	}
 
@@ -91,7 +91,11 @@ class InProcessLiveEventHub implements LiveEventHub {
 			emitter.send(SseEmitter.event()
 					.name("state")
 					.data(new LiveState(request.sessionId(), request.lessonId(), null), MediaType.APPLICATION_JSON));
-			streams.computeIfAbsent(request.sessionId(), id -> new CopyOnWriteArrayList<>()).add(stream);
+			streams.compute(request.sessionId(), (id, open) -> {
+				List<Stream> list = open == null ? new CopyOnWriteArrayList<>() : open;
+				list.add(opened);
+				return list;
+			});
 			log.info("Live stream opened for session {}, user {}", request.sessionId(), request.userId());
 			return emitter;
 		}
@@ -181,12 +185,19 @@ class InProcessLiveEventHub implements LiveEventHub {
 	private void tick() {
 		for (List<Stream> open : streams.values()) {
 			for (Stream stream : open) {
-				try {
-					tick(stream);
-				}
-				catch (Exception e) {
-					log.warn("Live stream check failed for session {}: {}", stream.request.sessionId(),
-							e.getClass().getSimpleName());
+				if (stream.ticking.compareAndSet(false, true)) {
+					scheduler.execute(() -> {
+						try {
+							tick(stream);
+						}
+						catch (Exception e) {
+							log.warn("Live stream check failed for session {}: {}", stream.request.sessionId(),
+									e.getClass().getSimpleName());
+						}
+						finally {
+							stream.ticking.set(false);
+						}
+					});
 				}
 			}
 		}
@@ -239,6 +250,9 @@ class InProcessLiveEventHub implements LiveEventHub {
 		final SseEmitter emitter;
 
 		final AtomicBoolean released = new AtomicBoolean();
+
+		/** Set while a check of this stream runs, so a stalled client is not checked twice at once. */
+		final AtomicBoolean ticking = new AtomicBoolean();
 
 		Stream(StreamRequest request, SseEmitter emitter) {
 			this.request = request;
