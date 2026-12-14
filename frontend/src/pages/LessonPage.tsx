@@ -769,17 +769,50 @@ function LessonView({
     const { item, partTitle, position, total } = editorView
     lastShown.current = { item, partTitle, position, total }
   })
+  // The unsaved state of the last draft shown for the item open, and the part it was found in:
+  // a list answer that no longer holds the item shows no draft (the hook has no item then), so
+  // this is what tells that typed text is about to be dropped (M27, M33).
+  const lastDraft = useRef<{
+    itemId: string
+    unsaved: boolean
+    partId?: string
+  }>(undefined)
+  useLayoutEffect(() => {
+    if (itemDraft) {
+      lastDraft.current = {
+        itemId: itemDraft.itemId,
+        unsaved: itemDraft.unsaved,
+        partId: selection?.kind === 'found' ? selection.partId : undefined,
+      }
+    } else if (lastDraft.current?.itemId !== selectedItemId) {
+      lastDraft.current = undefined
+    }
+  })
+
+  // A gone state entered with its row kept ('path') and left by any way other than "Close
+  // item" (another row, a guarded link, the back control): the part's list is requested again
+  // under the item guard, so the row of the gone item goes and does not reopen as saved (its
+  // 404 lets the part leave as R3-S28 says). A request that holds the page skips it.
+  const keptRow = useRef<{ itemId: string; partId: string }>(undefined)
   useEffect(() => {
-    if (!unknownSelection) return
-    const params = new URLSearchParams(location.search)
-    params.delete('item')
-    void navigate(
-      { pathname: location.pathname, search: params.toString() },
-      { replace: true, state: withoutMarker(location.state) },
-    )
-    // Runs when the id turns unknown; the address it reads is the one that made it so.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unknownSelection, selectedItemId])
+    const kept = keptRow.current
+    if (kept && kept.itemId !== selectedItemId) {
+      keptRow.current = undefined
+      const release = items.hold()
+      if (release) {
+        void (async () => {
+          const reloaded = await items.reload(kept.partId)
+          if (reloaded === 'notFound' && mounted.current) {
+            await reloadPartsFor(kept.partId)
+          }
+          release()
+        })()
+      }
+    }
+    if (openGone?.close === 'path') {
+      keptRow.current = { itemId: openGone.itemId, partId: openGone.partId }
+    }
+  })
 
   // The one open item picker (one at a time, R2-S12; locked while a create runs, R2-S23).
   const pickers = useItemPicker()
@@ -1451,6 +1484,33 @@ function LessonView({
     }
     setSettled((count) => count + 1)
   }
+
+  useEffect(() => {
+    if (!unknownSelection) return
+    // A list answer (a retry, the reload after a move, a parts reload) that no longer holds
+    // the open item with unsaved changes, or its part: the gone state keeps the typed text
+    // (M27); "Close item" then only clears the selection. The part gone as well leaves focus
+    // to the part heads.
+    const kept = lastDraft.current
+    if (
+      kept?.unsaved &&
+      kept.partId !== undefined &&
+      kept.itemId === selectedItemId &&
+      lastShown.current?.item.id === selectedItemId
+    ) {
+      const partListed = parts?.some((part) => part.id === kept.partId)
+      enterGone(selectedItemId, kept.partId, partListed ? 'row' : 'part')
+      return
+    }
+    const params = new URLSearchParams(location.search)
+    params.delete('item')
+    void navigate(
+      { pathname: location.pathname, search: params.toString() },
+      { replace: true, state: withoutMarker(location.state) },
+    )
+    // Runs when the id turns unknown; the address it reads is the one that made it so.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unknownSelection, selectedItemId])
 
   // "Close item" of the gone banner, with no "Discard changes?" (R8-S20). After a Save, "Save
   // again" or the list after a 409 found the item gone, it runs the gone path of R3-S13 under

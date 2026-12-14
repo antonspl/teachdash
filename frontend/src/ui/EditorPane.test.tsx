@@ -450,3 +450,13 @@ test('[web-content-items/R8-S33] The phone editor view shows the type name on a 
     ).toBeNull()
   }
 })
+
+test('[web-content-items/R8-S19] In the gone state the note reads "Unsaved changes" although the draft equals the saved version, with no check icon', () => {
+  // given the gone state of an item whose draft was set back to the saved version (a confirmed
+  // "Add item" discard) or never changed (a clean Save answered 404)
+  render(<EditorPane view={shown({ gone: true })} />)
+
+  // then the note is "Unsaved changes", not "Saved"
+  expect(within(pane()).getByText(en.items.editor.note.unsaved)).toBeTruthy()
+  expect(within(pane()).queryByText(en.items.editor.note.saved)).toBeNull()
+})
