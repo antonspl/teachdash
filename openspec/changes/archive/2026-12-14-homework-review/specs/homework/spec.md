@@ -39,9 +39,9 @@
 - **THEN** the responses are 200 and 204 and 404, and the captured log output contains none of "секретныйключ", "секретныйответ" and "секретныйкомментарий", nor the title of the item, and may contain the ids
 
 #### Scenario: homework/R7-S8 A completed homework shows the student's current answer, not the reviewed one
-- **GIVEN** teacher A with a student assigned to a course, a lesson open for them holding the gap-fill item "X", a `completed` homework 1 holding "X" with the state `done`, the student's answer to "X" with the teacher's verdict `correct`, a `new` homework 2 of the same student then given "X" by teacher A, and the student answering "X" again with a different answer
+- **GIVEN** teacher A with a student assigned to a course, a lesson open for them holding the gap-fill item "X", a `completed` homework 1 holding "X" with the state `done`, the student's answer to "X" with the teacher's verdict `correct`, a `new` homework 2 of the same student then given "X" by teacher A, and the student answering "X" again with a different wrong answer
 - **WHEN** teacher A reads homework 1
-- **THEN** it is 200 with the status `completed` and the item "X" with the state `done` and an `answer` that is the new one (equal to the entry of the R9 read, with the result `unchecked`, no verdict and a `previous` holding the verdict `correct`), not the reviewed answer
+- **THEN** it is 200 with the status `completed` and the item "X" with the state `done` and an `answer` that is the new one (equal to the entry of the R9 read, with the result `wrong` of its automatic check, no teacher verdict (`checkedAt` null) and a `previous` holding the verdict `correct`), not the reviewed answer
 
 #### Scenario: homework/R7-S9 The writes of a homework answer with the six R1 properties and no answer, even when a stored answer cannot be read
 - **GIVEN** teacher A with a student assigned to a course, a lesson open for them holding the gap-fill items "Broken" and "Fine", the student's answer to "Broken" whose stored item snapshot is damaged so that it cannot be read, and the student's answer to "Fine"
