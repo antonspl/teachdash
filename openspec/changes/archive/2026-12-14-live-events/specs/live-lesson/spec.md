@@ -66,8 +66,18 @@
 - **WHEN** "Анна Иванова" submits the answer "родительный" to a text item
 - **THEN** the stream receives `answer-saved` with exactly `studentId` and `itemId` and the whole event text contains neither "Анна Иванова" nor "родительный"
 
+#### Scenario: live-lesson/R5-S6 A new session after an ended one is announced
+- **GIVEN** teacher A with the student "Anna", an ended session of teacher A on the lesson in which "Anna" took part, a new active session on the same lesson with "Anna" and an open teacher stream of the new session
+- **WHEN** "Anna" submits an answer to an item of the lesson
+- **THEN** the new session's teacher stream receives exactly one `answer-saved` with the ids of "Anna" and the item
+
+#### Scenario: live-lesson/R5-S7 A rolled-back submit sends nothing
+- **GIVEN** an active session of teacher A with the student "Anna", an open teacher stream and a gap-fill item of the lesson
+- **WHEN** "Anna"'s submit runs inside a transaction that is rolled back after the submit returned, and then "Anna" submits again normally
+- **THEN** no answer of the rolled-back submit is stored, the teacher's stream receives no `answer-saved` for it, and it receives exactly one `answer-saved` for the committed submit
+
 ### Requirement: R6 Streams close when access ends, are capped per user and start from the current state
-Each heartbeat tick SHALL send `ended` then close a stream whose session is deleted, ended or expired (checked first), and close with nothing more a stream whose user is deactivated, version changed, HTTP session gone or participant removed. A user SHALL have at most 5 streams, checked after access; the sixth is 429 `RATE_LIMITED`. A slot is freed when the server sees the stream end, within two heartbeats of a client close. A reconnect starts with `state`.
+Each heartbeat tick SHALL close a stream whose user, version, HTTP session or participant is gone, and send `ended` first when its session is deleted, ended or expired (checked after the user and the HTTP session, before the participant). A user SHALL have at most 5 streams, the sixth is 429 `RATE_LIMITED`; a slot frees within two heartbeats of a client close. A reconnect starts with `state`. On shutdown every open stream SHALL complete with no `ended` before the web server waits for requests.
 
 #### Scenario: live-lesson/R6-S1 A deactivated user's streams close at the next tick
 - **GIVEN** a teacher A with an open stream on an active session with the students "Anna" and "Boris", each with an open student stream
@@ -113,3 +123,8 @@ Each heartbeat tick SHALL send `ended` then close a stream whose session is dele
 - **GIVEN** an active session of teacher A with the student "Anna", an open teacher stream and an open stream of "Anna", whose `ended_at` is then set directly in the database with no event published, as when `end` commits between the access check and the registration of a stream
 - **WHEN** one heartbeat passes
 - **THEN** both streams receive `ended` whose data is exactly `sessionId` and `endedAt` (the stored end time) and are closed by the server
+
+#### Scenario: live-lesson/R6-S10 A shutdown completes the open streams at once
+- **GIVEN** an active session of teacher A with the student "Anna", an open teacher stream and an open stream of "Anna"
+- **WHEN** the application shuts down
+- **THEN** both streams are closed by the server with no further event before the web server's graceful shutdown starts waiting for open requests, and the shutdown does not wait for them
