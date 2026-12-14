@@ -3,6 +3,7 @@ package com.teachdash.live.api;
 import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -441,6 +442,54 @@ class LiveStateApiTest extends LiveEventApiTest {
 				assertTrue(status == 204 || status == 404, "round " + round + ": " + status);
 				assertNull(stored(session).partId(), "round " + round);
 				assertNull(stored(session).itemId(), "round " + round);
+			}
+		}
+		finally {
+			threads.shutdownNow();
+		}
+	}
+
+	@Test
+	@DisplayName("[live-lesson/D26] A write naming a later part racing the delete of the followed part gives 204 or 404 and never a 500")
+	void aWriteNamingALaterPartRacingTheDeleteOfTheFollowedPartGives204Or404AndNeverA500() throws Exception {
+		// given teacher A, and many rounds each with a fresh active session on three parts, stored as the first part
+		UUID teacherA = teacher("Teacher A", "a@example.com");
+		Teaching english = teaching(teacherA, "English B1", "Past simple");
+		TestClient writer = loggedInAs("a@example.com");
+		TestClient deleter = loggedInAs("a@example.com");
+		ExecutorService threads = Executors.newFixedThreadPool(2);
+		try {
+			for (int round = 0; round < 25; round++) {
+				jdbc.sql("update live_sessions set ended_at = now() where teacher_id = :teacher and ended_at is null")
+						.param("teacher", teacherA)
+						.update();
+				jdbc.sql("delete from parts where lesson_id = :lesson").param("lesson", english.lesson()).update();
+				UUID followed = createPart(teacherA, english.lesson(), "Reading " + round, 1);
+				UUID later = createPart(teacherA, english.lesson(), "Writing " + round, 2);
+				createPart(teacherA, english.lesson(), "Speaking " + round, 3);
+				UUID laterItem = freeText(teacherA, later, "Exercise " + round, 1);
+				UUID session = activeSession(english);
+				storeState(session, followed, null, Instant.now(clock));
+				CountDownLatch go = new CountDownLatch(1);
+
+				// when the PUT naming the later part and its item and the delete of the followed part are sent at the same time
+				Future<Response> put = threads.submit(() -> {
+					go.await();
+					return putState(writer, session, later, laterItem);
+				});
+				Future<Response> delete = threads.submit(() -> {
+					go.await();
+					return deleter.delete(partPath(english, followed));
+				});
+				go.countDown();
+				Response putResponse = put.get();
+				Response deleteResponse = delete.get();
+
+				// then the delete is 204, the PUT is 204 or 404, and the stored state never points at the deleted part
+				deleteResponse.then().statusCode(204);
+				int status = putResponse.statusCode();
+				assertTrue(status == 204 || status == 404, "round " + round + ": " + status);
+				assertNotEquals(followed, stored(session).partId(), "round " + round);
 			}
 		}
 		finally {
