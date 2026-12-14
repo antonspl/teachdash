@@ -20,6 +20,7 @@ Unattended run (orchestrator mode): the engineer delegated every gate and questi
 - **M7** If a link unmounts while it has focus (the item is deleted in another tab, the part is found gone, the window crosses 64rem), focus may fall to `<body>`. Accepted, listed in the live check, not specified as a fallback. Undo: add a fallback (the first row of the former selection's part).
 - **M8** (stop-list decision: the issue lists only ADDED R14) MODIFIED R1 with a change to R1-S27 only: its AND clause on the tab order names the links when an item is selected. Undo: reword R14 around R1-S27 and restore the scenario from `main`. `.agents/design/design-code.md` is NOT edited: its Builder editor text (the "tab order follows ..." sentence) is stale after this change, and the PR lists it for the engineer with proposed wording (list-only, as in #119 M38).
 - **M9** The existing e2e tab-order tests (`frontend/e2e/items.spec.ts` R9-S33 near line 1101 and the editor head order test near line 503) gain the new stop in the code phase (the test change adds a stop and weakens nothing); a test-diff `reviewer` checks it.
+- **M10** (stop-list decision, decided by the main agent on the engineer's delegation, by analogy with M8; the issue lists only ADDED R14) MODIFIED `web-content-structure` R9 with a change to R9-S33 only (id kept): its THEN tab order passes the second skip link "Go to the item editor" right after the selected row of the second part (web-content-items/R14), since the scenario's test opens with an item selected. Every other R9 scenario is as on `main`. Undo: restore R9-S33 from `main` and reword R14.
 
 ## Research
 
@@ -36,7 +37,7 @@ Agreed angle and its conclusion (`.agents/reports/ui-item-skip-target/clarify.md
 - A skip link "Go to the item editor" before the part list and a second one right after the selected row, each visible only while focused, from 64rem while an item is selected.
 - Activating a link focuses the editor head's title heading; selection, address and unsaved text are unchanged and no dialog opens.
 - A new shared `SkipLink` component, an id on the editor head's title, the i18n key `items.editor.skip` in `en` and `ru`.
-- The two existing e2e tab-order tests gain the new stop (M9).
+- The two existing e2e tab-order tests gain the new stop (M9); R9-S33 of `web-content-structure` is reworded to match (M10).
 
 ## Capabilities
 
@@ -46,11 +47,12 @@ None.
 
 ### Modified Capabilities
 
+- `web-content-structure`: MODIFIED R9 (only R9-S33's THEN changes, M10).
 - `web-content-items`: ADDED R14 (skip links from the item rows to the editor head). MODIFIED R1 (only the AND clause of R1-S27, the tab order, changes; the other R1 scenarios are as on `main`, M8).
 
 ## Impact
 
-Frontend only: `frontend/src/ui/SkipLink.tsx` and its CSS module, `ui/EditorPane.tsx` (an id on the head's title), `ui/ItemRows.tsx` (a slot after the selected row), `pages/LessonPage.tsx` (the two call sites), the `en` and `ru` bundles, unit and Playwright tests. No backend, API, migration, dependency or token change. `web-content-items` is already in `FRONTEND_CAPABILITIES`.
+Frontend only: `frontend/src/ui/SkipLink.tsx` and its CSS module, `ui/EditorPane.tsx` (an id on the head's title), `ui/ItemRows.tsx` (a slot after the selected row), `pages/LessonPage.tsx` (the two call sites), the `en` and `ru` bundles, unit and Playwright tests. No backend, API, migration, dependency or token change. `web-content-items` and `web-content-structure` are already in `FRONTEND_CAPABILITIES`.
 
 ## Out of scope
 
