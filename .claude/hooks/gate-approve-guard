@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 # PreToolUse hook for Bash. A subagent (`agent_id` in the input) must not run
-# scripts/flow/gate-approve: only the main agent approves, on the engineer's
-# delegation. Exit 2 blocks. Everything else passes, also when the input cannot be
+# scripts/flow/gate-approve or scripts/flow/restack: only the main agent approves, on the
+# engineer's delegation, and only the main agent restacks (the one force-push of a change
+# branch, with the exact lease, after the own-diff proof). Exit 2 blocks. Everything else passes, also when the input cannot be
 # parsed and when jq is missing (a guard must not stop unrelated commands).
 # A command is blocked only when a top-level command word names the script (last path
-# part `gate-approve`): the first word of the command or of a segment after ; & | or a
+# part `gate-approve` or `restack`): the first word of the command or of a segment after ; & | or a
 # newline, after leading VAR=value words and the words if then elif else do while until
 # ! { ( time env exec command nohup. Quoted text is one argument; an unquoted # at the
 # start of a word is a comment to the end of the line. Arguments never count, so
 # grep, shellcheck, cp or a commit message pass. Accepted bypasses: $( ), backticks, <( ),
 # bash -c, bash script, eval, -exec, xargs, a pipe into sh, timeout/nice/env -i, any <<
 # (the rest of the command is not scanned), a heredoc body, a glob or a variable
-# that spells the name. Subagents are told never to run it, and gate-check is the check.
+# that spells the name. Subagents are told never to run them, and gate-check and the proof in restack are the checks.
 set -u
 command -v jq >/dev/null 2>&1 || exit 0
 input=$(cat)
@@ -28,7 +29,7 @@ function check(w, n,   i, x) {
     x = w[i]; sub(/^\(+/, "", x)
     if (x == "" || isassign(x) || x ~ /^(if|then|elif|else|do|while|until|!|\{|time|env|exec|command|nohup)$/) continue
     sub(/.*\//, "", x)
-    if (x == "gate-approve") blocked = 1
+    if (x == "gate-approve" || x == "restack") blocked = 1
     return
   }
 }
@@ -68,7 +69,7 @@ END { if (blocked) print "blocked" }
 AWK
 
 if [ "$(printf '%s' "$cmd" | awk "$prog")" = blocked ]; then
-  echo "gate-approve-guard: a subagent must not approve a gate; return to the main agent" >&2
+  echo "gate-approve-guard: a subagent must not approve a gate or restack a branch; return to the main agent" >&2
   exit 2
 fi
 exit 0

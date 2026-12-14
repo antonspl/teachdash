@@ -31,6 +31,8 @@
     { "action": "shell", "resource": "./scripts/flow/report-lint *", "effect": "allow" },
     { "action": "shell", "resource": "scripts/flow/flake *", "effect": "allow" },
     { "action": "shell", "resource": "./scripts/flow/flake *", "effect": "allow" },
+    { "action": "shell", "resource": "scripts/flow/restack *", "effect": "allow" },
+    { "action": "shell", "resource": "./scripts/flow/restack *", "effect": "allow" },
     { "action": "shell", "resource": "openspec validate *", "effect": "allow" },
     { "action": "shell", "resource": "openspec instructions *", "effect": "allow" },
     { "action": "shell", "resource": "openspec status *", "effect": "allow" },

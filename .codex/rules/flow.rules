@@ -1,9 +1,11 @@
 # Flow scripts run without asking, except `gate-approve`: it prompts here because
 # Codex has no hook to limit who runs it (only .claude/hooks/gate-approve-guard in
-# Claude Code does). `gh pr comment|edit|review|merge` and `gh api`
-# prompt, so an agent cannot post an approval as the engineer. Force pushes and pushes to main are refused.
+# Claude Code does; the hook also stops a Claude Code subagent from running the
+# restack script, the only script that force-pushes, which is the main agent's).
+# `gh pr comment|edit|review|merge` and `gh api` prompt, so an agent cannot post an approval as the engineer. Force pushes and pushes to main are refused.
 # `git push --force-with-lease` to another branch matches no forbidden rule, so
-# Codex asks the engineer. Rules match command prefixes only: a flag placed after
+# Codex asks the engineer; only the restack script pushes with a lease (inside the
+# script, after its own-diff proof; there is no raw lease entry here). Rules match command prefixes only: a flag placed after
 # other arguments (for example `git push origin x --force`) is not caught, and
 # neither is `git -C <dir> push`.
 
@@ -96,6 +98,12 @@ prefix_rule(
     pattern = ["./scripts/flow/flake"],
     decision = "allow",
     match = ["./scripts/flow/flake 684"],
+)
+prefix_rule(pattern = ["scripts/flow/restack"], decision = "allow")
+prefix_rule(
+    pattern = ["./scripts/flow/restack"],
+    decision = "allow",
+    match = ["./scripts/flow/restack 0123456789abcdef0123456789abcdef01234567"],
 )
 prefix_rule(
     pattern = ["openspec", "validate"],
