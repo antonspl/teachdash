@@ -37,6 +37,7 @@ The client SHALL keep a registry of item types, one entry per type with `code`, 
 - **THEN** after "Start upload" "Save" is natively disabled with the disabled opacity, the note reads "Wait for the upload to finish" («Дождитесь окончания загрузки»), and the press of "Save" sends nothing
 - **AND** after "End upload" "Save" is enabled, the note reads "Unsaved changes", and the second press sends one `PATCH`
 - **AND** while the editor is busy its fields stay editable and "Discard" stays enabled, since there are unsaved changes
+- **AND** in a second run, after "Start upload" the teacher chooses another item and confirms "Discard changes" (R8-S22), and the stub then calls the `onBusy(true)` and the `onChange({"value": 3})` it kept from before: the busy state ends when the item changes or the `Editor` unmounts, so the other item's "Save" is enabled, its note reads "Saved", and the late calls change nothing; choosing the `stub` item again shows its saved payload `{"value": 1}` with "Save" enabled
 
 #### Scenario: web-content-items/R7-S6 The Editor receives the errors at its payload paths and shows them
 - **GIVEN** the `stub` entry, whose `Editor` marks a control invalid for each key it receives, and the `PATCH` answered 400 `VALIDATION_FAILED` with `errors` `[{"field": "payload.items.0.text", "code": "REQUIRED"}, {"field": "payload.items.1.text", "code": "TOO_LONG"}]` (a component test)
@@ -85,10 +86,17 @@ The client SHALL keep a registry of item types, one entry per type with `code`, 
 - **WHEN** the editor is shown and the teacher types "!" at the end of the title
 - **THEN** above the type's editor a single-line text field labelled "Title (optional)" («Название (необязательно)») held "Greetings" in the first run and was empty in the second, with no `maxlength` and no placeholder standing in for the label
 - **AND** after the typing the note reads "Unsaved changes", and the head's heading keeps the saved title (or the type's full name) until a Save succeeds (R8-S5)
+- **AND** Enter in the Title field submits the editor form: it saves as a press of "Save" does (one `PATCH`, R8-S3), and while "Save" is disabled (a Save in flight, R8-S3, or an `Editor` busy, R7-S5) it sends nothing
+
+#### Scenario: web-content-items/R7-S13 A payload error the Editor does not show falls back to the footer banner
+- **GIVEN** the `stub` entry of R7-S6, whose `Editor` renders a control only for `payload.items.0.text`, with unsaved changes and the focus on "Save", and the `PATCH` answered 400 `VALIDATION_FAILED` with `errors` `[{"field": "payload.items.5.text", "code": "REQUIRED"}]` (a component test)
+- **WHEN** the teacher presses "Save"
+- **THEN** the `Editor` receives `errors` `{"payload.items.5.text": ["REQUIRED"]}`, and since after that render no control in the editor form is marked invalid (`aria-invalid="true"`), the footer banner of R8-S14 reads "Some of the entered values are not valid." with `role="alert"`
+- **AND** focus is on "Save", not on `<body>`, the typed payload stays and the note reads "Unsaved changes"
 
 ### Requirement: R8 Saving an item, leaving with unsaved changes and the student preview
 
-The editor of a registered type SHALL keep changes only on Save: a footer with Save, Discard and a status note, Save sending one `PATCH` with the version, the title and the full payload. Every failure keeps the typed title and text, a version conflict and a deleted item included. Leaving an item with unsaved changes in a way the page controls SHALL ask "Discard changes?" first. A "How students see it" box SHALL show the type's `View` over `project` of the typed payload.
+The editor of a registered type SHALL keep changes only on Save: a footer with Save, Discard and a status note, Save sending one `PATCH` of the version, title and full payload. A failure keeps the typed title and text (a version conflict or deleted item too), unless the session ended or the lesson was deleted. Leaving an item with unsaved changes in a way the page controls SHALL ask "Discard changes?" first. A "How students see it" box SHALL show the type's `View` over `project` of the draft.
 
 #### Scenario: web-content-items/R8-S1 The footer of an editor with no unsaved changes
 - **GIVEN** a selected theory item with no unsaved changes at 80rem and wider, UI language `en`, and in a second run `ru`
@@ -105,10 +113,10 @@ The editor of a registered type SHALL keep changes only on Save: a footer with S
 - **AND** in every run the head's heading reads "Greetings" and the item's row shows "Hello": the head and the row show the saved state, not the typed one
 
 #### Scenario: web-content-items/R8-S3 Save sends one PATCH and shows its busy state
-- **GIVEN** a theory item with the version 3, its title "Greetings" changed to "Hi" and its text "Hello" changed to "Hello!", and the `PATCH` held; in a second run the Title field emptied
+- **GIVEN** a theory item with the version 3, its title "Greetings" changed to "Hi" and its text "Hello" changed to "Hello!", and the `PATCH` held; in a second run the Title field emptied; in a third run the UI language `ru`, a course whose target language is `ru`, the title changed to «Немного теории» and the text to «Падежи: **ёж** и $x^2$»
 - **WHEN** the teacher presses "Save", and presses it again while the request is held
-- **THEN** exactly one `PATCH /api/teacher/courses/{courseId}/lessons/{lessonId}/parts/{partId}/items/{itemId}` is sent, with the body `{"version": 3, "title": "Hi", "payload": {"text": "Hello!"}}`, and in the second run `"title": null`
-- **AND** while it is held "Save" reads "Saving…" («Сохранение…») with `aria-busy="true"`, is natively disabled and keeps its width, the note reads "Saving…" («Сохранение…»), and no status is announced
+- **THEN** exactly one `PATCH /api/teacher/courses/{courseId}/lessons/{lessonId}/parts/{partId}/items/{itemId}` is sent, with the body `{"version": 3, "title": "Hi", "payload": {"text": "Hello!"}}`, in the second run `"title": null`, and in the third run exactly `{"version": 3, "title": "Немного теории", "payload": {"text": "Падежи: **ёж** и $x^2$"}}`, every letter as typed (ё kept, nothing escaped or transliterated)
+- **AND** while it is held "Save" reads "Saving…" («Сохранение…») with `aria-busy="true"`, is natively disabled and keeps its width, the note keeps its text "Unsaved changes" («Есть несохранённые изменения») with no second "Saving…", "Discard" is natively disabled, and no status is announced
 - **AND** the Title field and the textarea stay editable while it is held
 
 #### Scenario: web-content-items/R8-S4 Save with no unsaved changes still sends
@@ -117,16 +125,18 @@ The editor of a registered type SHALL keep changes only on Save: a footer with S
 - **THEN** one `PATCH` with `{"version": 3, "title": null, "payload": {"text": "Hello"}}` was sent, the note reads "Saved", and the next Save sends `"version": 4`
 
 #### Scenario: web-content-items/R8-S5 A successful Save
-- **GIVEN** the Save of R8-S3 pressed with focus on "Save" and answered 200 with the item whose title is "Hi", text "Hello!" and version 4; in a second run the title typed as "  Hi  " and answered as "Hi"; in a third run the teacher moves focus to the textarea while the request is held
+- **GIVEN** the Save of R8-S3 pressed with focus on "Save" and answered 200 with the item whose title is "Hi", text "Hello!" and version 4; in a second run the title typed as "  Hi  " and answered as "Hi"; in a third run the teacher moves focus to the textarea while the request is held; in a fourth run the third run of R8-S3 (UI language `ru`, course language `ru`) answered 200 with the title «Немного теории», the text «Падежи: **ёж** и $x^2$» and the version 4
 - **WHEN** the answer arrives
-- **THEN** the note reads "Saved" with the `check` icon, "Discard" is disabled, and "Save" reads "Save" and is enabled, with focus on it in the first two runs and in the textarea in the third
+- **THEN** the note reads "Saved" with the `check` icon, "Discard" is disabled, and "Save" reads "Save" and is enabled, with focus on it in the first two runs and in the fourth, and in the textarea in the third
 - **AND** the hidden status "Changes saved." («Изменения сохранены.») is announced through the page's status region, with no visible success banner
 - **AND** the head's heading reads "Hi", the item's row shows "Hello!", the next Save sends `"version": 4`, and in the second run the Title field shows "Hi" as answered
+- **AND** in the fourth run the heading reads «Немного теории», the Title field and the textarea hold «Немного теории» and «Падежи: **ёж** и $x^2$» exactly, the row shows «Падежи: **ёж** и $x^2$» as written (no Markdown, R1-S3), and after the preview delay the box (`lang="ru"`) shows «Падежи: ёж и» with «ёж» in bold followed by the drawn formula
 
 #### Scenario: web-content-items/R8-S6 Typing while a Save runs keeps the new text unsaved
 - **GIVEN** a theory item with the version 3 whose text "Hello" was changed to "Hello!", the `PATCH` held, and the teacher typing "?" at the end of the text while it is held
 - **WHEN** the `PATCH` answers 200 with the version 4 and the text "Hello!"
 - **THEN** the textarea holds "Hello!?", the note reads "Unsaved changes", and the head and the row show the saved "Hello!"
+- **AND** "Discard" was natively disabled while the `PATCH` was held, the typing included, and is enabled once the answer arrives
 - **AND** the next Save sends `{"version": 4, "title": null, "payload": {"text": "Hello!?"}}`
 
 #### Scenario: web-content-items/R8-S7 Save and the other item requests exclude each other
@@ -136,10 +146,12 @@ The editor of a registered type SHALL keep changes only on Save: a footer with S
 - **AND** the head's buttons are not disabled by the guard, so focus is not lost, as R3-S26 says
 
 #### Scenario: web-content-items/R8-S8 Moves and list reloads keep the draft
-- **GIVEN** B of the items A, B and C of "Vocabulary" with the version 3 and the unsaved text "Hello!"; in a second run the list request after a move failed, so the alert of R3-S12 with "Try again" is shown
-- **WHEN** the teacher presses "Down" and the move and the list request after it answer, B keeping the version 3; in the second run presses "Try again" and the list answers
-- **THEN** in both runs the textarea still holds "Hello!", the note reads "Unsaved changes", no "Discard changes?" dialog opened, and after the move the head reads "Item 3 of 3 in “Vocabulary”"
-- **AND** the next Save sends `"version": 3` and succeeds
+- **GIVEN** B of the items A, B and C of "Vocabulary" with the version 3, the title "Greetings" and the unsaved text "Hello!"; in a second run the list request after a move failed, so the alert of R3-S12 with "Try again" is shown; in a third run B then saved in another tab with the title "Welcome" and the text "Hello there", so it holds the version 4; in a fourth run B with no unsaved changes, focus in the textarea, and B saved in another tab as in the third run
+- **WHEN** the teacher presses "Down" and the move and the list request after it answer, B keeping its version; in the second run presses "Try again" and the list answers
+- **THEN** in the first three runs the textarea still holds "Hello!", the note reads "Unsaved changes", no "Discard changes?" dialog opened, and after the move the head reads "Item 3 of 3 in “Vocabulary”"
+- **AND** in the first two runs the next Save sends `"version": 3` and succeeds
+- **AND** in the third run the head's heading reads "Welcome" and B's row shows "Hello there", the saved state (R8-S2), while the editor keeps "Hello!"; the next Save still sends `"version": 3`, the version the typed text was based on, so the other tab's change is not replaced unseen: it answers 409 and the conflict of R8-S15 follows
+- **AND** in the fourth run the editor follows the listed item: the Title field holds "Welcome", the textarea "Hello there", the note reads "Saved", focus stays in the textarea, and the next Save sends `"version": 4`
 
 #### Scenario: web-content-items/R8-S9 Delete with unsaved changes opens only its own dialog
 - **GIVEN** B of the items A, B and C with unsaved changes
@@ -157,6 +169,7 @@ The editor of a registered type SHALL keep changes only on Save: a footer with S
 - **GIVEN** the dialog of R8-S10 opened by "Discard"
 - **WHEN** the teacher activates "Keep editing", and in a second run presses Escape
 - **THEN** the dialog closes, the Title field holds "Hi" and the textarea "Hello!", the note reads "Unsaved changes", and focus is on "Discard"
+- **AND** in a third run the window crosses 64rem while the dialog is open (1100 to 1000 CSS px), so the control that opened it has left the page: "Keep editing" and Escape put focus on the Title field, else on the editor's heading, never on `<body>`; the same fallback holds for every opener of the dialog (R8-S17, R8-S22 to R8-S26, R8-S37)
 
 #### Scenario: web-content-items/R8-S12 "Discard changes" returns to the saved version
 - **GIVEN** the dialog of R8-S10 opened by "Discard"
@@ -174,14 +187,14 @@ The editor of a registered type SHALL keep changes only on Save: a footer with S
 #### Scenario: web-content-items/R8-S14 A failure that names no shown field is a banner in the footer
 - **GIVEN** a theory item with unsaved changes and the `PATCH` answered 500; in a second run a network error; in a third run 400 `VALIDATION_FAILED` with `errors` `[{"field": "payload", "code": "INVALID_FORMAT"}]`; in a fourth run `[{"field": "version", "code": "REQUIRED"}]`; in a fifth run 400 `MALFORMED_REQUEST` with no `errors`
 - **WHEN** the teacher presses "Save"
-- **THEN** a danger banner with `role="alert"` is shown at the top of the footer region, above the note and the buttons, reading "Something went wrong. Please try again." in the first two runs, "Some of the entered values are not valid." in the third and the fourth, and "The request could not be understood." in the fifth
+- **THEN** a danger banner with `role="alert"` is shown at the top of the footer region, above the note and the buttons (below 64rem in the page flow directly above the sticky footer and scrolled into view, R8-S32), reading "Something went wrong. Please try again." in the first two runs, "Some of the entered values are not valid." in the third and the fourth, and "The request could not be understood." in the fifth
 - **AND** the typed title and text stay, no field is marked invalid, the note reads "Unsaved changes", and "Save" is enabled with its idle label and focus on it
 - **AND** the next press of "Save" removes the banner as the request starts and sends the request again
 
 #### Scenario: web-content-items/R8-S15 A version conflict keeps the typed text and says what happened
 - **GIVEN** the item B of "Vocabulary" opened at the version 3, its title "Greetings" changed to "Hi" and its text "Hello" changed to "Hello!", and B then saved in another tab with the title "Welcome" and the text "Hello there", so it holds the version 4
 - **WHEN** the teacher presses "Save", the `PATCH` answers 409 `VERSION_CONFLICT`, and the list request of "Vocabulary" sent after it answers
-- **THEN** one `GET .../parts/{partId}/items` is sent after the 409, and a danger banner with `role="alert"` at the top of the footer region reads "This item was changed in another tab or on another device after you opened it. Save again to replace that change with your text, or load the saved version." («Этот элемент изменили в другой вкладке или на другом устройстве после того, как вы его открыли. Сохраните ещё раз, чтобы заменить те изменения вашим текстом, или загрузите сохранённую версию.»), followed by the secondary buttons "Save again" («Сохранить ещё раз») and "Load saved version" («Загрузить сохранённую версию»)
+- **THEN** one `GET .../parts/{partId}/items` is sent after the 409, and a danger banner with `role="alert"`, placed as R8-S14 says, reads "This item was changed after you opened it, for example in another tab or on another device. Save again to replace that change with your text, or load the saved version." («Этот элемент изменили после того, как вы его открыли, например в другой вкладке или на другом устройстве. Сохраните ещё раз, чтобы заменить те изменения вашим текстом, или загрузите сохранённую версию.»), followed by the secondary buttons "Save again" («Сохранить ещё раз») and "Load saved version" («Загрузить сохранённую версию»)
 - **AND** the Title field still holds "Hi" and the textarea "Hello!", the note reads "Unsaved changes", and focus is on "Save"
 - **AND** once the list has answered, the head's heading reads "Welcome" and B's row shows "Hello there", the saved state, while the editor keeps the typed title and text
 - **AND** while the list request runs, "Save", "Save again" and "Load saved version" send nothing (the item request guard of R3-S26)
@@ -192,6 +205,7 @@ The editor of a registered type SHALL keep changes only on Save: a footer with S
 - **THEN** in both runs one `PATCH` is sent with `{"version": 4, "title": "Hi", "payload": {"text": "Hello!"}}`, and on its 200 with the version 5 the banner is gone, the note reads "Saved", the head reads "Hi", the row shows "Hello!", "Changes saved." is announced and focus is on "Save"
 - **AND** the change made in the other tab is replaced: a later list request holds B with the title "Hi", the text "Hello!" and the version 5
 - **AND** when that `PATCH` answers 409 again (a third change meanwhile), the banner of R8-S15 is shown again and the list is requested again
+- **AND** while that `PATCH` runs the banner is gone (it clears as a Save starts, R8-S14), the footer's "Save" reads "Saving…" with `aria-busy="true"`, and after any answer focus is on "Save" (after a 404 on "Close item", R8-S19), never on `<body>`, although the pressed "Save again" has left the page
 
 #### Scenario: web-content-items/R8-S17 "Load saved version" asks first and then shows the stored version
 - **GIVEN** the conflict of R8-S15 after the list answered with B at the version 4
@@ -209,8 +223,9 @@ The editor of a registered type SHALL keep changes only on Save: a footer with S
 #### Scenario: web-content-items/R8-S19 Saving an item that was deleted in another tab
 - **GIVEN** the item B of "Vocabulary" with unsaved changes at 80rem and wider, B deleted in another tab, so the `PATCH` answers 404 `NOT_FOUND`
 - **WHEN** the teacher presses "Save"
-- **THEN** a danger banner with `role="alert"` at the top of the footer region reads "This item no longer exists, so the changes cannot be saved. Copy the text if you need it." («Этого элемента больше нет, поэтому изменения нельзя сохранить. Скопируйте текст, если он вам нужен.»), followed by the secondary button "Close item" («Закрыть элемент»), and "Save" and "Discard" are no longer shown
+- **THEN** a danger banner with `role="alert"`, placed as R8-S14 says, reads "This item no longer exists, so the changes cannot be saved. Copy the text if you need it." («Этого элемента больше нет, поэтому изменения нельзя сохранить. Скопируйте текст, если он вам нужен.»), followed by the secondary button "Close item" («Закрыть элемент»), and "Save" and "Discard" are no longer shown
 - **AND** the Title field and the textarea keep the typed title and text, which can be selected and copied, the row of B stays until the item is closed, and focus is on "Close item"
+- **AND** the Title field and the textarea stay editable (the `Editor` contract has no read-only state), the note reads "Unsaved changes", and choosing another item, a guarded link or the phone back control from this state asks "Discard changes?" as R8-S22 to R8-S26 say, while "Close item" does not (R8-S20)
 
 #### Scenario: web-content-items/R8-S20 "Close item" leaves through the gone path
 - **GIVEN** the banner of R8-S19 at 80rem and wider; in a second run at 360 CSS px in the editor view; in a third run with "Vocabulary" itself deleted in another tab
@@ -230,12 +245,13 @@ The editor of a registered type SHALL keep changes only on Save: a footer with S
 - **AND** after "Discard changes" C is selected as R1-S15 says, with `?item` naming C and focus on the row of C, and choosing B again shows its saved title and text
 - **AND** in the second run the press selects C at once with no dialog, and a press on the row of the open item B opens no dialog and keeps the draft
 
-#### Scenario: web-content-items/R8-S23 Picking a type with unsaved changes asks before the create
-- **GIVEN** B open with unsaved changes and the picker of "Vocabulary" open and idle at 80rem and wider; in a second run the create answering 500
-- **WHEN** the teacher activates "Theory", activates "Keep editing", activates "Theory" again and activates "Discard changes"
-- **THEN** the first activation opens the "Discard changes?" dialog and sends no `POST`, and "Keep editing" closes it with the panel open and idle, B's draft kept and focus on the entry "Theory"
-- **AND** after "Discard changes" B's unsaved changes are dropped and the `POST` of R2-S13 is sent; on its 201 the new item is appended, selected and its Title field focused as R2-S14 says
+#### Scenario: web-content-items/R8-S23 "Add item" with unsaved changes asks before the picker opens
+- **GIVEN** at 80rem and wider B of "Vocabulary" open with unsaved changes and no picker open; in a second run the create answering 500; in a third run the "Add item" of the part "Dialogues" pressed
+- **WHEN** the teacher presses "Add item", activates "Keep editing", presses the same "Add item" again, activates "Discard changes" and then picks "Theory"
+- **THEN** the first press opens the "Discard changes?" dialog of R8-S10 and no picker: "Add item" keeps `aria-expanded="false"` and nothing is sent, so no dialog ever sits over an open picker; "Keep editing" closes the dialog with B's draft kept and focus on that "Add item"
+- **AND** "Discard changes" drops B's unsaved changes (B shows its saved title and text, the note reads "Saved") and the picker opens as R2-S2 says with focus on its entry, and its close rules are those of R2-S8 to R2-S11; picking "Theory" sends the `POST` of R2-S13, and on its 201 the new item is appended, selected and its Title field focused as R2-S14 says
 - **AND** in the second run the banner of R2-S16 is shown in the panel with focus on "Theory", and B stays selected with its saved title and text
+- **AND** a press of "Add item" while B has no unsaved changes opens the picker at once, as R2 says
 
 #### Scenario: web-content-items/R8-S24 A tree link to another lesson asks first
 - **GIVEN** B open with unsaved changes at 80rem and wider with the tree shown, and in a second run at 1024 CSS px with the tree in its drawer
@@ -243,6 +259,7 @@ The editor of a registered type SHALL keep changes only on Save: a footer with S
 - **THEN** each activation opens the "Discard changes?" dialog and the address does not change, and "Keep editing" closes it with B's draft kept and focus on the pressed link
 - **AND** after "Discard changes" the other lesson opens as web-content-structure says today (its address and its focus), and the unsaved changes are gone
 - **AND** the tree link of a part of the same lesson only brings that part's head into view, as today: no dialog, and B stays open with its draft
+- **AND** a Cmd-click, Ctrl-click or middle click on the link of another lesson opens it in a new browser tab as today: no dialog opens, the link's default action is not prevented, and B stays open with its draft
 
 #### Scenario: web-content-items/R8-S25 Rail links and the profile menu's "Profile" ask first
 - **GIVEN** B open with unsaved changes at 80rem and wider, and in a second run at 360 CSS px with the tab bar
@@ -250,6 +267,9 @@ The editor of a registered type SHALL keep changes only on Save: a footer with S
 - **THEN** each activation opens the "Discard changes?" dialog and the address does not change, and "Keep editing" closes it with the draft kept and focus on the pressed rail link, or on the profile menu button when the menu item was chosen (the menu has closed)
 - **AND** after "Discard changes" the link's page opens with focus where that page puts it today
 - **AND** a language choice in the profile menu changes the UI language with no dialog and keeps the draft
+- **AND** a Cmd-click, Ctrl-click or middle click on a rail link or on "Profile" opens the page in a new browser tab as today: no dialog opens, the link's default action is not prevented, and the draft stays
+- **AND** when the window crosses 64rem while the dialog is open, so the rail and the tab bar swap and the pressed link has left the page, "Keep editing" and Escape put focus on the Title field, else the editor's heading (R8-S11)
+- **AND** "Log out" in the profile menu asks as R8-S37 says
 
 #### Scenario: web-content-items/R8-S26 The phone back control asks first
 - **GIVEN** at 360 CSS px the editor view of B, opened by a tap from the outline, with unsaved changes
@@ -294,6 +314,8 @@ The editor of a registered type SHALL keep changes only on Save: a footer with S
 - **THEN** at 1280 the footer stays at the bottom of the pane's visible area with a divider on its top edge while the form passes under it, takes its place in the flow at the form's end, and never covers the "How students see it" box
 - **AND** at 360 the footer stays directly above the tab bar, with its note on its own line above "Save" and "Discard", which share the width
 - **AND** a focused field is never entirely hidden behind the footer or the tab bar
+- **AND** in a third run at 360x640 with the UI language `ru` the Save answers 409 (R8-S15), and in a fourth run 404 (R8-S19): the banner is not inside the sticky footer but in the page flow directly above it, after the type's editor, and it is scrolled into view when it appears; the sticky footer keeps its two lines (the note and the buttons), so it never grows with the banner, and the textarea can be scrolled to, focused and copied from
+- **AND** from 64rem every footer banner sits at the top of the footer region, above the note and the buttons (R8-S14)
 
 #### Scenario: web-content-items/R8-S33 On phones the type's name stands above the preview
 - **GIVEN** at 360 CSS px the editor view of a theory item, UI language `en`, and in a second run `ru`
@@ -307,6 +329,28 @@ The editor of a registered type SHALL keep changes only on Save: a footer with S
 - **WHEN** the keys of the editor, the footer, the dialog, the banners and the field messages of design.md "Copy" are read
 - **THEN** each exists in both bundles with a non-empty text, the busy label "Saving…" («Сохранение…») ends with the single character "…" and differs between the languages, and every Russian number and unit is joined by U+00A0
 - **AND** `errors.ITEM_LIMIT_REACHED` keeps its text "You have reached the item limit for this part." («Достигнут предел числа элементов в этой части.») and its banner in the picker (R2-S17); no other message for it is added
+
+#### Scenario: web-content-items/R8-S35 Leaving while a Save runs asks, and a late answer only updates the row
+- **GIVEN** at 80rem and wider the items A, B and C of "Vocabulary", B open with the version 3 and its text "Hello" changed to "Hello!", "Save" pressed and the `PATCH` held; in a second run at 360 CSS px the editor view of B, opened by a tap, with the same Save held
+- **WHEN** the teacher presses the row of C (in the second run the title bar's back button) and activates "Discard changes", and the `PATCH` then answers 200 with the version 4 and the text "Hello!"; in further runs it answers 409 `VERSION_CONFLICT`, 500, 400 `VALIDATION_FAILED` at `payload.text`, or 404 `NOT_FOUND`
+- **THEN** the press opens the "Discard changes?" dialog of R8-S10, since the changes count as unsaved until the Save answers 200, and "Discard changes" leaves as R8-S22 (C selected, focus on the row of C) or R8-S26 (the outline, focus on the row of B) says
+- **AND** on the 200 only B's row changes: it shows "Hello!", and choosing B again shows the title and text of the answer with the note "Saved" and a next Save sending `"version": 4`; nothing is announced, no banner is shown and focus stays where the leave put it
+- **AND** in the further runs the answer is dropped: no banner, no field error, no list request and no focus change, and the open item or the outline is unchanged; a 401 still runs the session-ended flow of web-auth R6 (R8-S21)
+- **AND** the same holds for the list request after a 409 when the teacher leaves while it runs: its answer only updates the rows
+- **AND** "Keep editing" in place of "Discard changes" keeps B open, and the answer then acts on B as R8-S5 and R8-S14 to R8-S19 say
+
+#### Scenario: web-content-items/R8-S36 Deleting the part that holds the open item takes its unsaved changes with it
+- **GIVEN** at 80rem and wider B of "Vocabulary" open with unsaved changes
+- **WHEN** the teacher deletes "Vocabulary" through its delete dialog (web-content-structure/R12) and the delete answers 204
+- **THEN** no "Discard changes?" dialog opens, before or after the part's own dialog, whose text "The part and everything in it are deleted. This cannot be undone." already covers the item
+- **AND** the selection is cleared as web-content-items/R1-S34 says, and the unsaved changes go with the part with no further question
+
+#### Scenario: web-content-items/R8-S37 Log out with unsaved changes asks first
+- **GIVEN** B open with unsaved changes at 80rem and wider, and in a second run at 360 CSS px with the tab bar; in a third run the logout request failing with 500 (web-auth/R4-S3)
+- **WHEN** the teacher chooses "Log out" in the profile menu, activates "Keep editing", chooses "Log out" again and activates "Discard changes"
+- **THEN** the first choice opens the "Discard changes?" dialog of R8-S10 and sends no logout request, and "Keep editing" closes it with the draft kept and focus on the profile menu button (the menu has closed)
+- **AND** after "Discard changes" the logout of web-auth/R4 runs: one logout request is sent and the login page is shown as web-auth/R4-S1 says
+- **AND** in the third run the page stays with the translated error of web-auth/R4-S3 and focus on the profile menu button, and the editor still holds the typed title and text with the note "Unsaved changes": the draft is dropped only when the page actually leaves, so the next guarded way out asks again
 
 ## MODIFIED Requirements
 
@@ -427,6 +471,7 @@ The lesson page SHALL show each part's items as rows under its head with the par
 - **AND** below the head, in this order, the pane shows the empty field "Title (optional)", the Theory editor (web-content-items/R7) whose textarea "Text" holds "Hello, my name is Anna.", the footer of web-content-items/R8 with "Save", "Discard" and the note "Saved", and the heading "How students see it" (`h3`) over a read-only sunken box that shows the text through the shared content renderer with `lang="en"` and headings placed from level 4
 - **AND** the head, the form and the box are laid out as R3-S27 and R3-S31 say for the editor's width
 - **AND** the pane is named "Item" and its Up, Down and Delete buttons are specified in web-content-items/R3
+
 #### Scenario: web-content-items/R1-S20 An item with no title is headed by its type name
 - **GIVEN** an item whose `title` is null, of the type `theory`, and in a second run of an unknown type, UI language `en`, and in a third run `ru`
 - **WHEN** it is selected
@@ -444,6 +489,7 @@ The lesson page SHALL show each part's items as rows under its head with the par
 - **THEN** in the first run the Title field, the textarea and the root of the "How students see it" box carry `lang="en"` (the target language), and the type's `Editor` and `View` receive `en` as `lang`
 - **AND** in the second run they carry `lang="ru"` and receive `ru` (the instruction language), and in the third run they carry the UI language `ru`
 - **AND** the box renders the text as in web-content-items/R4 and R5 and holds nothing that can be typed into, and the labels, the footer and the other UI text carry the UI language
+
 #### Scenario: web-content-items/R1-S23 The lesson page has three panes from 64rem
 - **GIVEN** the lesson page at 1280 CSS px, then at 1024 CSS px
 - **WHEN** the page is shown with an item selected
@@ -547,6 +593,7 @@ The lesson page SHALL show each part's items as rows under its head with the par
 - **WHEN** the teacher picks "Theory" in the picker of "Words", so the create answers 404 and the parts list no longer holds "Words" (R2-S27), and in the second run the move of A answers 404 and the items request of "Words" after it answers 404 too (R3-S28)
 - **THEN** in both runs `?item` is removed by replacing the history entry, no row is selected and the editor pane shows the prompt of R1-S18, as when a part action finds the part gone (R1-S34)
 - **AND** the id is dropped although "Dialogues" failed, since X belonged to the part that left
+- **AND** when X has unsaved changes (web-content-items/R8; typed after the row press, or during the create), "Words" leaves the outline as above, but the editor pane shows the state of web-content-items/R8-S19 with the typed title and text kept, `?item` still naming X and focus on "Close item", and "Close item" then drops the selection and the id as above
 
 ### Requirement: R2 Add an item with the type picker
 
@@ -631,11 +678,13 @@ Each part SHALL offer the quiet button "Add item" once its items have loaded, wh
 - **THEN** the panel closes, a third row is appended last, the part's count reads "3 items", and the new row is selected with `?item=` set by replacing the history entry
 - **AND** the editor pane shows the head "Item 3 of 3 in “Vocabulary”", the empty field "Title (optional)", the placeholder text in the textarea and the footer note "Saved", and focus is on the Title field
 - **AND** a hidden status "Item added." (Russian «Элемент добавлен.») is announced, with no visible success banner, and the part is the part of the last action (web-content-structure/R9-S24)
+
 #### Scenario: web-content-items/R2-S15 On phones a created item opens the editor view
 - **GIVEN** the picker open at 360 CSS px and the create answering 201
 - **WHEN** the teacher picks "Theory"
 - **THEN** `?item=` is set by adding a history entry, the editor view replaces the outline, and focus is on the item's Title field in the editor view
 - **AND** the browser's Back returns to the outline with focus on the new item's row
+
 #### Scenario: web-content-items/R2-S16 A failed create keeps the picker open with a banner
 - **GIVEN** the picker open and the create answering 500, and in a second run a network error (a create answered 404 is R2-S27)
 - **WHEN** the teacher activates "Theory"
@@ -698,7 +747,7 @@ Each part SHALL offer the quiet button "Add item" once its items have loaded, wh
 - **WHEN** the teacher presses "Down", "Up" and "Delete" in the editor head, "Add item" of "Dialogues", "Rename", "Up", "Down" and "Delete" of a part head and "Add part", and then presses a row of "Dialogues"
 - **THEN** no request besides the held create is sent and no dialog or second picker opens; the buttons are not disabled, so focus is not lost
 - **AND** the row press only selects its item (a selection is not a request)
-- **AND** when the create answers 201 the new item is placed last and selected, so the new item wins over the row chosen meanwhile, and no item appears twice; when it fails the chosen row stays selected and the banner of R2-S16 shows
+- **AND** when the create answers 201 the new item is placed last and selected, so the new item wins over the row chosen meanwhile, and no item appears twice; but when the item open in the editor has unsaved changes at the 201 (web-content-items/R8), the new item is placed last and announced as added and is not selected, and the item with unsaved changes stays open with its draft and focus where it was; when it fails the chosen row stays selected and the banner of R2-S16 shows
 - **AND** on phones (below 64rem) a row press is ignored while a create runs, so the view stays on the outline and a failure shows its banner and focus there
 - **AND** the guard is the one of R3-S10 and R3-S26: it covers every item request of any part and excludes part actions
 
@@ -792,6 +841,7 @@ The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and 
 - **WHEN** the teacher presses "Down"
 - **THEN** an alert "This item no longer exists. The list has been updated." is shown above the rows of that part, one `--space-inline` above the first row, the row is removed, the selection and `?item` are cleared, and the editor pane shows the prompt of web-content-items/R1-S18
 - **AND** focus goes to the next row in that part, else the previous row, else that part's "Add item"
+- **AND** when the item has unsaved changes (web-content-items/R8), the alert is shown and the row removed as above, but the editor pane shows the state of web-content-items/R8-S19 in place of the prompt, with the typed title and text kept, `?item` still naming the item and focus on "Close item"; "Close item" then clears the selection and `?item` and moves focus by the rule above
 
 #### Scenario: web-content-items/R3-S14 "Delete" opens a plain confirmation dialog with the safe choice first
 - **GIVEN** the item "Theory" selected, in a second run the UI language `ru` and in a third run 360 CSS px
@@ -873,12 +923,14 @@ The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and 
 - **THEN** the head, the Title field, the editor, the footer and the "How students see it" section sit in that order in one column at most `--reading-width` (40rem) wide, start-aligned in the pane, and the right edge of the "Delete" button is level with the right edge of the column
 - **AND** the surface to the right of the column is empty, and EH1 or EH2 is decided by the column's width, not the pane's
 - **AND** at 1280 with the tree the column fills the pane (R3-S1)
+
 #### Scenario: web-content-items/R3-S28 A part that is gone when its item is moved or deleted leaves the outline
 - **GIVEN** the parts "Vocabulary", "Words" and "Dialogues" at 80rem and wider with an item of "Words" selected, and "Words" deleted in another tab, so the move answers 404 `NOT_FOUND` and the items request of "Words" after it answers 404 too; in a second run the same with the delete answering 404; in a third run the whole lesson deleted in another tab, so the parts request answers 404 as well
 - **WHEN** the teacher presses "Up", and in the second run confirms "Delete item"
 - **THEN** the row is removed and the items of "Words" are requested again (R3-S13, R3-S21); on their 404 the parts list is requested again and no longer holds "Words", so "Words" leaves the outline with its rows and alerts, the message "This part no longer exists. The list has been updated." is shown above the list as an alert, and focus is on the head of "Dialogues", the next part (else the previous part's head, else "Add part"), as in web-content-structure/R11-S11
 - **AND** no alert "The items could not be loaded." with a "Try again" that can never succeed is left
 - **AND** in the third run the page shows the lesson not-found state of web-content-structure/R9-S6 with focus on its `h1`
+- **AND** when the item has unsaved changes (web-content-items/R8), in the first run "Words" leaves the outline and the message is shown as above, but the editor pane shows the state of web-content-items/R8-S19 with the typed title and text kept, `?item` still naming the item and focus on "Close item", and "Close item" then clears the selection and `?item` and moves focus to the head of "Dialogues" by the rule above; in the third run the not-found state replaces the page and the typed text with it
 
 #### Scenario: web-content-items/R3-S29 A move answered 404 after another item was selected keeps that selection
 - **GIVEN** the part "Vocabulary" with the items A and B at 80rem and wider, A selected and already deleted in another tab, and the move request held
