@@ -24,6 +24,8 @@ public class LiveSessionRepository {
 			Instant endedAt) {
 	}
 
+	private static final String SELECT_SESSION = "select id, course_id, lesson_id, started_at, ended_at from live_sessions";
+
 	private final JdbcClient jdbc;
 
 	LiveSessionRepository(JdbcClient jdbc) {
@@ -114,22 +116,46 @@ public class LiveSessionRepository {
 	}
 
 	public Optional<SessionRow> findByIdAndTeacher(UUID id, UUID teacherId) {
-		return jdbc.sql("""
-				select id, course_id, lesson_id, started_at, ended_at
-				from live_sessions where id = :id and teacher_id = :teacherId
-				""")
+		return jdbc.sql(SELECT_SESSION + " where id = :id and teacher_id = :teacherId")
 				.param("id", id)
 				.param("teacherId", teacherId)
-				.query((rs, rowNum) -> {
-					Timestamp endedAt = rs.getTimestamp("ended_at");
-					return new SessionRow(
-							rs.getObject("id", UUID.class),
-							rs.getObject("course_id", UUID.class),
-							rs.getObject("lesson_id", UUID.class),
-							rs.getTimestamp("started_at").toInstant(),
-							endedAt == null ? null : endedAt.toInstant());
-				})
+				.query(LiveSessionRepository::mapSession)
 				.optional();
+	}
+
+	/** The teacher's session that is not ended and started after the cutoff. */
+	public Optional<SessionRow> findActiveByTeacher(UUID teacherId, Instant cutoff) {
+		return jdbc.sql(SELECT_SESSION
+				+ " where teacher_id = :teacherId and ended_at is null and started_at > :cutoff")
+				.param("teacherId", teacherId)
+				.param("cutoff", Timestamp.from(cutoff))
+				.query(LiveSessionRepository::mapSession)
+				.optional();
+	}
+
+	/** Keeps the first end time; an end after the maximum duration is the expiry time. Returns the rows matched. */
+	public int end(UUID id, UUID teacherId, Instant now, Duration maxDuration) {
+		return jdbc.sql("""
+				update live_sessions
+				set ended_at = coalesce(ended_at,
+				    least(:now, started_at + make_interval(secs => :seconds)))
+				where id = :id and teacher_id = :teacherId
+				""")
+				.param("now", Timestamp.from(now))
+				.param("seconds", (double) maxDuration.toSeconds())
+				.param("id", id)
+				.param("teacherId", teacherId)
+				.update();
+	}
+
+	private static SessionRow mapSession(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {
+		Timestamp endedAt = rs.getTimestamp("ended_at");
+		return new SessionRow(
+				rs.getObject("id", UUID.class),
+				rs.getObject("course_id", UUID.class),
+				rs.getObject("lesson_id", UUID.class),
+				rs.getTimestamp("started_at").toInstant(),
+				endedAt == null ? null : endedAt.toInstant());
 	}
 
 	public List<LiveParticipantResponse> findParticipants(UUID sessionId) {
