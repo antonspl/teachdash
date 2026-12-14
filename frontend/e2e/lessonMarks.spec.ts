@@ -341,7 +341,7 @@ test('[web-content-structure/R19-S17] At 360 CSS px there is no tree and no mark
   // when the editor view is shown
   const back = page.getByRole('button', { name: 'Back: Greetings' })
   await expect(back).toBeVisible()
-  await expect(page.getByText('Dialogues: first text')).toBeVisible()
+  await expect(previewOf(page).getByText('Dialogues: first text')).toBeVisible()
 
   // then there is no tree, no part link and nothing with aria-current="true"
   await expect(
@@ -590,6 +590,13 @@ async function pageAnnounced(page: Page, end: 'create' | 'cancel') {
   }
 }
 
+// The "How students see it" box of the item pane (#119, same locator as items.spec.ts): the item's
+// text shows in the textarea and in the box, so the text check is scoped to the box.
+const previewOf = (page: Page) =>
+  page
+    .getByRole('region', { name: /^(Item|Элемент)$/ })
+    .locator('div:has(> div > h3) > div[lang]')
+
 async function openLesson(page: Page, width: number) {
   await page.setViewportSize({ width, height: 800 })
   await page.goto(lessonUrl)
@@ -812,7 +819,7 @@ test('[web-content-structure/R20-S11] At 360 CSS px there is no "Add lesson", in
 
   // and the same in the editor view
   await page.goto(`${lessonUrl}?item=p2a`)
-  await expect(page.getByText('Dialogues: first text')).toBeVisible()
+  await expect(previewOf(page).getByText('Dialogues: first text')).toBeVisible()
   await expect(
     page.getByRole('navigation', { name: en.tree.label }),
   ).toHaveCount(0)
@@ -1049,7 +1056,9 @@ test('[web-content-structure/R20-S13] At 360 CSS px "Rename" is the first row un
 
   // when, in a second run, the editor view is shown
   await page.goto(`${lessonUrl}?item=p2b`)
-  await expect(page.getByText('Dialogues: second text')).toBeVisible()
+  await expect(
+    previewOf(page).getByText('Dialogues: second text'),
+  ).toBeVisible()
 
   // then there is no "Rename" for the lesson
   await expect(renameOf(page)).toHaveCount(0)
