@@ -37,6 +37,8 @@ Check:
 - Constitution rules: per-teacher data scoping, Flyway-only schema changes, no
   secrets in code or logs, no unjustified dependencies.
 - Correctness bugs, security issues, missing error cases.
+- A failure-mode pass over every new or changed path that calls out, waits, retries or writes: what happens on a timeout, an empty result, a concurrent call, a retry and a partial failure. Each case is covered by a test or named in the report.
+- Mutation per claim: for each claim a test makes, name the production line whose break (removed, inverted, off by one) the test must catch, and check from its assertions that the test would fail. You edit and run nothing: this is by reading. A claim whose test stays green is a finding (vacuous test).
 - A `##` or `###` heading of `design-code.md` added, renamed or removed without an `index.md` update in the same PR is a finding; an edit under existing headings is not (`scripts/check-design-index` is the check).
 - For a PR touching `frontend/src`: read the "Design rules in play" excerpt of the change's
   "UI design", the core files and the index (`.agents/design/index.md`; the index

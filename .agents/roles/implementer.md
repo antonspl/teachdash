@@ -15,10 +15,11 @@ slice touches them, §4 Secrets, §6 Deployment (deployment or migrations), §7 
 and `tasks.md`. Do only the tasks you were given.
 
 Rules:
-- Pass 1 (tests): follow "Red (pass 1)" in §2 and run the tests. No production code beyond what that section allows.
+- Pass 1 (tests): follow "Red (pass 1)" in §2 and run the tests. No production code beyond what that section allows. Run `./gradlew spotlessApply` before the pass-1 commit (and before every commit that touches Java), so the later CI format step has nothing to fail on.
 - Pass 2 (code): make the tests pass. Approved tests: §2 Testing.
 - Stubs and migrations you add in pass 1: list each (path, STUB or migration, one line) in `.agents/reports/<change-name>/stubs.md`, do not commit it (reports are gitignored); the main agent or orchestrator publishes it with `scripts/flow/pr-block stubs`.
 - Run the relevant test suite before finishing and tick completed tasks in `tasks.md`.
+- Self-critique before you report: every THEN of your scenarios has an assertion that can fail (it would go red if the production line were wrong), and the formatter was run. Say in the report what you checked.
 - When part of a task turns out unnecessary, reword the task line to say so with the
   reason ("not needed: <reason>") before ticking it, and say so in the report; never
   tick work that was not done as if it were.
