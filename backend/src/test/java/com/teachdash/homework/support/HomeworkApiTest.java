@@ -51,7 +51,11 @@ public abstract class HomeworkApiTest extends AnswersReadApiTest {
 			"createdAt", "sentAt", "completedAt", "reviewComment", "reviewCommentAt", "items");
 
 	protected static final Set<String> HOMEWORK_ITEM_KEYS = Set.of("itemId", "lessonId", "lessonTitle", "type", "title",
-			"state", "answer");
+			"state");
+
+	/** The items of the teacher's read also hold the student's answer. */
+	protected static final Set<String> HOMEWORK_READ_ITEM_KEYS = Set.of("itemId", "lessonId", "lessonTitle", "type",
+			"title", "state", "answer");
 
 	protected static final Set<String> HOMEWORK_LIST_KEYS = Set.of("id", "title", "dueDate", "status", "itemCount",
 			"createdAt");
