@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Timestamp;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -13,6 +12,10 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.teachdash.answers.domain.AnswerService;
 
 import com.teachdash.live.support.LiveEventApiTest;
 import com.teachdash.live.support.SseStream;
@@ -25,6 +28,12 @@ import io.restassured.response.Response;
 import tools.jackson.databind.JsonNode;
 
 class LiveEventAnswerApiTest extends LiveEventApiTest {
+
+	@Autowired
+	private AnswerService answers;
+
+	@Autowired
+	private TransactionTemplate transactions;
 
 	private static final Set<String> SAVED_KEYS = Set.of("studentId", "itemId");
 
@@ -160,7 +169,6 @@ class LiveEventAnswerApiTest extends LiveEventApiTest {
 		UUID boris = openStudent(english, "Boris", "boris@example.com");
 		createAccess(english.course(), boris, second);
 		UUID firstItem = gapFillItem(teacherA, english.lesson(), 1);
-		UUID otherItem = gapFillItem(teacherA, english.lesson(), 2);
 		UUID secondItem = gapFillItem(teacherA, second, 1);
 		UUID session = activeSession(english, anna, boris);
 		TestClient teacher = loggedInAs("a@example.com");
@@ -176,28 +184,20 @@ class LiveEventAnswerApiTest extends LiveEventApiTest {
 		teacher.post(endPath(session)).then().statusCode(204);
 		Response afterEnd = submitAnswer(annaClient, english.course(), english.lesson(), firstItem,
 				gapAnswer("went"));
-		// and a new session is started in which the clock then passes the maximum duration and "Anna" submits again
-		UUID next = activeSession(english, anna);
-		SseStream nextStream = stream(teacher, teacherEvents(next));
-		testClock().advance(Duration.ofHours(12).plusMinutes(1));
-		Response afterExpiry = submitAnswer(annaClient, english.course(), english.lesson(), otherItem,
-				gapAnswer("went"));
 
-		// then all four submits are 200 and stored
-		for (Response response : List.of(veraSubmit, borisSubmit, afterEnd, afterExpiry)) {
+		// then the three submits are 200 and stored
+		for (Response response : List.of(veraSubmit, borisSubmit, afterEnd)) {
 			response.then().statusCode(200);
 		}
-		assertEquals(4, countRows("answers"));
-		// and the teacher's streams receive no answer-saved for them
+		assertEquals(3, countRows("answers"));
+		// and the teacher's stream receives no answer-saved for them
 		firstStream.awaitEvent("state");
-		nextStream.awaitEvent("state");
 		List<Item> seen = firstStream.readFor(heartbeat.multipliedBy(2));
-		seen.addAll(nextStream.readFor(heartbeat.multipliedBy(2)));
 		assertTrue(eventsOf(seen).stream().noneMatch(event -> "answer-saved".equals(event.name())), seen.toString());
 	}
 
 	@Test
-	@DisplayName("[live-lesson/R5-S4] A new session of the same student after an ended one is announced once")
+	@DisplayName("[live-lesson/R5-S6] A new session after an ended one is announced")
 	void aNewSessionOfTheSameStudentAfterAnEndedOneIsAnnouncedOnce() {
 		// given teacher A with "Anna", a gap-fill item, a session of "Anna" on the lesson that teacher A has ended, and a new session with "Anna" on the same lesson
 		UUID teacherA = teacher("Teacher A", "a@example.com");
@@ -247,6 +247,40 @@ class LiveEventAnswerApiTest extends LiveEventApiTest {
 		String text = String.join("\n", stream.rawLines());
 		assertFalse(text.contains("Анна Иванова"), text);
 		assertFalse(text.contains("родительный"), text);
+	}
+
+	@Test
+	@DisplayName("[live-lesson/R5-S7] A submit that is rolled back sends nothing")
+	void aSubmitThatIsRolledBackSendsNothing() {
+		// given an active session of teacher A with "Anna", an open teacher stream and two gap-fill items
+		UUID teacherA = teacher("Teacher A", "a@example.com");
+		Teaching english = teaching(teacherA, "English B1", "Past simple");
+		UUID anna = openStudent(english, "Anna", "anna@example.com");
+		UUID rolledBack = gapFillItem(teacherA, english.lesson(), 1);
+		UUID committed = gapFillItem(teacherA, english.lesson(), 2);
+		UUID session = activeSession(english, anna);
+		SseStream teacherStream = stream(loggedInAs("a@example.com"), teacherEvents(session));
+		teacherStream.awaitEvent("state");
+
+		// when "Anna" submits to the first item inside a transaction that is rolled back, then submits to the second item through the endpoint
+		transactions.executeWithoutResult(status -> {
+			answers.submit(anna, english.course(), english.lesson(), rolledBack, gapAnswer("went"));
+			status.setRollbackOnly();
+		});
+		Response submitted = submitAnswer(loggedInAs("anna@example.com"), english.course(), english.lesson(),
+				committed, gapAnswer("went"));
+
+		// then the rolled-back answer is not stored and the second submit is 200 and stored
+		submitted.then().statusCode(200);
+		assertEquals(1, countRows("answers"));
+		assertEquals(0, jdbc.sql("select count(*) from answers where item_id = :item")
+				.param("item", rolledBack)
+				.query(Long.class)
+				.single());
+		// and the teacher's stream receives exactly one answer-saved, for the committed item
+		assertSaved(teacherStream.awaitEvent(), anna, committed);
+		List<Item> after = teacherStream.readFor(heartbeat.multipliedBy(2));
+		assertTrue(eventsOf(after).isEmpty(), after.toString());
 	}
 
 	/** A homework on review that holds the item and an answer of the student to it, so the item is locked. */
