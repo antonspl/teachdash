@@ -12,8 +12,8 @@
 
 ## 3. Backend
 
-- [ ] 3.1 Lock component in `com.teachdash.homework` (design decision 5) and `locked` in the R8 entry, built by the same code. Done when R6-S1 and R8-S16 pass.
-- [ ] 3.2 Lock in `AnswerService.submit` and the two restarts, the lesson restart keeping locked answers with their files (design decisions 6 and 7). Done when R2-S16, R15-S12, R6-S2 and R6-S3 pass.
+- [x] 3.1 Lock component in `com.teachdash.homework` (design decision 5) and `locked` in the R8 entry, built by the same code. Done when R6-S1 and R8-S16 pass.
+- [x] 3.2 Lock in `AnswerService.submit` and the two restarts, the lesson restart keeping locked answers with their files (design decisions 6 and 7). Done when R2-S16, R15-S12, R6-S2 and R6-S3 pass.
 - [ ] 3.3 Public per-item projection in `StudentLessonService` and public entries-for-items method in `AnswerReadService` (design decision 4), then the student list and read in `com.teachdash.homework` (design decisions 2 to 4). Done when R4-S1 to R4-S4 pass.
 - [ ] 3.4 The send with its lock order (design decision 8). Done when R5-S1 to R5-S5 and R4-S5 pass.
 - [ ] 3.5 Full backend test suite is green; `./gradlew spotlessApply` has been run.

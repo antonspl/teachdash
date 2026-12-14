@@ -165,7 +165,7 @@ public class HomeworkService {
 
 	private static void requireNew(String status) {
 		if (!"new".equals(status)) {
-			throw new ApiException(HttpStatus.CONFLICT, "HOMEWORK_LOCKED");
+			throw ApiException.homeworkLocked();
 		}
 	}
 

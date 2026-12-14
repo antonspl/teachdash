@@ -46,6 +46,10 @@ public class ApiException extends RuntimeException {
 		return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND");
 	}
 
+	public static ApiException homeworkLocked() {
+		return new ApiException(HttpStatus.CONFLICT, "HOMEWORK_LOCKED");
+	}
+
 	public static ApiException validation(Set<? extends ConstraintViolation<?>> violations) {
 		return new ApiException(
 				HttpStatus.BAD_REQUEST,

@@ -2,6 +2,8 @@ package com.teachdash.answers.domain;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -12,6 +14,7 @@ import com.teachdash.answers.persistence.AnswerReadRepository.AnswerRow;
 import com.teachdash.answers.persistence.AnswerRepository;
 import com.teachdash.answers.persistence.AnswerRepository.CourseLanguages;
 import com.teachdash.common.ApiException;
+import com.teachdash.homework.domain.HomeworkLockReader;
 import com.teachdash.items.domain.AnswerContext;
 import com.teachdash.items.domain.AnswerResult;
 import com.teachdash.items.domain.ItemType;
@@ -35,20 +38,27 @@ public class AnswerReadService {
 
 	private final AnswerNormaliser normaliser;
 
+	private final HomeworkLockReader locks;
+
 	AnswerReadService(AnswerReadRepository answers, AnswerRepository submitted, ItemTypeRegistry registry,
 			ObjectMapper mapper,
-			AnswerNormaliser normaliser) {
+			AnswerNormaliser normaliser, HomeworkLockReader locks) {
 		this.answers = answers;
 		this.submitted = submitted;
 		this.registry = registry;
 		this.mapper = mapper;
 		this.normaliser = normaliser;
+		this.locks = locks;
 	}
 
 	public List<StudentAnswer> readForStudent(UUID studentId, UUID courseId, UUID lessonId) {
 		List<AnswerRow> rows = answers.findForStudent(studentId, courseId, lessonId);
 		ReadContext context = readContext(rows, studentId, courseId);
-		return project(rows, studentId, row -> studentEntry(row, context));
+		Set<UUID> locked = locks.lockedItems(studentId, rows.stream()
+				.map(AnswerRow::itemId)
+				.filter(Objects::nonNull)
+				.toList());
+		return project(rows, studentId, row -> studentEntry(row, context, locked));
 	}
 
 	public List<TeacherAnswer> readForTeacher(UUID teacherId, UUID courseId, UUID studentId, UUID lessonId) {
@@ -108,7 +118,7 @@ public class AnswerReadService {
 				.toList();
 	}
 
-	private StudentAnswer studentEntry(AnswerRow row, ReadContext context) {
+	private StudentAnswer studentEntry(AnswerRow row, ReadContext context, Set<UUID> locked) {
 		JsonNode payload = snapshot(row).get("payload");
 		if (payload == null || payload.isNull()) {
 			throw new IllegalStateException();
@@ -126,7 +136,8 @@ public class AnswerReadService {
 				row.checkedAt(),
 				row.comment(),
 				row.commentedAt(),
-				previous(row));
+				previous(row),
+				locked.contains(row.itemId()));
 	}
 
 	private PreviousReview previous(AnswerRow row) {
@@ -224,7 +235,8 @@ public class AnswerReadService {
 			Instant checkedAt,
 			String comment,
 			Instant commentedAt,
-			PreviousReview previous) {
+			PreviousReview previous,
+			boolean locked) {
 	}
 
 	public record UncheckedAnswer(
