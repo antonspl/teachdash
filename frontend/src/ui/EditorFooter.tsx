@@ -12,12 +12,15 @@ import { CheckIcon } from './icons'
 // nothing to discard and while a Save runs. A failed Save's banner sits at the top of the
 // footer, above the buttons and the note, from 64rem; below 64rem (`bannerInFlow`) it sits in
 // the flow directly before the footer, so the footer keeps its two lines (design.md decision 9).
+// The banner's own buttons (the version conflict's) sit on a row under it, `--space-group`
+// below, and `--space-block` above the footer's buttons, so they read as the banner's group.
 export function EditorFooter({
   unsaved,
   editorBusy,
   saving = false,
   onDiscard,
   banner,
+  bannerActions,
   bannerInFlow = false,
 }: {
   unsaved: boolean
@@ -25,20 +28,31 @@ export function EditorFooter({
   saving?: boolean
   // Gets the pressed "Discard", the control focus returns to when the teacher keeps editing.
   onDiscard?: (opener: HTMLButtonElement) => void
-  // The danger banner of a failed Save, with any actions of its own.
+  // The danger banner of a failed Save.
   banner?: ReactNode
+  // The banner's buttons, on a row of their own under it.
+  bannerActions?: ReactNode
   bannerInFlow?: boolean
 }) {
   const { t } = useTranslation()
+  const bannerBlock = banner ? (
+    <div
+      className={
+        (bannerInFlow ? styles.flowBanner : styles.banner) +
+        (bannerActions ? ` ${styles.withActions}` : '')
+      }
+    >
+      {banner}
+      {bannerActions ? (
+        <div className={styles.bannerActions}>{bannerActions}</div>
+      ) : null}
+    </div>
+  ) : null
   return (
     <>
-      {banner && bannerInFlow ? (
-        <div className={styles.flowBanner}>{banner}</div>
-      ) : null}
+      {bannerInFlow ? bannerBlock : null}
       <footer className={styles.footer}>
-        {banner && !bannerInFlow ? (
-          <div className={styles.banner}>{banner}</div>
-        ) : null}
+        {bannerInFlow ? null : bannerBlock}
         <div className={styles.buttons}>
           <Button
             type="submit"

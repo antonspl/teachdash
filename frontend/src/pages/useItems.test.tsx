@@ -300,3 +300,56 @@ test('A saved item replaces its row in place with no request, and a part without
   expect(result.current.of('p2')).toEqual({ status: 'ready', items: [] })
   expect(fetchMock.mock.calls.length).toBe(before)
 })
+
+test('The list after a conflict places its rows only when accepted, and a failure keeps the rows with no notice', async () => {
+  // given "Vocabulary" with A and B loaded
+  let answer: Route = () => json([theory('a', 1), theory('b', 2)])
+  backend({ [items('p1')]: () => answer() })
+  const { result } = hook([vocabulary])
+  await waitFor(() => expect(result.current.of('p1')?.status).toBe('ready'))
+  const fresh = { ...theory('b', 2), version: 2 }
+
+  // when the list answers without A and the caller declines it
+  answer = () => json([fresh])
+  let declined: unknown
+  await act(async () => {
+    declined = await result.current.relist('p1', () => false)
+  })
+
+  // then the list is returned and the rows stay
+  expect(declined).toEqual([fresh])
+  expect(result.current.of('p1')).toMatchObject({
+    items: [{ id: 'a' }, { id: 'b', version: 1 }],
+  })
+
+  // when the list answers 500, and then 404
+  answer = () => json({ status: 500, code: 'INTERNAL_ERROR' }, 500)
+  let failed: unknown
+  await act(async () => {
+    failed = await result.current.relist('p1', () => true)
+  })
+  answer = () => json({ status: 404, code: 'NOT_FOUND' }, 404)
+  let notFound: unknown
+  await act(async () => {
+    notFound = await result.current.relist('p1', () => true)
+  })
+
+  // then each says how it failed, and the rows stay with no notice
+  expect([failed, notFound]).toEqual(['failed', 'notFound'])
+  expect(result.current.of('p1')).toEqual({
+    status: 'ready',
+    items: [theory('a', 1), theory('b', 2)],
+  })
+
+  // when the list answers and the caller accepts it
+  answer = () => json([theory('a', 1), fresh])
+  await act(async () => {
+    await result.current.relist('p1', (list) => list.length === 2)
+  })
+
+  // then its rows are placed
+  expect(result.current.of('p1')).toEqual({
+    status: 'ready',
+    items: [theory('a', 1), fresh],
+  })
+})

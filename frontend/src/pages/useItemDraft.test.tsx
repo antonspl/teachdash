@@ -184,6 +184,50 @@ test('A Save answer becomes the base, and the draft too unless it changed after 
   })
 })
 
+test('A conflict rebases the draft on the listed item and keeps the typed text, also with nothing typed', () => {
+  const welcome = item({
+    title: 'Welcome',
+    payload: { text: 'Hello there' },
+    version: 4,
+  })
+  // typed text: the base becomes the listed item, the draft stays and is unsaved against it
+  const typed = setup({ id: 'i1', listed: item() })
+  act(() => typed.result.current!.setPayload({ text: 'Hello!' }))
+  act(() => typed.result.current!.rebase(welcome))
+  typed.rerender({ id: 'i1', listed: welcome })
+  expect(typed.result.current).toMatchObject({
+    base: { title: 'Welcome', payload: { text: 'Hello there' }, version: 4 },
+    title: 'Greetings',
+    payload: { text: 'Hello!' },
+    unsaved: true,
+  })
+  // and Discard then returns to the listed item
+  act(() => typed.result.current!.discard())
+  expect(typed.result.current).toMatchObject({
+    title: 'Welcome',
+    payload: { text: 'Hello there' },
+    unsaved: false,
+  })
+
+  // nothing typed (a Save with no changes answered 409): the sent text stays as the draft,
+  // also when the listed item arrives before the rebase
+  const untouched = setup({ id: 'i1', listed: item() })
+  const before = untouched.result.current!
+  untouched.rerender({ id: 'i1', listed: welcome })
+  act(() => before.rebase(welcome))
+  expect(untouched.result.current).toMatchObject({
+    base: { version: 4 },
+    title: 'Greetings',
+    payload: { text: 'Hello' },
+    unsaved: true,
+  })
+
+  // a rebase made for another item changes nothing
+  const other = setup({ id: 'i1', listed: item() })
+  act(() => other.result.current!.rebase(item({ id: 'i2', version: 9 })))
+  expect(other.result.current!.base.version).toBe(3)
+})
+
 test('normaliseTitle and jsonEqual', () => {
   expect(normaliseTitle('')).toBe(null)
   expect(normaliseTitle(' a ')).toBe(' a ')

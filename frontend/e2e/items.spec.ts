@@ -4833,8 +4833,7 @@ test('[web-content-items/R8-S7] While a Save runs the head buttons and "Add item
   expect(second.saves).toEqual([])
 })
 
-// Task 4.1 adds the third run (another tab saved B, so the next Save answers 409) and covers
-// R8-S8.
+// Task 4.1 added the third run (another tab saved B, so the next Save answers 409).
 test('[web-content-items/R8-S8] A move and a list reload keep the unsaved draft and its version, and a saved editor follows the listed item', async ({
   page,
 }) => {
@@ -4887,6 +4886,46 @@ test('[web-content-items/R8-S8] A move and a list reload keep the unsaved draft 
       payload: { text: 'Hello!' },
     })
     await expect(form.note, run).toHaveText(en.items.editor.note.saved)
+  }
+
+  {
+    // third run: B with the unsaved text "Hello!", then saved in another tab with the title
+    // "Welcome" and the text "Hello there" (the version 4) before the list after the move
+    // answers; the PATCH answered as the backend checks the version
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    const server = await openConflicting(page, {
+      list: (route) => {
+        savedElsewhere(server)
+        return route.fulfill({ json: numberedRows(server) })
+      },
+    })
+    const form = formOf(page)
+    await form.text.fill('Hello!')
+
+    // when the teacher presses "Down" and the move and the list request after it answer
+    await downOf(page).click()
+
+    // then the textarea still holds "Hello!", the note reads "Unsaved changes", no dialog
+    // opened, and the head reads "Item 3 of 3"
+    await positionLine(page, 'Item 3 of 3 in “Vocabulary”')
+    await expect(form.text).toHaveValue('Hello!')
+    await expect(footerNote(page)).toHaveText(en.items.editor.note.unsaved)
+    await expect(dialogOf(page)).toHaveCount(0)
+    // and the head's heading reads "Welcome" and B's row "Hello there", the saved state
+    await expect(form.heading).toHaveText('Welcome')
+    await expect(itemRow(page, 'i2')).toContainText('Hello there')
+    await expect(form.title).toHaveValue('Greetings')
+    // and the next Save still sends the version 3, which answers 409, and the conflict of
+    // R8-S15 follows
+    await form.save.click()
+    await expect(conflictOf(page).banner).toHaveText(
+      en.items.editor.conflict.message,
+    )
+    expect(server.saves).toEqual([
+      { version: 3, title: 'Greetings', payload: { text: 'Hello!' } },
+    ])
+    await expect(conflictOf(page).saveAgain).toBeVisible()
+    await expect(form.text).toHaveValue('Hello!')
   }
 
   // fourth run: B with no unsaved changes, focus in the textarea, and B saved in another tab
@@ -5308,5 +5347,443 @@ test('[web-content-items/R8-S14] A failure that names no shown field is a danger
       en.items.editor.note.saved,
     )
     await expect(saveBanner(page), run.name).toHaveCount(0)
+  }
+})
+
+// ---- Version conflict (task 4.1 of #119) ----
+
+// The conflict banner of the open item and its buttons, in the UI language `bundle`.
+function conflictOf(page: Page, bundle: typeof en = en) {
+  const editor = editorOf(page)
+  const named = (name: string) =>
+    editor.getByRole('button', { name, exact: true })
+  return {
+    banner: editor.getByRole('alert'),
+    saveAgain: named(bundle.items.editor.conflict.saveAgain),
+    load: named(bundle.items.editor.conflict.load),
+    tryAgain: named(bundle.ui.tryAgain),
+  }
+}
+
+// B saved in another tab: by default the title "Welcome", the text "Hello there" and the
+// version 4 (R8-S15).
+function savedElsewhere(
+  server: { rows: Row[] },
+  change: { title: string; text: string; version: number } = {
+    title: 'Welcome',
+    text: 'Hello there',
+    version: 4,
+  },
+) {
+  const rows = server.rows as Saved[]
+  const index = rows.findIndex((row) => row.id === 'i2')
+  rows[index] = {
+    ...rows[index],
+    title: change.title,
+    payload: { text: change.text },
+    version: change.version,
+  }
+}
+
+// The rows as the backend lists them now.
+const numberedRows = (server: { rows: Row[] }) =>
+  server.rows.map((row, index) => ({ ...row, position: index + 1 }))
+
+// The rows A, B and C with B open (`greetingRows`), the PATCH answered as the backend checks
+// it: 409 `VERSION_CONFLICT` when the version sent is not the stored one, else the stored item
+// with the next version. `held` holds the PATCH of the count given until `held.release()`.
+async function openConflicting(
+  page: Page,
+  options: {
+    list?: (route: Route, count: number) => Promise<void> | void
+    held?: { count: number; gate: ReturnType<typeof gate> }
+  } = {},
+) {
+  const server = await openSavable(page, {
+    rows: greetingRows(),
+    list: options.list,
+    save: async (route, apply, count) => {
+      if (options.held?.count === count) await options.held.gate.opened
+      const body = route.request().postDataJSON() as SaveBody
+      const stored = (server.rows as Saved[]).find((row) => row.id === 'i2')!
+      if (body.version !== stored.version) {
+        return route.fulfill(problemOf(409, 'VERSION_CONFLICT'))
+      }
+      await route.fulfill({ json: apply() })
+    },
+  })
+  return server
+}
+
+// The vertical gap in px between the bottom of `above` and the top of `below`.
+async function verticalGap(above: Locator, below: Locator) {
+  const [top, bottom] = [
+    (await above.boundingBox())!,
+    (await below.boundingBox())!,
+  ]
+  return bottom.y - (top.y + top.height)
+}
+
+test('[web-content-items/R8-S15] A version conflict keeps the typed title and text, says what happened with "Save again" and "Load saved version", and its list request shows the saved state in the head and the row', async ({
+  page,
+}) => {
+  for (const bundle of [en, ru]) {
+    const run = bundle === en ? 'en' : 'ru'
+    // given B opened at the version 3, its title changed to "Hi" and its text to "Hello!",
+    // and B then saved in another tab as "Welcome" and "Hello there" (the version 4); the list
+    // request sent after the 409 held
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await page.setViewportSize({ width: 1280, height: 800 })
+    const listed = gate()
+    let holding = false
+    const server = await openConflicting(page, {
+      list: async (route) => {
+        if (holding) await listed.opened
+        await route.fulfill({ json: numberedRows(server) })
+      },
+    })
+    // (the reload that switches to Russian lists the rows at once)
+    if (bundle === ru) await russianCourse(page)
+    holding = true
+    const form = formOf(page, bundle)
+    const conflict = conflictOf(page, bundle)
+    await form.title.fill('Hi')
+    await form.text.fill('Hello!')
+    savedElsewhere(server)
+    const lists = server.lists
+    const writes = trackWrites(page)
+
+    // when the teacher presses "Save" and the PATCH answers 409 VERSION_CONFLICT
+    await form.save.click()
+
+    // then a danger banner with role="alert" says what happened, followed by the secondary
+    // buttons "Save again" and "Load saved version", at the top of the footer region
+    await expect(conflict.banner, run).toHaveText(
+      bundle.items.editor.conflict.message,
+    )
+    await expect(
+      editorOf(page).locator('footer [role="alert"]'),
+      run,
+    ).toHaveCount(1)
+    await expect(conflict.saveAgain, run).toBeVisible()
+    await expect(conflict.load, run).toBeVisible()
+    const secondary = await form.discard.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    )
+    await expect(conflict.saveAgain, run).toHaveCSS(
+      'background-color',
+      secondary,
+    )
+    await expect(conflict.load, run).toHaveCSS('background-color', secondary)
+    // and the typed title and text stay, the note reads "Unsaved changes", focus is on "Save"
+    await expect(form.title, run).toHaveValue('Hi')
+    await expect(form.text, run).toHaveValue('Hello!')
+    await expect(footerNote(page), run).toHaveText(
+      bundle.items.editor.note.unsaved,
+    )
+    await expect(form.save, run).toBeFocused()
+
+    // and while the list request runs, "Save", "Save again" and "Load saved version" send
+    // nothing and open nothing
+    await expect.poll(() => server.lists - lists, run).toBe(1)
+    await form.save.click()
+    await conflict.saveAgain.click()
+    await conflict.load.click()
+    await expect(dialogOf(page), run).toHaveCount(0)
+    expect(server.saves, run).toHaveLength(1)
+
+    // when the list answers
+    listed.release()
+
+    // then the head's heading reads "Welcome" and B's row shows "Hello there", the saved
+    // state, while the editor keeps the typed title and text and the banner stays
+    await expect(form.heading, run).toHaveText('Welcome')
+    await expect(itemRow(page, 'i2'), run).toContainText('Hello there')
+    await expect(form.title, run).toHaveValue('Hi')
+    await expect(form.text, run).toHaveValue('Hello!')
+    await expect(footerNote(page), run).toHaveText(
+      bundle.items.editor.note.unsaved,
+    )
+    await expect(conflict.banner, run).toHaveText(
+      bundle.items.editor.conflict.message,
+    )
+    // and one list request was sent after the 409, and only the one PATCH
+    expect(server.lists - lists, run).toBe(1)
+    expect(writes, run).toEqual([
+      'PATCH /api/teacher/courses/c1/lessons/l1/parts/p1/items/i2',
+    ])
+    // and the banner's buttons sit under it and the footer's buttons under those, none
+    // touching, the banner's group closer together than the footer's row
+    const inGroup = await verticalGap(conflict.banner, conflict.saveAgain)
+    const toFooter = await verticalGap(conflict.saveAgain, form.save)
+    expect(inGroup, run).toBeGreaterThan(0)
+    expect(toFooter, run).toBeGreaterThan(inGroup)
+    const [again, load] = [
+      (await conflict.saveAgain.boundingBox())!,
+      (await conflict.load.boundingBox())!,
+    ]
+    expect(again.x + again.width, run).toBeLessThan(load.x)
+  }
+})
+
+test('[web-content-items/R8-S16] "Save again" and "Save" send the typed text with the fresh version, replace the other change, and a further conflict shows the banner again', async ({
+  page,
+}) => {
+  for (const pressed of ['Save again', 'Save'] as const) {
+    // given the conflict of R8-S15 after the list answered with B at the version 4; the next
+    // PATCH held
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    const held = gate()
+    const server = await openConflicting(page, {
+      held: { count: 2, gate: held },
+    })
+    const form = formOf(page)
+    const conflict = conflictOf(page)
+    await form.title.fill('Hi')
+    await form.text.fill('Hello!')
+    savedElsewhere(server)
+    await form.save.click()
+    await expect(form.heading, pressed).toHaveText('Welcome')
+
+    // when the teacher presses "Save again" (twice at once, the second press ignored), in the
+    // second run the footer's "Save"
+    if (pressed === 'Save again') {
+      await conflict.saveAgain.evaluate((element: HTMLButtonElement) => {
+        element.click()
+        element.click()
+      })
+    } else {
+      await form.save.click()
+    }
+
+    // then while the PATCH runs the banner is gone and the footer's "Save" reads "Saving…"
+    // with aria-busy
+    await expect(form.save, pressed).toHaveAttribute('aria-busy', 'true')
+    await expect(form.save, pressed).toHaveAccessibleName(
+      en.items.editor.saving,
+    )
+    await expect(conflict.banner, pressed).toHaveCount(0)
+    // and one PATCH is sent with the version 4 and the typed title and text
+    await expect.poll(() => server.saves.length, pressed).toBe(2)
+    expect(server.saves[1], pressed).toEqual({
+      version: 4,
+      title: 'Hi',
+      payload: { text: 'Hello!' },
+    })
+
+    // when it answers 200 with the version 5
+    held.release()
+
+    // then the note reads "Saved", the head "Hi", the row "Hello!", "Changes saved." is
+    // announced and focus is on "Save", never on <body>
+    await expect(footerNote(page), pressed).toHaveText(
+      en.items.editor.note.saved,
+    )
+    await expect(conflict.banner, pressed).toHaveCount(0)
+    await expect(form.heading, pressed).toHaveText('Hi')
+    await expect(itemRow(page, 'i2'), pressed).toContainText('Hello!')
+    await expect(savedStatus(page), pressed).toHaveText(en.items.editor.saved)
+    await expect(form.save, pressed).toBeFocused()
+    expect(server.saves, pressed).toHaveLength(2)
+    // and the other tab's change is replaced: the backend holds B as "Hi", "Hello!", version 5
+    expect(
+      (server.rows as Saved[]).find((row) => row.id === 'i2'),
+      pressed,
+    ).toMatchObject({ title: 'Hi', payload: { text: 'Hello!' }, version: 5 })
+  }
+
+  // when a third change is saved elsewhere meanwhile (the version 6), the teacher types and
+  // presses "Save", and then, after a fourth change (the version 7), "Save again"
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  const server = await openConflicting(page)
+  const form = formOf(page)
+  const conflict = conflictOf(page)
+  await form.text.fill('Hello!')
+  savedElsewhere(server, { title: 'Welcome', text: 'Hello there', version: 4 })
+  await form.save.click()
+  await expect(conflict.saveAgain).toBeVisible()
+  await conflict.saveAgain.click()
+  await expect(footerNote(page)).toHaveText(en.items.editor.note.saved)
+  savedElsewhere(server, { title: 'Third', text: 'Third text', version: 6 })
+  await form.text.fill('Hello!?')
+  let lists = server.lists
+  await form.save.click()
+
+  // then the banner of R8-S15 is shown again, the list is requested again, and focus is on
+  // "Save"
+  await expect(conflict.banner).toHaveText(en.items.editor.conflict.message)
+  await expect.poll(() => server.lists - lists).toBe(1)
+  await expect(form.heading).toHaveText('Third')
+  await expect(form.save).toBeFocused()
+  savedElsewhere(server, { title: 'Fourth', text: 'Fourth text', version: 7 })
+  lists = server.lists
+  await conflict.saveAgain.click()
+  await expect(form.heading).toHaveText('Fourth')
+  await expect(conflict.banner).toHaveText(en.items.editor.conflict.message)
+  expect(server.lists - lists).toBe(1)
+  await expect(form.save).toBeFocused()
+  await expect(form.text).toHaveValue('Hello!?')
+  expect(server.saves.map((body) => body.version)).toEqual([3, 4, 5, 6])
+  // and the next "Save again" replaces the fourth change
+  await conflict.saveAgain.click()
+  await expect(footerNote(page)).toHaveText(en.items.editor.note.saved)
+  await expect(form.save).toBeFocused()
+  expect(server.saves.at(-1)).toEqual({
+    version: 7,
+    title: 'Greetings',
+    payload: { text: 'Hello!?' },
+  })
+})
+
+// Task 6.1 adds the preview check (the preview shows the stored text) and covers R8-S17.
+test('[web-content-items/R8-S17] "Load saved version" asks "Discard changes?" first and then shows the stored title and text', async ({
+  page,
+}) => {
+  // given the conflict of R8-S15 after the list answered with B at the version 4
+  const server = await openConflicting(page)
+  const form = formOf(page)
+  const conflict = conflictOf(page)
+  await form.title.fill('Hi')
+  await form.text.fill('Hello!')
+  savedElsewhere(server)
+  await form.save.click()
+  await expect(form.heading).toHaveText('Welcome')
+  const writes = trackWrites(page)
+
+  // when the teacher presses "Load saved version"
+  await conflict.load.click()
+
+  // then the "Discard changes?" dialog opens and nothing is sent
+  const dialog = dialogOf(page)
+  await expect(dialog).toHaveAccessibleName(en.items.discard.title)
+  await expect(
+    dialog.getByRole('button', { name: en.items.discard.cancel }),
+  ).toBeFocused()
+
+  // when the teacher activates "Keep editing"
+  await dialog.getByRole('button', { name: en.items.discard.cancel }).click()
+
+  // then the dialog closes with the banner and the typed title and text kept, and focus on
+  // "Load saved version"
+  await expect(dialog).toHaveCount(0)
+  await expect(conflict.banner).toHaveText(en.items.editor.conflict.message)
+  await expect(form.title).toHaveValue('Hi')
+  await expect(form.text).toHaveValue('Hello!')
+  await expect(conflict.load).toBeFocused()
+
+  // when the teacher types more, presses "Load saved version" again and activates "Discard
+  // changes"
+  await form.text.press('End')
+  await page.keyboard.type('?')
+  await expect(form.text).toHaveValue('Hello!?')
+  await conflict.load.click()
+  await dialog.getByRole('button', { name: en.items.discard.confirm }).click()
+
+  // then the editor shows the stored title "Welcome" and text "Hello there", the banner is
+  // gone, the note reads "Saved" and focus is on the Title field
+  await expect(dialog).toHaveCount(0)
+  await expect(form.title).toHaveValue('Welcome')
+  await expect(form.text).toHaveValue('Hello there')
+  await expect(conflict.banner).toHaveCount(0)
+  await expect(footerNote(page)).toHaveText(en.items.editor.note.saved)
+  await expect(form.title).toBeFocused()
+  expect(writes).toEqual([])
+  // and the next Save sends the version 4
+  await form.save.click()
+  await expect.poll(() => server.saves.length).toBe(2)
+  expect(server.saves[1]).toEqual({
+    version: 4,
+    title: 'Welcome',
+    payload: { text: 'Hello there' },
+  })
+  await expect(footerNote(page)).toHaveText(en.items.editor.note.saved)
+})
+
+// Task 4.1's second half adds the second run (the list without B, the gone state of R8-S19)
+// and covers R8-S18.
+test('[web-content-items/R8-S18] A failed list request after a conflict keeps the banner with "Try again", and once it answers the banner offers "Save again" with focus on it', async ({
+  page,
+}) => {
+  for (const bundle of [en, ru]) {
+    const run = bundle === en ? 'en' : 'ru'
+    // given the conflict of R8-S15 with the list request after the 409 answered 500, and the
+    // list request of "Try again" held
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    // (the reload that switches to Russian lists the rows at once)
+    let mode: 'pass' | 'fail' | 'hold' = 'pass'
+    const listed = gate()
+    const server = await openConflicting(page, {
+      list: async (route) => {
+        if (mode === 'fail') {
+          return route.fulfill(problemOf(500, 'INTERNAL_ERROR'))
+        }
+        if (mode === 'hold') await listed.opened
+        await route.fulfill({ json: numberedRows(server) })
+      },
+    })
+    if (bundle === ru) await russianCourse(page)
+    mode = 'fail'
+    const form = formOf(page, bundle)
+    const conflict = conflictOf(page, bundle)
+    await form.title.fill('Hi')
+    await form.text.fill('Hello!')
+    savedElsewhere(server)
+
+    // when the teacher presses "Save" and the list request after the 409 fails
+    await form.save.click()
+
+    // then the banner keeps its text, adds "The saved version could not be loaded." and shows
+    // the secondary "Try again" in place of "Save again" and "Load saved version"
+    await expect(conflict.tryAgain, run).toBeVisible()
+    await expect(conflict.banner, run).toContainText(
+      bundle.items.editor.conflict.message,
+    )
+    await expect(conflict.banner, run).toContainText(
+      bundle.items.editor.conflict.reloadFailed,
+    )
+    await expect(conflict.saveAgain, run).toHaveCount(0)
+    await expect(conflict.load, run).toHaveCount(0)
+    // and the typed title and text stay, and the rows keep B's old text with no notice
+    await expect(form.title, run).toHaveValue('Hi')
+    await expect(form.text, run).toHaveValue('Hello!')
+    await expect(form.heading, run).toHaveText('Greetings')
+    await expect(part(page, 'p1').getByRole('alert'), run).toHaveCount(0)
+
+    // when the teacher presses "Try again" and its list request runs
+    mode = 'hold'
+    await conflict.tryAgain.click()
+
+    // then "Try again" keeps the focus, is aria-disabled and sends nothing more when pressed
+    await expect(conflict.tryAgain, run).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    await expect(conflict.tryAgain, run).toBeFocused()
+    const lists = server.lists
+    await conflict.tryAgain.click({ force: true })
+    expect(server.lists, run).toBe(lists)
+
+    // when the list answers with B at the version 4
+    listed.release()
+
+    // then the banner is that of R8-S15 with "Save again" and "Load saved version", focus is
+    // on "Save again", and the head shows the saved state
+    await expect(conflict.saveAgain, run).toBeFocused()
+    await expect(conflict.load, run).toBeVisible()
+    await expect(conflict.tryAgain, run).toHaveCount(0)
+    await expect(conflict.banner, run).toHaveText(
+      bundle.items.editor.conflict.message,
+    )
+    await expect(form.heading, run).toHaveText('Welcome')
+    await expect(form.text, run).toHaveValue('Hello!')
+    // and "Save again" sends the version 4
+    await conflict.saveAgain.click()
+    await expect(footerNote(page), run).toHaveText(
+      bundle.items.editor.note.saved,
+    )
+    expect(
+      server.saves.map((body) => body.version),
+      run,
+    ).toEqual([3, 4])
   }
 })

@@ -44,6 +44,12 @@ export type SaveErrors = {
   banner?: string
 }
 
+// A version conflict of the open item's last Save (design.md decision 5, M14): the part's list
+// requested after the 409 is running ('listing') or has answered with the item ('ready'), both
+// with "Save again" and "Load saved version"; or it failed ('failed'), with the extra line and
+// "Try again" ('retrying' while that request runs).
+export type ConflictState = 'listing' | 'ready' | 'failed' | 'retrying'
+
 // What the pane shows: the prompt (no item, an unknown id, an id kept while a part failed),
 // "Loading…" while the id is unresolved and a part loads, or the item.
 export type EditorView =
@@ -63,6 +69,8 @@ export type EditorView =
       saving?: boolean
       // The errors of this item's last Save; cleared when the next one starts.
       errors?: SaveErrors
+      // The version conflict of this item's last Save; cleared when the next one starts.
+      conflict?: ConflictState
     }
 
 // The actions of the head: "Up" and "Down" move the item, "Delete" opens the page's dialog.
@@ -70,13 +78,19 @@ export type EditorView =
 // form's: `onSave` is its submit, given the form (not called while the type's Editor is busy
 // or a Save runs), `onDiscard` the footer's "Discard", given the pressed button, and
 // `onErrorsUnshown` the report that the type's Editor marked no control invalid for the
-// payload errors it was given (R7-S13).
+// payload errors it was given (R7-S13). The conflict banner's: `onSave` with `fromBanner`
+// for "Save again" (the same Save, whose focus then returns to "Save", since the pressed
+// button leaves with the banner), `onLoadSaved` for "Load saved version", given the pressed
+// button, and `onRetryConflict` for its "Try again".
 export type EditorActions = {
   onMove?: (direction: 'up' | 'down') => void
   onDelete?: () => void
-  onSave?: (form: HTMLFormElement) => void
+  onSave?: (form: HTMLFormElement, fromBanner?: boolean) => void
   onDiscard?: (opener: HTMLButtonElement) => void
   onErrorsUnshown?: () => void
+  onLoadSaved?: (opener: HTMLButtonElement) => void
+  onRetryConflict?: () => void
+  registerSaveAgain?: (element: HTMLButtonElement | null) => void
   registerUp?: (element: HTMLButtonElement | null) => void
   registerDown?: (element: HTMLButtonElement | null) => void
   registerDelete?: (element: HTMLButtonElement | null) => void
@@ -193,12 +207,18 @@ const NO_ERRORS: PayloadErrors = Object.freeze({})
 // shows the banner instead, focus going back to "Save" by the page's restore (R7-S13). The
 // banner sits at the top of the footer from 64rem and in the flow directly above it below
 // 64rem (`phone`), and is scrolled into view when it appears (design.md decision 9).
+//
+// A version conflict (design.md decision 5) shows its banner in the same place, with the
+// secondary buttons "Save again" and "Load saved version" under it, or, once the list request
+// after the 409 failed, the line that the saved version could not be loaded and "Try again"
+// (kept focusable while its request runs).
 function ItemForm({
   entry,
   draft,
   lang,
   saving,
   errors,
+  conflict,
   phone,
   actions,
   titleRef,
@@ -208,6 +228,7 @@ function ItemForm({
   lang: string
   saving: boolean
   errors?: SaveErrors
+  conflict?: ConflictState
   phone: boolean
   actions: EditorActions
   titleRef?: Ref<HTMLInputElement>
@@ -259,6 +280,20 @@ function ItemForm({
       invalid.focus()
     }
   }, [errors])
+  // The conflict banner is brought into view when it appears, and again when it grows by the
+  // line of a failed list request (the focus stays where the page puts it).
+  const reloadFailed = conflict === 'failed' || conflict === 'retrying'
+  const conflictShown =
+    conflict === undefined ? undefined : reloadFailed ? 'failed' : 'shown'
+  const conflictHandled = useRef(conflictShown)
+  useEffect(() => {
+    if (conflictShown === conflictHandled.current) return
+    conflictHandled.current = conflictShown
+    if (conflictShown === undefined) return
+    form.current
+      ?.querySelector('[role="alert"]')
+      ?.scrollIntoView?.({ block: 'nearest' })
+  }, [conflictShown])
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -273,6 +308,52 @@ function ItemForm({
     if (mounted.current) setBusy(next)
   }, [])
   const Editor = entry.Editor
+  const showConflict = conflict !== undefined && errors?.banner === undefined
+  const banner =
+    errors?.banner !== undefined ? (
+      <StatusMessage tone="danger">{t(errors.banner)}</StatusMessage>
+    ) : showConflict ? (
+      <StatusMessage tone="danger">
+        {t('items.editor.conflict.message')}
+        {reloadFailed ? (
+          <>
+            <br />
+            {t('items.editor.conflict.reloadFailed')}
+          </>
+        ) : null}
+      </StatusMessage>
+    ) : undefined
+  const bannerActions = !showConflict ? undefined : reloadFailed ? (
+    <Button
+      variant="secondary"
+      ariaDisabled={conflict === 'retrying'}
+      onClick={() => {
+        if (conflict !== 'retrying') actions.onRetryConflict?.()
+      }}
+    >
+      {t('ui.tryAgain')}
+    </Button>
+  ) : (
+    <>
+      <Button
+        variant="secondary"
+        ref={(element) => actions.registerSaveAgain?.(element)}
+        onClick={() => {
+          if (!busy && !saving && form.current) {
+            actions.onSave?.(form.current, true)
+          }
+        }}
+      >
+        {t('items.editor.conflict.saveAgain')}
+      </Button>
+      <Button
+        variant="secondary"
+        onClick={(event) => actions.onLoadSaved?.(event.currentTarget)}
+      >
+        {t('items.editor.conflict.load')}
+      </Button>
+    </>
+  )
   return (
     <form
       ref={form}
@@ -302,11 +383,8 @@ function ItemForm({
         editorBusy={busy}
         saving={saving}
         onDiscard={actions.onDiscard}
-        banner={
-          errors?.banner === undefined ? undefined : (
-            <StatusMessage tone="danger">{t(errors.banner)}</StatusMessage>
-          )
-        }
+        banner={banner}
+        bannerActions={bannerActions}
         bannerInFlow={phone}
       />
     </form>
@@ -370,6 +448,7 @@ export function EditorPane({
               lang={view.lang}
               saving={view.saving ?? false}
               errors={view.errors}
+              conflict={view.conflict}
               phone={phone}
               actions={actions}
               titleRef={titleRef}

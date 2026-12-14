@@ -210,6 +210,37 @@ export function useItems(
     return request(partId, true, gone ? 'gone' : undefined)
   }
 
+  // The list of a part requested again after a Save of one of its items answered 409
+  // (design.md decision 5, M14). The answer is placed only when `accept(list)` says so as it
+  // arrives (the page keeps the rows of an item it still shows as missing); a failure leaves
+  // the rows as they are, with no notice, since the editor's banner says it. Resolves the
+  // list, or how the request failed ('stale' when a newer request or an unmount drops it).
+  async function relist(
+    partId: string,
+    accept: (list: Item[]) => boolean,
+  ): Promise<Item[] | Exclude<ItemsAnswer, 'loaded'>> {
+    const mine = (seq.current.get(partId) ?? 0) + 1
+    seq.current.set(partId, mine)
+    let list: Item[] | undefined
+    let notFound = false
+    try {
+      list = await listItems(courseId, lessonId, partId)
+    } catch (failure) {
+      notFound = failure instanceof ApiError && failure.status === 404
+    }
+    if (!mounted.current || seq.current.get(partId) !== mine) return 'stale'
+    if (list === undefined) return notFound ? 'notFound' : 'failed'
+    if (accept(list)) {
+      const placed = list
+      setState((current) =>
+        current[partId]?.status === 'ready'
+          ? { ...current, [partId]: { status: 'ready', items: placed } }
+          : current,
+      )
+    }
+    return list
+  }
+
   // An item leaves the rows at once (the list follows). `gone`: the backend no longer had
   // it, so the notice of R3-S13 stays above the rows; a delete that answered 204 shows none.
   function remove(partId: string, itemId: string, gone = true) {
@@ -275,6 +306,7 @@ export function useItems(
     append,
     replaceItem,
     reload,
+    relist,
     remove,
     partOfItem,
     hold,

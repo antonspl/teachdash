@@ -522,3 +522,86 @@ test('[web-content-items/R3-S25] A 401 on a move, a delete or the list request a
     cleanup()
   }
 })
+
+test('[web-content-items/R8-S21] A 401 on a Save or on the list request after a conflict ends the session', async () => {
+  for (const failing of ['save', 'listAfterConflict']) {
+    // given a teacher with unsaved changes in an item, whose Save answers 401, or 409 with the
+    // list request after it answering 401
+    let sessionEnded = false
+    let listCalls = 0
+    const itemsPath = 'teacher/courses/c1/lessons/l1/parts/p1/items'
+    const row = {
+      id: 'i1',
+      type: 'theory',
+      title: null,
+      payload: { text: 'Hello' },
+      position: 1,
+      version: 1,
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    }
+    const patches: string[] = []
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      const path = url.replace('/api/', '')
+      const key = `${init?.method ?? 'GET'} ${path}`
+      if (path === 'me') {
+        return Promise.resolve(
+          sessionEnded
+            ? problem(401, 'UNAUTHENTICATED')
+            : userResponse('TEACHER'),
+        )
+      }
+      if (key === `PATCH ${itemsPath}/i1`) {
+        patches.push(key)
+        if (failing === 'save') {
+          sessionEnded = true
+          return Promise.resolve(problem(401, 'UNAUTHENTICATED'))
+        }
+        return Promise.resolve(problem(409, 'VERSION_CONFLICT'))
+      }
+      if (key === `GET ${itemsPath}`) {
+        listCalls++
+        if (listCalls > 1) {
+          sessionEnded = true
+          return Promise.resolve(problem(401, 'UNAUTHENTICATED'))
+        }
+        return Promise.resolve(Response.json([row]))
+      }
+      if (path === 'teacher/courses/c1/lessons') {
+        return Promise.resolve(
+          Response.json([{ id: 'l1', title: 'Greetings', position: 1 }]),
+        )
+      }
+      if (path === 'teacher/courses/c1/lessons/l1/parts') {
+        return Promise.resolve(
+          Response.json([{ id: 'p1', title: 'Vocabulary', position: 1 }]),
+        )
+      }
+      return Promise.resolve(
+        Response.json({
+          id: 'c1',
+          title: 'English B1',
+          instructionLanguage: 'en',
+        }),
+      )
+    })
+    Element.prototype.scrollIntoView = vi.fn()
+    const view = open('/teacher/courses/c1/lessons/l1?item=i1')
+    const text = await screen.findByRole('textbox', {
+      name: en.items.theory.textLabel,
+    })
+    fireEvent.change(text, { target: { value: 'Hello!' } })
+
+    // when the teacher presses "Save"
+    fireEvent.click(screen.getByRole('button', { name: en.items.editor.save }))
+
+    // then the session-ended flow runs and the login page is shown
+    await screen.findByText(en.login.sessionEnded)
+    expect(window.location.pathname, failing).toBe('/login')
+    expect(screen.getByRole('heading', { name: en.login.title })).toBeTruthy()
+    expect(patches, failing).toHaveLength(1)
+    expect(listCalls, failing).toBe(failing === 'save' ? 1 : 2)
+    view.unmount()
+    cleanup()
+  }
+})
