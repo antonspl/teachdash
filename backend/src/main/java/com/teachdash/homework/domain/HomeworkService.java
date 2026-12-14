@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -18,6 +19,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.teachdash.accounts.persistence.UserRepository;
+import com.teachdash.answers.domain.AnswerReadService;
+import com.teachdash.answers.domain.AnswerReadService.TeacherAnswer;
 import com.teachdash.common.ApiException;
 import com.teachdash.common.FieldErrorCodes;
 import com.teachdash.common.FieldErrorDetail;
@@ -55,6 +58,8 @@ public class HomeworkService {
 
 	private final Clock clock;
 
+	private final AnswerReadService answers;
+
 	HomeworkService(
 			UserRepository users,
 			CourseRepository courses,
@@ -62,7 +67,8 @@ public class HomeworkService {
 			HomeworkRules rules,
 			OptionalTitle titles,
 			ObjectMapper mapper,
-			Clock clock) {
+			Clock clock,
+			AnswerReadService answers) {
 		this.users = users;
 		this.courses = courses;
 		this.homework = homework;
@@ -70,6 +76,7 @@ public class HomeworkService {
 		this.titles = titles;
 		this.mapper = mapper;
 		this.clock = clock;
+		this.answers = answers;
 	}
 
 	/** Locks in the order of the answers submit: teacher, course, assignment. */
@@ -102,7 +109,13 @@ public class HomeworkService {
 
 	@Transactional(readOnly = true)
 	public HomeworkView read(UUID teacherId, UUID courseId, UUID studentId, UUID homeworkId) {
-		return homework.find(teacherId, courseId, studentId, homeworkId).orElseThrow(ApiException::notFound);
+		HomeworkView found = homework.find(teacherId, courseId, studentId, homeworkId)
+				.orElseThrow(ApiException::notFound);
+		Map<UUID, TeacherAnswer> entries = answers.teacherEntriesForItems(studentId, courseId,
+				found.items().stream().map(HomeworkItemView::itemId).toList());
+		return found.withItems(found.items().stream()
+				.map(item -> item.withAnswer(entries.get(item.itemId())))
+				.toList());
 	}
 
 	/** Locks: teacher, course, assignment, then the homework; the 404s come before the 400 and the lock check. */

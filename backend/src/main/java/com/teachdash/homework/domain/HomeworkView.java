@@ -17,4 +17,9 @@ public record HomeworkView(
 		String reviewComment,
 		Instant reviewCommentAt,
 		List<HomeworkItemView> items) {
+
+	public HomeworkView withItems(List<HomeworkItemView> newItems) {
+		return new HomeworkView(id, title, instruction, dueDate, status, createdAt, sentAt, completedAt, reviewComment,
+				reviewCommentAt, newItems);
+	}
 }

@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.teachdash.answers.api.AnswerRequestBody;
+import com.teachdash.answers.api.dto.TeacherAnswerResponse;
 import com.teachdash.homework.api.dto.HomeworkItemResponse;
 import com.teachdash.homework.api.dto.HomeworkListEntry;
 import com.teachdash.homework.api.dto.HomeworkResponse;
@@ -94,7 +95,7 @@ class HomeworkController {
 								i.type(),
 								i.title(),
 								i.state(),
-								null))
+								i.answer() == null ? null : TeacherAnswerResponse.from(i.answer())))
 						.toList());
 	}
 
