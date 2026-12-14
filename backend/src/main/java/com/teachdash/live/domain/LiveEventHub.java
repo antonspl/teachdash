@@ -37,8 +37,8 @@ public interface LiveEventHub {
 	void answerSaved(UUID studentId, UUID lessonId, UUID itemId);
 
 	/**
-	 * STUB: on the hub executor: reads the stored state of the session and, when it differs from the last state sent
-	 * to the session, sends state-changed to every stream. Pass 2 implements it.
+	 * On the hub executor: reads the stored state of the session and, when it differs from the last state sent
+	 * to the session, sends state-changed to every stream.
 	 */
 	void stateChanged(UUID sessionId);
 

@@ -138,9 +138,66 @@ public class LiveSessionRepository {
 				.optional();
 	}
 
-	/** STUB: pass 2 reads follow_part_id, focus_item_id and state_updated_at of the session. */
+	/** The stored follow state of the session; empty when the session does not exist. */
 	public Optional<StateRow> findState(UUID sessionId) {
-		return Optional.empty();
+		return jdbc.sql("select follow_part_id, focus_item_id, state_updated_at from live_sessions where id = :id")
+				.param("id", sessionId)
+				.query((rs, rowNum) -> {
+					Timestamp updatedAt = rs.getTimestamp("state_updated_at");
+					return new StateRow(
+							rs.getObject("follow_part_id", UUID.class),
+							rs.getObject("focus_item_id", UUID.class),
+							updatedAt == null ? null : updatedAt.toInstant());
+				})
+				.optional();
+	}
+
+	/** Reads the teacher's session and locks its row until the transaction ends; the lock is shared with the end. */
+	public Optional<SessionRow> lockByIdAndTeacher(UUID id, UUID teacherId) {
+		return jdbc.sql(SELECT_SESSION + " where id = :id and teacher_id = :teacherId for update")
+				.param("id", id)
+				.param("teacherId", teacherId)
+				.query(LiveSessionRepository::mapSession)
+				.optional();
+	}
+
+	/** True when the part belongs to the lesson and to the teacher. */
+	public boolean partInLesson(UUID partId, UUID lessonId, UUID teacherId) {
+		return jdbc.sql("select 1 from parts where id = :partId and lesson_id = :lessonId and teacher_id = :teacherId")
+				.param("partId", partId)
+				.param("lessonId", lessonId)
+				.param("teacherId", teacherId)
+				.query(Integer.class)
+				.optional()
+				.isPresent();
+	}
+
+	/** The part of an item of the lesson and of the teacher; empty when the item is not one. */
+	public Optional<UUID> findItemPartInLesson(UUID itemId, UUID lessonId, UUID teacherId) {
+		return jdbc.sql("""
+				select p.id
+				from items i
+				join parts p on p.id = i.part_id
+				where i.id = :itemId and p.lesson_id = :lessonId and p.teacher_id = :teacherId
+				""")
+				.param("itemId", itemId)
+				.param("lessonId", lessonId)
+				.param("teacherId", teacherId)
+				.query(UUID.class)
+				.optional();
+	}
+
+	public void updateState(UUID sessionId, UUID partId, UUID itemId, Instant updatedAt) {
+		jdbc.sql("""
+				update live_sessions
+				set follow_part_id = :partId, focus_item_id = :itemId, state_updated_at = :updatedAt
+				where id = :id
+				""")
+				.param("id", sessionId)
+				.param("partId", partId)
+				.param("itemId", itemId)
+				.param("updatedAt", Timestamp.from(updatedAt))
+				.update();
 	}
 
 	public boolean isParticipant(UUID sessionId, UUID studentId) {
