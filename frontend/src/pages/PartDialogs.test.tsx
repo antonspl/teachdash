@@ -1383,6 +1383,52 @@ test('[web-content-items/R1-S34] A part deleted before its items answered leaves
   release()
 })
 
+test('[web-content-items/R8-S36] Deleting the part that holds the open item with unsaved changes asks no "Discard changes?" and takes the changes with it', async () => {
+  // given at 80rem and wider the item i2 of "Dialogues" open with unsaved changes
+  setStored(vocabulary(), dialogues(), quiz())
+  backend({
+    [`GET ${PARTS}/p2/items`]: () => json([theory('i1', 1), theory('i2', 2)]),
+    [DELETE('p2')]: removing('p2'),
+  })
+  open('?item=i2')
+  const text = await screen.findByRole<HTMLTextAreaElement>('textbox', {
+    name: en.items.theory.textLabel,
+  })
+  fireEvent.change(text, { target: { value: 'Hello, typed' } })
+  expect(text.value).toBe('Hello, typed')
+
+  // when the teacher deletes "Dialogues" through its delete dialog
+  const { dialog } = await openDelete('Dialogues')
+
+  // then only the part's own dialog opens, whose text covers the item
+  expect(screen.getAllByRole('dialog')).toEqual([dialog])
+  expect(dialog.textContent).toContain(en.parts.delete.body)
+  expect(
+    within(dialog).queryByRole('button', { name: en.items.discard.confirm }),
+  ).toBeNull()
+
+  // when the delete is confirmed and answers 204
+  submit(en.parts.delete.confirm)
+
+  // then no "Discard changes?" opens after it, the selection is cleared as R1-S34 says, and
+  // the typed text goes with the part
+  await noDialog()
+  expect(titles()).toEqual(['Vocabulary', 'Quiz'])
+  await waitFor(() => expect(seen.search).toBe(''))
+  expect(seen.type).toBe('REPLACE')
+  await waitFor(() =>
+    expect(
+      within(screen.getByRole('region', { name: 'Item' })).getByText(
+        en.items.editor.empty,
+      ),
+    ).toBeTruthy(),
+  )
+  expect(
+    screen.queryByRole('textbox', { name: en.items.theory.textLabel }),
+  ).toBe(null)
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
 // Three parts with items, so that no head is shown unless a source names its part.
 function withItems() {
   setStored(vocabulary(), dialogues(), quiz())

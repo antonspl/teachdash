@@ -1290,3 +1290,150 @@ test('[web-content-items/R8-S20] On a phone "Close item" after a Save answered 4
   await expect(page.getByRole('alert')).toHaveText(en.items.errors.gone)
   await expectOutlineAfterGone(page, entries)
 })
+
+// ---- The unsaved-changes guard on a phone (task 5.1) ----
+
+const textOf = (page: Page) =>
+  pane(page).getByRole('textbox', {
+    name: en.items.theory.textLabel,
+    exact: true,
+  })
+const keepEditing = (page: Page) =>
+  dialog(page).getByRole('button', {
+    name: en.items.discard.cancel,
+    exact: true,
+  })
+const discardChanges = (page: Page) =>
+  dialog(page).getByRole('button', {
+    name: en.items.discard.confirm,
+    exact: true,
+  })
+
+test('[web-content-items/R8-S26] On a phone the back button with unsaved changes asks first: "Keep editing" keeps the editor view with focus on it, "Discard changes" shows the outline with focus on the row', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given the editor view of B, opened by a tap from the outline, with unsaved changes
+  await start(page, playwright, baseURL)
+  await mockDeletable(page)
+  await openSecond(page)
+  await textOf(page).fill('Goodbye, typed')
+  const entries = await historyLength(page)
+
+  // when the teacher presses the title bar's back button
+  await backButton(page).click()
+
+  // then "Discard changes?" opens and the editor view stays
+  await expect(
+    dialog(page).getByRole('heading', { name: en.items.discard.title }),
+  ).toBeVisible()
+  await expect(keepEditing(page)).toBeFocused()
+  await expect(page).toHaveURL(/\?item=i2$/)
+  await expect(textOf(page)).toBeAttached()
+
+  // when the teacher activates "Keep editing"
+  await keepEditing(page).click()
+
+  // then the dialog closes with the draft kept and focus on the back button
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(backButton(page)).toBeFocused()
+  await expect(textOf(page)).toHaveValue('Goodbye, typed')
+  await expect(page).toHaveURL(/\?item=i2$/)
+  // and Escape does the same, a second Escape changing nothing
+  await backButton(page).click()
+  await expect(keepEditing(page)).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(backButton(page)).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(page).toHaveURL(/\?item=i2$/)
+  await expect(textOf(page)).toHaveValue('Goodbye, typed')
+
+  // when the teacher presses the back button again and activates "Discard changes"
+  await backButton(page).click()
+  await discardChanges(page).click()
+
+  // then the outline is shown as R1-S25 says, with focus on the row of B
+  await expect(page).toHaveURL(/\/lessons\/l1$/)
+  await expect(rowsOf(page)).toHaveCount(3)
+  await expect(rowsOf(page).nth(1)).toBeFocused()
+  expect(await historyLength(page)).toBe(entries)
+  // and B opens again with its saved text
+  await rowsOf(page).nth(1).click()
+  await expect(textOf(page)).toHaveValue('Goodbye!')
+})
+
+test('[web-content-items/R8-S19] On a phone the back button in the gone state asks "Discard changes?" first, while "Close item" does not', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given the editor view of B with unsaved changes, its Save answered 404
+  await start(page, playwright, baseURL)
+  await mockDeletable(page)
+  await page.route(`${itemsUrl('p1')}/*`, (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    return route.fulfill(problemOf(404, 'NOT_FOUND'))
+  })
+  await openSecond(page)
+  await textOf(page).fill('Goodbye, typed')
+  await pane(page)
+    .getByRole('button', { name: en.items.editor.save, exact: true })
+    .click()
+  const close = pane(page).getByRole('button', {
+    name: en.items.editor.gone.close,
+  })
+  await expect(close).toBeFocused()
+
+  // when the teacher presses the back button
+  await backButton(page).click()
+
+  // then "Discard changes?" opens, and "Keep editing" keeps the gone state with focus on the
+  // back button
+  await expect(keepEditing(page)).toBeFocused()
+  await expect(page).toHaveURL(/\?item=i2$/)
+  await keepEditing(page).click()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(backButton(page)).toBeFocused()
+  await expect(pane(page).getByRole('alert')).toHaveText(
+    en.items.editor.gone.message,
+  )
+  await expect(textOf(page)).toHaveValue('Goodbye, typed')
+
+  // and "Discard changes" shows the outline
+  await backButton(page).click()
+  await discardChanges(page).click()
+  await expect(page).toHaveURL(/\/lessons\/l1$/)
+  await expect(rowsOf(page).nth(1)).toBeFocused()
+})
+
+test('[web-content-items/R8-S28] On a phone the browser Back with unsaved changes asks nothing and shows the outline, and Forward reopens the item with its saved text', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given the editor view of B opened by a tap, with unsaved changes
+  await start(page, playwright, baseURL)
+  await mockDeletable(page)
+  await openSecond(page)
+  await textOf(page).fill('Goodbye, typed')
+
+  // when the teacher uses the browser's Back
+  await page.goBack()
+
+  // then no dialog opens and the outline is shown as R1-S25 says
+  await expect(page).toHaveURL(/\/lessons\/l1$/)
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(rowsOf(page).nth(1)).toBeFocused()
+
+  // and Forward reopens B with its saved text and the note "Saved"
+  await page.goForward()
+  await expect(page).toHaveURL(/\?item=i2$/)
+  await expect(textOf(page)).toHaveValue('Goodbye!')
+  await expect(pane(page).locator('footer p')).toHaveText(
+    en.items.editor.note.saved,
+  )
+  await expect(dialog(page)).toHaveCount(0)
+})
