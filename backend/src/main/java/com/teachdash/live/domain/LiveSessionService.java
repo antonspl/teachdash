@@ -125,7 +125,7 @@ public class LiveSessionService {
 		if (ids == null || ids.isEmpty()) {
 			errors.add(new FieldErrorDetail("studentIds", FieldErrorCodes.REQUIRED));
 		}
-		else if (ids.contains(null) || new HashSet<>(ids).size() != ids.size()) {
+		else if (ids.contains(null) || hasDuplicates(ids)) {
 			errors.add(new FieldErrorDetail("studentIds", FieldErrorCodes.INVALID_FORMAT));
 		}
 		else if (ids.size() > properties.maxParticipants()) {
@@ -134,6 +134,22 @@ public class LiveSessionService {
 		if (!errors.isEmpty()) {
 			throw ApiException.fields(errors);
 		}
+	}
+
+	/** Compares parsed ids, so one student in two spellings is a duplicate; a malformed id is left to the 404. */
+	private static boolean hasDuplicates(List<String> ids) {
+		Set<UUID> seen = new HashSet<>();
+		for (String id : ids) {
+			try {
+				if (!seen.add(UUID.fromString(id))) {
+					return true;
+				}
+			}
+			catch (IllegalArgumentException e) {
+				// reported as 404 when the ids are parsed
+			}
+		}
+		return false;
 	}
 
 	/** A malformed id names nothing the caller owns, so it is a 404 like an unknown one. */
