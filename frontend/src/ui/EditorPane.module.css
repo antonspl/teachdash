@@ -116,3 +116,42 @@
   line-height: var(--line-height-small);
   overflow-wrap: anywhere;
 }
+
+/* "How students see it": the heading (on phones the type's name above it), then the box. */
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-inline);
+  min-inline-size: 0;
+}
+
+.previewHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-adjacent);
+}
+
+/* The phone's type-name line: small and muted, every language (R8-S33). */
+.typeName {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+  overflow-wrap: anywhere;
+}
+
+.previewHeading {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-height);
+  text-wrap: balance;
+}
+
+/* The sunken box the student's view renders in; the renderer keeps the reading size. */
+.box {
+  min-inline-size: 0;
+  padding: var(--space-group);
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius);
+}

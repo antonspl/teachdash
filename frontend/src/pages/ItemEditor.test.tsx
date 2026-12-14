@@ -8,7 +8,7 @@ import {
   within,
 } from '@testing-library/react'
 import i18next from 'i18next'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
@@ -21,6 +21,7 @@ import {
   type EditorProps,
   type ItemTypeEntry,
   type PayloadErrors,
+  type ViewProps,
 } from '../items/registry'
 import { theoryEntry } from '../items/theory/entry'
 import { waitForFocus } from '../test-focus'
@@ -52,6 +53,7 @@ beforeEach(async () => {
   window.scrollTo = vi.fn()
   setWide(true)
   editorCalls.length = 0
+  viewCalls.length = 0
 })
 
 afterEach(async () => {
@@ -218,6 +220,24 @@ function StubEditor(props: EditorProps<StubPayload>) {
     </div>
   )
 }
+// The `stub` entry's View of R7-S4 and R7-S7: it records the props of every render, shows the
+// content it is given and offers "Pick", which changes only its own state.
+const viewCalls: Record<string, unknown>[] = []
+function StubView(props: ViewProps<unknown, unknown>) {
+  const [picked, setPicked] = useState(false)
+  useEffect(() => {
+    viewCalls.push({ ...props })
+  })
+  return (
+    <div>
+      <p>{`Shown ${JSON.stringify(props.content)}`}</p>
+      <button type="button" onClick={() => setPicked(true)}>
+        Pick
+      </button>
+      {picked ? <p>Picked</p> : null}
+    </div>
+  )
+}
 const stubEntry: ItemTypeEntry<StubPayload> = {
   code: 'stub',
   names: {
@@ -230,7 +250,7 @@ const stubEntry: ItemTypeEntry<StubPayload> = {
   outlineText: (payload) => `Value ${payload.value}`,
   Editor: StubEditor,
   project: (payload) => payload,
-  View: () => null,
+  View: StubView,
 }
 const stubRegistry: readonly AnyItemTypeEntry[] = [stubEntry, theoryEntry]
 const lastEditorCall = () => editorCalls[editorCalls.length - 1]
@@ -374,15 +394,21 @@ test('[web-content-items/R7-S3] A type with no entry keeps the "Other" row and i
   }
 })
 
-// Started in group 2 of #119; task 6.1 adds the View in the preview and the PATCH of "Save"
-// and covers it.
-test("[web-content-items/R7-S4] The pane renders the entry's Editor with the contract props and follows its onChange", async () => {
+// Group 2 of #119; task 6.1 added the View in the preview and the PATCH of "Save".
+test("[web-content-items/R7-S4] The pane renders the entry's Editor with the contract props, follows its onChange in the preview and saves its payload", async () => {
   // given a selected untitled `stub` item with the payload {"value": 1} and the version 4, in a
   // course whose target language is `en`
-  backend([item('s1', 'stub', { value: 1 }, { version: 4 })], {
-    instructionLanguage: 'ru',
-    targetLanguage: 'en',
-  })
+  const patched: unknown[] = []
+  backend(
+    [item('s1', 'stub', { value: 1 }, { version: 4 })],
+    { instructionLanguage: 'ru', targetLanguage: 'en' },
+    {
+      [`PATCH ${itemsPath}/s1`]: (init) => {
+        patched.push(JSON.parse(String(init?.body)))
+        return json(item('s1', 'stub', { value: 2 }, { version: 5 }))
+      },
+    },
+  )
   open('?item=s1', stubRegistry)
 
   // when the pane is shown
@@ -400,10 +426,72 @@ test("[web-content-items/R7-S4] The pane renders the entry's Editor with the con
   expect(typeof first.onChange).toBe('function')
   expect(note().textContent).toBe(en.items.editor.note.saved)
 
+  // and the "How students see it" box shows the View over project({"value": 1})
+  expect(within(pane()).getByText('Shown {"value":1}')).toBeTruthy()
+
   // and after "Change" it receives {"value": 2} and the note reads "Unsaved changes"
   fireEvent.click(within(pane()).getByRole('button', { name: 'Change' }))
   await waitFor(() => expect(lastEditorCall().payload).toEqual({ value: 2 }))
   expect(note().textContent).toBe(en.items.editor.note.unsaved)
+  // and the box shows the View over project({"value": 2}) once the preview delay has passed
+  expect(within(pane()).getByText('Shown {"value":1}')).toBeTruthy()
+  await within(pane()).findByText('Shown {"value":2}')
+  expect(viewCalls[viewCalls.length - 1]).toMatchObject({
+    content: { value: 2 },
+    lang: 'en',
+  })
+
+  // and "Save" sends one PATCH with the version, no title and the payload
+  fireEvent.click(saveButton())
+  await waitFor(() =>
+    expect(note().textContent).toBe(en.items.editor.note.saved),
+  )
+  expect(writes()).toEqual([`PATCH ${itemsPath}/s1`])
+  expect(patched).toEqual([{ version: 4, title: null, payload: { value: 2 } }])
+})
+
+test('[web-content-items/R7-S7] The preview gives the View the projected content and the content language and no answer props, and its own state sends nothing', async () => {
+  // given the `stub` entry whose project returns {"shown": 1} for the payload {"value": 1}
+  const projecting: ItemTypeEntry<StubPayload> = {
+    ...stubEntry,
+    project: (payload) => ({ shown: payload.value }),
+  }
+  backend([item('s1', 'stub', { value: 1 }, { version: 4 })], {
+    instructionLanguage: 'en',
+    targetLanguage: 'ru',
+  })
+  open('?item=s1', [projecting, theoryEntry])
+
+  // when the "How students see it" box is shown
+  await within(await screen.findByRole('region', { name: 'Item' })).findByText(
+    'Shown {"shown":1}',
+  )
+
+  // then the View receives the projected content and the content language, and no onAnswer,
+  // answer or disabled prop
+  expect(viewCalls.length).toBeGreaterThan(0)
+  for (const props of viewCalls) {
+    expect(props).toEqual({ content: { shown: 1 }, lang: 'ru' })
+    expect(
+      'onAnswer' in props || 'answer' in props || 'disabled' in props,
+    ).toBe(false)
+  }
+  const requestsBefore = fetchMock.mock.calls.length
+
+  // when the teacher presses "Pick"
+  fireEvent.click(within(pane()).getByRole('button', { name: 'Pick' }))
+
+  // then only the View's own state changes: no request, no result or mark, the draft and the
+  // note as they were
+  expect(await within(pane()).findByText('Picked')).toBeTruthy()
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(fetchMock.mock.calls.length).toBe(requestsBefore)
+  expect(writes()).toEqual([])
+  expect(lastEditorCall().payload).toEqual({ value: 1 })
+  expect(note().textContent).toBe(en.items.editor.note.saved)
+  expect(discardButton().disabled).toBe(true)
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 // Group 2 of #119, with the PATCH of the second press from task 3.1 and the "Discard
@@ -883,4 +971,60 @@ test('[web-content-items/R8-S22] A second press while "Discard changes?" is open
   fireEvent.click((await rows())[1])
   await waitFor(() => expect(textArea().value).toBe('Item B'))
   expect(note().textContent).toBe(en.items.editor.note.saved)
+})
+
+// Task 6.1 of #119: the preview is set at once on a confirmed Discard and on opening another
+// item, and an update pending from the typing before never reaches the box (design.md
+// decision 7).
+test('[web-content-items/R8-S30] Within the pause a confirmed Discard or another item shows its text in the box at once, never the typed text', async () => {
+  // given the items A and B, A open
+  backend([
+    item('a1', 'theory', { text: 'Item A' }),
+    item('b1', 'theory', { text: 'Item B' }, { position: 2 }),
+  ])
+  open('?item=a1')
+  await waitFor(() => expect(textArea().value).toBe('Item A'))
+  const box = () =>
+    within(pane()).getByRole('heading', {
+      level: 3,
+      name: en.items.editor.preview.heading,
+    }).parentElement!.nextElementSibling as HTMLElement
+  expect(box().textContent).toBe('Item A')
+
+  // when the teacher types, the box follows, the teacher types more and, within the pause,
+  // confirms "Discard changes"
+  fireEvent.change(textArea(), { target: { value: 'Item A typed' } })
+  await waitFor(() => expect(box().textContent).toBe('Item A typed'))
+  fireEvent.change(textArea(), { target: { value: 'Item A typed more' } })
+  fireEvent.click(discardButton())
+  fireEvent.click(
+    within(await screen.findByRole('dialog')).getByRole('button', {
+      name: en.items.discard.confirm,
+    }),
+  )
+
+  // then the box shows the saved text at once and keeps it after the pause
+  await waitFor(() => expect(textArea().value).toBe('Item A'))
+  expect(box().textContent).toBe('Item A')
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  expect(box().textContent).toBe('Item A')
+
+  // when the teacher types again, the box follows, the teacher types more and, within the
+  // pause, chooses B and confirms the leave
+  fireEvent.change(textArea(), { target: { value: 'Item A again' } })
+  await waitFor(() => expect(box().textContent).toBe('Item A again'))
+  fireEvent.change(textArea(), { target: { value: 'Item A again more' } })
+  fireEvent.click((await rows())[1])
+  fireEvent.click(
+    within(await screen.findByRole('dialog')).getByRole('button', {
+      name: en.items.discard.confirm,
+    }),
+  )
+
+  // then the box shows B's text as soon as B is open, and never A's typed text
+  await waitFor(() => expect(textArea().value).toBe('Item B'))
+  expect(box().textContent).toBe('Item B')
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  expect(box().textContent).toBe('Item B')
+  expect(writes()).toEqual([])
 })

@@ -2,6 +2,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 
 export const SEARCH_DEBOUNCE_MS = 300
 
+// The pause after the last change before the item editor's "How students see it" box follows
+// the draft (web-content-items R8-S30, M16).
+export const PREVIEW_DEBOUNCE_MS = 300
+
 // Runs `callback` once, `delay` ms after the last `schedule`, with that call's arguments.
 // `flush` runs a pending call at once (Enter); `cancel` drops it (a location change the
 // search did not make, a pager press). A pending call is dropped on unmount.

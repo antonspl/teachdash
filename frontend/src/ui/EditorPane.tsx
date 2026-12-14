@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -22,6 +23,10 @@ import { EditorFooter } from './EditorFooter'
 import { icons } from './icons'
 import { StatusMessage } from './StatusMessage'
 import { TextInput } from './TextInput'
+import {
+  PREVIEW_DEBOUNCE_MS,
+  useDebouncedCallback,
+} from './useDebouncedCallback'
 import styles from './EditorPane.module.css'
 
 // The draft of the open item as the form edits it; the page keeps it (`pages/useItemDraft`).
@@ -74,6 +79,9 @@ export type EditorView =
       // The item no longer exists (a Save, the list after a 409, or the page's own gone path
       // found it gone): the gone banner with "Close item", and no "Save" or "Discard".
       gone?: boolean
+      // Counts the times the draft was set back to the saved version (a confirmed Discard,
+      // "Load saved version"): the preview then shows the draft at once, not after the pause.
+      resets?: number
     }
 
 // The actions of the head: "Up" and "Down" move the item, "Delete" opens the page's dialog.
@@ -422,10 +430,55 @@ function ItemForm({
   )
 }
 
+// "How students see it" (web-content-items R8-S29, R8-S30, design.md decision 7): the type's
+// View over `project` of the draft's payload, given no answer props, so it keeps its own state
+// and sends nothing (E5). The box follows the draft `PREVIEW_DEBOUNCE_MS` after the last
+// change. It is mounted per item and per reset of the draft (keyed by the pane), so opening an
+// item, a confirmed Discard and "Load saved version" show the draft at once, and a pending
+// update of another item, or of the draft before the reset, is dropped with the unmount: the
+// box never shows another item's text. Not a live region; the box root carries the content
+// language. On phones the type's full name stands above the heading on a small muted line
+// (R8-S33).
+function ItemPreview({
+  entry,
+  payload,
+  lang,
+  phone,
+}: {
+  entry: AnyItemTypeEntry
+  payload: unknown
+  lang: string
+  phone: boolean
+}) {
+  const { t } = useTranslation()
+  const [shown, setShown] = useState(payload)
+  const { schedule } = useDebouncedCallback(setShown, PREVIEW_DEBOUNCE_MS)
+  useEffect(() => {
+    schedule(payload)
+  }, [payload, schedule])
+  const content = useMemo(() => entry.project(shown), [entry, shown])
+  const View = entry.View
+  return (
+    <div className={styles.preview}>
+      <div className={styles.previewHead}>
+        {phone ? (
+          <p className={styles.typeName}>{t(entry.names.full)}</p>
+        ) : null}
+        <h3 className={styles.previewHeading}>
+          {t('items.editor.preview.heading')}
+        </h3>
+      </div>
+      <div className={styles.box} lang={lang}>
+        <View content={content} lang={lang} />
+      </div>
+    </div>
+  )
+}
+
 // The third pane of the lesson page, from 64rem, and the phone editor view. One column at most
 // `--reading-width` wide, start-aligned: the head, then for a registered type the form (the
-// Title field, the type's Editor and the footer). A type with no registry entry ("Other")
-// shows the head alone (M8).
+// Title field, the type's Editor and the footer) and, after the form, "How students see it".
+// A type with no registry entry ("Other") shows the head alone (M8).
 export function EditorPane({
   view,
   actions = {},
@@ -484,6 +537,15 @@ export function EditorPane({
               phone={phone}
               actions={actions}
               titleRef={titleRef}
+            />
+          ) : null}
+          {entry ? (
+            <ItemPreview
+              key={`${view.item.id}:${view.resets ?? 0}`}
+              entry={entry}
+              payload={view.draft.payload}
+              lang={view.lang}
+              phone={phone}
             />
           ) : null}
         </div>

@@ -658,6 +658,9 @@ function LessonView({
     selectedItemId,
     selection?.kind === 'found' ? selection.item : openGone?.shown.item,
   )
+  // The times the draft was set back to the saved version: the preview then shows it at once
+  // (design.md decision 7).
+  const [draftResets, setDraftResets] = useState(0)
   // The draft and the gone state as last rendered, for answers that arrive later.
   const latestDraft = useRef(itemDraft)
   const latestGone = useRef(openGone)
@@ -745,6 +748,7 @@ function LessonView({
               ? conflict.state
               : undefined,
           gone: openGone !== undefined,
+          resets: draftResets,
         }
       : openGone && itemDraft
         ? {
@@ -753,6 +757,7 @@ function LessonView({
             lang: course?.language ?? i18n.resolvedLanguage ?? i18n.language,
             draft: itemDraft,
             gone: true,
+            resets: draftResets,
           }
         : selection?.kind === 'loading' && !loadError && !notFound
           ? { kind: 'loading' }
@@ -1264,9 +1269,11 @@ function LessonView({
     return selected !== null && draft?.itemId === selected && draft.unsaved
   }
 
-  // The open item's draft goes back to the saved version, with its errors and conflict banner.
+  // The open item's draft goes back to the saved version, with its errors and conflict banner;
+  // the preview shows it at once.
   function dropDraft(draft: NonNullable<typeof itemDraft>) {
     draft.discard()
+    setDraftResets((count) => count + 1)
     setSaveErrors(undefined)
     endConflict()
   }
