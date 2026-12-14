@@ -32,11 +32,11 @@ public class StudentHomeworkService {
 
 	StudentHomeworkService(HomeworkRepository homework, StudentLessonService lessons, AnswerReadService answers,
 			HomeworkLockReader locks, Clock clock) {
-		this.clock = clock;
 		this.homework = homework;
 		this.lessons = lessons;
 		this.answers = answers;
 		this.locks = locks;
+		this.clock = clock;
 	}
 
 	@Transactional(readOnly = true)
