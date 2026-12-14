@@ -18,7 +18,8 @@ export function EditorFooter({
   unsaved: boolean
   editorBusy: boolean
   saving?: boolean
-  onDiscard?: () => void
+  // Gets the pressed "Discard", the control focus returns to when the teacher keeps editing.
+  onDiscard?: (opener: HTMLButtonElement) => void
 }) {
   const { t } = useTranslation()
   return (
@@ -35,7 +36,7 @@ export function EditorFooter({
         <Button
           variant="secondary"
           disabled={!unsaved || saving}
-          onClick={onDiscard}
+          onClick={(event) => onDiscard?.(event.currentTarget)}
         >
           {t('items.editor.discard')}
         </Button>
