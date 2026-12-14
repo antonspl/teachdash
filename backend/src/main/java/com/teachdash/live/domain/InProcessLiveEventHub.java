@@ -4,9 +4,13 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.List;
 
@@ -28,7 +32,10 @@ import com.teachdash.live.persistence.LiveSessionRepository.SessionRow;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 
-/** Streams of one process: a map of session id to open streams, written on a scheduler of its own. */
+/**
+ * Streams of one process: a map of session id to open streams. Writes to a client run on virtual threads, one at a
+ * time per stream, so a stalled client holds only its own thread.
+ */
 @Component
 class InProcessLiveEventHub implements LiveEventHub {
 
@@ -45,6 +52,10 @@ class InProcessLiveEventHub implements LiveEventHub {
 	private final Clock clock;
 
 	private final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+
+	private static final int MAX_QUEUED_PER_STREAM = 64;
+
+	private final ExecutorService writers = Executors.newVirtualThreadPerTaskExecutor();
 
 	private final Map<UUID, Slots> slots = new ConcurrentHashMap<>();
 
@@ -75,6 +86,7 @@ class InProcessLiveEventHub implements LiveEventHub {
 	@PreDestroy
 	void stop() {
 		scheduler.shutdown();
+		writers.shutdownNow();
 	}
 
 	@Override
@@ -96,6 +108,9 @@ class InProcessLiveEventHub implements LiveEventHub {
 				list.add(opened);
 				return list;
 			});
+			if (opened.released.get()) {
+				removeEntry(opened);
+			}
 			log.info("Live stream opened for session {}, user {}", request.sessionId(), request.userId());
 			return emitter;
 		}
@@ -114,7 +129,7 @@ class InProcessLiveEventHub implements LiveEventHub {
 	public void publish(UUID sessionId, Audience audience, String type, Object payload) {
 		for (Stream stream : streams.getOrDefault(sessionId, List.of())) {
 			if (audience == Audience.ALL || !stream.request.student()) {
-				scheduler.execute(() -> write(stream, SseEmitter.event()
+				submit(stream, () -> write(stream, SseEmitter.event()
 						.name(type)
 						.data(payload, MediaType.APPLICATION_JSON)));
 			}
@@ -138,17 +153,11 @@ class InProcessLiveEventHub implements LiveEventHub {
 
 	@Override
 	public void sessionEnded(UUID sessionId, Instant endedAt) {
-		scheduler.execute(() -> {
-			List<Stream> open = streams.getOrDefault(sessionId, List.of());
-			log.info("Live session {} ended, {} streams", sessionId, open.size());
-			for (Stream stream : open) {
-				if (write(stream, SseEmitter.event()
-						.name("ended")
-						.data(new LiveEnded(sessionId, endedAt), MediaType.APPLICATION_JSON))) {
-					close(stream);
-				}
-			}
-		});
+		List<Stream> open = streams.getOrDefault(sessionId, List.of());
+		log.info("Live session {} ended, {} streams", sessionId, open.size());
+		for (Stream stream : open) {
+			submit(stream, () -> sendEnded(stream, endedAt));
+		}
 	}
 
 	private void reserve(UUID userId) {
@@ -183,11 +192,71 @@ class InProcessLiveEventHub implements LiveEventHub {
 			return;
 		}
 		unreserve(stream.request.userId());
+		removeEntry(stream);
+		log.info("Live stream closed for session {}, user {}", stream.request.sessionId(), stream.request.userId());
+	}
+
+	private void removeEntry(Stream stream) {
 		streams.computeIfPresent(stream.request.sessionId(), (id, open) -> {
 			open.remove(stream);
 			return open.isEmpty() ? null : open;
 		});
-		log.info("Live stream closed for session {}, user {}", stream.request.sessionId(), stream.request.userId());
+	}
+
+	/** Queues a task for the stream; tasks of one stream run one at a time, in order, on a virtual thread. */
+	private void submit(Stream stream, Runnable task) {
+		if (stream.queue.size() >= MAX_QUEUED_PER_STREAM) {
+			log.warn("Live stream for session {} is too slow, dropped", stream.request.sessionId());
+			stream.queue.clear();
+			release(stream);
+			return;
+		}
+		stream.queue.add(task);
+		drain(stream);
+	}
+
+	private void drain(Stream stream) {
+		while (!stream.queue.isEmpty() && stream.draining.compareAndSet(false, true)) {
+			try {
+				writers.execute(() -> run(stream));
+			}
+			catch (RuntimeException e) {
+				stream.draining.set(false);
+				return;
+			}
+			return;
+		}
+	}
+
+	private void run(Stream stream) {
+		try {
+			Runnable task;
+			while ((task = stream.queue.poll()) != null) {
+				try {
+					task.run();
+				}
+				catch (Exception e) {
+					log.warn("Live stream task failed for session {}: {}", stream.request.sessionId(),
+							e.getClass().getSimpleName());
+				}
+			}
+		}
+		finally {
+			stream.draining.set(false);
+			if (!stream.queue.isEmpty()) {
+				drain(stream);
+			}
+		}
+	}
+
+	/** Writes the ended event at most once per stream, then closes it. */
+	private void sendEnded(Stream stream, Instant endedAt) {
+		if (stream.ended.compareAndSet(false, true)) {
+			write(stream, SseEmitter.event()
+					.name("ended")
+					.data(new LiveEnded(stream.request.sessionId(), endedAt), MediaType.APPLICATION_JSON));
+		}
+		close(stream);
 	}
 
 	/** Writes one event; a failed write drops the stream and completes it, whatever the exception. */
@@ -216,13 +285,9 @@ class InProcessLiveEventHub implements LiveEventHub {
 		for (List<Stream> open : streams.values()) {
 			for (Stream stream : open) {
 				if (stream.ticking.compareAndSet(false, true)) {
-					scheduler.execute(() -> {
+					submit(stream, () -> {
 						try {
 							tick(stream);
-						}
-						catch (Exception e) {
-							log.warn("Live stream check failed for session {}: {}", stream.request.sessionId(),
-									e.getClass().getSimpleName());
 						}
 						finally {
 							stream.ticking.set(false);
@@ -248,10 +313,7 @@ class InProcessLiveEventHub implements LiveEventHub {
 		SessionRow session = liveSessions.findById(request.sessionId()).orElse(null);
 		Instant endedAt = session == null ? now : endedAt(session, now);
 		if (endedAt != null) {
-			write(stream, SseEmitter.event()
-					.name("ended")
-					.data(new LiveEnded(request.sessionId(), endedAt), MediaType.APPLICATION_JSON));
-			close(stream);
+			sendEnded(stream, endedAt);
 			return;
 		}
 		if (request.student() && !liveSessions.isParticipant(request.sessionId(), request.userId())) {
@@ -280,6 +342,12 @@ class InProcessLiveEventHub implements LiveEventHub {
 		final SseEmitter emitter;
 
 		final AtomicBoolean released = new AtomicBoolean();
+
+		final Queue<Runnable> queue = new ConcurrentLinkedQueue<>();
+
+		final AtomicBoolean draining = new AtomicBoolean();
+
+		final AtomicBoolean ended = new AtomicBoolean();
 
 		/** Set while a check of this stream runs, so a stalled client is not checked twice at once. */
 		final AtomicBoolean ticking = new AtomicBoolean();
