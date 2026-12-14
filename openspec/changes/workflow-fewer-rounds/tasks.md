@@ -32,8 +32,8 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 
 ## 5. Proofs (PR block "Proofs")
 
-- [ ] 5.1 Run `scripts/setup-agents`, then `scripts/setup-agents --check`. Proof: no `stale`.
-- [ ] 5.2 Run the whole `scripts/flow/test` (and `shellcheck` on changed scripts if used) and `openspec validate workflow-fewer-rounds --strict`. Proof: output next to the baseline.
+- [x] 5.1 Run `scripts/setup-agents`, then `scripts/setup-agents --check`. Proof: no `stale`.
+- [x] 5.2 Run the whole `scripts/flow/test` (and `shellcheck` on changed scripts if used) and `openspec validate workflow-fewer-rounds --strict`. Proof: output next to the baseline.
 
 ## Done when
 
