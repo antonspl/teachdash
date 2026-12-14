@@ -157,7 +157,8 @@ public class HomeworkRepository {
 	}
 
 	public int countHomework(UUID courseId, UUID studentId) {
-		return jdbc.sql("select count(*) from homework where course_id = :courseId and student_id = :studentId")
+		return jdbc.sql(
+				"select count(*) from homework where course_id = :courseId and student_id = :studentId and status <> 'completed'")
 				.param("courseId", courseId)
 				.param("studentId", studentId)
 				.query(Integer.class)
@@ -343,7 +344,8 @@ public class HomeworkRepository {
 						rs.getString("lesson_title"),
 						rs.getString("type"),
 						rs.getString("title"),
-						rs.getString("state")))
+						rs.getString("state"),
+						null))
 				.list();
 	}
 
@@ -444,7 +446,8 @@ public class HomeworkRepository {
 								rs.getString("lesson_title"),
 								rs.getString("type"),
 								rs.getString("title"),
-								rs.getString("state")),
+								rs.getString("state"),
+								null),
 						rs.getBoolean("available")))
 				.list();
 	}

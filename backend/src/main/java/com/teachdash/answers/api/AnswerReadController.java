@@ -41,19 +41,7 @@ class AnswerReadController {
 			Principal principal) {
 		UUID teacherId = UUID.fromString(principal.getName());
 		return answers.readForTeacher(teacherId, courseId, studentId, lessonId).stream()
-				.map(a -> new TeacherAnswerResponse(
-						a.itemId(),
-						a.result(),
-						a.answer(),
-						a.submittedAt(),
-						a.itemChanged(),
-						a.acceptedAnswers(),
-						a.marks(),
-						a.checkedAt(),
-						a.comment(),
-						a.commentedAt(),
-						a.previous(),
-						new TeacherAnswerResponse.Item(a.item().type(), a.item().title(), a.item().payload())))
+				.map(TeacherAnswerResponse::from)
 				.toList();
 	}
 

@@ -78,6 +78,19 @@ public class AnswerReadService {
 		return entries;
 	}
 
+	public Map<UUID, TeacherAnswer> teacherEntriesForItems(UUID studentId, UUID courseId, Collection<UUID> itemIds) {
+		List<AnswerRow> rows = answers.findForItems(studentId, courseId, itemIds);
+		if (rows.isEmpty()) {
+			return Map.of();
+		}
+		ReadContext context = readContext(rows, studentId, courseId);
+		Map<UUID, TeacherAnswer> entries = new HashMap<>();
+		for (TeacherAnswer entry : project(rows, studentId, row -> teacherEntry(row, context))) {
+			entries.put(entry.itemId(), entry);
+		}
+		return entries;
+	}
+
 	public List<TeacherAnswer> readForTeacher(UUID teacherId, UUID courseId, UUID studentId, UUID lessonId) {
 		List<AnswerRow> rows = answers.findForTeacher(teacherId, courseId, studentId, lessonId);
 		ReadContext context = readContext(rows, studentId, courseId);
