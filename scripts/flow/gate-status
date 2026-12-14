@@ -100,8 +100,61 @@ if [ -z "${FLOW_GH_JSON:-}" ]; then
   branch_line "$(printf '%s\n' "$data" | awk -F'\t' '$1 == "H" { print $2 }')"
 fi
 
-printf '%s\n' "$data" | awk -F'\t' -v marker="$MARKER" '
-  BEGIN { n = split("spec tests code archived", gates, " ") }
+# The restack carry (SD5, O16, O17): in a checkout, the Restack comments of the PR author map the
+# hashes of a rebased branch. A gate whose approval they carry is STALE by git (a commit after the
+# mapped range end that is not bookkeeping), and by requests posted at or after the Restack comment,
+# not by the committer dates a rebase rewrites. The awk below reads `carry`: gate:time:commits-after.
+carry=""
+if [ -z "${FLOW_GH_JSON:-}" ] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  rs_author=$(printf '%s\n' "$data" | awk -F'\t' '$1 == "A" { print $2; exit }')
+  rs_comments_file=$(mktemp) || die "could not create a temporary file"
+  rs_requests_file=$(mktemp) || die "could not create a temporary file"
+  trap 'rm -f "$rs_comments_file" "$rs_requests_file"' EXIT
+  printf '%s\n' "$data" | awk -F'\t' -v a="$rs_author" -v m="$MARKER Restack:" '$1 == "C" && $2 == a && index($4, m) == 1 { print $3 "\t" $4 }' >"$rs_comments_file"
+  if [ -s "$rs_comments_file" ]; then
+    rx_req='^<!-- flow --> (Spec|Tests|Code) gate: please review `?([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})'
+    while IFS=$'\t' read -r rq_kind _ rq_time rq_line; do
+      [ "$rq_kind" = C ] || continue
+      if [[ $rq_line =~ $rx_req ]]; then printf '%s\t%s\t%s\t%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "$rq_time" >>"$rs_requests_file"; fi
+    done <<<"$data"
+    rs_head=$(git rev-parse HEAD 2>/dev/null || true)
+    for rs_label in Spec Tests Code; do
+      restack_load "$rs_comments_file" "$rs_requests_file" "$rs_head" "$rs_label"
+      if [ -n "$RS_ERR" ]; then
+        echo "restack: $RS_ERR; the Restack comments are ignored"
+        continue
+      fi
+      [ -n "$rs_head" ] && [ -n "$RS_ITEMS" ] || continue
+      rs_item=$(printf '%s
+' "$RS_ITEMS" | sort -k6 | tail -n 1)
+      read -r _ _ _ _ rs_d rs_time <<<"$rs_item"
+      rs_end=$(commit_of "$rs_d")
+      [ -n "$rs_end" ] || continue
+      if [ "$rs_end" = "$rs_head" ]; then
+        rs_after=0
+      elif git merge-base --is-ancestor "$rs_end" "$rs_head" 2>/dev/null; then
+        if only_bookkeeping "$rs_end" "$rs_head"; then rs_after=0; else rs_after=$(git rev-list --count "$rs_end..$rs_head"); fi
+      else
+        continue
+      fi
+      carry="$carry$(printf '%s' "$rs_label" | tr '[:upper:]' '[:lower:]'):$rs_time:$rs_after,"
+    done
+  fi
+fi
+
+printf '%s\n' "$data" | awk -F'\t' -v marker="$MARKER" -v carry="$carry" '
+  BEGIN {
+    n = split("spec tests code archived", gates, " ")
+    nc = split(carry, citems, ",")
+    for (i = 1; i <= nc; i++) {
+      if (citems[i] == "") continue
+      # the time itself holds colons: gate:2026-12-01T10:00:00Z:after
+      cg = citems[i]; sub(/:.*/, "", cg)
+      ca = citems[i]; sub(/.*:/, "", ca)
+      ct = citems[i]; sub(/^[a-z]+:/, "", ct); sub(/:[0-9]+$/, "", ct)
+      ctime[cg] = ct; cafter[cg] = ca
+    }
+  }
   $1 == "A" { author = $2 }
   $1 == "B" { box[$2] = ($3 == "x"); has_box[$2] = 1 }
   $1 == "T" { commits[++ncommits] = $2 }
@@ -116,6 +169,7 @@ printf '%s\n' "$data" | awk -F'\t' -v marker="$MARKER" '
       approve = (g == "tests") ? "tests?" : g
       if (is_flow) {
         if (text ~ ("^" tolower(marker) " " g " gate") && $3 > requested[g]) requested[g] = $3
+        if (text ~ ("^" tolower(marker) " " g " gate")) reqs[g, ++nreq[g]] = $3
       } else if (!is_question && text ~ ("^[ ]*" approve " approved") && $3 >= when[g]) {
         who[g] = $2
         when[g] = $3
@@ -131,10 +185,23 @@ printf '%s\n' "$data" | awk -F'\t' -v marker="$MARKER" '
       if (who[g] != "") line = line " approved by " who[g] ((author != "" && who[g] != author) ? " (not the PR author)" : "") " at " when[g]
       else line = line " no approving comment"
       line = line "; box " (box[g] ? "ticked" : "not ticked")
-      if (who[g] != "" && requested[g] != "" && requested[g] >= when[g]) line = line "; STALE, approval is older than the latest request"
+      carried = (g in ctime && who[g] != "" && when[g] < ctime[g])
+      if (carried) {
+        # requests before the Restack comment as today, requests at or after it, then git
+        before = ""; since = ""
+        for (k = 1; k <= nreq[g]; k++) {
+          if (reqs[g, k] < ctime[g] && reqs[g, k] > before) before = reqs[g, k]
+          if (reqs[g, k] >= ctime[g]) since = reqs[g, k]
+        }
+        if (before != "" && before >= when[g]) line = line "; STALE, approval is older than the latest request"
+        else if (since != "") line = line "; STALE, a request after the Restack comment"
+        else if (cafter[g] > 0) line = line "; STALE, " cafter[g] " commit" (cafter[g] > 1 ? "s" : "") " after the approval"
+        else line = line "; carried by the Restack comment"
+      }
+      else if (who[g] != "" && requested[g] != "" && requested[g] >= when[g]) line = line "; STALE, approval is older than the latest request"
       else if (who[g] == "" && box[g]) line = line "; box ticked without a comment"
       else if (who[g] != "" && !box[g]) line = line "; comment without a ticked box"
-      if (g == "code" && who[g] != "") {
+      if (g == "code" && who[g] != "" && !carried) {
         after = 0
         for (k = 1; k <= ncommits; k++) if (commits[k] > when[g]) after++
         if (after > 0) line = line "; " after " commit" (after > 1 ? "s" : "") " after the approval"
