@@ -60,7 +60,7 @@ CI: at the spec and tests gates the orchestrator waits for no CI (push, post the
 
 ## Stacked changes
 
-A change that depends on an unmerged parent change starts with `scripts/flow/change-start <name> <issue> --base <parent-branch>` and has `base: <parent-branch>` in its state block before `pr-draft`. When the parent has landed on `main`, only you run `scripts/flow/restack <parent-old-head>` (the full hash of the parent PR's last head) for the child: it is the one force-push of a change's branch, with an exact lease and after a proof that the child's own diff did not change. An orchestrator never runs it and never force-pushes; it returns `BLOCKED` if a push needs a force. After `restack` set `base: main` and start the next phase as usual; the Restack comment carries the approvals, so no gate request is posted again.
+A change that depends on an unmerged parent change starts with `scripts/flow/change-start <name> <issue> --base <parent-branch>` and has `base: <parent-branch>` in its state block before `pr-draft`. When the parent has landed on `main`, only you run `scripts/flow/restack <parent-old-head>` (the full hash of the parent PR's last head) for the child: it is the one force-push of a change's branch, with an exact lease and after a proof that the child's own diff did not change. It works only when the parent did not move after the child branched: stack only on a parent whose code gate is final; a parent that moved needs the engineer and `restack` refuses. An orchestrator never runs it and never force-pushes; it returns `BLOCKED` if a push needs a force. After `restack` set `base: main` and start the next phase as usual; the Restack comment carries the approvals, so no gate request is posted again.
 
 ## Approving a delegated gate
 

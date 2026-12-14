@@ -179,7 +179,7 @@ stopped). It does not reread earlier phases' diffs.
   only, never `main`, never plain `--force`), posts a `Restack:` comment that carries the
   gate approvals to the new hashes (no new gate request) and retargets the PR to `main`.
   The state file key `base: <parent-branch>` makes `pr-draft` open the PR against the parent;
-  the main agent sets `base: main` after a restack. Orchestrators never run `restack`. Any
+  the main agent sets `base: main` after a restack. Orchestrators never run `restack`. It works only when the parent did not move after the child branched (stack only on a parent whose code gate is final); a moved parent needs the engineer and `restack` refuses. Any
   other force-push of a change's branch is not allowed: the tool asks the engineer, and an
   orchestrator returns `BLOCKED`.
 - Issues are filed by the main agent and the orchestrators only (`openspec/workflow.md`, "Follow-up issues"); every other role marks a finding `issue` and returns it.
