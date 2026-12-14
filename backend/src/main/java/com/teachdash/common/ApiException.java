@@ -50,6 +50,10 @@ public class ApiException extends RuntimeException {
 		return new ApiException(HttpStatus.CONFLICT, "HOMEWORK_LOCKED");
 	}
 
+	public static ApiException homeworkNotSendable() {
+		return new ApiException(HttpStatus.CONFLICT, "HOMEWORK_NOT_SENDABLE");
+	}
+
 	public static ApiException validation(Set<? extends ConstraintViolation<?>> violations) {
 		return new ApiException(
 				HttpStatus.BAD_REQUEST,
