@@ -205,13 +205,27 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 						return;
 					}
 					last.state = state;
-					publish(sessionId, Audience.ALL, "state-changed", state);
+					publishStateChanged(sessionId, state);
 				}
 			}
 			catch (Exception e) {
 				log.warn("Live state event failed for session {}: {}", sessionId, e.getClass().getSimpleName());
 			}
 		});
+	}
+
+	/**
+	 * Skips a stream whose first state is not read yet: that read follows this one under the same monitor, so it
+	 * returns this value or a newer one, and a state-changed with the older value would only follow it.
+	 */
+	private void publishStateChanged(UUID sessionId, LiveFollowState state) {
+		for (Stream stream : streams.getOrDefault(sessionId, List.of())) {
+			if (stream.firstStateRead) {
+				submit(stream, () -> write(stream, SseEmitter.event()
+						.name("state-changed")
+						.data(state, MediaType.APPLICATION_JSON)));
+			}
+		}
 	}
 
 	/** The last sent state of a session, created only while it has an open stream; null otherwise. */
@@ -256,6 +270,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			if (last.state == null) {
 				last.state = state;
 			}
+			stream.firstStateRead = true;
 		}
 		write(stream, SseEmitter.event()
 				.name("state")
@@ -505,6 +520,9 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		final Queue<Runnable> queue = new ConcurrentLinkedQueue<>();
 
 		final AtomicBoolean draining = new AtomicBoolean();
+
+		/** Set under the monitor of the session's last sent state, when the first state is read. */
+		volatile boolean firstStateRead;
 
 		final AtomicBoolean ended = new AtomicBoolean();
 
