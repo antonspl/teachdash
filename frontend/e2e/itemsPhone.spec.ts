@@ -113,6 +113,12 @@ const rowsOf = (page: Page, part = 'Vocabulary') =>
 const backButton = (page: Page, lesson = 'Greetings') =>
   page.getByRole('button', { name: `Back: ${lesson}` })
 const historyLength = (page: Page) => page.evaluate(() => history.length)
+// The "How students see it" box of the editor view: the element with the content language
+// after the block of its h3 (#119).
+const previewOf = (page: Page) =>
+  page
+    .getByRole('region', { name: /^(Item|Элемент)$/ })
+    .locator('div:has(> div > h3) > div[lang]')
 
 // eslint-disable-next-line no-empty-pattern
 test.beforeEach(({}, testInfo) => {
@@ -177,7 +183,8 @@ test('[web-content-items/R1-S24] On phones a row opens the editor view with focu
   // and the head and the text are shown, focus is on the item's heading
   const heading = page.getByRole('heading', { level: 2, name: 'Theory' })
   await expect(heading).toBeFocused()
-  await expect(page.getByText('Goodbye!')).toBeVisible()
+  // (#119: the text shows in the textarea and in the preview box; the box is checked)
+  await expect(previewOf(page).getByText('Goodbye!')).toBeVisible()
   // and no editor pane beside an outline: one region only
   await expect(
     page.getByRole('region', { name: en.items.editor.label }),
@@ -860,7 +867,8 @@ test('[web-content-items/R1-S37] On phones a tapped row focuses the item heading
 
   // then the editor view of that item is shown with focus on its heading, not on the body
   await expect(page).toHaveURL(/\?item=i2$/)
-  await expect(page.getByText('Goodbye!')).toBeVisible()
+  // (#119: the text shows in the textarea and in the preview box; the box is checked)
+  await expect(previewOf(page).getByText('Goodbye!')).toBeVisible()
   await expect(heading).toBeFocused()
 })
 
@@ -1628,5 +1636,111 @@ test('[web-content-items/R8-S35] On a phone the back button during a Save asks f
       await expect(rowsOf(page).nth(1)).toContainText('Goodbye!')
     }
     await page.unroute(`${itemsUrl('p1')}/*`, answer)
+  }
+})
+
+// ---- "How students see it" on a phone (task 6.1) ----
+
+test('[web-content-items/R8-S33] On a phone the type name stands on a small muted line above "How students see it", after the footer in one column; from 64rem there is none', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  for (const ui of ['en', 'ru'] as const) {
+    // given at 360 CSS px the editor view of a theory item, in the UI language of the run
+    await page.context().clearCookies()
+    await start(page, playwright, baseURL, {}, ui === 'ru' ? 'ru' : undefined)
+    const bundle = ui === 'ru' ? ru : en
+    const editor = page.getByRole('region', { name: bundle.items.editor.label })
+
+    // when the editor view is shown
+    await page.goto(`${LESSON}?item=i2`)
+    const title = editor.getByRole('textbox', {
+      name: bundle.items.editor.titleLabel,
+    })
+    const text = editor.getByRole('textbox', {
+      name: bundle.items.theory.textLabel,
+      exact: true,
+    })
+    await expect(text).toHaveValue('Goodbye!')
+
+    // then below the head, in one column: the Title field, the textarea, the footer, the muted
+    // small line with the type's full name, the heading "How students see it" and the box
+    const footer = editor.locator('footer')
+    // (the untitled item's h2 reads the type name too)
+    const typeLine = () =>
+      editor
+        .locator('p')
+        .filter({ hasText: new RegExp(`^${bundle.items.types.theory.full}$`) })
+    const line = typeLine()
+    const heading = editor.getByRole('heading', {
+      level: 3,
+      name: bundle.items.editor.preview.heading,
+    })
+    const box = previewOf(page)
+    await expect(box).toHaveText('Goodbye!')
+    const order = await Promise.all(
+      [title, text, footer, line, heading, box].map(
+        async (locator) => (await locator.boundingBox())!,
+      ),
+    )
+    for (let index = 1; index < order.length; index++) {
+      expect(order[index].y, `${ui} ${index}`).toBeGreaterThanOrEqual(
+        order[index - 1].y + order[index - 1].height - 1,
+      )
+      expect(
+        Math.abs(order[index].x - order[0].x),
+        `${ui} ${index}`,
+      ).toBeLessThan(1)
+    }
+    expect(
+      await line.evaluate((el) => {
+        const probe = document.createElement('span')
+        probe.style.color = 'var(--color-text-muted)'
+        probe.style.fontSize = 'var(--text-small)'
+        document.body.append(probe)
+        const expected = getComputedStyle(probe)
+        const actual = getComputedStyle(el)
+        const same =
+          actual.color === expected.color &&
+          actual.fontSize === expected.fontSize
+        probe.remove()
+        return { tag: el.tagName, same, focusable: el.tabIndex >= 0 }
+      }),
+    ).toEqual({ tag: 'P', same: true, focusable: false })
+    // and in Russian the editor and the footer read in Russian, and the page has no
+    // horizontal scroll
+    await expect(
+      editor.getByRole('button', {
+        name: bundle.items.editor.save,
+        exact: true,
+      }),
+    ).toBeVisible()
+    await expect(footer.locator('p')).toHaveText(bundle.items.editor.note.saved)
+    await text.fill('Goodbye, typed')
+    await editor
+      .getByRole('button', { name: bundle.items.editor.discard, exact: true })
+      .click()
+    await expect(
+      page.getByRole('dialog').getByRole('heading', {
+        name: bundle.items.discard.title,
+      }),
+    ).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+      ui,
+    ).toBeLessThanOrEqual(0)
+
+    // and from 64rem the pane has no type-name line
+    await page.setViewportSize({ width: 1100, height: 800 })
+    await expect(heading).toBeVisible()
+    await expect(typeLine()).toHaveCount(0)
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
   }
 })

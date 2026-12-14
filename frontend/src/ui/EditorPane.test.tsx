@@ -1,6 +1,6 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import i18next from 'i18next'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
 import type { Item } from '../api/items'
 import en from '../i18n/en.json'
@@ -13,6 +13,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   cleanup()
+  vi.useRealTimers()
   await i18next.changeLanguage('en')
 })
 
@@ -71,7 +72,7 @@ test('[web-content-items/R1-S18] With no selection the pane is a region with the
   expect(within(pane()).queryByRole('heading')).toBeNull()
 })
 
-test('[web-content-items/R1-S19] A selected item shows the icon, the h2 and the position line, then the empty Title field, the textarea with the text and the footer', () => {
+test('[web-content-items/R1-S19] A selected item shows the icon, the h2 and the position line, then the empty Title field, the textarea with the text, the footer and "How students see it" over the box', () => {
   const { container } = render(<EditorPane view={shown()} />)
   const heading = within(pane()).getByRole('heading', { level: 2 })
   expect(heading.textContent).toBe('Theory')
@@ -101,18 +102,49 @@ test('[web-content-items/R1-S19] A selected item shows the icon, the h2 and the 
     name: en.items.editor.discard,
   })
   const note = within(pane()).getByText(en.items.editor.note.saved)
-  const order = [position, title, text, save, discard, note]
+  // and then the heading "How students see it" (h3) over the box that shows the text through
+  // the shared renderer, in the content language
+  const previewHeading = within(pane()).getByRole('heading', {
+    level: 3,
+    name: en.items.editor.preview.heading,
+  })
+  const shownText = within(pane()).getByText('Hello, my name is Anna.', {
+    selector: 'p',
+  })
+  const box = shownText.closest('[lang]')!.parentElement!
+  expect(box.getAttribute('lang')).toBe('en')
+  expect(shownText.closest('[lang]')!.getAttribute('lang')).toBe('en')
+  const order = [
+    position,
+    title,
+    text,
+    save,
+    discard,
+    note,
+    previewHeading,
+    shownText,
+  ]
   for (const [index, element] of order.slice(1).entries()) {
     expect(
       order[index].compareDocumentPosition(element) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
   }
-  // the head and the form share one column
+  // the head, the form and the preview share one column; the box is outside the form, holds no
+  // field and is not a live region
   const column = heading.closest('section > div')!
-  expect(column.contains(title.closest('form'))).toBe(true)
-  // the only heading of the pane is the item's
-  expect(within(pane()).getAllByRole('heading')).toHaveLength(1)
+  const form = title.closest('form')!
+  expect(column.contains(form)).toBe(true)
+  expect(column.contains(box)).toBe(true)
+  expect(form.contains(previewHeading)).toBe(false)
+  expect(box.querySelector('input, textarea, select, button')).toBeNull()
+  expect(box.closest('[aria-live], [role="status"], [role="alert"]')).toBeNull()
+  // the headings of the pane: the item's h2 and the preview's h3
+  expect(
+    within(pane())
+      .getAllByRole('heading')
+      .map((h) => h.tagName),
+  ).toEqual(['H2', 'H3'])
 })
 
 test('[web-content-items/R1-S19] The Russian position line reads as in the spec', async () => {
@@ -156,7 +188,7 @@ test('[web-content-items/R1-S21] A 200-letter title and a long word are in the h
   )
 })
 
-test('[web-content-items/R1-S22] The Title field and the textarea carry the content language, the labels and the footer the UI language', () => {
+test('[web-content-items/R1-S22] The Title field, the textarea and the preview box carry the content language, the labels and the footer the UI language', () => {
   render(
     <EditorPane
       view={shown({
@@ -178,12 +210,34 @@ test('[web-content-items/R1-S22] The Title field and the textarea carry the cont
   expect(text.getAttribute('lang')).toBe('ru')
   // the text is edited as written: nothing in it is rendered or run
   expect(text.value).toBe('**bold** and <script>x</script> $x^2$')
-  expect(pane().querySelector('strong, script, .katex')).toBeNull()
-  // nothing else in the pane carries a language of its own
-  expect([...pane().querySelectorAll('[lang]')]).toEqual([title, text])
+  const form = text.closest('form')!
+  expect(form.querySelector('strong, script, .katex')).toBeNull()
+  // the root of the "How students see it" box carries the content language, and so does the
+  // View's renderer, which draws the text as safe content: bold, the formula, no script
+  const heading = within(pane()).getByRole('heading', {
+    level: 3,
+    name: en.items.editor.preview.heading,
+  })
+  const box = heading.parentElement!.nextElementSibling as HTMLElement
+  expect(box.getAttribute('lang')).toBe('ru')
+  const rendered = box.firstElementChild as HTMLElement
+  expect(rendered.getAttribute('lang')).toBe('ru')
+  expect(box.querySelector('strong')!.textContent).toBe('bold')
+  expect(box.querySelector('.katex')).not.toBeNull()
+  expect(box.querySelector('script')).toBeNull()
+  expect(box.textContent).toContain('<script>x</script>')
+  expect(box.querySelector('input, textarea, select')).toBeNull()
+  // nothing else in the pane carries a language of its own: the labels, the footer and the
+  // preview heading carry the UI language of the page
+  expect([...pane().querySelectorAll('[lang]')]).toEqual([
+    title,
+    text,
+    box,
+    rendered,
+  ])
 })
 
-test('[web-content-items/R1-S19] A Markdown heading of the text stays in the textarea: the h2 is the only heading of the pane', () => {
+test('[web-content-items/R1-S19] A Markdown heading of the text stays raw in the textarea and is placed in the box from level 4, under the h2 and the preview h3', () => {
   render(
     <EditorPane view={shown({ item: item({ payload: { text: '# Top' } }) })} />,
   )
@@ -194,7 +248,13 @@ test('[web-content-items/R1-S19] A Markdown heading of the text stays in the tex
       }) as HTMLTextAreaElement
     ).value,
   ).toBe('# Top')
-  expect(screen.getAllByRole('heading').map((h) => h.tagName)).toEqual(['H2'])
+  expect(
+    screen.getAllByRole('heading').map((h) => [h.tagName, h.textContent]),
+  ).toEqual([
+    ['H2', 'Theory'],
+    ['H3', en.items.editor.preview.heading],
+    ['H4', 'Top'],
+  ])
 })
 
 test('[web-content-items/R1-S4] An item of an unknown type shows its head alone, with no box', () => {
@@ -266,4 +326,127 @@ test('[web-content-items/R3-S5] "Up" is disabled on the first item, "Down" on th
   expect(state(2, 3)).toEqual([false, false, false])
   expect(state(3, 3)).toEqual([false, true, false])
   expect(state(1, 1)).toEqual([true, true, false])
+})
+
+// The "How students see it" box of the pane: what follows its h3.
+const previewBox = () =>
+  within(screen.getByRole('region')).getByRole('heading', {
+    level: 3,
+    name: /^(How students see it|Как это увидят ученики)$/,
+  }).parentElement!.nextElementSibling as HTMLElement
+
+// A view of the item `i2` whose draft holds `text`.
+function typed(text: string, overrides: Partial<Item> = {}, resets = 0) {
+  const shownItem = item(overrides)
+  return shown({
+    item: shownItem,
+    draft: { ...draftOf(shownItem), payload: { text }, unsaved: true },
+    resets,
+  })
+}
+
+test('[web-content-items/R8-S30] The box follows the draft after the pause, and never shows the text of the item before a switch or a reset', () => {
+  vi.useFakeTimers()
+  // given the pane of "Hello"
+  const { rerender } = render(<EditorPane view={typed('Hello')} />)
+  expect(previewBox().textContent).toBe('Hello')
+
+  // when the draft changes key by key, 50 ms apart
+  for (const text of ['Hello ', 'Hello *', 'Hello **b**']) {
+    rerender(<EditorPane view={typed(text)} />)
+    act(() => vi.advanceTimersByTime(50))
+  }
+  // then the box keeps "Hello" while the keys come
+  expect(previewBox().textContent).toBe('Hello')
+  // and shows the last draft 300 ms after the last change
+  act(() => vi.advanceTimersByTime(249))
+  expect(previewBox().textContent).toBe('Hello')
+  act(() => vi.advanceTimersByTime(1))
+  expect(previewBox().querySelector('strong')!.textContent).toBe('b')
+
+  // and when another item is opened within the pause, its text shows at once, and the pending
+  // update of the item before never reaches the box
+  rerender(<EditorPane view={typed('Hello **b**!')} />)
+  act(() => vi.advanceTimersByTime(100))
+  rerender(<EditorPane view={typed('Goodbye', { id: 'i3', title: 'Other' })} />)
+  expect(previewBox().textContent).toBe('Goodbye')
+  act(() => vi.advanceTimersByTime(1000))
+  expect(previewBox().textContent).toBe('Goodbye')
+
+  // and when the draft is set back to the saved version within the pause (a confirmed Discard
+  // or "Load saved version"), the saved text shows at once and the typed one never does
+  rerender(
+    <EditorPane view={typed('Goodbye, all', { id: 'i3', title: 'Other' })} />,
+  )
+  act(() => vi.advanceTimersByTime(100))
+  rerender(
+    <EditorPane view={typed('Goodbye', { id: 'i3', title: 'Other' }, 1)} />,
+  )
+  expect(previewBox().textContent).toBe('Goodbye')
+  act(() => vi.advanceTimersByTime(1000))
+  expect(previewBox().textContent).toBe('Goodbye')
+
+  // and when the pane closes within the pause, nothing is left to update
+  rerender(
+    <EditorPane view={typed('Goodbye!', { id: 'i3', title: 'Other' }, 1)} />,
+  )
+  rerender(<EditorPane view={{ kind: 'prompt' }} />)
+  act(() => vi.advanceTimersByTime(1000))
+  expect(within(screen.getByRole('region')).queryByRole('heading')).toBeNull()
+})
+
+test('[web-content-items/R8-S30] A blank text shows the muted line in the UI language, in en and ru', async () => {
+  for (const [language, line] of [
+    ['en', en.items.editor.preview.empty],
+    ['ru', ru.items.editor.preview.empty],
+  ] as const) {
+    await i18next.changeLanguage(language)
+    for (const text of ['', '  \n\t ']) {
+      cleanup()
+      render(<EditorPane view={shown({ item: item({ payload: { text } }) })} />)
+      const box = previewBox()
+      const muted = within(box).getByText(line)
+      expect(muted.tagName).toBe('P')
+      expect(muted.getAttribute('lang')).toBe(language)
+      expect(box.getAttribute('lang')).toBe('en')
+      expect(box.querySelector('input, textarea, button')).toBeNull()
+    }
+  }
+})
+
+test('[web-content-items/R8-S33] The phone editor view shows the type name on a muted line above "How students see it"; the pane from 64rem does not', async () => {
+  for (const [language, bundle] of [
+    ['en', en],
+    ['ru', ru],
+  ] as const) {
+    await i18next.changeLanguage(language)
+    cleanup()
+    render(<EditorPane view={shown()} phone />)
+    const heading = within(screen.getByRole('region')).getByRole('heading', {
+      level: 3,
+      name: bundle.items.editor.preview.heading,
+    })
+    const line = heading.previousElementSibling as HTMLElement
+    expect(line.tagName).toBe('P')
+    expect(line.textContent).toBe(bundle.items.types.theory.full)
+    expect(line.getAttribute('tabindex')).toBeNull()
+    // after the footer, in one column
+    const footer = within(screen.getByRole('region'))
+      .getByRole('button', { name: bundle.items.editor.save })
+      .closest('footer')!
+    expect(
+      footer.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+
+    cleanup()
+    render(<EditorPane view={shown()} />)
+    expect(
+      within(screen.getByRole('region')).queryByText(
+        bundle.items.types.theory.full,
+        {
+          selector: 'p',
+        },
+      ),
+    ).toBeNull()
+  }
 })

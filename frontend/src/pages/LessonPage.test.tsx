@@ -1709,7 +1709,8 @@ test('[web-content-items/R1-S24] On phones a row opens the editor view', async (
   expect(screen.getByRole('button', { name: 'Back: Greetings' })).toBeTruthy()
   // and focus is on the item's heading, the text is shown
   await waitFor(() => expect(document.activeElement).toBe(editorHeading))
-  expect(screen.getByText('Goodbye!')).toBeTruthy()
+  // (#119: the text is in the textarea and in the "How students see it" box)
+  expect(screen.getAllByText('Goodbye!')).toHaveLength(2)
 })
 
 test('[web-content-items/R1-S25] On phones the back button returns to the outline and the open row', async () => {

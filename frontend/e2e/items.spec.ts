@@ -1194,7 +1194,8 @@ test('[web-content-items/R1-S18] With no selection the pane shows the muted prom
   expect(text.x - box.x).toBeLessThan(40)
 })
 
-test('[web-content-items/R1-S19] A selected item shows its head, then the empty Title field, the textarea with the text and the footer, in one column of at most the reading width, start-aligned', async ({
+// Started in group 2 of #119; task 6.1 added the preview, task 6.2 adds the layout and covers it.
+test('[web-content-items/R1-S19] A selected item shows its head, then the empty Title field, the textarea with the text, the footer and "How students see it" over the box, in one column of at most the reading width, start-aligned', async ({
   page,
 }) => {
   await openLesson(
@@ -1249,6 +1250,31 @@ test('[web-content-items/R1-S19] A selected item shows its head, then the empty 
   expect(icon.x + icon.width).toBeLessThanOrEqual(head.x)
   const iconMid = icon.y + icon.height / 2
   expect(Math.abs(iconMid - (head.y + 13))).toBeLessThanOrEqual(3)
+  // and after the footer the heading "How students see it" (h3) over a read-only sunken box
+  // that shows the text through the shared renderer with lang="en", in the same column
+  const previewHeading = editor.getByRole('heading', {
+    level: 3,
+    name: en.items.editor.preview.heading,
+  })
+  const box = previewOf(page)
+  await expect(box).toHaveAttribute('lang', 'en')
+  await expect(box.locator('[lang] > p')).toHaveText('Hello, my name is Anna.')
+  const footer = (await editor.locator('footer').boundingBox())!
+  const h3 = (await previewHeading.boundingBox())!
+  const b = (await box.boundingBox())!
+  expect(h3.y).toBeGreaterThanOrEqual(footer.y + footer.height)
+  expect(b.y).toBeGreaterThanOrEqual(h3.y + h3.height)
+  expect(b.x).toBeCloseTo(form.x, 0)
+  expect(b.width).toBeLessThanOrEqual(640)
+  expect(await box.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
+    await tokenColour(page, '--color-surface-sunken'),
+  )
+  await expect(box.locator('input, textarea, select')).toHaveCount(0)
+  expect(
+    await box.evaluate((el) =>
+      Boolean(el.closest('[aria-live], [role="status"], [role="alert"]')),
+    ),
+  ).toBe(false)
 })
 
 test('[web-content-items/R1-S20] An item with no title is headed by its type name in the pane', async ({
@@ -1293,7 +1319,8 @@ test('[web-content-items/R1-S21] A 200-letter title and a 40-letter word wrap wh
   }
 })
 
-test('[web-content-items/R1-S22] The Title field and the textarea carry the content language: the target language, else the instruction language, else the UI language', async ({
+// Started in group 2 of #119; task 6.1 added the preview box and covers it.
+test('[web-content-items/R1-S22] The Title field, the textarea and the preview box carry the content language: the target language, else the instruction language, else the UI language', async ({
   page,
 }) => {
   const runs = [
@@ -1343,23 +1370,38 @@ test('[web-content-items/R1-S22] The Title field and the textarea carry the cont
     await expect(text).toHaveAttribute('lang', run.lang)
     // the text is edited as written: nothing in it is rendered or run
     await expect(text).toHaveValue(typed)
-    await expect(editor.locator('strong, .katex')).toHaveCount(0)
+    await expect(editor.locator('form').locator('strong, .katex')).toHaveCount(
+      0,
+    )
+    // the root of the "How students see it" box and the View's renderer carry the content
+    // language, and the box renders the text as safe content: bold, the drawn formula, the
+    // script tag as text and never run
+    const box = previewOf(page)
+    await expect(box).toHaveAttribute('lang', run.lang)
+    await expect(box.locator(':scope > [lang]')).toHaveAttribute(
+      'lang',
+      run.lang,
+    )
+    await expect(box.locator('strong')).toHaveText('bold')
+    await expect(box.locator('.katex')).toHaveCount(1)
+    await expect(box).toContainText('<script>window.__x = 1</script>')
+    await expect(box.locator('script, input, textarea, select')).toHaveCount(0)
     expect(await page.evaluate(() => '__x' in window)).toBe(false)
     // the labels, the footer and the other UI text carry the UI language
     expect(
       await editor.evaluate((el) =>
         [...el.querySelectorAll('[lang]')].map((node) => node.tagName),
       ),
-    ).toEqual(['INPUT', 'TEXTAREA'])
+    ).toEqual(['INPUT', 'TEXTAREA', 'DIV', 'DIV'])
     expect(
       await editor
-        .locator('label, footer')
+        .locator('label, footer, h3')
         .evaluateAll((nodes) =>
           nodes.map(
             (node) => node.closest('[lang]') === document.documentElement,
           ),
         ),
-    ).toEqual([true, true, true])
+    ).toEqual([true, true, true, true])
     await page.unrouteAll({ behavior: 'ignoreErrors' })
   }
 })
@@ -1371,8 +1413,13 @@ const editorRuns = [
   { width: 1280, ui: 'ru' },
 ] as const
 
-async function openEditor(page: Page, width: number, ui: string) {
-  await mockLesson(page, [{ ...item('i1', 'Hello', 1), title: 'Greetings' }])
+async function openEditor(
+  page: Page,
+  width: number,
+  ui: string,
+  text = 'Hello',
+) {
+  await mockLesson(page, [{ ...item('i1', text, 1), title: 'Greetings' }])
   await page.setViewportSize({ width, height: 800 })
   await page.evaluate(
     (lang) => localStorage.setItem('teachdash.lang', lang),
@@ -1450,12 +1497,15 @@ test('[web-content-items/R7-S10] The Theory editor is a native textarea "Text" o
   }
 })
 
-// Started in group 2 of #119; task 6.1 adds the tab order into the preview box and covers it.
-test('[web-content-items/R8-S1] With no unsaved changes the footer after the editor holds the primary "Save", the disabled secondary "Discard" and the muted note "Saved", and Tab goes Title, Text, Save', async ({
+// Started in group 2 of #119; task 6.1 added the tab order into the preview box.
+test('[web-content-items/R8-S1] With no unsaved changes the footer after the editor holds the primary "Save", the disabled secondary "Discard" and the muted note "Saved", and Tab goes Title, Text, Save, then into the preview box', async ({
   page,
 }) => {
+  // a text whose preview holds a link and a code block, a scroll region
+  const linked =
+    'Hello, see [the guide](https://example.com/guide).\n\n```\ncode\n```'
   for (const ui of ['en', 'ru'] as const) {
-    const editor = await openEditor(page, 1280, ui)
+    const editor = await openEditor(page, 1280, ui, linked)
     const bundle = ui === 'ru' ? ru : en
     const text = editor.getByRole('textbox', {
       name: bundle.items.theory.textLabel,
@@ -1522,6 +1572,11 @@ test('[web-content-items/R8-S1] With no unsaved changes the footer after the edi
         Boolean(el.querySelector('form')?.contains(document.activeElement)),
       ),
     ).toBe(false)
+    // then the links and scroll regions inside the "How students see it" box
+    const box = previewOf(page)
+    await expect(box.getByRole('link')).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(box.getByRole('group')).toBeFocused()
     await page.unrouteAll({ behavior: 'ignoreErrors' })
   }
 })
@@ -1721,8 +1776,8 @@ test('[web-content-items/R8-S11] "Keep editing" and Escape keep the changes with
   }
 })
 
-// Task 6.1 adds the preview check and covers R8-S12; task 3.1 added the next Save's version.
-test('[web-content-items/R8-S12] "Discard changes" returns the form to the saved version with focus on the Title field and sends nothing', async ({
+// Task 3.1 added the next Save's version; task 6.1 added the preview check.
+test('[web-content-items/R8-S12] "Discard changes" returns the form and the preview to the saved version with focus on the Title field and sends nothing', async ({
   page,
 }) => {
   const { bundle, editor, title, text, discard, note } = await openChanged(
@@ -1739,6 +1794,8 @@ test('[web-content-items/R8-S12] "Discard changes" returns the form to the saved
     })
   })
   const writes = trackWrites(page)
+  // (the preview has followed the typed text)
+  await expect(previewOf(page)).toHaveText('Hello!')
   await discard.click()
 
   await discardChangesOf(page, bundle).click()
@@ -1746,6 +1803,7 @@ test('[web-content-items/R8-S12] "Discard changes" returns the form to the saved
   await expect(dialogOf(page)).toHaveCount(0)
   await expect(title).toHaveValue('Greetings')
   await expect(text).toHaveValue('Hello')
+  await expect(previewOf(page)).toHaveText('Hello')
   await expect(note).toHaveText(bundle.items.editor.note.saved)
   await expect(discard).toBeDisabled()
   await expect(title).toBeFocused()
@@ -1833,7 +1891,8 @@ test('[web-content-items/R1-S16] While the id is unresolved and a part loads, th
   await expect(editor.getByRole('heading')).toHaveCount(0)
   release()
   await expect(editor.getByRole('heading', { level: 2 })).toHaveText('Theory')
-  await expect(editor.getByText('Late text')).toBeVisible()
+  // (#119: the text shows in the textarea and in the preview box; the box is checked)
+  await expect(previewOf(page).getByText('Late text')).toBeVisible()
 })
 
 test('[web-content-items/R1-S29] A found item is shown at once while another part still loads', async ({
@@ -1850,7 +1909,8 @@ test('[web-content-items/R1-S29] A found item is shown at once while another par
   })
   await page.goto('/teacher/courses/c1/lessons/l1?item=i2')
   const editor = pane(page)
-  await expect(editor.getByText('Found text')).toBeVisible()
+  // (#119: the text shows in the textarea and in the preview box; the box is checked)
+  await expect(previewOf(page).getByText('Found text')).toBeVisible()
   await expect(editor.getByText('Loading…')).toHaveCount(0)
   await expect(page).toHaveURL(/\?item=i2$/)
   release()
@@ -1918,6 +1978,11 @@ const threeItems = [
 // The pane in either UI language: the region named "Item" or «Элемент».
 const editorOf = (page: Page) =>
   page.getByRole('region', { name: /^(Item|Элемент)$/ })
+
+// The "How students see it" box of the pane: the element with the content language after the
+// block of its h3 (task 6.1 of #119).
+const previewOf = (page: Page) =>
+  editorOf(page).locator('div:has(> div > h3) > div[lang]')
 
 // The head's word buttons, not the buttons of the item's form below it.
 const headButtons = (page: Page) =>
@@ -2948,7 +3013,8 @@ test('[web-content-items/R2-S26] While a create runs every other request is igno
   await expect(pickerList(page)).toHaveCount(0)
   await expect(page).toHaveURL(/\?item=i3$/)
   await expect(rowsOf(page)).toHaveCount(3)
-  await expect(page.getByText('Theory text goes here.')).toHaveCount(2)
+  // the row, the textarea and the preview box (#119)
+  await expect(page.getByText('Theory text goes here.')).toHaveCount(3)
   await expect(rowsOf(page).nth(2)).toHaveAttribute('aria-current', 'true')
   await expect(dialogueRow(page)).not.toHaveAttribute('aria-current', 'true')
 
@@ -4851,7 +4917,7 @@ test('[web-content-items/R8-S4] Save with no unsaved changes still sends, and th
   })
 })
 
-// Task 6.1 adds the preview check of the fourth run and covers R8-S5.
+// Task 6.1 added the preview check of the fourth run.
 test('[web-content-items/R8-S5] A successful Save shows "Saved", announces "Changes saved." and puts focus back on "Save", or leaves it where the teacher moved it', async ({
   page,
 }) => {
@@ -4917,6 +4983,26 @@ test('[web-content-items/R8-S5] A successful Save shows "Saved", announces "Chan
     await expect(form.title, run.name).toHaveValue(title)
     await expect(form.text, run.name).toHaveValue(run.text)
     await expect(itemRow(page, 'i2'), run.name).toContainText(run.text)
+    // and in the fourth run the box (lang="ru") shows «Падежи: ёж и» with «ёж» in bold,
+    // followed by the drawn formula
+    if (run.ui === 'ru') {
+      const box = previewOf(page)
+      await expect(box, run.name).toHaveAttribute('lang', 'ru')
+      await expect(box.locator('p'), run.name).toContainText('Падежи: ёж и')
+      await expect(box.locator('p > strong'), run.name).toHaveText('ёж')
+      await expect(box.locator('p .katex'), run.name).toHaveCount(1)
+      expect(
+        await box.locator('p').evaluate((paragraph) => {
+          const strong = paragraph.querySelector('strong')!
+          const formula = paragraph.querySelector('.katex')!
+          return Boolean(
+            strong.compareDocumentPosition(formula) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+          )
+        }),
+        run.name,
+      ).toBe(true)
+    }
     // and the next Save sends the version 4
     await form.save.click()
     await expect.poll(() => server.saves.length).toBe(2)
@@ -5881,7 +5967,7 @@ test('[web-content-items/R8-S16] "Save again" and "Save" send the typed text wit
   expect(server.saves.at(-1)?.version).toBe(9)
 })
 
-// Task 6.1 adds the preview check (the preview shows the stored text) and covers R8-S17.
+// Task 6.1 added the preview check (the preview shows the stored text).
 test('[web-content-items/R8-S17] "Load saved version" asks "Discard changes?" first and then shows the stored title and text', async ({
   page,
 }) => {
@@ -5930,6 +6016,7 @@ test('[web-content-items/R8-S17] "Load saved version" asks "Discard changes?" fi
   await expect(dialog).toHaveCount(0)
   await expect(form.title).toHaveValue('Welcome')
   await expect(form.text).toHaveValue('Hello there')
+  await expect(previewOf(page)).toHaveText('Hello there')
   await expect(conflict.banner).toHaveCount(0)
   await expect(footerNote(page)).toHaveText(en.items.editor.note.saved)
   await expect(form.title).toBeFocused()
@@ -7221,4 +7308,152 @@ test('[web-content-items/R8-S35] Leaving while the list request after a conflict
   await expect(form.title).toHaveValue('Welcome')
   await expect(form.text).toHaveValue('Hello there')
   await expect(form.note).toHaveText(en.items.editor.note.saved)
+})
+
+// "How students see it" (task 6.1 of #119): the box and its pause.
+test('[web-content-items/R8-S29] The box under "How students see it" shows the text through the Theory View in the reading size, headings from level 4 and the formula drawn, and sends nothing', async ({
+  page,
+}) => {
+  const text = '# Greetings\n\n- one\n- two $x^2$'
+  for (const ui of ['en', 'ru'] as const) {
+    // given a selected theory item whose text holds a heading, a list and $x^2$, at 1280
+    const writes = trackWrites(page)
+    const requests: string[] = []
+    const editor = await openEditor(page, 1280, ui, text)
+    const bundle = ui === 'ru' ? ru : en
+    const box = previewOf(page)
+    await expect(box.locator('h4')).toHaveText('Greetings')
+    page.on('request', (request) => requests.push(request.url()))
+
+    // then the h3 "How students see it" is followed by the sunken box
+    const heading = editor.getByRole('heading', {
+      level: 3,
+      name: bundle.items.editor.preview.heading,
+    })
+    await expect(heading).toBeVisible()
+    const h = (await heading.boundingBox())!
+    const b = (await box.boundingBox())!
+    expect(b.y).toBeGreaterThanOrEqual(h.y + h.height)
+    expect(
+      await box.evaluate((el) => getComputedStyle(el).backgroundColor),
+    ).toBe(await tokenColour(page, '--color-surface-sunken'))
+    // and the box shows the text through the shared renderer in the reading size, the heading
+    // at level 4, the list and the drawn formula
+    const rendered = box.locator(':scope > [lang]')
+    expect(await rendered.evaluate((el) => getComputedStyle(el).fontSize)).toBe(
+      await tokenValue(page, '--text-reading').then(
+        (rem) => `${parseFloat(rem) * 16}px`,
+      ),
+    )
+    await expect(box.locator('h1, h2, h3, h5, h6')).toHaveCount(0)
+    await expect(box.locator('li')).toHaveText(['one', /^two/])
+    await expect(box.locator('li .katex')).toHaveCount(1)
+    await expect(box.locator('[data-formula] > span:not(.katex)')).toHaveCount(
+      0,
+    )
+    // and the box is not a live region, holds no field and sends no request
+    expect(
+      await box.evaluate((el) =>
+        Boolean(el.closest('[aria-live], [role="status"], [role="alert"]')),
+      ),
+    ).toBe(false)
+    await expect(box.locator('[aria-live], [role="status"]')).toHaveCount(0)
+    await expect(box.locator('input, textarea, select, button')).toHaveCount(0)
+    await box.click()
+    await page.waitForTimeout(400)
+    expect(writes).toEqual([])
+    expect(requests).toEqual([])
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  }
+})
+
+test('[web-content-items/R8-S30] The preview follows the typing about 300 ms after the last key, an unfinished formula shows as a broken one, and a blank text shows the muted line', async ({
+  page,
+}) => {
+  // given the item with the text "Hello" and focus in the textarea at its end
+  const open = async (ui: 'en' | 'ru' = 'en') => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    const editor = await openEditor(page, 1280, ui)
+    const bundle = ui === 'ru' ? ru : en
+    const text = editor.getByRole('textbox', {
+      name: bundle.items.theory.textLabel,
+      exact: true,
+    })
+    await expect(previewOf(page)).toHaveText('Hello')
+    await text.focus()
+    await text.press('End')
+    return { text, bundle, editor }
+  }
+  const { text } = await open()
+  // the times of the keys and of the changes in the box
+  await previewOf(page).evaluate((box) => {
+    const times = window as unknown as { keys: number[]; changes: number[] }
+    times.keys = []
+    times.changes = []
+    document.addEventListener('keydown', () =>
+      times.keys.push(performance.now()),
+    )
+    new MutationObserver(() => times.changes.push(performance.now())).observe(
+      box,
+      { subtree: true, childList: true, characterData: true },
+    )
+  })
+
+  // when the teacher types " **bold**" with one key every 50 ms and then stops
+  await page.keyboard.type(' **bo', { delay: 50 })
+  // then the box still shows "Hello" while the keys come
+  expect(await previewOf(page).textContent()).toBe('Hello')
+  await page.keyboard.type('ld**', { delay: 50 })
+  expect(await previewOf(page).textContent()).toBe('Hello')
+
+  // and about 300 ms after the last key it shows "Hello bold" with "bold" in bold, focus kept
+  await expect(previewOf(page).locator('strong')).toHaveText('bold')
+  await expect(previewOf(page)).toHaveText('Hello bold')
+  await expect(text).toBeFocused()
+  const pause = await page.evaluate(() => {
+    const { keys, changes } = window as unknown as {
+      keys: number[]
+      changes: number[]
+    }
+    return { last: keys[keys.length - 1], changes: [...changes] }
+  })
+  expect(pause.changes.length).toBeGreaterThan(0)
+  for (const change of pause.changes) {
+    expect(change - pause.last).toBeGreaterThanOrEqual(250)
+  }
+  expect(pause.changes[0] - pause.last).toBeLessThan(1000)
+
+  // and in a second run an unfinished formula shows, after the pause, as a formula that cannot
+  // be drawn (R5-S9), and the page, the textarea and the footer keep working
+  {
+    const { text, bundle, editor } = await open()
+    await page.keyboard.type(' $\\frac{1$', { delay: 50 })
+    const broken = previewOf(page).locator('[data-formula] > span:not(.katex)')
+    await expect(broken).toContainText('\\frac{1')
+    await expect(previewOf(page)).toContainText('Hello')
+    await expect(text).toBeFocused()
+    await page.keyboard.type('}')
+    await expect(text).toHaveValue('Hello $\\frac{1$}')
+    await expect(editor.locator('footer p')).toHaveText(
+      bundle.items.editor.note.unsaved,
+    )
+    await expect(
+      editor.getByRole('button', {
+        name: bundle.items.editor.save,
+        exact: true,
+      }),
+    ).toBeEnabled()
+  }
+
+  // and in a third run, in en and ru, an emptied textarea shows the muted line in the box
+  for (const ui of ['en', 'ru'] as const) {
+    const { text, bundle } = await open(ui)
+    await text.fill('')
+    const line = previewOf(page).getByText(bundle.items.editor.preview.empty)
+    await expect(line).toBeVisible()
+    expect(await line.evaluate((el) => getComputedStyle(el).color)).toBe(
+      await tokenColour(page, '--color-text-muted'),
+    )
+    await expect(line).toHaveAttribute('lang', ui)
+  }
 })

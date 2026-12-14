@@ -684,7 +684,7 @@ test('[web-content-items/R1-S27] At 1280 px and 1024 px the Russian page is reac
   await expect(
     page
       .getByRole('region', { name: ru.items.editor.label })
-      .getByRole('heading'),
+      .getByRole('heading', { level: 2 }),
   ).toBeVisible()
 
   const name = () =>

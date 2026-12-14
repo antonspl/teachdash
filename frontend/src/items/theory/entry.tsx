@@ -4,6 +4,7 @@ import { Content } from '../../ui/Content'
 import { TextArea } from '../../ui/TextArea'
 import type { EditorProps, ItemTypeEntry, ViewProps } from '../registry'
 import { firstLine, payloadText } from '../text'
+import styles from './entry.module.css'
 
 // The payload of a theory item: Markdown with `$…$` formulas (items R5). A student sees it
 // unchanged (student-content R3).
@@ -39,9 +40,21 @@ function TheoryEditor({
   )
 }
 
-// Placeholder until group 6 of #119 adds the line for a blank text.
+// The student's view of a theory item: the text through the shared renderer in the content
+// language, its headings from level 4 (under the preview's "How students see it", an h3).
+// A blank text, which the renderer would draw as nothing (R4-S10), shows a muted line in the
+// UI language instead, so the box never collapses to nothing (R8-S30).
 function TheoryView({ content, lang }: ViewProps<TheoryPayload, unknown>) {
-  return <Content text={content.text} lang={lang} headingLevel={4} />
+  const { t, i18n } = useTranslation()
+  const text = payloadText(content) ?? ''
+  if (text.trim() === '') {
+    return (
+      <p className={styles.empty} lang={i18n.resolvedLanguage ?? i18n.language}>
+        {t('items.editor.preview.empty')}
+      </p>
+    )
+  }
+  return <Content text={text} lang={lang} headingLevel={4} />
 }
 
 export const theoryEntry: ItemTypeEntry<TheoryPayload, TheoryPayload> = {
