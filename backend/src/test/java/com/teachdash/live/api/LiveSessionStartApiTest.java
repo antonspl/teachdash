@@ -5,23 +5,37 @@ import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.Callable;
+import java.time.Duration;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
+
+import javax.sql.DataSource;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
+import com.teachdash.answers.support.HeldLock;
 import com.teachdash.live.support.LiveSessionApiTest;
-import com.teachdash.support.Parallel;
 import com.teachdash.support.TestClient;
 
 import io.restassured.response.Response;
 
 class LiveSessionStartApiTest extends LiveSessionApiTest {
+
+	@Autowired
+	private DataSource dataSource;
 
 	@Test
 	@DisplayName("[live-lesson/R1-S1] Start a session on an English lesson with two students")
@@ -31,6 +45,8 @@ class LiveSessionStartApiTest extends LiveSessionApiTest {
 		Teaching english = teaching(teacherA, "English B1", "Past simple");
 		UUID boris = openStudent(english, "Boris", "boris@example.com");
 		UUID anna = openStudent(english, "anna", "anna@example.com");
+		UUID part = createPart(teacherA, english.lesson(), "Part one", 1);
+		createItem(teacherA, part, "gap_fill", "{}", 1);
 		TestClient client = loggedInAs("a@example.com");
 		Instant now = Instant.now(clock);
 
@@ -45,7 +61,8 @@ class LiveSessionStartApiTest extends LiveSessionApiTest {
 				() -> assertEquals(1, countSessions()),
 				() -> assertEquals(2, countParticipants()),
 				() -> assertEquals(1, countRows("lessons")),
-				() -> assertEquals(0, countRows("parts")));
+				() -> assertEquals(1, countRows("parts")),
+				() -> assertEquals(1, countRows("items")));
 	}
 
 	@Test
@@ -249,13 +266,28 @@ class LiveSessionStartApiTest extends LiveSessionApiTest {
 		TestClient first = loggedInAs("a@example.com");
 		TestClient second = first.snapshot();
 
-		// when teacher A sends two starts with the same body at the same time
-		List<Callable<Response>> calls = List.of(
-				() -> start(first, english.course(), english.lesson(), anna),
-				() -> start(second, english.course(), english.lesson(), anna));
-		List<Response> responses = Parallel.run(calls);
+		// when the test holds teacher A's users row FOR UPDATE, teacher A sends two starts with the same body, and the test releases the lock after seeing both wait
+		ExecutorService pool = Executors.newFixedThreadPool(2);
+		Set<Integer> waiting = new HashSet<>();
+		boolean[] seenWaiting = new boolean[2];
+		Response firstResponse;
+		Response secondResponse;
+		try (HeldLock lock = new HeldLock(dataSource, "select 1 from users where id = ? for update", teacherA)) {
+			Future<Response> firstRequest = pool.submit(() -> start(first, english.course(), english.lesson(), anna));
+			seenWaiting[0] = awaitWaiter(lock, waiting, firstRequest);
+			Future<Response> secondRequest = pool.submit(() -> start(second, english.course(), english.lesson(), anna));
+			seenWaiting[1] = awaitWaiter(lock, waiting, secondRequest);
+			lock.release();
+			firstResponse = firstRequest.get(30, TimeUnit.SECONDS);
+			secondResponse = secondRequest.get(30, TimeUnit.SECONDS);
+		}
+		finally {
+			pool.shutdownNow();
+		}
+		List<Response> responses = List.of(firstResponse, secondResponse);
 
-		// then one response is 201 and the other is 409 LIVE_SESSION_ACTIVE, none is a 500
+		// then both starts were seen waiting behind the lock, one response is 201 and the other is 409 LIVE_SESSION_ACTIVE, none is a 500
+		assertTrue(seenWaiting[0] && seenWaiting[1], "both starts wait behind the users row lock of the teacher");
 		List<Integer> statuses = responses.stream().map(Response::statusCode).sorted().toList();
 		assertEquals(List.of(201, 409), statuses);
 		Response conflict = responses.stream().filter(r -> r.statusCode() == 409).findFirst().orElseThrow();
@@ -331,5 +363,23 @@ class LiveSessionStartApiTest extends LiveSessionApiTest {
 		assertConflict(conflict, "LIVE_SESSION_ACTIVE");
 		// and no new session is stored
 		assertEquals(List.of(active), readSessions().stream().map(SessionRow::id).toList());
+	}
+
+	/** True when a new backend is seen waiting behind the lock; false when the request ends first or the limit passes. */
+	private boolean awaitWaiter(HeldLock lock, Set<Integer> known, Future<Response> request) {
+		long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+		while (System.nanoTime() < deadline) {
+			Set<Integer> now = lock.waiters(jdbc);
+			now.removeAll(known);
+			if (!now.isEmpty()) {
+				known.addAll(now);
+				return true;
+			}
+			if (request.isDone()) {
+				return false;
+			}
+			LockSupport.parkNanos(Duration.ofMillis(5).toNanos());
+		}
+		return false;
 	}
 }
