@@ -3,6 +3,7 @@
 # editing, and the branch guard. Needs no network and no gh login.
 # Usage: scripts/flow/test
 set -uo pipefail
+export FLOW_RETRY_SLEEP=0
 
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=lib.sh
@@ -102,7 +103,7 @@ printf '#!/bin/sh\necho "gh: not logged in" >&2\nexit 1\n' >"$work/fakebin/gh"
 chmod +x "$work/fakebin/gh"
 actual=$(PATH="$work/fakebin:$PATH" "$here/gate-status" 2>&1)
 code=$?
-check "gate-status fails when gh fails" 1 "$code"
+check "gate-status exits 3 RETRY when gh keeps failing" 3 "$code"
 check "gate-status says it could not read the PR" 1 "$(printf '%s\n' "$actual" | grep -c 'could not read the pull request')"
 
 # Branch sync fixtures: a local bare repository as the remote, no network.
@@ -200,7 +201,7 @@ code:  no approving comment; box not ticked" "$actual"
   mkdir -p "$work/nogit"
   check "gate-status branch line: not a git checkout" "branch: unknown (not a git checkout)" "$(gs "$work/nogit")"
   FAIL_REVIEWS=1 GH_LOG=$work/ghlog GH_FIX=$work/ghfix PATH="$work/fakebin:$PATH" "$here/gate-status" 7 >/dev/null 2>&1
-  check "gate-status fails when the reviews call fails" 1 $?
+  check "gate-status exits 3 RETRY when the reviews call keeps failing" 3 $?
 fi
 
 # change-start: refuses a dirty tree, and removes its branch when openspec fails.
@@ -1017,7 +1018,7 @@ SH
   touch "$gc_fix/fail-reviews"
   gc_report reviewer 1 "$ra_range" 'Red: 3 failing, all new' "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
-  check "gate-check: a gate-status failure at the tests gate fails" 1 "$(gc_has 'FAIL could not read the gate status' "$out")"
+  check "gate-check: a gate-status failure at the tests gate is a RETRY" 1 "$(gc_has 'RETRY could not read the gate status' "$out")"
   check "gate-check: a gate-status failure at the tests gate does not pass" 0 "$(gc_has 'gate-check tests: PASSED' "$out")"
   rm -f "$gc_fix/fail-reviews"
   gc_pr_body ''
@@ -2099,9 +2100,9 @@ if [ "$have_jq" = 1 ]; then
   # A gh failure stops the gate with a message, never a pass.
   : >"$gc_fix/fail-run-list"
   out=$(ci_code)
-  check "ci reader: a gh failure says so" 1 "$(gc_has 'could not read the CI runs' "$out")"
-  check "ci reader: a gh failure fails the gate" 1 "$(gc_has 'FAIL could not read the CI checks' "$out")"
-  check "ci reader: a gh failure exits 1" 1 "$(gc_has 'rc=1$' "$out")"
+  check "ci reader: a gh failure says so on each of the three tries" 3 "$(gc_has 'could not read the CI runs' "$out")"
+  check "ci reader: a gh failure is a RETRY" 1 "$(gc_has 'RETRY could not read the CI checks' "$out")"
+  check "ci reader: a gh failure exits 3" 1 "$(gc_has 'rc=3$' "$out")"
   ci_clean
 
   # Re-approval: the approval is older than the latest request and the box is ticked.
@@ -2209,6 +2210,345 @@ rc=0" "$out"
   check "gate-check archived: a later commit that changes code fails" 1 "$(gc_has 'FAIL commits after the last code request .* touch other files: f.txt' "$out")"
   out=$(cd "$gc" && "$here/gate-request" archived abc1234..def5678 2>&1)
   check "gate-request refuses the archived gate" 1 "$(gc_has 'the archived gate has no request' "$out")"
+
+  # --- workflow-fewer-rounds, A5 (#637): skip_specs waives the tests-gate demand for a backend
+  # diff that stays out of backend/src/main and frontend/src. The archived folder is read.
+  a5_arch=$(git -C "$gc" rev-parse HEAD~1)
+  git -C "$gc" reset -q --hard "$a5_arch"
+  git -C "$gc" push -q -f origin chg 2>/dev/null
+  mkdir -p "$gc/backend/src/test"
+  echo t >"$gc/backend/src/test/ATest.java"
+  git -C "$gc" add backend/src/test/ATest.java
+  gitc -C "$gc" commit -q -m "backend test edit"
+  git -C "$gc" push -q origin chg 2>/dev/null
+  ar_reset
+  ar_comments "$(git -C "$gc" rev-parse HEAD)"
+  out=$(gc_run archived)
+  check "skip_specs: a backend test edit without skip_specs still needs the tests gate" 1 "$(gc_has 'FAIL tests gate is not approved' "$out")"
+  echo 'skip_specs: true' >"$gc/openspec/changes/archive/2026-12-07-chg/.openspec.yaml"
+  git -C "$gc" add -f openspec/changes/archive/2026-12-07-chg/.openspec.yaml
+  gitc -C "$gc" commit -q -m "skip_specs"
+  git -C "$gc" push -q origin chg 2>/dev/null
+  ar_comments "$(git -C "$gc" rev-parse HEAD)"
+  out=$(gc_run archived)
+  check "skip_specs tooling change with backend test edit needs no tests gate" 0 "$(gc_has 'FAIL tests gate' "$out")"
+  check "archived folder read: skip_specs in the archived .openspec.yaml waives it" 1 "$(gc_has '^ok   skip_specs tooling change' "$out")"
+  check "skip_specs tooling change with backend test edit passes the archived gate" 1 "$(gc_has 'gate-check archived: PASSED' "$out")"
+  mkdir -p "$gc/backend/src/main"
+  echo prod >"$gc/backend/src/main/M.java"
+  git -C "$gc" add backend/src/main/M.java
+  gitc -C "$gc" commit -q -m "production edit"
+  git -C "$gc" push -q origin chg 2>/dev/null
+  ar_comments "$(git -C "$gc" rev-parse HEAD)"
+  out=$(gc_run archived)
+  check "skip_specs with backend/src/main still needs it" 1 "$(gc_has 'FAIL tests gate is not approved' "$out")"
+  git -C "$gc" reset -q --hard "$a5_arch"
+  git -C "$gc" push -q -f origin chg 2>/dev/null
+
+  # --- workflow-fewer-rounds, A1-A3 and E1 on a fresh repository (the helpers read $gc, $gc_base, $rep).
+  wf_saved_gc=$gc
+  wf_saved_base=$gc_base
+  wf_saved_rep=$rep
+  wfr=$work/wf-remote.git
+  git init -q --bare -b main "$wfr"
+  gc=$work/wf
+  git clone -q "$wfr" "$gc" 2>/dev/null
+  gitc -C "$gc" commit -q --allow-empty -m base
+  git -C "$gc" push -q origin main 2>/dev/null
+  git -C "$gc" checkout -q -b chg
+  mkdir -p "$gc/backend/src/test" "$gc/.agents/reports/chg" "$gc/openspec/changes/chg"
+  gc_base=$(git -C "$gc" rev-parse main)
+  rep=$gc/.agents/reports/chg
+  wf_foo() { # <variant>: prints a FooTest.java
+    case $1 in
+      base) printf 'class FooTest {\n    // keep this\n    @Test void a() {\n        assertEquals(1, compute(2,\n            3));\n    }\n}\n' ;;
+      fmt) printf 'class FooTest {\n  // keep this\n  @Test void a() {\n    assertEquals(1, compute(2, 3));\n  }\n}\n' ;;
+      token) printf 'class FooTest {\n  // keep this\n  @Test void a() {\n    assertEquals(1, compute(2, 4));\n  }\n}\n' ;;
+      joined) printf 'class FooTest {\n    // keep this @Test void a() {\n        assertEquals(1, compute(2,\n            3));\n    }\n}\n' ;;
+      *) printf 'class FooTest {\n    // %s\n}\n' "$1" ;;
+    esac
+  }
+  wf_foo base >"$gc/backend/src/test/FooTest.java"
+  echo 'proposal 0' >"$gc/openspec/changes/chg/proposal.md"
+  echo 'design 0' >"$gc/openspec/changes/chg/design.md"
+  git -C "$gc" add backend/src/test/FooTest.java openspec/changes/chg
+  gitc -C "$gc" commit -q -m "tests approved"
+  git -C "$gc" push -q -u origin chg 2>/dev/null
+  wf_s0=$(git -C "$gc" rev-parse HEAD)
+  wf_commit() { # <message> <add-path>...: commits what is already written and pushes
+    local msg=$1
+    shift
+    git -C "$gc" add -f "$@"
+    gitc -C "$gc" commit -q -m "$msg"
+    git -C "$gc" push -q origin chg 2>/dev/null
+  }
+  wf_reset() {
+    git -C "$gc" reset -q --hard "$wf_s0"
+    git -C "$gc" push -q -f origin chg 2>/dev/null
+    git -C "$gc" clean -qfd -e .agents
+    rm -f "${rep:?}"/*.md
+    printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" "approved: tests: approved ${gc_base:0:7}..${wf_s0:0:7} 2026-12-01" >"$gc_state"
+    printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"%s"}\n' "$ga_boxes" >"$gc_fix/pr.json"
+    : >"$gc_fix/posted.log"
+    echo "$gc_ci_ok" >"$gc_fix/checks.json"
+  }
+  # wf_requests <a..b>...: the Tests requests in this order, one minute apart.
+  wf_requests() {
+    local i=0 r out="" sep=""
+    for r in "$@"; do
+      i=$((i + 1))
+      out="$out$sep"'{"user":{"login":"alice"},"created_at":"2026-12-01T10:0'"$i"':00Z","body":"<!-- flow --> Tests gate: please review `'"$r"'`"}'
+      sep=,
+    done
+    printf '[%s]\n' "$out" >"$gc_fix/comments.json"
+  }
+  wf_range() { printf '%s..%s' "${1:0:7}" "${2:0:7}"; }
+  wf_rep() { gc_report reviewer 1 "$@" "$gc_src"; }
+  wf_h() { git -C "$gc" rev-parse HEAD; }
+  ra_text='tests changed after pass 2'
+
+  # A1: the change's own proposal and design in a tests re-approval range.
+  wf_reset
+  wf_foo t1 >"$gc/backend/src/test/FooTest.java"
+  echo 'proposal 1' >"$gc/openspec/changes/chg/proposal.md"
+  echo 'design 1' >"$gc/openspec/changes/chg/design.md"
+  wf_commit "test and spec change" backend/src/test/FooTest.java openspec/changes/chg
+  wf_r=$(wf_range "$wf_s0" "$(wf_h)")
+  wf_requests "$wf_r"
+  wf_rep "$wf_r" "Reapproval: $ra_text"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "tests re-approval allows proposal/design edit" 1 "$(gc_has '^ok   re-approval$' "$out")"
+  wf_reset
+  wf_foo t1 >"$gc/backend/src/test/FooTest.java"
+  mkdir -p "$gc/openspec/changes/archive/2026-12-14-chg"
+  echo 'p' >"$gc/openspec/changes/archive/2026-12-14-chg/proposal.md"
+  echo 'd' >"$gc/openspec/changes/archive/2026-12-14-chg/design.md"
+  wf_commit "test and archived spec files" backend/src/test/FooTest.java openspec/changes/archive
+  wf_r=$(wf_range "$wf_s0" "$(wf_h)")
+  wf_requests "$wf_r"
+  wf_rep "$wf_r" "Reapproval: $ra_text"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "archived path form passes" 1 "$(gc_has '^ok   re-approval$' "$out")"
+  wf_reset
+  wf_foo t1 >"$gc/backend/src/test/FooTest.java"
+  mkdir -p "$gc/openspec/changes/other"
+  echo 'p' >"$gc/openspec/changes/other/proposal.md"
+  wf_commit "test and another change's proposal" backend/src/test/FooTest.java openspec/changes/other
+  wf_r=$(wf_range "$wf_s0" "$(wf_h)")
+  wf_requests "$wf_r"
+  wf_rep "$wf_r" "Reapproval: $ra_text"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "another change's proposal edit still fails" 1 "$(gc_has 'FAIL re-approval: .*outside backend/src/test/.*openspec/changes/other/proposal.md' "$out")"
+  wf_reset
+  wf_foo t1 >"$gc/backend/src/test/FooTest.java"
+  mkdir -p "$gc/backend/src/main"
+  echo prod >"$gc/backend/src/main/Prod.java"
+  wf_commit "test and production" backend/src/test/FooTest.java backend/src/main/Prod.java
+  wf_r=$(wf_range "$wf_s0" "$(wf_h)")
+  wf_requests "$wf_r"
+  wf_rep "$wf_r" "Reapproval: $ra_text"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "production file still fails" 1 "$(gc_has 'FAIL re-approval: .*outside backend/src/test/.*backend/src/main/Prod.java' "$out")"
+
+  # A2: one approval over several test commits.
+  wf_reset
+  wf_foo t1 >"$gc/backend/src/test/FooTest.java"
+  wf_commit "round 1" backend/src/test/FooTest.java
+  wf_x1=$(wf_h)
+  wf_foo t2 >"$gc/backend/src/test/FooTest.java"
+  echo 'proposal 2' >"$gc/openspec/changes/chg/proposal.md"
+  wf_commit "round 2" backend/src/test/FooTest.java openspec/changes/chg/proposal.md
+  wf_x2=$(wf_h)
+  wf_requests "$(wf_range "$wf_s0" "$wf_x1")" "$(wf_range "$wf_x1" "$wf_x2")"
+  wf_rep "$(wf_range "$wf_x1" "$wf_x2")" "Reapproval: $ra_text"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "tests re-approval chains two rounds" 1 "$(gc_has 'ok   tests union .*2 requests' "$out")"
+  check "tests re-approval chains two rounds: passes" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  out=$(ga_run tests "$rep/reviewer-1.md")
+  check "tests re-approval chains two rounds: gate-approve approves" 1 "$(gc_has 'PR #7: tests approved' "$out")"
+  check "tests re-approval chains two rounds: the log holds S..HEAD" 1 "$(state_get "$gc_state" 7 approved | grep -c "tests: approved ${wf_s0:0:7}\.\.${wf_x2:0:7} 20[0-9-]*\$")"
+  out=$(cd "$gc" && GH_FIX=$gc_fix PATH="$work/fakegc:$PATH" "$here/gate-status" 7 2>&1)
+  check "gate-status shows no STALE after the union" 0 "$(gc_has '^tests:.*STALE' "$out")"
+  jq '. + [{"user":{"login":"alice"},"created_at":"2099-01-01T00:00:00Z","body":"<!-- flow --> Tests gate: please review `abc1234..def5678`"}]' "$gc_fix/comments.json" >"$work/wf-c.json" && mv "$work/wf-c.json" "$gc_fix/comments.json"
+  out=$(cd "$gc" && GH_FIX=$gc_fix PATH="$work/fakegc:$PATH" "$here/gate-status" 7 2>&1)
+  check "gate-status shows STALE for a later request" 1 "$(gc_has '^tests:.*STALE' "$out")"
+
+  wf_reset
+  wf_foo t1 >"$gc/backend/src/test/FooTest.java"
+  wf_commit "round 1" backend/src/test/FooTest.java
+  wf_x1=$(wf_h)
+  wf_foo t2 >"$gc/backend/src/test/FooTest.java"
+  wf_commit "unreviewed" backend/src/test/FooTest.java
+  wf_x2=$(wf_h)
+  wf_foo t3 >"$gc/backend/src/test/FooTest.java"
+  wf_commit "round 2" backend/src/test/FooTest.java
+  wf_x3=$(wf_h)
+  wf_requests "$(wf_range "$wf_s0" "$wf_x1")" "$(wf_range "$wf_x2" "$wf_x3")"
+  wf_rep "$(wf_range "$wf_x2" "$wf_x3")" "Reapproval: $ra_text"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "gap in the chain refused" 1 "$(gc_has 'FAIL tests union .*gap in the chain' "$out")"
+
+  # No earlier approval: the chain starts at the oldest Tests request; two rounds of new tests take red.
+  wf_reset
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" >"$gc_state"
+  wf_foo n1 >"$gc/backend/src/test/NewTest.java"
+  wf_commit "new test 1" backend/src/test/NewTest.java
+  wf_x1=$(wf_h)
+  wf_foo n2 >"$gc/backend/src/test/NewTest.java"
+  wf_foo n3 >"$gc/backend/src/test/Other2Test.java"
+  wf_commit "new test 2" backend/src/test/NewTest.java backend/src/test/Other2Test.java
+  wf_x2=$(wf_h)
+  wf_requests "$(wf_range "$wf_s0" "$wf_x1")" "$(wf_range "$wf_x1" "$wf_x2")"
+  gc_report reviewer 1 "$(wf_range "$wf_x1" "$wf_x2")" 'Red: 2 failing, all new' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "no earlier approval starts the chain at the oldest Tests request comment" 1 "$(gc_has "ok   tests union ${wf_s0:0:7}\.\.${wf_x2:0:7} " "$out")"
+  check "no earlier approval chain passes with red" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+
+  # S not an ancestor of the head (after a rebase): fall back to the oldest request start.
+  wf_reset
+  wf_foo t1 >"$gc/backend/src/test/FooTest.java"
+  wf_commit "round 1" backend/src/test/FooTest.java
+  wf_x1=$(wf_h)
+  wf_foo t2 >"$gc/backend/src/test/FooTest.java"
+  wf_commit "round 2" backend/src/test/FooTest.java
+  wf_x2=$(wf_h)
+  wf_orphan=$(git -C "$gc" commit-tree -m orphan "$wf_s0^{tree}")
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" "approved: tests: approved ${gc_base:0:7}..${wf_orphan:0:7} 2026-12-01" >"$gc_state"
+  wf_requests "$(wf_range "$wf_s0" "$wf_x1")" "$(wf_range "$wf_x1" "$wf_x2")"
+  wf_rep "$(wf_range "$wf_x1" "$wf_x2")" "Reapproval: $ra_text"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "S not an ancestor falls back" 1 "$(gc_has "ok   tests union ${wf_s0:0:7}\.\.${wf_x2:0:7} " "$out")"
+
+  # A union that both adds a test file and modifies an earlier one is refused.
+  wf_reset
+  wf_foo t1 >"$gc/backend/src/test/FooTest.java"
+  wf_commit "modify" backend/src/test/FooTest.java
+  wf_x1=$(wf_h)
+  wf_foo n1 >"$gc/backend/src/test/NewTest.java"
+  wf_commit "add" backend/src/test/NewTest.java
+  wf_x2=$(wf_h)
+  wf_requests "$(wf_range "$wf_s0" "$wf_x1")" "$(wf_range "$wf_x1" "$wf_x2")"
+  wf_rep "$(wf_range "$wf_x1" "$wf_x2")" "Reapproval: $ra_text"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "mixed new and modified tests refused" 1 "$(gc_has 'FAIL tests union .*mixed new and modified tests: request them separately' "$out")"
+
+  # A3: a range that only changes white space in test files needs no report.
+  wf_reset
+  wf_foo fmt >"$gc/backend/src/test/FooTest.java"
+  wf_commit "format" backend/src/test/FooTest.java
+  wf_r=$(wf_range "$wf_s0" "$(wf_h)")
+  wf_requests "$wf_r"
+  out=$(gc_run tests)
+  check "whitespace-only range passes" 1 "$(gc_has "^CHECK diff ${wf_s0:0:7}\.\.$(wf_h | cut -c1-7) \(whitespace only\)" "$out")"
+  check "whitespace-only range exits 2 (a CHECK diff)" 1 "$(gc_has 'rc=2$' "$out")"
+  out=$(ga_run tests)
+  check "whitespace-only range needs the diff range named" 1 "$(gc_has 'a CHECK diff is left' "$out")"
+  out=$(ga_run tests --diff-checked "${wf_s0:0:7}..$(wf_h | cut -c1-7)")
+  check "whitespace-only range is approved with --diff-checked and zero reports" 1 "$(gc_has 'PR #7: tests approved' "$out")"
+  wf_reset
+  wf_foo token >"$gc/backend/src/test/FooTest.java"
+  wf_commit "token change" backend/src/test/FooTest.java
+  wf_requests "$(wf_range "$wf_s0" "$(wf_h)")"
+  out=$(gc_run tests)
+  check "token change falls to the normal path" 0 "$(gc_has 'whitespace only' "$out")"
+  check "token change falls to the normal path: no report fails" 1 "$(gc_has 'FAIL no report of reviewer' "$out")"
+  wf_reset
+  wf_foo joined >"$gc/backend/src/test/FooTest.java"
+  wf_commit "join a comment line" backend/src/test/FooTest.java
+  wf_requests "$(wf_range "$wf_s0" "$(wf_h)")"
+  out=$(gc_run tests)
+  check "comment line joined with the next line is refused" 0 "$(gc_has 'whitespace only' "$out")"
+  wf_reset
+  wf_foo fmt >"$gc/backend/src/test/FooTest.java"
+  mkdir -p "$gc/backend/src/main"
+  echo prod >"$gc/backend/src/main/Prod.java"
+  wf_commit "format and production" backend/src/test/FooTest.java backend/src/main/Prod.java
+  wf_requests "$(wf_range "$wf_s0" "$(wf_h)")"
+  out=$(gc_run tests)
+  check "production file in the range falls to the normal path" 0 "$(gc_has 'whitespace only' "$out")"
+  # The 150-line cap: a big whitespace-only range passes with --diff-checked.
+  wf_reset
+  for wf_i in $(seq 1 100); do printf 'class B%s {\n    int x%s;\n}\n' "$wf_i" "$wf_i"; done >"$gc/backend/src/test/BigTest.java"
+  wf_commit "big file" backend/src/test/BigTest.java
+  wf_s0=$(wf_h)
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" "approved: tests: approved ${gc_base:0:7}..${wf_s0:0:7} 2026-12-01" >"$gc_state"
+  for wf_i in $(seq 1 100); do printf 'class B%s {\n  int x%s;\n}\n' "$wf_i" "$wf_i"; done >"$gc/backend/src/test/BigTest.java"
+  wf_commit "reindent" backend/src/test/BigTest.java
+  wf_requests "$(wf_range "$wf_s0" "$(wf_h)")"
+  out=$(ga_run tests --diff-checked "${wf_s0:0:7}..$(wf_h | cut -c1-7)")
+  check "150-line cap skipped only for the whitespace tag" 1 "$(gc_has 'PR #7: tests approved' "$out")"
+  check "150-line cap skipped: the diff is over 150 lines" 1 "$([ "$(git -C "$gc" diff --numstat "$wf_s0" HEAD | awk '{ s += $1 + $2 } END { print s }')" -gt 150 ] && echo 1 || echo 0)"
+
+  # E1: gh reads are retried, writes never. A fake gh that fails the first `pr view`, or all of them.
+  mkdir -p "$work/fakeflaky"
+  cat >"$work/fakeflaky/gh" <<SH
+#!/bin/sh
+case "\$*" in
+  "pr view"*)
+    if [ -f "\$GH_FIX/flaky-once" ]; then rm -f "\$GH_FIX/flaky-once"; echo "gh: boom" >&2; exit 1; fi
+    if [ -f "\$GH_FIX/fail-pr" ]; then echo "gh: down" >&2; exit 1; fi
+    ;;
+  "pr edit"*)
+    echo edit >>"\$GH_FIX/edit-calls.log"
+    echo "gh: edit failed" >&2
+    exit 1
+    ;;
+esac
+exec "$work/fakegc/gh" "\$@"
+SH
+  chmod +x "$work/fakeflaky/gh"
+  fl_run() {
+    local out cmd=$1
+    shift
+    out=$(cd "$gc" && GH_FIX=$gc_fix FLOW_CI_WAIT=0 FLOW_STATE_FILE=$gc_state PATH="$work/fakeflaky:$PATH" "$here/$cmd" "$@" 2>&1)
+    printf '%s\nrc=%s' "$out" "$?"
+  }
+  wf_reset
+  gc_requests "$(wf_h)"
+  gc_report spec-critic 1 "$(wf_h)" 'F1 (low, issue) fine' "$gc_src"
+  touch "$gc_fix/flaky-once"
+  out=$(fl_run gate-check spec "$rep/spec-critic-1.md")
+  check "gh read fails once then passes" 1 "$(gc_has 'gate-check spec: PASSED' "$out")"
+  check "gh read fails once then passes: no RETRY line" 0 "$(gc_has '^RETRY' "$out")"
+  touch "$gc_fix/fail-pr"
+  out=$(fl_run gate-check spec "$rep/spec-critic-1.md")
+  check "persistent failure exits 3 RETRY" 1 "$(gc_has '^RETRY could not read the pull request' "$out")"
+  check "persistent failure exits 3 RETRY: exit code" 1 "$(gc_has 'rc=3$' "$out")"
+  rm -f "$gc_fix/fail-pr"
+  # A real FAIL wins over an unreadable read: the tests gate with no red and a gate-status that fails.
+  wf_reset
+  wf_foo n1 >"$gc/backend/src/test/NewTest.java"
+  wf_commit "new test" backend/src/test/NewTest.java
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" >"$gc_state"
+  wf_requests "$(wf_range "$wf_s0" "$(wf_h)")"
+  wf_rep "$(wf_h)"
+  touch "$gc_fix/fail-reviews"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "real FAIL wins over RETRY" 1 "$(gc_has 'rc=1$' "$out")"
+  check "real FAIL wins over RETRY: the FAIL is printed" 1 "$(gc_has 'FAIL no report has a red proof' "$out")"
+  check "real FAIL wins over RETRY: the RETRY is printed too" 1 "$(gc_has '^RETRY could not read the gate status' "$out")"
+  rm -f "$gc_fix/fail-reviews"
+  # A write is not retried: the fake `gh pr edit` fails, and it was called once.
+  wf_reset
+  gc_requests "$(wf_h)"
+  gc_report spec-critic 1 "$(wf_h)" 'F1 (low, issue) fine' "$gc_src"
+  rm -f "$gc_fix/edit-calls.log"
+  out=$(fl_run gate-approve spec "$rep/spec-critic-1.md")
+  check "write is not retried" 1 "$(wc -l <"$gc_fix/edit-calls.log" | tr -d ' ')"
+  check "write is not retried: the box failure is reported" 1 "$(gc_has 'the approval comment was posted but the box was not ticked' "$out")"
+  # CI running exit 3 carries no RETRY line, so the three-run cap of the role text does not count it.
+  wf_reset
+  gc_requests "$(wf_h)"
+  gc_report code-gate-reviewer 1 "$(wf_h)" "$gc_src"
+  printf '[{"name":"backend","bucket":"pass"},{"name":"ci-ok","bucket":"pending"}]\n' >"$gc_fix/checks.json"
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "CI running exit 3 is not counted by the three-run cap" 1 "$(gc_has 'rc=3$' "$out")"
+  check "CI running exit 3 is not counted by the three-run cap: no RETRY line" 0 "$(gc_has '^RETRY' "$out")"
+  echo "$gc_ci_ok" >"$gc_fix/checks.json"
+
+  gc=$wf_saved_gc
+  gc_base=$wf_saved_base
+  rep=$wf_saved_rep
 fi
 
 # State files written by hand: bullets, #, spaces and capital letters.

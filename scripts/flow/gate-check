@@ -35,7 +35,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 [ $# -ge 1 ] || die "usage: gate-check <spec|tests|code> <report-file>... | gate-check archived"
 gate=$1
 shift
-[ "$gate" = archived ] || [ $# -ge 1 ] || die "usage: gate-check <spec|tests|code> <report-file>..."
+[ "$gate" = archived ] || [ "$gate" = tests ] || [ $# -ge 1 ] || die "usage: gate-check <spec|tests|code> <report-file>..."
 label=$(gate_label "$gate")
 max_fix_lines=150
 
@@ -44,8 +44,8 @@ guard_synced >/dev/null
 head=$(git rev-parse HEAD)
 top=$(git rev-parse --show-toplevel)
 state_file=${FLOW_STATE_FILE:-$top/.agents/reports/orchestrator-state.md}
-pr=$(gh pr view --json number --jq .number) || die "could not read the pull request"
-body=$(gh pr view "$pr" --json body --jq .body) || die "could not read the PR description"
+pr=$(retry gh pr view --json number --jq .number) || retry_exit "the pull request"
+body=$(retry gh pr view "$pr" --json body --jq .body) || retry_exit "the PR description"
 issue=""
 rx_issue='Closes #([0-9]+)'
 [[ $body =~ $rx_issue ]] && issue=${BASH_REMATCH[1]}
@@ -54,6 +54,7 @@ errf=$(mktemp) || die "could not create a temporary file"
 trap 'rm -f "$errf"' EXIT
 fails=0
 check_diff=0
+unreadable=0
 pass() { printf 'ok   %s\n' "$*"; }
 fail() {
   printf 'FAIL %s\n' "$*"
@@ -62,11 +63,14 @@ fail() {
 warn() { printf 'WARN %s\n' "$*"; }
 
 # (1) The latest request and its range.
-requests=$(gh api --paginate "repos/{owner}/{repo}/issues/$pr/comments" \
+requests=$(retry gh api --paginate "repos/{owner}/{repo}/issues/$pr/comments" \
   --jq ".[] | select((.body // \"\") | startswith(\"$MARKER\")) | .created_at + \"\\t\" + (.body | split(\"\\n\")[0])") ||
-  die "could not read the PR comments"
+  retry_exit "the PR comments"
 range_re='([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})'
 range_ok=0
+req_a=""
+req_b=""
+range_end=""
 if [ "$gate" != archived ]; then
   request=$(printf '%s\n' "$requests" | grep -F "$label gate: please review" | sort | tail -n 1 || true)
   if [[ $request =~ $range_re ]]; then
@@ -84,6 +88,113 @@ if [ "$gate" != archived ]; then
   fi
   if [ "$range_ok" = 0 ] && "$here/gate-status" "$pr" 2>/dev/null | grep "^$gate:" | grep -q STALE; then
     fail "gate-status says STALE for $gate"
+  fi
+fi
+
+# (1b) The tests gate: the earlier approval, the union of the Tests requests since the last logged
+# approval (A2: one approval over several test commits) and a range that only changes whitespace
+# in test files (A3: needs no report).
+earlier_approval=0
+req_a_full=$(git rev-parse --verify -q "${req_a:-none}^{commit}" 2>/dev/null || true)
+span_a=$req_a_full
+union_n=0
+union_s=""
+union_bad=""
+ws_only=0
+reviewed_heads=""
+
+# whitespace_only <a> <b>: every changed file is a modified backend/src/test/**/*.java whose text
+# is the same once all white space is removed, and whose comment lines (a line with //, /* or */,
+# white space removed) are the same list, so no line is commented out or joined into a comment.
+whitespace_only() {
+  local a=$1 b=$2 files st f
+  files=$(git diff --name-status --no-renames "$a" "$b") || return 1
+  [ -n "$files" ] || return 1
+  while IFS=$'\t' read -r st f; do
+    [ "$st" = M ] || return 1
+    [[ $f =~ ^backend/src/test/.*\.java$ ]] || return 1
+    cmp -s <(git show "$a:$f" | LC_ALL=C tr -d ' \t\r\n') <(git show "$b:$f" | LC_ALL=C tr -d ' \t\r\n') || return 1
+    cmp -s <(git show "$a:$f" | LC_ALL=C grep -aE '//|/\*|\*/' | LC_ALL=C tr -d ' \t\r') \
+      <(git show "$b:$f" | LC_ALL=C grep -aE '//|/\*|\*/' | LC_ALL=C tr -d ' \t\r') || return 1
+  done <<<"$files"
+}
+
+if [ "$gate" = tests ]; then
+  # An earlier tests approval: in the state file log, or one gate-status reports for the PR
+  # (the engineer's own comment with a ticked box, older than the latest request; gate-approve
+  # never logs a comment approval).
+  last_logged=""
+  if [ -n "$issue" ] && tests_log=$(state_get "$state_file" "$issue" approved 2>/dev/null); then
+    last_logged=$(printf '%s\n' "$tests_log" | sed 's/; /\n/g' | grep '^tests: approved' | tail -n 1 || true)
+  fi
+  if [ -n "$last_logged" ]; then
+    earlier_approval=1
+  else
+    status_rc=0
+    status=$("$here/gate-status" "$pr" 2>/dev/null) || status_rc=$?
+    if [ "$status_rc" = 0 ]; then
+      tests_line=$(printf '%s\n' "$status" | grep '^tests:' || true)
+      if [[ $tests_line == *"approved by"* && $tests_line == *"; box ticked"* && $tests_line == *STALE* && $tests_line != *"(not the PR author)"* ]]; then
+        earlier_approval=1
+      fi
+    elif [ "$status_rc" = 3 ]; then
+      echo "RETRY could not read the gate status"
+      unreadable=1
+    else
+      fail "could not read the gate status"
+    fi
+  fi
+
+  # S: the end of the last logged tests approval when it is an ancestor of the head; else (after a
+  # rebase, or with no approval at all) the start of the oldest Tests request. An approval that
+  # exists only as a PR comment gives no S: the newest request alone is the range, as before.
+  s_full=""
+  rx_logged='^tests: approved [0-9a-f]+\.\.([0-9a-f]+)'
+  if [[ $last_logged =~ $rx_logged ]]; then
+    s_full=$(git rev-parse --verify -q "${BASH_REMATCH[1]}^{commit}" 2>/dev/null || true)
+    if [ -n "$s_full" ] && ! git merge-base --is-ancestor "$s_full" "$head" 2>/dev/null; then s_full=""; fi
+  fi
+  chain_a=()
+  chain_b=()
+  if [ "$range_ok" = 1 ] && { [ -n "$s_full" ] || [ -n "$last_logged" ] || [ "$earlier_approval" = 0 ]; }; then
+    while IFS= read -r rline; do
+      [[ $rline =~ $range_re ]] || continue
+      ca=$(git rev-parse --verify -q "${BASH_REMATCH[1]}^{commit}" 2>/dev/null || true)
+      cb=$(git rev-parse --verify -q "${BASH_REMATCH[2]}^{commit}" 2>/dev/null || true)
+      [ -n "$ca" ] && [ -n "$cb" ] || continue
+      git merge-base --is-ancestor "$ca" "$cb" 2>/dev/null || continue
+      git merge-base --is-ancestor "$cb" "$head" 2>/dev/null || continue
+      if [ -n "$s_full" ]; then
+        [ "$cb" != "$s_full" ] || continue
+        git merge-base --is-ancestor "$s_full" "$cb" 2>/dev/null || continue
+      fi
+      last=$((${#chain_b[@]} - 1))
+      if [ "$last" -ge 0 ] && [ "${chain_a[last]}" = "$ca" ] && [ "${chain_b[last]}" = "$cb" ]; then continue; fi
+      chain_a+=("$ca")
+      chain_b+=("$cb")
+    done < <(printf '%s\n' "$requests" | grep -F "Tests gate: please review" || true)
+  fi
+  union_n=${#chain_b[@]}
+  if [ "$union_n" -ge 2 ]; then
+    union_s=${chain_a[0]}
+    span_a=$union_s
+    if [ -n "$s_full" ] && [ "$union_s" != "$s_full" ]; then
+      union_bad="gap in the chain: the first request starts at ${union_s:0:7}, the last approval ended at ${s_full:0:7}"
+    fi
+    for ((ci = 1; ci < union_n; ci++)); do
+      if [ "${chain_a[ci]}" != "${chain_b[ci - 1]}" ]; then
+        union_bad="gap in the chain: a request starts at ${chain_a[ci]:0:7}, the one before ended at ${chain_b[ci - 1]:0:7}"
+      fi
+    done
+    if [ "${chain_b[union_n - 1]}" != "$head" ]; then
+      union_bad="the chain does not end at the pushed head ${head:0:7}"
+    fi
+  fi
+
+  if [ "$#" = 0 ] && [ "$range_ok" = 1 ] && [ -n "$span_a" ] && whitespace_only "$span_a" "$head"; then
+    ws_only=1
+    check_diff=1
+    echo "CHECK diff ${span_a:0:7}..${head:0:7} (whitespace only)"
   fi
 fi
 
@@ -287,6 +398,7 @@ for path in "$@"; do
     fail "UNPARSEABLE $base: reviewed commit $reviewed not found"
     continue
   fi
+  reviewed_heads="$reviewed_heads$reviewed_full "
   ids=""
   all_low_fix=1
   for entry in $open; do
@@ -327,7 +439,7 @@ case $gate in
 esac
 # The latest round of every gate role that has a report in the change folder must
 # be given; at least one of the roles must be given.
-if [ "$gate" != archived ]; then
+if [ "$gate" != archived ] && [ "$ws_only" = 0 ]; then
   found=0
   for r in $want; do
     case $roles in *" $r "*) found=1 ;; esac
@@ -340,29 +452,30 @@ if [ "$gate" != archived ]; then
 fi
 
 # (2a) The tests gate: the red proof, or a re-approval after pass 2 (design D15, D20, D25-D31).
-if [ "$gate" = tests ]; then
+if [ "$gate" = tests ] && [ "$ws_only" = 0 ]; then
   reapproval_text="tests changed after pass 2"
-  # An earlier tests approval: in the state file log, or one gate-status reports for the PR
-  # (the engineer's own comment with a ticked box, older than the latest request; gate-approve
-  # never logs a comment approval).
-  earlier_approval=0
-  if [ -n "$issue" ] && tests_log=$(state_get "$state_file" "$issue" approved 2>/dev/null) &&
-    printf '%s\n' "$tests_log" | sed 's/; /\n/g' | grep -q '^tests: approved'; then
-    earlier_approval=1
-  elif status=$("$here/gate-status" "$pr" 2>/dev/null); then
-    tests_line=$(printf '%s\n' "$status" | grep '^tests:' || true)
-    if [[ $tests_line == *"approved by"* && $tests_line == *"; box ticked"* && $tests_line == *STALE* && $tests_line != *"(not the PR author)"* ]]; then
-      earlier_approval=1
-    fi
-  else
-    fail "could not read the gate status"
-  fi
-  # Test files of the request range that existed at its start and are modified or deleted
-  # (a rename counts as a delete). New test files and stubs do not.
-  req_a_full=$(git rev-parse --verify -q "$req_a^{commit}" 2>/dev/null || true)
+  # Test files of the range (the newest request, or the union since the last approval) that existed
+  # at its start and are modified or deleted (a rename counts as a delete). New test files and stubs do not.
   changed_tests=""
-  if [ "$range_ok" = 1 ] && [ -n "$req_a_full" ]; then
-    changed_tests=$(git diff --diff-filter=MDT --name-only --no-renames "$req_a_full" "$range_end" -- backend/src/test/ | head -n 3 | tr '\n' ' ')
+  added_tests=""
+  if [ "$range_ok" = 1 ] && [ -n "$span_a" ]; then
+    changed_tests=$(git diff --diff-filter=MDT --name-only --no-renames "$span_a" "$range_end" -- backend/src/test/ | head -n 3 | tr '\n' ' ')
+    added_tests=$(git diff --diff-filter=A --name-only --no-renames "$span_a" "$range_end" -- backend/src/test/ | head -n 3 | tr '\n' ' ')
+  fi
+  if [ "$union_n" -ge 2 ]; then
+    if [ -z "$union_bad" ] && [ -n "$changed_tests" ] && [ -n "$added_tests" ]; then
+      union_bad="mixed new and modified tests: request them separately"
+    fi
+    for rh in $reviewed_heads; do
+      if ! git merge-base --is-ancestor "$union_s" "$rh" 2>/dev/null || ! git merge-base --is-ancestor "$rh" "$head" 2>/dev/null; then
+        union_bad="${union_bad:+$union_bad; }a report head ${rh:0:7} is not in ${union_s:0:7}..${head:0:7}"
+      fi
+    done
+    if [ -n "$union_bad" ]; then
+      fail "tests union ${union_s:0:7}..${head:0:7}: $union_bad"
+    else
+      pass "tests union ${union_s:0:7}..${head:0:7} ($union_n requests)"
+    fi
   fi
   red_re='^([0-9]+) failing, all new$'
   if [ -z "$reapproval" ]; then
@@ -398,9 +511,9 @@ if [ "$gate" = tests ]; then
     if [ -z "$req_a_full" ] || [ "$rep_a" != "$req_a_full" ] || [ "$rep_b" != "$range_end" ]; then
       reapproval_bad="${reapproval_bad:+$reapproval_bad; }the report range ${report_range:-(none)} is not the request range $req_a..$req_b"
     fi
-    if [ -n "$req_a_full" ]; then
-      test_files=$(git diff --name-only --no-renames "$req_a_full" "$range_end")
-      outside=$(printf '%s\n' "$test_files" | grep -vE "^(backend/src/test/|$TICKS_AND_REPORTS)" | grep -v '^$' | head -n 3 | tr '\n' ' ' || true)
+    if [ -n "$span_a" ]; then
+      test_files=$(git diff --name-only --no-renames "$span_a" "$range_end")
+      outside=$(printf '%s\n' "$test_files" | grep -vE "^(backend/src/test/|$TICKS_AND_REPORTS|${TESTS_RANGE_EXTRA//CHANGE/$change})" | grep -v '^$' | head -n 3 | tr '\n' ' ' || true)
       if [ -z "$test_files" ]; then
         reapproval_bad="${reapproval_bad:+$reapproval_bad; }the request range has no changed file"
       elif [ -n "$outside" ]; then
@@ -416,13 +529,35 @@ fi
 
 # (2b) The archived gate: the earlier gates, the archive move and the later commits.
 if [ "$gate" = archived ]; then
-  status=$("$here/gate-status" "$pr" 2>/dev/null) || fail "could not read the gate status"
+  status_rc=0
+  status=$("$here/gate-status" "$pr" 2>/dev/null) || status_rc=$?
+  if [ "$status_rc" = 3 ]; then
+    echo "RETRY could not read the gate status"
+    unreadable=1
+  elif [ "$status_rc" != 0 ]; then
+    fail "could not read the gate status"
+  fi
   tests_line=$(printf '%s\n' "$status" | grep '^tests:' || true)
   tests_needed=0
   [[ $tests_line == *"approved by"* ]] && tests_needed=1
   printf '%s\n' "$requests" | grep -qF "Tests gate: please review" && tests_needed=1
   base=$(git merge-base HEAD origin/main 2>/dev/null || true)
-  if [ -n "$base" ] && git diff --name-only "$base" HEAD | grep -q '^backend/'; then tests_needed=1; fi
+  # A backend diff needs the tests gate, unless the change is a skip_specs tooling change (its
+  # .openspec.yaml, active or archived) and the diff touches nothing under backend/src/main or
+  # frontend/src (#637; the migration folder is under backend/src/main).
+  skip_specs=0
+  for yaml in "$top/openspec/changes/$change/.openspec.yaml" "$top"/openspec/changes/archive/*-"$change"/.openspec.yaml; do
+    [ -f "$yaml" ] || continue
+    if grep -qE '^skip_specs:[[:space:]]*true[[:space:]]*$' "$yaml"; then skip_specs=1; fi
+    break
+  done
+  if [ -n "$base" ] && git diff --name-only "$base" HEAD | grep -q '^backend/'; then
+    if [ "$skip_specs" = 1 ] && ! git diff --name-only "$base" HEAD | grep -qE '^(backend/src/main/|frontend/src/)'; then
+      pass "skip_specs tooling change: a backend diff outside backend/src/main needs no tests gate"
+    else
+      tests_needed=1
+    fi
+  fi
   need="spec code"
   [ "$tests_needed" = 0 ] || need="spec tests code"
   for g in $need; do
@@ -458,7 +593,7 @@ ci_pending=0
 checks=""
 read_checks() {
   local rc=0
-  checks=$(ci_read "$pr" "$head") || rc=$?
+  checks=$(retry ci_read "$pr" "$head") || rc=$?
   if [ "$rc" -ne 0 ]; then
     checks=""
     return 1
@@ -492,7 +627,12 @@ if [ "$gate" = code ] || [ "$gate" = archived ]; then
     read_checks || checks_ok=0
   done
 fi
-if [ "$gate" = code ] || [ "$gate" = archived ]; then [ "$checks_ok" = 1 ] || fail "could not read the CI checks"; fi
+if [ "$gate" = code ] || [ "$gate" = archived ]; then
+  if [ "$checks_ok" = 0 ]; then
+    echo "RETRY could not read the CI checks"
+    unreadable=1
+  fi
+fi
 case $gate in
   spec) pass "CI is not a condition at the spec gate" ;;
   tests) pass "CI is not a condition at the tests gate" ;;
@@ -532,6 +672,9 @@ fi
 if [ "$fails" -gt 0 ]; then
   echo "gate-check $gate: FAILED ($fails)"
   exit 1
+elif [ "$unreadable" = 1 ]; then
+  echo "gate-check $gate: RETRY, a read failed, run again"
+  exit 3
 elif [ "$ci_pending" = 1 ]; then
   echo "gate-check $gate: CI running, run again"
   exit 3

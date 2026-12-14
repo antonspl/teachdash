@@ -61,7 +61,7 @@ extract() {
   fi
 }
 
-data=$(extract "${1:-}") || die "could not read the pull request from GitHub (no PR, gh logged out or no network)"
+data=$(retry extract "${1:-}") || retry_exit "the pull request from GitHub (no PR, gh logged out or no network)"
 
 # Live mode only: one line on how the branch stands against its upstream.
 # Never fails, so a git problem cannot hide the gate lines.
