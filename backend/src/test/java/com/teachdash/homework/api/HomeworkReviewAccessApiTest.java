@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -131,6 +132,7 @@ class HomeworkReviewAccessApiTest extends HomeworkReviewApiTest {
 		Fixture f = twoTeachers();
 		TestClient a = loggedInAs("a@example.com");
 		TestClient b = loggedInAs("b@example.com");
+		testClock().advance(Duration.ofHours(1));
 		Rows before = rows();
 
 		// when teacher A sends GET of the homework and PUT of the state at every place that must not be found
@@ -166,6 +168,7 @@ class HomeworkReviewAccessApiTest extends HomeworkReviewApiTest {
 		TestClient visitor = newClient();
 		TestClient teacherB = loggedInAs("b@example.com");
 		deactivate(admin, "b@example.com");
+		testClock().advance(Duration.ofHours(1));
 		Rows before = rows();
 		List<Req> requests = List.of(
 				getReq(place.course(), place.student(), place.homework()),
@@ -203,6 +206,7 @@ class HomeworkReviewAccessApiTest extends HomeworkReviewApiTest {
 		Fixture f = twoTeachers();
 		TestClient a = loggedInAs("a@example.com");
 		TestClient b = loggedInAs("b@example.com");
+		testClock().advance(Duration.ofHours(1));
 		Rows before = rows();
 
 		// when teacher A sends return and complete with valid bodies at every place that must not be found
@@ -243,6 +247,7 @@ class HomeworkReviewAccessApiTest extends HomeworkReviewApiTest {
 		TestClient visitor = newClient();
 		TestClient teacherB = loggedInAs("b@example.com");
 		deactivate(admin, "b@example.com");
+		testClock().advance(Duration.ofHours(1));
 		Rows before = rows();
 		List<Req> requests = List.of(
 				returnReq(place.course(), place.student(), place.homework(), VALID_COMMENT),
