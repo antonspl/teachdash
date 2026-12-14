@@ -16,8 +16,8 @@
 - [x] 3.2 `AnswerReadService.teacherEntriesForItems`, `TeacherAnswerResponse.from` and the `answer` per item in the teacher read (design decision 2). Done when R7-S1, R7-S2, R7-S5, R7-S6 and R7-S7 (read part) pass.
 - [x] 3.3 The state `PUT` (design decisions 3 and 5). Done when R7-S3, R7-S4 and the `PUT` parts of R7-S5 to R7-S7 pass.
 - [x] 3.4 Return and complete with the comment, `CommentText` and the new 409 codes (design decisions 4, 5 and 8). Done when R8-S1 to R8-S10 pass.
-- [ ] 3.5 The waiting count (design decision 7). Done when R9-S1 to R9-S3 pass.
-- [ ] 3.6 Full backend test suite is green; `./gradlew spotlessApply` has been run.
+- [x] 3.5 The waiting count (design decision 7). Done when R9-S1 to R9-S3 pass.
+- [x] 3.6 Full backend test suite is green; `./gradlew spotlessApply` has been run.
 
 ## Workflow follow-up
 

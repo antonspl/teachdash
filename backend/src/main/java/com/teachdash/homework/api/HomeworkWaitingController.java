@@ -1,16 +1,29 @@
 package com.teachdash.homework.api;
 
-import org.springframework.http.HttpStatus;
+import java.security.Principal;
+import java.util.UUID;
+
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.teachdash.homework.domain.HomeworkWaiting;
+import com.teachdash.homework.domain.HomeworkWaitingService;
+
 @RestController
 class HomeworkWaitingController {
 
-	// STUB: homework R9, pass 2 rewrites it
+	private final HomeworkWaitingService waiting;
+
+	HomeworkWaitingController(HomeworkWaitingService waiting) {
+		this.waiting = waiting;
+	}
+
 	@GetMapping("/api/teacher/homework/waiting")
-	ResponseEntity<Void> waiting() {
-		return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+	ResponseEntity<HomeworkWaiting> waiting(Principal principal) {
+		return ResponseEntity.ok()
+				.cacheControl(CacheControl.noStore())
+				.body(waiting.waiting(UUID.fromString(principal.getName())));
 	}
 }

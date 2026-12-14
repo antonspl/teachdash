@@ -46,6 +46,14 @@ public class HomeworkRepository {
 			Instant reviewCommentAt) {
 	}
 
+	/** The count of on-review homework of one student in one course. */
+	public record WaitingRow(
+			UUID studentId,
+			UUID courseId,
+			String courseTitle,
+			int count) {
+	}
+
 	private final JdbcClient jdbc;
 
 	HomeworkRepository(JdbcClient jdbc) {
@@ -414,6 +422,25 @@ public class HomeworkRepository {
 						rs.getString("status"),
 						rs.getInt("item_count"),
 						instant(rs.getTimestamp("created_at"))))
+				.list();
+	}
+
+	public List<WaitingRow> findWaiting(UUID teacherId) {
+		return jdbc.sql("""
+				select h.student_id, h.course_id, c.title as course_title, count(*) as waiting
+				from homework h
+				join users u on u.id = h.student_id
+				join courses c on c.id = h.course_id
+				where h.teacher_id = :teacherId and h.status = 'on review'
+				group by h.student_id, u.name, h.course_id, c.title
+				order by u.name collate "und-x-icu", h.student_id, c.title collate "und-x-icu", h.course_id
+				""")
+				.param("teacherId", teacherId)
+				.query((rs, rowNum) -> new WaitingRow(
+						rs.getObject("student_id", UUID.class),
+						rs.getObject("course_id", UUID.class),
+						rs.getString("course_title"),
+						rs.getInt("waiting")))
 				.list();
 	}
 
