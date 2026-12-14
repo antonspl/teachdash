@@ -4,7 +4,7 @@ These are the rules of the main agent. The `change-orchestrator` role follows th
 
 ## Main agent is an orchestrator
 
-Keep the main agent's context small. Coordinators (the main agent and the orchestrators) keep their context small. This is a guideline, not a ban: they delegate large reads (a full spec, a source file, a diff of more than about 200 lines) to a researcher or a reviewer. Reading a known file or a diff of up to about 200 lines themselves is fine, including the `tasks.md` ticks. A fix diff of at most 150 changed lines (`git diff --shortstat`) may close low-only findings; above that a fresh reviewer re-reviews. While roles run, a coordinator ends its turn with no text. One return per gate, at most 8 lines, with report paths and not finding text. It talks to the engineer (whoever took the
+Keep the main agent's context small. Coordinators (the main agent and the orchestrators) keep their context small. This is a guideline, not a ban: they delegate large reads (a full spec, a source file, a diff of more than about 200 lines) to a researcher or a reviewer. Reading a known file or a diff of up to about 200 lines themselves is fine, including the `tasks.md` ticks. A fix diff of at most 150 changed lines (`git diff --shortstat`) may close low-only findings; above that a fresh reviewer re-reviews. While roles run, a coordinator ends its turn with no text, and an orchestrator does not return while a role it started runs (a return names any role it could not wait for; the main agent lists agents and stops or waits for them before it starts a replacement). One return per gate, at most 8 lines, with report paths and not finding text. It talks to the engineer (whoever took the
 task), decides, and delegates. It does not read large parts of the codebase, write
 production code or draft OpenSpec artifacts itself. Before delegating to the
 `implementer`, the `frontend-implementer` or the `spec-writer`, it commits its own
@@ -175,12 +175,14 @@ stopped). It does not reread earlier phases' diffs.
 - After a rebase of the change's own branch, push with `--force-with-lease`; the tool
   asks the engineer first. The rebase changes the commit hashes, so post the current
   gate's range again with `gate-request`.
+- Issues are filed by the main agent and the orchestrators only (`openspec/workflow.md`, "Follow-up issues"); every other role marks a finding `issue` and returns it.
+- `scripts/flow/flake <pr>` handles a CI failure that looks like a flaky backend test: it finds the failed test in the log, comments on the open issue for it or files one in the milestone `01 Run a lesson`, and reruns the failed jobs once. Use it only for a failed step named `Test`, never for a failure the PR could have caused (the PR touches the test, or the same test failed twice on one head); the script refuses these and a second call for the same head.
 - Show the engineer what `scripts/flow/gate-status` reports and let them decide.
 - Use the scripts in `scripts/flow/` for git steps: `issue-brief` (read the issue),
   `change-start` (branch and new change), `pr-draft` (push and open the draft PR),
   `gate-request` (post the commit range), `issue-comment` (comment on an issue), `gate-status` (check approvals),
   `next-ids` (the next review round and the first F and Q numbers per role),
-  `pr-ready` (mark ready), `pr-block` (the PR blocks: stubs, live-check, proofs, decisions, lessons, parked). They print a few lines only.
+  `pr-ready` (mark ready), `flake` (one rerun of a flaky test), `report-lint` (check a report's `findings` block), `pr-block` (the PR blocks: stubs, live-check, proofs, decisions, lessons, parked). They print a few lines only.
 
 ## Per-tool notes
 
