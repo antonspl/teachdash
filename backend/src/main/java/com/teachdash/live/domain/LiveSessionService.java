@@ -109,7 +109,8 @@ public class LiveSessionService {
 	}
 
 	public Optional<StudentLiveSessionResponse> studentSession(UUID studentId) {
-		throw notImplemented();
+		Instant cutoff = clock.instant().minus(properties.maxDuration());
+		return sessions.findActiveForStudent(studentId, cutoff);
 	}
 
 	private void validate(StartLiveSessionRequest request) {
@@ -158,9 +159,5 @@ public class LiveSessionService {
 				row.startedAt(),
 				endedAt,
 				sessions.findParticipants(row.id()));
-	}
-
-	private static ApiException notImplemented() {
-		return new ApiException(HttpStatus.NOT_IMPLEMENTED, "NOT_IMPLEMENTED");
 	}
 }
