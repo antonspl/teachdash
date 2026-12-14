@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Button } from './Button'
 import { ChevRightIcon } from './icons'
+import { isPlainClick, useLeaveGuard } from './LeaveGuard'
 import styles from './LessonTree.module.css'
 import { scrollCurrentIntoView } from './scrollToCurrent'
 import { StatusMessage } from './StatusMessage'
@@ -75,18 +76,16 @@ export function LessonTree({
     )
   }, [lessonsStatus, currentId])
 
-  function pressed(action: () => void) {
-    return (event: MouseEvent) => {
+  // A link that leaves the open lesson (another lesson, or a part of another lesson) asks
+  // "Discard changes?" first while the page has unsaved changes, with the link as the opener;
+  // a link inside the open lesson only scrolls, so it asks nothing (web-content-items R8-S24).
+  const guard = useLeaveGuard()
+
+  function pressed(action: () => void, leaves: boolean) {
+    return (event: MouseEvent<HTMLElement>) => {
       // A plain click is handled here; a modified one (a new tab) is left to the browser.
-      if (
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey
-      ) {
-        return
-      }
+      if (!isPlainClick(event)) return
+      if (leaves && guard.guardClick(event, action)) return
       event.preventDefault()
       action()
     }
@@ -146,7 +145,7 @@ export function LessonTree({
                     to={lessonHref(lesson.id)}
                     aria-current={current ? 'page' : undefined}
                     className={styles.lessonLink}
-                    onClick={pressed(() => onPickLesson(lesson.id))}
+                    onClick={pressed(() => onPickLesson(lesson.id), !current)}
                   >
                     {lesson.title}
                   </Link>
@@ -201,8 +200,9 @@ export function LessonTree({
                                 ? `${styles.partLink} ${styles.reserved}`
                                 : styles.partLink
                             }
-                            onClick={pressed(() =>
-                              onPickPart(lesson.id, part.id),
+                            onClick={pressed(
+                              () => onPickPart(lesson.id, part.id),
+                              !current,
                             )}
                           >
                             {current ? (
