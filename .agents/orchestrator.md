@@ -172,9 +172,16 @@ stopped). It does not reread earlier phases' diffs.
   phase. When asking for a gate review, post the commit range of that phase.
 - When the change is archived and all gates are approved, mark the PR ready for the
   final review by a code owner other than the engineer.
-- After a rebase of the change's own branch, push with `--force-with-lease`; the tool
-  asks the engineer first. The rebase changes the commit hashes, so post the current
-  gate's range again with `gate-request`.
+- Only `scripts/flow/restack <parent-old-head>`, run by the main agent, force-pushes a
+  change's branch. It is for a stacked change (`change-start <name> <issue> --base <parent-branch>`)
+  after its parent landed on `main`: it rebases onto `origin/main`, proves the branch's own
+  diff is unchanged, pushes with `--force-with-lease=<branch>:<exact old head>` (own branch
+  only, never `main`, never plain `--force`), posts a `Restack:` comment that carries the
+  gate approvals to the new hashes (no new gate request) and retargets the PR to `main`.
+  The state file key `base: <parent-branch>` makes `pr-draft` open the PR against the parent;
+  the main agent sets `base: main` after a restack. Orchestrators never run `restack`. Any
+  other force-push of a change's branch is not allowed: the tool asks the engineer, and an
+  orchestrator returns `BLOCKED`.
 - Issues are filed by the main agent and the orchestrators only (`openspec/workflow.md`, "Follow-up issues"); every other role marks a finding `issue` and returns it.
 - `scripts/flow/flake <pr>` handles a CI failure that looks like a flaky backend test: it finds the failed test in the log, comments on the open issue for it or files one in the milestone `01 Run a lesson`, and reruns the failed jobs once. Use it only for a failed step named `Test`, never for a failure the PR could have caused (the PR touches the test, or the same test failed twice on one head); the script refuses these and a second call for the same head.
 - Show the engineer what `scripts/flow/gate-status` reports and let them decide.
