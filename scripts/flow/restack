@@ -8,9 +8,13 @@
 # state block's `change`, the PR head, has upstream origin/<branch>, the PR is open and the
 # branch is neither the parent branch nor main; (2) guard_synced; (3) the argument is an
 # ancestor of the old head (not equal) and the head of exactly one merged parent PR
-# (`gh api commits/<arg>/pulls`; its head ref is the PR base unless that is already main).
+# (`gh api commits/<arg>/pulls`; its head ref is the PR base unless that is already main). The
+# argument must also be an ancestor of the child's head: a parent that moved after the child was
+# created is refused (O22; the engineer handles it).
 # With a resume file (left by a run that stopped after the push, or was killed) the resume
-# decision runs after (1) and a clean-tree check, before (2) and (3).
+# decision runs after (1) and a clean-tree check, before (2) and (3). The file records old, arg
+# and, after the rebase, new; the resume cases require HEAD to be one of them (a later local or
+# pushed commit is refused, nothing changes).
 # Then: rebase --onto origin/main <arg>; the own-diff identity proof; push
 # `--force-with-lease=<branch>:<old head> origin HEAD:refs/heads/<branch>` (never --force,
 # never a `+` refspec, never main); the Restack comment (lib.sh restack_load reads it); `gh pr
@@ -113,14 +117,19 @@ finish() {
 if [ -f "$resume" ]; then
   r_old=$(sed -n 's/^old=//p' "$resume")
   r_arg=$(sed -n 's/^arg=//p' "$resume")
+  r_new=$(sed -n 's/^new=//p' "$resume")
   [ "$r_arg" = "$arg" ] || die "a restack of $r_arg is unfinished (resume file $resume); run it with the same argument"
   up=$(fetch_upstream) || die "could not fetch the upstream branch"
   origin_head=$(git rev-parse "$up")
   if [ "$origin_head" = "$old" ] && [ "$origin_head" != "$r_old" ]; then
+    [ -n "$r_new" ] && [ "$old" = "$r_new" ] ||
+      die "origin/$branch and HEAD are ${old:0:7}, not the rebased head recorded by the unfinished restack (${r_new:+${r_new:0:7}}${r_new:-none}); a later commit was pushed? Nothing changed; resolve by hand (resume file $resume)"
     n=$(git rev-list --count "$arg..$r_old")
     finish "$r_old" "$old" "$(git rev-parse "HEAD~$n")"
     exit 0
   elif [ "$origin_head" = "$r_old" ]; then
+    [ "$old" = "$r_old" ] || { [ -n "$r_new" ] && [ "$old" = "$r_new" ]; } ||
+      die "HEAD is ${old:0:7}, neither the recorded old head ${r_old:0:7} nor the recorded rebased head; a reset would drop local commits. Nothing changed; resolve by hand (resume file $resume)"
     git reset -q --hard "$r_old"
     rm -f "$resume"
     echo "the earlier run stopped before the push; reset to ${r_old:0:7}. Run restack $arg again"
@@ -132,7 +141,7 @@ fi
 
 # (2) In sync with origin, (3) the parent.
 guard_synced >/dev/null
-git merge-base --is-ancestor "$arg" "$old" 2>/dev/null || die "the argument ${arg:0:7} is not an ancestor of the head ${old:0:7}"
+git merge-base --is-ancestor "$arg" "$old" 2>/dev/null || die "the argument ${arg:0:7} is not an ancestor of the head ${old:0:7} (restack works only when the parent did not move after this branch was created; a moved parent needs the engineer)"
 [ "$arg" != "$old" ] || die "the argument is the head itself"
 pulls=$(retry gh api --paginate "repos/{owner}/{repo}/commits/$arg/pulls" \
   --jq ".[] | select(.head.sha == \"$arg\") | [.number, .head.ref, (.merged_at // \"\" | if . == \"\" then \"open\" else \"merged\" end)] | @tsv") ||
@@ -146,7 +155,7 @@ while IFS=$'\t' read -r p_num p_ref p_state; do
 done <<<"$pulls"
 if [ "$merged" -gt 1 ]; then die "parent PR ambiguous: $merged merged pull requests have ${arg:0:7} as their head"; fi
 if [ "$merged" = 0 ] && [ "$unmerged" -gt 0 ]; then die "parent PR not merged: merge it first, the child would be rebased onto main without it"; fi
-if [ "$merged" = 0 ]; then die "${arg:0:7} is not the head of a parent PR (an earlier own commit would make the rebase drop own commits); parent PR not merged or wrong argument"; fi
+if [ "$merged" = 0 ]; then die "${arg:0:7} is not the head of a parent PR (an earlier own commit would make the rebase drop own commits); parent PR not merged or wrong argument, or the parent moved after this branch was created (restack does not handle that; ask the engineer)"; fi
 
 # (4) The resume file, then the rebase; any failure before the push resets to the old head.
 reset_to_old() {
@@ -172,6 +181,7 @@ new_base=$(git rev-parse refs/remotes/origin/main)
 [ -z "$(git rev-list --merges "$arg..$old")" ] || fail_reset "a merge commit in the own range ${arg:0:7}..${old:0:7}: rebase --onto would flatten it"
 git rebase --quiet --empty=keep --reapply-cherry-picks --onto "$new_base" "$arg" >/dev/null 2>&1 || fail_reset "the rebase onto origin/main has a conflict"
 new=$(git rev-parse HEAD)
+printf 'new=%s\n' "$new" >>"$resume"
 
 # The own-diff identity proof.
 own_files=()
@@ -193,7 +203,12 @@ build_comment "$old" "$new" "$new_base" >/dev/null || fail_reset "could not buil
 
 # The push: the exact lease on the own branch, nothing else.
 if ! git push --force-with-lease="$branch:$old" origin "HEAD:refs/heads/$branch" >/dev/null 2>&1; then
-  fail_reset "the push was rejected (the lease or the remote)"
+  # The connection may drop after the remote updated the ref: then the push is done.
+  remote_head=$(git ls-remote origin "refs/heads/$branch" 2>/dev/null | cut -f1 || true)
+  if [ "$remote_head" != "$new" ]; then
+    fail_reset "the push was rejected (the lease or the remote)"
+  fi
+  echo "the push reported an error but origin/$branch is ${new:0:7}; finishing" >&2
 fi
 trap - EXIT INT TERM
 finish "$old" "$new" "$new_base"

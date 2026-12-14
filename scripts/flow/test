@@ -2455,11 +2455,12 @@ rc=0" "$out"
   wf_commit "round 2" backend/src/test/FooTest.java openspec/changes/chg/proposal.md
   wf_x2=$(wf_h)
   wf_requests "$(wf_range "$wf_s0" "$wf_x1")" "$(wf_range "$wf_x1" "$wf_x2")"
-  wf_rep "$(wf_range "$wf_x1" "$wf_x2")" "Reapproval: $ra_text"
-  out=$(gc_run tests "$rep/reviewer-1.md")
+  gc_report reviewer 1 "$(wf_range "$wf_s0" "$wf_x1")" "$gc_src"
+  gc_report reviewer 2 "$(wf_range "$wf_x1" "$wf_x2")" "Reapproval: $ra_text" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-2.md")
   check "tests re-approval chains two rounds" 1 "$(gc_has 'ok   tests union .*2 requests' "$out")"
   check "tests re-approval chains two rounds: passes" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
-  out=$(ga_run tests "$rep/reviewer-1.md")
+  out=$(ga_run tests "$rep/reviewer-2.md")
   check "tests re-approval chains two rounds: gate-approve approves" 1 "$(gc_has 'PR #7: tests approved' "$out")"
   check "tests re-approval chains two rounds: the log holds S..HEAD" 1 "$(state_get "$gc_state" 7 approved | grep -c "tests: approved ${wf_s0:0:7}\.\.${wf_x2:0:7} 20[0-9-]*\$")"
   out=$(cd "$gc" && GH_FIX=$gc_fix PATH="$work/fakegc:$PATH" "$here/gate-status" 7 2>&1)
@@ -2494,8 +2495,9 @@ rc=0" "$out"
   wf_commit "new test 2" backend/src/test/NewTest.java backend/src/test/Other2Test.java
   wf_x2=$(wf_h)
   wf_requests "$(wf_range "$wf_s0" "$wf_x1")" "$(wf_range "$wf_x1" "$wf_x2")"
-  gc_report reviewer 1 "$(wf_range "$wf_x1" "$wf_x2")" 'Red: 2 failing, all new' "$gc_src"
-  out=$(gc_run tests "$rep/reviewer-1.md")
+  gc_report reviewer 1 "$(wf_range "$wf_s0" "$wf_x1")" 'Red: 2 failing, all new' "$gc_src"
+  gc_report reviewer 2 "$(wf_range "$wf_x1" "$wf_x2")" 'Red: 2 failing, all new' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-2.md")
   check "no earlier approval starts the chain at the oldest Tests request comment" 1 "$(gc_has "ok   tests union ${wf_s0:0:7}\.\.${wf_x2:0:7} " "$out")"
   check "no earlier approval chain passes with red" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
 
@@ -2510,8 +2512,9 @@ rc=0" "$out"
   wf_orphan=$(git -C "$gc" commit-tree -m orphan "$wf_s0^{tree}")
   printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" "approved: tests: approved ${gc_base:0:7}..${wf_orphan:0:7} 2026-12-01" >"$gc_state"
   wf_requests "$(wf_range "$wf_s0" "$wf_x1")" "$(wf_range "$wf_x1" "$wf_x2")"
-  wf_rep "$(wf_range "$wf_x1" "$wf_x2")" "Reapproval: $ra_text"
-  out=$(gc_run tests "$rep/reviewer-1.md")
+  gc_report reviewer 1 "$(wf_range "$wf_s0" "$wf_x1")" "$gc_src"
+  gc_report reviewer 2 "$(wf_range "$wf_x1" "$wf_x2")" "Reapproval: $ra_text" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-2.md")
   check "S not an ancestor falls back" 1 "$(gc_has "ok   tests union ${wf_s0:0:7}\.\.${wf_x2:0:7} " "$out")"
 
   # A union that both adds a test file and modifies an earlier one is refused.
@@ -2526,6 +2529,50 @@ rc=0" "$out"
   wf_rep "$(wf_range "$wf_x1" "$wf_x2")" "Reapproval: $ra_text"
   out=$(gc_run tests "$rep/reviewer-1.md")
   check "mixed new and modified tests refused" 1 "$(gc_has 'FAIL tests union .*mixed new and modified tests: request them separately' "$out")"
+
+  # F3: a chain link without a report round is refused (S..X1 was never reviewed).
+  wf_reset
+  wf_foo t1 >"$gc/backend/src/test/FooTest.java"
+  wf_commit "round 1" backend/src/test/FooTest.java
+  wf_x1=$(wf_h)
+  wf_foo t2 >"$gc/backend/src/test/FooTest.java"
+  wf_commit "round 2" backend/src/test/FooTest.java
+  wf_x2=$(wf_h)
+  wf_requests "$(wf_range "$wf_s0" "$wf_x1")" "$(wf_range "$wf_x1" "$wf_x2")"
+  wf_rep "$(wf_range "$wf_x1" "$wf_x2")" "Reapproval: $ra_text"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "a chain link without a report refused" 1 "$(gc_has "FAIL tests union .*no report round for the request ${wf_s0:0:7}\\.\\.${wf_x1:0:7}" "$out")"
+
+  # F4: a gap in the chain is not hidden by the whitespace path.
+  wf_reset
+  wf_foo t1 >"$gc/backend/src/test/FooTest.java"
+  wf_commit "unrequested test edit" backend/src/test/FooTest.java
+  wf_x1=$(wf_h)
+  wf_foo t1 | sed 's/^/  /' >"$gc/backend/src/test/FooTest.java"
+  wf_commit "ws 1" backend/src/test/FooTest.java
+  wf_y1=$(wf_h)
+  wf_foo t1 | sed 's/^/    /' >"$gc/backend/src/test/FooTest.java"
+  wf_commit "ws 2" backend/src/test/FooTest.java
+  wf_y2=$(wf_h)
+  wf_requests "$(wf_range "$wf_x1" "$wf_y1")" "$(wf_range "$wf_y1" "$wf_y2")"
+  out=$(gc_run tests)
+  check "gap plus whitespace-only requests: the union gap is refused" 1 "$(gc_has 'FAIL tests union .*gap in the chain' "$out")"
+  check "gap plus whitespace-only requests: no whitespace pass" 0 "$(gc_has 'whitespace only' "$out")"
+
+  # F4: two whitespace-only requests print the union line and the approval logs S..HEAD.
+  wf_reset
+  wf_foo fmt >"$gc/backend/src/test/FooTest.java"
+  wf_commit "ws 1" backend/src/test/FooTest.java
+  wf_y1=$(wf_h)
+  wf_foo fmt | sed 's/^/ /' >"$gc/backend/src/test/FooTest.java"
+  wf_commit "ws 2" backend/src/test/FooTest.java
+  wf_y2=$(wf_h)
+  wf_requests "$(wf_range "$wf_s0" "$wf_y1")" "$(wf_range "$wf_y1" "$wf_y2")"
+  out=$(gc_run tests)
+  check "whitespace-only union prints the union line" 1 "$(gc_has "ok   tests union ${wf_s0:0:7}\\.\\.${wf_y2:0:7} \\(2 requests\\)" "$out")"
+  out=$(ga_run tests --diff-checked "${wf_s0:0:7}..${wf_y2:0:7}")
+  check "whitespace-only union is approved" 1 "$(gc_has 'PR #7: tests approved' "$out")"
+  check "whitespace-only union: the log holds S..HEAD" 1 "$(state_get "$gc_state" 7 approved | grep -c "tests: approved ${wf_s0:0:7}\\.\\.${wf_y2:0:7} ")"
 
   # A3: a range that only changes white space in test files needs no report.
   wf_reset
@@ -3118,7 +3165,7 @@ fk_reset() {
   rm -f "$fk"/calls "$fk"/reruns "$fk"/fail-* "$fk"/comments-* "$fk"/create-* "$fk"/log-*
   printf '{"headRefOid":"%s","headRefName":"feat"}\n' "$fk_head" >"$fk/pr.json"
   printf '[{"databaseId":50,"status":"completed","conclusion":"failure","headSha":"%s","createdAt":"2026-01-01T00:00:00Z"}]\n' "$fk_head" >"$fk/runs.json"
-  printf '{"attempt":1,"jobs":[{"name":"backend","conclusion":"failure","steps":[{"name":"Set up job","conclusion":"success"},{"name":"Test","conclusion":"failure"}]}]}\n' >"$fk/view-50.json"
+  printf '{"attempt":1,"jobs":[{"name":"backend","conclusion":"failure","steps":[{"name":"Set up job","conclusion":"success"},{"name":"Test","conclusion":"failure"}]},{"name":"ci-ok","conclusion":"failure","steps":[{"name":"Require every job to succeed","conclusion":"failure"}]}]}\n' >"$fk/view-50.json"
   printf '%s' "$fk_log" >"$fk/log-50.txt"
   printf 'backend/src/main/java/Other.java\n' >"$fk/diff.txt"
   printf '[{"title":"01 Run a lesson","number":3}]\n' >"$fk/milestones.json"
@@ -3179,7 +3226,7 @@ if [ "$have_jq" = 1 ]; then
   fk_run 684
   fk_refused "a step that is not a Test step" 1 "not a test step"
   fk_reset
-  printf '{"attempt":1,"jobs":[{"name":"backend","conclusion":"failure","steps":[{"name":"Test","conclusion":"failure"}]},{"name":"e2e","conclusion":"failure","steps":[{"name":"Start the stack","conclusion":"failure"}]}]}\n' >"$fk/view-50.json"
+  printf '{"attempt":1,"jobs":[{"name":"backend","conclusion":"failure","steps":[{"name":"Test","conclusion":"failure"}]},{"name":"e2e","conclusion":"failure","steps":[{"name":"Start the stack","conclusion":"failure"}]},{"name":"ci-ok","conclusion":"failure","steps":[{"name":"Require every job to succeed","conclusion":"failure"}]}]}\n' >"$fk/view-50.json"
   fk_run 684
   fk_refused "a Test failure next to an infrastructure failure" 1 "not a test step"
   fk_reset
@@ -3402,6 +3449,7 @@ if [ "$have_jq" = 1 ]; then
 if [ "\$1" = push ]; then
   echo "\$*" >>"\$RS_FIX/push.log"
   [ ! -f "\$RS_FIX/kill-push" ] || { kill -9 \$PPID; exit 1; }
+  if [ -f "\$RS_FIX/fail-after-push" ]; then $rs_real_git "\$@" && exit 1; fi
   if [ -f "\$RS_FIX/race" ]; then $rs_real_git --git-dir="\$RS_REMOTE" update-ref refs/heads/child "\$(cat "\$RS_FIX/race")"; fi
 fi
 exec $rs_real_git "\$@"
@@ -3436,7 +3484,7 @@ case "$*" in
   "pr view"*) jq '. + {baseRefName: (.baseRefName // "main")}' "$RS_FIX/pr.json" | jq -r "$filter" ;;
   "api --paginate repos/{owner}/{repo}/commits/"*) jq -r "$filter" "$RS_FIX/pulls.json" ;;
   "api --paginate repos/{owner}/{repo}/issues/8/comments"*) jq -r "$filter" "$RS_FIX/comments.json" ;;
-  "api --paginate repos/{owner}/{repo}/pulls/8/commits"*) echo '[]' | jq -r "$filter" ;;
+  "api --paginate repos/{owner}/{repo}/pulls/8/commits"*) echo '[{"commit":{"committer":{"date":"2026-12-05T00:00:00Z"}}}]' | jq -r "$filter" ;;
   "api --paginate repos/{owner}/{repo}/pulls/8/reviews"*) echo '[]' | jq -r "$filter" ;;
   "api --paginate repos/{owner}/{repo}/issues/8/timeline"*) true ;;
   "run list"*) jq -r "$filter" "$RS_FIX/runs.json" ;;
@@ -3452,7 +3500,7 @@ SH
   # merge (a merge commit in the own range), extra (another main commit on another file),
   # notests (the tests gate is not approved), chain (two Tests requests), noapprove (no approval at all).
   rs_setup() {
-    local tag=$1 flag
+    local tag=$1
     shift
     rs_remote=$work/rs-$tag.git
     rs=$work/rs-$tag
@@ -3526,7 +3574,8 @@ SH
   }
   # rs_comments: the request and approval comments (ranges are short hashes, as gate-request writes them).
   rs_comments() {
-    local req tests_req="" ap=""
+    local tests_req="" ap=""
+    # shellcheck disable=SC2016 # the backticks are in the comment text
     req() { printf '{"user":{"login":"alice"},"created_at":"%s","body":"<!-- flow --> %s gate: please review `%s..%s`"}' "$1" "$2" "${3:0:7}" "${4:0:7}"; }
     apr() { printf '{"user":{"login":"alice"},"created_at":"2026-12-01T12:00:00Z","body":"%s approved"}' "$1"; }
     case $rs_flags in
@@ -3661,6 +3710,37 @@ SH
   check "restack re-run after a kill before the push resets and removes the resume file" "$RS_UNTOUCHED" "$(rs_untouched | sed 's/^[0-9]* /0 /')"
   check "restack re-run after a kill says to run it again" 1 "$(rs_out | grep -c 'Run restack')"
   check "restack after the reset runs from the start and pushes once" "0 1" "$(rs_run "$rs_pold") $(rs_count 'force-with-lease=child:' push.log | awk '{ print $1 - 1 }')"
+
+  # F2: the file records the rebased head; a later commit on top of it is not carried by a resume.
+  rs_setup later
+  : >"$rs_fix/fail-edit"
+  rs_run "$rs_pold" >/dev/null
+  echo later >"$rs/later.txt"
+  git -C "$rs" add later.txt
+  gitc -C "$rs" commit -q -m "later fix"
+  git -C "$rs" push -q origin child 2>/dev/null
+  later_head=$(rs_head)
+  check "restack resume with a later pushed commit refused: exit" 1 "$(rs_run "$rs_pold")"
+  check "restack resume with a later pushed commit refused: why" 1 "$(rs_out | grep -c 'not the rebased head recorded')"
+  check "restack resume with a later pushed commit: no second comment, head and file kept" "1 $later_head file" "$(rs_count 'Restack:' posted.log) $(rs_head) $([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
+  rs_setup laterlocal
+  : >"$rs_fix/kill-push"
+  rs_run "$rs_pold" >/dev/null
+  rm -f "$rs_fix/kill-push"
+  echo later >"$rs/later.txt"
+  git -C "$rs" add later.txt
+  gitc -C "$rs" commit -q -m "later local"
+  later_head=$(rs_head)
+  check "restack resume reset with a later local commit refused: exit" 1 "$(rs_run "$rs_pold")"
+  check "restack resume reset with a later local commit refused: why" 1 "$(rs_out | grep -c 'would drop local commits')"
+  check "restack resume reset with a later local commit: the commit stays" "$later_head file" "$(rs_head) $([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
+
+  # F8a: the push updates origin and returns non-zero; the run finishes instead of resetting.
+  rs_setup pushdrop
+  : >"$rs_fix/fail-after-push"
+  check "restack push error after the remote took it: exit" 0 "$(rs_run "$rs_pold")"
+  check "restack push error after the remote took it: origin has the new head, one push" "yes 1" "$([ "$(rs_origin_child)" = "$(rs_head)" ] && [ "$(rs_head)" != "$rs_c2" ] && echo yes || echo no) $(rs_count . push.log)"
+  check "restack push error after the remote took it: comment, retarget, no resume file" "1 1 nofile" "$(rs_count 'Restack:' posted.log) $(rs_count . edits.log) $([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
 
   # The resume file of a worktree is under the worktree's own git dir ($GIT_DIR is a file in .git).
   rs_setup wt
@@ -3797,6 +3877,7 @@ SH
   out=$(rs_gs)
   check "carried approval shows no STALE in gate-status" 0 "$(gc_has 'STALE' "$out")"
   check "carried approval shows the carry in gate-status" 3 "$(gc_has '^(spec|tests|code): .*carried by the Restack comment' "$out")"
+  check "carried code approval counts no commit after the approval by date (the rebase rewrote the dates)" 1 "$(gc_has '^code: .*carried by the Restack comment$' "$out")"
 
   # A carried approval passes gate-check archived's gate lines; the code gate still needs ci-ok on the head.
   out=$(rs_gc archived)
@@ -3897,8 +3978,8 @@ SH
   # A.2 chain: two Tests requests (old ranges) with the tests approval, after a restack.
   rs_setup tchain chain
   rs_run "$rs_pold" >/dev/null
-  rs_rep reviewer-1 "${rs_c1:0:7}" "$gc_src"
-  rs_rep reviewer-2 "${rs_c2:0:7}" 'Red: 2 failing, all new' "$gc_src"
+  rs_rep reviewer-1 "${rs_pold:0:7}..${rs_c1:0:7}" "$gc_src"
+  rs_rep reviewer-2 "${rs_c1:0:7}..${rs_c2:0:7}" 'Red: 2 failing, all new' "$gc_src"
   out=$(rs_gc tests "$rs/.agents/reports/child/reviewer-2.md")
   check "tests: A2's chain of old requests passes after restack" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
   check "tests: A2's chain is read as a union" 1 "$(gc_has 'ok   tests union' "$out")"

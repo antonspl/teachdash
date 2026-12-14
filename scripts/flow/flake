@@ -7,7 +7,7 @@
 # `RETRY could not read <x>` when a gh read keeps failing (including an unreadable CI log).
 # Refuses, with nothing written: no failed run for the PR's branch, a run still in progress,
 # a newest run of another head than the PR's, a run already rerun (attempt above 1), a failed
-# step that is not the step named `Test`, no or several failed tests in the log, the PR diff
+# step that is not the step named `Test` (the `ci-ok` job is ignored: it fails whenever another job fails), no or several failed tests in the log, the PR diff
 # touching the test's file, the same test failed in an earlier run of the same head, a second
 # call for the same head (marker comment on the issue), and a missing milestone.
 # Writes, in this order: issue comment or issue, the rerun, the marker comment. Writes are
@@ -68,7 +68,7 @@ read_gh "the CI run" run view "$run" --json attempt,jobs
 view=$out
 attempt=$(jq -r '.attempt // 1' <<<"$view")
 [ "$attempt" -le 1 ] || die "run $run is already rerun (attempt $attempt)"
-other_steps=$(jq -r '[.jobs[] | .steps[]? | select(.conclusion == "failure") | .name] | map(select(. != "Test")) | join(", ")' <<<"$view")
+other_steps=$(jq -r '[.jobs[] | select(.name != "ci-ok") | .steps[]? | select(.conclusion == "failure") | .name] | map(select(. != "Test")) | join(", ")' <<<"$view")
 [ -z "$other_steps" ] || die "a failed step is not a test step ($other_steps): no rerun for build, lint or infrastructure failures"
 test_steps=$(jq -r '[.jobs[] | .steps[]? | select(.conclusion == "failure" and .name == "Test")] | length' <<<"$view")
 [ "$test_steps" -gt 0 ] || die "no failed Test step in run $run"
