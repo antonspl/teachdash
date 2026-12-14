@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 import org.springframework.stereotype.Service;
@@ -66,27 +67,24 @@ public class AnswerReadService {
 
 	public Map<UUID, StudentAnswer> entriesForItems(UUID studentId, UUID courseId, Collection<UUID> itemIds,
 			Set<UUID> locked) {
-		List<AnswerRow> rows = answers.findForItems(studentId, courseId, itemIds);
-		if (rows.isEmpty()) {
-			return Map.of();
-		}
-		ReadContext context = readContext(rows, studentId, courseId);
-		Map<UUID, StudentAnswer> entries = new HashMap<>();
-		for (StudentAnswer entry : project(rows, studentId, row -> studentEntry(row, context, locked))) {
-			entries.put(entry.itemId(), entry);
-		}
-		return entries;
+		return entriesByItem(studentId, courseId, itemIds, StudentAnswer::itemId,
+				(row, context) -> studentEntry(row, context, locked));
 	}
 
 	public Map<UUID, TeacherAnswer> teacherEntriesForItems(UUID studentId, UUID courseId, Collection<UUID> itemIds) {
+		return entriesByItem(studentId, courseId, itemIds, TeacherAnswer::itemId, this::teacherEntry);
+	}
+
+	private <T> Map<UUID, T> entriesByItem(UUID studentId, UUID courseId, Collection<UUID> itemIds,
+			Function<T, UUID> itemId, BiFunction<AnswerRow, ReadContext, T> entry) {
 		List<AnswerRow> rows = answers.findForItems(studentId, courseId, itemIds);
 		if (rows.isEmpty()) {
 			return Map.of();
 		}
 		ReadContext context = readContext(rows, studentId, courseId);
-		Map<UUID, TeacherAnswer> entries = new HashMap<>();
-		for (TeacherAnswer entry : project(rows, studentId, row -> teacherEntry(row, context))) {
-			entries.put(entry.itemId(), entry);
+		Map<UUID, T> entries = new HashMap<>();
+		for (T e : project(rows, studentId, row -> entry.apply(row, context))) {
+			entries.put(itemId.apply(e), e);
 		}
 		return entries;
 	}
