@@ -96,7 +96,7 @@ The client SHALL keep a registry of item types, one entry per type with `code`, 
 
 ### Requirement: R8 Saving an item, leaving with unsaved changes and the student preview
 
-A registered type's editor SHALL keep changes only on Save: a footer with Save, Discard and a status note, Save sending one `PATCH` (version, title, full payload). A failure, a conflict or deleted item too, keeps the typed title and text unless the session ended or the lesson was deleted. Leaving unsaved changes in ways the page controls SHALL ask "Discard changes?" first unless the action has its own confirmation. A "How students see it" box SHALL show the type's `View` over `project(draft)`.
+A registered type's editor SHALL keep changes only on Save: a footer with Save, Discard and a status note; Save sends one `PATCH` (version, title, full payload). A failure (conflict or gone item too) keeps the typed title and text unless the session ended or the lesson is gone. Leaving unsaved changes in ways the page controls SHALL ask "Discard changes?" first unless the action confirms itself or the item is gone. A "How students see it" box SHALL show the type's `View` over `project(draft)`.
 
 #### Scenario: web-content-items/R8-S1 The footer of an editor with no unsaved changes
 - **GIVEN** a selected theory item with no unsaved changes at 80rem and wider, UI language `en`, and in a second run `ru`
