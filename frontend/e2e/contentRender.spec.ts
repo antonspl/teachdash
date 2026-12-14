@@ -889,6 +889,18 @@ const MATRIX: Row[] = [
     name: 'after a nested list (the mirror of cg-3 F19)',
     text: lines('- gypsy jug', '  - Ёлка Йод', `  ${FRAC}`, '- three'),
   },
+  {
+    id: 'R5-S33',
+    name: 'after a nested list, the $$ lines alone (bug-hunt B1)',
+    text: lines(
+      '- gypsy jug',
+      '  - Ёлка Йод',
+      '  $$',
+      '  \\frac{a}{b}',
+      '  $$',
+      '- three',
+    ),
+  },
 ]
 
 for (const { id, name, text, content } of MATRIX) {

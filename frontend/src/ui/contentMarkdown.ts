@@ -199,10 +199,14 @@ function mathBlockRule(
   if (close >= 0) {
     if (open + 2 + close + 2 !== lineEnd(startLine)) return false
   } else {
+    // Tried as a paragraph terminator, the opening line may itself be outdented from the
+    // container (it would end a list item); the block then lives where that line does, so
+    // its later lines are measured against the opening line's indent, not the item's.
+    const indent = Math.min(state.blkIndent, state.sCount[startLine])
     for (closeLine = startLine + 1; ; closeLine++) {
       if (closeLine >= endLine || state.isEmpty(closeLine)) return false
       // a line outdented from the container (a lazy line) ends it
-      if (state.sCount[closeLine] < state.blkIndent) return false
+      if (state.sCount[closeLine] < indent) return false
       const start = lineStart(closeLine)
       const end = lineEnd(closeLine)
       if (end - start >= 2 && src.startsWith('$$', end - 2)) break

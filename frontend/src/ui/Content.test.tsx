@@ -1056,6 +1056,65 @@ test('[web-content-items/R5-S33] A display formula after a nested list in the sa
   expect(SHOWN(root)).not.toContain('$')
 })
 
+test('[web-content-items/R5-S33] A multi-line display formula after a nested list stays a group in the item', () => {
+  // the opening line is outdented from the nested item, so it ends that item's text
+  for (const [text, source] of [
+    [
+      '- gypsy jug\n  - Ёлка Йод\n  $$\n  \\frac{a}{b}\n  $$\n- three',
+      '\\frac{a}{b}',
+    ],
+    [
+      '- gypsy jug\n  - Ёлка Йод\n  $$\\begin{aligned}\n  a &= b\n  \\end{aligned}$$\n- three',
+      '\\begin{aligned}\na &= b\n\\end{aligned}',
+    ],
+  ]) {
+    const root = show(text)
+    expect(root.querySelector('[data-formula="inline"]')).toBeNull()
+    const [group] = formulaGroups(root)
+    const items = root.querySelector(':scope > ul')!.children
+    expect(items).toHaveLength(2)
+    expect(group.parentElement).toBe(items[0])
+    expect(group.previousElementSibling?.tagName).toBe('UL')
+    expect(group.previousElementSibling?.textContent?.trim()).toBe('Ёлка Йод')
+    expect(items[1].textContent).toBe('three')
+    expect(sources(root)).toEqual([source])
+    expect(SHOWN(root)).not.toContain('$')
+    cleanup()
+  }
+})
+
+test('[web-content-items/R5-S14] A multi-line display formula at column 0 after a list item ends the list as the one-line form does', () => {
+  for (const text of [
+    '1. Solve:\n$$x^2 = 4$$\n2. next',
+    '1. Solve:\n$$\nx^2 = 4\n$$\n2. next',
+  ]) {
+    const root = show(text)
+    expect(root.querySelector('[data-formula="inline"]')).toBeNull()
+    expect(formulaGroups(root)).toHaveLength(1)
+    expect(shape(root)).toEqual(['OL', 'G', 'OL'])
+    expect(root.children[0].textContent?.trim()).toBe('Solve:')
+    expect(root.children[2].getAttribute('start')).toBe('2')
+    expect(root.children[2].textContent?.trim()).toBe('next')
+    expect(sources(root)).toEqual(['x^2 = 4'])
+    expect(SHOWN(root)).not.toContain('$')
+    cleanup()
+  }
+})
+
+test('[web-content-items/R5-S25] A multi-line display formula after a list in a block quote is a group in the quote', () => {
+  for (const text of ['> - a\n> $$x$$', '> - a\n> $$\n> x\n> $$']) {
+    const root = show(text)
+    expect(root.querySelector('[data-formula="inline"]')).toBeNull()
+    const [group] = formulaGroups(root)
+    expect(group.parentElement?.tagName).toBe('BLOCKQUOTE')
+    expect(shape(group.parentElement!)).toEqual(['UL', 'G'])
+    expect(root.querySelector('li')?.textContent).toBe('a')
+    expect(sources(root)).toEqual(['x'])
+    expect(SHOWN(root)).not.toContain('$')
+    cleanup()
+  }
+})
+
 test('[web-content-items/R5-S27] A `$$` formula inside emphasis is drawn inline', () => {
   for (const text of [`**gypsy ${FRAC} jug**`, `*${FRAC}*`, 'x **$$a$$** y']) {
     const root = show(text)
