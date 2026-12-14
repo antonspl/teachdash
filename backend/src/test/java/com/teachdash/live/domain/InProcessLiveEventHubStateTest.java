@@ -118,10 +118,13 @@ class InProcessLiveEventHubStateTest {
 				.andReturn();
 	}
 
-	/** The events written so far; comments are skipped. */
+	/** The events written so far; comments and a block still being written are skipped. */
 	private static List<Sent> events(MvcResult result) throws Exception {
 		List<Sent> events = new ArrayList<>();
-		for (String block : result.getResponse().getContentAsString().split("\n\n")) {
+		String content = result.getResponse().getContentAsString();
+		int end = content.lastIndexOf("\n\n");
+		String complete = end < 0 ? "" : content.substring(0, end + 2);
+		for (String block : complete.split("\n\n")) {
 			String name = null;
 			String data = null;
 			for (String line : block.split("\n")) {
