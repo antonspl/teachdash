@@ -2394,7 +2394,7 @@ test('[web-content-items/R2-S13] In Russian the placeholder is sent in Russian a
   ).toHaveCount(0)
 })
 
-test('[web-content-items/R2-S14] A created item is appended last, selected by replacing the entry, shown in the pane with focus on its heading, counted and announced', async ({
+test('[web-content-items/R2-S14] A created item is appended last, selected by replacing the entry, shown in the pane with its form and focus on its Title field, counted and announced', async ({
   page,
 }) => {
   await openLesson(page, [item('i1', 'Hello', 1), item('i2', 'Goodbye', 2)])
@@ -2415,8 +2415,21 @@ test('[web-content-items/R2-S14] A created item is appended last, selected by re
   await expect(
     pane(page).getByText('Item 3 of 3 in “Vocabulary”'),
   ).toBeVisible()
-  await expect(pane(page)).toContainText('Theory text goes here.')
-  await expect(pane(page).getByRole('heading', { level: 2 })).toBeFocused()
+  // the empty Title field, the placeholder text in the textarea and the note "Saved"
+  const titleField = pane(page).getByRole('textbox', {
+    name: en.items.editor.titleLabel,
+  })
+  await expect(titleField).toHaveValue('')
+  await expect(
+    pane(page).getByRole('textbox', {
+      name: en.items.theory.textLabel,
+      exact: true,
+    }),
+  ).toHaveValue('Theory text goes here.')
+  await expect(pane(page).locator('footer p')).toHaveText(
+    en.items.editor.note.saved,
+  )
+  await expect(titleField).toBeFocused()
   // announced by a visually hidden status, with no visible success banner
   await expect(hiddenStatus(page)).toHaveText(en.items.created)
   await expect(hiddenStatus(page)).toHaveCSS('position', 'absolute')
@@ -3763,10 +3776,12 @@ test('[web-content-items/R2-S28] A create under the stale-list alert keeps the a
   await expect(retry).toBeVisible()
   expect(await order()).toEqual(['Item A', 'Item B', 'Item C', 'Item D'])
   await expect(part(page, 'p1').getByText(/^4\sitems$/)).toBeVisible()
-  // and D is selected and focused as in R2-S14
+  // and D is selected and focused as in R2-S14: focus on its Title field
   await expect(page).toHaveURL(/\?item=i4$/)
   await expect(rowsOf(page).nth(3)).toHaveAttribute('aria-current', 'true')
-  await expect(pane(page).getByRole('heading', { level: 2 })).toBeFocused()
+  await expect(
+    pane(page).getByRole('textbox', { name: en.items.editor.titleLabel }),
+  ).toBeFocused()
 
   // and "Try again" shows the backend's order
   failing = false

@@ -173,11 +173,13 @@ function ItemForm({
   draft,
   lang,
   actions,
+  titleRef,
 }: {
   entry: AnyItemTypeEntry
   draft: EditorDraft
   lang: string
   actions: EditorActions
+  titleRef?: Ref<HTMLInputElement>
 }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
@@ -213,6 +215,7 @@ function ItemForm({
         value={draft.title}
         lang={lang}
         onChange={draft.setTitle}
+        inputRef={titleRef}
       />
       <Editor
         payload={draft.payload}
@@ -239,6 +242,7 @@ export function EditorPane({
   actions = {},
   phone = false,
   headingRef,
+  titleRef,
   notice,
 }: {
   view: EditorView
@@ -246,6 +250,8 @@ export function EditorPane({
   // The phone editor view (below 64rem): no pane chrome, the head of EV1 and EV2.
   phone?: boolean
   headingRef?: Ref<HTMLHeadingElement>
+  // The Title input of a registered type's form, a focus target (R2-S14, R8-S12).
+  titleRef?: Ref<HTMLInputElement>
   // An alert directly under the head, `--space-inline` below it (a failed move, M4).
   notice?: ReactNode
 }) {
@@ -283,6 +289,7 @@ export function EditorPane({
               draft={view.draft}
               lang={view.lang}
               actions={actions}
+              titleRef={titleRef}
             />
           ) : null}
         </div>
