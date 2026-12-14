@@ -17,6 +17,7 @@ import com.teachdash.live.support.LiveEventApiTest;
 import com.teachdash.live.support.SseStream;
 import com.teachdash.live.support.SseStream.Event;
 import com.teachdash.live.support.SseStream.Item;
+import com.teachdash.media.support.LogCapture;
 import com.teachdash.support.TestClient;
 
 /** The heartbeat is far longer than any wait here, so the tick cannot send anything: only the published event can. */
@@ -57,5 +58,36 @@ class LiveEventPublishedEndApiTest extends LiveEventApiTest {
 		List<Item> other = otherTeacher.readFor(QUIET);
 		assertTrue(other.stream().noneMatch(Event.class::isInstance), other.toString());
 		assertFalse(other.stream().anyMatch(SseStream.Closed.class::isInstance));
+	}
+
+	@Test
+	@DisplayName("Ending the session logs the close reason of the stream without user text")
+	void endingTheSessionLogsTheCloseReason() throws InterruptedException {
+		// given an active session of teacher A with "Anna" and an open teacher stream
+		UUID teacherA = teacher("Teacher A", "a@example.com");
+		Teaching english = teaching(teacherA, "English B1", "Past simple");
+		UUID session = activeSession(english, openStudent(english, "Anna", "anna@example.com"));
+		TestClient teacher = loggedInAs("a@example.com");
+		SseStream stream = stream(teacher, teacherEvents(session));
+		stream.awaitEvent("state");
+
+		try (LogCapture log = new LogCapture()) {
+			// when teacher A ends the session
+			teacher.post(endPath(session)).then().statusCode(204);
+			stream.awaitClosed();
+
+			// then the hub logs that the stream closed with the reason SESSION_ENDED and the session id
+			String expected = "Live stream closed for session " + session;
+			String line = null;
+			for (int i = 0; i < 50 && line == null; i++) {
+				line = log.infoMessages("InProcessLiveEventHub").stream()
+						.filter(message -> message.startsWith(expected))
+						.findFirst().orElse(null);
+				if (line == null) {
+					Thread.sleep(100);
+				}
+			}
+			assertTrue(line != null && line.endsWith("reason SESSION_ENDED"), String.valueOf(line));
+		}
 	}
 }

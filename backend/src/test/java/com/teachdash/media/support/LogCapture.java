@@ -51,6 +51,15 @@ public final class LogCapture implements AutoCloseable {
 				.toList();
 	}
 
+	/** The formatted messages of the error events logged by a class whose name ends with the suffix. */
+	public List<String> errorMessages(String loggerNameSuffix) {
+		return List.copyOf(appender.list).stream()
+				.filter(event -> event.getLevel() == Level.ERROR)
+				.filter(event -> event.getLoggerName().endsWith(loggerNameSuffix))
+				.map(ILoggingEvent::getFormattedMessage)
+				.toList();
+	}
+
 	@Override
 	public void close() {
 		root.detachAppender(appender);

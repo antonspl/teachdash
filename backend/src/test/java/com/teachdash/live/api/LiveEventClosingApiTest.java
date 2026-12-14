@@ -25,6 +25,7 @@ import com.teachdash.live.support.SseStream;
 import com.teachdash.live.support.SseStream.Comment;
 import com.teachdash.live.support.SseStream.Event;
 import com.teachdash.live.support.SseStream.Item;
+import com.teachdash.media.support.LogCapture;
 import com.teachdash.support.TestClient;
 
 import io.restassured.response.Response;
@@ -331,6 +332,63 @@ class LiveEventClosingApiTest extends LiveEventApiTest {
 			stream.awaitEvent("state");
 			assertEquals(stored, assertEnded(stream.awaitEvent("ended", heartbeats(2)), session));
 			stream.awaitClosed(heartbeats(2));
+		}
+	}
+
+	private static String closeLine(LogCapture log, UUID session) throws InterruptedException {
+		String prefix = "Live stream closed for session " + session;
+		for (int i = 0; i < 100; i++) {
+			String line = log.infoMessages("InProcessLiveEventHub").stream()
+					.filter(message -> message.startsWith(prefix))
+					.findFirst().orElse(null);
+			if (line != null) {
+				return line;
+			}
+			Thread.sleep(100);
+		}
+		return null;
+	}
+
+	@Test
+	@DisplayName("A deactivated user's stream logs the close reason TICK_REVOKED")
+	void aDeactivatedUsersStreamLogsTheCloseReason() throws InterruptedException {
+		// given a teacher A with an open stream on an active session with "Anna"
+		UUID teacherA = teacher("Teacher A", "a@example.com");
+		Teaching english = teaching(teacherA, "English B1", "Past simple");
+		UUID session = activeSession(english, openStudent(english, "Anna", "anna@example.com"));
+		SseStream stream = stream(loggedInAs("a@example.com"), teacherEvents(session));
+		stream.awaitEvent("state");
+
+		try (LogCapture log = new LogCapture()) {
+			// when the admin deactivates teacher A and the next tick closes the stream
+			loggedInAdmin().post("/api/admin/teachers/" + teacherA + "/deactivate").then().statusCode(204);
+			stream.awaitClosed(heartbeats(2));
+
+			// then the hub logs the close with the reason TICK_REVOKED
+			String line = closeLine(log, session);
+			assertTrue(line != null && line.endsWith("reason TICK_REVOKED"), String.valueOf(line));
+		}
+	}
+
+	@Test
+	@DisplayName("A stream closed by the client logs a close reason of its own")
+	void aStreamClosedByTheClientLogsACloseReason() throws InterruptedException {
+		// given a teacher A with an open stream on an active session with "Anna"
+		UUID teacherA = teacher("Teacher A", "a@example.com");
+		Teaching english = teaching(teacherA, "English B1", "Past simple");
+		UUID session = activeSession(english, openStudent(english, "Anna", "anna@example.com"));
+		SseStream stream = stream(loggedInAs("a@example.com"), teacherEvents(session));
+		stream.awaitEvent("state");
+
+		try (LogCapture log = new LogCapture()) {
+			// when the client closes the stream
+			stream.close();
+
+			// then the hub logs the close with a reason that is neither the session end nor a revoked tick
+			String line = closeLine(log, session);
+			assertTrue(line != null && !line.endsWith("SESSION_ENDED") && !line.endsWith("TICK_REVOKED"),
+					String.valueOf(line));
+			assertTrue(line.matches(".*reason (COMPLETED|ERROR|WRITE_FAILED)"), line);
 		}
 	}
 }
