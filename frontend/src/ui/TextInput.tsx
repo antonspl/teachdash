@@ -22,6 +22,8 @@ export type TextInputProps = {
   adornment?: ReactNode
   // Lets a form move the focus to the input.
   inputRef?: Ref<HTMLInputElement>
+  // The language of the typed text when it is content, not UI (an item title).
+  lang?: string
 }
 
 export function TextInput({
@@ -39,6 +41,7 @@ export function TextInput({
   describedBy,
   adornment,
   inputRef,
+  lang,
 }: TextInputProps) {
   const id = useId()
   const errorId = `${id}-error`
@@ -59,6 +62,7 @@ export function TextInput({
           disabled={disabled}
           readOnly={readOnly}
           spellCheck={spellCheck}
+          lang={lang}
           aria-invalid={error || invalid ? true : undefined}
           aria-describedby={
             [error ? errorId : undefined, describedBy]

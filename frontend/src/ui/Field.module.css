@@ -49,6 +49,16 @@
   cursor: not-allowed;
 }
 
+/* The multi-line field (a theory text): the input look, `--space-inline` by `--space-group`
+   padding, the body font on its line height, as wide as the field, resized vertically only. */
+.textarea {
+  display: block;
+  inline-size: 100%;
+  padding: var(--space-inline) var(--space-group);
+  line-height: var(--line-height);
+  resize: vertical;
+}
+
 .selectWrap {
   position: relative;
   width: 100%;
@@ -101,6 +111,13 @@
 .invalid {
   border-width: var(--border-width-strong);
   border-color: var(--color-danger-text);
+  padding-inline-start: calc(var(--space-group) - var(--border-width));
+}
+
+/* The strong border takes one border width from the padding of the block sides and the start
+   side, so the text does not move. */
+.textarea.invalid {
+  padding-block: calc(var(--space-inline) - var(--border-width));
   padding-inline-start: calc(var(--space-group) - var(--border-width));
 }
 
