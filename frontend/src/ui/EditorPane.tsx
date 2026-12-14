@@ -275,6 +275,13 @@ function ItemForm({
   // The errors this form has acted on: those present when it mounted (a remount when the
   // window crosses 64rem moves no focus), then each new set once.
   const handled = useRef(errors)
+  // What had the focus when the last Save was sent: WebKit gives a pressed button no focus,
+  // so it can be the page's `main` region, not a control of this form.
+  const saveStarted = useRef<Element | null>(null)
+  function sendSave(fromBanner: boolean, target: HTMLFormElement) {
+    saveStarted.current = document.activeElement
+    actions.onSave?.(target, fromBanner)
+  }
   useEffect(() => {
     if (errors === handled.current) return
     const previous = handled.current
@@ -299,7 +306,8 @@ function ItemForm({
     if (
       active === null ||
       active === document.body ||
-      element.contains(active)
+      element.contains(active) ||
+      active === saveStarted.current
     ) {
       invalid.focus()
     }
@@ -380,7 +388,7 @@ function ItemForm({
         ref={(element) => actions.registerSaveAgain?.(element)}
         onClick={() => {
           if (!busy && !saving && form.current) {
-            actions.onSave?.(form.current, true)
+            sendSave(true, form.current)
           }
         }}
       >
@@ -400,7 +408,7 @@ function ItemForm({
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
-        if (!busy && !saving && !gone) actions.onSave?.(event.currentTarget)
+        if (!busy && !saving && !gone) sendSave(false, event.currentTarget)
       }}
     >
       <TextInput

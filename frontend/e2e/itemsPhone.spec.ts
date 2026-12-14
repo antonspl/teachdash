@@ -1065,6 +1065,43 @@ test('[web-content-structure/R15-S3] On a phone an item whose count answers 404 
 
 // ---- Save errors on a phone (task 3.2 of #119) ----
 
+test('[web-content-items/R8-S13] On a phone a tapped "Save" answered 400 at the title puts focus on the Title field, not back on "Save"', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given the editor view of "Hello" with a changed title, the PATCH answering 400 at `title`
+  // (WebKit leaves the page's `main` focused after a tap on a button)
+  await start(page, playwright, baseURL)
+  await page.route(`${itemsUrl('p1')}/*`, (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    return route.fulfill({
+      status: 400,
+      contentType: 'application/problem+json',
+      body: JSON.stringify({
+        status: 400,
+        code: 'VALIDATION_FAILED',
+        errors: [{ field: 'title', code: 'TOO_LONG' }],
+      }),
+    })
+  })
+  await page.goto(`${LESSON}?item=i1`)
+  const title = pane(page).getByRole('textbox', {
+    name: en.items.editor.titleLabel,
+    exact: true,
+  })
+  await title.fill('a'.repeat(201))
+
+  // when the teacher taps "Save"
+  await pane(page)
+    .getByRole('button', { name: en.items.editor.save, exact: true })
+    .click()
+
+  // then the Title field is marked invalid and has the focus
+  await expect(title).toHaveAttribute('aria-invalid', 'true')
+  await expect(title).toBeFocused()
+})
+
 test('[web-content-items/R8-S14] On a phone the save-failed banner sits in the flow directly above the footer, not in it, and is scrolled into view', async ({
   page,
   playwright,
@@ -1380,7 +1417,7 @@ test('[web-content-items/R8-S19] On a phone the back button in the gone state as
 }) => {
   // given the editor view of B with unsaved changes, its Save answered 404
   await start(page, playwright, baseURL)
-  await mockDeletable(page)
+  const list = await mockDeletable(page)
   await page.route(`${itemsUrl('p1')}/*`, (route) => {
     if (route.request().method() !== 'PATCH') return route.fallback()
     return route.fulfill(problemOf(404, 'NOT_FOUND'))
@@ -1410,11 +1447,15 @@ test('[web-content-items/R8-S19] On a phone the back button in the gone state as
   )
   await expect(textOf(page)).toHaveValue('Goodbye, typed')
 
-  // and "Discard changes" shows the outline
+  // and "Discard changes" shows the outline, with the focus on the row of B, or on the row
+  // that takes its place when the part's list no longer holds B (as a backend answers)
+  list.rows = list.rows.filter((row) => row.id !== 'i2')
   await backButton(page).click()
   await discardChanges(page).click()
   await expect(page).toHaveURL(/\/lessons\/l1$/)
+  await expect(rowsOf(page)).toHaveCount(2)
   await expect(rowsOf(page).nth(1)).toBeFocused()
+  await expect(rowsOf(page).nth(1)).toContainText('Thanks')
 })
 
 test('[web-content-items/R8-S28] On a phone the browser Back with unsaved changes asks nothing and shows the outline, and Forward reopens the item with its saved text', async ({

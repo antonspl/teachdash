@@ -789,19 +789,55 @@ function LessonView({
     }
   })
 
+  // Where focus goes once the dialog is gone, or a kept row leaves: the next row of the part,
+  // else the previous, else its "Add item" (R3-S17 to R3-S19, R3-S21). Taken by an effect as
+  // soon as the outline is shown.
+  const deleteFocus = useRef<{ partId: string; neighbour?: string }>(undefined)
+
   // A gone state entered with its row kept ('path') and left by any way other than "Close
   // item" (another row, a guarded link, the back control): the part's list is requested again
   // under the item guard, so the row of the gone item goes and does not reopen as saved (its
   // 404 lets the part leave as R3-S28 says). A request that holds the page skips it.
   const keptRow = useRef<{ itemId: string; partId: string }>(undefined)
+  // The kept row "Close item" removes through the delete path: the effect below must not
+  // request its part's list again, which on a slow commit of the new address would run after
+  // that path and drop its alert.
+  const closedRow = useRef<string>(undefined)
   useEffect(() => {
     const kept = keptRow.current
     if (kept && kept.itemId !== selectedItemId) {
       keptRow.current = undefined
-      const release = items.hold()
+      const closed = closedRow.current === kept.itemId
+      if (closed) closedRow.current = undefined
+      const release = closed ? undefined : items.hold()
       if (release) {
+        // The focused row of the gone item may go with the list: the next row, else the
+        // previous, else "Add item" then takes the focus (as R3-S13).
+        const rows = items.of(kept.partId)
+        const list = rows?.status === 'ready' ? rows.items : []
+        const at = list.findIndex((entry) => entry.id === kept.itemId)
+        const neighbour = list[at + 1]?.id ?? list[at - 1]?.id
+        const reloading = items.reload(kept.partId)
         void (async () => {
-          const reloaded = await items.reload(kept.partId)
+          // The effects of this commit (the phone outline focuses the row) have run by now.
+          await Promise.resolve()
+          const active = document.activeElement
+          const focusedRow =
+            active instanceof HTMLElement &&
+            active.dataset.itemId === kept.itemId
+              ? active
+              : undefined
+          const reloaded = await reloading
+          if (focusedRow && mounted.current) {
+            // Once the list is shown: the row that went took the focus with it.
+            pendingFocus.current = () => {
+              const now = document.activeElement
+              if (focusedRow.isConnected) return
+              if (now !== null && now !== document.body) return
+              deleteFocus.current = { partId: kept.partId, neighbour }
+            }
+            setSettled((count) => count + 1)
+          }
           if (reloaded === 'notFound' && mounted.current) {
             await reloadPartsFor(kept.partId)
           }
@@ -1021,10 +1057,6 @@ function LessonView({
   // The editor head's "Delete": the dialog's opener, and its focus fallback when the head was
   // rebuilt by a layout switch while the dialog was open.
   const deleteHead = useRef<HTMLButtonElement | null>(null)
-  // Where focus goes once the dialog is gone: the next row of the part, else the previous,
-  // else its "Add item" (R3-S17 to R3-S19, R3-S21). Taken by the effect below as soon as the
-  // outline is shown.
-  const deleteFocus = useRef<{ partId: string; neighbour?: string }>(undefined)
 
   // "Delete" of the editor head opens the dialog; a running item or part request ignores it.
   function onDeleteItem() {
@@ -1396,6 +1428,8 @@ function LessonView({
     const { partId } = selection
     const release = items.hold()
     if (!release) return
+    // WebKit leaves the page's `main` focused after a click on "Try again".
+    const started = document.activeElement
     const run = { itemId: draft.itemId, left: false }
     saveRun.current = run
     setConflict({ itemId: run.itemId, state: 'retrying' })
@@ -1406,7 +1440,7 @@ function LessonView({
     if (!mounted.current || shown === 'gone') return
     pendingFocus.current = () => {
       const active = document.activeElement
-      if (active === null || active === document.body) {
+      if (active === null || active === document.body || active === started) {
         saveAgain.current?.focus()
       }
     }
@@ -1531,6 +1565,7 @@ function LessonView({
       }
       const started = startItemDelete(target)
       if (!started) return
+      closedRow.current = current.itemId
       void finishItemDelete(target, started.neighbour, true, started.release)
       return
     }
