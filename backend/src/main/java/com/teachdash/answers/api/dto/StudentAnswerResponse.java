@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import com.teachdash.answers.domain.AnswerReadService.StudentAnswer;
 import com.teachdash.answers.domain.PreviousReview;
 
 import tools.jackson.databind.JsonNode;
@@ -21,4 +22,20 @@ public record StudentAnswerResponse(
 		Instant commentedAt,
 		PreviousReview previous,
 		boolean locked) {
+
+	public static StudentAnswerResponse from(StudentAnswer a) {
+		return new StudentAnswerResponse(
+				a.itemId(),
+				a.result(),
+				a.answer(),
+				a.submittedAt(),
+				a.itemChanged(),
+				a.acceptedAnswers(),
+				a.marks(),
+				a.checkedAt(),
+				a.comment(),
+				a.commentedAt(),
+				a.previous(),
+				a.locked());
+	}
 }

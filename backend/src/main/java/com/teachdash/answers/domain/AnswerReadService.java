@@ -65,13 +65,13 @@ public class AnswerReadService {
 	}
 
 	/** The R8 entries of the student's answers to the given items of the course, by item id. */
-	public Map<UUID, StudentAnswer> entriesForItems(UUID studentId, UUID courseId, Collection<UUID> itemIds) {
+	public Map<UUID, StudentAnswer> entriesForItems(UUID studentId, UUID courseId, Collection<UUID> itemIds,
+			Set<UUID> locked) {
 		List<AnswerRow> rows = answers.findForItems(studentId, courseId, itemIds);
 		if (rows.isEmpty()) {
 			return Map.of();
 		}
 		ReadContext context = readContext(rows, studentId, courseId);
-		Set<UUID> locked = locks.lockedItems(studentId, itemIds);
 		Map<UUID, StudentAnswer> entries = new HashMap<>();
 		for (StudentAnswer entry : project(rows, studentId, row -> studentEntry(row, context, locked))) {
 			entries.put(entry.itemId(), entry);

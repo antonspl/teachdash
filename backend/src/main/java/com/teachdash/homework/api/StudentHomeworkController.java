@@ -14,7 +14,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.teachdash.answers.api.dto.StudentAnswerResponse;
-import com.teachdash.answers.domain.AnswerReadService.StudentAnswer;
 import com.teachdash.common.ApiException;
 import com.teachdash.homework.api.dto.StudentHomeworkItemResponse;
 import com.teachdash.homework.api.dto.StudentHomeworkListEntry;
@@ -90,21 +89,7 @@ class StudentHomeworkController {
 	}
 
 	private static StudentHomeworkItemResponse toItemResponse(StudentHomeworkItem item) {
-		StudentAnswer a = item.answer();
-		StudentAnswerResponse answer = a == null ? null
-				: new StudentAnswerResponse(
-						a.itemId(),
-						a.result(),
-						a.answer(),
-						a.submittedAt(),
-						a.itemChanged(),
-						a.acceptedAnswers(),
-						a.marks(),
-						a.checkedAt(),
-						a.comment(),
-						a.commentedAt(),
-						a.previous(),
-						a.locked());
+		StudentAnswerResponse answer = item.answer() == null ? null : StudentAnswerResponse.from(item.answer());
 		return new StudentHomeworkItemResponse(
 				item.id(),
 				item.type(),
