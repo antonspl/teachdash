@@ -145,31 +145,40 @@ class HomeworkController {
 				.orElseGet(() -> ResponseEntity.noContent().build());
 	}
 
-	// STUB: homework R7, pass 2 rewrites it
 	@PutMapping("/{homeworkId}/items/{itemId}/state")
 	ResponseEntity<Void> setItemState(
 			@PathVariable UUID courseId,
 			@PathVariable UUID studentId,
 			@PathVariable UUID homeworkId,
-			@PathVariable UUID itemId) {
-		return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+			@PathVariable UUID itemId,
+			HttpServletRequest request,
+			Principal principal) {
+		homework.setItemState(UUID.fromString(principal.getName()), courseId, studentId, homeworkId, itemId,
+				AnswerRequestBody.read(request));
+		return ResponseEntity.noContent().build();
 	}
 
-	// STUB: homework R8, pass 2 rewrites it
 	@PostMapping("/{homeworkId}/return")
 	ResponseEntity<Void> returnHomework(
 			@PathVariable UUID courseId,
 			@PathVariable UUID studentId,
-			@PathVariable UUID homeworkId) {
-		return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+			@PathVariable UUID homeworkId,
+			HttpServletRequest request,
+			Principal principal) {
+		homework.returnHomework(UUID.fromString(principal.getName()), courseId, studentId, homeworkId,
+				AnswerRequestBody.read(request));
+		return ResponseEntity.noContent().build();
 	}
 
-	// STUB: homework R8, pass 2 rewrites it
 	@PostMapping("/{homeworkId}/complete")
 	ResponseEntity<Void> completeHomework(
 			@PathVariable UUID courseId,
 			@PathVariable UUID studentId,
-			@PathVariable UUID homeworkId) {
-		return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+			@PathVariable UUID homeworkId,
+			HttpServletRequest request,
+			Principal principal) {
+		homework.completeHomework(UUID.fromString(principal.getName()), courseId, studentId, homeworkId,
+				AnswerRequestBody.read(request));
+		return ResponseEntity.noContent().build();
 	}
 }

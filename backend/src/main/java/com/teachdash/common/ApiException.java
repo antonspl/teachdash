@@ -101,6 +101,10 @@ public class ApiException extends RuntimeException {
 		return new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_FILE_TYPE");
 	}
 
+	public static ApiException conflict(String code) {
+		return new ApiException(HttpStatus.CONFLICT, code);
+	}
+
 	public static ApiException mediaQuotaExceeded(long limitBytes) {
 		return new ApiException(HttpStatus.CONFLICT, "MEDIA_QUOTA_EXCEEDED", List.of(), limitBytes);
 	}
