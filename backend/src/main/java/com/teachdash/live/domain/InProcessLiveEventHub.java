@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.List;
 
@@ -56,6 +57,8 @@ class InProcessLiveEventHub implements LiveEventHub {
 	private static final int MAX_QUEUED_PER_STREAM = 64;
 
 	private final ExecutorService writers = Executors.newVirtualThreadPerTaskExecutor();
+
+	private final Semaphore tickChecks = new Semaphore(4);
 
 	private final Map<UUID, Slots> slots = new ConcurrentHashMap<>();
 
@@ -209,6 +212,7 @@ class InProcessLiveEventHub implements LiveEventHub {
 			log.warn("Live stream for session {} is too slow, dropped", stream.request.sessionId());
 			stream.queue.clear();
 			release(stream);
+			Thread.startVirtualThread(() -> close(stream));
 			return;
 		}
 		stream.queue.add(task);
@@ -302,6 +306,16 @@ class InProcessLiveEventHub implements LiveEventHub {
 		if (!write(stream, SseEmitter.event().comment("keepalive"))) {
 			return;
 		}
+		tickChecks.acquireUninterruptibly();
+		try {
+			check(stream);
+		}
+		finally {
+			tickChecks.release();
+		}
+	}
+
+	private void check(Stream stream) {
 		StreamRequest request = stream.request;
 		User user = users.findById(request.userId()).orElse(null);
 		if (user == null || !user.isActive() || user.getSessionVersion() != request.sessionVersion()
