@@ -12,9 +12,9 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 
 ## 2. New scripts and coverage check: E3, E4, F4 (scripts)
 
-- [ ] 2.1 `report-lint`, `RED_RE` in `lib.sh`, permission entries in `.claude/settings.json`, `opencode.json`, `.codex/rules/flow.rules` (E3). Proof: the block cases run through `gate-check` and `report-lint` ("report-lint matches parse_report"); JSON files stay valid (`jq`); a check that each new pattern ends in the script name in both forms (`scripts/flow/x *`, `./scripts/flow/x *`) and that no `gh run rerun` entry exists.
-- [ ] 2.2 `scripts/check-scenario-coverage.sh` finishes the backend when the frontend is unavailable (E4). Proof: case "frontend unavailable still reports backend MISSING".
-- [ ] 2.3 `flake` and its permission entries (F4). Proof: cases "flake finds the test and comments", "flake creates an issue in the milestone", "flake reruns failed jobs", and each refusal (no run, in progress, not a `Test` step, other head, unreadable log, PR diff touches the test, second call for the same head, milestone not found), "rerun failure then re-run finds the issue, no duplicate", "title (no `#`, same reduced name as the search) and body hold CI text as a code block via a body file"; the permission-pattern check of 2.1 covers `flake`.
+- [x] 2.1 `report-lint`, `RED_RE` in `lib.sh`, permission entries in `.claude/settings.json`, `opencode.json`, `.codex/rules/flow.rules` (E3). Proof: the block cases run through `gate-check` and `report-lint` ("report-lint matches parse_report"); JSON files stay valid (`jq`); a check that each new pattern ends in the script name in both forms (`scripts/flow/x *`, `./scripts/flow/x *`) and that no `gh run rerun` entry exists.
+- [x] 2.2 `scripts/check-scenario-coverage.sh` finishes the backend when the frontend is unavailable (E4). Proof: case "frontend unavailable still reports backend MISSING".
+- [x] 2.3 `flake` and its permission entries (F4). Proof: cases "flake finds the test and comments", "flake creates an issue in the milestone", "flake reruns failed jobs", and each refusal (no run, in progress, not a `Test` step, other head, unreadable log, PR diff touches the test, second call for the same head, milestone not found), "rerun failure then re-run finds the issue, no duplicate", "title (no `#`, same reduced name as the search) and body hold CI text as a code block via a body file"; the permission-pattern check of 2.1 covers `flake`.
 
 ## 3. Stacked changes: D (scripts/flow, permissions, hook)
 

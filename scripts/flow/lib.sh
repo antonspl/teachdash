@@ -3,6 +3,9 @@
 
 # shellcheck disable=SC2034
 MARKER='<!-- flow -->'
+# The red proof a tests-gate reviewer report must carry (see gate-check).
+# shellcheck disable=SC2034
+RED_RE='^([0-9]+) failing, all new$'
 
 die() {
   printf '%s: %s\n' "$(basename "$0")" "$*" >&2

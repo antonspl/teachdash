@@ -85,6 +85,18 @@ prefix_rule(
     decision = "allow",
     match = ["./scripts/flow/next-ids"],
 )
+prefix_rule(pattern = ["scripts/flow/report-lint"], decision = "allow")
+prefix_rule(
+    pattern = ["./scripts/flow/report-lint"],
+    decision = "allow",
+    match = ["./scripts/flow/report-lint .agents/reports/x/reviewer-1.md"],
+)
+prefix_rule(pattern = ["scripts/flow/flake"], decision = "allow")
+prefix_rule(
+    pattern = ["./scripts/flow/flake"],
+    decision = "allow",
+    match = ["./scripts/flow/flake 684"],
+)
 prefix_rule(
     pattern = ["openspec", "validate"],
     decision = "allow",
