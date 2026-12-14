@@ -403,6 +403,52 @@ class LiveStateApiTest extends LiveEventApiTest {
 	}
 
 	@Test
+	@DisplayName("[live-lesson/D24] A write racing a part delete gives 204 or 404 and never a 500")
+	void aWriteRacingAPartDeleteGives204Or404AndNeverA500() throws Exception {
+		// given teacher A, and many rounds each with a fresh active session on a part with an item, stored as that part
+		UUID teacherA = teacher("Teacher A", "a@example.com");
+		Teaching english = teaching(teacherA, "English B1", "Past simple");
+		TestClient writer = loggedInAs("a@example.com");
+		TestClient deleter = loggedInAs("a@example.com");
+		ExecutorService threads = Executors.newFixedThreadPool(2);
+		try {
+			for (int round = 0; round < 25; round++) {
+				UUID part = createPart(teacherA, english.lesson(), "Reading " + round, round + 1);
+				UUID item = freeText(teacherA, part, "Exercise " + round, 1);
+				jdbc.sql("update live_sessions set ended_at = now() where teacher_id = :teacher and ended_at is null")
+						.param("teacher", teacherA)
+						.update();
+				UUID session = activeSession(english);
+				storeState(session, part, null, Instant.now(clock));
+				CountDownLatch go = new CountDownLatch(1);
+
+				// when the PUT naming the part and the item and the delete of the part are sent at the same time
+				Future<Response> put = threads.submit(() -> {
+					go.await();
+					return putState(writer, session, part, item);
+				});
+				Future<Response> delete = threads.submit(() -> {
+					go.await();
+					return deleter.delete(partPath(english, part));
+				});
+				go.countDown();
+				Response putResponse = put.get();
+				Response deleteResponse = delete.get();
+
+				// then the delete is 204 and the PUT is 204 or 404, and the stored state never points at the part
+				deleteResponse.then().statusCode(204);
+				int status = putResponse.statusCode();
+				assertTrue(status == 204 || status == 404, "round " + round + ": " + status);
+				assertNull(stored(session).partId(), "round " + round);
+				assertNull(stored(session).itemId(), "round " + round);
+			}
+		}
+		finally {
+			threads.shutdownNow();
+		}
+	}
+
+	@Test
 	@DisplayName("[live-lesson/R7-S8] Only active teachers write, a student is refused and a write needs the CSRF token")
 	void onlyActiveTeachersWriteAStudentIsRefusedAndAWriteNeedsTheCsrfToken() {
 		// given a session of teacher A with "Anna" and her stream, an admin, a teacher C then deactivated, a client with no session, and teacher A without a CSRF token
