@@ -266,11 +266,23 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		}
 		LiveFollowState state;
 		synchronized (last) {
-			state = readState(request.sessionId());
-			if (last.state == null) {
-				last.state = state;
+			try {
+				state = readState(request.sessionId());
 			}
-			stream.firstStateRead = true;
+			catch (RuntimeException e) {
+				log.warn("Live first state failed for session {}: {}", request.sessionId(), e.getClass().getSimpleName());
+				state = null;
+			}
+			if (state != null) {
+				if (last.state == null) {
+					last.state = state;
+				}
+				stream.firstStateRead = true;
+			}
+		}
+		if (state == null) {
+			close(stream, CloseReason.FIRST_STATE_FAILED);
+			return;
 		}
 		write(stream, SseEmitter.event()
 				.name("state")
@@ -495,7 +507,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	/** Why a stream was released, logged once per stream. */
 	private enum CloseReason {
-		SESSION_ENDED, TICK_REVOKED, WRITE_FAILED, QUEUE_OVERFLOW, HUB_STOPPED, OPEN_FAILED, TIMEOUT, COMPLETED, ERROR
+		SESSION_ENDED, TICK_REVOKED, WRITE_FAILED, QUEUE_OVERFLOW, HUB_STOPPED, OPEN_FAILED, FIRST_STATE_FAILED, TIMEOUT, COMPLETED, ERROR
 	}
 
 	/** The state last sent to a session; its monitor serializes the reads and sends of that session. */
