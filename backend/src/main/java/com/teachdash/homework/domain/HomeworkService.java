@@ -98,7 +98,7 @@ public class HomeworkService {
 		for (int i = 0; i < input.itemIds().size(); i++) {
 			homework.insertItem(id, input.itemIds().get(i), i + 1);
 		}
-		return homework.find(teacherId, courseId, studentId, id).orElseThrow();
+		return withAnswers(studentId, courseId, homework.find(teacherId, courseId, studentId, id).orElseThrow());
 	}
 
 	@Transactional(readOnly = true)
@@ -113,9 +113,13 @@ public class HomeworkService {
 	public HomeworkView read(UUID teacherId, UUID courseId, UUID studentId, UUID homeworkId) {
 		HomeworkView found = homework.find(teacherId, courseId, studentId, homeworkId)
 				.orElseThrow(ApiException::notFound);
+		return withAnswers(studentId, courseId, found);
+	}
+
+	private HomeworkView withAnswers(UUID studentId, UUID courseId, HomeworkView view) {
 		Map<UUID, TeacherAnswer> entries = answers.teacherEntriesForItems(studentId, courseId,
-				found.items().stream().map(HomeworkItemView::itemId).toList());
-		return found.withItems(found.items().stream()
+				view.items().stream().map(HomeworkItemView::itemId).toList());
+		return view.withItems(view.items().stream()
 				.map(item -> item.withAnswer(entries.get(item.itemId())))
 				.toList());
 	}
@@ -127,7 +131,8 @@ public class HomeworkService {
 		PatchInput input = parsePatch(body);
 		requireNew(status);
 		homework.updateFields(homeworkId, input.title(), input.instruction(), input.dueDate(), now());
-		return homework.find(teacherId, courseId, studentId, homeworkId).orElseThrow();
+		return withAnswers(studentId, courseId,
+				homework.find(teacherId, courseId, studentId, homeworkId).orElseThrow());
 	}
 
 	@Transactional
@@ -147,7 +152,8 @@ public class HomeworkService {
 			homework.insertItem(homeworkId, itemId, homework.nextPosition(homeworkId));
 			homework.touch(homeworkId, now());
 		}
-		return homework.find(teacherId, courseId, studentId, homeworkId).orElseThrow();
+		return withAnswers(studentId, courseId,
+				homework.find(teacherId, courseId, studentId, homeworkId).orElseThrow());
 	}
 
 	/** The homework after the removal, or empty when the removed item was the last and the homework is gone. */
@@ -163,7 +169,8 @@ public class HomeworkService {
 		Optional<HomeworkView> left = homework.find(teacherId, courseId, studentId, homeworkId);
 		if (left.isPresent()) {
 			homework.touch(homeworkId, now());
-			return homework.find(teacherId, courseId, studentId, homeworkId);
+			return homework.find(teacherId, courseId, studentId, homeworkId)
+					.map(view -> withAnswers(studentId, courseId, view));
 		}
 		return Optional.empty();
 	}
@@ -177,8 +184,9 @@ public class HomeworkService {
 		}
 		String state = parseState(body);
 		requireOnReview(status);
-		homework.setItemState(homeworkId, itemId, state);
-		homework.touch(homeworkId, now());
+		if (homework.setItemState(homeworkId, itemId, state) > 0) {
+			homework.touch(homeworkId, now());
+		}
 	}
 
 	@Transactional
