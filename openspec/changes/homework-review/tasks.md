@@ -2,9 +2,9 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Stubs, marked `STUB`, returning 501: the teacher endpoints `PUT .../items/{itemId}/state`, `POST .../return`, `POST .../complete` and `GET /api/teacher/homework/waiting`; `answer` added to the item of the teacher homework read as null. Verify the build compiles.
-- [ ] 1.2 Write one backend test per scenario of `homework` R7 (R7-S1 to R7-S7), R8 (R8-S1 to R8-S10) and R9 (R9-S1 to R9-S3) in new classes in `com.teachdash.homework.api`, JUnit 5 with Testcontainers and RestAssured, `@DisplayName` starting with the scenario ID, `// given`, `// when`, `// then`; set homework, states, answers, verdicts and comments up directly through the repository or SQL, never through unimplemented endpoints. Verify each fails at its THEN step.
-- [ ] 1.3 Write the test of the modified requirement: R3-S9 in the class of the limits of R3. Run `scripts/check-scenario-coverage.sh` and confirm each new test fails at its THEN step.
+- [x] 1.1 Stubs, marked `STUB`, returning 501: the teacher endpoints `PUT .../items/{itemId}/state`, `POST .../return`, `POST .../complete` and `GET /api/teacher/homework/waiting`; `answer` added to the item of the teacher homework read as null. Verify the build compiles.
+- [x] 1.2 Write one backend test per scenario of `homework` R7 (R7-S1 to R7-S7), R8 (R8-S1 to R8-S10) and R9 (R9-S1 to R9-S3) in new classes in `com.teachdash.homework.api`, JUnit 5 with Testcontainers and RestAssured, `@DisplayName` starting with the scenario ID, `// given`, `// when`, `// then`; set homework, states, answers, verdicts and comments up directly through the repository or SQL, never through unimplemented endpoints. Verify each fails at its THEN step.
+- [x] 1.3 Write the test of the modified requirement: R3-S9 in the class of the limits of R3. Run `scripts/check-scenario-coverage.sh` and confirm each new test fails at its THEN step.
 
 ## 2. Test review
 
