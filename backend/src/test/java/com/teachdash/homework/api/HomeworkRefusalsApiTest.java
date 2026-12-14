@@ -432,6 +432,48 @@ class HomeworkRefusalsApiTest extends HomeworkApiTest {
 		assertEquals(1, countHomeworkOf(boris));
 	}
 
+	@Test
+	@DisplayName("[homework/R3-S9] The limit of 100 counts only homework that is not completed")
+	void theLimitCountsOnlyHomeworkThatIsNotCompleted() {
+		// given teacher A with Anna and Boris assigned to a course and a lesson open for both holding free gap-fill items
+		Open open = openGapFill("Anna Smith", "anna@example.com", gap("cat"));
+		UUID anna = open.student();
+		UUID boris = anotherOpenStudent(open, "Boris Ivanov", "boris@example.com");
+		UUID freeForAnna = createGapFillItem(open.teacher(), open.part(), "Free A", 2, 1, gap("cat"));
+		UUID freeForBoris = createGapFillItem(open.teacher(), open.part(), "Free B", 3, 1, gap("cat"));
+		// and 100 homework of Anna, 30 of them completed and 70 new, on review or returned
+		Instant now = Instant.now(clock);
+		List<UUID> completed = new ArrayList<>();
+		List<String> openStatuses = List.of("new", "on review", "returned");
+		for (int i = 0; i < 100; i++) {
+			String status = i < 30 ? "completed" : openStatuses.get(i % 3);
+			UUID homework = createHomework(open.teacher(), open.course(), anna, null, null, null, status, now,
+					open.item());
+			if (i < 30) {
+				completed.add(homework);
+			}
+		}
+		// and 100 homework of Boris, none completed
+		for (int i = 0; i < 100; i++) {
+			createHomework(open.teacher(), open.course(), boris, null, null, null, openStatuses.get(i % 3), now,
+					open.item());
+		}
+		TestClient client = loggedInAs("a@example.com");
+
+		// when teacher A sends POST with a free item for Anna and for Boris, and then DELETE of one of Anna's completed homework
+		Response forAnna = postJson(client, homeworkPath(open.course(), anna),
+				"{\"itemIds\": [\"%s\"]}".formatted(freeForAnna));
+		Response forBoris = postJson(client, homeworkPath(open.course(), boris),
+				"{\"itemIds\": [\"%s\"]}".formatted(freeForBoris));
+		Response deleted = client.delete(homeworkPath(open.course(), anna, completed.get(0)));
+
+		// then Anna's POST is 201 (70 counted, now 71) and Boris's is 409 HOMEWORK_LIMIT_REACHED with no errors property
+		forAnna.then().statusCode(201);
+		assertError(forBoris, 409, "HOMEWORK_LIMIT_REACHED");
+		// and the DELETE is 409 HOMEWORK_LOCKED
+		assertError(deleted, 409, "HOMEWORK_LOCKED");
+	}
+
 	private long countHomeworkOf(UUID student) {
 		return jdbc.sql("select count(*) from homework where student_id = :student")
 				.param("student", student)
