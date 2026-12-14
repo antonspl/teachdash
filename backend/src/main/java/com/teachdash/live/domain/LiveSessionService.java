@@ -83,29 +83,32 @@ public class LiveSessionService {
 		sessions.insertParticipants(sessionId, courseId, lessonId, studentIds);
 		log.info("Live session {} started with {} participants", sessionId, studentIds.size());
 		return sessions.findByIdAndTeacher(sessionId, teacherId)
-				.map(this::toResponse)
+				.map(row -> toResponse(row, now))
 				.orElseThrow();
 	}
 
 	public Optional<LiveSessionResponse> current(UUID teacherId) {
-		Instant cutoff = clock.instant().minus(properties.maxDuration());
-		return sessions.findActiveByTeacher(teacherId, cutoff).map(this::toResponse);
+		Instant now = clock.instant();
+		Instant cutoff = now.minus(properties.maxDuration());
+		return sessions.findActiveByTeacher(teacherId, cutoff).map(row -> toResponse(row, now));
 	}
 
 	public LiveSessionResponse read(UUID teacherId, String id) {
+		Instant now = clock.instant();
 		return sessions.findByIdAndTeacher(parse(id), teacherId)
-				.map(this::toResponse)
+				.map(row -> toResponse(row, now))
 				.orElseThrow(ApiException::notFound);
 	}
 
 	@Transactional
 	public void end(UUID teacherId, String id) {
-		int matched = sessions.end(parse(id), teacherId, clock.instant().truncatedTo(ChronoUnit.MILLIS),
+		UUID sessionId = parse(id);
+		int matched = sessions.end(sessionId, teacherId, clock.instant().truncatedTo(ChronoUnit.MILLIS),
 				properties.maxDuration());
 		if (matched == 0) {
 			throw ApiException.notFound();
 		}
-		log.info("Live session {} ended", id);
+		log.info("Live session {} ended", sessionId);
 	}
 
 	public Optional<StudentLiveSessionResponse> studentSession(UUID studentId) {
@@ -162,10 +165,10 @@ public class LiveSessionService {
 		}
 	}
 
-	private LiveSessionResponse toResponse(SessionRow row) {
+	private LiveSessionResponse toResponse(SessionRow row, Instant now) {
 		Instant endedAt = row.endedAt();
 		Instant expiresAt = row.startedAt().plus(properties.maxDuration());
-		if (endedAt == null && !expiresAt.isAfter(clock.instant())) {
+		if (endedAt == null && !expiresAt.isAfter(now)) {
 			endedAt = expiresAt;
 		}
 		return new LiveSessionResponse(
