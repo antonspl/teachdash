@@ -5,6 +5,8 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
@@ -13,6 +15,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.teachdash.media.support.LogCapture;
 import com.teachdash.support.ApiTest;
 import com.teachdash.support.TestClient;
 
@@ -329,5 +332,42 @@ class ApiErrorsTest extends ApiTest {
 				.body(not(containsString("xx")));
 		// and no course is created
 		assertEquals(0, countRows("courses"));
+	}
+
+	@Test
+	@DisplayName("An exception with an EOFException cause before the response is committed gives the 500 problem body and an error log")
+	void anEofCauseBeforeCommitGivesTheProblemBody() {
+		// given a logged-in teacher and an endpoint that fails with an EOFException in its cause chain before writing
+		createTeacher("teacher@example.com", "teacher-pass-1");
+		TestClient teacher = loggedInAs("teacher@example.com");
+
+		try (LogCapture log = new LogCapture()) {
+			// when the teacher calls it
+			var response = teacher.get("/api/teacher/test-eof");
+
+			// then the response is 500 INTERNAL_ERROR as problem+json, not an empty 200
+			response.then().statusCode(500)
+					.contentType("application/problem+json")
+					.body("code", equalTo("INTERNAL_ERROR"));
+			// and the handler logged an error
+			assertTrue(log.errorMessages("ApiExceptionHandler").contains("Unhandled exception"));
+		}
+	}
+
+	@Test
+	@DisplayName("A committed response gets no error body, even for an exception that is not a closed client")
+	void aCommittedResponseGetsNoErrorBody() throws Exception {
+		// given the handler and a response that is already committed
+		var handler = new ApiExceptionHandler(null);
+		var response = new org.springframework.mock.web.MockHttpServletResponse();
+		response.setCommitted(true);
+
+		// when it handles an exception, both a closed client and another one
+		var closedClient = handler.handleUnexpected(new java.io.IOException("Broken pipe"), response);
+		var other = handler.handleUnexpected(new IllegalStateException("late failure"), response);
+
+		// then it returns no body for either
+		assertNull(closedClient);
+		assertNull(other);
 	}
 }
