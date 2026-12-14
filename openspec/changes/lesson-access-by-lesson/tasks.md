@@ -9,12 +9,12 @@
 
 ## 2. Test review
 
-- [ ] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
+- [x] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 `LessonAccessRepository` list query and `LessonAccessService.listStudents` (D1, D2); verify it compiles and no scenario turns green yet (every scenario is an HTTP test and the controller is still the 501 stub)
-- [ ] 3.2 `LessonAccessController` `GET` with the response record and `Cache-Control: no-store` (D3); verify all six scenarios R4-S1 to R4-S6 turn green; run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
+- [x] 3.1 `LessonAccessRepository` list query and `LessonAccessService.listStudents` (D1, D2); verify it compiles and no scenario turns green yet (every scenario is an HTTP test and the controller is still the 501 stub)
+- [x] 3.2 `LessonAccessController` `GET` with the response record and `Cache-Control: no-store` (D3); verify all six scenarios R4-S1 to R4-S6 turn green; run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## Workflow follow-up
 
