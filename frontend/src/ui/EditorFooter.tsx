@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from './Button'
 import styles from './EditorFooter.module.css'
@@ -8,51 +9,66 @@ import { CheckIcon } from './icons'
 // with the `check` icon, "Unsaved changes", or "Wait for the upload to finish" while the
 // type's Editor is busy. "Save" is natively disabled while the Editor is busy and shows
 // "Saving…" while a Save runs (the note keeps its text); "Discard" is natively disabled with
-// nothing to discard and while a Save runs.
+// nothing to discard and while a Save runs. A failed Save's banner sits at the top of the
+// footer, above the buttons and the note, from 64rem; below 64rem (`bannerInFlow`) it sits in
+// the flow directly before the footer, so the footer keeps its two lines (design.md decision 9).
 export function EditorFooter({
   unsaved,
   editorBusy,
   saving = false,
   onDiscard,
+  banner,
+  bannerInFlow = false,
 }: {
   unsaved: boolean
   editorBusy: boolean
   saving?: boolean
   // Gets the pressed "Discard", the control focus returns to when the teacher keeps editing.
   onDiscard?: (opener: HTMLButtonElement) => void
+  // The danger banner of a failed Save, with any actions of its own.
+  banner?: ReactNode
+  bannerInFlow?: boolean
 }) {
   const { t } = useTranslation()
   return (
-    <footer className={styles.footer}>
-      <div className={styles.buttons}>
-        <Button
-          type="submit"
-          busy={saving}
-          busyLabel={t('items.editor.saving')}
-          disabled={editorBusy}
-        >
-          {t('items.editor.save')}
-        </Button>
-        <Button
-          variant="secondary"
-          disabled={!unsaved || saving}
-          onClick={(event) => onDiscard?.(event.currentTarget)}
-        >
-          {t('items.editor.discard')}
-        </Button>
-      </div>
-      <p className={styles.note}>
-        {editorBusy ? (
-          t('items.editor.note.busy')
-        ) : unsaved ? (
-          t('items.editor.note.unsaved')
-        ) : (
-          <>
-            <CheckIcon size="small" />
-            {t('items.editor.note.saved')}
-          </>
-        )}
-      </p>
-    </footer>
+    <>
+      {banner && bannerInFlow ? (
+        <div className={styles.flowBanner}>{banner}</div>
+      ) : null}
+      <footer className={styles.footer}>
+        {banner && !bannerInFlow ? (
+          <div className={styles.banner}>{banner}</div>
+        ) : null}
+        <div className={styles.buttons}>
+          <Button
+            type="submit"
+            busy={saving}
+            busyLabel={t('items.editor.saving')}
+            disabled={editorBusy}
+          >
+            {t('items.editor.save')}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={!unsaved || saving}
+            onClick={(event) => onDiscard?.(event.currentTarget)}
+          >
+            {t('items.editor.discard')}
+          </Button>
+        </div>
+        <p className={styles.note}>
+          {editorBusy ? (
+            t('items.editor.note.busy')
+          ) : unsaved ? (
+            t('items.editor.note.unsaved')
+          ) : (
+            <>
+              <CheckIcon size="small" />
+              {t('items.editor.note.saved')}
+            </>
+          )}
+        </p>
+      </footer>
+    </>
   )
 }
