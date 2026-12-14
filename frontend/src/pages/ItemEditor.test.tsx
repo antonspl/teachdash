@@ -1028,3 +1028,139 @@ test('[web-content-items/R8-S30] Within the pause a confirmed Discard or another
   expect(box().textContent).toBe('Item B')
   expect(writes()).toEqual([])
 })
+
+// The F1 to F3 fixes of the bug-hunting pass (M27, M33): the open item is gone for a list
+// answer, a Save that answered 404 after a leave, and the note of the gone state.
+const twoItems = () => [
+  item('a1', 'theory', { text: 'Item A' }),
+  item('b1', 'theory', { text: 'Item B' }, { position: 2 }),
+]
+// The note of the footer, which has no "Save" to find it by in the gone state.
+const goneNote = () => pane().querySelector('footer')!.lastElementChild!
+const goneBanner = () => within(pane()).getByRole('alert')
+
+test('[web-content-items/R8-S19] A "Try again" of the list after a move whose list answer no longer holds the open item with unsaved changes shows the gone state with the typed text, not a silent drop', async () => {
+  // given B open, moved up, the reload failing (the alert with "Try again" stays), then more
+  // typed, and B deleted in another tab
+  let lists = 0
+  backend(twoItems(), undefined, {
+    [`GET ${itemsPath}`]: () => {
+      lists++
+      if (lists === 1) return json(twoItems())
+      return lists === 2
+        ? problem(500, 'INTERNAL_ERROR')
+        : json([item('a1', 'theory', { text: 'Item A' })])
+    },
+    [`PATCH ${itemsPath}/b1/position`]: () =>
+      json(item('b1', 'theory', { text: 'Item B' })),
+  })
+  open('?item=b1')
+  await waitFor(() => expect(textArea().value).toBe('Item B'))
+  fireEvent.click(within(pane()).getByRole('button', { name: /^Up:/ }))
+  const retry = await screen.findByRole('button', { name: en.ui.tryAgain })
+  fireEvent.change(textArea(), { target: { value: 'Item B typed' } })
+
+  // when the teacher presses "Try again" and the list answers without B
+  fireEvent.click(retry)
+
+  // then the editor shows the gone state with the typed text and "Close item", no "Save"
+  await waitFor(() =>
+    expect(goneBanner().textContent).toContain(en.items.editor.gone.message),
+  )
+  expect(textArea().value).toBe('Item B typed')
+  expect(
+    within(pane()).getByRole('button', { name: en.items.editor.gone.close }),
+  ).toBeTruthy()
+  expect(
+    within(pane()).queryByRole('button', { name: en.items.editor.save }),
+  ).toBeNull()
+  expect(goneNote().textContent).toBe(en.items.editor.note.unsaved)
+})
+
+test('[web-content-items/R1-S17] The same list answer with no unsaved changes still drops the id and shows the prompt', async () => {
+  // given B open with no typed text, moved up, the reload failing, and B then deleted
+  let lists = 0
+  backend(twoItems(), undefined, {
+    [`GET ${itemsPath}`]: () => {
+      lists++
+      if (lists === 1) return json(twoItems())
+      return lists === 2
+        ? problem(500, 'INTERNAL_ERROR')
+        : json([item('a1', 'theory', { text: 'Item A' })])
+    },
+    [`PATCH ${itemsPath}/b1/position`]: () =>
+      json(item('b1', 'theory', { text: 'Item B' })),
+  })
+  open('?item=b1')
+  await waitFor(() => expect(textArea().value).toBe('Item B'))
+  fireEvent.click(within(pane()).getByRole('button', { name: /^Up:/ }))
+
+  // when "Try again" answers without B
+  fireEvent.click(await screen.findByRole('button', { name: en.ui.tryAgain }))
+
+  // then the prompt shows
+  expect(await screen.findByText(en.items.editor.empty)).toBeTruthy()
+})
+
+// B with unsaved changes, its Save answering 404 (the item deleted elsewhere).
+let deleted = false
+async function typedBThenSave(answer: () => Response | Promise<Response>) {
+  deleted = false
+  backend(twoItems(), undefined, {
+    [`GET ${itemsPath}`]: () =>
+      json(deleted ? twoItems().slice(0, 1) : twoItems()),
+    [`PATCH ${itemsPath}/b1`]: answer,
+  })
+  open('?item=b1')
+  await waitFor(() => expect(textArea().value).toBe('Item B'))
+  fireEvent.change(textArea(), { target: { value: 'Item B typed' } })
+  fireEvent.click(saveButton())
+}
+
+test('[web-content-items/R8-S19] A gone state entered with its row kept removes the row when another item is chosen', async () => {
+  // given B in the gone state after a Save answered 404, its row still listed, the backend
+  // no longer holding B
+  await typedBThenSave(() => {
+    deleted = true
+    return problem(404)
+  })
+  await waitFor(() => expect(goneBanner()).toBeTruthy())
+  expect(await rows()).toHaveLength(2)
+
+  // when the teacher chooses A and confirms "Discard changes"
+  fireEvent.click((await rows())[0])
+  fireEvent.click(
+    within(await screen.findByRole('dialog')).getByRole('button', {
+      name: en.items.discard.confirm,
+    }),
+  )
+  await waitFor(() => expect(textArea().value).toBe('Item A'))
+
+  // then the list is requested again and the row of B is gone
+  await waitFor(async () => expect(await rows()).toHaveLength(1))
+})
+
+test('[web-content-items/R8-S19] After a confirmed "Add item" discard from the gone state the note still reads "Unsaved changes"', async () => {
+  // given B in the gone state after a Save answered 404
+  await typedBThenSave(() => problem(404))
+  await waitFor(() => expect(goneBanner()).toBeTruthy())
+
+  // when the teacher presses "Add item" and confirms "Discard changes"
+  fireEvent.click(screen.getByRole('button', { name: en.items.add }))
+  fireEvent.click(
+    within(await screen.findByRole('dialog')).getByRole('button', {
+      name: en.items.discard.confirm,
+    }),
+  )
+
+  // then the gone state stays and its note is not "Saved"
+  await waitFor(() =>
+    expect(
+      screen
+        .getByRole('button', { name: en.items.add })
+        .getAttribute('aria-expanded'),
+    ).toBe('true'),
+  )
+  expect(goneBanner()).toBeTruthy()
+  expect(goneNote().textContent).toBe(en.items.editor.note.unsaved)
+})

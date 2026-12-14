@@ -79,7 +79,8 @@ export function EditorFooter({
         <p className={styles.note}>
           {editorBusy ? (
             t('items.editor.note.busy')
-          ) : unsaved ? (
+          ) : unsaved || buttonsHidden ? (
+            // The item no longer exists: nothing of it is saved whatever the draft says (R8-S19).
             t('items.editor.note.unsaved')
           ) : (
             <>
