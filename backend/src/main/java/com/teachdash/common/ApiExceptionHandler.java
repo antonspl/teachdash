@@ -265,12 +265,13 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		if (e instanceof AccessDeniedException || e instanceof AuthenticationException) {
 			throw e; // left to the security filter chain
 		}
-		if (DisconnectedClientHelper.isClientDisconnectedException(e)) {
-			log.debug("No error body for a closed client: {}", e.getClass().getSimpleName());
-			return null;
-		}
 		if (response.isCommitted()) {
-			log.warn("Exception after the response was committed: {}", e.getClass().getSimpleName());
+			if (DisconnectedClientHelper.isClientDisconnectedException(e)) {
+				log.debug("No error body for a closed client: {}", e.getClass().getSimpleName());
+			}
+			else {
+				log.warn("Exception after the response was committed: {}", e.getClass().getSimpleName());
+			}
 			return null;
 		}
 		log.error("Unhandled exception", e);

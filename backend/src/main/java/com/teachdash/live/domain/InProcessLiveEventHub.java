@@ -110,7 +110,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		writers.shutdownNow();
 		for (List<Stream> open : List.copyOf(streams.values())) {
 			for (Stream stream : open) {
-				close(stream);
+				close(stream, CloseReason.HUB_STOPPED);
 			}
 		}
 		log.info("Live event hub stopped");
@@ -129,9 +129,12 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			SseEmitter emitter = new SseEmitter(properties.maxDuration().plus(properties.heartbeat()).toMillis());
 			stream = new Stream(request, emitter);
 			Stream opened = stream;
-			emitter.onTimeout(emitter::complete);
-			emitter.onCompletion(() -> release(opened));
-			emitter.onError(error -> release(opened));
+			emitter.onTimeout(() -> {
+				opened.timedOut = true;
+				emitter.complete();
+			});
+			emitter.onCompletion(() -> release(opened, opened.timedOut ? CloseReason.TIMEOUT : CloseReason.COMPLETED));
+			emitter.onError(error -> release(opened, CloseReason.ERROR));
 			emitter.send(SseEmitter.event()
 					.name("state")
 					.data(new LiveState(request.sessionId(), request.lessonId(), null), MediaType.APPLICATION_JSON));
@@ -144,14 +147,14 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 				removeEntry(opened);
 			}
 			if (stopped.get()) {
-				close(opened);
+				close(opened, CloseReason.HUB_STOPPED);
 			}
 			log.info("Live stream opened for session {}, user {}", request.sessionId(), request.userId());
 			return emitter;
 		}
 		catch (IOException | RuntimeException e) {
 			if (stream != null) {
-				release(stream);
+				release(stream, CloseReason.OPEN_FAILED);
 			}
 			else {
 				unreserve(request.userId());
@@ -222,13 +225,14 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	}
 
 	/** Frees the slot and the map entry once, whichever callback comes first. */
-	private void release(Stream stream) {
+	private void release(Stream stream, CloseReason reason) {
 		if (!stream.released.compareAndSet(false, true)) {
 			return;
 		}
 		unreserve(stream.request.userId());
 		removeEntry(stream);
-		log.info("Live stream closed for session {}, user {}", stream.request.sessionId(), stream.request.userId());
+		log.info("Live stream closed for session {}, user {}, reason {}", stream.request.sessionId(),
+				stream.request.userId(), reason);
 	}
 
 	private void removeEntry(Stream stream) {
@@ -243,8 +247,8 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		if (stream.queue.size() >= MAX_QUEUED_PER_STREAM) {
 			log.warn("Live stream for session {} is too slow, dropped", stream.request.sessionId());
 			stream.queue.clear();
-			release(stream);
-			Thread.startVirtualThread(() -> close(stream));
+			release(stream, CloseReason.QUEUE_OVERFLOW);
+			Thread.startVirtualThread(() -> close(stream, CloseReason.QUEUE_OVERFLOW));
 			return;
 		}
 		stream.queue.add(task);
@@ -292,7 +296,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 					.name("ended")
 					.data(new LiveEnded(stream.request.sessionId(), endedAt), MediaType.APPLICATION_JSON));
 		}
-		close(stream);
+		close(stream, CloseReason.SESSION_ENDED);
 	}
 
 	/** Writes one event; a failed write drops the stream and completes it, whatever the exception. */
@@ -302,13 +306,13 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			return true;
 		}
 		catch (Exception e) {
-			close(stream);
+			close(stream, CloseReason.WRITE_FAILED);
 			return false;
 		}
 	}
 
-	private void close(Stream stream) {
-		release(stream);
+	private void close(Stream stream, CloseReason reason) {
+		release(stream, reason);
 		try {
 			stream.emitter.complete();
 		}
@@ -349,7 +353,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		}
 		switch (decision) {
 			case Ended ended -> sendEnded(stream, ended.endedAt());
-			case Close close -> close(stream);
+			case Close close -> close(stream, CloseReason.TICK_REVOKED);
 			case Keep keep -> {
 			}
 		}
@@ -396,6 +400,11 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	private record Close() implements Decision {
 	}
 
+	/** Why a stream was released, logged once per stream. */
+	private enum CloseReason {
+		SESSION_ENDED, TICK_REVOKED, WRITE_FAILED, QUEUE_OVERFLOW, HUB_STOPPED, OPEN_FAILED, TIMEOUT, COMPLETED, ERROR
+	}
+
 	private static final class Slots {
 
 		int count;
@@ -414,6 +423,8 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		final AtomicBoolean draining = new AtomicBoolean();
 
 		final AtomicBoolean ended = new AtomicBoolean();
+
+		volatile boolean timedOut;
 
 		/** Set while a check of this stream runs, so a stalled client is not checked twice at once. */
 		final AtomicBoolean ticking = new AtomicBoolean();
