@@ -280,6 +280,52 @@ public class HomeworkRepository {
 				.update();
 	}
 
+	public void setItemState(UUID homeworkId, UUID itemId, String state) {
+		jdbc.sql("update homework_items set state = :state where homework_id = :homeworkId and item_id = :itemId")
+				.param("homeworkId", homeworkId)
+				.param("itemId", itemId)
+				.param("state", state)
+				.update();
+	}
+
+	public int countItemsNotDone(UUID homeworkId) {
+		return jdbc.sql("select count(*) from homework_items where homework_id = :homeworkId and state <> 'done'")
+				.param("homeworkId", homeworkId)
+				.query(Integer.class)
+				.single();
+	}
+
+	/** Sets the items not done to redo and the homework to returned, with the overall comment or none. */
+	public void markReturned(UUID homeworkId, String comment, Instant now) {
+		jdbc.sql("update homework_items set state = 'redo' where homework_id = :homeworkId and state <> 'done'")
+				.param("homeworkId", homeworkId)
+				.update();
+		jdbc.sql("""
+				update homework
+				set status = 'returned', review_comment = :comment, review_comment_at = :commentAt, updated_at = :now
+				where id = :homeworkId
+				""")
+				.param("homeworkId", homeworkId)
+				.param("comment", comment)
+				.param("commentAt", comment == null ? null : Timestamp.from(now), Types.TIMESTAMP)
+				.param("now", Timestamp.from(now))
+				.update();
+	}
+
+	public void markCompleted(UUID homeworkId, String comment, Instant now) {
+		jdbc.sql("""
+				update homework
+				set status = 'completed', completed_at = :now, review_comment = :comment,
+				    review_comment_at = :commentAt, updated_at = :now
+				where id = :homeworkId
+				""")
+				.param("homeworkId", homeworkId)
+				.param("comment", comment)
+				.param("commentAt", comment == null ? null : Timestamp.from(now), Types.TIMESTAMP)
+				.param("now", Timestamp.from(now))
+				.update();
+	}
+
 	public void touch(UUID homeworkId, Instant now) {
 		jdbc.sql("update homework set updated_at = :now where id = :homeworkId")
 				.param("homeworkId", homeworkId)

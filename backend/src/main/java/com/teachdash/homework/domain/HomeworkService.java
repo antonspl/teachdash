@@ -41,6 +41,8 @@ public class HomeworkService {
 
 	private static final Pattern DUE_DATE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
 
+	private static final Set<String> ITEM_STATES = Set.of("todo", "done", "redo");
+
 	private static final Pattern UUID_FORM = Pattern
 			.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
@@ -166,6 +168,41 @@ public class HomeworkService {
 		return Optional.empty();
 	}
 
+	@Transactional
+	public void setItemState(UUID teacherId, UUID courseId, UUID studentId, UUID homeworkId, UUID itemId,
+			String body) {
+		String status = lockWrite(teacherId, courseId, studentId, homeworkId);
+		if (!homework.hasItem(homeworkId, itemId)) {
+			throw ApiException.notFound();
+		}
+		String state = parseState(body);
+		requireOnReview(status);
+		homework.setItemState(homeworkId, itemId, state);
+		homework.touch(homeworkId, now());
+	}
+
+	@Transactional
+	public void returnHomework(UUID teacherId, UUID courseId, UUID studentId, UUID homeworkId, String body) {
+		String status = lockWrite(teacherId, courseId, studentId, homeworkId);
+		String comment = parseComment(body);
+		requireOnReview(status);
+		if (homework.countItemsNotDone(homeworkId) == 0) {
+			throw ApiException.conflict("HOMEWORK_ITEMS_ALL_DONE");
+		}
+		homework.markReturned(homeworkId, comment, now());
+	}
+
+	@Transactional
+	public void completeHomework(UUID teacherId, UUID courseId, UUID studentId, UUID homeworkId, String body) {
+		String status = lockWrite(teacherId, courseId, studentId, homeworkId);
+		String comment = parseComment(body);
+		requireOnReview(status);
+		if (homework.countItemsNotDone(homeworkId) > 0) {
+			throw ApiException.conflict("HOMEWORK_ITEMS_OPEN");
+		}
+		homework.markCompleted(homeworkId, comment, now());
+	}
+
 	/** Takes the three locks of decision 5 and the homework row; returns the status of the homework. */
 	private String lockWrite(UUID teacherId, UUID courseId, UUID studentId, UUID homeworkId) {
 		users.findActiveByIdForUpdate(teacherId)
@@ -179,6 +216,12 @@ public class HomeworkService {
 	private static void requireNew(String status) {
 		if (!"new".equals(status)) {
 			throw ApiException.homeworkLocked();
+		}
+	}
+
+	private static void requireOnReview(String status) {
+		if (!"on review".equals(status)) {
+			throw ApiException.conflict("HOMEWORK_NOT_ON_REVIEW");
 		}
 	}
 
@@ -231,6 +274,38 @@ public class HomeworkService {
 			throw ApiException.fields(errors);
 		}
 		return new PatchInput(title, instruction, dueDate);
+	}
+
+	private String parseState(String body) {
+		JsonNode node = property(parse(body), "state");
+		if (node == null) {
+			throw ApiException.fields(List.of(new FieldErrorDetail("state", FieldErrorCodes.REQUIRED)));
+		}
+		if (!node.isString()) {
+			throw ApiException.fields(List.of(new FieldErrorDetail("state", FieldErrorCodes.INVALID_TYPE)));
+		}
+		String state = node.asString();
+		if (!ITEM_STATES.contains(state)) {
+			throw ApiException.fields(List.of(new FieldErrorDetail("state", FieldErrorCodes.INVALID_FORMAT)));
+		}
+		return state;
+	}
+
+	/** The overall comment of a return or completion; null when absent. */
+	private String parseComment(String body) {
+		JsonNode node = property(parse(body), "comment");
+		if (node == null) {
+			return null;
+		}
+		if (!node.isString()) {
+			throw ApiException.fields(List.of(new FieldErrorDetail("comment", FieldErrorCodes.INVALID_TYPE)));
+		}
+		String comment = node.asString();
+		String code = CommentText.errorCode(comment);
+		if (code != null) {
+			throw ApiException.fields(List.of(new FieldErrorDetail("comment", code)));
+		}
+		return comment;
 	}
 
 	private String title(JsonNode node, List<FieldErrorDetail> errors) {
