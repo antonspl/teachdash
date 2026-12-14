@@ -96,7 +96,7 @@ The client SHALL keep a registry of item types, one entry per type with `code`, 
 
 ### Requirement: R8 Saving an item, leaving with unsaved changes and the student preview
 
-The editor of a registered type SHALL keep changes only on Save: a footer with Save, Discard and a status note, Save sending one `PATCH` of the version, title and full payload. A failure keeps the typed title and text (a version conflict or deleted item too), unless the session ended or the lesson was deleted. Leaving an item with unsaved changes in a way the page controls SHALL ask "Discard changes?" first. A "How students see it" box SHALL show the type's `View` over `project` of the draft.
+A registered type's editor SHALL keep changes only on Save: a footer with Save, Discard and a status note, Save sending one `PATCH` (version, title, full payload). A failure, a conflict or deleted item too, keeps the typed title and text unless the session ended or the lesson was deleted. Leaving unsaved changes in ways the page controls SHALL ask "Discard changes?" first unless the action has its own confirmation. A "How students see it" box SHALL show the type's `View` over `project(draft)`.
 
 #### Scenario: web-content-items/R8-S1 The footer of an editor with no unsaved changes
 - **GIVEN** a selected theory item with no unsaved changes at 80rem and wider, UI language `en`, and in a second run `ru`
@@ -226,12 +226,14 @@ The editor of a registered type SHALL keep changes only on Save: a footer with S
 - **THEN** a danger banner with `role="alert"`, placed as R8-S14 says, reads "This item no longer exists, so the changes cannot be saved. Copy the text if you need it." («Этого элемента больше нет, поэтому изменения нельзя сохранить. Скопируйте текст, если он вам нужен.»), followed by the secondary button "Close item" («Закрыть элемент»), and "Save" and "Discard" are no longer shown
 - **AND** the Title field and the textarea keep the typed title and text, which can be selected and copied, the row of B stays until the item is closed, and focus is on "Close item"
 - **AND** the Title field and the textarea stay editable (the `Editor` contract has no read-only state), the note reads "Unsaved changes", and choosing another item, a guarded link or the phone back control from this state asks "Discard changes?" as R8-S22 to R8-S26 say, while "Close item" does not (R8-S20)
+- **AND** while this state is shown, Enter in the Title field sends nothing: no `PATCH` is sent, the banner stays and focus stays in the Title field
 
 #### Scenario: web-content-items/R8-S20 "Close item" leaves through the gone path
 - **GIVEN** the banner of R8-S19 at 80rem and wider; in a second run at 360 CSS px in the editor view; in a third run with "Vocabulary" itself deleted in another tab
 - **WHEN** the teacher presses "Close item"
 - **THEN** no "Discard changes?" dialog opens, and the item leaves as web-content-items/R3-S13 says: the alert "This item no longer exists. The list has been updated." above the rows, the row removed, the selection and `?item` cleared, the list requested again, and focus on the next row, else the previous row, else that part's "Add item"
 - **AND** in the second run the outline is shown as R3-S23 says, and in the third run the part leaves the outline as R3-S28 says
+- **AND** when the state of R8-S19 was entered by one of the page's own gone paths with unsaved changes (the clauses of web-content-items/R1-S39, R3-S13, R3-S23 and R3-S28), where the alert, the row or part removal and the list request have already happened, "Close item" shows no second alert, removes nothing and sends no request: it only clears the selection and `?item` and places focus as that scenario says
 
 #### Scenario: web-content-items/R8-S21 The session ends during a Save
 - **GIVEN** a logged-in teacher with unsaved changes in an item
@@ -338,6 +340,7 @@ The editor of a registered type SHALL keep changes only on Save: a footer with S
 - **AND** in the further runs the answer is dropped: no banner, no field error, no list request and no focus change, and the open item or the outline is unchanged; a 401 still runs the session-ended flow of web-auth R6 (R8-S21)
 - **AND** the same holds for the list request after a 409 when the teacher leaves while it runs: its answer only updates the rows
 - **AND** "Keep editing" in place of "Discard changes" keeps B open, and the answer then acts on B as R8-S5 and R8-S14 to R8-S19 say
+- **AND** in a further run the `PATCH` answers (200, 409, 500 or 404, one per run) while the "Discard changes?" dialog opened by the press is still open: the answer acts on B as R8-S5 and R8-S14 to R8-S19 say (its row, its version, its note, its banner) but moves no focus while the dialog is open, so focus stays in the dialog; the dialog stays open, and "Keep editing" and "Discard changes" then act as R8-S11 and R8-S22 (R8-S26 in the second run) say
 
 #### Scenario: web-content-items/R8-S36 Deleting the part that holds the open item takes its unsaved changes with it
 - **GIVEN** at 80rem and wider B of "Vocabulary" open with unsaved changes
@@ -593,11 +596,11 @@ The lesson page SHALL show each part's items as rows under its head with the par
 - **WHEN** the teacher picks "Theory" in the picker of "Words", so the create answers 404 and the parts list no longer holds "Words" (R2-S27), and in the second run the move of A answers 404 and the items request of "Words" after it answers 404 too (R3-S28)
 - **THEN** in both runs `?item` is removed by replacing the history entry, no row is selected and the editor pane shows the prompt of R1-S18, as when a part action finds the part gone (R1-S34)
 - **AND** the id is dropped although "Dialogues" failed, since X belonged to the part that left
-- **AND** when X has unsaved changes (web-content-items/R8; typed after the row press, or during the create), "Words" leaves the outline as above, but the editor pane shows the state of web-content-items/R8-S19 with the typed title and text kept, `?item` still naming X and focus on "Close item", and "Close item" then drops the selection and the id as above
+- **AND** when X has unsaved changes (web-content-items/R8; typed after the row press, or during the create), "Words" leaves the outline as above, but the editor pane shows the state of web-content-items/R8-S19 with the typed title and text kept, `?item` still naming X and focus on "Close item", and "Close item" then drops the selection and the id as above and moves focus to the head of the part after "Words", as in web-content-items/R3-S28 (else the previous part's head, else "Add part"), never to `<body>`
 
 ### Requirement: R2 Add an item with the type picker
 
-Each part SHALL offer the quiet button "Add item" once its items have loaded, which opens the type picker: a popover right of the button from 64rem, an inline panel under it below. The picker offers only "Theory", creates it with a placeholder text appended last, then selects it and focuses its Title field. A failed create, 409 `ITEM_LIMIT_REACHED` included, shows a banner in the picker, but a 404 reloads the parts list; while a create runs the panel is locked and other requests are ignored.
+Each part SHALL offer the quiet button "Add item" once its items load, opening the type picker: a popover right of it from 64rem, an inline panel under it below. The picker offers only "Theory", appends it last with a placeholder text, then, unless the open item has unsaved changes, selects it and focuses its Title field. A failed create (409 `ITEM_LIMIT_REACHED` too) shows a banner in the picker; a 404 reloads the parts list; while a create runs the panel is locked and other requests ignored.
 
 #### Scenario: web-content-items/R2-S1 "Add item" is shown once a part's items have loaded
 - **GIVEN** the parts "Vocabulary" (loaded), "Dialogues" (items held) and "Quiz" (items failed)
@@ -898,6 +901,7 @@ The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and 
 - **THEN** in both runs the outline is shown with `?item` removed, the row is removed, and focus is on the next row, else the previous row, else that part's "Add item"
 - **AND** the editor's history entry is replaced by the outline address (the history length does not grow), so the browser's Back never reopens the deleted item
 - **AND** the title bar shows the course parent line again and its back button leads to the course (web-content-structure/R9-S13)
+- **AND** when in the second run the item has unsaved changes (web-content-items/R8), the row is removed as above, but the editor view stays open in the state of web-content-items/R8-S19 with the typed title and text kept, `?item` still naming the item and focus on "Close item"; "Close item" then returns to the outline exactly as the second run says above
 
 #### Scenario: web-content-items/R3-S24 Move and delete in Russian
 - **GIVEN** the UI language `ru`
