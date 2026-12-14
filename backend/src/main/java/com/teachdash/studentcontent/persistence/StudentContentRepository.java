@@ -94,7 +94,6 @@ public class StudentContentRepository {
 				.list();
 	}
 
-	/** One row per given item, with the lesson and part it sits in. */
 	public List<LessonRow> findItems(Collection<UUID> itemIds) {
 		if (itemIds.isEmpty()) {
 			return List.of();
