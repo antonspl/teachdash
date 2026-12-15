@@ -142,6 +142,7 @@ fi
 
 entry="$gate: approved $range $(date -u +%F)$clauses"
 if old=$(state_get "$state_file" "$issue" approved) && [ -n "$old" ]; then entry="$old; $entry"; fi
-state_set "$state_file" "$issue" approved "$entry"
+(state_set "$state_file" "$issue" approved "$entry") ||
+  die "PR #$pr: $gate is approved and ticked, but the state file was not updated: add the approved entry by hand: $entry"
 echo "PR #$pr: $gate approved${range:+ ($range)}"
 printf '%s\n' "$out" | grep '^WARN ' || true

@@ -53,10 +53,11 @@ failed_tests() {
     awk -F'\t' '{ n = split($1, p, "."); print p[n] "." $2 }' | reduce_name | sed -E 's/^([^. ]+)\. /\1./' | sort -u
 }
 
-read_gh "the pull request" pr view "$pr" --json headRefOid,headRefName
+read_gh "the pull request" pr view "$pr" --json headRefOid,headRefName,author
 pr_json=$out
 head=$(jq -r .headRefOid <<<"$pr_json")
 branch=$(jq -r .headRefName <<<"$pr_json")
+pr_author=$(jq -r '.author.login // ""' <<<"$pr_json")
 [ -n "$head" ] && [ "$head" != null ] || die "PR #$pr has no head commit"
 
 read_gh "the CI runs" run list --workflow ci.yml --branch "$branch" --event pull_request \
@@ -87,25 +88,28 @@ tests=$(failed_tests <<<"$log")
 [ "$(wc -l <<<"$tests" | tr -d ' ')" -eq 1 ] || die "several tests failed ($(tr '\n' ' ' <<<"$tests")): not a single flake"
 name=$tests
 class=${name%%.*}
+file_class=${class%%\$*}
 
 read_gh "the PR diff" pr diff "$pr" --name-only
 diff_files=$out
-if awk -v c="$class" '{ n = split($0, p, "/"); f = p[n]; sub(/\.[A-Za-z]+$/, "", f); if (f == c) found = 1 } END { exit found ? 0 : 1 }' <<<"$diff_files"; then
+if awk -v c="$file_class" '{ n = split($0, p, "/"); f = p[n]; sub(/\.[A-Za-z]+$/, "", f); if (f == c) found = 1 } END { exit found ? 0 : 1 }' <<<"$diff_files"; then
   die "the PR changes $class, so $name is a deterministic failure, not a flake: fix it"
 fi
-previous=$(jq -r --arg head "$head" --argjson run "$run" '[.[] | select(.headSha == $head and .databaseId != $run and .conclusion == "failure") | .databaseId] | .[0] // empty' <<<"$runs")
-if [ -n "$previous" ]; then
-  read_gh "the CI log" run view "$previous" --log-failed
+previous=$(jq -r --arg head "$head" --argjson run "$run" '.[] | select(.headSha == $head and .databaseId != $run and .conclusion == "failure") | .databaseId' <<<"$runs")
+for prev_run in $previous; do
+  read_gh "the CI log" run view "$prev_run" --log-failed
   if failed_tests <<<"$out" | grep -qxF -- "$name"; then
-    die "$name also failed in the earlier run $previous of this head: a deterministic failure, not a flake"
+    die "$name also failed in the earlier run $prev_run of this head: a deterministic failure, not a flake"
   fi
-fi
+done
 
-# Sets $issue to the open issue whose title holds the test name, or "".
+# Sets $issue to the open issue whose title is exactly `Flaky test: <name>` (or the name alone), or "".
+# A full page of matches may hide the real one: refuse then.
 issue=""
 find_issue() {
-  read_gh "the issues" issue list --state open --search "$name in:title" --json number,title --limit 30
-  issue=$(jq -r --arg n "$name" '[.[] | select(.title | contains($n)) | .number] | .[0] // empty' <<<"$out")
+  read_gh "the issues" issue list --state open --search "$name in:title" --json number,title --limit 200
+  [ "$(jq 'length' <<<"$out")" -lt 200 ] || die "200 open issues match $name: cannot tell which is the issue of the test, look by hand"
+  issue=$(jq -r --arg n "$name" '[.[] | select(.title == $n or .title == "Flaky test: " + $n) | .number] | .[0] // empty' <<<"$out")
 }
 
 # Excerpt: the failing line and what follows, without backticks or control characters.
@@ -121,7 +125,7 @@ body=$work/body.md
 find_issue
 if [ -n "$issue" ]; then
   read_gh "the issue" issue view "$issue" --json comments
-  marker_count=$(jq -r --arg m "flake-rerun: head $head" '[.comments[].body | select(contains($m))] | length' <<<"$out")
+  marker_count=$(jq -r --arg m "flake-rerun: head $head" --arg a "$pr_author" '[.comments[] | select((.author.login // "") == $a and ((.body // "") | startswith($m))) | .body] | length' <<<"$out")
   [ "$marker_count" -eq 0 ] || die "already rerun for head ${head:0:7} (see issue #$issue)"
   "$here/issue-comment" "$issue" "$body" >/dev/null
 else

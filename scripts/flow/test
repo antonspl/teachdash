@@ -1314,6 +1314,16 @@ rc=0" "$out"
   out=$(ga_run spec)
   check "gate-approve needs a report" 1 "$(gc_has 'usage: gate-approve' "$out")"
 
+  # H9: the state write is the last step; a failure after the comment and the tick says so.
+  ga_reset
+  gc_report spec-critic 1 "$(gc_head)" 'F1 (low, issue) fine' "$gc_src"
+  chmod 444 "$gc_state"
+  out=$(ga_run spec "$rep/spec-critic-1.md")
+  chmod 644 "$gc_state"
+  check "gate-approve H9: a failed state write exits non-zero" 1 "$(gc_has 'rc=1$' "$out")"
+  check "gate-approve H9: says the PR is approved and ticked and gives the entry" 1 "$(gc_has 'approved and ticked, but the state file was not updated: add the approved entry by hand: spec: approved ' "$out")"
+  check "gate-approve H9: the comment was posted and the box ticked" "edit 1" "$(cat "$gc_fix/posted.log" | tr '\n' ' ' | sed 's/^.*approved by the main agent[^)]*) *//; s/ $//') $(ga_body | grep -c '^- \[x\] Spec')"
+
   # Code gate with a filled live-check block: the comment says the live check was not done.
   ga_reset
   ga_boxes_live=$ga_boxes'\n<!-- block:live-check -->\nshot.png\n<!-- /block -->'
@@ -3434,14 +3444,14 @@ case "$1 $2" in
   "run rerun") fail_once rerun && exit 1; echo "$3" >>"$FK/reruns" ;;
   "api repos/{owner}/{repo}/milestones") cat "$FK/milestones.json" ;;
   "issue list") cat "$FK/issues.json" ;;
-  "issue view") if [ -f "$FK/comments-$3" ]; then jq -Rs '{comments: [{body: .}]}' "$FK/comments-$3"; else echo '{"comments":[]}'; fi ;;
+  "issue view") if [ -f "$FK/comments-$3" ]; then jq -s '{comments: .}' "$FK/comments-$3"; else echo '{"comments":[]}'; fi ;;
   "issue create")
     while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" "$FK/create-body"; [ "$1" = --title ] && printf '%s' "$2" >"$FK/create-title"; shift; done
     jq '. + [{"number": 900, "title": "'"$(cat "$FK/create-title")"'"}]' "$FK/issues.json" >"$FK/issues.new" && mv "$FK/issues.new" "$FK/issues.json"
     echo "https://github.com/o/r/issues/900" ;;
   "issue comment")
     num=$3
-    while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cat "$2" >>"$FK/comments-$num"; shift; done ;;
+    while [ $# -gt 0 ]; do [ "$1" = --body-file ] && jq -Rs --arg a alice '{author: {login: $a}, body: .}' "$2" >>"$FK/comments-$num"; shift; done ;;
   "api repos/{owner}/{repo}/issues/"*) echo false ;;
   *) exit 1 ;;
 esac
@@ -3452,7 +3462,7 @@ fk_other=2222222222222222222222222222222222222222
 fk_log=$'backend\tTest\t2026-01-01T00:00:00Z com.x.LessonServiceTest > startsLesson() FAILED\nbackend\tTest\t2026-01-01T00:00:01Z     java.lang.AssertionError: expected 1 @alice see #99 ``` end\n'
 fk_reset() {
   rm -f "$fk"/calls "$fk"/reruns "$fk"/fail-* "$fk"/comments-* "$fk"/create-* "$fk"/log-*
-  printf '{"headRefOid":"%s","headRefName":"feat"}\n' "$fk_head" >"$fk/pr.json"
+  printf '{"headRefOid":"%s","headRefName":"feat","author":{"login":"alice"}}\n' "$fk_head" >"$fk/pr.json"
   printf '[{"databaseId":50,"status":"completed","conclusion":"failure","headSha":"%s","createdAt":"2026-01-01T00:00:00Z"}]\n' "$fk_head" >"$fk/runs.json"
   printf '{"attempt":1,"jobs":[{"name":"backend","conclusion":"failure","steps":[{"name":"Set up job","conclusion":"success"},{"name":"Test","conclusion":"failure"}]},{"name":"ci-ok","conclusion":"failure","steps":[{"name":"Require every job to succeed","conclusion":"failure"}]}]}\n' >"$fk/view-50.json"
   printf '%s' "$fk_log" >"$fk/log-50.txt"
@@ -3465,6 +3475,7 @@ fk_run() {
   fk_out=$(FK=$fk PATH="$fk/bin:$PATH" "$here/flake" "$@" 2>&1)
   fk_rc=$?
 }
+fk_comment() { jq -nc --arg a "$2" --arg b "$3" '{author: {login: $a}, body: $b}' >>"$fk/comments-$1"; }
 fk_writes() { grep -cE '^(issue create|issue comment|run rerun|pr edit)' "$fk/calls" | tr -d ' '; }
 fk_refused() { # label, rc, text
   check "flake refuses $1: exit and no write" "$2 0" "$fk_rc $(fk_writes)"
@@ -3566,6 +3577,40 @@ if [ "$have_jq" = 1 ]; then
   check "flake refuses a second call for the same head (marker)" "1 0" "$fk_rc $(fk_writes)"
   check "flake second call says already rerun" 1 "$(printf '%s\n' "$fk_out" | grep -c 'already rerun for head')"
 
+  # FR12: the issue is found by the exact title, not by a substring.
+  fk_reset
+  printf '[{"number":78,"title":"Flaky test: LessonServiceTest.startsLessonDraft"}]\n' >"$fk/issues.json"
+  fk_run 684
+  check "flake FR12: a longer test name is not the issue of the test: a new issue is created, no comment on #78" "0 1 0" "$fk_rc $(grep -c '^issue create' "$fk/calls") $(grep -c '^issue comment 78' "$fk/calls")"
+  fk_reset
+  printf '[{"number":78,"title":"Flaky test: LessonServiceTest.startsLessonDraft"},{"number":79,"title":"Flaky test: LessonServiceTest.startsLesson"}]\n' >"$fk/issues.json"
+  fk_run 684
+  check "flake FR12: the exact title is found among longer ones" "0 2 0" "$fk_rc $(grep -c '^issue comment 79' "$fk/calls") $(grep -c '^issue create' "$fk/calls")"
+  # FR13: a nested class is compared with the file of the outer class.
+  fk_reset
+  # shellcheck disable=SC2016 # the $ is part of the class name
+  printf 'backend\tTest\tt com.x.OuterTest$Inner > saves() FAILED\n' >"$fk/log-50.txt"
+  printf 'backend/src/test/java/com/x/OuterTest.java\n' >"$fk/diff.txt"
+  fk_run 684
+  fk_refused "a nested test class whose outer file the PR changes" 1 "deterministic failure"
+  # FR14: a test that failed in runs 1 and 3 of the head, with run 2 failing elsewhere.
+  fk_reset
+  printf '[{"databaseId":50,"status":"completed","conclusion":"failure","headSha":"%s","createdAt":"2026-01-03T00:00:00Z"},{"databaseId":40,"status":"completed","conclusion":"failure","headSha":"%s","createdAt":"2026-01-02T00:00:00Z"},{"databaseId":30,"status":"completed","conclusion":"failure","headSha":"%s","createdAt":"2026-01-01T00:00:00Z"}]\n' "$fk_head" "$fk_head" "$fk_head" >"$fk/runs.json"
+  printf 'backend\tTest\tt com.x.OtherTest > other() FAILED\n' >"$fk/log-40.txt"
+  printf '%s' "$fk_log" >"$fk/log-30.txt"
+  fk_run 684
+  fk_refused "a test that failed in an older run of the head with a newer run failing elsewhere" 1 "also failed in the earlier run 30"
+  # H12: the rerun marker counts only from the PR author and at the start of the comment.
+  fk_reset
+  printf '[{"number":77,"title":"Flaky test: LessonServiceTest.startsLesson"}]\n' >"$fk/issues.json"
+  fk_comment 77 mallory "flake-rerun: head $fk_head"
+  fk_run 684
+  check "flake H12: a marker by another user does not block the rerun" "0 1" "$fk_rc $(grep -c '^run rerun' "$fk/calls")"
+  fk_reset
+  printf '[{"number":77,"title":"Flaky test: LessonServiceTest.startsLesson"}]\n' >"$fk/issues.json"
+  fk_comment 77 alice "quoted: flake-rerun: head $fk_head"
+  fk_run 684
+  check "flake H12: a marker quoted inside a comment does not block the rerun" "0 1" "$fk_rc $(grep -c '^run rerun' "$fk/calls")"
   fk_reset
   echo 1 >"$fk/fail-rerun"
   fk_run 684
@@ -3690,7 +3735,7 @@ if [ "$have_jq" = 1 ]; then
 #!/bin/sh
 case "$1 $2" in
   "issue view") echo "A title" ;;
-  "pr create") printf '%s\n' "$*" >>"$PD_LOG" ;;
+  "pr create") printf '%s\n' "$*" >>"$PD_LOG"; [ -z "${PD_FAIL_CREATE:-}" ] || exit 1 ;;
 esac
 SH
   chmod +x "$work/fakedraft2/gh"
@@ -3740,6 +3785,12 @@ SH
   printf '%s\n' 'change: pdb-g' 'issue: 7' >"$cb_state"
   check "pr-draft --base -x refused" 1 "$(pd2_run pdb-g --base -x)"
   check "pr-draft wrong usage" 1 "$(pd2_run pdb-g --base)"
+  # H7: the push is done, gh pr create fails: say so and exit non-zero.
+  pd2_branch pdb-h
+  printf '%s\n' 'change: pdb-h' 'issue: 7' >"$cb_state"
+  check "pr-draft H7: a failed gh pr create exits non-zero" 1 "$(PD_FAIL_CREATE=1 pd2_run pdb-h)"
+  check "pr-draft H7: says the branch is pushed, no PR, run again" 1 "$(grep -c 'pdb-h is pushed but no PR was opened; run pr-draft again' "$work/pd2.out")"
+  check "pr-draft H7: the branch is on origin" 1 "$(git -C "$cb" ls-remote --heads origin pdb-h | wc -l | tr -d ' ')"
   git -C "$cb" checkout -q -f main
 fi
 
@@ -3789,8 +3840,15 @@ case "$*" in
   "pr edit"*)
     echo edit >>"$RS_FIX/calls.log"
     [ ! -f "$RS_FIX/fail-edit" ] || { rm -f "$RS_FIX/fail-edit"; exit 1; }
+    case "$*" in *"--base parent"*) [ ! -f "$RS_FIX/fail-restore" ] || exit 1 ;; esac
     echo "$*" >>"$RS_FIX/edits.log"
-    jq '.baseRefName = "main"' "$RS_FIX/pr.json" >"$RS_FIX/pr.tmp" && mv "$RS_FIX/pr.tmp" "$RS_FIX/pr.json"
+    new_base=main
+    prev=
+    for arg in "$@"; do
+      [ "$prev" = --base ] && new_base=$arg
+      prev=$arg
+    done
+    jq --arg b "$new_base" '.baseRefName = $b' "$RS_FIX/pr.json" >"$RS_FIX/pr.tmp" && mv "$RS_FIX/pr.tmp" "$RS_FIX/pr.json"
     ;;
   "pr view"*) jq '. + {baseRefName: (.baseRefName // "main")}' "$RS_FIX/pr.json" | jq -r "$filter" ;;
   "api --paginate repos/{owner}/{repo}/commits/"*) jq -r "$filter" "$RS_FIX/pulls.json" ;;
@@ -3798,7 +3856,7 @@ case "$*" in
   "api --paginate repos/{owner}/{repo}/pulls/8/commits"*) echo '[{"commit":{"committer":{"date":"2026-12-05T00:00:00Z"}}}]' | jq -r "$filter" ;;
   "api --paginate repos/{owner}/{repo}/pulls/8/reviews"*) echo '[]' | jq -r "$filter" ;;
   "api --paginate repos/{owner}/{repo}/issues/8/timeline"*) true ;;
-  "run list"*"--commit"*) echo runcheck >>"$RS_FIX/calls.log"; cat "$RS_FIX/commit-runs" 2>/dev/null || echo 1 ;;
+  "run list"*"--commit"*) echo runcheck >>"$RS_FIX/calls.log"; case "$*" in *"--workflow ci.yml"*) cat "$RS_FIX/commit-runs" 2>/dev/null || echo 1 ;; *) echo 1 ;; esac ;;
   "run list"*) jq -r "$filter" "$RS_FIX/runs.json" ;;
   "run view"*) jq -r "$filter" "$RS_FIX/jobs.json" ;;
   *) exit 1 ;;
@@ -3955,8 +4013,14 @@ SH
   check "restack: none for an unapproved gate (Tests)" 0 "$(grep -c 'Tests: ' "$rs_fix/posted.log")"
   check "restack: the resume file is gone after the run" "nofile" "$([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
   check "restack FR4: the retarget comes before the push, then the CI-run check, then the comment" "edit push runcheck comment" "$(paste -sd' ' "$rs_fix/calls.log")"
-  check "restack FR4: the CI-run check names the branch and the new head" 1 "$(grep -cF "run list --branch child --commit $(rs_head)" "$rs_fix/gh.log")"
+  check "restack FR4: the CI-run check names the branch and the new head" 1 "$(grep -cF "run list --workflow ci.yml --branch child --commit $(rs_head)" "$rs_fix/gh.log")"
   check "restack: the state file is not written" "change: child issue: 9 gates: spec tests code delegation: $rs_deleg" "$(paste -sd' ' "$rs_state")"
+
+  # H11: a gate request by another user (later than the real one) does not change the carried range.
+  rs_setup spoof
+  jq --arg r "<!-- flow --> Code gate: please review \`${rs_pold:0:7}..${rs_c1:0:7}\`" '. + [{user: {login: "mallory"}, created_at: "2026-12-02T10:00:00Z", body: $r}]' "$rs_fix/comments.json" >"$rs_fix/c.tmp" && mv "$rs_fix/c.tmp" "$rs_fix/comments.json"
+  check "restack H11: exit" 0 "$(rs_run "$rs_pold")"
+  check "restack H11: the Code range of the Restack comment is the author's, not the other user's" "1 0" "$(grep -c "Code: $rs_pold..$rs_c2 ->" "$rs_fix/posted.log") $(grep -c "Code: $rs_pold..$rs_c1 ->" "$rs_fix/posted.log")"
 
   # --- restack: the proof refuses what changed the own diff; nothing is pushed or posted.
   rs_setup edit edit
@@ -3988,9 +4052,18 @@ SH
   rs_setup race
   printf '%s\n' "$rs_c1" >"$rs_fix/race"
   check "restack lease rejected: exit" 1 "$(rs_run "$rs_pold")"
-  check "restack lease rejected resets to the old head, tree clean" "1 0 1 old 0 moved nofile" "$(rs_untouched)"
+  check "restack lease rejected resets to the old head, tree clean (FR11: the retarget and the restore are 2 edits)" "1 0 2 old 0 moved nofile" "$(rs_untouched)"
   check "restack lease rejected: origin keeps what the other writer pushed" "$rs_c1" "$(rs_origin_child)"
   check "restack lease rejected says so" 1 "$(rs_out | grep -c 'push was rejected')"
+  check "restack FR11: the rejected push restores the original base and says so" "pr edit 8 --base main|pr edit 8 --base parent|parent 1" "$(paste -sd'|' "$rs_fix/edits.log")|$(jq -r .baseRefName "$rs_fix/pr.json") $(rs_out | grep -c 'the PR base is restored to parent')"
+
+  # FR11: the restore fails too: non-zero, the base is still main, the exact command.
+  rs_setup racefail
+  printf '%s\n' "$rs_c1" >"$rs_fix/race"
+  : >"$rs_fix/fail-restore"
+  check "restack FR11: a failed restore: exit" 1 "$(rs_run "$rs_pold")"
+  check "restack FR11: a failed restore: says the base is still main and the command" "1 1" "$(rs_out | grep -c 'the base of PR #8 is still main') $(rs_out | grep -c 'Run: gh pr edit 8 --base parent')"
+  check "restack FR11: a failed restore: the base is main, the branch is reset" "main old" "$(jq -r .baseRefName "$rs_fix/pr.json") $([ "$(rs_head)" = "$rs_c2" ] && echo old || echo moved)"
 
   # FR4: a failed retarget is before the push: reset, nothing pushed, a re-run starts from the start.
   rs_setup editfail
@@ -4052,6 +4125,17 @@ SH
   check "restack resume with origin at a third head refused: why" 1 "$(rs_out | grep -c 'neither the recorded old head')"
   check "restack resume with origin at a third head: nothing changes" "$third_head file 1" "$(rs_head) $([ -e "$(rs_resume_file)" ] && echo file || echo nofile) $(rs_count . push.log)"
 
+  # H8: the re-run cannot restore the base: non-zero, the command, the resume file stays; a later re-run restores.
+  rs_setup killfail
+  : >"$rs_fix/kill-push"
+  rs_run "$rs_pold" >/dev/null
+  rm -f "$rs_fix/kill-push"
+  : >"$rs_fix/fail-restore"
+  check "restack H8: a failed restore on the resume path: exit" 1 "$(rs_run "$rs_pold")"
+  check "restack H8: a failed restore on the resume path: the command, the base still main, the file kept" "1 main file" "$(rs_out | grep -c 'Run: gh pr edit 8 --base parent') $(jq -r .baseRefName "$rs_fix/pr.json") $([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
+  rm -f "$rs_fix/fail-restore"
+  check "restack H8: run again after the failed restore restores the base" "0 parent nofile" "$(rs_run "$rs_pold") $(jq -r .baseRefName "$rs_fix/pr.json") $([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
+
   # A kill between the rebase and the push (the trap cannot run): stale file, local branch rebased,
   # origin still at the old head; guard (2) would refuse it, the resume decision does not.
   rs_setup kill
@@ -4060,8 +4144,9 @@ SH
   check "restack kill before the push leaves the rebased branch and the file" "moved file same" "$([ "$(rs_head)" = "$rs_c2" ] && echo old || echo moved) $([ -e "$(rs_resume_file)" ] && echo file || echo nofile) $([ "$(rs_origin_child)" = "$rs_c2" ] && echo same || echo moved)"
   rm -f "$rs_fix/kill-push"
   check "restack re-run after a kill before the push resets and removes the resume file: exit" 0 "$(rs_run "$rs_pold")"
-  check "restack re-run after a kill before the push resets and removes the resume file" "0 0 1 old 0 same nofile" "$(rs_untouched | sed 's/^[0-9]* /0 /')"
+  check "restack re-run after a kill before the push resets and removes the resume file (H8: the retarget and the restore are 2 edits)" "0 0 2 old 0 same nofile" "$(rs_untouched | sed 's/^[0-9]* /0 /')"
   check "restack re-run after a kill says to run it again" 1 "$(rs_out | grep -c 'Run restack')"
+  check "restack H8: the re-run restores the original base and says so" "parent 1" "$(jq -r .baseRefName "$rs_fix/pr.json") $(rs_out | grep -c 'the PR base is restored to parent')"
   check "restack after the reset runs from the start and pushes once" "0 1" "$(rs_run "$rs_pold") $(rs_count 'force-with-lease=child:' push.log | awk '{ print $1 - 1 }')"
 
   # F2: the file records the rebased head; a later commit on top of it is not carried by a resume.

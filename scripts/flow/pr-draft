@@ -65,7 +65,8 @@ if ! out=$(git push -u origin HEAD 2>&1); then
   die "push failed, no PR opened"
 fi
 
-gh pr create --draft ${base_args[@]+"${base_args[@]}"} --title "$title" --body "$body"
+gh pr create --draft ${base_args[@]+"${base_args[@]}"} --title "$title" --body "$body" ||
+  die "the branch $name is pushed but no PR was opened; run pr-draft again"
 if ! gh issue edit "$issue" --remove-label needs-spec >/dev/null 2>&1; then
   echo "warning: could not remove the needs-spec label from issue #$issue" >&2
 fi

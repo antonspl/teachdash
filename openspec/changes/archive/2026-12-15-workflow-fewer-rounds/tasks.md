@@ -50,10 +50,10 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 
 - [x] 7.1 Text the fixes make wrong (design A3 and D, `openspec/workflow.md` Delegation, role files, twins together) corrected first.
 - [x] 7.2 FR9, FR10 whitespace-only path (`gate-check`). Proof: cases `assertEquals("hello world", x)` to `"helloworld"`, `new Foo()` to `newFoo()`, a real test change then a formatting commit with only the last commit requested.
-- [ ] 7.3 FR11 `restack` restores the PR base on a rejected or failed push. Proof: case with a rejected push after the retarget, and a failed restore.
+- [x] 7.3 FR11 `restack` restores the PR base on a rejected or failed push. Proof: case with a rejected push after the retarget, and a failed restore.
 - [x] 7.4 FR15 `gate-status` carry only on the PR's branch. Proof: case `gate-status <B>` from a child branch.
-- [ ] 7.5 FR12-FR14 `flake`. Proof: cases `FooTest.saves` versus `FooTest.savesDraft`, `OuterTest$Inner`, a test failed in runs 1 and 3 with run 2 failing elsewhere.
-- [ ] 7.6 Same-class search over all flow scripts; what was looked at and found is listed in the PR "Proofs" block.
+- [x] 7.5 FR12-FR14 `flake`. Proof: cases `FooTest.saves` versus `FooTest.savesDraft`, `OuterTest$Inner`, a test failed in runs 1 and 3 with run 2 failing elsewhere.
+- [x] 7.6 Same-class search over all flow scripts; what was looked at and found is listed in the PR "Proofs" block.
 
 ## Done when
 
