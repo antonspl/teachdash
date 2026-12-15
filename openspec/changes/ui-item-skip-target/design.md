@@ -40,7 +40,7 @@ Each is named at the spec stage; an existing test file not listed here is named 
 
 ## Stale design text (list only, M8)
 
-`.agents/design/design-code.md` "Components/Builder", the Editor bullet (lines about 344-350), says the editor tab order follows "Up, Down, Delete from 64rem" with no skip link. It is not edited here. Proposed wording for the engineer: add "From 64rem, with an item open, a skip link "Go to the item editor" is the first stop of the outline and a second one follows the selected row; both move focus to the editor head's title (#490)." The PR block "Decisions to check" lists it.
+`.agents/design/design-code.md` "Components/Builder", the Editor bullet (lines about 344-350), says the editor tab order follows "Up, Down, Delete from 64rem" with no skip link. It is not edited here. Proposed wording for the engineer: add "From 64rem, with an item open, a skip link "Go to the item editor" is the first stop of the part list (after the outline head's "Rename") and a second one follows the selected row; both move focus to the editor head's title (#490)." The PR block "Decisions to check" lists it.
 
 ## UI design
 
