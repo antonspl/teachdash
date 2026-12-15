@@ -65,13 +65,13 @@ fail() {
 warn() { printf 'WARN %s\n' "$*"; }
 
 # (1) The latest request and its range.
+pr_author=$(retry gh pr view "$pr" --json author --jq .author.login) || retry_exit "the PR author"
 requests=$(retry gh api --paginate "repos/{owner}/{repo}/issues/$pr/comments" \
-  --jq ".[] | select((.body // \"\") | startswith(\"$MARKER\")) | .created_at + \"\\t\" + (.body | split(\"\\n\")[0])") ||
+  --jq ".[] | select(((.user.login // \"\") == \"$pr_author\") and ((.body // \"\") | startswith(\"$MARKER\"))) | .created_at + \"\\t\" + (.body | split(\"\\n\")[0])") ||
   retry_exit "the PR comments"
 range_re='([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})'
 
 # The restack carry (SD5): the Restack comments of the PR author map the hashes of a rebased branch.
-pr_author=$(retry gh pr view "$pr" --json author --jq .author.login) || retry_exit "the PR author"
 restack_raw=$(retry gh api --paginate "repos/{owner}/{repo}/issues/$pr/comments" \
   --jq ".[] | select((.body // \"\") | startswith(\"$MARKER Restack:\")) | (.user.login // \"\") + \"\\t\" + .created_at + \"\\t\" + (.body | split(\"\\n\")[0])") ||
   retry_exit "the PR comments"
@@ -124,17 +124,25 @@ union_bad=""
 ws_only=0
 reviewed_heads=""
 
-# whitespace_only <a> <b>: every changed file is a modified backend/src/test/**/*.java whose text
-# is the same once all white space is removed, and whose comment lines (a line with //, /* or */,
-# white space removed) are the same list, so no line is commented out or joined into a comment.
+# ws_norm: the text with white space removed where it separates no two tokens: runs collapse to one
+# space and the space next to ( ) { } [ ] ; , . @ goes, so a wrapped or joined line is equal and
+# `new Foo()` is not equal to `newFoo()`.
+ws_norm() { LC_ALL=C tr '\r\n\t' '   ' | LC_ALL=C sed -E 's/  +/ /g; s/ ?([][(){};,.@]) ?/\1/g; s/^ //; s/ $//'; }
+
+# whitespace_only <a> <b>: every changed file is a modified backend/src/test/**/*.java whose
+# ws_norm text is the same, whose comment lines (a line with //, /* or */, white space removed) are
+# the same list, and no changed line holds a string or character literal or a text block (FR9: white
+# space inside a literal changes behaviour).
 whitespace_only() {
   local a=$1 b=$2 files st f
   files=$(git diff --name-status --no-renames "$a" "$b") || return 1
   [ -n "$files" ] || return 1
+  if git diff -U0 --no-renames "$a" "$b" | LC_ALL=C grep -a '^[-+]' | LC_ALL=C grep -avE '^(\+\+\+|---) ' | LC_ALL=C grep -aE "[\"']" >/dev/null; then return 1; fi
   while IFS=$'\t' read -r st f; do
     [ "$st" = M ] || return 1
     [[ $f =~ ^backend/src/test/.*\.java$ ]] || return 1
-    cmp -s <(git show "$a:$f" | LC_ALL=C tr -d ' \t\r\n') <(git show "$b:$f" | LC_ALL=C tr -d ' \t\r\n') || return 1
+    if git show "$a:$f" "$b:$f" | LC_ALL=C grep -aF '"""' >/dev/null; then return 1; fi
+    cmp -s <(git show "$a:$f" | ws_norm) <(git show "$b:$f" | ws_norm) || return 1
     cmp -s <(git show "$a:$f" | LC_ALL=C grep -aE '//|/\*|\*/' | LC_ALL=C tr -d ' \t\r') \
       <(git show "$b:$f" | LC_ALL=C grep -aE '//|/\*|\*/' | LC_ALL=C tr -d ' \t\r') || return 1
   done <<<"$files"
@@ -199,7 +207,7 @@ if [ "$gate" = tests ]; then
   # after the start of the span so far is superseded (same start, or covered by a newer one) and is
   # skipped. An older link ends at the span start, overlaps it, or ends before it; in the last case
   # only commits that change no file under backend/src/test/ may lie between.
-  gap_has_tests() { git diff --name-only "$1" "$2" 2>/dev/null | grep -q '^backend/src/test/'; }
+  gap_has_tests() { git diff --name-only --no-renames "$1" "$2" 2>/dev/null | grep '^backend/src/test/' >/dev/null; }
   span_start=""
   for ((ci = ${#cand_b[@]} - 1; ci >= 0; ci--)); do
     ca=${cand_a[ci]}
@@ -226,8 +234,8 @@ if [ "$gate" = tests ]; then
     chain_a=("${rev_a[@]}")
     chain_b=("${rev_b[@]}")
   fi
-  # S..first link is checked also when superseded requests left one link (FR1, F13).
-  if [ "$union_n" -ge 1 ] && [ "${#cand_b[@]}" -ge 2 ] && [ -n "$s_full" ] && [ "${chain_a[0]}" != "$s_full" ] && git merge-base --is-ancestor "$s_full" "${chain_a[0]}" 2>/dev/null && gap_has_tests "$s_full" "${chain_a[0]}"; then
+  # S..first link is checked whatever the number of requests (FR1, F13, FR10).
+  if [ "$union_n" -ge 1 ] && [ -n "$s_full" ] && [ "${chain_a[0]}" != "$s_full" ] && git merge-base --is-ancestor "$s_full" "${chain_a[0]}" 2>/dev/null && gap_has_tests "$s_full" "${chain_a[0]}"; then
     union_bad="gap in the chain: test files change between the last approval end ${s_full:0:7} and the first request start ${chain_a[0]:0:7}"
     union_s=${chain_a[0]}
   fi
@@ -239,7 +247,26 @@ if [ "$gate" = tests ]; then
     fi
   fi
 
-  if [ "$#" = 0 ] && [ "$range_ok" = 1 ] && [ -n "$span_a" ] && [ -z "$union_bad" ] && whitespace_only "$span_a" "$head"; then
+  # ws_start_ok <start>: the whitespace-only range starts at the end of the last tests approval, or
+  # after it with no test file changed between; with no approval at all, at the merge-base with the
+  # PR base (FR10). An approval of unknown end gives no whitespace-only path.
+  ws_start_ok() {
+    local start=$1 base="" pb
+    if [ -n "$s_full" ]; then
+      base=$s_full
+    elif [ "$earlier_approval" = 0 ]; then
+      pb=$(retry gh pr view "$pr" --json baseRefName --jq .baseRefName 2>/dev/null) || return 1
+      { [ -n "$pb" ] && [ "$pb" != null ] && [[ $pb != -* ]] && git check-ref-format --branch "$pb" >/dev/null 2>&1; } || return 1
+      git fetch -q origin "+refs/heads/$pb:refs/remotes/origin/$pb" >/dev/null 2>&1 || return 1
+      base=$(git merge-base "$head" "refs/remotes/origin/$pb" 2>/dev/null) || return 1
+    else
+      return 1
+    fi
+    [ "$start" = "$base" ] && return 0
+    git merge-base --is-ancestor "$base" "$start" 2>/dev/null || return 1
+    ! gap_has_tests "$base" "$start"
+  }
+  if [ "$#" = 0 ] && [ "$range_ok" = 1 ] && [ -n "$span_a" ] && [ -z "$union_bad" ] && whitespace_only "$span_a" "$head" && ws_start_ok "$span_a"; then
     ws_only=1
     check_diff=1
     if [ "$union_n" -ge 2 ]; then pass "tests union ${union_s:0:7}..${head:0:7} ($union_n requests)"; fi
@@ -378,7 +405,7 @@ for path in "$@"; do
     dup_failed=" "
     for dup in $dups; do
       # In a superseded round a duplicate is harmless when every copy is an issue.
-      dup_open=$(printf '%s\n' "$parsed" | awk -v d="$dup" '$2 == d && ($1 == "Q" || ($1 == "F" && $4 != "issue")) { print "x"; exit }')
+      dup_open=$(printf '%s\n' "$parsed" | awk -v d="$dup" '$2 == d && ($1 == "Q" || ($1 == "F" && ($4 != "issue" || $3 == "high"))) { print "x"; exit }')
       if [ "$n" -eq "$round" ] || [ -n "$dup_open" ]; then
         fail "$role-$n.md declares $dup twice; every number is used once"
         broken=1
@@ -404,7 +431,7 @@ for path in "$@"; do
     seen_ids="$seen_ids$(printf '%s\n' "$parsed" | awk '$1 == "F" || $1 == "Q" { printf "%s ", $2 }')"
     while read -r tag a b c; do
       case $tag in
-        F) case $c in issue) ;; *) open="$open$a/$b/$c/$n " ;; esac ;;
+        F) if [ "$c" != issue ] || [ "$b" = high ]; then open="$open$a/$b/$c/$n "; fi ;;
         Q) open="$open$a/-/question/$n " ;;
         H)
           reviewed=$a
@@ -433,7 +460,7 @@ for path in "$@"; do
         case $open in *" $closure_id/low/fix-in-pr/"* | "$closure_id/low/fix-in-pr/"* | *" $closure_id/low/fix-in-spec/"* | "$closure_id/low/fix-in-spec/"*) ;; *) continue ;; esac
         [ "$(open_rounds "$closure_id" | wc -l | tr -d ' ')" = 1 ] || continue
         git merge-base --is-ancestor "$full_b" "$head" 2>/dev/null || continue
-        closed_lines=$(git diff --numstat "$full_a" "$full_b" | awk '{ s += $1 + $2 } END { print s + 0 }')
+        closed_lines=$(git diff --numstat --no-renames "$full_a" "$full_b" | awk '$1 == "-" { s += 1000000; next } { s += $1 + $2 } END { print s + 0 }')
         [ "$closed_lines" -le "$max_fix_lines" ] || continue
         checked=0
         if [ -z "$latest_head" ] || ! git merge-base --is-ancestor "$full_b" "$latest_head" 2>/dev/null; then
@@ -469,7 +496,7 @@ for path in "$@"; do
       pass "$base: head ${head:0:7}, no open finding, Sources skipped present"
     fi
   else
-    lines=$(git diff --numstat "$reviewed_full" "$head" | awk '{ s += $1 + $2 } END { print s + 0 }')
+    lines=$(git diff --numstat --no-renames "$reviewed_full" "$head" | awk '$1 == "-" { s += 1000000; next } { s += $1 + $2 } END { print s + 0 }')
     others=1
     if only_bookkeeping "$reviewed_full" "$head"; then others=0; fi
     if [ -n "$open" ] && [ "$all_low_fix" = 1 ] && [ "$lines" -le "$max_fix_lines" ]; then
@@ -617,7 +644,7 @@ if [ "$gate" = archived ]; then
   fi
   tests_line=$(printf '%s\n' "$status" | grep '^tests:' || true)
   tests_needed=0
-  [[ $tests_line == *"approved by"* ]] && tests_needed=1
+  [[ $tests_line == *"approved by"* && $tests_line != *"(not the PR author)"* ]] && tests_needed=1
   printf '%s\n' "$requests" | grep -qF "Tests gate: please review" && tests_needed=1
   # The base is the PR's own (a stacked change has its parent's branch, SD3). Fetched read-only with
   # an explicit refspec before the merge-base: a fetch that fails is RETRY unless origin confirms the
@@ -655,13 +682,13 @@ if [ "$gate" = archived ]; then
   # .openspec.yaml, active or archived) and the diff touches nothing under backend/src/main or
   # frontend/src (#637; the migration folder is under backend/src/main).
   skip_specs=0
-  for yaml in "$top/openspec/changes/$change/.openspec.yaml" "$top"/openspec/changes/archive/*-"$change"/.openspec.yaml; do
+  for yaml in "$top/openspec/changes/$change/.openspec.yaml" "$top"/openspec/changes/archive/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-"$change"/.openspec.yaml; do
     [ -f "$yaml" ] || continue
     if grep -qE '^skip_specs:[[:space:]]*true[[:space:]]*$' "$yaml"; then skip_specs=1; fi
     break
   done
-  if [ -n "$merge_base" ] && git diff --name-only "$merge_base" HEAD | grep -q '^backend/'; then
-    if [ "$skip_specs" = 1 ] && ! git diff --name-only "$merge_base" HEAD | grep -qE '^(backend/src/main/|frontend/src/)'; then
+  if [ -n "$merge_base" ] && git diff --name-only --no-renames "$merge_base" HEAD | grep '^backend/' >/dev/null; then
+    if [ "$skip_specs" = 1 ] && ! git diff --name-only --no-renames "$merge_base" HEAD | grep -E '^(backend/src/main/|frontend/src/)' >/dev/null; then
       pass "skip_specs tooling change: a backend diff outside backend/src/main needs no tests gate"
     else
       tests_needed=1
@@ -671,13 +698,13 @@ if [ "$gate" = archived ]; then
   [ "$tests_needed" = 0 ] || need="spec tests code"
   for g in $need; do
     gline=$(printf '%s\n' "$status" | grep "^$g:" || true)
-    if [[ $gline == *"approved by"* && $gline == *"; box ticked"* && $gline != *STALE* ]]; then
+    if [[ $gline == *"approved by"* && $gline == *"; box ticked"* && $gline != *STALE* && $gline != *"(not the PR author)"* ]]; then
       pass "$g gate is approved and its box is ticked"
     else
       fail "$g gate is not approved with a ticked box, or is STALE: ${gline:-no line}"
     fi
   done
-  if compgen -G "$top/openspec/changes/archive/*-$change" >/dev/null && [ ! -e "$top/openspec/changes/$change" ]; then
+  if compgen -G "$top/openspec/changes/archive/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-$change" >/dev/null && [ ! -e "$top/openspec/changes/$change" ]; then
     pass "the change folder is archived"
   else
     fail "openspec/changes/$change is not archived (no openspec/changes/archive/*-$change, or the folder is still there)"
@@ -690,7 +717,7 @@ if [ "$gate" = archived ]; then
     elif only_bookkeeping "$code_end" "$head"; then
       pass "commits after the last code request touch only the archive move, the spec sync, task ticks or reports"
     else
-      fail "commits after the last code request ${code_end:0:7} touch other files: $(git diff --name-only "$code_end" "$head" | grep -vE '^(openspec/(specs|changes)/|\.agents/reports/)' | head -n 3 | tr '\n' ' ')"
+      fail "commits after the last code request ${code_end:0:7} touch other files: $(git diff --name-only --no-renames "$code_end" "$head" | grep -vE '^(openspec/(specs|changes)/|\.agents/reports/)' | head -n 3 | tr '\n' ' ')"
     fi
   else
     fail "no Code gate request comment with a range"
