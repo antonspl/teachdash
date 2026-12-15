@@ -271,6 +271,7 @@ red_text=""
 red_other=0
 report_range=""
 round_ranges=""
+round_heads=""
 reapproval=""
 for path in "$@"; do
   dir=$(cd "$(dirname "$path")" 2>/dev/null && pwd -P || true)
@@ -378,7 +379,10 @@ for path in "$@"; do
       case $tag in
         F) case $c in issue) ;; *) open="$open$a/$b/$c/$n " ;; esac ;;
         Q) open="$open$a/-/question/$n " ;;
-        H) reviewed=$a ;;
+        H)
+          reviewed=$a
+          [ "$role" != reviewer ] || round_heads="$round_heads$(commit_of "$a") "
+          ;;
         G)
           [ "$n" -ne "$round" ] || report_range=$a
           [ "$role" != reviewer ] || round_ranges="$round_ranges$a "
@@ -497,12 +501,16 @@ if [ "$gate" = tests ] && [ "$ws_only" = 0 ]; then
         union_bad="${union_bad:+$union_bad; }a report head ${rh:0:7} is not in ${union_s:0:7}..${head:0:7}"
       fi
     done
-    # Every link of the chain needs a report round of the reviewer whose range is that link.
+    # Every link of the chain needs a report round of the reviewer whose range is that link, or
+    # (a pass-1 report carries head and red, no range) whose head is the link end (O23).
     for ((ci = 0; ci < union_n; ci++)); do
       link_found=0
       for rr in $round_ranges; do
         [[ $rr =~ ^([0-9a-f]+)\.\.([0-9a-f]+)$ ]] || continue
         if [ "$(commit_of "${BASH_REMATCH[1]}")" = "${chain_a[ci]}" ] && [ "$(commit_of "${BASH_REMATCH[2]}")" = "${chain_b[ci]}" ]; then link_found=1; fi
+      done
+      for rr in $round_heads; do
+        [ "$rr" != "${chain_b[ci]}" ] || link_found=1
       done
       if [ "$link_found" = 0 ]; then
         union_bad="${union_bad:+$union_bad; }no report round for the request ${chain_a[ci]:0:7}..${chain_b[ci]:0:7}"

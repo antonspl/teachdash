@@ -2501,6 +2501,17 @@ rc=0" "$out"
   check "no earlier approval starts the chain at the oldest Tests request comment" 1 "$(gc_has "ok   tests union ${wf_s0:0:7}\.\.${wf_x2:0:7} " "$out")"
   check "no earlier approval chain passes with red" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
 
+  # F9: pass-1 reports carry head and red, no range: a link is satisfied by a round whose head is the link end.
+  gc_report reviewer 1 "$wf_x1" 'Red: 2 failing, all new' "$gc_src"
+  gc_report reviewer 2 "$wf_x2" 'Red: 2 failing, all new' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-2.md")
+  check "head and red reports satisfy the chain links" 1 "$(gc_has "ok   tests union ${wf_s0:0:7}\\.\\.${wf_x2:0:7} " "$out")"
+  check "head and red reports: the gate passes" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  rm -f "$rep/reviewer-1.md"
+  gc_report reviewer 2 "$wf_x2" 'Red: 2 failing, all new' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-2.md")
+  check "head reports: a link without a round is still refused" 1 "$(gc_has "FAIL tests union .*no report round for the request ${wf_s0:0:7}\\.\\.${wf_x1:0:7}" "$out")"
+
   # S not an ancestor of the head (after a rebase): fall back to the oldest request start.
   wf_reset
   wf_foo t1 >"$gc/backend/src/test/FooTest.java"
@@ -3452,6 +3463,7 @@ if [ "\$1" = push ]; then
   if [ -f "\$RS_FIX/fail-after-push" ]; then $rs_real_git "\$@" && exit 1; fi
   if [ -f "\$RS_FIX/race" ]; then $rs_real_git --git-dir="\$RS_REMOTE" update-ref refs/heads/child "\$(cat "\$RS_FIX/race")"; fi
 fi
+if [ "\$1" = ls-remote ] && [ -f "\$RS_FIX/fail-ls-remote" ] && [ -s "\$RS_FIX/push.log" ]; then exit 1; fi
 exec $rs_real_git "\$@"
 SH
   chmod +x "$rs_spy/git"
@@ -3741,6 +3753,17 @@ SH
   check "restack push error after the remote took it: exit" 0 "$(rs_run "$rs_pold")"
   check "restack push error after the remote took it: origin has the new head, one push" "yes 1" "$([ "$(rs_origin_child)" = "$(rs_head)" ] && [ "$(rs_head)" != "$rs_c2" ] && echo yes || echo no) $(rs_count . push.log)"
   check "restack push error after the remote took it: comment, retarget, no resume file" "1 1 nofile" "$(rs_count 'Restack:' posted.log) $(rs_count . edits.log) $([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
+
+  # F8a: the push reaches origin, then ls-remote fails: the outcome is unknown, nothing is reset.
+  rs_setup lsfail
+  : >"$rs_fix/fail-after-push"
+  : >"$rs_fix/fail-ls-remote"
+  check "restack push error and ls-remote error: exit" 1 "$(rs_run "$rs_pold")"
+  check "restack push error and ls-remote error: says the outcome is unknown" 1 "$(rs_out | grep -c 'outcome unknown')"
+  check "restack push error and ls-remote error: head and resume file kept, origin has the new head" "moved file yes" "$([ "$(rs_head)" = "$rs_c2" ] && echo old || echo moved) $([ -e "$(rs_resume_file)" ] && echo file || echo nofile) $([ "$(rs_origin_child)" = "$(rs_head)" ] && echo yes || echo no)"
+  rm -f "$rs_fix/fail-after-push" "$rs_fix/fail-ls-remote"
+  check "restack run again after the unknown outcome finishes: exit" 0 "$(rs_run "$rs_pold")"
+  check "restack run again after the unknown outcome: one push, one comment, no resume file" "1 1 nofile" "$(rs_count . push.log) $(rs_count 'Restack:' posted.log) $([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
 
   # The resume file of a worktree is under the worktree's own git dir ($GIT_DIR is a file in .git).
   rs_setup wt

@@ -122,8 +122,10 @@ if [ -f "$resume" ]; then
   up=$(fetch_upstream) || die "could not fetch the upstream branch"
   origin_head=$(git rev-parse "$up")
   if [ "$origin_head" = "$old" ] && [ "$origin_head" != "$r_old" ]; then
+    r_new_short=${r_new:0:7}
+    r_new_short=${r_new_short:-none}
     [ -n "$r_new" ] && [ "$old" = "$r_new" ] ||
-      die "origin/$branch and HEAD are ${old:0:7}, not the rebased head recorded by the unfinished restack (${r_new:+${r_new:0:7}}${r_new:-none}); a later commit was pushed? Nothing changed; resolve by hand (resume file $resume)"
+      die "origin/$branch and HEAD are ${old:0:7}, not the rebased head recorded by the unfinished restack (${r_new_short}); a later commit was pushed? Nothing changed; resolve by hand (resume file $resume)"
     n=$(git rev-list --count "$arg..$r_old")
     finish "$r_old" "$old" "$(git rev-parse "HEAD~$n")"
     exit 0
@@ -205,6 +207,10 @@ build_comment "$old" "$new" "$new_base" >/dev/null || fail_reset "could not buil
 if ! git push --force-with-lease="$branch:$old" origin "HEAD:refs/heads/$branch" >/dev/null 2>&1; then
   # The connection may drop after the remote updated the ref: then the push is done.
   remote_head=$(git ls-remote origin "refs/heads/$branch" 2>/dev/null | cut -f1 || true)
+  if [ -z "$remote_head" ]; then
+    trap - EXIT INT TERM
+    die "outcome unknown: the push failed and origin/$branch could not be read; the local head and the resume file are kept; run restack ${arg:0:7} again"
+  fi
   if [ "$remote_head" != "$new" ]; then
     fail_reset "the push was rejected (the lease or the remote)"
   fi
