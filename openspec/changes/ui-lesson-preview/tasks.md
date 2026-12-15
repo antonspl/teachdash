@@ -22,7 +22,7 @@ This is a frontend-only change: no "Failing tests" section and no test review ta
 - [x] 4.1 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh --strict` (every scenario of R21 and R22 and the changed ones of R1, R14, R9 and R20 has a test titled with its ID); run the targeted Playwright specs (`lessonPreview`, `items`, `itemDraft`, `studentLesson`, `partsPhone`, `russianFit`, `lessonMarks`) on `desktop-chromium` with `--grep-invert zshots`.
 - [x] 4.2 A fresh test-diff `reviewer` checks the diff of every changed existing test (design.md "Existing tests this change edits") against its scenario: no assertion and no THEN dropped; its report has no open finding.
 - [x] 4.3 The `test-runner` runs the full suite on all 3 projects (`desktop-chromium`, `phone-chrome`, `phone-safari`) after the last slice.
-- [x] 4.4 Capture the shot list of design.md "UI design" (the 4 full screens F1 to F4, the crops C0 to C8) in `frontend/screenshots/ui-lesson-preview/` by `.agents/zshots.md`, and carry out the live-check items 1 to 11, recording the results for the PR block "Live check" (route, account, state and result per item).
+- [x] 4.4 Capture the shot list of design.md "UI design" (the 4 full screens F1 to F4, the crops C0 to C11) in `frontend/screenshots/ui-lesson-preview/` by `.agents/zshots.md`, and carry out the live-check items 1 to 11, recording the results for the PR block "Live check" (route, account, state and result per item).
 - [x] 4.5 A bug-hunt pass before the code gate (a local-only extra review pass, briefed by the main agent in the code phase): timing and cross-tab cases of the leave guard, the per-part retries and the focus rules.
 
 ## Workflow follow-up
