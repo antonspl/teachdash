@@ -35,6 +35,7 @@ Unattended run (orchestrator mode): the engineer delegated the questions of #545
 - **D22 (code phase) R1-S25 failure.** One failure of `itemsPhone.spec.ts:226` on phone-safari in the full suite; not reproduced (alone 20/20, 60/60 at 12 workers, the whole file x8: 296 passed, 0 failed). Judged a flake with no fix in this change; filed as #711. Undo: none.
 - **D23 (run decision, code phase) Existing tests strengthened for code-gate findings F1 and F2.** Assertions are only added, never removed: `ItemPicker.test.tsx` R12-S9 (a registry out of catalogue order, so the ordering is proven), R12-S7, R2-S31; `ruPages.test.tsx` and `e2e/russianFit.spec.ts` R2-S19; `ItemEditor.test.tsx` R7-S1; `catalogue.test.ts` R12-S2 (no `en` fallback for the ru check). Checked by the code-gate re-review. Undo: revert the added assertions.
 - **D24 (code phase) Follow-ups from the visual review, searched first:** #712 (group label over a single entry and ru «Пропуски» over «Пропуски»; visual F4 F5, the D16 trade-off), #713 (group label start against the entry icons; visual F7), a comment on #472 (redraw `t-word-box` before the word-box type is registered; visual F6).
+- **D25 (code phase) CI flake R7-S4.** The vitest `ItemEditor.test.tsx` R7-S4 (a stub-entry test this change does not touch) failed once in a CI run on the branch (the last View call still held the old payload) and once locally in slice 2; it also passed on `main` code. Judged a pre-existing flake; the test is not edited; filed #714. Undo: none.
 
 ## Research
 
