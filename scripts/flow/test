@@ -2828,6 +2828,10 @@ rc=0" "$out"
   out=$(o25_ws $'class LitTest {\n  String s = \\u0022a ,b\\u0022;\n}\n' $'class LitTest {\n  String s = \\u0022a,b\\u0022;\n}\n')
   check "F19: a changed line with a unicode escape is not whitespace only" 0 "$(gc_has 'whitespace only' "$out")"
   check "F19: the unicode escape change needs a report" 1 "$(gc_has 'FAIL no report of reviewer' "$out")"
+  # F25: an escape on an unchanged line opens a text block; only the inner line changes.
+  out=$(o25_ws $'class LitTest {\n  String s = \\u0022\\u0022\\u0022\n    a ,b\n    \\u0022\\u0022\\u0022;\n}\n' $'class LitTest {\n  String s = \\u0022\\u0022\\u0022\n    a,b\n    \\u0022\\u0022\\u0022;\n}\n')
+  check "F25: a text block opened by unicode escapes is not whitespace only" 0 "$(gc_has 'whitespace only' "$out")"
+  check "F25: the escaped text block change needs a report" 1 "$(gc_has 'FAIL no report of reviewer' "$out")"
 
   # FR10: a real test change, then a formatting commit, with only the formatting commit requested.
   wf_reset
@@ -4102,12 +4106,12 @@ SH
   check "restack lease rejected says so" 1 "$(rs_out | grep -c 'push was rejected')"
   check "restack FR11: the rejected push restores the original base and says so" "pr edit 8 --base main|pr edit 8 --base parent|parent 1" "$(paste -sd'|' "$rs_fix/edits.log")|$(jq -r .baseRefName "$rs_fix/pr.json") $(rs_out | grep -c 'the PR base is restored to parent')"
 
-  # FR11: the restore fails too: non-zero, the base is still main, the exact command.
+  # FR11: the restore fails too: non-zero, the base may still be main, the exact command.
   rs_setup racefail
   printf '%s\n' "$rs_c1" >"$rs_fix/race"
   : >"$rs_fix/fail-restore"
   check "restack FR11: a failed restore: exit" 1 "$(rs_run "$rs_pold")"
-  check "restack FR11: a failed restore: says the base is still main and the command" "1 1" "$(rs_out | grep -c 'the base of PR #8 is still main') $(rs_out | grep -c 'Run: gh pr edit 8 --base parent')"
+  check "restack FR11: a failed restore: says the base may still be main and the command" "1 1" "$(rs_out | grep -c 'the base of PR #8 may still be main') $(rs_out | grep -c 'Run: gh pr edit 8 --base parent')"
   check "restack FR11: a failed restore: the base is main, the branch is reset" "main old" "$(jq -r .baseRefName "$rs_fix/pr.json") $([ "$(rs_head)" = "$rs_c2" ] && echo old || echo moved)"
 
   # FR4: a failed retarget is before the push: reset, nothing pushed, a re-run starts from the start.
