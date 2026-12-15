@@ -132,6 +132,13 @@ public class LiveDraftStore {
 		return sessions.getOrDefault(sessionId, Map.of()).getOrDefault(studentId, Map.of()).containsKey(itemId);
 	}
 
+	/** Runs the action only while the draft is held, under the store lock; the action must not block. */
+	public synchronized void ifHeld(UUID sessionId, UUID studentId, UUID itemId, Runnable action) {
+		if (holds(sessionId, studentId, itemId)) {
+			action.run();
+		}
+	}
+
 	public synchronized Set<UUID> sessionIds() {
 		return Set.copyOf(sessions.keySet());
 	}

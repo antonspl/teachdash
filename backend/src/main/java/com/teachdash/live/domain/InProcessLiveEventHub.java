@@ -262,7 +262,16 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	@Override
 	public void answerReset(UUID studentId, UUID lessonId, UUID itemId) {
-		scheduler.execute(() -> dropDraft(studentId, lessonId, itemId));
+		ThreadPoolTaskScheduler current = scheduler;
+		if (current == null || generation.stopped.get()) {
+			return;
+		}
+		try {
+			current.execute(() -> dropDraft(studentId, lessonId, itemId));
+		}
+		catch (RejectedExecutionException e) {
+			log.debug("Live draft drop dropped for lesson {}: the hub is stopped", lessonId);
+		}
 	}
 
 	/** The student's answer was stored or deleted: the draft of the item is dropped and the teacher told. */
@@ -317,8 +326,13 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		try {
 			current.execute(() -> {
 				try {
-					if (!onlyIfHeld || drafts.holds(sessionId, studentId, itemId)) {
-						publish(sessionId, Audience.TEACHERS, "draft-changed", new LiveDraftChanged(studentId, itemId));
+					Runnable send = () -> publish(sessionId, Audience.TEACHERS, "draft-changed",
+							new LiveDraftChanged(studentId, itemId));
+					if (onlyIfHeld) {
+						drafts.ifHeld(sessionId, studentId, itemId, send);
+					}
+					else {
+						send.run();
 					}
 				}
 				catch (Exception e) {
@@ -679,10 +693,9 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		try {
 			for (LiveDraftStore.Due due : drafts.takeDue(clock.instant())) {
 				try {
-					if (drafts.holds(due.sessionId(), due.studentId(), due.itemId())) {
-						publish(due.sessionId(), Audience.TEACHERS, "draft-changed",
-								new LiveDraftChanged(due.studentId(), due.itemId()));
-					}
+					drafts.ifHeld(due.sessionId(), due.studentId(), due.itemId(),
+							() -> publish(due.sessionId(), Audience.TEACHERS, "draft-changed",
+									new LiveDraftChanged(due.studentId(), due.itemId())));
 				}
 				catch (Exception e) {
 					log.warn("Live draft event failed for session {}: {}", due.sessionId(),
