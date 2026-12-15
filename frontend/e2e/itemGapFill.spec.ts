@@ -770,7 +770,11 @@ test('[web-content-items/R11-S7] At 1280 the selected gap-fill row has the accen
   const type = selected.locator('span').nth(1)
   await expect(type).toHaveText(en.items.types.gapFill.short)
   expect(
-    await type.evaluate((el) => el.scrollWidth - el.clientWidth),
-  ).toBeLessThanOrEqual(0)
+    await type.evaluate(
+      (el) =>
+        el.getBoundingClientRect().height /
+        parseFloat(getComputedStyle(el).lineHeight),
+    ),
+  ).toBeLessThan(1.5)
   await noSideScroll(page)
 })

@@ -568,7 +568,7 @@
         "answerTooLong": "An answer in gap {{number}} “{{snippet}}” is longer than {{max}} characters.",
         "textTooLong": "The text before gap {{number}} is longer than {{max}} characters. Add a gap or shorten it.",
         "textTooLongLast": "The text after the last gap is longer than {{max}} characters. Add a gap or shorten it.",
-        "textTooLongNoGap": "The text is longer than {{max}} characters."
+        "textTooLongNoGap": "The text is longer than {{max}} characters. Add a gap or shorten it."
       }
     },
     "discard": {

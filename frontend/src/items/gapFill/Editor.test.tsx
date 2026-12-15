@@ -502,11 +502,12 @@ test.each(
 test.each([
   {
     ui: 'en',
-    message: 'The text is longer than 500 characters.',
+    message: 'The text is longer than 500 characters. Add a gap or shorten it.',
   },
   {
     ui: 'ru',
-    message: 'Текст длиннее 500\u00a0символов.',
+    message:
+      'Текст длиннее 500\u00a0символов. Добавьте пропуск или сократите текст.',
   },
 ])(
   '[web-content-items/R10-S4] A 400 for a long text with no gap names no gap ($ui)',
@@ -589,6 +590,21 @@ test('[web-content-items/R10-S6] Two or more payload keys add the footer banner,
   fireEvent.click(saveButton())
   await waitFor(() => expect(messages()).toHaveLength(1))
   expect(within(pane()).queryByRole('alert')).toBeNull()
+})
+
+test('[web-content-items/R10-S4] A message quotes the gap as the normalized markup, not as typed', async () => {
+  await openSaved(kitty, {
+    [`PATCH ${itemsPath}/g1`]: () =>
+      invalid([
+        { field: 'payload.segments[1].answers[1]', code: 'INVALID_FORMAT' },
+      ]),
+  })
+  type('I have a [kitty / cat].')
+  saveButton().focus()
+  fireEvent.click(saveButton())
+  await waitFor(() => expect(messages()).toHaveLength(1))
+  expect(messages()[0]).toContain('“[kitty/cat]”')
+  expect(messages()[0]).not.toContain('[kitty / cat]')
 })
 
 test('[web-content-items/R10-S7] The text area is marked only while a message is shown, and the messages live until the next Save', async () => {
