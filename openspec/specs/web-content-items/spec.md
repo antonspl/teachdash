@@ -1042,7 +1042,7 @@ The client SHALL keep a registry of item types, one entry per type with `code`, 
 #### Scenario: web-content-items/R7-S7 The preview gives the View the projected content and no answer props
 - **GIVEN** the `stub` entry whose `project` returns `{"shown": 1}` for the payload `{"value": 1}`, and whose `View` records its props, shows the projected value and offers a button "Pick" that changes the `View`'s own state (a component test)
 - **WHEN** the "How students see it" box is shown and the teacher presses "Pick"
-- **THEN** the `View` receives `content` `{"shown": 1}` and the content language as `lang`, and no `onAnswer`, `answer` or `disabled` prop
+- **THEN** the `View` receives `content` `{"shown": 1}` and the content language as `lang`, and no `onAnswer`, `answer`, `disabled` or `errors` prop
 - **AND** the press changes only the `View`'s own state: no request is sent, no result or mark is shown, and the draft and the footer note do not change
 
 #### Scenario: web-content-items/R7-S8 The entry type accepts every part of the contract
@@ -1050,7 +1050,7 @@ The client SHALL keep a registry of item types, one entry per type with `code`, 
 - **WHEN** test entries are type-checked
 - **THEN** an entry whose `initialPayload` returns a payload, an entry whose `initialPayload` may return `null` and that has a `draftPayload`, an entry with an `answerBody` and an `AnswerResult`, and the Theory entry are accepted
 - **AND** an entry whose `initialPayload` may return `null` and that has no `draftPayload` is rejected
-- **AND** the `View` props take `content` and `lang` and the optional `answer`, `onAnswer` and `disabled`; the `Editor` props are `payload`, `onChange`, `errors`, `lang`, `onBusy` and `registerCheck`; the `AnswerResult` props are `content`, `answer`, `marks`, `acceptedAnswers` and `lang`
+- **AND** the `View` props take `content` and `lang` and the optional `answer`, `onAnswer`, `disabled` and `errors` (the error codes of each unit, by the unit's index: `Readonly<Record<number, readonly string[]>>`); the `Editor` props are `payload`, `onChange`, `errors`, `lang`, `onBusy` and `registerCheck`; the `AnswerResult` props are `content`, `answer`, `marks`, `acceptedAnswers` and `lang`
 
 #### Scenario: web-content-items/R7-S9 The Theory entry
 - **GIVEN** the application's registry, the UI language `en` and in a second run `ru` (unit tests of the entry)
@@ -1678,7 +1678,7 @@ The client SHALL register the item type `gap-fill`, whose `Editor` is one text a
 - **THEN** its names are the keys `items.types.gapFill.short`, `items.types.gapFill.full` and `items.types.gapFill.description` ("Gaps", "Gap fill", "The student types the missing words."; «Пропуски», «Пропуски», «Ученик вписывает пропущенные слова.»), and its icon is `tType`
 - **AND** `initialPayload("en")` and `initialPayload("ru")` return `null`, and `draftPayload("en")` and `draftPayload("ru")` return `{"segments": []}`
 - **AND** `project` of `{"segments": [{"type": "text", "text": "I "}, {"type": "gap", "answers": ["go", "walk"]}]}` returns `{"segments": [{"type": "text", "text": "I "}, {"type": "gap"}]}`, whose JSON holds neither the string "go" or "walk" nor the key `answers` (the mirror of item-gap-fill/R1-S8 and R1-S9), and `project` of a payload that is not `{segments: array}`, or whose segments hold a `null` or a segment of an unknown type, does not throw
-- **AND** the entry has no `answerBody` and no `AnswerResult` (the student side is #135)
+- **AND** the entry has no `answerBody` (the default `{answer: value}` fits) and has an `AnswerResult` (web-student-content R5)
 
 #### Scenario: web-content-items/R9-S4 The editor is a labelled text area of markup with a hint
 - **GIVEN** a selected gap-fill item whose payload is the segments text "I have a ", gap "kitty" and "cat", text ".", at 80rem and wider, in a second run at 360 CSS px, and in a third run a Russian course with the UI language `ru` and the payload text «У меня есть », gap «котёнок» and «кот», text «.»
@@ -1797,14 +1797,14 @@ A markup syntax error (an unclosed `[`, a stray `]`, a `[` inside a gap) SHALL s
 
 ### Requirement: R11 The student preview of a gap-fill item and its outline row
 
-The `View` of `gap-fill` SHALL show the projected text with one answer input per gap, labelled "Gap n", over its own state only: no request, no check and no result. `outlineText` SHALL return the first non-blank line of the text with each gap written as `___`, which the item's row shows wrapped and never clamped.
+The `View` of `gap-fill` SHALL show the projected text with one answer input per gap, labelled "Gap n", without `onAnswer` (the preview) over its own state only: no request, no check and no result; with `onAnswer` it is controlled by the answer frame (web-student-content R4). `outlineText` SHALL return the first non-blank line of the text with each gap written as `___`, which the item's row shows wrapped and never clamped.
 
 #### Scenario: web-content-items/R11-S1 The preview shows the text with one input per gap
 - **GIVEN** a selected gap-fill item whose payload is the segments text "I have a ", gap "kitty" and "cat", text " and a ", gap "dog", text ".", at 80rem and wider, and in a second run a Russian course and the UI language `ru` with the payload text «У меня есть », gap «котёнок», text «.» (a component test, and the preview delay passed)
 - **WHEN** the "How students see it" box is shown and the teacher types "puppy" into the first input and "x" into the second
 - **THEN** the box shows the text in the reading size as plain text with its spaces and line breaks kept (`white-space: pre-wrap`, wrapping anywhere), and two native text inputs, "Gap 1" and "Gap 2" (Russian «Пропуск 1»), each `--answer-width` wide, `--control-height` high, with autocomplete, autocapitalize and autocorrect off and `spellcheck` false, and no accepted answer appears anywhere in the box
 - **AND** the typed values stay in the inputs until the item is left, discarded or reloaded (R11-S3), no request is sent, no result or mark is shown, there is no check button, the note and the draft do not change, and Enter in an input does nothing
-- **AND** the `View` receives `content` `{"segments": [...]}` without answers and the content language as `lang`, and no `answer`, `onAnswer` or `disabled` prop (R7-S7)
+- **AND** the `View` receives `content` `{"segments": [...]}` without answers and the content language as `lang`, and no `answer`, `onAnswer`, `disabled` or `errors` prop (R7-S7)
 
 #### Scenario: web-content-items/R11-S2 The preview of an empty or gap-less text
 - **GIVEN** a selected gap-fill item whose payload is `{"segments": []}` (saved earlier, or after the teacher cleared the text), and in a second run the text "Only text" with no gap
