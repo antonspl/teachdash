@@ -29,7 +29,7 @@
 - **THEN** the teacher's body lists only "Anna" (true), "Борис"'s response is 404 with code `NOT_FOUND` and no `errors` property, and "Anna"'s is 200 with exactly `teacherConnected`
 
 ### Requirement: R10 Presence changes are announced after a grace period and never stored
-A stream opening SHALL send `presence-changed` at once: `{studentId, connected: true}` to the teacher's streams, `{teacherConnected: true}` to the students'. The `false` event follows only `teachdash.live.presence-grace` (10 s) after the hub sees a user's last stream close, if none opened since. Tabs are one presence; students never see another student's; removed participants and ended sessions cause none. The "nothing" statements of R4 to R8 concern their own events.
+A user's first stream (none open, no grace pending) SHALL send `presence-changed` at once: `{studentId, connected: true}` to teacher streams, `{teacherConnected: true}` to student streams. The `false` event follows only `teachdash.live.presence-grace` (10 s) after a user's last stream is seen closed, if none opened since. Tabs are one presence; students never see another student's; removed participants and ended sessions cause none. The "nothing" statements of R4 to R8 concern their own events.
 
 #### Scenario: live-lesson/R10-S1 A connect is announced at once to the teacher
 - **GIVEN** an active session of teacher A with the students "Anna" and "Борис", an open stream of teacher A and no stream of either student
@@ -84,7 +84,7 @@ A stream opening SHALL send `presence-changed` at once: `{studentId, connected: 
 ## MODIFIED Requirements
 
 ### Requirement: R4 A teacher and a participant open the event stream of a live session
-`GET /api/teacher/live-sessions/{id}/events` (owner) and `GET /api/student/live-session/events` (participant) SHALL answer 200 `text/event-stream` with `no-store`, send `state` `{sessionId, lessonId, endedAt, partId, itemId, presence}` first (`presence` as R9, no names), `:keepalive` every `teachdash.live.heartbeat` (20 s), and `ended` `{sessionId, endedAt}` then close; `Last-Event-ID` is ignored. Others get the 404 `NOT_FOUND`; roles, 401 and JSON errors as `course-assignment` R1.
+`GET /api/teacher/live-sessions/{id}/events` (owner) and `GET /api/student/live-session/events` (participant) SHALL answer 200 `text/event-stream` with `Cache-Control: no-store`, send `state` `{sessionId, lessonId, endedAt, partId, itemId, presence}` first (`presence` as R9, no names), `:keepalive` every `teachdash.live.heartbeat` (20 s), and `ended` `{sessionId, endedAt}` then close; `Last-Event-ID` is ignored. Others get the 404 `NOT_FOUND` of an unknown session; roles and 401 as `course-assignment` R1. Errors are JSON.
 
 #### Scenario: live-lesson/R4-S1 The teacher opens the stream and gets the state first
 - **GIVEN** a logged-in teacher A with the course "English B1", its lesson "Past simple" and an active session with the students "Anna" and "Boris"
