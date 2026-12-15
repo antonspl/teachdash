@@ -6,5 +6,5 @@
 
 ## 2. Pass 2: production
 
-- [ ] 2.1 `InProcessLiveEventHub`: private `dispatch(Runnable)` (null and stopped check, `execute` inside a catch of `RejectedExecutionException`, one fixed DEBUG line without ids, names or payloads), used by `answerSaved`, `stateChanged` and `lessonContentDeleted`.
-- [ ] 2.2 Run the backend tests of the hub and `LiveEventShutdownApiTest` (R6-S10) to confirm no regression.
+- [x] 2.1 `InProcessLiveEventHub`: private `dispatch(Runnable)` (null and stopped check, `execute` inside a catch of `RejectedExecutionException`, one fixed DEBUG line without ids, names or payloads), used by `answerSaved`, `stateChanged` and `lessonContentDeleted`.
+- [x] 2.2 Run the backend tests of the hub and `LiveEventShutdownApiTest` (R6-S10) to confirm no regression.
