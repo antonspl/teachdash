@@ -23,6 +23,7 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.context.SmartLifecycle;
@@ -60,9 +61,13 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	private final Clock clock;
 
+	private final LiveDraftStore drafts;
+
 	volatile ThreadPoolTaskScheduler scheduler;
 
 	private static final int MAX_QUEUED_PER_STREAM = 64;
+
+	private static final Duration DRAFT_DRAIN_PERIOD = Duration.ofMillis(250);
 
 	private volatile ExecutorService writers;
 
@@ -103,6 +108,18 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			SessionRepository<?> httpSessions,
 			LiveSessionRepository liveSessions,
 			Clock clock) {
+		this(properties, users, httpSessions, liveSessions, clock, new LiveDraftStore());
+	}
+
+	@Autowired
+	InProcessLiveEventHub(
+			LiveSessionProperties properties,
+			UserRepository users,
+			SessionRepository<?> httpSessions,
+			LiveSessionRepository liveSessions,
+			Clock clock,
+			LiveDraftStore drafts) {
+		this.drafts = drafts;
 		this.properties = properties;
 		this.users = users;
 		this.httpSessions = httpSessions;
@@ -123,6 +140,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		scheduler = next;
 		generation = new Generation();
 		next.scheduleWithFixedDelay(this::tick, properties.heartbeat());
+		next.scheduleWithFixedDelay(this::drainDrafts, DRAFT_DRAIN_PERIOD);
 	}
 
 	@Override
@@ -269,6 +287,27 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 				log.warn("Live answer event failed for lesson {}: {}", lessonId, e.getClass().getSimpleName());
 			}
 		});
+	}
+
+	@Override
+	public void draftChanged(UUID sessionId, UUID studentId, UUID itemId) {
+		ThreadPoolTaskScheduler current = scheduler;
+		if (current == null || generation.stopped.get()) {
+			return;
+		}
+		try {
+			current.execute(() -> {
+				try {
+					publish(sessionId, Audience.TEACHERS, "draft-changed", new LiveDraftChanged(studentId, itemId));
+				}
+				catch (Exception e) {
+					log.warn("Live draft event failed for session {}: {}", sessionId, e.getClass().getSimpleName());
+				}
+			});
+		}
+		catch (RejectedExecutionException e) {
+			log.debug("Live draft event dropped for session {}: the hub is stopped", sessionId);
+		}
 	}
 
 	@Override
@@ -616,9 +655,17 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		return presenceChecksCompleted.get();
 	}
 
-	// STUB: pass 2 sends the pending draft-changed events.
 	@Override
 	public void drainDrafts() {
+		try {
+			for (LiveDraftStore.Due due : drafts.takeDue(clock.instant())) {
+				publish(due.sessionId(), Audience.TEACHERS, "draft-changed",
+						new LiveDraftChanged(due.studentId(), due.itemId()));
+			}
+		}
+		catch (Exception e) {
+			log.warn("Live draft drain failed: {}", e.getClass().getSimpleName());
+		}
 	}
 
 	// STUB: pass 2 adds the drop of drafts to the tick.

@@ -5,8 +5,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import com.teachdash.answers.persistence.AnswerRepository;
@@ -15,7 +13,6 @@ import com.teachdash.common.FieldErrorCodes;
 import com.teachdash.common.FieldErrorDetail;
 import com.teachdash.items.domain.ItemType;
 import com.teachdash.items.domain.ItemTypeRegistry;
-import com.teachdash.live.domain.LiveEventHub.Audience;
 import com.teachdash.live.persistence.LiveSessionRepository;
 import com.teachdash.live.persistence.LiveSessionRepository.SessionRow;
 
@@ -26,8 +23,6 @@ import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class LiveDraftService {
-
-	private static final Logger log = LoggerFactory.getLogger(LiveDraftService.class);
 
 	private static final String ANSWER = "answer";
 
@@ -83,9 +78,9 @@ public class LiveDraftService {
 		limiter.count(studentId);
 		String answer = answerText(body);
 		LiveDraftStore.Put put = store.put(session.id(), studentId, item, answer, clock.instant());
-		put.replacedItemId().ifPresent(replaced -> announce(session.id(), studentId, replaced));
+		put.replacedItemId().ifPresent(replaced -> hub.draftChanged(session.id(), studentId, replaced));
 		if (put.announce()) {
-			announce(session.id(), studentId, item);
+			hub.draftChanged(session.id(), studentId, item);
 		}
 	}
 
@@ -105,15 +100,6 @@ public class LiveDraftService {
 			throw ApiException.notFound();
 		}
 		return store.list(id, student);
-	}
-
-	private void announce(UUID sessionId, UUID studentId, UUID itemId) {
-		try {
-			hub.publish(sessionId, Audience.TEACHERS, "draft-changed", new LiveDraftChanged(studentId, itemId));
-		}
-		catch (Exception e) {
-			log.warn("Live draft event failed for session {}: {}", sessionId, e.getClass().getSimpleName());
-		}
 	}
 
 	/** The exact text of the {@code answer} value of a JSON object, {@code null} when it is missing. */
