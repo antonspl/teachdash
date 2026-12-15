@@ -16,3 +16,8 @@
   line-height: var(--line-height);
   text-wrap: pretty;
 }
+
+/* A little air round an input, so the focus ring does not touch the words beside it. */
+.text input {
+  margin-inline: var(--space-adjacent);
+}
