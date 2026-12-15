@@ -1,22 +1,38 @@
 package com.teachdash.live.api;
 
-import org.springframework.http.HttpStatus;
+import java.security.Principal;
+import java.util.UUID;
+
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
+
+import com.teachdash.live.domain.LivePresenceService;
+import com.teachdash.live.domain.LiveTeacherPresence;
+import com.teachdash.live.domain.LiveTeacherPresenceResponse;
 
 @RestController
 class LivePresenceController {
 
-	// STUB: pass 2 rewrites this
-	@GetMapping("/api/teacher/live-sessions/{id}/presence")
-	ResponseEntity<Void> read() {
-		return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+	private final LivePresenceService presence;
+
+	LivePresenceController(LivePresenceService presence) {
+		this.presence = presence;
 	}
 
-	// STUB: pass 2 rewrites this
+	@GetMapping("/api/teacher/live-sessions/{id}/presence")
+	ResponseEntity<LiveTeacherPresenceResponse> read(@PathVariable String id, Principal principal) {
+		return ResponseEntity.ok()
+				.cacheControl(CacheControl.noStore())
+				.body(presence.read(UUID.fromString(principal.getName()), id));
+	}
+
 	@GetMapping("/api/student/live-session/presence")
-	ResponseEntity<Void> readStudent() {
-		return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+	ResponseEntity<LiveTeacherPresence> readStudent(Principal principal) {
+		return ResponseEntity.ok()
+				.cacheControl(CacheControl.noStore())
+				.body(presence.readStudent(UUID.fromString(principal.getName())));
 	}
 }

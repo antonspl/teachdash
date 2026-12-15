@@ -11,8 +11,8 @@
 
 ## 3. Backend
 
-- [ ] 3.1 The presence hook in `InProcessLiveEventHub.release()` under its own lock, the per-user stream count, `offlineSince` and the tick check and the sweep of entries of sessions with no open streams against the injected `Clock`, entries dropped on session end, skipped at `HUB_STOPPED`, and the `STUDENTS` audience (design decisions 1, 4, 5 and 6). Done when the scenarios of R10 pass.
-- [ ] 3.2 The two presence reads with the participants from the database and the flags from the hub, and `presence` in the `state` first event (design decisions 2, 3, 7 and 8). Done when the scenarios of R9 and R4-S1 to R4-S9 pass.
+- [x] 3.1 The presence hook in `InProcessLiveEventHub.release()` under its own lock, the per-user stream count, `offlineSince` and the tick check and the sweep of entries of sessions with no open streams against the injected `Clock`, entries dropped on session end, skipped at `HUB_STOPPED`, and the `STUDENTS` audience (design decisions 1, 4, 5 and 6). Done when the scenarios of R10 pass.
+- [x] 3.2 The two presence reads with the participants from the database and the flags from the hub, and `presence` in the `state` first event (design decisions 2, 3, 7 and 8). Done when the scenarios of R9 and R4-S1 to R4-S9 pass.
 - [ ] 3.3 Full backend test suite is green; `./gradlew spotlessApply` has been run; no name, answer or event payload is in any log call of the new code.
 
 ## Workflow follow-up

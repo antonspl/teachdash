@@ -1,6 +1,7 @@
 package com.teachdash.live.domain;
 
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -54,4 +55,10 @@ public interface LiveEventHub {
 
 	/** The number of open streams of the user; the tests wait on it until the hub has seen a stream close. */
 	int openStreams(UUID userId);
+
+	/** Whether a teacher stream of the session is open or the last one closed less than the grace ago. */
+	boolean teacherConnected(UUID sessionId);
+
+	/** The students of the session with an open stream or a last one closed less than the grace ago. */
+	Set<UUID> connectedStudents(UUID sessionId);
 }
