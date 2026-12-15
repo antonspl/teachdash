@@ -5,3 +5,6 @@ export const MAX_GAPS = 25
 export const MAX_TEXT_LENGTH = 500
 export const MAX_ANSWER_LENGTH = 100
 export const MAX_ANSWERS = 5
+// The limit of one typed answer of a student (web-student-content R4-S2), for the message of
+// a rejected answer only.
+export const MAX_TYPED_ANSWER_LENGTH = 200

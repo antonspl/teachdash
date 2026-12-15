@@ -354,6 +354,12 @@
     "loading": "Counting students…",
     "failed": "Could not count the students who see this."
   },
+  "studentLesson": {
+    "result": {
+      "correct": "Correct",
+      "wrong": "Not correct"
+    }
+  },
   "lessons": {
     "pageTitleFallback": "Course",
     "add": "Add lesson",
@@ -556,6 +562,14 @@
       "label": "Text with gaps",
       "hint": "Write each gap in square brackets and separate its accepted answers with a slash, for example: I have a [kitty/cat]. To use [ ] / or \\ as plain text, put a backslash before it.",
       "gapLabel": "Gap {{number}}",
+      "unitErrors": {
+        "TOO_LONG": "Gap {{number}}: the answer is too long: at most {{max}} characters.",
+        "other": "Gap {{number}}: {{message}}"
+      },
+      "result": {
+        "perGap": "Result per gap",
+        "rightAnswer": "Right answer: {{answers}}"
+      },
       "errors": {
         "noGap": "Add at least one gap, for example [kitty/cat].",
         "tooManyGaps": "Use at most {{max}} gaps.",

@@ -47,3 +47,27 @@ test('A disabled input stays in the page but takes no typing', () => {
       .disabled,
   ).toBe(true)
 })
+
+test('An invalid input has aria-invalid, the strong danger border class and the id of its message', () => {
+  render(
+    <>
+      <InlineAnswerInput
+        label="Gap 1"
+        value=""
+        invalid
+        describedBy="m1"
+        onChange={() => {}}
+      />
+      <InlineAnswerInput label="Gap 2" value="" onChange={() => {}} />
+    </>,
+  )
+  const bad = screen.getByRole('textbox', { name: 'Gap 1' })
+  expect(bad.getAttribute('aria-invalid')).toBe('true')
+  expect(bad.getAttribute('aria-describedby')).toBe('m1')
+  expect(bad.className).toContain(styles.invalid)
+  // no existing caller changes its output
+  const plain = screen.getByRole('textbox', { name: 'Gap 2' })
+  expect(plain.hasAttribute('aria-invalid')).toBe(false)
+  expect(plain.hasAttribute('aria-describedby')).toBe(false)
+  expect(plain.className).not.toContain(styles.invalid)
+})

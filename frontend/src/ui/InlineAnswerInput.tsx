@@ -11,6 +11,8 @@ export function InlineAnswerInput({
   onChange,
   lang,
   disabled,
+  invalid,
+  describedBy,
 }: {
   // The accessible name, for example "Gap 1".
   label: string
@@ -19,12 +21,18 @@ export function InlineAnswerInput({
   // The language of the answer (the course language).
   lang?: string
   disabled?: boolean
+  // The strong danger border (it moves no text) and `aria-invalid`.
+  invalid?: boolean
+  // The id of the message that describes the input (`aria-describedby`).
+  describedBy?: string
 }) {
   return (
     <input
       type="text"
-      className={styles.input}
+      className={invalid ? `${styles.input} ${styles.invalid}` : styles.input}
       aria-label={label}
+      aria-invalid={invalid ? true : undefined}
+      aria-describedby={describedBy}
       value={value}
       lang={lang}
       disabled={disabled}
