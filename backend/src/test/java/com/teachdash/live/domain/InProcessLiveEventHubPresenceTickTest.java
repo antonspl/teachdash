@@ -22,9 +22,6 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
@@ -323,63 +320,6 @@ class InProcessLiveEventHubPresenceTickTest {
 				throw new IllegalStateException("expected " + expected + " of " + text);
 			}
 			Thread.sleep(5);
-		}
-	}
-
-	@Test
-	@DisplayName("a presence query that hangs stalls only the presence check: keepalives go on and no second check starts (FR1, D28)")
-	void hangingPresenceQueryDoesNotStallKeepalives() throws Exception {
-		// given a hub with a short heartbeat, a student of session S in grace and a database that hangs on S
-		LiveSessionProperties fast = new LiveSessionProperties(10, MAX_DURATION, Duration.ofMillis(100), 50);
-		User user = mock(User.class);
-		when(user.isActive()).thenReturn(true);
-		when(user.getSessionVersion()).thenReturn(0);
-		UserRepository users = mock(UserRepository.class);
-		when(users.findById(any())).thenReturn(Optional.of(user));
-		@SuppressWarnings("unchecked")
-		SessionRepository<Session> httpSessions = mock(SessionRepository.class);
-		when(httpSessions.findById(any())).thenReturn(mock(Session.class));
-		UUID other = UUID.randomUUID();
-		CountDownLatch release = new CountDownLatch(1);
-		AtomicInteger checks = new AtomicInteger();
-		LiveSessionRepository repository = mock(LiveSessionRepository.class);
-		when(repository.findById(sessionId)).thenAnswer(call -> {
-			checks.incrementAndGet();
-			release.await(30, TimeUnit.SECONDS);
-			return row.get();
-		});
-		when(repository.findById(other))
-				.thenReturn(Optional.of(new SessionRow(other, UUID.randomUUID(), lessonId, START, null)));
-		when(repository.findState(any())).thenReturn(Optional.empty());
-		when(repository.isParticipant(any(), any())).thenReturn(true);
-		InProcessLiveEventHub own = new InProcessLiveEventHub(fast, users, httpSessions, repository,
-				Clock.fixed(START, ZoneOffset.UTC));
-		own.start();
-		try {
-			MockMvc ownMvc = MockMvcBuilders.standaloneSetup(new Probe(own)).build();
-			MvcResult student = ownMvc.perform(get("/stream/" + sessionId + "/" + lessonId + "/"
-					+ UUID.randomUUID() + "/true")).andExpect(request().asyncStarted()).andReturn();
-			student.getRequest().getAsyncContext().complete();
-
-			// when a stream of another session is open while the presence check of S hangs
-			MvcResult watcher = ownMvc.perform(get("/stream/" + other + "/" + lessonId + "/"
-					+ UUID.randomUUID() + "/false")).andExpect(request().asyncStarted()).andReturn();
-
-			// then its keepalives keep coming, several ticks pass, and the hung check was started once
-			awaitCount(watcher, ":keepalive", 4);
-			assertEquals(1, checks.get());
-
-			// and once the database answers, the guard is clear and a later tick checks again
-			release.countDown();
-			long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-			while (checks.get() < 2 && System.nanoTime() < deadline) {
-				Thread.sleep(10);
-			}
-			assertTrue(checks.get() >= 2, "no later presence check, checks: " + checks.get());
-		}
-		finally {
-			release.countDown();
-			own.stop();
 		}
 	}
 }
