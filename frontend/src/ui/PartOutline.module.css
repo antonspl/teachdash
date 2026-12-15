@@ -1,3 +1,8 @@
+/* The anchor of the first skip link's overlay. */
+.anchor {
+  position: relative;
+}
+
 /* Parts are a section apart; no divider between them, the spacing carries the grouping. */
 .list {
   display: flex;

@@ -2197,3 +2197,168 @@ test('[web-content-items/R1-S39] A move whose list request finds the part gone d
   // then the editor shows the gone state, and "Close item" drops the selection
   await expectGoneThenClosed(again, 'X typed')
 })
+
+const skipName = en.items.editor.skip
+const skipLinks = () => screen.queryAllByRole('link', { name: skipName })
+
+// Vocabulary: three items; Dialogues: one item.
+function skipBackend() {
+  backend({
+    [itemsOf('p1')]: () =>
+      json([theory('i1', 'A'), theory('i2', 'B', 2), theory('i3', 'C', 3)]),
+    [itemsOf('p2')]: () => json([theory('d1', 'Hi')]),
+  })
+}
+
+test('[web-content-items/R14-S1] The first link is the first stop of the part list, before the first part head', async () => {
+  // given "Vocabulary" with the second item selected and "Dialogues", at 80rem
+  skipBackend()
+
+  // when the page is opened with ?item=i2
+  open(`${lessonPath}?item=i2`, linkState)
+  await rowsOfPart('Vocabulary')
+  await screen.findByRole('heading', { level: 2, name: 'Theory' })
+
+  // then the first of the two links is before the part list's first head and the only one
+  // before the list
+  const links = skipLinks()
+  expect(links).toHaveLength(2)
+  const firstHead = screen.getAllByRole('heading', { level: 2 })[0]
+  const list = screen.getByRole('list', { name: en.parts.listLabel })
+  expect(
+    links[0].compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(list.contains(links[0])).toBe(false)
+  expect(list.previousElementSibling).toBe(links[0])
+  expect(firstHead.textContent).toBe('Vocabulary')
+  // and it is a native link with a hash target, the editor head's title
+  expect(links[0].tagName).toBe('A')
+  expect(links[0].getAttribute('href')).toMatch(/^#/)
+})
+
+test('[web-content-items/R14-S2] Activating a link focuses the editor head title and changes nothing else', async () => {
+  // given an item selected and the text of its editor changed
+  skipBackend()
+  open(`${lessonPath}?item=i2`, linkState)
+  await rowsOfPart('Vocabulary')
+  const heading = await screen.findByRole('heading', {
+    level: 2,
+    name: 'Theory',
+  })
+  fireEvent.change(editorText(), { target: { value: 'B typed' } })
+  const length = window.history.length
+
+  // when the teacher activates each link
+  for (const link of skipLinks()) {
+    link.focus()
+    fireEvent.click(link)
+
+    // then focus is on the heading, the address is unchanged, the text is kept and no dialog
+    expect(document.activeElement).toBe(heading)
+    expect(seen.location?.search).toBe('?item=i2')
+    expect(seen.location?.hash).toBe('')
+    expect((editorText() as HTMLTextAreaElement).value).toBe('B typed')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(window.history.length).toBe(length)
+  }
+})
+
+test('[web-content-items/R14-S3] The second link follows only the selected row, inside its list item', async () => {
+  // given the page with no item selected
+  skipBackend()
+  open(lessonPath, linkState)
+  const rows = await rowsOfPart('Vocabulary')
+  expect(skipLinks()).toHaveLength(0)
+
+  // when the second row is chosen
+  fireEvent.click(rows[1])
+  await screen.findByRole('heading', { level: 2, name: 'Theory' })
+
+  // then focus is on the row, the link follows the row's button in its list item, and the other
+  // list items hold only their button
+  expect(document.activeElement).toBe(rows[1])
+  const [, second] = skipLinks()
+  expect(second.parentElement).toBe(rows[1].parentElement)
+  expect(rows[1].nextElementSibling).toBe(second)
+  expect(rows[0].parentElement!.children).toHaveLength(1)
+  expect(rows[2].parentElement!.children).toHaveLength(1)
+  // and the row stays one button with no link inside
+  expect(rows[1].querySelector('a')).toBeNull()
+})
+
+test('[web-content-items/R14-S5] Choosing another row moves the second link', async () => {
+  // given the second row of "Vocabulary" selected
+  skipBackend()
+  open(`${lessonPath}?item=i2`, linkState)
+  const vocabulary = await rowsOfPart('Vocabulary')
+  await screen.findByRole('heading', { level: 2, name: 'Theory' })
+
+  // when the first row of "Dialogues" is chosen
+  const dialogues = await rowsOfPart('Dialogues')
+  fireEvent.click(dialogues[0])
+
+  // then the second link follows it, and exactly one of each link is on the page
+  await waitFor(() => expect(seen.location?.search).toBe('?item=d1'))
+  expect(vocabulary[1].parentElement!.children).toHaveLength(1)
+  expect(dialogues[0].nextElementSibling).toBe(skipLinks()[1])
+  expect(skipLinks()).toHaveLength(2)
+})
+
+test('[web-content-items/R14-S6] No link without an editor head to go to', async () => {
+  // given no selection, a held item request, an unknown id and a narrow window
+  const held1 = held(() => json([theory('i1', 'A'), theory('i2', 'B', 2)]))
+  backend({
+    [itemsOf('p1')]: held1.route,
+    [itemsOf('p2')]: () => json([theory('d1', 'Hi')]),
+  })
+
+  // when the page shows the loading editor view of ?item=i2
+  open(`${lessonPath}?item=i2`, linkState)
+  await screen.findByRole('list', { name: en.parts.listLabel })
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+
+  // then there is no link while it loads
+  expect(skipLinks()).toHaveLength(0)
+
+  // and after the answer both appear, and narrowing below 64rem removes both, widening restores
+  held1.release()
+  await screen.findByRole('heading', { level: 2, name: 'Theory' })
+  expect(skipLinks()).toHaveLength(2)
+  setViewport(1023)
+  await waitFor(() => expect(skipLinks()).toHaveLength(0))
+  setViewport(1100)
+  await waitFor(() => expect(skipLinks()).toHaveLength(2))
+})
+
+test.each(['', '?item=nope'])(
+  '[web-content-items/R14-S6] No link with the prompt shown (%j)',
+  async (query) => {
+    // given no selection, or an id no part holds
+    skipBackend()
+
+    // when the page is shown and every part has answered
+    open(`${lessonPath}${query}`, linkState)
+    await rowsOfPart('Vocabulary')
+    await rowsOfPart('Dialogues')
+
+    // then the page holds no link
+    await waitFor(() => expect(seen.location?.search).toBe(''))
+    expect(skipLinks()).toHaveLength(0)
+  },
+)
+
+test('[web-content-items/R14-S8] Both links read in Russian', async () => {
+  // given the UI language ru and an item selected
+  await i18next.changeLanguage('ru')
+  skipBackend()
+
+  // when the page is shown
+  open(`${lessonPath}?item=i2`, linkState)
+  await screen.findByRole('list', { name: ru.parts.listLabel })
+  await screen.findByRole('region', { name: ru.items.editor.label })
+
+  // then both links read the Russian text
+  const links = screen.getAllByRole('link', { name: ru.items.editor.skip })
+  expect(links).toHaveLength(2)
+  expect(ru.items.editor.skip).toBe('Перейти к редактору элемента')
+})

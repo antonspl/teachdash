@@ -360,9 +360,11 @@ test('[web-content-structure/R9-S2] Each part is shown in order with its actions
       `DeleteRenameUpDown${en.items.empty}${en.items.add}`,
   )
   // and "Add part" is the last element after the last part
-  const body = list.parentElement!
+  // (the list sits in the container that anchors the first skip link, web-content-items/R14)
+  const anchor = list.parentElement!
+  const body = anchor.parentElement!
   expect(body.lastElementChild!.contains(add())).toBe(true)
-  expect(list.nextElementSibling).toBe(add().parentElement)
+  expect(anchor.nextElementSibling).toBe(add().parentElement)
 })
 
 test('[web-content-structure/R10-S1] The create dialog starts empty', async () => {

@@ -34,6 +34,7 @@ import { Button } from '../ui/Button'
 import { ErrorWithRetry } from '../ui/ErrorWithRetry'
 import { LessonTree, type TreeParts } from '../ui/LessonTree'
 import {
+  EDITOR_HEADING_ID,
   EditorPane,
   type ConflictState,
   type EditorView,
@@ -45,6 +46,7 @@ import { ItemsBody } from '../ui/ItemRows'
 import { useLeaveGuardRegistration } from '../ui/LeaveGuard'
 import { LiveStatus } from '../ui/LiveStatus'
 import { AddPartRow, PartHead, PartList } from '../ui/PartOutline'
+import { SkipLink } from '../ui/SkipLink'
 import { StatusMessage } from '../ui/StatusMessage'
 import { Text } from '../ui/Text'
 import { TextLink } from '../ui/TextLink'
@@ -762,6 +764,14 @@ function LessonView({
         : selection?.kind === 'loading' && !loadError && !notFound
           ? { kind: 'loading' }
           : { kind: 'prompt' }
+  // The two skip links (R14): only while the pane shows an item's head.
+  const showSkipLinks = wide && editorView.kind === 'item'
+  const skipLinkFirst = showSkipLinks ? (
+    <SkipLink targetId={EDITOR_HEADING_ID} />
+  ) : undefined
+  const skipLinkSecond = showSkipLinks ? (
+    <SkipLink targetId={EDITOR_HEADING_ID} edge="end" />
+  ) : undefined
   // The item as the editor last showed it: what the gone state keeps showing.
   const lastShown = useRef<ShownItem>(undefined)
   useLayoutEffect(() => {
@@ -2146,7 +2156,11 @@ function LessonView({
             {parts.length === 0 ? (
               <Text>{t('parts.empty')}</Text>
             ) : (
-              <PartList label={t('parts.listLabel')} {...reveal.listProps}>
+              <PartList
+                label={t('parts.listLabel')}
+                before={skipLinkFirst}
+                {...reveal.listProps}
+              >
                 {parts.map((part, index) => {
                   const button =
                     (kind: PartButton) =>
@@ -2196,6 +2210,7 @@ function LessonView({
                             items={partItems.items}
                             selectedId={selectedItemId}
                             onChoose={chooseItem}
+                            afterSelected={skipLinkSecond}
                             notice={
                               partItems.notice === 'reloadFailed' ? (
                                 <ErrorWithRetry
