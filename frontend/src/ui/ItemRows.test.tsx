@@ -142,8 +142,8 @@ test('A type with no entry keeps the "Other" fallback under a test registry', ()
       <ItemRows
         title="Vocabulary"
         items={[
-          item('o1', 'gap-fill', { text: 'Fill in\nmore' }),
-          item('o2', 'gap-fill', { gaps: [] }),
+          item('o1', 'unregistered-type', { text: 'Fill in\nmore' }),
+          item('o2', 'unregistered-type', { gaps: [] }),
         ]}
       />
     </ItemTypesContext>,

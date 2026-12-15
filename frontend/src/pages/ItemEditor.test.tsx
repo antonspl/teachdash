@@ -321,25 +321,26 @@ test("[web-content-items/R7-S1] The picker lists the registered types in order, 
   })
   expect(writes()).toEqual([`POST ${itemsPath}`])
 
-  // and in a second run the application's registry gives the one entry "Theory"
+  // and in a second run the application's registry gives the two entries "Theory" and "Gap fill"
   cleanup()
   backend([])
   open('')
   fireEvent.click(await screen.findByRole('button', { name: en.items.add }))
-  const theory = within(
+  const registered = within(
     screen.getByRole('list', { name: en.items.picker.label }),
   ).getAllByRole('button')
-  expect(theory.map((entry) => entry.textContent)).toEqual([
+  expect(registered.map((entry) => entry.textContent)).toEqual([
     `${en.items.types.theory.full}${en.items.types.theory.description}`,
+    `${en.items.types.gapFill.full}${en.items.types.gapFill.description}`,
   ])
 })
 
 // Group 2 of #119; task 5.1 added "no question" when leaving.
 test('[web-content-items/R7-S3] A type with no entry keeps the "Other" row and its pane shows the head alone', async () => {
   for (const payload of [{ text: 'Fill in' }, {}]) {
-    // given an item of the type `gap-fill`, with a text and in a second run with none
+    // given an item of the type `unregistered-type`, with a text and in a second run with none
     backend([
-      item('g1', 'gap-fill', payload),
+      item('g1', 'unregistered-type', payload),
       item('t1', 'theory', { text: 'Hello' }, { position: 2 }),
     ])
     open('?item=g1')

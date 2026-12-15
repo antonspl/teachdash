@@ -113,8 +113,9 @@ const add = (part: string) =>
     name: en.items.add,
   })
 const panel = () => screen.queryByRole('list', { name: en.items.picker.label })
-// The picker has one entry; busy, its name reads "Adding…".
-const entry = () => within(panel()!).getByRole('button')
+// The first entry, "Theory" (the picker has two); busy, its name reads "Adding…".
+const entries = () => within(panel()!).getAllByRole('button')
+const entry = () => entries()[0]
 
 function open(part = 'p1') {
   fireEvent.click(add(part))
@@ -139,7 +140,7 @@ test('[web-content-items/R2-S1] The closed picker is the quiet "Add item" with a
   ).toBeNull()
 })
 
-test('[web-content-items/R2-S2] From 64rem the popover opens one space-adjacent right of the button, top aligned, with one Theory entry that has focus', () => {
+test('[web-content-items/R2-S2] From 64rem the popover opens one space-adjacent right of the button, top aligned, with two entries, Theory having focus', () => {
   setWide(true)
   render(<Harness />)
   open()
@@ -153,10 +154,13 @@ test('[web-content-items/R2-S2] From 64rem the popover opens one space-adjacent 
   expect(floating.style.top).toBe('200px')
   expect(floating.dataset.side).toBe('below')
   const buttons = within(list).getAllByRole('button')
-  expect(buttons).toHaveLength(1)
+  expect(buttons).toHaveLength(2)
   expect(buttons[0].textContent).toContain(en.items.types.theory.full)
   expect(buttons[0].textContent).toContain(en.items.types.theory.description)
   expect(buttons[0].querySelector('svg')).not.toBeNull()
+  expect(buttons[1].textContent).toContain(en.items.types.gapFill.full)
+  expect(buttons[1].textContent).toContain(en.items.types.gapFill.description)
+  expect(buttons[1].querySelector('svg')).not.toBeNull()
   expect(document.activeElement).toBe(buttons[0])
 })
 
@@ -320,10 +324,11 @@ test('[web-content-items/R2-S20] The panel follows its button in the DOM, so Tab
   const controls = Array.from(document.querySelectorAll('button')).map(
     (button) => button.textContent,
   )
-  expect(controls.slice(0, 3)).toEqual([
+  expect(controls.slice(0, 4)).toEqual([
     'Row',
     en.items.add,
     expect.stringContaining(en.items.types.theory.full),
+    expect.stringContaining(en.items.types.gapFill.full),
   ])
   expect(controls.at(-1)).toBe('Next')
   // Enter and Space are the native button's: only a click picks, a key down alone does not
@@ -443,7 +448,7 @@ test('[web-content-items/R2-S26] While a create runs, the press on another part\
   expect(picked).not.toHaveBeenCalled()
 })
 
-test('The picker names and describes its type in Russian', async () => {
+test('The picker names and describes its types in Russian', async () => {
   await i18next.changeLanguage('ru')
   render(<Harness />)
   fireEvent.click(
@@ -452,7 +457,7 @@ test('The picker names and describes its type in Russian', async () => {
     }),
   )
   const list = screen.getByRole('list', { name: ru.items.picker.label })
-  expect(within(list).getByRole('button').textContent).toContain(
-    ru.items.types.theory.description,
-  )
+  const [theory, gapFill] = within(list).getAllByRole('button')
+  expect(theory.textContent).toContain(ru.items.types.theory.description)
+  expect(gapFill.textContent).toContain(ru.items.types.gapFill.description)
 })

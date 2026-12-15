@@ -1213,7 +1213,7 @@ test('[web-content-items/R1-S3] A row shows the first non-blank line and wraps i
 })
 
 test('[web-content-items/R1-S4] An item of another type is shown as "Other"', async () => {
-  // given an item of the type gap-fill with no text, in en and in ru
+  // given an item of the type unregistered-type with no text, in en and in ru
   for (const [language, other] of [
     ['en', en.items.types.other.short],
     ['ru', ru.items.types.other.short],
@@ -1224,7 +1224,7 @@ test('[web-content-items/R1-S4] An item of another type is shown as "Other"', as
         json([
           {
             ...theory('g1', ''),
-            type: 'gap-fill',
+            type: 'unregistered-type',
             payload: { sentence: 'x' },
           },
         ]),
