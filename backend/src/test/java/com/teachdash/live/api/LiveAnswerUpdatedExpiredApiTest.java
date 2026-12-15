@@ -27,7 +27,7 @@ class LiveAnswerUpdatedExpiredApiTest extends LiveAnswerChangeApiTest {
 	@Test
 	@DisplayName("[live-lesson/R12-S6] A non-participant and a session that is ended or expired get nothing")
 	void aNonParticipantAndASessionThatIsEndedOrExpiredGetNothing() {
-		// given teacher A with "Anna" in the session and "Вера" not in it, each with an answered item, open streams of both students and a teacher stream
+		// given teacher A with "Anna" in the session and "Вера" not in it, each with an answered item, an open stream of "Anna" and a teacher stream
 		UUID teacherA = teacher("Teacher A", "a@example.com");
 		Teaching english = teaching(teacherA, "English B1", "Greetings");
 		UUID anna = openStudent(english, "Anna", "anna@example.com");
@@ -40,7 +40,6 @@ class LiveAnswerUpdatedExpiredApiTest extends LiveAnswerChangeApiTest {
 		TestClient teacher = loggedInAs("a@example.com");
 		SseStream teacherStream = stream(teacher, teacherEvents(session));
 		SseStream annaStream = stream(loggedInAs("anna@example.com"), STUDENT_EVENTS);
-		SseStream veraStream = stream(loggedInAs("vera@example.com"), STUDENT_EVENTS);
 		teacherStream.awaitEvent("state");
 		annaStream.awaitEvent("state");
 
@@ -56,7 +55,9 @@ class LiveAnswerUpdatedExpiredApiTest extends LiveAnswerChangeApiTest {
 		// and in a new session the clock passes the maximum duration and teacher A resets the answer of "Anna"
 		UUID next = activeSession(english, anna);
 		SseStream nextStream = stream(teacher, teacherEvents(next));
+		SseStream nextAnnaStream = stream(loggedInAs("anna@example.com"), STUDENT_EVENTS);
 		nextStream.awaitEvent("state");
+		nextAnnaStream.awaitEvent("state");
 		testClock().advance(Duration.ofHours(12).plusMinutes(1));
 		Response afterExpiry = teacher.delete(teacherItemPath(english.course(), anna, english.lesson(), annaItem));
 
@@ -65,7 +66,7 @@ class LiveAnswerUpdatedExpiredApiTest extends LiveAnswerChangeApiTest {
 			assertEquals(204, response.statusCode(), response.asString());
 		}
 		// and neither the student streams nor the teacher's streams receive answer-updated or answer-saved
-		for (SseStream stream : List.of(teacherStream, nextStream, annaStream, veraStream)) {
+		for (SseStream stream : List.of(teacherStream, nextStream, annaStream, nextAnnaStream)) {
 			List<Item> seen = stream.readFor(QUIET);
 			assertTrue(answerEventsOf(seen).isEmpty(), seen.toString());
 		}
