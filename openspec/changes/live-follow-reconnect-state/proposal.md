@@ -1,0 +1,40 @@
+# Proposal
+
+## Clarifications
+
+Issue #676 (`live-follow-reconnect-state`). Run mode: unattended. Every answer is "decided by the main agent on the engineer's delegation (unattended run)", taking the option easiest to undo after the research in `.agents/reports/live-follow-reconnect-state/clarify.md`.
+
+1. Q: Does the race still exist on `main` after #447 (`live-presence`)? A: Yes. #447 (the generation check in `open()`, the released skip in `sendFirstState`, the separate presence lock) does not touch it: a publisher holds the session's `LastSent` before it takes its monitor; when the session's only stream closes in that window, `removeEntry` drops that `LastSent`, the reconnecting stream gets a new one, and the publisher, which reads the new state under the old one, skips the new stream (its first state is not read yet). The new stream then sends the older state and its `LastSent` holds it, so a later return to that state sends nothing. [decided by the main agent on the engineer's delegation (unattended run), D1 premise]
+2. Q: Fix the code or only the text (D1)? A: Fix the code: after its read, compare and publish, `stateChanged` checks that the session still has the same `LastSent` and, if it was replaced, goes round again with the current one; no retry cap. Undo: revert one method. [decided by the main agent on the engineer's delegation (unattended run), D1]
+3. Q: How is it specified (D2)? A: A MODIFIED `live-lesson` R8, copied whole from `main` with S1 to S7 unchanged, and one new scenario R8-S8: a stream that opens while a state change is being sent ends on the latest state. Its test is a hub-level test, because the interleaving cannot be forced over HTTP. `openspec validate` refuses a change with no delta, `skip_specs` is not allowed for `backend/src/main`, and a MODIFIED requirement does not count toward the size limit. Undo: drop the scenario from the delta. [decided by the main agent on the engineer's delegation (unattended run), D2]
+4. Q: What happens to the text that claims the window is closed (D3)? A: A short correction note under decision 7 of the archived `live-follow` design naming this change (the decision is not rewritten), and the javadoc of `publishStateChanged` in the code task. Undo: revert the note. [decided by the main agent on the engineer's delegation (unattended run), D3]
+
+Research: two `researcher` angles (the race on today's `main`; how to specify it), in `.agents/reports/live-follow-reconnect-state/clarify.md`.
+
+## Why
+
+A teacher or a student whose only stream drops and reconnects while a state change is being sent can end on the older state and miss the newer one until the next change. The state is the thing the live follow shows, so a wrong first state means a student looking at the wrong item.
+
+## What Changes
+
+- `InProcessLiveEventHub.stateChanged` re-checks, after its read and publish, that the session's `LastSent` is the one it used, and goes round again with the current one when it was replaced.
+- R8 gains scenario R8-S8: a stream opened while a state change is sent ends on the latest state.
+- The javadoc of `publishStateChanged` and decision 7 of the archived `live-follow` design stop claiming the window is closed.
+
+## Capabilities
+
+### New Capabilities
+
+None.
+
+### Modified Capabilities
+
+- `live-lesson`: MODIFIED R8 (text copied from `main`, new scenario R8-S8). No other requirement changes.
+
+## Impact
+
+- Backend only: `InProcessLiveEventHub` and one new hub-level test in `com.teachdash.live.domain`. No migration, no API change, no frontend, no new dependency.
+
+## Out of scope
+
+- #678 and #710, and PR #715 (adds R11 and R12 and touches the hub, no R8 change; a merge conflict in the hub file is the only contact).
