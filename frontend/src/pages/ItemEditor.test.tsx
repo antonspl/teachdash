@@ -329,6 +329,18 @@ test("[web-content-items/R7-S1] The picker lists the registered types in order, 
   const registered = within(
     screen.getByRole('list', { name: en.items.picker.label }),
   ).getAllByRole('button')
+  // under the groups "Material" and "Gaps"
+  const picker = screen.getByRole('list', { name: en.items.picker.label })
+  expect(
+    within(picker)
+      .getByRole('list', { name: en.items.groups.material })
+      .contains(registered[0]),
+  ).toBe(true)
+  expect(
+    within(picker)
+      .getByRole('list', { name: en.items.groups.gaps })
+      .contains(registered[1]),
+  ).toBe(true)
   expect(registered.map((entry) => entry.textContent)).toEqual([
     `${en.items.types.theory.full}${en.items.types.theory.description}`,
     `${en.items.types.gapFill.full}${en.items.types.gapFill.description}`,

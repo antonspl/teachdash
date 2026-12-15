@@ -13,6 +13,12 @@ import '../i18n'
 import en from '../i18n/en.json'
 import ru from '../i18n/ru.json'
 import { setWide } from '../test-viewport'
+import {
+  ItemTypesContext,
+  type AnyItemTypeEntry,
+  ITEM_TYPES,
+} from '../items/registry'
+import { catalogueRowOf } from '../items/catalogue'
 import { ItemPicker, useItemPicker } from './ItemPicker'
 
 // Two parts, each with "Add item" and its picker, a row outside them and a control after the
@@ -162,6 +168,22 @@ test('[web-content-items/R2-S2] From 64rem the popover opens one space-adjacent 
   expect(buttons[1].textContent).toContain(en.items.types.gapFill.description)
   expect(buttons[1].querySelector('svg')).not.toBeNull()
   expect(document.activeElement).toBe(buttons[0])
+  // the entries sit under their group labels, each in a nested list named by its label
+  const nested = within(list).getAllByRole('list')
+  expect(nested.map((group) => group.getAttribute('aria-label'))).toEqual([
+    null,
+    null,
+  ])
+  expect(
+    within(list)
+      .getByRole('list', { name: en.items.groups.material })
+      .contains(buttons[0]),
+  ).toBe(true)
+  expect(
+    within(list)
+      .getByRole('list', { name: en.items.groups.gaps })
+      .contains(buttons[1]),
+  ).toBe(true)
 })
 
 test('[web-content-items/R2-S3] The popover flips up when there is no room below: its bottom edge is level with the button and it is inside the viewport', () => {
@@ -313,7 +335,9 @@ test("[web-content-items/R2-S12] Opening the picker of another part closes the f
     screen.getAllByRole('list', { name: en.items.picker.label }),
   ).toHaveLength(1)
   expect(
-    within(screen.getByRole('region', { name: 'p2' })).getByRole('list'),
+    within(screen.getByRole('region', { name: 'p2' })).getByRole('list', {
+      name: en.items.picker.label,
+    }),
   ).toBe(panel())
   expect(document.activeElement).toBe(entry())
 })
@@ -460,4 +484,244 @@ test('The picker names and describes its types in Russian', async () => {
   const [theory, gapFill] = within(list).getAllByRole('button')
   expect(theory.textContent).toContain(ru.items.types.theory.description)
   expect(gapFill.textContent).toContain(ru.items.types.gapFill.description)
+  expect(
+    within(list)
+      .getByRole('list', { name: ru.items.groups.material })
+      .contains(theory),
+  ).toBe(true)
+  expect(
+    within(list)
+      .getByRole('list', { name: ru.items.groups.gaps })
+      .contains(gapFill),
+  ).toBe(true)
+})
+
+// A test entry made from the catalogue's row of `code`, the way a registry entry is.
+function entryOf(code: string): AnyItemTypeEntry {
+  const row = catalogueRowOf(code)
+  return {
+    code,
+    names: row.names,
+    icon: row.icon,
+    initialPayload: () => ({}),
+    outlineText: () => '',
+    Editor: () => null,
+    project: (payload: unknown) => payload,
+    View: () => null,
+  }
+}
+
+const stubEntry: AnyItemTypeEntry = {
+  ...entryOf('theory'),
+  code: 'stub-x',
+  names: {
+    short: 'items.types.theory.short',
+    full: 'items.types.theory.full',
+    description: 'items.types.theory.description',
+  },
+}
+
+function renderWith(types: readonly AnyItemTypeEntry[]) {
+  return render(
+    <ItemTypesContext value={types}>
+      <Harness />
+    </ItemTypesContext>,
+  )
+}
+
+const four = ['voice-recording', 'gap-fill', 'theory', 'test'].map(entryOf)
+
+test.each([
+  ['en', en],
+  ['ru', ru],
+])(
+  '[web-content-items/R2-S30] The picker lists the registered types under their group labels in catalogue order (%s)',
+  async (language, texts) => {
+    await i18next.changeLanguage(language)
+    setWide(true)
+    renderWith(four)
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'p1' })).getByRole('button', {
+        name: texts.items.add,
+      }),
+    )
+    const outer = screen.getByRole('list', { name: texts.items.picker.label })
+    const groups = Array.from(outer.children).filter(
+      (child) => child.tagName === 'LI',
+    )
+    expect(groups).toHaveLength(4)
+    const expected = [
+      [texts.items.groups.material, [texts.items.types.theory]],
+      [texts.items.groups.gaps, [texts.items.types.gapFill]],
+      [texts.items.groups.questions, [texts.items.types.test]],
+      [texts.items.groups.recorded, [texts.items.types.voiceRecording]],
+    ] as const
+    expected.forEach(([label, types], index) => {
+      const group = within(groups[index] as HTMLElement)
+      const nested = group.getByRole('list', { name: label })
+      expect(groups[index].firstElementChild?.textContent).toBe(label)
+      expect(group.queryByRole('heading')).toBeNull()
+      expect(
+        within(nested)
+          .getAllByRole('button')
+          .map((button) => button.textContent),
+      ).toEqual(types.map((type) => `${type.full}${type.description}`))
+      expect(
+        groups[index].firstElementChild?.getAttribute('tabindex'),
+      ).toBeNull()
+    })
+    expect(screen.queryByText(texts.items.groups.orderMatch)).toBeNull()
+    expect(document.activeElement).toBe(within(outer).getAllByRole('button')[0])
+    expect(document.activeElement?.textContent).toContain(
+      texts.items.types.theory.full,
+    )
+  },
+)
+
+test.each(['busy', 'failed'])(
+  '[web-content-items/R2-S31] The group labels stay while a create runs and after a failure (%s)',
+  (run) => {
+    setWide(true)
+    renderWith(four)
+    open()
+    act(() => api.begin('theory'))
+    const labels = [
+      en.items.groups.material,
+      en.items.groups.gaps,
+      en.items.groups.questions,
+      en.items.groups.recorded,
+    ]
+    const check = () => {
+      for (const label of labels) {
+        const element = screen.getByText(label)
+        expect(element.tagName).not.toBe('BUTTON')
+        expect(element.hasAttribute('disabled')).toBe(false)
+        expect(element.hasAttribute('aria-busy')).toBe(false)
+        expect(screen.getByRole('list', { name: label })).toBeTruthy()
+      }
+    }
+    check()
+    const buttons = within(panel()!).getAllByRole('button')
+    expect(buttons[0].textContent).toContain(en.items.adding)
+    expect(buttons.every((button) => button.hasAttribute('disabled'))).toBe(
+      true,
+    )
+    if (run === 'failed') {
+      act(() => api.fail('Could not add'))
+      check()
+      const banner = screen.getByText('Could not add')
+      const last = screen.getByRole('list', { name: en.items.groups.recorded })
+      expect(
+        last.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    }
+  },
+)
+
+test('[web-content-items/R7-S17] An entry whose code is in no catalogue group is listed after the groups, under no label', () => {
+  setWide(true)
+  renderWith([stubEntry, entryOf('gap-fill'), entryOf('theory')])
+  open()
+  const outer = panel()!
+  const items = Array.from(outer.children)
+  expect(items).toHaveLength(3)
+  const stub = items[2] as HTMLElement
+  expect(stub.querySelector('p')).toBeNull()
+  const nested = within(stub).getByRole('list')
+  expect(nested.hasAttribute('aria-labelledby')).toBe(false)
+  expect(within(nested).getAllByRole('button')).toHaveLength(1)
+  expect(
+    within(items[0] as HTMLElement).getByRole('list', {
+      name: en.items.groups.material,
+    }),
+  ).toBeTruthy()
+  expect(
+    within(items[1] as HTMLElement).getByRole('list', {
+      name: en.items.groups.gaps,
+    }),
+  ).toBeTruthy()
+  expect(ITEM_TYPES.map((entry) => entry.code)).toEqual(['theory', 'gap-fill'])
+})
+
+test.each(['en', 'ru'])(
+  '[web-content-items/R12-S7] The picker shows the five group names in the catalogue order, each naming its list (%s)',
+  async (language) => {
+    await i18next.changeLanguage(language)
+    const texts = language === 'en' ? en : ru
+    setWide(true)
+    const codes = ['theory', 'gap-fill', 'test', 'matching', 'photo-answer']
+    renderWith(codes.map(entryOf))
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'p1' })).getByRole('button', {
+        name: texts.items.add,
+      }),
+    )
+    const outer = screen.getByRole('list', { name: texts.items.picker.label })
+    const labels = Array.from(outer.children).map(
+      (group) => group.firstElementChild?.textContent,
+    )
+    expect(labels).toEqual([
+      texts.items.groups.material,
+      texts.items.groups.gaps,
+      texts.items.groups.questions,
+      texts.items.groups.orderMatch,
+      texts.items.groups.recorded,
+    ])
+    expect(labels).toEqual(
+      language === 'en'
+        ? [
+            'Material',
+            'Gaps',
+            'Questions',
+            'Order and match',
+            'Recorded answers',
+          ]
+        : [
+            'Материал',
+            'Пропуски',
+            'Вопросы',
+            'Порядок и соответствие',
+            'Ответ записью',
+          ],
+    )
+    for (const [index, button] of within(outer)
+      .getAllByRole('button')
+      .entries()) {
+      const row = catalogueRowOf(codes[index])
+      expect(button.querySelector('svg')).not.toBeNull()
+      expect(button.textContent).toContain(i18next.t(row.names.full))
+      expect(button.textContent).toContain(i18next.t(row.names.description))
+    }
+  },
+)
+
+test('[web-content-items/R12-S9] A later type issue only adds its registry entry', () => {
+  setWide(true)
+  renderWith([entryOf('theory'), entryOf('gap-fill')])
+  open()
+  const text = () =>
+    Array.from(panel()!.children).map((group) => group.textContent)
+  expect(text()).toEqual([
+    `${en.items.groups.material}${en.items.types.theory.full}${en.items.types.theory.description}`,
+    `${en.items.groups.gaps}${en.items.types.gapFill.full}${en.items.types.gapFill.description}`,
+  ])
+  cleanup()
+  // the registry order does not matter: Video follows Theory in "Material"
+  renderWith([entryOf('theory'), entryOf('gap-fill'), entryOf('video')])
+  open()
+  const material = within(panel()!).getByRole('list', {
+    name: en.items.groups.material,
+  })
+  expect(
+    within(material)
+      .getAllByRole('button')
+      .map((button) => button.textContent),
+  ).toEqual([
+    `${en.items.types.theory.full}${en.items.types.theory.description}`,
+    `${en.items.types.video.full}${en.items.types.video.description}`,
+  ])
+  expect(
+    within(material).getAllByRole('button')[1].querySelector('svg'),
+  ).not.toBeNull()
+  expect(ITEM_TYPES.map((entry) => entry.code)).toEqual(['theory', 'gap-fill'])
 })
