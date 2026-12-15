@@ -476,7 +476,7 @@ test('[web-content-items/R2-S7] At 360 the picker is an inline panel right after
   // at most the picker width (20rem) and the part's width on a narrow screen
   expect(box.width).toBeLessThanOrEqual(320 + 0.5)
   expect(box.x + box.width).toBeLessThanOrEqual(360)
-  await expect(pickerList(page).getByRole('button')).toBeFocused()
+  await expect(pickerList(page).getByRole('button').first()).toBeFocused()
 
   // scrolled to the end, the panel clears the fixed tab bar
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
@@ -540,7 +540,7 @@ test('[web-content-items/R2-S8] At 360 Escape closes the picker and focus return
   await page.goto(LESSON)
   await expect(rowsOf(page)).toHaveCount(2)
   await addItem(page).click()
-  await expect(pickerList(page).getByRole('button')).toBeFocused()
+  await expect(pickerList(page).getByRole('button').first()).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(pickerList(page)).toHaveCount(0)
   await expect(addItem(page)).toHaveAttribute('aria-expanded', 'false')
@@ -550,7 +550,8 @@ test('[web-content-items/R2-S8] At 360 Escape closes the picker and focus return
 // ---- Add an item on phones (task 7.1) ----
 
 const pane = (page: Page) => page.getByRole('region', { name: 'Item' })
-const pickerEntry = (page: Page) => pickerList(page).getByRole('button')
+// The first entry, "Theory" (the picker holds two since gap-fill).
+const pickerEntry = (page: Page) => pickerList(page).getByRole('button').first()
 const pickerPanel = (page: Page) => pickerList(page).locator('..')
 const itemsUrl = (partId: string) =>
   `**/api/teacher/courses/c1/lessons/l1/parts/${partId}/items`
