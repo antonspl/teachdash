@@ -23,6 +23,11 @@
   list-style: none;
 }
 
+/* The anchor of the second skip link's overlay. */
+.list > li {
+  position: relative;
+}
+
 .row {
   position: relative;
   display: grid;

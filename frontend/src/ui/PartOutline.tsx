@@ -12,16 +12,19 @@ export function PartList({
   onFocus,
   onBlur,
   onPointerDown,
+  before,
   children,
 }: {
   label: string
+  // Rendered right before the list in a container that anchors its overlay (the first skip link).
+  before?: ReactNode
   // The handlers of the reveal rule (`useRevealedParts`): focus and pointer events bubble here.
   onFocus?: FocusEventHandler
   onBlur?: FocusEventHandler
   onPointerDown?: PointerEventHandler
   children: ReactNode
 }) {
-  return (
+  const list = (
     <ul
       aria-label={label}
       className={styles.list}
@@ -31,6 +34,13 @@ export function PartList({
     >
       {children}
     </ul>
+  )
+  // The container is always there, so the list is not remounted when the link comes or goes.
+  return (
+    <div className={styles.anchor}>
+      {before}
+      {list}
+    </div>
   )
 }
 

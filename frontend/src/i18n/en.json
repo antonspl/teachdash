@@ -479,6 +479,7 @@
     },
     "editor": {
       "label": "Item",
+      "skip": "Go to the item editor",
       "empty": "Select an item to open it here.",
       "position": "Item {{position}} of {{total}} in “{{part}}”",
       "back": "Back: {{lesson}}",

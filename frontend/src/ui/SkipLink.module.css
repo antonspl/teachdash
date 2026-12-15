@@ -1,0 +1,47 @@
+/* At rest: the visually hidden rule, copied. It takes no space and nothing moves. */
+.link,
+.linkEnd {
+  position: absolute;
+  inline-size: var(--size-visually-hidden);
+  block-size: var(--size-visually-hidden);
+  margin: calc(-1 * var(--size-visually-hidden));
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+/* Focused: an overlay over what follows the container's start; no shadow, no transition.
+   The ring comes from base.css; the inset offset keeps the column edge from clipping it. */
+.link:focus,
+.linkEnd:focus {
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  inline-size: max-content;
+  max-inline-size: 100%;
+  block-size: auto;
+  min-block-size: var(--control-height);
+  margin: 0;
+  padding: var(--space-group);
+  overflow: visible;
+  clip: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--color-accent);
+  font-size: var(--text-base);
+  font-weight: var(--weight-strong);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-control-border);
+  border-radius: var(--radius);
+}
+
+.linkEnd:focus {
+  inset-block-start: 100%;
+}
+
+.link:focus-visible,
+.linkEnd:focus-visible {
+  outline-offset: calc(-1 * var(--border-width-strong) - var(--focus-offset));
+}

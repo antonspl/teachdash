@@ -29,6 +29,9 @@ import {
 } from './useDebouncedCallback'
 import styles from './EditorPane.module.css'
 
+// The id of the head's title: the target of the skip links of the outline.
+export const EDITOR_HEADING_ID = 'item-editor-heading'
+
 // The draft of the open item as the form edits it; the page keeps it (`pages/useItemDraft`).
 // `setTitle` and `setPayload` belong to the item they were made for.
 export type EditorDraft = {
@@ -175,7 +178,12 @@ function EditorHead({
           {Icon ? <Icon /> : null}
         </span>
         <div className={styles.titles}>
-          <h2 tabIndex={-1} ref={headingRef} className={styles.title}>
+          <h2
+            id={EDITOR_HEADING_ID}
+            tabIndex={-1}
+            ref={headingRef}
+            className={styles.title}
+          >
             {heading}
           </h2>
           <p className={styles.position}>

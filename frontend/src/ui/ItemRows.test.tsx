@@ -157,3 +157,43 @@ test('A type with no entry keeps the "Other" fallback under a test registry', ()
   expect(iconOf(withText)).toBe('')
   expect(iconOf(without)).toBe('')
 })
+
+test('[web-content-items/R14-S3] The slot is rendered after the selected row only, in its list item', () => {
+  // given two rows with the second selected and a slot
+  render(
+    <ItemTypesContext value={registry}>
+      <ItemRows
+        title="Vocabulary"
+        items={[stubItem, theoryItem]}
+        selectedId="t1"
+        afterSelected={<a href="#x">Slot</a>}
+      />
+    </ItemTypesContext>,
+  )
+
+  // then the slot follows the selected row's button in its list item and the other item holds
+  // only its button
+  const [first, second] = screen.getAllByRole('listitem')
+  expect(second.children).toHaveLength(2)
+  expect(second.firstElementChild!.tagName).toBe('BUTTON')
+  expect(second.lastElementChild!.textContent).toBe('Slot')
+  expect(first.children).toHaveLength(1)
+})
+
+test('[web-content-items/R14-S6] Below 64rem the slot is not rendered', () => {
+  // given the same rows at a narrow width, where no row is selected
+  setWide(false)
+  render(
+    <ItemTypesContext value={registry}>
+      <ItemRows
+        title="Vocabulary"
+        items={[stubItem, theoryItem]}
+        selectedId="t1"
+        afterSelected={<a href="#x">Slot</a>}
+      />
+    </ItemTypesContext>,
+  )
+
+  // then no slot is shown
+  expect(screen.queryByText('Slot')).toBeNull()
+})

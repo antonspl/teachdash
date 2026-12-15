@@ -14,6 +14,7 @@ export function ItemsBody({
   items,
   selectedId,
   onChoose,
+  afterSelected,
   notice,
   children,
 }: {
@@ -25,6 +26,8 @@ export function ItemsBody({
   selectedId?: string
   // A row was pressed; the page decides what choosing does.
   onChoose?: (item: Item, row: HTMLButtonElement) => void
+  // Rendered in the selected row's list item, after its button (the second skip link).
+  afterSelected?: ReactNode
   children?: ReactNode
 }) {
   const { t } = useTranslation()
@@ -39,6 +42,7 @@ export function ItemsBody({
           items={items}
           selectedId={selectedId}
           onChoose={onChoose}
+          afterSelected={afterSelected}
         />
       )}
       {children}
@@ -53,11 +57,13 @@ export function ItemRows({
   items,
   selectedId,
   onChoose,
+  afterSelected,
 }: {
   title: string
   items: Item[]
   selectedId?: string
   onChoose?: (item: Item, row: HTMLButtonElement) => void
+  afterSelected?: ReactNode
 }) {
   const { t } = useTranslation()
   const wide = useIsWide()
@@ -90,6 +96,7 @@ export function ItemRows({
               <span className={styles.type}>{name}</span>
               <span className={styles.text}>{text}</span>
             </button>
+            {selected ? afterSelected : null}
           </li>
         )
       })}
