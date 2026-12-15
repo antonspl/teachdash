@@ -13,10 +13,10 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
-import org.springframework.security.web.context.SecurityContextHolderFilter;
 
 import com.teachdash.accounts.api.SessionRevocationFilter;
 import com.teachdash.accounts.persistence.UserRepository;
@@ -67,7 +67,7 @@ class SecurityConfig {
 				.csrf(csrf -> csrf
 						.csrfTokenRequestHandler(new HeaderOnlyCsrfTokenRequestHandler())
 						.csrfTokenRepository(csrfRepository))
-				.addFilterAfter(new SessionRevocationFilter(users), SecurityContextHolderFilter.class)
+				.addFilterAfter(new SessionRevocationFilter(users), CsrfFilter.class)
 				.requestCache(cache -> cache.requestCache(new NullRequestCache()))
 				.logout(AbstractHttpConfigurer::disable)
 				.exceptionHandling(errors -> errors
