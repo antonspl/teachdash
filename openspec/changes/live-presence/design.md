@@ -24,7 +24,7 @@ Non-goals: storage, history, several backend instances, the frontend, #672, #673
 10. Latency. A closed tab is noticed at the next keepalive write (up to one heartbeat, two at worst, as in R6), and the `false` event follows at the first tick after the grace: up to about two heartbeats plus the grace plus one more tick (40 s + 10 s + 20 s at the production values). The 10 s grace is shorter than a heartbeat, so in production the grace adds at most one tick.
 11. Logs carry ids and counts only: session id, user id, the transition and the open count; never a name.
 
-12. Test-visible count (D21). `LiveEventHub.openStreams(userId)` reads the per-user slot count; the grace tests wait on it. In `release()` the hook records `offlineSince` before the count drops to 0 (or the count is read under the presence lock), so a test that sees 0 never advances the clock before `offlineSince` is set.
+12. Test-visible count (D21). `LiveEventHub.openStreams(userId)` reads the per-user slot count; the grace tests wait on it. In `release()` the hook records `offlineSince` before the count drops to 0 (or the count is read under the presence lock), so a test that sees 0 never advances the clock before `offlineSince` is set. A read counts a user connected while a stream is open or `offlineSince + grace` lies ahead; after that it reads false, up to one tick before the tick sends the `false` event, never the other way round (reviewer-4 F9).
 
 ## Risks / Trade-offs
 
