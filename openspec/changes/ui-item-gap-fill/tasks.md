@@ -4,7 +4,7 @@ This is a frontend-only change: no "Failing tests" section and no test review ta
 
 ## 1. The markup parser module
 
-- [ ] 1.1 `frontend/src/items/gapFill/markup.ts`: `parseGapMarkup(text, form)` and `toMarkup(segments, form)` for the forms `gap-fill`, `dropdown` and `word-box`, one escape table, a total parser with errors `{code, gap, index}` (design.md decision 1). No dependency. Cover web-content-items/R9-S1 with a Vitest table test (every row incl. a newline inside a gap, `\/` and `\*` outside a gap, a gap first, last and alone; every form, Cyrillic, ё and е, emoji, newlines) and R9-S2 with a seeded loop (a fixed seed, the failing seed in the message).
+- [x] 1.1 `frontend/src/items/gapFill/markup.ts`: `parseGapMarkup(text, form)` and `toMarkup(segments, form)` for the forms `gap-fill`, `dropdown` and `word-box`, one escape table, a total parser with errors `{code, gap, index}` (design.md decision 1). No dependency. Cover web-content-items/R9-S1 with a Vitest table test (every row incl. a newline inside a gap, `\/` and `\*` outside a gap, a gap first, last and alone; every form, Cyrillic, ё and е, emoji, newlines) and R9-S2 with a seeded loop (a fixed seed, the failing seed in the message).
 
 ## 2. The check contract and the shared UI pieces
 
