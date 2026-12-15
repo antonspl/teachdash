@@ -14,10 +14,14 @@ import { CheckIcon } from './icons'
 // the flow directly before the footer, so the footer keeps its two lines (design.md decision 9).
 // The banner's own buttons (the version conflict's) sit on a row under it, `--space-group`
 // below, and `--space-block` above the footer's buttons, so they read as the banner's group.
+// A draft (`draft`, a first Save not yet made) shows the note "Not saved yet" with no icon
+// whatever is typed, and its "Discard" is always enabled (a draft with nothing typed can be
+// closed), except while the first Save runs.
 // `buttonsHidden` (the item no longer exists) leaves out "Save" and "Discard": the footer holds
 // the banner and the note, and the form has no submit button.
 export function EditorFooter({
   unsaved,
+  draft = false,
   editorBusy,
   saving = false,
   onDiscard,
@@ -27,6 +31,8 @@ export function EditorFooter({
   bannerInFlow = false,
 }: {
   unsaved: boolean
+  // The footer of a draft that has no saved item yet.
+  draft?: boolean
   editorBusy: boolean
   saving?: boolean
   // Gets the pressed "Discard", the control focus returns to when the teacher keeps editing.
@@ -70,7 +76,7 @@ export function EditorFooter({
             </Button>
             <Button
               variant="secondary"
-              disabled={!unsaved || saving}
+              disabled={(!draft && !unsaved) || saving}
               onClick={(event) => onDiscard?.(event.currentTarget)}
             >
               {t('items.editor.discard')}
@@ -80,6 +86,8 @@ export function EditorFooter({
         <p className={styles.note}>
           {editorBusy ? (
             t('items.editor.note.busy')
+          ) : draft ? (
+            t('items.draft.notSaved')
           ) : unsaved || buttonsHidden ? (
             // The item no longer exists: nothing of it is saved whatever the draft says (R8-S19).
             t('items.editor.note.unsaved')

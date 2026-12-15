@@ -1076,14 +1076,24 @@ test("[web-content-items/R2-S29] The pick branches on the entry's initialPayload
     ).toBeNull(),
   )
 
-  // and in a second run "Stub draft" sends no request and shows no busy state
+  // and in a second run "Stub draft" sends no request and shows no busy state (once the
+  // created item has taken the focus, which would otherwise close the open panel)
+  await waitFor(() => expect(document.activeElement).toBe(titleField()))
   fireEvent.click(screen.getByRole('button', { name: en.items.add }))
-  fireEvent.click(entries()[1])
-  await act(() => Promise.resolve())
-  expect(entries()[1].getAttribute('aria-busy')).toBeNull()
-  expect(entries()[1].textContent).not.toContain(en.items.adding)
+  const draftEntry = entries()[1]
+  fireEvent.click(draftEntry)
+  expect(draftEntry.getAttribute('aria-busy')).toBeNull()
+  expect(draftEntry.textContent).not.toContain(en.items.adding)
   expect(writes()).toEqual([`POST ${itemsPath}`])
   expect(posted).toHaveLength(1)
+
+  // and the draft opens as R15-S1 says: its row, selected, is last
+  const draftRow = await screen.findByRole('button', {
+    name: 'Draft, Not saved yet',
+  })
+  expect(draftRow.getAttribute('aria-current')).toBe('true')
+  expect((await rows()).at(-1)).toBe(draftRow)
+  expect(writes()).toEqual([`POST ${itemsPath}`])
 })
 
 test('[web-content-items/R8-S22] A second press while "Discard changes?" is open asks no second question and keeps the first leave, which runs once the dialog has closed', async () => {

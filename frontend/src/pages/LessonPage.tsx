@@ -3,6 +3,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type MouseEvent,
@@ -21,6 +22,7 @@ import { itemDeleteImpact } from '../api/deleteImpact'
 import {
   createItem,
   deleteItem,
+  ITEM_LIMIT,
   moveItem,
   updateItem,
   type Item,
@@ -633,8 +635,55 @@ function LessonView({
   // what the editor pane reads: found, loading, failed or unknown.
   const selectedItemId =
     new URLSearchParams(location.search).get('item') ?? undefined
+  // The local draft of a type with no starting payload (web-content-items R15, design.md
+  // decisions 1 and 2): held here, outside `useItems`, so it is no saved item. It is the open
+  // item while the address is `?item=new`; `arrived` tells that the address has been `new`
+  // since the pick, so a draft whose address went elsewhere (another row, the phone Back) is
+  // dropped, and a pick that has not yet reached the address is not.
+  const [pageDraft, setPageDraft] = useState<{
+    partId: string
+    type: string
+    number: number
+    arrived: boolean
+  }>()
+  const draftCount = useRef(0)
+  // The part list the draft lives in: a draft whose part left the list is dropped (the
+  // question and the gone state of an edited one are task 4.1).
+  if (pageDraft) {
+    const partListed =
+      parts === undefined || parts.some((part) => part.id === pageDraft.partId)
+    if (!partListed || (pageDraft.arrived && selectedItemId !== 'new')) {
+      setPageDraft(undefined)
+    } else if (!pageDraft.arrived && selectedItemId === 'new') {
+      setPageDraft({ ...pageDraft, arrived: true })
+    }
+  }
+  const draftSelected = pageDraft !== undefined && selectedItemId === 'new'
+  const contentLang = course?.language ?? i18n.resolvedLanguage ?? i18n.language
+  // The synthetic item `useItemDraft` is given for the draft: no title and the type's
+  // `draftPayload`, so "unsaved" is a comparison with that start (decision 1).
+  const draftType = pageDraft?.type
+  const draftItem = useMemo<Item | undefined>(() => {
+    if (draftType === undefined) return undefined
+    const payload = entryFor(draftType, itemTypes)?.draftPayload?.(contentLang)
+    if (payload === undefined) return undefined
+    return {
+      id: 'new',
+      type: draftType,
+      title: null,
+      payload,
+      position: 0,
+      version: 0,
+      createdAt: '',
+      updatedAt: '',
+    }
+  }, [draftType, itemTypes, contentLang])
+  // `new` is found only while a draft exists; with none it is an unknown id like any other
+  // (R1-S41).
   const selection =
-    selectedItemId === undefined ? undefined : items.resolve(selectedItemId)
+    selectedItemId === undefined || draftSelected
+      ? undefined
+      : items.resolve(selectedItemId)
   // The selected item no longer exists (design.md decision 5; M15, M27, M33): the editor shows
   // the gone state with "Close item", the typed text kept. `shown` is the item as the editor
   // last showed it, for the head and the draft once no part lists it. `close` is what "Close
@@ -658,7 +707,11 @@ function LessonView({
   // changes (design.md decision 2); kept in the gone state while no part lists the item.
   const itemDraft = useItemDraft(
     selectedItemId,
-    selection?.kind === 'found' ? selection.item : openGone?.shown.item,
+    draftSelected
+      ? draftItem
+      : selection?.kind === 'found'
+        ? selection.item
+        : openGone?.shown.item,
   )
   // The times the draft was set back to the saved version: the preview then shows it at once
   // (design.md decision 7).
@@ -678,7 +731,12 @@ function LessonView({
   // The reveal rule of the part heads (R9-S16 to R9-S29): S is the part of the selected item.
   const reveal = useRevealedParts({
     wide,
-    selectedPartId: selection?.kind === 'found' ? selection.partId : undefined,
+    selectedPartId:
+      selection?.kind === 'found'
+        ? selection.partId
+        : draftSelected
+          ? pageDraft.partId
+          : undefined,
   })
 
   // An item in the gone state keeps its id although no part lists it (M27).
@@ -728,42 +786,60 @@ function LessonView({
     selection?.kind === 'found'
       ? parts?.find((part) => part.id === selection.partId)
       : undefined
+  const draftPart = draftSelected
+    ? parts?.find((part) => part.id === pageDraft.partId)
+    : undefined
+  const draftRows = draftPart ? items.of(draftPart.id) : undefined
   const editorView: EditorView =
-    selection?.kind === 'found' && foundPart && itemDraft
+    draftSelected && draftPart && draftItem && itemDraft
       ? {
           kind: 'item',
-          item: selection.item,
-          partTitle: foundPart.title,
-          position: selection.index + 1,
-          total: selection.count,
-          // The content is in the course's language; the UI language stands in only when the
-          // course request failed.
-          lang: course?.language ?? i18n.resolvedLanguage ?? i18n.language,
+          item: draftItem,
+          partTitle: draftPart.title,
+          position:
+            (draftRows?.status === 'ready' ? draftRows.items.length : 0) + 1,
+          total:
+            (draftRows?.status === 'ready' ? draftRows.items.length : 0) + 1,
+          lang: contentLang,
           draft: itemDraft,
-          saving: savingItem === selection.item.id,
-          errors:
-            saveErrors?.itemId === selection.item.id
-              ? saveErrors.errors
-              : undefined,
-          conflict:
-            openGone === undefined && conflict?.itemId === selection.item.id
-              ? conflict.state
-              : undefined,
-          gone: openGone !== undefined,
           resets: draftResets,
+          draftNumber: pageDraft.number,
         }
-      : openGone && itemDraft
+      : selection?.kind === 'found' && foundPart && itemDraft
         ? {
             kind: 'item',
-            ...openGone.shown,
+            item: selection.item,
+            partTitle: foundPart.title,
+            position: selection.index + 1,
+            total: selection.count,
+            // The content is in the course's language; the UI language stands in only when the
+            // course request failed.
             lang: course?.language ?? i18n.resolvedLanguage ?? i18n.language,
             draft: itemDraft,
-            gone: true,
+            saving: savingItem === selection.item.id,
+            errors:
+              saveErrors?.itemId === selection.item.id
+                ? saveErrors.errors
+                : undefined,
+            conflict:
+              openGone === undefined && conflict?.itemId === selection.item.id
+                ? conflict.state
+                : undefined,
+            gone: openGone !== undefined,
             resets: draftResets,
           }
-        : selection?.kind === 'loading' && !loadError && !notFound
-          ? { kind: 'loading' }
-          : { kind: 'prompt' }
+        : openGone && itemDraft
+          ? {
+              kind: 'item',
+              ...openGone.shown,
+              lang: course?.language ?? i18n.resolvedLanguage ?? i18n.language,
+              draft: itemDraft,
+              gone: true,
+              resets: draftResets,
+            }
+          : selection?.kind === 'loading' && !loadError && !notFound
+            ? { kind: 'loading' }
+            : { kind: 'prompt' }
   // The two skip links (R14): only while the pane shows an item's head.
   const showSkipLinks = wide && editorView.kind === 'item'
   const skipLinkFirst = showSkipLinks ? (
@@ -877,6 +953,53 @@ function LessonView({
   // and focus where it was, and the new item is only placed and announced (M26). On failure
   // the panel stays with its banner and focus returns to the pressed entry. A 404 reloads the
   // parts list under the guard; a part gone leaves with its picker (R2-S27).
+  // A pick of a type with no starting payload (R15-S1, R15-S4, R15-S5): at the part's limit of
+  // loaded items the panel shows the limit banner at once and focus stays on the pressed entry;
+  // else the panel closes and the draft replaces any draft before it (an edited one was asked
+  // about by "Add item"), the address becomes `?item=new` (replacing the entry from 64rem,
+  // pushing one with the marker below it) and the Title field takes focus. No request is sent
+  // and nothing is announced.
+  function openDraft(partId: string, type: string, entry: HTMLButtonElement) {
+    const loaded = items.of(partId)
+    if (loaded?.status === 'ready' && loaded.items.length >= ITEM_LIMIT) {
+      pickers.fail(messageForCode('ITEM_LIMIT_REACHED'))
+      pendingFocus.current = () => entry.focus()
+      setSettled((count) => count + 1)
+      return
+    }
+    draftCount.current += 1
+    setPageDraft({
+      partId,
+      type,
+      number: draftCount.current,
+      arrived: selectedItemId === 'new',
+    })
+    setMoveFailedFor(undefined)
+    reveal.markAction(partId)
+    pickers.finish()
+    focusItem.current = { id: 'new', on: 'title' }
+    const params = new URLSearchParams(location.search)
+    params.set('item', 'new')
+    if (wide) {
+      void navigate(
+        { pathname: location.pathname, search: params.toString() },
+        { replace: true },
+      )
+    } else {
+      void navigate(
+        { pathname: location.pathname, search: params.toString() },
+        {
+          state: {
+            ...OWN_QUERY_CHANGE,
+            title: linkState.title,
+            courseTitle: linkState.courseTitle,
+            itemEntry: true,
+          },
+        },
+      )
+    }
+  }
+
   async function pickType(
     partId: string,
     type: string,
@@ -884,11 +1007,13 @@ function LessonView({
   ) {
     const typeEntry = entryFor(type, itemTypes)
     if (!typeEntry) return
-    const lang = course?.language ?? i18n.resolvedLanguage ?? i18n.language
-    const starting = typeEntry.initialPayload(lang)
+    const starting = typeEntry.initialPayload(contentLang)
     // A type with no valid starting payload opens a local draft instead of a create (R2-S29):
     // no guard is held and no request is sent, and the page never posts a `null` payload.
-    if (starting === null) return
+    if (starting === null) {
+      openDraft(partId, type, entry)
+      return
+    }
     const release = items.hold()
     if (!release) return
     pickers.begin(type)
@@ -2208,6 +2333,18 @@ function LessonView({
                             selectedId={selectedItemId}
                             onChoose={chooseItem}
                             afterSelected={skipLinkSecond}
+                            draft={
+                              pageDraft?.partId === part.id
+                                ? {
+                                    type: pageDraft.type,
+                                    selected: draftSelected,
+                                    onChoose: (row) => {
+                                      if (wide)
+                                        row.focus({ preventScroll: true })
+                                    },
+                                  }
+                                : undefined
+                            }
                             notice={
                               partItems.notice === 'reloadFailed' ? (
                                 <ErrorWithRetry

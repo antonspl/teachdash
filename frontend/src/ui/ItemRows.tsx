@@ -7,6 +7,14 @@ import { icons } from './icons'
 import { useIsWide } from './useIsWide'
 import styles from './ItemRows.module.css'
 
+// The open draft of a part (web-content-items R15): the type it was picked with and whether it
+// is the open item. It is one more row, last in its part, and is not an item.
+export type DraftRow = {
+  type: string
+  selected: boolean
+  onChoose?: (row: HTMLButtonElement) => void
+}
+
 // What a ready part holds below its head: the rows, or the empty text, then `children`
 // ("Add item"), `--space-inline` apart.
 export function ItemsBody({
@@ -15,6 +23,7 @@ export function ItemsBody({
   selectedId,
   onChoose,
   afterSelected,
+  draft,
   notice,
   children,
 }: {
@@ -28,13 +37,15 @@ export function ItemsBody({
   onChoose?: (item: Item, row: HTMLButtonElement) => void
   // Rendered in the selected row's list item, after its button (the second skip link).
   afterSelected?: ReactNode
+  // The draft open in this part: its row comes last, so the empty text gives way to it.
+  draft?: DraftRow
   children?: ReactNode
 }) {
   const { t } = useTranslation()
   return (
     <div className={styles.body}>
       {notice}
-      {items.length === 0 ? (
+      {items.length === 0 && draft === undefined ? (
         <p className={styles.empty}>{t('items.empty')}</p>
       ) : (
         <ItemRows
@@ -43,6 +54,7 @@ export function ItemsBody({
           selectedId={selectedId}
           onChoose={onChoose}
           afterSelected={afterSelected}
+          draft={draft}
         />
       )}
       {children}
@@ -58,12 +70,14 @@ export function ItemRows({
   selectedId,
   onChoose,
   afterSelected,
+  draft,
 }: {
   title: string
   items: Item[]
   selectedId?: string
   onChoose?: (item: Item, row: HTMLButtonElement) => void
   afterSelected?: ReactNode
+  draft?: DraftRow
 }) {
   const { t } = useTranslation()
   const wide = useIsWide()
@@ -100,6 +114,50 @@ export function ItemRows({
           </li>
         )
       })}
+      {draft ? (
+        <DraftItemRow
+          draft={draft}
+          selected={wide && draft.selected}
+          afterSelected={afterSelected}
+        />
+      ) : null}
     </ul>
+  )
+}
+
+// The row of the open draft: the type's icon and short name as any row, and the muted text
+// "Not saved yet" in place of an outline text. It has no item id, so no row lookup finds it.
+function DraftItemRow({
+  draft,
+  selected,
+  afterSelected,
+}: {
+  draft: DraftRow
+  selected: boolean
+  afterSelected?: ReactNode
+}) {
+  const { t } = useTranslation()
+  const entry = entryFor(draft.type, use(ItemTypesContext))
+  const name = t(typeNames(entry).short)
+  const text = t('items.draft.notSaved')
+  const Icon = entry ? icons[entry.icon] : null
+  return (
+    <li>
+      <button
+        type="button"
+        className={styles.row}
+        data-draft-row=""
+        aria-current={selected ? 'true' : undefined}
+        aria-label={`${name}, ${text}`}
+        onClick={(event) => draft.onChoose?.(event.currentTarget)}
+      >
+        <span className={styles.icon} aria-hidden="true">
+          {Icon ? <Icon /> : null}
+        </span>
+        <span className={styles.type}>{name}</span>
+        <span className={`${styles.text} ${styles.draftText}`}>{text}</span>
+      </button>
+      {selected ? afterSelected : null}
+    </li>
   )
 }
