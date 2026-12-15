@@ -74,6 +74,13 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	private final AtomicBoolean stopped = new AtomicBoolean();
 
+	/** Set while a presence check runs off the tick thread, so a slow database never holds a second one. */
+	private final AtomicBoolean presenceChecking = new AtomicBoolean();
+
+	/** Runs right after a stream is registered; a seam for tests, nothing in the application sets it. */
+	volatile Runnable afterRegistration = () -> {
+	};
+
 	/** Guards {@link #presence}; separate from the monitors of {@link LastSent}, and never held across a database call. */
 	private final Object presenceLock = new Object();
 
@@ -109,6 +116,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		writers = Executors.newVirtualThreadPerTaskExecutor();
 		scheduler = next;
 		stopped.set(false);
+		presenceChecking.set(false);
 		next.scheduleWithFixedDelay(this::tick, properties.heartbeat());
 	}
 
@@ -157,15 +165,18 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			emitter.onError(error -> release(opened, CloseReason.ERROR));
 			// Queued before registration so no event can be queued ahead of the first state.
 			opened.queue.add(() -> sendFirstState(opened));
+			// Counted before the stream is visible, so no first state can read the caller as offline; a failure
+			// below releases the stream, which takes the count back.
+			connectPresence(opened);
 			streams.compute(request.sessionId(), (id, open) -> {
 				List<Stream> list = open == null ? new CopyOnWriteArrayList<>() : open;
 				list.add(opened);
 				return list;
 			});
+			afterRegistration.run();
 			if (opened.released.get()) {
 				removeEntry(opened);
 			}
-			connectPresence(opened);
 			drain(opened);
 			if (stopped.get()) {
 				close(opened, CloseReason.HUB_STOPPED);
@@ -499,12 +510,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	}
 
 	private void tick() {
-		try {
-			presenceTick();
-		}
-		catch (Exception e) {
-			log.warn("Live presence check failed: {}", e.getClass().getSimpleName());
-		}
+		startPresenceCheck();
 		for (List<Stream> open : streams.values()) {
 			for (Stream stream : open) {
 				if (stream.ticking.compareAndSet(false, true)) {
@@ -518,6 +524,29 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 					});
 				}
 			}
+		}
+	}
+
+	/** Queues one presence check unless one runs; a database that hangs stalls that check only, not the keepalives. */
+	private void startPresenceCheck() {
+		if (!presenceChecking.compareAndSet(false, true)) {
+			return;
+		}
+		try {
+			scheduler.execute(() -> {
+				try {
+					presenceTick();
+				}
+				catch (Exception e) {
+					log.warn("Live presence check failed: {}", e.getClass().getSimpleName());
+				}
+				finally {
+					presenceChecking.set(false);
+				}
+			});
+		}
+		catch (RuntimeException e) {
+			presenceChecking.set(false);
 		}
 	}
 
@@ -727,6 +756,9 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			}
 		}
 		synchronized (presenceLock) {
+			if (stopped.get()) {
+				return;
+			}
 			for (Map.Entry<PresenceKey, Boolean> checked : announced.entrySet()) {
 				PresenceKey key = checked.getKey();
 				Presence entry = entryOf(key);
