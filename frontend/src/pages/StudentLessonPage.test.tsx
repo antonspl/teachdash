@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
+import { onCaughtError } from '../caughtError'
 import { setUiLanguage } from '../i18n'
 import en from '../i18n/en.json'
 import ru from '../i18n/ru.json'
@@ -178,7 +179,19 @@ function open(
   )
   return render(
     types ? <ItemTypesContext value={types}>{app}</ItemTypesContext> : app,
+    { onCaughtError },
   )
+}
+
+// Everything a console spy was given, with the message and stack of an Error (JSON.stringify
+// would show an Error as `{}`).
+function consoleText(spy: { mock: { calls: unknown[][] } }) {
+  return spy.mock.calls
+    .flat()
+    .map((arg) =>
+      arg instanceof Error ? `${arg}${arg.message}${arg.stack}` : String(arg),
+    )
+    .join('\n')
 }
 
 const direct = `${COURSE_LINK}/lessons/5`
@@ -349,7 +362,7 @@ test('[web-student-content/R3-S4] A view that throws does not take the page down
   ).toBeTruthy()
 
   // and nothing of the item content is written to the console
-  expect(JSON.stringify(logged.mock.calls)).not.toContain(boom)
+  expect(consoleText(logged)).not.toContain(boom)
   logged.mockRestore()
 })
 
@@ -384,6 +397,16 @@ test('[web-student-content/R3-S5] The content language is the course target lang
     expect(
       screen.getByText('hello').closest('[lang]')!.getAttribute('lang'),
     ).toBe(expected)
+    // and so does the gap-fill text, while its Send button stays in the UI language
+    for (const text of screen.getAllByText(/I have a/)) {
+      expect(text.closest('[lang]')!.getAttribute('lang')).toBe(expected)
+    }
+    expect(
+      screen
+        .getAllByRole('button', { name: en.studentLesson.send })[0]
+        .closest('[lang]')
+        ?.getAttribute('lang') ?? 'en',
+    ).toBe('en')
     expect(
       screen.getByText('Warm-up').closest('[lang]')?.getAttribute('lang') ??
         'en',
@@ -1330,7 +1353,7 @@ test('[web-student-content/R3-S4] An AnswerResult that throws drops only the per
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
     'Greetings',
   )
-  expect(JSON.stringify(logged.mock.calls)).not.toContain(boom)
+  expect(consoleText(logged)).not.toContain(boom)
   logged.mockRestore()
 })
 
@@ -1993,6 +2016,111 @@ test('[web-student-content/R4-S17] A 400 that maps to nothing is the generic ban
     view.unmount()
     fetchMock.mockReset()
   }
+})
+
+test('[web-student-content/R4-S17] A 400 that maps to nothing is the generic banner even when the student has focused another control', async () => {
+  // given a held send, and focus moved outside the form before the 400 at a unit past the gaps
+  const first = pending()
+  backend(lesson, { [PUT_I3]: () => first.promise as unknown as Response })
+  open()
+  await ready()
+  const send = sendOfSecond()
+  fireEvent.click(send)
+  const outside = screen.getAllByRole('link')[0]
+  outside.focus()
+
+  // when the 400 lands
+  first.finish(
+    withErrors(400, 'VALIDATION_FAILED', [
+      { field: 'answer[5]', code: 'TOO_LONG' },
+    ]) as Response,
+  )
+
+  // then the generic banner is shown, nothing is marked, focus stays where the student put it
+  expect((await banner(en.studentLesson.sendFailed))?.textContent).toBe(
+    en.studentLesson.sendFailed,
+  )
+  expect(document.querySelector('[aria-invalid="true"]')).toBeNull()
+  expect(document.activeElement).toBe(outside)
+  expect(sendOfSecond().disabled).toBe(false)
+})
+
+test('[web-student-content/R4-S5] The result of a PUT alone stays with aria-busy and a held Try again while the next send runs', async () => {
+  // given a 200 whose re-read failed, so the item result stands alone with "Try again"
+  let reads = 0
+  const second = pending()
+  let sends = 0
+  backend(lesson, {
+    [ANSWERS]: () => {
+      reads += 1
+      return reads === 2 ? failing() : Response.json([])
+    },
+    [PUT_I3]: () => {
+      sends += 1
+      return sends === 1
+        ? Response.json({ itemId: 'i3', result: 'correct' })
+        : (second.promise as unknown as Response)
+    },
+  })
+  open()
+  await ready()
+  fireEvent.click(sendOfSecond())
+  const text = await screen.findByText(en.studentLesson.resultLoadFailed)
+  const block = text.closest('[aria-busy], div')!.parentElement!
+  expect(block.hasAttribute('aria-busy')).toBe(false)
+
+  // when the student sends again and the PUT is held
+  fireEvent.click(sendOfSecond())
+  await screen.findByText(en.studentLesson.sending)
+
+  // then the block has aria-busy and "Try again" ignores presses
+  const retry = tryAgain()
+  expect(block.getAttribute('aria-busy')).toBe('true')
+  expect(retry.getAttribute('aria-disabled')).toBe('true')
+  fireEvent.click(retry)
+  expect(reads).toBe(2)
+  second.finish(Response.json({ itemId: 'i3', result: 'correct' }) as Response)
+  await waitFor(() => expect(reads).toBe(3))
+})
+
+test('[web-student-content/R5-S8] An unknown result shows no item result line and the rest of the item stays', async () => {
+  // given an answers entry whose result is the string "other"
+  backend(lesson, {
+    [ANSWERS]: () =>
+      Response.json([
+        entryOf('i3', {
+          result: 'other',
+          answer: ['a', 'b'],
+          marks: ['correct', 'wrong'],
+          acceptedAnswers: [['a'], ['c']],
+        }),
+      ]),
+  })
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+  // when
+  open()
+  await ready()
+
+  // then no item result line, the inputs, "Send" and the per-gap rows are shown, nothing throws
+  for (const word of Object.values(en.studentLesson.result)) {
+    // (the visually hidden words of the rows are not the item line)
+    expect(
+      screen
+        .queryAllByText(word)
+        .filter((node) => node.parentElement?.tagName === 'P'),
+    ).toHaveLength(0)
+  }
+  expect((screen.getAllByRole('textbox')[2] as HTMLInputElement).value).toBe(
+    'b',
+  )
+  expect(sendOfSecond().disabled).toBe(false)
+  expect(
+    screen.getByRole('list', { name: en.items.gapFill.result.perGap }),
+  ).toBeTruthy()
+  expect(screen.queryByText(en.studentLesson.unsupported)).toBeNull()
+  expect(logged).not.toHaveBeenCalled()
+  logged.mockRestore()
 })
 
 test('[web-student-content/R4-S13] The error copy exists in both languages', () => {

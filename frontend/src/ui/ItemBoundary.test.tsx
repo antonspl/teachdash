@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import { onCaughtError } from '../caughtError'
 import { ItemBoundary } from './ItemBoundary'
 
 afterEach(cleanup)
@@ -16,6 +17,7 @@ test('[web-student-content/R3-S4] A boundary shows its fallback for a throwing c
     <ItemBoundary resetKeys={['a', 1]} fallback={<p>fallback</p>}>
       <Thrower fail />
     </ItemBoundary>,
+    { onCaughtError },
   )
 
   // then the fallback shows
@@ -38,10 +40,13 @@ test('[web-student-content/R3-S4] A boundary shows its fallback for a throwing c
   expect(screen.getByText('shown')).toBeTruthy()
   expect(screen.queryByText('fallback')).toBeNull()
 
-  // and the boundary itself never wrote the error text
-  expect(
-    logged.mock.calls.filter((call) => String(call[0]).includes('ItemBoundary'))
-      .length,
-  ).toBeLessThanOrEqual(1)
+  // and neither the boundary nor React wrote the error text, message or stack
+  const text = logged.mock.calls
+    .flat()
+    .map((arg) =>
+      arg instanceof Error ? `${arg}${arg.message}${arg.stack}` : String(arg),
+    )
+    .join('\n')
+  expect(text).not.toContain('broken')
   logged.mockRestore()
 })

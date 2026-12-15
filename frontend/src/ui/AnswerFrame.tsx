@@ -114,19 +114,20 @@ export function AnswerFrame({
       now !== document.body &&
       form.current?.contains(now) !== true &&
       !now.contains(form.current)
-    if (elsewhere) return
     if (unitPending) {
       const invalid = form.current?.querySelector<HTMLElement>(
         '[aria-invalid="true"]',
       )
       if (invalid) {
-        invalid.focus()
+        if (!elsewhere) invalid.focus()
         return
       }
-      // Nothing was drawn (an index past the gap count): the generic banner (R4-S17).
+      // Nothing was drawn (an index past the gap count): the generic banner (R4-S17),
+      // whatever has focus; only the focus move below waits for the student.
       setUnitErrors(undefined)
       setBanner('sendFailed')
     }
+    if (elsewhere) return
     const before = focusAtSend.current
     const target =
       before instanceof HTMLElement &&
@@ -279,18 +280,19 @@ export function AnswerFrame({
           busy={busy}
           disabled={held || reloading}
           busyLabel={t('studentLesson.sending')}
+          reserveLabel={t('studentLesson.sending')}
         >
           {t('studentLesson.send')}
         </Button>
       </div>
       <LiveStatus message={status} />
       {partial ? (
-        <div className={styles.result}>
+        <div className={styles.result} aria-busy={busy ? true : undefined}>
           <ResultLine result={partial.result} />
           <ErrorWithRetry
             message={t('studentLesson.resultLoadFailed')}
             retryVariant="secondary"
-            busy={retrying}
+            busy={retrying || busy}
             onRetry={() => void retryDetails()}
           />
         </div>

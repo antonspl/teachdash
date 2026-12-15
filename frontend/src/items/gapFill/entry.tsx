@@ -157,7 +157,7 @@ function GapFillView({
   }
   let gap = 0
   const text = (
-    <p className={styles.text}>
+    <p className={styles.text} lang={lang}>
       {content.segments.map((segment, index) => {
         if (segment.type === 'text') {
           return <Fragment key={index}>{segment.text}</Fragment>
