@@ -177,7 +177,7 @@ state_set() {
   require_number "$issue" "issue"
   [[ $key =~ ^[a-z][a-z-]*$ ]] || die "bad state key '$key'"
   [ -f "$file" ] || { mkdir -p "$(dirname "$file")" && : >"$file"; }
-  tmp=$(mktemp) || die "could not create a temporary file"
+  tmp=$(mktemp "$file.XXXXXX") || die "could not create a temporary file next to $file"
   STATE_VALUE=$value awk -v issue="$issue" -v key="$key" "$AWK_STATE_PARSE"'
     BEGIN { RS = ""; ORS = ""; FS = "\n"; value = ENVIRON["STATE_VALUE"]; line = key ": " value }
     {
@@ -203,8 +203,8 @@ state_set() {
       for (k = 1; k <= n; k++) print (k > 1 ? "\n" : "") blocks[k]
     }
   ' <(state_blank_lines "$file") >"$tmp" || { rm -f "$tmp"; die "could not update $file"; }
-  cat "$tmp" >"$file" || { rm -f "$tmp"; die "could not write $file"; }
-  rm -f "$tmp"
+  # The rename is atomic: the state file is whole or untouched; the new text stays in $tmp on failure (F23).
+  mv "$tmp" "$file" || die "could not replace $file; the new text is in $tmp"
 }
 
 # The one rule for which text of a PR description counts: fenced code blocks

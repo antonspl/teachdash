@@ -137,11 +137,15 @@ whitespace_only() {
   local a=$1 b=$2 files st f
   files=$(git diff --name-status --no-renames "$a" "$b") || return 1
   [ -n "$files" ] || return 1
-  if git diff -U0 --no-renames "$a" "$b" | LC_ALL=C grep -a '^[-+]' | LC_ALL=C grep -avE '^(\+\+\+|---) ' | LC_ALL=C grep -aE "[\"']" >/dev/null; then return 1; fi
+  # The changed lines are the ones after the first @@ of each file; the header lines before it are
+  # skipped by position, since a content line can start with `-- ` or `++ ` (F16).
+  if git diff -U0 --no-renames "$a" "$b" | LC_ALL=C awk '/^diff --git /{h=1; next} /^@@/{h=0; next} !h && /^[-+]/' | LC_ALL=C grep -aE "[\"']|\\\\u" >/dev/null; then return 1; fi
   while IFS=$'\t' read -r st f; do
     [ "$st" = M ] || return 1
     [[ $f =~ ^backend/src/test/.*\.java$ ]] || return 1
     if git show "$a:$f" "$b:$f" | LC_ALL=C grep -aF '"""' >/dev/null; then return 1; fi
+    # Java ends a line at a lone CR too, which the comment check below does not split on (F17).
+    if git show "$a:$f" "$b:$f" | LC_ALL=C sed $'s/\r$//' | LC_ALL=C grep -a $'\r' >/dev/null; then return 1; fi
     cmp -s <(git show "$a:$f" | ws_norm) <(git show "$b:$f" | ws_norm) || return 1
     cmp -s <(git show "$a:$f" | LC_ALL=C grep -aE '//|/\*|\*/' | LC_ALL=C tr -d ' \t\r') \
       <(git show "$b:$f" | LC_ALL=C grep -aE '//|/\*|\*/' | LC_ALL=C tr -d ' \t\r') || return 1
@@ -239,6 +243,11 @@ if [ "$gate" = tests ]; then
     union_bad="gap in the chain: test files change between the last approval end ${s_full:0:7} and the first request start ${chain_a[0]:0:7}"
     union_s=${chain_a[0]}
   fi
+  if [ "$union_n" -ge 1 ] && [ -n "$s_full" ] && [ "${chain_a[0]}" != "$s_full" ] &&
+    ! git merge-base --is-ancestor "$s_full" "${chain_a[0]}" 2>/dev/null && ! git merge-base --is-ancestor "${chain_a[0]}" "$s_full" 2>/dev/null; then
+    union_bad="the first request start ${chain_a[0]:0:7} is neither before nor after the last approval end ${s_full:0:7}"
+    union_s=${chain_a[0]}
+  fi
   if [ "$union_n" -ge 2 ]; then
     union_s=${chain_a[0]}
     span_a=$union_s
@@ -248,20 +257,11 @@ if [ "$gate" = tests ]; then
   fi
 
   # ws_start_ok <start>: the whitespace-only range starts at the end of the last tests approval, or
-  # after it with no test file changed between; with no approval at all, at the merge-base with the
-  # PR base (FR10). An approval of unknown end gives no whitespace-only path.
+  # after it with no test file changed between (FR10). With no logged approval, or one of unknown end,
+  # there is nothing to compare with: no whitespace-only path (F18).
   ws_start_ok() {
-    local start=$1 base="" pb
-    if [ -n "$s_full" ]; then
-      base=$s_full
-    elif [ "$earlier_approval" = 0 ]; then
-      pb=$(retry gh pr view "$pr" --json baseRefName --jq .baseRefName 2>/dev/null) || return 1
-      { [ -n "$pb" ] && [ "$pb" != null ] && [[ $pb != -* ]] && git check-ref-format --branch "$pb" >/dev/null 2>&1; } || return 1
-      git fetch -q origin "+refs/heads/$pb:refs/remotes/origin/$pb" >/dev/null 2>&1 || return 1
-      base=$(git merge-base "$head" "refs/remotes/origin/$pb" 2>/dev/null) || return 1
-    else
-      return 1
-    fi
+    local start=$1 base=$s_full
+    [ -n "$base" ] || return 1
     [ "$start" = "$base" ] && return 0
     git merge-base --is-ancestor "$base" "$start" 2>/dev/null || return 1
     ! gap_has_tests "$base" "$start"

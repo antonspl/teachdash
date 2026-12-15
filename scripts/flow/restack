@@ -259,9 +259,10 @@ on_keep() {
 trap on_keep EXIT
 trap 'exit 130' INT TERM
 if [ "$pr_base" != main ]; then
+  # Set before the call: a call that GitHub applied but reported as failed is restored too (F22).
+  retargeted=1
   gh pr edit "$pr" --base main >/dev/null || fail_reset "'gh pr edit --base main' failed"
   pr_base=main
-  retargeted=1
 fi
 
 # The push: the exact lease on the own branch, nothing else.
