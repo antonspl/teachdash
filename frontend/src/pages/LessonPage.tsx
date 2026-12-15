@@ -38,6 +38,7 @@ import {
 import { FrameBanner, OWN_QUERY_CHANGE } from '../ui/AppFrame'
 import { BuilderHeader } from '../ui/BuilderHeader'
 import { Button } from '../ui/Button'
+import { ButtonLink } from '../ui/ButtonLink'
 import { ErrorWithRetry } from '../ui/ErrorWithRetry'
 import { LessonTree, type TreeParts } from '../ui/LessonTree'
 import {
@@ -50,7 +51,7 @@ import {
 import { BuilderBody, Page } from '../ui/Page'
 import { ItemPicker, useItemPicker } from '../ui/ItemPicker'
 import { ItemsBody } from '../ui/ItemRows'
-import { useLeaveGuardRegistration } from '../ui/LeaveGuard'
+import { isPlainClick, useLeaveGuardRegistration } from '../ui/LeaveGuard'
 import { LiveStatus } from '../ui/LiveStatus'
 import { AddPartRow, PartHead, PartList } from '../ui/PartOutline'
 import { SkipLink } from '../ui/SkipLink'
@@ -2125,6 +2126,7 @@ function LessonView({
   const lessonHref = (id: string) =>
     `/teacher/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(id)}`
   const courseHref = `/teacher/courses/${encodeURIComponent(courseId)}`
+  const previewHref = `${lessonHref(lessonId)}/preview`
   // The tree is in place from 80rem unless hidden, a drawer from 64rem, absent below.
   const treeShown = wide && !notFound
   const treeInPlace = treeShown && inPlace && !hidden
@@ -2471,22 +2473,48 @@ function LessonView({
         reserveActions={headActions}
         actions={
           headActions && pageReady && lesson ? (
-            <Button
-              variant="quiet"
-              icon="pencil"
-              ariaLabel={t('lessons.rename.actionFor', {
-                title: lesson.title,
-              })}
-              onClick={(event) => {
-                // As the part buttons do, so the same status text after the rename is new.
-                setStatus(undefined)
-                const dialog = { lesson, opener: event.currentTarget }
-                lessonDialog.current = dialog
-                setRenamingLesson(dialog)
-              }}
-            >
-              {t('lessons.rename.action')}
-            </Button>
+            <>
+              <Button
+                variant="quiet"
+                icon="pencil"
+                ariaLabel={t('lessons.rename.actionFor', {
+                  title: lesson.title,
+                })}
+                onClick={(event) => {
+                  // As the part buttons do, so the same status text after the rename is new.
+                  setStatus(undefined)
+                  const dialog = { lesson, opener: event.currentTarget }
+                  lessonDialog.current = dialog
+                  setRenamingLesson(dialog)
+                }}
+              >
+                {t('lessons.rename.action')}
+              </Button>
+              <ButtonLink
+                to={previewHref}
+                state={{ title: lesson.title, courseTitle: loadedCourseTitle }}
+                icon="eye"
+                ariaLabel={t('lessonPreview.actionFor', {
+                  title: lesson.title,
+                })}
+                onClick={(event) => {
+                  // A modified or middle click is the browser's (a new tab): no dialog, no
+                  // `preventDefault`. A plain one leaves through the guard (R21-S5, R21-S6).
+                  if (!isPlainClick(event)) return
+                  event.preventDefault()
+                  const state = {
+                    title: lesson.title,
+                    courseTitle: loadedCourseTitle,
+                  }
+                  leaveItem(
+                    () => void navigate(previewHref, { state }),
+                    event.currentTarget,
+                  )
+                }}
+              >
+                {t('lessonPreview.action')}
+              </ButtonLink>
+            </>
           ) : undefined
         }
       />

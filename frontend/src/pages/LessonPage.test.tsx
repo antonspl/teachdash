@@ -4652,3 +4652,296 @@ test('[web-content-items/R17-S10] D30 The gone state of a draft keeps the draft 
   expect(titleField().value).toBe('Intro')
   expect(valueField().value).toBe('x')
 })
+
+// The "Preview" link of the outline head (web-content-items R21).
+const previewLink = (name = 'Preview: Greetings') =>
+  screen.queryByRole('link', { name })
+const renameButton = () =>
+  screen.queryByRole('button', { name: 'Rename: Greetings' })
+const headRow = () => renameButton()!.parentElement!
+
+test('[web-content-items/R21-S1] The link sits right of "Rename", is one real link to the preview address and passes the titles in the router state', async () => {
+  for (const width of [1280, 1024]) {
+    // given the lesson "Greetings" loaded at 80rem and wider, then at 1024 CSS px
+    setViewport(width)
+    skipBackend()
+    open(lessonPath, linkState)
+    await rowsOfPart('Vocabulary')
+
+    // then the head's row holds "Rename" and then the link, with the eye icon and the word
+    const link = previewLink()!
+    expect(link, String(width)).toBeTruthy()
+    expect(link.tagName).toBe('A')
+    expect(link.getAttribute('href')).toBe(`${lessonPath}/preview`)
+    expect(link.textContent).toBe('Preview')
+    expect(link.querySelector('svg')).toBeTruthy()
+    expect(Array.from(headRow().children).map((el) => el.textContent)).toEqual([
+      'Rename',
+      'Preview',
+    ])
+    expect(link.parentElement).toBe(renameButton()!.parentElement)
+    // and the page holds exactly one such link and no button stands in for it
+    expect(screen.getAllByRole('link', { name: /^Preview/ })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: /Preview/ })).toBeNull()
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-items/R21-S2] The link appears and disappears exactly where "Rename" does', async () => {
+  // given the three requests held
+  const courseGate = held(() => json(course))
+  const lessons = held(() => json(lessonList))
+  const parts = held(() => json(partsOfL1))
+  backend({
+    'teacher/courses/c1': courseGate.route,
+    'teacher/courses/c1/lessons': lessons.route,
+    'teacher/courses/c1/lessons/l1/parts': parts.route,
+  })
+
+  // when the teacher opens the lesson page
+  open(lessonPath, linkState)
+
+  // then there is no link while held
+  await screen.findByText(en.ui.loading, { selector: 'main p' })
+  expect(previewLink()).toBeNull()
+  courseGate.release()
+  lessons.release()
+  parts.release()
+  await rowsOfPart('Vocabulary').catch(() => undefined)
+  await waitFor(() => expect(previewLink()).toBeTruthy())
+  expect(renameButton()).toBeTruthy()
+  cleanup()
+
+  for (const failing of ['parts', 'lessons']) {
+    // given, in a second and third run, the parts or the lessons request failing
+    let fail = true
+    backend({
+      [failing === 'parts'
+        ? 'teacher/courses/c1/lessons/l1/parts'
+        : 'teacher/courses/c1/lessons']: () =>
+        fail
+          ? problem(500, 'INTERNAL_ERROR')
+          : json(failing === 'parts' ? partsOfL1 : lessonList),
+    })
+    open(lessonPath, linkState)
+    const retry = await waitFor(() =>
+      within(main()).getByRole('button', { name: en.ui.tryAgain }),
+    )
+
+    // then there is no link and no "Rename" on the load error
+    expect(previewLink(), failing).toBeNull()
+    expect(renameButton(), failing).toBeNull()
+
+    // and both come once "Try again" has loaded the page
+    fail = false
+    fireEvent.click(retry)
+    await waitFor(() => expect(previewLink(), failing).toBeTruthy())
+    expect(renameButton(), failing).toBeTruthy()
+    cleanup()
+  }
+
+  // given, in a fourth run, the lesson not found
+  backend({
+    'teacher/courses/c1/lessons': () => json([row('l2', 'At the market', 1)]),
+  })
+  open(lessonPath, linkState)
+  await screen.findByText(en.parts.lessonNotFound)
+
+  // then there is no link
+  expect(screen.queryByRole('link', { name: /^Preview/ })).toBeNull()
+
+  // given, in a fifth run, the loaded page at 360 CSS px: the outline view
+  cleanup()
+  setViewport(360)
+  skipBackend()
+  open(lessonPath, linkState)
+  await rowsOfPart('Vocabulary')
+
+  // then the first row holds both labels
+  expect(headRow().textContent).toBe('RenamePreview')
+  expect(previewLink()).toBeTruthy()
+
+  // and in a sixth run the editor view (an item selected) has no link
+  cleanup()
+  skipBackend()
+  open(`${lessonPath}?item=i2`, linkState)
+  await screen.findByRole('region', { name: en.items.editor.label })
+  expect(previewLink()).toBeNull()
+})
+
+test('[web-content-items/R21-S3] "Rename", then "Preview", then the skip link: one tab stop each, after the tree', async () => {
+  // given the lesson page at 80rem with an item selected
+  skipBackend()
+  open(`${lessonPath}?item=i2`, linkState)
+  await rowsOfPart('Vocabulary')
+  await screen.findByRole('region', { name: en.items.editor.label })
+
+  // when the focusable controls are listed in document order (the order Tab walks)
+  const stops = Array.from(
+    document.querySelectorAll<HTMLElement>('a[href], button:not([disabled])'),
+  ).filter((el) => el.tabIndex >= 0)
+  const index = (el: HTMLElement) => stops.indexOf(el)
+
+  // then the tree comes first, then "Rename", "Preview" and the first skip link, adjacent
+  const link = previewLink()!
+  expect(index(link)).toBe(index(renameButton()!) + 1)
+  expect(index(skipLinks()[0])).toBe(index(link) + 1)
+  expect(
+    index(within(tree()).getByRole('link', { name: 'At the market' })),
+  ).toBeLessThan(index(renameButton()!))
+  // and the link is one stop, with no tabindex of its own
+  expect(link.hasAttribute('tabindex')).toBe(false)
+
+  // and Enter (a click) on it opens the preview page with no reload
+  fireEvent.click(link)
+  await waitFor(() =>
+    expect(seen.location?.pathname).toBe(`${lessonPath}/preview`),
+  )
+  expect(seen.navigation).toBe('PUSH')
+})
+
+test('[web-content-items/R21-S4] A plain click with nothing to discard opens the preview at once with the titles in the state and focus on its heading', async () => {
+  // given the lesson page with no unsaved changes
+  skipBackend()
+  open(lessonPath, linkState)
+  await rowsOfPart('Vocabulary')
+
+  // when the teacher presses "Preview"
+  fireEvent.click(previewLink()!)
+
+  // then no dialog opens, the address is the preview, the state names both titles and the h1
+  // holds the focus
+  await waitFor(() =>
+    expect(seen.location?.pathname).toBe(`${lessonPath}/preview`),
+  )
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(seen.location?.state).toEqual({
+    title: 'Greetings',
+    courseTitle: 'English B1',
+  })
+  await waitFor(() => expect(document.activeElement).toBe(h1()))
+  expect(h1().textContent).toBe('Greetings')
+})
+
+test('[web-content-items/R21-S5] A plain click with unsaved changes asks first; "Keep editing" returns focus to the link and "Discard changes" opens the preview', async () => {
+  const runs = ['item', 'draft', 'saving'] as const
+  for (const run of runs) {
+    // given an item with unsaved changes, an open draft, or a Save in flight
+    draftBackend()
+    openDraftPage(run === 'item' ? `${lessonPath}?item=i2` : lessonPath)
+    let typed: () => string
+    if (run === 'item') {
+      await rowsOfPart('Vocabulary')
+      const text = await screen.findByRole('textbox', {
+        name: en.items.theory.textLabel,
+      })
+      fireEvent.change(text, { target: { value: 'B typed' } })
+      typed = () => (text as HTMLTextAreaElement).value
+    } else {
+      await pickDraft('Vocabulary')
+      fillDraft()
+      typed = () => valueField().value
+      if (run === 'saving') {
+        routeMethod('POST', held(() => json(createdDraft(), 201)).route)
+        fireEvent.click(saveBtn())
+        await waitFor(() => expect(bodies('POST')).toHaveLength(1))
+      }
+    }
+    const before = seen.location?.search
+    const sent = requests()
+
+    // when the teacher presses "Preview", then "Keep editing", then "Preview" and "Discard"
+    fireEvent.click(previewLink()!)
+
+    // then the dialog opens with the address unchanged and no request
+    await screen.findByRole('dialog')
+    asked()
+    expect(seen.location?.pathname, run).toBe(lessonPath)
+    expect(seen.location?.search, run).toBe(before)
+    expect(requests(), run).toBe(sent)
+
+    // and "Keep editing" closes it with the typed values kept and focus on the link
+    answerAsk(en.items.discard.cancel)
+    await noQuestion()
+    expect(typed(), run).toBe(run === 'item' ? 'B typed' : 'x')
+    await waitFor(() => expect(document.activeElement, run).toBe(previewLink()))
+    expect(seen.location?.pathname, run).toBe(lessonPath)
+
+    // and "Discard changes" opens the preview page
+    fireEvent.click(previewLink()!)
+    await screen.findByRole('dialog')
+    answerAsk(en.items.discard.confirm)
+    await noQuestion()
+    await waitFor(() =>
+      expect(seen.location?.pathname, run).toBe(`${lessonPath}/preview`),
+    )
+    cleanup()
+    fetchMock.mockReset()
+  }
+
+  // and with no unsaved changes no dialog opens (R21-S4 holds the preview itself)
+  skipBackend()
+  open(lessonPath, linkState)
+  await rowsOfPart('Vocabulary')
+  fireEvent.click(previewLink()!)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await waitFor(() =>
+    expect(seen.location?.pathname).toBe(`${lessonPath}/preview`),
+  )
+})
+
+test('[web-content-items/R21-S6] A modified or middle click asks nothing, is not prevented and leaves the page and its draft as they are', async () => {
+  // given an open draft with typed values
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fillDraft()
+  const sent = requests()
+  const clicks: Record<string, MouseEventInit> = {
+    Cmd: { metaKey: true },
+    Ctrl: { ctrlKey: true },
+    Shift: { shiftKey: true },
+    Alt: { altKey: true },
+    middle: { button: 1 },
+  }
+
+  for (const [name, init] of Object.entries(clicks)) {
+    // when the teacher clicks the link with the modifier or the middle button
+    // (`fireEvent` answers false when a handler prevented the default)
+    const notPrevented = fireEvent.click(previewLink()!, init)
+
+    // then no dialog opens, the default is not prevented and the page keeps its draft
+    expect(notPrevented, name).toBe(true)
+    expect(screen.queryByRole('dialog'), name).toBeNull()
+    expect(seen.location?.pathname, name).toBe(lessonPath)
+    expect(seen.location?.search, name).toBe('?item=new')
+    expect(valueField().value, name).toBe('x')
+    expect(requests(), name).toBe(sent)
+  }
+})
+
+test('[web-content-items/R21-S10] In Russian the head row reads «Переименовать» and «Посмотреть» and the link is named after the lesson', async () => {
+  // given the UI language ru and the lesson "Приветствия"
+  await i18next.changeLanguage('ru')
+  const title = 'Приветствия'
+  backend({
+    'teacher/courses/c1/lessons': () =>
+      json([row('l1', title, 1), row('l2', 'At the market', 2)]),
+  })
+  open(lessonPath, { title, courseTitle: 'English B1' })
+
+  // when the lesson page is shown
+  const link = await screen.findByRole('link', { name: `Посмотреть: ${title}` })
+
+  // then the row reads both words in order and the link is the preview address
+  expect(link.textContent).toBe('Посмотреть')
+  expect(link.previousElementSibling?.textContent).toBe('Переименовать')
+  expect(link.getAttribute('href')).toBe(`${lessonPath}/preview`)
+
+  // and the preview page's way back reads «Назад: Приветствия»
+  fireEvent.click(link)
+  expect(
+    await screen.findByRole('link', { name: `Назад: ${title}` }),
+  ).toBeTruthy()
+})
