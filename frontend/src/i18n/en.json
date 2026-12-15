@@ -354,6 +354,12 @@
     "loading": "Counting students…",
     "failed": "Could not count the students who see this."
   },
+  "lessonPreview": {
+    "action": "Preview",
+    "actionFor": "Preview: {{title}}",
+    "back": "Back: {{lesson}}",
+    "notice": "Preview: this is how students see the lesson. What you enter here is not saved or sent."
+  },
   "studentLesson": {
     "back": "Back: {{course}}",
     "notFound": "This lesson is not available. It may be closed or removed.",
