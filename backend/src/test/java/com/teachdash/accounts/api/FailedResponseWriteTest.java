@@ -2,6 +2,9 @@ package com.teachdash.accounts.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -38,7 +41,7 @@ class FailedResponseWriteTest extends ApiTest {
 		String logged;
 		try (LogCapture logs = new LogCapture()) {
 			response = admin.get("/api/admin/teachers?size=100");
-			logged = String.join("\n", logs.errorMessages("ApiExceptionHandler"));
+			logged = logs.errorText("ApiExceptionHandler");
 		}
 
 		// then the response is 500 with code INTERNAL_ERROR, no internal details and no detail property
@@ -49,8 +52,9 @@ class FailedResponseWriteTest extends ApiTest {
 		assertFalse(body.contains("Exception"), body);
 		assertFalse(body.contains("Failed to write"), body);
 		// and an error is logged by the handler, without request text
-		assertFalse(logged.isEmpty(), "no error logged by ApiExceptionHandler");
-		assertFalse(logged.contains("teacher1@example.com"), logged);
+		assertTrue(Pattern.compile("[A-Za-z.]+Exception").matcher(logged).find(),
+				"no exception class logged: " + logged);
+		assertFalse(logged.contains("size=100"), logged);
 	}
 
 	private void failFirstSessionUpdate() {
