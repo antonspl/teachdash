@@ -5,6 +5,16 @@ import { ItemBoundary } from './ItemBoundary'
 
 afterEach(cleanup)
 
+// A plain object is shown with JSON.stringify (String gives `[object Object]`); a value
+// JSON cannot serialise (a cycle) falls back to String.
+function stringify(value: object) {
+  try {
+    return JSON.stringify(value)
+  } catch {
+    return String(value)
+  }
+}
+
 function Thrower({ fail }: { fail: boolean }) {
   if (fail) throw new Error('broken')
   return <p>shown</p>
@@ -44,7 +54,11 @@ test('[web-student-content/R3-S4] A boundary shows its fallback for a throwing c
   const text = logged.mock.calls
     .flat()
     .map((arg) =>
-      arg instanceof Error ? `${arg}${arg.message}${arg.stack}` : String(arg),
+      arg instanceof Error
+        ? `${arg}${arg.message}${arg.stack}`
+        : typeof arg === 'object' && arg !== null
+          ? stringify(arg)
+          : String(arg),
     )
     .join('\n')
   expect(text).not.toContain('broken')

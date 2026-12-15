@@ -183,13 +183,27 @@ function open(
   )
 }
 
+// A plain object is shown with JSON.stringify (String gives `[object Object]`); a value
+// JSON cannot serialise (a cycle) falls back to String.
+function stringify(value: object) {
+  try {
+    return JSON.stringify(value)
+  } catch {
+    return String(value)
+  }
+}
+
 // Everything a console spy was given, with the message and stack of an Error (JSON.stringify
 // would show an Error as `{}`).
 function consoleText(spy: { mock: { calls: unknown[][] } }) {
   return spy.mock.calls
     .flat()
     .map((arg) =>
-      arg instanceof Error ? `${arg}${arg.message}${arg.stack}` : String(arg),
+      arg instanceof Error
+        ? `${arg}${arg.message}${arg.stack}`
+        : typeof arg === 'object' && arg !== null
+          ? stringify(arg)
+          : String(arg),
     )
     .join('\n')
 }
