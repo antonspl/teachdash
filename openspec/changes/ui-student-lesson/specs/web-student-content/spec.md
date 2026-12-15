@@ -84,6 +84,12 @@
 - **THEN** the admin and the teacher go where the guard sends their role, the visitor goes to the login page, and no lesson request is sent
 - **AND** the student's 401 shows the login page with the translated "your session has ended" message
 
+#### Scenario: web-student-content/R3-S14 An answers entry of an item that is not in the lesson is ignored
+- **GIVEN** `GET .../answers` holds an entry for an item of the lesson and an entry whose `itemId` is in no part of the lesson
+- **WHEN** the page is shown
+- **THEN** the item shows its stored answer and result, and the other entry shows nowhere and raises no error
+- **AND** an item of an unknown shape in the lesson is kept as an unregistered item (R3-S3)
+
 ### Requirement: R4 The answer frame sends an answer and keeps it
 
 An item whose registry entry has an `AnswerResult` SHALL be a form: its `View` in controlled mode (`answer`, `onAnswer`, `disabled`, `errors`) and one "Send" button. The stored answers of `GET .../answers` fill it after a reload. A send calls `PUT .../items/<itemId>/answer` with `answerBody(value)`, by default `{answer: value}`, and after a 200 reads the answers again. Errors show at the unit or as a banner. Gap fill is the first type.
@@ -117,15 +123,15 @@ An item whose registry entry has an `AnswerResult` SHALL be a form: its `View` i
 
 #### Scenario: web-student-content/R4-S5 The frame is busy until the answers are read again
 - **GIVEN** a gap-fill item with a typed answer, the `PUT` held, and in a second run the `PUT` answered and the re-read `GET .../answers` held
-- **WHEN** the student presses "Send", and then presses Enter in a gap input and "Send" again
+- **WHEN** the student presses "Send", and then, while the first send is in flight, a second submit of the form is dispatched in code (a test; a user cannot press Enter in a gap, as the `View` is disabled)
 - **THEN** the button reads "Sending…" (Russian «Отправка…») with `aria-busy="true"` and is natively disabled, its width unchanged, the `View` is disabled (`--opacity-disabled`), and the old result block, if any, stays with `aria-busy="true"` and no dimming
 - **AND** the frame stays busy through the `PUT` and the re-read, so in the second run the button still reads "Sending…" until the re-read has answered
-- **AND** a second submit while busy sends nothing: one `PUT` only
+- **AND** the second submit while busy sends nothing: one `PUT` only, as the ref guard of the frame ignores it
 
 #### Scenario: web-student-content/R4-S6 Enter in a gap sends the form once
 - **GIVEN** a gap-fill item with typed gaps and focus in "Gap 2"
 - **WHEN** the student presses Enter
-- **THEN** the form submits as the "Send" button does, with one `PUT`, and Enter in a gap while the frame is busy sends nothing
+- **THEN** the form submits as the "Send" button does, with one `PUT`, and a second submit of the form while the frame is busy sends nothing (R4-S5)
 - **AND** no key handler is added to the button or the inputs: the submit is the native one of the form
 
 #### Scenario: web-student-content/R4-S7 After a 200 the answers are read again, focus returns and the result is announced
@@ -145,43 +151,59 @@ An item whose registry entry has an `AnswerResult` SHALL be a form: its `View` i
 - **GIVEN** a `PUT` answering 200 `{result: "correct"}` and the re-read `GET .../answers` failing with a server error
 - **WHEN** the student sends
 - **THEN** the item result of the `PUT` ("Correct") is shown alone, and under it the text "Your answer was sent, but the details of the result could not be loaded." (Russian «Ответ отправлен, но подробности результата не удалось загрузить.») with a secondary "Try again", and the button is idle again
-- **AND** while the retry is pending the button keeps its label, is `aria-disabled="true"`, a press sends no second request and focus stays on it; a successful retry replaces the block with the stored result, marks and right answers and moves focus to the "Send" button; a failed retry keeps the text and focus on "Try again"
+- **AND** while the retry is pending the button keeps its label, is `aria-disabled="true"`, a press sends no second request and focus stays on it; a successful retry replaces the block with the stored result, marks and right answers and moves focus to the "Send" button; a failed retry keeps the text and focus on "Try again"; a retry answering 404 shows the not-available state of R3-S9, with focus on the h1
 
 #### Scenario: web-student-content/R4-S10 A 400 at a gap is shown at that gap
 - **GIVEN** a gap-fill item of three gaps and a `PUT` answering 400 `VALIDATION_FAILED` with `errors` `[{"field": "answer[1]", "code": "TOO_LONG"}, {"field": "answer[2]", "code": "INVALID_FORMAT"}]`
 - **WHEN** the student sends
 - **THEN** the inputs "Gap 2" and "Gap 3" are marked as R4-S2 says, with their messages under the text ("Gap 2: the answer is too long: at most 200 characters." and "Gap 3: This value is not valid. Please check it."), focus is on "Gap 2", the first invalid input in document order, and the typed answers stay
 - **AND** no banner is shown and the field messages have no `role="alert"`; the marks and messages are cleared when the next send starts
+- **AND** a mark and a message are shown only for an `answer[i]` with `i` below the current gap count; an `answer[i]` at or past it shows none (R4-S17)
 
 #### Scenario: web-student-content/R4-S11 A 400 at the answer means the item changed
 - **GIVEN** a gap-fill item whose gap count the teacher has changed, and a `PUT` answering 400 with `errors` `[{"field": "answer", "code": "TOO_SHORT"}]`, in a second run `TOO_LONG`
 - **WHEN** the student sends
 - **THEN** a danger banner "This item changed. Reload the lesson and answer again." (Russian «Элемент изменился. Загрузите урок заново и ответьте снова.») with `role="alert"` and a secondary "Reload" (Russian «Загрузить заново») is shown between the `View` and the send row, and focus stays on "Send"
 - **AND** "Reload" reads the lesson and the answers again as a first open does (R3-S8), shows the lesson with the new content and the stored answers, and moves focus to the h1
+- **AND** the typed answers stay until "Reload" is pressed, and a 400 that carries an `answer` code together with `answer[i]` codes is this outcome (R4-S16)
 
 #### Scenario: web-student-content/R4-S12 A 404 on send is read again to tell a closed lesson from a lost item
-- **GIVEN** a `PUT` answering 404, and the re-read of the lesson answering 404 in the first run and 200 in the second
+- **GIVEN** a `PUT` answering 404, and the re-read of the lesson answering 404 in the first run, 200 in the second and a server error or a network failure in the third
 - **WHEN** the student sends
-- **THEN** in the first run the page shows the not-available state of R3-S9 (the typed answers are lost, as the lesson cannot be answered), and in the second run the banner "The answer could not be sent. Try again." (Russian «Не удалось отправить ответ. Попробуйте ещё раз.») is shown with the typed answers kept
-- **AND** focus is on the h1 in the first run and on "Send" in the second
+- **THEN** in the first run the page shows the not-available state of R3-S9 (the typed answers are lost, as the lesson cannot be answered), and in the second and third runs the banner "The answer could not be sent. Try again." (Russian «Не удалось отправить ответ. Попробуйте ещё раз.») is shown with the typed answers kept; a failed re-read is not read as a closed lesson
+- **AND** focus is on the h1 in the first run and on "Send" in the second and third
 
 #### Scenario: web-student-content/R4-S13 A locked answer, a too large body and any other failure are banners
 - **GIVEN** a `PUT` answering 409 `HOMEWORK_LOCKED`, in a second run 413 `FILE_TOO_LARGE`, in a third run 500, in a fourth run a network failure
 - **WHEN** the student sends
 - **THEN** the first run shows the danger banner "This answer can no longer be changed." (Russian «Этот ответ больше нельзя изменить.»), the second "The answer is too large to send. Shorten it and send again." (Russian «Ответ слишком большой для отправки. Сократите его и отправьте снова.») and the third and fourth "The answer could not be sent. Try again.", each `role="alert"` between the `View` and the send row
 - **AND** the typed answers stay, focus stays on "Send", the button is idle again, the `locked` property of an answers entry is not read, and the banner clears when the next send starts
+- **AND** a 400 whose errors map to no unit and carry no `answer` code shows the third banner too (R4-S17)
 
 #### Scenario: web-student-content/R4-S14 The stored answers fail to load, so the frames are held
 - **GIVEN** the lesson response succeeds and `GET .../answers` fails with a server error
 - **WHEN** the page is shown
-- **THEN** the lesson text is shown, and above the parts an alert "Your earlier answers could not be loaded." (Russian «Не удалось загрузить ваши прежние ответы.») with a secondary "Try again", and every answer frame is held: its `View` is disabled and its "Send" is `aria-disabled="true"` with no `busy` label, so a press sends nothing
+- **THEN** the lesson text is shown, and above the parts an alert "Your earlier answers could not be loaded." (Russian «Не удалось загрузить ваши прежние ответы.») with a secondary "Try again", and every answer frame is held: its `View` is disabled and its "Send" is natively `disabled` with no `busy` label, so a press sends nothing (no pending retry keeps focus there, so design-code "States / Disabled" holds without its exception)
 - **AND** a successful retry fills the inputs, releases the frames and moves focus to the h1; a failed retry keeps the alert, and focus is on "Try again" while the retry is pending
+- **AND** a retry answering 404 shows the not-available state of R3-S9, with focus on the h1, as a 404 of the answers read does on a first open
 
 #### Scenario: web-student-content/R4-S15 Keyboard order and the phone
 - **GIVEN** the lesson of R3-S1 with a result shown for one gap-fill item, at 1280 CSS px and in a second run at 360 CSS px
 - **WHEN** the student tabs through the page
 - **THEN** the order is the back link (wide only), then for each answerable item its inputs in the order of the text and then its "Send", and no result row, message or live region is a tab stop
 - **AND** at 360 CSS px "Send" is full width and, when focused, is not hidden by the tab bar, and the page has no horizontal scroll
+
+#### Scenario: web-student-content/R4-S16 A 400 with a code at the answer and codes at the units shows the changed item
+- **GIVEN** a gap-fill item of three gaps whose gap count the teacher has changed, and a `PUT` answering 400 `VALIDATION_FAILED` with `errors` `[{"field": "answer", "code": "TOO_SHORT"}, {"field": "answer[1]", "code": "TOO_LONG"}]`
+- **WHEN** the student sends
+- **THEN** the banner and "Reload" of R4-S11 are shown, focus stays on "Send", and no input is marked and no unit message is shown
+- **AND** the typed answers stay
+
+#### Scenario: web-student-content/R4-S17 A 400 that maps to nothing is the generic banner
+- **GIVEN** a gap-fill item of three gaps and a `PUT` answering 400 with `errors` `[{"field": "answer[5]", "code": "TOO_LONG"}]`, in a second run a 400 with no `errors` list
+- **WHEN** the student sends
+- **THEN** the banner "The answer could not be sent. Try again." with `role="alert"` is shown between the `View` and the send row, focus stays on "Send", and no input is marked
+- **AND** the typed answers stay and the button is idle again
 
 ### Requirement: R5 The result view shows the marks and the right answers
 
@@ -229,6 +251,12 @@ An answered item SHALL show its result once as an icon and a word (correct, wron
 - **WHEN** the result is shown at 360 and 320 CSS px
 - **THEN** the labels «Пропуск n», the sent answers and the lines «Правильный ответ: …» wrap and are not clipped, the item result «Ждёт проверки учителем» or «Неверно» wraps whole, and the page has no horizontal scroll
 - **AND** no row of the result is a tab stop
+
+#### Scenario: web-student-content/R5-S8 A malformed language and an unknown result never break the result
+- **GIVEN** a wrong gap with `acceptedAnswers` `[["cat", "kitty"]]` and a content `lang` that is malformed (`"e n"`), the UI language `en`, and in a second run an answers entry whose `result` is the string `"other"`
+- **WHEN** the result is shown
+- **THEN** in the first run the right answers are listed with the format of the UI language ("Right answer: cat or kitty") and nothing throws
+- **AND** in the second run no item result line is shown, the rest of the item is shown as usual, and nothing throws
 
 ## MODIFIED Requirements
 
