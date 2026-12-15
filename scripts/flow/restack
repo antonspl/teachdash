@@ -15,12 +15,16 @@
 # decision runs after (1) and a clean-tree check, before (2) and (3). The file records old, arg
 # and, after the rebase, new; the resume cases require HEAD to be one of them (a later local or
 # pushed commit is refused, nothing changes).
-# Then: rebase --onto origin/main <arg>; the own-diff identity proof; push
+# Then: rebase --onto origin/main <arg>; the own-diff identity proof; `gh pr edit --base main`
+# unless the base is main already (before the push: a push against the old parent base can start
+# no CI run, and a later base change starts none); push
 # `--force-with-lease=<branch>:<old head> origin HEAD:refs/heads/<branch>` (never --force,
-# never a `+` refspec, never main); the Restack comment (lib.sh restack_load reads it); `gh pr
-# edit --base main` unless the base is main already. Any failure before the push resets the
-# branch to the old head. It does not re-post gate requests and writes no state file: set
-# `base: main` in the state file afterwards.
+# never a `+` refspec, never main); a check that a CI run exists for the new head (a short
+# bounded wait; none = a clear message and exit 1, everything else is done); the Restack comment
+# (lib.sh restack_load reads it). Any failure known to be before the push resets the branch to
+# the old head; from the retarget on, an interrupt keeps the rebased head and the resume file, and
+# the same command run again finishes. It does not re-post gate requests and writes no state
+# file: set `base: main` in the state file afterwards.
 # FLOW_STATE_FILE overrides the state file path (tests).
 set -euo pipefail
 # shellcheck source=lib.sh
@@ -96,9 +100,24 @@ read_comments() {
     retry_exit "the PR comments"
 }
 
-# finish <old head> <new head> <new base>: the Restack comment unless the PR has it, then the retarget.
+# ci_run_exists <new head>: whether a CI run exists for the head, a short bounded wait (the run
+# may need a moment to appear). FLOW_RESTACK_RUN_POLLS and FLOW_RESTACK_RUN_SLEEP override (tests).
+ci_run_exists() {
+  local n=$1 i=0 polls=${FLOW_RESTACK_RUN_POLLS:-6} count
+  while :; do
+    count=$(retry gh run list --branch "$branch" --commit "$n" --json databaseId --jq length) || retry_exit "the CI runs of the new head"
+    [ "${count:-0}" -gt 0 ] && return 0
+    i=$((i + 1))
+    [ "$i" -lt "$polls" ] || return 1
+    sleep "${FLOW_RESTACK_RUN_SLEEP:-5}"
+  done
+}
+
+# finish <old head> <new head> <new base>: the CI-run check, the Restack comment unless the PR has it,
+# the retarget if it was not done yet (a resume file of an older run), then the resume file goes.
 finish() {
-  local o=$1 n=$2 nb=$3 text
+  local o=$1 n=$2 nb=$3 text no_run=0
+  ci_run_exists "$n" || no_run=1
   read_comments
   if printf '%s\n' "$comments_raw" | grep -qF "$MARKER Restack: $o -> $n;"; then
     echo "the Restack comment for ${n:0:7} is already posted"
@@ -111,6 +130,9 @@ finish() {
   fi
   rm -f "$resume"
   echo "PR #$pr: restacked ${o:0:7} -> ${n:0:7}, base main; set 'base: main' in the state file"
+  if [ "$no_run" = 1 ]; then
+    die "restack is finished (pushed, commented, base main), but no CI run exists for ${n:0:7} on $branch, so the gates would wait for ever. Do not run restack again. Close and reopen PR #$pr (the engineer does this; a reopen starts a CI run), then check with ci-watch"
+  fi
 }
 
 # The resume decision (O18, O21).
@@ -202,6 +224,19 @@ if [ "${#own_files[@]}" -gt 0 ]; then
 fi
 read_comments
 build_comment "$old" "$new" "$new_base" >/dev/null || fail_reset "could not build the Restack comment"
+
+# From here on the remote may take the ref at any moment: an interrupt keeps the rebased head and
+# the resume file (a re-run with the same argument finishes), only a failure known to be before
+# the push resets. The retarget comes first: a push against the old parent base can start no CI run.
+on_keep() {
+  echo "restack: interrupted or failed around the push; the rebased head and the resume file are kept; run restack $arg again" >&2
+}
+trap on_keep EXIT
+trap 'exit 130' INT TERM
+if [ "$pr_base" != main ]; then
+  gh pr edit "$pr" --base main >/dev/null || fail_reset "'gh pr edit --base main' failed"
+  pr_base=main
+fi
 
 # The push: the exact lease on the own branch, nothing else.
 if ! git push --force-with-lease="$branch:$old" origin "HEAD:refs/heads/$branch" >/dev/null 2>&1; then

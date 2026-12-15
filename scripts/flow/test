@@ -3277,6 +3277,15 @@ if [ "$have_jq" = 1 ]; then
   check "flake title has no # and no mention" "Flaky test: LessonServiceTest.startsLesson" "$(cat "$fk/create-title")"
   check "flake body holds CI text as a code block via a body file" "1 1 1 0" "$(grep -c '^```$' "$fk/create-body" | awk '{ print ($1 == 2) }') $(grep -c 'expected 1 @alice see #99' "$fk/create-body") $(awk '/^```$/ { f = !f; next } f && /@alice/ { found = 1 } END { print found + 0 }' "$fk/create-body") $(grep -c -- '--body ' "$fk/calls")"
 
+  # FR3: the real line of CI run 49487214795 (the @DisplayName starts with `[`), between two non-test log lines.
+  fk_reset
+  printf 'backend\tTest\t2026-12-15T07:22:57.6343885Z NumericAnswerTest > [item-numeric/R3-S3] A string that is not a plain decimal number is refused at the element without echo FAILED\nbackend\tTest\t2026-12-15T07:26:29.2268151Z > Task :test FAILED\nbackend\tTest\t2026-12-15T07:26:29.2288733Z BUILD FAILED in 4m 53s\n' >"$fk/log-50.txt"
+  fk_run 684
+  check "flake FR3: finds the test with a display name that starts with [: exit and one issue created" "0 1" "$fk_rc $(grep -c '^issue create' "$fk/calls")"
+  check "flake FR3: the title is the reduced name, no [ ] or /" "Flaky test: NumericAnswerTest.item-numeric R3-S3 A string that is not a plain decimal number is refused at the element without echo" "$(cat "$fk/create-title")"
+  check "flake FR3: the search uses the same reduced name and the rerun is called" "2 50" "$(grep -c '^issue list --state open --search NumericAnswerTest.item-numeric R3-S3 ' "$fk/calls") $(cat "$fk/reruns")"
+  check "flake FR3: the excerpt starts at the failing line" 1 "$(grep -c 'NumericAnswerTest > \[item-numeric/R3-S3\]' "$fk/create-body")"
+
   fk_reset
   printf '[{"title":"02 Other","number":4}]\n' >"$fk/milestones.json"
   fk_run 684
@@ -3372,7 +3381,7 @@ fi
 # (the scripts call it inside, behind their refusals). restack (section D) is in the list; no raw
 # `git push --force-with-lease` entry is allowed.
 repo_root=$(cd "$here/../.." && pwd)
-perm_scripts="report-lint flake restack"
+perm_scripts="report-lint flake"
 if [ "$have_jq" = 1 ]; then
   check "permission files: settings.json and opencode.json are valid JSON" "0 0" "$(jq -e . "$repo_root/.claude/settings.json" >/dev/null 2>&1; echo -n "$? "; jq -e . "$repo_root/opencode.json" >/dev/null 2>&1; echo $?)"
 fi
@@ -3385,6 +3394,14 @@ for perm_script in $perm_scripts; do
   check "permissions: flow.rules has a match example for ./scripts/flow/$perm_script" 1 "$(grep -cF -- "match = [\"./scripts/flow/$perm_script" "$repo_root/.codex/rules/flow.rules")"
   check "permissions: every $perm_script entry is one of the two forms" 0 "$(grep -hF "scripts/flow/$perm_script" "$repo_root/.claude/settings.json" "$repo_root/opencode.json" "$repo_root/.codex/rules/flow.rules" | grep -vcE "(Bash\\(|\"resource\": \"|pattern = \\[\")(\\./)?scripts/flow/$perm_script( \\*)?(\\)|\"|\"\\])|match = \\[\"\\./scripts/flow/$perm_script")"
 done
+# FR8: restack force-pushes and opencode and Codex have no guard hook, so it is on `ask` there (like
+# gate-approve) and `allow` only in .claude/settings.json (the hook limits it to the main agent).
+for perm_form in "scripts/flow/restack" "./scripts/flow/restack"; do
+  check "permissions FR8: settings.json allows '$perm_form *'" 1 "$(grep -cF -- "\"Bash($perm_form *)\"" "$repo_root/.claude/settings.json")"
+  check "permissions FR8: opencode.json asks for '$perm_form' and '$perm_form *'" "2 0" "$(grep -cE -- "\"resource\": \"$perm_form( \*)?\", \"effect\": \"ask\"" "$repo_root/opencode.json") $(grep -cE -- "\"resource\": \"$perm_form( \*)?\", \"effect\": \"allow\"" "$repo_root/opencode.json")"
+done
+check "permissions FR8: flow.rules prompts for both restack forms, no allow rule for restack" "1 0" "$(tr -d '\n' <"$repo_root/.codex/rules/flow.rules" | sed 's/prefix_rule(/\n&/g' | grep -F 'scripts/flow/restack' | grep -F '"./scripts/flow/restack"' | grep -cF 'decision = "prompt"') $(tr -d '\n' <"$repo_root/.codex/rules/flow.rules" | sed 's/prefix_rule(/\n&/g' | grep -F 'scripts/flow/restack' | grep -cF 'decision = "allow"')"
+check "permissions FR8: flow.rules has a match example for ./scripts/flow/restack" 1 "$(grep -cF -- 'scripts/flow/restack 0123456789abcdef0123456789abcdef01234567"]' "$repo_root/.codex/rules/flow.rules")"
 if [ "$have_jq" = 1 ]; then
   check "permissions: no raw git push --force-with-lease allow entry (settings.json, opencode.json)" "0 0" "$(jq '[.permissions.allow[] | select(test("force-with-lease"))] | length' "$repo_root/.claude/settings.json") $(jq '[.permissions[] | select(.effect == "allow" and (.resource | test("force-with-lease")))] | length' "$repo_root/opencode.json")"
 fi
@@ -3525,6 +3542,8 @@ if [ "$have_jq" = 1 ]; then
 #!/bin/sh
 if [ "\$1" = push ]; then
   echo "\$*" >>"\$RS_FIX/push.log"
+  echo push >>"\$RS_FIX/calls.log"
+  if [ -f "\$RS_FIX/term-after-push" ]; then $rs_real_git "\$@"; kill -TERM \$PPID; sleep 1; exit 0; fi
   [ ! -f "\$RS_FIX/kill-push" ] || { kill -9 \$PPID; exit 1; }
   if [ -f "\$RS_FIX/fail-after-push" ]; then $rs_real_git "\$@" && exit 1; fi
   if [ -f "\$RS_FIX/race" ]; then $rs_real_git --git-dir="\$RS_REMOTE" update-ref refs/heads/child "\$(cat "\$RS_FIX/race")"; fi
@@ -3544,6 +3563,7 @@ for arg in "$@"; do
 done
 case "$*" in
   "pr comment"*)
+    echo comment >>"$RS_FIX/calls.log"
     [ ! -f "$RS_FIX/fail-comment" ] || { rm -f "$RS_FIX/fail-comment"; exit 1; }
     prev=
     for arg in "$@"; do
@@ -3555,6 +3575,7 @@ case "$*" in
     done
     ;;
   "pr edit"*)
+    echo edit >>"$RS_FIX/calls.log"
     [ ! -f "$RS_FIX/fail-edit" ] || { rm -f "$RS_FIX/fail-edit"; exit 1; }
     echo "$*" >>"$RS_FIX/edits.log"
     jq '.baseRefName = "main"' "$RS_FIX/pr.json" >"$RS_FIX/pr.tmp" && mv "$RS_FIX/pr.tmp" "$RS_FIX/pr.json"
@@ -3565,12 +3586,14 @@ case "$*" in
   "api --paginate repos/{owner}/{repo}/pulls/8/commits"*) echo '[{"commit":{"committer":{"date":"2026-12-05T00:00:00Z"}}}]' | jq -r "$filter" ;;
   "api --paginate repos/{owner}/{repo}/pulls/8/reviews"*) echo '[]' | jq -r "$filter" ;;
   "api --paginate repos/{owner}/{repo}/issues/8/timeline"*) true ;;
+  "run list"*"--commit"*) echo runcheck >>"$RS_FIX/calls.log"; cat "$RS_FIX/commit-runs" 2>/dev/null || echo 1 ;;
   "run list"*) jq -r "$filter" "$RS_FIX/runs.json" ;;
   "run view"*) jq -r "$filter" "$RS_FIX/jobs.json" ;;
   *) exit 1 ;;
 esac
 SH
   chmod +x "$rs_fake/gh"
+  export FLOW_RESTACK_RUN_POLLS=2 FLOW_RESTACK_RUN_SLEEP=0
 
   # rs_setup <tag> [flag...]: a parent change squash-merged into main, a child branch of two commits
   # (c1: a text file and a binary file; c2: a text file and an edit of a file the parent added).
@@ -3719,7 +3742,8 @@ SH
   check "restack: the comment carries the approved Code gate" 1 "$(grep -c 'Code: ' "$rs_fix/posted.log")"
   check "restack: none for an unapproved gate (Tests)" 0 "$(grep -c 'Tests: ' "$rs_fix/posted.log")"
   check "restack: the resume file is gone after the run" "nofile" "$([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
-  check "restack: the comment is posted before the retarget" "comment edit" "$(grep -oE 'pr (comment|edit)' "$rs_fix/gh.log" | sed 's/pr //' | paste -sd' ' -)"
+  check "restack FR4: the retarget comes before the push, then the CI-run check, then the comment" "edit push runcheck comment" "$(paste -sd' ' "$rs_fix/calls.log")"
+  check "restack FR4: the CI-run check names the branch and the new head" 1 "$(grep -cF "run list --branch child --commit $(rs_head)" "$rs_fix/gh.log")"
   check "restack: the state file is not written" "change: child issue: 9 gates: spec tests code delegation: $rs_deleg" "$(paste -sd' ' "$rs_state")"
 
   # --- restack: the proof refuses what changed the own diff; nothing is pushed or posted.
@@ -3752,25 +3776,49 @@ SH
   rs_setup race
   printf '%s\n' "$rs_c1" >"$rs_fix/race"
   check "restack lease rejected: exit" 1 "$(rs_run "$rs_pold")"
-  check "restack lease rejected resets to the old head, tree clean" "1 0 0 old 0 moved nofile" "$(rs_untouched)"
+  check "restack lease rejected resets to the old head, tree clean" "1 0 1 old 0 moved nofile" "$(rs_untouched)"
   check "restack lease rejected: origin keeps what the other writer pushed" "$rs_c1" "$(rs_origin_child)"
   check "restack lease rejected says so" 1 "$(rs_out | grep -c 'push was rejected')"
 
-  # A failed pr edit after the push: the re-run finishes without a second push or a duplicate comment.
-  rs_setup resume
+  # FR4: a failed retarget is before the push: reset, nothing pushed, a re-run starts from the start.
+  rs_setup editfail
   : >"$rs_fix/fail-edit"
-  check "restack failed pr edit: exit" 1 "$(rs_run "$rs_pold")"
-  check "restack failed pr edit: the comment and one push are done" "1 1" "$(rs_count . push.log) $(rs_count 'Restack:' posted.log)"
-  check "restack failed pr edit: the resume file stays" "file" "$([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
+  check "restack failed pr edit (before the push): exit" 1 "$(rs_run "$rs_pold")"
+  check "restack failed pr edit (before the push): reset, nothing pushed or posted" "$RS_UNTOUCHED" "$(rs_untouched)"
+  check "restack failed pr edit (before the push): re-run finishes with one push and one comment" "0 1 1" "$(rs_run "$rs_pold") $(rs_count . push.log) $(rs_count 'Restack:' posted.log)"
+
+  # FR4: no CI run for the new head: everything is done, exit 1 with the next step, the wait is bounded.
+  rs_setup norun
+  echo 0 >"$rs_fix/commit-runs"
+  check "restack FR4: no CI run for the new head: exit 1" 1 "$(rs_run "$rs_pold")"
+  check "restack FR4: no CI run: says so and the next step" 1 "$(rs_out | grep -c 'no CI run exists for .* Do not run restack again. Close and reopen PR #8')"
+  check "restack FR4: no CI run: pushed once, commented once, retargeted once, resume file gone" "1 1 1 nofile" "$(rs_count . push.log) $(rs_count 'Restack:' posted.log) $(rs_count . edits.log) $([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
+  check "restack FR4: no CI run: the wait is bounded (2 polls)" 2 "$(rs_count runcheck calls.log)"
+
+  # FR5: an interrupt after the remote took the ref keeps the rebased head and the resume file; a re-run finishes.
+  rs_setup term
+  : >"$rs_fix/term-after-push"
+  check "restack FR5: TERM after the push: exit 130" 130 "$(rs_run "$rs_pold")"
+  check "restack FR5: TERM after the push: rebased head kept, origin has it, resume file kept, no comment" "moved yes file 0" "$([ "$(rs_head)" = "$rs_c2" ] && echo old || echo moved) $([ "$(rs_origin_child)" = "$(rs_head)" ] && echo yes || echo no) $([ -e "$(rs_resume_file)" ] && echo file || echo nofile) $(rs_count 'Restack:' posted.log)"
+  rm -f "$rs_fix/term-after-push"
+  check "restack FR5: the re-run with the same argument finishes: exit" 0 "$(rs_run "$rs_pold")"
+  check "restack FR5: the re-run: one push in all, one comment, resume file gone" "1 1 nofile" "$(rs_count . push.log) $(rs_count 'Restack:' posted.log) $([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
+
+  # A failed comment after the push: the re-run finishes without a second push or a duplicate comment.
+  rs_setup resume
+  : >"$rs_fix/fail-comment"
+  check "restack failed comment (resume): exit" 1 "$(rs_run "$rs_pold")"
+  check "restack failed comment (resume): the push is done, no comment" "1 0" "$(rs_count . push.log) $(rs_count 'Restack:' posted.log)"
+  check "restack failed comment (resume): the resume file stays" "file" "$([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
   check "restack resume file lives under git rev-parse --git-path" "1 file" "$(find "$rs/.git" -name 'restack-resume-child' | wc -l | tr -d ' ') $([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
   resumed_head=$(rs_head)
   check "restack resume refuses a different argument" 1 "$(rs_run "$rs_c1")"
   check "restack resume refuses a different argument: why" 1 "$(rs_out | grep -c 'unfinished')"
-  check "restack resume refusal changes nothing" "$resumed_head 1 1" "$(rs_head) $(rs_count . push.log) $(rs_count 'Restack:' posted.log)"
-  check "restack failed pr edit then re-run finishes: exit" 0 "$(rs_run "$rs_pold")"
-  check "restack failed pr edit then re-run finishes without a second push" 1 "$(rs_count . push.log)"
-  check "restack failed pr edit then re-run: no duplicate comment" 1 "$(rs_count 'Restack:' posted.log)"
-  check "restack failed pr edit then re-run: the retarget is done" "pr edit 8 --base main" "$(rs_log edits.log)"
+  check "restack resume refusal changes nothing" "$resumed_head 1 0" "$(rs_head) $(rs_count . push.log) $(rs_count 'Restack:' posted.log)"
+  check "restack failed comment then re-run finishes: exit" 0 "$(rs_run "$rs_pold")"
+  check "restack failed comment then re-run finishes without a second push" 1 "$(rs_count . push.log)"
+  check "restack failed comment then re-run: one comment" 1 "$(rs_count 'Restack:' posted.log)"
+  check "restack failed comment then re-run: the retarget was done before the push, once" "pr edit 8 --base main" "$(rs_log edits.log)"
   check "restack resume: the resume file is removed at the end" "nofile" "$([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
   check "restack resume: the head is unchanged" "$resumed_head" "$(rs_head)"
 
@@ -3778,13 +3826,13 @@ SH
   rs_setup resume2
   : >"$rs_fix/fail-comment"
   check "restack failed comment: exit" 1 "$(rs_run "$rs_pold")"
-  check "restack failed comment: pushed, no comment, no edit" "1 0 0" "$(rs_count . push.log) $(rs_count 'Restack:' posted.log) $(rs_count . edits.log)"
+  check "restack failed comment: pushed, no comment, one edit (before the push)" "1 0 1" "$(rs_count . push.log) $(rs_count 'Restack:' posted.log) $(rs_count . edits.log)"
   check "restack failed comment then re-run: exit" 0 "$(rs_run "$rs_pold")"
-  check "restack failed comment then re-run: one push, one comment, one edit" "1 1 1" "$(rs_count . push.log) $(rs_count 'Restack:' posted.log) $(rs_count . edits.log)"
+  check "restack failed comment then re-run: one push, one comment, the edit not repeated" "1 1 1" "$(rs_count . push.log) $(rs_count 'Restack:' posted.log) $(rs_count . edits.log)"
 
   # A resume file with origin at a third head is refused and nothing changes.
   rs_setup third
-  : >"$rs_fix/fail-edit"
+  : >"$rs_fix/fail-comment"
   rs_run "$rs_pold" >/dev/null
   third_head=$(rs_head)
   git -C "$rs_remote" update-ref refs/heads/child "$rs_c1"
@@ -3800,13 +3848,13 @@ SH
   check "restack kill before the push leaves the rebased branch and the file" "moved file same" "$([ "$(rs_head)" = "$rs_c2" ] && echo old || echo moved) $([ -e "$(rs_resume_file)" ] && echo file || echo nofile) $([ "$(rs_origin_child)" = "$rs_c2" ] && echo same || echo moved)"
   rm -f "$rs_fix/kill-push"
   check "restack re-run after a kill before the push resets and removes the resume file: exit" 0 "$(rs_run "$rs_pold")"
-  check "restack re-run after a kill before the push resets and removes the resume file" "$RS_UNTOUCHED" "$(rs_untouched | sed 's/^[0-9]* /0 /')"
+  check "restack re-run after a kill before the push resets and removes the resume file" "0 0 1 old 0 same nofile" "$(rs_untouched | sed 's/^[0-9]* /0 /')"
   check "restack re-run after a kill says to run it again" 1 "$(rs_out | grep -c 'Run restack')"
   check "restack after the reset runs from the start and pushes once" "0 1" "$(rs_run "$rs_pold") $(rs_count 'force-with-lease=child:' push.log | awk '{ print $1 - 1 }')"
 
   # F2: the file records the rebased head; a later commit on top of it is not carried by a resume.
   rs_setup later
-  : >"$rs_fix/fail-edit"
+  : >"$rs_fix/fail-comment"
   rs_run "$rs_pold" >/dev/null
   echo later >"$rs/later.txt"
   git -C "$rs" add later.txt
@@ -3815,7 +3863,7 @@ SH
   later_head=$(rs_head)
   check "restack resume with a later pushed commit refused: exit" 1 "$(rs_run "$rs_pold")"
   check "restack resume with a later pushed commit refused: why" 1 "$(rs_out | grep -c 'not the rebased head recorded')"
-  check "restack resume with a later pushed commit: no second comment, head and file kept" "1 $later_head file" "$(rs_count 'Restack:' posted.log) $(rs_head) $([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
+  check "restack resume with a later pushed commit: no comment is added, head and file kept" "0 $later_head file" "$(rs_count 'Restack:' posted.log) $(rs_head) $([ -e "$(rs_resume_file)" ] && echo file || echo nofile)"
   rs_setup laterlocal
   : >"$rs_fix/kill-push"
   rs_run "$rs_pold" >/dev/null

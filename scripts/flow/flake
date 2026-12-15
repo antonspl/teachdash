@@ -40,11 +40,17 @@ read_gh() {
 
 tab=$'\t'
 
-# Extracts the failed tests of a Gradle log as `<Class>.<method>` lines (the simple class name).
+# Reduces a test name to [A-Za-z0-9_.$ -]: other characters (a display name starts with `[` here) become a space.
+reduce_name() {
+  tr -c 'A-Za-z0-9_.$ \n-' ' ' | tr -s ' ' | sed -E 's/^ //; s/ +$//' | cut -c1-150
+}
+
+# Extracts the failed tests of a Gradle log as `<Class>.<name>` lines (the simple class name, the
+# reduced display name: everything Gradle prints between `<Class> > ` and ` FAILED`).
 failed_tests() {
   sed -E "s/^[^${tab}]*${tab}[^${tab}]*${tab}[^ ]* //" |
-    sed -nE 's/^([A-Za-z0-9_.$]+) > ([A-Za-z0-9_$]+)[^ ]*.* FAILED$/\1 \2/p' |
-    awk '{ n = split($1, p, "."); print p[n] "." $2 }' | sort -u
+    sed -nE "s/^([A-Za-z0-9_.\$]+) > (.+) FAILED\$/\\1${tab}\\2/p" |
+    awk -F'\t' '{ n = split($1, p, "."); print p[n] "." $2 }' | reduce_name | sed -E 's/^([^. ]+)\. /\1./' | sort -u
 }
 
 read_gh "the pull request" pr view "$pr" --json headRefOid,headRefName
@@ -79,7 +85,7 @@ log=$out
 tests=$(failed_tests <<<"$log")
 [ -n "$tests" ] || die "no failed test found in the log of run $run"
 [ "$(wc -l <<<"$tests" | tr -d ' ')" -eq 1 ] || die "several tests failed ($(tr '\n' ' ' <<<"$tests")): not a single flake"
-name=$(printf '%s' "$tests" | tr -cd 'A-Za-z0-9_.$ -')
+name=$tests
 class=${name%%.*}
 
 read_gh "the PR diff" pr diff "$pr" --name-only
@@ -104,7 +110,7 @@ find_issue() {
 
 # Excerpt: the failing line and what follows, without backticks or control characters.
 excerpt=$(printf '%s\n' "$log" | sed -E "s/^[^${tab}]*${tab}[^${tab}]*${tab}[^ ]* //" | tr -d '\000-\010\013-\037`' |
-  awk -v n="${name#*.}" 'index($0, n) { on = 1 } on && c < 30 { print substr($0, 1, 300); c++ }')
+  awk -v n="$class > " 'index($0, n) { on = 1 } on && c < 30 { print substr($0, 1, 300); c++ }')
 body=$work/body.md
 {
   printf 'CI run %s of PR #%s (head %s) failed in the Test step.\n\n' "$run" "$pr" "${head:0:7}"
