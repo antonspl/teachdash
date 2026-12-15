@@ -8,7 +8,7 @@ import {
   within,
 } from '@testing-library/react'
 import i18next from 'i18next'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, type ReactNode } from 'react'
 import {
   MemoryRouter,
   useLocation,
@@ -35,6 +35,18 @@ vi.mock('../ui/overlayPosition', async (importActual) => ({
   ...(await importActual<typeof import('../ui/overlayPosition')>()),
   watchOverlayPosition: () => () => {},
 }))
+
+// The item limit as the page reads it: a test lowers it to reach "a part meanwhile at the limit".
+const itemLimit = vi.hoisted(() => ({ value: 50 }))
+vi.mock('../api/items', async (importActual) => ({
+  ...(await importActual<typeof import('../api/items')>()),
+  get ITEM_LIMIT() {
+    return itemLimit.value
+  },
+}))
+afterEach(() => {
+  itemLimit.value = 50
+})
 
 const fetchMock = vi.fn()
 const scrollIntoView = vi.fn()
@@ -2415,7 +2427,15 @@ type DraftPayload = { value: string }
 const draftLangs: string[] = []
 // The `errors` the Editor was given, one entry per render.
 const draftErrors: PayloadErrors[] = []
+// The draft rows and the saved rows in the DOM after each commit that re-rendered the Editor.
+const commitRows: { draft: number; saved: number }[] = []
 function DraftEditor({ payload, onChange, errors }: EditorProps<DraftPayload>) {
+  useLayoutEffect(() => {
+    commitRows.push({
+      draft: document.querySelectorAll('[data-draft-row]').length,
+      saved: document.querySelectorAll('[data-item-id]').length,
+    })
+  })
   useEffect(() => {
     draftErrors.push(errors)
   })
@@ -3027,6 +3047,7 @@ test('[web-content-items/R16-S2] A 201 appends the item, selects it and focuses 
   fireEvent.click(saveBtn())
 
   // then the draft row has become the saved row, the third and selected, the count reads 3
+  await waitFor(() => expect(seen.location?.search).toBe('?item=n1'))
   await waitFor(() => expect(draftRows()).toHaveLength(0))
   const rows = await rowsOfPart('Vocabulary')
   expect(rows).toHaveLength(3)
@@ -4307,4 +4328,123 @@ test('[web-content-items/R16-S10] D29 A row press while the first Save runs asks
   await noQuestion()
   await gate.release()
   await waitFor(() => expect(seen.location?.search).toBe('?item=n1'))
+})
+
+test('[web-content-items/R15-S4] D27 A confirmed discard at the item limit keeps the draft and shows the limit banner', async () => {
+  // given a draft open in "Vocabulary", the picker of "Dialogues" (1 item) opened, the draft
+  // typed, a "Stub draft" pick asked "Discard changes?", and "Dialogues" then at its limit
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  await rowsOfPart('Dialogues')
+  fireEvent.click(addItem('Dialogues'))
+  fillDraft()
+  fireEvent.click(pickerEntry(/Stub draft/))
+  await screen.findByRole('dialog')
+  asked()
+  itemLimit.value = 1
+
+  // when the teacher confirms "Discard changes"
+  answerAsk(en.items.discard.confirm)
+  await noQuestion()
+
+  // then the typed draft is kept (values, address, row), no second draft opens, and the
+  // picker of "Dialogues" is open again with the limit banner
+  expect(titleField().value).toBe('Intro')
+  expect(valueField().value).toBe('x')
+  expect(seen.location?.search).toBe('?item=new')
+  expect(draftRows()).toHaveLength(1)
+  console.log(
+    'DBG',
+    seen.location?.search,
+    draftRows().length,
+    !!screen.queryByRole('list', { name: en.items.picker.label }),
+    titleField().value,
+    partItem('Dialogues').textContent,
+  )
+  const panel = await screen.findByRole('list', { name: en.items.picker.label })
+  await waitFor(() =>
+    expect(within(panel.parentElement!).getByRole('alert').textContent).toBe(
+      en.errors.ITEM_LIMIT_REACHED,
+    ),
+  )
+})
+
+test('[web-content-items/R15-S1] A draft opened after a failed Save of an untouched draft has no errors', async () => {
+  // given an untouched draft whose Save answered 500
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  routeMethod('POST', () => problem(500, 'INTERNAL'))
+  fireEvent.click(saveBtn())
+  const banner = await within(editorPane()).findByRole('alert')
+  expect(banner.textContent).toBe(en.errors.generic)
+  await waitFor(() => expect(saveBtn().disabled).toBe(false))
+
+  // when "Add item" of "Dialogues" picks "Stub draft" (no question, the draft is untouched)
+  fireEvent.click(addItem('Dialogues'))
+  fireEvent.click(pickerEntry(/Stub draft/))
+
+  // then the new draft shows no banner
+  await waitFor(() =>
+    expect(
+      within(editorPane()).getByText('New item in “Dialogues”'),
+    ).toBeTruthy(),
+  )
+  expect(within(editorPane()).queryByRole('alert')).toBeNull()
+})
+
+test('[web-content-items/R16-S4] No draft row stands beside the created row in any render after the 201', async () => {
+  // given the draft Save held
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fillDraft()
+  const gate = held(() => json(createdDraft(), 201))
+  routeMethod('POST', gate.route)
+  fireEvent.click(saveBtn())
+  await waitFor(() => expect(bodies('POST')).toHaveLength(1))
+  commitRows.length = 0
+
+  // when the 201 arrives
+  await gate.release()
+  await waitFor(() => expect(seen.location?.search).toBe('?item=n1'))
+  await act(() => Promise.resolve())
+
+  // then the draft row and the created row were never rendered together
+  expect(commitRows.length).toBeGreaterThan(0)
+  expect(commitRows.filter((rows) => rows.draft > 0 && rows.saved > 3)).toEqual(
+    [],
+  )
+  expect(draftRows()).toHaveLength(0)
+})
+
+test('[web-content-items/R17-S10] D30 The gone state of a draft keeps the draft head and the draft preview line', async () => {
+  // given a draft open in "Words" with typed values, its first Save answered 404
+  await wordsDraft(() => 'partGone')
+  routeMethod('POST', () => problem(404))
+  fireEvent.click(saveBtn())
+  const close = await within(editorPane()).findByRole('button', {
+    name: en.items.editor.gone.close,
+  })
+  await waitFor(() => expect(document.activeElement).toBe(close))
+
+  // then the head is the type's full name with "New item in", no position and no word
+  // buttons, and the preview is the draft's muted line, not the empty saved preview
+  const pane = editorPane()
+  expect(within(pane).getByRole('heading', { level: 2 }).textContent).toBe(
+    'Stub draft',
+  )
+  expect(within(pane).getByText('New item in “Words”')).toBeTruthy()
+  expect(within(pane).queryByText(/^Item \d+ of \d+/)).toBeNull()
+  for (const word of ['Up', 'Down', 'Delete']) {
+    expect(
+      within(pane).queryByRole('button', { name: new RegExp(`^${word}`) }),
+    ).toBeNull()
+  }
+  expect(
+    within(pane).getByText('Appears here after you save the item.'),
+  ).toBeTruthy()
+  expect(titleField().value).toBe('Intro')
+  expect(valueField().value).toBe('x')
 })
