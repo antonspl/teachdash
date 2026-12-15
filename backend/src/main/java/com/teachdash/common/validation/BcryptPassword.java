@@ -12,12 +12,11 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 import jakarta.validation.Constraint;
 import jakarta.validation.Payload;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
 
-/** A new password: not blank, at least 8 characters, at most 72 bytes (bcrypt's limit). */
+/** A new password: not blank, at least 8 code points, at most 72 bytes (bcrypt's limit). */
 @Documented
 @NotBlank
-@Size(min = 8)
+@MinCodePoints(8)
 @MaxUtf8Bytes(BcryptPassword.MAX_BYTES)
 @Constraint(validatedBy = {})
 @Target({ FIELD, PARAMETER, RECORD_COMPONENT })
