@@ -903,6 +903,56 @@ async function typeAnswer(page: Page) {
 const banner = (page: Page, text: string) =>
   form(page).getByRole('alert').filter({ hasText: text })
 
+// A mouse click on Send as Safari handles it: the button takes no focus, the click lands on
+// the page region (`main`, tabindex -1). Chromium would focus the button, so the press is
+// shaped the same way in every browser.
+async function clickSendLikeSafari(page: Page) {
+  await sendButton(page).evaluate((button) => {
+    button.addEventListener('mousedown', (event) => {
+      event.preventDefault()
+      document.querySelector('main')?.focus()
+    })
+  })
+  await sendButton(page).click()
+}
+
+test('[web-student-content/R4-S7] A mouse click on Send returns focus to Send after a 200', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const { seed, itemId } = await stubbed(page, playwright, baseURL)
+  await openLesson(page, seed)
+  await page.route(ANSWER_PUT, (route) => route.fulfill(okPut(itemId)))
+  await page.route(ANSWERS, (route) =>
+    route.fulfill({ json: [entry(itemId, { result: 'correct' })] }),
+  )
+  await typeAnswer(page)
+  await clickSendLikeSafari(page)
+  await expect(resultWord(page, en.studentLesson.result.correct)).toBeVisible()
+  await expect(sendButton(page)).toBeFocused()
+})
+
+test('[web-student-content/R4-S10] A mouse click on Send focuses the first invalid input after a 400', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const { seed } = await stubbed(page, playwright, baseURL)
+  await openLesson(page, seed)
+  await page.route(ANSWER_PUT, (route) =>
+    route.fulfill(
+      problem(400, 'VALIDATION_FAILED', {
+        errors: [{ field: 'answer[1]', code: 'TOO_LONG' }],
+      }),
+    ),
+  )
+  await typeAnswer(page)
+  await clickSendLikeSafari(page)
+  await expect(gap(page, 2)).toHaveAttribute('aria-invalid', 'true')
+  await expect(gap(page, 2)).toBeFocused()
+})
+
 test('[web-student-content/R4-S9] The re-read fails after a 200: the result of the PUT alone with a Try again that works', async ({
   page,
   playwright,

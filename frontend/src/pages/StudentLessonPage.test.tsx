@@ -1043,6 +1043,28 @@ test('[web-student-content/R4-S7] Nothing is restored when the student moved foc
   expect(document.activeElement).toBe(other)
 })
 
+test('[web-student-content/R4-S7] Focus on a tabindex -1 ancestor of the form at the end still restores focus to Send', async () => {
+  // given a send held, as after a mouse click in Safari (focus on a region, not a control)
+  const held = pending()
+  backend(lesson, { [PUT_I3]: () => held.promise as unknown as Response })
+  const { container } = open()
+  await ready()
+  const form = container.querySelectorAll('form')[1]
+  const button = within(form).getByRole('button', { name: 'Send' })
+  const region = container
+  region.tabIndex = -1
+  region.focus()
+  fireEvent.submit(form)
+  await waitFor(() => expect(puts()).toHaveLength(1))
+  region.focus()
+
+  // when it ends
+  held.finish(Response.json({ itemId: 'i3', result: 'wrong' }))
+
+  // then focus is on "Send"
+  await waitFor(() => expect(document.activeElement).toBe(button))
+})
+
 test('[web-student-content/R4-S8] After a result the View stays editable and a new send replaces the answer', async () => {
   // given a stored wrong answer
   let stored = [

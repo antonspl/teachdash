@@ -104,11 +104,14 @@ export function AnswerFrame({
   useLayoutEffect(() => {
     if (restore === 0) return
     const now = document.activeElement
-    const free =
-      now === null ||
-      now === document.body ||
-      form.current?.contains(now) === true
-    if (!free) return
+    // Only a focus move to another control counts. `<body>` and an ancestor of the form
+    // do not: Safari puts focus on `main` (tabindex -1) after a mouse click on "Send".
+    const elsewhere =
+      now !== null &&
+      now !== document.body &&
+      form.current?.contains(now) !== true &&
+      !now.contains(form.current)
+    if (elsewhere) return
     if (unitFocus.current) {
       unitFocus.current = false
       const invalid = form.current?.querySelector<HTMLElement>(
