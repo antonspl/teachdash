@@ -2,9 +2,10 @@
 
 ### Requirement: R26 A failure Spring wraps or answers itself returns the coded 500
 A failure that reaches the servlet filter as a `ServletException`, and a failed write of a
-response body, SHALL be answered with status 500, code `INTERNAL_ERROR` and no `detail`
-or internal details. Every response with status 500 SHALL carry that code; other 5xx
-statuses keep their status-name code.
+response body before the response is committed, SHALL be answered with status 500, code
+`INTERNAL_ERROR` and no `detail` or internal details. Every 500 built by the API exception
+handler or `LastResortErrorFilter` carries that code; other 5xx statuses keep their
+status-name code. Error pages answered through `/error` are not covered.
 
 #### Scenario: accounts/R26-S1 A wrapped failure returns the coded error
 - **GIVEN** an endpoint whose exception handler fails itself, so the servlet wraps the failure in a `ServletException`
@@ -17,12 +18,12 @@ statuses keep their status-name code.
 - **THEN** the response is 500 with code `INTERNAL_ERROR` and no internal details in the body, and no `detail` property
 
 ### Requirement: R27 The session check runs after the CSRF check
-`SessionRevocationFilter` SHALL run after `CsrfFilter`. Its 500 response MUST carry the
+The session check SHALL run after the CSRF check. Its 500 response MUST carry the
 security headers, and a POST, PUT, PATCH or DELETE without a valid CSRF token MUST be
 refused with 403 `CSRF_INVALID` before any user lookup.
 
 #### Scenario: accounts/R27-S1 The session check's 500 carries the security headers
-- **GIVEN** a request with a session
+- **GIVEN** a GET request with a session
 - **WHEN** the user lookup fails during the session check
 - **THEN** the response is 500 with code `INTERNAL_ERROR` and carries the security headers (`X-Content-Type-Options` and `X-Frame-Options`)
 
@@ -33,9 +34,9 @@ refused with 403 `CSRF_INVALID` before any user lookup.
 
 ### Requirement: R28 A new password has at least 8 code points
 A new password SHALL have at least 8 Unicode code points and at most 72 UTF-8 bytes. This
-applies wherever a new password is set: setting it through a link, changing it in the
-profile, joining through a join link, and the admin password from the environment. A
-shorter password MUST be rejected with 400 `VALIDATION_FAILED` and field code `TOO_SHORT`.
+applies wherever a user sets a new password: through a link, in the profile, or when
+joining through a join link. A shorter password MUST be rejected with 400
+`VALIDATION_FAILED` and field code `TOO_SHORT`.
 
 #### Scenario: accounts/R28-S1 Four emoji are too short
 - **GIVEN** an unused set-password link
@@ -51,3 +52,8 @@ shorter password MUST be rejected with 400 `VALIDATION_FAILED` and field code `T
 - **GIVEN** a logged-in teacher with the password "old-password-1"
 - **WHEN** the teacher changes the password to 8 Cyrillic letters (16 bytes)
 - **THEN** the response is 200 and the teacher logs in with the new password
+
+#### Scenario: accounts/R28-S4 A short emoji password on a join link is refused
+- **GIVEN** a valid student join link
+- **WHEN** a visitor joins with a password of 4 emoji (8 UTF-16 units, 4 code points)
+- **THEN** the response is 400 with code `VALIDATION_FAILED` and field code `TOO_SHORT` for the password, and no account is created
