@@ -176,7 +176,7 @@ stopped). It does not reread earlier phases' diffs.
   change's branch. It is for a stacked change (`change-start <name> <issue> --base <parent-branch>`)
   after its parent landed on `main`: it rebases onto `origin/main`, proves the branch's own
   diff is unchanged, retargets the PR to `main`, pushes with `--force-with-lease=<branch>:<exact old head>` (own branch
-  only, never `main`, never plain `--force`), checks that a CI run exists for the new head and posts a `Restack:` comment that carries the
+  only, never `main`, never plain `--force`; a rejected push restores the PR's original base), checks that a CI run exists for the new head and posts a `Restack:` comment that carries the
   gate approvals to the new hashes (no new gate request). If it is interrupted, run it again with the same argument.
   The state file key `base: <parent-branch>` makes `pr-draft` open the PR against the parent;
   the main agent sets `base: main` after a restack. Orchestrators never run `restack`. It works only when the parent did not move after the child branched (stack only on a parent whose code gate is final); a moved parent needs the engineer and `restack` refuses. Any
