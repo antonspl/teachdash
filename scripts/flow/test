@@ -2650,6 +2650,18 @@ rc=0" "$out"
   check "F13: a test change between S and a single remaining link is refused" 1 "$(gc_has 'FAIL tests union .*gap in the chain: test files change between the last approval end' "$out")"
   check "F13: the gate does not pass" 0 "$(gc_has 'gate-check tests: PASSED' "$out")"
 
+  # F15: two same-start requests that begin before S (S follows test commits) leave one link; the S gap is not read.
+  wf_reset
+  f15_s=$(wf_newtest s)
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" "approved: tests: approved ${gc_base:0:7}..${f15_s:0:7} 2026-12-01" >"$gc_state"
+  f15_x1=$(wf_newtest p)
+  f15_x2=$(wf_newtest q)
+  wf_requests "$(wf_range "$wf_s0" "$f15_x1")" "$(wf_range "$wf_s0" "$f15_x2")"
+  gc_report reviewer 1 "$(wf_range "$wf_s0" "$f15_x2")" 'Red: 3 failing, all new' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "F15: requests that start before S are not refused for a gap" 0 "$(gc_has 'gap in the chain' "$out")"
+  check "F15: the gate passes" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+
   # F3: a chain link without a report round is refused (S..X1 was never reviewed).
   wf_reset
   wf_foo t1 >"$gc/backend/src/test/FooTest.java"
