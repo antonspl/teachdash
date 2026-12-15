@@ -53,6 +53,8 @@ Each is "decided by the main agent on the engineer's delegation". D20 is also a 
 - **D29 A row press while the first Save runs [frontend-implementer-3 doubt; code phase, decided by the main agent on the engineer's delegation].** R16-S10 (first run) says a row of another part opens no dialog; R16-S11 says a row press while the `POST` is held asks "Discard changes?". Choice: R16-S11 governs every row press (the draft counts as unsaved until the 201); R16-S10's "no dialog or picker" holds for "Add item", "Up" and "Delete" of a part head. The R16-S10 wording is listed in "Decisions to check", not edited after the spec gate. Undo: no dialog on a row of another part.
 - **D30 Head and preview of a draft in the gone state [bug hunt F4, Q1; code phase, decided by the main agent on the engineer's delegation].** Options: A the draft head (the type's full name, "New item in <part>", no Up, Down or Delete) and the draft preview line stay, with the gone banner of R8-S19; B the saved-item head "Item N of N" and the empty preview. Choice: A (what the pane showed before; a draft has no position). Undo: B.
 
+- **D31 Added wait in the existing R16-S2 test [code phase, bug-hunt F3 fix, run decision on the engineer's delegation].** The F3 fix removes the draft row one render earlier, so `LessonPage.test.tsx` R16-S2 gains one `waitFor` that the address is `?item=n1` before the existing draft-row wait; no assertion is dropped and the THEN is unchanged. A fresh `reviewer` checked the test diff against the scenario. Undo: remove the added wait.
+
 Open points left: none. A draft whose part is deleted by the part's own delete dialog goes with it with no question (D22).
 
 ## Research
