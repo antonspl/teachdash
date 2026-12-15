@@ -8,6 +8,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.teachdash.common.validation.MaxUtf8Bytes;
+import com.teachdash.common.validation.MinCodePoints;
 import com.teachdash.common.validation.NotBlankIfPresent;
 import com.teachdash.languages.api.validation.ContentLanguage;
 import com.teachdash.languages.api.validation.NativeLanguage;
@@ -45,6 +46,9 @@ public final class FieldErrorCodes {
 		}
 		if (constraint == Size.class) {
 			return isShorterThanMin(violation) ? TOO_SHORT : TOO_LONG;
+		}
+		if (constraint == MinCodePoints.class) {
+			return TOO_SHORT;
 		}
 		if (constraint == MaxUtf8Bytes.class) {
 			return TOO_LONG;

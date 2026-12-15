@@ -16,8 +16,8 @@
 
 - [x] 3.1 Catch `ServletException` in `LastResortErrorFilter` (design D1) and answer the coded 500 in `handleExceptionInternal` for every status-500 response without `detail` and log it at error level (design D2); verify R26 tests pass
 - [x] 3.2 Anchor `SessionRevocationFilter` after `CsrfFilter` in `SecurityConfig` (design D3) and state the 403-before-401 consequence in a code comment only if non-obvious (design D4); verify R27 tests and the accounts R4 and R6 tests pass
-- [ ] 3.3 Add `@MinCodePoints` and its validator, use it in `BcryptPassword` in place of `@Size(min = 8)`, and map its violation to `TOO_SHORT` (design D5); verify R28 tests and the existing R7-S5 and join tests pass
-- [ ] 3.4 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
+- [x] 3.3 Add `@MinCodePoints` and its validator, use it in `BcryptPassword` in place of `@Size(min = 8)`, and map its violation to `TOO_SHORT` (design D5); verify R28 tests and the existing R7-S5 and join tests pass
+- [x] 3.4 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## Workflow follow-up
 
