@@ -41,13 +41,18 @@ function placeFields(failure: ApiError): SaveErrors | undefined {
 // client runs instead. Field errors go to their controls; otherwise the banner reads
 // "Some of the entered values are not valid." for a 400 `VALIDATION_FAILED` (a bare `payload`
 // or `version`), "The request could not be understood." for `MALFORMED_REQUEST`, and the
-// generic message for every other answer and a network error (R8-S14). No error is found on
+// generic message for every other answer and a network error (R8-S14); a 409
+// `ITEM_LIMIT_REACHED` (the first Save of a draft in a full part) reads "You have reached the
+// item limit for this part.". No error is found on
 // the client: blank and long values go to the backend as typed (M18).
 export function saveErrorsFor(failure: unknown): SaveErrors | undefined {
   if (failure instanceof ApiError && failure.status === 401) return undefined
   if (failure instanceof ApiError) {
     const placed = placeFields(failure)
     if (placed) return placed
+    if (failure.status === 409 && failure.code === 'ITEM_LIMIT_REACHED') {
+      return { payload: NO_PAYLOAD_ERRORS, banner: 'errors.ITEM_LIMIT_REACHED' }
+    }
     if (
       failure.status === 400 &&
       (failure.code === 'VALIDATION_FAILED' ||

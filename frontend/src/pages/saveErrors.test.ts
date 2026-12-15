@@ -66,6 +66,17 @@ test('Errors that name no shown field, or a title code with no message, are the 
   })
 })
 
+test('A 409 ITEM_LIMIT_REACHED shows the limit banner, any other 409 the generic one', () => {
+  expect(saveErrorsFor(failed(409, 'ITEM_LIMIT_REACHED'))).toEqual({
+    payload: {},
+    banner: 'errors.ITEM_LIMIT_REACHED',
+  })
+  expect(saveErrorsFor(failed(409, 'VERSION_CONFLICT'))).toEqual({
+    payload: {},
+    banner: 'errors.generic',
+  })
+})
+
 test('5xx, network errors and other codes show the generic banner, and a 401 shows nothing', () => {
   for (const failure of [
     failed(500, 'INTERNAL_ERROR'),

@@ -67,17 +67,22 @@ export async function listItems(
   return body.map(toItem)
 }
 
-// A new item has no title; the backend appends it.
+// The most items a part holds (items R1; the backend answers 409 `ITEM_LIMIT_REACHED` past it).
+export const ITEM_LIMIT = 50
+
+// A new item has no title unless a draft's first Save gives one; the backend appends it. The
+// body carries `title` only when it is not null, so a Theory create stays `{type, payload}`.
 export async function createItem(
   courseId: string,
   lessonId: string,
   partId: string,
   type: string,
   payload: unknown,
+  title: string | null = null,
 ): Promise<Item> {
   const response = await apiRequest(itemsPath(courseId, lessonId, partId), {
     method: 'POST',
-    body: { type, payload },
+    body: title === null ? { type, payload } : { type, payload, title },
   })
   return toItem(await response.json())
 }

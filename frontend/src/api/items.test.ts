@@ -86,6 +86,23 @@ test('an item is created with a POST of the type and the payload and no title', 
   })
 })
 
+test('a create with a null title or none keeps the body {type, payload}, a title is sent as given', async () => {
+  answer(valid, 201)
+  await createItem('c 1', 'l1', 'p2', 'theory', { text: 'x' }, null)
+  expect(JSON.parse(lastCall().body)).toEqual({
+    type: 'theory',
+    payload: { text: 'x' },
+  })
+  expect(Object.keys(JSON.parse(lastCall().body))).toEqual(['type', 'payload'])
+  answer(valid, 201)
+  await createItem('c 1', 'l1', 'p2', 'stub-draft', { value: 'x' }, 'Intro')
+  expect(JSON.parse(lastCall().body)).toEqual({
+    type: 'stub-draft',
+    payload: { value: 'x' },
+    title: 'Intro',
+  })
+})
+
 test('an item is moved with a PATCH of the position and the moved item is returned', async () => {
   answer(valid)
   const moved = await moveItem('c 1', 'l1', 'p2', '7', 3)

@@ -24,6 +24,11 @@
   min-inline-size: 0;
 }
 
+/* The Editor's own region: a node for the error count of the form, no box of its own. */
+.editorRegion {
+  display: contents;
+}
+
 .muted {
   margin: 0;
   color: var(--color-text-muted);
