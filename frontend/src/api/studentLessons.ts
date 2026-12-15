@@ -1,0 +1,166 @@
+import { ApiError, apiRequest } from './client'
+
+// The student's lesson, its stored answers and the send of an answer (web-student-content
+// R3, R4; design.md decisions 1 and 2).
+
+export type LessonItem = {
+  id: string
+  type: string
+  title: string | null
+  content: unknown
+}
+
+export type LessonPart = {
+  id: string
+  title: string
+  items: LessonItem[]
+}
+
+export type StudentLessonView = {
+  id: string
+  title: string
+  parts: LessonPart[]
+}
+
+// One stored answer of an item. `result`, `marks` and `acceptedAnswers` are kept as sent:
+// each type's `AnswerResult` checks its own shapes.
+export type StoredAnswer = {
+  itemId: string
+  result: string
+  answer: unknown
+  submittedAt: string | null
+  itemChanged: boolean
+  acceptedAnswers: unknown
+  marks: unknown
+}
+
+export type SentAnswer = {
+  itemId: string
+  result: string
+  submittedAt: string | null
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function text(value: unknown): string {
+  return typeof value === 'string' || typeof value === 'number'
+    ? String(value)
+    : ''
+}
+
+// An item of an unknown shape is kept (an empty type is an unregistered item), never dropped.
+function readItem(raw: unknown): LessonItem {
+  if (!isRecord(raw)) {
+    return { id: '', type: '', title: null, content: null }
+  }
+  return {
+    id: text(raw.id),
+    type: typeof raw.type === 'string' ? raw.type : '',
+    title: typeof raw.title === 'string' ? raw.title : null,
+    content: raw.content,
+  }
+}
+
+function readPart(raw: unknown): LessonPart {
+  const part = isRecord(raw) ? raw : {}
+  return {
+    id: text(part.id),
+    title: text(part.title),
+    items: Array.isArray(part.items) ? part.items.map(readItem) : [],
+  }
+}
+
+const base = (courseId: string, lessonId: string) =>
+  `student/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}`
+
+// A body that is not an object with a `parts` list throws, so it is never read as an empty
+// lesson.
+export async function getLesson(
+  courseId: string,
+  lessonId: string,
+  signal?: AbortSignal,
+): Promise<StudentLessonView> {
+  const response = await apiRequest(base(courseId, lessonId), { signal })
+  const body = (await response.json()) as unknown
+  if (!isRecord(body) || !Array.isArray(body.parts)) {
+    throw new Error('Response is not a lesson')
+  }
+  return {
+    id: text(body.id),
+    title: text(body.title),
+    parts: body.parts.map(readPart),
+  }
+}
+
+// A body that is not a list throws, so it is never read as "no answers".
+export async function listAnswers(
+  courseId: string,
+  lessonId: string,
+  signal?: AbortSignal,
+): Promise<StoredAnswer[]> {
+  const response = await apiRequest(`${base(courseId, lessonId)}/answers`, {
+    signal,
+  })
+  const body = (await response.json()) as unknown
+  if (!Array.isArray(body)) {
+    throw new Error('Response is not a list')
+  }
+  return body.filter(isRecord).map((entry) => ({
+    itemId: text(entry.itemId),
+    result: typeof entry.result === 'string' ? entry.result : '',
+    answer: entry.answer,
+    submittedAt:
+      typeof entry.submittedAt === 'string' ? entry.submittedAt : null,
+    itemChanged: entry.itemChanged === true,
+    acceptedAnswers: entry.acceptedAnswers,
+    marks: entry.marks,
+  }))
+}
+
+// A failure is an `ApiError` whose status is read first: a 413 from the proxy cap may carry
+// a body that is not problem+json (`isProblem` false, no `code`).
+export async function submitAnswer(
+  courseId: string,
+  lessonId: string,
+  itemId: string,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<SentAnswer> {
+  const response = await apiRequest(
+    `${base(courseId, lessonId)}/items/${encodeURIComponent(itemId)}/answer`,
+    { method: 'PUT', body, signal },
+  )
+  const sent = (await response.json()) as unknown
+  const entry = isRecord(sent) ? sent : {}
+  return {
+    itemId: text(entry.itemId),
+    result: typeof entry.result === 'string' ? entry.result : '',
+    submittedAt:
+      typeof entry.submittedAt === 'string' ? entry.submittedAt : null,
+  }
+}
+
+// The codes of a 400 by where they belong: the item's `answer` itself, and each unit
+// `answer[i]` by its index (design.md decision 3).
+export type AnswerProblem = {
+  answer: string[]
+  units: Record<number, string[]>
+}
+
+export function answerProblem(error: ApiError): AnswerProblem {
+  const problem: AnswerProblem = { answer: [], units: {} }
+  for (const { field, code } of error.fieldErrors) {
+    if (field === 'answer') {
+      problem.answer.push(code)
+      continue
+    }
+    const match = /^answer\[(\d+)\]$/.exec(field)
+    if (match) {
+      const index = Number(match[1])
+      ;(problem.units[index] ??= []).push(code)
+    }
+  }
+  return problem
+}

@@ -476,12 +476,15 @@ test('[web-content-items/R7-S7] The preview gives the View the projected content
   )
 
   // then the View receives the projected content and the content language, and no onAnswer,
-  // answer or disabled prop
+  // answer, disabled or errors prop
   expect(viewCalls.length).toBeGreaterThan(0)
   for (const props of viewCalls) {
     expect(props).toEqual({ content: { shown: 1 }, lang: 'ru' })
     expect(
-      'onAnswer' in props || 'answer' in props || 'disabled' in props,
+      'onAnswer' in props ||
+        'answer' in props ||
+        'disabled' in props ||
+        'errors' in props,
     ).toBe(false)
   }
   const requestsBefore = fetchMock.mock.calls.length

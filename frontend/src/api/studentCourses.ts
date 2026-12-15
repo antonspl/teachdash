@@ -3,6 +3,13 @@ import { apiRequest } from './client'
 export type StudentCourse = {
   id: string
   title: string
+  // The content languages of the course; `targetLanguage` may be null.
+  instructionLanguage: string | null
+  targetLanguage: string | null
+}
+
+function stringOrNull(value: unknown): string | null {
+  return typeof value === 'string' ? value : null
 }
 
 export type StudentLesson = {
@@ -30,6 +37,8 @@ export async function listMyCourses(
   return items.map((item) => ({
     id: String(item.id),
     title: String(item.title),
+    instructionLanguage: stringOrNull(item.instructionLanguage),
+    targetLanguage: stringOrNull(item.targetLanguage),
   }))
 }
 
