@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { createTeacherAndLoginInUi } from './accounts'
+import { createTeacherAndLoginInUi, tabKey } from './accounts'
 import { settle, stableBox } from './layout'
 
 // The signed-in teacher's session is shown as a student; the courses request is answered
@@ -226,6 +226,7 @@ test('[web-student-content/R2-S2] An open row is one tab stop, a closed row is n
   page,
   playwright,
   baseURL,
+  browserName,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna Smith')
@@ -239,7 +240,8 @@ test('[web-student-content/R2-S2] An open row is one tab stop, a closed row is n
   await page.getByRole('heading', { level: 1 }).focus()
   const entered: string[] = []
   for (let step = 0; step < 14; step += 1) {
-    await page.keyboard.press('Tab')
+    // plain Tab moves no focus in WebKit on macOS (links included)
+    await page.keyboard.press(tabKey(browserName))
     const inside = await page.evaluate(() => {
       const active = document.activeElement
       return active?.closest('ul[aria-label]')
