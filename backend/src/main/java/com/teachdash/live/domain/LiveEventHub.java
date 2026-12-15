@@ -73,4 +73,10 @@ public interface LiveEventHub {
 
 	/** How many background presence checks have finished; lets a test wait for a check that started after a point. */
 	long presenceChecksCompleted();
+
+	// STUB: pass 2 sends every pending draft-changed that is a second old by the clock.
+	void drainDrafts();
+
+	// STUB: runs one heartbeat tick now; pass 2 adds the drop of drafts to the tick.
+	void tickNow();
 }
