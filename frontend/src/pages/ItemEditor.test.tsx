@@ -308,6 +308,12 @@ test("[web-content-items/R7-S1] The picker lists the registered types in order, 
     'Stub BThe second test type.',
   ])
   for (const entry of entries) expect(entry.querySelector('svg')).not.toBeNull()
+  // under no group label (the two stub types are in no catalogue group)
+  expect(
+    screen
+      .getByRole('list', { name: en.items.picker.label })
+      .querySelector('p'),
+  ).toBeNull()
   expect(entries[0].querySelector('svg')!.innerHTML).not.toBe(
     entries[1].querySelector('svg')!.innerHTML,
   )

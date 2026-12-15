@@ -609,6 +609,12 @@ test.each(['busy', 'failed'])(
     if (run === 'failed') {
       act(() => api.fail('Could not add'))
       check()
+      // and the entries are enabled again, as in R2-S30
+      expect(
+        within(panel()!)
+          .getAllByRole('button')
+          .every((button) => !button.hasAttribute('disabled')),
+      ).toBe(true)
       const banner = screen.getByText('Could not add')
       const last = screen.getByRole('list', { name: en.items.groups.recorded })
       expect(
@@ -684,6 +690,11 @@ test.each(['en', 'ru'])(
             'Ответ записью',
           ],
     )
+    for (const label of labels) {
+      expect(
+        within(outer).getByRole('list', { name: label as string }),
+      ).toBeTruthy()
+    }
     for (const [index, button] of within(outer)
       .getAllByRole('button')
       .entries()) {
@@ -706,8 +717,8 @@ test('[web-content-items/R12-S9] A later type issue only adds its registry entry
     `${en.items.groups.gaps}${en.items.types.gapFill.full}${en.items.types.gapFill.description}`,
   ])
   cleanup()
-  // the registry order does not matter: Video follows Theory in "Material"
-  renderWith([entryOf('theory'), entryOf('gap-fill'), entryOf('video')])
+  // the registry order does not matter: Video, registered first, follows Theory in "Material"
+  renderWith([entryOf('video'), entryOf('theory'), entryOf('gap-fill')])
   open()
   const material = within(panel()!).getByRole('list', {
     name: en.items.groups.material,

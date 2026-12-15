@@ -239,6 +239,11 @@ test('[web-content-items/R12-S2] Every code has all its parts in both languages 
         expect(i18next.exists(key, { lng: lang }), `${lang} ${key}`).toBe(true)
         expect(text.trim(), `${lang} ${key}`).not.toBe('')
         expect(bundle.items.types).toHaveProperty(key.split('.')[2])
+        // the leaf is in this language's own bundle, not reached through the en fallback
+        const leaf = (
+          bundle.items.types as Record<string, Record<string, string>>
+        )[key.split('.')[2]][key.split('.')[3]]
+        expect(leaf?.trim(), `${lang} bundle ${key}`).toBeTruthy()
       }
       // and every description ends in a full stop
       expect(i18next.t(row.names.description, { lng: lang })).toMatch(/\.$/)

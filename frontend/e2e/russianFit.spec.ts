@@ -508,6 +508,15 @@ test('[web-content-items/R2-S19] The Russian picker and its limit banner fit at 
     await expect(entries.nth(1)).toContainText(
       ru.items.types.gapFill.description,
     )
+    // the group labels are there, each naming its list, and are not clipped
+    for (const label of [ru.items.groups.material, ru.items.groups.gaps]) {
+      const group = list.getByRole('list', { name: label })
+      await expect(group).toBeVisible()
+      const text = list.locator('p', { hasText: label })
+      await expect(text).toBeVisible()
+      const cut = await text.evaluate((el) => el.scrollWidth - el.clientWidth)
+      expect(cut, `label ${label} cut at ${width}`).toBeLessThanOrEqual(0)
+    }
     await expectFits(page, `picker at ${width}`)
     await entry.click()
     const banner = list.locator('..').getByRole('alert')
