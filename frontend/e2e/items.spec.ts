@@ -8018,6 +8018,12 @@ test('[web-content-items/R14-S3] A second link follows the selected row and Tab 
   expect(shown.y).toBeGreaterThanOrEqual(button.y + button.height - 1)
   // at the start of what follows the row: within one link height of the button's bottom
   expect(shown.y).toBeLessThanOrEqual(button.y + button.height + shown.height)
+  // below the button with a gap, and its top above the bottom edge of what follows the row
+  expect(shown.y).toBeGreaterThan(button.y + button.height)
+  const next = (await rowOf(page, 'Vocabulary', 2)
+    .locator('xpath=..')
+    .boundingBox())!
+  expect(shown.y).toBeLessThan(next.y + next.height)
   expect(shown.x).toBeGreaterThanOrEqual(cell.x - 1)
   expect(shown.x + shown.width).toBeLessThanOrEqual(cell.x + cell.width + 1)
   expect(await outlineBoxes(page)).toEqual(before)
@@ -8133,6 +8139,7 @@ test('[web-content-items/R14-S5] Choosing another row moves the second link and 
   await formOf(page).save.click()
   const gone = goneOf(page)
   await expect(gone.close).toBeFocused()
+  await expect(skipLinksOf(page)).toHaveCount(2)
   await gone.close.click()
   await expect(skipLinksOf(page)).toHaveCount(0)
 })
@@ -8146,9 +8153,14 @@ test('[web-content-items/R14-S6] No skip link without an editor head to go to', 
     for (let step = 0; step < 12; step++) {
       await page.keyboard.press('Tab')
       names.push(
-        await page.evaluate(
-          () => document.activeElement?.getAttribute('aria-label') ?? '',
-        ),
+        await page.evaluate(() => {
+          const el = document.activeElement!
+          return (
+            el.getAttribute('aria-label') ??
+            el.textContent?.trim().slice(0, 40) ??
+            ''
+          )
+        }),
       )
     }
     return names
@@ -8157,7 +8169,25 @@ test('[web-content-items/R14-S6] No skip link without an editor head to go to', 
   // given no item selected (the prompt is shown)
   await openParts(page, twoParts)
   await expect(skipLinksOf(page)).toHaveCount(0)
-  expect((await stops()).includes(en.items.editor.skip)).toBe(false)
+  const unselected = await stops()
+  expect(unselected.includes(en.items.editor.skip)).toBe(false)
+  // and the order is the one of R1-S27: the same stops as with an item selected, minus the links
+  await page.goto('/teacher/courses/c1/lessons/l1?item=p1-i2')
+  await expect(skipLinksOf(page)).toHaveCount(2)
+  const selected = await stops()
+  expect(selected.includes(en.items.editor.skip)).toBe(true)
+  // (from the first row to "Add part", the last stop of the outline; the head actions before the
+  // first row show only for the selected item's part)
+  const outline = (names: string[]) =>
+    names.slice(
+      names.findIndex((name) => name.startsWith('Theory, ')),
+      names.indexOf('Add part') + 1,
+    )
+  expect(
+    outline(selected.filter((name) => name !== en.items.editor.skip)),
+  ).toEqual(outline(unselected))
+  await page.goto('/teacher/courses/c1/lessons/l1')
+  await expect(skipLinksOf(page)).toHaveCount(0)
 
   // and an item selected while its request is still loading
   await page.unrouteAll({ behavior: 'ignoreErrors' })
@@ -8286,6 +8316,7 @@ test('[web-content-items/R14-S8] The links read and fit in Russian', async ({
     expect(fit.clipped, label).toBe(false)
     expect(fit.pageScroll, label).toBe(false)
     expect(fit.right, label).toBeLessThanOrEqual(fit.column)
+    expect(fit.right, label).toBeLessThanOrEqual(fit.columnRight + 1)
     // and Enter focuses the editor head's title
     await page.keyboard.press('Enter')
     await expect(
