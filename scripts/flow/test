@@ -3959,7 +3959,7 @@ SH
   git -C "$rs" push -q origin main 2>/dev/null
   newer_base=$(git -C "$rs" rev-parse HEAD)
   git -C "$rs" checkout -q child
-  git -C "$rs" rebase -q --onto "$newer_base" "$(git -C "$rs" rev-parse HEAD~2)" >/dev/null 2>&1
+  gitc -C "$rs" rebase -q --onto "$newer_base" "$(git -C "$rs" rev-parse HEAD~2)" >/dev/null 2>&1
   git -C "$rs" push -q -f origin child 2>/dev/null
   second_new_head=$(rs_head)
   second_new_c1=$(git -C "$rs" rev-parse HEAD~1)
