@@ -23,6 +23,11 @@ Fix round 1 (spec critic), each decided by the main agent on the engineer's dele
 14. **D14 (F6).** The design cross-references accounts R4-S8..S11 and says how R26-S2 differs.
 15. **D15 (F7).** Issue, already handled by #726; no artifact change.
 
+Pass 1 (tests), each decided by the orchestrator on the engineer's delegation, unattended run:
+
+16. **D16.** R28-S3 (8 Cyrillic letters accepted) was green before the fix, and its THEN said 200 where `/api/me/password` answers 204. Under D8 and the pass-1 rule (every scenario test fails at its THEN) the scenario is dropped from the delta; its test stays in `PasswordCodePointsTest` as an untagged regression guard (no scenario ID), so the new constraint cannot reject a valid multi-byte password unnoticed. Undo: re-add the scenario with "204" and tag the test. The R28 requirement text is unchanged (S1, S2, S4 prove it).
+17. **D17.** R26-S2 is kept: its first test passed only because the test's trigger rolled back its own "first update done" flag, so every session save failed and `LastResortErrorFilter` answered. The trigger is fixed to use a sequence, which survives the rollback, so only the first save fails, as in #23.
+
 Research angles: none agreed beyond the code reading in the design.
 
 ## Why

@@ -48,11 +48,6 @@ joining through a join link. A shorter password MUST be rejected with 400
 - **WHEN** the teacher changes the password to 7 emoji (14 UTF-16 units, 7 code points)
 - **THEN** the response is 400 with code `VALIDATION_FAILED` and field code `TOO_SHORT`, and the old password still works
 
-#### Scenario: accounts/R28-S3 Eight code points of multi-byte characters are accepted
-- **GIVEN** a logged-in teacher with the password "old-password-1"
-- **WHEN** the teacher changes the password to 8 Cyrillic letters (16 bytes)
-- **THEN** the response is 200 and the teacher logs in with the new password
-
 #### Scenario: accounts/R28-S4 A short emoji password on a join link is refused
 - **GIVEN** a valid student join link
 - **WHEN** a visitor joins with a password of 4 emoji (8 UTF-16 units, 4 code points)
