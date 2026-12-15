@@ -177,6 +177,8 @@ if [ "$gate" = tests ]; then
   fi
   chain_a=()
   chain_b=()
+  cand_a=()
+  cand_b=()
   if [ "$range_ok" = 1 ] && { [ -n "$s_full" ] || [ -n "$last_logged" ] || [ "$earlier_approval" = 0 ]; }; then
     while IFS= read -r rline; do
       [[ $rline =~ $range_re ]] || continue
@@ -189,24 +191,47 @@ if [ "$gate" = tests ]; then
         [ "$cb" != "$s_full" ] || continue
         git merge-base --is-ancestor "$s_full" "$cb" 2>/dev/null || continue
       fi
-      last=$((${#chain_b[@]} - 1))
-      if [ "$last" -ge 0 ] && [ "${chain_a[last]}" = "$ca" ] && [ "${chain_b[last]}" = "$cb" ]; then continue; fi
-      chain_a+=("$ca")
-      chain_b+=("$cb")
+      cand_a+=("$ca")
+      cand_b+=("$cb")
     done < <(printf '%s\n' "$requests" | grep -F "Tests gate: please review" || true)
   fi
+  # The union is built from the newest request back (O24, FR1, FR6). A request that starts at or
+  # after the start of the span so far is superseded (same start, or covered by a newer one) and is
+  # skipped. An older link ends at the span start, overlaps it, or ends before it; in the last case
+  # only commits that change no file under backend/src/test/ may lie between.
+  gap_has_tests() { git diff --name-only "$1" "$2" 2>/dev/null | grep -q '^backend/src/test/'; }
+  span_start=""
+  for ((ci = ${#cand_b[@]} - 1; ci >= 0; ci--)); do
+    ca=${cand_a[ci]}
+    cb=${cand_b[ci]}
+    if [ -n "$span_start" ]; then
+      if [ "$ca" = "$span_start" ] || git merge-base --is-ancestor "$span_start" "$ca" 2>/dev/null; then continue; fi
+      if [ "$cb" != "$span_start" ] && git merge-base --is-ancestor "$cb" "$span_start" 2>/dev/null && gap_has_tests "$cb" "$span_start"; then
+        union_bad="gap in the chain: test files change between ${cb:0:7} and ${span_start:0:7}, which no request covers"
+      fi
+    fi
+    chain_a+=("$ca")
+    chain_b+=("$cb")
+    span_start=$ca
+  done
+  # newest first so far; the checks below read oldest first
   union_n=${#chain_b[@]}
+  rev_a=()
+  rev_b=()
+  for ((ci = union_n - 1; ci >= 0; ci--)); do
+    rev_a+=("${chain_a[ci]}")
+    rev_b+=("${chain_b[ci]}")
+  done
+  if [ "$union_n" -gt 0 ]; then
+    chain_a=("${rev_a[@]}")
+    chain_b=("${rev_b[@]}")
+  fi
   if [ "$union_n" -ge 2 ]; then
     union_s=${chain_a[0]}
     span_a=$union_s
-    if [ -n "$s_full" ] && [ "$union_s" != "$s_full" ]; then
-      union_bad="gap in the chain: the first request starts at ${union_s:0:7}, the last approval ended at ${s_full:0:7}"
+    if [ -n "$s_full" ] && [ "$union_s" != "$s_full" ] && gap_has_tests "$s_full" "$union_s"; then
+      union_bad="gap in the chain: test files change between the last approval end ${s_full:0:7} and the first request start ${union_s:0:7}"
     fi
-    for ((ci = 1; ci < union_n; ci++)); do
-      if [ "${chain_a[ci]}" != "${chain_b[ci - 1]}" ]; then
-        union_bad="gap in the chain: a request starts at ${chain_a[ci]:0:7}, the one before ended at ${chain_b[ci - 1]:0:7}"
-      fi
-    done
     if [ "${chain_b[union_n - 1]}" != "$head" ]; then
       union_bad="the chain does not end at the pushed head ${head:0:7}"
     fi
@@ -487,15 +512,10 @@ if [ "$gate" = tests ] && [ "$ws_only" = 0 ]; then
   # Test files of the range (the newest request, or the union since the last approval) that existed
   # at its start and are modified or deleted (a rename counts as a delete). New test files and stubs do not.
   changed_tests=""
-  added_tests=""
   if [ "$range_ok" = 1 ] && [ -n "$span_a" ]; then
     changed_tests=$(git diff --diff-filter=MDT --name-only --no-renames "$span_a" "$range_end" -- backend/src/test/ | head -n 3 | tr '\n' ' ')
-    added_tests=$(git diff --diff-filter=A --name-only --no-renames "$span_a" "$range_end" -- backend/src/test/ | head -n 3 | tr '\n' ' ')
   fi
   if [ "$union_n" -ge 2 ]; then
-    if [ -z "$union_bad" ] && [ -n "$changed_tests" ] && [ -n "$added_tests" ]; then
-      union_bad="mixed new and modified tests: request them separately"
-    fi
     for rh in $reviewed_heads; do
       if ! git merge-base --is-ancestor "$union_s" "$rh" 2>/dev/null || ! git merge-base --is-ancestor "$rh" "$head" 2>/dev/null; then
         union_bad="${union_bad:+$union_bad; }a report head ${rh:0:7} is not in ${union_s:0:7}..${head:0:7}"
@@ -612,6 +632,10 @@ if [ "$gate" = archived ]; then
       merge_base=$(git merge-base HEAD "refs/remotes/origin/$pr_base" 2>/dev/null || true)
       [ -n "$merge_base" ] || fail "no merge-base of HEAD with origin/$pr_base; the tests-needed check cannot run"
     fi
+  fi
+  # A stacked PR still based on its parent would merge into the parent branch (FR7). An unreadable base is RETRY above.
+  if [ "$pr_base_rc" = 0 ] && [ -n "$pr_base" ] && [ "$pr_base" != null ] && [ "$pr_base" != main ]; then
+    fail "the PR base is '$pr_base', not main: run scripts/flow/restack (or retarget the PR to main) first; a merge would land on '$pr_base', not on main"
   fi
   # A backend diff needs the tests gate, unless the change is a skip_specs tooling change (its
   # .openspec.yaml, active or archived) and the diff touches nothing under backend/src/main or

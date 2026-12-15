@@ -38,9 +38,9 @@ A tooling change with `skip_specs: true`: no "Failing tests" section and no test
 ## 6. Final review 1: FR1-FR8 (O24)
 
 - [ ] 6.1 Design text the fixes make wrong (A2, D/SD4-SD5, F4, Proofs) corrected first.
-- [ ] 6.2 FR1 tests union from the newest request back; FR6 newer request covering the span replaces older ones (`gate-check`). Proof: cases from PR #674 and #642 request histories; one modified and one added test over two requests.
-- [ ] 6.3 FR2 commits-after rule only for the code gate in the carry (`gate-status`, and `gate-check` if it has the same loop). Proof: case with spec, tests and code ranges ending at different commits.
-- [ ] 6.4 FR7 archived check and `pr-ready` FAIL when `baseRefName` is not `main`. Proof: case with a non-`main` base.
+- [x] 6.2 FR1 tests union from the newest request back; FR6 newer request covering the span replaces older ones (`gate-check`). Proof: cases from PR #674 and #642 request histories; one modified and one added test over two requests.
+- [x] 6.3 FR2 commits-after rule only for the code gate in the carry (`gate-status`, and `gate-check` if it has the same loop). Proof: case with spec, tests and code ranges ending at different commits.
+- [x] 6.4 FR7 archived check and `pr-ready` FAIL when `baseRefName` is not `main`. Proof: case with a non-`main` base.
 - [ ] 6.5 FR3 `flake` captures everything between `Class > ` and ` FAILED`. Proof: case with the real line of run 49487214795.
 - [ ] 6.6 FR4 `restack` retargets before the push and checks a CI run exists for the new head; FR5 a trap before the push that keeps the resume file and the rebased head. Proof: call order with the fake `gh` and `git` (GitHub behaviour not run); interrupt after the remote took the ref, then a re-run finishes.
 - [ ] 6.7 FR8 `restack` on `ask` in `opencode.json` and `.codex/rules/flow.rules`. Proof: the permission-pattern check.

@@ -11,6 +11,9 @@ set -euo pipefail
 guard_branch >/dev/null
 guard_synced >/dev/null
 head=$(git rev-parse HEAD)
+# A PR whose base is not main would merge into the parent branch: restack or retarget it first (FR7).
+pr_base=$(retry gh pr view --json baseRefName --jq .baseRefName) || retry_exit "the PR base branch"
+[ "$pr_base" = main ] || die "the PR base is '$pr_base', not main: run scripts/flow/restack (or retarget the PR to main) first; the PR is not marked ready"
 # The timeline can list the ready event late; runs created before this time are the draft's.
 since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 gh pr ready

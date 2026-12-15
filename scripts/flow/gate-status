@@ -133,7 +133,8 @@ if [ -z "${FLOW_GH_JSON:-}" ] && git rev-parse --is-inside-work-tree >/dev/null 
       if [ "$rs_end" = "$rs_head" ]; then
         rs_after=0
       elif git merge-base --is-ancestor "$rs_end" "$rs_head" 2>/dev/null; then
-        if only_bookkeeping "$rs_end" "$rs_head"; then rs_after=0; else rs_after=$(git rev-list --count "$rs_end..$rs_head"); fi
+        # Only the code gate is STALE by later commits: the spec and tests approvals are followed by the later gates' own commits.
+        if [ "$rs_label" != Code ] || only_bookkeeping "$rs_end" "$rs_head"; then rs_after=0; else rs_after=$(git rev-list --count "$rs_end..$rs_head"); fi
       else
         continue
       fi
