@@ -620,30 +620,157 @@ test('[web-content-items/R10-S9] Twenty-five messages keep the sticky footer and
   await noSideScroll(page)
   await expect(saveButton(page)).toBeInViewport({ ratio: 1 })
   expect(await notHidden(saveButton(page))).toBe(true)
-  // the banner is reachable: scrolled to, it is above the footer and the tab bar, not under
-  // them (the page also scrolls to it on its own in most runs; WebKit does not always)
-  const banner = pane(page).getByRole('alert')
-  await banner.scrollIntoViewIfNeeded()
-  expect(await notHidden(banner)).toBe(true)
   const footer = pane(page).locator('footer')
   const box = (await footer.boundingBox())!
   const viewport = page.viewportSize()!
   expect(box.y).toBeGreaterThanOrEqual(0)
   expect(box.y + box.height).toBeLessThanOrEqual(viewport.height)
+  const tabBar = page.getByRole('navigation', { name: en.rail.label })
+  // the focused text area after the Save, before this test scrolls anything: when it is in the
+  // window, the footer and the tab bar do not cover it
+  const overlaps = async () => {
+    const area = (await textArea(page).boundingBox())!
+    const covers = [(await footer.boundingBox())!]
+    if (phone) covers.push((await tabBar.boundingBox())!)
+    return covers.map(
+      (cover) =>
+        Math.min(area.y + area.height, cover.y + cover.height) -
+        Math.max(area.y, cover.y),
+    )
+  }
+  const inWindow = await textArea(page).evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return r.bottom > 0 && r.top < window.innerHeight
+  })
+  if (inWindow) {
+    for (const overlap of await overlaps())
+      expect(overlap).toBeLessThanOrEqual(1)
+  }
+  // the banner is reachable: scrolled to, it is above the footer and the tab bar, not under
+  // them (the page also scrolls to it on its own in most runs; WebKit does not always)
+  const banner = pane(page).getByRole('alert')
+  await banner.scrollIntoViewIfNeeded()
+  expect(await notHidden(banner)).toBe(true)
   // the page scrolls to the banner, which can leave the text area above the window with the 25
-  // messages between; when it is in the window the footer and the tab bar do not cover it,
-  // and scrolled to it is in the window clear of both
+  // messages between; scrolled to, it is in the window clear of both
   await textArea(page).scrollIntoViewIfNeeded()
   await expect(textArea(page)).toBeFocused()
   expect(await notHidden(textArea(page))).toBe(true)
-  const area = (await textArea(page).boundingBox())!
-  const tabBar = page.getByRole('navigation', { name: en.rail.label })
-  const covers = [(await footer.boundingBox())!]
-  if (phone) covers.push((await tabBar.boundingBox())!)
-  for (const cover of covers) {
-    const overlap =
-      Math.min(area.y + area.height, cover.y + cover.height) -
-      Math.max(area.y, cover.y)
-    expect(overlap).toBeLessThanOrEqual(1)
-  }
+  for (const overlap of await overlaps()) expect(overlap).toBeLessThanOrEqual(1)
+})
+
+// A pointer over a preview input steps its border to the muted text colour, as other inputs do
+// (design-code States, Hover); desktop only (a hover media query).
+test('[web-content-items/R11-S1] A hovered preview input has the muted border and its padding is --space-group', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  test.skip(phone, 'hover is a desktop pointer state')
+  // given a saved gap-fill item open in the editor
+  const lesson = await setup(page, playwright, baseURL)
+  await post(page, lesson.itemsPath, {
+    type: 'gap-fill',
+    payload: {
+      segments: [
+        { type: 'text', text: 'I have a ' },
+        { type: 'gap', answers: ['kitty'] },
+        { type: 'text', text: '.' },
+      ],
+    },
+  })
+  await lesson.open()
+  await outline(page).getByRole('button').click()
+  const input = previewInput(page, 'Gap 1')
+  const token = (name: string, property: 'color' | 'width') =>
+    page.evaluate(
+      ([n, prop]) => {
+        const probe = document.createElement('div')
+        if (prop === 'color') probe.style.color = `var(${n})`
+        else probe.style.width = `var(${n})`
+        document.body.append(probe)
+        const style = getComputedStyle(probe)
+        const value = prop === 'color' ? style.color : style.width
+        probe.remove()
+        return value
+      },
+      [name, property],
+    )
+  await expect(input).toHaveCSS(
+    'border-top-color',
+    await token('--color-control-border', 'color'),
+  )
+
+  // when the pointer is over it
+  await input.hover()
+
+  // then the border is the muted text colour; the text padding is --space-group
+  await expect(input).toHaveCSS(
+    'border-top-color',
+    await token('--color-text-muted', 'color'),
+  )
+  await expect(input).toHaveCSS(
+    'padding-left',
+    await token('--space-group', 'width'),
+  )
+})
+
+// The selected gap-fill row is marked as the other rows are (web-content-items R11-S7, desktop:
+// the accent fill and the bar from 64rem) and its type column fits the short name.
+test('[web-content-items/R11-S7] At 1280 the selected gap-fill row has the accent fill and bar and the type name fits', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  test.skip(phone, 'the 360 run is in itemsPhone.spec.ts')
+  // given a theory item and a gap-fill item, the gap-fill one open
+  const lesson = await setup(page, playwright, baseURL)
+  await post(page, lesson.itemsPath, {
+    type: 'theory',
+    payload: { text: 'Hello, my name is Anna.' },
+  })
+  await post(page, lesson.itemsPath, {
+    type: 'gap-fill',
+    payload: {
+      segments: [
+        { type: 'text', text: 'I have a ' },
+        { type: 'gap', answers: ['kitty'] },
+        { type: 'text', text: ' to school.' },
+      ],
+    },
+  })
+  await lesson.open()
+  const rows = outline(page).getByRole('button')
+  await rows.nth(1).click()
+
+  // then it alone has aria-current, the accent fill and the 3px accent bar
+  const selected = rows.nth(1)
+  await expect(selected).toHaveAttribute('aria-current', 'true')
+  await expect(rows.nth(0)).not.toHaveAttribute('aria-current', /.*/)
+  const colour = (name: string) =>
+    page.evaluate((n) => {
+      const probe = document.createElement('div')
+      probe.style.backgroundColor = `var(${n})`
+      document.body.append(probe)
+      const value = getComputedStyle(probe).backgroundColor
+      probe.remove()
+      return value
+    }, name)
+  await expect(selected).toHaveCSS(
+    'background-color',
+    await colour('--color-accent-subtle'),
+  )
+  const bar = await selected.evaluate((el) => {
+    const style = getComputedStyle(el, '::before')
+    return { width: style.width, colour: style.backgroundColor }
+  })
+  expect(bar).toEqual({ width: '3px', colour: await colour('--color-accent') })
+
+  // and the type column holds "Gaps" whole and the page has no side scroll
+  const type = selected.locator('span').nth(1)
+  await expect(type).toHaveText(en.items.types.gapFill.short)
+  expect(
+    await type.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(0)
+  await noSideScroll(page)
 })

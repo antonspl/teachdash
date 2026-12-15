@@ -499,6 +499,31 @@ test.each(
   },
 )
 
+test.each([
+  {
+    ui: 'en',
+    message: 'The text is longer than 500 characters.',
+  },
+  {
+    ui: 'ru',
+    message: 'Текст длиннее 500\u00a0символов.',
+  },
+])(
+  '[web-content-items/R10-S4] A 400 for a long text with no gap names no gap ($ui)',
+  async ({ ui, message }) => {
+    await i18next.changeLanguage(ui)
+    await openSaved(kitty, {
+      [`PATCH ${itemsPath}/g1`]: () =>
+        invalid([{ field: 'payload.segments[0].text', code: 'TOO_LONG' }]),
+    })
+    type('a'.repeat(501))
+    saveButton().focus()
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(messages()).toEqual([message]))
+    expect(textArea().getAttribute('aria-invalid')).toBe('true')
+  },
+)
+
 test('[web-content-items/R10-S5] An error the Editor cannot place falls back to a generic message or the banner', async () => {
   const run = async (field: string, code: string) => {
     cleanup()
@@ -515,6 +540,7 @@ test('[web-content-items/R10-S5] An error the Editor cannot place falls back to 
   await waitFor(() => expect(messages()).toHaveLength(1))
   expect(messages()).toEqual([en.fieldErrors.INVALID_TYPE])
   expect(textArea().getAttribute('aria-invalid')).toBe('true')
+  await waitFor(() => expect(document.activeElement).toBe(textArea()))
   for (const [field, code] of [
     ['payload.segments[0].type', 'INVALID_FORMAT'],
     ['payload.segments[0].text', 'UNKNOWN_FIELD'],
@@ -666,6 +692,7 @@ test('[web-content-items/R10-S10] A list built from a Save held while the teache
     'Gap 2 “[a/a]” lists an answer twice. List each answer once.',
   ])
   expect(textArea().getAttribute('aria-invalid')).toBe('true')
+  await waitFor(() => expect(document.activeElement).toBe(textArea()))
   expect(within(pane()).queryByRole('alert')).toBeNull()
 })
 

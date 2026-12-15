@@ -61,7 +61,11 @@ function itemOf(id: string, segments: unknown[], position = 1) {
   }
 }
 
-function backend(items: unknown[], targetLanguage: string | null = null) {
+function backend(
+  items: unknown[],
+  targetLanguage: string | null = null,
+  extra: Record<string, () => Response> = {},
+) {
   const all: Record<string, () => Response> = {
     'GET me': () =>
       json({
@@ -83,6 +87,7 @@ function backend(items: unknown[], targetLanguage: string | null = null) {
     'GET teacher/courses/c1/lessons/l1/parts': () =>
       json([{ id: 'p1', title: 'Vocabulary', position: 1 }]),
     [`GET ${itemsPath}`]: () => json(items),
+    ...extra,
   }
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
     const key = `${init?.method ?? 'GET'} ${String(url).replace('/api/', '')}`
@@ -291,7 +296,43 @@ test('[web-content-items/R11-S3] The preview follows the typed text and keeps th
   expect(gapInput(2).value).toBe('')
 })
 
-test('[web-content-items/R11-S3] A confirmed Discard, "Load saved version" and another item clear the typed answers', async () => {
+test('[web-content-items/R11-S3] "Load saved version" clears the typed answers', async () => {
+  // given an item whose Save answers 409, with an answer typed and the text edited
+  backend([itemOf('g1', dogs)], null, {
+    [`PATCH ${itemsPath}/g1`]: () =>
+      new Response(JSON.stringify({ status: 409, code: 'VERSION_CONFLICT' }), {
+        status: 409,
+        headers: { 'Content-Type': 'application/problem+json' },
+      }),
+  })
+  render(
+    <MemoryRouter initialEntries={['/teacher/courses/c1/lessons/l1?item=g1']}>
+      <App />
+    </MemoryRouter>,
+  )
+  await waitFor(() => expect(gapInputs()).toHaveLength(2))
+  typeInto(1, 'puppy')
+  type('I have a [kitty/cat] and a [dog]. Edited')
+  expect(gapInput(1).value).toBe('puppy')
+
+  // when the teacher saves, gets the conflict and loads the saved version
+  fireEvent.click(
+    within(pane()).getByRole('button', { name: en.items.editor.save }),
+  )
+  fireEvent.click(
+    await screen.findByRole('button', { name: en.items.editor.conflict.load }),
+  )
+  fireEvent.click(
+    await screen.findByRole('button', { name: en.items.discard.confirm }),
+  )
+  // then the text is the saved one and the preview inputs are empty
+  await waitFor(() =>
+    expect(textArea().value).toBe('I have a [kitty/cat] and a [dog].'),
+  )
+  await waitFor(() => expect(gapInput(1).value).toBe(''))
+})
+
+test('[web-content-items/R11-S3] A confirmed Discard and another item clear the typed answers', async () => {
   // given two gap-fill items with an answer typed into the first and the text edited
   backend([
     itemOf('g1', dogs),
