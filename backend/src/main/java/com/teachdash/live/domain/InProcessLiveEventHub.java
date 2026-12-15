@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -212,9 +213,23 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		}
 	}
 
+	/** Runs a publish task unless the hub is stopped; a task refused while stopping is dropped, clients reconnect. */
+	private void dispatch(Runnable task) {
+		ThreadPoolTaskScheduler current = scheduler;
+		if (current == null || generation.stopped.get()) {
+			return;
+		}
+		try {
+			current.execute(task);
+		}
+		catch (RejectedExecutionException e) {
+			log.debug("Live event dropped: the hub is stopping");
+		}
+	}
+
 	@Override
 	public void answerSaved(UUID studentId, UUID lessonId, UUID itemId) {
-		scheduler.execute(() -> {
+		dispatch(() -> {
 			try {
 				Instant cutoff = clock.instant().minus(properties.maxDuration());
 				liveSessions.findActiveSessionIdForParticipant(studentId, lessonId, cutoff)
@@ -229,7 +244,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	@Override
 	public void stateChanged(UUID sessionId) {
-		scheduler.execute(() -> {
+		dispatch(() -> {
 			try {
 				LastSent last = lastSentOfOpen(sessionId);
 				if (last == null) {
@@ -277,7 +292,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	@Override
 	public void lessonContentDeleted(UUID lessonId) {
-		scheduler.execute(() -> {
+		dispatch(() -> {
 			try {
 				Instant cutoff = clock.instant().minus(properties.maxDuration());
 				liveSessions.findActiveSessionIdsForLesson(lessonId, cutoff).forEach(this::stateChanged);
