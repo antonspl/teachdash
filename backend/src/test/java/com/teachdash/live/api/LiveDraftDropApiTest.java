@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -321,11 +322,12 @@ class LiveDraftDropApiTest extends LiveDraftApiTest {
 		SseStream stream = stream(teacher, teacherEvents(session));
 		stream.awaitEvent("state");
 
-		// when teacher A deletes the second item, and then the part of the first item
+		// when teacher A deletes the second item and waits for its draft-changed, and then deletes the part of the first item
 		String partsPath = "/api/teacher/courses/" + english.course() + "/lessons/" + english.lesson() + "/parts/";
 		Response itemDelete = teacher.delete(partsPath + secondPart + "/items/" + second);
+		List<Event> changes = new ArrayList<>(collectDraftChanges(stream, 1));
 		Response partDelete = teacher.delete(partsPath + firstPart);
-		List<Event> changes = collectDraftChanges(stream, 2);
+		changes.addAll(collectDraftChanges(stream, 1));
 		// and the clock is advanced by 5 s and the drain runs
 		testClock().advance(Duration.ofSeconds(5));
 		hub.drainDrafts();
