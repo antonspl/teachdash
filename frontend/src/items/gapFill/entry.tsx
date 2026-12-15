@@ -4,6 +4,7 @@ import { FieldError } from '../../ui/FieldError'
 import { RightIcon, WrongIcon } from '../../ui/icons'
 import { InlineAnswerInput } from '../../ui/InlineAnswerInput'
 import type { AnswerResultProps, ItemTypeEntry, ViewProps } from '../registry'
+import { catalogueRowOf } from '../catalogue'
 import { firstLine } from '../text'
 import { GapFillEditor, type GapFillPayload } from './Editor'
 import { MAX_TYPED_ANSWER_LENGTH } from './limits'
@@ -316,18 +317,16 @@ function GapFillAnswerResult({
   )
 }
 
+const GAP_FILL = catalogueRowOf('gap-fill')
+
 export const gapFillEntry: ItemTypeEntry<
   GapFillPayload,
   GapFillContent,
   string[]
 > = {
-  code: 'gap-fill',
-  names: {
-    short: 'items.types.gapFill.short',
-    full: 'items.types.gapFill.full',
-    description: 'items.types.gapFill.description',
-  },
-  icon: 'tType',
+  code: GAP_FILL.code,
+  names: GAP_FILL.names,
+  icon: GAP_FILL.icon,
   // No valid payload exists before a gap is written: the Editor starts from the draft.
   initialPayload: () => null,
   draftPayload: () => ({ segments: [] }),

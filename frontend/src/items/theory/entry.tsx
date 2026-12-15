@@ -3,6 +3,7 @@ import i18n from '../../i18n'
 import { Content } from '../../ui/Content'
 import { TextArea } from '../../ui/TextArea'
 import type { EditorProps, ItemTypeEntry, ViewProps } from '../registry'
+import { catalogueRowOf } from '../catalogue'
 import { firstLine, payloadText } from '../text'
 import styles from './entry.module.css'
 
@@ -57,14 +58,12 @@ function TheoryView({ content, lang }: ViewProps<TheoryPayload, unknown>) {
   return <Content text={text} lang={lang} headingLevel={4} />
 }
 
+const THEORY = catalogueRowOf('theory')
+
 export const theoryEntry: ItemTypeEntry<TheoryPayload, TheoryPayload> = {
-  code: 'theory',
-  names: {
-    short: 'items.types.theory.short',
-    full: 'items.types.theory.full',
-    description: 'items.types.theory.description',
-  },
-  icon: 'tTheory',
+  code: THEORY.code,
+  names: THEORY.names,
+  icon: THEORY.icon,
   // The starting text is in the UI language whatever the content language is (M7, R2-S13).
   initialPayload: () => ({ text: i18n.t('items.placeholder.theory') }),
   outlineText: (payload) => firstLine(payloadText(payload)),

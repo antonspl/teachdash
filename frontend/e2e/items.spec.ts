@@ -2563,7 +2563,7 @@ test('[web-content-items/R2-S2] At 1280 the popover opens right of the button, t
   await expect(pickerEntries(page)).toHaveCount(2)
   await expect(pickerEntries(page).nth(1)).toContainText('Gap fill')
   await expect(entries).toContainText('Theory')
-  await expect(entries).toContainText('Text for students to read.')
+  await expect(entries).toContainText('Explanation or text to read.')
   await expect(entries.locator('svg')).toBeVisible()
   await expect(entries).toBeFocused()
   const ring = await entries.evaluate((el) => {

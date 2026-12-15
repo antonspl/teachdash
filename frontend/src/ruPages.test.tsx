@@ -1349,7 +1349,7 @@ test('[web-content-items/R2-S19] The picker reads «Добавить элеме�
     const picker = await screen.findByRole('list', { name: 'Тип элемента' })
     const [entry, gapFill] = within(picker).getAllByRole('button')
     expect(entry.textContent).toContain('Теория')
-    expect(entry.textContent).toContain('Текст для чтения учениками.')
+    expect(entry.textContent).toContain('Объяснение или текст для чтения.')
     expect(gapFill.textContent).toContain('Пропуски')
     expect(gapFill.textContent).toContain('Ученик вписывает пропущенные слова.')
     expectNoEnglish('picker')

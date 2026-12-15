@@ -335,6 +335,39 @@ test("[web-content-items/R7-S1] The picker lists the registered types in order, 
   ])
 })
 
+test('[web-content-items/R12-S8] An item of a catalogue type with no registry entry still reads "Other"', async () => {
+  for (const [language, texts, matching] of [
+    ['en', en, 'Matching'],
+    ['ru', ru, 'Соответствие'],
+  ] as const) {
+    // given an item of the type `matching`, which the catalogue names but the registry has no
+    // entry for, with the payload {"text": "Pairs"}
+    await i18next.changeLanguage(language)
+    backend([item('g1', 'matching', { text: 'Pairs' })])
+    open('?item=g1')
+
+    // when its row is shown and chosen
+    const [row] = within(
+      await screen.findByRole('list', {
+        name: i18next.t('items.listLabel', { title: 'Vocabulary' }),
+      }),
+    ).getAllByRole('button')
+    await within(pane()).findByRole('heading', { level: 2 })
+
+    // then the row has an empty icon slot, the short name "Other" and the text "Pairs"
+    expect(row.querySelector('svg')).toBeNull()
+    expect(row.textContent).toBe(`${texts.items.types.other.short}Pairs`)
+    // and the pane shows the head "Other item" alone
+    expect(within(pane()).getByRole('heading', { level: 2 }).textContent).toBe(
+      texts.items.types.other.full,
+    )
+    expect(within(pane()).getAllByRole('heading')).toHaveLength(1)
+    // and the catalogue's name of the type is shown nowhere for it
+    expect(document.body.textContent).not.toContain(matching)
+    cleanup()
+  }
+})
+
 // Group 2 of #119; task 5.1 added "no question" when leaving.
 test('[web-content-items/R7-S3] A type with no entry keeps the "Other" row and its pane shows the head alone', async () => {
   for (const payload of [{ text: 'Fill in' }, {}]) {
