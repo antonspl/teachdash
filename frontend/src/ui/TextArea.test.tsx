@@ -39,3 +39,55 @@ test('An error marks the textarea invalid and describes it with the message unde
   expect(message.textContent).toBe('Enter the text.')
   expect(message.getAttribute('role')).toBe(null)
 })
+
+test('A hint stands under the control and describes it; the other fields keep their output', () => {
+  const { rerender } = render(
+    <TextArea
+      label="Text"
+      value=""
+      hint="Write a gap in [ ]."
+      onChange={() => {}}
+    />,
+  )
+  const field = screen.getByRole('textbox', { name: 'Text' })
+  const hint = screen.getByText('Write a gap in [ ].')
+  expect(hint.className).toContain(styles.hint)
+  expect(field.getAttribute('aria-describedby')).toBe(hint.id)
+  expect(field.hasAttribute('aria-invalid')).toBe(false)
+  expect(
+    field.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  rerender(<TextArea label="Text" value="" onChange={() => {}} />)
+  expect(
+    screen
+      .getByRole('textbox', { name: 'Text' })
+      .hasAttribute('aria-describedby'),
+  ).toBe(false)
+})
+
+test('invalid marks the textarea with the danger border and describedBy names the messages shown elsewhere, after the hint', () => {
+  render(
+    <TextArea
+      label="Text"
+      value=""
+      hint="A hint"
+      invalid
+      describedBy="messages"
+      onChange={() => {}}
+    >
+      <ul id="messages">
+        <li>One</li>
+      </ul>
+    </TextArea>,
+  )
+  const field = screen.getByRole('textbox', { name: 'Text' })
+  expect(field.getAttribute('aria-invalid')).toBe('true')
+  expect(field.className).toContain(styles.invalid)
+  const hint = screen.getByText('A hint')
+  expect(field.getAttribute('aria-describedby')).toBe(`${hint.id} messages`)
+  const list = document.getElementById('messages')!
+  expect(
+    hint.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(field.closest('div')).toBe(list.closest('div'))
+})

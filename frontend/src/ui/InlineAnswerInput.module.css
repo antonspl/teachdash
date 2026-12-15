@@ -1,0 +1,19 @@
+.input {
+  box-sizing: border-box;
+  inline-size: var(--answer-width);
+  max-inline-size: 100%;
+  min-block-size: var(--control-height);
+  padding: 0 var(--space-inline);
+  font-family: var(--font-body);
+  font-size: var(--text-reading);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-control-border);
+  border-radius: var(--radius);
+  vertical-align: middle;
+}
+
+.input:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
