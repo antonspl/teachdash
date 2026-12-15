@@ -82,6 +82,27 @@ public class LiveDraftStore {
 		return result;
 	}
 
+	/** A draft the drain is to announce. */
+	public record Due(
+			UUID sessionId,
+			UUID studentId,
+			UUID itemId) {
+	}
+
+	/** The pending drafts whose last announcement is a second old; they count as announced at {@code now}. */
+	public synchronized List<Due> takeDue(Instant now) {
+		List<Due> due = new ArrayList<>();
+		sessions.forEach(
+				(sessionId, students) -> students.forEach((studentId, drafts) -> drafts.forEach((itemId, entry) -> {
+					if (entry.pending && !now.isBefore(entry.lastSentAt.plus(THROTTLE))) {
+						entry.pending = false;
+						entry.lastSentAt = now;
+						due.add(new Due(sessionId, studentId, itemId));
+					}
+				})));
+		return due;
+	}
+
 	/** Removes one draft; true when there was one. */
 	public synchronized boolean drop(UUID sessionId, UUID studentId, UUID itemId) {
 		Map<UUID, Map<UUID, Entry>> students = sessions.get(sessionId);

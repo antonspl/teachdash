@@ -12,7 +12,7 @@
 ## 3. Backend
 
 - [ ] 3.1 `LiveDraftStore`, the properties `teachdash.live.max-draft-bytes` and `teachdash.live.draft-rate`, the rate limiter, `AnswerRequestBody.read` with a max-bytes overload, and `PUT /api/student/live-session/drafts/{itemId}` with the check order of the design (decisions 1 to 3 and 9). Done when R13-S1 to R13-S8 pass.
-- [ ] 3.2 `GET /api/teacher/live-sessions/{id}/drafts?studentId=` with `no-store`, the hub publish method for `draft-changed` (shaped as the design's decision 4 and 8), `LiveDraftChanged`, the throttle with the drain (decision 5). Done when R14-S1 to R14-S5 pass.
+- [x] 3.2 `GET /api/teacher/live-sessions/{id}/drafts?studentId=` with `no-store`, the hub publish method for `draft-changed` (shaped as the design's decision 4 and 8), `LiveDraftChanged`, the throttle with the drain (decision 5). Done when R14-S1 to R14-S5 pass.
 - [ ] 3.3 Drop rules: `AnswerReset` published by `AnswerResetService.resetItem` and `resetLesson`, listener methods for `AnswerSaved`, `AnswerReset` and `LiveSessionEnded`, the sweep on the heartbeat tick (decisions 4 and 6), the cap of 50 (with a store unit test of the tie rule: oldest `updatedAt`, ties by the smallest `itemId`). `AnswerSaved`, `AnswerReset` and `LiveSessionEnded` drop silently or with `draft-changed` as design decisions 4 and 6 say. Done when R14-S6 to R14-S10 and R13-S7 pass.
 - [ ] 3.4 Full backend test suite is green; `./gradlew spotlessApply` has been run; no draft text, answer or name is in any event, log call or metric of the new code.
 
