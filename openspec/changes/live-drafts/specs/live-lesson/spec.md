@@ -14,7 +14,7 @@
 - **THEN** the sends answer 204, 413, 404 and 400, no row of any table (including `answers`) and no column holds "секретный черновик", and the captured log contains neither "секретный черновик" nor the student's name
 
 #### Scenario: live-lesson/R13-S3 Every miss is one identical 404
-- **GIVEN** a student "Boris" with an active session on the lesson "Past simple" holding a gap-fill item, a theory item, and a second lesson of the same teacher with a gap-fill item; a student "Anna" with a session of another teacher; a student "Вера" in no session; and the item "Ended" in a session that is then ended
+- **GIVEN** a student "Boris" with an active session on the lesson "Past simple" holding a gap-fill item, a theory item, and a second lesson of the same teacher with a gap-fill item; a student "Anna" with a session of another teacher; a student "Вера" in no session; and a student "Глеб" with a session on a lesson holding the item "Ended", which session is then ended
 - **WHEN** "Глеб" sends a draft for the item of his ended session, "Вера" sends one for an item of her lesson, "Anna" sends one for the item of the session of "Boris", "Boris" sends one (in a running session) for the theory item, for the item of the second lesson, for an unknown item and for the item "not-a-uuid"
 - **THEN** all seven responses are 404 with code `NOT_FOUND`, no `errors` property and equal bodies, and no draft is kept for any of them
 
@@ -44,7 +44,7 @@
 - **THEN** the admin's and the teacher's responses are 403 with code `FORBIDDEN` (the role is checked before the id), the deactivated student's and the client's are 401 with code `UNAUTHENTICATED`, "Boris"'s is 403 with code `CSRF_INVALID`, and no draft is kept
 
 ### Requirement: R14 The teacher reads drafts, and a change is announced, throttled and dropped by rule
-`GET /api/teacher/live-sessions/{id}/drafts?studentId=` SHALL return 200 `[{itemId, answer, updatedAt}]` (`[]` if none, `Cache-Control: no-store`) for a participant of the teacher's session. A draft change sends `draft-changed {studentId, itemId}` only to that teacher's streams, at most one per student and item per second. A draft is dropped, with `draft-changed`, on submit, restart, reset, participant removal, session end or expiry, and 30 min without update. Students never receive drafts.
+`GET /api/teacher/live-sessions/{id}/drafts?studentId=` SHALL return 200 `[{itemId, answer, updatedAt}]` for a participant of the teacher's session (blank `studentId` 400). A change sends `draft-changed {studentId, itemId}` to that teacher's streams, at most once per student and item per second, a drop at once. A draft is dropped, with `draft-changed`, on submit, a restart or reset that deleted an answer, removal and 30 min idle; silently at session end or expiry. Students never get drafts.
 
 #### Scenario: live-lesson/R14-S1 The teacher reads the drafts of one student, newest first, and an empty list
 - **GIVEN** an active session of the teacher "Мария Петрова" with the students "Анна Иванова" and "Boris", three text items, drafts of "Анна Иванова" for the first item (sent at 10:00:00), the second and the third (both sent at 10:00:05) with the text "дательный падеж" in the third, and no draft of "Boris"
@@ -58,8 +58,8 @@
 
 #### Scenario: live-lesson/R14-S3 A missing studentId, the roles and the session are checked in order
 - **GIVEN** a logged-in admin, a logged-in student "Anna" of the session, a logged-in teacher A who owns an active session, a teacher A2 deactivated afterwards, and a client with no session
-- **WHEN** the admin and the student read the drafts of the id "not-a-uuid", the deactivated teacher and the client read the drafts of the session, and teacher A reads them without `studentId`, with an empty `studentId`, and with the id of "Anna"
-- **THEN** the admin's and the student's responses are 403 with code `FORBIDDEN`, the deactivated teacher's and the client's are 401 with code `UNAUTHENTICATED`, the two reads without a usable `studentId` are 400 with code `VALIDATION_FAILED` and `errors` with code `REQUIRED` at `studentId`, and the last is 200
+- **WHEN** the admin and the student read the drafts of the id "not-a-uuid", the deactivated teacher and the client read the drafts of the session, and teacher A reads them without `studentId`, with a blank `studentId` (`?studentId=`), and with the id of "Anna"
+- **THEN** the admin's and the student's responses are 403 with code `FORBIDDEN`, the deactivated teacher's and the client's are 401 with code `UNAUTHENTICATED`, the two reads without a usable `studentId` (missing, blank) are 400 with code `VALIDATION_FAILED` and `errors` with code `REQUIRED` at `studentId`, and the last is 200
 
 #### Scenario: live-lesson/R14-S4 A change reaches only the streams of the session's teacher, as ids
 - **GIVEN** an active session of teacher "Мария Петрова" with the students "Анна Иванова" and "Boris", open streams of the teacher (two tabs), "Анна Иванова" and "Boris", a teacher B with an active session and a stream, a student "Вера" of teacher B with a stream, and an admin whose stream request is refused
@@ -72,21 +72,26 @@
 - **THEN** at the first run the stream has received only the `draft-changed` for the second item of "Anna" and the one of "Boris" (each first change is sent at once), after the second run it has received exactly one more `draft-changed` for the first item of "Anna", the read shows the last of the four texts, and no further event arrives for them
 
 #### Scenario: live-lesson/R14-S6 A submit, a restart and a reset drop the draft, a verdict does not
-- **GIVEN** an active session of teacher A on a lesson with the student "Anna", four text items each with a draft of "Anna" and an open stream of teacher A, the clock fixed, and a change still pending (sent within the second) for the fourth item
-- **WHEN** "Anna" submits the first item through `answers` R2, restarts the second through `answers` R15, teacher A resets the third through `answers` R16, and sets a verdict and a comment on the answer of the first item, then the clock is advanced by 5 s and the drain runs
-- **THEN** the stream receives one `draft-changed` for each of the first three items at once, outside the throttle, the teacher's read holds only the fourth draft, the verdict and the comment drop nothing, and the pending change of a dropped draft never arrives later
+- **GIVEN** an active session of teacher A on a lesson with the student "Anna", four text items each with a draft of "Anna", stored answers of "Anna" to the second, third and fourth items, the clock fixed, a second change sent for the first item within the same second (pending), and an open stream of teacher A opened after these sends
+- **WHEN** "Anna" submits the first item through `answers` R2, restarts the second through `answers` R15, teacher A resets the third through `answers` R16, and sets a verdict and a comment on the answer of the fourth item, then the clock is advanced by 5 s and the drain runs
+- **THEN** the stream receives one `draft-changed` for each of the first three items at once, outside the throttle, and no other event after the drain (the pending change of the first never arrives, the verdict and the comment send none), the teacher's read holds only the fourth draft with its text unchanged
 
-#### Scenario: live-lesson/R14-S7 The end of the session drops the drafts at once
-- **GIVEN** an active session of teacher A with the students "Anna" and "Boris", drafts of both for a text item, an open stream of teacher A, and a second teacher B with a session and a draft
+#### Scenario: live-lesson/R14-S7 The end of the session drops the drafts without events
+- **GIVEN** an active session of teacher A with the students "Anna" and "Boris", drafts of both for a text item, an open stream of teacher A, and a second teacher B with a session, a draft and a stream
 - **WHEN** teacher A ends the session
-- **THEN** the stream receives one `draft-changed` per dropped draft, with the ids of "Anna" and "Boris" and the item, without waiting for a tick, a read of the ended session is 404, and teacher B's draft and stream are unaffected
+- **THEN** the stream of teacher A receives `ended` and no `draft-changed` and is closed, a read of the ended session is 404, the `LiveDraftStore` holds no draft of that session, and teacher B's draft and stream are unaffected
 
-#### Scenario: live-lesson/R14-S8 A removed participant and an expired session lose the drafts by the next tick
-- **GIVEN** an active session of teacher A with the students "Anna" and "Boris" with drafts, an open stream of teacher A, and a second session of teacher B with a draft and an open stream
+#### Scenario: live-lesson/R14-S8 A removed participant is dropped by the next tick, an expired session silently
+- **GIVEN** an active session of teacher A with the students "Anna" and "Boris" with drafts for a text item, and an open stream of teacher A
 - **WHEN** "Boris" is removed from the session by closing his lesson access, a heartbeat tick passes, then the clock is advanced past `teachdash.live.max-duration` and a heartbeat tick passes again
-- **THEN** after the first tick teacher A's stream has received one `draft-changed` with the ids of "Boris" and the item, the read of "Boris" is 404 already before the tick, "Anna"'s draft remains; after the second tick the stream receives the one for "Anna", and a new draft of a student of the expired session is refused with 404
+- **THEN** the read of "Boris" is 404 already before the first tick; after it teacher A's stream has received one `draft-changed` with the ids of "Boris" and the item, and "Anna"'s draft remains; after the second tick the stream has received `ended` and no `draft-changed` for "Anna", the `LiveDraftStore` holds no draft of the session, and a new draft of "Anna" is refused with 404
 
 #### Scenario: live-lesson/R14-S9 A draft unchanged for 30 minutes is dropped
 - **GIVEN** an active session of teacher A with the student "Anna", drafts for the first and the second item sent at the same time, an open stream of teacher A and the clock fixed
-- **WHEN** the clock is advanced by 20 min, "Anna" sends a new draft for the second item, the clock is advanced by 11 min and a heartbeat tick passes
-- **THEN** the stream receives one `draft-changed` for the first item, the read holds only the second draft with the new text, and 20 min later and after a tick the second one is dropped with one more `draft-changed`
+- **WHEN** the clock is advanced by 20 min, "Anna" sends a new draft for the second item, the clock is advanced by 11 min and a heartbeat tick passes, then the clock is advanced by 20 min and a heartbeat tick passes again
+- **THEN** after the first tick the stream has received one `draft-changed` for the first item and the read holds only the second draft with the new text; after the second tick the stream has received one more `draft-changed`, for the second item, and the read is `[]`
+
+#### Scenario: live-lesson/R14-S10 A restart or a reset that deletes no answer keeps the draft
+- **GIVEN** an active session of teacher A with the student "Anna", two text items each with a draft of "Anna" and no stored answer, and an open stream of teacher A opened after the sends
+- **WHEN** "Anna" restarts the first item through `answers` R15 and the lesson through R15, and teacher A resets the second item and the lesson through `answers` R16
+- **THEN** all four responses are 204, the teacher's read holds both drafts unchanged, and the stream has received no `draft-changed`
