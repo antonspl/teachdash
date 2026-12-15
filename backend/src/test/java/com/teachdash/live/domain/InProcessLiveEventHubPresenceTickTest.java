@@ -22,6 +22,9 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
@@ -321,5 +324,144 @@ class InProcessLiveEventHubPresenceTickTest {
 			}
 			Thread.sleep(5);
 		}
+	}
+
+	@Test
+	@DisplayName("a presence query that hangs stalls only the presence check: keepalives go on and no second check starts (FR1, D28)")
+	void hangingPresenceQueryDoesNotStallKeepalives() throws Exception {
+		// given a hub with a short heartbeat, a student of session S in grace and a database that hangs on S
+		LiveSessionProperties fast = new LiveSessionProperties(10, MAX_DURATION, Duration.ofMillis(100), 50);
+		User user = mock(User.class);
+		when(user.isActive()).thenReturn(true);
+		when(user.getSessionVersion()).thenReturn(0);
+		UserRepository users = mock(UserRepository.class);
+		when(users.findById(any())).thenReturn(Optional.of(user));
+		@SuppressWarnings("unchecked")
+		SessionRepository<Session> httpSessions = mock(SessionRepository.class);
+		when(httpSessions.findById(any())).thenReturn(mock(Session.class));
+		UUID other = UUID.randomUUID();
+		CountDownLatch release = new CountDownLatch(1);
+		AtomicInteger checks = new AtomicInteger();
+		LiveSessionRepository repository = mock(LiveSessionRepository.class);
+		when(repository.findById(sessionId)).thenAnswer(call -> {
+			checks.incrementAndGet();
+			release.await(30, TimeUnit.SECONDS);
+			return row.get();
+		});
+		when(repository.findById(other))
+				.thenReturn(Optional.of(new SessionRow(other, UUID.randomUUID(), lessonId, START, null)));
+		when(repository.findState(any())).thenReturn(Optional.empty());
+		when(repository.isParticipant(any(), any())).thenReturn(true);
+		InProcessLiveEventHub own = new InProcessLiveEventHub(fast, users, httpSessions, repository,
+				Clock.fixed(START, ZoneOffset.UTC));
+		own.start();
+		try {
+			MockMvc ownMvc = MockMvcBuilders.standaloneSetup(new Probe(own)).build();
+			MvcResult student = ownMvc.perform(get("/stream/" + sessionId + "/" + lessonId + "/"
+					+ UUID.randomUUID() + "/true")).andExpect(request().asyncStarted()).andReturn();
+			student.getRequest().getAsyncContext().complete();
+
+			// when a stream of another session is open while the presence check of S hangs
+			MvcResult watcher = ownMvc.perform(get("/stream/" + other + "/" + lessonId + "/"
+					+ UUID.randomUUID() + "/false")).andExpect(request().asyncStarted()).andReturn();
+
+			// then its keepalives keep coming, several ticks pass, and the hung check was started once
+			awaitCount(watcher, ":keepalive", 4);
+			assertEquals(1, checks.get());
+
+			// and once the database answers, the guard is clear and a later tick checks again
+			release.countDown();
+			long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+			while (checks.get() < 2 && System.nanoTime() < deadline) {
+				Thread.sleep(10);
+			}
+			assertTrue(checks.get() >= 2, "no later presence check, checks: " + checks.get());
+		}
+		finally {
+			release.countDown();
+			own.stop();
+		}
+	}
+
+	@Test
+	@DisplayName("a presence check hung across stop and start does not clear the guard of the new generation (F16, D31)")
+	void oldHungCheckDoesNotClearTheNewGuard() throws Exception {
+		// given a hub whose first presence check hangs, is stopped and started again, and whose second check hangs too
+		LiveSessionProperties fast = new LiveSessionProperties(10, MAX_DURATION, Duration.ofMillis(100), 50);
+		User user = mock(User.class);
+		when(user.isActive()).thenReturn(true);
+		when(user.getSessionVersion()).thenReturn(0);
+		UserRepository users = mock(UserRepository.class);
+		when(users.findById(any())).thenReturn(Optional.of(user));
+		@SuppressWarnings("unchecked")
+		SessionRepository<Session> httpSessions = mock(SessionRepository.class);
+		when(httpSessions.findById(any())).thenReturn(mock(Session.class));
+		CountDownLatch releaseOld = new CountDownLatch(1);
+		CountDownLatch releaseNew = new CountDownLatch(1);
+		AtomicInteger checks = new AtomicInteger();
+		LiveSessionRepository repository = mock(LiveSessionRepository.class);
+		when(repository.findById(sessionId)).thenAnswer(call -> {
+			int number = checks.incrementAndGet();
+			if (number == 1) {
+				awaitIgnoringInterrupts(releaseOld);
+			}
+			else if (number == 2) {
+				releaseNew.await(30, TimeUnit.SECONDS);
+			}
+			return row.get();
+		});
+		when(repository.findState(any())).thenReturn(Optional.empty());
+		when(repository.isParticipant(any(), any())).thenReturn(true);
+		InProcessLiveEventHub own = new InProcessLiveEventHub(fast, users, httpSessions, repository,
+				Clock.fixed(START, ZoneOffset.UTC));
+		own.start();
+		try {
+			MockMvc ownMvc = MockMvcBuilders.standaloneSetup(new Probe(own)).build();
+			openAndClose(ownMvc);
+			awaitChecks(checks, 1);
+			own.stop();
+			own.start();
+			openAndClose(ownMvc);
+			awaitChecks(checks, 2);
+
+			// when the old check finishes while the new one still hangs
+			releaseOld.countDown();
+			Thread.sleep(500);
+
+			// then no further check starts, since the new generation's guard is still held
+			assertEquals(2, checks.get());
+		}
+		finally {
+			releaseOld.countDown();
+			releaseNew.countDown();
+			own.stop();
+		}
+	}
+
+	/** A blocked database driver does not react to the interrupt of the scheduler's shutdown. */
+	private static void awaitIgnoringInterrupts(CountDownLatch latch) {
+		long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+		while (latch.getCount() > 0 && System.nanoTime() < deadline) {
+			try {
+				latch.await(100, TimeUnit.MILLISECONDS);
+			}
+			catch (InterruptedException e) {
+				// keeps waiting, as a driver stuck in socket I/O does
+			}
+		}
+	}
+
+	private void openAndClose(MockMvc ownMvc) throws Exception {
+		MvcResult student = ownMvc.perform(get("/stream/" + sessionId + "/" + lessonId + "/"
+				+ UUID.randomUUID() + "/true")).andExpect(request().asyncStarted()).andReturn();
+		student.getRequest().getAsyncContext().complete();
+	}
+
+	private void awaitChecks(AtomicInteger checks, int expected) throws Exception {
+		long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+		while (checks.get() < expected && System.nanoTime() < deadline) {
+			Thread.sleep(10);
+		}
+		assertTrue(checks.get() >= expected, "checks: " + checks.get());
 	}
 }
