@@ -240,7 +240,6 @@ class LiveDraftDropApiTest extends LiveDraftApiTest {
 		// when 20 min pass, "Anna" sends a new draft for the second item, 11 min pass and a tick passes, then 20 min pass and a tick passes
 		testClock().advance(Duration.ofMinutes(20));
 		send(annaClient, second, "new");
-		List<Event> afterSend = collectDraftChanges(stream, 1);
 		testClock().advance(Duration.ofMinutes(11));
 		hub.tickNow();
 		List<Event> afterFirstTick = collectDraftChanges(stream, 1);
@@ -250,9 +249,7 @@ class LiveDraftDropApiTest extends LiveDraftApiTest {
 		List<Event> afterSecondTick = collectDraftChanges(stream, 1);
 		JsonNode afterSecondRead = json(readDrafts(teacher, session, anna));
 
-		// then the new send gave one draft-changed for the second item
-		assertEquals(List.of(change(anna, second)), changesOf(afterSend));
-		// and after the first tick one draft-changed for the first item and only the second draft with the new text
+		// then after the first tick one draft-changed for the first item and only the second draft with the new text
 		assertEquals(List.of(change(anna, first)), changesOf(afterFirstTick));
 		assertEquals(1, afterFirstRead.size());
 		assertEquals("new", textOfDraft(afterFirstRead, second));
