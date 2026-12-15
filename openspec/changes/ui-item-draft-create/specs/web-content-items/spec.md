@@ -45,6 +45,7 @@ A pick in the type picker of a type whose `initialPayload(lang)` returns `null` 
 - **WHEN** the teacher opens a draft in the second part
 - **THEN** the head of the second part shows both lines as for a selected item and the part of the last action (web-content-structure/R9-S24), and the other heads stay hidden
 - **AND** the draft's part is the part that holds the draft row
+- **AND** the lesson tree marks no part: a draft is no resolved item (`?item=new` resolves to no item), so web-content-structure/R19 and its "no part is marked while no item is resolved" apply as written, and R19 is not modified
 
 #### Scenario: web-content-items/R15-S7 A draft in Russian fits a phone and a wide pane
 - **GIVEN** the UI language `ru` and the course language `ru`, a part named with a 40-letter word, and the draft of R15-S1, at 360 CSS px and in a second run at 80rem and wider
@@ -60,7 +61,7 @@ A pick in the type picker of a type whose `initialPayload(lang)` returns `null` 
 
 ### Requirement: R16 The first Save of a draft creates the item
 
-The first Save of a draft SHALL send one `POST` with the type, the payload and the title (the title only when filled) under the one in-flight guard. On 201 the item is appended last, the draft is cleared, `?item` is replaced by the new id and focus goes to the editor heading. A 400 is placed at the fields as for a `PATCH`; a 409 `ITEM_LIMIT_REACHED`, a 5xx and a network failure show a footer banner and keep the draft; a 404 takes the draft to the gone state.
+The first Save of a draft SHALL send one `POST` with the type, the payload and the title (the title only when it is not null) under the one in-flight guard. On 201 the item is appended last, the draft is cleared, `?item` is replaced by the new id and focus goes to the editor heading. A 400 is placed at the fields as for a `PATCH`; a 409 `ITEM_LIMIT_REACHED`, a 5xx and a network failure show a footer banner and keep the draft; a 404 where the part has left takes it to the gone state.
 
 #### Scenario: web-content-items/R16-S1 Save sends one POST and shows its busy state
 - **GIVEN** the draft of R15-S1 open in "Vocabulary" at 80rem and wider, the Title field typed as "Intro" and the `Editor`'s input "Value" typed as "x", the `POST` held, and in a second run the Title field left empty
@@ -73,7 +74,7 @@ The first Save of a draft SHALL send one `POST` with the type, the payload and t
 - **GIVEN** the Save of R16-S1 answered 201 with the item (the title "Intro", the version 1) in "Vocabulary" with two items, at 80rem and wider, UI language `en`
 - **WHEN** the answer arrives
 - **THEN** the draft row has become the saved row of the item, so "Vocabulary" shows three rows, the third selected with the entry's short name and its outline text, and no row reads "Not saved yet"; the count reads "3 items"
-- **AND** `?item` is replaced by the new id (the history length does not grow), the pane shows the head "Item 3 of 3 in “Vocabulary”" with "Up", "Down" and "Delete", the heading "Intro", the footer note "Saved" with the `check` icon, "Discard" disabled, and the "How students see it" box with the `View` in place of the muted line, and focus is on the editor heading (R14's target), not on `<body>`
+- **AND** `?item` is replaced by the new id (the history length does not grow), the pane shows the head "Item 3 of 3 in “Vocabulary”" with "Up", "Down" and "Delete", the heading "Intro", the footer note "Saved" with the `check` icon, "Discard" disabled, and the "How students see it" box with the `View` in place of the muted line, and focus is on the editor heading (R14's target), not on `<body>`, when it was on "Save" or the body at the answer (a field keeps it, R16-S12)
 - **AND** the hidden status "Item added." («Элемент добавлен.») is announced, with no visible success banner, and the next Save is a `PATCH` with `"version": 1`
 
 #### Scenario: web-content-items/R16-S3 On phones the 201 keeps the history entry of the draft
@@ -113,6 +114,7 @@ The first Save of a draft SHALL send one `POST` with the type, the payload and t
 - **THEN** the parts list is requested again and no longer holds "Words", so "Words" leaves the outline with its draft row, the message "This part no longer exists. The list has been updated." is shown above the list as an alert, and the editor pane shows the state of R8-S19 with the typed title and payload kept, `?item=new` kept, the banner of R8-S19 and the button "Close item" with focus on it
 - **AND** "Close item" drops the draft, the selection and `?item`, shows no second alert and sends no request, and moves focus to the head of the part after "Words" (else the previous part's head, else "Add part"), as R1-S39 and R3-S28 say, never to `<body>`
 - **AND** in the second run the page shows the lesson not-found state of web-content-structure/R9-S6 with focus on its `h1`, and in neither run is a "Save" left that can never succeed
+- **AND** the banner of R8-S19 is reused as it is, "This item no longer exists, so the changes cannot be saved. Copy the text if you need it.", though a draft never existed as an item: no new string is added, and the bundle test of R15-S8 counts none
 
 #### Scenario: web-content-items/R16-S9 The session ends during the first Save
 - **GIVEN** a logged-in teacher with an edited draft
@@ -134,6 +136,19 @@ The first Save of a draft SHALL send one `POST` with the type, the payload and t
 - **AND** a 400, 409, 404 or 500 after the leave is dropped: no banner, no field error, no list request and no focus change; a 401 still runs the session-ended flow
 - **AND** "Keep editing" in place of "Discard changes" keeps the draft open, and the answer then acts as R16-S2 and R16-S5 to R16-S8 say; while the dialog is open the answer moves no focus
 
+#### Scenario: web-content-items/R16-S12 Text typed while the first Save runs is kept as unsaved changes
+- **GIVEN** the draft of R16-S1 at 80rem and wider with the `POST` held and the teacher typing "!" at the end of the Editor's input "Value" (typed "x") while it is held, with focus in that input; in a second run the teacher typing in the Title field; in a third run focus left on "Save" and nothing typed
+- **WHEN** the `POST` answers 201 with the item (the title "Intro", the version 1, the payload `{"value": "x"}`)
+- **THEN** the row and the head show the saved item, the input holds "x!" (in the second run the Title field holds the typed title), the note reads "Unsaved changes", and the next Save is a `PATCH` with `"version": 1` and the typed values, as R8-S6 says for a saved item
+- **AND** focus stays in the field the teacher was typing in, as R8-S5 says, and moves to the editor heading only when it was on "Save" or the body (the third run)
+- **AND** `?item` is replaced by the new id once, as R16-S4 says
+
+#### Scenario: web-content-items/R16-S13 A 404 where the part still exists shows the generic banner
+- **GIVEN** the draft of R15-S1 open in "Words" with a filled payload, the `POST` answered 404 `NOT_FOUND`, and the parts list requested again still holding "Words"
+- **WHEN** the teacher presses "Save"
+- **THEN** a danger banner with `role="alert"` reads "Something went wrong. Please try again." above the note and the buttons, the typed title and payload stay, the draft and `?item=new` stay, no row is added, and "Save" is enabled with its idle label and focus on it, as R16-S7 says
+- **AND** no gone state is shown and "Close item" does not appear, and the next press of "Save" removes the banner and sends the request again
+
 ### Requirement: R17 Discarding a draft and leaving it
 
 Discard on a draft SHALL drop it at once when it is untouched and after "Discard changes?" when it is edited, and return the pane to its prompt. An edited draft asks the same question before the teacher chooses another row, presses "Add item", follows a guarded link, logs out or uses the phone back button, and the browser asks before the tab closes. A draft lives only in the page: a reload or a lost selection drops it, and browser Back and Forward are not asked.
@@ -143,6 +158,7 @@ Discard on a draft SHALL drop it at once when it is untouched and after "Discard
 - **WHEN** the teacher presses "Discard"
 - **THEN** no dialog opens and no request is sent, the draft and its row are gone, `?item` is removed by replacing the history entry (in the second run by going back to the outline, R17-S7), and the pane shows the prompt of R1-S18
 - **AND** focus is on the "Add item" of the draft's part, a named target since the pressed control left the page, as R3-S19 does for the last item (in the second run the outline is shown with focus on that "Add item")
+- **AND** the head of the draft's part stays shown as the part of the last action, as after a delete (web-content-structure/R9-S25), and the tree marks no part
 - **AND** "Discard" was enabled all along: an untouched draft has no unsaved changes, and its note read "Not saved yet"
 
 #### Scenario: web-content-items/R17-S2 Discard of an edited draft asks first
@@ -196,6 +212,13 @@ Discard on a draft SHALL drop it at once when it is untouched and after "Discard
 - **GIVEN** at 80rem and wider an edited draft open in "Vocabulary"
 - **WHEN** the teacher deletes "Vocabulary" through its delete dialog (web-content-structure/R12) and the delete answers 204
 - **THEN** no "Discard changes?" dialog opens, as R8-S36 says for an open item, the draft and its row leave with the part, `?item` is removed by replacing the history entry, and the pane shows the prompt of R1-S18, as R1-S34 says
+
+#### Scenario: web-content-items/R17-S10 A draft whose part is found gone shows the gone state
+- **GIVEN** at 80rem and wider an edited draft open in "Words" of "Vocabulary", "Words" and "Dialogues", and in a second run the items reload of "Words" answered 404
+- **WHEN** a rename or a move of "Words" is answered 404 `NOT_FOUND` in the first run, and the reload answers 404 in the second
+- **THEN** "Words" leaves the outline with its draft row and the part-gone alert of that path (R1-S39, R3-S28, web-content-structure/R11-S11) is shown, and the editor pane shows the state of R8-S19 with the typed title and payload kept, `?item=new` kept and focus on "Close item", as R16-S8 and R1-S39 say for a selected item
+- **AND** "Close item" drops the draft and `?item`, shows no second alert and sends no request, and moves focus to the head of the part after "Words" (else the previous part's head, else "Add part")
+- **AND** only the teacher's own delete of the part through its dialog (R17-S9, 204) drops an edited draft with no question, since that dialog already warns (R8-S36); a part found gone by another path keeps the typed text in the gone state
 
 ## MODIFIED Requirements
 
@@ -456,7 +479,7 @@ The lesson page SHALL show each part's items as rows under its head with the par
 
 ### Requirement: R2 Add an item with the type picker
 
-Each part SHALL offer the quiet button "Add item", opening the type picker: a popover right of it from 64rem, an inline panel under it below. A pick of a type with a starting payload (today only "Theory") creates it at once, appends it last, selects it and focuses its Title field; a type with none opens a draft (R15). A failed create shows a banner in the picker; a 404 reloads the parts list; while a create runs the panel is locked and other requests ignored.
+Each part SHALL offer the quiet button "Add item", opening the type picker: a popover right of it from 64rem, an inline panel under it below. A pick of a type with a starting payload (today only "Theory") creates it at once, appends it last, selects it and focuses its Title field (unless unsaved, R2-S26); a type with none opens a draft (R15). A failed create shows a banner in the picker; a 404 reloads the parts list; while a create runs the panel is locked and other requests ignored.
 
 #### Scenario: web-content-items/R2-S1 "Add item" is shown once a part's items have loaded
 - **GIVEN** the parts "Vocabulary" (loaded), "Dialogues" (items held) and "Quiz" (items failed)
@@ -632,7 +655,7 @@ Each part SHALL offer the quiet button "Add item", opening the type picker: a po
 
 ### Requirement: R7 Item type registry, editor contract and the Theory editor
 
-The client SHALL keep a registry of item types, one entry per type with `code`, names, icon, `initialPayload(lang)` (the payload a new item is created with, or `null` when the type has no valid one; then the entry has `draftPayload(lang)`, never sent as it is), `outlineText`, `Editor`, `project`, `View`, an optional `answerBody` and, for answerable types, `AnswerResult`. A payload error shown by fewer controls than keys also shows the footer banner. Theory is the only entry.
+The client SHALL keep a registry of item types, one entry per type with `code`, names, icon, `initialPayload(lang)` (the payload a new item is created with, or `null` when the type has no valid one; then the entry has `draftPayload(lang)`, sent only by the first Save), `outlineText`, `Editor`, `project`, `View`, an optional `answerBody` and, for answerable types, `AnswerResult`. A payload error shown by fewer controls than keys also shows the footer banner. Theory is the only entry.
 
 #### Scenario: web-content-items/R7-S1 The picker lists the registered types
 - **GIVEN** the picker rendered with a test registry of two entries, "Stub A" and "Stub B" in that order, each with an icon, a full name and a description (a component test), and in a second run the application's registry
@@ -721,16 +744,17 @@ The client SHALL keep a registry of item types, one entry per type with `code`, 
 #### Scenario: web-content-items/R7-S13 A payload error the Editor does not show falls back to the footer banner
 - **GIVEN** the `stub` entry of R7-S6, whose `Editor` renders a control only for `payload.items.0.text`, with unsaved changes and the focus on "Save", and the `PATCH` answered 400 `VALIDATION_FAILED` with `errors` `[{"field": "payload.items.5.text", "code": "REQUIRED"}]` (a component test)
 - **WHEN** the teacher presses "Save"
-- **THEN** the `Editor` receives `errors` `{"payload.items.5.text": ["REQUIRED"]}`, and since after that render no control in the editor form is marked invalid (`aria-invalid="true"`), the footer banner of R8-S14 reads "Some of the entered values are not valid." with `role="alert"`
+- **THEN** the `Editor` receives `errors` `{"payload.items.5.text": ["REQUIRED"]}`, and since after that render no control inside the `Editor`'s own region (the Title field and the footer are outside it) is marked invalid (`aria-invalid="true"`), the footer banner of R8-S14 reads "Some of the entered values are not valid." with `role="alert"`
 - **AND** focus is on "Save", not on `<body>`, the typed payload stays and the note reads "Unsaved changes"
 
 #### Scenario: web-content-items/R7-S14 A payload error shown by some controls and not by others adds the footer banner
-- **GIVEN** the `stub` entry of R7-S6, whose `Editor` renders controls for `payload.items.0.text` and `payload.items.1.text` only, a selected `stub` item with unsaved changes and focus on "Save", and the `PATCH` answered 400 `VALIDATION_FAILED` with `errors` `[{"field": "payload.items.0.text", "code": "REQUIRED"}, {"field": "payload.items.5.text", "code": "REQUIRED"}]`; in a second run the same errors for the first Save of a draft; in a third run the errors `[{"field": "payload.items.0.text", "code": "REQUIRED"}, {"field": "payload.items.1.text", "code": "TOO_LONG"}]` (a component test)
+- **GIVEN** the `stub` entry of R7-S6, whose `Editor` renders controls for `payload.items.0.text` and `payload.items.1.text` only, a selected `stub` item with unsaved changes and focus on "Save", and the `PATCH` answered 400 `VALIDATION_FAILED` with `errors` `[{"field": "payload.items.0.text", "code": "REQUIRED"}, {"field": "payload.items.5.text", "code": "REQUIRED"}]`; in a second run the same errors for the first Save of a draft; in a third run the errors `[{"field": "payload.items.0.text", "code": "REQUIRED"}, {"field": "payload.items.1.text", "code": "TOO_LONG"}]`; in a fourth run a draft's first Save answered 400 with `[{"field": "title", "code": "TOO_LONG"}, {"field": "payload.items.5.text", "code": "REQUIRED"}]` (a component test)
 - **WHEN** the teacher presses "Save"
-- **THEN** in the first and second runs the `Editor` receives both keys, one control is marked invalid (`aria-invalid="true"`) with its message, and the footer banner of R8-S14 "Some of the entered values are not valid." with `role="alert"` is added to that mark, since fewer controls are marked than keys were given
+- **THEN** in the first and second runs the `Editor` receives both keys, one control inside the `Editor`'s own region is marked invalid (`aria-invalid="true"`) with its message, and the footer banner of R8-S14 "Some of the entered values are not valid." with `role="alert"` is added to that mark, since fewer controls of that region are marked than payload keys were given (the Title field is not counted and its error is not a payload key)
 - **AND** focus is on the first marked control, not on the banner, the typed values stay and the note is unchanged
 - **AND** in the third run both controls are marked and no banner is shown, as R7-S6 says: the banner is added only in the mixed case, and the marks of the normal case are the ones web-client/R17 describes for the forms it names, which this scenario does not change
-- **AND** the rule is that of the page: it holds for a saved item's `PATCH`, for the first Save of a draft (R16) and for any `Editor`, and the count compares controls with keys, so one control that shows two keys also gives the banner, true but redundant
+- **AND** in the fourth run the Title field is marked and shows its message, the `Editor` marks no control for `payload.items.5.text`, so the count over the `Editor`'s region (0 marked against 1 key) gives the banner: a marked Title field does not hide the unshown payload error
+- **AND** the rule is that of the page: it holds for a saved item's `PATCH`, for the first Save of a draft (R16) and for any `Editor`, and the count compares the controls of the `Editor`'s region with the payload keys; one control that shows two keys also gives the banner, true but redundant, while an `Editor` that marks two elements for one key (a control and its container) reaches or passes the key count and hides a missing one, a known limit that D14 accepts
 
 ### Requirement: R8 Saving an item, leaving with unsaved changes and the student preview
 
