@@ -5,6 +5,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import com.teachdash.answers.domain.AnswerSaved;
+import com.teachdash.answers.domain.AnswerUpdated;
 import com.teachdash.common.LessonContentDeleted;
 
 /** Receives the events after commit and hands them to the hub; no database work here. */
@@ -20,6 +21,11 @@ class LiveEventListener {
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
 	void onAnswerSaved(AnswerSaved event) {
 		hub.answerSaved(event.studentId(), event.lessonId(), event.itemId());
+	}
+
+	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+	void onAnswerUpdated(AnswerUpdated event) {
+		hub.answerUpdated(event.studentId(), event.lessonId(), event.itemId());
 	}
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
