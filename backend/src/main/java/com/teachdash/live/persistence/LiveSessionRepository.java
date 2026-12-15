@@ -295,6 +295,14 @@ public class LiveSessionRepository {
 				.list();
 	}
 
+	/** The ids of the items the lesson has now. */
+	public List<UUID> findItemIdsOfLesson(UUID lessonId) {
+		return jdbc.sql("select i.id from items i join parts p on p.id = i.part_id where p.lesson_id = :lessonId")
+				.param("lessonId", lessonId)
+				.query(UUID.class)
+				.list();
+	}
+
 	/** The active session the student takes part in, with the lesson title and the teacher's name. */
 	public Optional<StudentLiveSessionResponse> findActiveForStudent(UUID studentId, Instant cutoff) {
 		return jdbc.sql("""

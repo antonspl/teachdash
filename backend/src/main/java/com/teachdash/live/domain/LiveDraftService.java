@@ -79,9 +79,19 @@ public class LiveDraftService {
 		String answer = answerText(body);
 		LiveDraftStore.Put put = store.put(session.id(), studentId, item, answer, clock.instant());
 		put.replacedItemId().ifPresent(replaced -> hub.draftDropped(session.id(), studentId, replaced));
+		if (!stillValid(studentId, session, item)) {
+			store.drop(session.id(), studentId, item);
+			throw ApiException.notFound();
+		}
 		if (put.announce()) {
 			hub.draftChanged(session.id(), studentId, item);
 		}
+	}
+
+	/** Whether the session or the item went away since the checks before the put; the put must not outlive them. */
+	private boolean stillValid(UUID studentId, StudentLiveSessionResponse session, UUID item) {
+		return sessions.studentSession(studentId).filter(current -> current.id().equals(session.id())).isPresent()
+				&& answers.findItemTypeUnlocked(session.lessonId(), item).isPresent();
 	}
 
 	/** The drafts of a participant of the teacher's active session. */
