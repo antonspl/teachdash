@@ -493,4 +493,25 @@ class InProcessLiveEventHubPresenceTickTest {
 		}
 		assertTrue(checks.get() >= expected, "checks: " + checks.get());
 	}
+
+	@Test
+	@DisplayName("D24: an Error from the presence check does not stop the later checks")
+	void anErrorFromThePresenceCheckLeavesTheGuardFree() throws Exception {
+		connectAndDisconnect(UUID.randomUUID(), true);
+		AtomicInteger lookups = new AtomicInteger();
+		when(liveSessions.findById(sessionId)).thenAnswer(call -> {
+			if (lookups.getAndIncrement() == 0) {
+				throw new AssertionError("an Error, not an Exception");
+			}
+			return row.get();
+		});
+		long before = hub.presenceChecksCompleted();
+
+		hub.tickNow();
+		awaitChecksCompleted(hub, before + 1);
+		hub.tickNow();
+		awaitChecksCompleted(hub, before + 2);
+
+		assertTrue(lookups.get() >= 2, "lookups: " + lookups.get());
+	}
 }
