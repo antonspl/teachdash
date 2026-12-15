@@ -13,7 +13,7 @@ See proposal.md for the motivation and the decisions (E1-E2 the engineer's, M1-M
 
 1. **A shared `ui/SkipLink.tsx` (M3).** An `<a>` with `href="#<id>"` (a native link, so it is in the links list of a screen reader). `onClick` calls `preventDefault` and focuses the element with that id, so the address gets no hash and the router is not reached; Enter and a mouse click behave the same. The prop is the target id. The component has its own CSS module and never takes a `className` (pages set none). `AppFrame`'s link stays as it is.
 2. **Target (M4).** `EditorHead`'s `h2` gets an `id` from one constant exported by `ui/EditorPane.tsx`. Focus goes through the existing `editorHeading` ref so the handler and the other focus paths of #119 share one target. Activating a link only calls `focus()`: `ask` and `leaveItem` are reached only from row presses, "Add item", back and the rail, so no unsaved-changes dialog and no navigation.
-3. **Two call sites (M1).** The first `SkipLink` is rendered directly before `PartList`, so it is the first tab stop of the outline and precedes every part's head and rows. The second is rendered inside the selected row's `li`, after the row's `button`: `ItemRows` takes a slot (a prop) that it renders there for the selected row only. The row stays one `button` with no button inside (R1-S1); the link is a sibling in the `li`, not part of the row's accessible name.
+3. **Two call sites (M1).** The first `SkipLink` and its `position: relative` wrapper live in `ui/PartOutline.tsx` (`PartList` takes a `before` slot, rendered always; LessonPage passes the link or nothing), not in `LessonPage`: a conditional wrapper there remounted every row and broke the R1-S15 tests (M13). The link is rendered directly before the list, so it is the first tab stop of the outline and precedes every part's head and rows. The second is rendered inside the selected row's `li`, after the row's `button`: `ItemRows` takes a slot (a prop) that it renders there for the selected row only. The row stays one `button` with no button inside (R1-S1); the link is a sibling in the `li`, not part of the row's accessible name.
 4. **Shown when (M5).** Both links render only when `wide && editorView.kind === 'item'` (`LessonPage.tsx`, the same conditions that show the head: the gone state included). `editorView` is `loading` or `prompt` otherwise, and the pane is not rendered when the item is not found or below 64rem. The second link also needs the selected row to be listed.
 5. **Look (M2).** Both links are hidden with the visually-hidden rule (the CSS is copied per component, as `Content.module.css` and `DataTable.module.css` do) and on `:focus` become an overlay: `position: absolute`, so no element moves. No transition (reduced motion). No new token.
 6. **Strings (M6, E2).** `items.editor.skip` in `en.json` and `ru.json`; the Russian is an infinitive, as `frame.skipToMain`.
@@ -35,6 +35,7 @@ No Flyway migration, no new dependency, no new token, no new icon. No request is
 Each is named at the spec stage; an existing test file not listed here is named in the slice report and the PR before it is edited.
 
 - `frontend/e2e/items.spec.ts`: R9-S33 (near line 1101, the tab order of the outline into the editor) and the editor head order test (near line 503) gain the new stop where an item is selected (M9); the R1-S27 test is checked against the reworded clause. Adds a stop; no assertion is weakened or removed.
+- `frontend/e2e/russianFit.spec.ts` (R1-S27, second test) and `frontend/src/pages/PartDialogs.test.tsx` (R9-S2: the sibling check moves one level up to the new anchor wrapper, M12) gain the new stop or the wrapper level only; no assertion is weakened.
 - `frontend/src/pages/LessonPage.test.tsx` and `frontend/src/ui/ItemRows.test.tsx`: new tests only; tests that count a row's `li` children or the order of focusable elements in the outline, if any, are read first and named in the slice report.
 - Must not change: `frontend/src/frame.test.tsx` (the global skip link) and `frontend/e2e/focusRing.spec.ts` unless a new run is added.
 
@@ -51,7 +52,7 @@ Each is named at the spec stage; an existing test file not listed here is named 
 
 ### Layout (desktop and 360 px)
 
-- Desktop (64rem and wider): the first link sits at the top-start of the part list, over the first part's head while focused; the second sits at the block-end edge of the selected row's `li`, over the start of what follows (the next row or "Add item") while focused. Both are absolute overlays, `z-index: 1`, each inside a `position: relative` container: the first in a wrapper around the link and `PartList` in `LessonPage`, the second in the selected row's `li` in `ItemRows.module.css`; width `max-content` capped at the outline column, text wrapping. Nothing is reserved at rest and nothing moves while focused.
+- Desktop (64rem and wider): the first link sits at the top-start of the part list, over the first part's head while focused; the second sits at the block-end edge of the selected row's `li`, over the start of what follows (the next row or "Add item") while focused. Both are absolute overlays, `z-index: 1`, each inside a `position: relative` container: the first in a wrapper around the link and the list in `ui/PartOutline.tsx` (`before` slot of `PartList`), the second in the selected row's `li` in `ItemRows.module.css`; width `max-content` capped at the outline column, text wrapping. Nothing is reserved at rest and nothing moves while focused.
 - 360 px and below 64rem: no link; the layout is unchanged.
 
 ```text
@@ -78,7 +79,7 @@ Each is named at the spec stage; an existing test file not listed here is named 
 
 ### A11y (focus order, keyboard, aria-*)
 
-- Tab order from 64rem with an item selected: the global skip link, the rail, the lesson tree, the outline head's "Rename", then the first skip link (the first stop of the part list), each part's revealed actions, its rows (the second skip link right after the selected row's button), its "Add item", the next part, "Add part", then the editor pane. Without a selection the outline order is as before (R1-S27).
+- Tab order from 64rem with an item selected: the global skip link, the rail, the lesson tree, the outline head's "Rename", then the first skip link (the first stop of the part list), each part's revealed actions, its rows (the second skip link right after the selected row's button), its "Add item", the next part, "Add part", then the editor pane. Without a selection the outline order is as before (R1-S27 covers the with-selection run, `?item=i2`).
 - Both links are native `<a>` elements; Enter activates, and a click does the same. No `aria-*`, no `aria-controls`, no key handler. The accessible name is the text.
 - Activation focuses the head's `h2` (`tabindex="-1"`, a focus target, not a tab stop) (after a keyboard activation the global `:focus-visible` ring shows; after a pointer activation no ring is claimed, since programmatic focus after a click does not match `:focus-visible`, as in R1-S15); selection, address and unsaved text are unchanged and no dialog opens.
 - A link that unmounts while focused: focus may fall to `<body>` (M7).
@@ -87,7 +88,7 @@ Each is named at the spec stage; an existing test file not listed here is named 
 ### Components and tokens (reused or new)
 
 - New: `src/ui/SkipLink.tsx` and `SkipLink.module.css`.
-- Changed: `ui/EditorPane.tsx` (an exported id on the head's title), `ui/ItemRows.tsx` (a slot after the selected row's button), `pages/LessonPage.tsx` (the two call sites), `en.json` and `ru.json`.
+- Changed: `ui/EditorPane.tsx` (an exported id on the head's title), `ui/ItemRows.tsx` (a slot after the selected row's button), `ui/PartOutline.tsx` (the `before` slot and the first link's wrapper), `pages/LessonPage.tsx` (the two call sites), `en.json` and `ru.json`.
 - Tokens: none new. Used: `--size-visually-hidden`, `--color-surface`, `--color-control-border`, `--border-width`, `--border-width-strong`, `--color-focus-ring`, `--focus-offset`, `--radius`, `--space-group`, `--control-height`, `--text-base`, `--weight-strong`, `--color-accent`.
 
 ### Visual plan per screen and state
