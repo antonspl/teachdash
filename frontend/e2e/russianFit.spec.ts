@@ -1133,11 +1133,15 @@ async function expectGapRow(
     probe.remove()
     return {
       cut: el.scrollWidth - el.clientWidth,
+      lines:
+        el.getBoundingClientRect().height /
+        parseFloat(getComputedStyle(el).lineHeight),
       width: el.getBoundingClientRect().width,
       token,
     }
   })
   expect(column.cut).toBeLessThanOrEqual(0)
+  expect(column.lines).toBeLessThan(1.5)
   expect(column.width).toBeCloseTo(column.token, 0)
   const text = row.locator('span').nth(2)
   const shown = await text.evaluate((el) => {
