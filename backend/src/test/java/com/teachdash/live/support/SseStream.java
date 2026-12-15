@@ -82,6 +82,8 @@ public final class SseStream implements AutoCloseable {
 
 	private volatile InputStream body;
 
+	private volatile boolean presenceVisible;
+
 	private SseStream(
 			String url,
 			String sessionCookie,
@@ -109,6 +111,15 @@ public final class SseStream implements AutoCloseable {
 			close();
 			throw new AssertionError("the stream request failed: " + e, e);
 		}
+	}
+
+	/**
+	 * By default the stream skips {@code presence-changed} events, so the tests of other events read "no other event" and
+	 * "the next event" as before; the presence tests call this to read them.
+	 */
+	public SseStream showPresence() {
+		presenceVisible = true;
+		return this;
 	}
 
 	/** Opens the stream with the SESSION cookie (null sends none) and waits for the response headers. */
@@ -214,6 +225,9 @@ public final class SseStream implements AutoCloseable {
 				eventName.setLength(0);
 				eventData.setLength(0);
 				hasFields = false;
+				if (!presenceVisible && "presence-changed".equals(event.name())) {
+					return null;
+				}
 				return event;
 			}
 			return null;
