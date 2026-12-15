@@ -1329,3 +1329,560 @@ test('[web-student-content/R3-S14] A stored answer of an item of the lesson is s
   expect(shown(en.studentLesson.result.wrong)).toHaveLength(1)
   expect(shown(en.studentLesson.result.correct)).toHaveLength(0)
 })
+
+// The error paths of a send (task 4.2).
+function withErrors(
+  status: number,
+  code: string,
+  errors?: { field: string; code: string }[],
+) {
+  return new Response(JSON.stringify({ status, code, errors }), {
+    status,
+    headers: { 'Content-Type': 'application/problem+json' },
+  })
+}
+
+const banner = (text: string) =>
+  screen.findByText(text).then((node) => node.closest('[role="alert"]'))
+
+const sendOfSecond = () => sendButtons()[1] as HTMLButtonElement
+
+test('[web-student-content/R4-S9] The re-read fails after a 200: the result alone and Try again', async () => {
+  // given a 200 and a failing re-read, then a held retry
+  let reads = 0
+  const held = pending()
+  backend(lesson, {
+    [ANSWERS]: () => {
+      reads += 1
+      if (reads === 1) return Response.json([])
+      if (reads === 2) return failing()
+      return held.promise as unknown as Response
+    },
+    [PUT_I3]: () => Response.json({ itemId: 'i3', result: 'correct' }),
+  })
+  open()
+  await ready()
+
+  // when
+  fireEvent.click(sendOfSecond())
+
+  // then the item result of the PUT stands alone with the text and a secondary Try again
+  const text = await screen.findByText(en.studentLesson.resultLoadFailed)
+  expect(text.closest('[role="alert"]')).toBeTruthy()
+  expect(screen.getByText(en.studentLesson.result.correct)).toBeTruthy()
+  expect(
+    screen.queryByRole('list', { name: en.items.gapFill.result.perGap }),
+  ).toBeNull()
+  expect(sendOfSecond().disabled).toBe(false)
+  expect(screen.queryByText(en.studentLesson.sending)).toBeNull()
+
+  // and a pending retry keeps label and focus, is aria-disabled and sends nothing twice
+  const retry = tryAgain()
+  retry.focus()
+  fireEvent.click(retry)
+  fireEvent.click(retry)
+  await waitFor(() => expect(reads).toBe(3))
+  expect(retry.getAttribute('aria-disabled')).toBe('true')
+  expect(retry.textContent).toBe(en.ui.tryAgain)
+  expect(document.activeElement).toBe(retry)
+  expect(calls(ANSWERS)).toHaveLength(3)
+
+  // and a successful retry shows the stored result and rows, with focus on "Send"
+  held.finish(
+    Response.json([
+      entryOf('i3', {
+        answer: ['', ''],
+        marks: ['wrong', 'wrong'],
+        acceptedAnswers: [['a'], ['b']],
+      }),
+    ]),
+  )
+  await screen.findByRole('list', { name: en.items.gapFill.result.perGap })
+  expect(screen.queryByText(en.studentLesson.resultLoadFailed)).toBeNull()
+  expect(document.activeElement).toBe(sendOfSecond())
+})
+
+test('[web-student-content/R4-S9] A failed retry keeps the text and focus; a 404 retry is not available', async () => {
+  // given a re-read that fails again on the retry
+  let reads = 0
+  backend(lesson, {
+    [ANSWERS]: () => {
+      reads += 1
+      return reads === 1 ? Response.json([]) : failing()
+    },
+    [PUT_I3]: () => Response.json({ itemId: 'i3', result: 'correct' }),
+  })
+  const view = open()
+  await ready()
+  fireEvent.click(sendOfSecond())
+  await screen.findByText(en.studentLesson.resultLoadFailed)
+
+  // when the retry fails
+  const retry = tryAgain()
+  retry.focus()
+  fireEvent.click(retry)
+  await waitFor(() => expect(reads).toBe(3))
+  await waitFor(() => expect(retry.getAttribute('aria-disabled')).toBeNull())
+
+  // then the text and focus stay
+  expect(screen.getByText(en.studentLesson.resultLoadFailed)).toBeTruthy()
+  expect(document.activeElement).toBe(retry)
+  view.unmount()
+  fetchMock.mockReset()
+
+  // and in a second run a retry answering 404 shows the not-available state, focus on the h1
+  reads = 0
+  backend(lesson, {
+    [ANSWERS]: () => {
+      reads += 1
+      if (reads === 1) return Response.json([])
+      return reads === 2 ? failing() : problem(404, 'NOT_FOUND')
+    },
+    [PUT_I3]: () => Response.json({ itemId: 'i3', result: 'correct' }),
+  })
+  open()
+  await ready()
+  fireEvent.click(sendOfSecond())
+  await screen.findByText(en.studentLesson.resultLoadFailed)
+  fireEvent.click(tryAgain())
+  expect((await banner(en.studentLesson.notFound))?.textContent).toBe(
+    en.studentLesson.notFound,
+  )
+  expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }))
+})
+
+test('[web-student-content/R4-S10] A 400 at a gap marks it, shows its message and focuses it', async () => {
+  // given three gaps and a 400 at two of them
+  const three = {
+    ...lessonBody,
+    parts: [
+      {
+        id: 'p1',
+        title: 'Practice',
+        items: [
+          { id: 'i3', type: 'gap-fill', title: null, content: gapContent(3) },
+        ],
+      },
+    ],
+  }
+  let reply: () => Response = () =>
+    withErrors(400, 'VALIDATION_FAILED', [
+      { field: 'answer[1]', code: 'TOO_LONG' },
+      { field: 'answer[2]', code: 'INVALID_FORMAT' },
+    ])
+  backend(() => Response.json(three), { [PUT_I3]: () => reply() })
+  open()
+  await screen.findByText('Practice')
+  await act(async () => {})
+  const inputs = screen.getAllByRole('textbox') as HTMLInputElement[]
+  fireEvent.change(inputs[1], { target: { value: 'kept' } })
+
+  // when
+  fireEvent.click(sendButtons()[0])
+
+  // then the two inputs are marked with their messages, focus on "Gap 2", the answer kept
+  const first = await screen.findByText(
+    'Gap 2: the answer is too long: at most 200 characters.',
+  )
+  const second = screen.getByText(
+    'Gap 3: This value is not valid. Please check it.',
+  )
+  expect(inputs[1].getAttribute('aria-invalid')).toBe('true')
+  expect(inputs[2].getAttribute('aria-invalid')).toBe('true')
+  expect(inputs[0].getAttribute('aria-invalid')).toBeNull()
+  expect(inputs[1].getAttribute('aria-describedby')).toContain(first.id)
+  expect(inputs[2].getAttribute('aria-describedby')).toContain(second.id)
+  expect(document.activeElement).toBe(inputs[1])
+  expect(inputs[1].value).toBe('kept')
+
+  // and no banner, no alert role on the messages
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(first.closest('[role="alert"]')).toBeNull()
+
+  // and the marks clear when the next send starts
+  const held = pending()
+  reply = () => held.promise as unknown as Response
+  fireEvent.click(sendButtons()[0])
+  await waitFor(() => expect(inputs[1].getAttribute('aria-invalid')).toBeNull())
+  expect(screen.queryByText(/Gap 2: the answer/)).toBeNull()
+  held.finish(Response.json({ itemId: 'i3', result: 'wrong' }))
+})
+
+test('[web-student-content/R4-S11] A 400 at the answer is the changed item with Reload', async () => {
+  for (const code of ['TOO_SHORT', 'TOO_LONG']) {
+    // given a 400 at `answer`, and a lesson whose reload has other content
+    let loads = 0
+    let reads = 0
+    backend(
+      () => {
+        loads += 1
+        return loads === 1
+          ? lesson()
+          : Response.json({
+              ...lessonBody,
+              parts: [
+                {
+                  id: 'p2',
+                  title: 'Practice',
+                  items: [
+                    {
+                      id: 'i3',
+                      type: 'gap-fill',
+                      title: 'Colours',
+                      content: gapContent(3),
+                    },
+                  ],
+                },
+              ],
+            })
+      },
+      {
+        [ANSWERS]: () => {
+          reads += 1
+          return Response.json(
+            reads === 1 ? [] : [entryOf('i3', { answer: ['a', 'b', 'c'] })],
+          )
+        },
+        [PUT_I3]: () =>
+          withErrors(400, 'VALIDATION_FAILED', [{ field: 'answer', code }]),
+      },
+    )
+    const view = open()
+    await ready()
+    const input = screen.getAllByRole('textbox')[1] as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'typed' } })
+    const send = sendOfSecond()
+    send.focus()
+
+    // when
+    fireEvent.click(send)
+
+    // then the danger banner and Reload, focus on "Send", the typed answer kept
+    const alert = await banner(en.studentLesson.answerInvalid)
+    expect(alert).toBeTruthy()
+    const reload = screen.getByRole('button', { name: en.studentLesson.reload })
+    expect(
+      screen.getAllByRole('textbox')[1].getAttribute('aria-invalid'),
+    ).toBeNull()
+    expect(document.activeElement).toBe(sendOfSecond())
+    expect((screen.getAllByRole('textbox')[1] as HTMLInputElement).value).toBe(
+      'typed',
+    )
+
+    // and Reload reads both again, shows the new content and stored answers, focus on the h1
+    fireEvent.click(reload)
+    await waitFor(() => expect(screen.getAllByRole('textbox')).toHaveLength(3))
+    expect(
+      (screen.getAllByRole('textbox') as HTMLInputElement[]).map(
+        (i) => i.value,
+      ),
+    ).toEqual(['a', 'b', 'c'])
+    expect(screen.queryByText(en.studentLesson.answerInvalid)).toBeNull()
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 1 }),
+    )
+    view.unmount()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-student-content/R4-S12] A 404 on send reads the lesson again', async () => {
+  for (const run of ['gone', 'there', 'failed'] as const) {
+    // given a 404 on send and a re-read of the lesson by the run
+    let loads = 0
+    backend(
+      () => {
+        loads += 1
+        if (loads === 1) return lesson()
+        if (run === 'gone') return problem(404, 'NOT_FOUND')
+        return run === 'there' ? lesson() : failing()
+      },
+      { [PUT_I3]: () => problem(404, 'NOT_FOUND') },
+    )
+    const view = open()
+    await ready()
+    fireEvent.change(screen.getAllByRole('textbox')[1], {
+      target: { value: 'typed' },
+    })
+    const send = sendOfSecond()
+    send.focus()
+
+    // when
+    fireEvent.click(send)
+
+    if (run === 'gone') {
+      // then the not-available state, focus on the h1
+      await banner(en.studentLesson.notFound)
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1 }),
+      )
+      expect(screen.queryAllByRole('textbox')).toHaveLength(0)
+    } else {
+      // then the banner, the typed answer kept, focus on "Send"
+      expect((await banner(en.studentLesson.sendFailed))?.textContent).toBe(
+        en.studentLesson.sendFailed,
+      )
+      expect(screen.queryByText(en.studentLesson.notFound)).toBeNull()
+      expect(
+        (screen.getAllByRole('textbox')[1] as HTMLInputElement).value,
+      ).toBe('typed')
+      expect(document.activeElement).toBe(sendOfSecond())
+      expect(sendOfSecond().disabled).toBe(false)
+    }
+    expect(loads).toBe(2)
+    view.unmount()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-student-content/R4-S13] A locked answer, a too large body and other failures are banners', async () => {
+  const runs: [() => Response | Promise<Response>, string][] = [
+    [() => problem(409, 'HOMEWORK_LOCKED'), en.studentLesson.locked],
+    [() => problem(413, 'FILE_TOO_LARGE'), en.studentLesson.tooLarge],
+    [failing, en.studentLesson.sendFailed],
+    [
+      () => Promise.reject(new TypeError('network')),
+      en.studentLesson.sendFailed,
+    ],
+  ]
+  for (const [reply, text] of runs) {
+    // given
+    backend(lesson, { [PUT_I3]: reply as () => Response })
+    const view = open()
+    await ready()
+    fireEvent.change(screen.getAllByRole('textbox')[1], {
+      target: { value: 'typed' },
+    })
+    const send = sendOfSecond()
+    send.focus()
+
+    // when
+    fireEvent.click(send)
+
+    // then the banner sits between the View and the send row; the answer stays
+    const alert = await banner(text)
+    expect(alert).toBeTruthy()
+    const form = alert!.closest('form')!
+    const nodes = Array.from(
+      form.querySelectorAll('input, [role="alert"], button'),
+    )
+    expect(nodes.indexOf(alert!)).toBeGreaterThan(
+      nodes.indexOf(form.querySelectorAll('input')[1]),
+    )
+    expect(nodes.indexOf(alert!)).toBeLessThan(
+      nodes.indexOf(within(form).getByRole('button', { name: 'Send' })),
+    )
+    expect((screen.getAllByRole('textbox')[1] as HTMLInputElement).value).toBe(
+      'typed',
+    )
+    expect(document.activeElement).toBe(sendOfSecond())
+    expect(sendOfSecond().disabled).toBe(false)
+
+    // and the banner clears when the next send starts
+    const held = pending()
+    backend(lesson, { [PUT_I3]: () => held.promise as unknown as Response })
+    fireEvent.click(sendOfSecond())
+    await waitFor(() => expect(screen.queryByText(text)).toBeNull())
+    held.finish(Response.json({ itemId: 'i3', result: 'wrong' }))
+    await waitFor(() => expect(screen.queryByText('Sending…')).toBeNull())
+    view.unmount()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-student-content/R4-S14] A failed answers read holds the frames', async () => {
+  // given the lesson read, the answers failing, then a held retry
+  let reads = 0
+  const held = pending()
+  backend(lesson, {
+    [ANSWERS]: () => {
+      reads += 1
+      if (reads === 1) return failing()
+      if (reads === 2) return held.promise as unknown as Response
+      return failing()
+    },
+  })
+
+  // when
+  open()
+  await ready()
+
+  // then the lesson text, the alert with Try again and every frame held
+  expect(screen.getByText('hello')).toBeTruthy()
+  const alert = screen
+    .getByText(en.studentLesson.answersFailed)
+    .closest('[role="alert"]')
+  expect(alert).toBeTruthy()
+  const inputs = screen.getAllByRole('textbox') as HTMLInputElement[]
+  expect(inputs.every((input) => input.disabled)).toBe(true)
+  for (const button of sendButtons() as HTMLButtonElement[]) {
+    expect(button.disabled).toBe(true)
+    expect(button.getAttribute('aria-busy')).toBeNull()
+    expect(button.textContent).toBe('Send')
+  }
+  fireEvent.click(sendButtons()[0])
+  fireEvent.submit(document.querySelector('form')!)
+  expect(puts()).toHaveLength(0)
+
+  // and while the retry is pending focus stays on Try again
+  const retry = tryAgain()
+  retry.focus()
+  fireEvent.click(retry)
+  await waitFor(() => expect(reads).toBe(2))
+  expect(document.activeElement).toBe(retry)
+  expect(retry.getAttribute('aria-disabled')).toBe('true')
+
+  // and a successful retry fills the inputs, releases the frames, focus on the h1
+  held.finish(Response.json([entryOf('i3', { answer: ['a', 'b'] })]))
+  await waitFor(() =>
+    expect(
+      (screen.getAllByRole('textbox') as HTMLInputElement[]).map(
+        (i) => i.value,
+      ),
+    ).toEqual(['', 'a', 'b']),
+  )
+  expect(screen.queryByText(en.studentLesson.answersFailed)).toBeNull()
+  expect((sendButtons() as HTMLButtonElement[]).every((b) => !b.disabled)).toBe(
+    true,
+  )
+  expect(
+    (screen.getAllByRole('textbox') as HTMLInputElement[]).every(
+      (i) => !i.disabled,
+    ),
+  ).toBe(true)
+  expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }))
+})
+
+test('[web-student-content/R4-S14] A failed retry keeps the alert and focus; a 404 retry is not available', async () => {
+  // given the answers failing on the open and on the first retry
+  let reads = 0
+  backend(lesson, {
+    [ANSWERS]: () => {
+      reads += 1
+      return reads <= 2 ? failing() : problem(404, 'NOT_FOUND')
+    },
+  })
+  open()
+  await ready()
+
+  // when the retry fails
+  const retry = tryAgain()
+  retry.focus()
+  fireEvent.click(retry)
+  await waitFor(() => expect(reads).toBe(2))
+  await waitFor(() => expect(retry.getAttribute('aria-disabled')).toBeNull())
+
+  // then the alert and the held frames stay, focus on Try again
+  expect(screen.getByText(en.studentLesson.answersFailed)).toBeTruthy()
+  expect(document.activeElement).toBe(tryAgain())
+  expect((sendButtons()[0] as HTMLButtonElement).disabled).toBe(true)
+
+  // and a retry answering 404 is the not-available state, focus on the h1
+  fireEvent.click(tryAgain())
+  await banner(en.studentLesson.notFound)
+  expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }))
+})
+
+test('[web-student-content/R4-S16] An answer code with unit codes is the changed item', async () => {
+  // given three gaps and a 400 with a code at the answer and one at a unit
+  backend(
+    () =>
+      Response.json({
+        ...lessonBody,
+        parts: [
+          {
+            id: 'p1',
+            title: 'Practice',
+            items: [
+              {
+                id: 'i3',
+                type: 'gap-fill',
+                title: null,
+                content: gapContent(3),
+              },
+            ],
+          },
+        ],
+      }),
+    {
+      [PUT_I3]: () =>
+        withErrors(400, 'VALIDATION_FAILED', [
+          { field: 'answer', code: 'TOO_SHORT' },
+          { field: 'answer[1]', code: 'TOO_LONG' },
+        ]),
+    },
+  )
+  open()
+  await screen.findByText('Practice')
+  await act(async () => {})
+  fireEvent.change(screen.getAllByRole('textbox')[0], {
+    target: { value: 'typed' },
+  })
+  sendButtons()[0].focus()
+
+  // when
+  fireEvent.click(sendButtons()[0])
+
+  // then the banner with Reload, no mark, no unit message, focus on "Send", answers kept
+  await banner(en.studentLesson.answerInvalid)
+  expect(
+    screen.getByRole('button', { name: en.studentLesson.reload }),
+  ).toBeTruthy()
+  expect(document.querySelector('[aria-invalid="true"]')).toBeNull()
+  expect(screen.queryByText(/Gap 2: the answer/)).toBeNull()
+  expect(document.activeElement).toBe(sendButtons()[0])
+  expect((screen.getAllByRole('textbox')[0] as HTMLInputElement).value).toBe(
+    'typed',
+  )
+})
+
+test('[web-student-content/R4-S17] A 400 that maps to nothing is the generic banner', async () => {
+  const runs = [
+    () =>
+      withErrors(400, 'VALIDATION_FAILED', [
+        { field: 'answer[5]', code: 'TOO_LONG' },
+      ]),
+    () => problem(400, 'VALIDATION_FAILED'),
+  ]
+  for (const reply of runs) {
+    // given two gaps and a 400 at a unit past them, or with no list
+    backend(lesson, { [PUT_I3]: reply })
+    const view = open()
+    await ready()
+    fireEvent.change(screen.getAllByRole('textbox')[1], {
+      target: { value: 'typed' },
+    })
+    sendOfSecond().focus()
+
+    // when
+    fireEvent.click(sendOfSecond())
+
+    // then the generic banner, nothing marked, focus on "Send", answer kept, button idle
+    expect((await banner(en.studentLesson.sendFailed))?.textContent).toBe(
+      en.studentLesson.sendFailed,
+    )
+    expect(document.querySelector('[aria-invalid="true"]')).toBeNull()
+    expect(document.activeElement).toBe(sendOfSecond())
+    expect((screen.getAllByRole('textbox')[1] as HTMLInputElement).value).toBe(
+      'typed',
+    )
+    expect(sendOfSecond().disabled).toBe(false)
+    view.unmount()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-student-content/R4-S13] The error copy exists in both languages', () => {
+  for (const key of [
+    'answersFailed',
+    'sendFailed',
+    'tooLarge',
+    'locked',
+    'answerInvalid',
+    'reload',
+    'resultLoadFailed',
+  ] as const) {
+    expect(en.studentLesson[key]).not.toBe('')
+    expect(ru.studentLesson[key]).not.toBe('')
+  }
+})

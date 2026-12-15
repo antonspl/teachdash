@@ -63,8 +63,12 @@ type Loaded =
   | {
       status: 'ready'
       lesson: StudentLessonView
-      // The stored answers by item id; empty when their read failed (held frames: task 4.2).
+      // The stored answers by item id; empty when their read failed, and then the frames are
+      // held (`answersFailed`, R4-S14).
       answers: ReadonlyMap<string, StoredAnswer>
+      answersFailed: boolean
+      // A new read remounts the frames, so the inputs show the stored answers again.
+      generation: number
     }
   | { status: 'notFound' }
   | { status: 'failed' }
@@ -123,20 +127,23 @@ function Lesson({
       } else if (lesson.status === 'rejected') {
         setLoaded({ status: 'failed' })
       } else {
-        setLoaded({
+        setLoaded((before) => ({
           status: 'ready',
           lesson: lesson.value,
+          answersFailed: answers.status === 'rejected',
+          generation: before.status === 'ready' ? before.generation + 1 : 0,
           answers: new Map(
             answers.status === 'fulfilled'
               ? answers.value.map((answer) => [answer.itemId, answer])
               : [],
           ),
-        })
+        }))
       }
       setRetrying(false)
       setSettled(
         isRetry
-          ? lesson.status === 'rejected' && !gone
+          ? (lesson.status === 'rejected' || answers.status === 'rejected') &&
+            !gone
             ? 'retry'
             : 'title'
           : undefined,
@@ -169,6 +176,32 @@ function Lesson({
     if (settled === 'retry') retryButton.current?.focus()
   }, [settled])
 
+  // The not-available state from inside a frame (a 404 of a re-read): focus to the h1.
+  const notAvailable = useCallback(() => {
+    if (!mounted.current) return
+    loadSeq.current += 1
+    setLoaded({ status: 'notFound' })
+    title.current?.focus()
+  }, [])
+
+  // After a 404 on send: the lesson is read again; only a 404 of it is a closed lesson.
+  const recheck = useCallback(async () => {
+    try {
+      await getLesson(courseId, lessonId)
+    } catch (failure) {
+      if (isNotFound(failure)) {
+        notAvailable()
+        return 'gone' as const
+      }
+    }
+    return 'there' as const
+  }, [courseId, lessonId, notAvailable])
+
+  const reload = useCallback(() => {
+    setSettled(undefined)
+    return load(true)
+  }, [load])
+
   const uiLanguage = i18n.resolvedLanguage ?? i18n.language
   const lang: Lang =
     course?.targetLanguage ?? course?.instructionLanguage ?? uiLanguage
@@ -186,6 +219,7 @@ function Lesson({
   function renderItem(
     item: LessonItemData,
     answers: ReadonlyMap<string, StoredAnswer>,
+    held: boolean,
   ) {
     const entry = entryFor(item.type, types)
     const unsupported = <Text>{t('studentLesson.unsupported')}</Text>
@@ -208,6 +242,10 @@ function Lesson({
                   submitAnswer(courseId, lessonId, itemId, body)
                 }
                 reread={() => listAnswers(courseId, lessonId)}
+                held={held}
+                recheck={recheck}
+                onNotFound={notAvailable}
+                onReload={reload}
               />
             ) : (
               <entry.View content={item.content} lang={lang} />
@@ -267,15 +305,28 @@ function Lesson({
           <Text>{t('ui.loading')}</Text>
         ) : loaded.lesson.parts.length === 0 ? (
           <Text>{t('studentLesson.empty')}</Text>
+        ) : loaded.answersFailed ? (
+          <ErrorWithRetry
+            message={t('studentLesson.answersFailed')}
+            retryVariant="secondary"
+            busy={retrying}
+            retryRef={retryButton}
+            onRetry={() => {
+              setSettled(undefined)
+              void load(true)
+            }}
+          />
         ) : null}
       </PageIntro>
       {loaded.status === 'ready'
         ? loaded.lesson.parts.map((part) => (
-            <Section key={part.id} title={part.title}>
+            <Section key={`${loaded.generation}/${part.id}`} title={part.title}>
               {part.items.length === 0 ? (
                 <Text>{t('studentLesson.partEmpty')}</Text>
               ) : (
-                part.items.map((item) => renderItem(item, loaded.answers))
+                part.items.map((item) =>
+                  renderItem(item, loaded.answers, loaded.answersFailed),
+                )
               )}
             </Section>
           ))

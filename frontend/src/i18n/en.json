@@ -364,6 +364,13 @@
     "unsupported": "This item cannot be shown yet.",
     "send": "Send",
     "sending": "Sending…",
+    "answersFailed": "Your earlier answers could not be loaded.",
+    "sendFailed": "The answer could not be sent. Try again.",
+    "tooLarge": "The answer is too large to send. Shorten it and send again.",
+    "locked": "This answer can no longer be changed.",
+    "answerInvalid": "This item changed. Reload the lesson and answer again.",
+    "reload": "Reload",
+    "resultLoadFailed": "Your answer was sent, but the details of the result could not be loaded.",
     "itemChanged": "The teacher changed this item after your answer.",
     "result": {
       "correct": "Correct",
