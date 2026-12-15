@@ -585,7 +585,7 @@ A teacher's verdict set or taken back (`answers` R10), comment set or removed (`
 - **THEN** the admin's and the teacher's responses are 403 with code `FORBIDDEN` (the role is checked before the id), the deactivated student's and the client's are 401 with code `UNAUTHENTICATED`, "Boris"'s is 403 with code `CSRF_INVALID`, and no draft is kept
 
 ### Requirement: R14 The teacher reads drafts, and a change is announced, throttled and dropped by rule
-`GET /api/teacher/live-sessions/{id}/drafts?studentId=` SHALL return 200 `[{itemId, answer, updatedAt}]` for a participant of the teacher's session (blank `studentId` 400). A change sends `draft-changed {studentId, itemId}` to that teacher's streams, at most once per student and item per second, a drop at once. A draft is dropped, with `draft-changed`, on submit, a restart or reset that deleted an answer, removal and 30 min idle; silently at session end or expiry. Students never get drafts.
+`GET /api/teacher/live-sessions/{id}/drafts?studentId=` SHALL return 200 `[{itemId, answer, updatedAt}]` for a participant of the teacher's session. A change sends `draft-changed {studentId, itemId}` to the teacher's streams at most once per student and item per second, a drop at once. A draft is dropped, with `draft-changed`, on submit, a restart or reset that deleted an answer, the delete of its item or part, removal and 30 min idle; silently at end or expiry. Students never get drafts.
 
 #### Scenario: live-lesson/R14-S1 The teacher reads the drafts of one student, newest first, and an empty list
 - **GIVEN** an active session of the teacher "Мария Петрова" with the students "Анна Иванова" and "Boris", three text items, drafts of "Анна Иванова" for the first item (sent at 10:00:00), the second and the third (both sent at 10:00:05) with the text "дательный падеж" in the third, and no draft of "Boris"
@@ -636,3 +636,8 @@ A teacher's verdict set or taken back (`answers` R10), comment set or removed (`
 - **GIVEN** an active session of teacher A with the student "Anna", two text items each with a draft of "Anna" and no stored answer, and an open stream of teacher A opened after the sends
 - **WHEN** "Anna" restarts the first item through `answers` R15 and the lesson through R15, and teacher A resets the second item and the lesson through `answers` R16
 - **THEN** all four responses are 204, the teacher's read holds both drafts unchanged, and the stream has received no `draft-changed`
+
+#### Scenario: live-lesson/R14-S11 The delete of an item, alone or with its part, drops its draft
+- **GIVEN** an active session of teacher A with the student "Anna" and a lesson of three text items, the first the only item of its part and the second and the third in another part, drafts of "Anna" for all three items, and an open stream of teacher A opened after the sends
+- **WHEN** teacher A deletes the second item through `items` R7, and then the part of the first item through `parts` R5
+- **THEN** both deletes are 204; the stream has received exactly one `draft-changed` with the ids of "Anna" and the second item and exactly one with the ids of "Anna" and the first item, at once and in that order, and no other `draft-changed`; the teacher's read of the drafts of "Anna" holds only the third item's draft, with its text unchanged

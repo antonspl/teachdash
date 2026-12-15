@@ -16,6 +16,12 @@
 - [x] 3.3 Drop rules: `AnswerReset` published by `AnswerResetService.resetItem` and `resetLesson`, listener methods for `AnswerSaved`, `AnswerReset` and `LiveSessionEnded`, the sweep on the heartbeat tick (decisions 4 and 6), the cap of 50 (with a store unit test of the tie rule: oldest `updatedAt`, ties by the smallest `itemId`). `AnswerSaved`, `AnswerReset` and `LiveSessionEnded` drop silently or with `draft-changed` as design decisions 4 and 6 say. Done when R14-S6 to R14-S10 and R13-S7 pass.
 - [x] 3.4 Full backend test suite is green; `./gradlew spotlessApply` has been run; no draft text, answer or name is in any event, log call or metric of the new code.
 
+## 4. Final-review fixes
+
+- [x] 4.1 Spec and docs: R14 and `live-lesson/R14-S11` in the delta and the main spec, Clarifications 30 to 32 (D24 to D26), design decisions 2, 4 and 6 and a risk line, this group.
+- [ ] 4.2 Production code for D24 to D26: one try, `catch (Exception)` and one outer `finally` in `startPresenceCheck`; the re-check and the removal after `LiveDraftStore.put` in the draft PUT; the drop of the drafts of deleted items on `LessonContentDeleted` in the hub. Done when R14-S11 passes.
+- [ ] 4.3 Tests: `LiveDraftDropApiTest` for R14-S11; a unit test of the PUT race of D25 (the session ended or the item deleted between the check and the put leaves no draft and answers 404); a test that the presence guard is reset after an `Error` of D24, if it can be done without a production hook.
+
 ## Workflow follow-up
 
 - Code review gate.
