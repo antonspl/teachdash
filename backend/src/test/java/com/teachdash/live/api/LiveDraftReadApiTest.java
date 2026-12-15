@@ -112,7 +112,7 @@ class LiveDraftReadApiTest extends LiveDraftApiTest {
 		assertEquals(9, misses.size());
 		for (Response miss : misses) {
 			assertNotFound(miss);
-			assertEquals(misses.get(0).asString(), miss.asString());
+			assertEquals(bodyWithoutInstance(misses.get(0)), bodyWithoutInstance(miss));
 		}
 		// and none contains a name or the draft text
 		for (String forbidden : List.of("Борис", "Вера", "секретный черновик")) {
