@@ -3,8 +3,11 @@ package com.teachdash.live.persistence;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -25,6 +28,12 @@ public class LiveSessionRepository {
 			UUID lessonId,
 			Instant startedAt,
 			Instant endedAt) {
+	}
+
+	/** A session with its participants. */
+	public record SessionParticipants(
+			SessionRow session,
+			Set<UUID> participantIds) {
 	}
 
 	/** The shared follow state of a session as stored. */
@@ -316,6 +325,33 @@ public class LiveSessionRepository {
 				rs.getObject("lesson_id", UUID.class),
 				rs.getTimestamp("started_at").toInstant(),
 				endedAt == null ? null : endedAt.toInstant());
+	}
+
+	/** The sessions with their participants, in one query; an unknown id gives no entry. */
+	public List<SessionParticipants> findWithParticipants(Collection<UUID> ids) {
+		Map<UUID, SessionRow> sessions = new HashMap<>();
+		Map<UUID, Set<UUID>> participants = new HashMap<>();
+		jdbc.sql("""
+				select s.id, s.course_id, s.lesson_id, s.started_at, s.ended_at, p.student_id
+				from live_sessions s
+				left join live_session_participants p on p.session_id = s.id
+				where s.id in (:ids)
+				""")
+				.param("ids", ids)
+				.query((rs, rowNum) -> {
+					SessionRow row = mapSession(rs, rowNum);
+					sessions.put(row.id(), row);
+					Set<UUID> students = participants.computeIfAbsent(row.id(), id -> new HashSet<>());
+					UUID student = rs.getObject("student_id", UUID.class);
+					if (student != null) {
+						students.add(student);
+					}
+					return row;
+				})
+				.list();
+		return sessions.values().stream()
+				.map(row -> new SessionParticipants(row, participants.get(row.id())))
+				.toList();
 	}
 
 	public List<LiveParticipantResponse> findParticipants(UUID sessionId) {

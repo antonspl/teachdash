@@ -8,7 +8,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import org.springframework.stereotype.Component;
 
@@ -124,6 +126,39 @@ public class LiveDraftStore {
 
 	public synchronized boolean holdsDraftsOf(UUID sessionId) {
 		return sessions.containsKey(sessionId);
+	}
+
+	public synchronized boolean holds(UUID sessionId, UUID studentId, UUID itemId) {
+		return sessions.getOrDefault(sessionId, Map.of()).getOrDefault(studentId, Map.of()).containsKey(itemId);
+	}
+
+	public synchronized Set<UUID> sessionIds() {
+		return Set.copyOf(sessions.keySet());
+	}
+
+	/** Removes every draft of the session. */
+	public synchronized void dropSession(UUID sessionId) {
+		sessions.remove(sessionId);
+	}
+
+	/** A draft as held, for the sweep. */
+	public record Held(
+			UUID studentId,
+			UUID itemId,
+			Instant updatedAt) {
+	}
+
+	/** Removes the drafts of the session that match, and returns them. */
+	public synchronized List<Held> removeIf(UUID sessionId, Predicate<Held> test) {
+		List<Held> removed = new ArrayList<>();
+		sessions.getOrDefault(sessionId, Map.of()).forEach((studentId, drafts) -> drafts.forEach((itemId, entry) -> {
+			Held held = new Held(studentId, itemId, entry.updatedAt);
+			if (test.test(held)) {
+				removed.add(held);
+			}
+		}));
+		removed.forEach(held -> drop(sessionId, held.studentId(), held.itemId()));
+		return removed;
 	}
 
 	private static UUID oldest(Map<UUID, Entry> drafts) {

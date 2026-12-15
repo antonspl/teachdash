@@ -74,12 +74,21 @@ public interface LiveEventHub {
 	/** How many background presence checks have finished; lets a test wait for a check that started after a point. */
 	long presenceChecksCompleted();
 
-	/** On the hub executor: tells the teacher streams of the session that a draft of the student changed. */
+	/**
+	 * On the hub executor: tells the teacher streams of the session that a draft of the student changed, unless the
+	 * store no longer holds it by then.
+	 */
 	void draftChanged(UUID sessionId, UUID studentId, UUID itemId);
+
+	/** As {@link #draftChanged}, for a draft that was just removed: sent whether or not the store still holds it. */
+	void draftDropped(UUID sessionId, UUID studentId, UUID itemId);
+
+	/** On the hub executor: finds the active session of the student on the lesson and drops the draft of the item. */
+	void answerReset(UUID studentId, UUID lessonId, UUID itemId);
 
 	/** Sends the draft-changed of every pending draft whose last one is a second old by the clock. */
 	void drainDrafts();
 
-	// STUB: runs one heartbeat tick now; pass 2 adds the drop of drafts to the tick.
+	/** Runs one heartbeat tick now, with the presence check and the draft sweep. */
 	void tickNow();
 }

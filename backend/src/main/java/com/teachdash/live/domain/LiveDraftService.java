@@ -78,7 +78,7 @@ public class LiveDraftService {
 		limiter.count(studentId);
 		String answer = answerText(body);
 		LiveDraftStore.Put put = store.put(session.id(), studentId, item, answer, clock.instant());
-		put.replacedItemId().ifPresent(replaced -> hub.draftChanged(session.id(), studentId, replaced));
+		put.replacedItemId().ifPresent(replaced -> hub.draftDropped(session.id(), studentId, replaced));
 		if (put.announce()) {
 			hub.draftChanged(session.id(), studentId, item);
 		}

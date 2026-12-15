@@ -4,6 +4,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import com.teachdash.answers.domain.AnswerReset;
 import com.teachdash.answers.domain.AnswerSaved;
 import com.teachdash.answers.domain.AnswerUpdated;
 import com.teachdash.common.LessonContentDeleted;
@@ -14,13 +15,22 @@ class LiveEventListener {
 
 	private final LiveEventHub hub;
 
-	LiveEventListener(LiveEventHub hub) {
+	private final LiveDraftStore drafts;
+
+	LiveEventListener(LiveEventHub hub, LiveDraftStore drafts) {
 		this.hub = hub;
+		this.drafts = drafts;
 	}
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
 	void onAnswerSaved(AnswerSaved event) {
 		hub.answerSaved(event.studentId(), event.lessonId(), event.itemId());
+	}
+
+	/** The hub finds the session of the student, drops the draft there and tells the teacher. */
+	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+	void onAnswerReset(AnswerReset event) {
+		hub.answerReset(event.studentId(), event.lessonId(), event.itemId());
 	}
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -30,6 +40,7 @@ class LiveEventListener {
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
 	void onSessionEnded(LiveSessionEnded event) {
+		drafts.dropSession(event.sessionId());
 		hub.sessionEnded(event.sessionId(), event.endedAt());
 	}
 
