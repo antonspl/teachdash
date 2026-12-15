@@ -1,5 +1,4 @@
 import {
-  use,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -23,13 +22,12 @@ import {
   type LessonItem as LessonItemData,
   type StudentLessonView,
 } from '../api/studentLessons'
-import { entryFor, ItemTypesContext, type Lang } from '../items/registry'
+import type { Lang } from '../items/registry'
 import { FrameBanner } from '../ui/AppFrame'
 import { AnswerFrame } from '../ui/AnswerFrame'
 import { BackLink } from '../ui/BackLink'
 import { ErrorWithRetry } from '../ui/ErrorWithRetry'
-import { ItemBoundary } from '../ui/ItemBoundary'
-import { LessonItem } from '../ui/LessonItem'
+import { LessonItemView } from '../ui/LessonItemView'
 import { Page, PageIntro } from '../ui/Page'
 import { Section } from '../ui/Section'
 import { StatusMessage } from '../ui/StatusMessage'
@@ -103,7 +101,6 @@ function Lesson({
   const intro = useRef<HTMLDivElement>(null)
   const mounted = useRef(false)
   const loadSeq = useRef(0)
-  const types = use(ItemTypesContext)
 
   // The lesson and the answers are read together: nothing shows before both have answered, so
   // no empty input is filled afterwards (R3-S8). A 404 of either is "not available" (R3-S9).
@@ -221,40 +218,33 @@ function Lesson({
     answers: ReadonlyMap<string, StoredAnswer>,
     held: boolean,
   ) {
-    const entry = entryFor(item.type, types)
-    const unsupported = <Text>{t('studentLesson.unsupported')}</Text>
     return (
-      <LessonItem key={item.id} title={item.title}>
-        {entry ? (
-          // An entry with an `AnswerResult` is answerable: its form is the answer frame.
-          <ItemBoundary
-            resetKeys={[item.id, item.content]}
-            fallback={unsupported}
-          >
-            {entry.AnswerResult ? (
-              <AnswerFrame
-                entry={entry}
-                itemId={item.id}
-                content={item.content}
-                lang={lang}
-                stored={answers.get(item.id)}
-                send={(itemId, body) =>
-                  submitAnswer(courseId, lessonId, itemId, body)
-                }
-                reread={() => listAnswers(courseId, lessonId)}
-                held={held}
-                recheck={recheck}
-                onNotFound={notAvailable}
-                onReload={reload}
-              />
-            ) : (
-              <entry.View content={item.content} lang={lang} />
-            )}
-          </ItemBoundary>
-        ) : (
-          unsupported
+      <LessonItemView
+        key={item.id}
+        itemId={item.id}
+        type={item.type}
+        title={item.title}
+        lang={lang}
+        source={{ content: item.content }}
+        // An entry with an `AnswerResult` is answerable: its form is the answer frame.
+        frame={(entry) => (
+          <AnswerFrame
+            entry={entry}
+            itemId={item.id}
+            content={item.content}
+            lang={lang}
+            stored={answers.get(item.id)}
+            send={(itemId, body) =>
+              submitAnswer(courseId, lessonId, itemId, body)
+            }
+            reread={() => listAnswers(courseId, lessonId)}
+            held={held}
+            recheck={recheck}
+            onNotFound={notAvailable}
+            onReload={reload}
+          />
         )}
-      </LessonItem>
+      />
     )
   }
 
