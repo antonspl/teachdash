@@ -375,6 +375,41 @@ for (const lang of ['en', 'ru'] as const) {
   })
 }
 
+test('[web-content-items/R10-S9] After the first Save of an untouched draft the message sits above the sticky footer', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given the draft open and untouched
+  const lesson = await setup(page, playwright, baseURL, 'en')
+  await lesson.open()
+  await pickGapFill(page, 'en')
+
+  // when the teacher presses "Save" and the 400 is shown
+  await Promise.all([
+    page.waitForResponse(
+      (item) =>
+        item.request().method() === 'POST' && item.url().endsWith('/items'),
+    ),
+    saveButton(page, 'en').click(),
+  ])
+  await expectFieldMessage(page, 'en', copy('en').items.gapFill.errors.noGap)
+
+  // then the message is wholly in the window, above the sticky footer
+  const message = pane(page, 'en').getByText(
+    copy('en').items.gapFill.errors.noGap,
+    { exact: true },
+  )
+  await expect(textArea(page, 'en')).toBeFocused()
+  await expect
+    .poll(async () => {
+      const box = (await message.boundingBox())!
+      const footer = (await pane(page, 'en').locator('footer').boundingBox())!
+      return box.y >= 0 && box.y + box.height <= footer.y + 1
+    })
+    .toBe(true)
+})
+
 test('[web-content-items/R9-S4] At 360 the hint wraps with no clipping and no side scroll', async ({
   page,
   playwright,

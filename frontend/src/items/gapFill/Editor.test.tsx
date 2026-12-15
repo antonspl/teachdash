@@ -389,6 +389,19 @@ test('[web-content-items/R10-S2] Several syntax errors are listed in text order'
   expect(described).toHaveLength(2)
 })
 
+test('[web-content-items/R10-S9] After Save the first message is scrolled into view with "nearest", so the sticky footer does not cover it', async () => {
+  await openSaved(kitty)
+  type('[a] x] y [b')
+  fireEvent.click(saveButton())
+  await waitFor(() => expect(messages()).toHaveLength(2))
+  const scroll = vi.mocked(Element.prototype.scrollIntoView)
+  const first = list()!.firstElementChild!
+  await waitFor(() => expect(scroll.mock.contexts).toContain(first))
+  expect(scroll.mock.calls[scroll.mock.contexts.indexOf(first)]).toEqual([
+    { block: 'nearest' },
+  ])
+})
+
 // R10-S4: the text of an item whose gaps are 1 to 5 and whose segments 1, 3, 5, 7, 9 are gaps.
 const long = 'a'.repeat(101)
 const s4Markup = `I [go/] to [school/school] with [a/b/c/d/e/f], then [${long}] and [x].`
