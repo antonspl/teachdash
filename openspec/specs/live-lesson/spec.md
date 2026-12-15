@@ -211,7 +211,7 @@ Lets a teacher start a live session on one lesson of one own course with 1 to 30
 - **THEN** no answer of the rolled-back submit is stored, the teacher's stream receives no `answer-saved` for it, and it receives exactly one `answer-saved` for the committed submit
 
 ### Requirement: R6 Streams close when access ends, are capped per user and start from the current state
-Each tick SHALL send `ended` then close a stream whose session is deleted, ended or expired (checked after user, version and HTTP session, before participant), and just close one whose user is deactivated, version changed, HTTP session gone or participant removed. Max 5 streams per user, checked after access; a sixth is 429 `RATE_LIMITED`. A slot frees within two heartbeats of a client close. Reconnects start with `state`. Shutdown SHALL close all streams, no `ended`, before the graceful wait.
+Each tick SHALL send `ended` then close a stream whose session is deleted, ended or expired (checked after user, version and HTTP session, before participant), and just close one whose user is deactivated, version changed, HTTP session gone or participant removed. Max 5 streams per user, checked after access; a sixth is 429 `RATE_LIMITED`. A slot frees within two heartbeats of a client close. Reconnects start with `state`. Shutdown SHALL close all streams, no `ended`, before the graceful wait. An event announced after the hub stopped SHALL be dropped without an error.
 
 #### Scenario: live-lesson/R6-S1 A deactivated user's streams close at the next tick
 - **GIVEN** a teacher A with an open stream on an active session with the students "Anna" and "Boris", each with an open student stream
@@ -262,6 +262,11 @@ Each tick SHALL send `ended` then close a stream whose session is deleted, ended
 - **GIVEN** an application context of its own with an active session of teacher A with the student "Anna", an open teacher stream and an open stream of "Anna"
 - **WHEN** the application context is closed
 - **THEN** both streams are closed by the server with no further event within one heartbeat of the close starting, and the close finishes in less than half of `spring.lifecycle.timeout-per-shutdown-phase`, so the graceful shutdown does not wait for the streams
+
+#### Scenario: live-lesson/R6-S11 An event committed after shutdown began is dropped without an error log
+- **GIVEN** the application is shutting down and the hub has stopped, its streams already completed as in R6-S10, and, as a second case, a hub whose scheduler is shut down while the stopped flag is still false (the window inside `stop()`)
+- **WHEN** a submit, a follow-state change or a lesson content deletion commits and `LiveEventListener` announces its event
+- **THEN** the announcing call completes normally, so nothing reaches Spring's after-commit error handling, and nothing is logged at WARN or ERROR anywhere
 
 ### Requirement: R7 The teacher sets and clears the shared follow state
 `PUT /api/teacher/live-sessions/{id}/state` with both `partId` and `itemId` (uuid or null) SHALL set the state, 204. Check order: session 404, ended or expired 409 `LIVE_SESSION_ENDED`, body 400, `itemId` without `partId` 400, part or item outside the lesson 404, item of another part 400. `updatedAt` changes only on a change. A change of state or a delete of the focused item or part sends `state-changed` to all streams after commit; quick changes may coalesce. Roles as `course-assignment` R1.
@@ -368,6 +373,11 @@ Each tick SHALL send `ended` then close a stream whose session is deleted, ended
 - **GIVEN** an active session of teacher A with the students "Anna" and "Борис", a stored state, and the participant row of "Борис" removed from the session (setup, directly in the database)
 - **WHEN** "Борис" reads `/api/student/live-session/state` and "Anna" reads it
 - **THEN** "Борис"'s response is 404 with code `NOT_FOUND`, no `errors` property and no state, and "Anna"'s is 200 with the stored `partId`, `itemId` and `updatedAt`
+
+#### Scenario: live-lesson/R8-S8 A stream opened while a state change is being sent ends on the latest state
+- **GIVEN** an active session of teacher A whose only stream has just closed, a stored state A, and a state change to B that is being sent: the sender is inside the session's state step, waiting to read the stored state, and the new stream's first state is held after it read the stored state
+- **WHEN** a new stream of the session opens, reads the stored state and is held before it sends its first state, and the sender then continues and finishes
+- **THEN** the new stream receives `state` with the older value A and then `state-changed` with B, or `state` with B directly, and the last state the stream receives is the latest stored state B and never A
 
 ### Requirement: R9 Presence is read per role
 `GET /api/teacher/live-sessions/{id}/presence` (owner) SHALL answer 200 `{participants: [{studentId, name, connected}], teacherConnected}` ordered as R1; `GET /api/student/live-session/presence` (participant) answers 200 `{teacherConnected}` only. A user is connected while a stream of theirs is open or the last one closed less than `teachdash.live.presence-grace` ago. Both send `no-store`. Others, ended or expired sessions and removed students get the 404 `NOT_FOUND`; roles and 401 as in R4.

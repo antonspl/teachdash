@@ -233,6 +233,20 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		}
 	}
 
+	/** Runs a publish task unless the hub is stopped; a task refused while stopping is dropped, clients reconnect. */
+	private void dispatch(Runnable task) {
+		ThreadPoolTaskScheduler current = scheduler;
+		if (current == null || generation.stopped.get()) {
+			return;
+		}
+		try {
+			current.execute(task);
+		}
+		catch (RejectedExecutionException e) {
+			log.debug("Live event dropped: the hub is stopping");
+		}
+	}
+
 	@Override
 	public void publishToUser(UUID sessionId, UUID userId, String type, Object payload) {
 		for (Stream stream : streams.getOrDefault(sessionId, List.of())) {
@@ -246,7 +260,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	@Override
 	public void answerSaved(UUID studentId, UUID lessonId, UUID itemId) {
-		scheduler.execute(() -> {
+		dispatch(() -> {
 			try {
 				Instant cutoff = clock.instant().minus(properties.maxDuration());
 				liveSessions.findActiveSessionIdForParticipant(studentId, lessonId, cutoff)
@@ -347,20 +361,24 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	@Override
 	public void stateChanged(UUID sessionId) {
-		scheduler.execute(() -> {
+		dispatch(() -> {
 			try {
 				LastSent last = lastSentOfOpen(sessionId);
-				if (last == null) {
-					return;
-				}
-				LiveFollowState state;
-				synchronized (last) {
-					state = readState(sessionId);
-					if (state.equals(last.state)) {
+				boolean retry = false;
+				while (last != null) {
+					synchronized (last) {
+						LiveFollowState state = readState(sessionId);
+						if (retry || !state.equals(last.state)) {
+							last.state = state;
+							publishStateChanged(sessionId, state);
+						}
+					}
+					LastSent current = lastSent.get(sessionId);
+					if (current == last) {
 						return;
 					}
-					last.state = state;
-					publishStateChanged(sessionId, state);
+					last = current;
+					retry = true;
 				}
 			}
 			catch (Exception e) {
@@ -371,7 +389,8 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	/**
 	 * Skips a stream whose first state is not read yet: that read follows this one under the same monitor, so it
-	 * returns this value or a newer one, and a state-changed with the older value would only follow it.
+	 * returns this value or a newer one, and a state-changed with the older value would only follow it. This holds
+	 * because {@link #stateChanged} goes round again when the {@link LastSent} was replaced during a pass.
 	 */
 	private void publishStateChanged(UUID sessionId, LiveFollowState state) {
 		for (Stream stream : streams.getOrDefault(sessionId, List.of())) {
@@ -395,7 +414,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	@Override
 	public void lessonContentDeleted(UUID lessonId) {
-		scheduler.execute(() -> {
+		dispatch(() -> {
 			try {
 				Instant cutoff = clock.instant().minus(properties.maxDuration());
 				List<UUID> sessionIds = liveSessions.findActiveSessionIdsForLesson(lessonId, cutoff);
