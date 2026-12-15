@@ -9,5 +9,6 @@ public record LiveState(
 		UUID lessonId,
 		Instant endedAt,
 		UUID partId,
-		UUID itemId) {
+		UUID itemId,
+		LiveStatePresence presence) {
 }

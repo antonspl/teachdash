@@ -284,9 +284,11 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			return;
 		}
 		LiveFollowState state;
+		LiveStatePresence statePresence = null;
 		synchronized (last) {
 			try {
 				state = readState(request.sessionId());
+				statePresence = presenceOf(request);
 			}
 			catch (RuntimeException e) {
 				log.warn("Live first state failed for session {}: {}", request.sessionId(),
@@ -306,8 +308,23 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		}
 		write(stream, SseEmitter.event()
 				.name("state")
-				.data(new LiveState(request.sessionId(), request.lessonId(), null, state.partId(), state.itemId()),
+				.data(new LiveState(request.sessionId(), request.lessonId(), null, state.partId(), state.itemId(),
+						statePresence),
 						MediaType.APPLICATION_JSON));
+	}
+
+	/** Read after the stream is registered, so the caller's own connect is in it and a racing connect is not lost. */
+	private LiveStatePresence presenceOf(StreamRequest request) {
+		boolean teacherConnected = teacherConnected(request.sessionId());
+		if (request.student()) {
+			return new LiveStatePresence(teacherConnected, null);
+		}
+		Set<UUID> connected = connectedStudents(request.sessionId());
+		List<LivePresenceEntry> participants = liveSessions.findParticipants(request.sessionId()).stream()
+				.map(participant -> new LivePresenceEntry(participant.studentId(),
+						connected.contains(participant.studentId())))
+				.toList();
+		return new LiveStatePresence(teacherConnected, participants);
 	}
 
 	@Override
@@ -340,6 +357,30 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	public int openStreams(UUID userId) {
 		Slots current = slots.get(userId);
 		return current == null ? 0 : current.count;
+	}
+
+	@Override
+	public boolean teacherConnected(UUID sessionId) {
+		return !connectedUsers(sessionId, false).isEmpty();
+	}
+
+	@Override
+	public Set<UUID> connectedStudents(UUID sessionId) {
+		return connectedUsers(sessionId, true);
+	}
+
+	private Set<UUID> connectedUsers(UUID sessionId, boolean student) {
+		Instant now = clock.instant();
+		Set<UUID> connected = new HashSet<>();
+		synchronized (presenceLock) {
+			presence.forEach((key, entry) -> {
+				boolean inGrace = entry.offlineSince != null && entry.offlineSince.plus(presenceGrace).isAfter(now);
+				if (key.sessionId().equals(sessionId) && entry.student == student && (entry.count > 0 || inGrace)) {
+					connected.add(key.userId());
+				}
+			});
+		}
+		return connected;
 	}
 
 	private void unreserve(UUID userId) {
