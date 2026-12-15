@@ -225,7 +225,7 @@ An answered item SHALL show its result once as an icon and a word (correct, wron
 #### Scenario: web-student-content/R5-S3 The right answers of a gap are listed in the content language
 - **GIVEN** a wrong gap with `acceptedAnswers` `[["котёнок", "кот", "кошка"]]` in a course whose content language is `ru` with the UI language `en`, and in a second run one accepted answer, and in a third run an accepted answer of 200 characters without spaces at 360 CSS px
 - **WHEN** the result is shown
-- **THEN** the line reads "Right answer: котёнок, кот or кошка" (the list joined by `Intl.ListFormat` of the content language, type disjunction, in a span with `lang="ru"`), the second run "Right answer: кот", and the third wraps without a horizontal scroll
+- **THEN** the line reads "Right answer: котёнок, кот или кошка" (the list joined by `Intl.ListFormat` of the content language, type disjunction, in a span with `lang="ru"`), the second run "Right answer: кот", and the third wraps without a horizontal scroll
 - **AND** the answers are never clipped or ended with an ellipsis, and a correct gap shows no right answer
 
 #### Scenario: web-student-content/R5-S4 Units that do not line up, or marks that are null, show the item result alone
