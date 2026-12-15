@@ -343,7 +343,7 @@ done
 echo "$1 $2" >>"$GH_LOG"
 case "$*" in
   "pr ready"*) ;;
-  "pr view"*baseRefName*) echo "${PR_BASE:-main}" ;;
+  "pr view"*baseRefName*) [ -z "$PR_BASE_FAIL" ] || exit 1; echo "${PR_BASE:-main}" ;;
   "pr view"*) echo 7 ;;
   "run list"*) jq -r "$filter" "$PR_FIX/runs.json" ;;
   "run view"*) jq -r "$filter" "$PR_FIX/jobs-$3.json" ;;
@@ -359,7 +359,7 @@ SH
   pr_ready() {
     : >"$work/ghlog"
     : >"$work/sleep.log"
-    pr_out=$(cd "$sync" && SLEEP_LOG=$work/sleep.log PR_BASE=${PR_BASE:-main} PR_FIX=$pr_fix GH_LOG=$work/ghlog FLOW_CI_WAIT=$1 PATH="$work/fakeprsleep:$work/fakepr:$PATH" "$here/pr-ready" 2>&1)
+    pr_out=$(cd "$sync" && SLEEP_LOG=$work/sleep.log PR_BASE=${PR_BASE:-main} PR_BASE_FAIL=${PR_BASE_FAIL:-} PR_FIX=$pr_fix GH_LOG=$work/ghlog FLOW_CI_WAIT=$1 PATH="$work/fakeprsleep:$work/fakepr:$PATH" "$here/pr-ready" 2>&1)
     pr_rc=$?
   }
   pr_log() { tr '\n' '|' <"$work/ghlog" | sed 's/|$//'; }
@@ -378,6 +378,9 @@ SH
   PR_BASE=par pr_ready 0
   check "pr-ready FR7: a PR whose base is not main is refused before gh pr ready" "pr view 1" "$(pr_log) $(printf '%s\n' "$pr_out" | grep -c "the PR base is 'par', not main: run scripts/flow/restack")"
   check "pr-ready FR7: the refusal exits non-zero" 1 "$([ "$pr_rc" != 0 ] && echo 1 || echo 0)"
+
+  PR_BASE_FAIL=1 pr_ready 0
+  check "pr-ready FR7: an unreadable base is RETRY (exit 3) and gh pr ready is not called" "3 1 0" "$pr_rc $(printf '%s\n' "$pr_out" | grep -c '^RETRY could not read the PR base branch') $(grep -c '^pr ready' "$work/ghlog")"
 
   printf '[{"databaseId":3,"status":"completed","createdAt":"2099-12-05T12:00:00Z"}]\n' >"$pr_fix/runs.json"
   pr_ready 0
@@ -2606,6 +2609,46 @@ rc=0" "$out"
   out=$(gc_run tests "$rep/reviewer-2.md")
   check "FR1 (PR #642 history): the same-start re-request replaces the older one and the union passes" 1 "$(gc_has "ok   tests union ${f1_p1:0:7}\\.\\.${f1_t3:0:7} \\(2 requests\\)" "$out")"
   check "FR1 (PR #642 history): the gate passes" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+
+  # F12: a production commit in the gap between two links does not refuse a re-approval union.
+  wf_reset
+  wf_foo t1 >"$gc/backend/src/test/FooTest.java"
+  wf_commit "modify" backend/src/test/FooTest.java
+  f12_x1=$(wf_h)
+  f12_p=$(wf_prod 1)
+  f12_x2=$(wf_newtest a)
+  wf_requests "$(wf_range "$wf_s0" "$f12_x1")" "$(wf_range "$f12_p" "$f12_x2")"
+  gc_report reviewer 1 "$(wf_range "$wf_s0" "$f12_x1")" "$gc_src"
+  gc_report reviewer 2 "$(wf_range "$f12_p" "$f12_x2")" "Reapproval: $ra_text" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-2.md")
+  check "F12: a re-approval union with a production commit between two links passes" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  check "F12: the gap production file is not counted as outside" 0 "$(gc_has 'touches files outside' "$out")"
+  # A production file inside a link still fails.
+  wf_reset
+  wf_foo t1 >"$gc/backend/src/test/FooTest.java"
+  mkdir -p "$gc/backend/src/main"
+  echo prod >"$gc/backend/src/main/InLink.java"
+  wf_commit "modify and prod" backend/src/test/FooTest.java backend/src/main/InLink.java
+  f12_x1=$(wf_h)
+  f12_x2=$(wf_newtest a)
+  wf_requests "$(wf_range "$wf_s0" "$f12_x1")" "$(wf_range "$f12_x1" "$f12_x2")"
+  gc_report reviewer 1 "$(wf_range "$wf_s0" "$f12_x1")" "$gc_src"
+  gc_report reviewer 2 "$(wf_range "$f12_x1" "$f12_x2")" "Reapproval: $ra_text" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-2.md")
+  check "F12: a production file inside a link still fails the union re-approval" 1 "$(gc_has 'touches files outside backend/src/test/.*InLink' "$out")"
+
+  # F13: a same-start re-request leaves one link; a test change between S and its start is still refused.
+  wf_reset
+  wf_foo t1 >"$gc/backend/src/test/FooTest.java"
+  wf_commit "unrequested test edit" backend/src/test/FooTest.java
+  f13_p=$(wf_prod 1)
+  f13_x1=$(wf_newtest a)
+  f13_x2=$(wf_newtest b)
+  wf_requests "$(wf_range "$f13_p" "$f13_x1")" "$(wf_range "$f13_p" "$f13_x2")"
+  gc_report reviewer 1 "$(wf_range "$f13_p" "$f13_x2")" 'Red: 2 failing, all new' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "F13: a test change between S and a single remaining link is refused" 1 "$(gc_has 'FAIL tests union .*gap in the chain: test files change between the last approval end' "$out")"
+  check "F13: the gate does not pass" 0 "$(gc_has 'gate-check tests: PASSED' "$out")"
 
   # F3: a chain link without a report round is refused (S..X1 was never reviewed).
   wf_reset
