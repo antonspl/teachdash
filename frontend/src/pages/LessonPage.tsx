@@ -440,6 +440,11 @@ function LessonView({
   // Removes a part that the backend no longer has and says so; the caller reloads the list.
   function dropGone(goneId: string) {
     if (parts === undefined) return
+    const at = parts.findIndex((part) => part.id === goneId)
+    goneNeighbour.current = {
+      partId: goneId,
+      neighbour: (parts[at + 1] ?? parts[at - 1])?.id,
+    }
     focusAfterGone(parts, goneId)
     setParts(without(parts, goneId))
     setStatus({ kind: 'gone' })
@@ -508,7 +513,9 @@ function LessonView({
   function onPartGone(goneId: string, close: () => void) {
     if (!mounted.current) return
     lock.current = 'reload'
-    dropSelectionOf(goneId)
+    // An edited draft of the part is no row the delete answer takes: it shows the gone state
+    // with its typed text (R17-S10).
+    dropSelectionOf(goneId, true)
     dropGone(goneId)
     close()
     void reloadParts().then(() => {
@@ -519,14 +526,26 @@ function LessonView({
   // The part that holds the selected item is leaving: `?item` goes, replacing the entry. The
   // address read is the latest one, since an answer may arrive after another choice. An item in
   // the gone state belongs to the part it was found gone in, although its row has gone.
-  function dropSelectionOf(partId: string) {
+  function dropSelectionOf(partId: string, keepEditedDraft = false) {
     const current = latestLocation.current
     const params = new URLSearchParams(current.search)
     const selected = params.get('item')
     if (selected === null) return
+    if (
+      selected === 'new' &&
+      keepEditedDraft &&
+      lastDraft.current?.itemId === 'new' &&
+      lastDraft.current.unsaved
+    ) {
+      return
+    }
     const kept = latestGone.current
     const holder =
-      kept?.itemId === selected ? kept.partId : items.partOfItem(selected)
+      kept?.itemId === selected
+        ? kept.partId
+        : selected === 'new'
+          ? (firstSave.current?.partId ?? lastDraft.current?.partId)
+          : items.partOfItem(selected)
     if (holder !== partId) return
     params.delete('item')
     void navigate(
@@ -795,8 +814,14 @@ function LessonView({
   const saveAgain = useRef<HTMLButtonElement | null>(null)
   // The gone banner's "Close item", focused when the gone state appears (R8-S19).
   const closeItem = useRef<HTMLButtonElement | null>(null)
+  const closeWaiting = useRef(false)
   // Focus after "Close item" of a part found gone: on a phone it waits for the outline.
   const closedFocus = useRef<() => void>(undefined)
+  // The part a rename, a delete or a move found gone, and the part after it (else before it):
+  // the head "Close item" focuses once the gone state of an edited item (or draft) is left.
+  const goneNeighbour = useRef<{ partId: string; neighbour?: string }>(
+    undefined,
+  )
 
   // The editor pane (64rem and wider): the item once found, "Loading…" while the id is
   // unresolved and a part loads, else the prompt (no id, an unknown id, a part failed).
@@ -890,7 +915,12 @@ function LessonView({
       lastDraft.current = {
         itemId: itemDraft.itemId,
         unsaved: itemDraft.unsaved,
-        partId: selection?.kind === 'found' ? selection.partId : undefined,
+        partId:
+          selection?.kind === 'found'
+            ? selection.partId
+            : draftSelected
+              ? pageDraft.partId
+              : undefined,
       }
     } else if (lastDraft.current?.itemId !== selectedItemId) {
       lastDraft.current = undefined
@@ -1033,6 +1063,22 @@ function LessonView({
     // A type with no valid starting payload opens a local draft instead of a create (R2-S29):
     // no guard is held and no request is sent, and the page never posts a `null` payload.
     if (starting === null) {
+      // The ready-type pick is ignored while a request holds the page (items.hold below).
+      if (moveLocked()) return
+      // The open item has unsaved changes (the picker was opened before they were typed):
+      // the picker closes and the question comes first (D27, R8-S10); "Keep editing" returns
+      // to that part's "Add item".
+      const loaded = items.of(partId)
+      const atLimit =
+        loaded?.status === 'ready' && loaded.items.length >= ITEM_LIMIT
+      if (itemDraft?.unsaved && !atLimit) {
+        pickers.finish()
+        ask(
+          () => latestActions.current?.openDraftDiscarding(partId, type, entry),
+          addItems.get(partId) ?? null,
+        )
+        return
+      }
       openDraft(partId, type, entry)
       return
     }
@@ -1366,6 +1412,8 @@ function LessonView({
   // The back button: one entry back when this one carries the marker, else the outline
   // address replaces it (a deep link, or a choice made at 64rem and wider then narrowed).
   function backToOutline() {
+    // A draft has no row to take focus back: the part's "Add item" does (R17-S7).
+    if (draftSelected) deleteFocus.current = { partId: pageDraft.partId }
     if (hasMarker(location.state)) {
       void navigate(-1)
       return
@@ -1447,6 +1495,8 @@ function LessonView({
     selectItem: typeof selectItem
     backToOutline: typeof backToOutline
     openPickerDiscarding: typeof openPickerDiscarding
+    leaveDraft: typeof leaveDraft
+    openDraftDiscarding: typeof openDraftDiscarding
   }>(undefined)
   // Focus when the dialog's opener has left the page (the window crossed 64rem, so the pane
   // was rebuilt): the Title input, else the editor's heading, never <body> (R8-S11).
@@ -1508,17 +1558,67 @@ function LessonView({
   // meanwhile holds the page, and nothing happens.
   function openPickerDiscarding(partId: string) {
     if (moveLocked()) return
-    if (itemDraft) dropDraft(itemDraft)
+    if (draftSelected) removeDraftAddress()
+    else if (itemDraft) dropDraft(itemDraft)
     pickers.propsFor(partId).onOpenChange(true)
   }
+
+  // The open draft goes: `?item` is removed by replacing the entry, and the render rule drops
+  // the draft once the address has left `new`. On a phone the marker of the entry goes too.
+  function removeDraftAddress() {
+    const params = new URLSearchParams(location.search)
+    params.delete('item')
+    void navigate(
+      { pathname: location.pathname, search: params.toString() },
+      { replace: true, state: withoutMarker(location.state) },
+    )
+  }
+
+  // "Discard" of a draft, or its confirmation: the draft and its row go, the pane shows its
+  // prompt (from 64rem, `?item` removed by replacing the entry) or the outline (on phones,
+  // back one entry as the back button does), with focus on the part's "Add item" (R17-S1).
+  function leaveDraft() {
+    if (!draftSelected) return
+    if (wide) {
+      deleteFocus.current = { partId: pageDraft.partId }
+      removeDraftAddress()
+    } else {
+      backToOutline()
+    }
+  }
+
+  // A pick of a draft type while the open item has unsaved changes asked "Discard changes?"
+  // and it was confirmed: the open draft goes back to its start (a saved item leaves with the
+  // selection) and the new draft opens (D27). A request that started meanwhile holds the page.
+  function openDraftDiscarding(
+    partId: string,
+    type: string,
+    entry: HTMLButtonElement,
+  ) {
+    if (moveLocked()) return
+    if (draftSelected && itemDraft) dropDraft(itemDraft)
+    openDraft(partId, type, entry)
+  }
   useLayoutEffect(() => {
-    latestActions.current = { selectItem, backToOutline, openPickerDiscarding }
+    latestActions.current = {
+      selectItem,
+      backToOutline,
+      openPickerDiscarding,
+      leaveDraft,
+      openDraftDiscarding,
+    }
   })
 
   // "Discard": asks first; "Discard changes" returns the form to the saved version and puts
   // focus on the Title input, sending nothing (R8-S10 to R8-S12).
   function onDiscard(opener: HTMLButtonElement) {
     const draft = itemDraft
+    // A draft goes with no question when untouched (R17-S1), else after one (R17-S2).
+    if (draftSelected) {
+      if (!draft?.unsaved) leaveDraft()
+      else ask(() => latestActions.current?.leaveDraft(), opener)
+      return
+    }
     if (!draft?.unsaved) return
     ask(() => {
       dropDraft(draft)
@@ -1632,7 +1732,9 @@ function LessonView({
     return (
       latestGone.current?.itemId === itemId ||
       (draft?.itemId === itemId && draft.unsaved) ||
-      (itemId === 'new' && firstSave.current !== undefined)
+      (itemId === 'new' &&
+        (firstSave.current !== undefined ||
+          (lastDraft.current?.itemId === 'new' && lastDraft.current.unsaved)))
     )
   }
 
@@ -1649,7 +1751,7 @@ function LessonView({
       current?.itemId === selected
         ? current.partId
         : selected === 'new'
-          ? firstSave.current?.partId
+          ? (firstSave.current?.partId ?? lastDraft.current?.partId)
           : items.partOfItem(selected)
     if (holder !== partId) return false
     const index = shownParts.findIndex((part) => part.id === partId)
@@ -1679,7 +1781,10 @@ function LessonView({
     endConflict()
     pendingFocus.current = () => {
       if (document.activeElement?.closest('dialog[open]')) return
-      closeItem.current?.focus()
+      // From an effect (a part found gone by a rename or a move) the banner is not rendered
+      // yet: it takes the focus as it appears. A row gone (an own delete) waits for nothing.
+      if (closeItem.current) closeItem.current.focus()
+      else if (close === 'part') closeWaiting.current = true
     }
     setSettled((count) => count + 1)
   }
@@ -1698,7 +1803,11 @@ function LessonView({
       lastShown.current?.item.id === selectedItemId
     ) {
       const partListed = parts?.some((part) => part.id === kept.partId)
-      enterGone(selectedItemId, kept.partId, partListed ? 'row' : 'part')
+      const named =
+        goneNeighbour.current?.partId === kept.partId
+          ? goneNeighbour.current.neighbour
+          : undefined
+      enterGone(selectedItemId, kept.partId, partListed ? 'row' : 'part', named)
       return
     }
     const params = new URLSearchParams(location.search)
@@ -1939,6 +2048,10 @@ function LessonView({
     },
     registerCloseItem: (element: HTMLButtonElement | null) => {
       closeItem.current = element
+      if (element && closeWaiting.current) {
+        closeWaiting.current = false
+        if (!document.activeElement?.closest('dialog[open]')) element.focus()
+      }
     },
     // The type's Editor showed none of the payload errors: the banner says so (R7-S13).
     onErrorsUnshown: () =>
