@@ -11,6 +11,8 @@ import {
   type PayloadErrors,
   type ViewProps,
 } from './registry'
+import { catalogueRowOf } from './catalogue'
+import { gapFillEntry } from './gapFill/entry'
 import { theoryEntry, type TheoryPayload } from './theory/entry'
 
 afterEach(async () => {
@@ -122,12 +124,12 @@ test('[web-content-items/R7-S8] The entry type accepts every part of the contrac
 test.each([
   {
     ui: 'en',
-    names: ['Theory', 'Theory', 'Text for students to read.'],
+    names: ['Theory', 'Theory', 'Explanation or text to read.'],
     text: 'Theory text goes here.',
   },
   {
     ui: 'ru',
-    names: ['Теория', 'Теория', 'Текст для чтения учениками.'],
+    names: ['Теория', 'Теория', 'Объяснение или текст для чтения.'],
     text: 'Здесь будет текст теории.',
   },
 ])(
@@ -179,3 +181,57 @@ test('A type with no entry has none', () => {
   expect(entryFor('unregistered-type')).toBeUndefined()
   expect(entryFor('theory', [])).toBeUndefined()
 })
+
+test.each([
+  {
+    ui: 'en',
+    texts: {
+      theory: ['Theory', 'Theory', 'Explanation or text to read.'],
+      'gap-fill': ['Gap fill', 'Gaps', 'The student types the missing words.'],
+    },
+  },
+  {
+    ui: 'ru',
+    texts: {
+      theory: ['Теория', 'Теория', 'Объяснение или текст для чтения.'],
+      'gap-fill': [
+        'Пропуски',
+        'Пропуски',
+        'Ученик вписывает пропущенные слова.',
+      ],
+    },
+  },
+])(
+  '[web-content-items/R12-S6] The registry entries take their parts from the catalogue, UI language $ui',
+  async ({ ui, texts }) => {
+    // given the application's registry and the UI language
+    await i18next.changeLanguage(ui)
+
+    // when the entries of theory and gap-fill are read
+    for (const entry of [theoryEntry, gapFillEntry]) {
+      const row = catalogueRowOf(entry.code)
+
+      // then each entry's name keys, description key and icon are the catalogue's for its code
+      expect(entry.names).toEqual(row.names)
+      expect(entry.icon).toBe(row.icon)
+      // and the full name, short name and description are the texts of the catalogue
+      expect([
+        i18next.t(entry.names.full),
+        i18next.t(entry.names.short),
+        i18next.t(entry.names.description),
+      ]).toEqual(texts[entry.code as keyof typeof texts])
+    }
+
+    // and the keys stay items.types.theory.* and items.types.gapFill.*
+    expect(theoryEntry.names).toEqual({
+      short: 'items.types.theory.short',
+      full: 'items.types.theory.full',
+      description: 'items.types.theory.description',
+    })
+    expect(gapFillEntry.names).toEqual({
+      short: 'items.types.gapFill.short',
+      full: 'items.types.gapFill.full',
+      description: 'items.types.gapFill.description',
+    })
+  },
+)

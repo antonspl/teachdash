@@ -487,16 +487,108 @@
     "picker": {
       "label": "Item type"
     },
+    "groups": {
+      "material": "Material",
+      "gaps": "Gaps",
+      "questions": "Questions",
+      "orderMatch": "Order and match",
+      "recorded": "Recorded answers"
+    },
     "types": {
       "theory": {
         "short": "Theory",
         "full": "Theory",
-        "description": "Text for students to read."
+        "description": "Explanation or text to read."
+      },
+      "image": {
+        "short": "Image",
+        "full": "Image",
+        "description": "A picture with a caption."
+      },
+      "audio": {
+        "short": "Audio",
+        "full": "Audio",
+        "description": "A recording to listen to, with an optional script."
+      },
+      "video": {
+        "short": "Video",
+        "full": "Video",
+        "description": "A YouTube video."
+      },
+      "link": {
+        "short": "Link",
+        "full": "Link",
+        "description": "A link to a page on another site."
+      },
+      "embed": {
+        "short": "Embed",
+        "full": "Embed",
+        "description": "A Wordwall game or a LearningApps app inside the lesson."
       },
       "gapFill": {
         "short": "Gaps",
         "full": "Gap fill",
         "description": "The student types the missing words."
+      },
+      "dropdown": {
+        "short": "List",
+        "full": "List choice",
+        "description": "The student picks the word for each gap from a list."
+      },
+      "gapFillWordBox": {
+        "short": "Words",
+        "full": "Gap fill with a word box",
+        "description": "The student fills the gaps from a box of words."
+      },
+      "test": {
+        "short": "Test",
+        "full": "Multiple choice",
+        "description": "Questions with one or more right options."
+      },
+      "trueFalse": {
+        "short": "T / F",
+        "full": "True or false",
+        "description": "Statements the student marks true or false."
+      },
+      "numeric": {
+        "short": "Value",
+        "full": "Number answer",
+        "description": "A question with a number as the answer."
+      },
+      "freeText": {
+        "short": "Text",
+        "full": "Written answer",
+        "description": "The student writes an answer, the teacher reads it."
+      },
+      "matching": {
+        "short": "Match",
+        "full": "Matching",
+        "description": "The student matches left and right items."
+      },
+      "reorder": {
+        "short": "Order",
+        "full": "Ordering",
+        "description": "The student puts words, sentences or letters in order."
+      },
+      "sort": {
+        "short": "Sort",
+        "full": "Sorting into columns",
+        "description": "The student sorts words into columns."
+      },
+      "labelPictures": {
+        "short": "Labels",
+        "full": "Picture labels",
+        "description": "The student gives each picture its label."
+      },
+      "voiceRecording": {
+        "short": "Voice",
+        "full": "Voice recording",
+        "description": "The student records the answer by voice."
+      },
+      "photoAnswer": {
+        "short": "Photo",
+        "full": "Photo answer",
+        "description": "The student sends photos of written work."
       },
       "other": {
         "short": "Other",
