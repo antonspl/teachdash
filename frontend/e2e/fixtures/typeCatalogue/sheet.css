@@ -1,26 +1,20 @@
 /* The icon sheet of the type catalogue fixture (test-only, shot S1). */
 .sheet {
   display: grid;
-  grid-template-columns: repeat(4, max-content);
-  gap: var(--space-block) var(--space-section);
-  margin: 0;
+  gap: var(--space-section);
   padding: var(--space-section);
-  list-style: none;
-  color: var(--color-text);
+  color: var(--color-text-muted);
   background: var(--color-surface);
 }
 
-.cell {
-  display: grid;
-  grid-template-columns: max-content max-content;
-  align-items: center;
-  gap: var(--space-inline);
-}
-
-.name {
-  grid-column: 1 / -1;
-  font-size: var(--text-small);
-  color: var(--color-text-muted);
+.small,
+.big {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-block);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .big svg {
