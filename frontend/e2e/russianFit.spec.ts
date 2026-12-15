@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import {
   createTeacherAndLoginInUi,
@@ -1110,4 +1110,126 @@ test('[web-client/R29-S6] Russian busy labels fit a phone screen: the admin dial
   await expectFits(page, 'row, reactivate busy')
   reactivate.release()
   await reactivate.stop()
+})
+
+// The type column of a gap-fill row (web-content-items R11-S7): the short name fits
+// `--type-label-width` without breaking the word, the text wraps on as many lines as it needs
+// and is never clamped, and the page has no side scroll.
+async function expectGapRow(
+  page: Page,
+  row: Locator,
+  name: string,
+  short: string,
+) {
+  await expect(row).toHaveAccessibleName(name)
+  const type = row.locator('span').nth(1)
+  await expect(type).toHaveText(short)
+  const column = await type.evaluate((el) => {
+    const probe = document.createElement('div')
+    probe.style.cssText =
+      'position:absolute;visibility:hidden;width:var(--type-label-width)'
+    document.body.append(probe)
+    const token = probe.getBoundingClientRect().width
+    probe.remove()
+    return {
+      cut: el.scrollWidth - el.clientWidth,
+      width: el.getBoundingClientRect().width,
+      token,
+    }
+  })
+  expect(column.cut).toBeLessThanOrEqual(0)
+  expect(column.width).toBeCloseTo(column.token, 0)
+  const text = row.locator('span').nth(2)
+  const shown = await text.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return {
+      lines: el.getBoundingClientRect().height / parseFloat(style.lineHeight),
+      clipped: el.scrollHeight - el.clientHeight,
+      overflow: style.overflow,
+      clamp: style.webkitLineClamp,
+      ellipsis: style.textOverflow,
+    }
+  })
+  expect(shown.lines).toBeGreaterThan(1.5)
+  expect(shown.clipped).toBeLessThanOrEqual(0)
+  expect(shown.clamp).toBe('none')
+  expect(shown.ellipsis).not.toBe('ellipsis')
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0)
+}
+
+test('[web-content-items/R11-S7] The Russian gap-fill row «Пропуски» fits its type column and wraps its text at 360 px', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Анна')
+  await useRussian(page)
+  await mockRuItemsLesson(page)
+  // the part holds a theory item and a gap-fill item
+  const stamp = {
+    title: null,
+    version: 1,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+  }
+  await page.route(
+    '**/api/teacher/courses/c1/lessons/l1/parts/p1/items',
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            ...stamp,
+            id: 'i1',
+            type: 'theory',
+            payload: { text: 'Привет, меня зовут Анна.' },
+            position: 1,
+          },
+          {
+            ...stamp,
+            id: 'i2',
+            type: 'gap-fill',
+            payload: {
+              segments: [
+                { type: 'text', text: 'Я иду в ' },
+                { type: 'gap', answers: ['школу'] },
+                {
+                  type: 'text',
+                  text: ' каждый день недели, даже в праздники.',
+                },
+              ],
+            },
+            position: 2,
+          },
+        ],
+      }),
+  )
+  await page.goto('/teacher/courses/c1/lessons/l1')
+  const rows = page
+    .getByRole('list', {
+      name: ru.items.listLabel.replace('{{title}}', 'Лексика'),
+    })
+    .getByRole('button')
+  await expect(rows).toHaveCount(2)
+  const row = rows.nth(1)
+  await expect(row.locator('svg')).toHaveCount(1)
+  await expectGapRow(
+    page,
+    row,
+    'Пропуски, Я иду в ___ каждый день недели, даже в праздники.',
+    ru.items.types.gapFill.short,
+  )
+  await row.click()
+  await expect(
+    page
+      .getByRole('region', { name: ru.items.editor.label })
+      .getByRole('heading', { level: 2 }),
+  ).toHaveText(ru.items.types.gapFill.full)
+  await expectFits(page, 'gap-fill editor view')
 })
