@@ -1,0 +1,5 @@
+.back {
+  margin: 0 0 var(--space-group);
+  font-size: var(--text-base);
+  overflow-wrap: anywhere;
+}

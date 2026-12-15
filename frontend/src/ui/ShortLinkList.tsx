@@ -37,26 +37,52 @@ export function ShortLinkItem({
   )
 }
 
-// A row that is not a link: a name, an icon slot before it (empty keeps the names aligned)
-// and a state word at the end. `muted` is for a closed row; it is never colour alone.
+// A row with a name, an icon slot before it (empty keeps the names aligned) and a state word
+// at the end. `muted` is for a closed row; it is never colour alone. With `to` the whole row
+// is one link (an open lesson): the name in the link colour, the state word inside it, so the
+// accessible name reads "Greetings Open"; `state` is the router state the link passes on.
 export function ShortLinkStatusRow({
   icon,
   muted,
   state,
+  to,
+  linkState,
   children,
 }: {
   icon?: IconName
   muted?: boolean
   state: string
+  to?: string
+  linkState?: unknown
   children: ReactNode
 }) {
   const Icon = icon ? icons[icon] : undefined
+  const parts = (
+    <>
+      <span className={styles.slot}>{Icon ? <Icon /> : null}</span>
+      <span className={styles.name}>{children}</span>
+      {/* The space is not drawn (flex items); it separates the words of the link's name. */}
+      {to === undefined ? null : ' '}
+      <span className={styles.state}>{state}</span>
+    </>
+  )
+  if (to !== undefined) {
+    return (
+      <li className={styles.item}>
+        <Link
+          to={to}
+          state={linkState}
+          className={`${styles.row} ${styles.link}`}
+        >
+          {parts}
+        </Link>
+      </li>
+    )
+  }
   return (
     <li className={styles.item}>
       <div className={muted ? `${styles.row} ${styles.muted}` : styles.row}>
-        <span className={styles.slot}>{Icon ? <Icon /> : null}</span>
-        <span className={styles.name}>{children}</span>
-        <span className={styles.state}>{state}</span>
+        {parts}
       </div>
     </li>
   )

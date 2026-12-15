@@ -149,12 +149,23 @@ test('[web-student-content/R2-S1] Open and closed lessons are marked', async () 
       name: copy.studentLessons.listLabel,
     })
     const rows = within(list).getAllByRole('listitem')
+    // an open row is a link whose name holds the word (a space between), a closed row is not
     expect(rows.map((row) => row.textContent)).toEqual([
-      `Greetings${copy.lessonAccess.state.open}`,
+      `Greetings ${copy.lessonAccess.state.open}`,
       `Numbers${copy.lessonAccess.state.closed}`,
-      `Colours${copy.lessonAccess.state.open}`,
+      `Colours ${copy.lessonAccess.state.open}`,
     ])
-    expect(within(list).queryByRole('link')).toBeNull()
+    const links = within(list).getAllByRole('link')
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/student/courses/11/lessons/1',
+      '/student/courses/11/lessons/3',
+    ])
+    expect(
+      within(list).getByRole('link', {
+        name: `Greetings ${copy.lessonAccess.state.open}`,
+      }),
+    ).toBeTruthy()
+    expect(within(rows[1]).queryByRole('link')).toBeNull()
     expect(within(list).queryByRole('button')).toBeNull()
     expect(rows[0].querySelector('svg')).toBeNull()
     expect(rows[1].querySelector('svg')).not.toBeNull()
@@ -180,9 +191,17 @@ test('[web-student-content/R2-S1] Open and closed lessons are marked', async () 
   const row = /\n\.row \{([^}]*)\}/.exec(css)![1]
   expect(row).not.toContain('--weight-strong')
   expect(css).toMatch(/\.muted[^{]*\{[^}]*--color-text-muted/)
+  // the link row: accent, weight 600 and the underline on the name, the word regular
+  const link = /\n\.link \{([^}]*)\}/.exec(css)![1]
+  expect(link).toContain('--color-accent')
+  expect(link).toContain('--weight-strong')
+  expect(/\n\.link \.name \{([^}]*)\}/.exec(css)![1]).toContain('underline')
+  expect(/\n\.link \.state \{([^}]*)\}/.exec(css)![1]).toContain(
+    '--weight-regular',
+  )
 })
 
-test('[web-student-content/R2-S2] A closed or open row is not a tab stop (no link, button or tabindex in a row)', async () => {
+test('[web-student-content/R2-S2] A closed row is not a tab stop and an open row is one (a link, no button or tabindex)', async () => {
   // given
   backend(lessons)
   open()
@@ -190,10 +209,111 @@ test('[web-student-content/R2-S2] A closed or open row is not a tab stop (no lin
     name: en.studentLessons.listLabel,
   })
 
-  // then no row holds anything focusable
+  // then the only focusable things are the two open rows, in the list order, one stop each
+  const focusable = list.querySelectorAll(
+    'a, button, input, select, textarea, [tabindex]',
+  )
+  expect(Array.from(focusable).map((node) => node.textContent)).toEqual([
+    `Greetings ${en.lessonAccess.state.open}`,
+    `Colours ${en.lessonAccess.state.open}`,
+  ])
+  expect(list.querySelectorAll('[tabindex], button')).toHaveLength(0)
+
+  // and the closed row reads as its title followed by its word, with nothing focusable
+  const closed = within(list).getAllByRole('listitem')[1]
+  expect(closed.textContent).toBe(`Numbers${en.lessonAccess.state.closed}`)
+  expect(closed.querySelectorAll('a, button, [tabindex]')).toHaveLength(0)
+})
+
+test('[web-student-content/R2-S13] An open row opens the lesson page', async () => {
+  // given the lesson list, the lesson held and the courses lookup held
+  const lessonHeld = pending()
+  const lookupHeld = pending()
+  backend(lessons, {
+    'student/courses': () => lookupHeld.promise,
+    'student/courses/11/lessons/1': () => lessonHeld.promise,
+    'student/courses/11/lessons/1/answers': () => Response.json([]),
+  })
+  open()
+  const list = await screen.findByRole('list', {
+    name: en.studentLessons.listLabel,
+  })
+  const link = within(list).getByRole('link', { name: /^Greetings/ })
+
+  // when a click with Cmd, Ctrl or the middle button comes, the app does not intercept it:
+  // the browser's default is left alone (a document listener sees it and then stops jsdom's
+  // unimplemented navigation)
+  const left: boolean[] = []
+  const observe = (event: Event) => {
+    left.push(!event.defaultPrevented)
+    event.preventDefault()
+  }
+  document.addEventListener('click', observe)
+  fireEvent.click(link, { ctrlKey: true })
+  fireEvent.click(link, { metaKey: true })
+  fireEvent(
+    link,
+    new MouseEvent('click', { bubbles: true, cancelable: true, button: 1 }),
+  )
+  document.removeEventListener('click', observe)
+  expect(left).toEqual([true, true, true])
+  expect(screen.getByTestId('where').textContent).toBe(direct)
+
+  // when a plain click comes
+  fireEvent.click(link)
+
+  // then the lesson page is shown with its h1 focused and the titles of the link's state
+  await waitFor(() =>
+    expect(screen.getByTestId('where').textContent).toBe(
+      '/student/courses/11/lessons/1',
+    ),
+  )
+  const title = await heading('Greetings')
+  expect(document.activeElement).toBe(title)
+  expect(screen.getByRole('link', { name: 'Back: Basic English' })).toBeTruthy()
+
+  // and the closed row stays as it was: not a link
+  cleanup()
+  backend(lessons)
+  open()
+  const again = await screen.findByRole('list', {
+    name: en.studentLessons.listLabel,
+  })
+  fireEvent.click(within(again).getByText('Numbers'))
+  expect(screen.getByTestId('where').textContent).toBe(direct)
+})
+
+test('[web-student-content/R2-S14] A link row has a visible focus ring and a hover fill', () => {
+  // the styles of the row: the fill only where a pointer can hover, on the link row alone
+  const css = readFileSync(
+    join(import.meta.dirname, '../ui/ShortLinkList.module.css'),
+    'utf8',
+  )
+  const hover = /@media \(hover: hover\) \{([\s\S]*?)\n\}/.exec(css)![1]
+  expect(hover).toContain('.link:hover')
+  expect(hover).toContain('background: var(--color-surface-sunken)')
+  expect(css).not.toMatch(/\.muted:hover/)
+  // from 64rem the row has the radius, and a row is at least a control high
   expect(
-    list.querySelectorAll('a, button, input, select, textarea, [tabindex]'),
-  ).toHaveLength(0)
+    /@media \(min-width: 64rem\) \{[\s\S]*border-radius: var\(--radius\)/.test(
+      css,
+    ),
+  ).toBe(true)
+  expect(/\n\.row \{([^}]*)\}/.exec(css)![1]).toContain(
+    'min-block-size: var(--control-height)',
+  )
+  // the focus ring is the global one, kept whole inside the row (no overflow clipping)
+  expect(css).not.toContain('overflow: hidden')
+  expect(/\n\.link:focus-visible \{([^}]*)\}/.exec(css)![1]).toContain(
+    'outline-offset',
+  )
+  const base = readFileSync(
+    join(import.meta.dirname, '../styles/base.css'),
+    'utf8',
+  )
+  expect(/:focus-visible \{([^}]*)\}/.exec(base)![1]).toMatch(
+    /--border-width-strong[\s\S]*--color-focus-ring[\s\S]*--focus-offset/,
+  )
 })
 
 test('[web-student-content/R2-S3] The title comes from the router state', async () => {

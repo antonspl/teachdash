@@ -1,0 +1,12 @@
+.item + .item {
+  margin-block-start: var(--space-block);
+}
+
+.title {
+  margin: 0 0 var(--space-group);
+  font-size: var(--text-reading);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-height-reading);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}

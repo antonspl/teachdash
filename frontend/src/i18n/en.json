@@ -355,9 +355,17 @@
     "failed": "Could not count the students who see this."
   },
   "studentLesson": {
+    "back": "Back: {{course}}",
+    "notFound": "This lesson is not available. It may be closed or removed.",
+    "toCourse": "Go to the course",
+    "loadFailed": "The lesson could not be loaded.",
+    "empty": "This lesson has no content yet.",
+    "partEmpty": "Nothing in this part yet.",
+    "unsupported": "This item cannot be shown yet.",
     "result": {
       "correct": "Correct",
-      "wrong": "Not correct"
+      "wrong": "Not correct",
+      "unchecked": "Waiting for the teacher"
     }
   },
   "lessons": {

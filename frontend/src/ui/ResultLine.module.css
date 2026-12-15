@@ -1,0 +1,20 @@
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-inline);
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--weight-strong);
+}
+
+.success {
+  color: var(--color-success-text);
+}
+
+.danger {
+  color: var(--color-danger-text);
+}
+
+.neutral {
+  color: var(--color-neutral-text);
+}

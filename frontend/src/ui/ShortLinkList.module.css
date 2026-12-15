@@ -41,6 +41,10 @@
   outline-offset: calc(-1 * var(--border-width-strong));
 }
 
+.link .state {
+  font-weight: var(--weight-regular);
+}
+
 .slot {
   display: flex;
   flex: none;
