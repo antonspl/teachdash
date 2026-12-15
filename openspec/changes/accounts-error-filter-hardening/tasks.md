@@ -2,11 +2,11 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Write the test for accounts R26-S1 with a test-only controller and a test-only `@ExceptionHandler` that throws (design D6); `@DisplayName("[accounts/R26-S1] ...")`
-- [ ] 1.2 Write the test for accounts R26-S2 with a trigger failing only the first session update (as in #23), asserting the error log line;  `@DisplayName("[accounts/R26-S2] ...")`
-- [ ] 1.3 Write the tests for accounts R27-S1 and R27-S2 (design D6); `@DisplayName("[accounts/R27-Sn] ...")`
-- [ ] 1.4 Write the tests for accounts R28-S1 to R28-S4 on the endpoints each scenario names
-- [ ] 1.5 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test fails at its THEN step, not in setup. Apply the pass-1 rule (design D7): a test green before the fix drops its scenario and requirement part from the change and is logged in the PR
+- [x] 1.1 Write the test for accounts R26-S1 with a test-only controller and a test-only `@ExceptionHandler` that throws (design D6); `@DisplayName("[accounts/R26-S1] ...")`
+- [x] 1.2 Write the test for accounts R26-S2 with a trigger failing only the first session update (as in #23), asserting the error log line;  `@DisplayName("[accounts/R26-S2] ...")`
+- [x] 1.3 Write the tests for accounts R27-S1 and R27-S2 (design D6); `@DisplayName("[accounts/R27-Sn] ...")`
+- [x] 1.4 Write the tests for accounts R28-S1 to R28-S4 on the endpoints each scenario names
+- [x] 1.5 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test fails at its THEN step, not in setup. Apply the pass-1 rule (design D7): a test green before the fix drops its scenario and requirement part from the change and is logged in the PR
 
 ## 2. Test review
 
