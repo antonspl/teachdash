@@ -95,6 +95,9 @@ test('[web-content-items/R7-S8] The entry type accepts every part of the contrac
     errors: PayloadErrors
     lang: string
     onBusy: (busy: boolean) => void
+    registerCheck: (
+      check: (() => PayloadErrors | null | undefined) | null,
+    ) => void
   }>()
   expectTypeOf<PayloadErrors>().toEqualTypeOf<
     Readonly<Record<string, readonly string[]>>
