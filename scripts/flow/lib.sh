@@ -203,7 +203,7 @@ state_set() {
       for (k = 1; k <= n; k++) print (k > 1 ? "\n" : "") blocks[k]
     }
   ' <(state_blank_lines "$file") >"$tmp" || { rm -f "$tmp"; die "could not update $file"; }
-  cat "$tmp" >"$file"
+  cat "$tmp" >"$file" || { rm -f "$tmp"; die "could not write $file"; }
   rm -f "$tmp"
 }
 

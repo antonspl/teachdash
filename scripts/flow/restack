@@ -22,8 +22,11 @@
 # never a `+` refspec, never main); a check that a CI run exists for the new head (a short
 # bounded wait; none = a clear message and exit 1, everything else is done); the Restack comment
 # (lib.sh restack_load reads it). Any failure known to be before the push resets the branch to
-# the old head; from the retarget on, an interrupt keeps the rebased head and the resume file, and
-# the same command run again finishes. It does not re-post gate requests and writes no state
+# the old head; a push rejected after the retarget also restores the PR's original base (FR11; if
+# that fails the base is still main and the message has the `gh pr edit` command to run); from
+# the retarget on, an interrupt keeps the rebased head and the resume file, and the same command
+# run again finishes. The resume file also records the original base (`base=`): the re-run that
+# resets a branch whose run stopped after the retarget restores it too (H8). It does not re-post gate requests and writes no state
 # file: set `base: main` in the state file afterwards.
 # FLOW_STATE_FILE overrides the state file path (tests).
 set -euo pipefail
@@ -49,6 +52,7 @@ branch=$(guard_branch)
 pr_info=$(retry gh pr view --json number,headRefName,baseRefName,state --jq '[.number, .headRefName, .baseRefName, .state] | @tsv') || retry_exit "the pull request"
 IFS=$'\t' read -r pr pr_head pr_base pr_state <<<"$pr_info"
 body=$(retry gh pr view "$pr" --json body --jq .body) || retry_exit "the PR description"
+pr_author=$(retry gh pr view "$pr" --json author --jq .author.login) || retry_exit "the PR author"
 [ "$pr_head" = "$branch" ] || die "the PR head is '$pr_head', the branch is '$branch'"
 [ "$pr_state" = OPEN ] || die "PR #$pr is $pr_state, not open"
 [ "$pr_base" != "$branch" ] || die "the branch $branch is the parent (base) branch of the PR"
@@ -96,7 +100,7 @@ build_comment() {
 
 read_comments() {
   comments_raw=$(retry gh api --paginate "repos/{owner}/{repo}/issues/$pr/comments" \
-    --jq ".[] | select((.body // \"\") | startswith(\"$MARKER\")) | .created_at + \"\\t\" + (.body | split(\"\\n\")[0])") ||
+    --jq ".[] | select(((.user.login // \"\") == \"$pr_author\") and ((.body // \"\") | startswith(\"$MARKER\"))) | .created_at + \"\\t\" + (.body | split(\"\\n\")[0])") ||
     retry_exit "the PR comments"
 }
 
@@ -105,7 +109,7 @@ read_comments() {
 ci_run_exists() {
   local n=$1 i=0 polls=${FLOW_RESTACK_RUN_POLLS:-6} count
   while :; do
-    count=$(retry gh run list --branch "$branch" --commit "$n" --json databaseId --jq length) || retry_exit "the CI runs of the new head"
+    count=$(retry gh run list --workflow ci.yml --branch "$branch" --commit "$n" --json databaseId --jq length) || retry_exit "the CI runs of the new head"
     [ "${count:-0}" -gt 0 ] && return 0
     i=$((i + 1))
     [ "$i" -lt "$polls" ] || return 1
@@ -140,6 +144,7 @@ if [ -f "$resume" ]; then
   r_old=$(sed -n 's/^old=//p' "$resume")
   r_arg=$(sed -n 's/^arg=//p' "$resume")
   r_new=$(sed -n 's/^new=//p' "$resume")
+  r_base=$(sed -n 's/^base=//p' "$resume")
   [ "$r_arg" = "$arg" ] || die "a restack of $r_arg is unfinished (resume file $resume); run it with the same argument"
   up=$(fetch_upstream) || die "could not fetch the upstream branch"
   origin_head=$(git rev-parse "$up")
@@ -155,8 +160,16 @@ if [ -f "$resume" ]; then
     [ "$old" = "$r_old" ] || { [ -n "$r_new" ] && [ "$old" = "$r_new" ]; } ||
       die "HEAD is ${old:0:7}, neither the recorded old head ${r_old:0:7} nor the recorded rebased head; a reset would drop local commits. Nothing changed; resolve by hand (resume file $resume)"
     git reset -q --hard "$r_old"
+    base_note=""
+    if [ -n "$r_base" ] && [ "$r_base" != main ] && [ "$pr_base" = main ]; then
+      if gh pr edit "$pr" --base "$r_base" >/dev/null 2>&1; then
+        base_note="; the PR base is restored to $r_base"
+      else
+        die "the earlier run stopped before the push; reset to ${r_old:0:7}, but restoring the PR base failed: the base of PR #$pr is still main. Run: gh pr edit $pr --base $r_base (the resume file is kept; restack $arg again also tries it)"
+      fi
+    fi
     rm -f "$resume"
-    echo "the earlier run stopped before the push; reset to ${r_old:0:7}. Run restack $arg again"
+    echo "the earlier run stopped before the push; reset to ${r_old:0:7}$base_note. Run restack $arg again"
     exit 0
   else
     die "origin/$branch is ${origin_head:0:7}, neither the recorded old head ${r_old:0:7} nor the head ${old:0:7}; nothing changed"
@@ -187,12 +200,24 @@ reset_to_old() {
   git reset -q --hard "$old"
   rm -f "$resume"
 }
+# retargeted=1 after the PR was moved to main by this run: a failure known to be before the push
+# gives the original base back (FR11).
+retargeted=0
+orig_base=$pr_base
 fail_reset() {
   trap - EXIT INT TERM
   reset_to_old
-  die "$1; reset to ${old:0:7}, nothing pushed"
+  local note=""
+  if [ "$retargeted" = 1 ]; then
+    if gh pr edit "$pr" --base "$orig_base" >/dev/null 2>&1; then
+      note="; the PR base is restored to $orig_base"
+    else
+      die "$1; reset to ${old:0:7}, nothing pushed; restoring the PR base failed: the base of PR #$pr is still main. Run: gh pr edit $pr --base $orig_base"
+    fi
+  fi
+  die "$1; reset to ${old:0:7}, nothing pushed$note"
 }
-printf 'old=%s\narg=%s\n' "$old" "$arg" >"$resume"
+printf 'old=%s\narg=%s\nbase=%s\n' "$old" "$arg" "$pr_base" >"$resume"
 on_abort() {
   reset_to_old
   echo "restack: interrupted or failed before the push; reset to ${old:0:7}" >&2
@@ -236,6 +261,7 @@ trap 'exit 130' INT TERM
 if [ "$pr_base" != main ]; then
   gh pr edit "$pr" --base main >/dev/null || fail_reset "'gh pr edit --base main' failed"
   pr_base=main
+  retargeted=1
 fi
 
 # The push: the exact lease on the own branch, nothing else.
