@@ -2,44 +2,47 @@
 
 ## Context
 
-See proposal.md for the motivation and the decisions (D1-D13 and Q1, decided by the orchestrator in the unattended run and the main agent on the engineer's delegation). On `main` the frontend has the student lesson page (`pages/StudentLessonPage.tsx`, #135), the registry (`items/registry.ts`, #119) with the entries `theory` and `gap-fill`, and the lesson page (`pages/LessonPage.tsx`) whose outline head holds "Rename" (#386, `ui/BuilderHeader`). There is no single-lesson teacher GET; the lesson page reads the course, the lesson list and the parts with `Promise.allSettled` and one items request per part.
+See proposal.md for the motivation and the decisions (D1-D18 and Q1, decided by the orchestrator in the unattended run and the main agent on the engineer's delegation). On `main` the frontend has the student lesson page (`pages/StudentLessonPage.tsx`, #135), the registry (`items/registry.ts`, #119) with the entries `theory` and `gap-fill`, and the lesson page (`pages/LessonPage.tsx`) whose outline head holds "Rename" (#386, `ui/BuilderHeader`). There is no single-lesson teacher GET; the lesson page reads the course, the lesson list and the parts with `Promise.allSettled` and one items request per part.
 
 Backend contract (done; nothing to change): `getCourse`, `listLessons`, `listParts` and `listItems` per part return unpaginated arrays in `position` order (parts at most 20, items at most 50 per part); an item is `{id, type, title, payload}`; a 404 is problem+json; a 401 is handled in `api/client`.
 
 ## Goals / Non-Goals
 
 - Goals: the preview route and page; the "Preview" link in the outline head with the leave guard and the way back; a shared `LessonItemView`; `en` and `ru`; 360 px.
-- Non-goals: an answer frame, Send or a check; the share-link preview (#378); a shuffle seed; a per-page `document.title`; a backend change; edits to `.agents/design/`.
+- Non-goals: an answer frame, Send or a check; the share-link preview (#378); a shuffle seed; a per-page `document.title` (D10; the page pins no `document.title` in a scenario, WCAG 2.4.2 is a later fix); a backend change; edits to `.agents/design/` (D18).
 
 ## Decisions
 
 1. **Shared `LessonItemView`.** The body of `StudentLessonPage.renderItem` (the registry entry lookup, `ItemBoundary` with its reset keys, `LessonItem`, the unsupported line) is extracted into `LessonItemView` in `src/ui/`. The student page passes the answer frame as a render prop (or mode) around the `View`; the preview passes none. The student DOM is unchanged, which the existing `StudentLessonPage` tests and R3 scenarios of `web-student-content` prove, so no `web-student-content` requirement is modified. Reason: one reading body for #135, #136 and #378, and the smallest refactor that keeps the student page as it is.
 2. **A bare `View`.** The preview mounts `entry.View` with `content = entry.project(payload)`, `lang` and no `onAnswer` (`registry.ts`: without `onAnswer` a View keeps its own state and sends nothing). `AnswerFrame` is not mounted, so there is no `form`, no Send, no result and no live region. `project(payload)` runs inside the boundary child, so a throwing `project` is the same muted line as a throwing `View` (R22-S7).
-3. **Own loader hook.** `useLessonPreview(courseId, lessonId)` in `pages/` reads the course, the lesson list, the parts and one items request per part (D8). The first three are read together as the lesson page does (404 of any is not-found, another failure is a page load failure, 401 goes to the session-ended flow of `api/client`); the items requests are per part, each with its own loading, error and retry. `useItems` is editor-specific (rows, selection, drafts) and is not reused. The lesson title comes from the lesson list; a lesson missing from it is not found.
+3. **Own loader hook.** `useLessonPreview(courseId, lessonId)` in `pages/` reads the course, the lesson list, the parts and one items request per part (D8). The first three are read together as the lesson page does (`Promise.allSettled`): a 404 of any is not-found; a failure of the lessons or the parts other than 404 is a page load failure; a failure of the course alone other than 404 is tolerated (D16: the lesson shows, the parent line reads the generic course name `tree.course`, the content language falls back to the UI language and the content carries no `lang` of its own); a 401 goes to the session-ended flow of `api/client`. The items requests are per part, each with its own loading, error and retry; a 404 of one part's items re-reads the parts list as the lesson page does (R1-S38, D17): the lesson gone is not-found, else that part is dropped. `useItems` is editor-specific (rows, selection, drafts) and is not reused. The lesson title comes from the lesson list; a lesson missing from it is not found.
 4. **A link in the Button look.** A new `src/ui` component (`ButtonLink`) renders a react-router `Link` with the classes of `Button.module.css` (quiet role, icon and word, `--control-height`, the hover fill under `@media (hover: hover)`, the global focus ring). No new token, radius, shadow or dependency. It is a link and not a `button` that calls `navigate`, so Cmd, Ctrl and middle clicks open a new tab (checklist: `<a>` for navigation).
 5. **The leave guard.** The link's click handler uses the lesson page's `leaveItem(proceed, opener)` for a plain click (`ui/LeaveGuard.tsx` `isPlainClick`): it calls `preventDefault` and asks "Discard changes?" when there are unsaved changes, a draft or a Save in flight, and navigates in `proceed`; with nothing to discard it still navigates through the router. A modified click is not intercepted. "Keep editing" returns focus to the opener, the link. The dialog and its copy are unchanged.
 6. **Route and guard.** `App.tsx` gets `/teacher/courses/:courseId/lessons/:lessonId/preview` next to the lesson route, inside `<AppFrame>` and `<RequireRole role="TEACHER">`; the rail item "Courses" stays current.
-7. **Page title and focus.** The `h1` is the router-state title when it is a non-empty string, else the lesson title, else "Lesson" while loading (as web-student-content R3-S7); `Title` has `tabIndex={-1}` and a link move focuses it (web-client R36-S9); a first load moves no focus.
-8. **Content language.** `lang` is the course's `targetLanguage`, else its `instructionLanguage` (as `LessonPage` and `StudentLessonPage`); the code names no language (constitution section 9). Part and item titles carry the UI language, as on the student page.
+7. **Page title and focus.** The `h1` is the router-state title when it is a non-empty string, else the lesson title, else "Lesson" while loading (as web-student-content R3-S7); a router-state title that is not a non-empty string is ignored; the back label and the parent line use the lesson page's own rule (`linkState`, else the loaded value, else "Lesson" and `tree.course`); `Title` has `tabIndex={-1}` and a link move focuses it (web-client R36-S9); a first load moves no focus.
+8. **Content language.** `lang` is the course's `targetLanguage`, else its `instructionLanguage` (as `LessonPage` and `StudentLessonPage`); when the course read failed (D16) the `View` receives the UI language and the content wrapper carries no `lang` attribute of its own; the code names no language (constitution section 9). Part and item titles carry the UI language, as on the student page.
 9. **No new dependency; no migration.** Nothing under `backend/` changes and no Flyway migration is added. No constitution section other than 3 (architecture: frontend only), 8 (the teacher's own lessons are read through teacher endpoints, which are scoped by teacher), 9 and 10 (no third-party host) applies.
 
 ## Existing tests this change edits
 
 No assertion is dropped and no THEN of a scenario that stays true is weakened; the only edit is one more Tab (or one more expected stop) where a test tabs from "Rename". A fresh `reviewer` checks the test diff against the scenarios after the last slice.
 
-- `frontend/e2e/items.spec.ts` (R14-S1, line 7904 today) and `frontend/e2e/itemDraft.spec.ts` (R14-S9, line 191): the tab from "Rename" reaches "Preview" before the first skip link; the test presses one more Tab. The comment of `items.spec.ts` near line 8187 ("the order is the one of R1-S27") stays true.
-- `frontend/src/pages/LessonPage.test.tsx` (R14-S1 at line 2270 and R14-S9 at line 2883) and any tab-order assertion of R1-S27 or R9-S15 in `frontend/e2e/partsPhone.spec.ts`, `frontend/e2e/russianFit.spec.ts` and `frontend/src/ruPages.test.tsx`: the same one more stop wherever the test walks from "Rename". The implementer lists each changed test and what changed in the slice report.
-- Tests of `web-content-structure` R20-S14 (`LessonPageActions.test.tsx`, `e2e/lessonMarks.spec.ts`) say "no `Rename` while loading, on error and on not-found" and stay true when "Preview" is added to the wording of the assertion: they are checked, and a changed line is named in the slice report.
+Tests are named by their titles, not by line numbers.
+
+- `frontend/e2e/items.spec.ts` "[web-content-items/R14-S1] The first link is the first stop of the part list and shows only while focused" and `frontend/e2e/itemDraft.spec.ts` "[web-content-items/R14-S9] The links serve a draft": the tab from "Rename" reaches "Preview" before the first skip link; the test presses one more Tab. The comment of `items.spec.ts` that says "the order is the one of R1-S27" stays true.
+- `frontend/e2e/lessonMarks.spec.ts` "[web-content-structure/R20-S24] Keyboard order with "Add lesson" and "Rename"" (D14): the three runs get "Preview: Greetings" right after "Rename: Greetings" (one more Tab or expected stop at 80rem, 1024 px and 360 px); the other assertions stay. `frontend/e2e/itemsPhone.spec.ts` was checked: its tab-order test (R3-S3, "Back, Delete, Up, Down") does not tab from "Rename" and does not change.
+- `frontend/src/pages/LessonPage.test.tsx` "[web-content-items/R14-S1] The first link is the first stop of the part list, before the first part head" and "[web-content-items/R14-S9] The links serve a draft", and any tab-order assertion of R1-S27 or R9-S15 in `frontend/e2e/partsPhone.spec.ts` ("[web-content-structure/R9-S15] The lesson page works by keyboard in Russian and fits at 200% zoom"), `frontend/e2e/russianFit.spec.ts` (the two "[web-content-items/R1-S27]" tests that walk the Russian page by keyboard) and `frontend/src/ruPages.test.tsx` ("[web-content-structure/R9-S15] The lesson page reads in Russian"): the same one more stop wherever the test walks from "Rename". The implementer lists each changed test and what changed in the slice report.
+- Tests of `web-content-structure` R20-S14 ("[web-content-structure/R20-S14] "Rename" waits for the page, keeps its row ..." in `LessonPageActions.test.tsx` and `e2e/lessonMarks.spec.ts`) say "no `Rename` while loading, on error and on not-found" and stay true when "Preview" is added to the wording of the assertion: they are checked, and a changed line is named in the slice report.
 - `frontend/src/pages/StudentLessonPage.test.tsx`: none changes; it is the proof that the extraction leaves the student DOM as it was.
 - `frontend/src/i18n/busyLabels.test.ts` and the `copyRules` tests: they read the new keys and the new `ru` strings; a rule they enforce that the new strings break is fixed in the strings, not in the test.
 
 ## Stale design-source lines
 
-`.agents/design/index.md` (Precedence) asks for a same-PR edit when a change contradicts a design source; AGENTS.md says not to edit `.agents/design/` unless the task requires it. Nothing under it is edited; the lines are listed for the engineer in the PR block "Decisions to check".
+`.agents/design/index.md` (Precedence) asks for a same-PR edit of a design source that a change contradicts, and says that sentence "counts as a requested change". This PR does NOT edit `.agents/design/`: the run's standing engineer decision says stale design lines are only listed for the engineer (D18, logged under "Engineer must look"). No task edits `.agents/design/`. The lines are listed in the PR block "Decisions to check":
 
-- `design-code.md:358` (Components, Builder): "'Rename' and 'Preview' quiet buttons (icon + word)". "Preview" is a link in the quiet button look (D4). Proposed: "'Rename' (a quiet button) and 'Preview' (a link in the quiet button look), icon + word".
-- `design-code.md:396` (Copy and languages, Russian): "action buttons are verbs in the infinitive ... The exception: «Отмена», «Новое приглашение» and «Ссылка для сброса пароля» are named by a noun". The change follows the rule («Посмотреть», D5); only if the engineer picks «Предпросмотр», add it to the noun exceptions.
-- `design-code.md:442` (Redesign plan): "The builder, student home, lesson and homework are not built (#115-#120, #134-#136, #56, #126)". Proposed: drop #136 from that list, as the preview is built here.
+- `design-code.md:358` (Components, Builder): "'Rename' and 'Preview' quiet buttons (icon + word)". "Preview" is a link in the quiet button look (D4). It would need: "'Rename' (a quiet button) and 'Preview' (a link in the quiet button look), icon + word".
+- `design-code.md:396` (Copy and languages, Russian): "action buttons are verbs in the infinitive ... The exception: «Отмена», «Новое приглашение» and «Ссылка для сброса пароля» are named by a noun". The change follows the rule («Посмотреть», D5), so this line needs no edit; only if the engineer picks «Предпросмотр» for the link, that word would be added to the noun exceptions.
+- `design-code.md:442` (Redesign plan): "The builder, student home, lesson and homework are not built (#115-#120, #134-#136, #56, #126)". It would need #136 dropped from that list, as the preview is built here.
 
 ## UI design
 
@@ -79,9 +82,11 @@ At 360 px the gutters are `--space-group`, the notice wraps with its text, the i
 
 - Loading: the `h1` (the state title, else "Lesson") with the notice and "Loading…" under it, no skeleton, no part.
 - Load error: the `h1`, the notice and `ErrorWithRetry` "The parts could not be loaded." with a secondary "Try again"; a pending retry keeps its label, is `aria-disabled` and keeps focus; success focuses the `h1`.
+- Course request failed other than 404 (D16): the lesson shows as loaded, no alert; the phone parent line reads "Course"; the `View` gets the UI language and the content has no `lang` of its own.
+- Direct load, before the lesson list and the course answer: the `h1` "Lesson", the phone back button "Back: Lesson" and the parent line "Course"; a router-state title that is not a non-empty string is ignored.
 - Not found (404, or the lesson missing from the list): the `h1` "Lesson", a danger `StatusMessage` with `parts.lessonNotFound` and a `TextLink` "Go to the course"; no notice, no part; the back link stays on wide screens.
 - Empty lesson: "This lesson has no content yet."; empty part: its `h2` and "Nothing in this part yet."
-- Part loading or failed: the part's `h2` with "Loading…", or `ErrorWithRetry` "The items could not be loaded." with its own "Try again".
+- Part loading or failed: the part's `h2` with "Loading…", or `ErrorWithRetry` "The items could not be loaded." with its own "Try again"; a pending part retry keeps its label, is `aria-disabled` and keeps focus; a successful one focuses that part's `h2` (D15). A 404 of a part's items re-reads the parts list: the part is dropped, or the page is not-found when the lesson is gone (D17).
 - Unregistered type or a throwing `project` or `View`: the `h3` and the muted line "This item cannot be shown yet."
 - Typing: the inputs take text; nothing else changes; there is no disabled, busy or success state of the page (no Send).
 - The "Preview" link: default, hover (hover-capable devices), focus ring; no disabled state; absent while the page loads, on error and on not-found.
@@ -103,6 +108,7 @@ The accessible name starts with the visible word (WCAG 2.5.3) and ends with the 
 
 - Tab order on the lesson page: the tree, "Rename", "Preview", the skip link "Go to the item editor", the part list (R21-S3). On the preview page: the back link (wide) or the back button (narrow), then the content's controls in order.
 - "Preview" is an `a` with `href`; Enter follows it; the icon has `aria-hidden="true"`; the name is "Preview: <title>".
+- After a successful per-part "Try again" the pressed button is gone: focus goes to that part's `h2` (`tabindex="-1"`), never to `<body>` (D15).
 - A link move focuses the destination `h1` (`tabIndex={-1}`); a first load and a reload move no focus. A dialog that closes returns focus to the opener ("Keep editing" to "Preview").
 - The notice is `role="status"` inside the one `main`; the failure banners are `role="alert"`; the heading levels are `h1`, `h2`, `h3`, with theory headings from `h4`, as the student page.
 - Content blocks carry the course `lang`; the UI text carries the UI language.
@@ -135,6 +141,7 @@ Each item names route, account and state; none is a shot (phone, `ru` and browse
 8. A student, an admin and a teacher whose session ended on the page open the preview URL: the redirect and the "session ended" message.
 9. A theory item with Markdown and a KaTeX formula, a very long word and a wide table, at 360 px in the preview: no horizontal scroll.
 10. Safari/WebKit keyboard pass: the tab order "Rename", "Preview", the skip link; the ring on the link is whole and not clipped by the head row.
+11. Lesson page, teacher, `en`, 1280 px: hover on "Preview" shows the sunken fill like "Rename", the pointer is the link pointer, and the ring does not appear on hover.
 
 ### Design rules in play
 
@@ -173,7 +180,7 @@ Element crops (each one state of a changed component):
 
 - C0 BEFORE: the outline head row of the lesson page on `main` ("Rename" alone). Reason: the look changes.
 - C1 head row after, default; C2 head row with "Preview" keyboard-focused. Reason: the ring on the link in the button look.
-- C3 Preview page, loading (`h1`, notice, "Loading…"). C4 load error with "Try again". C5 not found (`h1`, danger message, "Go to the course"). C6 one part with items failed to load (per-part retry). C7 the discard dialog opened from "Preview" (focus on "Keep editing"). Reason: each is a state the page can be in.
+- C3 Preview page, loading (`h1`, notice, "Loading…"). C4 load error with "Try again". C5 not found (`h1`, danger message, "Go to the course"). C6 one part with items failed to load (per-part retry). C7 the discard dialog opened from "Preview" (focus on "Keep editing"). C8 one part loading (its `h2` with "Loading…" under it, the other parts shown). Reason: each is a state the page can be in.
 
 ## Risks / Trade-offs
 

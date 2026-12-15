@@ -2,9 +2,9 @@
 
 ## Clarifications
 
-Unattended run (orchestrator mode): the engineer delegated every gate and question of #136 to the main agent. The decisions D1-D13 were decided by the orchestrator in the unattended run; the answer to Q1 and the acceptance of D1-D13 are "decided by the main agent on the engineer's delegation". Sources: the issue #136 (Scope, Depends on, Decisions), `.agents/reports/ui-lesson-preview/clarify.md` (the facts checked on main, the code-facts research, D1-D13 and the answers) and `.agents/reports/ui-lesson-preview/frontend-researcher-1.md` (the Q numbers are the researcher's).
+Unattended run (orchestrator mode): the engineer delegated every gate and question of #136 to the main agent. The decisions D1-D18 were decided by the orchestrator in the unattended run (D14-D18 in critic round 1); the answer to Q1 and the acceptance of D1-D13 are "decided by the main agent on the engineer's delegation". Sources: the issue #136 (Scope, Depends on, Decisions), `.agents/reports/ui-lesson-preview/clarify.md` (the facts checked on main, the code-facts research, D1-D18 and the answers) and `.agents/reports/ui-lesson-preview/frontend-researcher-1.md` (the Q numbers are the researcher's).
 
-- **Q1 MODIFIED requirements the issue does not list (decided by the main agent on the engineer's delegation; stop-list decision: a contract change not listed in the issue).** `web-content-items` R1 and R14 and `web-content-structure` R9 are MODIFIED, each copied whole from main and changed only in its tab-order clause: the order now reads "Rename, then Preview, then ..." (R1-S27, R14-S1, R14-S9, and R9-S15). The existing tests that tab from "Rename" get one more Tab: a run decision, logged, checked by a fresh test-diff `reviewer` in the code phase, with no assertion or THEN dropped. Undo: restore the clauses and move Preview out of the outline head.
+- **Q1 MODIFIED requirements the issue does not list (decided by the main agent on the engineer's delegation; stop-list decision: a contract change not listed in the issue).** `web-content-items` R1 and R14 and `web-content-structure` R9 are MODIFIED (R20 too, D14), each copied whole from main and changed only in its tab-order clause: the order now reads "Rename, then Preview, then ..." (R1-S27, R14-S1, R14-S9, R9-S15 and R20-S24). The existing tests that tab from "Rename" get one more Tab: a run decision, logged, checked by a fresh test-diff `reviewer` in the code phase, with no assertion or THEN dropped. Undo: restore the clauses and move Preview out of the outline head.
 - **D1 Page shell (decided by the orchestrator, unattended run).** `Page layout="lesson"` as the student lesson page (#135): a 40rem reading column, the back link above the `h1` from 64rem, the title bar with the back button below; no tree, side panel or progress.
 - **D2 Teacher marker (decided by the orchestrator, unattended run).** One neutral info `StatusMessage` (`role="status"`) under the `h1`, which stays the lesson title; not shown on not-found. Copy en "Preview: this is how students see the lesson. What you enter here is not saved or sent.", ru «Предпросмотр: так урок видят ученики. Всё, что вы вводите здесь, не сохраняется и не отправляется.»
 - **D3 No answer frame (decided by the orchestrator, unattended run).** Each registry `View` is mounted over `project(payload)` without `onAnswer` (`items/registry.ts`), with local state only: no Send control, no result, no live region. The student pieces `LessonItem`, `Section`, `ItemBoundary` and the unsupported line are reused through a shared `LessonItemView` extracted from `StudentLessonPage.renderItem`; the student DOM is unchanged, so no `web-student-content` requirement is modified. The issue's "per-item frames, result marks" is read as `LessonItem` (title and body), not `AnswerFrame`.
@@ -18,7 +18,12 @@ Unattended run (orchestrator mode): the engineer delegated every gate and questi
 - **D11 Phone head row (decided by the orchestrator, unattended run).** The wrapping row with both labels shown; the ru 360 px wrap is a live-check item and a fit scenario (R21-S10).
 - **D12 No shuffle copy and no seed (decided by the orchestrator, unattended run).** No frontend type shuffles today; a later one does it in its own `project` or `View`.
 - **D13 Return loses `?item` (decided by the orchestrator, unattended run).** The way back drops `?item` and any discarded draft (the guard asked first); the browser's Back restores the previous address.
-- **Spec-writer notes (no decision taken; the brief left no choice open, these fill details the decisions imply).** (a) A 404 of one part's items request is read as the not-found state of D9 (R22-S10), as the lesson page does when the lesson is gone. (b) A failure of the course request other than 404 is a page load failure, as on the lesson page (`Promise.allSettled` of course, lessons and parts); the content language is not read in a second, silent lookup. (c) The "Preview" link passes the router state `{title, courseTitle}` as the student lesson link does (R21-S4).
+- **D14 The R20 extension of Q1 (decided by the orchestrator, unattended run; extends the main agent's Q1 answer, same class).** `web-content-structure` R20 is also MODIFIED, copied whole from main and changed only in the tab-order runs of R20-S24 ("Rename", then "Preview", then ...) and in the R20-S12 wording that said "one quiet button" and "a later head button (Preview, #136)", which now says "the quiet button" and names "Preview" on Rename's right. `e2e/lessonMarks.spec.ts` R20-S24 gets one more Tab, same rule as Q1 (no assertion or THEN dropped, fresh test-diff `reviewer`); `e2e/itemsPhone.spec.ts` has no tab-order step from "Rename" and does not change. Undo: as Q1.
+- **D15 Focus of a part's retry (decided by the orchestrator, unattended run).** After a successful per-part "Try again" focus goes to that part's `h2` (`tabindex="-1"`); a pending part retry keeps its label, is `aria-disabled` and keeps focus, as the page-level retry of R22-S8.
+- **D16 A course-only failure (decided by the orchestrator, unattended run).** As the lesson page: a failure of the course request other than 404 is tolerated (the lesson shows, the parent line falls back to the generic course name "Course"/«Курс», the content carries no `lang` of its own and inherits the document's UI language; no hard-coded language, constitution section 9); a course 404 is the not-found state.
+- **D17 A 404 on one part's items (decided by the orchestrator, unattended run).** As the lesson page: the parts list is read again; if the lesson is gone the page shows the not-found state, else that part is dropped.
+- **D18 `.agents/design/` stays unedited (decided by the orchestrator, unattended run; Engineer must look).** Per the run's standing engineer decision, although `.agents/design/index.md` Precedence asks for a same-PR edit; the stale lines (`design-code.md` 358, 396, 442) are listed in design.md and in "Decisions to check".
+- **Spec-writer notes (no decision taken; the brief left no choice open, these fill details the decisions imply).** (a) A 404 of one part's items request follows the lesson page (D17). (b) A failure of the course request other than 404 follows the lesson page (D16); the content language is not read in a second, silent lookup. (c) The "Preview" link passes the router state `{title, courseTitle}` as the student lesson link does (R21-S4).
 
 ### Decision log
 
@@ -28,6 +33,8 @@ Engineer must look:
 |---|---|---|---|---|---|
 | Q1 | Are MODIFIED requirements the issue does not list allowed? Preview sits between "Rename" and the skip link, which makes the tab-order clauses of `web-content-items` R1-S27, R14-S1, R14-S9 and `web-content-structure` R9-S15 false | (a) MODIFY R1, R14 and R9 (tab-order clauses only); (b) place Preview after the skip link or state the order in R21 only | (a) | The clauses are in scenarios that stay true otherwise; (b) leaves three scenarios false or moves the control away from "Rename" where web-content-structure R20-S12 already puts it. The existing tests that tab from "Rename" get one more Tab, checked by a fresh test-diff `reviewer` | Restore the clauses, drop the Tab in the tests, move Preview out of the outline head |
 | D5 | ru label of the link | «Предпросмотр» (the established noun, 12 letters); «Посмотреть» (infinitive) | «Посмотреть» | design-code "Copy and languages" says action buttons are infinitives and lists three noun exceptions; «Предпросмотр» is not one, and `.agents/design/` is not edited | Change the ru string to «Предпросмотр» and add it to the noun exceptions of design-code (the notice keeps the word «Предпросмотр» in either case) |
+| D14 | `web-content-structure` R20-S24 (tab order) and R20-S12 ("a later head button") would be false with "Preview" right of "Rename" | MODIFY R20 (tab-order runs and the S12 wording only); leave R20 false | MODIFY R20 | The scenarios stay true otherwise; its test `e2e/lessonMarks.spec.ts` R20-S24 gets one more Tab, checked by a fresh test-diff `reviewer`. Extends the answer to Q1 | As Q1: restore the clauses, drop the Tab, move Preview out of the outline head |
+| D18 | Edit `.agents/design/` in this PR? | edit `design-code.md` lines 358, 396, 442 now (as `index.md` Precedence asks); leave it unedited and list the lines | Leave unedited | The run's standing engineer decision says `.agents/design/` is not edited; the stale lines are only listed | The engineer edits those lines (design.md "Stale design-source lines") |
 | D7 | What a click on "Preview" does with unsaved changes | a plain link that skips the guard; the existing leave guard | The guard | The editor keeps changes only on Save (R8) and the preview shows saved data: a silent leave would lose them | Render "Preview" as a plain link with no guard (drop R21-S5) |
 
 Routine:
@@ -45,6 +52,9 @@ Routine:
 | D11 | The ru 360 px head row | reserve two control heights; accept a wrap | accept a wrap | a measured jump is a live-check item first | reserve the height below 64rem |
 | D12 | Shuffle copy | a sentence about the order; none | none | no type shuffles today | add a sentence |
 | D13 | Return keeps `?item` | lose it; carry it in router state | lose it | extra scope; the guard asked first | carry the id in router state |
+| D15 | Focus after a successful per-part "Try again" | the part's `h2`; the page `h1`; the first item | the part's `h2` (`tabindex="-1"`) | the pressed button disappears; the part is where the teacher was | the `h1` |
+| D16 | Course request fails with a non-404 error | page load failure; tolerate as the lesson page does | tolerate | one blip must not hide a lesson that can be shown; follows `LessonPage` | page load failure |
+| D17 | An items request of one part answers 404 | not-found at once; re-read the parts list as the lesson page does | re-read the parts list | a part deleted in another tab must not hide the rest | not-found at once |
 
 Follow-up issues: none filed at proposal time.
 
@@ -62,7 +72,7 @@ A teacher can build a lesson (#115-#120) and a student can read one (#135), but 
 - The "Preview" link in the lesson page's outline head, right of "Rename", through the existing leave guard; a new `src/ui` link in the quiet Button look.
 - A shared `LessonItemView` extracted from `StudentLessonPage.renderItem`; the student DOM is unchanged.
 - A loader hook for the preview (course, lesson list, parts, items per part).
-- The tab-order clauses of `web-content-items` R1-S27, R14-S1, R14-S9 and `web-content-structure` R9-S15 now read "Rename, then Preview".
+- The tab-order clauses of `web-content-items` R1-S27, R14-S1, R14-S9 and `web-content-structure` R9-S15 and R20-S24 now read "Rename, then Preview"; the wording of R20-S12 names "Preview" on Rename's right.
 - Strings in `en` and `ru` (4 keys: the link label, its accessible name, the back label, the notice).
 
 ## Capabilities
@@ -74,7 +84,7 @@ None.
 ### Modified Capabilities
 
 - `web-content-items`: ADDED R21 (the Preview link, the leave guard, the route guard, the way back) and R22 (the preview page: registry views with local state, states, content language, fit); MODIFIED R1 and R14 (tab-order clauses only).
-- `web-content-structure`: MODIFIED R9 (the tab-order clause of R9-S15 only). R20 is not modified: R20-S12 already says that "Preview" joins "Rename" on its right.
+- `web-content-structure`: MODIFIED R9 (the tab-order clause of R9-S15 only) and R20 (the tab-order runs of R20-S24 and the R20-S12 wording, D14).
 
 `web-content-items` and `web-content-structure` are already in `FRONTEND_CAPABILITIES`; nothing is added. This is a frontend change with 2 ADDED requirements, one page.
 
@@ -87,5 +97,5 @@ Frontend only, no backend, migration or dependency: a new preview page and its l
 - The share-link preview for other teachers: #378 (it reuses `LessonItemView`).
 - An answer frame, a Send control or a check in the preview; a shuffle seed or any copy about the order (D3, D12).
 - Preview of an unsaved draft or of the editor's typed values (D7).
-- A per-page `document.title` (D10); the stale lines of the design sources (listed in design.md; `.agents/design/` is not edited).
+- A per-page `document.title` (D10); the stale lines of the design sources (listed in design.md; `.agents/design/` is not edited, D18).
 - Restoring `?item` on return (D13); any backend change.
