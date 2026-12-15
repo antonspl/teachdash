@@ -1,6 +1,7 @@
 package com.teachdash.live.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -13,10 +14,12 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.Set;
@@ -27,6 +30,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
 import org.springframework.test.web.servlet.MockMvc;
@@ -71,12 +75,12 @@ class InProcessLiveEventHubPresenceTickTest {
 	void setUp() {
 		Clock clock = new Clock() {
 			@Override
-			public java.time.ZoneId getZone() {
+			public ZoneId getZone() {
 				return ZoneOffset.UTC;
 			}
 
 			@Override
-			public Clock withZone(java.time.ZoneId zone) {
+			public Clock withZone(ZoneId zone) {
 				return this;
 			}
 
@@ -101,7 +105,30 @@ class InProcessLiveEventHubPresenceTickTest {
 		when(liveSessions.isParticipant(any(), any())).thenReturn(true);
 		hub = new InProcessLiveEventHub(properties, users, httpSessions, liveSessions, clock);
 		hub.start();
+		awaitFirstScheduledTick();
 		mvc = MockMvcBuilders.standaloneSetup(new Probe(hub)).build();
+	}
+
+	/**
+	 * The scheduler runs its first tick at once on its own thread, and the next one an hour later. The test waits for
+	 * the first one so that no tick runs while it stubs the mocks and calls {@code presenceTick} itself.
+	 */
+	private void awaitFirstScheduledTick() {
+		try {
+			Field field = InProcessLiveEventHub.class.getDeclaredField("scheduler");
+			field.setAccessible(true);
+			ThreadPoolTaskScheduler scheduler = (ThreadPoolTaskScheduler) field.get(hub);
+			long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+			while (scheduler.getScheduledThreadPoolExecutor().getCompletedTaskCount() < 1) {
+				if (System.nanoTime() > deadline) {
+					throw new IllegalStateException("the first scheduled tick did not finish");
+				}
+				Thread.sleep(5);
+			}
+		}
+		catch (ReflectiveOperationException | InterruptedException e) {
+			throw new IllegalStateException(e);
+		}
 	}
 
 	@AfterEach
@@ -242,6 +269,6 @@ class InProcessLiveEventHubPresenceTickTest {
 		verify(liveSessions, times(1)).findParticipantIds(sessionId);
 		verify(liveSessions, never()).isParticipant(sessionId, first);
 		assertTrue(hub.connectedStudents(sessionId).isEmpty());
-		assertTrue(!hub.teacherConnected(sessionId));
+		assertFalse(hub.teacherConnected(sessionId));
 	}
 }
