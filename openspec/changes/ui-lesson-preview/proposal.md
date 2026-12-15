@@ -63,7 +63,7 @@ Routine:
 | D15 | Focus after a successful per-part "Try again" | the part's `h2`; the page `h1`; the first item | the part's `h2` (`tabindex="-1"`) | the pressed button disappears; the part is where the teacher was | the `h1` |
 | D16 | Course request fails with a non-404 error | page load failure; tolerate as the lesson page does | tolerate | one blip must not hide a lesson that can be shown; follows `LessonPage` | page load failure |
 | D17 | An items request of one part answers 404 | not-found at once; re-read the parts list as the lesson page does | re-read the parts list | a part deleted in another tab must not hide the rest | not-found at once |
-| D19 | Which live-check items task 4.4 names | items 1 to 7; items 1 to 11 | items 1 to 11 | critic F12 | items 1 to 7 |
+| D19 | Which live-check items task 4.4 names | items 1 to 10; items 1 to 11 | items 1 to 11 | design.md lists 11 items (critic F12) | items 1 to 10 |
 | D20 | Focus after a part retry whose part is then gone from the re-read list | the page `h1`; the next part's `h2` | the page `h1` | the pressed control and its part are gone; a named target, never `<body>` | the next part's `h2` |
 | D21 | A part retry answering 404 while the re-read list still holds the part | stay failed; drop the part | stay failed, no focus move | its "Try again" stays and keeps focus | drop the part |
 | D24 | How task group 2 ran | one slice; two slices | two slices (2.1 with 2.2, then 2.3) | agent context | one slice |
