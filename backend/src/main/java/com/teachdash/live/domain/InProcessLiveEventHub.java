@@ -596,6 +596,17 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		return presenceChecksCompleted.get();
 	}
 
+	// STUB: pass 2 sends the pending draft-changed events.
+	@Override
+	public void drainDrafts() {
+	}
+
+	// STUB: pass 2 adds the drop of drafts to the tick.
+	@Override
+	public void tickNow() {
+		tick();
+	}
+
 	/** Checks the stream under the permit, then writes the outcome outside it, so a stalled client holds no permit. */
 	private void tick(Stream stream) {
 		if (!write(stream, SseEmitter.event().comment("keepalive"))) {
