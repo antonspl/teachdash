@@ -6,6 +6,7 @@
   line-height: var(--line-height-reading);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 /* The line shown for a text with nothing in it (as the Theory view's). */

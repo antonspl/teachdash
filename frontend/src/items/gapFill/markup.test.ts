@@ -177,12 +177,13 @@ test('[web-content-items/R9-S2] parsing what toMarkup wrote gives the same segme
         : word([' '], 1, 6)
     return `${pick(ALPHABET)}${middle}${pick(ALPHABET)}`
   }
+  let textAfterGap = 0
   for (let run = 0; run < 400; run += 1) {
     const segments: Segment[] = []
     const count = Math.floor(random() * 7)
     for (let i = 0; i < count; i += 1) {
       const last = segments[segments.length - 1]
-      if (last?.type !== 'gap' && random() < 0.5) {
+      if (last?.type !== 'text' && random() < 0.5) {
         segments.push(text(word([' ', '\n'], 1, 12)))
       } else {
         const answers = Array.from(
@@ -207,5 +208,9 @@ test('[web-content-items/R9-S2] parsing what toMarkup wrote gives the same segme
       parsed.segments,
       `seed ${seed}, run ${run}: ${JSON.stringify(markup)}`,
     ).toEqual(clean)
+    if (clean.some((s, i) => s.type === 'text' && clean[i - 1]?.type === 'gap'))
+      textAfterGap += 1
   }
+  // the loop does build a text after a gap (the commonest shape), not only gaps after gaps
+  expect(textAfterGap).toBeGreaterThan(50)
 })

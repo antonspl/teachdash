@@ -132,6 +132,12 @@ function segmentMessage(
         }
   }
   if (isText(segment) && rest === '.text' && code === 'TOO_LONG') {
+    if (!segments.some(isGap)) {
+      return {
+        key: `${KEY}textTooLongNoGap`,
+        values: { max: String(MAX_TEXT_LENGTH) },
+      }
+    }
     const last = !segments.slice(index + 1).some(isGap)
     return last
       ? {
