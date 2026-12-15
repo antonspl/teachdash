@@ -37,14 +37,16 @@ class LiveEventListenerShutdownTest {
 		LiveSessionProperties properties = new LiveSessionProperties(10, Duration.ofHours(12), Duration.ofHours(1), 50);
 		@SuppressWarnings("unchecked")
 		SessionRepository<Session> httpSessions = mock(SessionRepository.class);
+		LiveDraftStore drafts = new LiveDraftStore();
 		hub = new InProcessLiveEventHub(
 				properties,
 				mock(UserRepository.class),
 				httpSessions,
 				mock(LiveSessionRepository.class),
-				Clock.systemUTC());
+				Clock.systemUTC(),
+				drafts);
 		hub.start();
-		listener = new LiveEventListener(hub);
+		listener = new LiveEventListener(hub, drafts);
 	}
 
 	@AfterEach
