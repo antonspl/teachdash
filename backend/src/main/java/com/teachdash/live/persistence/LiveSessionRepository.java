@@ -3,8 +3,10 @@ package com.teachdash.live.persistence;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -223,6 +225,13 @@ public class LiveSessionRepository {
 				.query(Integer.class)
 				.optional()
 				.isPresent();
+	}
+
+	public Set<UUID> findParticipantIds(UUID sessionId) {
+		return new HashSet<>(jdbc.sql("select student_id from live_session_participants where session_id = :sessionId")
+				.param("sessionId", sessionId)
+				.query(UUID.class)
+				.list());
 	}
 
 	/** The teacher's session that is not ended and started after the cutoff. */

@@ -77,7 +77,8 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	/** Guards {@link #presence}; separate from the monitors of {@link LastSent}, and never held across a database call. */
 	private final Object presenceLock = new Object();
 
-	private final Map<PresenceKey, Presence> presence = new HashMap<>();
+	/** Entries by session, then by user, so a read or a first state touches one session only. */
+	private final Map<UUID, Map<UUID, Presence>> presence = new HashMap<>();
 
 	/** The default only serves tests that build the hub by hand; the property always wins in the application. */
 	@Value("${teachdash.live.presence-grace}")
@@ -373,10 +374,10 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		Instant now = clock.instant();
 		Set<UUID> connected = new HashSet<>();
 		synchronized (presenceLock) {
-			presence.forEach((key, entry) -> {
+			presence.getOrDefault(sessionId, Map.of()).forEach((userId, entry) -> {
 				boolean inGrace = entry.offlineSince != null && entry.offlineSince.plus(presenceGrace).isAfter(now);
-				if (key.sessionId().equals(sessionId) && entry.student == student && (entry.count > 0 || inGrace)) {
-					connected.add(key.userId());
+				if (entry.student == student && (entry.count > 0 || inGrace)) {
+					connected.add(userId);
 				}
 			});
 		}
@@ -590,11 +591,11 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 				return;
 			}
 			PresenceKey key = new PresenceKey(request.sessionId(), request.userId());
-			Presence current = presence.get(key);
+			Presence current = entryOf(key);
 			boolean first = current == null;
 			if (first) {
 				current = new Presence(request.student());
-				presence.put(key, current);
+				presence.computeIfAbsent(key.sessionId(), id -> new HashMap<>()).put(key.userId(), current);
 			}
 			current.offlineSince = null;
 			current.count++;
@@ -615,7 +616,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			}
 			stream.presenceCounted = false;
 			PresenceKey key = new PresenceKey(request.sessionId(), request.userId());
-			Presence current = presence.get(key);
+			Presence current = entryOf(key);
 			if (current == null) {
 				return;
 			}
@@ -625,7 +626,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			}
 			current.count = 0;
 			if (reason == CloseReason.HUB_STOPPED || reason == CloseReason.SESSION_ENDED) {
-				presence.remove(key);
+				removeEntry(key);
 			}
 			else {
 				current.offlineSince = clock.instant();
@@ -637,7 +638,19 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	/** Drops the entries of a session, with no event. */
 	private void dropPresence(UUID sessionId) {
 		synchronized (presenceLock) {
-			presence.keySet().removeIf(key -> key.sessionId().equals(sessionId));
+			presence.remove(sessionId);
+		}
+	}
+
+	private Presence entryOf(PresenceKey key) {
+		Map<UUID, Presence> users = presence.get(key.sessionId());
+		return users == null ? null : users.get(key.userId());
+	}
+
+	private void removeEntry(PresenceKey key) {
+		Map<UUID, Presence> users = presence.get(key.sessionId());
+		if (users != null && users.remove(key.userId()) != null && users.isEmpty()) {
+			presence.remove(key.sessionId());
 		}
 	}
 
@@ -663,17 +676,17 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		Map<PresenceKey, Presence> due = new HashMap<>();
 		Set<UUID> idleSessions = new HashSet<>();
 		synchronized (presenceLock) {
-			presence.forEach((key, entry) -> {
+			presence.forEach((sessionId, users) -> users.forEach((userId, entry) -> {
 				if (entry.count > 0 || entry.offlineSince == null) {
 					return;
 				}
 				if (!entry.offlineSince.plus(presenceGrace).isAfter(now)) {
-					due.put(key, entry);
+					due.put(new PresenceKey(sessionId, userId), entry);
 				}
-				if (!streams.containsKey(key.sessionId())) {
-					idleSessions.add(key.sessionId());
+				if (!streams.containsKey(sessionId)) {
+					idleSessions.add(sessionId);
 				}
-			});
+			}));
 		}
 		for (UUID sessionId : idleSessions) {
 			try {
@@ -686,25 +699,36 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 				log.warn("Live presence sweep failed for session {}: {}", sessionId, e.getClass().getSimpleName());
 			}
 		}
+		Map<UUID, Set<UUID>> participants = new HashMap<>();
+		for (PresenceKey key : due.keySet()) {
+			if (due.get(key).student && !participants.containsKey(key.sessionId())) {
+				try {
+					participants.put(key.sessionId(), liveSessions.findParticipantIds(key.sessionId()));
+				}
+				catch (RuntimeException e) {
+					log.warn("Live presence check failed for session {}: {}", key.sessionId(),
+							e.getClass().getSimpleName());
+				}
+			}
+		}
 		Map<PresenceKey, Boolean> announced = new HashMap<>();
 		for (PresenceKey key : due.keySet()) {
-			try {
-				announced.put(key, !due.get(key).student || liveSessions.isParticipant(key.sessionId(), key.userId()));
+			if (!due.get(key).student) {
+				announced.put(key, true);
 			}
-			catch (RuntimeException e) {
-				log.warn("Live presence check failed for session {}: {}", key.sessionId(),
-						e.getClass().getSimpleName());
+			else if (participants.containsKey(key.sessionId())) {
+				announced.put(key, participants.get(key.sessionId()).contains(key.userId()));
 			}
 		}
 		synchronized (presenceLock) {
 			for (Map.Entry<PresenceKey, Boolean> checked : announced.entrySet()) {
 				PresenceKey key = checked.getKey();
-				Presence entry = presence.get(key);
+				Presence entry = entryOf(key);
 				if (entry != due.get(key) || entry.count > 0 || entry.offlineSince == null
 						|| entry.offlineSince.plus(presenceGrace).isAfter(now)) {
 					continue;
 				}
-				presence.remove(key);
+				removeEntry(key);
 				if (checked.getValue()) {
 					announce(key, entry.student, false);
 					log.info("Live presence disconnected for session {}, user {}", key.sessionId(), key.userId());
