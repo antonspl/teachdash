@@ -108,6 +108,7 @@ test('[web-content-items/R7-S8] The entry type accepts every part of the contrac
     answer?: GapAnswer
     onAnswer?: (value: GapAnswer) => void
     disabled?: boolean
+    errors?: Readonly<Record<number, readonly string[]>>
   }>()
   expectTypeOf<AnswerResultProps<GapContent, GapAnswer>>().toEqualTypeOf<{
     content: GapContent

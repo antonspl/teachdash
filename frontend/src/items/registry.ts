@@ -33,13 +33,15 @@ export type EditorProps<P> = {
 }
 
 // Without `onAnswer` a View keeps its own state and sends nothing (the teacher's preview);
-// with it the answer frame of #135 controls it.
+// with it the answer frame of #135 controls it. `errors` holds the error codes of each unit by
+// its index, as `EditorProps.errors` does by path (web-content-items R7-S8).
 export type ViewProps<C, A> = {
   content: C
   lang: Lang
   answer?: A
   onAnswer?: (value: A) => void
   disabled?: boolean
+  errors?: Readonly<Record<number, readonly string[]>>
 }
 
 export type AnswerResultProps<C, A> = {
