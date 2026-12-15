@@ -11,7 +11,7 @@
 
 ## 3. Backend
 
-- [ ] 3.1 `AnswerUpdated` event, `LiveAnswerUpdated` payload, the hub methods `publishToUser` and `answerUpdated` (mirroring `answerSaved`) and the `AnswerUpdated` listener method in `LiveEventListener` (design decisions 2, 4 and 5); `stateChanged`, `sendFirstState`, `open`, `removeEntry` and `publish` untouched. Done when R12-S1, R12-S2, R12-S3 and R12-S6 pass.
+- [x] 3.1 `AnswerUpdated` event, `LiveAnswerUpdated` payload, the hub methods `publishToUser` and `answerUpdated` (mirroring `answerSaved`) and the `AnswerUpdated` listener method in `LiveEventListener` (design decisions 2, 4 and 5); `stateChanged`, `sendFirstState`, `open`, `removeEntry` and `publish` untouched. Done when R12-S1, R12-S2, R12-S3 and R12-S6 pass.
 - [ ] 3.2 Publish from the writers (design decision 3): row counts on `deleteByStudentAndItem` and `deleteByStudentAndLesson`, `AnswerSaved` per deleted answer in `AnswerRestartService`, `AnswerUpdated` in `AnswerVerdictService`, `AnswerCommentService` and `AnswerResetService` (the lesson reset reads the answered ids first). Done when the scenarios of R11 and R12 pass.
 - [ ] 3.3 Full backend test suite is green; `./gradlew spotlessApply` has been run; no name, answer, comment or verdict is in any event or log call of the new code.
 
