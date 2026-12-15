@@ -232,17 +232,21 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		scheduler.execute(() -> {
 			try {
 				LastSent last = lastSentOfOpen(sessionId);
-				if (last == null) {
-					return;
-				}
-				LiveFollowState state;
-				synchronized (last) {
-					state = readState(sessionId);
-					if (state.equals(last.state)) {
+				boolean retry = false;
+				while (last != null) {
+					synchronized (last) {
+						LiveFollowState state = readState(sessionId);
+						if (retry || !state.equals(last.state)) {
+							last.state = state;
+							publishStateChanged(sessionId, state);
+						}
+					}
+					LastSent current = lastSent.get(sessionId);
+					if (current == last) {
 						return;
 					}
-					last.state = state;
-					publishStateChanged(sessionId, state);
+					last = current;
+					retry = true;
 				}
 			}
 			catch (Exception e) {
@@ -253,7 +257,8 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	/**
 	 * Skips a stream whose first state is not read yet: that read follows this one under the same monitor, so it
-	 * returns this value or a newer one, and a state-changed with the older value would only follow it.
+	 * returns this value or a newer one, and a state-changed with the older value would only follow it. This holds
+	 * because {@link #stateChanged} goes round again when the {@link LastSent} was replaced during a pass.
 	 */
 	private void publishStateChanged(UUID sessionId, LiveFollowState state) {
 		for (Stream stream : streams.getOrDefault(sessionId, List.of())) {
