@@ -511,6 +511,7 @@ test('[web-content-items/R21-S1] The link sits right of "Rename" in the quiet bu
   page,
   playwright,
   baseURL,
+  browserName,
 }) => {
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
   const seed = await seedLesson(page, greetings())
@@ -552,7 +553,7 @@ test('[web-content-items/R21-S1] The link sits right of "Rename" in the quiet bu
 
     // and the ring is whole: no ancestor up to the page clips it, and it is a solid 2px
     await renameOf(page).focus()
-    await page.keyboard.press('Tab')
+    await page.keyboard.press(tabKey(browserName))
     await expect(link).toBeFocused()
     const ring = await link.evaluate((el) => {
       const style = getComputedStyle(el)
