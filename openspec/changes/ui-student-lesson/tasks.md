@@ -1,0 +1,39 @@
+# Tasks
+
+This is a frontend-only change: no "Failing tests" section and no test review task. Each group lands its own Vitest or Playwright tests, one per scenario, with "[web-student-content/R<n>-S<m>]" or "[web-content-items/R<n>-S<m>]" at the start of the test title; tests and code are reviewed together at the code gate. Targeted Playwright runs use `desktop-chromium` with `--grep-invert zshots`; the full suite on all 3 projects is run by the `test-runner` role after the last slice. Each group is one slice for the `frontend-implementer`, sized to stay under about 150k of context. `web-student-content` and `web-content-items` are already in `FRONTEND_CAPABILITIES`; nothing is added. No code or tests are written at the spec stage.
+
+## 1. The client and the registry contract
+
+- [ ] 1.1 `frontend/src/api/studentCourses.ts` also returns `instructionLanguage` and `targetLanguage` (string or `null`); new `frontend/src/api/studentLessons.ts` with `getLesson`, `listAnswers` and `submitAnswer` over `apiRequest`, parsed defensively (a lesson that is not an object with a `parts` list, or an answers body that is not a list, throws; an item of an unknown shape stays an unregistered item) (design.md decisions 1 and 2). Vitest tests for the readers, the error mapping of a 400 `answer[i]` to the unit index and a 413 whose body is not problem+json.
+- [ ] 1.2 `items/registry.ts`: `ViewProps` gains `errors?: Readonly<Record<number, readonly string[]>>` (web-content-items R7-S8, decision 3). Edit the tests named in design.md "Existing tests this change edits" for R7-S7, R7-S8, R9-S3 and R11-S1 first and name each changed expectation in the slice report. Cover web-content-items/R7-S7, R7-S8, R9-S3 and R11-S1.
+
+## 2. Gap fill's controlled View and AnswerResult
+
+- [ ] 2.1 `ui/InlineAnswerInput.tsx` gets `invalid` and `describedBy` (the strong danger border that moves no text, `aria-invalid`, `aria-describedby`); Vitest component tests; no existing caller changes its output.
+- [ ] 2.2 `items/gapFill/entry.tsx`: the controlled `View` (decision 8: fitted `answer`, `onAnswer` with the whole array, the fitted array reported on mount and on a change of the gap count, `disabled`, the unit messages and marks from `errors`; without `onAnswer` the preview unchanged). Add the `items.gapFill.unitErrors.*` keys. Cover web-student-content/R4-S2 and keep web-content-items/R11-S1 to R11-S5 passing.
+- [ ] 2.3 The gap-fill `AnswerResult` (decision 9): the `<ol>` "Result per gap" with a row per gap, the hidden word, the label, the sent answer, the right answers of a wrong gap through `Intl.ListFormat` in a `lang` span; `null` when `marks`, `acceptedAnswers` or `answer` do not line up with the gap count or hold a wrong element. Add the `items.gapFill.result.*` keys; the entry gets `AnswerResult` and no `answerBody`. Cover web-student-content/R5-S2, R5-S3 and R5-S4 with a unit table test (every row of R5-S4 incl. `null`, non-arrays and wrong elements).
+
+## 3. The page shell: route, reading column, states and the R2 link
+
+- [ ] 3.1 New `src/ui` pieces: the reading-area `Page` layout (white area, centred `--reading-width` column), `ResultLine` (icon and word per result), `ItemBoundary` (decision 7, resets on item id or content, logs nothing), and the link variant of `ShortLinkStatusRow` (`to`, `state`). Vitest component tests; tokens only, no new token.
+- [ ] 3.2 The lesson page and the route `/student/courses/:courseId/lessons/:lessonId` in `App.tsx` (student-only guard as the course page), reading the lesson and the answers together and the courses lookup in parallel (decision 2): the h1 and back link or title bar, the parts as sections, items through the registry `View` inside `ItemBoundary`, the unregistered line, the empty part and empty lesson text, the `lang` rule, the loading, not-available and load-error states with their focus rules. Add the `studentLesson.*` keys of design.md "Copy" (the page ones) to `en.json` and `ru.json`. Cover web-student-content/R3-S1 to R3-S13 (the layout numbers of R3-S11 and R3-S12 in 5.1).
+- [ ] 3.3 `pages/StudentCoursePage.tsx`: an open row is the link variant to the lesson page with `state: {title, courseTitle}`; closed rows unchanged. Update the tests of design.md for R2-S1 and R2-S2 and add R2-S13 and R2-S14 (component tests; the e2e part in 5.1).
+
+## 4. The answer frame and the result view
+
+- [ ] 4.1 `AnswerFrame` in `src/ui/`: the native form with the controlled `View` and one "Send"; the typed value from the stored answer; the guarded submit (a ref; Enter in a gap sends once); the default body `{answer: value}`; busy until the re-read of the answers; the focus restore (decision 5); the cleared-then-written live status (decision 6); the keys `studentLesson.send` and `.sending` (add the busy key to `i18n/busyLabels.test.ts`). Cover web-student-content/R4-S1, R4-S3, R4-S4, R4-S5, R4-S6, R4-S7 and R4-S8.
+- [ ] 4.2 The errors of a send: the 400 at `answer[i]` at the units and focus on the first invalid input; the 400 at `answer` with the banner and "Reload" (the page's load again, focus on the h1); the 404 that re-reads the lesson; the 409, 413 and other banners; the re-read failure with "Try again"; the answers-read failure holding the frames. Add the remaining `studentLesson.*` keys. Cover web-student-content/R4-S9 to R4-S14.
+- [ ] 4.3 The result block: `ResultLine` and the entry's `AnswerResult` inside `ItemBoundary`, the `itemChanged` note, the old block kept `aria-busy` while a resend is held, the result of the stored answer and not of what is typed. Cover web-student-content/R5-S1, R5-S5, R5-S6 and the boundary part of R3-S4 for an `AnswerResult`.
+
+## 5. Real-backend Playwright, shots and live checks
+
+- [ ] 5.1 `frontend/e2e/studentLesson.spec.ts` against the real backend, tests titled `[web-student-content/R<n>-S<m>]`, on `desktop-chromium`, `phone-chrome` and `phone-safari`: the open from the course link (R2-S13, R2-S14, the e2e of R2-S1 and R2-S2), a gap-fill answered wrong then right with the re-read (R4-S4, R4-S7, R4-S8, R5-S2), a reload showing the stored answer (R4-S3), the 404 not-available state (R3-S9), the layout numbers of R3-S11 (the `--reading-width` column, no side panel) and R3-S12, R4-S15 and R5-S7 at 360 and 320 (no horizontal scroll, "Send" full width and not under the tab bar, 25 gaps and a 500-letter word, the `ru` runs in `russianFit.spec.ts`), the 1023 and 1024 px boundary of R3-S7. Stubbed responses (`page.route`) for the errors the backend cannot give on demand (R4-S9 to R4-S14, R5-S5).
+- [ ] 5.2 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh --strict`; run the targeted Playwright specs (`studentLesson`, `studentCourses`, `studentLessonsFit`, `itemGapFill`, `russianFit`, `focusRing`) on `desktop-chromium` with `--grep-invert zshots`. The `test-runner` role then runs the full suite on all 3 projects.
+- [ ] 5.3 Capture the shot list of design.md "UI design" in `frontend/screenshots/ui-student-lesson/` by `.agents/zshots.md`, and carry out the live-check items L1 to L12, recording the results in the PR block.
+
+## Workflow follow-up
+
+- Run the code review gate with the review range, the screenshot folder and the live-check plan; a fresh `reviewer` checks the diff of the existing tests named in design.md against their scenarios.
+- List in the PR block "Decisions to check" the stale design-source lines of design.md "Stale design-source lines" with their proposed wording; nothing under `.agents/design/` is edited (D1); the engineer decides.
+- Archive the change in the same PR after code approval; sync the deltas (ADDED `web-student-content` R3, R4, R5; MODIFIED `web-student-content` R2, `web-content-items` R7, R9, R11) and verify scenario coverage.
+- Mark the PR ready for the final code owner review.
