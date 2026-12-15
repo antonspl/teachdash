@@ -9,7 +9,7 @@ import {
 } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { MemoryRouter, useLocation } from 'react-router'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
 import { onCaughtError } from '../caughtError'
@@ -659,16 +659,23 @@ test('[web-content-items/R22-S8] A failed or malformed load shows the alert and 
 })
 
 test('[web-content-items/R22-S8] A course request failing with a server error is tolerated: no alert, the UI language reaches the views, no content lang', async () => {
-  backend({ [paths.course]: failing })
-  open(ADDRESS)
+  for (const language of ['en', 'ru'] as const) {
+    await setUiLanguage(language)
+    backend({ [paths.course]: failing })
+    const view = open(ADDRESS)
 
-  await screen.findByText('Warm-up')
-  expect(screen.queryByRole('alert')).toBeNull()
-  expect(screen.getByText('hello')).toBeTruthy()
-  await screen.findByRole('textbox')
-  // the wrapper adds no language of its own: only the view's own element names one
-  expect(main().getAttribute('lang')).toBeNull()
-  expect(screen.getByRole('textbox').getAttribute('lang')).toBe('en')
+    await screen.findByText('Warm-up')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('hello')).toBeTruthy()
+    await screen.findByRole('textbox')
+    // the code names no language: the views get the UI language, whichever it is
+    expect(screen.getByRole('textbox').getAttribute('lang')).toBe(language)
+    expect(
+      screen.getByText('hello').closest('[lang]')?.getAttribute('lang'),
+    ).toBe(language)
+    view.unmount()
+    fetchMock.mockReset()
+  }
 })
 
 test('[web-content-items/R22-S9] A lesson missing from the list, a 404 of the parts or the course, is the not-found state', async () => {
@@ -904,4 +911,170 @@ test('[web-content-items/R22-S12] The title bar of a phone wraps a long title an
   await screen.findByText('Warm-up')
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(long)
   expect(screen.getByRole('button', { name: `Back: ${long}` })).toBeTruthy()
+})
+
+// ---------------------------------------------------------------- review round 1
+
+test('[web-content-items/R21-S4] Opened directly, reloaded, or with an empty or non-string title in the state, the h1 reads the generic name until the lesson list answers and no focus moves', async () => {
+  for (const language of ['en', 'ru'] as const) {
+    const copy = language === 'en' ? en : ru
+    await setUiLanguage(language)
+    const entries = [
+      ADDRESS,
+      { pathname: ADDRESS, state: { title: '', courseTitle: '' } },
+      { pathname: ADDRESS, state: { title: 42, courseTitle: 42 } },
+    ]
+    // the second entry of the first run is the reload: the same address opened again
+    for (const entry of [...entries, ADDRESS]) {
+      const held = gate(() => Response.json(lessons))
+      backend({ [paths.lessons]: held.route })
+      const view = open(entry, { wide: false })
+      await screen.findByText(copy.ui.loading)
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+        copy.parts.pageTitleFallback,
+      )
+      await held.release()
+      await screen.findByText('Warm-up')
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+        'Present Simple',
+      )
+      // the load moved no focus
+      expect(document.activeElement).toBe(document.body)
+      view.unmount()
+      fetchMock.mockReset()
+    }
+  }
+})
+
+test('[web-content-items/R21-S9] A page load failure keeps the lesson title and the course title in the back button and the parent line', async () => {
+  backend({ [paths.parts]: failing })
+  open(ADDRESS, { wide: false })
+  await screen.findByText(en.parts.loadFailed)
+  expect(
+    screen.getByRole('button', { name: 'Back: Present Simple' }),
+  ).toBeTruthy()
+  expect(within(main()).getByText('English B1')).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+    'Present Simple',
+  )
+  cleanup()
+  fetchMock.mockReset()
+
+  // wide: the back link names the lesson
+  backend({ [paths.parts]: failing })
+  open(ADDRESS)
+  await screen.findByText(en.parts.loadFailed)
+  expect(
+    screen.getByRole('link', { name: 'Back: Present Simple' }),
+  ).toBeTruthy()
+  cleanup()
+  fetchMock.mockReset()
+
+  // the lessons request failing leaves the generic lesson name, the course title stays
+  backend({ [paths.lessons]: failing })
+  open(ADDRESS, { wide: false })
+  await screen.findByText(en.parts.loadFailed)
+  expect(screen.getByRole('button', { name: 'Back: Lesson' })).toBeTruthy()
+  expect(within(main()).getByText('English B1')).toBeTruthy()
+})
+
+// The lesson page is opened at `?item=i2`, the preview follows it in the history.
+function openAfterLesson({ wide = true }: { wide?: boolean } = {}) {
+  setWide(wide)
+  // The browser's Back button: one step back in the memory history.
+  function Back() {
+    const navigate = useNavigate()
+    return (
+      <button
+        type="button"
+        data-testid="history-back"
+        onClick={() => void navigate(-1)}
+      />
+    )
+  }
+  const view = render(
+    <MemoryRouter
+      initialEntries={[`${LESSON_ADDRESS}?item=i2`, fromLink]}
+      initialIndex={1}
+    >
+      <App />
+      <Where />
+      <Back />
+    </MemoryRouter>,
+    { onCaughtError },
+  )
+  return {
+    view,
+    back: () => fireEvent.click(screen.getByTestId('history-back')),
+  }
+}
+
+test('[web-content-items/R21-S8] The back link opens the lesson page with focus on its heading and no selection; the browser Back returns to ?item=i2', async () => {
+  // run 1: the link
+  backend()
+  openAfterLesson()
+  await screen.findByText('Warm-up')
+  fireEvent.click(screen.getByRole('link', { name: 'Back: Present Simple' }))
+  await waitFor(() =>
+    expect(screen.getByTestId('where').textContent).toBe(LESSON_ADDRESS),
+  )
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 1, name: 'Present Simple' }),
+    ),
+  )
+  expect(screen.getByTestId('where').textContent).not.toContain('item=')
+  cleanup()
+  fetchMock.mockReset()
+
+  // run 2: the browser's Back
+  backend()
+  const { back } = openAfterLesson()
+  await screen.findByText('Warm-up')
+  back()
+  await waitFor(() =>
+    expect(screen.getByTestId('where').textContent).toBe(
+      `${LESSON_ADDRESS}?item=i2`,
+    ),
+  )
+})
+
+test('[web-content-items/R21-S9] The phone back button opens the lesson page with focus on its heading and no selection; the browser Back returns to ?item=i2', async () => {
+  backend()
+  openAfterLesson({ wide: false })
+  await screen.findByText('Warm-up')
+  fireEvent.click(screen.getByRole('button', { name: 'Back: Present Simple' }))
+  await waitFor(() =>
+    expect(screen.getByTestId('where').textContent).toBe(LESSON_ADDRESS),
+  )
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 1, name: 'Present Simple' }),
+    ),
+  )
+  cleanup()
+  fetchMock.mockReset()
+
+  backend()
+  const { back } = openAfterLesson({ wide: false })
+  await screen.findByText('Warm-up')
+  back()
+  await waitFor(() =>
+    expect(screen.getByTestId('where').textContent).toBe(
+      `${LESSON_ADDRESS}?item=i2`,
+    ),
+  )
+})
+
+test('[web-content-items/R22-S3] The notice carries the info icon, not another tone', async () => {
+  backend()
+  open(ADDRESS)
+  const notice = (await screen.findByText(en.lessonPreview.notice)).closest(
+    '[role="status"]',
+  )!
+  expect(
+    notice.querySelector('svg path[d="M10 9v4.5M10 6.5v.01"]'),
+  ).not.toBeNull()
+  // the check mark of the success tone and the alert triangle are absent
+  expect(notice.querySelectorAll('svg')).toHaveLength(1)
 })
