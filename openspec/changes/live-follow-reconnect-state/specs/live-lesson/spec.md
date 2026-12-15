@@ -39,6 +39,6 @@
 - **THEN** "Борис"'s response is 404 with code `NOT_FOUND`, no `errors` property and no state, and "Anna"'s is 200 with the stored `partId`, `itemId` and `updatedAt`
 
 #### Scenario: live-lesson/R8-S8 A stream opened while a state change is being sent ends on the latest state
-- **GIVEN** an active session of teacher A whose only stream has just closed, a stored state A, and a state change to B that is being sent (the publisher has taken the session's last-sent state but not yet read B)
-- **WHEN** a new stream of the session opens and its first state is read while the publisher is held, and the publisher then continues
-- **THEN** the new stream's last state event is B and never stays on A, and when the stored state later changes back to A the new stream is sent A
+- **GIVEN** an active session of teacher A whose only stream has just closed, a stored state A, and a state change to B that is being sent: the sender is inside the session's state step, waiting to read the stored state, and the new stream's first state is held after it read the stored state
+- **WHEN** a new stream of the session opens, reads the stored state and is held before it sends its first state, and the sender then continues and finishes
+- **THEN** the new stream receives `state` with the older value A and then `state-changed` with B, or `state` with B directly, and the last state the stream receives is the latest stored state B and never A
