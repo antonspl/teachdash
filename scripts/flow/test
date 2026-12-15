@@ -3588,7 +3588,7 @@ SH
     printf '[%s,%s,%s%s]\n' "$(req 2026-12-01T10:00:00Z Spec "$rs_pold" "$rs_c2")" "$tests_req" "$(req 2026-12-01T10:00:00Z Code "$rs_pold" "$rs_c2")" "${ap:+,$ap}" >"$rs_fix/comments.json"
   }
   rs_run() {
-    (cd "$rs" && RS_FIX=$rs_fix RS_REMOTE=$rs_remote FLOW_STATE_FILE=$rs_state PATH="$rs_spy:$rs_fake:$PATH" "$here/restack" "$@") >"$rs_fix/out.txt" 2>&1
+    (cd "$rs" && GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t RS_FIX=$rs_fix RS_REMOTE=$rs_remote FLOW_STATE_FILE=$rs_state PATH="$rs_spy:$rs_fake:$PATH" "$here/restack" "$@") >"$rs_fix/out.txt" 2>&1
     echo $?
   }
   rs_out() { cat "$rs_fix/out.txt"; }
