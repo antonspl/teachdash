@@ -38,7 +38,7 @@
 }
 
 .linkEnd:focus {
-  inset-block-start: 100%;
+  inset-block-start: calc(100% + var(--space-inline));
 }
 
 .link:focus-visible,
