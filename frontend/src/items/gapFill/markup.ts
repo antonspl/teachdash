@@ -142,7 +142,6 @@ export function parseGapMarkup(text: string, form: GapForm): ParseResult {
       errors.length = errorsBefore
       errors.push({ code: 'UNCLOSED', gap: gapNumber, index: open })
       plain += source.slice(open)
-      at = source.length
       break
     }
     pushText(segments, plain)
