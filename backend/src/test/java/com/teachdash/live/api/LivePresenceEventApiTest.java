@@ -445,6 +445,7 @@ class LivePresenceEventApiTest extends LiveEventApiTest {
 		List<Integer> counts;
 
 		// when the hub is stopped, the clock is advanced by 11 s, the hub is started again, and teacher A reads the teacher presence and "Anna" reads the student presence before any stream is reopened
+		teacher.awaitPresence(1);
 		lifecycle.stop();
 		try {
 			counts = List.of(hub.openStreams(teacherA), hub.openStreams(anna));
@@ -465,7 +466,7 @@ class LivePresenceEventApiTest extends LiveEventApiTest {
 
 		// then at the stop the per-user counts are cleared and no presence-changed event is created
 		assertEquals(List.of(0, 0), counts);
-		assertEquals(List.of(), teacher.presence());
+		assertEquals(List.of(anna + ":true"), teacher.studentPresence());
 		assertEquals(List.of(), annaStream.presence());
 		// and the teacher read shows "Anna" false and teacherConnected false
 		teacherRead.then().statusCode(200);
