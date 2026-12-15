@@ -8016,6 +8016,8 @@ test('[web-content-items/R14-S3] A second link follows the selected row and Tab 
   ]
   expect(await item.locator('> *').count()).toBe(2)
   expect(shown.y).toBeGreaterThanOrEqual(button.y + button.height - 1)
+  // at the start of what follows the row: within one link height of the button's bottom
+  expect(shown.y).toBeLessThanOrEqual(button.y + button.height + shown.height)
   expect(shown.x).toBeGreaterThanOrEqual(cell.x - 1)
   expect(shown.x + shown.width).toBeLessThanOrEqual(cell.x + cell.width + 1)
   expect(await outlineBoxes(page)).toEqual(before)
