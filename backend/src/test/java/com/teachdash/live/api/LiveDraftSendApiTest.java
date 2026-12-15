@@ -15,7 +15,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
-import com.teachdash.live.support.LiveDraftApiTest;
 import com.teachdash.live.support.LiveEventApiTest;
 import com.teachdash.live.support.SseStream;
 import com.teachdash.live.support.SseStream.Event;
@@ -192,8 +191,7 @@ class LiveDraftSendApiTest extends LiveEventApiTest {
 		// then all are 404 NOT_FOUND with equal bodies
 		for (Response miss : misses) {
 			assertNotFound(miss);
-			assertEquals(LiveDraftApiTest.bodyWithoutInstance(misses.get(0)),
-					LiveDraftApiTest.bodyWithoutInstance(miss));
+			assertEquals(misses.get(0).asString(), miss.asString());
 		}
 		// and no draft is kept
 		assertNoDrafts(teacher, borisSession, boris);
