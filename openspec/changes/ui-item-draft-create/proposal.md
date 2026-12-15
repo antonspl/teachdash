@@ -1,0 +1,86 @@
+# Add an item whose type has no valid starting payload as a local draft
+
+## Clarifications
+
+Unattended run (orchestrator mode): the engineer delegated every gate and question of #578 to the main agent. Marks: **E** is the engineer's decision (from the issue body: Scope, Contract, Decisions and the two follow-up comments); **D** is "decided by the main agent on the engineer's delegation"; "stop-list decision" marks a decision that departs from written text (the issue, a spec or web-client R17), each with its undo. Sources: `.agents/reports/ui-item-draft-create/clarify.md`, `.agents/reports/ui-item-draft-create/frontend-researcher-1.md` (the Q ids are the researcher's) and `.agents/reports/ui-item-draft-create/decisions.md`.
+
+### Engineer's decisions (issue #578)
+
+- **E1** A draft before create, not a placeholder: a placeholder payload would be stored and shown to students (a link to a made-up address, an image that does not exist), and an image or audio item cannot have one at all, since `mediaId` must be a real uploaded file. The backend is not changed.
+- **E2** A draft lives only in the page state and is never stored; a reload or leaving the lesson drops it (after the question when it was edited). One draft at a time. `?item=new` is its selection; on phones it pushes a history entry like a created item.
+- **E3** The first Save holds the one in-flight guard of #118. Strings are added in `en` and `ru`, in a neutral tone; the draft works at 360 px and by keyboard.
+- **E4** The registry contract of #119 changes only here: `initialPayload(lang)` returns the payload or `null`; an entry that returns `null` also has `draftPayload(lang)`; `createItem` gets an optional `title`. Types that have a valid starting payload keep the create-at-once flow.
+- **E5** The comment from the #119 spec critique (F28): the spec of this issue states the mixed case of a payload error that some controls show and others do not. The comment from the #119 bug hunt (F5): `pickType` branches on `null`.
+
+### Decisions by the main agent on the engineer's delegation (unattended run)
+
+Each is "decided by the main agent on the engineer's delegation". D1, D2, D5, D9, D14 and D17 are also stop-list decisions.
+
+- **D1 Draft row text [Q1] (stop-list decision: departs from the issue's Scope wording).** Options: A the type column as any row plus the muted text "Not saved yet" / «Ещё не сохранено»; B the issue's "New <short name>, not saved". Choice: A. Reason: B repeats the type name next to the type column and breaks Russian gender agreement. Undo: use B's string.
+- **D2 Draft heading [Q2] (stop-list decision: departs from the issue's Scope wording).** Options: A the type's full name until the first Save; B the typed title, live. Choice: A. Reason: R8-S2 (the head shows the saved state); a live heading changes on every key for assistive technology. Undo: B.
+- **D3 Focus after the pick [Q3].** Options: A the Title field; B the type Editor's first control (needs an Editor contract change). Choice: A. Reason: as R2-S14; no contract change. Undo: add a focus handle to the Editor contract.
+- **D4 Draft footer [Q4].** Choice: the note "Not saved yet" with no icon; Discard always enabled on a draft (untouched: dropped silently; edited: "Discard changes?" first). Reason: "Saved" or "Unsaved changes" would be false on a draft. Undo: the R8-S1 rule for drafts too.
+- **D5 Preview area [Q5] (stop-list decision: departs from the issue's Scope wording).** Options: A keep the "How students see it" heading, with a muted line under it and no box: "Appears here after you save the item." / «Появится здесь после сохранения элемента.»; B the issue's line alone, "Save the item to see how students see it.". Choice: A. Reason: an empty box could pass for an input (R1-S4); B repeats "see" and has no heading. Undo: B.
+- **D6 Phone and Back [Q6].** Choice: a draft lives only while `?item=new`; the guarded phone back button drops it (after the question if it was edited); the outline never shows a draft row. Undo: keep the draft row in the outline.
+- **D7 Announcement after 201 [Q7].** Options: A "Item added." (`items.created`); B "Changes saved.". Choice: A. Reason: a new row is added, as R2-S14. Undo: B.
+- **D8 Failed first Save [Q8].** Choice: a 400 goes to the fields as for a PATCH; a 409 ITEM_LIMIT_REACHED shows the footer banner `errors.ITEM_LIMIT_REACHED` (new mapping, `saveErrorsFor` gives the generic message today); 5xx and network errors show `errors.generic`; the draft stays. Undo: generic message for every 409.
+- **D9 404 on the first Save [Q9] (stop-list decision: departs from the issue's Scope wording).** Options: A as R2-S27: reload the parts, and if the part is gone the draft takes the existing gone state with the typed text kept; B a footer banner with the draft kept, though Save can never succeed. Choice: A. Reason: #119 has no 404 footer message, and B leaves a Save that cannot succeed. Undo: B.
+- **D10 Skip links on a draft [Q10].** Choice: yes, R14 MODIFIED. Undo: restore R14 and exclude the draft row.
+- **D11 Where "Discard changes?" is asked [Q11].** Choice: when "Add item" is pressed (R8-S23, M24), not at the pick. With an untouched draft the pick drops it silently. Undo: ask at the pick.
+- **D12 Phone 201 [Q12].** Choice: replace `?item=new` with the id and keep the `itemEntry` marker, so Back goes back one entry (R1-S25). Undo: a plain replace.
+- **D13 `createItem` title [Q13].** Choice: an optional `title`, sent only when not null, so Theory's POST body stays `{type, payload}` (R2-S13). Undo: always send `title`.
+- **D14 Mixed 400 case, #119 F28 [Q14/O1] (stop-list decision: departs from web-client R17 on purpose).** Options: A a count rule in a MODIFIED R7: when fewer controls are marked than payload keys are given, the banner `errors.VALIDATION_FAILED` is added to the field marks (only in the mixed case) and focus stays on the first marked field; B a contract change so the Editor reports the keys it shows; C a banner only. Choice: A. Reason: the page cannot know an Editor's controls; no contract change for #120-#479. Undo: C, or B in a follow-up. Note: web-client R17 names the forms it governs (login, set-password, "Add teacher", profile, password, "Add course", "Rename course"), not the item editor, and is not modified; R7-S14 states that its normal case, all errors at the fields, is untouched.
+- **D15 Tests [Q15/O2].** Choice: Vitest component tests with a stub registry through `ItemTypesContext` for R15-R17, plus one Playwright spec on a fixture build under `e2e/fixtures/` for the shots and 360 px; no test-only entry in the production registry. The issue's real-backend Playwright test waits for the first draft type: one comment on #120 (https://github.com/teachdash-org/teachdash/issues/120#issuecomment-7721193214). Undo: delete the fixture folder.
+- **D16 Browser Back/Forward [Q16].** Choice: R17 states the gap as a scenario (R17-S8), like R8-S28; no comment on #666, whose body already says #578 reuses its guard. Undo: none needed; #666 closes the gap.
+- **D17 MODIFIED requirements the issue does not list [Q5 of the brief] (stop-list decision).** Choice: MODIFIED web-content-items R1 (rows and selection with a draft), R2 (a pick of a null type), R7 (registry contract and D14), R8 (its R8-S1 Discard rule applies to saved items), R14 (D10). Undo: move each rule into R15-R17 and restore the requirement.
+
+To keep each MODIFIED requirement under 500 characters, a sentence that the scenarios already carry was dropped from R1 (the loading, failed and empty states and the two views below 64rem: R1-S5 to R1-S7, R1-S23, R1-S24), R2 (the popover and panel placement, the unsaved-changes exception: R2-S2, R2-S7, R2-S26, and "409 `ITEM_LIMIT_REACHED` too": R2-S17), R7 (the "Other" fallback: R7-S3) and R8 (the `PATCH` body: R8-S3). No behaviour changes and every scenario ID is kept.
+
+Open points the main agent can adjust (not decisions in `decisions.md`; the spec follows the nearest precedent): focus after Discard of a draft goes to the "Add item" of its part (R17-S1, R17-S7, as R3-S19 does for the last item); a draft whose part is deleted with the part's delete dialog goes with it with no question (R17-S9, as R8-S36); a 404 on the first Save where the reloaded list still holds the part is not specified.
+
+## Research
+
+Agreed angles and conclusions (`frontend-researcher-1`, round 1):
+
+- Where the draft hooks into the lesson page: a synthetic item with id `new` run through `useItemDraft`, so the unsaved-changes guard, the footer and the error mapping are reused; the 201 path, the 404 and 409 mapping of a first Save, the mixed-case payload error and the test route are not free.
+- The unsaved-changes guard on main covers another row, "Add item", the phone back button, links, log out and `beforeunload`; browser Back and Forward are not covered (R8-S28, #666).
+- The F28 mixed case belongs in the registry contract (R7), not in R16.
+- Testing: no draft type exists yet (`ITEM_TYPES = [theoryEntry]`), so Vitest with a stub registry plus a fixture build (D15).
+- Requirements: R15-R17 as the issue splits them; MODIFIED R1, R2, R7, R8, R14 (D17).
+- Visual and design questions Q1-Q8: answered by D1-D7 and the sources named in design.md "UI design".
+
+## Why
+
+#118 lists items and creates a Theory item at once, with a placeholder text. Most item types have no valid starting payload: the backend needs a `mediaId`, a `url`, pictures, or at least one complete gap, question, pair or entry with its right answer, so a `POST` with an empty payload is a 400 and a made-up valid one would show a fake exercise to students. Every type issue after #119 (gap-fill #120 and the others) needs a way to start such an item. This change adds it once, as a local draft that is created on the first Save, so each type issue only supplies its entry.
+
+## What Changes
+
+- A pick of a type whose `initialPayload(lang)` returns `null` sends no request and opens a draft: a row last in its part ("Not saved yet"), `?item=new`, and an editor pane with the type's `Editor` over `draftPayload(lang)`, the Title field, a footer (Save, Discard, the note "Not saved yet") and a muted preview line. A part of 50 items shows the picker's limit banner at once instead.
+- The first Save sends `POST` `{type, payload, title}` under the one in-flight guard; on 201 the item is appended, `?item` is replaced by its id, focus goes to the editor heading and "Item added." is announced. A 400 is placed at the fields, a 409 limit, a 5xx and a network failure show a footer banner and keep the draft, a 404 takes the draft to the gone state.
+- Discard drops an untouched draft at once and asks "Discard changes?" for an edited one; every way out the page controls asks as for a saved item; a reload or a lost selection drops the draft.
+- The registry contract: `initialPayload` returns the payload or `null`; an entry returning `null` has `draftPayload`. `createItem` gets an optional `title`. `saveErrorsFor` maps 409 `ITEM_LIMIT_REACHED`. A payload error shown by fewer controls than keys also shows the footer banner (R7-S14).
+- Strings `items.draft.notSaved`, `items.draft.preview` and `items.editor.positionDraft` in `en` and `ru`.
+
+## Capabilities
+
+### New Capabilities
+
+None.
+
+### Modified Capabilities
+
+- `web-content-items`: ADDED R15 (a pick of a draft type opens the draft), R16 (the first Save creates the item) and R17 (discarding and leaving a draft). MODIFIED R1 (an open draft is a row and the selection `new`; new scenarios R1-S40 and R1-S41), R2 (the pick branches on `null`; new scenario R2-S29), R7 (the registry contract and the mixed 400 case; new scenario R7-S14), R8 (R8-S1 gains a clause: its Discard rule is that of a saved item) and R14 (the skip links serve a draft; new scenario R14-S9). `web-content-items` is already in `FRONTEND_CAPABILITIES`; nothing is added. web-client R17 is not modified.
+
+## Impact
+
+Frontend only: `frontend/src/pages/LessonPage.tsx` (the `pickType` branch, the draft state and the first-Save path), `pages/useItemDraft.ts` and `pages/useItems.ts` (a synthetic draft item, the append on 201), `pages/saveErrors.ts` (409), `api/items.ts` (`createItem` title), `items/registry.ts` (the `null` contract is already typed), `ui/ItemRows.tsx`, `ui/EditorPane.tsx` (the draft head, preview line and the mixed-case banner in its form's error effect) and `ui/EditorFooter.tsx` (the draft note and Discard), the `en` and `ru` bundles, Vitest component tests, one Playwright spec on a fixture build. No backend, API, migration, dependency or token change. No test-only entry in the production registry.
+
+The issue's real-backend Playwright test (pick a draft type, no `POST`, upload or type the required value, save once, one row with the new id; a second spec discards an edited draft) cannot run until the first draft type exists: it waits for #120, which carries the comment of D15.
+
+## Out of scope
+
+- Any draft type: gap-fill #120, dropdown #464, matching #465, test #466, numeric #467, true / false #469, reorder #470, sort #471, word box #472, image #477, audio #478, link #474, video #475, embed #547, label pictures #473. Each adds its entry.
+- A question for browser Back and Forward (#666); a focus handle for the Editor's first control (D3); an Editor contract change for the mixed case (D14 option B).
+- A stored draft, several drafts, and any backend change (E1, E2).
+- Edits to `.agents/design/` (listed in design.md "Decisions to check").
+- The label width `--type-label-width` for long short names of draft types (design-code already lists it).
