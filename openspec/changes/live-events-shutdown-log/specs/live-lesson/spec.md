@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: R6 Streams close when access ends, are capped per user and start from the current state
-Each tick SHALL send `ended` then close a stream whose session is deleted, ended or expired (checked after user, version and HTTP session, before participant), and just close one whose user is deactivated, version changed, HTTP session gone or participant removed. Max 5 streams per user, checked after access; a sixth is 429 `RATE_LIMITED`. A slot frees within two heartbeats of a client close. Reconnects start with `state`. Shutdown SHALL close all streams, no `ended`, before the graceful wait.
+Each tick SHALL send `ended` then close a stream whose session is deleted, ended or expired (checked after user, version and HTTP session, before participant), and just close one whose user is deactivated, version changed, HTTP session gone or participant removed. Max 5 streams per user, checked after access; a sixth is 429 `RATE_LIMITED`. A slot frees within two heartbeats of a client close. Reconnects start with `state`. Shutdown SHALL close all streams, no `ended`, before the graceful wait. An event announced after the hub stopped SHALL be dropped without an error.
 
 #### Scenario: live-lesson/R6-S1 A deactivated user's streams close at the next tick
 - **GIVEN** a teacher A with an open stream on an active session with the students "Anna" and "Boris", each with an open student stream
@@ -54,6 +54,6 @@ Each tick SHALL send `ended` then close a stream whose session is deleted, ended
 - **THEN** both streams are closed by the server with no further event within one heartbeat of the close starting, and the close finishes in less than half of `spring.lifecycle.timeout-per-shutdown-phase`, so the graceful shutdown does not wait for the streams
 
 #### Scenario: live-lesson/R6-S11 An event committed after shutdown began is dropped without an error log
-- **GIVEN** the application is shutting down and the hub has stopped, its streams already completed as in R6-S10
-- **WHEN** a submit, a follow-state change or a lesson content deletion commits and announces its event
-- **THEN** the result of the commit is unchanged (the answer is stored, the request succeeds), no event is sent, nothing is logged at WARN or ERROR, and any log line holds no names, ids or payloads
+- **GIVEN** the application is shutting down and the hub has stopped, its streams already completed as in R6-S10, and, as a second case, a hub whose scheduler is shut down while the stopped flag is still false (the window inside `stop()`)
+- **WHEN** a submit, a follow-state change or a lesson content deletion commits and `LiveEventListener` announces its event
+- **THEN** the announcing call completes normally, so nothing reaches Spring's after-commit error handling, and nothing is logged at WARN or ERROR anywhere
