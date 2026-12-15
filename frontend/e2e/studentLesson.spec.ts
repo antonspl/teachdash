@@ -1,0 +1,1473 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import en from '../src/i18n/en.json' with { type: 'json' }
+import { tabKey } from './accounts'
+import { holdRequest } from './hold'
+import { settle, stableBox } from './layout'
+import {
+  COURSE_TITLE,
+  colours,
+  expectNoSideScroll,
+  expectTabbedInputsClearOfTabBar,
+  gapSegment,
+  greetings,
+  hello,
+  lessonUrl,
+  longLesson,
+  notHidden,
+  seedStudent,
+  textSegment,
+  traceCalls,
+  type SeedItem,
+  type SeedLesson,
+  type Seeded,
+} from './studentSetup'
+
+// The student lesson page (web-student-content R2, R3, R4, R5) against the real backend: a
+// teacher builds the course through the API and the page is logged in as the assigned
+// student. The errors the backend cannot give on demand are answered by `page.route`.
+
+const numbers: SeedLesson = {
+  title: 'Numbers',
+  open: false,
+  parts: [{ title: 'Counting', items: [hello] }],
+}
+const coloursLesson: SeedLesson = { title: 'Colours', open: true, parts: [] }
+
+const form = (page: Page, index = 0) => page.locator('form').nth(index)
+const gaps = (page: Page) => page.getByRole('textbox', { name: /^Gap \d+$/ })
+const gap = (page: Page, number: number, item = 0) =>
+  form(page, item).getByRole('textbox', { name: `Gap ${number}`, exact: true })
+const sendButton = (page: Page) =>
+  page.getByRole('button', { name: en.studentLesson.send, exact: true })
+// The result line of an item ("Not correct"), not the hidden words of the rows.
+const resultWord = (page: Page, text: string, index = 0) =>
+  form(page, index)
+    .locator('p > span')
+    .filter({ hasText: new RegExp(`^${text}$`) })
+// The submit button, whatever it reads (its label is "Sending…" while busy).
+const submit = (page: Page) => form(page).locator('button[type="submit"]')
+const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
+
+async function fillGap(page: Page, number: number, value: string) {
+  const input = gap(page, number)
+  await input.fill(value)
+  await expect(input).toHaveValue(value)
+}
+
+// Sends the way a keyboard user does: a mouse press on a button does not focus it in Safari
+// (the click lands on the page area), and the focus return is about the focused control.
+async function send(page: Page) {
+  await sendButton(page).focus()
+  await page.keyboard.press('Enter')
+}
+
+// Presses a button by the keyboard, so focus is on it before and after, in every browser.
+async function activate(button: Locator) {
+  await button.focus()
+  await button.press('Enter')
+}
+
+async function openLesson(page: Page, seed: Seeded, index = 0) {
+  await page.goto(lessonUrl(seed, index))
+  await expect(h1(page)).toHaveText(seed.lessons[index].title)
+  await expect(sendButton(page).first()).toBeVisible()
+  await settle(page)
+}
+
+function tokenOf(page: Page, property: string, token: string) {
+  return page.evaluate(
+    ([prop, name]) => {
+      const probe = document.createElement('div')
+      probe.style.setProperty(prop, `var(${name})`)
+      document.body.append(probe)
+      const value = getComputedStyle(probe).getPropertyValue(prop)
+      probe.remove()
+      return value
+    },
+    [property, token],
+  )
+}
+
+function problem(status: number, code: string, extra: object = {}) {
+  return {
+    status,
+    contentType: 'application/problem+json',
+    body: JSON.stringify({ status, code, ...extra }),
+  }
+}
+
+const ANSWER_PUT = '**/api/student/courses/*/lessons/*/items/*/answer'
+const ANSWERS = '**/api/student/courses/*/lessons/*/answers'
+const LESSON = '**/api/student/courses/*/lessons/*'
+
+function sentBodies(page: Page) {
+  const bodies: unknown[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'PUT' && request.url().endsWith('/answer')) {
+      bodies.push(request.postDataJSON())
+    }
+  })
+  return bodies
+}
+
+// What a stubbed `PUT` answers on success, and the stored entry a stubbed read returns.
+const okPut = (itemId: string, result = 'correct') => ({
+  json: { itemId, result, submittedAt: '2026-12-14T10:00:00Z' },
+})
+
+function entry(itemId: string, over: Record<string, unknown> = {}) {
+  return {
+    itemId,
+    result: 'wrong',
+    answer: ['kitty', 'cat', 'mat'],
+    submittedAt: '2026-12-14T10:00:00Z',
+    itemChanged: false,
+    acceptedAnswers: [['kitty', 'cat'], ['dog'], ['mat', 'rug']],
+    marks: ['correct', 'wrong', 'correct'],
+    ...over,
+  }
+}
+
+const SAVED = 'Your answer was sent'
+
+// --- R2: the open from the course link --------------------------------------------------
+
+const courseLessons = [greetings, numbers, coloursLesson]
+
+async function toCourse(page: Page, seed: Seeded) {
+  await page.getByRole('link', { name: seed.courseTitle }).click()
+  await expect(page).toHaveURL(new RegExp(`/student/courses/${seed.courseId}$`))
+  await expect(h1(page)).toHaveText(seed.courseTitle)
+}
+
+test('[web-student-content/R2-S1] The course opens from the course list with open and closed lessons marked', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const seed = await seedStudent(page, playwright, baseURL, courseLessons)
+  await toCourse(page, seed)
+
+  const list = page.getByRole('list', { name: en.studentLessons.listLabel })
+  await expect(list.getByRole('listitem')).toHaveCount(3)
+  await expect(list.getByRole('listitem')).toContainText([
+    'Greetings',
+    'Numbers',
+    'Colours',
+  ])
+  const open = list.getByRole('link', {
+    name: `Greetings ${en.lessonAccess.state.open}`,
+  })
+  await expect(open).toHaveAttribute(
+    'href',
+    `/student/courses/${seed.courseId}/lessons/${seed.lessons[0].id}`,
+  )
+  await expect(open).toHaveCSS('font-weight', '600')
+  await expect(open.locator('svg')).toHaveCount(0)
+  await expect(
+    list.getByRole('link', { name: `Colours ${en.lessonAccess.state.open}` }),
+  ).toHaveCount(1)
+  // the word of the state is regular and muted at the base size
+  const word = open.locator('span').last()
+  await expect(word).toHaveText(en.lessonAccess.state.open)
+  await expect(word).toHaveCSS('font-weight', '400')
+  await expect(word).toHaveCSS(
+    'color',
+    await tokenOf(page, 'color', '--color-text-muted'),
+  )
+  await expect(word).toHaveCSS(
+    'font-size',
+    await tokenOf(page, 'font-size', '--text-base'),
+  )
+
+  // the closed row has the lock icon, the word and no link
+  const closed = list.getByRole('listitem').nth(1)
+  await expect(closed).toHaveText(`Numbers${en.lessonAccess.state.closed}`)
+  await expect(closed.locator('svg')).toHaveCount(1)
+  await expect(closed.getByRole('link')).toHaveCount(0)
+})
+
+test('[web-student-content/R2-S2] An open row is one tab stop and a closed row is none, against the real backend', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const seed = await seedStudent(page, playwright, baseURL, courseLessons)
+  await toCourse(page, seed)
+  const list = page.getByRole('list', { name: en.studentLessons.listLabel })
+  await expect(list.getByRole('listitem')).toHaveCount(3)
+  await settle(page)
+
+  await h1(page).focus()
+  const entered: string[] = []
+  for (let step = 0; step < 40 && entered.length < 3; step += 1) {
+    await page.keyboard.press(tabKey(browserName))
+    const inside = await page.evaluate(() => {
+      const active = document.activeElement
+      return active?.closest('ul[aria-label]')
+        ? (active.textContent ?? '')
+        : null
+    })
+    if (inside !== null) entered.push(inside)
+  }
+  // each open row once in the list order, then the walk has gone round the page; never "Numbers"
+  expect(entered.slice(0, 2)).toEqual([
+    `Greetings ${en.lessonAccess.state.open}`,
+    `Colours ${en.lessonAccess.state.open}`,
+  ])
+  expect(entered.join('|')).not.toContain('Numbers')
+
+  const closed = list.getByRole('listitem').nth(1)
+  await expect(closed).not.toHaveCSS('cursor', 'pointer')
+  await closed.click()
+  await expect(page).toHaveURL(new RegExp(`/courses/${seed.courseId}$`))
+})
+
+test("[web-student-content/R2-S13] An open row opens the lesson page in the app with its h1 focused, a modified click is the browser's", async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const seed = await seedStudent(page, playwright, baseURL, courseLessons)
+  await toCourse(page, seed)
+  const link = page.getByRole('link', {
+    name: `Greetings ${en.lessonAccess.state.open}`,
+  })
+  await expect(link).toBeVisible()
+
+  // a click with Ctrl or Cmd and the middle button are not intercepted by the app
+  await page.evaluate(() => {
+    const seen: boolean[] = []
+    ;(window as unknown as { prevented: boolean[] }).prevented = seen
+    for (const type of ['click', 'auxclick']) {
+      window.addEventListener(type, (event) => {
+        seen.push(event.defaultPrevented)
+        event.preventDefault()
+      })
+    }
+    ;(window as unknown as { marker: string }).marker = 'same page'
+  })
+  await link.click({ modifiers: ['ControlOrMeta'] })
+  // (Playwright's WebKit follows a middle press in the same page, so it is not sent there)
+  if (browserName !== 'webkit') await link.click({ button: 'middle' })
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { prevented: boolean[] }).prevented,
+    ),
+  ).toEqual(browserName === 'webkit' ? [false] : [false, false])
+  await expect(page).toHaveURL(new RegExp(`/courses/${seed.courseId}$`))
+
+  // a plain click stays in the app and focuses the h1
+  await page.evaluate(() => {
+    ;(window as unknown as { prevented: boolean[] }).prevented.length = 0
+  })
+  await page.reload()
+  await expect(link).toBeVisible()
+  await page.evaluate(() => {
+    ;(window as unknown as { marker: string }).marker = 'same page'
+  })
+  await link.click()
+  await expect(page).toHaveURL(
+    new RegExp(`/courses/${seed.courseId}/lessons/${seed.lessons[0].id}$`),
+  )
+  await expect(h1(page)).toHaveText('Greetings')
+  await expect(h1(page)).toBeFocused()
+  expect(
+    await page.evaluate(() => (window as unknown as { marker: string }).marker),
+  ).toBe('same page')
+  await expect(
+    page.getByRole('link', { name: `Back: ${COURSE_TITLE}` }),
+  ).toHaveAttribute('href', `/student/courses/${seed.courseId}`)
+
+  // Enter on the link does the same, and the closed row stays as it is
+  await page.goBack()
+  const again = page.getByRole('link', {
+    name: `Greetings ${en.lessonAccess.state.open}`,
+  })
+  await again.focus()
+  await page.keyboard.press('Enter')
+  await expect(h1(page)).toHaveText('Greetings')
+  await expect(h1(page)).toBeFocused()
+})
+
+test('[web-student-content/R2-S14] A link row has the hover fill, the radius and a whole focus ring, a closed row has neither', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const seed = await seedStudent(page, playwright, baseURL, courseLessons)
+  await toCourse(page, seed)
+  const list = page.getByRole('list', { name: en.studentLessons.listLabel })
+  const link = list.getByRole('link', {
+    name: `Greetings ${en.lessonAccess.state.open}`,
+  })
+  await expect(link).toBeVisible()
+  await settle(page)
+  const sunken = await tokenOf(
+    page,
+    'background-color',
+    '--color-surface-sunken',
+  )
+  const canHover = await page.evaluate(
+    () => matchMedia('(hover: hover)').matches,
+  )
+
+  // the pointer over the open row: the fill where the device can hover, the radius always
+  await link.hover()
+  if (canHover) await expect(link).toHaveCSS('background-color', sunken)
+  else await expect(link).not.toHaveCSS('background-color', sunken)
+  await expect(link).toHaveCSS(
+    'border-radius',
+    await tokenOf(page, 'border-radius', '--radius'),
+  )
+
+  // the pointer over the closed row: no fill, no ring
+  const closed = list.getByRole('listitem').nth(1)
+  await closed.hover()
+  await expect(closed).not.toHaveCSS('background-color', sunken)
+  await expect(closed.locator('[tabindex], a, button')).toHaveCount(0)
+
+  // focused by Tab: the global ring, whole and inside the row
+  await page.mouse.move(0, 0)
+  await h1(page).focus()
+  await page.keyboard.press(tabKey(browserName))
+  await expect(link).toBeFocused()
+  await expect(link).toHaveCSS(
+    'outline-width',
+    await tokenOf(page, 'width', '--border-width-strong'),
+  )
+  await expect(link).toHaveCSS('outline-style', 'solid')
+  await expect(link).toHaveCSS(
+    'outline-color',
+    await tokenOf(page, 'color', '--color-focus-ring'),
+  )
+  await expect(link).toHaveCSS('outline-offset', '-2px')
+  const row = await stableBox(link)
+  const band = await stableBox(list)
+  expect(row.x).toBeGreaterThanOrEqual(band.x - 1)
+  expect(row.x + row.width).toBeLessThanOrEqual(band.x + band.width + 1)
+
+  // at 360 the row is as wide as the band and at least control-height high
+  await page.setViewportSize({ width: 360, height: 800 })
+  await settle(page)
+  const narrow = await stableBox(link)
+  const narrowBand = await stableBox(list)
+  expect(narrow.width).toBeCloseTo(narrowBand.width, 0)
+  const control = parseFloat(await tokenOf(page, 'height', '--control-height'))
+  expect(narrow.height).toBeGreaterThanOrEqual(control - 0.5)
+})
+
+// --- R3: the page ----------------------------------------------------------------------
+
+for (const width of [1024, 1023]) {
+  for (const fromLink of [true, false]) {
+    test(`[web-student-content/R3-S7] The back link, title bar and title at ${width} px ${fromLink ? 'from the link' : 'opened directly'}`, async ({
+      page,
+      playwright,
+      baseURL,
+    }) => {
+      await page.setViewportSize({ width, height: 800 })
+      const seed = await seedStudent(page, playwright, baseURL, courseLessons)
+      if (fromLink) {
+        await toCourse(page, seed)
+        await page
+          .getByRole('link', {
+            name: `Greetings ${en.lessonAccess.state.open}`,
+          })
+          .click()
+      } else {
+        await page.goto(lessonUrl(seed))
+      }
+      await expect(h1(page)).toHaveText('Greetings')
+      await expect(sendButton(page)).toBeVisible()
+      await settle(page)
+
+      const wide = page.getByRole('link', { name: `Back: ${COURSE_TITLE}` })
+      const bar = page.locator('[data-frame-back]')
+      const target = `/student/courses/${seed.courseId}`
+      if (width >= 1024) {
+        await expect(wide).toHaveAttribute('href', target)
+        await expect(wide).toHaveCSS(
+          'font-size',
+          await tokenOf(page, 'font-size', '--text-base'),
+        )
+        const link = await stableBox(wide)
+        const title = await stableBox(h1(page))
+        expect(link.y + link.height).toBeLessThanOrEqual(title.y + 1)
+        await expect(bar).toHaveCount(0)
+        await expect(h1(page)).toHaveCSS(
+          'font-size',
+          await tokenOf(page, 'font-size', '--text-title'),
+        )
+      } else {
+        await expect(wide).toHaveCount(0)
+        await expect(bar).toBeVisible()
+        await expect(
+          page.locator('main p').filter({ hasText: COURSE_TITLE }).first(),
+        ).toHaveText(COURSE_TITLE)
+        await expect(h1(page)).toHaveCSS(
+          'font-size',
+          await tokenOf(page, 'font-size', '--text-large'),
+        )
+        await bar.click()
+        await expect(page).toHaveURL(new RegExp(`${target}$`))
+        await page.goBack()
+        await expect(h1(page)).toHaveText('Greetings')
+      }
+      const nav = page.getByRole('navigation', { name: en.rail.label })
+      await expect(nav.locator('[aria-current="page"]')).toHaveText(
+        en.rail.home,
+      )
+    })
+  }
+}
+
+test('[web-student-content/R3-S9] A closed lesson and a lesson whose answers are gone are not available', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const seed = await seedStudent(page, playwright, baseURL, courseLessons)
+  const course = `/student/courses/${seed.courseId}`
+
+  const notAvailable = async () => {
+    await expect(h1(page)).toHaveText(en.parts.pageTitleFallback)
+    const alert = page.getByRole('alert')
+    await expect(alert).toHaveText(en.studentLesson.notFound)
+    await expect(
+      page.getByRole('link', { name: en.studentLesson.toCourse }),
+    ).toHaveAttribute('href', course)
+    await expect(page.getByRole('heading', { level: 2 })).toHaveCount(0)
+    await expect(page.locator('form')).toHaveCount(0)
+  }
+
+  // a closed lesson, also when the title came in the router state
+  await page.goto(lessonUrl(seed, 1))
+  await notAvailable()
+  await page.goto(`${course}/lessons/not-an-id`)
+  await notAvailable()
+
+  // the answers request answering 404 gives the same state
+  await page.route(ANSWERS, (route) => route.fulfill(problem(404, 'NOT_FOUND')))
+  await page.goto(lessonUrl(seed, 0))
+  await notAvailable()
+})
+
+for (const width of [1280, 1920]) {
+  test(`[web-student-content/R3-S11] The reading column at ${width} px`, async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const seed = await seedStudent(page, playwright, baseURL, [greetings])
+    await openLesson(page, seed)
+
+    const main = page.locator('main')
+    await expect(main).toHaveCSS(
+      'background-color',
+      await tokenOf(page, 'background-color', '--color-surface'),
+    )
+    // the text column is --reading-width wide and centred in the area
+    const reading = parseFloat(await tokenOf(page, 'width', '--reading-width'))
+    const sides = await main.evaluate((node) => {
+      const style = getComputedStyle(node)
+      return {
+        left: parseFloat(style.paddingLeft),
+        right: parseFloat(style.paddingRight),
+        inner: node.getBoundingClientRect().width,
+      }
+    })
+    expect(sides.inner - sides.left - sides.right).toBeCloseTo(reading, 0)
+    expect(sides.left).toBeCloseTo(sides.right, 0)
+    const title = await stableBox(h1(page))
+    const mainBox = await stableBox(main)
+    expect(title.x).toBeCloseTo(mainBox.x + sides.left, 0)
+    const sunkenText = page.getByText('Say hello.', { exact: false }).first()
+    const text = await sunkenText.evaluate((node) => {
+      const style = getComputedStyle(node)
+      return {
+        size: parseFloat(style.fontSize),
+        line: parseFloat(style.lineHeight),
+      }
+    })
+    expect(text.size).toBeCloseTo(
+      parseFloat(await tokenOf(page, 'font-size', '--text-reading')),
+      1,
+    )
+    expect(text.line / text.size).toBeCloseTo(1.6, 1)
+
+    // the part heading and the item titles
+    const part = page.getByRole('heading', { level: 2, name: 'Warm-up' })
+    await expect(part).toHaveCSS(
+      'font-size',
+      await tokenOf(page, 'font-size', '--text-large'),
+    )
+    await expect(part).toHaveCSS('font-weight', '600')
+    for (const name of ['Hello', 'Colours']) {
+      const item = page.getByRole('heading', { level: 3, name })
+      await expect(item).toHaveCSS(
+        'font-size',
+        await tokenOf(page, 'font-size', '--text-reading'),
+      )
+      await expect(item).toHaveCSS('font-weight', '600')
+    }
+
+    // no side panel, lesson tree or progress bar
+    await expect(page.getByRole('complementary')).toHaveCount(0)
+    await expect(page.getByRole('tree')).toHaveCount(0)
+    await expect(page.getByRole('progressbar')).toHaveCount(0)
+    await expect(main.locator('aside')).toHaveCount(0)
+  })
+}
+
+for (const width of [360, 320]) {
+  test(`[web-student-content/R3-S12] The long lesson fits ${width} px in English`, async ({
+    page,
+    playwright,
+    baseURL,
+    browserName,
+  }) => {
+    await page.setViewportSize({ width, height: 800 })
+    const seed = await seedStudent(page, playwright, baseURL, [longLesson('W')])
+    await page.goto(lessonUrl(seed))
+    await expect(h1(page)).toBeVisible()
+    await expect(gaps(page)).toHaveCount(25)
+    await settle(page)
+
+    await expectNoSideScroll(page, `${width}`)
+    for (const heading of [h1(page), page.getByRole('heading', { level: 2 })]) {
+      const box = await stableBox(heading)
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(width)
+      expect(
+        await heading.evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBeLessThanOrEqual(0)
+    }
+    expect(
+      await page
+        .getByText('W'.repeat(500), { exact: false })
+        .last()
+        .evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(0)
+    // the title bar shows the back button and the parent line
+    await expect(page.locator('[data-frame-back]')).toBeVisible()
+    await expect(
+      page.locator('main p').filter({ hasText: COURSE_TITLE }).first(),
+    ).toHaveText(COURSE_TITLE)
+    // the inputs wrap with the text and a focused one is not hidden by the tab bar
+    await expectTabbedInputsClearOfTabBar(
+      page,
+      gaps(page),
+      tabKey(browserName),
+      en.rail.label,
+      width,
+    )
+    await expectNoSideScroll(page, `${width} after focus`)
+  })
+}
+
+// --- R4, R5: the answer ------------------------------------------------------------------
+
+test('[web-student-content/R4-S3] A reload shows the stored answer in the inputs and an empty item stays empty', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const second: SeedItem = {
+    type: 'gap-fill',
+    title: 'Second',
+    payload: {
+      segments: [
+        textSegment('A '),
+        gapSegment('x'),
+        textSegment(' B '),
+        gapSegment('y'),
+      ],
+    },
+  }
+  const seed = await seedStudent(page, playwright, baseURL, [
+    {
+      title: 'Greetings',
+      open: true,
+      parts: [{ title: 'Warm-up', items: [colours, second] }],
+    },
+  ])
+  const calls = traceCalls(page)
+  await openLesson(page, seed)
+  // with no entry at all the inputs are empty and nothing is marked
+  await expect(gaps(page)).toHaveCount(5)
+  for (const input of await gaps(page).all())
+    await expect(input).toHaveValue('')
+
+  await fillGap(page, 1, 'go')
+  await fillGap(page, 2, 'walk')
+  await sendButton(page).first().click()
+  await expect(resultWord(page, en.studentLesson.result.wrong)).toBeVisible()
+
+  await page.reload()
+  await expect(gap(page, 1).first()).toHaveValue('go')
+  await expect(gaps(page).nth(0)).toHaveValue('go')
+  await expect(gaps(page).nth(1)).toHaveValue('walk')
+  await expect(gaps(page).nth(2)).toHaveValue('')
+  await expect(gaps(page).nth(3)).toHaveValue('')
+  await expect(gaps(page).nth(4)).toHaveValue('')
+  await expect(page.getByText(/unsaved/i)).toHaveCount(0)
+  // the answers are read once with the lesson
+  expect(calls.slice(-2).sort()).toEqual(['GET answers', 'GET lesson'])
+})
+
+test('[web-student-content/R4-S4] Send sends the answer in gap order, blanks as empty strings', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const seed = await seedStudent(page, playwright, baseURL, [greetings])
+  await openLesson(page, seed)
+  const bodies = sentBodies(page)
+
+  // the button is enabled with three empty gaps, which are sent as empty strings
+  await expect(sendButton(page)).toBeEnabled()
+  await send(page)
+  await expect(resultWord(page, en.studentLesson.result.wrong)).toBeVisible()
+  expect(bodies).toEqual([{ answer: ['', '', ''] }])
+
+  await fillGap(page, 1, 'kitty')
+  await send(page)
+  await expect.poll(() => bodies.length).toBe(2)
+  expect(bodies[1]).toEqual({ answer: ['kitty', '', ''] })
+  await expect(sendButton(page)).toBeEnabled()
+})
+
+test('[web-student-content/R4-S6] Enter in a gap sends the form once, and a second submit while busy sends nothing', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const seed = await seedStudent(page, playwright, baseURL, [greetings])
+  await openLesson(page, seed)
+  const bodies = sentBodies(page)
+  await fillGap(page, 1, 'kitty')
+  await fillGap(page, 2, 'dog')
+
+  // the PUT is held, so the frame is busy when the second submit comes
+  const held = await holdRequest(page, ANSWER_PUT, 'PUT')
+  await gap(page, 2).focus()
+  await page.keyboard.press('Enter')
+  await expect(submit(page)).toBeDisabled()
+  await expect(
+    page.getByRole('button', { name: en.studentLesson.sending }),
+  ).toHaveAttribute('aria-busy', 'true')
+  await form(page).evaluate((node) => (node as HTMLFormElement).requestSubmit())
+  expect(bodies).toHaveLength(1)
+  held.release()
+  await held.stop()
+  await expect(
+    page.getByText(en.studentLesson.sendFailed, { exact: true }),
+  ).toBeVisible()
+  expect(bodies).toHaveLength(1)
+  expect(bodies[0]).toEqual({ answer: ['kitty', 'dog', ''] })
+  // the typed answers stay and the button is idle again
+  await expect(gap(page, 1)).toHaveValue('kitty')
+  await expect(sendButton(page)).toBeEnabled()
+})
+
+test('[web-student-content/R4-S7] After a 200 the answers are read again, focus returns and the result is announced', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const seed = await seedStudent(page, playwright, baseURL, [greetings])
+  await openLesson(page, seed)
+  const calls = traceCalls(page)
+  await fillGap(page, 1, 'cat')
+  await fillGap(page, 2, 'cat')
+  await fillGap(page, 3, 'rug')
+
+  // a press on Send: one PUT and then one read; the result comes from the read
+  await send(page)
+  const result = resultWord(page, en.studentLesson.result.wrong)
+  await expect(result).toBeVisible()
+  await expect(sendButton(page)).toBeFocused()
+  expect(calls).toEqual(['PUT answer', 'GET answers'])
+  const live = form(page).locator('div[role="status"]')
+  await expect(live).toHaveText(en.studentLesson.result.wrong)
+  const rows = form(page).getByRole('list', {
+    name: en.items.gapFill.result.perGap,
+  })
+  await expect(rows.getByRole('listitem')).toHaveCount(3)
+
+  // the live region is cleared and written again for an identical second result
+  await live.evaluate((node) => {
+    const seen: string[] = []
+    ;(window as unknown as { liveSeen: string[] }).liveSeen = seen
+    new MutationObserver(() => seen.push(node.textContent ?? '')).observe(
+      node,
+      {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      },
+    )
+  })
+  await send(page)
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as unknown as { liveSeen: string[] }).liveSeen,
+      ),
+    )
+    .toContain(en.studentLesson.result.wrong)
+  const seen = await page.evaluate(
+    () => (window as unknown as { liveSeen: string[] }).liveSeen,
+  )
+  expect(seen[0]).toBe('')
+  expect(seen.at(-1)).toBe(en.studentLesson.result.wrong)
+
+  // sent by Enter in "Gap 2": focus returns to it, not to Send
+  await gap(page, 2).focus()
+  await page.keyboard.press('Enter')
+  await expect(gap(page, 2)).toBeDisabled()
+  await expect(gap(page, 2)).toBeEnabled()
+  await expect(gap(page, 2)).toBeFocused()
+
+  // focus moved by the student during the request is not taken back
+  let release: () => void = () => undefined
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await page.route(ANSWER_PUT, async (route) => {
+    await gate
+    await route.fallback()
+  })
+  await send(page)
+  await expect(submit(page)).toBeDisabled()
+  await h1(page).focus()
+  release()
+  await expect(sendButton(page)).toBeEnabled()
+  await expect(sendButton(page)).not.toBeFocused()
+  await expect(h1(page)).toBeFocused()
+})
+
+test('[web-student-content/R4-S8] After a result the View stays editable and a new send replaces the answer and the result together', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const seed = await seedStudent(page, playwright, baseURL, [greetings])
+  await openLesson(page, seed)
+  const bodies = sentBodies(page)
+  await fillGap(page, 1, 'cat')
+  await fillGap(page, 2, 'cat')
+  await fillGap(page, 3, 'rug')
+  await send(page)
+  const wrong = resultWord(page, en.studentLesson.result.wrong)
+  await expect(wrong).toBeVisible()
+
+  // the inputs stayed editable and hold what was typed, Send keeps its label
+  await expect(gap(page, 2)).toBeEnabled()
+  await expect(gap(page, 2)).toHaveValue('cat')
+  await expect(sendButton(page)).toBeEnabled()
+  await fillGap(page, 2, 'dog')
+
+  // while the second send is held the last result stays, then all of it is replaced
+  const held = await holdRequest(page, ANSWER_PUT, 'PUT')
+  await send(page)
+  await expect(submit(page)).toBeDisabled()
+  await expect(wrong).toBeVisible()
+  await expect(
+    form(page).getByRole('list', { name: en.items.gapFill.result.perGap }),
+  ).toBeVisible()
+  held.release()
+  await held.stop()
+  await expect(sendButton(page)).toBeEnabled()
+  // a held PUT answers 500, so the second one is sent again against the backend
+  await page.unroute(ANSWER_PUT)
+  await send(page)
+  await expect(resultWord(page, en.studentLesson.result.correct)).toBeVisible()
+  expect(bodies.at(-1)).toEqual({ answer: ['cat', 'dog', 'rug'] })
+  await expect(
+    form(page)
+      .getByRole('list', { name: en.items.gapFill.result.perGap })
+      .getByText(en.studentLesson.result.wrong),
+  ).toHaveCount(0)
+})
+
+test('[web-student-content/R5-S2] The gap-fill result has a row for every gap, with the right answers under a wrong one', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const pair: SeedItem = {
+    type: 'gap-fill',
+    title: 'Pair',
+    payload: {
+      segments: [
+        textSegment('The '),
+        gapSegment('cat', 'kitty'),
+        textSegment(' on the '),
+        gapSegment('mat', 'rug'),
+        textSegment('.'),
+      ],
+    },
+  }
+  const seed = await seedStudent(page, playwright, baseURL, [
+    {
+      title: 'Greetings',
+      open: true,
+      parts: [{ title: 'Pairs', items: [pair] }],
+    },
+  ])
+  await openLesson(page, seed)
+  await fillGap(page, 1, 'cat')
+  await fillGap(page, 2, 'dog')
+  await send(page)
+
+  await expect(resultWord(page, en.studentLesson.result.wrong)).toBeVisible()
+  const list = form(page).getByRole('list', {
+    name: en.items.gapFill.result.perGap,
+  })
+  const rows = list.getByRole('listitem')
+  await expect(rows).toHaveCount(2)
+  // the first row: mark, hidden word, label in weight 600, the answer sent, no right answers
+  await expect(rows.nth(0)).toContainText('Gap 1')
+  await expect(rows.nth(0)).toContainText('cat')
+  await expect(rows.nth(0)).not.toContainText('Right answer')
+  await expect(rows.nth(0)).toContainText(en.studentLesson.result.correct)
+  await expect(rows.nth(1)).toContainText(en.studentLesson.result.wrong)
+  await expect(rows.nth(1)).toContainText('Gap 2')
+  await expect(rows.nth(1)).toContainText('dog')
+  const right = rows.nth(1).getByText('Right answer: mat or rug')
+  await expect(right).toBeVisible()
+  await expect(right).toHaveCSS(
+    'color',
+    await tokenOf(page, 'color', '--color-text-muted'),
+  )
+  await expect(right).toHaveCSS(
+    'font-size',
+    await tokenOf(page, 'font-size', '--text-base'),
+  )
+  const mark = rows.nth(0).locator('svg')
+  await expect(mark).toHaveAttribute('aria-hidden', 'true')
+  const small = parseFloat(await tokenOf(page, 'width', '--icon-size-small'))
+  expect((await mark.boundingBox())!.width).toBeCloseTo(small, 0)
+  await expect(rows.nth(0).getByText('Gap 1', { exact: true })).toHaveCSS(
+    'font-weight',
+    '600',
+  )
+
+  // typing into a gap after the result changes none of it and writes nothing to the live region
+  const live = form(page).locator('div[role="status"]')
+  const announced = await live.textContent()
+  await fillGap(page, 2, 'dogs')
+  await expect(rows.nth(1)).toContainText('dog')
+  await expect(rows.nth(1)).not.toContainText('dogs')
+  await expect(live).toHaveText(announced ?? '')
+
+  // none of the result is a tab stop
+  expect(await list.locator('a, button, input, [tabindex]').count()).toBe(0)
+})
+
+// --- R4 and R5: the answers the backend cannot give on demand -----------------------------
+
+async function stubbed(
+  page: Page,
+  playwright: Parameters<typeof seedStudent>[1],
+  baseURL: string | undefined,
+  lessons: SeedLesson[] = [greetings],
+) {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const seed = await seedStudent(page, playwright, baseURL, lessons)
+  const itemId = seed.lessons[0].itemIds.at(-1)!
+  return { seed, itemId }
+}
+
+async function typeAnswer(page: Page) {
+  await fillGap(page, 1, 'kitty')
+  await fillGap(page, 2, 'dog')
+  await fillGap(page, 3, 'mat')
+}
+
+const banner = (page: Page, text: string) =>
+  form(page).getByRole('alert').filter({ hasText: text })
+
+test('[web-student-content/R4-S9] The re-read fails after a 200: the result of the PUT alone with a Try again that works', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const { seed, itemId } = await stubbed(page, playwright, baseURL)
+  await openLesson(page, seed)
+  const calls = traceCalls(page)
+  let mode: 'fail' | 'hold' | 'ok' = 'fail'
+  let release: () => void = () => undefined
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await page.route(ANSWER_PUT, (route) => route.fulfill(okPut(itemId)))
+  await page.route(ANSWERS, async (route) => {
+    if (mode === 'hold') {
+      await gate
+      return route.fulfill(problem(500, 'INTERNAL_ERROR'))
+    }
+    if (mode === 'ok') return route.fulfill({ json: [entry(itemId)] })
+    return route.fulfill(problem(500, 'INTERNAL_ERROR'))
+  })
+  await typeAnswer(page)
+  await send(page)
+
+  // the item result alone, the text, a secondary Try again, and the button idle again
+  await expect(resultWord(page, en.studentLesson.result.correct)).toBeVisible()
+  await expect(
+    form(page).getByText(en.studentLesson.resultLoadFailed),
+  ).toBeVisible()
+  await expect(
+    form(page).getByRole('list', { name: en.items.gapFill.result.perGap }),
+  ).toHaveCount(0)
+  await expect(sendButton(page)).toBeEnabled()
+  const retry = form(page).getByRole('button', { name: en.ui.tryAgain })
+
+  // a retry that is pending keeps its label, is aria-disabled, sends nothing more and keeps focus
+  mode = 'hold'
+  await activate(retry)
+  await expect(retry).toHaveAttribute('aria-disabled', 'true')
+  const before = calls.length
+  await page.keyboard.press('Enter')
+  await expect(retry).toBeFocused()
+  expect(calls.length).toBe(before)
+  release()
+  await expect(retry).not.toHaveAttribute('aria-disabled', 'true')
+  await expect(retry).toBeFocused()
+  await expect(
+    form(page).getByText(en.studentLesson.resultLoadFailed),
+  ).toBeVisible()
+
+  // a successful retry shows the stored result and moves focus to Send
+  mode = 'ok'
+  await activate(retry)
+  await expect(
+    form(page).getByRole('list', { name: en.items.gapFill.result.perGap }),
+  ).toBeVisible()
+  await expect(form(page).getByText(SAVED)).toHaveCount(0)
+  await expect(sendButton(page)).toBeFocused()
+})
+
+test('[web-student-content/R4-S9] A retry of the re-read answering 404 shows the not-available state with focus on the h1', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const { seed, itemId } = await stubbed(page, playwright, baseURL)
+  await openLesson(page, seed)
+  let status = 500
+  await page.route(ANSWER_PUT, (route) => route.fulfill(okPut(itemId)))
+  await page.route(ANSWERS, (route) =>
+    route.fulfill(problem(status, status === 404 ? 'NOT_FOUND' : 'X')),
+  )
+  await send(page)
+  const retry = form(page).getByRole('button', { name: en.ui.tryAgain })
+  await expect(retry).toBeVisible()
+  status = 404
+  await activate(retry)
+  await expect(page.getByRole('alert')).toHaveText(en.studentLesson.notFound)
+  await expect(h1(page)).toBeFocused()
+  await expect(page.locator('form')).toHaveCount(0)
+})
+
+test('[web-student-content/R4-S10] A 400 at a gap is shown at that gap with focus on the first invalid input', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const { seed } = await stubbed(page, playwright, baseURL)
+  await openLesson(page, seed)
+  await page.route(ANSWER_PUT, (route) =>
+    route.fulfill(
+      problem(400, 'VALIDATION_FAILED', {
+        errors: [
+          { field: 'answer[1]', code: 'TOO_LONG' },
+          { field: 'answer[2]', code: 'INVALID_FORMAT' },
+        ],
+      }),
+    ),
+  )
+  await typeAnswer(page)
+  await send(page)
+
+  await expect(
+    page.getByText('Gap 2: the answer is too long: at most 200 characters.'),
+  ).toBeVisible()
+  await expect(
+    page.getByText('Gap 3: This value is not valid. Please check it.'),
+  ).toBeVisible()
+  await expect(gap(page, 2)).toBeFocused()
+  await expect(gap(page, 1)).not.toHaveAttribute('aria-invalid', 'true')
+  await expect(gap(page, 2)).toHaveAttribute('aria-invalid', 'true')
+  await expect(gap(page, 3)).toHaveAttribute('aria-invalid', 'true')
+  await expect(gap(page, 1)).toHaveValue('kitty')
+  await expect(form(page).getByRole('alert')).toHaveCount(0)
+
+  // the marks and messages are cleared when the next send starts
+  await page.unroute(ANSWER_PUT)
+  const held = await holdRequest(page, ANSWER_PUT, 'PUT')
+  await send(page)
+  await expect(submit(page)).toBeDisabled()
+  await expect(gap(page, 2)).not.toHaveAttribute('aria-invalid', 'true')
+  await expect(page.getByText('Gap 2: the answer is too long')).toHaveCount(0)
+  held.release()
+  await held.stop()
+})
+
+test('[web-student-content/R4-S11] A 400 at the answer means the item changed, Reload reads the lesson again', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const { seed } = await stubbed(page, playwright, baseURL)
+  await openLesson(page, seed)
+  const calls = traceCalls(page)
+  for (const code of ['TOO_SHORT', 'TOO_LONG']) {
+    await page.route(ANSWER_PUT, (route) =>
+      route.fulfill(
+        problem(400, 'VALIDATION_FAILED', {
+          errors: [{ field: 'answer', code }],
+        }),
+      ),
+    )
+    await typeAnswer(page)
+    await send(page)
+    const alert = banner(page, en.studentLesson.answerInvalid)
+    await expect(alert).toBeVisible()
+    await expect(
+      form(page).getByRole('button', { name: en.studentLesson.reload }),
+    ).toBeVisible()
+    // between the View and the send row; focus stays on Send; the typed answers stay
+    expect(
+      await form(page).evaluate((node) => {
+        const alertNode = node.querySelector('[role="alert"]')!
+        const send = node.querySelector('button[type="submit"]')!
+        const input = node.querySelectorAll('input')[2]
+        return (
+          !!(
+            input.compareDocumentPosition(alertNode) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+          ) &&
+          !!(
+            alertNode.compareDocumentPosition(send) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+          )
+        )
+      }),
+    ).toBe(true)
+    await expect(sendButton(page)).toBeFocused()
+    await expect(gap(page, 1)).toHaveValue('kitty')
+    if (code === 'TOO_SHORT') await page.unroute(ANSWER_PUT)
+  }
+
+  // Reload reads the lesson and the answers again, shows the new state and focuses the h1
+  await page.unroute(ANSWER_PUT)
+  calls.length = 0
+  await form(page)
+    .getByRole('button', { name: en.studentLesson.reload })
+    .click()
+  await expect(h1(page)).toBeFocused()
+  expect(calls.sort()).toEqual(['GET answers', 'GET lesson'])
+  await expect(banner(page, en.studentLesson.answerInvalid)).toHaveCount(0)
+  await expect(gap(page, 1)).toHaveValue('')
+})
+
+test('[web-student-content/R4-S12] A 404 on send is read again to tell a closed lesson from a lost item', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const { seed } = await stubbed(page, playwright, baseURL)
+  await openLesson(page, seed)
+  await page.route(ANSWER_PUT, (route) =>
+    route.fulfill(problem(404, 'NOT_FOUND')),
+  )
+  await typeAnswer(page)
+
+  // the second run: the lesson still answers, so only the answer is lost
+  await send(page)
+  await expect(banner(page, en.studentLesson.sendFailed)).toBeVisible()
+  await expect(sendButton(page)).toBeFocused()
+  await expect(gap(page, 1)).toHaveValue('kitty')
+
+  // the third run: the re-read fails with a server error, which is not a closed lesson
+  await page.route(LESSON, (route) =>
+    route.fulfill(problem(500, 'INTERNAL_ERROR')),
+  )
+  await send(page)
+  await expect(banner(page, en.studentLesson.sendFailed)).toBeVisible()
+  await expect(sendButton(page)).toBeFocused()
+  await expect(gap(page, 1)).toHaveValue('kitty')
+
+  // the network failing is the same
+  await page.unroute(LESSON)
+  await page.route(LESSON, (route) => route.abort('failed'))
+  await send(page)
+  await expect(banner(page, en.studentLesson.sendFailed)).toBeVisible()
+  await expect(sendButton(page)).toBeFocused()
+
+  // the first run: the lesson is gone
+  await page.unroute(LESSON)
+  await page.route(LESSON, (route) => route.fulfill(problem(404, 'NOT_FOUND')))
+  await send(page)
+  await expect(page.getByRole('alert')).toHaveText(en.studentLesson.notFound)
+  await expect(h1(page)).toBeFocused()
+  await expect(page.locator('form')).toHaveCount(0)
+})
+
+test('[web-student-content/R4-S13] A locked answer, a too large body and any other failure are banners', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const { seed } = await stubbed(page, playwright, baseURL)
+  await openLesson(page, seed)
+  await typeAnswer(page)
+  const runs: [string, () => Parameters<Page['route']>[1], string][] = [
+    [
+      en.studentLesson.locked,
+      () => (route) => route.fulfill(problem(409, 'HOMEWORK_LOCKED')),
+      'locked',
+    ],
+    [
+      en.studentLesson.tooLarge,
+      () => (route) => route.fulfill(problem(413, 'FILE_TOO_LARGE')),
+      'large',
+    ],
+    [
+      en.studentLesson.sendFailed,
+      () => (route) => route.fulfill(problem(500, 'INTERNAL_ERROR')),
+      '500',
+    ],
+    [
+      en.studentLesson.sendFailed,
+      () => (route) => route.abort('failed'),
+      'net',
+    ],
+  ]
+  for (const [text, handler, label] of runs) {
+    await page.unroute(ANSWER_PUT)
+    await page.route(ANSWER_PUT, handler())
+    await send(page)
+    const alert = banner(page, text)
+    await expect(alert, label).toBeVisible()
+    await expect(alert).toHaveCount(1)
+    await expect(sendButton(page), label).toBeFocused()
+    await expect(sendButton(page)).toBeEnabled()
+    await expect(gap(page, 3)).toHaveValue('mat')
+    // the banner stands between the View and the send row and clears when the next send starts
+    const held = await holdRequest(page, ANSWER_PUT, 'PUT')
+    await send(page)
+    await expect(submit(page)).toBeDisabled()
+    await expect(banner(page, text)).toHaveCount(0)
+    held.release()
+    await held.stop()
+  }
+})
+
+test('[web-student-content/R4-S14] The stored answers fail to load, so the frames are held until Try again works', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const { seed } = await stubbed(page, playwright, baseURL)
+  let status = 500
+  let release: () => void = () => undefined
+  let gate: Promise<void> | undefined
+  await page.route(ANSWERS, async (route) => {
+    if (gate) await gate
+    if (status === 0) return route.fallback()
+    return route.fulfill(problem(status, status === 404 ? 'NOT_FOUND' : 'X'))
+  })
+  await page.goto(lessonUrl(seed))
+  await expect(h1(page)).toHaveText('Greetings')
+  await expect(page.getByText('Say', { exact: false })).toBeVisible()
+  const alert = page.getByRole('alert').filter({
+    hasText: en.studentLesson.answersFailed,
+  })
+  await expect(alert).toBeVisible()
+  const retry = page.getByRole('button', { name: en.ui.tryAgain })
+  await expect(retry).toBeVisible()
+  // the View is disabled and Send is natively disabled with the plain label
+  await expect(submit(page)).toBeDisabled()
+  await expect(sendButton(page)).not.toHaveAttribute('aria-busy', 'true')
+  for (const input of await gaps(page).all()) await expect(input).toBeDisabled()
+
+  // a failed retry keeps the alert, focus is on Try again while it is pending
+  gate = new Promise<void>((resolve) => (release = resolve))
+  await activate(retry)
+  await expect(retry).toBeFocused()
+  release()
+  await expect(retry).not.toHaveAttribute('aria-disabled', 'true')
+  await expect(retry).toBeFocused()
+  await expect(alert).toBeVisible()
+  await expect(submit(page)).toBeDisabled()
+
+  // a retry answering 404 is the not-available state with focus on the h1
+  gate = undefined
+  status = 404
+  await activate(retry)
+  await expect(page.getByRole('alert')).toHaveText(en.studentLesson.notFound)
+  await expect(h1(page)).toBeFocused()
+
+  // a successful retry (on a fresh page) fills the inputs, releases the frames and focuses the h1
+  status = 500
+  await page.goto(lessonUrl(seed))
+  await expect(alert).toBeVisible()
+  status = 0
+  await page.getByRole('button', { name: en.ui.tryAgain }).click()
+  await expect(h1(page)).toBeFocused()
+  await expect(alert).toHaveCount(0)
+  await expect(sendButton(page)).toBeEnabled()
+  await expect(gap(page, 1)).toBeEnabled()
+})
+
+test('[web-student-content/R4-S16] A 400 with a code at the answer and codes at the units shows the changed item', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const { seed } = await stubbed(page, playwright, baseURL)
+  await openLesson(page, seed)
+  await page.route(ANSWER_PUT, (route) =>
+    route.fulfill(
+      problem(400, 'VALIDATION_FAILED', {
+        errors: [
+          { field: 'answer', code: 'TOO_SHORT' },
+          { field: 'answer[1]', code: 'TOO_LONG' },
+        ],
+      }),
+    ),
+  )
+  await typeAnswer(page)
+  await send(page)
+  const alert = banner(page, en.studentLesson.answerInvalid)
+  await expect(alert).toBeVisible()
+  await expect(
+    form(page).getByRole('button', { name: en.studentLesson.reload }),
+  ).toBeVisible()
+  await expect(sendButton(page)).toBeFocused()
+  for (const input of await gaps(page).all()) {
+    await expect(input).not.toHaveAttribute('aria-invalid', 'true')
+  }
+  await expect(page.getByText('Gap 2: the answer is too long')).toHaveCount(0)
+  await expect(gap(page, 2)).toHaveValue('dog')
+})
+
+test('[web-student-content/R4-S17] A 400 that maps to nothing is the generic banner', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const { seed } = await stubbed(page, playwright, baseURL)
+  await openLesson(page, seed)
+  await typeAnswer(page)
+  const bodies = [
+    {
+      errors: [{ field: 'answer[5]', code: 'TOO_LONG' }],
+    },
+    {},
+  ]
+  for (const extra of bodies) {
+    await page.unroute(ANSWER_PUT)
+    await page.route(ANSWER_PUT, (route) =>
+      route.fulfill(problem(400, 'VALIDATION_FAILED', extra)),
+    )
+    await send(page)
+    await expect(banner(page, en.studentLesson.sendFailed)).toBeVisible()
+    await expect(sendButton(page)).toBeFocused()
+    await expect(sendButton(page)).toBeEnabled()
+    for (const input of await gaps(page).all()) {
+      await expect(input).not.toHaveAttribute('aria-invalid', 'true')
+    }
+    await expect(gap(page, 1)).toHaveValue('kitty')
+  }
+})
+
+test('[web-student-content/R5-S5] A changed item shows a note above the result block', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const pair: SeedItem = {
+    type: 'gap-fill',
+    title: 'Pair',
+    payload: {
+      segments: [
+        gapSegment('cat', 'kitty'),
+        textSegment(' and '),
+        gapSegment('dog'),
+      ],
+    },
+  }
+  const single: SeedItem = {
+    type: 'gap-fill',
+    title: 'Single',
+    payload: { segments: [textSegment('One '), gapSegment('cat', 'kitty')] },
+  }
+  const { seed } = await stubbed(page, playwright, baseURL, [
+    {
+      title: 'Greetings',
+      open: true,
+      parts: [{ title: 'Changed', items: [pair, single] }],
+    },
+  ])
+  const [pairId, singleId] = seed.lessons[0].itemIds
+  const stored = (itemId: string) =>
+    entry(itemId, {
+      answer: ['cat'],
+      marks: ['wrong'],
+      acceptedAnswers: [['cat', 'kitty']],
+      itemChanged: true,
+    })
+  await page.route(ANSWERS, (route) =>
+    route.fulfill({ json: [stored(pairId), stored(singleId)] }),
+  )
+  await openLesson(page, seed)
+
+  const note = (index: number) =>
+    form(page, index).getByText(en.studentLesson.itemChanged)
+  for (const index of [0, 1]) {
+    await expect(note(index)).toBeVisible()
+    await expect(
+      form(page, index).getByRole('status').filter({
+        hasText: en.studentLesson.itemChanged,
+      }),
+    ).toBeVisible()
+    await expect(
+      form(page, index)
+        .getByRole('status')
+        .filter({ hasText: en.studentLesson.itemChanged })
+        .locator('svg'),
+    ).toHaveCount(1)
+    // the note stands above the result line
+    expect(
+      await form(page, index).evaluate((node) => {
+        const noteNode = [...node.querySelectorAll('[role="status"]')].find(
+          (item) => item.textContent?.includes('changed this item'),
+        )!
+        const line = [...node.querySelectorAll('p')].find((item) =>
+          item.textContent?.includes('Not correct'),
+        )!
+        return !!(
+          noteNode.compareDocumentPosition(line) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+        )
+      }),
+    ).toBe(true)
+  }
+  // the first item has two gaps and one stored answer: the item result alone, answer fitted
+  const first = form(page, 0)
+  await expect(resultWord(page, en.studentLesson.result.wrong, 0)).toBeVisible()
+  await expect(
+    first.getByRole('list', { name: en.items.gapFill.result.perGap }),
+  ).toHaveCount(0)
+  await expect(first.getByRole('textbox', { name: 'Gap 1' })).toHaveValue('cat')
+  await expect(first.getByRole('textbox', { name: 'Gap 2' })).toHaveValue('')
+  // the second has one gap, the same as the stored answer: the rows of the old marks
+  const rows = form(page, 1).getByRole('list', {
+    name: en.items.gapFill.result.perGap,
+  })
+  await expect(rows.getByRole('listitem')).toHaveCount(1)
+  await expect(rows).toContainText('Right answer: cat or kitty')
+})
+
+// --- R4-S15: keyboard order and the phone ---------------------------------------------------
+
+for (const width of [1280, 360, 320]) {
+  test(`[web-student-content/R4-S15] Keyboard order and the phone at ${width} px`, async ({
+    page,
+    playwright,
+    baseURL,
+    browserName,
+  }) => {
+    await page.setViewportSize({ width, height: 800 })
+    const seed = await seedStudent(page, playwright, baseURL, [greetings])
+    await openLesson(page, seed)
+    await fillGap(page, 1, 'cat')
+    await fillGap(page, 2, 'cat')
+    await fillGap(page, 3, 'rug')
+    await send(page)
+    await expect(resultWord(page, en.studentLesson.result.wrong)).toBeVisible()
+    await expect(sendButton(page)).toBeFocused()
+
+    // the focusable controls of the page are the back control (the link on a wide screen, the
+    // title bar's button below 64rem), the inputs and Send
+    const wide = width >= 1024
+    const names = await page.evaluate(() =>
+      [
+        ...document.querySelectorAll(
+          'main a[href], main button, main input, main select, main textarea, main [tabindex]:not([tabindex="-1"])',
+        ),
+      ].map(
+        (node) =>
+          node.getAttribute('aria-label') ?? node.textContent?.trim() ?? '',
+      ),
+    )
+    expect(names).toEqual([
+      `Back: ${COURSE_TITLE}`,
+      'Gap 1',
+      'Gap 2',
+      'Gap 3',
+      en.studentLesson.send,
+    ])
+    // Tab walks the inputs in order, then Send
+    const key = tabKey(browserName)
+    await page
+      .getByRole(wide ? 'link' : 'button', { name: `Back: ${COURSE_TITLE}` })
+      .focus()
+    const walked: string[] = []
+    for (let step = 0; step < 4; step += 1) {
+      await page.keyboard.press(key)
+      walked.push(
+        await page.evaluate(
+          () =>
+            document.activeElement?.getAttribute('aria-label') ??
+            document.activeElement?.textContent?.trim() ??
+            '',
+        ),
+      )
+    }
+    expect(walked).toEqual(['Gap 1', 'Gap 2', 'Gap 3', en.studentLesson.send])
+    // no result row, message or live region is a tab stop
+    expect(
+      await page
+        .locator('form [role="status"], form ol')
+        .evaluateAll(
+          (nodes) =>
+            nodes.filter((node) =>
+              node.matches('[tabindex]:not([tabindex="-1"])'),
+            ).length,
+        ),
+    ).toBe(0)
+
+    if (!wide) {
+      // Send is full width and, focused, not hidden by the tab bar
+      const send = sendButton(page)
+      await send.focus()
+      const sendBox = (await send.boundingBox())!
+      const formBox = (await form(page).boundingBox())!
+      expect(sendBox.width).toBeCloseTo(formBox.width, 0)
+      expect(await notHidden(send)).toBe(true)
+      const bar = (await page
+        .getByRole('navigation', { name: en.rail.label })
+        .boundingBox())!
+      expect(sendBox.y + sendBox.height).toBeLessThanOrEqual(bar.y + 1)
+      await expectNoSideScroll(page, `${width}`)
+    }
+  })
+}
