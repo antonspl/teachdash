@@ -362,6 +362,9 @@
     "empty": "This lesson has no content yet.",
     "partEmpty": "Nothing in this part yet.",
     "unsupported": "This item cannot be shown yet.",
+    "send": "Send",
+    "sending": "Sending…",
+    "itemChanged": "The teacher changed this item after your answer.",
     "result": {
       "correct": "Correct",
       "wrong": "Not correct",

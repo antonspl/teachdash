@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -699,4 +700,632 @@ test('[web-student-content/R3-S14] An answers entry of an item that is not in th
   // and the items of an unknown shape are kept as unregistered items
   expect(screen.getByRole('heading', { level: 3, name: 'Odd' })).toBeTruthy()
   expect(screen.getAllByText(en.studentLesson.unsupported)).toHaveLength(2)
+})
+
+// --- The answer frame and the result block (tasks 4.1 and 4.3) ---
+
+const PUT_I2 = `${LESSON}/items/i2/answer`
+const PUT_I3 = `${LESSON}/items/i3/answer`
+
+function entryOf(
+  itemId: string,
+  fields: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    itemId,
+    result: 'wrong',
+    answer: ['go'],
+    submittedAt: '2026-01-01T00:00:00Z',
+    itemChanged: false,
+    marks: ['wrong'],
+    acceptedAnswers: [['went']],
+    ...fields,
+  }
+}
+
+function puts() {
+  return fetchMock.mock.calls.filter(
+    (call) => (call[1] as RequestInit | undefined)?.method === 'PUT',
+  )
+}
+
+const sendButtons = () =>
+  screen.getAllByRole('button', { name: en.studentLesson.send })
+
+// The gap-fill View reports its fitted answer in an effect after it mounts: let it settle.
+async function ready() {
+  await screen.findByText('Practice')
+  await act(async () => {})
+}
+
+test('[web-student-content/R4-S1] An answerable item has a form with one Send button', async () => {
+  // given a lesson of a theory item, two gap-fill items and an unregistered item
+  backend(() =>
+    Response.json({
+      ...lessonBody,
+      parts: [
+        {
+          ...lessonBody.parts[0],
+          items: [
+            ...lessonBody.parts[0].items,
+            { id: 'u', type: 'odd', title: 'Odd', content: null },
+          ],
+        },
+        lessonBody.parts[1],
+      ],
+    }),
+  )
+
+  // when
+  const { container } = open()
+  await ready()
+
+  // then each gap-fill item is a form with its inputs, one submit button and a live region
+  const forms = container.querySelectorAll('form')
+  expect(forms).toHaveLength(2)
+  for (const form of forms) {
+    const buttons = within(form).getAllByRole('button')
+    expect(buttons.map((button) => button.textContent)).toEqual(['Send'])
+    expect((buttons[0] as HTMLButtonElement).type).toBe('submit')
+    expect(within(form).getAllByRole('status')).toHaveLength(1)
+    expect(within(form).getAllByRole('textbox').length).toBeGreaterThan(0)
+  }
+
+  // and the theory item and the unregistered item have none of it
+  expect(sendButtons()).toHaveLength(2)
+  expect(container.querySelectorAll('[role="status"]')).toHaveLength(2)
+  const odd = screen.getByRole('heading', { level: 3, name: 'Odd' })
+  expect(odd.parentElement?.querySelector('form, button')).toBeNull()
+})
+
+test('[web-student-content/R4-S1] The send button reads «Отправить» in Russian', async () => {
+  // given
+  await setUiLanguage('ru')
+  backend()
+
+  // when
+  open()
+  await ready()
+
+  // then
+  expect(
+    screen.getAllByRole('button', { name: ru.studentLesson.send }),
+  ).toHaveLength(2)
+})
+
+test('[web-student-content/R4-S3] Stored answers fill the inputs after a reload', async () => {
+  // given a stored wrong answer of the two-gap item and none for the other
+  backend(lesson, {
+    [ANSWERS]: () =>
+      Response.json([entryOf('i3', { answer: ['go', 'walk'], marks: null })]),
+  })
+
+  // when
+  open()
+  await ready()
+
+  // then the first item's inputs hold the stored answer, the other is empty, no marker
+  const inputs = screen.getAllByRole('textbox') as HTMLInputElement[]
+  expect(inputs.map((input) => input.value)).toEqual(['', 'go', 'walk'])
+  expect(screen.queryByText(/unsaved/i)).toBeNull()
+  expect(calls(ANSWERS)).toHaveLength(1)
+})
+
+test('[web-student-content/R4-S3] An empty answers list gives empty inputs and no result', async () => {
+  // given
+  backend()
+
+  // when
+  open()
+  await ready()
+
+  // then
+  const inputs = screen.getAllByRole('textbox') as HTMLInputElement[]
+  expect(inputs.map((input) => input.value)).toEqual(['', '', ''])
+  expect(screen.queryByText(en.studentLesson.result.wrong)).toBeNull()
+  expect(calls(ANSWERS)).toHaveLength(1)
+})
+
+test('[web-student-content/R4-S4] Send sends the answer in gap order, blanks as empty strings', async () => {
+  // given a two-gap item with "kitty" typed into "Gap 1" and "Gap 2" left empty
+  backend(lesson, {
+    [PUT_I3]: () => Response.json({ itemId: 'i3', result: 'wrong' }),
+  })
+  open()
+  await ready()
+  const inputs = screen.getAllByRole('textbox')
+  fireEvent.change(inputs[1], { target: { value: 'kitty' } })
+
+  // when
+  fireEvent.click(sendButtons()[1])
+
+  // then exactly one PUT with the default body, the text as typed
+  await waitFor(() => expect(puts()).toHaveLength(1))
+  expect(String(puts()[0][0])).toBe(`/api/${PUT_I3}`)
+  expect(JSON.parse((puts()[0][1] as RequestInit).body as string)).toEqual({
+    answer: ['kitty', ''],
+  })
+})
+
+test('[web-student-content/R4-S4] The button is enabled with every gap empty and sends empty strings', async () => {
+  // given
+  backend(lesson, {
+    [PUT_I3]: () => Response.json({ itemId: 'i3', result: 'wrong' }),
+  })
+  open()
+  await ready()
+
+  // when
+  const button = sendButtons()[1] as HTMLButtonElement
+  expect(button.disabled).toBe(false)
+  fireEvent.click(button)
+
+  // then nothing else is sent for another item
+  await waitFor(() => expect(puts()).toHaveLength(1))
+  expect(JSON.parse((puts()[0][1] as RequestInit).body as string)).toEqual({
+    answer: ['', ''],
+  })
+  expect(calls(PUT_I2)).toHaveLength(0)
+})
+
+test('[web-student-content/R4-S5] The frame is busy until the answers are read again', async () => {
+  // given the PUT held, and a stored result under the form
+  const held = pending()
+  backend(lesson, {
+    [ANSWERS]: () => Response.json([entryOf('i3', { answer: ['a', 'b'] })]),
+    [PUT_I3]: () => held.promise as unknown as Response,
+  })
+  const { container } = open()
+  await ready()
+  fireEvent.change(screen.getAllByRole('textbox')[1], {
+    target: { value: 'x' },
+  })
+
+  // when the student sends and a second submit is dispatched in code
+  fireEvent.click(sendButtons()[1])
+  const form = container.querySelectorAll('form')[1]
+  await waitFor(() => expect(screen.getByText('Sending…')).toBeTruthy())
+  fireEvent.submit(form)
+
+  // then the button is busy, natively disabled and the View is disabled
+  const busy = screen.getByRole('button', {
+    name: en.studentLesson.sending,
+  }) as HTMLButtonElement
+  expect(busy.disabled).toBe(true)
+  expect(busy.getAttribute('aria-busy')).toBe('true')
+  const inputs = within(form).getAllByRole('textbox') as HTMLInputElement[]
+  expect(inputs.every((input) => input.disabled)).toBe(true)
+
+  // and the old result block stays under aria-busy
+  const block = within(form).getByText(en.studentLesson.result.wrong)
+    .parentElement?.parentElement
+  expect(block?.getAttribute('aria-busy')).toBe('true')
+
+  // and only one PUT was sent
+  expect(puts()).toHaveLength(1)
+  held.finish(Response.json({ itemId: 'i3', result: 'wrong' }))
+  await waitFor(() => expect(screen.queryByText('Sending…')).toBeNull())
+})
+
+test('[web-student-content/R4-S5] The frame stays busy through the re-read', async () => {
+  // given the PUT answered and the re-read held
+  const held = pending()
+  let reads = 0
+  backend(lesson, {
+    [ANSWERS]: () => {
+      reads += 1
+      return reads === 1 ? Response.json([]) : (held.promise as never)
+    },
+    [PUT_I3]: () => Response.json({ itemId: 'i3', result: 'wrong' }),
+  })
+  open()
+  await ready()
+
+  // when
+  fireEvent.click(sendButtons()[1])
+  await waitFor(() => expect(reads).toBe(2))
+
+  // then the button still reads "Sending…" until the re-read has answered
+  expect(screen.getByText('Sending…')).toBeTruthy()
+  held.finish(Response.json([entryOf('i3', { answer: ['', ''] })]))
+  await waitFor(() => expect(screen.queryByText('Sending…')).toBeNull())
+  expect(puts()).toHaveLength(1)
+})
+
+test('[web-student-content/R4-S6] Enter in a gap sends the form once, with no key handler', async () => {
+  // given a form whose submit is the native one (jsdom does not turn Enter into a submit;
+  // the real key is in the Playwright run)
+  const held = pending()
+  backend(lesson, { [PUT_I3]: () => held.promise as unknown as Response })
+  const { container } = open()
+  await ready()
+  const form = container.querySelectorAll('form')[1]
+
+  // when the form submits twice, as a second Enter would
+  fireEvent.submit(form)
+  fireEvent.submit(form)
+
+  // then one PUT; the button and inputs carry no key handler of the frame
+  await waitFor(() => expect(puts()).toHaveLength(1))
+  const source = readFileSync(
+    join(process.cwd(), 'src/ui/AnswerFrame.tsx'),
+    'utf8',
+  )
+  expect(source).not.toMatch(/onKey(Down|Up|Press)/)
+  held.finish(Response.json({ itemId: 'i3', result: 'wrong' }))
+  await waitFor(() => expect(screen.queryByText('Sending…')).toBeNull())
+})
+
+test('[web-student-content/R4-S7] After a 200 the answers are read again, focus returns and the result is announced', async () => {
+  // given a send answered 200 and a re-read with a wrong result, twice
+  let stored: unknown[] = []
+  backend(lesson, {
+    [ANSWERS]: () => Response.json(stored),
+    [PUT_I3]: () => {
+      stored = [
+        entryOf('i3', {
+          answer: ['', ''],
+          marks: ['wrong', 'wrong'],
+          acceptedAnswers: [['a'], ['b']],
+        }),
+      ]
+      return Response.json({ itemId: 'i3', result: 'wrong' })
+    },
+  })
+  const { container } = open()
+  await ready()
+  const form = container.querySelectorAll('form')[1]
+  const status = within(form).getByRole('status')
+  const writes: string[] = []
+  new MutationObserver(() => writes.push(status.textContent ?? '')).observe(
+    status,
+    { childList: true, characterData: true, subtree: true },
+  )
+
+  // when the student sends with focus on "Send"
+  const button = within(form).getByRole('button', { name: 'Send' })
+  button.focus()
+  fireEvent.click(button)
+  await waitFor(() => expect(status.textContent).toBe('Not correct'))
+
+  // then the result comes from the re-read, focus is back on "Send" and the region was
+  // written with the word
+  expect(calls(ANSWERS)).toHaveLength(2)
+  await waitFor(() => expect(document.activeElement).toBe(button))
+  expect(within(form).getAllByRole('listitem')).toHaveLength(2)
+
+  // and the same result again clears the region first, then writes it
+  writes.length = 0
+  fireEvent.click(button)
+  await waitFor(() => expect(writes).toContain(''))
+  await waitFor(() => expect(status.textContent).toBe('Not correct'))
+  expect(writes.indexOf('')).toBeLessThan(writes.lastIndexOf('Not correct'))
+})
+
+test('[web-student-content/R4-S7] Focus returns to the gap that had it and stays where the student moved it', async () => {
+  // given a held send started from "Gap 2" of the two-gap item
+  const held = pending()
+  backend(lesson, { [PUT_I3]: () => held.promise as unknown as Response })
+  const { container } = open()
+  await ready()
+  const form = container.querySelectorAll('form')[1]
+  const gap2 = within(form).getByRole('textbox', { name: 'Gap 2' })
+  gap2.focus()
+  fireEvent.submit(form)
+  await waitFor(() => expect(puts()).toHaveLength(1))
+
+  // when it ends
+  held.finish(Response.json({ itemId: 'i3', result: 'wrong' }))
+
+  // then focus is on "Gap 2"
+  await waitFor(() => expect(document.activeElement).toBe(gap2))
+})
+
+test('[web-student-content/R4-S7] Nothing is restored when the student moved focus to another control', async () => {
+  // given a held send
+  const held = pending()
+  backend(lesson, { [PUT_I3]: () => held.promise as unknown as Response })
+  const { container } = open()
+  await ready()
+  const form = container.querySelectorAll('form')[1]
+  const other = within(container.querySelectorAll('form')[0]).getByRole(
+    'textbox',
+  )
+  fireEvent.submit(form)
+  await waitFor(() => expect(puts()).toHaveLength(1))
+
+  // when focus moves to the other item's input before the request ends
+  other.focus()
+  held.finish(Response.json({ itemId: 'i3', result: 'wrong' }))
+  await waitFor(() => expect(screen.queryByText('Sending…')).toBeNull())
+
+  // then it stays there
+  expect(document.activeElement).toBe(other)
+})
+
+test('[web-student-content/R4-S8] After a result the View stays editable and a new send replaces the answer', async () => {
+  // given a stored wrong answer
+  let stored = [
+    entryOf('i3', {
+      answer: ['a', 'b'],
+      marks: ['wrong', 'wrong'],
+      acceptedAnswers: [['a'], ['b']],
+    }),
+  ]
+  const held = pending()
+  let reads = 0
+  backend(lesson, {
+    [ANSWERS]: () => {
+      reads += 1
+      return reads === 1 ? Response.json(stored) : (held.promise as never)
+    },
+    [PUT_I3]: () => Response.json({ itemId: 'i3', result: 'correct' }),
+  })
+  const { container } = open()
+  await ready()
+  const form = container.querySelectorAll('form')[1]
+  const gap2 = within(form).getByRole('textbox', {
+    name: 'Gap 2',
+  }) as HTMLInputElement
+  expect(gap2.disabled).toBe(false)
+
+  // when "Gap 2" is changed and "Send" pressed again, with the re-read held
+  fireEvent.change(gap2, { target: { value: 'c' } })
+  fireEvent.click(within(form).getByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(puts()).toHaveLength(1))
+  expect(JSON.parse((puts()[0][1] as RequestInit).body as string)).toEqual({
+    answer: ['a', 'c'],
+  })
+
+  // then the result block of the last stored answer stays while it is held
+  expect(
+    within(form).getAllByText(en.studentLesson.result.wrong).length,
+  ).toBeGreaterThan(0)
+  expect(within(form).getAllByRole('listitem')).toHaveLength(2)
+
+  // and the re-read replaces result, marks and right answers together
+  stored = [
+    entryOf('i3', {
+      result: 'correct',
+      answer: ['a', 'c'],
+      marks: ['correct', 'correct'],
+      acceptedAnswers: [['a'], ['c']],
+    }),
+  ]
+  held.finish(Response.json(stored))
+  await waitFor(() =>
+    expect(
+      within(form)
+        .queryAllByText(en.studentLesson.result.correct)
+        .filter((node) => !node.closest('ol, [role="status"]')),
+    ).toHaveLength(1),
+  )
+  expect(within(form).queryByText(en.studentLesson.result.wrong)).toBeNull()
+  expect(
+    (within(form).getByRole('textbox', { name: 'Gap 2' }) as HTMLInputElement)
+      .value,
+  ).toBe('c')
+})
+
+// A stand-in answerable type: the theory view with an `AnswerResult` of its own.
+function answerable(AnswerResult: AnyItemTypeEntry['AnswerResult']) {
+  return {
+    ...theoryEntry,
+    code: 'quiz',
+    View: () => <p>Quiz view</p>,
+    AnswerResult,
+  } as AnyItemTypeEntry
+}
+
+function quizLesson(count = 3) {
+  return () =>
+    Response.json({
+      id: '5',
+      title: 'Greetings',
+      parts: [
+        {
+          id: 'p1',
+          title: 'Quiz part',
+          items: Array.from({ length: count }, (_, at) => ({
+            id: `q${at + 1}`,
+            type: 'quiz',
+            title: `Quiz ${at + 1}`,
+            content: {},
+          })),
+        },
+      ],
+    })
+}
+
+test('[web-student-content/R5-S1] The three results are an icon and a word', async () => {
+  // given three stored answers of an answerable type, one of each result
+  const type = answerable(() => null)
+  const stored = () =>
+    Response.json([
+      entryOf('q1', { result: 'correct' }),
+      entryOf('q2', { result: 'wrong' }),
+      entryOf('q3', { result: 'unchecked' }),
+    ])
+  for (const [language, bundle] of [
+    ['en', en],
+    ['ru', ru],
+  ] as const) {
+    await setUiLanguage(language)
+    backend(quizLesson(), { [ANSWERS]: stored })
+
+    // when
+    const { container, unmount } = open(fromLink, { types: [type] })
+    await screen.findByText('Quiz part')
+
+    // then each result is visible once, as an icon and a word, under its send row
+    const lines = [...container.querySelectorAll('form')].map(
+      (form) => form.querySelector('svg')?.parentElement?.textContent,
+    )
+    expect(lines).toEqual([
+      bundle.studentLesson.result.correct,
+      bundle.studentLesson.result.wrong,
+      bundle.studentLesson.result.unchecked,
+    ])
+    for (const word of Object.values(bundle.studentLesson.result)) {
+      expect(screen.getAllByText(word)).toHaveLength(1)
+    }
+    unmount()
+    cleanup()
+  }
+})
+
+test('[web-student-content/R5-S1] A result block follows the send row, with no second word of a unit row', async () => {
+  // given a gap-fill answer, correct, with its rows
+  backend(lesson, {
+    [ANSWERS]: () =>
+      Response.json([
+        entryOf('i3', {
+          result: 'correct',
+          answer: ['a', 'b'],
+          marks: ['correct', 'correct'],
+        }),
+      ]),
+  })
+
+  // when
+  const { container } = open()
+  await ready()
+
+  // then the item result word is visible once and the rows carry hidden words only
+  const form = container.querySelectorAll('form')[1]
+  const children = [...form.children].map((child) => child.tagName)
+  expect(children.indexOf('DIV')).toBeGreaterThan(-1)
+  expect(
+    within(form).getAllByText(en.studentLesson.result.correct, {
+      selector: 'span',
+    }).length,
+  ).toBeGreaterThanOrEqual(1)
+  const visible = within(form)
+    .getAllByText(en.studentLesson.result.correct)
+    .filter((node) => !node.closest('ol'))
+  expect(visible).toHaveLength(1)
+})
+
+test('[web-student-content/R5-S5] A changed item shows a note', async () => {
+  // given an entry of one gap with itemChanged, while the item now has two gaps
+  backend(lesson, {
+    [ANSWERS]: () =>
+      Response.json([
+        entryOf('i3', { itemChanged: true, answer: ['old'], marks: ['wrong'] }),
+        entryOf('i2', { itemChanged: true, answer: ['old'], marks: ['wrong'] }),
+      ]),
+  })
+
+  // when
+  const { container } = open()
+  await ready()
+
+  // then both runs show the note as a neutral status above the result block
+  const note = screen.getAllByText(en.studentLesson.itemChanged)
+  expect(note).toHaveLength(2)
+  expect(note[0].closest('[role="status"]')).toBeTruthy()
+  const [oneGap, twoGaps] = [...container.querySelectorAll('form')]
+
+  // and the two-gap item shows the item result alone and the stored answer fitted
+  expect(within(twoGaps).queryByRole('list')).toBeNull()
+  expect(within(twoGaps).getByText(en.studentLesson.result.wrong)).toBeTruthy()
+  expect(
+    (within(twoGaps).getAllByRole('textbox') as HTMLInputElement[]).map(
+      (input) => input.value,
+    ),
+  ).toEqual(['old', ''])
+
+  // and the one-gap item still lines up and shows its rows
+  expect(within(oneGap).getAllByRole('listitem')).toHaveLength(1)
+})
+
+test('[web-student-content/R5-S5] With itemChanged false no note is shown', async () => {
+  // given
+  backend(lesson, { [ANSWERS]: () => Response.json([entryOf('i2')]) })
+
+  // when
+  open()
+  await ready()
+
+  // then
+  expect(screen.queryByText(en.studentLesson.itemChanged)).toBeNull()
+})
+
+test('[web-student-content/R5-S6] The result belongs to the stored answer, not to what is typed', async () => {
+  // given the item of two gaps shown with its result
+  backend(lesson, {
+    [ANSWERS]: () =>
+      Response.json([
+        entryOf('i3', {
+          answer: ['cat', 'dog'],
+          marks: ['correct', 'wrong'],
+          acceptedAnswers: [
+            ['cat', 'kitty'],
+            ['mat', 'rug'],
+          ],
+        }),
+      ]),
+  })
+  const { container } = open()
+  await ready()
+  const form = container.querySelectorAll('form')[1]
+  const before = form.innerHTML
+  const status = within(form).getByRole('status')
+
+  // when "dogs" is typed into "Gap 2" without sending
+  const gap2 = within(form).getByRole('textbox', { name: 'Gap 2' })
+  fireEvent.change(gap2, { target: { value: 'dogs' } })
+
+  // then the rows keep the answers sent and the right answers, and the status stays empty
+  const rows = within(form).getAllByRole('listitem')
+  expect(rows[1].textContent).toContain('dog')
+  expect(rows[1].textContent).not.toContain('dogs')
+  expect(rows[1].textContent).toContain('mat or rug')
+  expect(status.textContent).toBe('')
+  expect(form.innerHTML.replace(/value="[^"]*"/g, '')).toBe(
+    before.replace(/value="[^"]*"/g, ''),
+  )
+})
+
+test('[web-student-content/R3-S4] An AnswerResult that throws drops only the per-unit result', async () => {
+  // given an answerable type whose AnswerResult throws, with a stored answer
+  const boom = 'a secret answer'
+  const type = answerable(() => {
+    throw new Error(boom)
+  })
+  backend(quizLesson(1), {
+    [ANSWERS]: () => Response.json([entryOf('q1', { answer: [boom] })]),
+  })
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+  // when
+  open(fromLink, { types: [type] })
+  await screen.findByText('Quiz part')
+
+  // then the View and the item result stay, the page is not empty
+  expect(screen.getByText('Quiz view')).toBeTruthy()
+  expect(screen.getByText(en.studentLesson.result.wrong)).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+    'Greetings',
+  )
+  expect(JSON.stringify(logged.mock.calls)).not.toContain(boom)
+  logged.mockRestore()
+})
+
+test('[web-student-content/R3-S14] A stored answer of an item of the lesson is shown', async () => {
+  // given an entry of an item of the lesson and a stray one
+  backend(lesson, {
+    [ANSWERS]: () =>
+      Response.json([entryOf('i2'), entryOf('nowhere', { result: 'correct' })]),
+  })
+
+  // when
+  open()
+  await ready()
+
+  // then the item's result is shown once and the stray entry shows nothing
+  const shown = (word: string) =>
+    screen.queryAllByText(word).filter((node) => !node.closest('ol'))
+  expect(shown(en.studentLesson.result.wrong)).toHaveLength(1)
+  expect(shown(en.studentLesson.result.correct)).toHaveLength(0)
 })

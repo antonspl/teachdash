@@ -15,6 +15,7 @@ const BUSY_KEYS = [
   'adminTeachers.busy.reactivate',
   'items.adding',
   'items.delete.confirming',
+  'studentLesson.sending',
 ]
 
 const enLeaves = new Map(leaves(en))

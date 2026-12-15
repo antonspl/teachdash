@@ -1,0 +1,23 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-group);
+}
+
+/* The button keeps its natural width from 64rem and fills the column below it. */
+.send {
+  display: flex;
+}
+
+@media (max-width: 63.999rem) {
+  .send {
+    display: grid;
+  }
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-group);
+  margin-block-start: calc(var(--space-block) - var(--space-group));
+}

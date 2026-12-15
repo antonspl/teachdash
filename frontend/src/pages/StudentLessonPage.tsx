@@ -18,11 +18,14 @@ import { listMyCourses, type StudentCourse } from '../api/studentCourses'
 import {
   getLesson,
   listAnswers,
+  submitAnswer,
+  type StoredAnswer,
   type LessonItem as LessonItemData,
   type StudentLessonView,
 } from '../api/studentLessons'
 import { entryFor, ItemTypesContext, type Lang } from '../items/registry'
 import { FrameBanner } from '../ui/AppFrame'
+import { AnswerFrame } from '../ui/AnswerFrame'
 import { BackLink } from '../ui/BackLink'
 import { ErrorWithRetry } from '../ui/ErrorWithRetry'
 import { ItemBoundary } from '../ui/ItemBoundary'
@@ -57,7 +60,12 @@ export function StudentLessonPage() {
 
 type Loaded =
   | { status: 'loading' }
-  | { status: 'ready'; lesson: StudentLessonView }
+  | {
+      status: 'ready'
+      lesson: StudentLessonView
+      // The stored answers by item id; empty when their read failed (held frames: task 4.2).
+      answers: ReadonlyMap<string, StoredAnswer>
+    }
   | { status: 'notFound' }
   | { status: 'failed' }
 
@@ -115,7 +123,15 @@ function Lesson({
       } else if (lesson.status === 'rejected') {
         setLoaded({ status: 'failed' })
       } else {
-        setLoaded({ status: 'ready', lesson: lesson.value })
+        setLoaded({
+          status: 'ready',
+          lesson: lesson.value,
+          answers: new Map(
+            answers.status === 'fulfilled'
+              ? answers.value.map((answer) => [answer.itemId, answer])
+              : [],
+          ),
+        })
       }
       setRetrying(false)
       setSettled(
@@ -167,19 +183,35 @@ function Lesson({
           ? loaded.lesson.title
           : t('parts.pageTitleFallback')))
 
-  function renderItem(item: LessonItemData) {
+  function renderItem(
+    item: LessonItemData,
+    answers: ReadonlyMap<string, StoredAnswer>,
+  ) {
     const entry = entryFor(item.type, types)
     const unsupported = <Text>{t('studentLesson.unsupported')}</Text>
     return (
       <LessonItem key={item.id} title={item.title}>
         {entry ? (
-          // The answer frame of tasks 4.1 to 4.3 wraps an entry that has an `AnswerResult`
-          // here; until then every entry is shown as its preview.
+          // An entry with an `AnswerResult` is answerable: its form is the answer frame.
           <ItemBoundary
             resetKeys={[item.id, item.content]}
             fallback={unsupported}
           >
-            <entry.View content={item.content} lang={lang} />
+            {entry.AnswerResult ? (
+              <AnswerFrame
+                entry={entry}
+                itemId={item.id}
+                content={item.content}
+                lang={lang}
+                stored={answers.get(item.id)}
+                send={(itemId, body) =>
+                  submitAnswer(courseId, lessonId, itemId, body)
+                }
+                reread={() => listAnswers(courseId, lessonId)}
+              />
+            ) : (
+              <entry.View content={item.content} lang={lang} />
+            )}
           </ItemBoundary>
         ) : (
           unsupported
@@ -243,7 +275,7 @@ function Lesson({
               {part.items.length === 0 ? (
                 <Text>{t('studentLesson.partEmpty')}</Text>
               ) : (
-                part.items.map(renderItem)
+                part.items.map((item) => renderItem(item, loaded.answers))
               )}
             </Section>
           ))
