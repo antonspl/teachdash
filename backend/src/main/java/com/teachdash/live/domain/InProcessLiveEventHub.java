@@ -276,16 +276,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	@Override
 	public void answerReset(UUID studentId, UUID lessonId, UUID itemId) {
-		ThreadPoolTaskScheduler current = scheduler;
-		if (current == null || generation.stopped.get()) {
-			return;
-		}
-		try {
-			current.execute(() -> dropDraft(studentId, lessonId, itemId));
-		}
-		catch (RejectedExecutionException e) {
-			log.debug("Live draft drop dropped for lesson {}: the hub is stopped", lessonId);
-		}
+		dispatch(() -> dropDraft(studentId, lessonId, itemId));
 	}
 
 	/** The student's answer was stored or deleted: the draft of the item is dropped and the teacher told. */
@@ -305,7 +296,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	@Override
 	public void answerUpdated(UUID studentId, UUID lessonId, UUID itemId) {
-		scheduler.execute(() -> {
+		dispatch(() -> {
 			try {
 				Instant cutoff = clock.instant().minus(properties.maxDuration());
 				liveSessions.findActiveSessionIdForParticipant(studentId, lessonId, cutoff)
@@ -333,30 +324,21 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	/** A change still queued when its draft is dropped is not sent: the drop has sent its own event. */
 	private void sendDraftEvent(UUID sessionId, UUID studentId, UUID itemId, boolean onlyIfHeld) {
-		ThreadPoolTaskScheduler current = scheduler;
-		if (current == null || generation.stopped.get()) {
-			return;
-		}
-		try {
-			current.execute(() -> {
-				try {
-					Runnable send = () -> publish(sessionId, Audience.TEACHERS, "draft-changed",
-							new LiveDraftChanged(studentId, itemId));
-					if (onlyIfHeld) {
-						drafts.ifHeld(sessionId, studentId, itemId, send);
-					}
-					else {
-						send.run();
-					}
+		dispatch(() -> {
+			try {
+				Runnable send = () -> publish(sessionId, Audience.TEACHERS, "draft-changed",
+						new LiveDraftChanged(studentId, itemId));
+				if (onlyIfHeld) {
+					drafts.ifHeld(sessionId, studentId, itemId, send);
 				}
-				catch (Exception e) {
-					log.warn("Live draft event failed for session {}: {}", sessionId, e.getClass().getSimpleName());
+				else {
+					send.run();
 				}
-			});
-		}
-		catch (RejectedExecutionException e) {
-			log.debug("Live draft event dropped for session {}: the hub is stopped", sessionId);
-		}
+			}
+			catch (Exception e) {
+				log.warn("Live draft event failed for session {}: {}", sessionId, e.getClass().getSimpleName());
+			}
+		});
 	}
 
 	@Override
