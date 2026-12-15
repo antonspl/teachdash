@@ -459,6 +459,9 @@ class LivePresenceEventApiTest extends LiveEventApiTest {
 		studentRead = annaClient.get(STUDENT_PRESENCE);
 		Watcher again = watch(annaClient, STUDENT_EVENTS);
 		reopened = teacherClient.get(teacherPresence(session));
+		Watcher witness = watch(teacherClient, teacherEvents(session));
+		witness.tick();
+		again.tick();
 
 		// then at the stop the per-user counts are cleared and no presence-changed event is created
 		assertEquals(List.of(0, 0), counts);
@@ -474,6 +477,10 @@ class LivePresenceEventApiTest extends LiveEventApiTest {
 		// and when "Anna" opens a stream again the teacher read shows her true
 		reopened.then().statusCode(200);
 		assertEquals(true, json(reopened).get("participants").get(0).get("connected").asBoolean());
+		// and a tick after the restart sends no offline event from the stop: only the reconnect of the teacher is seen
+		assertEquals(List.of(), witness.presence());
+		assertEquals(List.of(true), again.teacherPresenceFlags());
+		witness.close();
 		again.close();
 	}
 
@@ -511,6 +518,7 @@ class LivePresenceEventApiTest extends LiveEventApiTest {
 		List<Boolean> afterSecond = annaStream.teacherPresenceFlags();
 		// then the teacher opens her stream again, closes it, the hub has seen that close, and a read follows after the clock is advanced by 5 s with a tick
 		Watcher second = watch(teacherClient, teacherEvents(session));
+		second.tick();
 		second.close();
 		awaitOpenStreams(teacher, 0);
 		testClock().advance(Duration.ofSeconds(5));
