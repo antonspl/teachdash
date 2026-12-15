@@ -60,6 +60,21 @@ public final class LogCapture implements AutoCloseable {
 				.toList();
 	}
 
+	/** The formatted messages and stack traces of the error events logged by a class whose name ends with the suffix. */
+	public String errorText(String loggerNameSuffix) {
+		StringBuilder text = new StringBuilder();
+		for (ILoggingEvent event : List.copyOf(appender.list)) {
+			if (event.getLevel() != Level.ERROR || !event.getLoggerName().endsWith(loggerNameSuffix)) {
+				continue;
+			}
+			text.append(event.getFormattedMessage()).append('\n');
+			if (event.getThrowableProxy() != null) {
+				text.append(ThrowableProxyUtil.asString(event.getThrowableProxy())).append('\n');
+			}
+		}
+		return text.toString();
+	}
+
 	@Override
 	public void close() {
 		root.detachAppender(appender);
