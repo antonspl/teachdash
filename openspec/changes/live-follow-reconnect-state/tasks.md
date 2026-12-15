@@ -10,8 +10,8 @@
 
 ## 3. Backend
 
-- [ ] 3.1 In `InProcessLiveEventHub.stateChanged`, after the `synchronized (last)` block (also on the early return when the state is equal), go round again with the current `LastSent` when `lastSent.get(sessionId)` (never `lastSentOfOpen`) is not the one used, as a retry pass that publishes what it reads to the streams whose first state is read without the equality skip, and return when it is null (design decisions 2 to 4). Correct the javadoc of `publishStateChanged` (design decision 6). Done when R8-S8 passes.
-- [ ] 3.2 Full backend test suite is green; `./gradlew spotlessApply` has been run; no new log call.
+- [x] 3.1 In `InProcessLiveEventHub.stateChanged`, after the `synchronized (last)` block (also on the early return when the state is equal), go round again with the current `LastSent` when `lastSent.get(sessionId)` (never `lastSentOfOpen`) is not the one used, as a retry pass that publishes what it reads to the streams whose first state is read without the equality skip, and return when it is null (design decisions 2 to 4). Correct the javadoc of `publishStateChanged` (design decision 6). Done when R8-S8 passes.
+- [x] 3.2 Full backend test suite is green; `./gradlew spotlessApply` has been run; no new log call.
 
 ## Workflow follow-up
 
