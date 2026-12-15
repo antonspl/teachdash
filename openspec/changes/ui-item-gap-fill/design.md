@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md for the motivation and the decisions (D1-D27, decided by the main agent on the engineer's delegation). On `main` the registry holds Theory only (`ITEM_TYPES = [theoryEntry]` in `frontend/src/items/registry.ts`); `EditorProps` has `payload`, `onChange`, `errors`, `lang` and `onBusy`; `ItemForm` in `ui/EditorPane.tsx` submits to `onSave`, which sends `draft.payload` as it is, and no client check exists (`pages/saveErrors.ts`). #578 added the draft flow (R15-R17) and the count rule for a payload error that fewer controls show than keys (R7-S14). The backend type `gap-fill` is done (`item-gap-fill`): payload `{segments: [{type: "text", text} | {type: "gap", answers}]}`, limits 51 segments, 25 gaps, text 500, answer 100, 5 answers, errors at `payload.segments[i]...` (brackets for indexes).
+See proposal.md for the motivation and the decisions (D1-D28, decided by the main agent on the engineer's delegation). On `main` the registry holds Theory only (`ITEM_TYPES = [theoryEntry]` in `frontend/src/items/registry.ts`); `EditorProps` has `payload`, `onChange`, `errors`, `lang` and `onBusy`; `ItemForm` in `ui/EditorPane.tsx` submits to `onSave`, which sends `draft.payload` as it is, and no client check exists (`pages/saveErrors.ts`). #578 added the draft flow (R15-R17) and the count rule for a payload error that fewer controls show than keys (R7-S14). The backend type `gap-fill` is done (`item-gap-fill`): payload `{segments: [{type: "text", text} | {type: "gap", answers}]}`, limits 51 segments, 25 gaps, text 500, answer 100, 5 answers, errors at `payload.segments[i]...` (brackets for indexes).
 
 ## Goals / Non-Goals
 
@@ -115,7 +115,7 @@ All new copy is neutral, sentence case, without "please"; the ru strings use the
 | `errors.answerTooLong` | An answer in gap {{number}} “{{snippet}}” is longer than {{max}} characters. | Ответ в пропуске {{number}} «{{snippet}}» длиннее {{max}} символов. |
 | `errors.textTooLong` | The text before gap {{number}} is longer than {{max}} characters. Add a gap or shorten it. | Текст перед пропуском {{number}} длиннее {{max}} символов. Добавьте пропуск или сократите текст. |
 | `errors.textTooLongLast` | The text after the last gap is longer than {{max}} characters. Add a gap or shorten it. | Текст после последнего пропуска длиннее {{max}} символов. Добавьте пропуск или сократите текст. |
-| `errors.textTooLongNoGap` | The text is longer than {{max}} characters. | Текст длиннее {{max}} символов. |
+| `errors.textTooLongNoGap` | The text is longer than {{max}} characters. Add a gap or shorten it. | Текст длиннее {{max}} символов. Добавьте пропуск или сократите текст. |
 
 The `errors.*` keys sit under `items.gapFill.errors`. A code with no message falls back to `fieldErrors.<code>` as Theory does. In ru a number goes through `Intl.NumberFormat` and U+00A0 stands before a unit. The snippet is the teacher's text in a UI sentence, a plain interpolation (no own `lang` span). Reused: `items.editor.preview.empty`, `items.draft.*`, the footer notes and the Discard dialog.
 
@@ -188,7 +188,7 @@ Desktop-chromium 1280x800, `en`, the real stack or a fixture build, whichever th
 2. S2 `gap-fill-saved-preview`: a saved item with two gaps selected (the outline row, the text area text, the preview with two inputs, one typed). Shows the main saved state and the row next to a Theory row.
 3. S3 `gap-fill-errors`: after a Save whose 400 holds three errors (an empty answer, a repeated answer and more than five answers, three payload keys): the danger border, the error list and the mixed-case banner. The one full screen for the error look of a real draft type (PR #687). (The research listed an unclosed gap among the three; a syntax error stops the Save before any request, so it never comes together with backend errors, and C1 shows it instead.)
 
-Element crops (8, 1x):
+Element crops (9, 1x):
 
 4. C1 `error-list`: the text area, the hint and a list of two syntax errors (an unclosed gap and a stray `]`, one payload key, so no banner): the look of field errors (border, icon, text).
 5. C2 `preview-inputs`: the preview box with a focused input and a typed one (the focus ring on the sunken fill, the input edge).
@@ -198,3 +198,4 @@ Element crops (8, 1x):
 9. C6 `preview-no-gap`: the box with a text that has no gap and so no input (R11-S2).
 10. C7 `textarea-focus`: the text area with the global focus ring (`--focus-offset`) and the hint under it, no error.
 11. C8 `preview-gap-edges`: the box of a text that starts with a gap and ends with a gap (R9-S1, a gap first and last).
+12. C9 `preview-inputs-hover`: the preview box with an input under the pointer (the hover border step, added in fix round 1, 8e6d3d01).
