@@ -12,7 +12,7 @@ See proposal.md for the motivation and the decisions (E1-E2 the engineer's, M1-M
 ## Decisions
 
 1. **A shared `ui/SkipLink.tsx` (M3).** An `<a>` with `href="#<id>"` (a native link, so it is in the links list of a screen reader). `onClick` calls `preventDefault` and focuses the element with that id, so the address gets no hash and the router is not reached; Enter and a mouse click behave the same. The prop is the target id. The component has its own CSS module and never takes a `className` (pages set none). `AppFrame`'s link stays as it is.
-2. **Target (M4).** `EditorHead`'s `h2` gets an `id` from one constant exported by `ui/EditorPane.tsx`. Focus goes through the existing `editorHeading` ref so the handler and the other focus paths of #119 share one target. Activating a link only calls `focus()`: `ask` and `leaveItem` are reached only from row presses, "Add item", back and the rail, so no unsaved-changes dialog and no navigation.
+2. **Target (M4).** `EditorHead`'s `h2` gets an `id` from one constant exported by `ui/EditorPane.tsx`. The link focuses the element with that exported id (the head `h2`, `tabindex="-1"`), found by `getElementById`, so the handler and the other focus paths of #119 share one target. Activating a link only calls `focus()`: `ask` and `leaveItem` are reached only from row presses, "Add item", back and the rail, so no unsaved-changes dialog and no navigation.
 3. **Two call sites (M1).** The first `SkipLink` and its `position: relative` wrapper live in `ui/PartOutline.tsx` (`PartList` takes a `before` slot, rendered always; LessonPage passes the link or nothing), not in `LessonPage`: a conditional wrapper there remounted every row and broke the R1-S15 tests (M13). The link is rendered directly before the list, so it is the first tab stop of the outline and precedes every part's head and rows. The second is rendered inside the selected row's `li`, after the row's `button`: `ItemRows` takes a slot (a prop) that it renders there for the selected row only. The row stays one `button` with no button inside (R1-S1); the link is a sibling in the `li`, not part of the row's accessible name.
 4. **Shown when (M5).** Both links render only when `wide && editorView.kind === 'item'` (`LessonPage.tsx`, the same conditions that show the head: the gone state included). `editorView` is `loading` or `prompt` otherwise, and the pane is not rendered when the item is not found or below 64rem. The second link also needs the selected row to be listed.
 5. **Look (M2).** Both links are hidden with the visually-hidden rule (the CSS is copied per component, as `Content.module.css` and `DataTable.module.css` do) and on `:focus` become an overlay: `position: absolute`, so no element moves. No transition (reduced motion). No new token.
@@ -21,7 +21,7 @@ See proposal.md for the motivation and the decisions (E1-E2 the engineer's, M1-M
 ## Risks / Trade-offs
 
 - **A focused link unmounts** (the item is deleted in another tab, a part is found gone (R1-S39), the window crosses 64rem): focus falls to `<body>`. Accepted (M7); nothing was pressed, so the page rule about a pressed control does not apply. Live-check item 3 records where focus goes. Fallback if wanted: the first row of the former selection's part.
-- **The overlay covers text while focused.** The first link covers the first part head's name, the second covers the start of what follows the selected row. The cover lasts only while Tab rests on the link; the next Tab clears it. Accepted.
+- **The overlay covers text while focused.** The first link covers the first part head's name, the second covers the start of what follows the selected row. In `ru` the focused first link also covers the first letter of the part head's "Удалить" (visual-reviewer-1 F2). The cover lasts only while Tab rests on the link; the next Tab clears it. Accepted.
 - **Screen-reader lists.** Both links are named alike and appear in the links list; the second one is inside the list item of the selected row. Accepted: they go to the same place from two positions.
 - **The global skip link and this one are two implementations.** Accepted (M3); sharing them is not planned.
 - **Browsers that skip links on Tab** (Safari without the Option setting): the keyboard test is the live check (item 7); no workaround.
@@ -148,7 +148,7 @@ Desktop 1280x800, `en`:
 1. Full: the lesson page, an item selected, focus on the first skip link (keyboard Tab), the link over the first part's head. Reason: the first new look in context.
 2. Full: the same page with the focus on the second link right after the selected row (Tab from the focused row), the link over what follows the row. Reason: the second placement and its overlay.
 3. Full: the same page after Enter on a link (keyboard run), focus on the editor head's title with its ring, no link visible. Reason: the target and the hidden state in one shot; no separate "before" is needed because the resting look does not change.
-4. Element crop, 2x: the focused first link at the outline top. Reason: edge, ring and padding legible.
-5. Element crop, 2x: the focused second link under the selected row. Reason: the overlay over the next row legible.
+4. Element crop (1x, `zshots.md`): the focused first link at the outline top. Reason: edge, ring and padding legible.
+5. Element crop (1x, `zshots.md`): the focused second link under the selected row. Reason: the overlay over the next row legible.
 
 Phone width and `ru` are not shot: the Playwright runs of R14-S6 and R14-S8 and live-check items 2 and 3 cover them.
