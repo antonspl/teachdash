@@ -50,4 +50,7 @@ public interface LiveEventHub {
 
 	/** On the hub executor: sends ended to every stream of the session, then completes them. */
 	void sessionEnded(UUID sessionId, Instant endedAt);
+
+	/** The number of open streams of the user; the tests wait on it until the hub has seen a stream close. */
+	int openStreams(UUID userId);
 }

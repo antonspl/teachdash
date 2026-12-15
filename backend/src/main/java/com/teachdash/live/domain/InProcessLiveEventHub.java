@@ -316,6 +316,12 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		}
 	}
 
+	@Override
+	public int openStreams(UUID userId) {
+		Slots current = slots.get(userId);
+		return current == null ? 0 : current.count;
+	}
+
 	private void unreserve(UUID userId) {
 		slots.compute(userId, (id, current) -> {
 			if (current == null || current.count <= 1) {
