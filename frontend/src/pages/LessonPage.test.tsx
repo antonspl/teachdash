@@ -29,6 +29,13 @@ import {
 } from '../items/registry'
 import { theoryEntry } from '../items/theory/entry'
 
+// jsdom has no layout: the profile menu's placement would find its opener off screen and close
+// it at once (as in frame.test.tsx); R17-S5 opens that menu.
+vi.mock('../ui/overlayPosition', async (importActual) => ({
+  ...(await importActual<typeof import('../ui/overlayPosition')>()),
+  watchOverlayPosition: () => () => {},
+}))
+
 const fetchMock = vi.fn()
 const scrollIntoView = vi.fn()
 
@@ -3613,4 +3620,691 @@ test('[web-content-items/R16-S13] A 404 where the part still exists shows the ge
   // and the next Save removes the banner and sends the request again
   fireEvent.click(saveBtn())
   await waitFor(() => expect(bodies('POST')).toHaveLength(2))
+})
+
+// Discarding a draft and leaving it (web-content-items R17).
+const asked = () =>
+  within(screen.getByRole('dialog')).getByRole('heading', {
+    name: en.items.discard.title,
+  })
+const answerAsk = (name: string) =>
+  fireEvent.click(
+    within(screen.getByRole('dialog')).getByRole('button', { name }),
+  )
+const noQuestion = () =>
+  waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+const backButton = () => screen.getByRole('button', { name: 'Back: Greetings' })
+const draftPhone = async () => {
+  setViewport(360)
+  draftBackend()
+  openDraftPage()
+  await rowsOfPart('Vocabulary')
+  fireEvent.click(addItem('Vocabulary'))
+  fireEvent.click(pickerEntry(/Stub draft/))
+  await screen.findByRole('button', { name: 'Back: Greetings' })
+  await waitFor(() => expect(document.activeElement).toBe(titleField()))
+}
+
+test('[web-content-items/R17-S1] Discard drops an untouched draft at once', async () => {
+  // given the draft open and untouched at 80rem and wider
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  expect(discardBtn().disabled).toBe(false)
+  expect(footerNote().textContent).toBe('Not saved yet')
+  const sent = requests()
+
+  // when the teacher presses "Discard"
+  fireEvent.click(discardBtn())
+
+  // then no dialog opens and no request is sent, the draft and its row are gone, ?item is
+  // removed by replacing the entry, and the pane shows the prompt
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await waitFor(() => expect(draftRows()).toHaveLength(0))
+  expect(requests()).toBe(sent)
+  await waitFor(() => expect(seen.location?.search).toBe(''))
+  expect(seen.navigation).toBe('REPLACE')
+  expect(await screen.findByText(en.items.editor.empty)).toBeTruthy()
+  expect(await rowsOfPart('Vocabulary')).toHaveLength(2)
+
+  // and focus is on the "Add item" of the draft's part, whose head stays shown, and the tree
+  // marks no part
+  await waitFor(() =>
+    expect(document.activeElement).toBe(addItem('Vocabulary')),
+  )
+  expect(shownHeads()).toContain('Vocabulary')
+  expect(shownHeads()).not.toContain('Dialogues')
+  expect(tree().querySelectorAll('[aria-current="true"]')).toHaveLength(0)
+
+  // and in a second run at 360 CSS px the outline is shown with focus on that "Add item"
+  cleanup()
+  fetchMock.mockReset()
+  await draftPhone()
+  expect(discardBtn().disabled).toBe(false)
+  const phoneSent = requests()
+  fireEvent.click(discardBtn())
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await screen.findByRole('list', { name: en.parts.listLabel })
+  expect(requests()).toBe(phoneSent)
+  expect(seen.location?.search).toBe('')
+  expect(draftRows()).toHaveLength(0)
+  await waitFor(() =>
+    expect(document.activeElement).toBe(addItem('Vocabulary')),
+  )
+})
+
+test('[web-content-items/R17-S2] Discard of an edited draft asks first', async () => {
+  for (const run of ['title', 'editor', 'emptied', 'ru']) {
+    // given the draft with its Title typed (the Editor's input, the title typed and emptied)
+    const text = run === 'ru' ? ru : en
+    draftBackend()
+    openDraftPage()
+    await pickDraft('Vocabulary')
+    if (run === 'editor') {
+      fireEvent.change(valueField(), { target: { value: 'typed' } })
+    } else {
+      fireEvent.change(titleField(), { target: { value: 'Intro' } })
+    }
+    if (run === 'emptied') {
+      fireEvent.change(titleField(), { target: { value: '' } })
+      // then the draft counts as untouched: "Discard" drops it at once
+      fireEvent.click(discardBtn())
+      expect(screen.queryByRole('dialog')).toBeNull()
+      await waitFor(() => expect(draftRows()).toHaveLength(0))
+      cleanup()
+      fetchMock.mockReset()
+      continue
+    }
+    if (run === 'ru') await act(() => i18next.changeLanguage('ru'))
+    const sent = requests()
+
+    // when the teacher presses "Discard", activates "Keep editing", presses "Discard" again
+    // and activates "Discard changes"
+    fireEvent.click(discardBtn())
+
+    // then the first press opens the "Discard changes?" dialog with no request sent
+    expect(
+      within(await screen.findByRole('dialog')).getByRole('heading', {
+        name: text.items.discard.title,
+      }),
+    ).toBeTruthy()
+    expect(requests()).toBe(sent)
+
+    // and "Keep editing" closes it with the typed values kept, the note and focus on "Discard"
+    answerAsk(text.items.discard.cancel)
+    await noQuestion()
+    expect(titleField().value).toBe(run === 'editor' ? '' : 'Intro')
+    expect(valueField().value).toBe(run === 'editor' ? 'typed' : '')
+    expect(footerNote().textContent).toBe(text.items.draft.notSaved)
+    await waitFor(() => expect(document.activeElement).toBe(discardBtn()))
+
+    // and Escape closes it the same way
+    fireEvent.click(discardBtn())
+    const dialog = await screen.findByRole('dialog')
+    fireEvent(dialog, new Event('cancel', { cancelable: true }))
+    await noQuestion()
+    expect(draftRows()).toHaveLength(1)
+    await waitFor(() => expect(document.activeElement).toBe(discardBtn()))
+
+    // and "Discard changes" removes the draft and its row, with focus on the part's "Add item"
+    fireEvent.click(discardBtn())
+    await screen.findByRole('dialog')
+    answerAsk(text.items.discard.confirm)
+    await noQuestion()
+    await waitFor(() => expect(draftRows()).toHaveLength(0))
+    await waitFor(() => expect(seen.location?.search).toBe(''))
+    expect(requests()).toBe(sent)
+    await waitFor(() => {
+      const active = document.activeElement as HTMLElement
+      expect(active.textContent).toBe(text.items.add)
+      expect(active.closest('li')?.querySelector('h2')?.textContent).toBe(
+        'Vocabulary',
+      )
+    })
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-items/R17-S3] Choosing another row asks first when the draft is edited', async () => {
+  // given the rows A and B of "Vocabulary" and an edited draft open in it
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fillDraft()
+  const rowB = (await rowsOfPart('Vocabulary'))[1]
+
+  // when the teacher presses the row of B
+  fireEvent.click(rowB)
+
+  // then the dialog opens with ?item still new, and "Keep editing" keeps the draft with
+  // focus on the row of B
+  await screen.findByRole('dialog')
+  asked()
+  expect(seen.location?.search).toBe('?item=new')
+  answerAsk(en.items.discard.cancel)
+  await noQuestion()
+  expect(draftRows()).toHaveLength(1)
+  expect(titleField().value).toBe('Intro')
+  await waitFor(() => expect(document.activeElement).toBe(rowB))
+
+  // and after "Discard changes" B is selected with focus on its row, the draft and its row gone
+  fireEvent.click(rowB)
+  await screen.findByRole('dialog')
+  answerAsk(en.items.discard.confirm)
+  await noQuestion()
+  await waitFor(() => expect(seen.location?.search).toBe('?item=i2'))
+  expect(draftRows()).toHaveLength(0)
+  await waitFor(() => expect(document.activeElement).toBe(rowB))
+  expect(rowB.getAttribute('aria-current')).toBe('true')
+  cleanup()
+  fetchMock.mockReset()
+
+  // and in a second run an untouched draft: the press selects B at once, no dialog
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fireEvent.click((await rowsOfPart('Vocabulary'))[1])
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await waitFor(() => expect(seen.location?.search).toBe('?item=i2'))
+  expect(draftRows()).toHaveLength(0)
+  cleanup()
+  fetchMock.mockReset()
+
+  // and a press on the draft's own row opens no dialog and keeps the draft
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fillDraft()
+  fireEvent.click(screen.getByRole('button', { name: /^Stub, Not saved yet/ }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(draftRows()).toHaveLength(1)
+  expect(seen.location?.search).toBe('?item=new')
+})
+
+test('[web-content-items/R17-S4] "Add item" asks first when the draft is edited, as for a saved item', async () => {
+  // given an edited draft open in "Vocabulary" and no picker open
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fillDraft()
+  const sent = requests()
+
+  // when the teacher presses "Add item"
+  fireEvent.click(addItem('Vocabulary'))
+
+  // then the dialog opens and no picker, aria-expanded stays false and nothing is sent
+  await screen.findByRole('dialog')
+  asked()
+  expect(screen.queryByRole('list', { name: en.items.picker.label })).toBeNull()
+  expect(addItem('Vocabulary').getAttribute('aria-expanded')).toBe('false')
+  expect(requests()).toBe(sent)
+
+  // and "Keep editing" closes it with the draft kept and focus on that "Add item"
+  answerAsk(en.items.discard.cancel)
+  await noQuestion()
+  expect(draftRows()).toHaveLength(1)
+  expect(titleField().value).toBe('Intro')
+  await waitFor(() =>
+    expect(document.activeElement).toBe(addItem('Vocabulary')),
+  )
+
+  // and "Discard changes" drops the draft and its row, removes ?item by replacing the entry
+  // and opens the picker, and the pick opens a new draft
+  fireEvent.click(addItem('Vocabulary'))
+  await screen.findByRole('dialog')
+  answerAsk(en.items.discard.confirm)
+  await noQuestion()
+  await screen.findByRole('list', { name: en.items.picker.label })
+  expect(draftRows()).toHaveLength(0)
+  expect(seen.location?.search).toBe('')
+  expect(seen.navigation).toBe('REPLACE')
+  fireEvent.click(pickerEntry(/Stub draft/))
+  await waitFor(() => expect(draftRows()).toHaveLength(1))
+  expect(seen.location?.search).toBe('?item=new')
+  expect(titleField().value).toBe('')
+  expect(requests()).toBe(sent)
+  cleanup()
+  fetchMock.mockReset()
+
+  // and in a second run an untouched draft: the picker opens at once, Escape closes it with
+  // the draft kept, and the pick of a type drops the draft silently
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fireEvent.click(addItem('Vocabulary'))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await screen.findByRole('list', { name: en.items.picker.label })
+  fireEvent.keyDown(addItem('Vocabulary'), { key: 'Escape' })
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('list', { name: en.items.picker.label }),
+    ).toBeNull(),
+  )
+  expect(draftRows()).toHaveLength(1)
+  fireEvent.click(addItem('Dialogues'))
+  fireEvent.click(pickerEntry(/Stub draft/))
+  await waitFor(() =>
+    expect(
+      within(partItem('Dialogues')).getAllByRole('button', {
+        name: /Stub, Not saved yet/,
+      }),
+    ).toHaveLength(1),
+  )
+  expect(draftRows()).toHaveLength(1)
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+// The profile menu opened once: a menu left open by "Keep editing" stays open.
+function openProfileMenu() {
+  const button = screen.getByRole('button', { name: en.header.profile })
+  if (button.getAttribute('aria-expanded') !== 'true') fireEvent.click(button)
+}
+
+test('[web-content-items/R17-S5] Links, the profile menu and "Log out" ask first when the draft is edited', async () => {
+  const exits = [
+    {
+      name: 'tree link',
+      wide: true,
+      press: () =>
+        fireEvent.click(
+          within(tree()).getByRole('link', { name: 'At the market' }),
+        ),
+      opener: () => within(tree()).getByRole('link', { name: 'At the market' }),
+    },
+    {
+      name: 'rail link',
+      wide: true,
+      press: () =>
+        fireEvent.click(
+          within(
+            screen.getByRole('navigation', { name: en.rail.label }),
+          ).getByRole('link', { name: en.rail.courses }),
+        ),
+      opener: () =>
+        within(
+          screen.getByRole('navigation', { name: en.rail.label }),
+        ).getByRole('link', { name: en.rail.courses }),
+    },
+    {
+      name: 'Profile',
+      wide: true,
+      press: () => {
+        openProfileMenu()
+        fireEvent.click(
+          screen.getByRole('menuitem', { name: en.header.profile }),
+        )
+      },
+      opener: () => screen.getByRole('button', { name: en.header.profile }),
+    },
+    {
+      name: 'Log out',
+      wide: true,
+      press: () => {
+        openProfileMenu()
+        fireEvent.click(
+          screen.getByRole('menuitem', { name: en.header.logout }),
+        )
+      },
+      opener: () => screen.getByRole('button', { name: en.header.profile }),
+    },
+    {
+      name: 'tab bar link (360 px)',
+      wide: false,
+      press: () =>
+        fireEvent.click(
+          within(
+            screen.getByRole('navigation', { name: en.rail.label }),
+          ).getByRole('link', { name: en.rail.courses }),
+        ),
+      opener: () =>
+        within(
+          screen.getByRole('navigation', { name: en.rail.label }),
+        ).getByRole('link', { name: en.rail.courses }),
+    },
+  ]
+  for (const exit of exits) {
+    // given an edited draft open
+    draftBackend({ 'teacher/courses': () => json([]) })
+    if (exit.wide) {
+      openDraftPage()
+      await pickDraft('Vocabulary')
+    } else {
+      await draftPhone()
+    }
+    fillDraft()
+    const before = seen.location?.pathname
+    const sent = requests()
+
+    // when the teacher activates the control
+    exit.press()
+
+    // then the dialog opens with the address unchanged and no request, and "Keep editing"
+    // closes it with the draft kept and focus on the control
+    await screen.findByRole('dialog')
+    asked()
+    expect(seen.location?.pathname, exit.name).toBe(before)
+    expect(seen.location?.search).toBe('?item=new')
+    expect(requests(), exit.name).toBe(sent)
+    answerAsk(en.items.discard.cancel)
+    await noQuestion()
+    expect(titleField().value).toBe('Intro')
+    await waitFor(() =>
+      expect(document.activeElement, exit.name).toBe(exit.opener()),
+    )
+
+    // and the same again with "Discard changes" lets the link, the page or the logout go on
+    if (exit.name === 'Log out') {
+      routeMethod('POST', () => new Response(null, { status: 204 }))
+    }
+    exit.press()
+    await screen.findByRole('dialog')
+    answerAsk(en.items.discard.confirm)
+    await noQuestion()
+    if (exit.name === 'Log out') {
+      await waitFor(() => expect(writes()).toContain('POST auth/logout'))
+    } else {
+      await waitFor(() => expect(seen.location?.pathname).not.toBe(before))
+    }
+    cleanup()
+    fetchMock.mockReset()
+  }
+
+  // and a Cmd-click on a link, a language choice and a tree link of the same lesson ask nothing
+  setViewport(1280)
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fillDraft()
+  fireEvent.click(within(tree()).getByRole('link', { name: 'At the market' }), {
+    metaKey: true,
+  })
+  fireEvent.click(
+    within(screen.getByRole('navigation', { name: en.rail.label })).getByRole(
+      'link',
+      { name: en.rail.courses },
+    ),
+    { ctrlKey: true },
+  )
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(draftRows()).toHaveLength(1)
+  cleanup()
+  fetchMock.mockReset()
+
+  // and with an untouched draft none of these asks
+  draftBackend({ 'teacher/courses': () => json([]) })
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fireEvent.click(within(tree()).getByRole('link', { name: 'At the market' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await waitFor(() =>
+    expect(seen.location?.pathname).toBe('/teacher/courses/c1/lessons/l2'),
+  )
+})
+
+test('[web-content-items/R17-S6] Closing or reloading the tab asks only while the draft is edited', async () => {
+  const unload = () => {
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+
+  // given an edited draft open
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  expect(unload()).toBe(false)
+  fillDraft()
+
+  // when the tab is closed or reloaded, the page cancels the event and shows no dialog of
+  // its own
+  expect(unload()).toBe(true)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  cleanup()
+  fetchMock.mockReset()
+
+  // and in a third run a draft whose Save answered 201 asks nothing
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fillDraft()
+  answerPosts(() => json(createdDraft(), 201))
+  fireEvent.click(saveBtn())
+  await waitFor(() => expect(seen.location?.search).toBe('?item=n1'))
+  await waitFor(() => expect(footerNote().textContent).not.toBe(''))
+  expect(unload()).toBe(false)
+})
+
+test('[web-content-items/R17-S7] The phone back button asks when the draft is edited and drops the draft', async () => {
+  // given at 360 CSS px the editor view of a draft opened by a pick, edited
+  await draftPhone()
+  fillDraft()
+
+  // when the teacher presses the back button
+  fireEvent.click(backButton())
+
+  // then the dialog opens and the editor view stays, "Keep editing" closes it with the draft
+  // kept and focus on the back button
+  await screen.findByRole('dialog')
+  asked()
+  expect(titleField().value).toBe('Intro')
+  answerAsk(en.items.discard.cancel)
+  await noQuestion()
+  expect(titleField().value).toBe('Intro')
+  await waitFor(() => expect(document.activeElement).toBe(backButton()))
+
+  // and "Discard changes" shows the outline with no draft row, ?item gone and focus on the
+  // "Add item" of the draft's part
+  fireEvent.click(backButton())
+  await screen.findByRole('dialog')
+  answerAsk(en.items.discard.confirm)
+  await noQuestion()
+  await screen.findByRole('list', { name: en.parts.listLabel })
+  expect(draftRows()).toHaveLength(0)
+  expect(seen.location?.search).toBe('')
+  await waitFor(() =>
+    expect(document.activeElement).toBe(addItem('Vocabulary')),
+  )
+  cleanup()
+  fetchMock.mockReset()
+
+  // and in a second run an untouched draft: the back button goes back at once, no dialog
+  await draftPhone()
+  fireEvent.click(backButton())
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await screen.findByRole('list', { name: en.parts.listLabel })
+  expect(draftRows()).toHaveLength(0)
+  expect(seen.location?.search).toBe('')
+  await waitFor(() =>
+    expect(document.activeElement).toBe(addItem('Vocabulary')),
+  )
+})
+
+test("[web-content-items/R17-S9] Deleting the draft's part takes the draft with it", async () => {
+  // given an edited draft open in "Vocabulary", and the part's delete answering 204
+  let deleted = false
+  draftBackend({
+    'teacher/courses/c1/lessons/l1/parts': () =>
+      json(deleted ? partsOfL1.slice(1) : partsOfL1),
+    'teacher/courses/c1/lessons/l1/parts/p1/delete-impact': () =>
+      json({ affectedStudents: 0 }),
+  })
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fillDraft()
+  routeMethod('DELETE', () => {
+    deleted = true
+    return new Response(null, { status: 204 })
+  })
+
+  // when the teacher deletes "Vocabulary" through its delete dialog
+  fireEvent.click(headButton('Vocabulary', 'Delete')!)
+  const dialog = await screen.findByRole('dialog')
+  expect(
+    within(dialog).queryByRole('button', { name: en.items.discard.confirm }),
+  ).toBeNull()
+  const confirm = within(dialog).getByRole('button', {
+    name: en.parts.delete.confirm,
+  })
+  await waitFor(() =>
+    expect((confirm as HTMLButtonElement).disabled).toBe(false),
+  )
+  fireEvent.click(confirm)
+
+  // then no "Discard changes?" opens, the draft and its row leave with the part, ?item is
+  // removed by replacing the entry and the pane shows the prompt
+  await noQuestion()
+  await waitFor(() => expect(h2('Vocabulary')).toBeNull())
+  expect(draftRows()).toHaveLength(0)
+  await waitFor(() => expect(seen.location?.search).toBe(''))
+  expect(seen.navigation).toBe('REPLACE')
+  expect(await screen.findByText(en.items.editor.empty)).toBeTruthy()
+  expect(within(main()).queryByText(en.items.editor.gone.message)).toBeNull()
+})
+
+test('[web-content-items/R17-S10] A draft whose part is found gone shows the gone state', async () => {
+  for (const path of ['move', 'rename']) {
+    // given an edited draft open in "Words" of "Vocabulary", "Words" and "Dialogues"
+    const sent = await wordsDraft(() => 'partGone', {
+      'teacher/courses/c1/lessons/l1/parts/p2/position': () => problem(404),
+      'teacher/courses/c1/lessons/l1/parts/p2': () => problem(404),
+    })
+
+    // when a move or a rename of "Words" is answered 404
+    if (path === 'move') {
+      fireEvent.click(headButton('Words', 'Up')!)
+    } else {
+      fireEvent.click(headButton('Words', 'Rename')!)
+      const dialog = await screen.findByRole('dialog')
+      fireEvent.change(within(dialog).getByRole('textbox'), {
+        target: { value: 'Renamed' },
+      })
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: en.parts.rename.submit }),
+      )
+    }
+
+    // then "Words" leaves the outline with its draft row and the part-gone alert, and the
+    // pane shows the gone state with the typed values, ?item=new kept and "Close item" focused
+    expect(await within(main()).findByText(en.parts.errors.gone)).toBeTruthy()
+    expect(sent.parts).toBe(2)
+    expect(h2('Words')).toBeNull()
+    expect(draftRows()).toHaveLength(0)
+    const close = await within(editorPane()).findByRole('button', {
+      name: en.items.editor.gone.close,
+    })
+    await waitFor(() => expect(document.activeElement).toBe(close))
+    expect(within(editorPane()).getByRole('alert').textContent).toBe(
+      en.items.editor.gone.message,
+    )
+    expect(titleField().value).toBe('Intro')
+    expect(valueField().value).toBe('x')
+    expect(seen.location?.search).toBe('?item=new')
+
+    // and "Close item" drops the draft and ?item, shows no second alert, sends no request and
+    // moves focus to the head of the part after "Words"
+    const before = requests()
+    fireEvent.click(close)
+    await waitFor(() => expect(seen.location?.search).toBe(''))
+    expect(await screen.findByText(en.items.editor.empty)).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(h2('Dialogues')))
+    expect(within(main()).getAllByText(en.parts.errors.gone)).toHaveLength(1)
+    expect(requests()).toBe(before)
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-items/R15-S1] D27 A draft pick while the open item has unsaved changes asks first', async () => {
+  // given the item i1 of "Vocabulary" open, the picker of "Dialogues" opened, then i1 typed in
+  const arrange = async () => {
+    draftBackend()
+    openDraftPage(`${lessonPath}?item=i1`)
+    await rowsOfPart('Vocabulary')
+    await waitFor(() => expect(editorText()).toBeTruthy())
+    fireEvent.click(addItem('Dialogues'))
+    await screen.findByRole('list', { name: en.items.picker.label })
+    fireEvent.change(editorText(), { target: { value: 'typed' } })
+    return requests()
+  }
+  const sent = await arrange()
+
+  // when the teacher picks "Stub draft"
+  fireEvent.click(pickerEntry(/Stub draft/))
+
+  // then the picker closes and the dialog opens, with no draft and no request
+  await screen.findByRole('dialog')
+  asked()
+  expect(screen.queryByRole('list', { name: en.items.picker.label })).toBeNull()
+  expect(draftRows()).toHaveLength(0)
+  expect(requests()).toBe(sent)
+
+  // and "Keep editing" keeps the item open with its typed values and focus on "Add item"
+  answerAsk(en.items.discard.cancel)
+  await noQuestion()
+  expect(draftRows()).toHaveLength(0)
+  expect(seen.location?.search).toBe('?item=i1')
+  expect((editorText() as HTMLTextAreaElement).value).toBe('typed')
+  await waitFor(() => expect(document.activeElement).toBe(addItem('Dialogues')))
+  cleanup()
+  fetchMock.mockReset()
+
+  // and "Discard changes" opens the draft with the Title field focused and no request
+  const again = await arrange()
+  fireEvent.click(pickerEntry(/Stub draft/))
+  await screen.findByRole('dialog')
+  answerAsk(en.items.discard.confirm)
+  await noQuestion()
+  await waitFor(() => expect(draftRows()).toHaveLength(1))
+  expect(seen.location?.search).toBe('?item=new')
+  expect(requests()).toBe(again)
+  await waitFor(() => expect(document.activeElement).toBe(titleField()))
+})
+
+test('[web-content-items/R15-S1] A pick of a draft type while a part move runs is ignored, as a ready type is', async () => {
+  // given the picker of "Vocabulary" open and a part move held
+  const move = held(() => json({ ...partsOfL1[0], position: 2 }))
+  draftBackend({
+    'teacher/courses/c1/lessons/l1/parts/p2/position': move.route,
+  })
+  openDraftPage(`${lessonPath}?item=d1`)
+  await rowsOfPart('Vocabulary')
+  await waitFor(() => expect(editorText()).toBeTruthy())
+  fireEvent.click(addItem('Vocabulary'))
+  const entry = pickerEntry(/Stub draft/)
+  fireEvent.click(headButton('Dialogues', 'Up')!)
+  const sent = requests()
+
+  // when the teacher picks "Stub draft" meanwhile
+  fireEvent.click(entry)
+
+  // then no draft opens and nothing is sent
+  expect(draftRows()).toHaveLength(0)
+  expect(requests()).toBe(sent)
+  expect(seen.location?.search).toBe('?item=d1')
+  await move.release()
+})
+
+test('[web-content-items/R16-S10] D29 A row press while the first Save runs asks "Discard changes?"', async () => {
+  // given the draft open with "Save" pressed and the POST held
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fillDraft()
+  const gate = held(() => json(createdDraft(), 201))
+  routeMethod('POST', gate.route)
+  fireEvent.click(saveBtn())
+  await waitFor(() => expect(bodies('POST')).toHaveLength(1))
+
+  // when the teacher presses a row of another part
+  fireEvent.click((await rowsOfPart('Dialogues'))[0])
+
+  // then the dialog opens and nothing else is sent
+  await screen.findByRole('dialog')
+  asked()
+  expect(writes()).toEqual([`POST ${itemsOf('p1')}`])
+  answerAsk(en.items.discard.cancel)
+  await noQuestion()
+  await gate.release()
+  await waitFor(() => expect(seen.location?.search).toBe('?item=n1'))
 })

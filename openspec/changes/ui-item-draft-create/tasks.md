@@ -23,8 +23,8 @@ This is a frontend-only change: no "Failing tests" section and no test review ta
 
 ## 4. Discarding and leaving
 
-- [ ] 4.1 Discard: untouched drops at once with focus on the part's "Add item"; edited asks "Discard changes?"; the question on every guarded exit (another row, "Add item", links, profile, log out, phone back) with the existing `ask`; `beforeunload`; the draft's part deleted; a part found gone by a part action or a reload takes an edited draft to the gone state (D22; the `keepGoneOfPart` path in `LessonPage` reads the draft's part). Cover web-content-items/R17-S1 to R17-S5, R17-S7 (the dialog and focus parts), R17-S9 and R17-S10 with Vitest tests.
-- [ ] 4.2 Reload and history: `?item=new` with no draft dropped (R1-S41), and the unguarded browser Back and Forward (R17-S8). Cover web-content-items/R17-S6 (the `beforeunload` part in Vitest) and R17-S8 in the fixture spec (5.2).
+- [x] 4.1 Discard: untouched drops at once with focus on the part's "Add item"; edited asks "Discard changes?"; the question on every guarded exit (another row, "Add item", links, profile, log out, phone back) with the existing `ask`; `beforeunload`; the draft's part deleted; a part found gone by a part action or a reload takes an edited draft to the gone state (D22; the `keepGoneOfPart` path in `LessonPage` reads the draft's part). Cover web-content-items/R17-S1 to R17-S5, R17-S7 (the dialog and focus parts), R17-S9 and R17-S10 with Vitest tests.
+- [x] 4.2 Reload and history: `?item=new` with no draft dropped (R1-S41), and the unguarded browser Back and Forward (R17-S8). Cover web-content-items/R17-S6 (the `beforeunload` part in Vitest) and R17-S8 in the fixture spec (5.2); nothing in production code was needed for them: R1-S41 was built in slice 2 and the browser Back and Forward were never guarded.
 
 ## 5. Fixture build, shots and verification
 
