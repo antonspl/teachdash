@@ -9,7 +9,8 @@ import {
   type KeyboardEvent,
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ItemTypesContext } from '../items/registry'
+import { CATALOGUE, CATALOGUE_GROUPS, catalogueRow } from '../items/catalogue'
+import { ItemTypesContext, type AnyItemTypeEntry } from '../items/registry'
 import { Button } from './Button'
 import { icons } from './icons'
 import styles from './ItemPicker.module.css'
@@ -59,6 +60,28 @@ function anchorInView(
   return (
     box.right > left && box.left < right && box.bottom > top && box.top < bottom
   )
+}
+
+// The registered entries as the picker shows them (web-content-items R12, R2-S30, R7-S17): per
+// catalogue group that has a registered type, its label and its entries in the catalogue's
+// order; an entry whose code is in no group follows in registry order, under no label.
+function groupEntries(types: readonly AnyItemTypeEntry[]) {
+  const order = (code: string) =>
+    CATALOGUE.findIndex((row) => row.code === code)
+  const groups: {
+    key: string
+    label?: string
+    entries: AnyItemTypeEntry[]
+  }[] = []
+  for (const { id, label } of CATALOGUE_GROUPS) {
+    const entries = types
+      .filter((entry) => catalogueRow(entry.code)?.group === id)
+      .sort((a, b) => order(a.code) - order(b.code))
+    if (entries.length > 0) groups.push({ key: id, label, entries })
+  }
+  const others = types.filter((entry) => catalogueRow(entry.code) === undefined)
+  if (others.length > 0) groups.push({ key: 'other', entries: others })
+  return groups
 }
 
 // Which part's picker is open (one at a time), whether its create runs and its banner. The
@@ -130,6 +153,7 @@ export function ItemPicker({
   const id = useId()
   const wide = useIsWide()
   const types = use(ItemTypesContext)
+  const groups = groupEntries(types)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const busy = busyType !== undefined
@@ -367,33 +391,49 @@ export function ItemPicker({
           onFocus={onPanelFocus}
         >
           <ul aria-label={t('items.picker.label')} className={styles.list}>
-            {types.map(({ code, icon, names }) => {
-              const Icon = icons[icon]
-              const pressed = busyType === code
-              return (
-                <li key={code}>
-                  <button
-                    type="button"
-                    className={styles.entry}
-                    disabled={busy}
-                    aria-busy={pressed ? true : undefined}
-                    onClick={(event) => onPick(code, event.currentTarget)}
-                  >
-                    <span className={styles.icon} aria-hidden="true">
-                      <Icon />
-                    </span>
-                    <span className={styles.text}>
-                      <span className={styles.name}>
-                        {pressed ? t('items.adding') : t(names.full)}
-                      </span>
-                      <span className={styles.description}>
-                        {t(names.description)}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              )
-            })}
+            {groups.map(({ key, label, entries }) => (
+              <li key={key} className={styles.group}>
+                {label !== undefined ? (
+                  <p id={`${id}-${key}`} className={styles.label}>
+                    {t(label)}
+                  </p>
+                ) : null}
+                <ul
+                  aria-labelledby={
+                    label !== undefined ? `${id}-${key}` : undefined
+                  }
+                  className={styles.list}
+                >
+                  {entries.map(({ code, icon, names }) => {
+                    const Icon = icons[icon]
+                    const pressed = busyType === code
+                    return (
+                      <li key={code}>
+                        <button
+                          type="button"
+                          className={styles.entry}
+                          disabled={busy}
+                          aria-busy={pressed ? true : undefined}
+                          onClick={(event) => onPick(code, event.currentTarget)}
+                        >
+                          <span className={styles.icon} aria-hidden="true">
+                            <Icon />
+                          </span>
+                          <span className={styles.text}>
+                            <span className={styles.name}>
+                              {pressed ? t('items.adding') : t(names.full)}
+                            </span>
+                            <span className={styles.description}>
+                              {t(names.description)}
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </li>
+            ))}
           </ul>
           {error ? <StatusMessage tone="danger">{error}</StatusMessage> : null}
         </div>

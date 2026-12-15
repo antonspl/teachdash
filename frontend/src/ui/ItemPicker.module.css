@@ -42,6 +42,20 @@
   list-style: none;
 }
 
+/* One outer item per catalogue group: its muted label over its own list. */
+.group + .group {
+  margin-block-start: var(--space-block);
+}
+
+.label {
+  margin: 0 0 var(--space-adjacent);
+  padding-inline: var(--space-inline);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-height-small);
+}
+
 .entry {
   display: grid;
   grid-template-columns: var(--icon-size) minmax(0, 1fr);

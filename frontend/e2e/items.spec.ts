@@ -3208,7 +3208,7 @@ test('[web-content-items/R2-S26] While a create runs every other request is igno
   expect(writes).toEqual([])
   expect(bodies).toHaveLength(1)
 
-  await dialogueRow(page).click()
+  await dialogueRow(page).click({ position: { x: 8, y: 8 } })
   await expect(page).toHaveURL(/\?item=d1$/)
   await expect(dialogueRow(page)).toHaveAttribute('aria-current', 'true')
   expect(writes).toEqual([])
@@ -3235,7 +3235,7 @@ test('[web-content-items/R2-S26] While a create runs every other request is igno
   await addOf(page).click()
   await pickerEntry(page).click()
   await expect(pickerEntry(page)).toBeDisabled()
-  await dialogueRow(page).click()
+  await dialogueRow(page).click({ position: { x: 8, y: 8 } })
   await expect(page).toHaveURL(/\?item=d1$/)
   const typed = formOf(page)
   await expect(typed.text).toHaveValue('Dialogue one')
@@ -3298,7 +3298,7 @@ test('[web-content-items/R2-S26] When the create fails the row chosen meanwhile 
   })
   await addOf(page).click()
   await pickerEntry(page).click()
-  await dialogueRow(page).click()
+  await dialogueRow(page).click({ position: { x: 8, y: 8 } })
   await expect(page).toHaveURL(/\?item=d1$/)
 
   held.release()
