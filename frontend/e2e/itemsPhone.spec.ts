@@ -1,4 +1,10 @@
-import { expect, test, type Page, type Route } from '@playwright/test'
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type Route,
+} from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { chooseLanguage, createTeacherAndLoginInUi } from './accounts'
@@ -2134,4 +2140,99 @@ test('[web-content-items/R14-S6] On phones no skip link is on the outline or the
   await backButton(page).click()
   await expect(rowsOf(page)).toHaveCount(2)
   await expect(links).toHaveCount(0)
+})
+
+// The type column of a gap-fill row (web-content-items R11-S7): the short name fits
+// `--type-label-width` without breaking the word, the text wraps on as many lines as it needs
+// and is never clamped, and the page has no side scroll.
+async function expectGapRow(
+  page: Page,
+  row: Locator,
+  name: string,
+  short: string,
+) {
+  await expect(row).toHaveAccessibleName(name)
+  const type = row.locator('span').nth(1)
+  await expect(type).toHaveText(short)
+  const column = await type.evaluate((el) => {
+    const probe = document.createElement('div')
+    probe.style.cssText =
+      'position:absolute;visibility:hidden;width:var(--type-label-width)'
+    document.body.append(probe)
+    const token = probe.getBoundingClientRect().width
+    probe.remove()
+    return {
+      cut: el.scrollWidth - el.clientWidth,
+      width: el.getBoundingClientRect().width,
+      token,
+    }
+  })
+  expect(column.cut).toBeLessThanOrEqual(0)
+  expect(column.width).toBeCloseTo(column.token, 0)
+  const text = row.locator('span').nth(2)
+  const shown = await text.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return {
+      lines: el.getBoundingClientRect().height / parseFloat(style.lineHeight),
+      clipped: el.scrollHeight - el.clientHeight,
+      overflow: style.overflow,
+      clamp: style.webkitLineClamp,
+      ellipsis: style.textOverflow,
+    }
+  })
+  expect(shown.lines).toBeGreaterThan(1.5)
+  expect(shown.clipped).toBeLessThanOrEqual(0)
+  expect(shown.clamp).toBe('none')
+  expect(shown.ellipsis).not.toBe('ellipsis')
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0)
+}
+
+test('[web-content-items/R11-S7] At 360 the gap-fill row shows the icon, "Gaps" and the wrapped text, and opens its editor', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given a part with a theory item and a gap-fill item, at 360 CSS px, UI language en
+  const gapFill = {
+    ...item('i2', '', 2),
+    type: 'gap-fill',
+    payload: {
+      segments: [
+        { type: 'text', text: 'I have a ' },
+        { type: 'gap', answers: ['kitty'] },
+        {
+          type: 'text',
+          text: ' to school every single day of the week, even on holidays.',
+        },
+      ],
+    },
+  }
+  await start(page, playwright, baseURL, {
+    items: [item('i1', 'Hello, my name is Anna.', 1), gapFill],
+  })
+  await page.goto(LESSON)
+  await expect(rowsOf(page)).toHaveCount(2)
+
+  // then the row has the icon, the short name and the text, wrapped and never clamped
+  const row = rowsOf(page).nth(1)
+  await expect(row.locator('svg')).toHaveCount(1)
+  await expectGapRow(
+    page,
+    row,
+    'Gaps, I have a ___ to school every single day of the week, even on holidays.',
+    en.items.types.gapFill.short,
+  )
+
+  // and the row opens the editor, headed "Gap fill"
+  await row.click()
+  await expect(page).toHaveURL(/\?item=i2$/)
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(
+    en.items.types.gapFill.full,
+  )
 })
