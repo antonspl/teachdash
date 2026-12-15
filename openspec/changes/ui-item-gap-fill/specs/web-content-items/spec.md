@@ -7,23 +7,23 @@ The client SHALL register the item type `gap-fill`, whose `Editor` is one text a
 #### Scenario: web-content-items/R9-S1 The parser module reads and writes the three forms
 - **GIVEN** the module `parseGapMarkup(text, form)` and `toMarkup(segments, form)` exported from one file, with the forms `gap-fill`, `dropdown` and `word-box`, and a table of inputs (a Vitest table test, one case per row below)
 - **WHEN** each input is parsed with its form, and each result without an error is written back with `toMarkup` of the same form
-- **THEN** in the gap-fill form `I have a [kitty/cat].` gives the segments text "I have a ", gap with answers "kitty" and "cat", text "."; `[kitty / cat]` gives the same two answers (the edges of each answer are trimmed); `[a\/b/c]` gives the answers "a/b" and "c"; `\[x\]` outside a gap gives the one text "[x]"; `\\` gives one backslash; `C:\temp` stays `C:\temp` (a backslash before a character that is not `\ [ ] / *` is a literal backslash); `[котёнок/кот]` gives two answers and `[ёж/еж]` two distinct answers (ё and е are never merged); a newline in the text is kept as typed
+- **THEN** in the gap-fill form `I have a [kitty/cat].` gives the segments text "I have a ", gap with answers "kitty" and "cat", text "."; `[kitty / cat]` gives the same two answers (the edges of each answer are trimmed); `[a\/b/c]` gives the answers "a/b" and "c"; `\[x\]` outside a gap gives the one text "[x]"; `\\` gives one backslash; `C:\temp` stays `C:\temp` (a backslash before a character that is not `\ [ ] / *` is a literal backslash); `[котёнок/кот]` gives two answers and `[ёж/еж]` two distinct answers (ё and е are never merged); a newline in the text is kept as typed; a newline inside a gap stays part of its alternative (`[a\nb]` gives one gap with the one answer "a\nb", the edges of each answer trimmed, and no error: the backend decides what it accepts); `\/` and `\*` outside a gap give a literal `/` and `*` (`a\/b` gives the text "a/b", `a\*` gives "a*"); a gap that is first, last or alone gives no empty text segment (`[a] x` gives the gap and the text " x", `x [a]` the text "x " and the gap, `[a]` the one gap)
 - **AND** the parser never emits an empty text segment: `[a][b]` gives two gaps and nothing between them, `[a] [b]` gives a text of one space between them, and the empty string gives no segment; `[]` gives one gap with the answers `[""]`, `[a//b]` gives `["a","","b"]` and `[a/a]` gives `["a","a"]` (the client does not reject them, R10-S8); `toMarkup` of each result writes `\\` for a backslash, `\[` and `\]` for brackets in the text, and also `\/` and `\*` inside an answer, and `parse(toMarkup(x))` equals `x`
 - **AND** in the dropdown form `The cat [is*/was/are] here` gives a gap `{"type": "gap", "options": ["is", "was", "are"], "correct": 0}`, `\*` is a literal star, `[a/b]` gives the error `NO_CORRECT` and `[a/b*/c*]` the error `TWO_CORRECT`, each with the gap number 1; in the word-box form `[answer]` gives a gap `{"type": "gap", "answer": "answer"}`, `[a/b*]` gives the answer "a/b*" (a slash and a star are plain characters there) and its `toMarkup` escapes only `\`, `[` and `]`
 - **AND** a syntax error is `{code, gap, index}` with `index` the character offset and the segments the best effort: `a [b` gives `UNCLOSED`, gap 1, index 2, and the text "a [b" (the `[` and the rest stay text); `[a] [b` gives `UNCLOSED` with gap 2; `a ] b` gives `STRAY`, gap `null`, index 2; `[a [b]` gives `NESTED`, gap 1, index 3 (the second `[` stays text of the answer); the gap number is the 1-based order among the gaps in the output
 
 #### Scenario: web-content-items/R9-S2 Parsing what `toMarkup` wrote gives the same segments, in English, Russian and with emoji
-- **GIVEN** a seeded generator (a Vitest loop with a fixed seed, no new library) of payloads `{segments}` made of text segments and gaps with 1 to 5 answers, whose characters come from English and Cyrillic letters (with ё and е), digits, spaces inside the text, newlines, emoji and the characters `[ ] / \ *`, with no empty text, no two adjacent texts and no answer that is empty or has an edge space
+- **GIVEN** a seeded generator (a Vitest loop with a fixed seed, no new library) of payloads `{segments}` made of text segments and gaps with 1 to 5 answers, whose characters come from English and Cyrillic letters (with ё and е), digits, spaces inside the text, newlines, emoji and the characters `[ ] / \ *`, with no empty text, no two adjacent texts and no answer that is empty or has an edge space or edge newline (a newline between two non-space characters of an answer is allowed), and with gaps first, last and alone
 - **WHEN** each payload goes through `toMarkup(segments, "gap-fill")` and then `parseGapMarkup(markup, "gap-fill")`
 - **THEN** the parsed segments equal the generated ones for every payload of the run, and a failing seed is shown in the test's message
-- **AND** `toMarkup` of a payload that is not `{segments: array}` returns the empty string and does not throw
+- **AND** `toMarkup` of a payload that is not `{segments: array}` returns the empty string and does not throw, and `toMarkup` of `{segments: array}` holding a `null` or a segment of an unknown type does not throw either; `parseGapMarkup` never throws for any text
 
 #### Scenario: web-content-items/R9-S3 The gap-fill entry
 - **GIVEN** the application's registry, the UI language `en` and in a second run `ru` (unit tests of the entry)
 - **WHEN** the entry of the code `gap-fill` is read and its functions are called
 - **THEN** its names are the keys `items.types.gapFill.short`, `items.types.gapFill.full` and `items.types.gapFill.description` ("Gaps", "Gap fill", "The student types the missing words."; «Пропуски», «Пропуски», «Ученик вписывает пропущенные слова.»), and its icon is `tType`
 - **AND** `initialPayload("en")` and `initialPayload("ru")` return `null`, and `draftPayload("en")` and `draftPayload("ru")` return `{"segments": []}`
-- **AND** `project` of `{"segments": [{"type": "text", "text": "I "}, {"type": "gap", "answers": ["go", "walk"]}]}` returns `{"segments": [{"type": "text", "text": "I "}, {"type": "gap"}]}`, whose JSON holds neither the string "go" or "walk" nor the key `answers` (the mirror of item-gap-fill/R1-S8 and R1-S9), and `project` of a payload that is not `{segments: array}` does not throw
+- **AND** `project` of `{"segments": [{"type": "text", "text": "I "}, {"type": "gap", "answers": ["go", "walk"]}]}` returns `{"segments": [{"type": "text", "text": "I "}, {"type": "gap"}]}`, whose JSON holds neither the string "go" or "walk" nor the key `answers` (the mirror of item-gap-fill/R1-S8 and R1-S9), and `project` of a payload that is not `{segments: array}`, or whose segments hold a `null` or a segment of an unknown type, does not throw
 - **AND** the entry has no `answerBody` and no `AnswerResult` (the student side is #135)
 
 #### Scenario: web-content-items/R9-S4 The editor is a labelled text area of markup with a hint
@@ -49,15 +49,24 @@ The client SHALL register the item type `gap-fill`, whose `Editor` is one text a
 #### Scenario: web-content-items/R9-S7 A pick of "Gap fill" opens the draft and the first Save creates the item, against the real backend
 - **GIVEN** the real backend, a teacher with a course whose target language is `en`, a lesson with a part holding no item, and the picker open, at 1280 CSS px (`desktop-chromium`) and in a second and a third run at 360 CSS px (`phone-chrome` and `phone-safari`)
 - **WHEN** the teacher activates the entry "Gap fill", types `I have a [kitty/cat].` into the text area, and presses "Save" once
-- **THEN** after the pick no request of any kind has been sent, the part holds one row "Gaps, Not saved yet" with `?item=new`, the editor shows the empty text area, and the muted preview line "Appears here after you save the item." stands in place of the box (R15-S1, R15-S2)
+- **THEN** after the pick no request of any kind has been sent, the editor shows the empty text area, and the muted preview line "Appears here after you save the item." stands in place of the box (R15-S1, R15-S2)
+- **AND** at 1280 CSS px the part holds one row "Gaps, Not saved yet" with `?item=new`; at 360 CSS px no draft row is shown, since the outline is not shown (R15-S3), and `?item=new` is in the address
 - **AND** after "Save" exactly one `POST` is sent with the body `{"type": "gap-fill", "payload": {"segments": [{"type": "text", "text": "I have a "}, {"type": "gap", "answers": ["kitty", "cat"]}, {"type": "text", "text": "."}]}}` and no `title` key (R16-S1)
-- **AND** the answer 201 gives one row "Gaps, I have a ___." with the new id in the address, the note "Saved", the preview box with the text and one input "Gap 1", and focus on the editor heading (R16-S2); the part holds exactly that one row
+- **AND** the answer 201 gives the new id in the address, the note "Saved", the preview box with the text and one input "Gap 1", and focus on the editor heading (R16-S2)
+- **AND** at 1280 CSS px the part holds exactly one row "Gaps, I have a ___." with the new id; at 360 CSS px the editor view stays (R16-S3), and after the title bar's back button the outline shows the part with exactly that one row "Gaps, I have a ___." with the new id
 
 #### Scenario: web-content-items/R9-S8 Discarding an edited gap-fill draft sends nothing, against the real backend
 - **GIVEN** the draft of R9-S7 open and edited with the text `I have a [kitty`, at 1280 CSS px and in two runs at 360 CSS px
 - **WHEN** the teacher presses "Discard", and then "Discard changes"
-- **THEN** "Discard changes?" is asked first (R17-S1), and after "Discard changes" the draft row is gone, focus is on the part's "Add item", and the part holds no item
+- **THEN** "Discard changes?" is asked first (R17-S1), and after "Discard changes" focus is on the part's "Add item" and the part holds no item: at 1280 CSS px the draft row is gone, at 360 CSS px the outline is shown (R17-S7) with no draft row
 - **AND** no `POST` and no other request of the item was sent during the run
+
+#### Scenario: web-content-items/R9-S9 An answer stored with edge spaces opens untouched and is trimmed by the first edit
+- **GIVEN** a saved gap-fill item whose payload is the segments text "I ", gap with the answers " go " and "GO" (a stored answer keeps its spaces, item-gap-fill/R1-S3), a component test over a stubbed save, and in a second run the segments `[null, {"type": "gap", "answers": ["a"]}, {"type": "other"}]`
+- **WHEN** the editor is shown, then in the first run "Save" is pressed with no edit, and in another run the teacher types "x" and deletes it, and then presses "Discard" and "Discard changes"
+- **THEN** the text area holds `toMarkup` of the payload, `I [ go /GO]`, the mount calls no `onChange`, the note reads "Saved" and "Discard" is disabled; "Save" with no edit sends the payload exactly as stored, `" go "` included
+- **AND** after the typing and the deletion `onChange` was called with the parsed segments, whose answers "go" and "GO" differ from the stored ones, so the note reads "Unsaved changes" and stays so until Save or Discard (the comparison is of payloads, R8-S2); after "Discard changes" the payload is the stored one again and the text area shows `I [ go /GO]`
+- **AND** in the second run the editor shows the text area for the payload without throwing (`toMarkup` skips a segment that is `null` or of an unknown type), and `project` and `outlineText` of it do not throw (R9-S3, R11-S6)
 
 ### Requirement: R10 Markup errors, syntax checked before Save and backend errors shown at the text area
 
@@ -71,7 +80,7 @@ A markup syntax error (an unclosed `[`, a stray `]`, a `[` inside a gap) SHALL s
 - **AND** no banner is shown, the typed text stays, "Save" is enabled with its idle label, the note keeps its text ("Unsaved changes", for a draft "Not saved yet") and a draft stays open
 
 #### Scenario: web-content-items/R10-S2 Several syntax errors are listed in text order
-- **GIVEN** the text `[a] x] y [b` of an item with unsaved changes (a component test)
+- **GIVEN** the text `[a] x] y [b` of an item with unsaved changes (a component test); the list is built from the text the Editor holds when "Save" is pressed
 - **WHEN** the teacher presses "Save"
 - **THEN** the list holds two messages in the order of the errors' offsets: "A ] after “[a] x” has no [ before it. Write \] to use it as text." and then "Gap 2 “[b” is not closed. Add ] after it." (the unclosed `[` is named by the number the gap would have, after the one gap `[a]` that was read)
 - **AND** the list is one `ul` of rows, each row wraps and is never truncated, and the textarea is described by the hint and the list together
@@ -81,7 +90,7 @@ A markup syntax error (an unclosed `[`, a stray `]`, a `[` inside a gap) SHALL s
 - **GIVEN** the real backend, the draft of R9-S7 open and untouched in a part with no item, the UI language `en`, at 1280 CSS px and in a run at 360 CSS px, and in a third run a Russian course and the UI language `ru`
 - **WHEN** the teacher presses "Save"
 - **THEN** one `POST` is sent with the body `{"type": "gap-fill", "payload": {"segments": []}}`, the answer is 400 `VALIDATION_FAILED` with `errors` `[{"field": "payload.segments", "code": "REQUIRED"}]`, and the text area shows "Add at least one gap, for example [kitty/cat]." (Russian «Добавьте хотя бы один пропуск, например [котёнок/кот].») with the danger border, the alert icon and no `role="alert"`
-- **AND** focus is on the text area, no footer banner is shown, the note still reads "Not saved yet", "Save" is enabled with its idle label, and no row with an id has been added
+- **AND** focus is on the text area, no footer banner is shown, the note still reads "Not saved yet", "Save" is enabled with its idle label, and no row with an id has been added (at 1280 CSS px the part holds no row with an id; at 360 CSS px the editor view stays with `?item=new` in the address)
 - **AND** this is the look of a field error on a real draft type (the open point of the stub-based tests of R16-S5)
 
 #### Scenario: web-content-items/R10-S4 A backend 400 is mapped to a gap number and a message
@@ -89,8 +98,9 @@ A markup syntax error (an unclosed `[`, a stray `]`, a `[` inside a gap) SHALL s
 - **WHEN** the teacher presses "Save" and the `PATCH` is answered 400 `VALIDATION_FAILED` with one error of those named below, one run for each
 - **THEN** `payload.segments[1].answers[1]` `REQUIRED` shows "Gap 1 “[go/]” has an empty answer. Write the answer or remove the extra slash."; `payload.segments[3].answers[1]` `INVALID_FORMAT` shows "Gap 2 “[school/school]” lists an answer twice. List each answer once."; `payload.segments[5].answers` `TOO_LONG` shows "Gap 3 “[a/b/c/d/e/f]” has more than 5 answers."; `payload.segments[7].answers[0]` `TOO_LONG` shows "An answer in gap 4 “M” is longer than 100 characters.", where M is the gap's whole markup (`[`, the 101 letters and `]`)
 - **AND** `payload.segments` `REQUIRED` shows "Add at least one gap, for example [kitty/cat]."; `payload.segments` `TOO_LONG` shows "Use at most 25 gaps."; `payload.segments[0].text` `TOO_LONG` shows "The text before gap 1 is longer than 500 characters. Add a gap or shorten it."; `payload.segments[10].text` `TOO_LONG` (the last text of the payload) shows "The text after the last gap is longer than 500 characters. Add a gap or shorten it."
-- **AND** in `ru` the messages are those of the key list `items.gapFill.errors.*` of design.md "Copy", with the number and the unit of a limit separated by U+00A0, the quotes «», and the numbers formatted by `Intl.NumberFormat`
-- **AND** in every run the gap number is the 1-based count of gaps in the payload the Editor holds up to the segment of the path, the text area is marked and focused, and the typed text stays
+- **AND** in `ru` the messages are those of the key list `items.gapFill.errors.*` of design.md "Copy", with the number and the unit of a limit separated by U+00A0 and the quotes «»
+- **AND** the limit numbers in the messages (25, 500, 100, 5) come from one constants module of the client that mirrors item-gap-fill/R2 and is used only for the text of a message, formatted by `Intl.NumberFormat` (R10-S8)
+- **AND** in every run the gap number is the 1-based count of gaps in the payload the Editor holds when the errors arrive, up to the segment of the path, the list is built then and not again (R10-S10), the text area is marked and focused, and the typed text stays
 
 #### Scenario: web-content-items/R10-S5 An error the Editor cannot place falls back to a generic message or the banner
 - **GIVEN** an item with unsaved changes and the text `I [go].`, and the `PATCH` answered 400 `VALIDATION_FAILED` with `[{"field": "payload.segments[1].answers[0]", "code": "INVALID_TYPE"}]` in the first run, with `[{"field": "payload.segments[0].type", "code": "INVALID_FORMAT"}]` in the second run, and with `[{"field": "payload.segments[0].text", "code": "UNKNOWN_FIELD"}]` in the third run (a component test)
@@ -107,7 +117,7 @@ A markup syntax error (an unclosed `[`, a stray `]`, a `[` inside a gap) SHALL s
 #### Scenario: web-content-items/R10-S7 The text area is marked only while a message is shown, and the messages live until the next Save
 - **GIVEN** the item of R10-S1 after a failed Save, with the list shown
 - **WHEN** the teacher types in the text area, and then presses "Save" again
-- **THEN** while the teacher types the messages and the marks stay as they were (the list is the page's errors, not a live check), and the text area has `aria-describedby` naming the hint and the list, and the list has no `role="alert"` and is not a live region
+- **THEN** while the teacher types the messages and the marks stay as they were (the list is built once when the errors arrive, R10-S10, and is not a live check), and the text area has `aria-describedby` naming the hint and the list, and the list has no `role="alert"` and is not a live region
 - **AND** when the next Save starts the Editor receives `errors` `{}`, so the list and the mark are gone before the check runs, and they come back only if the check or the backend finds an error again
 - **AND** a text area with no message shown (no error, or an error the Editor does not show) has no `aria-invalid`
 
@@ -115,13 +125,20 @@ A markup syntax error (an unclosed `[`, a stray `]`, a `[` inside a gap) SHALL s
 - **GIVEN** an item with unsaved changes and the text `[] [a//b] [a/a] [1/2/3/4/5/6] [` + 101 letters "a" + `] ` followed by 501 letters and 22 more gaps `[x]`, so the payload has 27 gaps (a component test with the `PATCH` held)
 - **WHEN** the teacher presses "Save"
 - **THEN** the request is sent with the payload exactly as parsed (an empty answer, a repeated answer, six answers, an answer of 101 characters, a text of 501 characters and 27 gaps all included; `[x]` repeated gives separate gaps), and no client message is shown for any of them
-- **AND** the client holds no limit constant of the backend: every such error is shown only after the backend's 400 (R10-S4)
+- **AND** the client checks no limit: the constants of the messages (R10-S4) serve only the text of a message and no comparison with them exists in the client, so every such error is shown only after the backend's 400 (R10-S4)
 
 #### Scenario: web-content-items/R10-S9 Twenty-five messages keep the footer reachable
 - **GIVEN** a text of 25 empty gaps `[] [] ...` of an item with unsaved changes, and the `PATCH` answered 400 with the 25 errors `payload.segments[0].answers[0]` to `payload.segments[48].answers[0]` `REQUIRED`, at 1280 CSS px and at 360 CSS px
 - **WHEN** the teacher presses "Save"
 - **THEN** the list shows 25 messages "Gap 1 “[]” has an empty answer. ..." to "Gap 25 “[]” has an empty answer. ...", the footer banner is added (25 keys), and focus is on the text area
 - **AND** the page has no horizontal scroll at 360 CSS px, and "Save" and the banner stay reachable: the sticky footer keeps its place and the focused text area is not hidden under it or under the tab bar
+
+#### Scenario: web-content-items/R10-S10 The message list is built once when the errors arrive and is not recomputed
+- **GIVEN** the text `I [go/] to [a/a].` of an item with unsaved changes, the `PATCH` answered 400 with `payload.segments[1].answers[1]` `REQUIRED` and `payload.segments[3].answers[1]` `INVALID_FORMAT`, UI language `en` (a component test); and a second run where the `PATCH` is held while the teacher deletes the gap `[a/a]` and then answered 400 with `payload.segments[3].answers[1]` `INVALID_FORMAT`
+- **WHEN** the errors arrive, then the teacher inserts the gap `[x] ` at the start of the text, and then deletes the gap `[go/]`
+- **THEN** on arrival the list holds "Gap 1 “[go/]” has an empty answer. Write the answer or remove the extra slash." and "Gap 2 “[a/a]” lists an answer twice. List each answer once."
+- **AND** after each edit the list still holds exactly those two messages, with the numbers and the snippets of the moment the errors arrived (no number shifts, no message is dropped when the markup it quotes no longer exists or its fault is fixed), and the text area keeps its mark
+- **AND** in the second run the path `payload.segments[3]` names no segment of the payload the Editor holds when the errors arrive (only three segments remain), so the Editor shows no message for it, as for an unknown key (R10-S5), the text area is not marked and the footer banner "Some of the entered values are not valid." is shown
 
 ### Requirement: R11 The student preview of a gap-fill item and its outline row
 
@@ -131,7 +148,7 @@ The `View` of `gap-fill` SHALL show the projected text with one answer input per
 - **GIVEN** a selected gap-fill item whose payload is the segments text "I have a ", gap "kitty" and "cat", text " and a ", gap "dog", text ".", at 80rem and wider, and in a second run a Russian course and the UI language `ru` with the payload text «У меня есть », gap «котёнок», text «.» (a component test, and the preview delay passed)
 - **WHEN** the "How students see it" box is shown and the teacher types "puppy" into the first input and "x" into the second
 - **THEN** the box shows the text in the reading size as plain text with its spaces and line breaks kept (`white-space: pre-wrap`, wrapping anywhere), and two native text inputs, "Gap 1" and "Gap 2" (Russian «Пропуск 1»), each `--answer-width` wide, `--control-height` high, with autocomplete, autocapitalize and autocorrect off and `spellcheck` false, and no accepted answer appears anywhere in the box
-- **AND** the typed values stay in the inputs, no request is sent, no result or mark is shown, there is no check button, the note and the draft do not change, and Enter in an input does nothing
+- **AND** the typed values stay in the inputs until the item is left, discarded or reloaded (R11-S3), no request is sent, no result or mark is shown, there is no check button, the note and the draft do not change, and Enter in an input does nothing
 - **AND** the `View` receives `content` `{"segments": [...]}` without answers and the content language as `lang`, and no `answer`, `onAnswer` or `disabled` prop (R7-S7)
 
 #### Scenario: web-content-items/R11-S2 The preview of an empty or gap-less text
@@ -145,6 +162,7 @@ The `View` of `gap-fill` SHALL show the projected text with one answer input per
 - **WHEN** the teacher adds a gap at the end of the markup and, in a second run, adds a gap before the first one
 - **THEN** after the preview delay the preview shows three inputs "Gap 1", "Gap 2" and "Gap 3"; in the first run "puppy" stays in "Gap 1"
 - **AND** in the second run the typed value stays with its input's index, so it shows in the new "Gap 1" (the preview keeps no identity of a gap: the state is by gap index)
+- **AND** in further runs the typed values are cleared by a confirmed "Discard changes", by "Load saved version" (R8-S17) and by opening another item, including another gap-fill item, whose inputs are empty: the preview is keyed by the item id and its resets, as the preview of a Theory item is
 
 #### Scenario: web-content-items/R11-S4 The preview fits a phone with 25 gaps and a long word
 - **GIVEN** a gap-fill item of 25 gaps and a text segment of 500 letters with no space, at 360 CSS px, and in a second run at 1100 CSS px
@@ -544,7 +562,7 @@ Each part SHALL offer the quiet button "Add item", opening the type picker: a po
 #### Scenario: web-content-items/R2-S20 Keyboard order around the picker
 - **GIVEN** the lesson page at 80rem and wider with focus on the last row of a part
 - **WHEN** the teacher presses Tab, then Enter, then Tab, and so on
-- **THEN** focus goes to "Add item", Enter opens the picker with focus on its first entry (the panel follows the button in the DOM), and the next Tab closes the panel and moves on to the next control after the panel: the next part's first row when its head is hidden (web-content-structure/R9-S33), its "Delete" when the head is revealed, and "Add part" after the last part
+- **THEN** focus goes to "Add item", Enter opens the picker with focus on its first entry, "Theory" (the panel follows the button in the DOM), the next Tab moves to "Gap fill" with the panel still open, and the Tab after it, from the last entry, closes the panel and moves on to the next control after the panel: the next part's first row when its head is hidden (web-content-structure/R9-S33), its "Delete" when the head is revealed, and "Add part" after the last part
 - **AND** no key handler other than Escape exists on the entries: Enter and Space activate the native button
 
 #### Scenario: web-content-items/R2-S21 A panel that fits neither below nor above is clamped to the top inset
@@ -705,14 +723,15 @@ The client SHALL keep a registry of item types, one entry per type with `code`, 
 - **AND** focus is on the first marked control, not on the banner, the typed values stay and the note is unchanged
 - **AND** in the third run both controls are marked and no banner is shown, as R7-S6 says: the banner is added only in the mixed case, and the marks of the normal case are the ones web-client/R17 describes for the forms it names, which this scenario does not change
 - **AND** in the fourth run the Title field is marked and shows its message, the `Editor` marks no control for `payload.items.5.text`, so the count over the `Editor`'s region (0 marked against 1 key) gives the banner: a marked Title field does not hide the unshown payload error
-- **AND** the rule is that of the page: it holds for a saved item's `PATCH`, for the first Save of a draft (R16) and for any `Editor`, and the count compares the controls of the `Editor`'s region with the payload keys; one control that shows two keys also gives the banner, true but redundant, while an `Editor` that marks two elements for one key (a control and its container) reaches or passes the key count and hides a missing one, a known limit that D14 accepts
+- **AND** the rule is that of the page: it holds for a saved item's `PATCH`, for the first Save of a draft (R16) and for any `Editor`, and the count compares the controls of the `Editor`'s region with the payload keys; one control that shows two keys also gives the banner, true but redundant, while an `Editor` that marks two elements for one key (a control and its container) reaches or passes the key count and hides a missing one, a known limit that decision D14 of the change `ui-item-draft-create` (#578) accepts
 
 #### Scenario: web-content-items/R7-S15 A check the Editor registers stops the Save before any request
-- **GIVEN** a test registry entry `stub` whose `Editor` calls `registerCheck` once with a function that returns `{"payload.value": ["BAD"]}` while the value is "x" and `{}` otherwise, and marks a control invalid for each key it receives; a saved `stub` item with the value "x" typed, and in a second run the first Save of a `stub` draft with the value "x", and in a third run Enter pressed in the Title field of the saved item (a component test)
-- **WHEN** the teacher presses "Save"
+- **GIVEN** a test registry entry `stub` whose `Editor` calls `registerCheck` once with a function that returns `{"payload.value": ["BAD"]}` while the value is "x" and `{}` otherwise, and marks a control invalid for each key it receives; a saved `stub` item with the value "x" typed, and in a second run the first Save of a `stub` draft with the value "x", in a third run Enter pressed in the Title field of the saved item, and in a fourth run a saved `stub` item after a 409 conflict (R8-S15) whose value is then changed to "x" and "Save again" pressed (a component test)
+- **WHEN** the teacher presses "Save" (in the fourth run "Save again", R8-S16)
 - **THEN** the check runs before `onSave`, no `PATCH` and no `POST` is sent, and the `Editor` receives `errors` `{"payload.value": ["BAD"]}` through the same prop as a backend 400: focus is on the first control the `Editor` marks invalid, no banner is shown when the marked controls are as many as the keys (R7-S14 otherwise), the typed values stay, and the note is unchanged ("Unsaved changes", for a draft "Not saved yet")
 - **AND** "Save" is enabled with its idle label and never shows "Saving…", and the in-flight guard is not taken, so another request of the page is not ignored
 - **AND** when the next Save starts the `Editor` receives `errors` `{}` first and the check runs again; once it returns `{}` or `null` the request is sent once, as R8-S3 and R16-S1 say
+- **AND** the guard of R8-S7 is tested first: while another item request is held a press of "Save" or "Save again" is ignored and the check does not run, so no message appears
 
 #### Scenario: web-content-items/R7-S16 A registered check belongs to its Editor
 - **GIVEN** the `stub` entry of R7-S15 with an item whose check returns an error, and a second selected item of the type `theory` (a component test)
@@ -829,7 +848,7 @@ A registered type's editor SHALL keep changes only on Save: a footer with Save, 
 #### Scenario: web-content-items/R8-S16 "Save again" replaces the other change
 - **GIVEN** the conflict of R8-S15 after the list answered with B at the version 4
 - **WHEN** the teacher presses "Save again", and in a second run the footer's "Save"
-- **THEN** in both runs one `PATCH` is sent with `{"version": 4, "title": "Hi", "payload": {"text": "Hello!"}}`, and on its 200 with the version 5 the banner is gone, the note reads "Saved", the head reads "Hi", the row shows "Hello!", "Changes saved." is announced and focus is on "Save"
+- **THEN** in both runs the `Editor`'s check runs first (R7-S15; when it finds errors no `PATCH` is sent) and, when it finds nothing, one `PATCH` is sent with `{"version": 4, "title": "Hi", "payload": {"text": "Hello!"}}`, and on its 200 with the version 5 the banner is gone, the note reads "Saved", the head reads "Hi", the row shows "Hello!", "Changes saved." is announced and focus is on "Save"
 - **AND** the change made in the other tab is replaced: a later list request holds B with the title "Hi", the text "Hello!" and the version 5
 - **AND** when that `PATCH` answers 409 again (a third change meanwhile), the banner of R8-S15 is shown again and the list is requested again
 - **AND** while that `PATCH` runs the banner is gone (it clears as a Save starts, R8-S14), the footer's "Save" reads "Saving…" with `aria-busy="true"`, and after any answer focus is on "Save" (after a 404 on "Close item", R8-S19), never on `<body>`, although the pressed "Save again" has left the page
