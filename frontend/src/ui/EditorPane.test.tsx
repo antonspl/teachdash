@@ -161,7 +161,7 @@ test('[web-content-items/R1-S20] An item with no title is headed by its type nam
   expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Theory')
   rerender(
     <EditorPane
-      view={shown({ item: item({ type: 'gap-fill', payload: {} }) })}
+      view={shown({ item: item({ type: 'unregistered-type', payload: {} }) })}
     />,
   )
   expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(
@@ -260,7 +260,9 @@ test('[web-content-items/R1-S19] A Markdown heading of the text stays raw in the
 test('[web-content-items/R1-S4] An item of an unknown type shows its head alone, with no box', () => {
   render(
     <EditorPane
-      view={shown({ item: item({ type: 'gap-fill', payload: { text: 'x' } }) })}
+      view={shown({
+        item: item({ type: 'unregistered-type', payload: { text: 'x' } }),
+      })}
     />,
   )
   expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(

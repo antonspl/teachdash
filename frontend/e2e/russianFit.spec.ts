@@ -489,9 +489,14 @@ test('[web-content-items/R2-S19] The Russian picker and its limit banner fit at 
     await expect(add).toBeVisible()
     await add.click()
     const list = page.getByRole('list', { name: ru.items.picker.label })
-    const entry = list.getByRole('button')
+    const entries = list.getByRole('button')
+    const entry = entries.first()
     await expect(entry).toContainText(ru.items.types.theory.full)
     await expect(entry).toContainText(ru.items.types.theory.description)
+    await expect(entries.nth(1)).toContainText(ru.items.types.gapFill.full)
+    await expect(entries.nth(1)).toContainText(
+      ru.items.types.gapFill.description,
+    )
     await expectFits(page, `picker at ${width}`)
     await entry.click()
     const banner = list.locator('..').getByRole('alert')
@@ -504,7 +509,7 @@ test('[web-content-items/R2-S19] The Russian picker and its limit banner fit at 
     const inner = (await banner.boundingBox())!
     expect(inner.x).toBeGreaterThanOrEqual(panel.x)
     expect(inner.x + inner.width).toBeLessThanOrEqual(panel.x + panel.width + 1)
-    for (const cell of [entry, banner]) {
+    for (const cell of [entry, entries.nth(1), banner]) {
       const cut = await cell.evaluate((el) => el.scrollWidth - el.clientWidth)
       expect(cut, `text cut at ${width}`).toBeLessThanOrEqual(0)
     }

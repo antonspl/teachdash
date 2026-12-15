@@ -421,9 +421,9 @@ test('[web-content-items/R2-S18] A 401 on the create of an item ends the session
 
   // when the teacher picks Theory
   fireEvent.click(
-    within(screen.getByRole('list', { name: en.items.picker.label })).getByRole(
-      'button',
-    ),
+    within(
+      screen.getByRole('list', { name: en.items.picker.label }),
+    ).getAllByRole('button')[0],
   )
 
   // then the session-ended flow runs and the login page is shown

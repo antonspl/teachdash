@@ -1996,7 +1996,7 @@ test('[web-content-items/R1-S4] An item of an unknown type shows the head alone,
 }) => {
   await openLesson(
     page,
-    [{ ...item('i1', 'x', 1), type: 'gap-fill', payload: {} }],
+    [{ ...item('i1', 'x', 1), type: 'unregistered-type', payload: {} }],
     '?item=i1',
   )
   const editor = pane(page)
@@ -2478,7 +2478,9 @@ const addOf = (page: Page, id = 'p1') =>
   part(page, id).getByRole('button', { name: 'Add item' })
 const pickerList = (page: Page) => page.getByRole('list', { name: 'Item type' })
 const pickerPanel = (page: Page) => pickerList(page).locator('..')
-const pickerEntry = (page: Page) => pickerList(page).getByRole('button')
+// The first entry, "Theory" (the picker holds two); `pickerEntries` is both.
+const pickerEntries = (page: Page) => pickerList(page).getByRole('button')
+const pickerEntry = (page: Page) => pickerEntries(page).first()
 
 async function box(locator: Locator) {
   const result = await locator.boundingBox()
@@ -2558,7 +2560,8 @@ test('[web-content-items/R2-S2] At 1280 the popover opens right of the button, t
   )
   expect(shadow).not.toBe('none')
   const entries = pickerEntry(page)
-  await expect(entries).toHaveCount(1)
+  await expect(pickerEntries(page)).toHaveCount(2)
+  await expect(pickerEntries(page).nth(1)).toContainText('Gap fill')
   await expect(entries).toContainText('Theory')
   await expect(entries).toContainText('Text for students to read.')
   await expect(entries.locator('svg')).toBeVisible()
@@ -2634,6 +2637,9 @@ test('[web-content-items/R2-S9] Tab out of the popover closes it and focus goes 
   const shiftKey = key === 'Tab' ? 'Shift+Tab' : 'Alt+Shift+Tab'
   await addOf(page).click()
   await expect(pickerEntry(page)).toBeFocused()
+  // the first Tab moves to "Gap fill" with the panel open, the second leaves it
+  await page.keyboard.press(key)
+  await expect(pickerEntries(page).nth(1)).toBeFocused()
   await page.keyboard.press(key)
   await expect(pickerList(page)).toHaveCount(0)
   // the next control after the panel: the empty part's "Delete", never <body>
@@ -2714,7 +2720,11 @@ test('[web-content-items/R2-S20] Keyboard: Tab to "Add item", Enter opens with f
   await expect(addOf(page)).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(pickerEntry(page)).toBeFocused()
-  // the panel follows the button in the DOM, so the next Tab leaves it
+  // the panel follows the button in the DOM: the next Tab moves to "Gap fill", the one after
+  // it, from the last entry, leaves the panel
+  await page.keyboard.press(key)
+  await expect(pickerEntries(page).nth(1)).toBeFocused()
+  await expect(pickerList(page)).toHaveCount(1)
   await page.keyboard.press(key)
   await expect(pickerList(page)).toHaveCount(0)
   await expect(
@@ -2825,8 +2835,9 @@ function trackWrites(page: Page) {
   return writes
 }
 
+// The first entry, "Theory", of the picker named `label` (it holds two).
 const pickerOf = (page: Page, label = en.items.picker.label) =>
-  page.getByRole('list', { name: label }).getByRole('button')
+  page.getByRole('list', { name: label }).getByRole('button').first()
 
 const hiddenStatus = (page: Page) =>
   page.getByRole('status').filter({ hasText: en.items.created })
@@ -2848,6 +2859,8 @@ test('[web-content-items/R2-S13] Picking Theory sends the placeholder and the pr
   await expect(entry).toContainText(en.items.adding)
   await expect(entry).toHaveAttribute('aria-busy', 'true')
   await expect(entry).toBeDisabled()
+  // every entry is disabled, "Gap fill" too
+  await expect(pickerEntries(page).nth(1)).toBeDisabled()
   await expect(pickerList(page)).toBeVisible()
   await expect(addOf(page)).toHaveAttribute('aria-expanded', 'true')
   expect((await box(entry)).width).toBeCloseTo(before.width, 0)

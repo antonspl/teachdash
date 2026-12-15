@@ -138,8 +138,11 @@ test.each([
     // when the Theory entry is read
     const theory = entryFor('theory')
 
-    // then it is the only entry, with its code, name keys and the Theory type icon
-    expect(ITEM_TYPES.map((entry) => entry.code)).toEqual(['theory'])
+    // then it is the first of the two entries, with its code, name keys and the Theory type icon
+    expect(ITEM_TYPES.map((entry) => entry.code)).toEqual([
+      'theory',
+      'gap-fill',
+    ])
     expect(theory).toBe(theoryEntry)
     expect(theory?.code).toBe('theory')
     expect(theory?.names).toEqual({
@@ -172,6 +175,6 @@ test.each([
 )
 
 test('A type with no entry has none', () => {
-  expect(entryFor('gap-fill')).toBeUndefined()
+  expect(entryFor('unregistered-type')).toBeUndefined()
   expect(entryFor('theory', [])).toBeUndefined()
 })
