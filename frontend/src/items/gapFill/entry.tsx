@@ -1,6 +1,10 @@
+import { Fragment, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { InlineAnswerInput } from '../../ui/InlineAnswerInput'
 import type { ItemTypeEntry, ViewProps } from '../registry'
 import { firstLine } from '../text'
 import { GapFillEditor, type GapFillPayload } from './Editor'
+import styles from './entry.module.css'
 
 // The content of a gap-fill item for a student: the text segments and a gap with no answers
 // (web-content-items R9-S3; the mirror of item-gap-fill R1-S8 and R1-S9).
@@ -54,13 +58,49 @@ function project(payload: GapFillPayload | null): GapFillContent {
   return { segments }
 }
 
-// A placeholder until the student preview of #120 task 3.3: the text with each gap as `___`.
-function GapFillView({ content }: ViewProps<GapFillContent, unknown>) {
+// The student's view of a gap-fill item (web-content-items R11): the text as plain
+// `pre-wrap` text and one input per gap, "Gap n". The typed values are local state by gap
+// index and are sent nowhere (the teacher's preview); the pane mounts the View per item and
+// per reset, so Discard, "Load saved version" and another item start empty (R11-S3, D22).
+// A text with no gap and no visible text shows the muted line of an empty Theory text.
+function GapFillView({ content, lang }: ViewProps<GapFillContent, unknown>) {
+  const { t, i18n } = useTranslation()
+  const [values, setValues] = useState<string[]>([])
+  const blank = content.segments.every(
+    (segment) => segment.type === 'text' && segment.text.trim() === '',
+  )
+  if (blank) {
+    return (
+      <p className={styles.empty} lang={i18n.resolvedLanguage ?? i18n.language}>
+        {t('items.editor.preview.empty')}
+      </p>
+    )
+  }
+  let gap = 0
   return (
-    <p>
-      {content.segments
-        .map((segment) => (segment.type === 'gap' ? '___' : segment.text))
-        .join('')}
+    <p className={styles.text}>
+      {content.segments.map((segment, index) => {
+        if (segment.type === 'text') {
+          return <Fragment key={index}>{segment.text}</Fragment>
+        }
+        const at = gap++
+        return (
+          <InlineAnswerInput
+            key={index}
+            label={t('items.gapFill.gapLabel', { number: at + 1 })}
+            value={values[at] ?? ''}
+            lang={lang}
+            onChange={(value) =>
+              setValues((current) => {
+                const next = [...current]
+                while (next.length < at) next.push('')
+                next[at] = value
+                return next
+              })
+            }
+          />
+        )
+      })}
     </p>
   )
 }
