@@ -11,6 +11,7 @@ public interface LiveEventHub {
 	/** Which streams of a session get an event. */
 	enum Audience {
 		TEACHERS,
+		STUDENTS,
 		ALL
 	}
 
