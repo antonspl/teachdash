@@ -62,7 +62,7 @@ A teacher's verdict set or taken back (`answers` R10), comment set or removed (`
 - **THEN** the student's stream receives one `answer-updated` for each of the two items, in any order, the teacher's stream gets its `answer-saved` as R11-S3 says, and the student's stream never receives `answer-saved`
 
 #### Scenario: live-lesson/R12-S6 A non-participant and a session that is ended or expired get nothing
-- **GIVEN** teacher A with the students "Anna" (in the active session) and "Вера" (not in the session), each with an answered item, open streams of both students and an open teacher stream
+- **GIVEN** teacher A with the students "Anna" (in the active session) and "Вера" (not in the session), each with an answered item, an open stream of "Anna" and an open teacher stream
 - **WHEN** teacher A sets a verdict and a comment on the answer of "Вера", then the session is ended and teacher A sets a verdict on the answer of "Anna", and in a new session the clock passes the maximum duration and teacher A resets the answer of "Anna"
 - **THEN** all calls answer 204 and neither the student streams nor the teacher's streams receive `answer-updated` or `answer-saved` for them
 
