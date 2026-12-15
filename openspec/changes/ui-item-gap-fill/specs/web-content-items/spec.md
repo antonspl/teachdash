@@ -103,10 +103,10 @@ A markup syntax error (an unclosed `[`, a stray `]`, a `[` inside a gap) SHALL s
 - **AND** in every run the gap number is the 1-based count of gaps up to the segment of the path in the payload the Editor snapshotted when the check ran at the Save press (the payload the request carries), and the markup quoted is from that snapshot text, even if the teacher typed during the held request; the list is built once and not again (R10-S10), the text area is marked and focused, and the typed text stays
 
 #### Scenario: web-content-items/R10-S5 An error the Editor cannot place falls back to a generic message or the banner
-- **GIVEN** an item with unsaved changes and the text `I [go].`, and the `PATCH` answered 400 `VALIDATION_FAILED` with `[{"field": "payload.segments[1].answers[0]", "code": "INVALID_TYPE"}]` in the first run, with `[{"field": "payload.segments[0].type", "code": "INVALID_FORMAT"}]` in the second run, and with `[{"field": "payload.segments[0].text", "code": "UNKNOWN_FIELD"}]` in the third run (a component test)
+- **GIVEN** an item with unsaved changes and the text `I [go].`, and the `PATCH` answered 400 `VALIDATION_FAILED` with `[{"field": "payload.segments[1].answers[0]", "code": "INVALID_TYPE"}]` in the first run, with `[{"field": "payload.segments[0].type", "code": "INVALID_FORMAT"}]` in the second run, and with `[{"field": "payload.segments[0].text", "code": "UNKNOWN_FIELD"}]` in the third run, and with `[{"field": "payload.segments[9].answers[0]", "code": "REQUIRED"}]` in the fourth run, a segment index the sent payload does not have (a component test)
 - **WHEN** the teacher presses "Save"
 - **THEN** in the first run the message for the code falls back to `fieldErrors.<code>` as the Theory editor does ("This value is not valid. Please check it."), under the text area, which is marked and focused
-- **AND** in the second and third runs the Editor shows no message for the key, the text area is not marked, and the footer banner "Some of the entered values are not valid." is shown with focus on "Save", as R7-S13 says
+- **AND** in the second, third and fourth runs the Editor shows no message for the key, the text area is not marked, and the footer banner "Some of the entered values are not valid." is shown with focus on "Save", as R7-S13 says
 
 #### Scenario: web-content-items/R10-S6 Two or more payload keys add the footer banner, one does not
 - **GIVEN** an item whose text is `[a/a] [b//c] [d/e/f/g/h/i]` with unsaved changes, and in a second run the text `[a/a]`
