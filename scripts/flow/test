@@ -1092,8 +1092,8 @@ SH
   check "gate-check: a re-approval with a production file moved into backend/src/test/ fails" 1 "$(gc_has 'FAIL re-approval: .*outside backend/src/test/, the change.s tasks.md and .agents/reports/: backend/src/main/A.java' "$out")"
   # A later task group (F15): with an earlier approval, a range that only adds test files and
   # a stub takes the red path; modifying or deleting an earlier test file forces the re-approval.
-  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" "approved: tests: approved ${ra_prev:0:7}..${ra_prev:0:7} 2026-12-01" >"$gc_state"
   ra_prev4=$(git -C "$gc" rev-parse HEAD)
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" "approved: tests: approved ${ra_prev:0:7}..${ra_prev4:0:7} 2026-12-01" >"$gc_state"
   echo t >"$gc/backend/src/test/NewTest.java"
   echo stub >"$gc/backend/src/main/Stub.java"
   git -C "$gc" add backend/src/test/NewTest.java backend/src/main/Stub.java
@@ -2339,6 +2339,24 @@ rc=0" "$out"
   check "skip_specs tooling change with backend test edit needs no tests gate" 0 "$(gc_has 'FAIL tests gate' "$out")"
   check "archived folder read: skip_specs in the archived .openspec.yaml waives it" 1 "$(gc_has '^ok   skip_specs tooling change' "$out")"
   check "skip_specs tooling change with backend test edit passes the archived gate" 1 "$(gc_has 'gate-check archived: PASSED' "$out")"
+  # H3: an archive folder of another change that ends with this change's name is not this change's archive.
+  git -C "$gc" mv openspec/changes/archive/2026-12-07-chg openspec/changes/archive/2026-12-07-x-chg
+  gitc -C "$gc" commit -q -m "archive of another change"
+  git -C "$gc" push -q origin chg 2>/dev/null
+  ar_comments "$(git -C "$gc" rev-parse HEAD)"
+  out=$(gc_run archived)
+  check "H3: another change's archive folder ending with the name is not this change's archive" 1 "$(gc_has 'FAIL openspec/changes/chg is not archived' "$out")"
+  git -C "$gc" reset -q --hard HEAD~1
+  git -C "$gc" push -q -f origin chg 2>/dev/null
+  # H4: an approval marked (not the PR author) does not pass the archived check.
+  ar_comments "$(git -C "$gc" rev-parse HEAD)" ',{"user":{"login":"bob"},"created_at":"2026-12-03T10:00:00Z","body":"Code approved"}'
+  out=$(gc_run archived)
+  check "H4: the archived check refuses a code approval by another login" 1 "$(gc_has 'FAIL code gate is not approved with a ticked box.*not the PR author' "$out")"
+  printf '{"number":7,"author":{"login":"alice"},"headRefName":"chg","body":"%s"}\n' 'Closes #7\nDelegation: '"$gc_deleg"'\n\n## Gates\n\n- [x] Spec approved by @\n- [x] Code approved by @\n- [x] Change archived (openspec/specs/ updated)\n' >"$gc_fix/pr.json"
+  ar_comments "$(git -C "$gc" rev-parse HEAD)" ',{"user":{"login":"bob"},"created_at":"2026-12-03T10:00:00Z","body":"archived approved"}'
+  out=$(ga_run archived)
+  check "H4: gate-approve does not call an approval by another login already approved" 0 "$(gc_has 'already approved' "$out")"
+  ar_reset
   mkdir -p "$gc/backend/src/main"
   echo prod >"$gc/backend/src/main/M.java"
   git -C "$gc" add backend/src/main/M.java
@@ -2740,6 +2758,145 @@ rc=0" "$out"
   wf_requests "$(wf_range "$wf_s0" "$(wf_h)")"
   out=$(gc_run tests)
   check "production file in the range falls to the normal path" 0 "$(gc_has 'whitespace only' "$out")"
+  # --- final review 2 (O25): FR9, FR10, H1, H2, H5, H6, H11 on the wf repository.
+  # S is moved to a LitTest.java commit per case and put back after the block.
+  o25_s0=$wf_s0
+  o25_state() { printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" "approved: tests: approved ${gc_base:0:7}..${wf_s0:0:7} 2026-12-01" >"$gc_state"; }
+  o25_at() { # <file text>: commits it as LitTest.java and makes that commit the last approval
+    wf_reset
+    printf '%s' "$1" >"$gc/backend/src/test/LitTest.java"
+    wf_commit "base" backend/src/test/LitTest.java
+    wf_s0=$(wf_h)
+    o25_state
+  }
+  o25_change() { # <file text> <message>
+    printf '%s' "$1" >"$gc/backend/src/test/LitTest.java"
+    wf_commit "$2" backend/src/test/LitTest.java
+  }
+  o25_ws() { # <base text> <changed text>: the verdict of the whitespace path for S..HEAD
+    o25_at "$1"
+    o25_change "$2" "change"
+    wf_requests "$(wf_range "$wf_s0" "$(wf_h)")"
+    gc_run tests
+  }
+  o25_lit_a=$'class LitTest {\n  void a() {\n    assertEquals("hello world", x);\n  }\n}\n'
+  out=$(o25_ws "$o25_lit_a" $'class LitTest {\n  void a() {\n    assertEquals("helloworld", x);\n  }\n}\n')
+  check "FR9: a space removed inside a string literal is not whitespace only" 0 "$(gc_has 'whitespace only' "$out")"
+  check "FR9: a space removed inside a string literal needs a report" 1 "$(gc_has 'FAIL no report of reviewer' "$out")"
+  out=$(o25_ws $'class LitTest {\n  void a() {\n    Object o = new Foo();\n  }\n}\n' $'class LitTest {\n  void a() {\n    Object o = newFoo();\n  }\n}\n')
+  check "FR9: new Foo() to newFoo() is not whitespace only" 0 "$(gc_has 'whitespace only' "$out")"
+  check "FR9: new Foo() to newFoo() needs a report" 1 "$(gc_has 'FAIL no report of reviewer' "$out")"
+  out=$(o25_ws "$o25_lit_a" $'class LitTest {\n  void a() {\n      assertEquals("hello world", x);\n  }\n}\n')
+  check "FR9: a reindented line that holds a string literal is not whitespace only" 0 "$(gc_has 'whitespace only' "$out")"
+  out=$(o25_ws $'class LitTest {\n  void a() {\n    char c = \'a\';\n  }\n}\n' $'class LitTest {\n  void a() {\n      char c = \'a\';\n  }\n}\n')
+  check "FR9: a reindented line that holds a character literal is not whitespace only" 0 "$(gc_has 'whitespace only' "$out")"
+  out=$(o25_ws $'class LitTest {\n  String s = """\n    hello\n    world""";\n}\n' $'class LitTest {\n  String s = """\n      hello\n      world""";\n}\n')
+  check "FR9: a reindented text block is not whitespace only" 0 "$(gc_has 'whitespace only' "$out")"
+  out=$(o25_ws "$o25_lit_a" $'class LitTest {\n    void a() {\n    assertEquals("hello world", x);\n  }\n}\n')
+  check "FR9: a literal elsewhere in the file does not stop a plain reindent" 1 "$(gc_has '^CHECK diff [0-9a-f]+\.\.[0-9a-f]+ \(whitespace only\)' "$out")"
+
+  # FR10: a real test change, then a formatting commit, with only the formatting commit requested.
+  wf_reset
+  wf_foo token >"$gc/backend/src/test/FooTest.java"
+  wf_commit "real change" backend/src/test/FooTest.java
+  o25_x1=$(wf_h)
+  wf_foo token | sed 's/^/ /' >"$gc/backend/src/test/FooTest.java"
+  wf_commit "format" backend/src/test/FooTest.java
+  wf_requests "$(wf_range "$o25_x1" "$(wf_h)")"
+  out=$(gc_run tests)
+  check "FR10: only the formatting commit requested is not whitespace only" 0 "$(gc_has 'whitespace only' "$out")"
+  check "FR10: the test change before the requested range is refused as a gap" 1 "$(gc_has 'FAIL tests union .*gap in the chain: test files change between the last approval end' "$out")"
+  check "FR10: the gate does not pass" 0 "$(gc_has 'gate-check tests: PASSED|rc=2$' "$out")"
+  # H2: the same gap with one request on the normal path (a red proof) is refused too.
+  wf_reset
+  wf_foo t1 >"$gc/backend/src/test/FooTest.java"
+  wf_commit "unrequested test edit" backend/src/test/FooTest.java
+  o25_p=$(wf_prod 1)
+  o25_t=$(wf_newtest a)
+  wf_requests "$(wf_range "$o25_p" "$o25_t")"
+  gc_report reviewer 1 "$(wf_range "$o25_p" "$o25_t")" 'Red: 1 failing, all new' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "H2: a test change between S and a single request is refused" 1 "$(gc_has 'FAIL tests union .*gap in the chain: test files change between the last approval end' "$out")"
+  # FR10: with no earlier approval the whitespace-only range starts at the merge-base with the PR base.
+  wf_reset
+  git -C "$gc" push -q origin "$wf_s0:refs/heads/main" 2>/dev/null
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" >"$gc_state"
+  jq '.baseRefName = "main"' "$gc_fix/pr.json" >"$gc_fix/pr.tmp" && mv "$gc_fix/pr.tmp" "$gc_fix/pr.json"
+  wf_foo token >"$gc/backend/src/test/FooTest.java"
+  wf_commit "real change" backend/src/test/FooTest.java
+  o25_x1=$(wf_h)
+  wf_foo token | sed 's/^/ /' >"$gc/backend/src/test/FooTest.java"
+  wf_commit "format" backend/src/test/FooTest.java
+  wf_requests "$(wf_range "$o25_x1" "$(wf_h)")"
+  out=$(gc_run tests)
+  check "FR10: with no approval a range that does not start at the merge-base is not whitespace only" 0 "$(gc_has 'whitespace only' "$out")"
+  git -C "$gc" push -q origin "$o25_x1:refs/heads/main" 2>/dev/null
+  wf_requests "$(wf_range "$o25_x1" "$(wf_h)")"
+  out=$(gc_run tests)
+  check "FR10: with no approval the range that starts at the merge-base is whitespace only" 1 "$(gc_has "^CHECK diff ${o25_x1:0:7}\\.\\.$(wf_h | cut -c1-7) \\(whitespace only\\)" "$out")"
+  git -C "$gc" push -q -f origin "$gc_base:refs/heads/main" 2>/dev/null
+
+  # H1: a production file moved into a bookkeeping folder is not bookkeeping.
+  wf_reset
+  o25_p=$(wf_prod 7)
+  gc_report code-gate-reviewer 1 "$o25_p" "$gc_src"
+  git -C "$gc" mv backend/src/main/Prod7.java .agents/reports/chg/Prod7.java
+  git -C "$gc" add -f .agents/reports/chg/Prod7.java
+  gitc -C "$gc" commit -q -m "move production file into reports"
+  git -C "$gc" push -q origin chg 2>/dev/null
+  gc_requests
+  out=$(gc_run code "$rep/code-gate-reviewer-1.md")
+  check "H1: a production file moved into .agents/reports is not bookkeeping" 0 "$(gc_has 'later commits touch only' "$out")"
+  check "H1: a production file moved into .agents/reports has no review" 1 "$(gc_has 'FAIL .*the later commits have no review' "$out")"
+
+  # H5: a high finding marked issue stays open.
+  wf_reset
+  gc_requests
+  gc_report spec-critic 1 "$(wf_h)" 'F1 (high, issue) not fixed' "$gc_src"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "H5: a high finding marked issue is open" 1 "$(gc_has 'FAIL spec-critic-1.md: open: F1' "$out")"
+  gc_report spec-critic 1 "$(wf_h)" 'F1 (medium, issue) not fixed' "$gc_src"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "H5: a medium finding marked issue is not open" 0 "$(gc_has 'open: F1' "$out")"
+
+  # H6: a binary file or a pure rename counts toward the 150-line cap of a diff-checked fix.
+  wf_reset
+  seq 1 200 >"$gc/big.txt"
+  git -C "$gc" add big.txt
+  gitc -C "$gc" commit -q -m "big file"
+  git -C "$gc" push -q origin chg 2>/dev/null
+  o25_x=$(wf_h)
+  git -C "$gc" mv big.txt big2.txt
+  gitc -C "$gc" commit -q -m "rename"
+  git -C "$gc" push -q origin chg 2>/dev/null
+  gc_requests
+  gc_report spec-critic 1 "$o25_x" 'F1 (low, fix-in-pr) small' "$gc_src"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "H6: a pure rename of a 200-line file is not a fix of 0 lines" 0 "$(gc_has '^CHECK diff' "$out")"
+  check "H6: a pure rename of a 200-line file needs a re-review" 1 "$(gc_has 'a re-review is needed' "$out")"
+  wf_reset
+  o25_x=$(wf_h)
+  printf '\0\1\2' >"$gc/blob.bin"
+  git -C "$gc" add -f blob.bin
+  gitc -C "$gc" commit -q -m "binary"
+  git -C "$gc" push -q origin chg 2>/dev/null
+  gc_requests
+  gc_report spec-critic 1 "$o25_x" 'F1 (low, fix-in-pr) small' "$gc_src"
+  out=$(gc_run spec "$rep/spec-critic-1.md")
+  check "H6: a binary file in the fix diff is not a fix of 0 lines" 0 "$(gc_has '^CHECK diff' "$out")"
+  check "H6: a binary file in the fix diff needs a re-review" 1 "$(gc_has 'a re-review is needed' "$out")"
+
+  # H11: a request comment of another login is not a request.
+  wf_reset
+  wf_foo token >"$gc/backend/src/test/FooTest.java"
+  wf_commit "real change" backend/src/test/FooTest.java
+  wf_requests "$(wf_range "$wf_s0" "$(wf_h)")"
+  jq '.[0].user.login = "mallory"' "$gc_fix/comments.json" >"$gc_fix/c.tmp" && mv "$gc_fix/c.tmp" "$gc_fix/comments.json"
+  out=$(gc_run tests)
+  check "H11: a Tests request posted by another login is not read" 1 "$(gc_has 'FAIL no Tests gate request comment with a range' "$out")"
+  wf_s0=$o25_s0
+  wf_reset
+
   # The 150-line cap: a big whitespace-only range passes with --diff-checked.
   wf_reset
   for wf_i in $(seq 1 100); do printf 'class B%s {\n    int x%s;\n}\n' "$wf_i" "$wf_i"; done >"$gc/backend/src/test/BigTest.java"
@@ -4065,6 +4222,16 @@ SH
   git -C "$rs" push -q origin child 2>/dev/null
   out=$(rs_gs)
   check "FR2: a later code commit makes only the code gate STALE, by its own rule" "1 2" "$(gc_has '^code: .*STALE, 1 commit after the approval' "$out") $(gc_has '^(spec|tests): .*carried by the Restack comment$' "$out")"
+  # FR15: gate-status of the PR from a child branch stacked on its branch does not read that HEAD for the carry.
+  git -C "$rs" checkout -q -b grand
+  echo grand >"$rs/grand.txt"
+  git -C "$rs" add grand.txt
+  gitc -C "$rs" commit -q -m "grand work"
+  out=$(rs_gs)
+  check "FR15: from another branch the carry is not computed" 1 "$(gc_has '^restack: carry not computed' "$out")"
+  check "FR15: from another branch no gate is STALE by that HEAD" 0 "$(gc_has 'STALE, [0-9]+ commits? after the approval' "$out")"
+  git -C "$rs" checkout -q child
+  git -C "$rs" branch -q -D grand
   rs_post alice "<!-- flow --> Tests gate: please review \`${rs_c1:0:7}..$(git -C "$rs" rev-parse --short HEAD)\`" 2099-06-01T00:00:00Z
   check "FR2: a request after the Restack comment still makes that gate STALE" 1 "$(gc_has '^tests: .*STALE, a request after the Restack comment' "$(rs_gs)")"
 
