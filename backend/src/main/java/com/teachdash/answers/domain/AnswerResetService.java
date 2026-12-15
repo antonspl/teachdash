@@ -3,6 +3,7 @@ package com.teachdash.answers.domain;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,17 +30,21 @@ public class AnswerResetService {
 
 	private final AnswerMediaService answerMedia;
 
+	private final ApplicationEventPublisher events;
+
 	AnswerResetService(
 			UserRepository users,
 			CourseRepository courses,
 			AnswerRepository answers,
 			ItemTypeRegistry registry,
-			AnswerMediaService answerMedia) {
+			AnswerMediaService answerMedia,
+			ApplicationEventPublisher events) {
 		this.users = users;
 		this.courses = courses;
 		this.answers = answers;
 		this.registry = registry;
 		this.answerMedia = answerMedia;
+		this.events = events;
 	}
 
 	@Transactional
@@ -48,14 +53,18 @@ public class AnswerResetService {
 		AnswerableItem item = answers.findItemInLesson(lessonId, itemId).orElseThrow(ApiException::notFound);
 		registry.find(item.type()).filter(ItemType::answerable).orElseThrow(ApiException::notFound);
 		answerMedia.replaceLinks(studentId, itemId, List.of());
-		answers.deleteByStudentAndItem(studentId, itemId);
+		if (answers.deleteByStudentAndItem(studentId, itemId) == 1) {
+			events.publishEvent(new AnswerUpdated(studentId, lessonId, itemId));
+		}
 	}
 
 	@Transactional
 	public void resetLesson(UUID teacherId, UUID courseId, UUID studentId, UUID lessonId) {
 		lockLesson(teacherId, courseId, studentId, lessonId);
+		List<UUID> answered = answers.findAnsweredItemIdsOfLesson(studentId, lessonId);
 		answerMedia.deleteLinksOfLesson(studentId, lessonId);
 		answers.deleteByStudentAndLesson(studentId, lessonId);
+		answered.forEach(itemId -> events.publishEvent(new AnswerUpdated(studentId, lessonId, itemId)));
 	}
 
 	/** The lock order of the unassign and the endings: teacher, course, assignment; no access row, a closed lesson may be reset. */

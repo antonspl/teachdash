@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,15 +31,19 @@ public class AnswerCommentService {
 
 	private final Clock clock;
 
+	private final ApplicationEventPublisher events;
+
 	AnswerCommentService(
 			AnswerLookup lookup,
 			AnswerCommentRepository comments,
 			AnswerService answerService,
-			Clock clock) {
+			Clock clock,
+			ApplicationEventPublisher events) {
 		this.lookup = lookup;
 		this.comments = comments;
 		this.answerService = answerService;
 		this.clock = clock;
+		this.events = events;
 	}
 
 	@Transactional
@@ -49,12 +54,14 @@ public class AnswerCommentService {
 		if (!comments.setComment(studentId, itemId, input.text(), now, input.submittedAt())) {
 			throw new ApiException(HttpStatus.CONFLICT, "ANSWER_CHANGED");
 		}
+		events.publishEvent(new AnswerUpdated(studentId, lessonId, itemId));
 	}
 
 	@Transactional
 	public void clear(UUID teacherId, UUID courseId, UUID studentId, UUID lessonId, UUID itemId) {
 		lookup.lockAndFind(teacherId, courseId, studentId, lessonId, itemId);
 		comments.clearComment(studentId, itemId);
+		events.publishEvent(new AnswerUpdated(studentId, lessonId, itemId));
 	}
 
 	private record Input(
