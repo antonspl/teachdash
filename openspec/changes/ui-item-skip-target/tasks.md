@@ -15,8 +15,8 @@ This is a frontend-only change: no "Failing tests" section and no test review ta
 
 ## 3. Verification, shots and live check
 
-- [ ] 3.1 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh --strict`; run the targeted Playwright specs (`items`, `itemsPhone`, `focusRing`, `russianFit`) on `desktop-chromium` with `--grep-invert zshots`. The `test-runner` role then runs the full suite on all 3 projects.
-- [ ] 3.2 Capture the shot list of design.md "UI design" in `frontend/screenshots/ui-item-skip-target/` by `.agents/zshots.md`, and carry out live-check items 1 to 7, recording the Tab counts of item 1 in the PR block. Item 1 repeats the #118 live-check item for the long tab path and must pass with the links.
+- [x] 3.1 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh --strict`; run the targeted Playwright specs (`items`, `itemsPhone`, `focusRing`, `russianFit`) on `desktop-chromium` with `--grep-invert zshots`. The `test-runner` role then runs the full suite on all 3 projects.
+- [x] 3.2 Capture the shot list of design.md "UI design" in `frontend/screenshots/ui-item-skip-target/` by `.agents/zshots.md`, and carry out live-check items 1 to 7, recording the Tab counts of item 1 in the PR block. Item 1 repeats the #118 live-check item for the long tab path and must pass with the links.
 
 ## Workflow follow-up
 
