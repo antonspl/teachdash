@@ -55,6 +55,10 @@ Each is "decided by the main agent on the engineer's delegation". D20 is also a 
 
 - **D31 Added wait in the existing R16-S2 test [code phase, bug-hunt F3 fix, run decision on the engineer's delegation].** The F3 fix removes the draft row one render earlier, so `LessonPage.test.tsx` R16-S2 gains one `waitFor` that the address is `?item=n1` before the existing draft-row wait; no assertion is dropped and the THEN is unchanged. A fresh `reviewer` checked the test diff against the scenario. Undo: remove the added wait.
 
+- **D32 Footer note of a draft in the gone state [code phase, visual-reviewer-1 F2, decided by the main agent on the engineer's delegation].** R16-S8 and R17-S10 point to R8-S19, whose note reads "Unsaved changes"; a draft in the gone state keeps its own note "Not saved yet" (it never was saved, as with D30's draft head). Options: A keep "Not saved yet"; B switch to "Unsaved changes". Choice: A, asserted in the D30 test. Undo: B.
+
+- **D33 R16-S10 run 2 unreachable as written [code phase, code-gate-reviewer-1 F2, decided by the main agent on the engineer's delegation].** The literal run 2 of R16-S10 cannot happen (reason in `frontend-implementer-3.md`); the same guard is tested instead through a held "Try again" of another part's items blocking the draft's Save. Undo: drop the added test.
+
 Open points left: none. A draft whose part is deleted by the part's own delete dialog goes with it with no question (D22).
 
 ## Research
