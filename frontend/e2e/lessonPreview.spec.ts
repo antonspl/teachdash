@@ -842,6 +842,8 @@ test('[web-content-items/R21-S2] The row of "Rename" and "Preview" is kept while
 
   // when the lesson page opens
   await page.goto(lessonUrl(seed))
+  // the lesson's h1 first: before it the session guard's own "Loading…" shows, higher up
+  await expect(h1(page)).toBeVisible()
   const loading = main.getByText(en.ui.loading)
   await expect(loading).toBeVisible()
   const loadingTop = await top(loading)
