@@ -1,0 +1,323 @@
+package com.teachdash.live.domain;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.session.Session;
+import org.springframework.session.SessionRepository;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import com.teachdash.accounts.domain.User;
+import com.teachdash.accounts.persistence.UserRepository;
+import com.teachdash.live.domain.LiveEventHub.StreamRequest;
+import com.teachdash.live.persistence.LiveSessionRepository;
+import com.teachdash.live.persistence.LiveSessionRepository.SessionRow;
+
+/**
+ * The presence tick of the hub with a mocked database and a clock the test moves (design decisions 5 and 12): the sweep
+ * of sessions with no stream, the retry after a database failure, and one participant query per session.
+ */
+class InProcessLiveEventHubPresenceTickTest {
+
+	private static final Duration MAX_DURATION = Duration.ofHours(12);
+
+	private static final Instant START = Instant.parse("2026-01-01T10:00:00Z");
+
+	private final UUID sessionId = UUID.randomUUID();
+
+	private final UUID lessonId = UUID.randomUUID();
+
+	private final AtomicReference<Instant> now = new AtomicReference<>(START);
+
+	private final AtomicReference<Optional<SessionRow>> row = new AtomicReference<>();
+
+	private LiveSessionRepository liveSessions;
+
+	private InProcessLiveEventHub hub;
+
+	private MockMvc mvc;
+
+	@BeforeEach
+	void setUp() {
+		Clock clock = new Clock() {
+			@Override
+			public ZoneId getZone() {
+				return ZoneOffset.UTC;
+			}
+
+			@Override
+			public Clock withZone(ZoneId zone) {
+				return this;
+			}
+
+			@Override
+			public Instant instant() {
+				return now.get();
+			}
+		};
+		LiveSessionProperties properties = new LiveSessionProperties(10, MAX_DURATION, Duration.ofHours(1), 50);
+		User user = mock(User.class);
+		when(user.isActive()).thenReturn(true);
+		when(user.getSessionVersion()).thenReturn(0);
+		UserRepository users = mock(UserRepository.class);
+		when(users.findById(any())).thenReturn(Optional.of(user));
+		@SuppressWarnings("unchecked")
+		SessionRepository<Session> httpSessions = mock(SessionRepository.class);
+		when(httpSessions.findById(any())).thenReturn(mock(Session.class));
+		liveSessions = mock(LiveSessionRepository.class);
+		row.set(Optional.of(new SessionRow(sessionId, UUID.randomUUID(), lessonId, START, null)));
+		when(liveSessions.findById(sessionId)).thenAnswer(call -> row.get());
+		when(liveSessions.findState(sessionId)).thenReturn(Optional.empty());
+		when(liveSessions.isParticipant(any(), any())).thenReturn(true);
+		hub = new InProcessLiveEventHub(properties, users, httpSessions, liveSessions, clock);
+		hub.start();
+		awaitFirstScheduledTick();
+		mvc = MockMvcBuilders.standaloneSetup(new Probe(hub)).build();
+	}
+
+	/**
+	 * The scheduler runs its first tick at once on its own thread, and the next one an hour later. The test waits for
+	 * the first one so that no tick runs while it stubs the mocks and calls {@code presenceTick} itself.
+	 */
+	private void awaitFirstScheduledTick() {
+		ThreadPoolTaskScheduler scheduler = hub.scheduler;
+		long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+		while (scheduler.getScheduledThreadPoolExecutor().getCompletedTaskCount() < 1) {
+			if (System.nanoTime() > deadline) {
+				throw new IllegalStateException("the first scheduled tick did not finish");
+			}
+			try {
+				Thread.sleep(5);
+			}
+			catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				throw new IllegalStateException(e);
+			}
+		}
+	}
+
+	@AfterEach
+	void tearDown() {
+		hub.stop();
+	}
+
+	@RestController
+	static class Probe {
+
+		private final LiveEventHub hub;
+
+		Probe(LiveEventHub hub) {
+			this.hub = hub;
+		}
+
+		@GetMapping("/stream/{sessionId}/{lessonId}/{userId}/{student}")
+		SseEmitter stream(
+				@PathVariable UUID sessionId,
+				@PathVariable UUID lessonId,
+				@PathVariable UUID userId,
+				@PathVariable boolean student) {
+			return hub.open(new StreamRequest(userId, sessionId, lessonId, student, "http-session", 0));
+		}
+	}
+
+	/** Opens a stream and closes it at once, which starts the grace of the user. */
+	private void connectAndDisconnect(UUID userId, boolean student) throws Exception {
+		MvcResult result = mvc.perform(get("/stream/" + sessionId + "/" + lessonId + "/" + userId + "/" + student))
+				.andExpect(request().asyncStarted())
+				.andReturn();
+		result.getRequest().getAsyncContext().complete();
+	}
+
+	private void tick() throws Exception {
+		hub.presenceTick();
+	}
+
+	private void pass(Duration time) {
+		now.set(now.get().plus(time));
+	}
+
+	@Test
+	@DisplayName("the sweep drops the entries of an ended session with no stream, inside the grace and with no event")
+	void sweepDropsEndedSession() throws Exception {
+		UUID student = UUID.randomUUID();
+		connectAndDisconnect(student, true);
+		assertEquals(Set.of(student), hub.connectedStudents(sessionId));
+		row.set(Optional.of(new SessionRow(sessionId, UUID.randomUUID(), lessonId, START, START)));
+
+		tick();
+
+		assertTrue(hub.connectedStudents(sessionId).isEmpty());
+		verify(liveSessions, never()).findParticipantIds(any());
+	}
+
+	@Test
+	@DisplayName("the sweep drops the entries of an expired session")
+	void sweepDropsExpiredSession() throws Exception {
+		UUID student = UUID.randomUUID();
+		row.set(Optional.of(new SessionRow(sessionId, UUID.randomUUID(), lessonId,
+				START.minus(MAX_DURATION).plusSeconds(5), null)));
+		connectAndDisconnect(student, true);
+		pass(Duration.ofSeconds(6));
+		assertEquals(Set.of(student), hub.connectedStudents(sessionId));
+
+		tick();
+
+		assertTrue(hub.connectedStudents(sessionId).isEmpty());
+	}
+
+	@Test
+	@DisplayName("the sweep drops the entries of a deleted session")
+	void sweepDropsDeletedSession() throws Exception {
+		UUID student = UUID.randomUUID();
+		connectAndDisconnect(student, true);
+		row.set(Optional.empty());
+
+		tick();
+
+		assertTrue(hub.connectedStudents(sessionId).isEmpty());
+	}
+
+	@Test
+	@DisplayName("the sweep keeps the entries of a running session and retries after a database failure")
+	void sweepRetriesAfterFailure() throws Exception {
+		UUID student = UUID.randomUUID();
+		connectAndDisconnect(student, true);
+
+		tick();
+		assertEquals(Set.of(student), hub.connectedStudents(sessionId));
+
+		when(liveSessions.findById(sessionId)).thenThrow(new IllegalStateException("database down"));
+		tick();
+		assertEquals(Set.of(student), hub.connectedStudents(sessionId));
+
+		doAnswer(call -> row.get()).when(liveSessions).findById(sessionId);
+		row.set(Optional.empty());
+		tick();
+		assertTrue(hub.connectedStudents(sessionId).isEmpty());
+	}
+
+	@Test
+	@DisplayName("a failed participant check keeps the entry and the next tick asks again")
+	void participantCheckRetries() throws Exception {
+		UUID student = UUID.randomUUID();
+		connectAndDisconnect(student, true);
+		pass(Duration.ofSeconds(11));
+		when(liveSessions.findParticipantIds(sessionId)).thenThrow(new IllegalStateException("database down"));
+
+		tick();
+		verify(liveSessions, times(1)).findParticipantIds(sessionId);
+
+		doReturn(Set.of(student)).when(liveSessions).findParticipantIds(sessionId);
+		tick();
+		verify(liveSessions, times(2)).findParticipantIds(sessionId);
+
+		tick();
+		verify(liveSessions, times(2)).findParticipantIds(sessionId);
+	}
+
+	@Test
+	@DisplayName("the participants of a session are read once for all its students past the grace, and not for a teacher")
+	void oneParticipantQueryPerSession() throws Exception {
+		UUID first = UUID.randomUUID();
+		UUID second = UUID.randomUUID();
+		UUID teacher = UUID.randomUUID();
+		doReturn(Set.of(first, second)).when(liveSessions).findParticipantIds(sessionId);
+		connectAndDisconnect(first, true);
+		connectAndDisconnect(second, true);
+		connectAndDisconnect(teacher, false);
+		pass(Duration.ofSeconds(11));
+
+		tick();
+
+		verify(liveSessions, times(1)).findParticipantIds(sessionId);
+		verify(liveSessions, never()).isParticipant(sessionId, first);
+		assertTrue(hub.connectedStudents(sessionId).isEmpty());
+		assertFalse(hub.teacherConnected(sessionId));
+	}
+
+	@Test
+	@DisplayName("a reconnect after the grace but before the tick announces connected and the tick sends no stale false")
+	void reconnectAfterExpiredGraceAnnounces() throws Exception {
+		UUID student = UUID.randomUUID();
+		doReturn(Set.of(student)).when(liveSessions).findParticipantIds(sessionId);
+		MvcResult teacher = open(UUID.randomUUID(), false);
+		connectAndDisconnect(student, true);
+		awaitCount(teacher, "\"connected\":true", 1);
+		pass(Duration.ofSeconds(11));
+		assertTrue(hub.connectedStudents(sessionId).isEmpty());
+
+		open(student, true);
+
+		awaitCount(teacher, "\"connected\":true", 2);
+		assertEquals(Set.of(student), hub.connectedStudents(sessionId));
+		hub.presenceTick();
+		Thread.sleep(200);
+		assertEquals(0, count(teacher, "\"connected\":false"));
+		assertEquals(Set.of(student), hub.connectedStudents(sessionId));
+	}
+
+	@Test
+	@DisplayName("ending the session drops the presence entries with no tick")
+	void sessionEndDropsEntries() throws Exception {
+		UUID student = UUID.randomUUID();
+		connectAndDisconnect(student, true);
+		assertEquals(Set.of(student), hub.connectedStudents(sessionId));
+
+		hub.sessionEnded(sessionId, now.get());
+
+		assertTrue(hub.connectedStudents(sessionId).isEmpty());
+	}
+
+	private MvcResult open(UUID userId, boolean student) throws Exception {
+		return mvc.perform(get("/stream/" + sessionId + "/" + lessonId + "/" + userId + "/" + student))
+				.andExpect(request().asyncStarted())
+				.andReturn();
+	}
+
+	private int count(MvcResult result, String text) throws Exception {
+		String content = result.getResponse().getContentAsString();
+		return content.split(java.util.regex.Pattern.quote(text), -1).length - 1;
+	}
+
+	private void awaitCount(MvcResult result, String text, int expected) throws Exception {
+		long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+		while (count(result, text) < expected) {
+			if (System.nanoTime() > deadline) {
+				throw new IllegalStateException("expected " + expected + " of " + text);
+			}
+			Thread.sleep(5);
+		}
+	}
+}
