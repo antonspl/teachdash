@@ -30,3 +30,17 @@
   opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
+
+/* The strong danger border takes one border width from the inline padding, so the text does
+   not move. */
+.invalid {
+  border-width: var(--border-width-strong);
+  border-color: var(--color-danger-text);
+  padding-inline: calc(var(--space-group) - var(--border-width));
+}
+
+@media (hover: hover) {
+  .invalid:hover:not(:disabled) {
+    border-color: var(--color-danger-text);
+  }
+}

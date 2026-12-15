@@ -22,3 +22,73 @@
 .text input {
   margin-inline: var(--space-adjacent);
 }
+
+/* The messages of the units under the text of a controlled View (web-student-content R4-S2). */
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-adjacent);
+  margin-block-start: var(--space-adjacent);
+}
+
+/* The per-gap result of a gap-fill answer (web-student-content R5-S2): a row for each gap,
+   long words wrap and are never clipped. */
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-adjacent);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-inline);
+  font-size: var(--text-base);
+  line-height: var(--line-height);
+}
+
+.row > span:first-child {
+  display: flex;
+  flex: none;
+  margin-top: calc(
+    (var(--text-base) * var(--line-height) - var(--icon-size-small)) / 2
+  );
+}
+
+.rightMark {
+  color: var(--color-success-text);
+}
+
+.wrongMark {
+  color: var(--color-danger-text);
+}
+
+.rowBody {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.gapName {
+  font-weight: var(--weight-strong);
+}
+
+.rightAnswer {
+  margin: 0;
+  color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: var(--size-visually-hidden);
+  height: var(--size-visually-hidden);
+  margin: calc(var(--size-visually-hidden) * -1);
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

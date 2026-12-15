@@ -86,9 +86,9 @@ test.each([
       }),
     ).toEqual({ segments: [{ type: 'text', text: 'a' }] })
 
-    // and the entry has no answerBody and no AnswerResult
+    // and the entry has no answerBody and an AnswerResult
     expect(gapFill.answerBody).toBeUndefined()
-    expect(gapFill.AnswerResult).toBeUndefined()
+    expect(gapFill.AnswerResult).toBeDefined()
   },
 )
 
