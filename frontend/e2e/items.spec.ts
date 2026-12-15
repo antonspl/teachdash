@@ -1110,7 +1110,7 @@ test('[web-content-structure/R9-S33] Tab order across parts skips hidden actions
 
   // when Tab is pressed repeatedly
   const order: string[] = []
-  for (let step = 0; step < 12; step++) {
+  for (let step = 0; step < 13; step++) {
     await page.keyboard.press('Tab')
     order.push(
       await page.evaluate(() => {
@@ -1134,6 +1134,8 @@ test('[web-content-structure/R9-S33] Tab order across parts skips hidden actions
     'Up: Dialogues',
     'Down: Dialogues',
     'Theory, Text of Dialogues 1',
+    // the second skip link, right after the selected row (web-content-items/R14)
+    'Go to the item editor',
     'Theory, Text of Dialogues 2',
     'Add item',
     'Theory, Text of Quiz 1',
@@ -7857,4 +7859,446 @@ test("[web-content-items/R8-S32] At 1280 the footer stays at the bottom of the p
     form.discard,
     ...boxControls,
   ])
+})
+
+// The skip links to the editor head (R14): browser behaviour (the tab order, `:focus`, the
+// overlay's place, the ring after a key), so they run here.
+const skipLinksOf = (page: Page) =>
+  page.getByRole('link', { name: en.items.editor.skip, exact: true })
+
+const twoParts: MockPart[] = [
+  { id: 'p1', title: 'Vocabulary', items: 3 },
+  { id: 'p2', title: 'Dialogues', items: 1 },
+]
+
+const renameLesson = (page: Page) =>
+  page.getByRole('button', { name: 'Rename: Greetings', exact: true })
+
+// The boxes of the page's landmarks of the outline, to prove that a focused link moves none.
+function outlineBoxes(page: Page) {
+  return page.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        'ul[aria-label] , li, h2, main button, main a:not([class*="link"])',
+      ),
+    ].map((el) => {
+      const box = el.getBoundingClientRect()
+      return [el.tagName, el.textContent?.slice(0, 20), box.x, box.y, box.width]
+    }),
+  )
+}
+
+test('[web-content-items/R14-S1] The first link is the first stop of the part list and shows only while focused', async ({
+  page,
+}) => {
+  // given "Vocabulary" with the second item selected and "Dialogues", at 1280
+  await openParts(page, twoParts, 1280, '?item=p1-i2')
+  await expect(editorOf(page).getByRole('heading', { level: 2 })).toBeVisible()
+  const link = skipLinksOf(page).first()
+  await expect(skipLinksOf(page)).toHaveCount(2)
+
+  // then, unfocused, the link takes no space: a 1px clipped box, and it comes before the part
+  // list and its first head in the document
+  const rest = (await link.boundingBox())!
+  expect(rest.width).toBeLessThanOrEqual(1)
+  expect(rest.height).toBeLessThanOrEqual(1)
+  expect(
+    await link.evaluate((el) => {
+      const list = document.querySelector('ul[aria-label="Parts"]')!
+      return (
+        Boolean(
+          el.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ) && !list.contains(el)
+      )
+    }),
+  ).toBe(true)
+  const before = await outlineBoxes(page)
+
+  // when the teacher tabs from the outline head's "Rename"
+  await renameLesson(page).focus()
+  await page.keyboard.press('Tab')
+
+  // then the link is the next stop, shown with a focus ring over the top of the first head
+  await expect(link).toBeFocused()
+  const list = (await page
+    .getByRole('list', { name: en.parts.listLabel })
+    .boundingBox())!
+  const head = (await page
+    .getByRole('heading', { level: 2, name: 'Vocabulary' })
+    .boundingBox())!
+  const shown = (await link.boundingBox())!
+  expect(shown.y).toBeGreaterThanOrEqual(list.y - 1)
+  expect(shown.y).toBeLessThan(head.y + head.height)
+  expect(shown.x).toBeGreaterThanOrEqual(list.x - 1)
+  expect(shown.height).toBeGreaterThan(1)
+  const ring = await link.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return [
+      el.matches(':focus-visible'),
+      style.outlineStyle,
+      parseFloat(style.outlineWidth),
+    ]
+  })
+  expect(ring).toEqual([true, 'solid', 2])
+  // and no other element moved
+  expect(await outlineBoxes(page)).toEqual(before)
+})
+
+test('[web-content-items/R14-S2] Enter on the first link focuses the editor head title and changes nothing else', async ({
+  page,
+}) => {
+  for (const how of ['Enter', 'click'] as const) {
+    // given an item selected, unsaved text in the editor and the focus on the first link
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await openParts(page, twoParts, 1280, '?item=p1-i2')
+    const form = formOf(page)
+    await form.text.fill('Typed text')
+    const heading = editorOf(page).getByRole('heading', { level: 2 })
+    const link = skipLinksOf(page).first()
+    await renameLesson(page).focus()
+    await page.keyboard.press('Tab')
+    await expect(link).toBeFocused()
+    const length = await page.evaluate(() => history.length)
+    const requests: string[] = []
+    page.on('request', (request) => requests.push(request.url()))
+
+    // when the teacher presses Enter, or clicks the focused link
+    if (how === 'Enter') await page.keyboard.press('Enter')
+    else await link.click()
+
+    // then focus is on the heading, with the ring after a key, and the link is hidden again
+    await expect(heading).toBeFocused()
+    if (how === 'Enter') {
+      expect(await heading.evaluate((el) => el.matches(':focus-visible'))).toBe(
+        true,
+      )
+    }
+    expect((await link.boundingBox())!.width).toBeLessThanOrEqual(1)
+    // and the address, the history, the selection and the text are unchanged, with no dialog
+    // and no request
+    await expect(page).toHaveURL(/\/lessons\/l1\?item=p1-i2$/)
+    expect(await page.evaluate(() => history.length)).toBe(length)
+    await expect(rowOf(page, 'Vocabulary', 1)).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    await expect(form.text).toHaveValue('Typed text')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(requests).toEqual([])
+    page.removeAllListeners('request')
+  }
+})
+
+test('[web-content-items/R14-S3] A second link follows the selected row and Tab from the row reaches it in one press', async ({
+  page,
+}) => {
+  // given no item selected and "Vocabulary" with three items
+  await openParts(page, twoParts)
+  await expect(skipLinksOf(page)).toHaveCount(0)
+
+  // when the teacher activates the second row and presses Tab
+  const row = rowOf(page, 'Vocabulary', 1)
+  await row.click()
+  await expect(row).toBeFocused()
+  await expect(skipLinksOf(page)).toHaveCount(2)
+  const second = skipLinksOf(page).nth(1)
+  const before = await outlineBoxes(page)
+  await page.keyboard.press('Tab')
+
+  // then the link inside that row's list item is focused, under the row's button and within the
+  // list item's width, and no other element moved
+  await expect(second).toBeFocused()
+  const item = row.locator('xpath=..')
+  const [button, cell, shown] = [
+    (await row.boundingBox())!,
+    (await item.boundingBox())!,
+    (await second.boundingBox())!,
+  ]
+  expect(await item.locator('> *').count()).toBe(2)
+  expect(shown.y).toBeGreaterThanOrEqual(button.y + button.height - 1)
+  expect(shown.x).toBeGreaterThanOrEqual(cell.x - 1)
+  expect(shown.x + shown.width).toBeLessThanOrEqual(cell.x + cell.width + 1)
+  expect(await outlineBoxes(page)).toEqual(before)
+  // and the other rows' list items hold only their button
+  for (const index of [0, 2]) {
+    expect(
+      await rowOf(page, 'Vocabulary', index)
+        .locator('xpath=..')
+        .locator('> *')
+        .count(),
+    ).toBe(1)
+  }
+
+  // and Enter focuses the heading with its ring, the selection and the address unchanged, and
+  // a Tab from it goes to "Up"
+  await page.keyboard.press('Enter')
+  const heading = editorOf(page).getByRole('heading', { level: 2 })
+  await expect(heading).toBeFocused()
+  expect(await heading.evaluate((el) => el.matches(':focus-visible'))).toBe(
+    true,
+  )
+  await expect(page).toHaveURL(/\?item=p1-i2$/)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.keyboard.press('Tab')
+  await expect(
+    editorOf(page).getByRole('button', { name: 'Up: Theory' }),
+  ).toBeFocused()
+})
+
+test('[web-content-items/R14-S4] In a part with 50 items the editor controls are a few presses away', async ({
+  page,
+}) => {
+  const fifty: MockPart[] = [{ id: 'p1', title: 'Vocabulary', items: 50 }]
+  // given row 30 selected through ?item, and the Tab walk from the top of the page
+  await openParts(page, fifty, 1280, '?item=p1-i30')
+  await expect(editorOf(page).getByRole('heading', { level: 2 })).toBeVisible()
+  await page.locator('body').click({ position: { x: 1, y: 1 } })
+  const first = skipLinksOf(page).first()
+  const rowsFocused: boolean[] = []
+  let presses = 0
+  for (; presses < 60; presses++) {
+    await page.keyboard.press('Tab')
+    rowsFocused.push(
+      await page.evaluate(
+        () =>
+          document.activeElement?.closest('ul[aria-label^="Items"]') !== null,
+      ),
+    )
+    if (await first.evaluate((el) => el === document.activeElement)) break
+  }
+
+  // then the first link is reached before any row, and after Enter "Up", "Down" and "Delete"
+  // are one, two and three presses apart
+  await expect(first).toBeFocused()
+  expect(rowsFocused.some(Boolean)).toBe(false)
+  console.log(`R14-S4 first run: ${presses + 1} presses to the first link`)
+  await page.keyboard.press('Enter')
+  for (const name of ['Up: Theory', 'Down: Theory', 'Delete: Theory']) {
+    await page.keyboard.press('Tab')
+    await expect(editorOf(page).getByRole('button', { name })).toBeFocused()
+  }
+
+  // given in a second run the row pressed
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await openParts(page, fifty, 1280)
+  const row = rowOf(page, 'Vocabulary', 29)
+  await row.click()
+  await expect(row).toBeFocused()
+  await expect(row).toHaveAttribute('aria-current', 'true')
+  await expect(skipLinksOf(page)).toHaveCount(2)
+
+  // then the second link is one press of Tab away, and "Up", "Down" and "Delete" follow as above
+  await page.keyboard.press('Tab')
+  await expect(skipLinksOf(page).nth(1)).toBeFocused()
+  await page.keyboard.press('Enter')
+  for (const name of ['Up: Theory', 'Down: Theory', 'Delete: Theory']) {
+    await page.keyboard.press('Tab')
+    await expect(editorOf(page).getByRole('button', { name })).toBeFocused()
+  }
+})
+
+test('[web-content-items/R14-S5] Choosing another row moves the second link and closing the item removes both', async ({
+  page,
+}) => {
+  // given the second row of "Vocabulary" selected, and "Dialogues" with an item
+  await openParts(page, twoParts, 1280, '?item=p1-i2')
+  await expect(skipLinksOf(page)).toHaveCount(2)
+  const listItem = (row: Locator) => row.locator('xpath=..')
+
+  // when the teacher selects the first row of "Dialogues"
+  await rowOf(page, 'Dialogues', 0).click()
+  await expect(page).toHaveURL(/\?item=p2-i1$/)
+
+  // then the second link follows it, the list item of the old row holds only its button, and
+  // there is one link of each kind
+  await expect(skipLinksOf(page)).toHaveCount(2)
+  await expect(
+    listItem(rowOf(page, 'Dialogues', 0)).getByRole('link', {
+      name: en.items.editor.skip,
+    }),
+  ).toHaveCount(1)
+  expect(
+    await listItem(rowOf(page, 'Vocabulary', 1))
+      .locator('> *')
+      .count(),
+  ).toBe(1)
+
+  // and when the item is closed (its gone state's "Close item") no link is on the page
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  const server = await openConflicting(page)
+  await formOf(page).text.fill('Hello!')
+  deletedElsewhere(server)
+  await formOf(page).save.click()
+  const gone = goneOf(page)
+  await expect(gone.close).toBeFocused()
+  await gone.close.click()
+  await expect(skipLinksOf(page)).toHaveCount(0)
+})
+
+test('[web-content-items/R14-S6] No skip link without an editor head to go to', async ({
+  page,
+}) => {
+  const stops = async () => {
+    await renameLesson(page).focus()
+    const names: string[] = []
+    for (let step = 0; step < 12; step++) {
+      await page.keyboard.press('Tab')
+      names.push(
+        await page.evaluate(
+          () => document.activeElement?.getAttribute('aria-label') ?? '',
+        ),
+      )
+    }
+    return names
+  }
+
+  // given no item selected (the prompt is shown)
+  await openParts(page, twoParts)
+  await expect(skipLinksOf(page)).toHaveCount(0)
+  expect((await stops()).includes(en.items.editor.skip)).toBe(false)
+
+  // and an item selected while its request is still loading
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await mockLesson(page, [item('i1', 'A', 1), item('i2', 'B', 2)])
+  const held = gate()
+  await page.route(itemsUrl('p1'), async (route) => {
+    await held.opened
+    await route.fulfill({ json: [item('i1', 'A', 1), item('i2', 'B', 2)] })
+  })
+  await page.goto('/teacher/courses/c1/lessons/l1?item=i2')
+  await expect(page.getByText(en.ui.loading).first()).toBeVisible()
+  await expect(skipLinksOf(page)).toHaveCount(0)
+  held.release()
+  await expect(skipLinksOf(page)).toHaveCount(2)
+
+  // and an id no part holds, once every part has answered
+  await page.goto('/teacher/courses/c1/lessons/l1?item=nope')
+  await expect(rowsOf(page)).toHaveCount(2)
+  await expect(page).toHaveURL(/\/lessons\/l1$/)
+  await expect(skipLinksOf(page)).toHaveCount(0)
+
+  // and a selected item at 1023 and 360 px wide, then widened from 1000 to 1100 and narrowed
+  await page.goto('/teacher/courses/c1/lessons/l1?item=i2')
+  await expect(skipLinksOf(page)).toHaveCount(2)
+  for (const width of [1023, 360, 1000]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect(skipLinksOf(page), `${width}`).toHaveCount(0)
+  }
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await expect(skipLinksOf(page)).toHaveCount(2)
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await expect(skipLinksOf(page)).toHaveCount(0)
+})
+
+test('[web-content-items/R14-S7] The links stay while the selected item is gone', async ({
+  page,
+}) => {
+  // given an item selected whose Save answered 404 (another tab deleted it), so that the editor
+  // shows its "no longer exists" state while its row is still listed
+  const server = await openConflicting(page)
+  const form = formOf(page)
+  await form.text.fill('Hello!')
+  deletedElsewhere(server)
+  await form.save.click()
+  const gone = goneOf(page)
+  await expect(gone.banner).toHaveText(en.items.editor.gone.message)
+
+  // when the teacher presses Tab from the top of the outline
+  // then the first link is the first stop of the part list, and the second follows the row
+  await expect(skipLinksOf(page)).toHaveCount(2)
+  await renameLesson(page).focus()
+  await page.keyboard.press('Tab')
+  await expect(skipLinksOf(page).first()).toBeFocused()
+
+  // and Enter focuses the head's title, with the banner and "Close item" unchanged
+  await page.keyboard.press('Enter')
+  await expect(editorOf(page).getByRole('heading', { level: 2 })).toBeFocused()
+  await expect(gone.banner).toHaveText(en.items.editor.gone.message)
+  await expect(gone.close).toBeVisible()
+
+  // given in a second run the row no longer listed (a move answered 404 and the list left B out)
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await openMovable(page, {
+    patch: (route, apply) => {
+      apply()
+      return route.fulfill(problemOf(404, 'NOT_FOUND'))
+    },
+    list: (route) =>
+      route.fulfill({
+        json: [item('i1', 'Item A', 1), item('i3', 'Item C', 2)],
+      }),
+  })
+  await formOf(page).text.fill('Item B typed')
+  await downOf(page).click()
+  await expect(goneOf(page).banner).toHaveText(en.items.editor.gone.message)
+
+  // then the first link is there and the second is not
+  await expect(skipLinksOf(page)).toHaveCount(1)
+  await renameLesson(page).focus()
+  await page.keyboard.press('Tab')
+  await expect(skipLinksOf(page).first()).toBeFocused()
+})
+
+test('[web-content-items/R14-S8] The links read and fit in Russian', async ({
+  page,
+}) => {
+  // given the UI language ru, an item selected, and a part whose name is a 40-letter word
+  const word = 'Ы'.repeat(40)
+  await openParts(
+    page,
+    [
+      { id: 'p1', title: word, items: 3 },
+      { id: 'p2', title: 'Dialogues', items: 2 },
+    ],
+    1280,
+    '?item=p2-i1',
+  )
+  await useRussianUi(page)
+  await expect(page.getByRole('button', { name: ru.parts.add })).toBeVisible()
+  const links = page.getByRole('link', {
+    name: ru.items.editor.skip,
+    exact: true,
+  })
+  await expect(links).toHaveCount(2)
+
+  // when the teacher tabs to each link, each reads the Russian text and fits
+  for (const [index, label] of ['first', 'second'].entries()) {
+    const link = links.nth(index)
+    await link.focus()
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Tab')
+    await expect(link, label).toBeFocused()
+    const fit = await link.evaluate((el) => {
+      const column = el.closest('ul, div')!.getBoundingClientRect()
+      const box = el.getBoundingClientRect()
+      return {
+        clipped: el.scrollWidth > el.clientWidth + 1,
+        right: box.right,
+        column: document.documentElement.clientWidth,
+        columnRight: column.right,
+        pageScroll:
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+      }
+    })
+    expect(fit.clipped, label).toBe(false)
+    expect(fit.pageScroll, label).toBe(false)
+    expect(fit.right, label).toBeLessThanOrEqual(fit.column)
+    // and Enter focuses the editor head's title
+    await page.keyboard.press('Enter')
+    await expect(
+      editorOf(page).getByRole('heading', { level: 2 }),
+    ).toBeFocused()
+  }
+
+  // and Tab into the first part's first row, which reveals its head, keeps the row in place
+  await links.first().focus()
+  const row = page
+    .getByRole('list', { name: ru.items.listLabel.replace('{{title}}', word) })
+    .getByRole('button')
+    .first()
+  const before = (await row.boundingBox())!.y
+  await page.keyboard.press('Tab')
+  await expect(row).toBeFocused()
+  expect(Math.abs((await row.boundingBox())!.y - before)).toBeLessThanOrEqual(1)
 })
