@@ -65,7 +65,7 @@ class PasswordCodePointsTest extends ApiTest {
 	}
 
 	@Test
-	@DisplayName("[accounts/R28-S3] Eight code points of multi-byte characters are accepted")
+	@DisplayName("Eight Cyrillic letters are accepted as a new password")
 	void eightCodePointsOfMultiByteCharactersAreAccepted() {
 		// given a logged-in teacher with the password "old-password-1"
 		createTeacher("teacher@example.com", "old-password-1");
