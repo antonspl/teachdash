@@ -102,6 +102,8 @@ class LiveAnswerUpdatedApiTest extends LiveAnswerChangeApiTest {
 		cleared.then().statusCode(204);
 		assertUpdated(annaStream.awaitEvent(), item);
 		assertSaved(teacherStream.awaitEvent(), anna, item);
+		assertNoMoreEvents(annaStream);
+		assertNoMoreEvents(teacherStream);
 		// and the whole text of both events contains neither "Анна Иванова" nor "wrong"
 		String text = textOf(annaStream, teacherStream);
 		assertFalse(text.contains("Анна Иванова"), text);
@@ -131,6 +133,8 @@ class LiveAnswerUpdatedApiTest extends LiveAnswerChangeApiTest {
 		set.then().statusCode(204);
 		assertUpdated(annaStream.awaitEvent(), item);
 		assertSaved(teacherStream.awaitEvent(), anna, item);
+		assertNoMoreEvents(annaStream);
+		assertNoMoreEvents(teacherStream);
 		// and the whole text of both events does not contain the comment
 		String text = textOf(annaStream, teacherStream);
 		assertFalse(text.contains("Хорошо"), text);
