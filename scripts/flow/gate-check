@@ -227,7 +227,7 @@ if [ "$gate" = tests ]; then
     chain_b=("${rev_b[@]}")
   fi
   # S..first link is checked also when superseded requests left one link (FR1, F13).
-  if [ "$union_n" -ge 1 ] && [ "${#cand_b[@]}" -ge 2 ] && [ -n "$s_full" ] && [ "${chain_a[0]}" != "$s_full" ] && gap_has_tests "$s_full" "${chain_a[0]}"; then
+  if [ "$union_n" -ge 1 ] && [ "${#cand_b[@]}" -ge 2 ] && [ -n "$s_full" ] && [ "${chain_a[0]}" != "$s_full" ] && git merge-base --is-ancestor "$s_full" "${chain_a[0]}" 2>/dev/null && gap_has_tests "$s_full" "${chain_a[0]}"; then
     union_bad="gap in the chain: test files change between the last approval end ${s_full:0:7} and the first request start ${chain_a[0]:0:7}"
     union_s=${chain_a[0]}
   fi
