@@ -14,7 +14,7 @@ See proposal.md for the motivation and the decisions (E1 the engineer's, D1-D8 a
 1. **The catalogue is data in `frontend/src/items/catalogue.ts` (D9).** An ordered list of the 19 `{code, group, icon, names}`; `group` is one of `material | gaps | questions | orderMatch | recorded`, `icon` an `IconName`, `names` the three i18n keys. Exports the list, the group order with their label keys, and a lookup by code. It has no component and no editor part.
 2. **The registry takes its parts from it.** `theoryEntry` and `gapFillEntry` read `code`, `names` and `icon` from the catalogue row of their code instead of their own literals (R12-S6). `ITEM_TYPES` stays `[theory, gap-fill]`; a later type issue adds its entry and nothing else (R12-S9).
 3. **The picker groups the registered entries.** From `ItemTypesContext` it keeps the entries, orders them by the catalogue (groups in catalogue order, entries within a group in catalogue order), and renders per non-empty group one outer `li` with a label and a nested `<ul>` of `li > button`. An entry whose code is in no catalogue group (a test stub only, D12) follows the groups in registry order as one more outer `li` with a nested `<ul>` and no label (R7-S17). No unregistered type is rendered (D1).
-4. **Panel markup (D13).** The panel keeps its one outer `<ul aria-label>` from `items.picker.label`; each group is one `li` of it. A group label is a plain `<p>` (or `<span>`) with an id, not a heading and not focusable; the nested `<ul>` of the group has `aria-labelledby` naming that id; the muted look and `--space-group` come from `ItemPicker.module.css`. The entries (button, busy label, disabled while a create runs, the inset focus ring) are unchanged.
+4. **Panel markup (D13).** The panel keeps its one outer `<ul aria-label>` from `items.picker.label`; each group is one `li` of it. A group label is a plain `<p>` (or `<span>`) with an id, not a heading and not focusable; the nested `<ul>` of the group has `aria-labelledby` naming that id; the muted look and the `--space-block` gap between groups come from `ItemPicker.module.css`. The entries (button, busy label, disabled while a create runs, the inset focus ring) are unchanged.
 5. **Two short names are shortened (D3).** `items.types.numeric.short` is "Value" and `items.types.image.short` is «Картинка» (ru). The check of R13-S1 runs over all 19 short names in the browser and reports any other that fails the 2 CSS px margin; such a name is shortened in the same way and logged in the PR block.
 6. **Icons.** 14 components in `ui/icons.tsx` with the shared `SvgIcon` attributes, one entry each in the `icons` object; the geometry is the table below, drawn and viewed once at 20, 40 and 80 px by frontend-researcher-1 (sheet `.agents/reports/ui-item-type-catalogue/icon-sheet.png`). Each icon gets its row in the design-code icon table (E1) and its literal list in `icons.test.tsx`. No icon package (C16).
 7. **Strings (D10).** Keys as the proposal says; ё written as ё; neutral tone; the texts are R12-S3 and R12-S4, each description ending in a full stop (D2). The five group labels are `items.groups.*`.
@@ -43,7 +43,7 @@ All `viewBox 0 0 20 20`, shared attributes; geometry as it goes into `icons.tsx`
 
 ## Risks / Trade-offs
 
-- **Fit is font-dependent.** "Number" already broke as "Numbe/r" on macOS; «Изображение» fit by half a pixel and fails on wider fonts (Verdana-like 90.8 px). R13 measures in the browser, over all 19 names and both languages; the margin is 2 CSS px. Windows and Linux fonts and browser text size are not covered by the shots: live check L5.
+- **Fit is font-dependent.** "Number" already broke as "Numbe/r" on macOS; «Изображение» fit by half a pixel and fails on wider fonts (Verdana-like 90.8 px). R13 measures in the browser, over all 19 names and both languages; the margin is 2 CSS px. Windows and Linux fonts and browser text size are not covered by the shots: live check L5. The widths in this document were measured on macOS with 13 px `system-ui`; the 2 px margin of R13-S1 is checked by the test in each Playwright project on its own machine (the fonts of the CI image), and a name that fails there is shortened as D3.
 - **`t-word-box`** is the busiest icon (three marks in 14 units); at 20 px it reads as a tray with text, not unmistakably. Looked at in shot S1 and in the live check.
 - **Test churn.** The panel keeps its outer list named "Item type" (D13), so the lookups stay; a test that counts that list's `listitem`s or reads its direct children is the one at risk (read first, named in the slice report).
 - **Short names that share no word with the full name** (Test / Multiple choice, Text / Written answer, ru Пары / Соответствие, Текст / Письменный ответ, Группы / Сортировка по столбцам): a screen reader hears one name on the row and another on the editor head. The issue's table decides them; D7 keeps the row's name as it is. Also ru «Группы» may be read as student groups (planned #54) and "T / F" is read "T slash F". The engineer can revisit this at the gate.
@@ -74,6 +74,7 @@ For the engineer, at the gate and in the PR block:
 - **D1** the picker hides unregistered types (the alternative, 19 entries with 17 disabled, shows controls that do nothing and a wall of options).
 - **D12** the placement of an entry that is in no catalogue group (test registries only) and **D13** the group markup.
 - **Stale lines of `.agents/design/design-code.md`**, listed and not edited (outside E1): line 346 (Builder, item type picker: "each entry is the type icon, the full name (600) and a muted `--text-small` line" and "the panel is a `<ul>` named 'Item type' of `li > button`") is stale; proposed wording: "the panel is the `<ul>` named 'Item type' that holds, per group of the catalogue that has a registered type, one `li` with a muted `--text-small` label and a nested `<ul>` of `li > button` named by it (`aria-labelledby`); a group with no registered type has no label"; line 418 (Deferred: "Item type names, including the 'verbs' objection to Pick and Type ...: #118, #120") is settled by #545; proposed wording: delete the item.
+- **D16** group labels from the start, as the issue says: with two registered types each label stands over one entry (ru «Пропуски» over «Пропуски»), and `visual-criteria.md` 7 (no label above content that adds nothing) counts against it until more types are registered. Option B: a label only once a group holds 2 or more registered entries. Undo: that one condition in `ItemPicker.tsx`; R2-S30, R7-S17 and R12-S7 would change. **D15** the gap between groups is `--space-block`.
 - **Short names that share no word with the full name** (Risks): a possible follow-up if the engineer wants the full name in the row's accessible name (D7).
 
 ## UI design
@@ -85,7 +86,7 @@ For the engineer, at the gate and in the PR block:
 
 ### Layout (desktop and 360 px)
 
-- Desktop: the popover is as today (`--picker-width`, right of "Add item", flips up, inner scroll beyond the viewport) with one group per registered catalogue group: a label line, then its entries. About 40 px taller with two groups.
+- Desktop: the popover is as today (`--picker-width`, right of "Add item", flips up, inner scroll beyond the viewport) with one group per registered catalogue group: a label line, then its entries. About 48 px taller with two groups (two label lines and the gap `--space-block`).
 - 360 px: the inline panel is as today (`min(100%, --picker-width)`, no shadow); labels and descriptions wrap; the longest label, «Порядок и соответствие», is about 140 px against 288 px free at a 320 px panel.
 - Rows: `icon (20) | short name (13 px, muted, in --type-label-width) | text`, unchanged; every short name fits on one line.
 
@@ -95,7 +96,7 @@ Picker, 1280 and 360, two registered groups (en)
 | Material                             |   muted --text-small, 600
 | (T) Theory                           |   600, --text-base
 |     Explanation or text to read.     |   muted --text-small
-|                                      |   --space-group
+|                                      |   --space-block
 | Gaps                                 |
 | (G) Gap fill                         |
 |     The student types the missing    |
@@ -129,17 +130,17 @@ Picker, 1280 and 360, two registered groups (en)
 ### Components and tokens (reused or new)
 
 - No new component; a `GroupLabel` is a few lines in `ItemPicker.tsx` and its CSS module. 14 icon components in `ui/icons.tsx` (shared `SvgIcon`).
-- Tokens used, all existing: `--picker-width`, `--color-control-border`, `--shadow-overlay`, `--radius`, `--space-adjacent`, `--space-group`, `--space-inline`, `--text-small`, `--weight-strong`, `--color-text-muted`, `--control-height`, `--type-label-width`, `--icon-size`. New tokens: none (C5).
+- Tokens used, all existing: `--picker-width`, `--color-control-border`, `--shadow-overlay`, `--radius`, `--space-adjacent`, `--space-block`, `--space-inline`, `--text-small`, `--weight-strong`, `--color-text-muted`, `--control-height`, `--type-label-width`, `--icon-size`. New tokens: none (C5).
 
 ### Visual plan per screen and state
 
 Scope: the picker (popover and inline panel) and the outline row's type column; the editor head only through its name and icon.
 
-1. **Picker, popover from 64rem, two registered types (Material: Theory; Gaps: Gap fill), idle.** Hierarchy: primary the entry names (600, `--text-base`, `--color-text`); secondary the group labels (`--text-small`, `--weight-strong`, `--color-text-muted`); tertiary the descriptions (`--text-small`, 400, muted); icons muted at `--icon-size`. Tokens: all existing. Layout: panel unchanged; each group is a label and its list; the label's left padding is `--space-inline`, as an entry's; `--space-adjacent` between a label and its first entry, `--space-group` between groups; no divider, no card in card. A group with no registered type is absent. Density: the panel grows by two label lines (about 40 px); entries keep the minimum height `--control-height`.
+1. **Picker, popover from 64rem, two registered types (Material: Theory; Gaps: Gap fill), idle.** Hierarchy: primary the entry names (600, `--text-base`, `--color-text`); secondary the group labels (`--text-small`, `--weight-strong`, `--color-text-muted`); tertiary the descriptions (`--text-small`, 400, muted); icons muted at `--icon-size`. Tokens: all existing. Layout: panel unchanged; each group is a label and its list; the label's left padding is `--space-inline`, as an entry's; `--space-adjacent` between a label and its first entry, `--space-block` (20 px, D15) between groups, which exceeds the 8 px between two entries; no divider, no card in card. A group with no registered type is absent. Density: the panel grows by two label lines and the group gap (about 48 px); entries keep the minimum height `--control-height`.
 2. **Picker, inline panel below 64rem (360 px).** Same markup and tokens, no shadow, `min(100%, --picker-width)` wide; labels and descriptions wrap between words (`overflow-wrap: anywhere` as the entries).
-3. **Picker busy and error.** Unchanged: locked, the pressed entry reads "Adding…", the banner at the bottom; the labels stay.
+3. **Picker busy and error.** Unchanged: locked, the pressed entry reads "Adding…", the banner at the bottom; the labels stay. Both states are shot as crops C4 and C5, because R2-S31 changes them (the labels in them).
 4. **Outline row (1280 and 360).** `icon (20) | short name (13 px muted, in --type-label-width) | text`; every short name on one line in both languages after D3; the text is primary, the type muted; selected row: accent icon, as today. The 14 new icons are muted like the five existing.
-5. **Editor head.** The type icon (muted) and the full name as the heading when untitled (R1-S20); long full names such as «Пропуски со списком слов» or «Сортировка по столбцам» wrap in the title block, never truncate.
+5. **Editor head.** The type icon (muted) and the full name as the heading when untitled (R1-S20); long full names such as «Пропуски со списком слов» or «Сортировка по столбцам» wrap in the title block, never truncate (R13-S5).
 6. **Icon sheet.** The 19 type icons in one row at 20 px (muted on the surface), one stroke style, optical size equal, none touching the 20-unit edge.
 
 Left out: no new screens; the editors, previews and student views of the new types are other changes.
@@ -168,7 +169,7 @@ valid for this change only; on a conflict `design-code.md` wins.
 - Picker (`design-code.md#Components/Builder`, Item type picker): "`--picker-width` wide, edge `--color-control-border`, `--shadow-overlay` when it floats; each entry is the type icon, the full name (600) and a muted `--text-small` line ... a disclosure ... the panel is a `<ul>` named 'Item type' of `li > button` (no menu or listbox role ...), the same markup in both placements. Opening focuses the first entry ... Escape closes it and focuses 'Add item'; Tab or Shift+Tab out of the panel ... close it ... Its focus ring is inset."
 - Menu group label precedent (`design-code.md#Components/Menu`): "a group with a visible label (a muted `--text-small` line, not `aria-hidden`, naming the group through `aria-labelledby`)".
 - States (`design-code.md#States`): "Disabled = `--opacity-disabled`, `cursor: not-allowed` and the native `disabled` attribute"; focus ring `--border-width-strong` `--color-focus-ring` `--focus-offset`, "picker items by `calc(-1 * var(--border-width-strong))`"; hover only under `@media (hover: hover)`.
-- Space (`design-code.md#Space and shape`): spacing by role (`--space-adjacent` inside a thing, `--space-group` inside a group); "Shadow only on overlays ... The inline picker on phones is not an overlay and has no shadow." (`refactoring-ui.md` section 2: "Spacing between groups must exceed spacing within groups".)
+- Space (`design-code.md#Space and shape`): spacing by role (`--space-adjacent` inside a thing, `--space-group` inside a group, `--space-block` between blocks of a group, which is the role of the gap between picker groups); "Shadow only on overlays ... The inline picker on phones is not an overlay and has no shadow." (`refactoring-ui.md` section 2: "Spacing between groups must exceed spacing within groups".)
 - Colour: `--color-text-muted` passes 4.5:1 on surface, background, sunken, rail and accent-subtle (`design-code.md#Colour`).
 - Copy (`design-code.md#Copy and languages`, `project-rules.md` C1, C2, C10, C11): neutral, sentence case, no all-caps; "Labels are not shortened to fit: a long Russian label wraps"; ru ё always; one family `--font-body` (C4).
 - Cognitive load (`critique-rubric.md`): "up to 4 visible options at any decision point; 8 or more: overloaded"; "The wall of options: 10 or more choices with no hierarchy. Fix: group them".
@@ -178,16 +179,18 @@ valid for this change only; on a conflict `design-code.md` wins.
 
 ### Shot list
 
-Desktop 1280x800, `en`, the real stack for S2 to C2 (Theory and Gap fill are registered) and a fixture page for S1.
+Desktop 1280x800, `en`, the real stack for S2, S3 and C0 to C3 (Theory and Gap fill are registered; the held and failed create of C4 and C5 by route interception, as `itemDraft.spec.ts` does) and a test-only fixture page for S1 (built by task 3.1 from the icon set, outside the production registry and the bundle).
 
-Full screens (3):
+Full screens (2 app screens and 1 fixture sheet):
 
-1. S1 `type-icon-sheet`: the 19 type icons in one row at 20 px and a second row at 80 px on `--color-surface` (a fixture page; a crop of the sheet, not an app screen). Reason: one stroke style and distinct shapes (R12).
+1. S1 `type-icon-sheet`: the 19 type icons in one row at 20 px and a second row at 80 px on `--color-surface` (the fixture page; a sheet, not an app screen). Reason: one stroke style and distinct shapes (R12).
 2. S2 `lesson-rows`: the lesson page, teacher, a part with Theory and Gap fill items, one selected: the rows with the type column. Reason: the rows after the catalogue (R13).
 3. S3 `lesson-picker-open`: the same page with "Add item" open, the popover with its two group labels and entries. Reason: the picker's new look (R12, R2-S2).
 
-Element crops (3):
+Element crops (6):
 
 4. C0 `picker-before`: the picker of `main`, two entries with no labels. Reason: the before shot; the look changes.
 5. C1 `picker-en` and C2 `picker-ru`: the panel crop in each language (label hierarchy and spacing). Reason: the changed component, other locale.
-6. C3 `row-types`: one row crop each of the shortest and longest short names, if a seeded item allows (Theory, Gap fill). Reason: the column fit.
+6. C3 `row-types`: one row crop each of the Theory and Gap fill items seeded for S2 (the short names "Theory" and "Gaps"). Reason: the column fit.
+7. C4 `picker-busy`: the panel crop with the create held: the pressed entry "Adding…", the entries disabled, the labels kept (R2-S31). Reason: a changed state.
+8. C5 `picker-error`: the panel crop after a create answered 500: the banner under the last group, the labels kept (R2-S31). Reason: a changed state.
