@@ -20,7 +20,7 @@ class FailedResponseWriteTest extends ApiTest {
 	void dropTrigger() {
 		jdbc.sql("drop trigger if exists fail_first_session_update on spring_session").update();
 		jdbc.sql("drop function if exists fail_first_session_update()").update();
-		jdbc.sql("drop table if exists fail_first_session_update_flag").update();
+		jdbc.sql("drop sequence if exists fail_first_session_update_seq").update();
 	}
 
 	@Test
@@ -54,13 +54,11 @@ class FailedResponseWriteTest extends ApiTest {
 	}
 
 	private void failFirstSessionUpdate() {
-		jdbc.sql("create table fail_first_session_update_flag (done boolean)").update();
-		jdbc.sql("insert into fail_first_session_update_flag values (false)").update();
+		jdbc.sql("create sequence fail_first_session_update_seq").update();
 		jdbc.sql("""
 				create function fail_first_session_update() returns trigger as $$
 				begin
-					if exists (select 1 from fail_first_session_update_flag where not done) then
-						update fail_first_session_update_flag set done = true;
+					if nextval('fail_first_session_update_seq') = 1 then
 						raise exception 'first session update fails';
 					end if;
 					return new;
