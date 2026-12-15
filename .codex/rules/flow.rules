@@ -1,5 +1,5 @@
-# Flow scripts run without asking, except `gate-approve`: it prompts here because
-# Codex has no hook to limit who runs it (only .claude/hooks/gate-approve-guard in
+# Flow scripts run without asking, except `gate-approve` and `restack`: they prompt here because
+# Codex has no hook to limit who runs them (only .claude/hooks/gate-approve-guard in
 # Claude Code does; the hook also stops a Claude Code subagent from running the
 # restack script, the only script that force-pushes, which is the main agent's).
 # `gh pr comment|edit|review|merge` and `gh api` prompt, so an agent cannot post an approval as the engineer. Force pushes and pushes to main are refused.
@@ -98,12 +98,6 @@ prefix_rule(
     pattern = ["./scripts/flow/flake"],
     decision = "allow",
     match = ["./scripts/flow/flake 684"],
-)
-prefix_rule(pattern = ["scripts/flow/restack"], decision = "allow")
-prefix_rule(
-    pattern = ["./scripts/flow/restack"],
-    decision = "allow",
-    match = ["./scripts/flow/restack 0123456789abcdef0123456789abcdef01234567"],
 )
 prefix_rule(
     pattern = ["openspec", "validate"],
@@ -247,5 +241,14 @@ prefix_rule(
     decision = "prompt",
     justification = "gate-approve approves a gate; only the Claude Code hook limits who may run it",
     match = ["scripts/flow/gate-approve code a.md", "./scripts/flow/gate-approve spec a.md"],
+    not_match = ["scripts/flow/gate-check code a.md"],
+)
+
+# restack force-pushes (with a lease) the change branch; only the Claude Code hook limits who may run it, so it prompts here.
+prefix_rule(
+    pattern = [["scripts/flow/restack", "./scripts/flow/restack"]],
+    decision = "prompt",
+    justification = "restack force-pushes a change branch; only the Claude Code hook limits who may run it",
+    match = ["scripts/flow/restack 0123456789abcdef0123456789abcdef01234567", "./scripts/flow/restack 0123456789abcdef0123456789abcdef01234567"],
     not_match = ["scripts/flow/gate-check code a.md"],
 )
