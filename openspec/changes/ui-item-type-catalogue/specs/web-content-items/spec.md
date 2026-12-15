@@ -272,7 +272,7 @@ Each part SHALL offer the quiet button "Add item", opening the type picker: a po
 - **WHEN** the teacher opens the picker
 - **THEN** four groups are shown in the catalogue's order, each a muted `--text-small` label over its own list: "Material" with "Theory", "Gaps" with "Gap fill", "Questions" with "Multiple choice", "Recorded answers" with "Voice recording" («Материал», «Пропуски», «Вопросы», «Ответ записью»); within a group the entries are in the catalogue's order
 - **AND** no label "Order and match" («Порядок и соответствие») and no button for a type with no registered entry is shown: nothing is shown disabled
-- **AND** each list is named by its label (`aria-labelledby`), the panel keeps the name "Item type", a label is no button and takes no focus, and focus is on the first entry, "Theory"
+- **AND** the panel stays the one list named "Item type" with one item per group, each group's nested list is named by its label (`aria-labelledby`), a label is no button and takes no focus, and focus is on the first entry, "Theory"
 
 #### Scenario: web-content-items/R2-S31 The group labels stay while a create runs and after a failure
 - **GIVEN** the picker of R2-S30 with the create held, and in a second run the create answered 500
@@ -401,5 +401,5 @@ The client SHALL keep a registry of item types, one entry per type with `code`, 
 #### Scenario: web-content-items/R7-S17 An entry whose code is in no catalogue group is listed after the groups, under no label
 - **GIVEN** a test registry with the entries of the types `theory` and `gap-fill` and one stub entry whose code is in the catalogue of no group (a component test)
 - **WHEN** the teacher opens the picker
-- **THEN** the groups "Material" and "Gaps" are shown as in R2-S30, and the stub entry follows them in its own list under no label
+- **THEN** the groups "Material" and "Gaps" are shown as in R2-S30, and the stub entry follows them as one more item of the outer list, in a nested list under no label
 - **AND** the application's registry holds no such entry: it is a way of testing only (R12-S9)
