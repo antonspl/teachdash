@@ -133,6 +133,8 @@ type ShownItem = {
   partTitle: string
   position: number
   total: number
+  // Set for a draft: its gone state keeps the draft head and the draft preview line (D30).
+  draftNumber?: number
 }
 
 // A lesson the backend created, placed by the position it returned; a copy the list already
@@ -899,8 +901,8 @@ function LessonView({
   const lastShown = useRef<ShownItem>(undefined)
   useLayoutEffect(() => {
     if (editorView.kind !== 'item') return
-    const { item, partTitle, position, total } = editorView
-    lastShown.current = { item, partTitle, position, total }
+    const { item, partTitle, position, total, draftNumber } = editorView
+    lastShown.current = { item, partTitle, position, total, draftNumber }
   })
   // The unsaved state of the last draft shown for the item open, and the part it was found in:
   // a list answer that no longer holds the item shows no draft (the hook has no item then), so
@@ -1020,6 +1022,9 @@ function LessonView({
       return
     }
     draftCount.current += 1
+    // A fresh draft starts with no errors of an earlier draft's Save (R15).
+    setSaveErrors(undefined)
+    endConflict()
     setPageDraft({
       partId,
       type,
@@ -1596,6 +1601,14 @@ function LessonView({
     entry: HTMLButtonElement,
   ) {
     if (moveLocked()) return
+    // The part reached its limit while the question was open: nothing is dropped (D27); the
+    // picker opens again with the limit banner.
+    const loaded = items.of(partId)
+    if (loaded?.status === 'ready' && loaded.items.length >= ITEM_LIMIT) {
+      pickers.propsFor(partId).onOpenChange(true)
+      pickers.fail(messageForCode('ITEM_LIMIT_REACHED'))
+      return
+    }
     if (draftSelected && itemDraft) dropDraft(itemDraft)
     openDraft(partId, type, entry)
   }
@@ -2573,7 +2586,8 @@ function LessonView({
                             onChoose={chooseItem}
                             afterSelected={skipLinkSecond}
                             draft={
-                              pageDraft?.partId === part.id
+                              pageDraft?.partId === part.id &&
+                              pageDraft.created === undefined
                                 ? {
                                     type: pageDraft.type,
                                     selected: draftSelected,
