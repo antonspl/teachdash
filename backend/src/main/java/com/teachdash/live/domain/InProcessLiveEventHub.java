@@ -69,6 +69,8 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	private static final Duration DRAFT_DRAIN_PERIOD = Duration.ofMillis(250);
 
+	private static final Duration DRAFT_IDLE = Duration.ofMinutes(30);
+
 	private volatile ExecutorService writers;
 
 	private final Semaphore tickChecks = new Semaphore(4);
@@ -254,7 +256,28 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			catch (Exception e) {
 				log.warn("Live answer event failed for lesson {}: {}", lessonId, e.getClass().getSimpleName());
 			}
+			dropDraft(studentId, lessonId, itemId);
 		});
+	}
+
+	@Override
+	public void answerReset(UUID studentId, UUID lessonId, UUID itemId) {
+		scheduler.execute(() -> dropDraft(studentId, lessonId, itemId));
+	}
+
+	/** The student's answer was stored or deleted: the draft of the item is dropped and the teacher told. */
+	private void dropDraft(UUID studentId, UUID lessonId, UUID itemId) {
+		try {
+			Instant cutoff = clock.instant().minus(properties.maxDuration());
+			liveSessions.findActiveSessionIdForParticipant(studentId, lessonId, cutoff).ifPresent(sessionId -> {
+				if (drafts.drop(sessionId, studentId, itemId)) {
+					publish(sessionId, Audience.TEACHERS, "draft-changed", new LiveDraftChanged(studentId, itemId));
+				}
+			});
+		}
+		catch (Exception e) {
+			log.warn("Live draft drop failed for lesson {}: {}", lessonId, e.getClass().getSimpleName());
+		}
 	}
 
 	@Override
@@ -277,6 +300,16 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	@Override
 	public void draftChanged(UUID sessionId, UUID studentId, UUID itemId) {
+		sendDraftEvent(sessionId, studentId, itemId, true);
+	}
+
+	@Override
+	public void draftDropped(UUID sessionId, UUID studentId, UUID itemId) {
+		sendDraftEvent(sessionId, studentId, itemId, false);
+	}
+
+	/** A change still queued when its draft is dropped is not sent: the drop has sent its own event. */
+	private void sendDraftEvent(UUID sessionId, UUID studentId, UUID itemId, boolean onlyIfHeld) {
 		ThreadPoolTaskScheduler current = scheduler;
 		if (current == null || generation.stopped.get()) {
 			return;
@@ -284,7 +317,9 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		try {
 			current.execute(() -> {
 				try {
-					publish(sessionId, Audience.TEACHERS, "draft-changed", new LiveDraftChanged(studentId, itemId));
+					if (!onlyIfHeld || drafts.holds(sessionId, studentId, itemId)) {
+						publish(sessionId, Audience.TEACHERS, "draft-changed", new LiveDraftChanged(studentId, itemId));
+					}
 				}
 				catch (Exception e) {
 					log.warn("Live draft event failed for session {}: {}", sessionId, e.getClass().getSimpleName());
@@ -620,6 +655,9 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 				catch (Exception e) {
 					log.warn("Live presence check failed: {}", e.getClass().getSimpleName());
 				}
+				try {
+					sweepDrafts();
+				}
 				finally {
 					presenceChecksCompleted.incrementAndGet();
 					guard.set(false);
@@ -640,8 +678,16 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	public void drainDrafts() {
 		try {
 			for (LiveDraftStore.Due due : drafts.takeDue(clock.instant())) {
-				publish(due.sessionId(), Audience.TEACHERS, "draft-changed",
-						new LiveDraftChanged(due.studentId(), due.itemId()));
+				try {
+					if (drafts.holds(due.sessionId(), due.studentId(), due.itemId())) {
+						publish(due.sessionId(), Audience.TEACHERS, "draft-changed",
+								new LiveDraftChanged(due.studentId(), due.itemId()));
+					}
+				}
+				catch (Exception e) {
+					log.warn("Live draft event failed for session {}: {}", due.sessionId(),
+							e.getClass().getSimpleName());
+				}
 			}
 		}
 		catch (Exception e) {
@@ -649,7 +695,42 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		}
 	}
 
-	// STUB: pass 2 adds the drop of drafts to the tick.
+	/**
+	 * Drops the drafts of sessions that ended or expired without any event (their streams got ended), and those of
+	 * students who are no longer participants or idle for 30 minutes with draft-changed. One select per tick, none
+	 * without drafts.
+	 */
+	private void sweepDrafts() {
+		try {
+			Set<UUID> held = drafts.sessionIds();
+			if (held.isEmpty()) {
+				return;
+			}
+			Instant now = clock.instant();
+			Instant idleBefore = now.minus(DRAFT_IDLE);
+			Map<UUID, LiveSessionRepository.SessionParticipants> found = new HashMap<>();
+			for (LiveSessionRepository.SessionParticipants entry : liveSessions.findWithParticipants(held)) {
+				found.put(entry.session().id(), entry);
+			}
+			for (UUID sessionId : held) {
+				LiveSessionRepository.SessionParticipants entry = found.get(sessionId);
+				if (entry == null || endedAt(entry.session(), now) != null) {
+					drafts.dropSession(sessionId);
+					continue;
+				}
+				for (LiveDraftStore.Held dropped : drafts.removeIf(sessionId,
+						draft -> !entry.participantIds().contains(draft.studentId())
+								|| !draft.updatedAt().isAfter(idleBefore))) {
+					publish(sessionId, Audience.TEACHERS, "draft-changed",
+							new LiveDraftChanged(dropped.studentId(), dropped.itemId()));
+				}
+			}
+		}
+		catch (Exception e) {
+			log.warn("Live draft sweep failed: {}", e.getClass().getSimpleName());
+		}
+	}
+
 	@Override
 	public void tickNow() {
 		tick();

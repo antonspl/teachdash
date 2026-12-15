@@ -55,6 +55,7 @@ public class AnswerResetService {
 		answerMedia.replaceLinks(studentId, itemId, List.of());
 		if (answers.deleteByStudentAndItem(studentId, itemId) == 1) {
 			events.publishEvent(new AnswerUpdated(studentId, lessonId, itemId));
+			events.publishEvent(new AnswerReset(studentId, lessonId, itemId));
 		}
 	}
 
@@ -64,7 +65,10 @@ public class AnswerResetService {
 		List<UUID> answered = answers.findAnsweredItemIdsOfLesson(studentId, lessonId);
 		answerMedia.deleteLinksOfLesson(studentId, lessonId);
 		answers.deleteByStudentAndLesson(studentId, lessonId);
-		answered.forEach(itemId -> events.publishEvent(new AnswerUpdated(studentId, lessonId, itemId)));
+		answered.forEach(itemId -> {
+			events.publishEvent(new AnswerUpdated(studentId, lessonId, itemId));
+			events.publishEvent(new AnswerReset(studentId, lessonId, itemId));
+		});
 	}
 
 	/** The lock order of the unassign and the endings: teacher, course, assignment; no access row, a closed lesson may be reset. */
