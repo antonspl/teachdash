@@ -1,15 +1,115 @@
 package com.teachdash.live.domain;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 
-// STUB: pass 2 replaces this with the in-memory store of drafts (live-lesson R13, R14).
+/**
+ * The unsent drafts of the students of live sessions, in memory only. Keyed by session, then student, then item.
+ * One lock guards all of it; every operation is a few map steps.
+ */
 @Component
 public class LiveDraftStore {
 
-	/** The stub always answers true, so a test that reads it stays red until the store is real. */
-	public boolean holdsDraftsOf(UUID sessionId) {
+	static final int MAX_DRAFTS_PER_STUDENT = 50;
+
+	private static final Duration THROTTLE = Duration.ofSeconds(1);
+
+	/** What a put did: whether the teacher is told now, and the item of the draft the cap replaced. */
+	public record Put(
+			boolean announce,
+			Optional<UUID> replacedItemId) {
+	}
+
+	private static final class Entry {
+
+		String answer;
+
+		Instant updatedAt;
+
+		Instant lastSentAt;
+
+		boolean pending;
+	}
+
+	private final Map<UUID, Map<UUID, Map<UUID, Entry>>> sessions = new HashMap<>();
+
+	/** Keeps the answer text as sent; the first change of an item, and any change a second after the last sent one, is announced. */
+	public synchronized Put put(UUID sessionId, UUID studentId, UUID itemId, String answer, Instant now) {
+		Map<UUID, Entry> drafts = sessions
+				.computeIfAbsent(sessionId, id -> new HashMap<>())
+				.computeIfAbsent(studentId, id -> new HashMap<>());
+		Entry entry = drafts.get(itemId);
+		Optional<UUID> replaced = Optional.empty();
+		boolean announce;
+		if (entry == null) {
+			if (drafts.size() >= MAX_DRAFTS_PER_STUDENT) {
+				UUID oldest = oldest(drafts);
+				drafts.remove(oldest);
+				replaced = Optional.of(oldest);
+			}
+			entry = new Entry();
+			drafts.put(itemId, entry);
+			announce = true;
+		}
+		else {
+			announce = !now.isBefore(entry.lastSentAt.plus(THROTTLE));
+		}
+		entry.answer = answer;
+		entry.updatedAt = now;
+		if (announce) {
+			entry.lastSentAt = now;
+		}
+		entry.pending = !announce;
+		return new Put(announce, replaced);
+	}
+
+	/** The drafts of one student, newest first, then by item id. */
+	public synchronized List<LiveDraftResponse> list(UUID sessionId, UUID studentId) {
+		List<LiveDraftResponse> result = new ArrayList<>();
+		Map<UUID, Entry> drafts = sessions.getOrDefault(sessionId, Map.of()).getOrDefault(studentId, Map.of());
+		drafts.forEach((itemId, entry) -> result.add(new LiveDraftResponse(itemId, entry.answer, entry.updatedAt)));
+		result.sort(Comparator.comparing(LiveDraftResponse::updatedAt).reversed()
+				.thenComparing(draft -> draft.itemId().toString()));
+		return result;
+	}
+
+	/** Removes one draft; true when there was one. */
+	public synchronized boolean drop(UUID sessionId, UUID studentId, UUID itemId) {
+		Map<UUID, Map<UUID, Entry>> students = sessions.get(sessionId);
+		if (students == null) {
+			return false;
+		}
+		Map<UUID, Entry> drafts = students.get(studentId);
+		if (drafts == null || drafts.remove(itemId) == null) {
+			return false;
+		}
+		if (drafts.isEmpty()) {
+			students.remove(studentId);
+			if (students.isEmpty()) {
+				sessions.remove(sessionId);
+			}
+		}
 		return true;
+	}
+
+	public synchronized boolean holdsDraftsOf(UUID sessionId) {
+		return sessions.containsKey(sessionId);
+	}
+
+	private static UUID oldest(Map<UUID, Entry> drafts) {
+		return drafts.entrySet().stream()
+				.min(Comparator.comparing((Map.Entry<UUID, Entry> e) -> e.getValue().updatedAt)
+						.thenComparing(e -> e.getKey().toString()))
+				.orElseThrow()
+				.getKey();
 	}
 }

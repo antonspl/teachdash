@@ -16,6 +16,13 @@ public class LiveSessionProperties {
 
 	private final int maxStreamsPerUser;
 
+	/** Field values only serve tests that build this class by hand; the properties always win in the application. */
+	@Value("${teachdash.live.max-draft-bytes}")
+	private int maxDraftBytes = 8192;
+
+	@Value("${teachdash.live.draft-rate}")
+	private int draftRate = 60;
+
 	LiveSessionProperties(
 			@Value("${teachdash.live.max-participants}") int maxParticipants,
 			@Value("${teachdash.live.max-duration}") Duration maxDuration,
@@ -41,5 +48,13 @@ public class LiveSessionProperties {
 
 	public int maxStreamsPerUser() {
 		return maxStreamsPerUser;
+	}
+
+	public int maxDraftBytes() {
+		return maxDraftBytes;
+	}
+
+	public int draftRate() {
+		return draftRate;
 	}
 }
