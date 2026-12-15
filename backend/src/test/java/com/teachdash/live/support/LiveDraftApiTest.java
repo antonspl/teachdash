@@ -14,6 +14,8 @@ import com.teachdash.live.support.SseStream.Item;
 import com.teachdash.support.TestClient;
 
 import io.restassured.response.Response;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /** Base of the tests of the drafts a teacher reads and the events they send (live-lesson R14). */
 public abstract class LiveDraftApiTest extends LiveAnswerChangeApiTest {
@@ -38,6 +40,13 @@ public abstract class LiveDraftApiTest extends LiveAnswerChangeApiTest {
 	/** The student and item of a draft-changed event, as one string. */
 	protected static String changeOf(Event event) {
 		return event.json().get("studentId").asString() + " " + event.json().get("itemId").asString();
+	}
+
+	/** The error body without the instance property, which is the request path. */
+	public static JsonNode bodyWithoutInstance(Response response) {
+		ObjectNode node = (ObjectNode) json(response);
+		node.remove("instance");
+		return node;
 	}
 
 	protected static String change(UUID student, UUID item) {
