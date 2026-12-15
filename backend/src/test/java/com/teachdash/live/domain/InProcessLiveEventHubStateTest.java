@@ -1,6 +1,7 @@
 package com.teachdash.live.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -41,6 +42,7 @@ import com.teachdash.live.domain.LiveEventHub.StreamRequest;
 import com.teachdash.live.persistence.LiveSessionRepository;
 import com.teachdash.live.persistence.LiveSessionRepository.SessionRow;
 import com.teachdash.live.persistence.LiveSessionRepository.StateRow;
+import com.teachdash.support.MutableClock;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -334,6 +336,129 @@ class InProcessLiveEventHubStateTest {
 			assertEquals("state", first.name(), names(events(result)));
 			assertTrue(first.data().path("presence").path("teacherConnected").asBoolean(false),
 					first.data().toString());
+		}
+		finally {
+			own.stop();
+		}
+	}
+
+	@Test
+	@DisplayName("[live-lesson/hub] A stream counted before a stop and a start of the hub is closed, so no kept stream is missing from the presence (FR3, D33)")
+	void aStreamCountedBeforeAStopAndStartIsClosedNotKeptUncounted() throws Exception {
+		// given a hub that is stopped and started again after the presence of a new stream is counted and before the
+		// stream is registered
+		InProcessLiveEventHub own = hubWithParticipantLatch(new CountDownLatch(1));
+		try {
+			own.afterPresenceCounted = () -> {
+				own.afterPresenceCounted = () -> {
+				};
+				own.stop();
+				own.start();
+			};
+			MockMvc ownMvc = MockMvcBuilders.standaloneSetup(new Probe(own)).build();
+
+			// when the teacher's open goes on
+			ownMvc.perform(get("/stream/" + sessionId + "/" + lessonId + "/" + teacherId))
+					.andExpect(request().asyncStarted());
+
+			// then the stream is closed, so no stream that is open reads the teacher as disconnected
+			assertEquals(0, own.openStreams(teacherId));
+		}
+		finally {
+			own.stop();
+		}
+	}
+
+	@Test
+	@DisplayName("[live-lesson/hub] The stream that open() closes after a stop and a start gets no first state, which would read its own teacher as disconnected (FR3, D36)")
+	void aStreamClosedAfterAStopAndStartGetsNoFirstState() throws Exception {
+		// given a hub whose participant read counts a latch of 2 down, one for each first state that reads the presence
+		CountDownLatch participantsRead = new CountDownLatch(2);
+		InProcessLiveEventHub own = hubWithParticipantLatch(participantsRead);
+		try {
+			MockMvc ownMvc = MockMvcBuilders.standaloneSetup(new Probe(own)).build();
+			// and, after a stop and a start between the count and the registration of the stream, another teacher's
+			// stream that is open in the new generation, so the session still has open streams, and whose first
+			// state has been written
+			own.afterPresenceCounted = () -> {
+				own.afterPresenceCounted = () -> {
+				};
+				own.stop();
+				own.start();
+				try {
+					ownMvc.perform(get("/stream/" + sessionId + "/" + lessonId + "/" + UUID.randomUUID()))
+							.andExpect(request().asyncStarted());
+					long deadline = System.nanoTime() + BOUND.toNanos();
+					while (participantsRead.getCount() > 1 && System.nanoTime() < deadline) {
+						Thread.sleep(5);
+					}
+				}
+				catch (Exception e) {
+					throw new IllegalStateException(e);
+				}
+			};
+
+			// when the teacher's open goes on and closes its stream
+			MvcResult result = ownMvc.perform(get("/stream/" + sessionId + "/" + lessonId + "/" + teacherId))
+					.andExpect(request().asyncStarted())
+					.andReturn();
+
+			// then the closed stream's first state did not read the presence and none was written to it
+			assertEquals(1, participantsRead.getCount(), "the other stream's first state did not read the presence");
+			assertFalse(participantsRead.await(500, TimeUnit.MILLISECONDS),
+					"the first state of the closed stream read the presence");
+			assertTrue(events(result).stream().noneMatch(event -> "state".equals(event.name())),
+					"the closed stream was sent a state");
+		}
+		finally {
+			own.stop();
+		}
+	}
+
+	@Test
+	@DisplayName("[live-lesson/hub] Closing a stream of an older hub generation does not take the count of the same user's stream in the new generation (FR3, D34)")
+	void aStreamOfAnOlderGenerationTakesNoCountOffTheNewOne() throws Exception {
+		// given a hub on a clock the test moves, and a teacher stream counted before a stop and a start
+		MutableClock clock = new MutableClock();
+		LiveSessionProperties properties = new LiveSessionProperties(10, Duration.ofHours(12), Duration.ofHours(1), 50);
+		User user = mock(User.class);
+		when(user.isActive()).thenReturn(true);
+		when(user.getSessionVersion()).thenReturn(0);
+		UserRepository users = mock(UserRepository.class);
+		when(users.findById(any())).thenReturn(Optional.of(user));
+		@SuppressWarnings("unchecked")
+		SessionRepository<Session> httpSessions = mock(SessionRepository.class);
+		when(httpSessions.findById(any())).thenReturn(mock(Session.class));
+		LiveSessionRepository repository = mock(LiveSessionRepository.class);
+		when(repository.findById(sessionId)).thenReturn(
+				Optional.of(new SessionRow(sessionId, UUID.randomUUID(), lessonId, clock.instant(), null)));
+		when(repository.findState(sessionId)).thenReturn(Optional.of(new StateRow(null, null, null)));
+		InProcessLiveEventHub own = new InProcessLiveEventHub(properties, users, httpSessions, repository, clock);
+		own.start();
+		try {
+			MockMvc ownMvc = MockMvcBuilders.standaloneSetup(new Probe(own)).build();
+			String path = "/stream/" + sessionId + "/" + lessonId + "/" + teacherId;
+			// and, in the new generation, a second stream of the same teacher
+			own.afterPresenceCounted = () -> {
+				own.afterPresenceCounted = () -> {
+				};
+				own.stop();
+				own.start();
+				try {
+					ownMvc.perform(get(path)).andExpect(request().asyncStarted());
+				}
+				catch (Exception e) {
+					throw new IllegalStateException(e);
+				}
+			};
+
+			// when the older stream is closed after its registration
+			ownMvc.perform(get(path)).andExpect(request().asyncStarted());
+
+			// then the teacher still reads as connected after the grace, with the new stream open
+			assertEquals(1, own.openStreams(teacherId));
+			clock.advance(Duration.ofMinutes(1));
+			assertTrue(own.teacherConnected(sessionId), "the older stream took the count of the new stream");
 		}
 		finally {
 			own.stop();
