@@ -76,9 +76,10 @@ class LivePresenceEventApiTest extends LiveEventApiTest {
 			}
 		}
 
-		/** Waits for two keepalives that follow the call, so at least one heartbeat tick ran after it. */
+		/** Waits for two keepalives and for a presence check that started after the call to finish. */
 		void tick() {
 			drain();
+			long checksBefore = hub.presenceChecksCompleted();
 			int comments = 0;
 			long deadline = System.nanoTime() + heartbeats(3).toNanos();
 			while (comments < 2) {
@@ -92,6 +93,20 @@ class LivePresenceEventApiTest extends LiveEventApiTest {
 				record(item);
 				if (item instanceof Comment) {
 					comments++;
+				}
+			}
+			// the check running at the call may have started before it, so the second one to finish started after it
+			long checksDeadline = System.nanoTime() + heartbeats(3).toNanos();
+			while (hub.presenceChecksCompleted() < checksBefore + 2) {
+				if (System.nanoTime() > checksDeadline) {
+					throw new AssertionError("no presence check finished within the bound; events " + events);
+				}
+				try {
+					Thread.sleep(10);
+				}
+				catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+					throw new AssertionError("interrupted while waiting for a presence check", e);
 				}
 			}
 		}
