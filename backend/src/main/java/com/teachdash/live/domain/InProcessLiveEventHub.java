@@ -73,15 +73,17 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	private final Map<UUID, LastSent> lastSent = new ConcurrentHashMap<>();
 
-	private final AtomicBoolean stopped = new AtomicBoolean();
-
-	/** Set while a presence check runs off the tick thread, so a slow database never holds a second one. */
-	private volatile AtomicBoolean presenceChecking = new AtomicBoolean();
+	/** The current start of the hub; a stop ends it and a start replaces it. */
+	private volatile Generation generation = new Generation();
 
 	private final AtomicLong presenceChecksCompleted = new AtomicLong();
 
 	/** Runs right after a stream is registered; a seam for tests, nothing in the application sets it. */
 	volatile Runnable afterRegistration = () -> {
+	};
+
+	/** Runs after the presence of a new stream is counted and before it is registered; a seam for tests. */
+	volatile Runnable afterPresenceCounted = () -> {
 	};
 
 	/** Guards {@link #presence}; separate from the monitors of {@link LastSent}, and never held across a database call. */
@@ -118,20 +120,19 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		next.initialize();
 		writers = Executors.newVirtualThreadPerTaskExecutor();
 		scheduler = next;
-		stopped.set(false);
-		presenceChecking = new AtomicBoolean();
+		generation = new Generation();
 		next.scheduleWithFixedDelay(this::tick, properties.heartbeat());
 	}
 
 	@Override
 	public boolean isRunning() {
-		return !stopped.get();
+		return !generation.stopped.get();
 	}
 
 	/** Completes every open stream with nothing more: the session is not ended, clients reconnect. */
 	@Override
 	public void stop() {
-		if (!stopped.compareAndSet(false, true)) {
+		if (!generation.stopped.compareAndSet(false, true)) {
 			return;
 		}
 		scheduler.shutdown();
@@ -171,6 +172,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			// Counted before the stream is visible, so no first state can read the caller as offline; a failure
 			// below releases the stream, which takes the count back.
 			connectPresence(opened);
+			afterPresenceCounted.run();
 			streams.compute(request.sessionId(), (id, open) -> {
 				List<Stream> list = open == null ? new CopyOnWriteArrayList<>() : open;
 				list.add(opened);
@@ -181,7 +183,8 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 				removeEntry(opened);
 			}
 			drain(opened);
-			if (stopped.get()) {
+			if (opened.generation != generation || opened.generation.stopped.get()) {
+				// The hub stopped, or stopped and started again, after the count: stop() did not see this stream.
 				close(opened, CloseReason.HUB_STOPPED);
 			}
 			log.info("Live stream opened for session {}, user {}", request.sessionId(), request.userId());
@@ -532,14 +535,15 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	/** Queues one presence check unless one runs; a database that hangs stalls that check only, not the keepalives. */
 	private void startPresenceCheck() {
-		AtomicBoolean guard = presenceChecking;
+		Generation current = generation;
+		AtomicBoolean guard = current.presenceChecking;
 		if (!guard.compareAndSet(false, true)) {
 			return;
 		}
 		try {
 			scheduler.execute(() -> {
 				try {
-					presenceTick();
+					presenceTick(current);
 				}
 				catch (Exception e) {
 					log.warn("Live presence check failed: {}", e.getClass().getSimpleName());
@@ -626,7 +630,8 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	private void connectPresence(Stream stream) {
 		StreamRequest request = stream.request;
 		synchronized (presenceLock) {
-			if (stream.released.get() || stopped.get()) {
+			stream.generation = generation;
+			if (stream.released.get() || stream.generation.stopped.get()) {
 				return;
 			}
 			PresenceKey key = new PresenceKey(request.sessionId(), request.userId());
@@ -660,6 +665,10 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 				return;
 			}
 			stream.presenceCounted = false;
+			if (stream.generation != generation) {
+				// Counted in an older generation, whose presence stop() cleared: nothing to take back.
+				return;
+			}
 			PresenceKey key = new PresenceKey(request.sessionId(), request.userId());
 			Presence current = entryOf(key);
 			if (current == null) {
@@ -714,7 +723,15 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	 * stream and have ended, expired or been deleted: tick() visits only sessions that still have streams.
 	 */
 	void presenceTick() {
-		if (stopped.get()) {
+		presenceTick(generation);
+	}
+
+	private boolean isCurrent(Generation other) {
+		return other == generation && !other.stopped.get();
+	}
+
+	private void presenceTick(Generation own) {
+		if (!isCurrent(own)) {
 			return;
 		}
 		Instant now = clock.instant();
@@ -766,7 +783,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			}
 		}
 		synchronized (presenceLock) {
-			if (stopped.get()) {
+			if (!isCurrent(own)) {
 				return;
 			}
 			for (Map.Entry<PresenceKey, Boolean> checked : announced.entrySet()) {
@@ -783,6 +800,15 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 				}
 			}
 		}
+	}
+
+	/** One start of the hub: whether it was stopped, and the guard of its presence check. */
+	private static final class Generation {
+
+		final AtomicBoolean stopped = new AtomicBoolean();
+
+		/** Set while a presence check runs off the tick thread, so a slow database never holds a second one. */
+		final AtomicBoolean presenceChecking = new AtomicBoolean();
 	}
 
 	private record PresenceKey(
@@ -842,6 +868,9 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 		/** Set and cleared under the presence lock: whether this stream is in its user's open count. */
 		boolean presenceCounted;
+
+		/** The hub generation the presence was counted in; set under the presence lock. */
+		Generation generation;
 
 		/** Set while a check of this stream runs, so a stalled client is not checked twice at once. */
 		final AtomicBoolean ticking = new AtomicBoolean();
