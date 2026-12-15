@@ -110,10 +110,11 @@ class LiveDraftDropApiTest extends LiveDraftApiTest {
 				verdictBody("correct", submittedAtOf(anna, fourth)));
 		Response comment = teacher.put(commentPath(english.course(), anna, english.lesson(), fourth),
 				commentBody("Good", submittedAtOf(anna, fourth)));
+		List<Event> changes = collectDraftChanges(stream, 3);
 		// and the clock is advanced by 5 s and the drain runs
 		testClock().advance(Duration.ofSeconds(5));
 		hub.drainDrafts();
-		List<Event> changes = collectDraftChanges(stream, 3);
+		List<Event> afterDrain = collectDraftChanges(stream, 0);
 		JsonNode drafts = json(readDrafts(teacher, session, anna));
 
 		// then the writes succeeded
@@ -124,6 +125,8 @@ class LiveDraftDropApiTest extends LiveDraftApiTest {
 		comment.then().statusCode(204);
 		// and the stream got one draft-changed for each of the first three items and no other
 		assertEquals(sorted(change(anna, first), change(anna, second), change(anna, third)), changesOf(changes));
+		// and they came at once, so the drain sends no more, not even the second change of the first item
+		assertEquals(List.of(), changesOf(afterDrain));
 		// and the read holds only the fourth draft, unchanged
 		assertEquals(1, drafts.size());
 		assertEquals("draft of " + fourth, textOfDraft(drafts, fourth));
