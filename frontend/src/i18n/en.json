@@ -469,6 +469,11 @@
         "full": "Theory",
         "description": "Text for students to read."
       },
+      "gapFill": {
+        "short": "Gaps",
+        "full": "Gap fill",
+        "description": "The student types the missing words."
+      },
       "other": {
         "short": "Other",
         "full": "Other item"
@@ -545,6 +550,24 @@
       "errors": {
         "REQUIRED": "Enter the text.",
         "TOO_LONG": "The text is too long: at most 20,000 characters."
+      }
+    },
+    "gapFill": {
+      "label": "Text with gaps",
+      "hint": "Write each gap in square brackets and separate its accepted answers with a slash, for example: I have a [kitty/cat]. To use [ ] / or \\ as plain text, put a backslash before it.",
+      "gapLabel": "Gap {{number}}",
+      "errors": {
+        "noGap": "Add at least one gap, for example [kitty/cat].",
+        "tooManyGaps": "Use at most {{max}} gaps.",
+        "unclosed": "Gap {{number}} “{{snippet}}” is not closed. Add ] after it.",
+        "nested": "Gap {{number}} “{{snippet}}” has a second [. Write \\[ to use it as text.",
+        "stray": "A ] after “{{snippet}}” has no [ before it. Write \\] to use it as text.",
+        "emptyAnswer": "Gap {{number}} “{{snippet}}” has an empty answer. Write the answer or remove the extra slash.",
+        "duplicate": "Gap {{number}} “{{snippet}}” lists an answer twice. List each answer once.",
+        "tooManyAnswers": "Gap {{number}} “{{snippet}}” has more than {{max}} answers.",
+        "answerTooLong": "An answer in gap {{number}} “{{snippet}}” is longer than {{max}} characters.",
+        "textTooLong": "The text before gap {{number}} is longer than {{max}} characters. Add a gap or shorten it.",
+        "textTooLongLast": "The text after the last gap is longer than {{max}} characters. Add a gap or shorten it."
       }
     },
     "discard": {
