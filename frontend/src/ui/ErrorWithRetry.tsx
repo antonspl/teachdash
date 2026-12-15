@@ -10,6 +10,7 @@ export function ErrorWithRetry({
   retryVariant = 'primary',
   busy,
   retryRef,
+  retryLabel,
 }: {
   message: string
   onRetry: () => void
@@ -19,6 +20,8 @@ export function ErrorWithRetry({
   busy?: boolean
   // For a page that puts focus back on the button after a failed retry.
   retryRef?: Ref<HTMLButtonElement>
+  // A button that is not "Try again" (the "Reload" of a changed item).
+  retryLabel?: string
 }) {
   const { t } = useTranslation()
   return (
@@ -32,7 +35,7 @@ export function ErrorWithRetry({
           if (!busy) onRetry()
         }}
       >
-        {t('ui.tryAgain')}
+        {retryLabel ?? t('ui.tryAgain')}
       </Button>
     </div>
   )
