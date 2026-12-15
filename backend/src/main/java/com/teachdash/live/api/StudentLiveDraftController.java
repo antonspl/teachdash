@@ -1,16 +1,36 @@
 package com.teachdash.live.api;
 
-import org.springframework.http.ResponseEntity;
+import java.security.Principal;
+import java.util.UUID;
+
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-// STUB: pass 2 replaces this with the real draft send (live-lesson R13).
+import com.teachdash.answers.api.AnswerRequestBody;
+import com.teachdash.live.domain.LiveDraftService;
+import com.teachdash.live.domain.LiveSessionProperties;
+
+import jakarta.servlet.http.HttpServletRequest;
+
 @RestController
 class StudentLiveDraftController {
 
+	private final LiveDraftService drafts;
+
+	private final LiveSessionProperties properties;
+
+	StudentLiveDraftController(LiveDraftService drafts, LiveSessionProperties properties) {
+		this.drafts = drafts;
+		this.properties = properties;
+	}
+
 	@PutMapping("/api/student/live-session/drafts/{itemId}")
-	ResponseEntity<Void> send(@PathVariable String itemId) {
-		return ResponseEntity.status(501).build();
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void send(@PathVariable String itemId, HttpServletRequest request, Principal principal) {
+		String body = AnswerRequestBody.read(request, properties.maxDraftBytes());
+		drafts.send(UUID.fromString(principal.getName()), itemId, body);
 	}
 }
