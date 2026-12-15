@@ -31,6 +31,11 @@ class LiveEventStreamApiTest extends LiveEventApiTest {
 
 	private static final Set<String> STATE_KEYS = Set.of("sessionId", "lessonId", "endedAt", "partId", "itemId");
 
+	private static final Set<String> STATE_KEYS_WITH_PRESENCE = Set.of("sessionId", "lessonId", "endedAt", "partId",
+			"itemId", "presence");
+
+	private static final Set<String> PRESENCE_ENTRY_KEYS = Set.of("studentId", "connected");
+
 	private static final Set<String> ENDED_KEYS = Set.of("sessionId", "endedAt");
 
 	@Test
@@ -52,7 +57,14 @@ class LiveEventStreamApiTest extends LiveEventApiTest {
 		assertTrue(stream.contentType().startsWith("text/event-stream"), stream.contentType());
 		assertTrue(stream.header("Cache-Control").contains("no-store"), stream.header("Cache-Control"));
 		// and the first event is state with exactly the five properties, partId and itemId null
-		assertState(stream.awaitEvent(), session, english.lesson());
+		Event state = stream.awaitEvent();
+		assertState(state, session, english.lesson());
+		// and presence, with teacherConnected true and the participants "Anna" and "Boris", each connected false
+		assertEquals(STATE_KEYS_WITH_PRESENCE, keys(state.json()));
+		JsonNode presence = state.json().get("presence");
+		assertEquals(Set.of("teacherConnected", "participants"), keys(presence));
+		assertTrue(presence.get("teacherConnected").asBoolean());
+		assertEquals(Map.of(anna.toString(), false, boris.toString(), false), presenceFlags(presence));
 	}
 
 	@Test
@@ -280,7 +292,8 @@ class LiveEventStreamApiTest extends LiveEventApiTest {
 			Event state = stream.awaitEvent();
 			assertEquals("state", state.name());
 			JsonNode data = state.json();
-			assertEquals(STATE_KEYS, keys(data));
+			assertEquals(STATE_KEYS_WITH_PRESENCE, keys(data));
+			assertTrue(data.get("presence").get("teacherConnected").asBoolean());
 			assertEquals(session.toString(), data.get("sessionId").asString());
 			assertEquals(lesson.toString(), data.get("lessonId").asString());
 			assertTrue(data.get("endedAt").isNull());
@@ -293,15 +306,66 @@ class LiveEventStreamApiTest extends LiveEventApiTest {
 		}
 	}
 
+	@Test
+	@DisplayName("[live-lesson/R4-S9] The first state carries the presence of the caller's role")
+	void theFirstStateCarriesThePresenceOfTheCallersRole() {
+		// given an active session of teacher A with "Anna", "Boris" and "Вера", "Anna" and the teacher with no open stream, "Boris" with one open stream, and "Вера" with none
+		UUID teacherA = teacher("Teacher A", "a@example.com");
+		Teaching english = teaching(teacherA, "English B1", "Past simple");
+		UUID anna = openStudent(english, "Anna", "anna@example.com");
+		UUID boris = openStudent(english, "Boris", "boris@example.com");
+		UUID vera = openStudent(english, "Вера", "vera@example.com");
+		UUID session = activeSession(english, anna, boris, vera);
+		stream(loggedInAs("boris@example.com"), STUDENT_EVENTS).awaitEvent("state");
+
+		// when "Вера" opens the student stream, then teacher A opens the teacher stream
+		SseStream veraStream = stream(loggedInAs("vera@example.com"), STUDENT_EVENTS);
+		Event veraState = veraStream.awaitEvent();
+		SseStream teacherStream = stream(loggedInAs("a@example.com"), teacherEvents(session));
+		Event teacherState = teacherStream.awaitEvent();
+
+		// then the first event of "Вера"'s stream is state whose presence is exactly teacherConnected false, with no student id, participants or name
+		assertEquals("state", veraState.name());
+		JsonNode veraPresence = veraState.json().get("presence");
+		assertEquals(Set.of("teacherConnected"), keys(veraPresence));
+		assertFalse(veraPresence.get("teacherConnected").asBoolean());
+		assertFalse(veraState.data().contains("Anna") || veraState.data().contains("Boris")
+				|| veraState.data().contains("Вера"), veraState.data());
+		// and the first event of teacher A's stream is state whose presence has teacherConnected true and "Anna" false, "Boris" true and "Вера" true
+		assertEquals("state", teacherState.name());
+		JsonNode teacherPresence = teacherState.json().get("presence");
+		assertEquals(Set.of("teacherConnected", "participants"), keys(teacherPresence));
+		assertTrue(teacherPresence.get("teacherConnected").asBoolean());
+		assertEquals(Map.of(anna.toString(), false, boris.toString(), true, vera.toString(), true),
+				presenceFlags(teacherPresence));
+	}
+
 	private static void assertState(Event event, UUID session, UUID lesson) {
 		assertEquals("state", event.name());
 		JsonNode data = event.json();
-		assertEquals(STATE_KEYS, keys(data));
+		assertEquals(STATE_KEYS, keysWithoutPresence(data));
 		assertEquals(session.toString(), data.get("sessionId").asString());
 		assertEquals(lesson.toString(), data.get("lessonId").asString());
 		assertTrue(data.get("endedAt").isNull());
 		assertTrue(data.get("partId").isNull());
 		assertTrue(data.get("itemId").isNull());
+	}
+
+	/** The keys of a state event without presence, which R4-S1, R4-S8 and R4-S9 check. */
+	private static Set<String> keysWithoutPresence(JsonNode data) {
+		Set<String> keys = new java.util.HashSet<>(keys(data));
+		keys.remove("presence");
+		return keys;
+	}
+
+	/** Each participant of the presence with exactly studentId and connected; returns the flags by student id. */
+	private static Map<String, Boolean> presenceFlags(JsonNode presence) {
+		Map<String, Boolean> flags = new java.util.HashMap<>();
+		for (JsonNode participant : presence.get("participants")) {
+			assertEquals(PRESENCE_ENTRY_KEYS, keys(participant));
+			flags.put(participant.get("studentId").asString(), participant.get("connected").asBoolean());
+		}
+		return flags;
 	}
 
 	/** The response has the status, a problem+json content type and the code; returns the parsed body. */

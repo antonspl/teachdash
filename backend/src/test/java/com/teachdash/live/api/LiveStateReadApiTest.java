@@ -301,7 +301,9 @@ class LiveStateReadApiTest extends LiveEventApiTest {
 	private static void assertStateEvent(Event event, UUID session, UUID lesson, UUID part, UUID item) {
 		assertEquals("state", event.name());
 		JsonNode data = event.json();
-		assertEquals(STATE_KEYS, keys(data));
+		Set<String> stateKeys = new java.util.HashSet<>(keys(data));
+		stateKeys.remove("presence");
+		assertEquals(STATE_KEYS, stateKeys);
 		assertEquals(session.toString(), data.get("sessionId").asString());
 		assertEquals(lesson.toString(), data.get("lessonId").asString());
 		assertTrue(data.get("endedAt").isNull());
