@@ -188,10 +188,7 @@ test('[web-content-items/R16-S3] On phones the 201 keeps the history entry of th
   expect(await historyLength(page)).toBe(length)
 })
 
-test('[web-content-items/R14-S9] The links serve a draft', async ({
-  page,
-  browserName,
-}) => {
+test('[web-content-items/R14-S9] The links serve a draft', async ({ page }) => {
   const fixture = await mountItemDraft(page)
   await fixture.open()
   const links = page.getByRole('link', { name: en.items.editor.skip })
@@ -207,10 +204,6 @@ test('[web-content-items/R14-S9] The links serve a draft', async ({
   }
 
   // given the draft open at 1280, when the teacher tabs forward from the outline head's "Rename"
-  test.skip(
-    browserName === 'webkit',
-    'WebKit on macOS moves no focus with the Tab key',
-  )
   await expect(links).toHaveCount(2)
   await page
     .getByRole('button', { name: 'Rename: Greetings', exact: true })
