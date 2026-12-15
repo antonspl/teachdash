@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,17 +37,21 @@ public class AnswerVerdictService {
 
 	private final Clock clock;
 
+	private final ApplicationEventPublisher events;
+
 	AnswerVerdictService(
 			AnswerLookup lookup,
 			AnswerVerdictRepository verdicts,
 			ItemTypeRegistry registry,
 			AnswerService answerService,
-			Clock clock) {
+			Clock clock,
+			ApplicationEventPublisher events) {
 		this.lookup = lookup;
 		this.verdicts = verdicts;
 		this.registry = registry;
 		this.answerService = answerService;
 		this.clock = clock;
+		this.events = events;
 	}
 
 	@Transactional
@@ -58,6 +63,7 @@ public class AnswerVerdictService {
 		if (!verdicts.setVerdict(studentId, itemId, input.result(), now, input.submittedAt())) {
 			throw new ApiException(HttpStatus.CONFLICT, "ANSWER_CHANGED");
 		}
+		events.publishEvent(new AnswerUpdated(studentId, lessonId, itemId));
 	}
 
 	@Transactional
@@ -65,6 +71,7 @@ public class AnswerVerdictService {
 		String itemType = lookup.lockAndFind(teacherId, courseId, studentId, lessonId, itemId);
 		refuseAutoChecked(itemType);
 		verdicts.clearVerdict(studentId, itemId);
+		events.publishEvent(new AnswerUpdated(studentId, lessonId, itemId));
 	}
 
 	private void refuseAutoChecked(String itemType) {

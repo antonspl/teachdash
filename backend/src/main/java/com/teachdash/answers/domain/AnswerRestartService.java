@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,12 +27,16 @@ public class AnswerRestartService {
 
 	private final HomeworkLockReader locks;
 
+	private final ApplicationEventPublisher events;
+
 	AnswerRestartService(AnswerRepository answers, ItemTypeRegistry registry, AnswerMediaService answerMedia,
-			HomeworkLockReader locks) {
+			HomeworkLockReader locks,
+			ApplicationEventPublisher events) {
 		this.answers = answers;
 		this.registry = registry;
 		this.answerMedia = answerMedia;
 		this.locks = locks;
+		this.events = events;
 	}
 
 	@Transactional
@@ -42,7 +47,7 @@ public class AnswerRestartService {
 		if (locks.isLocked(studentId, itemId)) {
 			throw ApiException.homeworkLocked();
 		}
-		deleteAnswer(studentId, itemId);
+		deleteAnswer(studentId, lessonId, itemId);
 	}
 
 	@Transactional
@@ -52,12 +57,14 @@ public class AnswerRestartService {
 		Set<UUID> locked = locks.lockedItems(studentId, answered);
 		answered.stream()
 				.filter(itemId -> !locked.contains(itemId))
-				.forEach(itemId -> deleteAnswer(studentId, itemId));
+				.forEach(itemId -> deleteAnswer(studentId, lessonId, itemId));
 	}
 
-	private void deleteAnswer(UUID studentId, UUID itemId) {
+	private void deleteAnswer(UUID studentId, UUID lessonId, UUID itemId) {
 		answerMedia.replaceLinks(studentId, itemId, List.of());
-		answers.deleteByStudentAndItem(studentId, itemId);
+		if (answers.deleteByStudentAndItem(studentId, itemId) == 1) {
+			events.publishEvent(new AnswerSaved(studentId, lessonId, itemId));
+		}
 	}
 
 	/** The lock order of the submit: teacher, student, assignment, then the access row. */
