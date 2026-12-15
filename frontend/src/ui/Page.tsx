@@ -13,7 +13,7 @@ export function Page({
   editor,
 }: {
   children: ReactNode
-  layout?: 'reading' | 'full' | 'form' | 'home' | 'builder'
+  layout?: 'reading' | 'full' | 'form' | 'home' | 'lesson' | 'builder'
   aside?: ReactNode
   editor?: ReactNode
 }) {

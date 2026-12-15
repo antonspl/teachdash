@@ -18,6 +18,24 @@
   margin-bottom: var(--space-block);
 }
 
+.lesson {
+  /* The student's reading area: white, filling the main container; the text column is
+     `--reading-width` wide and centred in it (`cqi` is the container's width). */
+  box-sizing: border-box;
+  min-block-size: calc(100dvh - var(--tabbar-occupied-height));
+  padding-block: var(--space-block);
+  padding-inline: max(var(--space-group), (100cqi - var(--reading-width)) / 2);
+  background: var(--color-surface);
+}
+
+.lesson:focus-visible {
+  outline-color: transparent;
+}
+
+.lesson > :is([role='status'], [role='alert']) {
+  margin-bottom: var(--space-block);
+}
+
 .form {
   inline-size: min(var(--form-width), 100% - 2 * var(--space-group));
   margin: 0 auto;
@@ -85,6 +103,11 @@
     padding: var(--space-page);
   }
 
+  .lesson {
+    padding-block: var(--space-page);
+    padding-inline: max(var(--space-page), (100cqi - var(--reading-width)) / 2);
+  }
+
   .home {
     max-width: calc(var(--home-width) + 2 * var(--space-page));
     padding: var(--space-page);
@@ -97,6 +120,10 @@
 }
 
 @media (min-width: 64rem) {
+  .lesson {
+    min-block-size: 100dvh;
+  }
+
   .builderFrame {
     display: flex;
     align-items: flex-start;

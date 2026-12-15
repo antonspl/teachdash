@@ -176,6 +176,16 @@ function CourseLessons({ courseId }: { courseId: string }) {
               key={lesson.id}
               icon={lesson.open ? undefined : 'lock'}
               muted={!lesson.open}
+              to={
+                lesson.open
+                  ? `/student/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lesson.id)}`
+                  : undefined
+              }
+              linkState={
+                lesson.open
+                  ? { title: lesson.title, courseTitle: fromState ?? lookedUp }
+                  : undefined
+              }
               state={t(
                 lesson.open
                   ? 'lessonAccess.state.open'

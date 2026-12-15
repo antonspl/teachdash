@@ -222,7 +222,7 @@ const lessonRows = [
   { id: '3', title: 'Colours', open: true },
 ]
 
-test('[web-student-content/R2-S2] No lesson row is a tab stop and a row has the default cursor', async ({
+test('[web-student-content/R2-S2] An open row is one tab stop, a closed row is none, and a closed row has the default cursor', async ({
   page,
   playwright,
   baseURL,
@@ -235,25 +235,39 @@ test('[web-student-content/R2-S2] No lesson row is a tab stop and a row has the 
   await expect(list.getByRole('listitem')).toHaveCount(3)
   await settle(page)
 
-  // when Tab walks the page, focus never enters the list
+  // when Tab walks the page, focus enters each open row once, in the list order, never a closed row
   await page.getByRole('heading', { level: 1 }).focus()
+  const entered: string[] = []
   for (let step = 0; step < 14; step += 1) {
     await page.keyboard.press('Tab')
-    const inside = await page.evaluate(
-      () => document.activeElement?.closest('ul[aria-label]') !== null,
-    )
-    expect(inside, `Tab ${step + 1}`).toBe(false)
+    const inside = await page.evaluate(() => {
+      const active = document.activeElement
+      return active?.closest('ul[aria-label]')
+        ? (active.textContent ?? '')
+        : null
+    })
+    if (inside !== null) entered.push(inside)
   }
+  expect(entered).toEqual([
+    `Greetings ${en.lessonAccess.state.open}`,
+    `Colours ${en.lessonAccess.state.open}`,
+    // the walk has gone round the whole page: each open row once more, no closed row
+    `Greetings ${en.lessonAccess.state.open}`,
+    `Colours ${en.lessonAccess.state.open}`,
+  ])
 
-  // a click does nothing, the cursor is not a pointer, a row reads as title then word
-  for (const row of await list.getByRole('listitem').all()) {
-    await expect(row).not.toHaveCSS('cursor', 'pointer')
-    await row.click()
-  }
+  // a click on a closed row does nothing, its cursor is not a pointer, it reads as title then word
+  const closed = list.getByRole('listitem').nth(1)
+  await expect(closed).not.toHaveCSS('cursor', 'pointer')
+  await closed.click()
   await expect(page).toHaveURL(/\/student\/courses\/11$/)
-  await expect(list.getByRole('listitem').nth(1)).toHaveText(
-    `Numbers${en.lessonAccess.state.closed}`,
-  )
+  await expect(closed).toHaveText(`Numbers${en.lessonAccess.state.closed}`)
+  await expect(
+    list.getByRole('link', {
+      name: `Greetings ${en.lessonAccess.state.open}`,
+    }),
+  ).toBeVisible()
+  await expect(list.getByRole('link', { name: /Numbers/ })).toHaveCount(0)
 })
 
 test('[web-student-content/R2-S11] The wide page has no back button and Home is current', async ({
