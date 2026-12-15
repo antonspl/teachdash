@@ -32,11 +32,12 @@ The outline head of the lesson page SHALL show a link "Preview" (Russian «По�
 - **AND** in the third and fourth runs the router state title is ignored: the `h1` reads "Lesson" until the lesson list has answered and then "Greetings"
 
 #### Scenario: web-content-items/R21-S5 A plain click with unsaved changes asks "Discard changes?" first
-- **GIVEN** an item B open with unsaved changes at 80rem and wider, in a second run an open draft (R15), in a third run a Save of B in flight (R8-S10), and in a fourth run at 360 CSS px, `ru`, in the outline view with an unsaved change, reached by editing an item in the editor view and pressing the browser's Back (the title bar's back button asks first and discards, R8-S26)
+- **GIVEN** an item B open with unsaved changes at 80rem and wider, in a second run an open draft (R15), in a third run a Save of B in flight (R8-S10)
 - **WHEN** the teacher presses "Preview" with a plain click or Enter, then presses "Keep editing", then presses "Preview" again and "Discard changes"
 - **THEN** each press opens the "Discard changes?" dialog of R8-S10 with its existing copy and the address does not change, and "Keep editing" closes it with the draft or typed values kept and focus on "Preview"
 - **AND** after "Discard changes" the preview page opens as R21-S4 says and the unsaved changes are gone, so the lesson page opened again shows the saved item
 - **AND** with no unsaved changes no dialog opens and the preview opens at once
+- **AND** below 64rem "Preview" is only in the outline view, which has no unsaved changes (the title bar's back button asks first and discards, R8-S26, and the browser's Back loses the unsaved change with no question, R8-S28), so the link opens the preview at once there
 
 #### Scenario: web-content-items/R21-S6 A modified click opens the saved version in a new tab with no dialog
 - **GIVEN** an item B open with unsaved changes at 80rem and wider
@@ -134,12 +135,14 @@ The preview page SHALL show the lesson as the student page does (web-student-con
 - **AND** the back link above the `h1` stays at 1024 CSS px and wider, and in the fourth run focus is on the `h1`
 
 #### Scenario: web-content-items/R22-S10 One part's items fail or load slowly while the others show
-- **GIVEN** a lesson with three parts, the items request of the second held, in a second run answering 500, in a third run the items request of the third answering 404 while the parts list read again no longer holds that part, and in a fourth run the same 404 while the parts list read again answers 404
+- **GIVEN** a lesson with three parts, the items request of the second held, in a second run answering 500, in a third run the items request of the third answering 404 while the parts list read again no longer holds that part, in a fourth run the same 404 while the parts list read again answers 404, in a fifth run the "Try again" of the second part ending with that part gone from the parts list read again, and in a sixth run the "Try again" of the second part answering 404 while the parts list read again still holds it
 - **WHEN** the teacher opens the preview page
 - **THEN** the first part shows its items, the second shows its `h2` and "Loading…" under it until its request answers, and the page shows no whole-page error
 - **AND** in the second run the second part shows an alert "The items could not be loaded." with its own "Try again", the other parts stay as they are, while its retry is pending the button keeps its label, is `aria-disabled="true"`, a press sends no second request and focus stays on it, and a successful "Try again" shows the items of that part and moves focus to that part's `h2` (`tabindex="-1"`), never to `<body>`
 - **AND** in the third run an items request answered 404 makes the page read the parts list again (as the lesson page does, R1-S38): the part is dropped, the other parts stay as they are and the page shows no error
 - **AND** in the fourth run the parts list read again answers 404, so the lesson is gone and the page shows the not-found state of R22-S9
+- **AND** in the fifth run the pressed "Try again" and its part are gone, so focus goes to the page `h1` (a named target, never `<body>`)
+- **AND** in the sixth run the part stays failed with its alert and its "Try again", which keeps focus; no focus move happens
 
 #### Scenario: web-content-items/R22-S11 The content language is the course's target language, else its instruction language
 - **GIVEN** the course request returns `instructionLanguage` `ru` and `targetLanguage` `en`, in a second run `targetLanguage` `null`, and the UI language is `en`
