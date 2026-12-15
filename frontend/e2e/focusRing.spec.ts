@@ -265,6 +265,7 @@ test('[web-content-items/R1-S12] The item rows, "Add item", the picker entries a
   const entry = page
     .getByRole('list', { name: en.items.picker.label })
     .getByRole('button')
+    .first()
   // a picker entry is clipped by the panel: its ring is drawn inside, at -2px
   await expect(entry).toBeFocused()
   await expect(entry).toHaveCSS('outline-width', '2px')
