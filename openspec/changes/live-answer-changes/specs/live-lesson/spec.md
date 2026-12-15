@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R11 A deleted answer is announced to the teacher's streams after commit
-A student's restart of an item or a lesson (`answers` R15) and a teacher's reset of an item or a lesson (`answers` R16) SHALL, after commit, send `answer-saved` `{studentId, itemId}` to every open stream of the owning teacher on the session, one event per deleted answer, only when the student takes part in an active session on that lesson (as R5). A delete that removes nothing, a locked item the lesson restart skips, a refused or rolled-back call sends nothing. Events hold ids only.
+A student's restart (`answers` R15) and a teacher's reset (`answers` R16) of an item or a lesson SHALL, after commit, send `answer-saved` `{studentId, itemId}` to every open stream of the owning teacher, one event per deleted answer (locked ones too for a reset), in any order, only when the student takes part in an active session on that lesson (as R5). A delete that removes nothing, a locked item the student's lesson restart skips, a refused or rolled-back call sends nothing. Ids only.
 
 #### Scenario: live-lesson/R11-S1 A student's restart of an item reaches the teacher
 - **GIVEN** an active session of teacher A on the lesson "Past simple" with the students "Anna" and "Boris", open streams of teacher A, "Anna" and "Boris", and a gap-fill item "I ___ to school yesterday." that "Anna" has answered
@@ -14,9 +14,9 @@ A student's restart of an item or a lesson (`answers` R15) and a teacher's reset
 - **THEN** the teacher's stream receives exactly two `answer-saved`, one for each deleted answer, none for the unanswered item and none for the locked one that was kept, and the whole text of the events contains neither "Анна Иванова" nor "родительный"
 
 #### Scenario: live-lesson/R11-S3 A teacher's reset of an item and of a lesson reaches every tab of that teacher only
-- **GIVEN** an active session of teacher A on the lesson "Past simple" with the student "Anna" who answered two items, two open teacher streams of teacher A, and teacher B with an active session on another course and an open stream
+- **GIVEN** an active session of teacher A on the lesson "Past simple" with the student "Anna" who answered three items, the third locked by homework, two open teacher streams of teacher A, and teacher B with an active session on another course and an open stream
 - **WHEN** teacher A resets the first answer through `answers` R16 and then resets the lesson
-- **THEN** each stream of teacher A receives one `answer-saved` with the ids of "Anna" and the first item and then one with the ids of "Anna" and the second item, and teacher B's stream receives nothing
+- **THEN** each stream of teacher A receives three `answer-saved`, one for each of the three items with the id of "Anna", the locked one included, in any order, and teacher B's stream receives nothing
 
 #### Scenario: live-lesson/R11-S4 A delete that removes nothing sends nothing
 - **GIVEN** an active session of teacher A with the student "Anna", an open teacher stream and items of the lesson that "Anna" has not answered
@@ -34,12 +34,12 @@ A student's restart of an item or a lesson (`answers` R15) and a teacher's reset
 - **THEN** the responses are 409 `HOMEWORK_LOCKED` and 404 `NOT_FOUND`, the rolled-back restart leaves the answer stored, and the teacher's stream receives no `answer-saved` for any of them, only keepalive comments
 
 ### Requirement: R12 A teacher's change to an answer is announced to the student and to the teacher's streams after commit
-A teacher's verdict set or taken back (`answers` R10), comment set or removed (`answers` R12) and reset (`answers` R16) SHALL, after commit, send `answer-updated` `{itemId}` to every stream of the student and `answer-saved` `{studentId, itemId}` to every stream of the owning teacher, one per change or deleted answer, only when the student takes part in an active session on that lesson. A refused (409 `ANSWER_CHANGED` too) or rolled-back change and other streams get nothing. Ids only.
+A teacher's verdict set or taken back (`answers` R10), comment set or removed (`answers` R12) or reset (`answers` R16) SHALL, after commit, send `answer-updated` `{itemId}` to every stream of the student, one per change or deleted answer, in any order, only when the student takes part in an active session on that lesson; a verdict or comment also sends `answer-saved` to the teacher's streams (a reset: R11). A clear with nothing set still announces. A refused or rolled-back change sends nothing.
 
 #### Scenario: live-lesson/R12-S1 A verdict set reaches the student and the teacher's streams
 - **GIVEN** an active session of teacher A on the lesson "Greetings" with the students "Anna" and "Boris", open streams of teacher A (two tabs), "Anna" (two tabs) and "Boris", and a voice-recording item answered by both
 - **WHEN** teacher A sets the verdict `correct` on the answer of "Anna" through `answers` R10
-- **THEN** both streams of "Anna" receive one `answer-updated` whose data is exactly `itemId`, both streams of teacher A receive one `answer-saved` with the ids of "Anna" and the item, the verdict is already readable, and the stream of "Boris" receives nothing
+- **THEN** both streams of "Anna" receive one `answer-updated` whose data is exactly `itemId`, both streams of teacher A receive one `answer-saved` with the ids of "Anna" and the item, the verdict is already readable by "Anna" through `answers` R8 (her own answers) when the event arrives, and the stream of "Boris" receives nothing
 
 #### Scenario: live-lesson/R12-S2 A verdict taken back is announced, with Cyrillic data
 - **GIVEN** an active session of teacher "Мария Петрова" on the lesson "Падежи и склонения" with the student "Анна Иванова", open streams of the teacher and the student, and a voice-recording item whose answer has the verdict `wrong`
@@ -59,7 +59,7 @@ A teacher's verdict set or taken back (`answers` R10), comment set or removed (`
 #### Scenario: live-lesson/R12-S5 A teacher's reset is announced to the student per deleted answer
 - **GIVEN** an active session of teacher A on the lesson "Greetings" with the student "Anna" who answered two items, open streams of teacher A and "Anna"
 - **WHEN** teacher A resets the answer of the first item and then resets the lesson through `answers` R16
-- **THEN** the student's stream receives `answer-updated` for the first item and then for the second item, one each, the teacher's stream receives the two `answer-saved` for the same items, and the student's stream never receives `answer-saved`
+- **THEN** the student's stream receives one `answer-updated` for each of the two items, in any order, the teacher's stream gets its `answer-saved` as R11-S3 says, and the student's stream never receives `answer-saved`
 
 #### Scenario: live-lesson/R12-S6 A non-participant and a session that is ended or expired get nothing
 - **GIVEN** teacher A with the students "Anna" (in the active session) and "Вера" (not in the session), each with an answered item, open streams of both students and an open teacher stream
