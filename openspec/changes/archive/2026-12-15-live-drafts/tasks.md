@@ -19,7 +19,7 @@
 ## 4. Final-review fixes
 
 - [x] 4.1 Spec and docs: R14 and `live-lesson/R14-S11` in the delta and the main spec, Clarifications 30 to 32 (D24 to D26), design decisions 2, 4 and 6 and a risk line, this group.
-- [ ] 4.2 Production code for D24 to D26: one try, `catch (Exception)` and one outer `finally` in `startPresenceCheck`; the re-check and the removal after `LiveDraftStore.put` in the draft PUT; the drop of the drafts of deleted items on `LessonContentDeleted` in the hub. Done when R14-S11 passes.
+- [x] 4.2 Production code for D24 to D26: one try, `catch (Exception)` and one outer `finally` in `startPresenceCheck`; the re-check and the removal after `LiveDraftStore.put` in the draft PUT; the drop of the drafts of deleted items on `LessonContentDeleted` in the hub. Done when R14-S11 passes.
 - [ ] 4.3 Tests: `LiveDraftDropApiTest` for R14-S11; a unit test of the PUT race of D25 (the session ended or the item deleted between the check and the put leaves no draft and answers 404); a test that the presence guard is reset after an `Error` of D24, if it can be done without a production hook.
 
 ## Workflow follow-up

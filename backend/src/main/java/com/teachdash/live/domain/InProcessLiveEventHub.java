@@ -417,12 +417,30 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		dispatch(() -> {
 			try {
 				Instant cutoff = clock.instant().minus(properties.maxDuration());
-				liveSessions.findActiveSessionIdsForLesson(lessonId, cutoff).forEach(this::stateChanged);
+				List<UUID> sessionIds = liveSessions.findActiveSessionIdsForLesson(lessonId, cutoff);
+				sessionIds.forEach(this::stateChanged);
+				dropDraftsOfDeletedItems(lessonId, sessionIds);
 			}
 			catch (Exception e) {
 				log.warn("Live content-deleted event failed for lesson {}: {}", lessonId, e.getClass().getSimpleName());
 			}
 		});
+	}
+
+	/** Drops the drafts of the items the lesson no longer has, with draft-changed; one select, none without drafts. */
+	private void dropDraftsOfDeletedItems(UUID lessonId, List<UUID> sessionIds) {
+		List<UUID> holding = sessionIds.stream().filter(drafts::holdsDraftsOf).toList();
+		if (holding.isEmpty()) {
+			return;
+		}
+		Set<UUID> existing = Set.copyOf(liveSessions.findItemIdsOfLesson(lessonId));
+		for (UUID sessionId : holding) {
+			for (LiveDraftStore.Held dropped : drafts.removeIf(sessionId,
+					draft -> !existing.contains(draft.itemId()))) {
+				publish(sessionId, Audience.TEACHERS, "draft-changed",
+						new LiveDraftChanged(dropped.studentId(), dropped.itemId()));
+			}
+		}
 	}
 
 	private LiveFollowState readState(UUID sessionId) {
@@ -683,12 +701,12 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		try {
 			scheduler.execute(() -> {
 				try {
-					presenceTick(current);
-				}
-				catch (Exception e) {
-					log.warn("Live presence check failed: {}", e.getClass().getSimpleName());
-				}
-				try {
+					try {
+						presenceTick(current);
+					}
+					catch (Exception e) {
+						log.warn("Live presence check failed: {}", e.getClass().getSimpleName());
+					}
 					sweepDrafts();
 				}
 				finally {
