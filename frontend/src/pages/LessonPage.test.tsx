@@ -25,6 +25,7 @@ import {
   ItemTypesContext,
   type AnyItemTypeEntry,
   type EditorProps,
+  type PayloadErrors,
 } from '../items/registry'
 import { theoryEntry } from '../items/theory/entry'
 
@@ -201,7 +202,9 @@ const seen: {
   location?: ReturnType<typeof useLocation>
   navigation?: string
   navigate?: ReturnType<typeof useNavigate>
-} = {}
+  // Every address the page reached, as "TYPE search" (reset by a test that reads it).
+  log: string[]
+} = { log: [] }
 function LocationProbe() {
   const location = useLocation()
   const navigation = useNavigationType()
@@ -211,6 +214,9 @@ function LocationProbe() {
     seen.location = location
     seen.navigation = navigation
   })
+  useEffect(() => {
+    seen.log.push(`${navigation} ${location.search}`)
+  }, [location, navigation])
   return null
 }
 
@@ -2400,15 +2406,25 @@ test('[web-content-items/R14-S8] Both links read in Russian', async () => {
 // Editor of one text input "Value". No entry of the application's registry is a draft type.
 type DraftPayload = { value: string }
 const draftLangs: string[] = []
-function DraftEditor({ payload, onChange }: EditorProps<DraftPayload>) {
+// The `errors` the Editor was given, one entry per render.
+const draftErrors: PayloadErrors[] = []
+function DraftEditor({ payload, onChange, errors }: EditorProps<DraftPayload>) {
+  useEffect(() => {
+    draftErrors.push(errors)
+  })
+  const own = errors['payload.value']
   return (
-    <label>
-      Value
-      <input
-        value={payload.value}
-        onChange={(event) => onChange({ value: event.target.value })}
-      />
-    </label>
+    <div>
+      <label>
+        Value
+        <input
+          value={payload.value}
+          aria-invalid={own ? true : undefined}
+          onChange={(event) => onChange({ value: event.target.value })}
+        />
+      </label>
+      {own ? <p>{`Value error ${own.join(',')}`}</p> : null}
+    </div>
   )
 }
 function stubEntry(
@@ -2476,10 +2492,14 @@ const pickerEntry = (name: RegExp) =>
   )
 const draftRows = () => document.querySelectorAll('[data-draft-row]')
 const editorPane = () =>
-  screen.getByRole('region', { name: en.items.editor.label })
+  screen.getByRole('region', {
+    name: new RegExp(`^(${en.items.editor.label}|${ru.items.editor.label})$`),
+  })
 const titleField = () =>
   within(editorPane()).getByRole('textbox', {
-    name: en.items.editor.titleLabel,
+    name: new RegExp(
+      `^(${en.items.editor.titleLabel.replace(/[()]/g, '\\$&')}|${ru.items.editor.titleLabel.replace(/[()]/g, '\\$&')})$`,
+    ),
   }) as HTMLInputElement
 const valueField = () =>
   within(editorPane()).getByRole('textbox', {
@@ -2868,4 +2888,729 @@ test('[web-content-items/R14-S9] The links serve a draft', async () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(requests()).toBe(sent)
   }
+})
+
+// The first Save of a draft (web-content-items R16).
+const createdDraft = (title: string | null = 'Intro', value = 'x') => ({
+  id: 'n1',
+  type: 'stub-draft',
+  title,
+  payload: { value },
+  position: 3,
+  version: 1,
+  createdAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-01-01T00:00:00Z',
+})
+const bodies = (method: string) =>
+  (fetchMock.mock.calls as [string, RequestInit | undefined][])
+    .filter(([, init]) => init?.method === method)
+    .map(([, init]) => JSON.parse(String(init!.body)))
+// Answers every request of `method` with `answer`, the rest as `backend` does.
+function routeMethod(
+  method: string,
+  answer: () => Response | Promise<Response>,
+) {
+  const base = fetchMock.getMockImplementation()!
+  fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+    init?.method === method ? Promise.resolve(answer()) : base(url, init),
+  )
+}
+const saveBtn = () =>
+  within(editorPane()).getByRole('button', {
+    name: new RegExp(
+      `^(${en.items.editor.save}|${en.items.editor.saving}|${ru.items.editor.save}|${ru.items.editor.saving})$`,
+    ),
+  }) as HTMLButtonElement
+const discardBtn = () =>
+  within(editorPane()).getByRole('button', {
+    name: new RegExp(
+      `^(${en.items.editor.discard}|${ru.items.editor.discard})$`,
+    ),
+  }) as HTMLButtonElement
+const footerNote = () =>
+  saveBtn().closest('footer')!.lastElementChild as HTMLElement
+const fillDraft = (title = 'Intro', value = 'x') => {
+  if (title !== '') fireEvent.change(titleField(), { target: { value: title } })
+  fireEvent.change(valueField(), { target: { value } })
+}
+const editorHeading = () =>
+  within(editorPane()).getByRole('heading', { level: 2 }) as HTMLElement
+const isAnnounced = (text: string) =>
+  screen.getAllByRole('status').some((status) => status.textContent === text)
+
+test('[web-content-items/R16-S1] Save sends one POST with its busy state; a Theory create keeps its body', async () => {
+  // given the draft open in "Vocabulary" with the title "Intro" and the value "x", the POST held
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fillDraft()
+  const gate = held(() => json(createdDraft(), 201))
+  routeMethod('POST', gate.route)
+
+  // when the teacher presses "Save", and presses it again while the request is held
+  fireEvent.click(saveBtn())
+  await waitFor(() => expect(bodies('POST')).toHaveLength(1))
+  fireEvent.submit(saveBtn().closest('form')!)
+  fireEvent.click(saveBtn())
+
+  // then exactly one POST is sent, with the title
+  expect(writes()).toEqual([`POST ${itemsOf('p1')}`])
+  expect(bodies('POST')[0]).toEqual({
+    type: 'stub-draft',
+    payload: { value: 'x' },
+    title: 'Intro',
+  })
+  // and while it is held "Save" reads "Saving…", busy and natively disabled, "Discard" is
+  // disabled, the note keeps "Not saved yet", the fields stay editable and the draft stays
+  expect(saveBtn().textContent).toContain(en.items.editor.saving)
+  expect(saveBtn().getAttribute('aria-busy')).toBe('true')
+  expect(saveBtn().disabled).toBe(true)
+  expect(discardBtn().disabled).toBe(true)
+  expect(footerNote().textContent).toBe(en.items.draft.notSaved)
+  expect(titleField().disabled).toBe(false)
+  expect(valueField().disabled).toBe(false)
+  expect(draftRows()).toHaveLength(1)
+  expect(seen.location?.search).toBe('?item=new')
+  await gate.release()
+  await waitFor(() => expect(draftRows()).toHaveLength(0))
+
+  // and in a second run, with the Title field empty, the body has no title key
+  cleanup()
+  fetchMock.mockReset()
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fillDraft('', 'x')
+  routeMethod('POST', () => json(createdDraft(null), 201))
+  fireEvent.click(saveBtn())
+  await waitFor(() => expect(bodies('POST')).toHaveLength(1))
+  expect(bodies('POST')[0]).toEqual({
+    type: 'stub-draft',
+    payload: { value: 'x' },
+  })
+  expect('title' in bodies('POST')[0]).toBe(false)
+  await waitFor(() => expect(draftRows()).toHaveLength(0))
+
+  // and an untouched draft is saved the same way, with its draftPayload as it is
+  cleanup()
+  fetchMock.mockReset()
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  routeMethod('POST', () => json(createdDraft(null, ''), 201))
+  fireEvent.click(saveBtn())
+  await waitFor(() => expect(bodies('POST')).toHaveLength(1))
+  expect(bodies('POST')[0]).toEqual({
+    type: 'stub-draft',
+    payload: { value: '' },
+  })
+})
+
+test('[web-content-items/R16-S2] A 201 appends the item, selects it and focuses the heading', async () => {
+  // given the draft of R16-S1 in "Vocabulary" with two items, the Save answered 201
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fillDraft()
+  saveBtn().focus()
+  routeMethod('POST', () => json(createdDraft(), 201))
+  seen.log.length = 0
+
+  // when the answer arrives
+  fireEvent.click(saveBtn())
+
+  // then the draft row has become the saved row, the third and selected, the count reads 3
+  await waitFor(() => expect(draftRows()).toHaveLength(0))
+  const rows = await rowsOfPart('Vocabulary')
+  expect(rows).toHaveLength(3)
+  expect(rows[2].getAttribute('aria-current')).toBe('true')
+  expect(rows[2].textContent).toContain('Stub')
+  expect(rows[2].textContent).toContain('x')
+  expect(rows[2].textContent).not.toContain(en.items.draft.notSaved)
+  expect(partItem('Vocabulary').textContent).toMatch(/3\s+items/)
+  // and ?item is replaced by the new id, the pane shows the saved item's head and footer
+  expect(seen.location?.search).toBe('?item=n1')
+  expect(seen.log).toEqual(['REPLACE ?item=n1'])
+  const pane = editorPane()
+  expect(within(pane).getByText('Item 3 of 3 in “Vocabulary”')).toBeTruthy()
+  for (const word of ['Up', 'Down', 'Delete']) {
+    expect(
+      within(pane).getByRole('button', { name: new RegExp(`^${word}`) }),
+    ).toBeTruthy()
+  }
+  expect(editorHeading().textContent).toBe('Intro')
+  expect(footerNote().textContent).toBe(en.items.editor.note.saved)
+  expect(footerNote().querySelector('svg')).not.toBeNull()
+  expect(discardBtn().disabled).toBe(true)
+  expect(
+    within(pane).getByRole('heading', {
+      name: en.items.editor.preview.heading,
+    }),
+  ).toBeTruthy()
+  expect(within(pane).queryByText(en.items.draft.preview)).toBeNull()
+  // and focus is on the editor heading, and "Item added." is announced
+  await waitFor(() => expect(document.activeElement).toBe(editorHeading()))
+  expect(isAnnounced(en.items.created)).toBe(true)
+
+  // and the next Save is a PATCH with version 1
+  routeMethod('PATCH', () =>
+    json({ ...createdDraft('Intro', 'y'), version: 2 }),
+  )
+  fireEvent.change(valueField(), { target: { value: 'y' } })
+  fireEvent.click(saveBtn())
+  await waitFor(() => expect(bodies('PATCH')).toHaveLength(1))
+  expect(bodies('PATCH')[0]).toMatchObject({ version: 1 })
+})
+
+test('[web-content-items/R16-S3] On phones the 201 keeps the history entry of the draft (the replace and the marker)', async () => {
+  // given the draft opened at 360 CSS px by a pick that pushed an entry with the marker
+  setViewport(360)
+  draftBackend()
+  openDraftPage()
+  await rowsOfPart('Vocabulary')
+  fireEvent.click(addItem('Vocabulary'))
+  fireEvent.click(pickerEntry(/Stub draft/))
+  await screen.findByRole('button', { name: 'Back: Greetings' })
+  expect(seen.navigation).toBe('PUSH')
+  fillDraft()
+  routeMethod('POST', () => json(createdDraft(), 201))
+  seen.log.length = 0
+
+  // when the answer arrives (focus on "Save")
+  saveBtn().focus()
+  fireEvent.click(saveBtn())
+
+  // then ?item=new was replaced by the new id with the marker kept, the editor view shows
+  // the saved item and focus is on its heading
+  await waitFor(() => expect(seen.location?.search).toBe('?item=n1'))
+  expect(seen.log).toEqual(['REPLACE ?item=n1'])
+  expect(seen.location?.state).toMatchObject({ itemEntry: true })
+  await waitFor(() => expect(editorHeading().textContent).toBe('Intro'))
+  await waitFor(() => expect(document.activeElement).toBe(editorHeading()))
+
+  // and the back button goes back one entry to the outline, with the new row focused
+  fireEvent.click(screen.getByRole('button', { name: 'Back: Greetings' }))
+  await waitFor(() => expect(seen.location?.search).toBe(''))
+  expect(seen.navigation).toBe('POP')
+  const rows = await rowsOfPart('Vocabulary')
+  expect(rows).toHaveLength(3)
+  await waitFor(() => expect(document.activeElement).toBe(rows[2]))
+})
+
+test('[web-content-items/R16-S4] The 201 selects the new item once and drops no id', async () => {
+  // given the Save held at 80rem and wider
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fillDraft()
+  const gate = held(() => json(createdDraft(), 201))
+  routeMethod('POST', gate.route)
+  fireEvent.click(saveBtn())
+  await waitFor(() => expect(bodies('POST')).toHaveLength(1))
+  seen.log.length = 0
+
+  // when the 201 arrives
+  await gate.release()
+
+  // then the page makes exactly one replace, from ?item=new to the new id, and the new item
+  // is selected and shown, not the prompt
+  await waitFor(() => expect(seen.location?.search).toBe('?item=n1'))
+  await act(() => Promise.resolve())
+  expect(seen.log).toEqual(['REPLACE ?item=n1'])
+  expect(editorHeading().textContent).toBe('Intro')
+  expect(screen.queryByText(en.items.editor.empty)).toBeNull()
+
+  // and in a second run the press of another row before the answer asked first, and with
+  // "Keep editing" the 201 acts as above
+  cleanup()
+  fetchMock.mockReset()
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fillDraft()
+  const again = held(() => json(createdDraft(), 201))
+  routeMethod('POST', again.route)
+  fireEvent.click(saveBtn())
+  await waitFor(() => expect(bodies('POST')).toHaveLength(1))
+  const other = (await rowsOfPart('Dialogues'))[0]
+  fireEvent.click(other)
+  const dialog = await screen.findByRole('dialog')
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: en.items.discard.cancel }),
+  )
+  seen.log.length = 0
+  await again.release()
+  await waitFor(() => expect(seen.location?.search).toBe('?item=n1'))
+  await act(() => Promise.resolve())
+  expect(seen.log).toEqual(['REPLACE ?item=n1'])
+  expect(editorHeading().textContent).toBe('Intro')
+})
+
+// A 400 VALIDATION_FAILED answer with the field errors given.
+const invalidAnswer = (errors: { field: string; code: string }[]) => () =>
+  new Response(
+    JSON.stringify({ status: 400, code: 'VALIDATION_FAILED', errors }),
+    { status: 400, headers: { 'Content-Type': 'application/problem+json' } },
+  )
+
+test('[web-content-items/R16-S5] A 400 is placed at the fields as for a PATCH', async () => {
+  for (const lang of ['en', 'ru'] as const) {
+    // given the draft with the Title field typed, the POST answered 400 at the payload and
+    // the title
+    draftBackend()
+    openDraftPage()
+    await pickDraft('Vocabulary')
+    fireEvent.change(titleField(), { target: { value: 'Intro' } })
+    await act(() => i18next.changeLanguage(lang))
+    draftErrors.length = 0
+    routeMethod(
+      'POST',
+      invalidAnswer([
+        { field: 'payload.value', code: 'REQUIRED' },
+        { field: 'title', code: 'TOO_LONG' },
+      ]),
+    )
+
+    // when the teacher presses "Save"
+    fireEvent.click(saveBtn())
+
+    // then the Title field shows its message, the Editor receives its key and marks its
+    // control, and focus is on the first marked control, the Title field
+    await waitFor(() =>
+      expect(titleField().getAttribute('aria-invalid')).toBe('true'),
+    )
+    const messages = i18next.getResourceBundle(lang, 'translation') as typeof en
+    expect(editorPane().textContent).toContain(
+      messages.items.editor.titleErrors.TOO_LONG,
+    )
+    expect(draftErrors.at(-1)).toEqual({ 'payload.value': ['REQUIRED'] })
+    expect(valueField().getAttribute('aria-invalid')).toBe('true')
+    await waitFor(() => expect(document.activeElement).toBe(titleField()))
+    // and no footer banner, the typed values and the draft stay, "Save" is enabled
+    expect(within(editorPane()).queryByRole('alert')).toBeNull()
+    expect(titleField().value).toBe('Intro')
+    expect(draftRows()).toHaveLength(1)
+    expect(footerNote().textContent).toBe(messages.items.draft.notSaved)
+    expect(saveBtn().disabled).toBe(false)
+    expect(saveBtn().textContent).toBe(messages.items.editor.save)
+    expect(seen.location?.search).toBe('?item=new')
+
+    // and the next Save starts with errors {} again
+    const before = draftErrors.length
+    saveBtn().focus()
+    fireEvent.click(saveBtn())
+    await waitFor(() => expect(bodies('POST')).toHaveLength(2))
+    await waitFor(() =>
+      expect(
+        draftErrors.slice(before).some((e) => Object.keys(e).length === 0),
+      ).toBe(true),
+    )
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-items/R16-S6] A 409 limit answer shows the limit message in the footer', async () => {
+  for (const lang of ['en', 'ru'] as const) {
+    // given the part shown with 2 items while the POST answers 409 ITEM_LIMIT_REACHED
+    draftBackend()
+    openDraftPage()
+    await pickDraft('Vocabulary')
+    fillDraft()
+    await act(() => i18next.changeLanguage(lang))
+    routeMethod('POST', () => problem(409, 'ITEM_LIMIT_REACHED'))
+
+    // when the teacher presses "Save"
+    saveBtn().focus()
+    fireEvent.click(saveBtn())
+
+    // then a danger alert with the limit text is in the footer, the typed values stay, the
+    // note and the row read "Not saved yet", "Save" is enabled with focus, and no row is added
+    const messages = i18next.getResourceBundle(lang, 'translation') as typeof en
+    const banner = await within(editorPane()).findByRole('alert')
+    expect(banner.textContent).toBe(messages.errors.ITEM_LIMIT_REACHED)
+    expect(banner.textContent).not.toBe(messages.errors.generic)
+    expect(saveBtn().closest('footer')!.contains(banner)).toBe(true)
+    expect(titleField().value).toBe('Intro')
+    expect(valueField().value).toBe('x')
+    expect(footerNote().textContent).toBe(messages.items.draft.notSaved)
+    expect(draftRows()).toHaveLength(1)
+    expect(document.querySelectorAll('[data-item-id]')).toHaveLength(3)
+    await waitFor(() => expect(saveBtn().disabled).toBe(false))
+    await waitFor(() => expect(document.activeElement).toBe(saveBtn()))
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-items/R16-S7] A server error or a network failure keeps the draft', async () => {
+  for (const failure of ['500', 'network'] as const) {
+    // given the draft with a filled payload and the POST answered 500, then a network error
+    draftBackend()
+    openDraftPage()
+    await pickDraft('Vocabulary')
+    fillDraft()
+    if (failure === '500') routeMethod('POST', () => problem(500, 'INTERNAL'))
+    else {
+      const base = fetchMock.getMockImplementation()!
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        init?.method === 'POST'
+          ? Promise.reject(new TypeError('Failed to fetch'))
+          : base(url, init),
+      )
+    }
+
+    // when the teacher presses "Save"
+    saveBtn().focus()
+    fireEvent.click(saveBtn())
+
+    // then a danger alert reads the generic message above the note and the buttons, the
+    // values stay, no row is added and "Save" is enabled with its idle label and focus
+    const banner = await within(editorPane()).findByRole('alert')
+    expect(banner.textContent).toBe(en.errors.generic)
+    expect(saveBtn().closest('footer')!.contains(banner)).toBe(true)
+    expect(titleField().value).toBe('Intro')
+    expect(valueField().value).toBe('x')
+    expect(draftRows()).toHaveLength(1)
+    expect(await rowsOfPart('Vocabulary')).toHaveLength(3)
+    await waitFor(() => expect(saveBtn().disabled).toBe(false))
+    expect(saveBtn().textContent).toBe(en.items.editor.save)
+    await waitFor(() => expect(document.activeElement).toBe(saveBtn()))
+
+    // and the next Save removes the banner as the request starts and sends it again
+    const gate = held(() => problem(500, 'INTERNAL'))
+    routeMethod('POST', gate.route)
+    fireEvent.click(saveBtn())
+    await waitFor(() =>
+      expect(within(editorPane()).queryByRole('alert')).toBeNull(),
+    )
+    await waitFor(() => expect(bodies('POST').length).toBeGreaterThan(1))
+    await gate.release()
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+// "Words" with a draft open, its title and payload typed.
+async function wordsDraft(
+  sent: () => 'kept' | 'partGone' | 'lessonGone',
+  routes: Record<string, Route> = {},
+) {
+  const counted = wordsBackend(
+    {
+      [itemsOf('p1')]: () => json([theory('i1', 'A')]),
+      [itemsOf('p2')]: () => json([theory('w1', 'One')]),
+      [itemsOf('p3')]: () => json([theory('i3', 'C')]),
+      ...routes,
+    },
+    sent,
+  )
+  openDraftPage()
+  await pickDraft('Words')
+  fillDraft()
+  return counted
+}
+
+test('[web-content-items/R16-S8] A 404 takes the draft to the gone state', async () => {
+  // given a draft open in "Words" with its title and payload typed, "Words" deleted elsewhere
+  const sent = await wordsDraft(() => 'partGone')
+  routeMethod('POST', () => problem(404))
+
+  // when the teacher presses "Save"
+  fireEvent.click(saveBtn())
+
+  // then the parts list is requested again, "Words" leaves with its draft row and the alert,
+  // and the pane shows the gone state with the typed values, ?item=new and "Close item" focused
+  expect(await within(main()).findByText(en.parts.errors.gone)).toBeTruthy()
+  expect(sent.parts).toBe(2)
+  expect(h2('Words')).toBeNull()
+  expect(draftRows()).toHaveLength(0)
+  const close = await within(editorPane()).findByRole('button', {
+    name: en.items.editor.gone.close,
+  })
+  await waitFor(() => expect(document.activeElement).toBe(close))
+  expect(within(editorPane()).getByRole('alert').textContent).toBe(
+    en.items.editor.gone.message,
+  )
+  expect(titleField().value).toBe('Intro')
+  expect(valueField().value).toBe('x')
+  expect(seen.location?.search).toBe('?item=new')
+  expect(
+    within(editorPane()).queryByRole('button', { name: en.items.editor.save }),
+  ).toBeNull()
+
+  // and "Close item" drops the draft and ?item, shows no second alert, sends no request, and
+  // moves focus to the head of the part after "Words"
+  const requestsBefore = requests()
+  fireEvent.click(close)
+  await waitFor(() => expect(seen.location?.search).toBe(''))
+  expect(await screen.findByText(en.items.editor.empty)).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(h2('Dialogues')))
+  expect(within(main()).getAllByText(en.parts.errors.gone)).toHaveLength(1)
+  expect(requests()).toBe(requestsBefore)
+
+  // and in a second run the whole lesson is gone: the lesson not-found state, focus on h1
+  cleanup()
+  fetchMock.mockReset()
+  const lesson = await wordsDraft(() => 'lessonGone')
+  routeMethod('POST', () => problem(404))
+  fireEvent.click(saveBtn())
+  expect(await within(main()).findByText(en.parts.lessonNotFound)).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(h1()))
+  expect(lesson.parts).toBe(2)
+})
+
+test('[web-content-items/R16-S9] The session ends during the first Save', async () => {
+  // given an edited draft and the POST answered 401
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fillDraft()
+  routeMethod('POST', () => problem(401, 'UNAUTHENTICATED'))
+
+  // when the teacher presses "Save"
+  fireEvent.click(saveBtn())
+
+  // then the session-ended flow runs and the login page is shown
+  expect(
+    await screen.findByRole('heading', { name: en.login.title }),
+  ).toBeTruthy()
+})
+
+test('[web-content-items/R16-S10] The first Save and the other requests exclude each other', async () => {
+  // given the draft open and the POST held
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fillDraft()
+  const gate = held(() => json(createdDraft(), 201))
+  routeMethod('POST', gate.route)
+  fireEvent.click(saveBtn())
+  await waitFor(() => expect(bodies('POST')).toHaveLength(1))
+  const sent = requests()
+
+  // when the teacher presses "Add item" of any part and "Up" or "Delete" of a part head
+  fireEvent.click(addItem('Dialogues'))
+  fireEvent.click(addItem('Vocabulary'))
+  for (const part of ['Vocabulary', 'Dialogues']) {
+    for (const word of ['Up', 'Down', 'Delete']) {
+      const button = headButton(part, word)
+      if (button) fireEvent.click(button)
+    }
+  }
+
+  // then no request besides the held POST is sent and no dialog or picker opens
+  expect(requests()).toBe(sent)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('list', { name: en.items.picker.label })).toBeNull()
+  await gate.release()
+  await waitFor(() => expect(draftRows()).toHaveLength(0))
+})
+
+test('[web-content-items/R16-S11] Leaving while the first Save runs asks, and a late answer only appends the row', async () => {
+  for (const phone of [false, true]) {
+    // given the draft open with "Save" pressed and the POST held (untouched: it still counts
+    // as unsaved until the answer)
+    if (phone) setViewport(360)
+    draftBackend()
+    openDraftPage()
+    if (phone) {
+      await rowsOfPart('Vocabulary')
+      fireEvent.click(addItem('Vocabulary'))
+      fireEvent.click(pickerEntry(/Stub draft/))
+      await screen.findByRole('button', { name: 'Back: Greetings' })
+    } else {
+      await pickDraft('Vocabulary')
+    }
+    const gate = held(() => json(createdDraft(null, ''), 201))
+    routeMethod('POST', gate.route)
+    fireEvent.click(saveBtn())
+    await waitFor(() => expect(bodies('POST')).toHaveLength(1))
+
+    // when the teacher leaves (a row of another item; on phones the back button) and
+    // activates "Discard changes", and the POST then answers 201
+    if (phone) {
+      fireEvent.click(screen.getByRole('button', { name: 'Back: Greetings' }))
+    } else {
+      fireEvent.click((await rowsOfPart('Dialogues'))[0])
+    }
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByRole('heading', { name: en.items.discard.title }),
+    ).toBeTruthy()
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: en.items.discard.confirm }),
+    )
+    await waitFor(() =>
+      expect(seen.location?.search).toBe(phone ? '' : '?item=d1'),
+    )
+    const where = seen.location?.search
+    seen.log.length = 0
+    await gate.release()
+
+    // then the draft does not return and the pane is not reopened: the 201 only appends the
+    // row, announces, and moves nothing
+    await waitFor(() => expect(isAnnounced(en.items.created)).toBe(true))
+    await act(() => Promise.resolve())
+    expect(seen.location?.search).toBe(where)
+    expect(seen.log).toEqual([])
+    expect(draftRows()).toHaveLength(0)
+    if (phone) {
+      expect(await rowsOfPart('Vocabulary')).toHaveLength(3)
+      expect(
+        (await rowsOfPart('Vocabulary')).some(
+          (r) => r.getAttribute('aria-current') === 'true',
+        ),
+      ).toBe(false)
+    } else {
+      expect(await rowsOfPart('Vocabulary')).toHaveLength(3)
+      expect(
+        (await rowsOfPart('Dialogues'))[0].getAttribute('aria-current'),
+      ).toBe('true')
+    }
+    cleanup()
+    fetchMock.mockReset()
+    setViewport(1280)
+  }
+  // and a failure after the leave is dropped: no banner, no list request, no focus change
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fillDraft()
+  const late = held(() => problem(404))
+  routeMethod('POST', late.route)
+  fireEvent.click(saveBtn())
+  await waitFor(() => expect(bodies('POST')).toHaveLength(1))
+  fireEvent.click((await rowsOfPart('Dialogues'))[0])
+  fireEvent.click(
+    within(await screen.findByRole('dialog')).getByRole('button', {
+      name: en.items.discard.confirm,
+    }),
+  )
+  await waitFor(() => expect(seen.location?.search).toBe('?item=d1'))
+  const focused = document.activeElement
+  const sentBefore = requests()
+  await late.release()
+  await act(() => Promise.resolve())
+  expect(requests()).toBe(sentBefore)
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(document.activeElement).toBe(focused)
+  cleanup()
+  fetchMock.mockReset()
+
+  // and with the dialog still open at the answer, the 201 moves no focus and the dialog stays;
+  // "Keep editing" then leaves the saved item open
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fillDraft()
+  const open201 = held(() => json(createdDraft(), 201))
+  routeMethod('POST', open201.route)
+  fireEvent.click(saveBtn())
+  await waitFor(() => expect(bodies('POST')).toHaveLength(1))
+  fireEvent.click((await rowsOfPart('Dialogues'))[0])
+  const asking = await screen.findByRole('dialog')
+  await open201.release()
+  await waitFor(() => expect(seen.location?.search).toBe('?item=n1'))
+  await act(() => Promise.resolve())
+  expect(screen.getByRole('dialog')).toBe(asking)
+  expect(document.activeElement).not.toBe(editorHeading())
+  fireEvent.click(
+    within(asking).getByRole('button', { name: en.items.discard.cancel }),
+  )
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(seen.location?.search).toBe('?item=n1')
+  expect(editorHeading().textContent).toBe('Intro')
+})
+
+test('[web-content-items/R16-S12] Text typed while the first Save runs is kept as unsaved changes', async () => {
+  for (const run of ['value', 'title', 'save'] as const) {
+    // given the POST held, and in each run text typed in a field, or nothing typed
+    draftBackend()
+    openDraftPage()
+    await pickDraft('Vocabulary')
+    fillDraft()
+    const gate = held(() => json(createdDraft('Intro', 'x'), 201))
+    routeMethod('POST', gate.route)
+    if (run === 'value') valueField().focus()
+    else if (run === 'title') titleField().focus()
+    else saveBtn().focus()
+    fireEvent.click(saveBtn())
+    await waitFor(() => expect(bodies('POST')).toHaveLength(1))
+    if (run === 'value') {
+      valueField().focus()
+      fireEvent.change(valueField(), { target: { value: 'x!' } })
+    } else if (run === 'title') {
+      titleField().focus()
+      fireEvent.change(titleField(), { target: { value: 'Intro 2' } })
+    } else saveBtn().focus()
+
+    // when the POST answers 201
+    await gate.release()
+    await waitFor(() => expect(seen.location?.search).toBe('?item=n1'))
+
+    // then the row and the head show the saved item, the typed text is kept and the note
+    // says so
+    await waitFor(() => expect(draftRows()).toHaveLength(0))
+    if (run === 'save') {
+      expect(footerNote().textContent).toBe(en.items.editor.note.saved)
+      await waitFor(() => expect(document.activeElement).toBe(editorHeading()))
+    } else {
+      expect(footerNote().textContent).toBe(en.items.editor.note.unsaved)
+      expect(valueField().value).toBe(run === 'value' ? 'x!' : 'x')
+      expect(titleField().value).toBe(run === 'title' ? 'Intro 2' : 'Intro')
+      expect(editorHeading().textContent).toBe('Intro')
+      // and focus stays in the field being typed in
+      await act(() => Promise.resolve())
+      expect(document.activeElement).toBe(
+        run === 'value' ? valueField() : titleField(),
+      )
+      // and the next Save is a PATCH with version 1 and the typed values
+      routeMethod('PATCH', () => json({ ...createdDraft(), version: 2 }))
+      fireEvent.click(saveBtn())
+      await waitFor(() => expect(bodies('PATCH')).toHaveLength(1))
+      expect(bodies('PATCH')[0]).toMatchObject({
+        version: 1,
+        title: run === 'title' ? 'Intro 2' : 'Intro',
+        payload: { value: run === 'value' ? 'x!' : 'x' },
+      })
+    }
+    cleanup()
+    fetchMock.mockReset()
+  }
+})
+
+test('[web-content-items/R16-S13] A 404 where the part still exists shows the generic banner', async () => {
+  // given a draft open in "Words" with a filled payload, the POST answered 404 and the parts
+  // list requested again still holding "Words"
+  const sent = await wordsDraft(() => 'kept')
+  routeMethod('POST', () => problem(404))
+
+  // when the teacher presses "Save"
+  saveBtn().focus()
+  fireEvent.click(saveBtn())
+
+  // then a danger alert reads the generic message, the typed values, the draft and
+  // ?item=new stay, no row is added and "Save" is enabled with focus
+  const banner = await within(editorPane()).findByRole('alert')
+  expect(banner.textContent).toBe(en.errors.generic)
+  expect(sent.parts).toBe(2)
+  expect(titleField().value).toBe('Intro')
+  expect(valueField().value).toBe('x')
+  expect(draftRows()).toHaveLength(1)
+  expect(seen.location?.search).toBe('?item=new')
+  expect(await rowsOfPart('Words')).toHaveLength(2)
+  await waitFor(() => expect(saveBtn().disabled).toBe(false))
+  await waitFor(() => expect(document.activeElement).toBe(saveBtn()))
+  // and no gone state is shown and "Close item" does not appear
+  expect(
+    within(editorPane()).queryByRole('button', {
+      name: en.items.editor.gone.close,
+    }),
+  ).toBeNull()
+  expect(within(main()).queryByText(en.parts.errors.gone)).toBeNull()
+
+  // and the next Save removes the banner and sends the request again
+  fireEvent.click(saveBtn())
+  await waitFor(() => expect(bodies('POST')).toHaveLength(2))
 })

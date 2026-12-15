@@ -1019,6 +1019,75 @@ test('[web-content-items/R7-S14] A payload error shown by some controls and not 
   ])
 })
 
+test("[web-content-items/R7-S14] A payload error shown by some controls and not by others adds the footer banner for a draft's first Save (the second and fourth runs)", async () => {
+  // given a draft type whose Editor renders controls for `payload.items.0.text` and
+  // `payload.items.1.text` only, the draft open, and the first Save's POST answered 400
+  listErrors.length = 0
+  const draftEntry = {
+    ...listEntry(['payload.items.0.text', 'payload.items.1.text']),
+    code: 'stub-list-draft',
+    initialPayload: () => null,
+    draftPayload: () => ({ items: [{ text: '' }, { text: '' }] }),
+  } as AnyItemTypeEntry
+  let answer = [
+    { field: 'payload.items.0.text', code: 'REQUIRED' },
+    { field: 'payload.items.5.text', code: 'REQUIRED' },
+  ]
+  backend([], undefined, { [`POST ${itemsPath}`]: () => invalid(answer) })
+  open('', [draftEntry])
+  fireEvent.click(await screen.findByRole('button', { name: en.items.add }))
+  fireEvent.click(
+    within(
+      screen.getByRole('list', { name: en.items.picker.label }),
+    ).getAllByRole('button')[0],
+  )
+  await within(await screen.findByRole('region', { name: 'Item' })).findByRole(
+    'textbox',
+    { name: 'Text 2' },
+  )
+  fireEvent.change(textInput(1), { target: { value: 'one' } })
+  saveButton().focus()
+
+  // when the teacher presses "Save" (second run)
+  fireEvent.click(saveButton())
+
+  // then the Editor receives both keys, marks one control, and the footer banner is added,
+  // with focus on the marked control
+  await waitFor(() =>
+    expect(lastListErrors()).toEqual({
+      'payload.items.0.text': ['REQUIRED'],
+      'payload.items.5.text': ['REQUIRED'],
+    }),
+  )
+  const banner = await within(pane()).findByRole('alert')
+  expect(banner.textContent).toBe(en.errors.VALIDATION_FAILED)
+  expect(saveButton().closest('footer')!.contains(banner)).toBe(true)
+  expect(textInput(1).getAttribute('aria-invalid')).toBe('true')
+  expect(textInput(2).getAttribute('aria-invalid')).toBeNull()
+  await act(() => Promise.resolve())
+  expect(document.activeElement).toBe(textInput(1))
+  expect(textInput(1).value).toBe('one')
+  expect(note().textContent).toBe(en.items.draft.notSaved)
+
+  // when the Title field is marked and one payload key is shown at no control (fourth run),
+  // the marked Title field does not hide the banner, and focus is on the Title field
+  answer = [
+    { field: 'title', code: 'TOO_LONG' },
+    { field: 'payload.items.5.text', code: 'REQUIRED' },
+  ]
+  saveButton().focus()
+  fireEvent.click(saveButton())
+  await waitFor(() =>
+    expect(titleField().getAttribute('aria-invalid')).toBe('true'),
+  )
+  const mixed = await within(pane()).findByRole('alert')
+  expect(mixed.textContent).toBe(en.errors.VALIDATION_FAILED)
+  expect(textInput(1).getAttribute('aria-invalid')).toBeNull()
+  expect(textInput(2).getAttribute('aria-invalid')).toBeNull()
+  await waitFor(() => expect(document.activeElement).toBe(titleField()))
+  expect(writes()).toEqual([`POST ${itemsPath}`, `POST ${itemsPath}`])
+})
+
 test("[web-content-items/R2-S29] The pick branches on the entry's initialPayload: a payload creates, null sends nothing and never posts null", async () => {
   // given a registry of "Stub ready" (a payload) and "Stub draft" (null), the picker open
   const entryOf = (

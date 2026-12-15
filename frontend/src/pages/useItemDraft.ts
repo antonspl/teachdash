@@ -36,6 +36,11 @@ export type ItemDraft = {
   // the listed item, so the next Save carries its version, and the draft stays as it is (the
   // typed title and payload, also when they equal the old base), design.md decision 5.
   rebase: (listed: Item) => void
+  // The first Save of a local draft answered 201 with `created`: the draft is re-keyed from its
+  // synthetic id to the created item's, with `created` as `base`; the values typed while the
+  // request ran stay as unsaved changes, else the draft is the answered values (R16-S12). The
+  // caller selects the created item in the same update.
+  adopt: (created: Item, sent: SentDraft) => void
 }
 
 // The title and payload a Save sent.
@@ -202,6 +207,30 @@ export function useItemDraft(
             version: listed.version,
           },
           draft: state.draft,
+        }
+      }),
+    adopt: (created, sent) =>
+      setStored((previous) => {
+        const state =
+          previous === undefined
+            ? current
+            : previous.itemId === itemId
+              ? previous
+              : undefined
+        if (state === undefined) return previous
+        const unchanged =
+          normaliseTitle(state.draft.title) === sent.title &&
+          jsonEqual(state.draft.payload, sent.payload)
+        return {
+          itemId: created.id,
+          base: {
+            title: created.title,
+            payload: created.payload,
+            version: created.version,
+          },
+          draft: unchanged
+            ? { title: created.title ?? '', payload: created.payload }
+            : state.draft,
         }
       }),
   }

@@ -90,6 +90,9 @@ export type EditorView =
       // footer the note "Not saved yet", and its preview area a line instead of the box. The
       // number tells one draft from the next (a replaced draft remounts the form).
       draftNumber?: number
+      // The key of the form when it must stay mounted though the item changed from a draft to
+      // the item its first Save created (focus and the Editor's own state stay, R16-S12).
+      formKey?: string
     }
 
 // The actions of the head: "Up" and "Down" move the item, "Delete" opens the page's dialog.
@@ -597,9 +600,10 @@ export function EditorPane({
           {entry ? (
             <ItemForm
               key={
-                view.draftNumber === undefined
+                view.formKey ??
+                (view.draftNumber === undefined
                   ? view.item.id
-                  : `${view.item.id}:${view.draftNumber}`
+                  : `${view.item.id}:${view.draftNumber}`)
               }
               isDraft={view.draftNumber !== undefined}
               entry={entry}
