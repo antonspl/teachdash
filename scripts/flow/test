@@ -270,7 +270,7 @@ check "change-start keeps the tracked file on origin/main" 1 "$(git -C "$clone" 
 cat >"$work/fakebin/gh" <<'SH'
 #!/bin/sh
 case "$2" in
-  view) [ "$3" = "--json" ] && printf '7\n## Review ranges\n' || printf '## Review ranges\n' ;;
+  view) case "$*" in *baseRefName*) echo main ;; *) [ "$3" = "--json" ] && printf '7\n## Review ranges\n' || printf '## Review ranges\n' ;; esac ;;
   comment) echo comment >>"$GH_LOG" ;;
   edit) echo edit >>"$GH_LOG"; exit 1 ;;
   ready) echo ready >>"$GH_LOG" ;;
@@ -343,6 +343,7 @@ done
 echo "$1 $2" >>"$GH_LOG"
 case "$*" in
   "pr ready"*) ;;
+  "pr view"*baseRefName*) echo "${PR_BASE:-main}" ;;
   "pr view"*) echo 7 ;;
   "run list"*) jq -r "$filter" "$PR_FIX/runs.json" ;;
   "run view"*) jq -r "$filter" "$PR_FIX/jobs-$3.json" ;;
@@ -358,7 +359,7 @@ SH
   pr_ready() {
     : >"$work/ghlog"
     : >"$work/sleep.log"
-    pr_out=$(cd "$sync" && SLEEP_LOG=$work/sleep.log PR_FIX=$pr_fix GH_LOG=$work/ghlog FLOW_CI_WAIT=$1 PATH="$work/fakeprsleep:$work/fakepr:$PATH" "$here/pr-ready" 2>&1)
+    pr_out=$(cd "$sync" && SLEEP_LOG=$work/sleep.log PR_BASE=${PR_BASE:-main} PR_FIX=$pr_fix GH_LOG=$work/ghlog FLOW_CI_WAIT=$1 PATH="$work/fakeprsleep:$work/fakepr:$PATH" "$here/pr-ready" 2>&1)
     pr_rc=$?
   }
   pr_log() { tr '\n' '|' <"$work/ghlog" | sed 's/|$//'; }
@@ -370,9 +371,13 @@ SH
 
   cp "$pr_fix/runs-done.json" "$pr_fix/runs.json"
   pr_ready 60
-  check "pr-ready with a finished run: calls in order" "pr ready|pr view|run list|api --paginate|run view" "$(pr_log)"
+  check "pr-ready with a finished run: calls in order" "pr view|pr ready|pr view|run list|api --paginate|run view" "$(pr_log)"
   check "pr-ready with a finished run: prints the result" "CI: ci-ok is green" "$pr_out"
   check "pr-ready with a finished run: exit 0 and no wait" "0 0" "$pr_rc $(wc -l <"$work/sleep.log" | tr -d ' ')"
+
+  PR_BASE=par pr_ready 0
+  check "pr-ready FR7: a PR whose base is not main is refused before gh pr ready" "pr view 1" "$(pr_log) $(printf '%s\n' "$pr_out" | grep -c "the PR base is 'par', not main: run scripts/flow/restack")"
+  check "pr-ready FR7: the refusal exits non-zero" 1 "$([ "$pr_rc" != 0 ] && echo 1 || echo 0)"
 
   printf '[{"databaseId":3,"status":"completed","createdAt":"2099-12-05T12:00:00Z"}]\n' >"$pr_fix/runs.json"
   pr_ready 0
@@ -409,7 +414,7 @@ SH
   pr_ready 60
   check "pr-ready with a failed job in a running run: names it, the rest pending" "CI: not green: frontend (fail), e2e (pending), ci-ok (pending) 0" "$pr_out $(wc -l <"$work/sleep.log" | tr -d ' ')"
 
-  printf '#!/bin/sh\ncase "$*" in "pr ready"*) exit 0 ;; "pr view"*) echo 7 ;; *) exit 1 ;; esac\n' >"$work/fakepr/gh"
+  printf '#!/bin/sh\ncase "$*" in "pr ready"*) exit 0 ;; "pr view"*baseRefName*) echo main ;; "pr view"*) echo 7 ;; *) exit 1 ;; esac\n' >"$work/fakepr/gh"
   pr_ready 0
   check "pr-ready: a CI read failing after ready warns and exits 0" "1 0" "$(printf '%s\n' "$pr_out" | grep -c 'the PR is ready, but CI could not be read; check again with: gh run list') $pr_rc"
 fi
@@ -2293,7 +2298,9 @@ rc=0" "$out"
   git -C "$gc" update-ref -d refs/remotes/origin/par
   : >"$work/gitspy/log"
   out=$(ab_run)
-  check "archived check with a non-main base" 0 "$(gc_has 'FAIL tests gate' "$out")"
+  check "archived check with a non-main base: no tests-needed failure on the parent's own diff" 0 "$(gc_has 'FAIL tests gate' "$out")"
+  check "archived check FR7: a non-main base FAILs and says to restack" 1 "$(gc_has "FAIL the PR base is 'par', not main: run scripts/flow/restack" "$out")"
+  check "archived check FR7: a non-main base exits 1" 1 "$(gc_has 'rc=1$' "$out")"
   check "archived check: base fetched before the merge-base" 1 "$([ -n "$(git -C "$gc" rev-parse -q --verify refs/remotes/origin/par)" ] && echo 1 || echo 0)"
   check "archived check: fetch uses the explicit refspec" 1 "$(grep -cF 'fetch -q origin +refs/heads/par:refs/remotes/origin/par' "$work/gitspy/log")"
   ab_base main
@@ -2305,9 +2312,9 @@ rc=0" "$out"
   out=$(ab_run)
   check "archived check: base branch gone -> FAIL, not pass" 1 "$(gc_has 'FAIL the PR base branch gone-branch is gone from origin' "$out")"
   check "archived check: base branch gone exits 1" 1 "$(gc_has 'rc=1$' "$out")"
-  ab_base par
-  out=$(GIT_SPY_FAIL=refs/remotes/origin/par ab_run)
-  check "archived check: failing fetch -> RETRY" 1 "$(gc_has 'RETRY could not fetch origin/par' "$out")"
+  ab_base main
+  out=$(GIT_SPY_FAIL=refs/remotes/origin/main ab_run)
+  check "archived check: failing fetch -> RETRY" 1 "$(gc_has 'RETRY could not fetch origin/main' "$out")"
   check "archived check: failing fetch exits 3" 1 "$(gc_has 'rc=3$' "$out")"
   ab_base ""
   out=$(ab_run)
@@ -2528,7 +2535,8 @@ rc=0" "$out"
   out=$(gc_run tests "$rep/reviewer-2.md")
   check "S not an ancestor falls back" 1 "$(gc_has "ok   tests union ${wf_s0:0:7}\.\.${wf_x2:0:7} " "$out")"
 
-  # A union that both adds a test file and modifies an earlier one is refused.
+  # FR6 (O24): a union that both modifies an earlier test and adds a new one is no longer refused, as one
+  # request with the same commits is not: it takes the re-approval path, and each link needs its report.
   wf_reset
   wf_foo t1 >"$gc/backend/src/test/FooTest.java"
   wf_commit "modify" backend/src/test/FooTest.java
@@ -2537,9 +2545,67 @@ rc=0" "$out"
   wf_commit "add" backend/src/test/NewTest.java
   wf_x2=$(wf_h)
   wf_requests "$(wf_range "$wf_s0" "$wf_x1")" "$(wf_range "$wf_x1" "$wf_x2")"
-  wf_rep "$(wf_range "$wf_x1" "$wf_x2")" "Reapproval: $ra_text"
+  gc_report reviewer 1 "$(wf_range "$wf_s0" "$wf_x1")" "$gc_src"
+  gc_report reviewer 2 "$(wf_range "$wf_x1" "$wf_x2")" "Reapproval: $ra_text" "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-2.md")
+  check "FR6: one modified and one added test over two requests passes with re-approval" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  check "FR6: the mixed union is not refused" 0 "$(gc_has 'mixed new and modified' "$out")"
+  # The same commits in one request passed before; a newer request over the whole span replaces the older one.
+  wf_requests "$(wf_range "$wf_s0" "$wf_x1")" "$(wf_range "$wf_s0" "$wf_x2")"
+  rm -f "$rep"/*.md
+  wf_rep "$(wf_range "$wf_s0" "$wf_x2")" "Reapproval: $ra_text"
   out=$(gc_run tests "$rep/reviewer-1.md")
-  check "mixed new and modified tests refused" 1 "$(gc_has 'FAIL tests union .*mixed new and modified tests: request them separately' "$out")"
+  check "FR6: a newer request covering the whole span replaces the older one" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  check "FR6: the covering request leaves no union gap" 0 "$(gc_has 'gap in the chain' "$out")"
+
+  # FR1: the Tests request history of PR #674 (d0700724..f9a73a02, d0700724..1bce8610, d7e10feb..9104f34a,
+  # d8446b56..3b762c60 after the approval 7e152369..aeeaef62): a re-request with the same start, and production
+  # commits before every request. Each start is a production commit; only non-test commits lie between requests.
+  wf_prod() { mkdir -p "$gc/backend/src/main"; echo "prod $1" >"$gc/backend/src/main/Prod$1.java"; wf_commit "prod $1" "backend/src/main/Prod$1.java"; wf_h; }
+  wf_newtest() { wf_foo "$1" >"$gc/backend/src/test/New$1Test.java"; wf_commit "test $1" "backend/src/test/New$1Test.java"; wf_h; }
+  wf_reset
+  printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" "approved: tests: approved ${gc_base:0:7}..${wf_s0:0:7} 2026-12-01" >"$gc_state"
+  f1_p1=$(wf_prod 1)
+  f1_t1=$(wf_newtest a)
+  f1_t2=$(wf_newtest b)
+  f1_p2=$(wf_prod 2)
+  f1_t3=$(wf_newtest c)
+  f1_p3=$(wf_prod 3)
+  f1_t4=$(wf_newtest d)
+  wf_requests "$(wf_range "$f1_p1" "$f1_t1")" "$(wf_range "$f1_p1" "$f1_t2")" "$(wf_range "$f1_p2" "$f1_t3")" "$(wf_range "$f1_p3" "$f1_t4")"
+  gc_report reviewer 1 "$(wf_range "$f1_p1" "$f1_t2")" 'Red: 2 failing, all new' "$gc_src"
+  gc_report reviewer 2 "$(wf_range "$f1_p2" "$f1_t3")" 'Red: 1 failing, all new' "$gc_src"
+  gc_report reviewer 3 "$(wf_range "$f1_p3" "$f1_t4")" 'Red: 1 failing, all new' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-3.md")
+  check "FR1 (PR #674 history): the union skips the superseded request and passes" 1 "$(gc_has "ok   tests union ${f1_p1:0:7}\\.\\.${f1_t4:0:7} \\(3 requests\\)" "$out")"
+  check "FR1 (PR #674 history): no gap in the chain" 0 "$(gc_has 'gap in the chain' "$out")"
+  check "FR1 (PR #674 history): the gate passes" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  # A test file changed between two links is still a gap no request covers.
+  wf_reset
+  f1_p1=$(wf_prod 1)
+  f1_t1=$(wf_newtest a)
+  f1_t2=$(wf_newtest b)
+  f1_t3=$(wf_newtest c)
+  wf_requests "$(wf_range "$f1_p1" "$f1_t1")" "$(wf_range "$f1_t2" "$f1_t3")"
+  gc_report reviewer 1 "$(wf_range "$f1_p1" "$f1_t1")" 'Red: 1 failing, all new' "$gc_src"
+  gc_report reviewer 2 "$(wf_range "$f1_t2" "$f1_t3")" 'Red: 1 failing, all new' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-2.md")
+  check "FR1: a test commit between two requests is still a gap" 1 "$(gc_has 'FAIL tests union .*gap in the chain: test files change between' "$out")"
+
+  # FR1: the Tests request history of PR #642 (415f8eef..e0af349f, 9c4d7ff7..f6263686, 9c4d7ff7..908720db after
+  # the approval ending 63c8c68f, with code commits in between).
+  wf_reset
+  f1_p1=$(wf_prod 1)
+  f1_t1=$(wf_newtest a)
+  f1_p2=$(wf_prod 2)
+  f1_t2=$(wf_newtest b)
+  f1_t3=$(wf_newtest c)
+  wf_requests "$(wf_range "$f1_p1" "$f1_t1")" "$(wf_range "$f1_p2" "$f1_t2")" "$(wf_range "$f1_p2" "$f1_t3")"
+  gc_report reviewer 1 "$(wf_range "$f1_p1" "$f1_t1")" 'Red: 1 failing, all new' "$gc_src"
+  gc_report reviewer 2 "$(wf_range "$f1_p2" "$f1_t3")" 'Red: 2 failing, all new' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-2.md")
+  check "FR1 (PR #642 history): the same-start re-request replaces the older one and the union passes" 1 "$(gc_has "ok   tests union ${f1_p1:0:7}\\.\\.${f1_t3:0:7} \\(2 requests\\)" "$out")"
+  check "FR1 (PR #642 history): the gate passes" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
 
   # F3: a chain link without a report round is refused (S..X1 was never reviewed).
   wf_reset
@@ -3510,7 +3576,7 @@ SH
   # (c1: a text file and a binary file; c2: a text file and an edit of a file the parent added).
   # Flags: edit (the squash edits an own file elsewhere), conflict (the squash edits the same line),
   # merge (a merge commit in the own range), extra (another main commit on another file),
-  # notests (the tests gate is not approved), chain (two Tests requests), noapprove (no approval at all).
+  # late (a third commit: the spec, tests and code ranges end at c1, c2 and c3, FR2), notests (the tests gate is not approved), chain (two Tests requests), noapprove (no approval at all).
   rs_setup() {
     local tag=$1
     shift
@@ -3556,6 +3622,14 @@ SH
     git -C "$rs" add c2.txt p2.txt
     gitc -C "$rs" commit -q -m c2
     rs_c2=$(git -C "$rs" rev-parse HEAD)
+    case $rs_flags in
+      *" late "*)
+        printf 'c3\n' >"$rs/c3.txt"
+        git -C "$rs" add c3.txt
+        gitc -C "$rs" commit -q -m c3
+        rs_c3=$(git -C "$rs" rev-parse HEAD)
+        ;;
+    esac
     git -C "$rs" push -q -u origin child 2>/dev/null
     git -C "$rs" checkout -q main
     git -C "$rs" merge -q --squash parent >/dev/null
@@ -3586,18 +3660,25 @@ SH
   }
   # rs_comments: the request and approval comments (ranges are short hashes, as gate-request writes them).
   rs_comments() {
-    local tests_req="" ap=""
+    local tests_req="" ap="" spec_req="" code_req=""
     # shellcheck disable=SC2016 # the backticks are in the comment text
     req() { printf '{"user":{"login":"alice"},"created_at":"%s","body":"<!-- flow --> %s gate: please review `%s..%s`"}' "$1" "$2" "${3:0:7}" "${4:0:7}"; }
     apr() { printf '{"user":{"login":"alice"},"created_at":"2026-12-01T12:00:00Z","body":"%s approved"}' "$1"; }
     case $rs_flags in
+      *" late "*)
+        spec_req=$(req 2026-12-01T10:00:00Z Spec "$rs_pold" "$rs_c1")
+        tests_req=$(req 2026-12-01T10:00:00Z Tests "$rs_c1" "$rs_c2")
+        code_req=$(req 2026-12-01T10:00:00Z Code "$rs_pold" "$rs_c3")
+        ;;
       *" chain "*) tests_req="$(req 2026-12-01T10:00:00Z Tests "$rs_pold" "$rs_c1"),$(req 2026-12-01T10:30:00Z Tests "$rs_c1" "$rs_c2")" ;;
       *) tests_req=$(req 2026-12-01T10:00:00Z Tests "$rs_pold" "$rs_c2") ;;
     esac
     ap="$(apr Spec),$(apr Code)"
     case $rs_flags in *" notests "* | *" noapprove "*) ;; *) ap="$ap,$(apr Tests)" ;; esac
     case $rs_flags in *" noapprove "*) ap="" ;; esac
-    printf '[%s,%s,%s%s]\n' "$(req 2026-12-01T10:00:00Z Spec "$rs_pold" "$rs_c2")" "$tests_req" "$(req 2026-12-01T10:00:00Z Code "$rs_pold" "$rs_c2")" "${ap:+,$ap}" >"$rs_fix/comments.json"
+    [ -n "$spec_req" ] || spec_req=$(req 2026-12-01T10:00:00Z Spec "$rs_pold" "$rs_c2")
+    [ -n "$code_req" ] || code_req=$(req 2026-12-01T10:00:00Z Code "$rs_pold" "$rs_c2")
+    printf '[%s,%s,%s%s]\n' "$spec_req" "$tests_req" "$code_req" "${ap:+,$ap}" >"$rs_fix/comments.json"
   }
   rs_run() {
     (cd "$rs" && GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t RS_FIX=$rs_fix RS_REMOTE=$rs_remote FLOW_STATE_FILE=$rs_state PATH="$rs_spy:$rs_fake:$PATH" "$here/restack" "$@") >"$rs_fix/out.txt" 2>&1
@@ -3864,6 +3945,26 @@ SH
   }
   rs_restack_comment() { jq -r '[.[] | select(.body | startswith("<!-- flow --> Restack:"))][0].body' "$rs_fix/comments.json"; }
 
+  # FR2: the spec, tests and code ranges end at three different commits. Only the code gate counts commits after
+  # its mapped end; the carried spec and tests approvals stay carried and the archived check passes their lines.
+  rs_setup late late
+  check "FR2 setup: the restack passes" 0 "$(rs_run "$rs_pold")"
+  out=$(rs_gs)
+  check "FR2: carried spec and tests approvals are not STALE when later commits exist" 2 "$(gc_has '^(spec|tests): .*carried by the Restack comment$' "$out")"
+  check "FR2: the code approval ends at the head and is carried" 1 "$(gc_has '^code: .*carried by the Restack comment$' "$out")"
+  check "FR2: no STALE at all" 0 "$(gc_has 'STALE' "$out")"
+  out=$(rs_gc archived)
+  check "FR2: the archived check passes the spec, tests and code gate lines" 3 "$(gc_has '^ok   (spec|tests|code) gate is approved and its box is ticked' "$out")"
+  check "FR2: the archived check has no gate failure and no base failure" 0 "$(gc_has '^FAIL (spec|tests|code) gate|^FAIL the PR base' "$out")"
+  echo late >"$rs/late.txt"
+  git -C "$rs" add late.txt
+  gitc -C "$rs" commit -q -m "late code"
+  git -C "$rs" push -q origin child 2>/dev/null
+  out=$(rs_gs)
+  check "FR2: a later code commit makes only the code gate STALE, by its own rule" "1 2" "$(gc_has '^code: .*STALE, 1 commit after the approval' "$out") $(gc_has '^(spec|tests): .*carried by the Restack comment$' "$out")"
+  rs_post alice "<!-- flow --> Tests gate: please review \`${rs_c1:0:7}..$(git -C "$rs" rev-parse --short HEAD)\`" 2099-06-01T00:00:00Z
+  check "FR2: a request after the Restack comment still makes that gate STALE" 1 "$(gc_has '^tests: .*STALE, a request after the Restack comment' "$(rs_gs)")"
+
   rs_setup carry
   rs_run "$rs_pold" >/dev/null
   carry_old=$rs_c2
@@ -3934,7 +4035,8 @@ SH
   GIT_COMMITTER_DATE="2000-01-01T00:00:00Z" GIT_AUTHOR_DATE="2000-01-01T00:00:00Z" gitc -C "$rs" commit -q -m "late code"
   git -C "$rs" push -q origin child 2>/dev/null
   out=$(rs_gs)
-  check "a non-bookkeeping commit after the mapped range end is STALE by git, not by dates" 3 "$(gc_has '^(spec|tests|code): .*STALE, 2 commits after the approval' "$out")"
+  check "a non-bookkeeping commit after the mapped range end is STALE by git, not by dates (the code gate only, FR2)" 1 "$(gc_has '^code: .*STALE, 2 commits after the approval' "$out")"
+  check "a later commit does not make the carried spec and tests approvals STALE (FR2)" 2 "$(gc_has '^(spec|tests): .*carried by the Restack comment$' "$out")"
   git -C "$rs" reset -q --hard HEAD~2
   git -C "$rs" push -q -f origin child 2>/dev/null
 
