@@ -226,12 +226,14 @@ if [ "$gate" = tests ]; then
     chain_a=("${rev_a[@]}")
     chain_b=("${rev_b[@]}")
   fi
+  # S..first link is checked also when superseded requests left one link (FR1, F13).
+  if [ "$union_n" -ge 1 ] && [ "${#cand_b[@]}" -ge 2 ] && [ -n "$s_full" ] && [ "${chain_a[0]}" != "$s_full" ] && gap_has_tests "$s_full" "${chain_a[0]}"; then
+    union_bad="gap in the chain: test files change between the last approval end ${s_full:0:7} and the first request start ${chain_a[0]:0:7}"
+    union_s=${chain_a[0]}
+  fi
   if [ "$union_n" -ge 2 ]; then
     union_s=${chain_a[0]}
     span_a=$union_s
-    if [ -n "$s_full" ] && [ "$union_s" != "$s_full" ] && gap_has_tests "$s_full" "$union_s"; then
-      union_bad="gap in the chain: test files change between the last approval end ${s_full:0:7} and the first request start ${union_s:0:7}"
-    fi
     if [ "${chain_b[union_n - 1]}" != "$head" ]; then
       union_bad="the chain does not end at the pushed head ${head:0:7}"
     fi
@@ -515,6 +517,9 @@ if [ "$gate" = tests ] && [ "$ws_only" = 0 ]; then
   if [ "$range_ok" = 1 ] && [ -n "$span_a" ]; then
     changed_tests=$(git diff --diff-filter=MDT --name-only --no-renames "$span_a" "$range_end" -- backend/src/test/ | head -n 3 | tr '\n' ' ')
   fi
+  if [ "$union_n" -eq 1 ] && [ -n "$union_bad" ]; then
+    fail "tests union ${union_s:0:7}..${head:0:7}: $union_bad"
+  fi
   if [ "$union_n" -ge 2 ]; then
     for rh in $reviewed_heads; do
       if ! git merge-base --is-ancestor "$union_s" "$rh" 2>/dev/null || ! git merge-base --is-ancestor "$rh" "$head" 2>/dev/null; then
@@ -576,7 +581,16 @@ if [ "$gate" = tests ] && [ "$ws_only" = 0 ]; then
       reapproval_bad="${reapproval_bad:+$reapproval_bad; }the report range ${report_range:-(none)} is not the request range $req_a..$req_b"
     fi
     if [ -n "$span_a" ]; then
-      test_files=$(git diff --name-only --no-renames "$span_a" "$range_end")
+      # A union takes the files of each link's own diff: a gap between links may hold production commits (FR1).
+      if [ "$union_n" -ge 2 ]; then
+        test_files=""
+        for ((ci = 0; ci < union_n; ci++)); do
+          test_files+=$(git diff --name-only --no-renames "${chain_a[ci]}" "${chain_b[ci]}")$'\n'
+        done
+      else
+        test_files=$(git diff --name-only --no-renames "$span_a" "$range_end")
+      fi
+      test_files=$(printf '%s\n' "$test_files" | grep -v '^$' || true)
       outside=$(printf '%s\n' "$test_files" | grep -vE "^(backend/src/test/|$TICKS_AND_REPORTS|${TESTS_RANGE_EXTRA//CHANGE/$change})" | grep -v '^$' | head -n 3 | tr '\n' ' ' || true)
       if [ -z "$test_files" ]; then
         reapproval_bad="${reapproval_bad:+$reapproval_bad; }the request range has no changed file"
