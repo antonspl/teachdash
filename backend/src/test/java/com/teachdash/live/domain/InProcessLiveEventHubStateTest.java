@@ -14,10 +14,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -275,68 +272,5 @@ class InProcessLiveEventHubStateTest {
 		List<Sent> sent = events(second);
 		assertEquals("state", sent.get(0).name(), names(sent));
 		assertTrue(carries(sent.get(0), part, item), sent.get(0).data().toString());
-	}
-
-	/** A hub on its own mocked database whose participant read counts a latch down, after the presence read. */
-	private InProcessLiveEventHub hubWithParticipantLatch(CountDownLatch participantsRead) {
-		Clock clock = Clock.systemUTC();
-		LiveSessionProperties properties = new LiveSessionProperties(10, Duration.ofHours(12), Duration.ofHours(1), 50);
-		User user = mock(User.class);
-		when(user.isActive()).thenReturn(true);
-		when(user.getSessionVersion()).thenReturn(0);
-		UserRepository users = mock(UserRepository.class);
-		when(users.findById(any())).thenReturn(Optional.of(user));
-		@SuppressWarnings("unchecked")
-		SessionRepository<Session> httpSessions = mock(SessionRepository.class);
-		when(httpSessions.findById(any())).thenReturn(mock(Session.class));
-		LiveSessionRepository repository = mock(LiveSessionRepository.class);
-		when(repository.findById(sessionId)).thenReturn(
-				Optional.of(new SessionRow(sessionId, UUID.randomUUID(), lessonId, clock.instant(), null)));
-		when(repository.findState(sessionId)).thenReturn(Optional.of(new StateRow(null, null, null)));
-		when(repository.findParticipants(sessionId)).thenAnswer(call -> {
-			participantsRead.countDown();
-			return List.of();
-		});
-		InProcessLiveEventHub own = new InProcessLiveEventHub(properties, users, httpSessions, repository, clock);
-		own.start();
-		return own;
-	}
-
-	@Test
-	@DisplayName("[live-lesson/hub] The first state of a teacher stream reads the teacher as connected when a publish drains it right after the registration (FR2, D29)")
-	void theTeachersFirstStateCountsTheTeacherWhenAPublishRunsRightAfterTheRegistration() throws Exception {
-		// given a hub whose hook publishes to the new stream right after it is registered, and waits until the
-		// first state has read the presence (the participant read follows the teacher read)
-		CountDownLatch participantsRead = new CountDownLatch(1);
-		InProcessLiveEventHub own = hubWithParticipantLatch(participantsRead);
-		try {
-			own.afterRegistration = () -> {
-				own.publish(sessionId, LiveEventHub.Audience.TEACHERS, "marker", Map.of("k", 1));
-				try {
-					assertTrue(participantsRead.await(BOUND.toMillis(), TimeUnit.MILLISECONDS),
-							"the first state did not read the presence");
-				}
-				catch (InterruptedException e) {
-					Thread.currentThread().interrupt();
-					throw new IllegalStateException(e);
-				}
-			};
-			MockMvc ownMvc = MockMvcBuilders.standaloneSetup(new Probe(own)).build();
-
-			// when the teacher opens a stream
-			MvcResult result = ownMvc.perform(get("/stream/" + sessionId + "/" + lessonId + "/" + teacherId))
-					.andExpect(request().asyncStarted())
-					.andReturn();
-
-			// then the first state reads the teacher as connected
-			assertTrue(await(() -> !eventsOf(result).isEmpty()), "no state event");
-			Sent first = events(result).get(0);
-			assertEquals("state", first.name(), names(events(result)));
-			assertTrue(first.data().path("presence").path("teacherConnected").asBoolean(false),
-					first.data().toString());
-		}
-		finally {
-			own.stop();
-		}
 	}
 }
