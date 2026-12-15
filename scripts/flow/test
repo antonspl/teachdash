@@ -618,6 +618,15 @@ check "state_set flattens newlines" "line one line two" "$(state_get "$sf" 7 gat
 state_set "$work/new/state.md" 5 state active
 check "state_set creates the file" active "$(state_get "$work/new/state.md" 5 state)"
 check "state_set keeps three blocks apart" 3 "$(grep -c '^issue: ' "$sf")"
+# F23: a failed replace keeps the state file whole and names the temp file that holds the new text.
+sf_before=$(cat "$sf")
+sf_err=$( (mv() { return 1; }; state_set "$sf" 1 state broken) 2>&1 || true)
+check "state_set F23: a failed replace leaves the state file untouched" "$sf_before" "$(cat "$sf")"
+sf_tmp=$(printf '%s\n' "$sf_err" | sed -n 's/.*the new text is in //p')
+sf_next=0
+case $sf_tmp in "$sf".*) sf_next=1 ;; esac
+check "state_set F23: a failed replace names the temp file next to the state file, which holds the new text" "1 1" "$sf_next $(grep -c 'state: broken' "$sf_tmp" 2>/dev/null || echo 0)"
+rm -f "$sf_tmp"
 (state_set "$sf" 1 "bad key" x) 2>/dev/null
 check "state_set rejects a bad key" 1 "$(state_get "$sf" 1 'bad key' >/dev/null; echo $?)"
 
@@ -1317,9 +1326,9 @@ rc=0" "$out"
   # H9: the state write is the last step; a failure after the comment and the tick says so.
   ga_reset
   gc_report spec-critic 1 "$(gc_head)" 'F1 (low, issue) fine' "$gc_src"
-  chmod 444 "$gc_state"
+  chmod 555 "$(dirname "$gc_state")"
   out=$(ga_run spec "$rep/spec-critic-1.md")
-  chmod 644 "$gc_state"
+  chmod 755 "$(dirname "$gc_state")"
   check "gate-approve H9: a failed state write exits non-zero" 1 "$(gc_has 'rc=1$' "$out")"
   check "gate-approve H9: says the PR is approved and ticked and gives the entry" 1 "$(gc_has 'approved and ticked, but the state file was not updated: add the approved entry by hand: spec: approved ' "$out")"
   check "gate-approve H9: the comment was posted and the box ticked" "edit 1" "$(cat "$gc_fix/posted.log" | tr '\n' ' ' | sed 's/^.*approved by the main agent[^)]*) *//; s/ $//') $(ga_body | grep -c '^- \[x\] Spec')"
@@ -2800,10 +2809,25 @@ rc=0" "$out"
   check "FR9: a reindented line that holds a string literal is not whitespace only" 0 "$(gc_has 'whitespace only' "$out")"
   out=$(o25_ws $'class LitTest {\n  void a() {\n    char c = \'a\';\n  }\n}\n' $'class LitTest {\n  void a() {\n      char c = \'a\';\n  }\n}\n')
   check "FR9: a reindented line that holds a character literal is not whitespace only" 0 "$(gc_has 'whitespace only' "$out")"
-  out=$(o25_ws $'class LitTest {\n  String s = """\n    hello\n    world""";\n}\n' $'class LitTest {\n  String s = """\n      hello\n      world""";\n}\n')
+  # F20: only the inner line changes, and it holds no quote, so only the text-block guard refuses it.
+  out=$(o25_ws $'class LitTest {\n  String s = """\n    hello\n    world""";\n}\n' $'class LitTest {\n  String s = """\n      hello\n    world""";\n}\n')
   check "FR9: a reindented text block is not whitespace only" 0 "$(gc_has 'whitespace only' "$out")"
   out=$(o25_ws "$o25_lit_a" $'class LitTest {\n    void a() {\n    assertEquals("hello world", x);\n  }\n}\n')
   check "FR9: a literal elsewhere in the file does not stop a plain reindent" 1 "$(gc_has '^CHECK diff [0-9a-f]+\.\.[0-9a-f]+ \(whitespace only\)' "$out")"
+  # F16: changed lines that look like diff headers (`--- ` and `+++ `) are content, not headers.
+  out=$(o25_ws $'class LitTest {\n-- i; ++ k; assertEquals("hello, world", x);\n}\n' $'class LitTest {\n-- i;\n++ k; assertEquals("hello,world", x);\n}\n')
+  check "F16: changed lines that start like diff headers are checked for literals" 0 "$(gc_has 'whitespace only' "$out")"
+  check "F16: the literal change needs a report" 1 "$(gc_has 'FAIL no report of reviewer' "$out")"
+  # F17: a lone CR ends a Java line, so joining it into a // comment changes the code.
+  out=$(o25_ws $'class LitTest {\n  void a() { run(); // note\rassertTrue(ok); }\n}\n' $'class LitTest {\n  void a() { run(); // note assertTrue(ok); }\n}\n')
+  check "F17: a lone CR replaced by a space is not whitespace only" 0 "$(gc_has 'whitespace only' "$out")"
+  check "F17: the lone CR change needs a report" 1 "$(gc_has 'FAIL no report of reviewer' "$out")"
+  out=$(o25_ws $'class LitTest {\n  void a() {\n    run();\n  }\n}\n' $'class LitTest {\r\n  void a() {\r\n    run();\r\n  }\r\n}\r\n')
+  check "F17: a CRLF conversion is still whitespace only" 1 "$(gc_has '^CHECK diff [0-9a-f]+\.\.[0-9a-f]+ \(whitespace only\)' "$out")"
+  # F19: a unicode escape can spell the quote, so a changed line with one is not whitespace only.
+  out=$(o25_ws $'class LitTest {\n  String s = \\u0022a ,b\\u0022;\n}\n' $'class LitTest {\n  String s = \\u0022a,b\\u0022;\n}\n')
+  check "F19: a changed line with a unicode escape is not whitespace only" 0 "$(gc_has 'whitespace only' "$out")"
+  check "F19: the unicode escape change needs a report" 1 "$(gc_has 'FAIL no report of reviewer' "$out")"
 
   # FR10: a real test change, then a formatting commit, with only the formatting commit requested.
   wf_reset
@@ -2827,7 +2851,24 @@ rc=0" "$out"
   gc_report reviewer 1 "$(wf_range "$o25_p" "$o25_t")" 'Red: 1 failing, all new' "$gc_src"
   out=$(gc_run tests "$rep/reviewer-1.md")
   check "H2: a test change between S and a single request is refused" 1 "$(gc_has 'FAIL tests union .*gap in the chain: test files change between the last approval end' "$out")"
-  # FR10: with no earlier approval the whitespace-only range starts at the merge-base with the PR base.
+  # F21: a first link that starts on a side branch (neither before nor after S) is refused; its test change is in no range.
+  wf_reset
+  f21_b=$(git -C "$gc" rev-parse "$wf_s0^")
+  git -C "$gc" checkout -q --detach "$f21_b"
+  mkdir -p "$gc/backend/src/test"
+  echo 'class SideTest {}' >"$gc/backend/src/test/SideTest.java"
+  git -C "$gc" add -f backend/src/test/SideTest.java
+  gitc -C "$gc" commit -q -m "side test change"
+  f21_y=$(wf_h)
+  git -C "$gc" checkout -q chg
+  gitc -C "$gc" merge -q --no-ff --no-edit "$f21_y"
+  git -C "$gc" push -q origin chg 2>/dev/null
+  wf_requests "$(wf_range "$f21_y" "$(wf_h)")"
+  gc_report reviewer 1 "$(wf_range "$f21_y" "$(wf_h)")" 'Red: 1 failing, all new' "$gc_src"
+  out=$(gc_run tests "$rep/reviewer-1.md")
+  check "F21: a first link start that is neither before nor after S is refused" 1 "$(gc_has 'FAIL tests union .*is neither before nor after the last approval end' "$out")"
+  check "F21: the gate does not pass" 0 "$(gc_has 'gate-check tests: PASSED' "$out")"
+  # FR10, F18: with no logged approval there is no whitespace-only path, also for a range at the merge-base.
   wf_reset
   git -C "$gc" push -q origin "$wf_s0:refs/heads/main" 2>/dev/null
   printf '%s\n' 'change: chg' 'issue: 7' 'gates: spec tests code' "delegation: $gc_deleg" >"$gc_state"
@@ -2843,7 +2884,8 @@ rc=0" "$out"
   git -C "$gc" push -q origin "$o25_x1:refs/heads/main" 2>/dev/null
   wf_requests "$(wf_range "$o25_x1" "$(wf_h)")"
   out=$(gc_run tests)
-  check "FR10: with no approval the range that starts at the merge-base is whitespace only" 1 "$(gc_has "^CHECK diff ${o25_x1:0:7}\\.\\.$(wf_h | cut -c1-7) \\(whitespace only\\)" "$out")"
+  check "F18: with no logged approval a range that starts at the merge-base is not whitespace only" 0 "$(gc_has 'whitespace only' "$out")"
+  check "F18: with no logged approval the range takes the reviewed path and needs a report" 1 "$(gc_has 'FAIL no report of reviewer' "$out")"
   git -C "$gc" push -q -f origin "$gc_base:refs/heads/main" 2>/dev/null
 
   # H1: a production file moved into a bookkeeping folder is not bookkeeping.
@@ -3842,6 +3884,8 @@ case "$*" in
     [ ! -f "$RS_FIX/fail-edit" ] || { rm -f "$RS_FIX/fail-edit"; exit 1; }
     case "$*" in *"--base parent"*) [ ! -f "$RS_FIX/fail-restore" ] || exit 1 ;; esac
     echo "$*" >>"$RS_FIX/edits.log"
+    fail_after=0
+    [ ! -f "$RS_FIX/fail-after-edit" ] || { rm -f "$RS_FIX/fail-after-edit"; fail_after=1; }
     new_base=main
     prev=
     for arg in "$@"; do
@@ -3849,6 +3893,7 @@ case "$*" in
       prev=$arg
     done
     jq --arg b "$new_base" '.baseRefName = $b' "$RS_FIX/pr.json" >"$RS_FIX/pr.tmp" && mv "$RS_FIX/pr.tmp" "$RS_FIX/pr.json"
+    [ "$fail_after" = 0 ] || exit 1
     ;;
   "pr view"*) jq '. + {baseRefName: (.baseRefName // "main")}' "$RS_FIX/pr.json" | jq -r "$filter" ;;
   "api --paginate repos/{owner}/{repo}/commits/"*) jq -r "$filter" "$RS_FIX/pulls.json" ;;
@@ -4069,8 +4114,15 @@ SH
   rs_setup editfail
   : >"$rs_fix/fail-edit"
   check "restack failed pr edit (before the push): exit" 1 "$(rs_run "$rs_pold")"
-  check "restack failed pr edit (before the push): reset, nothing pushed or posted" "$RS_UNTOUCHED" "$(rs_untouched)"
+  # F22: the retarget flag is set before the call, so the base is restored after a failed call too: 1 edit (the restore).
+  check "restack failed pr edit (before the push): reset, nothing pushed or posted, the base restored (1 edit)" "${RS_UNTOUCHED/ 0 0 old/ 0 1 old}" "$(rs_untouched)"
   check "restack failed pr edit (before the push): re-run finishes with one push and one comment" "0 1 1" "$(rs_run "$rs_pold") $(rs_count . push.log) $(rs_count 'Restack:' posted.log)"
+
+  # F22: the retarget is applied by GitHub but reported as failed: the base is restored, nothing pushed.
+  rs_setup editapplied
+  : >"$rs_fix/fail-after-edit"
+  check "restack F22: an applied but failed retarget: exit" 1 "$(rs_run "$rs_pold")"
+  check "restack F22: an applied but failed retarget: the base is restored, the branch reset, nothing pushed" "pr edit 8 --base main|pr edit 8 --base parent|parent old 0" "$(paste -sd'|' "$rs_fix/edits.log")|$(jq -r .baseRefName "$rs_fix/pr.json") $([ "$(rs_head)" = "$rs_c2" ] && echo old || echo moved) $(rs_count . push.log)"
 
   # FR4: no CI run for the new head: everything is done, exit 1 with the next step, the wait is bounded.
   rs_setup norun
