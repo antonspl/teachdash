@@ -165,7 +165,7 @@ if [ -f "$resume" ]; then
       if gh pr edit "$pr" --base "$r_base" >/dev/null 2>&1; then
         base_note="; the PR base is restored to $r_base"
       else
-        die "the earlier run stopped before the push; reset to ${r_old:0:7}, but restoring the PR base failed: the base of PR #$pr is still main. Run: gh pr edit $pr --base $r_base (the resume file is kept; restack $arg again also tries it)"
+        die "the earlier run stopped before the push; reset to ${r_old:0:7}, but restoring the PR base failed: the base of PR #$pr may still be main. Run: gh pr edit $pr --base $r_base (the resume file is kept; restack $arg again also tries it)"
       fi
     fi
     rm -f "$resume"
@@ -200,8 +200,8 @@ reset_to_old() {
   git reset -q --hard "$old"
   rm -f "$resume"
 }
-# retargeted=1 after the PR was moved to main by this run: a failure known to be before the push
-# gives the original base back (FR11).
+# retargeted=1 is set before the move to main is called (F22), so a failure known to be before the
+# push gives the original base back even when the call failed after it was applied (FR11).
 retargeted=0
 orig_base=$pr_base
 fail_reset() {
@@ -212,7 +212,7 @@ fail_reset() {
     if gh pr edit "$pr" --base "$orig_base" >/dev/null 2>&1; then
       note="; the PR base is restored to $orig_base"
     else
-      die "$1; reset to ${old:0:7}, nothing pushed; restoring the PR base failed: the base of PR #$pr is still main. Run: gh pr edit $pr --base $orig_base"
+      die "$1; reset to ${old:0:7}, nothing pushed; restoring the PR base failed: the base of PR #$pr may still be main. Run: gh pr edit $pr --base $orig_base"
     fi
   fi
   die "$1; reset to ${old:0:7}, nothing pushed$note"

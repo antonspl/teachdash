@@ -143,7 +143,8 @@ whitespace_only() {
   while IFS=$'\t' read -r st f; do
     [ "$st" = M ] || return 1
     [[ $f =~ ^backend/src/test/.*\.java$ ]] || return 1
-    if git show "$a:$f" "$b:$f" | LC_ALL=C grep -aF '"""' >/dev/null; then return 1; fi
+    # A unicode escape on an unchanged line can open a text block (F25).
+    if git show "$a:$f" "$b:$f" | LC_ALL=C grep -aF -e '"""' -e '\u' >/dev/null; then return 1; fi
     # Java ends a line at a lone CR too, which the comment check below does not split on (F17).
     if git show "$a:$f" "$b:$f" | LC_ALL=C sed $'s/\r$//' | LC_ALL=C grep -a $'\r' >/dev/null; then return 1; fi
     cmp -s <(git show "$a:$f" | ws_norm) <(git show "$b:$f" | ws_norm) || return 1
