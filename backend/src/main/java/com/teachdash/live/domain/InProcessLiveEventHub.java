@@ -2,7 +2,12 @@ package com.teachdash.live.domain;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -16,6 +21,7 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
@@ -68,6 +74,15 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	private final AtomicBoolean stopped = new AtomicBoolean();
 
+	/** Guards {@link #presence}; separate from the monitors of {@link LastSent}, and never held across a database call. */
+	private final Object presenceLock = new Object();
+
+	private final Map<PresenceKey, Presence> presence = new HashMap<>();
+
+	/** The default only serves tests that build the hub by hand; the property always wins in the application. */
+	@Value("${teachdash.live.presence-grace}")
+	private Duration presenceGrace = Duration.ofSeconds(10);
+
 	InProcessLiveEventHub(
 			LiveSessionProperties properties,
 			UserRepository users,
@@ -114,6 +129,9 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 				close(stream, CloseReason.HUB_STOPPED);
 			}
 		}
+		synchronized (presenceLock) {
+			presence.clear();
+		}
 		log.info("Live event hub stopped");
 	}
 
@@ -146,6 +164,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			if (opened.released.get()) {
 				removeEntry(opened);
 			}
+			connectPresence(opened);
 			drain(opened);
 			if (stopped.get()) {
 				close(opened, CloseReason.HUB_STOPPED);
@@ -167,7 +186,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	@Override
 	public void publish(UUID sessionId, Audience audience, String type, Object payload) {
 		for (Stream stream : streams.getOrDefault(sessionId, List.of())) {
-			if (audience == Audience.ALL || !stream.request.student()) {
+			if (audience == Audience.ALL || (audience == Audience.STUDENTS) == stream.request.student()) {
 				submit(stream, () -> write(stream, SseEmitter.event()
 						.name(type)
 						.data(payload, MediaType.APPLICATION_JSON)));
@@ -295,6 +314,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	public void sessionEnded(UUID sessionId, Instant endedAt) {
 		List<Stream> open = streams.getOrDefault(sessionId, List.of());
 		log.info("Live session {} ended, {} streams", sessionId, open.size());
+		dropPresence(sessionId);
 		for (Stream stream : open) {
 			submit(stream, () -> sendEnded(stream, endedAt));
 		}
@@ -337,6 +357,8 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		if (!stream.released.compareAndSet(false, true)) {
 			return;
 		}
+		// Before the slot count drops, so a reader that sees the count at 0 finds offlineSince already set.
+		disconnectPresence(stream, reason);
 		unreserve(stream.request.userId());
 		removeEntry(stream);
 		log.info("Live stream closed for session {}, user {}, reason {}", stream.request.sessionId(),
@@ -403,6 +425,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	/** Writes the ended event at most once per stream, then closes it. */
 	private void sendEnded(Stream stream, Instant endedAt) {
+		dropPresence(stream.request.sessionId());
 		if (stream.ended.compareAndSet(false, true)) {
 			write(stream, SseEmitter.event()
 					.name("ended")
@@ -434,6 +457,12 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	}
 
 	private void tick() {
+		try {
+			presenceTick();
+		}
+		catch (Exception e) {
+			log.warn("Live presence check failed: {}", e.getClass().getSimpleName());
+		}
 		for (List<Stream> open : streams.values()) {
 			for (Stream stream : open) {
 				if (stream.ticking.compareAndSet(false, true)) {
@@ -512,6 +541,156 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	private record Close() implements Decision {
 	}
 
+	/** Counts the stream; the first stream of a user in a session, with no grace pending, announces the connect. */
+	private void connectPresence(Stream stream) {
+		StreamRequest request = stream.request;
+		synchronized (presenceLock) {
+			if (stream.released.get() || stopped.get()) {
+				return;
+			}
+			PresenceKey key = new PresenceKey(request.sessionId(), request.userId());
+			Presence current = presence.get(key);
+			boolean first = current == null;
+			if (first) {
+				current = new Presence(request.student());
+				presence.put(key, current);
+			}
+			current.offlineSince = null;
+			current.count++;
+			stream.presenceCounted = true;
+			if (first) {
+				announce(key, current.student, true);
+				log.info("Live presence connected for session {}, user {}", key.sessionId(), key.userId());
+			}
+		}
+	}
+
+	/** Called from release before the slot count drops; the last stream starts the grace unless the hub or session ends. */
+	private void disconnectPresence(Stream stream, CloseReason reason) {
+		StreamRequest request = stream.request;
+		synchronized (presenceLock) {
+			if (!stream.presenceCounted) {
+				return;
+			}
+			stream.presenceCounted = false;
+			PresenceKey key = new PresenceKey(request.sessionId(), request.userId());
+			Presence current = presence.get(key);
+			if (current == null) {
+				return;
+			}
+			current.count--;
+			if (current.count > 0) {
+				return;
+			}
+			current.count = 0;
+			if (reason == CloseReason.HUB_STOPPED || reason == CloseReason.SESSION_ENDED) {
+				presence.remove(key);
+			}
+			else {
+				current.offlineSince = clock.instant();
+				log.info("Live presence grace started for session {}, user {}", key.sessionId(), key.userId());
+			}
+		}
+	}
+
+	/** Drops the entries of a session, with no event. */
+	private void dropPresence(UUID sessionId) {
+		synchronized (presenceLock) {
+			presence.keySet().removeIf(key -> key.sessionId().equals(sessionId));
+		}
+	}
+
+	private void announce(PresenceKey key, boolean student, boolean connected) {
+		if (student) {
+			publish(key.sessionId(), Audience.TEACHERS, "presence-changed",
+					new LiveStudentPresence(key.userId(), connected));
+		}
+		else {
+			publish(key.sessionId(), Audience.STUDENTS, "presence-changed", new LiveTeacherPresence(connected));
+		}
+	}
+
+	/**
+	 * Sends the disconnect of every user whose grace has passed, and drops the entries of sessions that have no open
+	 * stream and have ended, expired or been deleted: tick() visits only sessions that still have streams.
+	 */
+	private void presenceTick() {
+		if (stopped.get()) {
+			return;
+		}
+		Instant now = clock.instant();
+		Map<PresenceKey, Presence> due = new HashMap<>();
+		Set<UUID> idleSessions = new HashSet<>();
+		synchronized (presenceLock) {
+			presence.forEach((key, entry) -> {
+				if (entry.count > 0 || entry.offlineSince == null) {
+					return;
+				}
+				if (!entry.offlineSince.plus(presenceGrace).isAfter(now)) {
+					due.put(key, entry);
+				}
+				if (!streams.containsKey(key.sessionId())) {
+					idleSessions.add(key.sessionId());
+				}
+			});
+		}
+		for (UUID sessionId : idleSessions) {
+			try {
+				SessionRow session = liveSessions.findById(sessionId).orElse(null);
+				if (session == null || endedAt(session, now) != null) {
+					dropPresence(sessionId);
+				}
+			}
+			catch (RuntimeException e) {
+				log.warn("Live presence sweep failed for session {}: {}", sessionId, e.getClass().getSimpleName());
+			}
+		}
+		Map<PresenceKey, Boolean> announced = new HashMap<>();
+		for (PresenceKey key : due.keySet()) {
+			try {
+				announced.put(key, !due.get(key).student || liveSessions.isParticipant(key.sessionId(), key.userId()));
+			}
+			catch (RuntimeException e) {
+				log.warn("Live presence check failed for session {}: {}", key.sessionId(),
+						e.getClass().getSimpleName());
+			}
+		}
+		synchronized (presenceLock) {
+			for (Map.Entry<PresenceKey, Boolean> checked : announced.entrySet()) {
+				PresenceKey key = checked.getKey();
+				Presence entry = presence.get(key);
+				if (entry != due.get(key) || entry.count > 0 || entry.offlineSince == null
+						|| entry.offlineSince.plus(presenceGrace).isAfter(now)) {
+					continue;
+				}
+				presence.remove(key);
+				if (checked.getValue()) {
+					announce(key, entry.student, false);
+					log.info("Live presence disconnected for session {}, user {}", key.sessionId(), key.userId());
+				}
+			}
+		}
+	}
+
+	private record PresenceKey(
+			UUID sessionId,
+			UUID userId) {
+	}
+
+	/** One user of one session: open streams, or the time the last one closed while the grace runs. */
+	private static final class Presence {
+
+		final boolean student;
+
+		int count;
+
+		Instant offlineSince;
+
+		Presence(boolean student) {
+			this.student = student;
+		}
+	}
+
 	/** Why a stream was released, logged once per stream. */
 	private enum CloseReason {
 		SESSION_ENDED, TICK_REVOKED, WRITE_FAILED, QUEUE_OVERFLOW, HUB_STOPPED, OPEN_FAILED, FIRST_STATE_FAILED,
@@ -547,6 +726,9 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		final AtomicBoolean ended = new AtomicBoolean();
 
 		volatile boolean timedOut;
+
+		/** Set and cleared under the presence lock: whether this stream is in its user's open count. */
+		boolean presenceCounted;
 
 		/** Set while a check of this stream runs, so a stalled client is not checked twice at once. */
 		final AtomicBoolean ticking = new AtomicBoolean();
