@@ -342,6 +342,15 @@ function ItemForm({
         active === saveStarted.current
       ) {
         invalid.focus()
+        // A control already in the window is not scrolled by `focus()`, so its message list can
+        // sit under the sticky footer: the first message is brought clear of it (R10-S9).
+        const listId = invalid
+          .getAttribute('aria-describedby')
+          ?.split(' ')
+          .find((id) => document.getElementById(id)?.tagName === 'UL')
+        document
+          .getElementById(listId ?? '')
+          ?.firstElementChild?.scrollIntoView({ block: 'nearest' })
       }
     }
     // The Editor shows fewer controls than the payload keys it was given (R7-S13, R7-S14): the
