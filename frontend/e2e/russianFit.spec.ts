@@ -6,9 +6,20 @@ import {
   fillLoginForm,
   loginAsAdminInUi,
   pageOf,
+  tabKey,
 } from './accounts'
 import { holdRequest } from './hold'
-import { settle } from './layout'
+import { settle, stableBox } from './layout'
+import {
+  expectNoSideScroll,
+  expectTabbedInputsClearOfTabBar,
+  gapSegment,
+  lessonUrl,
+  longLesson,
+  putAnswer,
+  seedStudent,
+  textSegment,
+} from './studentSetup'
 
 // The courses list (a GET with a query) and a create (a POST without one) share a handler.
 const coursesRoute = (url: URL) => url.pathname === '/api/teacher/courses'
@@ -1237,3 +1248,129 @@ test('[web-content-items/R11-S7] The Russian gap-fill row «Пропуски» f
   ).toHaveText(ru.items.types.gapFill.full)
   await expectFits(page, 'gap-fill editor view')
 })
+
+for (const width of [360, 320]) {
+  test(`[web-student-content/R3-S12] The long lesson page fits ${width} px in Russian`, async ({
+    page,
+    playwright,
+    baseURL,
+    browserName,
+  }) => {
+    await page.setViewportSize({ width, height: 800 })
+    const seed = await seedStudent(
+      page,
+      playwright,
+      baseURL,
+      [longLesson('Ы')],
+      { instructionLanguage: 'ru', courseTitle: 'Английский B1' },
+    )
+    await page.goto(lessonUrl(seed))
+    await useRussian(page)
+    const inputs = page.getByRole('textbox', {
+      name: new RegExp(
+        `^${ru.items.gapFill.gapLabel.replace('{{number}}', '\\d+')}$`,
+      ),
+    })
+    await expect(inputs).toHaveCount(25)
+    await expectFits(page, `${width}`)
+
+    // the titles and the long word wrap inside the screen and are not clipped
+    for (const heading of [
+      page.getByRole('heading', { level: 1 }),
+      page.getByRole('heading', { level: 2 }),
+    ]) {
+      const box = await stableBox(heading)
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(width)
+      expect(
+        await heading.evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBeLessThanOrEqual(0)
+    }
+    expect(
+      await page
+        .getByText('Ы'.repeat(500), { exact: false })
+        .last()
+        .evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(0)
+
+    // the title bar shows the back button and the parent line «Английский B1»
+    await expect(page.locator('[data-frame-back]')).toBeVisible()
+    await expect(
+      page.locator('main p').filter({ hasText: 'Английский B1' }).first(),
+    ).toHaveText('Английский B1')
+
+    // a focused input is not hidden by the tab bar
+    await expectTabbedInputsClearOfTabBar(
+      page,
+      inputs,
+      tabKey(browserName),
+      ru.rail.label,
+      width,
+    )
+    await expectNoSideScroll(page, `${width} focused`)
+  })
+
+  test(`[web-student-content/R5-S7] A Russian result of 25 wrong gaps fits ${width} px`, async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width, height: 800 })
+    // 25 gaps, each with one accepted answer of 20 characters
+    const lesson = longLesson('Ы', (index) => [
+      `${'п'.repeat(18)}${String(index).padStart(2, '0')}`,
+    ])
+    lesson.parts[0].items[0].payload = {
+      segments: Array.from({ length: 25 }, (_, index) => [
+        gapSegment(`${'п'.repeat(18)}${String(index + 1).padStart(2, '0')}`),
+        textSegment(' слово '),
+      ]).flat(),
+    }
+    lesson.title = 'Урок'
+    lesson.parts[0].title = 'Практика'
+    const seed = await seedStudent(page, playwright, baseURL, [lesson], {
+      instructionLanguage: 'ru',
+      courseTitle: 'Английский B1',
+    })
+    await putAnswer(
+      page,
+      seed,
+      0,
+      seed.lessons[0].itemIds[0],
+      Array.from({ length: 25 }, () => 'неверный-ответ-пропуска'),
+    )
+    await page.goto(lessonUrl(seed))
+    await useRussian(page)
+    const rows = page
+      .getByRole('list', { name: ru.items.gapFill.result.perGap })
+      .getByRole('listitem')
+    await expect(rows).toHaveCount(25)
+    await expectFits(page, `${width}`)
+
+    // the item result wraps whole and the labels, answers and right answers are not clipped
+    await expect(
+      page.locator('form p > span').filter({ hasText: /^Неверно$/ }),
+    ).toBeVisible()
+    await expect(rows.first()).toContainText('Пропуск 1')
+    await expect(rows.first()).toContainText('неверный-ответ-пропуска')
+    await expect(rows.last()).toContainText(
+      `Правильный ответ: ${'п'.repeat(18)}25`,
+    )
+    for (const row of await rows.all()) {
+      const box = await stableBox(row)
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(width)
+      expect(
+        await row.evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBeLessThanOrEqual(0)
+    }
+    // no row of the result is a tab stop
+    expect(
+      await page
+        .locator('form ol')
+        .locator('a, button, input, [tabindex]')
+        .count(),
+    ).toBe(0)
+    await expectNoSideScroll(page, `${width}`)
+  })
+}
