@@ -248,6 +248,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 			HttpHeaders headers,
 			HttpStatusCode status,
 			WebRequest request) {
+		if (status.value() == 500) {
+			log.error("Unhandled exception", ex);
+			return ResponseEntity.status(status)
+					.headers(headers)
+					.body(problem(status, "INTERNAL_ERROR"));
+		}
 		ResponseEntity<Object> response = super.handleExceptionInternal(ex, body, headers, status, request);
 		if (response != null && response.getBody() instanceof ProblemDetail problem && !hasCode(problem)) {
 			HttpStatus resolved = HttpStatus.resolve(status.value());
