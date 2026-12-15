@@ -85,6 +85,11 @@ export type EditorView =
       // Counts the times the draft was set back to the saved version (a confirmed Discard,
       // "Load saved version"): the preview then shows the draft at once, not after the pause.
       resets?: number
+      // A local draft that no request has created yet (web-content-items R15): `item` is its
+      // synthetic stand-in. Its head shows the type's name and no "Up", "Down" or "Delete", its
+      // footer the note "Not saved yet", and its preview area a line instead of the box. The
+      // number tells one draft from the next (a replaced draft remounts the form).
+      draftNumber?: number
     }
 
 // The actions of the head: "Up" and "Down" move the item, "Delete" opens the page's dialog.
@@ -126,6 +131,7 @@ function EditorHead({
   actions,
   phone,
   headingRef,
+  draft,
 }: {
   item: Item
   partTitle: string
@@ -134,6 +140,8 @@ function EditorHead({
   actions: EditorActions
   phone: boolean
   headingRef?: Ref<HTMLHeadingElement>
+  // A draft: the position line names the part and there are no word buttons.
+  draft: boolean
 }) {
   const { t } = useTranslation()
   const entry = entryFor(item.type, use(ItemTypesContext))
@@ -187,15 +195,17 @@ function EditorHead({
             {heading}
           </h2>
           <p className={styles.position}>
-            {t('items.editor.position', {
-              position,
-              total,
-              part: partTitle,
-            })}
+            {draft
+              ? t('items.editor.positionDraft', { part: partTitle })
+              : t('items.editor.position', {
+                  position,
+                  total,
+                  part: partTitle,
+                })}
           </p>
         </div>
       </div>
-      {phone ? (
+      {draft ? null : phone ? (
         <>
           {deleteButton}
           <div className={styles.moves}>
@@ -257,10 +267,13 @@ function ItemForm({
   phone,
   actions,
   titleRef,
+  isDraft,
 }: {
   entry: AnyItemTypeEntry
   draft: EditorDraft
   lang: string
+  // The form of a local draft (no saved item yet).
+  isDraft: boolean
   saving: boolean
   errors?: SaveErrors
   conflict?: ConflictState
@@ -445,6 +458,7 @@ function ItemForm({
       </div>
       <EditorFooter
         unsaved={draft.unsaved}
+        draft={isDraft}
         editorBusy={busy}
         saving={saving}
         onDiscard={actions.onDiscard}
@@ -502,6 +516,32 @@ function ItemPreview({
   )
 }
 
+// What stands in the preview's place until a draft's first Save: the heading and a muted line,
+// with no box, since an empty box could pass for an input (web-content-items R15-S2). On
+// phones the type's full name stands above the heading as for a saved item (R8-S33).
+function DraftPreview({
+  entry,
+  phone,
+}: {
+  entry: AnyItemTypeEntry
+  phone: boolean
+}) {
+  const { t } = useTranslation()
+  return (
+    <div className={styles.preview}>
+      <div className={styles.previewHead}>
+        {phone ? (
+          <p className={styles.typeName}>{t(entry.names.full)}</p>
+        ) : null}
+        <h3 className={styles.previewHeading}>
+          {t('items.editor.preview.heading')}
+        </h3>
+      </div>
+      <p className={styles.muted}>{t('items.draft.preview')}</p>
+    </div>
+  )
+}
+
 // The third pane of the lesson page, from 64rem, and the phone editor view. One column at most
 // `--reading-width` wide, start-aligned: the head, then for a registered type the form (the
 // Title field, the type's Editor and the footer) and, after the form, "How students see it".
@@ -550,12 +590,18 @@ export function EditorPane({
               actions={actions}
               phone={phone}
               headingRef={headingRef}
+              draft={view.draftNumber !== undefined}
             />
             {notice}
           </div>
           {entry ? (
             <ItemForm
-              key={view.item.id}
+              key={
+                view.draftNumber === undefined
+                  ? view.item.id
+                  : `${view.item.id}:${view.draftNumber}`
+              }
+              isDraft={view.draftNumber !== undefined}
               entry={entry}
               draft={view.draft}
               lang={view.lang}
@@ -568,7 +614,9 @@ export function EditorPane({
               titleRef={titleRef}
             />
           ) : null}
-          {entry ? (
+          {entry && view.draftNumber !== undefined ? (
+            <DraftPreview entry={entry} phone={phone} />
+          ) : entry ? (
             <ItemPreview
               key={`${view.item.id}:${view.resets ?? 0}`}
               entry={entry}

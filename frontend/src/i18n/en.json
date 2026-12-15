@@ -482,6 +482,7 @@
       "skip": "Go to the item editor",
       "empty": "Select an item to open it here.",
       "position": "Item {{position}} of {{total}} in “{{part}}”",
+      "positionDraft": "New item in “{{part}}”",
       "back": "Back: {{lesson}}",
       "titleLabel": "Title (optional)",
       "titleErrors": {
@@ -528,6 +529,10 @@
       "cancel": "Keep item",
       "impact_one": "{{count, number}}\u00a0student loses access to this item, and the answers to it are deleted.",
       "impact_other": "{{count, number}}\u00a0students lose access to this item, and the answers to it are deleted."
+    },
+    "draft": {
+      "notSaved": "Not saved yet",
+      "preview": "Appears here after you save the item."
     },
     "created": "Item added.",
     "deleted": "Item deleted.",

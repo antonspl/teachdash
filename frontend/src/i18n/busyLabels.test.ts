@@ -192,3 +192,45 @@ test('[web-content-items/R8-S34] The new strings exist in both languages and the
     ).toEqual(['errors.ITEM_LIMIT_REACHED'])
   }
 })
+
+test('[web-content-items/R15-S8] The draft strings exist in both languages and the neighbouring texts stay', () => {
+  // given both bundles; when the three keys are read
+  const draftCopy: Record<string, [string, string]> = {
+    'items.draft.notSaved': ['Not saved yet', 'Ещё не сохранено'],
+    'items.draft.preview': [
+      'Appears here after you save the item.',
+      'Появится здесь после сохранения элемента.',
+    ],
+    'items.editor.positionDraft': [
+      'New item in “{{part}}”',
+      'Новый элемент в части «{{part}}»',
+    ],
+  }
+
+  // then each exists in both bundles with its text, and the Russian one writes ё as ё
+  for (const [key, [english, russian]] of Object.entries(draftCopy)) {
+    expect(enLeaves.get(key), `en ${key}`).toBe(english)
+    expect(ruLeaves.get(key), `ru ${key}`).toBe(russian)
+  }
+  expect(ruLeaves.get('items.draft.notSaved')).toContain('Ещё')
+  for (const key of Object.keys(draftCopy)) {
+    expect(ruLeaves.get(key), key).not.toContain('Еще')
+  }
+
+  // and the texts of the saved item keep their wording, and no other draft message is added
+  expect(enLeaves.get('items.created')).toBe('Item added.')
+  expect(ruLeaves.get('items.created')).toBe('Элемент добавлен.')
+  expect(enLeaves.get('items.editor.saved')).toBe('Changes saved.')
+  expect(ruLeaves.get('items.editor.saved')).toBe('Изменения сохранены.')
+  expect(enLeaves.get('errors.ITEM_LIMIT_REACHED')).toBe(
+    'You have reached the item limit for this part.',
+  )
+  expect(ruLeaves.get('errors.ITEM_LIMIT_REACHED')).toBe(
+    'Достигнут предел числа элементов в этой части.',
+  )
+  for (const bundle of [enLeaves, ruLeaves]) {
+    expect(
+      [...bundle.keys()].filter((key) => key.startsWith('items.draft.')),
+    ).toEqual(['items.draft.notSaved', 'items.draft.preview'])
+  }
+})

@@ -74,6 +74,11 @@
   overflow-wrap: anywhere;
 }
 
+/* A draft has no text yet: the words "Not saved yet" are muted, never colour alone. */
+.draftText {
+  color: var(--color-text-muted);
+}
+
 @media (hover: hover) {
   .row:hover:not([aria-current='true']) {
     background: var(--color-surface-sunken);

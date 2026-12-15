@@ -8,18 +8,25 @@ import {
   within,
 } from '@testing-library/react'
 import i18next from 'i18next'
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import {
   MemoryRouter,
   useLocation,
+  useNavigate,
   useNavigationType,
   type InitialEntry,
 } from 'react-router'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
 import { App } from '../App'
 import en from '../i18n/en.json'
 import ru from '../i18n/ru.json'
+import {
+  ItemTypesContext,
+  type AnyItemTypeEntry,
+  type EditorProps,
+} from '../items/registry'
+import { theoryEntry } from '../items/theory/entry'
 
 const fetchMock = vi.fn()
 const scrollIntoView = vi.fn()
@@ -68,6 +75,17 @@ function stubFocusVisible() {
       : matches.call(this, selector)
   })
 }
+
+beforeAll(() => {
+  i18next.addResources('en', 'translation', {
+    'test.stubReady.short': 'Ready',
+    'test.stubReady.full': 'Stub ready',
+    'test.stubReady.description': 'Starts with a payload.',
+    'test.stubDraft.short': 'Stub',
+    'test.stubDraft.full': 'Stub draft',
+    'test.stubDraft.description': 'Starts with no payload.',
+  })
+})
 
 beforeEach(() => {
   stubFocusVisible()
@@ -182,29 +200,43 @@ function held(answer: Route) {
 const seen: {
   location?: ReturnType<typeof useLocation>
   navigation?: string
+  navigate?: ReturnType<typeof useNavigate>
 } = {}
 function LocationProbe() {
   const location = useLocation()
   const navigation = useNavigationType()
+  const navigate = useNavigate()
   useEffect(() => {
+    seen.navigate = navigate
     seen.location = location
     seen.navigation = navigation
   })
   return null
 }
 
-function open(path: string, state?: unknown) {
+function open(
+  path: string,
+  state?: unknown,
+  registry?: readonly AnyItemTypeEntry[],
+) {
   const [pathname, query] = path.split('?')
   const entry: InitialEntry = {
     pathname,
     search: query === undefined ? '' : `?${query}`,
     state,
   }
-  return render(
+  const page: ReactNode = (
     <MemoryRouter initialEntries={[entry]}>
       <App />
       <LocationProbe />
-    </MemoryRouter>,
+    </MemoryRouter>
+  )
+  return render(
+    registry ? (
+      <ItemTypesContext value={registry}>{page}</ItemTypesContext>
+    ) : (
+      page
+    ),
   )
 }
 
@@ -2361,4 +2393,479 @@ test('[web-content-items/R14-S8] Both links read in Russian', async () => {
   const links = screen.getAllByRole('link', { name: ru.items.editor.skip })
   expect(links).toHaveLength(2)
   expect(ru.items.editor.skip).toBe('Перейти к редактору элемента')
+})
+
+// The test registry of web-content-items R15 (design.md decision 8): "Stub ready" starts with
+// a payload, "Stub draft" (short name "Stub") with none and gives a draft payload for its
+// Editor of one text input "Value". No entry of the application's registry is a draft type.
+type DraftPayload = { value: string }
+const draftLangs: string[] = []
+function DraftEditor({ payload, onChange }: EditorProps<DraftPayload>) {
+  return (
+    <label>
+      Value
+      <input
+        value={payload.value}
+        onChange={(event) => onChange({ value: event.target.value })}
+      />
+    </label>
+  )
+}
+function stubEntry(
+  code: string,
+  key: string,
+  starting: DraftPayload | null,
+): AnyItemTypeEntry {
+  return {
+    code,
+    names: {
+      short: `test.${key}.short`,
+      full: `test.${key}.full`,
+      description: `test.${key}.description`,
+    },
+    icon: 'tTheory',
+    initialPayload: () => starting,
+    ...(starting === null
+      ? {
+          draftPayload: (lang: string) => {
+            draftLangs.push(lang)
+            return { value: '' }
+          },
+        }
+      : {}),
+    outlineText: (payload: DraftPayload) => payload.value,
+    Editor: DraftEditor,
+    project: (payload: DraftPayload) => payload,
+    View: ({ content }: { content: DraftPayload }) => (
+      <p>{`Shown ${content.value}`}</p>
+    ),
+  } as AnyItemTypeEntry
+}
+const draftRegistry: readonly AnyItemTypeEntry[] = [
+  stubEntry('stub-ready', 'stubReady', { value: 'x' }),
+  stubEntry('stub-draft', 'stubDraft', null),
+  theoryEntry,
+]
+
+// The requests sent with a method other than GET, and every request sent.
+const writes = () =>
+  (fetchMock.mock.calls as [string, RequestInit | undefined][])
+    .filter(([, init]) => init?.method !== undefined && init.method !== 'GET')
+    .map(([url, init]) => `${init!.method} ${String(url).replace('/api/', '')}`)
+const requests = () => fetchMock.mock.calls.length
+
+// Answers every POST with `answer`, the rest as `backend` does.
+function answerPosts(answer: () => Response) {
+  const base = fetchMock.getMockImplementation()!
+  fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+    init?.method === 'POST' ? Promise.resolve(answer()) : base(url, init),
+  )
+}
+
+function openDraftPage(path = lessonPath) {
+  draftLangs.length = 0
+  return open(path, linkState, draftRegistry)
+}
+
+const addItem = (part: string) =>
+  within(partItem(part)).getByRole('button', { name: en.items.add })
+const pickerEntry = (name: RegExp) =>
+  within(screen.getByRole('list', { name: en.items.picker.label })).getByRole(
+    'button',
+    { name },
+  )
+const draftRows = () => document.querySelectorAll('[data-draft-row]')
+const editorPane = () =>
+  screen.getByRole('region', { name: en.items.editor.label })
+const titleField = () =>
+  within(editorPane()).getByRole('textbox', {
+    name: en.items.editor.titleLabel,
+  }) as HTMLInputElement
+const valueField = () =>
+  within(editorPane()).getByRole('textbox', {
+    name: 'Value',
+  }) as HTMLInputElement
+
+// Opens the picker of `part` and picks "Stub draft", once the rows of the part are shown.
+async function pickDraft(part: string) {
+  await rowsOfPart(part)
+  fireEvent.click(addItem(part))
+  fireEvent.click(pickerEntry(/Stub draft/))
+  await waitFor(() => expect(draftRows()).toHaveLength(1))
+}
+
+function draftBackend(extra: Record<string, Route> = {}) {
+  backend({
+    [itemsOf('p1')]: () => json([theory('i1', 'A'), theory('i2', 'B', 2)]),
+    [itemsOf('p2')]: () => json([theory('d1', 'Hi')]),
+    ...extra,
+  })
+}
+
+test('[web-content-items/R15-S1] A pick opens the draft, sends no request and focuses the Title field', async () => {
+  // given the part "Vocabulary" with two theory items, the picker open at 80rem and wider
+  draftBackend()
+  openDraftPage()
+  await rowsOfPart('Vocabulary')
+  fireEvent.click(addItem('Vocabulary'))
+  const sent = requests()
+
+  // when the teacher activates the entry "Stub draft"
+  const entry = pickerEntry(/Stub draft/)
+  fireEvent.click(entry)
+  expect(entry.getAttribute('aria-busy')).toBeNull()
+
+  // then no request is sent, the panel closes and a third row is last in "Vocabulary",
+  // selected, with ?item=new set by replacing the entry
+  await waitFor(() => expect(draftRows()).toHaveLength(1))
+  expect(requests()).toBe(sent)
+  expect(screen.queryByRole('list', { name: en.items.picker.label })).toBeNull()
+  const rows = await rowsOfPart('Vocabulary')
+  expect(rows).toHaveLength(3)
+  expect(rows[2].getAttribute('aria-current')).toBe('true')
+  expect(seen.location?.search).toBe('?item=new')
+  expect(seen.navigation).toBe('REPLACE')
+
+  // and the Editor got draftPayload("en"), the Title field has the focus
+  expect(valueField().value).toBe('')
+  expect(draftLangs.length).toBeGreaterThan(0)
+  expect(new Set(draftLangs)).toEqual(new Set(['en']))
+  await waitFor(() => expect(document.activeElement).toBe(titleField()))
+
+  // and the count still reads "2 items" and no status is announced
+  expect(partItem('Vocabulary').textContent).toContain('2 items')
+  for (const status of screen.queryAllByRole('status')) {
+    expect(status.textContent).toBe('')
+  }
+})
+
+test('[web-content-items/R15-S2] The pane of a draft shows its head, its fields and its footer', async () => {
+  // given the draft open and untouched at 80rem and wider
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  const pane = editorPane()
+
+  // then the head shows the type's full name as the h2, the position line, no word buttons
+  const heading = within(pane).getByRole('heading', { level: 2 })
+  expect(heading.textContent).toBe('Stub draft')
+  expect(heading.getAttribute('tabindex')).toBe('-1')
+  expect(within(pane).getByText('New item in “Vocabulary”')).toBeTruthy()
+  for (const word of ['Up', 'Down', 'Delete']) {
+    expect(
+      within(pane).queryByRole('button', { name: new RegExp(`^${word}`) }),
+    ).toBeNull()
+  }
+
+  // and the Title field, the Editor, "Save", "Discard" (enabled) and the note, in this order
+  const save = within(pane).getByRole('button', { name: en.items.editor.save })
+  const discard = within(pane).getByRole('button', {
+    name: en.items.editor.discard,
+  })
+  expect((save as HTMLButtonElement).disabled).toBe(false)
+  expect((discard as HTMLButtonElement).disabled).toBe(false)
+  const stops = Array.from(
+    pane.querySelectorAll<HTMLElement>('input, button, a[href]'),
+  )
+  expect(stops).toEqual([titleField(), valueField(), save, discard])
+  const note = save.closest('footer')!.lastElementChild as HTMLElement
+  expect(note.textContent).toBe('Not saved yet')
+  expect(note.querySelector('svg')).toBeNull()
+
+  // and whatever is typed, the note and the heading stay as they are
+  fireEvent.change(titleField(), { target: { value: 'My title' } })
+  fireEvent.change(valueField(), { target: { value: 'typed' } })
+  expect(note.textContent).toBe('Not saved yet')
+  expect(heading.textContent).toBe('Stub draft')
+  expect(within(pane).queryByText(en.items.editor.note.unsaved)).toBeNull()
+  expect((discard as HTMLButtonElement).disabled).toBe(false)
+
+  // and the preview area is the heading and the muted line, with no box
+  const previewHeading = within(pane).getByRole('heading', {
+    level: 3,
+    name: en.items.editor.preview.heading,
+  })
+  expect(
+    within(pane).getByText('Appears here after you save the item.'),
+  ).toBeTruthy()
+  expect(previewHeading.parentElement!.parentElement!.children).toHaveLength(2)
+  expect(within(pane).queryByText(/^Shown /)).toBeNull()
+})
+
+test('[web-content-items/R15-S3] On phones a draft opens the editor view with an entry that carries the marker', async () => {
+  // given the picker open at 360 CSS px
+  setViewport(360)
+  draftBackend()
+  openDraftPage()
+  await rowsOfPart('Vocabulary')
+  fireEvent.click(addItem('Vocabulary'))
+  const sent = requests()
+
+  // when the teacher activates "Stub draft"
+  fireEvent.click(pickerEntry(/Stub draft/))
+
+  // then no request is sent and ?item=new is added by pushing an entry with the marker
+  await screen.findByRole('button', { name: 'Back: Greetings' })
+  expect(requests()).toBe(sent)
+  expect(seen.location?.search).toBe('?item=new')
+  expect(seen.navigation).toBe('PUSH')
+  expect(seen.location?.state).toMatchObject({ itemEntry: true })
+
+  // and the editor view replaces the outline, with the Title field focused, no draft row, and
+  // the type's name on the muted line above the "How students see it" heading
+  expect(screen.queryByRole('list', { name: en.parts.listLabel })).toBeNull()
+  expect(draftRows()).toHaveLength(0)
+  await waitFor(() => expect(document.activeElement).toBe(titleField()))
+  const previewHeading = within(editorPane()).getByRole('heading', {
+    level: 3,
+    name: en.items.editor.preview.heading,
+  })
+  expect(previewHeading.previousElementSibling!.textContent).toBe('Stub draft')
+  expect(
+    within(editorPane()).getByRole('heading', { level: 2 }).textContent,
+  ).toBe('Stub draft')
+})
+
+test('[web-content-items/R15-S4] A pick in a part of 50 items shows the limit banner and opens no draft', async () => {
+  // given "Vocabulary" with 50 loaded items and an item of "Dialogues" open and untouched
+  draftBackend({
+    [itemsOf('p1')]: () =>
+      json(
+        Array.from({ length: 50 }, (_, i) => theory(`x${i}`, `T${i}`, i + 1)),
+      ),
+  })
+  openDraftPage(`${lessonPath}?item=d1`)
+  await rowsOfPart('Vocabulary')
+  await waitFor(() => expect(editorText()).toBeTruthy())
+  fireEvent.click(addItem('Vocabulary'))
+  const sent = requests()
+
+  // when the teacher activates "Stub draft"
+  const entry = pickerEntry(/Stub draft/)
+  fireEvent.click(entry)
+
+  // then no request is sent, the panel stays open with the danger alert and the entries are
+  // enabled, and focus is on the pressed entry
+  const panel = await screen.findByRole('list', {
+    name: en.items.picker.label,
+  })
+  await waitFor(() =>
+    expect(within(panel.parentElement!).getByRole('alert').textContent).toBe(
+      en.errors.ITEM_LIMIT_REACHED,
+    ),
+  )
+  expect(requests()).toBe(sent)
+  for (const button of within(panel).getAllByRole('button')) {
+    expect((button as HTMLButtonElement).disabled).toBe(false)
+  }
+  await waitFor(() => expect(document.activeElement).toBe(entry))
+
+  // and no draft row is added, ?item and the open item are unchanged
+  expect(draftRows()).toHaveLength(0)
+  expect(seen.location?.search).toBe('?item=d1')
+  expect((editorText() as HTMLTextAreaElement).value).toBe('Hi')
+
+  // and in a second run a pick of "Stub ready" in the same part still sends its POST
+  answerPosts(() => problem(409, 'ITEM_LIMIT_REACHED'))
+  fireEvent.click(pickerEntry(/Stub ready/))
+  await waitFor(() => expect(writes()).toEqual([`POST ${itemsOf('p1')}`]))
+})
+
+test('[web-content-items/R15-S5] A second draft replaces the first and at most one draft exists', async () => {
+  // given a draft open and untouched in "Vocabulary", and the part "Dialogues"
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+
+  // when the teacher presses "Add item" of "Dialogues" and picks "Stub draft"
+  fireEvent.click(addItem('Dialogues'))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.click(pickerEntry(/Stub draft/))
+
+  // then the untouched draft is dropped silently and a new one is last in "Dialogues"
+  await waitFor(() =>
+    expect(
+      within(partItem('Dialogues')).getAllByRole('button', {
+        name: /Stub, Not saved yet/,
+      }),
+    ).toHaveLength(1),
+  )
+  expect(draftRows()).toHaveLength(1)
+  expect(await rowsOfPart('Vocabulary')).toHaveLength(2)
+  expect(seen.location?.search).toBe('?item=new')
+  expect(titleField().value).toBe('')
+  await waitFor(() => expect(document.activeElement).toBe(titleField()))
+
+  // and in a further run the pick of "Stub ready" drops the untouched draft silently and
+  // creates that item
+  cleanup()
+  fetchMock.mockReset()
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  answerPosts(() => json(theory('n1', 'x', 3), 201))
+  fireEvent.click(addItem('Dialogues'))
+  fireEvent.click(pickerEntry(/Stub ready/))
+  await waitFor(() => expect(writes()).toEqual([`POST ${itemsOf('p2')}`]))
+  await waitFor(() => expect(draftRows()).toHaveLength(0))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await waitFor(() => expect(seen.location?.search).toBe('?item=n1'))
+
+  // and in a second run, with the Title field typed in, "Add item" asks first and the picker
+  // does not open before the answer
+  cleanup()
+  fetchMock.mockReset()
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fireEvent.change(titleField(), { target: { value: 'Intro' } })
+  fireEvent.click(addItem('Dialogues'))
+  const dialog = await screen.findByRole('dialog')
+  expect(
+    within(dialog).getByRole('heading', { name: en.items.discard.title }),
+  ).toBeTruthy()
+  expect(screen.queryByRole('list', { name: en.items.picker.label })).toBeNull()
+})
+
+test("[web-content-items/R15-S6] An open draft keeps its part's head actions shown", async () => {
+  // given three parts with items, the heads hidden, no item selected, at 80rem and wider
+  threeParts()
+  openDraftPage()
+  await rowsOfPart('Quiz')
+  expect(shownHeads()).toEqual([])
+
+  // when the teacher opens a draft in the second part
+  await pickDraft('Dialogues')
+
+  // then the head of the second part shows both lines and the other heads stay hidden
+  expect(shownHeads()).toEqual(['Dialogues'])
+  for (const word of ['Delete', 'Rename', 'Up', 'Down']) {
+    expect(headButton('Dialogues', word), word).not.toBeNull()
+  }
+  // and the draft's part is the part that holds the draft row
+  expect(partItem('Dialogues').querySelector('[data-draft-row]')).not.toBeNull()
+  // and the lesson tree marks no part
+  expect(tree().querySelectorAll('[aria-current="true"]')).toHaveLength(0)
+})
+
+test('[web-content-items/R1-S40] An open draft is one more row, last in its part, and is not counted', async () => {
+  // given "Vocabulary" with two theory items and a draft open in it, at 80rem and wider
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+
+  // then the list holds three rows, the draft's last, and no other draft row exists
+  const rows = await rowsOfPart('Vocabulary')
+  expect(rows).toHaveLength(3)
+  expect(rows[0].textContent).toContain('A')
+  expect(rows[1].textContent).toContain('B')
+  expect(draftRows()).toHaveLength(1)
+  expect(rows[2].hasAttribute('data-draft-row')).toBe(true)
+
+  // and it is a button with none inside, showing the icon, the short name "Stub" and the
+  // muted text, with the name "Stub, Not saved yet"
+  const draft = screen.getByRole('button', { name: 'Stub, Not saved yet' })
+  expect(draft).toBe(rows[2])
+  expect(draft.querySelector('button')).toBeNull()
+  expect(draft.querySelector('svg')).not.toBeNull()
+  expect(draft.textContent).toBe('StubNot saved yet')
+
+  // and it alone has aria-current="true", and the part's count reads "2 items"
+  expect(rows.map((row) => row.getAttribute('aria-current'))).toEqual([
+    null,
+    null,
+    'true',
+  ])
+  expect(partItem('Vocabulary').textContent).toContain('2 items')
+})
+
+test('[web-content-items/R1-S41] ?item=new with no draft is an unknown id', async () => {
+  // given the address opened directly at 80rem and wider
+  draftBackend()
+  openDraftPage(`${lessonPath}?item=new`)
+
+  // then the id is dropped by replacing the entry, no row is selected and the pane shows the
+  // prompt, with no question
+  await waitFor(() => expect(seen.location?.search).toBe(''))
+  expect(seen.navigation).toBe('REPLACE')
+  const rows = await rowsOfPart('Vocabulary')
+  expect(rows.map((row) => row.getAttribute('aria-current'))).toEqual([
+    null,
+    null,
+  ])
+  expect(within(editorPane()).getByText(en.items.editor.empty)).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  // and in a second run, after a reload with a draft open, the draft is gone and so is the id
+  cleanup()
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fireEvent.change(valueField(), { target: { value: 'typed' } })
+  cleanup()
+  draftBackend()
+  openDraftPage(`${lessonPath}?item=new`)
+  await waitFor(() => expect(seen.location?.search).toBe(''))
+  expect(draftRows()).toHaveLength(0)
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  // and in a third run, reached by Forward while no draft exists, the id is dropped again
+  cleanup()
+  draftBackend()
+  openDraftPage(`${lessonPath}?item=i1`)
+  await waitFor(() => expect(editorText()).toBeTruthy())
+  act(() => void seen.navigate!(`${lessonPath}?item=new`))
+  await waitFor(() => expect(seen.location?.search).toBe(''))
+  expect(seen.navigation).toBe('REPLACE')
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  // and in a fourth run at 360 CSS px the outline is shown
+  cleanup()
+  setViewport(360)
+  draftBackend()
+  openDraftPage(`${lessonPath}?item=new`)
+  await waitFor(() => expect(seen.location?.search).toBe(''))
+  expect(
+    await screen.findByRole('list', { name: en.parts.listLabel }),
+  ).toBeTruthy()
+  expect(
+    screen.queryByRole('region', { name: en.items.editor.label }),
+  ).toBeNull()
+})
+
+test('[web-content-items/R14-S9] The links serve a draft', async () => {
+  // given "Vocabulary" (three items) and "Dialogues" (one item) and a draft open in
+  // "Vocabulary", at 80rem and wider
+  skipBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fireEvent.change(valueField(), { target: { value: 'typed' } })
+
+  // then the first link is the first stop of the part list and a second follows the draft's
+  // row, in that row's list item after its button
+  const links = skipLinks()
+  expect(links).toHaveLength(2)
+  const list = screen.getByRole('list', { name: en.parts.listLabel })
+  expect(list.previousElementSibling).toBe(links[0])
+  const draft = screen.getByRole('button', { name: 'Stub, Not saved yet' })
+  expect(draft.nextElementSibling).toBe(links[1])
+  expect(draft.parentElement).toBe(links[1].parentElement)
+  const sent = requests()
+
+  // and Enter on either link focuses the head's heading with the draft, the typed values and
+  // the address unchanged, and no dialog and no request
+  const heading = within(editorPane()).getByRole('heading', {
+    level: 2,
+    name: 'Stub draft',
+  })
+  for (const link of links) {
+    link.focus()
+    fireEvent.click(link)
+    expect(document.activeElement).toBe(heading)
+    expect(seen.location?.search).toBe('?item=new')
+    expect(valueField().value).toBe('typed')
+    expect(draftRows()).toHaveLength(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(requests()).toBe(sent)
+  }
 })

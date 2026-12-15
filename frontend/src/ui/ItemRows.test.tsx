@@ -197,3 +197,42 @@ test('[web-content-items/R14-S6] Below 64rem the slot is not rendered', () => {
   // then no slot is shown
   expect(screen.queryByText('Slot')).toBeNull()
 })
+
+test("A draft is the last row, takes the empty text's place and carries the slot while selected", () => {
+  // given a part with no saved item and a selected draft of the `stub` type, with a slot
+  render(
+    <ItemTypesContext value={registry}>
+      <ItemRows
+        title="Vocabulary"
+        items={[]}
+        afterSelected={<a href="#x">Slot</a>}
+        draft={{ type: 'stub', selected: true }}
+      />
+    </ItemTypesContext>,
+  )
+
+  // then its row reads the short name and "Not saved yet", is current and has the slot after
+  // its button in its list item
+  const draft = screen.getByRole('button', { name: 'Stub, Not saved yet' })
+  expect(draft.textContent).toBe('StubNot saved yet')
+  expect(draft.getAttribute('aria-current')).toBe('true')
+  expect(draft.nextElementSibling!.textContent).toBe('Slot')
+
+  // and below 64rem no row is selected and no slot is shown
+  cleanup()
+  setWide(false)
+  render(
+    <ItemTypesContext value={registry}>
+      <ItemRows
+        title="Vocabulary"
+        items={[stubItem]}
+        afterSelected={<a href="#x">Slot</a>}
+        draft={{ type: 'stub', selected: true }}
+      />
+    </ItemTypesContext>,
+  )
+  const rows = screen.getAllByRole('button')
+  expect(rows).toHaveLength(2)
+  expect(rows[1].getAttribute('aria-current')).toBeNull()
+  expect(screen.queryByText('Slot')).toBeNull()
+})
