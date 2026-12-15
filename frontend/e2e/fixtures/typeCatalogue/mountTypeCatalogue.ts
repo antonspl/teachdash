@@ -234,7 +234,7 @@ export async function mountTypeCatalogue(
     },
     async openSheet() {
       await page.goto(ICON_SHEET)
-      await page.locator('ul[data-fixture]').waitFor()
+      await page.locator('div[data-fixture]').waitFor()
       await settle(page)
     },
   }

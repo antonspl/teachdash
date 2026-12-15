@@ -38,25 +38,26 @@ const registry: readonly AnyItemTypeEntry[] = CATALOGUE.map(
     }) as AnyItemTypeEntry,
 )
 
-// The icon sheet (shot S1): the 19 icons at 20 and 80 px, each with its code.
+// The icon sheet (shot S1): the 19 icons in the catalogue's order, one row at 20 px in the
+// muted colour of the product, then the same icons at 80 px (wrapping where the width ends).
 function IconSheet() {
-  return (
-    <ul className="sheet" data-fixture={FIXTURE_MARKER}>
+  const row = (className: string) => (
+    <ul className={className}>
       {CATALOGUE.map(({ code, icon }) => {
         const Icon = icons[icon]
         return (
-          <li key={code} className="cell">
-            <span className="name">{`${code} (${icon})`}</span>
-            <span>
-              <Icon />
-            </span>
-            <span className="big">
-              <Icon />
-            </span>
+          <li key={code} title={`${code} (${icon})`}>
+            <Icon />
           </li>
         )
       })}
     </ul>
+  )
+  return (
+    <div className="sheet" data-fixture={FIXTURE_MARKER}>
+      {row('small')}
+      {row('big')}
+    </div>
   )
 }
 
