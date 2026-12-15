@@ -633,7 +633,7 @@ function LessonView({
 
   // The selected item is `?item` and nothing else (R1-S15). Its state against the parts is
   // what the editor pane reads: found, loading, failed or unknown.
-  const selectedItemId =
+  const itemInAddress =
     new URLSearchParams(location.search).get('item') ?? undefined
   // The local draft of a type with no starting payload (web-content-items R15, design.md
   // decisions 1 and 2): held here, outside `useItems`, so it is no saved item. It is the open
@@ -645,6 +645,10 @@ function LessonView({
     type: string
     number: number
     arrived: boolean
+    // The id of the item its first Save created, while the address is still `?item=new`: the
+    // page selects that item in the same update that appends it, so no render shows `new` with
+    // no draft (the unknown-id rule would drop it, R16-S4).
+    created?: string
   }>()
   const draftCount = useRef(0)
   // The part list the draft lives in: a draft whose part left the list is dropped (the
@@ -652,13 +656,24 @@ function LessonView({
   if (pageDraft) {
     const partListed =
       parts === undefined || parts.some((part) => part.id === pageDraft.partId)
-    if (!partListed || (pageDraft.arrived && selectedItemId !== 'new')) {
+    if (!partListed || (pageDraft.arrived && itemInAddress !== 'new')) {
       setPageDraft(undefined)
-    } else if (!pageDraft.arrived && selectedItemId === 'new') {
+    } else if (!pageDraft.arrived && itemInAddress === 'new') {
       setPageDraft({ ...pageDraft, arrived: true })
     }
   }
-  const draftSelected = pageDraft !== undefined && selectedItemId === 'new'
+  // The selected item: `?item`, and the created item while the address still reads `new`.
+  const selectedItemId =
+    itemInAddress === 'new' && pageDraft?.created !== undefined
+      ? pageDraft.created
+      : itemInAddress
+  const draftSelected =
+    pageDraft !== undefined &&
+    pageDraft.created === undefined &&
+    itemInAddress === 'new'
+  // The form of a created item keeps the key of its draft, so it is not remounted (R16-S12).
+  const [adopted, setAdopted] = useState<{ id: string; key: string }>()
+  if (adopted && adopted.id !== selectedItemId) setAdopted(undefined)
   const contentLang = course?.language ?? i18n.resolvedLanguage ?? i18n.language
   // The synthetic item `useItemDraft` is given for the draft: no title and the type's
   // `draftPayload`, so "unsaved" is a comparison with that start (decision 1).
@@ -748,6 +763,9 @@ function LessonView({
   // the editor form after a Save (the opt-in restore of `useFieldErrors`).
   const [savingItem, setSavingItem] = useState<string>()
   const saveRun = useRef<{ itemId: string; left: boolean }>(undefined)
+  // The part of the draft whose first Save runs: a part found gone meanwhile takes that draft
+  // to the gone state, typed or not, since its Save can never succeed (R16-S8).
+  const firstSave = useRef<{ partId: string }>(undefined)
   useEffect(() => {
     const run = saveRun.current
     if (run && run.itemId !== selectedItemId) run.left = true
@@ -804,6 +822,8 @@ function LessonView({
           draft: itemDraft,
           resets: draftResets,
           draftNumber: pageDraft.number,
+          saving: savingItem === 'new',
+          errors: saveErrors?.itemId === 'new' ? saveErrors.errors : undefined,
         }
       : selection?.kind === 'found' && foundPart && itemDraft
         ? {
@@ -817,6 +837,8 @@ function LessonView({
             lang: course?.language ?? i18n.resolvedLanguage ?? i18n.language,
             draft: itemDraft,
             saving: savingItem === selection.item.id,
+            formKey:
+              adopted?.id === selection.item.id ? adopted.key : undefined,
             errors:
               saveErrors?.itemId === selection.item.id
                 ? saveErrors.errors
@@ -972,7 +994,7 @@ function LessonView({
       partId,
       type,
       number: draftCount.current,
-      arrived: selectedItemId === 'new',
+      arrived: itemInAddress === 'new',
     })
     setMoveFailedFor(undefined)
     reveal.markAction(partId)
@@ -1364,6 +1386,10 @@ function LessonView({
   // in renders of their own, after a closing picker or alert, so a flag would be cleared too
   // early (R1-S37); the id is cleared only once the item has taken focus.
   const focusItem = useRef<{ id: string; on: 'title' | 'heading' }>(undefined)
+  // The editor heading of `id` takes focus once it is shown.
+  function focusHeadingOf(id: string) {
+    focusItem.current = { id, on: 'heading' }
+  }
   const editorHeading = useRef<HTMLHeadingElement>(null)
   // The Title input of the open item's form (pane or phone editor view).
   const titleInput = useRef<HTMLInputElement>(null)
@@ -1449,12 +1475,14 @@ function LessonView({
   // A guarded way out of the open item (a row press, "Add item", the phone back button): asks
   // while it has unsaved changes, also in the gone state (R8-S19), else leaves at once. Until a
   // Save answers 200 the changes stay unsaved, so a leave during a Save asks too (M25).
+  // A draft counts as unsaved until its first Save answers 201 (R16-S11).
+  const leaveGuarded = itemDraft?.unsaved === true || savingItem === 'new'
   function leaveItem(proceed: () => void, opener: HTMLElement | null) {
-    if (itemDraft?.unsaved) ask(proceed, opener)
+    if (leaveGuarded) ask(proceed, opener)
     else proceed()
   }
 
-  useLeaveGuardRegistration(itemDraft?.unsaved === true, ask)
+  useLeaveGuardRegistration(leaveGuarded, ask)
 
   // Whether the item open now (the latest `?item`) has unsaved changes: a create answering 201
   // then leaves it open (R2-S26).
@@ -1603,7 +1631,8 @@ function LessonView({
     const draft = latestDraft.current
     return (
       latestGone.current?.itemId === itemId ||
-      (draft?.itemId === itemId && draft.unsaved)
+      (draft?.itemId === itemId && draft.unsaved) ||
+      (itemId === 'new' && firstSave.current !== undefined)
     )
   }
 
@@ -1617,7 +1646,11 @@ function LessonView({
     if (selected === null || !keepsGone(selected)) return false
     const current = latestGone.current
     const holder =
-      current?.itemId === selected ? current.partId : items.partOfItem(selected)
+      current?.itemId === selected
+        ? current.partId
+        : selected === 'new'
+          ? firstSave.current?.partId
+          : items.partOfItem(selected)
     if (holder !== partId) return false
     const index = shownParts.findIndex((part) => part.id === partId)
     const neighbour = shownParts[index + 1] ?? shownParts[index - 1]
@@ -1735,7 +1768,100 @@ function LessonView({
   // (R8-S19). When the item was left while the Save ran, a 200 only updates its row and a
   // failure is dropped (R8-S35). `fromBanner`: "Save again" of the conflict banner,
   // which leaves with the banner as the Save starts, so focus returns to "Save" (R8-S16).
+  // The first Save of a draft (R16, design.md decision 4): one `POST` under the item guard.
+  // On 201 the item is appended last and selected in one update, `?item` is replaced once (the
+  // marker of the entry stays on phones), focus goes to the editor heading from "Save" or the
+  // body, and "Item added." is announced. What was typed while the request ran stays as unsaved
+  // changes (`adopt`). When the draft was left meanwhile (R16-S11) the 201 only appends the row
+  // and a failure is dropped. A 400 goes to the fields as for a `PATCH`, a 409, a 5xx and a
+  // network failure to the footer banner; a 404 reloads the parts: a part gone takes the draft
+  // to the gone state, a part still listed shows the generic banner (R16-S13).
+  async function saveFirst(form: HTMLFormElement) {
+    const draft = itemDraft
+    if (!pageDraft || draft === undefined || draft.itemId !== 'new') return
+    const { partId, type, number } = pageDraft
+    const release = items.hold()
+    if (!release) return
+    const sent = { title: normaliseTitle(draft.title), payload: draft.payload }
+    const startedOn = document.activeElement
+    firstSave.current = { partId }
+    setAnnouncement('')
+    setSaveErrors(undefined)
+    saveFocus.rememberFocus(form)
+    setSavingItem('new')
+    let created: Item | undefined
+    let failure: unknown
+    try {
+      created = await createItem(
+        courseId,
+        lessonId,
+        partId,
+        type,
+        sent.payload,
+        sent.title,
+      )
+    } catch (caught) {
+      failure = caught
+    }
+    const open = isOpen('new')
+    const partLeft =
+      created === undefined && open && isNotFound(failure) && mounted.current
+        ? await reloadPartsFor(partId)
+        : false
+    firstSave.current = undefined
+    release()
+    if (!mounted.current) return
+    setSavingItem(undefined)
+    if (created) {
+      items.append(partId, created)
+      setAnnouncement(t('items.created'))
+      if (!open) return
+      const active = document.activeElement
+      const submit = form.querySelector('button[type="submit"]')
+      const inField =
+        active instanceof HTMLElement &&
+        form.contains(active) &&
+        active !== submit
+      if (
+        active === null ||
+        active === document.body ||
+        active === submit ||
+        (active === startedOn && !inField)
+      ) {
+        focusHeadingOf(created.id)
+      }
+      setAdopted({ id: created.id, key: `new:${number}` })
+      setPageDraft((current) =>
+        current ? { ...current, created: created.id } : current,
+      )
+      draft.adopt(created, sent)
+      setDiscarding((current) =>
+        current?.itemId === 'new'
+          ? { ...current, itemId: created.id }
+          : current,
+      )
+      const params = new URLSearchParams(latestLocation.current.search)
+      params.set('item', created.id)
+      void navigate(
+        {
+          pathname: latestLocation.current.pathname,
+          search: params.toString(),
+        },
+        { replace: true, state: latestLocation.current.state },
+      )
+      return
+    }
+    if (!open || partLeft) return
+    saveFocus.endRequest()
+    const errors = saveErrorsFor(failure)
+    if (errors) setSaveErrors({ itemId: 'new', errors })
+  }
+
   async function onSave(form: HTMLFormElement, fromBanner = false) {
+    if (draftSelected) {
+      await saveFirst(form)
+      return
+    }
     if (selection?.kind !== 'found' || itemDraft === undefined) return
     const draft = itemDraft
     if (draft.itemId !== selection.item.id) return

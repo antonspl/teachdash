@@ -17,9 +17,9 @@ This is a frontend-only change: no "Failing tests" section and no test review ta
 
 ## 3. The first Save
 
-- [ ] 3.1 `onSave` draft branch: `items.hold()`, `createItem(..., title)`, one state change and one replace on 201 (the `itemEntry` marker kept on phones, D12), `focusItem` on the heading, the announcement `items.created` (D7); no competing replace from the unknown-id effect. `useItemDraft` re-keying from `new` to the id carries the values typed while the POST is held (D19). Cover web-content-items/R16-S1, R16-S2, R16-S3 (Vitest part: the replace and the marker; the history part is in 5.2), R16-S4 and R16-S12.
-- [ ] 3.2 Failures: a 400 to the fields as for a `PATCH` (`saveErrorsFor`), a 409 limit, 5xx and network banners, a 404 that reloads the parts and takes the draft to the gone state with `lastShown` holding the synthetic item (D9), a 401 to the session-ended flow. a 404 where the reloaded list still holds the part shows the `errors.generic` banner (D21). Cover web-content-items/R16-S5, R16-S6, R16-S7, R16-S8, R16-S9 and R16-S13.
-- [ ] 3.3 The guard: the first Save holds the one in-flight guard and the draft counts as unsaved until the answer; a late answer after a leave only appends the row. Cover web-content-items/R16-S10 and R16-S11.
+- [x] 3.1 `onSave` draft branch: `items.hold()`, `createItem(..., title)`, one state change and one replace on 201 (the `itemEntry` marker kept on phones, D12), `focusItem` on the heading, the announcement `items.created` (D7); no competing replace from the unknown-id effect. `useItemDraft` re-keying from `new` to the id carries the values typed while the POST is held (D19). Cover web-content-items/R16-S1, R16-S2, R16-S3 (Vitest part: the replace and the marker; the history part is in 5.2), R16-S4 and R16-S12.
+- [x] 3.2 Failures: a 400 to the fields as for a `PATCH` (`saveErrorsFor`), a 409 limit, 5xx and network banners, a 404 that reloads the parts and takes the draft to the gone state with `lastShown` holding the synthetic item (D9), a 401 to the session-ended flow. a 404 where the reloaded list still holds the part shows the `errors.generic` banner (D21). Cover web-content-items/R16-S5, R16-S6, R16-S7, R16-S8, R16-S9 and R16-S13.
+- [x] 3.3 The guard: the first Save holds the one in-flight guard and the draft counts as unsaved until the answer; a late answer after a leave only appends the row. Cover web-content-items/R16-S10 and R16-S11.
 
 ## 4. Discarding and leaving
 
