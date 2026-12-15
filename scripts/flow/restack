@@ -209,7 +209,7 @@ if ! git push --force-with-lease="$branch:$old" origin "HEAD:refs/heads/$branch"
   remote_head=$(git ls-remote origin "refs/heads/$branch" 2>/dev/null | cut -f1 || true)
   if [ -z "$remote_head" ]; then
     trap - EXIT INT TERM
-    die "outcome unknown: the push failed and origin/$branch could not be read; the local head and the resume file are kept; run restack ${arg:0:7} again"
+    die "outcome unknown: the push failed and origin/$branch could not be read; the local head and the resume file are kept; run restack $arg again"
   fi
   if [ "$remote_head" != "$new" ]; then
     fail_reset "the push was rejected (the lease or the remote)"
