@@ -1,0 +1,18 @@
+/* The gap-fill view in the preview box (web-content-items R11): reading text that keeps its
+   spaces and line breaks, wraps anywhere, and holds an input per gap. */
+.text {
+  margin: 0;
+  font-size: var(--text-reading);
+  line-height: var(--line-height-reading);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The line shown for a text with nothing in it (as the Theory view's). */
+.empty {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-base);
+  line-height: var(--line-height);
+  text-wrap: pretty;
+}
