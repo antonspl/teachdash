@@ -369,6 +369,11 @@ Each tick SHALL send `ended` then close a stream whose session is deleted, ended
 - **WHEN** "Борис" reads `/api/student/live-session/state` and "Anna" reads it
 - **THEN** "Борис"'s response is 404 with code `NOT_FOUND`, no `errors` property and no state, and "Anna"'s is 200 with the stored `partId`, `itemId` and `updatedAt`
 
+#### Scenario: live-lesson/R8-S8 A stream opened while a state change is being sent ends on the latest state
+- **GIVEN** an active session of teacher A whose only stream has just closed, a stored state A, and a state change to B that is being sent: the sender is inside the session's state step, waiting to read the stored state, and the new stream's first state is held after it read the stored state
+- **WHEN** a new stream of the session opens, reads the stored state and is held before it sends its first state, and the sender then continues and finishes
+- **THEN** the new stream receives `state` with the older value A and then `state-changed` with B, or `state` with B directly, and the last state the stream receives is the latest stored state B and never A
+
 ### Requirement: R9 Presence is read per role
 `GET /api/teacher/live-sessions/{id}/presence` (owner) SHALL answer 200 `{participants: [{studentId, name, connected}], teacherConnected}` ordered as R1; `GET /api/student/live-session/presence` (participant) answers 200 `{teacherConnected}` only. A user is connected while a stream of theirs is open or the last one closed less than `teachdash.live.presence-grace` ago. Both send `no-store`. Others, ended or expired sessions and removed students get the 404 `NOT_FOUND`; roles and 401 as in R4.
 
