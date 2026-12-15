@@ -13,6 +13,16 @@ Issue #22 (error filter, filter order and password length from the PR #17 review
 7. **D7.** The frontend rule (`frontend/src/passwordRules.ts`, web-auth R5, counts UTF-16 units) is out of scope; follow-up issue #726.
 8. **D8.** Pass-1 rule from the issue: each finding is first proven with a failing test. If a test is green before the fix, its scenario and the matching part of the requirement are dropped from this change and the drop is logged, not forced red.
 
+Fix round 1 (spec critic), each decided by the main agent on the engineer's delegation:
+
+9. **D9 (F1).** R26 is narrowed to status-500 responses produced by `ApiExceptionHandler` and by `LastResortErrorFilter`. `sendError` and `/error` 500s without a code stay out of scope (issue #22 out-of-scope list).
+10. **D10 (F2).** The 500 that `handleExceptionInternal` now answers is logged at error level with the exception and no user-supplied text (constitution section 5).
+11. **D11 (F3).** R28 names the paths it proves: set-password link, profile, join link. The environment admin password is dropped from the requirement text; `AdminBootstrap` reuses the constraint (startup fails, not a 400) and has no scenario. R28-S4 covers the join link.
+12. **D12 (F4).** R26 holds only while the response is not committed.
+13. **D13 (F5).** R27-S1 uses a GET with a session, so the CSRF check passes and the user lookup is reached.
+14. **D14 (F6).** The design cross-references accounts R4-S8..S11 and says how R26-S2 differs.
+15. **D15 (F7).** Issue, already handled by #726; no artifact change.
+
 Research angles: none agreed beyond the code reading in the design.
 
 ## Why
@@ -22,7 +32,7 @@ The review of PR #17 found three gaps: a failure wrapped in a `ServletException`
 ## What Changes
 
 - `LastResortErrorFilter` also catches `ServletException` and answers the coded 500.
-- `ApiExceptionHandler.handleExceptionInternal` answers every status-500 response with code `INTERNAL_ERROR` and no `detail`.
+- `ApiExceptionHandler.handleExceptionInternal` answers every status-500 response it builds with code `INTERNAL_ERROR` and no `detail`, and logs it at error level.
 - `SecurityConfig` places `SessionRevocationFilter` after `CsrfFilter`.
 - `BcryptPassword` requires at least 8 code points; the 72-byte limit stays.
 
