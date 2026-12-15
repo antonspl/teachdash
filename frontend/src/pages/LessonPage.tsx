@@ -884,6 +884,11 @@ function LessonView({
   ) {
     const typeEntry = entryFor(type, itemTypes)
     if (!typeEntry) return
+    const lang = course?.language ?? i18n.resolvedLanguage ?? i18n.language
+    const starting = typeEntry.initialPayload(lang)
+    // A type with no valid starting payload opens a local draft instead of a create (R2-S29):
+    // no guard is held and no request is sent, and the page never posts a `null` payload.
+    if (starting === null) return
     const release = items.hold()
     if (!release) return
     pickers.begin(type)
@@ -891,15 +896,7 @@ function LessonView({
     let created: Item | undefined
     let failure: unknown
     try {
-      created = await createItem(
-        courseId,
-        lessonId,
-        partId,
-        type,
-        typeEntry.initialPayload(
-          course?.language ?? i18n.resolvedLanguage ?? i18n.language,
-        ),
-      )
+      created = await createItem(courseId, lessonId, partId, type, starting)
     } catch (caught) {
       failure = caught
     }

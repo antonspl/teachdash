@@ -280,6 +280,8 @@ function ItemForm({
     latestActions.current = actions
   })
   const form = useRef<HTMLFormElement>(null)
+  // The Editor's own region: the Title field and the footer are outside it.
+  const editorRegion = useRef<HTMLDivElement>(null)
   // The errors this form has acted on: those present when it mounted (a remount when the
   // window crosses 64rem moves no focus), then each new set once.
   const handled = useRef(errors)
@@ -303,22 +305,27 @@ function ItemForm({
       return
     }
     const invalid = element.querySelector<HTMLElement>('[aria-invalid="true"]')
-    if (!invalid) {
-      latestActions.current.onErrorsUnshown?.()
-      return
-    }
     // Focus moves only from the page body or from a control of this form (the pressed "Save",
     // or the field Enter was pressed in), never out of a dialog or another region the teacher
     // moved to meanwhile.
-    const active = document.activeElement
-    if (
-      active === null ||
-      active === document.body ||
-      element.contains(active) ||
-      active === saveStarted.current
-    ) {
-      invalid.focus()
+    if (invalid) {
+      const active = document.activeElement
+      if (
+        active === null ||
+        active === document.body ||
+        element.contains(active) ||
+        active === saveStarted.current
+      ) {
+        invalid.focus()
+      }
     }
+    // The Editor shows fewer controls than the payload keys it was given (R7-S13, R7-S14): the
+    // banner is added to the marks.
+    const keys = Object.keys(errors.payload ?? NO_ERRORS).length
+    const marked =
+      editorRegion.current?.querySelectorAll('[aria-invalid="true"]').length ??
+      0
+    if (marked < keys) latestActions.current.onErrorsUnshown?.()
   }, [errors])
   // The conflict banner is brought into view when it appears, and again when it grows by the
   // line of a failed list request; so is the gone banner (the focus stays where the page puts
@@ -427,13 +434,15 @@ function ItemForm({
         inputRef={titleRef}
         error={errors?.title === undefined ? undefined : t(errors.title)}
       />
-      <Editor
-        payload={draft.payload}
-        onChange={onChange}
-        errors={errors?.payload ?? NO_ERRORS}
-        lang={lang}
-        onBusy={onBusy}
-      />
+      <div ref={editorRegion} className={styles.editorRegion}>
+        <Editor
+          payload={draft.payload}
+          onChange={onChange}
+          errors={errors?.payload ?? NO_ERRORS}
+          lang={lang}
+          onBusy={onBusy}
+        />
+      </div>
       <EditorFooter
         unsaved={draft.unsaved}
         editorBusy={busy}

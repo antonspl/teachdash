@@ -37,6 +37,12 @@ beforeAll(() => {
     'test.stub.short': 'Stub',
     'test.stub.full': 'Stub exercise',
     'test.stub.description': 'A test type.',
+    'test.stubReady.short': 'Ready',
+    'test.stubReady.full': 'Stub ready',
+    'test.stubReady.description': 'Starts with a payload.',
+    'test.stubDraft.short': 'Draft',
+    'test.stubDraft.full': 'Stub draft',
+    'test.stubDraft.description': 'Starts with no payload.',
     'test.stubA.short': 'A',
     'test.stubA.full': 'Stub A',
     'test.stubA.description': 'The first test type.',
@@ -924,6 +930,160 @@ test('[web-content-items/R7-S13] A payload error the Editor shows at no control 
     ru.errors.VALIDATION_FAILED,
   )
   expect(writes()).toEqual([`PATCH ${itemsPath}/s1`])
+})
+
+test('[web-content-items/R7-S14] A payload error shown by some controls and not by others adds the footer banner, and the normal case adds none', async () => {
+  // given the `stub` entry with controls for `payload.items.0.text` and `payload.items.1.text`,
+  // unsaved changes, focus on "Save" and the PATCH answered 400 at `payload.items.0.text` and
+  // `payload.items.5.text`
+  listErrors.length = 0
+  let answer = [
+    { field: 'payload.items.0.text', code: 'REQUIRED' },
+    { field: 'payload.items.5.text', code: 'REQUIRED' },
+  ]
+  backend(
+    [
+      item(
+        's1',
+        'stub',
+        { items: [{ text: 'one' }, { text: 'two' }] },
+        { version: 2 },
+      ),
+    ],
+    undefined,
+    { [`PATCH ${itemsPath}/s1`]: () => invalid(answer) },
+  )
+  open('?item=s1', [
+    listEntry(['payload.items.0.text', 'payload.items.1.text']),
+  ])
+  await within(await screen.findByRole('region', { name: 'Item' })).findByRole(
+    'textbox',
+    { name: 'Text 2' },
+  )
+  fireEvent.change(textInput(1), { target: { value: 'one!' } })
+  saveButton().focus()
+
+  // when the teacher presses "Save"
+  fireEvent.click(saveButton())
+
+  // then the Editor receives both keys and marks one control, and the footer banner is added
+  // to that mark
+  await waitFor(() =>
+    expect(lastListErrors()).toEqual({
+      'payload.items.0.text': ['REQUIRED'],
+      'payload.items.5.text': ['REQUIRED'],
+    }),
+  )
+  const banner = await within(pane()).findByRole('alert')
+  expect(banner.textContent).toBe(en.errors.VALIDATION_FAILED)
+  expect(saveButton().closest('footer')!.contains(banner)).toBe(true)
+  expect(textInput(1).getAttribute('aria-invalid')).toBe('true')
+  expect(textInput(2).getAttribute('aria-invalid')).toBeNull()
+  // and focus is on the first marked control, not on the banner; the values and the note stay
+  await act(() => Promise.resolve())
+  expect(document.activeElement).toBe(textInput(1))
+  expect(textInput(1).value).toBe('one!')
+  expect(note().textContent).toBe(en.items.editor.note.unsaved)
+
+  // when both controls are marked (the third run), no banner is shown
+  answer = [
+    { field: 'payload.items.0.text', code: 'REQUIRED' },
+    { field: 'payload.items.1.text', code: 'TOO_LONG' },
+  ]
+  saveButton().focus()
+  fireEvent.click(saveButton())
+  await waitFor(() =>
+    expect(textInput(2).getAttribute('aria-invalid')).toBe('true'),
+  )
+  expect(textInput(1).getAttribute('aria-invalid')).toBe('true')
+  expect(within(pane()).queryByRole('alert')).toBeNull()
+  await waitFor(() => expect(document.activeElement).toBe(textInput(1)))
+
+  // when the Title field is marked and one payload key is shown at no control (the fourth
+  // run's rule, over a PATCH), the marked Title field does not hide the banner
+  answer = [
+    { field: 'title', code: 'TOO_LONG' },
+    { field: 'payload.items.5.text', code: 'REQUIRED' },
+  ]
+  saveButton().focus()
+  fireEvent.click(saveButton())
+  const mixed = await within(pane()).findByRole('alert')
+  expect(mixed.textContent).toBe(en.errors.VALIDATION_FAILED)
+  expect(titleField().getAttribute('aria-invalid')).toBe('true')
+  expect(textInput(1).getAttribute('aria-invalid')).toBeNull()
+  await waitFor(() => expect(document.activeElement).toBe(titleField()))
+  expect(writes()).toEqual([
+    `PATCH ${itemsPath}/s1`,
+    `PATCH ${itemsPath}/s1`,
+    `PATCH ${itemsPath}/s1`,
+  ])
+})
+
+test("[web-content-items/R2-S29] The pick branches on the entry's initialPayload: a payload creates, null sends nothing and never posts null", async () => {
+  // given a registry of "Stub ready" (a payload) and "Stub draft" (null), the picker open
+  const entryOf = (
+    code: string,
+    key: string,
+    initial: { value: string } | null,
+  ): AnyItemTypeEntry =>
+    ({
+      code,
+      names: {
+        short: `test.${key}.short`,
+        full: `test.${key}.full`,
+        description: `test.${key}.description`,
+      },
+      icon: 'tTheory',
+      initialPayload: () => initial,
+      ...(initial === null ? { draftPayload: () => ({ value: '' }) } : {}),
+      outlineText: () => '',
+      Editor: () => null,
+      project: (payload: unknown) => payload,
+      View: () => null,
+    }) as AnyItemTypeEntry
+  const registry = [
+    entryOf('stub-ready', 'stubReady', { value: 'x' }),
+    entryOf('stub-draft', 'stubDraft', null),
+  ]
+  const posted: unknown[] = []
+  const held = gate()
+  backend([], undefined, {
+    [`POST ${itemsPath}`]: async (init) => {
+      posted.push(JSON.parse(String(init?.body)))
+      await held.opened
+      return json(item('n1', 'stub-ready', { value: 'x' }), 201)
+    },
+  })
+  open('', registry)
+  fireEvent.click(await screen.findByRole('button', { name: en.items.add }))
+  const entries = () =>
+    within(
+      screen.getByRole('list', { name: en.items.picker.label }),
+    ).getAllByRole('button')
+
+  // when the teacher activates "Stub ready"
+  fireEvent.click(entries()[0])
+
+  // then one POST is sent with the code and the payload and no title, and the entry is busy
+  await waitFor(() => expect(posted).toHaveLength(1))
+  expect(posted[0]).toEqual({ type: 'stub-ready', payload: { value: 'x' } })
+  expect(entries()[0].textContent).toContain(en.items.adding)
+  expect(entries()[0].getAttribute('aria-busy')).toBe('true')
+  held.release()
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('list', { name: en.items.picker.label }),
+    ).toBeNull(),
+  )
+
+  // and in a second run "Stub draft" sends no request and shows no busy state
+  fireEvent.click(screen.getByRole('button', { name: en.items.add }))
+  fireEvent.click(entries()[1])
+  await act(() => Promise.resolve())
+  expect(entries()[1].getAttribute('aria-busy')).toBeNull()
+  expect(entries()[1].textContent).not.toContain(en.items.adding)
+  expect(writes()).toEqual([`POST ${itemsPath}`])
+  expect(posted).toHaveLength(1)
 })
 
 test('[web-content-items/R8-S22] A second press while "Discard changes?" is open asks no second question and keeps the first leave, which runs once the dialog has closed', async () => {
