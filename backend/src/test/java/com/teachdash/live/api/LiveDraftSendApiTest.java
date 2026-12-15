@@ -168,13 +168,14 @@ class LiveDraftSendApiTest extends LiveEventApiTest {
 		UUID teacherB = teacher("Teacher B", "b@example.com");
 		Teaching presentB = teaching(teacherB, "English A2", "Greetings");
 		UUID anna = openStudent(presentB, "Anna", "anna@example.com");
-		activeSession(presentB, anna);
+		UUID annaSession = activeSession(presentB, anna);
 		UUID endedLesson = anotherLesson(presentB, "Farewells");
 		UUID endedItem = freeTextItem(teacherB, endedLesson, 1, "Ended");
 		UUID gleb = openStudent(teacherB, presentB.course(), endedLesson, "Глеб", "gleb@example.com");
 		createSession(teacherB, presentB.course(), endedLesson, Instant.now(clock).minusSeconds(60),
 				Instant.now(clock), gleb);
 		TestClient teacher = loggedInAs("a@example.com");
+		TestClient teacherBClient = loggedInAs("b@example.com");
 
 		// when seven sends miss
 		List<Response> misses = new ArrayList<>();
@@ -194,6 +195,7 @@ class LiveDraftSendApiTest extends LiveEventApiTest {
 		}
 		// and no draft is kept
 		assertNoDrafts(teacher, borisSession, boris);
+		assertNoDrafts(teacherBClient, annaSession, anna);
 	}
 
 	@Test
@@ -382,7 +384,7 @@ class LiveDraftSendApiTest extends LiveEventApiTest {
 		Teaching english = teaching(teacherA, "English B1", "Past simple");
 		UUID anna = openStudent(english, "Anna", "anna@example.com");
 		UUID boris = openStudent(english, "Boris", "boris@example.com");
-		freeTextItem(teacherA, english.lesson(), 1, "Write");
+		UUID textItem = freeTextItem(teacherA, english.lesson(), 1, "Write");
 		UUID session = activeSession(english, anna, boris);
 		TestClient admin = loggedInAdmin();
 		TestClient teacher = loggedInAs("a@example.com");
@@ -397,7 +399,7 @@ class LiveDraftSendApiTest extends LiveEventApiTest {
 		Response byTeacher = send(teacher, "not-a-uuid", body);
 		Response byDeactivated = send(annaClient, "not-a-uuid", body);
 		Response byAnonymous = send(anonymous, "not-a-uuid", body);
-		Response withoutCsrf = send(borisNoCsrf, UUID.randomUUID(), body);
+		Response withoutCsrf = send(borisNoCsrf, textItem, body);
 
 		// then the roles, the login and the CSRF token are checked
 		assertForbidden(byAdmin);
