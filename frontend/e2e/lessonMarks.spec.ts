@@ -1279,6 +1279,7 @@ test('[web-content-structure/R20-S24] Keyboard order with "Add lesson" and "Rena
     'At the market',
     en.lessons.add,
     'Rename: Greetings',
+    'Preview: Greetings',
     ...outline,
   ])
 
@@ -1286,11 +1287,12 @@ test('[web-content-structure/R20-S24] Keyboard order with "Add lesson" and "Rena
   await openLesson(page, 1024)
   const band = await walk(en.parts.add)
 
-  // then "Show lessons" comes before "Rename: Greetings" and the outline
+  // then "Show lessons" comes before "Rename: Greetings", "Preview: Greetings" and the outline
   expect(band[0]).toBe(en.frame.skipToMain)
   expect(band.slice(band.indexOf(en.tree.show))).toEqual([
     en.tree.show,
     'Rename: Greetings',
+    'Preview: Greetings',
     ...outline,
   ])
 
@@ -1325,10 +1327,11 @@ test('[web-content-structure/R20-S24] Keyboard order with "Add lesson" and "Rena
       document.activeElement?.closest('main') === null,
   )
 
-  // then the back button, "Rename: Greetings", the outline, then the tab bar, no "Add lesson"
+  // then the back button, "Rename: Greetings", "Preview: Greetings", the outline, then the tab bar, no "Add lesson"
   expect(phone.slice(phone.indexOf('Back: English B1'))).toEqual([
     'Back: English B1',
     'Rename: Greetings',
+    'Preview: Greetings',
     ...outline,
   ])
   expect(phone).not.toContain(en.lessons.add)
