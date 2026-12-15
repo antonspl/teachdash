@@ -666,7 +666,7 @@ The page `/teacher/courses/{courseId}/lessons/{lessonId}` SHALL list the lesson'
 #### Scenario: web-content-structure/R9-S33 Tab order across parts skips hidden actions
 - **GIVEN** three parts with items, the second selected, the others hidden, and the first part's last row focused
 - **WHEN** the teacher presses Tab repeatedly
-- **THEN** focus goes from the first part's "Add item" to the second part's "Delete", "Rename", "Up", "Down", its rows, its "Add item", then the third part's first row (its head is hidden until focus enters it, R9-S23), its remaining rows, its "Add item", "Add part" and then the editor pane's controls
+- **THEN** focus goes from the first part's "Add item" to the second part's "Delete", "Rename", "Up", "Down", its rows (the second skip link "Go to the item editor" right after the selected row of the second part, web-content-items/R14), its "Add item", then the third part's first row (its head is hidden until focus enters it, R9-S23), its remaining rows, its "Add item", "Add part" and then the editor pane's controls
 
 #### Scenario: web-content-structure/R9-S34 A rename dialog opened from a head revealed only by keyboard focus keeps the head
 - **GIVEN** three parts with items, the heads hidden, no item selected, at 80rem and wider, and a part's head revealed only by keyboard focus (Tab into its first row, then Shift+Tab to "Rename")
