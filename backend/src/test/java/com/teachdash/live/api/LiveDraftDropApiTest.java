@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
 
+import com.teachdash.items.support.FreeTextPayloads;
 import com.teachdash.live.domain.LiveDraftStore;
 import com.teachdash.live.support.LiveDraftApiTest;
 import com.teachdash.live.support.SseStream;
@@ -296,5 +297,56 @@ class LiveDraftDropApiTest extends LiveDraftApiTest {
 		assertEquals("second draft", textOfDraft(drafts, second));
 		// and the stream received no draft-changed
 		assertEquals(List.of(), changesOf(changes));
+	}
+
+	@Test
+	@DisplayName("[live-lesson/R14-S11] The delete of an item, alone or with its part, drops its draft")
+	void theDeleteOfAnItemAloneOrWithItsPartDropsItsDraft() {
+		// given an active session of teacher A with "Anna" and a lesson of three text items, the first the only one of its part
+		UUID teacherA = teacher("Teacher A", "a@example.com");
+		Teaching english = teaching(teacherA, "English B1", "Past simple");
+		UUID anna = openStudent(english, "Anna", "anna@example.com");
+		UUID firstPart = createPart(teacherA, english.lesson(), "Part 1", 1);
+		UUID first = textItem(teacherA, firstPart, 1);
+		UUID secondPart = createPart(teacherA, english.lesson(), "Part 2", 2);
+		UUID second = textItem(teacherA, secondPart, 1);
+		UUID third = textItem(teacherA, secondPart, 2);
+		UUID session = activeSession(english, anna);
+		TestClient teacher = loggedInAs("a@example.com");
+		TestClient annaClient = loggedInAs("anna@example.com");
+		for (UUID item : List.of(first, second, third)) {
+			send(annaClient, item, "draft of " + item);
+		}
+		// and a stream of teacher A opened after the sends
+		SseStream stream = stream(teacher, teacherEvents(session));
+		stream.awaitEvent("state");
+
+		// when teacher A deletes the second item, and then the part of the first item
+		String partsPath = "/api/teacher/courses/" + english.course() + "/lessons/" + english.lesson() + "/parts/";
+		Response itemDelete = teacher.delete(partsPath + secondPart + "/items/" + second);
+		Response partDelete = teacher.delete(partsPath + firstPart);
+		List<Event> changes = collectDraftChanges(stream, 2);
+		// and the clock is advanced by 5 s and the drain runs
+		testClock().advance(Duration.ofSeconds(5));
+		hub.drainDrafts();
+		List<Event> afterDrain = collectDraftChanges(stream, 0);
+		JsonNode drafts = json(readDrafts(teacher, session, anna));
+
+		// then both deletes are 204
+		assertEmpty(itemDelete, 204);
+		assertEmpty(partDelete, 204);
+		// and the stream received one draft-changed for the second item and then one for the first item, and no other
+		assertEquals(List.of(change(anna, second), change(anna, first)),
+				changes.stream().map(LiveDraftApiTest::changeOf).toList());
+		// and they came at once, so the drain sends no more
+		assertEquals(List.of(), changesOf(afterDrain));
+		// and the read holds only the third item's draft, with its text unchanged
+		assertEquals(1, drafts.size());
+		assertEquals("draft of " + third, textOfDraft(drafts, third));
+	}
+
+	private UUID textItem(UUID teacher, UUID part, int position) {
+		return createItem(teacher, part, "free-text", FreeTextPayloads.json(FreeTextPayloads.payload("Write")),
+				position);
 	}
 }
