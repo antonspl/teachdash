@@ -17,6 +17,7 @@ import { CoursePage } from './pages/CoursePage'
 import { CoursesPage } from './pages/CoursesPage'
 import { JoinPage } from './pages/JoinPage'
 import { LessonPage } from './pages/LessonPage'
+import { LessonPreviewPage } from './pages/LessonPreviewPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { ProfilePage } from './pages/ProfilePage'
@@ -88,6 +89,14 @@ export function App() {
             element={
               <RequireRole role="TEACHER">
                 <LessonPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/teacher/courses/:courseId/lessons/:lessonId/preview"
+            element={
+              <RequireRole role="TEACHER">
+                <LessonPreviewPage />
               </RequireRole>
             }
           />
