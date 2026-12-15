@@ -2,7 +2,7 @@
 
 ## 1. Pass 1: failing test
 
-- [ ] 1.1 Test for live-lesson/R6-S11 through a hand-built `LiveEventListener` over a hand-built hub, started then stopped; `answerSaved`, `stateChanged` and `lessonContentDeleted` each announced; assert the calls complete normally and the whole log (`LogCapture` on the root logger) has no WARN or ERROR line. Second case: shut down the package-private `scheduler` without `stop()`, then announce; same assertions. No sleeps. Title starts with "[live-lesson/R6-S11]".
+- [x] 1.1 Test for live-lesson/R6-S11 through a hand-built `LiveEventListener` over a hand-built hub, started then stopped; `answerSaved`, `stateChanged` and `lessonContentDeleted` each announced; assert the calls complete normally and the whole log (`LogCapture` on the root logger) has no WARN or ERROR line. Second case: shut down the package-private `scheduler` without `stop()`, then announce; same assertions. No sleeps. Title starts with "[live-lesson/R6-S11]".
 
 ## 2. Pass 2: production
 
