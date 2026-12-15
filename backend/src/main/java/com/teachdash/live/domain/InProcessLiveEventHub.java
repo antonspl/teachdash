@@ -17,6 +17,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.List;
 
 import org.slf4j.Logger;
@@ -75,7 +76,9 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	private final AtomicBoolean stopped = new AtomicBoolean();
 
 	/** Set while a presence check runs off the tick thread, so a slow database never holds a second one. */
-	private final AtomicBoolean presenceChecking = new AtomicBoolean();
+	private volatile AtomicBoolean presenceChecking = new AtomicBoolean();
+
+	private final AtomicLong presenceChecksCompleted = new AtomicLong();
 
 	/** Runs right after a stream is registered; a seam for tests, nothing in the application sets it. */
 	volatile Runnable afterRegistration = () -> {
@@ -116,7 +119,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 		writers = Executors.newVirtualThreadPerTaskExecutor();
 		scheduler = next;
 		stopped.set(false);
-		presenceChecking.set(false);
+		presenceChecking = new AtomicBoolean();
 		next.scheduleWithFixedDelay(this::tick, properties.heartbeat());
 	}
 
@@ -529,7 +532,8 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	/** Queues one presence check unless one runs; a database that hangs stalls that check only, not the keepalives. */
 	private void startPresenceCheck() {
-		if (!presenceChecking.compareAndSet(false, true)) {
+		AtomicBoolean guard = presenceChecking;
+		if (!guard.compareAndSet(false, true)) {
 			return;
 		}
 		try {
@@ -541,13 +545,19 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 					log.warn("Live presence check failed: {}", e.getClass().getSimpleName());
 				}
 				finally {
-					presenceChecking.set(false);
+					presenceChecksCompleted.incrementAndGet();
+					guard.set(false);
 				}
 			});
 		}
 		catch (RuntimeException e) {
-			presenceChecking.set(false);
+			guard.set(false);
 		}
+	}
+
+	@Override
+	public long presenceChecksCompleted() {
+		return presenceChecksCompleted.get();
 	}
 
 	/** Checks the stream under the permit, then writes the outcome outside it, so a stalled client holds no permit. */

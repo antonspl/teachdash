@@ -61,4 +61,7 @@ public interface LiveEventHub {
 
 	/** The students of the session with an open stream or a last one closed less than the grace ago. */
 	Set<UUID> connectedStudents(UUID sessionId);
+
+	/** How many background presence checks have finished; lets a test wait for a check that started after a point. */
+	long presenceChecksCompleted();
 }
