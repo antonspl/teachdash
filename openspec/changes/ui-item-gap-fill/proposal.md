@@ -29,6 +29,8 @@ Unattended run (orchestrator mode): the engineer delegated every gate and questi
 - **D23 Guard before the check (decided by the main agent on the engineer's delegation, R7-S15).** While another item request is held, a press of "Save" or "Save again" is ignored and the check does not run (follows R8-S7). Undo: run the check first.
 - **D24 Conflict banner when the check stops "Save again" (decided by the main agent on the engineer's delegation, R7-S15, fourth run).** The R8-S15 banner stays with its buttons, because no Save started (R8-S14). Undo: clear the banner when the check stops.
 - **D25 Mapping snapshot (decided by the main agent on the engineer's delegation, from critique F13).** The Editor snapshots its text and parsed payload when the check runs at the Save press; 400 paths are mapped and snippets quoted against that snapshot, not the text held when the answer arrives (R8-S6, typing during a held request). Undo: map against the current text.
+- **Run decision: existing tests edited in slice 1 (decided by the orchestrator on the engineer's delegation, code phase).** `ItemEditor.test.tsx` R7-S4 gains one assertion (`registerCheck` is a function); `registry.test.tsx` R7-S8 exact `EditorProps` type gains `registerCheck`, as the THEN lists it. No assertion dropped, no THEN changed; a fresh test-diff reviewer checks it after the last slice. Undo: revert the two edits with the contract (D3).
+- **Flaky CI test #691 (code phase).** `e2e/itemDraft.spec.ts:243` R17-S6 (from #578) failed once on the spec push; filed as #691, the test is not changed in this PR.
 
 ## Research
 
