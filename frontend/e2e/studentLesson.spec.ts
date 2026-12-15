@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
+import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { tabKey } from './accounts'
 import { holdRequest } from './hold'
 import { settle, stableBox } from './layout'
@@ -1519,5 +1520,127 @@ for (const width of [1280, 360, 320]) {
       expect(sendBox.y + sendBox.height).toBeLessThanOrEqual(bar.y + 1)
       await expectNoSideScroll(page, `${width}`)
     }
+  })
+}
+
+// --- R5-S1 and R4-S5: the look of the result lines and the width of Send --------------------
+
+for (const [code, bundle] of [
+  ['en', en],
+  ['ru', ru],
+] as const) {
+  test(`[web-student-content/R5-S1] The three result lines are the right icon and the right colour, the word at --text-base 600, no fill (${code})`, async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    const single = (title: string): SeedItem => ({
+      type: 'gap-fill',
+      title,
+      payload: { segments: [textSegment('One '), gapSegment('cat')] },
+    })
+    const { seed } = await stubbed(page, playwright, baseURL, [
+      {
+        title: 'Greetings',
+        open: true,
+        parts: [
+          { title: 'Results', items: [single('A'), single('B'), single('C')] },
+        ],
+      },
+    ])
+    const ids = seed.lessons[0].itemIds
+    const kinds = ['correct', 'wrong', 'unchecked'] as const
+    await page.route(ANSWERS, (route) =>
+      route.fulfill({
+        json: kinds.map((result, at) =>
+          entry(ids[at], {
+            result,
+            answer: ['cat'],
+            marks: [result === 'correct' ? 'correct' : 'wrong'],
+            acceptedAnswers: [['cat']],
+          }),
+        ),
+      }),
+    )
+    await page.evaluate(
+      (language) => localStorage.setItem('teachdash.lang', language),
+      code,
+    )
+    await page.goto(lessonUrl(seed))
+    await expect(h1(page)).toBeVisible()
+    await expect(form(page, 2)).toBeVisible()
+    await settle(page)
+
+    // the shape of each icon (the last path of the `right`, `wrong` and `clock` icons)
+    const shapes = {
+      correct: 'M7 10.2l2 2 4-4.4',
+      wrong: 'M7.5 7.5l5 5M12.5 7.5l-5 5',
+      unchecked: 'M10 6v4l2.5 2',
+    }
+    const tones = {
+      correct: '--color-success-text',
+      wrong: '--color-danger-text',
+      unchecked: '--color-neutral-text',
+    }
+    const size = await tokenOf(page, 'width', '--icon-size')
+    const base = await tokenOf(page, 'font-size', '--text-base')
+    for (const [at, result] of kinds.entries()) {
+      const line = form(page, at).locator('p:has(> svg):has(> span)')
+      await expect(line).toHaveCount(1)
+      await expect(line.locator('span')).toHaveText(
+        bundle.studentLesson.result[result],
+      )
+      await expect(line.locator('svg path').last()).toHaveAttribute(
+        'd',
+        shapes[result],
+      )
+      await expect(line.locator('svg')).toHaveCSS('width', size)
+      await expect(line.locator('svg')).toHaveCSS('height', size)
+      const colour = await tokenOf(page, 'color', tones[result])
+      await expect(line).toHaveCSS('color', colour)
+      await expect(line.locator('span')).toHaveCSS('color', colour)
+      await expect(line).toHaveCSS('font-size', base)
+      await expect(line).toHaveCSS('font-weight', '600')
+      await expect(line).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await expect(line).toHaveCSS('border-top-width', '0px')
+    }
+  })
+
+  test(`[web-student-content/R4-S5] Send keeps its width while busy and the old result block is not dimmed (${code})`, async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    const { seed, itemId } = await stubbed(page, playwright, baseURL)
+    await page.route(ANSWERS, (route) =>
+      route.fulfill({ json: [entry(itemId)] }),
+    )
+    await page.evaluate(
+      (language) => localStorage.setItem('teachdash.lang', language),
+      code,
+    )
+    await page.goto(lessonUrl(seed))
+    await expect(h1(page)).toBeVisible()
+    await expect(submit(page)).toBeVisible()
+    await settle(page)
+    const idle = await stableBox(submit(page))
+
+    // the PUT is held: the button reads "Sending…" at the same width
+    const held = await holdRequest(page, ANSWER_PUT, 'PUT')
+    await submit(page).focus()
+    await page.keyboard.press('Enter')
+    await expect(submit(page)).toBeDisabled()
+    await expect(submit(page)).toHaveAttribute('aria-busy', 'true')
+    await expect(submit(page)).toContainText(bundle.studentLesson.sending)
+    const busy = await submit(page).boundingBox()
+    expect(busy!.width).toBeCloseTo(idle.width, 0)
+    expect(busy!.height).toBeCloseTo(idle.height, 0)
+
+    // and the old result block stays, with aria-busy and no dimming
+    const block = form(page).locator('div[aria-busy="true"]')
+    await expect(block).toHaveCount(1)
+    await expect(block).toHaveCSS('opacity', '1')
+    held.release()
+    await held.stop()
   })
 }

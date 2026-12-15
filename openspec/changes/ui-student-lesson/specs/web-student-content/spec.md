@@ -346,6 +346,6 @@ An answered item SHALL show its result once as an icon and a word (correct, wron
 #### Scenario: web-student-content/R2-S14 A link row has a visible focus ring and a hover fill
 - **GIVEN** the lesson list of R2-S1 with the pointer over the "Greetings" row, and in a second run the row focused by Tab, and in a third run the pointer over "Numbers"
 - **WHEN** the rows are shown
-- **THEN** the hovered open row has the `--color-surface-sunken` fill only where the device can hover, the row has `--radius`, and the focused row shows the global focus ring (`--border-width-strong`, `--color-focus-ring`, `--focus-offset`), whole and not clipped by the list
+- **THEN** the hovered open row has the `--color-surface-sunken` fill only where the device can hover, the row has `--radius`, and the focused row shows the focus ring of the course rows (`--border-width-strong`, `--color-focus-ring`, inset by `--border-width-strong`), whole and not clipped by the list
 - **AND** the closed row "Numbers" has no hover fill and no focus ring, and at 360 CSS px the link row is as wide as the band and at least `--control-height` high
 
