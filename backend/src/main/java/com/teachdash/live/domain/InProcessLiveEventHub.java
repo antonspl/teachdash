@@ -213,6 +213,17 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	}
 
 	@Override
+	public void publishToUser(UUID sessionId, UUID userId, String type, Object payload) {
+		for (Stream stream : streams.getOrDefault(sessionId, List.of())) {
+			if (stream.request.userId().equals(userId)) {
+				submit(stream, () -> write(stream, SseEmitter.event()
+						.name(type)
+						.data(payload, MediaType.APPLICATION_JSON)));
+			}
+		}
+	}
+
+	@Override
 	public void answerSaved(UUID studentId, UUID lessonId, UUID itemId) {
 		scheduler.execute(() -> {
 			try {
@@ -220,6 +231,24 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 				liveSessions.findActiveSessionIdForParticipant(studentId, lessonId, cutoff)
 						.ifPresent(sessionId -> publish(sessionId, Audience.TEACHERS, "answer-saved",
 								new LiveAnswerSaved(studentId, itemId)));
+			}
+			catch (Exception e) {
+				log.warn("Live answer event failed for lesson {}: {}", lessonId, e.getClass().getSimpleName());
+			}
+		});
+	}
+
+	@Override
+	public void answerUpdated(UUID studentId, UUID lessonId, UUID itemId) {
+		scheduler.execute(() -> {
+			try {
+				Instant cutoff = clock.instant().minus(properties.maxDuration());
+				liveSessions.findActiveSessionIdForParticipant(studentId, lessonId, cutoff)
+						.ifPresent(sessionId -> {
+							publish(sessionId, Audience.TEACHERS, "answer-saved",
+									new LiveAnswerSaved(studentId, itemId));
+							publishToUser(sessionId, studentId, "answer-updated", new LiveAnswerUpdated(itemId));
+						});
 			}
 			catch (Exception e) {
 				log.warn("Live answer event failed for lesson {}: {}", lessonId, e.getClass().getSimpleName());

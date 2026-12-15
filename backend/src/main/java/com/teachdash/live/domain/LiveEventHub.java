@@ -35,8 +35,17 @@ public interface LiveEventHub {
 	/** Writes the event to the streams of the session on the hub executor. */
 	void publish(UUID sessionId, Audience audience, String type, Object payload);
 
+	/** Writes the event to the open streams of one user on the session on the hub executor. */
+	void publishToUser(UUID sessionId, UUID userId, String type, Object payload);
+
 	/** On the hub executor: finds the active session of the student on the lesson and tells its teacher streams. */
 	void answerSaved(UUID studentId, UUID lessonId, UUID itemId);
+
+	/**
+	 * On the hub executor: finds the active session of the student on the lesson, tells its teacher streams that
+	 * the answer changed and tells the streams of the student to re-read it.
+	 */
+	void answerUpdated(UUID studentId, UUID lessonId, UUID itemId);
 
 	/**
 	 * On the hub executor: reads the stored state of the session and, when it differs from the last state sent
