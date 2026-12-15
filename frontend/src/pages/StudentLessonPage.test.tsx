@@ -1608,6 +1608,107 @@ test('[web-student-content/R4-S11] A 400 at the answer is the changed item with 
   }
 })
 
+test('[web-student-content/R4-S10] Unit marks drawn while focus was elsewhere do not leave a banner after the next success', async () => {
+  // given a 400 at a gap that lands while the student has focused a control outside the form
+  const one = {
+    ...lessonBody,
+    parts: [
+      {
+        id: 'p1',
+        title: 'Practice',
+        items: [
+          { id: 'i3', type: 'gap-fill', title: null, content: gapContent(3) },
+        ],
+      },
+    ],
+  }
+  const first = pending()
+  let sends = 0
+  let stored = false
+  backend(() => Response.json(one), {
+    [PUT_I3]: () => {
+      sends += 1
+      return sends === 1
+        ? (first.promise as unknown as Response)
+        : Response.json({ itemId: 'i3', result: 'correct' })
+    },
+    [ANSWERS]: () =>
+      Response.json(
+        stored
+          ? [
+              entryOf('i3', {
+                result: 'correct',
+                answer: ['a', 'b', 'c'],
+                marks: ['correct', 'correct', 'correct'],
+                acceptedAnswers: [[], [], []],
+              }),
+            ]
+          : [],
+      ),
+  })
+  open()
+  await ready()
+  fireEvent.click(sendButtons()[0])
+  const outside = screen.getAllByRole('link')[0]
+  outside.focus()
+  first.finish(
+    withErrors(400, 'VALIDATION_FAILED', [
+      { field: 'answer[1]', code: 'TOO_LONG' },
+    ]) as Response,
+  )
+  await screen.findByText(
+    'Gap 2: the answer is too long: at most 200 characters.',
+  )
+  expect(document.activeElement).toBe(outside)
+
+  // when the student sends again and it succeeds
+  stored = true
+  screen.getAllByRole('textbox')[1].focus()
+  fireEvent.click(sendButtons()[0])
+
+  // then the result shows and no "could not be sent" banner appears
+  await waitFor(() => expect(puts()).toHaveLength(2))
+  await screen.findAllByText(en.studentLesson.result.correct)
+  await act(async () => {})
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.queryByText(en.studentLesson.sendFailed)).toBeNull()
+})
+
+test('[web-student-content/R4-S11] Send is held while Reload runs', async () => {
+  // given the changed-item banner and a Reload that stays pending
+  const slow = pending()
+  let loads = 0
+  backend(
+    () => {
+      loads += 1
+      return loads === 1 ? lesson() : (slow.promise as unknown as Response)
+    },
+    {
+      [PUT_I3]: () =>
+        withErrors(400, 'VALIDATION_FAILED', [
+          { field: 'answer', code: 'TOO_SHORT' },
+        ]),
+    },
+  )
+  open()
+  await ready()
+  fireEvent.click(sendOfSecond())
+  await banner(en.studentLesson.answerInvalid)
+  expect(puts()).toHaveLength(1)
+
+  // when Reload is pressed
+  fireEvent.click(screen.getByRole('button', { name: en.studentLesson.reload }))
+  await waitFor(() => expect(loads).toBe(2))
+
+  // then Send is disabled and a submit sends nothing
+  expect(sendOfSecond().disabled).toBe(true)
+  const form = sendOfSecond().closest('form') as HTMLFormElement
+  fireEvent.submit(form)
+  await act(async () => {})
+  expect(puts()).toHaveLength(1)
+  slow.finish(lesson())
+})
+
 test('[web-student-content/R4-S12] A 404 on send reads the lesson again', async () => {
   for (const run of ['gone', 'there', 'failed'] as const) {
     // given a 404 on send and a re-read of the lesson by the run

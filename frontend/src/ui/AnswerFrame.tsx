@@ -103,6 +103,9 @@ export function AnswerFrame({
   // (design.md decision 5).
   useLayoutEffect(() => {
     if (restore === 0) return
+    // Read and disarm first: an early return must not leave it armed for a later send.
+    const unitPending = unitFocus.current
+    unitFocus.current = false
     const now = document.activeElement
     // Only a focus move to another control counts. `<body>` and an ancestor of the form
     // do not: Safari puts focus on `main` (tabindex -1) after a mouse click on "Send".
@@ -112,8 +115,7 @@ export function AnswerFrame({
       form.current?.contains(now) !== true &&
       !now.contains(form.current)
     if (elsewhere) return
-    if (unitFocus.current) {
-      unitFocus.current = false
+    if (unitPending) {
       const invalid = form.current?.querySelector<HTMLElement>(
         '[aria-invalid="true"]',
       )
@@ -178,8 +180,9 @@ export function AnswerFrame({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (inFlight.current || held) return
+    if (inFlight.current || held || reloading) return
     inFlight.current = true
+    unitFocus.current = false
     const active = document.activeElement
     focusAtSend.current =
       active && form.current?.contains(active) ? active : null
@@ -274,7 +277,7 @@ export function AnswerFrame({
           type="submit"
           ref={sendButton}
           busy={busy}
-          disabled={held}
+          disabled={held || reloading}
           busyLabel={t('studentLesson.sending')}
         >
           {t('studentLesson.send')}
