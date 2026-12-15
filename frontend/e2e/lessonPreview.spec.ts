@@ -767,3 +767,117 @@ test('[web-content-items/R21-S10] In Russian the head row reads «Переиме
     await expectNoSideScroll(page, `preview ${width}`)
   }
 })
+
+test('[web-content-items/R21-S10] In English at 360 px both labels are shown and the row neither clips nor overlaps', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  const long = 'Я'.repeat(200)
+  const seed = await seedLesson(page, greetings(long))
+  await page.goto(lessonUrl(seed))
+  const link = previewOf(page, long)
+  await expect(link).toBeVisible()
+  await settle(page)
+
+  await expect(link).toHaveText('Preview')
+  const rename = renameOf(page, long)
+  await expect(rename).toHaveText('Rename')
+  const a = (await rename.boundingBox())!
+  const b = (await link.boundingBox())!
+  expect(
+    a.x + a.width <= b.x + 0.5 ||
+      b.x + b.width <= a.x + 0.5 ||
+      a.y + a.height <= b.y + 0.5 ||
+      b.y + b.height <= a.y + 0.5,
+  ).toBe(true)
+  expect(await link.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  )
+  await expectNoSideScroll(page, 'lesson page 360 en')
+})
+
+test('[web-content-items/R21-S5] At 360 px the link in the outline view opens the preview at once, with no dialog', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  const seed = await seedLesson(page, greetings())
+  await page.goto(lessonUrl(seed))
+
+  await previewOf(page).click()
+
+  await expect(page).toHaveURL(new RegExp(`${previewUrl(seed)}$`))
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(h1(page)).toBeFocused()
+  await expect(h1(page)).toHaveText('Greetings')
+})
+
+test('[web-content-items/R21-S2] The row of "Rename" and "Preview" is kept while the page loads and on a load error, and nothing under the h1 moves when the link comes', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  const seed = await seedLesson(page, greetings())
+  const top = (locator: ReturnType<Page['locator']>) =>
+    locator.evaluate((el) => el.getBoundingClientRect().top + window.scrollY)
+  const parts = `**/api/teacher/courses/${seed.courseId}/lessons/${seed.lessonId}/parts`
+  const main = page.getByRole('main')
+
+  // given the parts request held
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(parts, async (route) => {
+    await held
+    await route.fallback()
+  })
+
+  // when the lesson page opens
+  await page.goto(lessonUrl(seed))
+  const loading = main.getByText(en.ui.loading)
+  await expect(loading).toBeVisible()
+  const loadingTop = await top(loading)
+
+  // then there is no link yet, and the part list starts where "Loading…" did once it came
+  await expect(previewOf(page)).toHaveCount(0)
+  release()
+  await expect(previewOf(page)).toBeVisible()
+  await expect(renameOf(page)).toBeVisible()
+  expect(await top(page.getByRole('list', { name: en.parts.listLabel }))).toBe(
+    loadingTop,
+  )
+  await page.unroute(parts)
+
+  // given the parts request failing
+  let fail = true
+  await page.route(parts, (route) =>
+    fail && route.request().method() === 'GET'
+      ? route.fulfill({
+          status: 500,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ status: 500, code: 'INTERNAL_ERROR' }),
+        })
+      : route.fallback(),
+  )
+  await page.goto(lessonUrl(seed))
+  const retry = main.getByRole('button', { name: en.ui.tryAgain })
+  await expect(retry).toBeVisible()
+
+  // then there is no link, the alert starts where "Loading…" did, and the link comes with nothing moving
+  await expect(previewOf(page)).toHaveCount(0)
+  expect(await top(main.getByRole('alert'))).toBe(loadingTop)
+  fail = false
+  await retry.click()
+  await expect(previewOf(page)).toBeVisible()
+  expect(await top(page.getByRole('list', { name: en.parts.listLabel }))).toBe(
+    loadingTop,
+  )
+})

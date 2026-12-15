@@ -214,12 +214,30 @@ export function useLessonPreview(courseId: string, lessonId: string) {
       })
       return
     }
+    // What answered is kept even when the page failed, as the lesson page does: the labels
+    // then read the lesson and the course titles, not the generic names.
+    const course =
+      courseResult.status === 'fulfilled'
+        ? {
+            title: courseResult.value.title,
+            language:
+              courseResult.value.targetLanguage ??
+              courseResult.value.instructionLanguage,
+          }
+        : undefined
     if (
       lessonsResult.status === 'rejected' ||
       partsResult.status === 'rejected' ||
       lesson === undefined
     ) {
-      setState({ key, page: 'failed', retrying: false, parts: [] })
+      setState({
+        key,
+        page: 'failed',
+        retrying: false,
+        lessonTitle: lesson?.title,
+        course,
+        parts: [],
+      })
       return
     }
     setState({
@@ -227,15 +245,7 @@ export function useLessonPreview(courseId: string, lessonId: string) {
       page: 'ready',
       retrying: false,
       lessonTitle: lesson.title,
-      course:
-        courseResult.status === 'fulfilled'
-          ? {
-              title: courseResult.value.title,
-              language:
-                courseResult.value.targetLanguage ??
-                courseResult.value.instructionLanguage,
-            }
-          : undefined,
+      course,
       parts: partsResult.value.map((part) => ({
         part,
         items: { status: 'loading' },
