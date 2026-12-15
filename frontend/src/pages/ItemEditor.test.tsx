@@ -8,7 +8,7 @@ import {
   within,
 } from '@testing-library/react'
 import i18next from 'i18next'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
@@ -429,6 +429,7 @@ test("[web-content-items/R7-S4] The pane renders the entry's Editor with the con
   expect(first.errors).toEqual({})
   expect(first.lang).toBe('en')
   expect(typeof first.onBusy).toBe('function')
+  expect(typeof first.registerCheck).toBe('function')
   expect(typeof first.onChange).toBe('function')
   expect(note().textContent).toBe(en.items.editor.note.saved)
 
@@ -1402,4 +1403,334 @@ test('[web-content-items/R8-S19] After a confirmed "Add item" discard from the g
   )
   expect(goneBanner()).toBeTruthy()
   expect(goneNote().textContent).toBe(en.items.editor.note.unsaved)
+})
+
+// The `stub` entry of R7-S15 and R7-S16: its Editor registers one check, which returns
+// `{"payload.value": ["BAD"]}` while the value is "x" and `{}` otherwise, marks its input
+// invalid for each key it receives, and records the `errors` of every render.
+type CheckPayload = { value: string }
+const checkErrors: PayloadErrors[] = []
+let checkCalls = 0
+function CheckEditor({
+  payload,
+  onChange,
+  errors,
+  registerCheck,
+}: EditorProps<CheckPayload>) {
+  const latest = useRef(payload)
+  useEffect(() => {
+    latest.current = payload
+  })
+  useEffect(() => {
+    registerCheck(() => {
+      checkCalls++
+      const found: PayloadErrors =
+        latest.current.value === 'x' ? { 'payload.value': ['BAD'] } : {}
+      return found
+    })
+    return () => registerCheck(null)
+  }, [registerCheck])
+  useEffect(() => {
+    checkErrors.push(errors)
+  })
+  return (
+    <div>
+      <label>
+        Value
+        <input
+          value={payload.value}
+          aria-invalid={errors['payload.value'] ? true : undefined}
+          onChange={(event) => onChange({ value: event.target.value })}
+        />
+      </label>
+      <button type="button" onClick={() => registerCheck(null)}>
+        Remove check
+      </button>
+    </div>
+  )
+}
+const checkEntry: ItemTypeEntry<CheckPayload> = {
+  code: 'stub',
+  names: {
+    short: 'test.stub.short',
+    full: 'test.stub.full',
+    description: 'test.stub.description',
+  },
+  icon: 'tTheory',
+  initialPayload: () => ({ value: 'a' }),
+  outlineText: (payload) => payload.value,
+  Editor: CheckEditor,
+  project: (payload) => payload,
+  View: () => null,
+}
+const valueInput = () =>
+  within(pane()).getByRole('textbox', { name: 'Value' }) as HTMLInputElement
+const lastCheckErrors = () => checkErrors[checkErrors.length - 1]
+
+async function openCheckItem(routes: Record<string, Route> = {}) {
+  checkErrors.length = 0
+  checkCalls = 0
+  backend([item('s1', 'stub', { value: 'a' }, { version: 2 })], undefined, {
+    [`PATCH ${itemsPath}/s1`]: () =>
+      json(item('s1', 'stub', { value: 'y' }, { version: 3 })),
+    ...routes,
+  })
+  open('?item=s1', [checkEntry, theoryEntry])
+  await within(await screen.findByRole('region', { name: 'Item' })).findByRole(
+    'textbox',
+    { name: 'Value' },
+  )
+}
+
+// What a stopped Save leaves: no request, the errors at the Editor's input with focus on it,
+// no banner, "Save" idle and enabled, the typed value and the note unchanged.
+function expectStopped(note_: string) {
+  expect(lastCheckErrors()).toEqual({ 'payload.value': ['BAD'] })
+  expect(valueInput().getAttribute('aria-invalid')).toBe('true')
+  expect(document.activeElement).toBe(valueInput())
+  expect(within(pane()).queryByRole('alert')).toBeNull()
+  expect(saveButton().disabled).toBe(false)
+  expect(saveButton().textContent).toBe(en.items.editor.save)
+  expect(saveButton().getAttribute('aria-busy')).toBeNull()
+  expect(valueInput().value).toBe('x')
+  expect(note().textContent).toBe(note_)
+}
+
+test('[web-content-items/R7-S15] A check the Editor registers stops the Save of a saved item before any request, and the next Save clears the errors and sends once the check finds nothing', async () => {
+  // given a saved `stub` item with the value "x" typed
+  await openCheckItem()
+  fireEvent.change(valueInput(), { target: { value: 'x' } })
+  saveButton().focus()
+
+  // when the teacher presses "Save"
+  fireEvent.click(saveButton())
+
+  // then the check ran, no PATCH was sent and the Editor has the errors
+  await waitFor(() =>
+    expect(valueInput().getAttribute('aria-invalid')).toBe('true'),
+  )
+  await waitFor(() => expect(document.activeElement).toBe(valueInput()))
+  expect(checkCalls).toBe(1)
+  expect(writes()).toEqual([])
+  expectStopped(en.items.editor.note.unsaved)
+
+  // and the next Save with a value the check accepts starts with the errors cleared, then
+  // sends once, as R8-S3 says
+  fireEvent.change(valueInput(), { target: { value: 'y' } })
+  fireEvent.click(saveButton())
+  await waitFor(() =>
+    expect(note().textContent).toBe(en.items.editor.note.saved),
+  )
+  expect(checkCalls).toBe(2)
+  expect(lastCheckErrors()).toEqual({})
+  expect(valueInput().getAttribute('aria-invalid')).toBeNull()
+  expect(writes()).toEqual([`PATCH ${itemsPath}/s1`])
+})
+
+test('[web-content-items/R7-S15] The first Save of a draft is stopped the same way, and "Not saved yet" stays', async () => {
+  // given a `stub` draft (null initial payload) with the value "x" typed
+  checkErrors.length = 0
+  checkCalls = 0
+  const draftEntry = {
+    ...checkEntry,
+    initialPayload: () => null,
+    draftPayload: () => ({ value: '' }),
+  } as AnyItemTypeEntry
+  backend([], undefined, {
+    [`POST ${itemsPath}`]: () => json(item('s1', 'stub', { value: 'y' }), 201),
+  })
+  open('', [draftEntry])
+  fireEvent.click(await screen.findByRole('button', { name: en.items.add }))
+  fireEvent.click(
+    within(
+      screen.getByRole('list', { name: en.items.picker.label }),
+    ).getAllByRole('button')[0],
+  )
+  await within(await screen.findByRole('region', { name: 'Item' })).findByRole(
+    'textbox',
+    { name: 'Value' },
+  )
+  fireEvent.change(valueInput(), { target: { value: 'x' } })
+  saveButton().focus()
+
+  // when the teacher presses "Save"
+  fireEvent.click(saveButton())
+
+  // then no POST is sent, and the Editor has the errors
+  await waitFor(() => expect(document.activeElement).toBe(valueInput()))
+  expect(writes()).toEqual([])
+  expectStopped(en.items.draft.notSaved)
+
+  // and once the check finds nothing the POST is sent once
+  fireEvent.change(valueInput(), { target: { value: 'y' } })
+  fireEvent.click(saveButton())
+  await waitFor(() => expect(writes()).toEqual([`POST ${itemsPath}`]))
+  expect(lastCheckErrors()).toEqual({})
+})
+
+test('[web-content-items/R7-S15] Enter in the Title field runs the check too', async () => {
+  // given a saved `stub` item with the value "x" typed
+  await openCheckItem()
+  fireEvent.change(valueInput(), { target: { value: 'x' } })
+  titleField().focus()
+
+  // when the teacher presses Enter in the Title field
+  fireEvent.submit(titleField().form!)
+
+  // then the check stopped the Save: no PATCH, errors at the Editor's input
+  await waitFor(() => expect(document.activeElement).toBe(valueInput()))
+  expect(checkCalls).toBe(1)
+  expect(writes()).toEqual([])
+  expectStopped(en.items.editor.note.unsaved)
+})
+
+test('[web-content-items/R7-S15] "Save again" of the conflict banner runs the check first and the conflict banner stays', async () => {
+  // given a conflict (409) of a saved item whose list answer holds the item at the version 4,
+  // and the value then changed to "x"
+  let patches = 0
+  await openCheckItem({
+    [`PATCH ${itemsPath}/s1`]: () => {
+      patches++
+      return patches === 1
+        ? problem(409, 'VERSION_CONFLICT')
+        : json(item('s1', 'stub', { value: 'y' }, { version: 5 }))
+    },
+    [`GET ${itemsPath}`]: () =>
+      json([item('s1', 'stub', { value: 'other' }, { version: 4 })]),
+  })
+  fireEvent.change(valueInput(), { target: { value: 'z' } })
+  fireEvent.click(saveButton())
+  const again = await screen.findByRole('button', {
+    name: en.items.editor.conflict.saveAgain,
+  })
+  expect(patches).toBe(1)
+  fireEvent.change(valueInput(), { target: { value: 'x' } })
+
+  // when the teacher presses "Save again"
+  fireEvent.click(again)
+
+  // then the check stopped it: no second PATCH, the errors at the input, and the conflict
+  // banner with "Save again" and "Load saved version" stays
+  await waitFor(() =>
+    expect(valueInput().getAttribute('aria-invalid')).toBe('true'),
+  )
+  expect(patches).toBe(1)
+  expect(within(pane()).getByRole('alert').textContent).toContain(
+    en.items.editor.conflict.message,
+  )
+  expect(
+    within(pane()).getByRole('button', {
+      name: en.items.editor.conflict.saveAgain,
+    }),
+  ).toBeTruthy()
+  expect(
+    within(pane()).getByRole('button', { name: en.items.editor.conflict.load }),
+  ).toBeTruthy()
+  expect(saveButton().textContent).toBe(en.items.editor.save)
+})
+
+test('[web-content-items/R7-S15] The in-flight guard is tested first: while a move is held a press of "Save" runs no check', async () => {
+  // given the `stub` item in second place with the value "x", and its move up held
+  const held = gate()
+  checkErrors.length = 0
+  checkCalls = 0
+  backend(
+    [
+      item('t1', 'theory', { text: 'One' }),
+      item('s1', 'stub', { value: 'a' }, { position: 2, version: 2 }),
+    ],
+    undefined,
+    {
+      [`PATCH ${itemsPath}/s1/position`]: async () => {
+        await held.opened
+        return json(item('s1', 'stub', { value: 'a' }, { version: 2 }))
+      },
+    },
+  )
+  open('?item=s1', [checkEntry, theoryEntry])
+  await within(await screen.findByRole('region', { name: 'Item' })).findByRole(
+    'textbox',
+    { name: 'Value' },
+  )
+  fireEvent.change(valueInput(), { target: { value: 'x' } })
+  fireEvent.click(within(pane()).getByRole('button', { name: /^Up:/ }))
+  await waitFor(() =>
+    expect(writes()).toEqual([`PATCH ${itemsPath}/s1/position`]),
+  )
+
+  // when the teacher presses "Save"
+  fireEvent.click(saveButton())
+
+  // then it is ignored: the check did not run, nothing is marked and nothing was sent
+  expect(checkCalls).toBe(0)
+  expect(valueInput().getAttribute('aria-invalid')).toBeNull()
+  expect(writes()).toEqual([`PATCH ${itemsPath}/s1/position`])
+  held.release()
+  await act(() => Promise.resolve())
+})
+
+test('[web-content-items/R7-S16] A registered check belongs to its Editor: the theory item saves with no check, and registerCheck(null) removes one', async () => {
+  // given the `stub` item with a failing check open with the value "x", and a theory item
+  checkErrors.length = 0
+  checkCalls = 0
+  backend(
+    [
+      item('s1', 'stub', { value: 'a' }, { version: 2 }),
+      item('t1', 'theory', { text: 'Theory' }, { position: 2 }),
+    ],
+    undefined,
+    {
+      [`PATCH ${itemsPath}/t1`]: () =>
+        json(
+          item(
+            't1',
+            'theory',
+            { text: 'Theory!' },
+            { position: 2, version: 2 },
+          ),
+        ),
+    },
+  )
+  open('?item=s1', [checkEntry, theoryEntry])
+  await within(await screen.findByRole('region', { name: 'Item' })).findByRole(
+    'textbox',
+    { name: 'Value' },
+  )
+  fireEvent.change(valueInput(), { target: { value: 'x' } })
+
+  // when the teacher chooses the theory item, confirms "Discard changes" and presses "Save"
+  const [, theoryRow] = await rows()
+  fireEvent.click(theoryRow)
+  fireEvent.click(
+    within(await screen.findByRole('dialog')).getByRole('button', {
+      name: en.items.discard.confirm,
+    }),
+  )
+  await waitFor(() => expect(textArea().value).toBe('Theory'))
+  fireEvent.change(textArea(), { target: { value: 'Theory!' } })
+  fireEvent.click(saveButton())
+
+  // then the check of the `stub` Editor is not called and the theory PATCH is sent once
+  await waitFor(() =>
+    expect(note().textContent).toBe(en.items.editor.note.saved),
+  )
+  expect(checkCalls).toBe(0)
+  expect(writes()).toEqual([`PATCH ${itemsPath}/t1`])
+})
+
+test('[web-content-items/R7-S16] registerCheck(null) removes the check, and the Save is sent', async () => {
+  // given the `stub` item with the value "x" typed and a check that would stop it
+  await openCheckItem()
+  fireEvent.change(valueInput(), { target: { value: 'x' } })
+
+  // when the Editor removes its check and the teacher presses "Save"
+  fireEvent.click(within(pane()).getByRole('button', { name: 'Remove check' }))
+  fireEvent.click(saveButton())
+
+  // then the check is not called and the PATCH is sent once
+  await waitFor(() =>
+    expect(note().textContent).toBe(en.items.editor.note.saved),
+  )
+  expect(checkCalls).toBe(0)
+  expect(writes()).toEqual([`PATCH ${itemsPath}/s1`])
 })

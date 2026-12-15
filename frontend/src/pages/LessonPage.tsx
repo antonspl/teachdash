@@ -29,7 +29,12 @@ import {
 } from '../api/items'
 import { listLessons, type Lesson } from '../api/lessons'
 import { listParts, movePart, type Part } from '../api/parts'
-import { entryFor, ItemTypesContext, typeNames } from '../items/registry'
+import {
+  entryFor,
+  ItemTypesContext,
+  typeNames,
+  type EditorCheck,
+} from '../items/registry'
 import { FrameBanner, OWN_QUERY_CHANGE } from '../ui/AppFrame'
 import { BuilderHeader } from '../ui/BuilderHeader'
 import { Button } from '../ui/Button'
@@ -1898,12 +1903,16 @@ function LessonView({
   // and a failure is dropped. A 400 goes to the fields as for a `PATCH`, a 409, a 5xx and a
   // network failure to the footer banner; a 404 reloads the parts: a part gone takes the draft
   // to the gone state, a part still listed shows the generic banner (R16-S13).
-  async function saveFirst(form: HTMLFormElement) {
+  async function saveFirst(form: HTMLFormElement, check?: EditorCheck) {
     const draft = itemDraft
     if (!pageDraft || draft === undefined || draft.itemId !== 'new') return
     const { partId, type, number } = pageDraft
     const release = items.hold()
     if (!release) return
+    if (stoppedByCheck(check, 'new')) {
+      release()
+      return
+    }
     const sent = { title: normaliseTitle(draft.title), payload: draft.payload }
     const startedOn = document.activeElement
     firstSave.current = { partId }
@@ -1979,9 +1988,24 @@ function LessonView({
     if (errors) setSaveErrors({ itemId: 'new', errors })
   }
 
-  async function onSave(form: HTMLFormElement, fromBanner = false) {
+  // Runs the check the type's Editor registered, after the in-flight guard is taken and before
+  // the Save starts (R7-S15). Errors replace those shown (the Editor gets them through the
+  // same prop as a 400's); no request is sent, and the caller releases the guard. Nothing else
+  // changes, so the conflict banner stays (R8-S16).
+  function stoppedByCheck(check: EditorCheck | undefined, itemId: string) {
+    const found = check?.()
+    if (!found || Object.keys(found).length === 0) return false
+    setSaveErrors({ itemId, errors: { payload: found } })
+    return true
+  }
+
+  async function onSave(
+    form: HTMLFormElement,
+    fromBanner = false,
+    check?: EditorCheck,
+  ) {
     if (draftSelected) {
-      await saveFirst(form)
+      await saveFirst(form, check)
       return
     }
     if (selection?.kind !== 'found' || itemDraft === undefined) return
@@ -1990,6 +2014,10 @@ function LessonView({
     const { partId } = selection
     const release = items.hold()
     if (!release) return
+    if (stoppedByCheck(check, draft.itemId)) {
+      release()
+      return
+    }
     const sent = {
       version: draft.base.version,
       title: normaliseTitle(draft.title),
@@ -2050,8 +2078,11 @@ function LessonView({
 
   const editorActions = {
     onMove: (direction: 'up' | 'down') => void onMoveItem(direction),
-    onSave: (form: HTMLFormElement, fromBanner?: boolean) =>
-      void onSave(form, fromBanner),
+    onSave: (
+      form: HTMLFormElement,
+      fromBanner?: boolean,
+      check?: EditorCheck,
+    ) => void onSave(form, fromBanner, check),
     onDiscard,
     onLoadSaved,
     onRetryConflict: () => void retryConflict(),

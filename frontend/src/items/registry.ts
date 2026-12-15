@@ -14,6 +14,11 @@ export type Lang = string
 // error codes.
 export type PayloadErrors = Readonly<Record<string, readonly string[]>>
 
+// A check an Editor registers (web-content-items R7-S15): `ItemForm` runs it on submit before
+// the Save is sent; the errors it returns reach the Editor through `errors`, as a 400's do,
+// and no request is sent. `null`, `undefined` or `{}` is "nothing found".
+export type EditorCheck = () => PayloadErrors | null | undefined
+
 export type EditorProps<P> = {
   payload: P
   onChange: (payload: P) => void
@@ -21,6 +26,9 @@ export type EditorProps<P> = {
   lang: Lang
   // `true` holds the footer's Save until `false` (an upload in progress).
   onBusy: (busy: boolean) => void
+  // Registers the Editor's check, or removes it with `null`; the registration ends when the
+  // Editor unmounts.
+  registerCheck: (check: EditorCheck | null) => void
 }
 
 // Without `onAnswer` a View keeps its own state and sends nothing (the teacher's preview);

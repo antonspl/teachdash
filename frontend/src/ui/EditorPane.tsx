@@ -16,6 +16,7 @@ import {
   ItemTypesContext,
   typeNames,
   type AnyItemTypeEntry,
+  type EditorCheck,
   type PayloadErrors,
 } from '../items/registry'
 import { Button } from './Button'
@@ -98,7 +99,8 @@ export type EditorView =
 // The actions of the head: "Up" and "Down" move the item, "Delete" opens the page's dialog.
 // The page reads the buttons through the refs to give focus (R3-S8, R3-S9, R3-S15). The
 // form's: `onSave` is its submit, given the form (not called while the type's Editor is busy
-// or a Save runs), `onDiscard` the footer's "Discard", given the pressed button, and
+// or a Save runs; given the check the type's Editor registered, which the page runs once the
+// in-flight guard is taken and before it sends, R7-S15), `onDiscard` the footer's "Discard", given the pressed button, and
 // `onErrorsUnshown` the report that the type's Editor marked no control invalid for the
 // payload errors it was given (R7-S13). The conflict banner's: `onSave` with `fromBanner`
 // for "Save again" (the same Save, whose focus then returns to "Save", since the pressed
@@ -108,7 +110,11 @@ export type EditorView =
 export type EditorActions = {
   onMove?: (direction: 'up' | 'down') => void
   onDelete?: () => void
-  onSave?: (form: HTMLFormElement, fromBanner?: boolean) => void
+  onSave?: (
+    form: HTMLFormElement,
+    fromBanner?: boolean,
+    check?: EditorCheck,
+  ) => void
   onDiscard?: (opener: HTMLButtonElement) => void
   onErrorsUnshown?: () => void
   onLoadSaved?: (opener: HTMLButtonElement) => void
@@ -296,6 +302,9 @@ function ItemForm({
     latestActions.current = actions
   })
   const form = useRef<HTMLFormElement>(null)
+  // The check the Editor registered (R7-S15); it belongs to this form's Editor, so it goes
+  // with the form when the item changes (R7-S16); an Editor removes it with `null`.
+  const check = useRef<EditorCheck | null>(null)
   // The Editor's own region: the Title field and the footer are outside it.
   const editorRegion = useRef<HTMLDivElement>(null)
   // The errors this form has acted on: those present when it mounted (a remount when the
@@ -306,7 +315,7 @@ function ItemForm({
   const saveStarted = useRef<Element | null>(null)
   function sendSave(fromBanner: boolean, target: HTMLFormElement) {
     saveStarted.current = document.activeElement
-    actions.onSave?.(target, fromBanner)
+    actions.onSave?.(target, fromBanner, check.current ?? undefined)
   }
   useEffect(() => {
     if (errors === handled.current) return
@@ -373,6 +382,9 @@ function ItemForm({
   }, [])
   const onBusy = useCallback((next: boolean) => {
     if (mounted.current) setBusy(next)
+  }, [])
+  const registerCheck = useCallback((next: EditorCheck | null) => {
+    check.current = next
   }, [])
   const Editor = entry.Editor
   const showConflict =
@@ -457,6 +469,7 @@ function ItemForm({
           errors={errors?.payload ?? NO_ERRORS}
           lang={lang}
           onBusy={onBusy}
+          registerCheck={registerCheck}
         />
       </div>
       <EditorFooter
