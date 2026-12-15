@@ -3526,6 +3526,62 @@ test('[web-content-items/R16-S11] Leaving while the first Save runs asks, and a 
   cleanup()
   fetchMock.mockReset()
 
+  // and a 400, 409 or 500 after the leave is dropped the same way
+  for (const [status, code] of [
+    [400, 'VALIDATION_FAILED'],
+    [409, 'CONFLICT'],
+    [500, 'INTERNAL_ERROR'],
+  ] as const) {
+    draftBackend()
+    openDraftPage()
+    await pickDraft('Vocabulary')
+    fillDraft()
+    const lateFail = held(() => problem(status, code))
+    routeMethod('POST', lateFail.route)
+    fireEvent.click(saveBtn())
+    await waitFor(() => expect(bodies('POST')).toHaveLength(1))
+    fireEvent.click((await rowsOfPart('Dialogues'))[0])
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: en.items.discard.confirm,
+      }),
+    )
+    await waitFor(() => expect(seen.location?.search).toBe('?item=d1'))
+    const keptFocus = document.activeElement
+    const sentThen = requests()
+    await lateFail.release()
+    await act(() => Promise.resolve())
+    expect(requests(), String(status)).toBe(sentThen)
+    expect(screen.queryByRole('alert'), String(status)).toBeNull()
+    expect(document.activeElement, String(status)).toBe(keptFocus)
+    expect(draftRows(), String(status)).toHaveLength(0)
+    cleanup()
+    fetchMock.mockReset()
+  }
+
+  // and a 401 after the leave still runs the session-ended flow
+  draftBackend()
+  openDraftPage()
+  await pickDraft('Vocabulary')
+  fillDraft()
+  const late401 = held(() => problem(401, 'UNAUTHENTICATED'))
+  routeMethod('POST', late401.route)
+  fireEvent.click(saveBtn())
+  await waitFor(() => expect(bodies('POST')).toHaveLength(1))
+  fireEvent.click((await rowsOfPart('Dialogues'))[0])
+  fireEvent.click(
+    within(await screen.findByRole('dialog')).getByRole('button', {
+      name: en.items.discard.confirm,
+    }),
+  )
+  await waitFor(() => expect(seen.location?.search).toBe('?item=d1'))
+  await late401.release()
+  expect(
+    await screen.findByRole('heading', { name: en.login.title }),
+  ).toBeTruthy()
+  cleanup()
+  fetchMock.mockReset()
+
   // and with the dialog still open at the answer, the 201 moves no focus and the dialog stays;
   // "Keep editing" then leaves the saved item open
   draftBackend()
@@ -3543,6 +3599,7 @@ test('[web-content-items/R16-S11] Leaving while the first Save runs asks, and a 
   await act(() => Promise.resolve())
   expect(screen.getByRole('dialog')).toBe(asking)
   expect(document.activeElement).not.toBe(editorHeading())
+  expect(asking.contains(document.activeElement)).toBe(true)
   fireEvent.click(
     within(asking).getByRole('button', { name: en.items.discard.cancel }),
   )
@@ -4049,6 +4106,28 @@ test('[web-content-items/R17-S5] Links, the profile menu and "Log out" ask first
   )
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(draftRows()).toHaveLength(1)
+  // a middle click on a link
+  fireEvent.click(within(tree()).getByRole('link', { name: 'At the market' }), {
+    button: 1,
+  })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(draftRows()).toHaveLength(1)
+  // a language choice in the profile menu
+  openProfileMenu()
+  fireEvent.click(
+    screen
+      .getAllByRole('menuitemradio')
+      .find((item) => item.getAttribute('aria-checked') === 'false')!,
+  )
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(draftRows()).toHaveLength(1)
+  expect(seen.location?.search).toBe('?item=new')
+  await act(() => i18next.changeLanguage('en'))
+  // and a tree link of a part of the same lesson
+  fireEvent.click(within(tree()).getByRole('link', { name: 'Dialogues' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(draftRows()).toHaveLength(1)
+  expect(seen.location?.search).toBe('?item=new')
   cleanup()
   fetchMock.mockReset()
 
@@ -4236,6 +4315,135 @@ test('[web-content-items/R17-S10] A draft whose part is found gone shows the gon
   }
 })
 
+test('[web-content-items/R17-S10] A draft whose part answers 404 to the items reload of "Try again" shows the gone state', async () => {
+  // given an item move of "Words" whose reload failed (500), so its notice with "Try again"
+  // stays, and the draft opened in "Words" with its values typed
+  let words = 0
+  const sent = wordsBackend(
+    {
+      [itemsOf('p1')]: () => json([theory('i1', 'A')]),
+      [itemsOf('p2')]: () => {
+        words++
+        if (words === 1) {
+          return json([theory('w1', 'One'), theory('w2', 'Two', 2)])
+        }
+        return words === 2 ? problem(500, 'INTERNAL_ERROR') : problem(404)
+      },
+      [`${itemsOf('p2')}/w2/position`]: () => json(theory('w2', 'Two', 1)),
+      [itemsOf('p3')]: () => json([theory('i3', 'C')]),
+    },
+    () => 'partGone',
+  )
+  openDraftPage(`${lessonPath}?item=w2`)
+  await rowsOfPart('Words')
+  fireEvent.click(
+    await within(editorPane()).findByRole('button', { name: /^Up:/ }),
+  )
+  const retry = await within(partItem('Words')).findByRole('button', {
+    name: en.ui.tryAgain,
+  })
+  expect(await rowsOfPart('Words')).toHaveLength(2)
+  fireEvent.click(addItem('Words'))
+  fireEvent.click(pickerEntry(/Stub draft/))
+  await waitFor(() => expect(draftRows()).toHaveLength(1))
+  fillDraft()
+
+  // when the teacher presses "Try again" and the items request answers 404
+  fireEvent.click(retry)
+
+  // then "Words" leaves with its draft row and the alert, the pane shows the gone state with
+  // the typed values, ?item=new kept and "Close item" focused
+  expect(await within(main()).findByText(en.parts.errors.gone)).toBeTruthy()
+  expect(sent.parts).toBe(2)
+  expect(h2('Words')).toBeNull()
+  expect(draftRows()).toHaveLength(0)
+  const close = await within(editorPane()).findByRole('button', {
+    name: en.items.editor.gone.close,
+  })
+  await waitFor(() => expect(document.activeElement).toBe(close))
+  expect(within(editorPane()).getByRole('alert').textContent).toBe(
+    en.items.editor.gone.message,
+  )
+  expect(titleField().value).toBe('Intro')
+  expect(valueField().value).toBe('x')
+  expect(seen.location?.search).toBe('?item=new')
+
+  // and "Close item" drops the draft and ?item, sends no request and focuses the head of
+  // "Dialogues"
+  const before = requests()
+  fireEvent.click(close)
+  await waitFor(() => expect(seen.location?.search).toBe(''))
+  expect(await screen.findByText(en.items.editor.empty)).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(h2('Dialogues')))
+  expect(within(main()).getAllByText(en.parts.errors.gone)).toHaveLength(1)
+  expect(requests()).toBe(before)
+})
+
+test('[web-content-items/R16-S10] A held "Try again" of another part blocks Save of the draft', async () => {
+  // given "Vocabulary" failed to load its items, the draft open in "Dialogues" and typed, and
+  // the "Try again" of "Vocabulary" held
+  let first = true
+  const retried = held(() => json([theory('i1', 'A')]))
+  draftBackend({
+    [itemsOf('p1')]: () => {
+      if (first) {
+        first = false
+        return problem(500, 'INTERNAL_ERROR')
+      }
+      return retried.route()
+    },
+  })
+  openDraftPage()
+  await pickDraft('Dialogues')
+  fillDraft()
+  fireEvent.click(
+    await within(partItem('Vocabulary')).findByRole('button', {
+      name: en.ui.tryAgain,
+    }),
+  )
+  saveBtn().focus()
+  const sent = requests()
+
+  // when the teacher presses "Save"
+  fireEvent.click(saveBtn())
+
+  // then no POST is sent, the draft stays and Save keeps focus
+  expect(requests()).toBe(sent)
+  expect(bodies('POST')).toHaveLength(0)
+  expect(draftRows()).toHaveLength(1)
+  expect(seen.location?.search).toBe('?item=new')
+  expect(document.activeElement).toBe(saveBtn())
+  await retried.release()
+})
+
+test('[web-content-items/R1-S39] A part move answered 404 gives an edited saved item the gone state, and "Close item" focuses the next head', async () => {
+  // given the item X of "Words" open with unsaved text, and "Words" deleted elsewhere
+  let calls = 0
+  const sent = wordsBackend(
+    {
+      [itemsOf('p1')]: () => json([theory('i1', 'A')]),
+      [itemsOf('p2')]: () => {
+        calls++
+        return calls === 1 ? json([theory('x', 'X')]) : problem(404)
+      },
+      [itemsOf('p3')]: () => json([theory('i3', 'C')]),
+      'teacher/courses/c1/lessons/l1/parts/p2/position': () => problem(404),
+    },
+    () => 'partGone',
+  )
+  open(`${lessonPath}?item=x`, linkState)
+  await rowsOfPart('Words')
+  await waitFor(() => expect(editorText()).toBeTruthy())
+  fireEvent.change(editorText(), { target: { value: 'X typed' } })
+
+  // when the teacher presses "Up" of "Words" and the move answers 404
+  fireEvent.click(headButton('Words', 'Up')!)
+
+  // then the editor shows the gone state with "Close item" focused, and pressing it focuses
+  // the head of "Dialogues"
+  await expectGoneThenClosed(sent, 'X typed')
+})
+
 test('[web-content-items/R15-S1] D27 A draft pick while the open item has unsaved changes asks first', async () => {
   // given the item i1 of "Vocabulary" open, the picker of "Dialogues" opened, then i1 typed in
   const arrange = async () => {
@@ -4354,14 +4562,6 @@ test('[web-content-items/R15-S4] D27 A confirmed discard at the item limit keeps
   expect(valueField().value).toBe('x')
   expect(seen.location?.search).toBe('?item=new')
   expect(draftRows()).toHaveLength(1)
-  console.log(
-    'DBG',
-    seen.location?.search,
-    draftRows().length,
-    !!screen.queryByRole('list', { name: en.items.picker.label }),
-    titleField().value,
-    partItem('Dialogues').textContent,
-  )
   const panel = await screen.findByRole('list', { name: en.items.picker.label })
   await waitFor(() =>
     expect(within(panel.parentElement!).getByRole('alert').textContent).toBe(
@@ -4445,6 +4645,10 @@ test('[web-content-items/R17-S10] D30 The gone state of a draft keeps the draft 
   expect(
     within(pane).getByText('Appears here after you save the item.'),
   ).toBeTruthy()
+  // and the footer note stays "Not saved yet", as the draft's note shows neither of the
+  // saved item's notes (D30)
+  expect(within(pane).getByText(en.items.draft.notSaved)).toBeTruthy()
+  expect(within(pane).queryByText(en.items.editor.note.unsaved)).toBeNull()
   expect(titleField().value).toBe('Intro')
   expect(valueField().value).toBe('x')
 })
