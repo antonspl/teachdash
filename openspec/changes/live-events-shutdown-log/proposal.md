@@ -13,6 +13,8 @@ Issue #678 (live-events: no ERROR log for an answer committed during shutdown). 
 8. **D8.** A second test case for the catch branch: shut down the package-private scheduler without `stop()` (flag still false), then announce; same assertions.
 9. **D9.** One sentence is added to the R6 body: an event announced after the hub stopped is dropped without an error.
 10. **D10.** `dispatch` also returns early when the scheduler was never started (null). No test (not reachable under Spring).
+11. **D11.** (Tests phase.) The R6-S11 test is a new class `LiveEventListenerShutdownTest` instead of a case in `InProcessLiveEventHubStateTest`, which starts the hub in `@BeforeEach`; no existing test or helper changed (`LogCapture` reused as is).
+12. **D12.** (Tests phase.) reviewer-1 F1 (low, marked issue: the WARN/ERROR asserts are unreached on today's code) is not filed: nothing to change, the asserts can fail once the exception is gone.
 
 5. **D5.** PR #715's `answerUpdated` (and any later publish method) must go through `dispatch`; whichever PR lands second adapts it; the engineer checks it at merge.
 
