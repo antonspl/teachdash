@@ -2,7 +2,7 @@
 
 ### Requirement: R12 The catalogue of item types, their names and icons
 
-The client SHALL keep one catalogue of the 19 item types in the picker's order, each with its group, full name, short name, a one-line description ending in a full stop and a type icon, in `en` and `ru`; a type's registry entry takes them from it. The picker groups registered types under the catalogue's group labels. Each of the 14 new type icons SHALL have a row in the design-code icon table.
+The client SHALL keep one catalogue of the 19 item types in the picker's order, each with its group, full name, short name, a one-sentence description ending in a full stop and a type icon, in `en` and `ru`; a type's registry entry takes them from it. The picker groups registered types under the catalogue's group labels. Each of the 14 new type icons SHALL have a row in the design-code icon table.
 
 #### Scenario: web-content-items/R12-S1 The catalogue lists the 19 codes in order with their groups
 - **GIVEN** the catalogue (a unit test)
@@ -24,18 +24,18 @@ The client SHALL keep one catalogue of the 19 item types in the picker's order, 
 - **AND** in `ru` they are (full / short) `theory` «Теория» / «Теория»; `image` «Изображение» / «Картинка»; `audio` «Аудио» / «Аудио»; `video` «Видео» / «Видео»; `link` «Ссылка» / «Ссылка»; `embed` «Вставка» / «Вставка»; `gap-fill` «Пропуски» / «Пропуски»; `dropdown` «Выбор из списка» / «Выбор»; `gap-fill-word-box` «Пропуски со списком слов» / «Слова»; `test` «Тест с вариантами» / «Тест»; `true-false` «Верно или неверно» / «Верно?»; `numeric` «Числовой ответ» / «Число»; `free-text` «Письменный ответ» / «Текст»; `matching` «Соответствие» / «Пары»; `reorder` «Расстановка по порядку» / «Порядок»; `sort` «Сортировка по столбцам» / «Группы»; `label-pictures` «Подписи к картинкам» / «Подписи»; `voice-recording` «Запись голоса» / «Голос»; `photo-answer` «Ответ фотографией» / «Фото»
 - **AND** the short names "Value" (full name "Number answer") and «Картинка» (full name «Изображение») stand in place of "Number" and «Изображение», which did not fit the type column with a margin (R13-S1); a full name is never shortened
 
-#### Scenario: web-content-items/R12-S4 The descriptions are one line each, with a final full stop
+#### Scenario: web-content-items/R12-S4 The descriptions are one sentence each, with a final full stop
 - **GIVEN** the UI language `en`, and in a second run `ru`
 - **WHEN** the descriptions of the catalogue are read
 - **THEN** in `en` they are `theory` "Explanation or text to read."; `image` "A picture with a caption."; `audio` "A recording to listen to, with an optional script."; `video` "A YouTube video."; `link` "A link to a page on another site."; `embed` "A Wordwall game or a LearningApps app inside the lesson."; `gap-fill` "The student types the missing words."; `dropdown` "The student picks the word for each gap from a list."; `gap-fill-word-box` "The student fills the gaps from a box of words."; `test` "Questions with one or more right options."; `true-false` "Statements the student marks true or false."; `numeric` "A question with a number as the answer."; `free-text` "The student writes an answer, the teacher reads it."; `matching` "The student matches left and right items."; `reorder` "The student puts words, sentences or letters in order."; `sort` "The student sorts words into columns."; `label-pictures` "The student gives each picture its label."; `voice-recording` "The student records the answer by voice."; `photo-answer` "The student sends photos of written work."
 - **AND** in `ru` they are `theory` «Объяснение или текст для чтения.»; `image` «Картинка с подписью.»; `audio` «Запись для прослушивания, при желании с текстом.»; `video` «Видео с YouTube.»; `link` «Ссылка на страницу другого сайта.»; `embed` «Игра Wordwall или приложение LearningApps внутри урока.»; `gap-fill` «Ученик вписывает пропущенные слова.»; `dropdown` «Ученик выбирает слово для каждого пропуска из списка.»; `gap-fill-word-box` «Ученик заполняет пропуски словами из набора.»; `test` «Вопросы с одним или несколькими верными вариантами.»; `true-false` «Утверждения, которые ученик отмечает верными или неверными.»; `numeric` «Вопрос, ответ на который число.»; `free-text` «Ученик пишет ответ, учитель читает его.»; `matching` «Ученик соотносит элементы левой и правой колонок.»; `reorder` «Ученик расставляет слова, предложения или буквы по порядку.»; `sort` «Ученик раскладывает слова по столбцам.»; `label-pictures` «Ученик подписывает каждую картинку.»; `voice-recording` «Ученик записывает ответ голосом.»; `photo-answer` «Ученик присылает фотографии письменной работы.»
 
-#### Scenario: web-content-items/R12-S5 The 14 new type icons exist, match the design-code table and are decorative
-- **GIVEN** the shared icon set (web-client/R21) and the design-code icon table, which holds a row for each of t-video, t-link, t-embed, t-word-box, t-test, t-true-false, t-numeric, t-free-text, t-matching, t-reorder, t-sort, t-label-pictures, t-voice-recording, t-photo-answer besides the five type icons it already has
-- **WHEN** the icon tests of web-client/R21 run over the set, and the catalogue's icons are rendered
+#### Scenario: web-content-items/R12-S5 The 14 new type icons exist, match the icon table and are decorative
+- **GIVEN** the shared icon set (web-client/R21) and the icon table that `icons.test.tsx` holds as its hand-made copy of the design-code icon table, with a row for each of t-video, t-link, t-embed, t-word-box, t-test, t-true-false, t-numeric, t-free-text, t-matching, t-reorder, t-sort, t-label-pictures, t-voice-recording, t-photo-answer besides the five type icons it already has (task 1.4 keeps the copy equal to `design-code.md`; the code-gate reviewer checks it by a grep of the 19 `t-*` names in both)
+- **WHEN** a test of its own (a unit test) renders the 19 icons of the catalogue, the 14 new and the 5 existing
 - **THEN** the set holds one component for each row of the table and none beyond it, each of the 14 with the shared attributes (`viewBox` `0 0 20 20`, `fill="none"`, `stroke="currentColor"`, `stroke-width` 1.75, round caps and joins) and the shapes of its row, and no new icon package is used
 - **AND** each icon is `aria-hidden="true"` with `focusable="false"` and has no title or accessible name
-- **AND** each of the 14 is named `t-<code>` as its table row says and used only for its item type (design-code "Icons": `t-*` are item types)
+- **AND** each icon has the name its table row gives (`t-video`, `t-link`, `t-embed`, `t-word-box` for `gap-fill-word-box`, `t-test`, `t-true-false`, `t-numeric`, `t-free-text`, `t-matching`, `t-reorder`, `t-sort`, `t-label-pictures`, `t-voice-recording`, `t-photo-answer`; `dropdown` and `gap-fill` keep the existing `t-pick` and `t-type`) and no two codes of the catalogue share one (design-code "Icons": `t-*` are item types)
 
 #### Scenario: web-content-items/R12-S6 The registry entries take their parts from the catalogue
 - **GIVEN** the application's registry (a unit test), the UI language `en` and in a second run `ru`
@@ -64,13 +64,14 @@ The client SHALL keep one catalogue of the 19 item types in the picker's order, 
 
 ### Requirement: R13 Short names, full names and group labels fit at 360 px and wider in both languages
 
-Every type's short name SHALL fit on one line in the type column of an outline row, and every full name with its description SHALL fit in a picker entry, in `en` and `ru`, at 360 CSS px and wider, with no overflow and no word broken inside. The column widths (`--type-label-width`) and every other token are unchanged.
+Every type's short name SHALL fit on one line in the type column of an outline row, every full name with its description SHALL fit in a picker entry and every full name SHALL wrap in the editor head, in `en` and `ru`, at 360 CSS px and wider, with no overflow, no truncation and no word broken inside. The column widths (`--type-label-width`) and every other token are unchanged.
 
 #### Scenario: web-content-items/R13-S1 Every short name fits the type column with a margin
 - **GIVEN** the lesson page's outline row rendered for each of the 19 types by a test-only setup that registers all of them outside the production registry, in `en` and in `ru`, at 360 CSS px and at 1280 CSS px (a browser test)
 - **WHEN** the row's type label is measured
 - **THEN** every short name sits on one line (one line box high), its text width is at least 2 CSS px less than the column's width in that language, its text is not wider than its box and it has no word broken inside
 - **AND** a name that fails this (the old "Number" in `en`, the old «Изображение» in `ru`) is shortened in the catalogue as R12-S3 says, never by a change of `--type-label-width`
+- **AND** the margin is measured with the fonts of each Playwright project on its own machine, CI included: widths measured on macOS (for example "Theory" 42.6 of 48 px) are only a first measure, and a name that passes there but fails in CI is shortened as R12-S3 says
 
 #### Scenario: web-content-items/R13-S2 Every full name with its description fits a picker entry
 - **GIVEN** the picker rendered with an entry for each of the 19 types by the same test-only setup, in `en` and in `ru`, at 360 CSS px (the inline panel) and at 1280 CSS px (the popover)
@@ -82,12 +83,20 @@ Every type's short name SHALL fit on one line in the type column of an outline r
 - **GIVEN** the picker of R13-S2 with its five group labels, in `en` and in `ru`, at 360 CSS px and at 1280 CSS px
 - **WHEN** the labels are measured
 - **THEN** each label is inside the panel without clipping or horizontal scroll, and «Порядок и соответствие» wraps between words when it must, never inside a word
-- **AND** a label is no wider than its list, and the space between two groups is larger than the space between two entries of one group
+- **AND** a label is no wider than its list, and its computed style is `--text-small`, `--weight-strong` and `--color-text-muted` (the values of the tokens)
+- **AND** the distance between the boxes of two neighbouring groups equals `--space-block` and is larger than the distance between two entries of one group
 
 #### Scenario: web-content-items/R13-S4 The test-only setup does not reach production
-- **GIVEN** the application's build and the production registry
-- **WHEN** the registry's codes are listed
-- **THEN** they are `theory` and `gap-fill` only, and the fixtures that register the other 17 types live under `frontend/e2e/` and are not part of the application bundle
+- **GIVEN** the production registry, the sources under `frontend/src` and the built application (`frontend/dist` after `npm run build`)
+- **WHEN** the registry's codes are listed, the imports of `frontend/src` are read and `dist` is searched for the marker string of the fixture registry
+- **THEN** the codes are `theory` and `gap-fill` only, and no file under `frontend/src` imports from `frontend/e2e/` (a unit test)
+- **AND** the search of `dist` finds no marker (a grep step run after the build), so the fixtures that register the other 17 types, which live under `frontend/e2e/`, are not part of the application bundle
+
+#### Scenario: web-content-items/R13-S5 Every full name wraps in the editor head
+- **GIVEN** the editor head of a title-less item of each of the 19 types, mounted through the same test-only setup (a stub editor), in `en` and in `ru`, at 360 CSS px and at 1280 CSS px (a browser test)
+- **WHEN** the head's heading, which shows the full name (R1-S20), is measured
+- **THEN** the full name is shown whole (no ellipsis, no clipping, its text no wider than its box), wraps only between words, and the head and the page have no horizontal scroll
+- **AND** the type icon beside it keeps its size and does not overlap the text
 
 ## MODIFIED Requirements
 
@@ -114,7 +123,7 @@ Each part SHALL offer the quiet button "Add item", opening the type picker: a po
 - **THEN** the panel's bottom edge is level with the button's bottom edge, its left edge is as in R2-S2, and the panel is inside the viewport with the viewport inset `--space-inline` kept
 
 #### Scenario: web-content-items/R2-S4 A panel taller than the viewport scrolls inside
-- **GIVEN** the placement function for the popover, given a panel height greater than the viewport height minus twice the viewport inset (the two-entry panel with its two group labels is about 170 CSS px, so a browser reaches this only with a viewport under about 185px)
+- **GIVEN** the placement function for the popover, given a panel height greater than the viewport height minus twice the viewport inset (the two-entry panel with its two group labels is about 180 CSS px, so a browser reaches this only with a viewport under about 195px)
 - **WHEN** it places the panel
 - **THEN** the panel's height is limited to the viewport height minus twice the viewport inset with an inner scroll (`overflow-y: auto`, `overscroll-behavior: contain`), and its top edge is held inside the viewport (proven by a unit test of `placePicker`, as R2-S5: the state is unreachable with two entries)
 
@@ -213,7 +222,7 @@ Each part SHALL offer the quiet button "Add item", opening the type picker: a po
 #### Scenario: web-content-items/R2-S21 A panel that fits neither below nor above is clamped to the top inset
 - **GIVEN** the placement function for the popover, given an anchor in the middle of a 200 CSS px high viewport and a panel 150 CSS px high
 - **WHEN** it places the panel
-- **THEN** the panel is flipped up and its top edge is then held at the viewport inset `--space-inline`, so it is inside the viewport (proven by a unit test of `placePicker` with the sizes given; the real panel with two entries and two group labels is about 170 CSS px)
+- **THEN** the panel is flipped up and its top edge is then held at the viewport inset `--space-inline`, so it is inside the viewport (proven by a unit test of `placePicker` with the sizes given; the real panel with two entries and two group labels is about 180 CSS px)
 
 #### Scenario: web-content-items/R2-S22 The popover follows its button while the page scrolls
 - **GIVEN** the popover open at 80rem and wider with "Add item" still in view
@@ -270,14 +279,14 @@ Each part SHALL offer the quiet button "Add item", opening the type picker: a po
 #### Scenario: web-content-items/R2-S30 The picker lists only the registered types, under their group labels in catalogue order
 - **GIVEN** a test registry with the entries of the types `voice-recording`, `gap-fill`, `theory` and `test`, given in that order (a component test), the picker open at 80rem and wider, and in a second run the UI language `ru`
 - **WHEN** the teacher opens the picker
-- **THEN** four groups are shown in the catalogue's order, each a muted `--text-small` label over its own list: "Material" with "Theory", "Gaps" with "Gap fill", "Questions" with "Multiple choice", "Recorded answers" with "Voice recording" («Материал», «Пропуски», «Вопросы», «Ответ записью»); within a group the entries are in the catalogue's order
+- **THEN** four groups are shown in the catalogue's order, each a label over its own list: "Material" with "Theory", "Gaps" with "Gap fill", "Questions" with "Multiple choice", "Recorded answers" with "Voice recording" («Материал», «Пропуски», «Вопросы», «Ответ записью»); within a group the entries are in the catalogue's order
 - **AND** no label "Order and match" («Порядок и соответствие») and no button for a type with no registered entry is shown: nothing is shown disabled
 - **AND** the panel stays the one list named "Item type" with one item per group, each group's nested list is named by its label (`aria-labelledby`), a label is no button and takes no focus, and focus is on the first entry, "Theory"
 
 #### Scenario: web-content-items/R2-S31 The group labels stay while a create runs and after a failure
 - **GIVEN** the picker of R2-S30 with the create held, and in a second run the create answered 500
 - **WHEN** the teacher activates "Theory", and in the second run the answer arrives
-- **THEN** in both runs the four group labels and their lists stay in place, the pressed entry reads "Adding…" while held (R2-S13) and every entry is natively disabled, and the labels are never disabled or dimmed apart from the lists' state
+- **THEN** in both runs the four group labels and their lists stay in place, the pressed entry reads "Adding…" while held (R2-S13) and every entry is natively disabled, and a label is not a button and carries no `disabled` and no `aria-busy`
 - **AND** after the failure the banner of R2-S16 is under the last group, and the labels and entries are as in R2-S30
 
 ### Requirement: R7 Item type registry, editor contract and the Theory editor
