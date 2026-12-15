@@ -924,7 +924,7 @@ test('[web-content-items/R21-S4] Opened directly, reloaded, or with an empty or 
       { pathname: ADDRESS, state: { title: '', courseTitle: '' } },
       { pathname: ADDRESS, state: { title: 42, courseTitle: 42 } },
     ]
-    // the second entry of the first run is the reload: the same address opened again
+    // the last entry, the same address opened again, is the reload
     for (const entry of [...entries, ADDRESS]) {
       const held = gate(() => Response.json(lessons))
       backend({ [paths.lessons]: held.route })
@@ -979,7 +979,11 @@ test('[web-content-items/R21-S9] A page load failure keeps the lesson title and 
 })
 
 // The lesson page is opened at `?item=i2`, the preview follows it in the history.
-function openAfterLesson({ wide = true }: { wide?: boolean } = {}) {
+// `fromPreview` starts at the lesson page alone: the test presses "Preview" itself.
+function openAfterLesson({
+  wide = true,
+  fromPreview = false,
+}: { wide?: boolean; fromPreview?: boolean } = {}) {
   setWide(wide)
   // The browser's Back button: one step back in the memory history.
   function Back() {
@@ -994,8 +998,12 @@ function openAfterLesson({ wide = true }: { wide?: boolean } = {}) {
   }
   const view = render(
     <MemoryRouter
-      initialEntries={[`${LESSON_ADDRESS}?item=i2`, fromLink]}
-      initialIndex={1}
+      initialEntries={
+        fromPreview
+          ? [`${LESSON_ADDRESS}?item=i2`]
+          : [`${LESSON_ADDRESS}?item=i2`, fromLink]
+      }
+      initialIndex={fromPreview ? 0 : 1}
     >
       <App />
       <Where />
@@ -1027,10 +1035,14 @@ test('[web-content-items/R21-S8] The back link opens the lesson page with focus 
   cleanup()
   fetchMock.mockReset()
 
-  // run 2: the browser's Back
+  // run 2: the browser's Back, after "Preview" was pressed on the lesson page at ?item=i2
   backend()
-  const { back } = openAfterLesson()
+  const { back } = openAfterLesson({ fromPreview: true })
+  fireEvent.click(
+    await screen.findByRole('link', { name: 'Preview: Present Simple' }),
+  )
   await screen.findByText('Warm-up')
+  expect(screen.getByTestId('where').textContent).toBe(ADDRESS)
   back()
   await waitFor(() =>
     expect(screen.getByTestId('where').textContent).toBe(
@@ -1056,8 +1068,15 @@ test('[web-content-items/R21-S9] The phone back button opens the lesson page wit
   fetchMock.mockReset()
 
   backend()
-  const { back } = openAfterLesson({ wide: false })
+  // The phone's lesson page at ?item=i2 shows the editor, with no "Preview": press it wide,
+  // then narrow the window, so the browser's Back lands on the phone layout.
+  const { back } = openAfterLesson({ fromPreview: true })
+  fireEvent.click(
+    await screen.findByRole('link', { name: 'Preview: Present Simple' }),
+  )
   await screen.findByText('Warm-up')
+  expect(screen.getByTestId('where').textContent).toBe(ADDRESS)
+  act(() => setWide(false))
   back()
   await waitFor(() =>
     expect(screen.getByTestId('where').textContent).toBe(
