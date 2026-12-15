@@ -321,9 +321,9 @@ retry_exit() {
 only_bookkeeping() {
   local bad
   bad=$({
-    git diff --name-only --diff-filter=d "$1" "$2" |
+    git diff --name-only --no-renames --diff-filter=d "$1" "$2" |
       grep -vE "^(openspec/specs/|openspec/changes/archive/|$TICKS_AND_REPORTS)" || true
-    git diff --name-only --diff-filter=D "$1" "$2" | grep -vE '^openspec/changes/' || true
+    git diff --name-only --no-renames --diff-filter=D "$1" "$2" | grep -vE '^openspec/changes/' || true
   })
   [ -z "$bad" ]
 }

@@ -111,7 +111,11 @@ if [ -z "${FLOW_GH_JSON:-}" ] && git rev-parse --is-inside-work-tree >/dev/null 
   rs_requests_file=$(mktemp) || die "could not create a temporary file"
   trap 'rm -f "$rs_comments_file" "$rs_requests_file"' EXIT
   printf '%s\n' "$data" | awk -F'\t' -v a="$rs_author" -v m="$MARKER Restack:" '$1 == "C" && $2 == a && index($4, m) == 1 { print $3 "\t" $4 }' >"$rs_comments_file"
-  if [ -s "$rs_comments_file" ]; then
+  rs_pr_branch=$(printf '%s\n' "$data" | awk -F'\t' '$1 == "H" { print $2; exit }')
+  rs_cur_branch=$(git symbolic-ref --short HEAD 2>/dev/null || true)
+  if [ -s "$rs_comments_file" ] && { [ -z "$rs_pr_branch" ] || [ "$rs_cur_branch" != "$rs_pr_branch" ]; }; then
+    echo "restack: carry not computed (the current branch is not the PR branch ${rs_pr_branch:-unknown}); a carried approval may show STALE or not"
+  elif [ -s "$rs_comments_file" ]; then
     rx_req='^<!-- flow --> (Spec|Tests|Code) gate: please review `?([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})'
     while IFS=$'\t' read -r rq_kind _ rq_time rq_line; do
       [ "$rq_kind" = C ] || continue
@@ -162,7 +166,7 @@ printf '%s\n' "$data" | awk -F'\t' -v marker="$MARKER" -v carry="$carry" '
   # Times are ISO 8601 UTC, so string comparison orders them; input order does not matter.
   $1 == "C" {
     text = tolower($4)
-    is_flow = (index($4, marker) == 1)
+    is_flow = (index($4, marker) == 1 && $2 == author)
     is_question = (text ~ /\?[ \t\r]*$/)
     for (i = 1; i <= n; i++) {
       g = gates[i]
