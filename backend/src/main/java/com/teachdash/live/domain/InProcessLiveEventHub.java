@@ -58,7 +58,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	private final Clock clock;
 
-	private volatile ThreadPoolTaskScheduler scheduler;
+	volatile ThreadPoolTaskScheduler scheduler;
 
 	private static final int MAX_QUEUED_PER_STREAM = 64;
 
@@ -592,6 +592,12 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			}
 			PresenceKey key = new PresenceKey(request.sessionId(), request.userId());
 			Presence current = entryOf(key);
+			if (current != null && current.count == 0 && current.offlineSince != null
+					&& !current.offlineSince.plus(presenceGrace).isAfter(clock.instant())) {
+				// Reads already show the user as gone; the tick has not removed the entry yet, so this is a first connect.
+				removeEntry(key);
+				current = null;
+			}
 			boolean first = current == null;
 			if (first) {
 				current = new Presence(request.student());
@@ -668,7 +674,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	 * Sends the disconnect of every user whose grace has passed, and drops the entries of sessions that have no open
 	 * stream and have ended, expired or been deleted: tick() visits only sessions that still have streams.
 	 */
-	private void presenceTick() {
+	void presenceTick() {
 		if (stopped.get()) {
 			return;
 		}
