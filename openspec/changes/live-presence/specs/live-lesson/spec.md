@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R9 Presence is read per role
-`GET /api/teacher/live-sessions/{id}/presence` (owner) SHALL answer 200 `{participants: [{studentId, name, connected}], teacherConnected}`, participants ordered as R1, `connected` true while the student has an open stream; `GET /api/student/live-session/presence` (participant) answers 200 `{teacherConnected}` only. Both send `no-store`. Others, ended or expired sessions and removed students get the 404 `NOT_FOUND` of an unknown session; roles and 401 as `course-assignment` R1.
+`GET /api/teacher/live-sessions/{id}/presence` (owner) SHALL answer 200 `{participants: [{studentId, name, connected}], teacherConnected}` ordered as R1; `GET /api/student/live-session/presence` (participant) answers 200 `{teacherConnected}` only. A user is connected while a stream of theirs is open or the last one closed less than `teachdash.live.presence-grace` ago. Both send `no-store`. Others, ended or expired sessions and removed students get the 404 `NOT_FOUND`; roles and 401 as in R4.
 
 #### Scenario: live-lesson/R9-S1 The teacher reads who is connected, ordered by name
 - **GIVEN** an active session of teacher A with the students "Boris", "anna" and "Вера", an open stream of "Boris" and "Вера", an open stream of teacher A, and no stream of "anna"
@@ -29,7 +29,7 @@
 - **THEN** the teacher's body lists only "Anna" (true), "Борис"'s response is 404 with code `NOT_FOUND` and no `errors` property, and "Anna"'s is 200 with exactly `teacherConnected`
 
 ### Requirement: R10 Presence changes are announced after a grace period and never stored
-A stream opening SHALL send `presence-changed` at once: `{studentId, connected: true}` to the teacher's streams, `{teacherConnected: true}` to the students' streams for the teacher. After a user's last stream closes, the `false` event follows only after `teachdash.live.presence-grace` (10 s) with no new stream of that user. Tabs count as one presence; students never get another student's presence; a removed participant causes none. Presence lives in the hub only and starts empty after a restart.
+A stream opening SHALL send `presence-changed` at once: `{studentId, connected: true}` to the teacher's streams, `{teacherConnected: true}` to the students'. The `false` event follows only `teachdash.live.presence-grace` (10 s) after the hub sees a user's last stream close, if none opened since. Tabs are one presence; students never see another student's; removed participants and ended sessions cause none. The "nothing" statements of R4 to R8 concern their own events.
 
 #### Scenario: live-lesson/R10-S1 A connect is announced at once to the teacher
 - **GIVEN** an active session of teacher A with the students "Anna" and "Борис", an open stream of teacher A and no stream of either student
@@ -43,38 +43,48 @@ A stream opening SHALL send `presence-changed` at once: `{studentId, connected: 
 
 #### Scenario: live-lesson/R10-S3 A disconnect is announced only after the grace period
 - **GIVEN** an active session of teacher A with the student "Anna", an open stream of teacher A and one of "Anna", the clock fixed, and the grace of 10 s
-- **WHEN** "Anna"'s stream is closed by the client, the clock is advanced by 9 s and the server ticks, then advanced by 2 s more and the server ticks again
+- **WHEN** "Anna"'s stream is closed by the client and the test waits until the hub has seen the close (Anna's open-stream count in the hub is 0), then the clock is advanced by 9 s and a heartbeat tick passes, then advanced by 2 s more and a heartbeat tick passes again
 - **THEN** after the first tick teacher A's stream has received no `presence-changed` and the teacher presence read shows "Anna" connected, after the second it receives `presence-changed` with exactly `studentId` of "Anna" and `connected` false, once, and the read shows her false
 
 #### Scenario: live-lesson/R10-S4 A reconnect within the grace period sends nothing
 - **GIVEN** an active session of teacher A with the student "Anna", an open stream of teacher A and one of "Anna", and the grace of 10 s
-- **WHEN** "Anna"'s stream is closed by the client, the clock is advanced by 5 s, "Anna" opens the stream again, and the clock is advanced by 20 s with ticks
+- **WHEN** "Anna"'s stream is closed by the client and the test waits until the hub has seen the close, the clock is advanced by 5 s, "Anna" opens the stream again, and the clock is advanced by 20 s with a heartbeat tick passing after each step
 - **THEN** teacher A's stream receives no `presence-changed` after the first one for "Anna"'s connect, and the teacher presence read shows "Anna" connected
 
 #### Scenario: live-lesson/R10-S5 Several tabs count as one presence
 - **GIVEN** an active session of teacher A with the student "Anna" with two open streams (two tabs), an open stream of teacher A, and the grace of 10 s
-- **WHEN** "Anna" closes the first tab, the clock is advanced by 30 s with ticks, then she closes the second tab and the clock is advanced by 11 s with ticks
+- **WHEN** "Anna" closes the first tab and the test waits until the hub has seen the close, the clock is advanced by 30 s with a heartbeat tick passing, then she closes the second tab, the test waits until the hub has seen that close, and the clock is advanced by 11 s with a heartbeat tick passing
 - **THEN** teacher A's stream receives no `presence-changed` for "Anna" after her first connect until the second close, and then exactly one with `connected` false
 
 #### Scenario: live-lesson/R10-S6 Students never receive another student's presence
 - **GIVEN** an active session of teacher A with the students "Anna", "Boris" and "Вера", with an open stream of "Anna" and of "Boris", and an open stream of teacher A
-- **WHEN** "Вера" opens a stream and closes it, the clock is advanced by 11 s with ticks, and teacher A opens a second tab and closes it
+- **WHEN** "Вера" opens a stream and closes it and the test waits until the hub has seen the close, the clock is advanced by 11 s with a heartbeat tick passing, and teacher A opens a second tab and closes it, the test waits until the hub has seen that close, and the clock is advanced by 11 s with a heartbeat tick passing
 - **THEN** the streams of "Anna" and "Boris" receive no `presence-changed` carrying a `studentId` and no `connected`, only `teacherConnected` events, none for the second tab of teacher A, and teacher A's stream receives the events of "Вера" with her `studentId`
 
 #### Scenario: live-lesson/R10-S7 A removed participant sends no event when their stream ends
 - **GIVEN** an active session of teacher A with the students "Anna" and "Борис", an open stream of teacher A and one of "Борис", and the participant row of "Борис" removed (setup, directly in the database)
-- **WHEN** "Борис"'s stream is closed and the clock is advanced by 11 s with ticks
+- **WHEN** "Борис"'s stream is closed and the test waits until the hub has seen the close, then the clock is advanced by 11 s and a heartbeat tick passes
 - **THEN** teacher A's stream receives no `presence-changed` for "Борис" and the teacher presence read lists only "Anna"
 
 #### Scenario: live-lesson/R10-S8 The hub stopping sends no presence event and a restart starts empty
 - **GIVEN** an active session of teacher A with the student "Anna", an open stream of teacher A and one of "Anna"
-- **WHEN** the hub is stopped, the clock is advanced by 11 s, the hub is started again, and teacher A reads the teacher presence and "Anna" reads the student presence before any stream is reopened
-- **THEN** no `presence-changed` is sent while the hub stops, no grace timer fires after the stop, the teacher read shows "Anna" false and `teacherConnected` false, the student read shows `teacherConnected` false, and when "Anna" opens a stream again the teacher read shows her true
+- **WHEN** the hub is stopped, the clock is advanced by 11 s with a heartbeat tick passing, the hub is started again, and teacher A reads the teacher presence and "Anna" reads the student presence before any stream is reopened
+- **THEN** at the stop the per-user counts are cleared and no offline entry and no `presence-changed` event is created, the teacher read shows "Anna" false and `teacherConnected` false, the student read shows `teacherConnected` false, and when "Anna" opens a stream again the teacher read shows her true
+
+#### Scenario: live-lesson/R10-S9 The teacher's disconnect is announced to the students only after the grace period
+- **GIVEN** an active session of the teacher "Мария Петрова" with the students "Анна Иванова" and "Ёлка" with open streams, an open stream of the teacher, a teacher B with an open stream in her own session, the clock fixed, and the grace of 10 s
+- **WHEN** the teacher's stream is closed by the client and the test waits until the hub has seen the close, the clock is advanced by 9 s and a heartbeat tick passes, "Анна Иванова" reads the student presence, the clock is advanced by 2 s and a heartbeat tick passes, then the teacher opens her stream again, closes it, the test waits until the hub has seen that close, and a read follows after the clock is advanced by 5 s with a tick
+- **THEN** after the first tick the students' streams have received no `presence-changed` and "Анна Иванова"'s read shows `teacherConnected` true, after the second both students' streams receive `presence-changed` with exactly `teacherConnected` false, once, teacher B's stream and the teacher's own receive none, the teacher's reopen sends `teacherConnected` true, the 5 s after her second close send nothing, and the teacher read and the student read show the same `teacherConnected`
+
+#### Scenario: live-lesson/R10-S10 An ended session sends no presence event and keeps no entry
+- **GIVEN** an active session of teacher A with the students "Anna" and "Борис", an open stream of teacher A, of "Anna" and of "Борис", the clock fixed, and the grace of 10 s
+- **WHEN** "Anna"'s stream is closed by the client and the test waits until the hub has seen the close, teacher A ends the session, and the clock is advanced by 11 s with a heartbeat tick passing
+- **THEN** each remaining stream received `ended` and then closed, no stream received `presence-changed` after the end, the teacher presence read and the student presence read are 404 `NOT_FOUND`, and a new session of teacher A opened afterwards with the same students shows "Anna" false and receives no `presence-changed` for her
 
 ## MODIFIED Requirements
 
 ### Requirement: R4 A teacher and a participant open the event stream of a live session
-`GET /api/teacher/live-sessions/{id}/events` (owner) and `GET /api/student/live-session/events` (participant) SHALL answer 200 `text/event-stream` with `Cache-Control: no-store`, send `state` `{sessionId, lessonId, endedAt, partId, itemId, presence}` first, where `presence` is the caller's role view of live-lesson R9 without names, `:keepalive` every `teachdash.live.heartbeat` (20 s), and `ended` `{sessionId, endedAt}` then close; `Last-Event-ID` is ignored. Others get the 404 `NOT_FOUND` of an unknown session; roles and 401 as `course-assignment` R1. Errors are JSON.
+`GET /api/teacher/live-sessions/{id}/events` (owner) and `GET /api/student/live-session/events` (participant) SHALL answer 200 `text/event-stream` with `no-store`, send `state` `{sessionId, lessonId, endedAt, partId, itemId, presence}` first (`presence` as R9, no names), `:keepalive` every `teachdash.live.heartbeat` (20 s), and `ended` `{sessionId, endedAt}` then close; `Last-Event-ID` is ignored. Others get the 404 `NOT_FOUND`; roles, 401 and JSON errors as `course-assignment` R1.
 
 #### Scenario: live-lesson/R4-S1 The teacher opens the stream and gets the state first
 - **GIVEN** a logged-in teacher A with the course "English B1", its lesson "Past simple" and an active session with the students "Anna" and "Boris"
