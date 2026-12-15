@@ -243,6 +243,20 @@ One set of inline SVG components in `src/ui/` (project rules C16; `PlusIcon` is 
 | t-pick | rect x 3.5 y 6 w 13 h 8 rx 1.5 + `M11 9.25l1.5 1.5 1.5-1.5M6 10h3` |
 | t-type (a text cursor, not a pencil) | `M10 5v10M7 3.5c1.6 0 3 .6 3 1.5 0-.9 1.4-1.5 3-1.5M7 16.5c1.6 0 3-.6 3-1.5 0 .9 1.4 1.5 3 1.5` |
 | t-audio | `M4 8h2.5L10 5v10l-3.5-3H4zM13 7.5c.8.7 1.2 1.6 1.2 2.5s-.4 1.8-1.2 2.5M15 5.5c1.3 1.2 2 2.8 2 4.5s-.7 3.3-2 4.5` |
+| t-video | rect x 3 y 5 w 14 h 10 rx 2 + `M8.75 7.75v4.5l3.75-2.25z` |
+| t-link | `M8.5 4.5h-3A1.5 1.5 0 0 0 4 6v8.5A1.5 1.5 0 0 0 5.5 16H14a1.5 1.5 0 0 0 1.5-1.5v-3M12 4h4v4M16 4l-6 6` |
+| t-embed | `M7.5 6.5L4 10l3.5 3.5M12.5 6.5L16 10l-3.5 3.5M11 5l-2 10` |
+| t-word-box | `M3.5 5.5h4M12.5 5.5h4M9 7.25h2M3.5 10.5v5.5h13v-5.5M6.5 13.5h2.5M11 13.5h2.5` |
+| t-test | rect x 3.5 y 4 w 4.5 h 4.5 rx 1 + `M10.5 6.25h6M3.5 13.5l2 2 3-4M10.5 13.75h6` |
+| t-true-false | `M3.5 6.5l2 2 3.5-4M11.5 6.5h5M4 12l4 4M8 12l-4 4M11.5 14h5` |
+| t-numeric | `M8 3.5l-1 13M13.5 3.5l-1 13M4 7.5h12M3.5 12.5h12` |
+| t-free-text | rect x 3.5 y 3.5 w 13 h 13 rx 1.5 + `M6.5 7.5h7M6.5 10.5h7M6.5 13.5h3.5` |
+| t-matching | `M3.5 6h4l5 8h4M3.5 14h4l5-8h4` |
+| t-reorder | `M5 4v12M2.5 6.5L5 4l2.5 2.5M2.5 13.5L5 16l2.5-2.5M10.5 5h6M10.5 10h4.5M10.5 15h3` |
+| t-sort | rect x 3.5 y 3.5 w 5.5 h 13 rx 1 + rect x 11 y 3.5 w 5.5 h 13 rx 1 + `M3.5 7.5h5.5M11 7.5h5.5` |
+| t-label-pictures | rect x 3 y 4 w 6 h 6 rx 1 + rect x 11 y 4 w 6 h 6 rx 1 + `M3.5 13.5h5M11.5 13.5h5` |
+| t-voice-recording | rect x 7.5 y 3 w 5 h 9 rx 2.5 + `M5 9.5a5 5 0 0 0 10 0M10 14.5V17` |
+| t-photo-answer | rect x 3 y 6 w 14 h 9.5 rx 1.5 + circle cx 10 cy 10.75 r 2.5 + `M7.5 6l1-2h3l1 2` |
 | play (filled: `fill="currentColor"`, `stroke="none"`) | `M7 5v10l8-5z` |
 | pause | `M7 5v10M13 5v10` |
 | more (filled) | three circles cy 10 r 1.4 at cx 5, 10, 15 |
@@ -374,7 +388,7 @@ A band at the top (`--color-rail`, `--topbar-height`, divider below): the wordma
 ## Copy and languages
 
 - UI copy is neutral, sentence case, second person, no apologies (project rules C1, C10).
-- Item type names (builder rows use the short name, the editor and picker the full one): Theory / Theory; Image / Image; Audio / Audio; Pick / Pick from a list; Type / Type the answer. Russian: Теория, Изображение, Аудио, Выбор / Выбор из списка, Ввод / Ответ своими словами. The final names are decided in #118 and #120.
+- Item type names are nouns, from the catalogue of #545 (builder rows use the short name, the editor and picker the full one). English, full / short: Theory; Image; Audio; Video; Link; Embed; Gap fill / Gaps; List choice / List; Gap fill with a word box / Words; Multiple choice / Test; True or false / T / F; Number answer / Value; Written answer / Text; Matching / Match; Ordering / Order; Sorting into columns / Sort; Picture labels / Labels; Voice recording / Voice; Photo answer / Photo. Russian: Теория; Изображение / Картинка; Аудио; Видео; Ссылка; Вставка; Пропуски; Выбор из списка / Выбор; Пропуски со списком слов / Слова; Тест с вариантами / Тест; Верно или неверно / Верно?; Числовой ответ / Число; Письменный ответ / Текст; Соответствие / Пары; Расстановка по порядку / Порядок; Сортировка по столбцам / Группы; Подписи к картинкам / Подписи; Запись голоса / Голос; Ответ фотографией / Фото.
 - Russian rail labels are short words chosen for the rail: Курсы, Ученики, Главная, Учителя, Профиль; `hyphens: auto` is only the fallback. Russian uses "Учителя" everywhere (rail, page title, headings). The profile menu role is lowercase ("учитель").
 - Quotes follow each language (ru «»); a language switch item shows its own language name in its own `lang`.
 - Russian copy (#103, #102), one rule each:

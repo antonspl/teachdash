@@ -256,6 +256,128 @@ export function TAudioIcon(props: IconProps) {
   )
 }
 
+export function TVideoIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <rect x="3" y="5" width="14" height="10" rx="2" />
+      <path d="M8.75 7.75v4.5l3.75-2.25z" />
+    </SvgIcon>
+  )
+}
+
+export function TLinkIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M8.5 4.5h-3A1.5 1.5 0 0 0 4 6v8.5A1.5 1.5 0 0 0 5.5 16H14a1.5 1.5 0 0 0 1.5-1.5v-3M12 4h4v4M16 4l-6 6" />
+    </SvgIcon>
+  )
+}
+
+export function TEmbedIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M7.5 6.5L4 10l3.5 3.5M12.5 6.5L16 10l-3.5 3.5M11 5l-2 10" />
+    </SvgIcon>
+  )
+}
+
+export function TWordBoxIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M3.5 5.5h4M12.5 5.5h4M9 7.25h2M3.5 10.5v5.5h13v-5.5M6.5 13.5h2.5M11 13.5h2.5" />
+    </SvgIcon>
+  )
+}
+
+export function TTestIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <rect x="3.5" y="4" width="4.5" height="4.5" rx="1" />
+      <path d="M10.5 6.25h6M3.5 13.5l2 2 3-4M10.5 13.75h6" />
+    </SvgIcon>
+  )
+}
+
+export function TTrueFalseIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M3.5 6.5l2 2 3.5-4M11.5 6.5h5M4 12l4 4M8 12l-4 4M11.5 14h5" />
+    </SvgIcon>
+  )
+}
+
+export function TNumericIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M8 3.5l-1 13M13.5 3.5l-1 13M4 7.5h12M3.5 12.5h12" />
+    </SvgIcon>
+  )
+}
+
+export function TFreeTextIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <rect x="3.5" y="3.5" width="13" height="13" rx="1.5" />
+      <path d="M6.5 7.5h7M6.5 10.5h7M6.5 13.5h3.5" />
+    </SvgIcon>
+  )
+}
+
+export function TMatchingIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M3.5 6h4l5 8h4M3.5 14h4l5-8h4" />
+    </SvgIcon>
+  )
+}
+
+export function TReorderIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M5 4v12M2.5 6.5L5 4l2.5 2.5M2.5 13.5L5 16l2.5-2.5M10.5 5h6M10.5 10h4.5M10.5 15h3" />
+    </SvgIcon>
+  )
+}
+
+export function TSortIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <rect x="3.5" y="3.5" width="5.5" height="13" rx="1" />
+      <rect x="11" y="3.5" width="5.5" height="13" rx="1" />
+      <path d="M3.5 7.5h5.5M11 7.5h5.5" />
+    </SvgIcon>
+  )
+}
+
+export function TLabelPicturesIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <rect x="3" y="4" width="6" height="6" rx="1" />
+      <rect x="11" y="4" width="6" height="6" rx="1" />
+      <path d="M3.5 13.5h5M11.5 13.5h5" />
+    </SvgIcon>
+  )
+}
+
+export function TVoiceRecordingIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <rect x="7.5" y="3" width="5" height="9" rx="2.5" />
+      <path d="M5 9.5a5 5 0 0 0 10 0M10 14.5V17" />
+    </SvgIcon>
+  )
+}
+
+export function TPhotoAnswerIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <rect x="3" y="6" width="14" height="9.5" rx="1.5" />
+      <circle cx="10" cy="10.75" r="2.5" />
+      <path d="M7.5 6l1-2h3l1 2" />
+    </SvgIcon>
+  )
+}
+
 export function PlayIcon(props: IconProps) {
   return (
     <SvgIcon {...props}>
@@ -396,6 +518,20 @@ export const icons = {
   tPick: TPickIcon,
   tType: TTypeIcon,
   tAudio: TAudioIcon,
+  tVideo: TVideoIcon,
+  tLink: TLinkIcon,
+  tEmbed: TEmbedIcon,
+  tWordBox: TWordBoxIcon,
+  tTest: TTestIcon,
+  tTrueFalse: TTrueFalseIcon,
+  tNumeric: TNumericIcon,
+  tFreeText: TFreeTextIcon,
+  tMatching: TMatchingIcon,
+  tReorder: TReorderIcon,
+  tSort: TSortIcon,
+  tLabelPictures: TLabelPicturesIcon,
+  tVoiceRecording: TVoiceRecordingIcon,
+  tPhotoAnswer: TPhotoAnswerIcon,
   play: PlayIcon,
   pause: PauseIcon,
   more: MoreIcon,

@@ -2,6 +2,7 @@ import { render } from '@testing-library/react'
 import type { ComponentType } from 'react'
 import { expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { CATALOGUE } from '../items/catalogue'
 import * as icons from './icons'
 
 // Vitest does not hand out the text of a CSS file through `?raw`, so read it from disk
@@ -205,6 +206,109 @@ const table: Icon[] = [
     ],
   },
   {
+    name: 't-video',
+    component: 'TVideoIcon',
+    shapes: [r('3', '5', '14', '10', '2'), p('M8.75 7.75v4.5l3.75-2.25z')],
+  },
+  {
+    name: 't-link',
+    component: 'TLinkIcon',
+    shapes: [
+      p(
+        'M8.5 4.5h-3A1.5 1.5 0 0 0 4 6v8.5A1.5 1.5 0 0 0 5.5 16H14a1.5 1.5 0 0 0 1.5-1.5v-3M12 4h4v4M16 4l-6 6',
+      ),
+    ],
+  },
+  {
+    name: 't-embed',
+    component: 'TEmbedIcon',
+    shapes: [p('M7.5 6.5L4 10l3.5 3.5M12.5 6.5L16 10l-3.5 3.5M11 5l-2 10')],
+  },
+  {
+    name: 't-word-box',
+    component: 'TWordBoxIcon',
+    shapes: [
+      p(
+        'M3.5 5.5h4M12.5 5.5h4M9 7.25h2M3.5 10.5v5.5h13v-5.5M6.5 13.5h2.5M11 13.5h2.5',
+      ),
+    ],
+  },
+  {
+    name: 't-test',
+    component: 'TTestIcon',
+    shapes: [
+      r('3.5', '4', '4.5', '4.5', '1'),
+      p('M10.5 6.25h6M3.5 13.5l2 2 3-4M10.5 13.75h6'),
+    ],
+  },
+  {
+    name: 't-true-false',
+    component: 'TTrueFalseIcon',
+    shapes: [p('M3.5 6.5l2 2 3.5-4M11.5 6.5h5M4 12l4 4M8 12l-4 4M11.5 14h5')],
+  },
+  {
+    name: 't-numeric',
+    component: 'TNumericIcon',
+    shapes: [p('M8 3.5l-1 13M13.5 3.5l-1 13M4 7.5h12M3.5 12.5h12')],
+  },
+  {
+    name: 't-free-text',
+    component: 'TFreeTextIcon',
+    shapes: [
+      r('3.5', '3.5', '13', '13', '1.5'),
+      p('M6.5 7.5h7M6.5 10.5h7M6.5 13.5h3.5'),
+    ],
+  },
+  {
+    name: 't-matching',
+    component: 'TMatchingIcon',
+    shapes: [p('M3.5 6h4l5 8h4M3.5 14h4l5-8h4')],
+  },
+  {
+    name: 't-reorder',
+    component: 'TReorderIcon',
+    shapes: [
+      p(
+        'M5 4v12M2.5 6.5L5 4l2.5 2.5M2.5 13.5L5 16l2.5-2.5M10.5 5h6M10.5 10h4.5M10.5 15h3',
+      ),
+    ],
+  },
+  {
+    name: 't-sort',
+    component: 'TSortIcon',
+    shapes: [
+      r('3.5', '3.5', '5.5', '13', '1'),
+      r('11', '3.5', '5.5', '13', '1'),
+      p('M3.5 7.5h5.5M11 7.5h5.5'),
+    ],
+  },
+  {
+    name: 't-label-pictures',
+    component: 'TLabelPicturesIcon',
+    shapes: [
+      r('3', '4', '6', '6', '1'),
+      r('11', '4', '6', '6', '1'),
+      p('M3.5 13.5h5M11.5 13.5h5'),
+    ],
+  },
+  {
+    name: 't-voice-recording',
+    component: 'TVoiceRecordingIcon',
+    shapes: [
+      r('7.5', '3', '5', '9', '2.5'),
+      p('M5 9.5a5 5 0 0 0 10 0M10 14.5V17'),
+    ],
+  },
+  {
+    name: 't-photo-answer',
+    component: 'TPhotoAnswerIcon',
+    shapes: [
+      r('3', '6', '14', '9.5', '1.5'),
+      c('10', '10.75', '2.5'),
+      p('M7.5 6l1-2h3l1 2'),
+    ],
+  },
+  {
     name: 'play',
     component: 'PlayIcon',
     shapes: [{ ...p('M7 5v10l8-5z'), ...filled }],
@@ -355,6 +459,45 @@ test.each(table)(
     expect(actual).toEqual(shapes)
   },
 )
+
+test('[web-content-items/R12-S5] The 19 type icons of the catalogue match the table and are decorative', () => {
+  // given the 19 codes of the catalogue and the hand copy of the icon table
+  const kebab = (name: string) =>
+    name.replace(/[A-Z]/g, (l) => `-${l.toLowerCase()}`)
+  const typeRows = table.filter((icon) => icon.name.startsWith('t-'))
+  expect(typeRows).toHaveLength(19)
+
+  // when each code's icon is looked up and rendered
+  const names = CATALOGUE.map((row) => kebab(row.icon))
+
+  // then each is a row of the table with its component in the shared set, and none is extra
+  expect(new Set(names)).toEqual(new Set(typeRows.map((icon) => icon.name)))
+  // and no two codes share one icon
+  expect(new Set(names).size).toBe(19)
+  expect(new Set(CATALOGUE.map((row) => row.icon)).size).toBe(19)
+
+  for (const row of CATALOGUE) {
+    const entry = typeRows.find((icon) => icon.name === kebab(row.icon))!
+    expect(icons.icons[row.icon]).toBe(
+      (icons as unknown as Record<string, unknown>)[entry.component],
+    )
+    const root = rootOf(entry.component)
+
+    // and each has the shared attributes
+    expect(root.getAttribute('viewBox')).toBe('0 0 20 20')
+    expect(root.getAttribute('fill')).toBe('none')
+    expect(root.getAttribute('stroke')).toBe('currentColor')
+    expect(root.getAttribute('stroke-width')).toBe('1.75')
+    expect(root.getAttribute('stroke-linecap')).toBe('round')
+    expect(root.getAttribute('stroke-linejoin')).toBe('round')
+    // and is decorative: aria-hidden, not focusable, no title or accessible name
+    expect(root.getAttribute('aria-hidden')).toBe('true')
+    expect(root.getAttribute('focusable')).toBe('false')
+    expect(root.querySelector('title')).toBeNull()
+    expect(root.hasAttribute('aria-label')).toBe(false)
+    expect(root.hasAttribute('aria-labelledby')).toBe(false)
+  }
+})
 
 function declarations(css: string, className: string) {
   const match = new RegExp(`\\.${className}\\s*\\{([^}]*)\\}`).exec(css)
