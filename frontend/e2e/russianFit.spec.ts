@@ -706,13 +706,16 @@ test('[web-content-items/R1-S27] At 1280 px and 1024 px the Russian page is reac
       break
   }
   const short = ru.items.types.theory.short
-  expect(
-    order.slice(order.indexOf(`${ru.parts.delete.action}: Лексика`)),
-  ).toEqual([
+  expect(order.slice(order.indexOf(ru.items.editor.skip))).toEqual([
+    // with the item `i2` selected: the first skip link opens the part list and the second
+    // follows the selected row (web-content-items/R14)
+    ru.items.editor.skip,
     `${ru.parts.delete.action}: Лексика`,
     `${ru.parts.rename.action}: Лексика`,
     `${ru.parts.move.down}: Лексика`,
-    ...RU_TEXTS.map((text) => `${short}, ${text}`),
+    ...RU_TEXTS.slice(0, 2).map((text) => `${short}, ${text}`),
+    ru.items.editor.skip,
+    ...RU_TEXTS.slice(2).map((text) => `${short}, ${text}`),
     ru.items.add,
     `${ru.parts.delete.action}: Диалоги`,
     `${ru.parts.rename.action}: Диалоги`,

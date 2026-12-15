@@ -2108,3 +2108,30 @@ test('[web-content-items/R8-S32] At 360x640 in Russian the conflict and the gone
     expect(await noSideScroll(page), `${run}`).toBeLessThanOrEqual(0)
   }
 })
+
+test('[web-content-items/R14-S6] On phones no skip link is on the outline or the editor view', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given the lesson page at 360 CSS px
+  await start(page, playwright, baseURL)
+  const links = page.getByRole('link', { name: en.items.editor.skip })
+
+  // when the outline is shown, an item is open by a tap, and a deep link is opened
+  await page.goto(LESSON)
+  await expect(rowsOf(page)).toHaveCount(2)
+  await expect(links).toHaveCount(0)
+  await rowsOf(page).nth(1).click()
+  await expect(page).toHaveURL(/\?item=i2$/)
+  await expect(page.getByRole('heading', { level: 2 })).toBeFocused()
+
+  // then no page holds the link, and the row's list item holds only its button
+  await expect(links).toHaveCount(0)
+  await page.goto(`${LESSON}?item=i2`)
+  await expect(page.getByRole('heading', { level: 2 })).toBeVisible()
+  await expect(links).toHaveCount(0)
+  await backButton(page).click()
+  await expect(rowsOf(page)).toHaveCount(2)
+  await expect(links).toHaveCount(0)
+})
