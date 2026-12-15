@@ -352,15 +352,14 @@ test('[web-content-items/R21-S7] A teacher whose session ended before the first 
   await page.setViewportSize({ width: 1280, height: 800 })
   await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
   const seed = await seedLesson(page, presentSimple())
-  await page.route('**/api/teacher/courses/**', (route) =>
-    route.fulfill({
-      status: 401,
-      contentType: 'application/problem+json',
-      body: JSON.stringify({ status: 401, code: 'UNAUTHENTICATED' }),
-    }),
-  )
+  // the app is loaded and the teacher is known; the browser then loses the session cookies,
+  // so the first request of the preview page is answered 401 by the real backend
+  await page.goto(lessonUrl(seed))
+  const link = page.getByRole('link', { name: 'Preview: Present Simple' })
+  await expect(link).toBeVisible()
+  await page.context().clearCookies()
 
-  await page.goto(previewUrl(seed))
+  await link.click()
 
   await expect(h1(page)).toHaveText(en.login.title)
   await expect(page.getByText(en.login.sessionEnded)).toBeVisible()
@@ -489,3 +488,281 @@ for (const width of [360, 320]) {
     })
   }
 }
+
+// The Preview link of the outline head (web-content-items R21).
+
+const lessonUrl = (seed: Seeded) =>
+  `/teacher/courses/${seed.courseId}/lessons/${seed.lessonId}`
+const greetings = (title = 'Greetings'): SeedLesson => ({
+  title,
+  open: false,
+  parts: [{ title: 'Vocabulary', items: [theory] }],
+})
+const previewOf = (page: Page, title = 'Greetings') =>
+  page.getByRole('link', { name: `Preview: ${title}`, exact: true })
+const renameOf = (page: Page, title = 'Greetings') =>
+  page.getByRole('button', { name: `Rename: ${title}`, exact: true })
+const textOf = (page: Page) =>
+  page.getByRole('textbox', { name: en.items.theory.textLabel })
+const rowsOf = (page: Page) =>
+  page.getByRole('list', { name: 'Items in “Vocabulary”' }).getByRole('button')
+
+test('[web-content-items/R21-S1] The link sits right of "Rename" in the quiet button look, as one real link, with its ring whole', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  const seed = await seedLesson(page, greetings())
+
+  for (const width of [1280, 1024]) {
+    // given the lesson "Greetings" loaded at 80rem and wider, and at 1024 CSS px
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto(lessonUrl(seed))
+    const link = previewOf(page)
+    await expect(link).toBeVisible()
+    await settle(page)
+
+    // then the link follows "Rename" on the same row, a button gap apart, with the eye and the word
+    const rename = (await renameOf(page).boundingBox())!
+    const box = (await link.boundingBox())!
+    const gap = await tokenOf(page, 'width', '--space-button-gap')
+    expect(Math.abs(box.y - rename.y), String(width)).toBeLessThanOrEqual(1)
+    expect(box.x - (rename.x + rename.width), String(width)).toBeCloseTo(
+      parseFloat(gap),
+      0,
+    )
+    expect(await link.locator('svg').count()).toBe(1)
+    await expect(link).toHaveText('Preview')
+    // and it is the only such link, an `a` with the preview address, no button
+    await expect(page.getByRole('link', { name: /^Preview/ })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: /Preview/ })).toHaveCount(0)
+    await expect(link).toHaveAttribute('href', `${previewUrl(seed)}`)
+
+    // and the look of the quiet button: transparent, weight 600, the control height
+    const look = await link.evaluate((el) => {
+      const style = getComputedStyle(el)
+      return [style.backgroundColor, style.fontWeight, el.tagName]
+    })
+    expect(look).toEqual(['rgba(0, 0, 0, 0)', '600', 'A'])
+    expect(box.height).toBeCloseTo(
+      parseFloat(await tokenOf(page, 'width', '--control-height')),
+      0,
+    )
+
+    // and the ring is whole: no ancestor up to the page clips it, and it is a solid 2px
+    await renameOf(page).focus()
+    await page.keyboard.press('Tab')
+    await expect(link).toBeFocused()
+    const ring = await link.evaluate((el) => {
+      const style = getComputedStyle(el)
+      const clippers: string[] = []
+      for (let up = el.parentElement; up; up = up.parentElement) {
+        const overflow = getComputedStyle(up).overflow
+        if (/hidden|clip/.test(overflow) && up.tagName !== 'HTML') {
+          clippers.push(up.tagName)
+        }
+      }
+      return [style.outlineStyle, parseFloat(style.outlineWidth), clippers]
+    })
+    expect(ring, String(width)).toEqual(['solid', 2, []])
+
+    // and, where the device hovers, the hover fill is the sunken surface
+    if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
+      await link.hover()
+      const sunken = await tokenOf(
+        page,
+        'background-color',
+        '--color-surface-sunken',
+      )
+      const expected = await page.evaluate((value) => {
+        const probe = document.createElement('div')
+        probe.style.backgroundColor = value
+        document.body.append(probe)
+        const color = getComputedStyle(probe).backgroundColor
+        probe.remove()
+        return color
+      }, sunken)
+      await expect
+        .poll(() => link.evaluate((el) => getComputedStyle(el).backgroundColor))
+        .toBe(expected)
+    }
+  }
+})
+
+test('[web-content-items/R21-S3] The tab order is "Rename", "Preview", then the skip link, and Enter opens the preview without a reload', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  const seed = await seedLesson(page, greetings())
+  const tab = tabKey(browserName)
+  // given the lesson page with an item selected and no unsaved changes
+  await page.goto(lessonUrl(seed))
+  await rowsOf(page).first().click()
+  await expect(textOf(page)).toBeVisible()
+  const skip = page.getByRole('link', { name: en.items.editor.skip }).first()
+
+  // when the teacher tabs forward from the last stop of the lesson tree
+  await page.getByRole('button', { name: en.lessons.add }).focus()
+  await page.keyboard.press(tab)
+
+  // then the order is "Rename", "Preview", the skip link
+  await expect(renameOf(page)).toBeFocused()
+  await page.keyboard.press(tab)
+  await expect(previewOf(page)).toBeFocused()
+  await page.keyboard.press(tab)
+  await expect(skip).toBeFocused()
+
+  // and Shift+Tab from the skip link goes back to "Preview", then "Rename"
+  await page.keyboard.press(`Shift+${tab}`)
+  await expect(previewOf(page)).toBeFocused()
+  await page.keyboard.press(`Shift+${tab}`)
+  await expect(renameOf(page)).toBeFocused()
+
+  // and Enter on "Preview" opens the preview with no reload
+  await previewOf(page).focus()
+  await page.evaluate(() => {
+    ;(window as unknown as { kept: boolean }).kept = true
+  })
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(new RegExp(`${previewUrl(seed)}$`))
+  await expect(h1(page)).toBeFocused()
+  expect(
+    await page.evaluate(() => (window as unknown as { kept?: boolean }).kept),
+  ).toBe(true)
+})
+
+test('[web-content-items/R21-S5] A plain click with unsaved changes asks "Discard changes?"; "Keep editing" returns focus to the link and "Discard changes" opens the preview', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  const seed = await seedLesson(page, greetings())
+  // given an item with unsaved changes
+  await page.goto(lessonUrl(seed))
+  await rowsOf(page).first().click()
+  const saved = await textOf(page).inputValue()
+  await textOf(page).fill('Typed, not saved')
+  const dialog = page.getByRole('dialog', { name: en.items.discard.title })
+
+  // when the teacher presses "Preview", then "Keep editing"
+  await previewOf(page).click()
+
+  // then the dialog opens, the address is unchanged and "Keep editing" keeps the text and
+  // returns the focus to the link
+  await expect(dialog).toBeVisible()
+  await expect(page).toHaveURL(/\?item=/)
+  await dialog.getByRole('button', { name: en.items.discard.cancel }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(textOf(page)).toHaveValue('Typed, not saved')
+  await expect(previewOf(page)).toBeFocused()
+
+  // and "Discard changes" opens the preview, focused on its h1
+  await previewOf(page).click()
+  await dialog.getByRole('button', { name: en.items.discard.confirm }).click()
+  await expect(page).toHaveURL(new RegExp(`${previewUrl(seed)}$`))
+  await expect(h1(page)).toBeFocused()
+  await expect(h1(page)).toHaveText('Greetings')
+
+  // and the lesson page opened again shows the saved item
+  await page.getByRole('link', { name: 'Back: Greetings' }).first().click()
+  await rowsOf(page).first().click()
+  await expect(textOf(page)).toHaveValue(saved)
+})
+
+test('[web-content-items/R21-S6] A modified or middle click opens the saved version in a new tab with no dialog, and the first tab keeps its unsaved text', async ({
+  page,
+  context,
+  playwright,
+  baseURL,
+  browserName,
+}) => {
+  test.skip(
+    browserName === 'webkit',
+    'Playwright WebKit does not open a tab on a modified click',
+  )
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Anna')
+  const seed = await seedLesson(page, greetings())
+  // given an item with unsaved changes
+  await page.goto(lessonUrl(seed))
+  await rowsOf(page).first().click()
+  await textOf(page).fill('Typed, not saved')
+
+  const clicks: Parameters<ReturnType<typeof previewOf>['click']>[0][] = [
+    { modifiers: ['ControlOrMeta'] },
+    { modifiers: ['Shift'] },
+    { button: 'middle' },
+  ]
+  for (const click of clicks) {
+    // when the teacher clicks the link with a modifier or the middle button
+    const opened = context.waitForEvent('page')
+    await previewOf(page).click(click)
+    const tab = await opened
+    await tab.waitForLoadState()
+
+    // then no dialog opens, the new tab shows the saved version and this tab keeps its text
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(textOf(page)).toHaveValue('Typed, not saved')
+    await expect(tab).toHaveURL(new RegExp(`${previewUrl(seed)}$`))
+    await expect(tab.getByRole('heading', { level: 1 })).toHaveText('Greetings')
+    await expect(tab.getByText('Say')).toBeVisible()
+    await expect(tab.getByText('Typed, not saved')).toHaveCount(0)
+    await tab.close()
+  }
+})
+
+test('[web-content-items/R21-S10] In Russian the head row reads «Переименовать» and «Посмотреть» and fits 360 and 320 px with a 200-letter title', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const long = 'Я'.repeat(200)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await createTeacherAndLoginInUi(page, playwright, baseURL, 'Анна')
+  const seed = await seedLesson(page, greetings(long))
+  await chooseLanguage(page, 'ru')
+
+  for (const width of [1280, 360, 320]) {
+    // given the lesson with a 200-letter title in Russian
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto(lessonUrl(seed))
+    const link = page.getByRole('link', { name: `Посмотреть: ${long}` })
+    await expect(link).toBeVisible()
+    await settle(page)
+
+    // then both labels read in full on one wrapping row, nothing overlaps, no side scroll
+    await expect(link).toHaveText('Посмотреть')
+    const rename = page.getByRole('button', { name: `Переименовать: ${long}` })
+    await expect(rename).toHaveText('Переименовать')
+    const a = (await rename.boundingBox())!
+    const b = (await link.boundingBox())!
+    const apart =
+      a.x + a.width <= b.x + 0.5 ||
+      b.x + b.width <= a.x + 0.5 ||
+      a.y + a.height <= b.y + 0.5 ||
+      b.y + b.height <= a.y + 0.5
+    expect(apart, String(width)).toBe(true)
+    expect(
+      await link.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      String(width),
+    ).toBe(true)
+    await expectNoSideScroll(page, `lesson page ${width}`)
+
+    // and the preview's way back reads «Назад: ...»
+    await link.click()
+    await expect(h1(page)).toBeFocused()
+    await expect(
+      page
+        .getByRole('link', { name: `Назад: ${long}` })
+        .or(page.getByRole('button', { name: `Назад: ${long}` })),
+    ).toBeVisible()
+    await expectNoSideScroll(page, `preview ${width}`)
+  }
+})
