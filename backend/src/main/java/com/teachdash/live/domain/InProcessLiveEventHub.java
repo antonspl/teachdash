@@ -182,11 +182,11 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			if (opened.released.get()) {
 				removeEntry(opened);
 			}
-			drain(opened);
-			if (opened.generation != generation || opened.generation.stopped.get()) {
-				// The hub stopped, or stopped and started again, after the count: stop() did not see this stream.
+			if (opened.generation.stopped.get()) {
+				// The hub stopped, and maybe started again, after the count: stop() did not see this stream.
 				close(opened, CloseReason.HUB_STOPPED);
 			}
+			drain(opened);
 			log.info("Live stream opened for session {}, user {}", request.sessionId(), request.userId());
 			return emitter;
 		}
@@ -296,6 +296,9 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 
 	/** Runs on the stream's own queue: reads the stored state and writes the first event. */
 	private void sendFirstState(Stream stream) {
+		if (stream.released.get()) {
+			return;
+		}
 		StreamRequest request = stream.request;
 		LastSent last = lastSentOfOpen(request.sessionId());
 		if (last == null) {
@@ -727,7 +730,7 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 	}
 
 	private boolean isCurrent(Generation other) {
-		return other == generation && !other.stopped.get();
+		return !other.stopped.get();
 	}
 
 	private void presenceTick(Generation own) {
