@@ -268,6 +268,9 @@ function GapFillAnswerResult({
     return null
   }
   const ui = i18n.resolvedLanguage ?? i18n.language
+  // An empty `lang` means "no content language" (the results page when the course read
+  // failed): no `lang` attribute, lists in the UI language.
+  const own = lang === '' ? undefined : lang
   return (
     <ol className={styles.result} aria-label={t('items.gapFill.result.perGap')}>
       {marks.map((mark, at) => {
@@ -295,7 +298,7 @@ function GapFillAnswerResult({
               {answer[at] !== '' && (
                 <>
                   {' '}
-                  <span lang={lang} className={styles.sent}>
+                  <span lang={own} className={styles.sent}>
                     {answer[at]}
                   </span>
                 </>
@@ -303,8 +306,8 @@ function GapFillAnswerResult({
               {!right && (
                 <p className={styles.rightAnswer}>
                   {before}
-                  <span lang={lang}>
-                    {listOf(acceptedAnswers[at], lang, ui)}
+                  <span lang={own}>
+                    {listOf(acceptedAnswers[at], own ?? ui, ui)}
                   </span>
                   {after}
                 </p>

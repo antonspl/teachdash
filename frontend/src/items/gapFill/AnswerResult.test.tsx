@@ -153,3 +153,9 @@ test('[web-student-content/R5-S8] A malformed language falls back to the UI lang
     'Right answer: cat or kitty',
   )
 })
+
+test('[web-course-students/R6-S8] An empty lang renders no lang attribute and lists in the UI language', () => {
+  const { container } = show({ lang: '' })
+  expect(container.querySelectorAll('[lang]')).toHaveLength(0)
+  expect(container.textContent).toContain('Right answer: mat or rug')
+})

@@ -48,7 +48,7 @@ function Results({
   studentId: string
   lessonId: string
 }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const wide = useOutletContext<boolean>()
   const navigate = useNavigate()
   const location = useLocation()
@@ -69,7 +69,6 @@ function Results({
   }, [focus])
 
   const notFound = results.page === 'notFound'
-  const uiLanguage = i18n.resolvedLanguage ?? i18n.language
   const heading =
     !notFound && fromState.lessonTitle
       ? t('lessonResults.title', { lesson: fromState.lessonTitle })
@@ -77,9 +76,9 @@ function Results({
   const courseHref = `/teacher/courses/${encodeURIComponent(courseId)}`
   const studentHref = `${courseHref}/students/${encodeURIComponent(studentId)}`
   const parent = fromState.studentName ?? t('lessonAccess.titleFallback')
-  // The course language, else the UI language; with no course the content has no `lang` of
-  // its own.
-  const lang = results.contentLanguage ?? uiLanguage
+  // The course language; an empty string means "no content language" (the course read
+  // failed), so the items carry no `lang` of their own.
+  const lang = results.contentLanguage ?? ''
 
   return (
     <Page layout="lesson">
