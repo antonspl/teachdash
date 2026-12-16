@@ -8,20 +8,32 @@ Each decision below was decided by the main agent on the engineer's delegation (
 
 | # | Question | Decision |
 |---|---|---|
-| 1 | Payload and progress type? | Jackson 3 `JsonNode` in the API; `enqueue` also accepts any object, converted by the application's JSON mapper. Column `payload` is `jsonb not null default '{}'` (an object). |
-| 2 | How does a handler say "do not retry"? | It throws `PermanentJobFailure` (a `RuntimeException` in `jobs.domain`); the job is `failed` at once. |
-| 3 | How does a handler ask for payload erasure? | A default method `JobHandler.erasePayload()` (per type, `false` by default); the erased payload is `{}`, set in the same update that sets `done` or `failed`. |
-| 4 | Retention step? | A public `JobWorker.housekeeping()` deletes `done` and `failed` rows with `finished_at` older than 14 days (by the injected clock). The polling loop calls it at most once per minute; `runDue()` does not; tests call it directly. |
-| 5 | Attempt counting? | `attempts` is incremented at each claim. On an exception: `failed` if `attempts >= max_attempts`, else `queued` with `run_at` = now + 30 s * 2^(attempts-1), at most 1 h. An expired `running` job is claimed again as an attempt; if `attempts >= max_attempts` already, it is set `failed` with `last_error` `LEASE_EXPIRED` without running. |
-| 6 | Metric? | Counter `jobs.finished`, tags `type` and `outcome` in {`done`, `retry`, `failed`}. A job of an unknown type counts as `failed` with type tag `unknown` (bounded cardinality). |
-| 7 | Claim mechanics? | Per type, one short transaction holding `pg_advisory_xact_lock(hashtextextended(type, 0))`; the running counts per type and per key are computed in the claim statement; candidates are taken `FOR UPDATE SKIP LOCKED`; at most min(free threads, free slots) are claimed. The handler runs outside the claim transaction. |
-| 8 | `max_attempts`? | Column `not null default 5`; no `enqueue` parameter, no property. |
-| 9 | Lease extension and late results? | `extendLease()` sets `locked_until` to now + the type's lease (an overload takes a `Duration`). A finishing, extending or progress update matches the job id, status `running` and the `locked_until` the claim set; with 0 rows the result is discarded and logged, not counted. |
-| 10 | Outside a transaction? | `JobQueue.enqueue` requires an active transaction (`Propagation.MANDATORY`) and throws otherwise. |
-| 11 | What does `last_error` hold? | The exception's simple class name, or a code (`LEASE_EXPIRED`, `UNKNOWN_TYPE`); never a message. |
-| 12 | Reading progress by id? | A public `JobRepository` method; no HTTP endpoint. |
-| 13 | Migration number? | `V33__jobs.sql` (main is at V32; the issue's "V26" is stale); renumber at merge. |
-| 14 | `@EnableScheduling`? | Moves from `media/domain/MediaCleanupConfig` to a new `common/SchedulingConfig` (as the issue decides). |
+| C1 | Payload and progress type? | Jackson 3 `JsonNode` in the API; `enqueue` also accepts any object, converted by the application's JSON mapper. Column `payload` is `jsonb not null default '{}'` (an object). |
+| C2 | How does a handler say "do not retry"? | It throws `PermanentJobFailure` (a `RuntimeException` in `jobs.domain`); the job is `failed` at once. |
+| C3 | How does a handler ask for payload erasure? | A default method `JobHandler.erasePayload()` (per type, `false` by default); the erased payload is `{}`, set in the same update that sets `done` or `failed`. |
+| C4 | Retention step? | A public `JobWorker.housekeeping()` deletes `done` and `failed` rows with `finished_at` older than 14 days (by the injected clock). The polling loop calls it at most once per minute; `runDue()` does not; tests call it directly. |
+| C5 | Attempt counting? | `attempts` is incremented at each claim. On an exception: `failed` if `attempts >= max_attempts`, else `queued` with `run_at` = now + 30 s * 2^(attempts-1), at most 1 h. An expired `running` job is claimed again as an attempt; if `attempts >= max_attempts` already, it is set `failed` with `last_error` `LEASE_EXPIRED` without running. |
+| C6 | Metric? | Counter `jobs.finished`, tags `type` and `outcome` in {`done`, `retry`, `failed`}. A job of an unknown type counts as `failed` with type tag `unknown` (bounded cardinality). |
+| C7 | Claim mechanics? | Per type, one short transaction holding `pg_advisory_xact_lock(hashtextextended(type, 0))`; the running counts per type and per key are computed in the claim statement; candidates are taken `FOR UPDATE SKIP LOCKED`; at most min(free threads, free slots) are claimed. The handler runs outside the claim transaction. |
+| C8 | `max_attempts`? | Column `not null default 5`; no `enqueue` parameter, no property. |
+| C9 | Lease extension and late results? | `extendLease()` sets `locked_until` to now + the type's lease (an overload takes a `Duration`). A finishing, extending or progress update matches the job id, status `running` and the `locked_until` the claim set; with 0 rows the result is discarded and logged, not counted. |
+| C10 | Outside a transaction? | `JobQueue.enqueue` requires an active transaction (`Propagation.MANDATORY`) and throws otherwise. |
+| C11 | What does `last_error` hold? | The exception's simple class name, or a code (`LEASE_EXPIRED`, `UNKNOWN_TYPE`); never a message. |
+| C12 | Reading progress by id? | A public `JobRepository` method; no HTTP endpoint. |
+| C13 | Migration number? | `V33__jobs.sql` (main is at V32; the issue's "V26" is stale); renumber at merge. |
+| C14 | `@EnableScheduling`? | Moves from `media/domain/MediaCleanupConfig` to a new `common/SchedulingConfig` (as the issue decides). |
+| C15 | Lease boundary? | A `running` job whose `locked_until` is exactly now is still inside its lease; it is claimed again only when `locked_until` is before now. |
+
+Spec-critic round 1 decisions, taken by the orchestrator on the engineer's unattended delegation (full wording in `.agents/reports/jobs-queue/clarify.md`, section "Spec-critic round 1 decisions"):
+
+| # | Question | Decision |
+|---|---|---|
+| C16 | Stale-result token and time precision (F1)? | The token is the `locked_until` returned by the claim (`RETURNING`); every time bound to SQL is truncated to microseconds; one scenario uses a clock with sub-microsecond digits. |
+| C17 | Jobs of a type with no handler (F2)? | A separate statement in `runDue()` fails due jobs whose type has no handler (`UNKNOWN_TYPE`). The design states the rolling-deploy risk (an old instance fails a job of a new type for good), that one backend instance runs today so it is accepted, and a deploy-order note for #416. |
+| C18 | Payload erasure on failures that run no handler (F3)? | A `LEASE_EXPIRED` failure erases the payload when the handler's `erasePayload()` is true. `UNKNOWN_TYPE` keeps the payload (no handler to ask), documented; retention removes it after 14 days. |
+| C19 | Concurrency in `runDue()` (F4)? | `runDue()` claims at most `threads` jobs and runs them one after another on the calling thread; scenarios that need concurrent runs call `runDue()` from several test threads. |
+| C20 | What a handler can see, and duplicates (F5)? | `JobContext` has `attempt()` and `maxAttempts()`; a duplicate handler `type()` fails at startup; `max_attempts` stays 5 (issue decision). |
+| C21 | Claims without a scenario (F6)? | Clearing `locked_until` on retry is in the THEN of the retry scenario; the once-a-minute housekeeping call, graceful executor shutdown and a zombie handler over the limit are design notes (the polling thread is off in tests), not scenarios. |
 
 ## Research angles
 
