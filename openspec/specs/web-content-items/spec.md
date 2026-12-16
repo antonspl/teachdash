@@ -540,7 +540,7 @@ The lesson page SHALL show each part's items as rows under its head with the par
 - **GIVEN** the UI language `ru`, a part with eight items including a 200-letter Cyrillic text and a 40-letter word, at 360 CSS px, and in a second run at 80rem and wider
 - **WHEN** the teacher opens the lesson page and tabs from the top of the outline
 - **THEN** the list is named «Элементы части «Лексика»», each row reads «Теория, » and its text, the short name «Теория» fits its column without clipping, and the page has no horizontal scroll at 360 CSS px
-- **AND** the tab order at 80rem and wider, with the item `i2` selected as in this run, has as the first stop of the part list (after the outline head's "Rename") the skip link "Go to the item editor", then each part's revealed actions, then its rows in order with a second such link right after the selected row (R14), then its "Add item", then the next part, and after "Add part" the editor pane's controls; with no item selected the order is the same without the two links
+- **AND** the tab order at 80rem and wider, with the item `i2` selected as in this run, has as the first stop of the part list (after the outline head's "Rename", then its "Preview") the skip link "Go to the item editor", then each part's revealed actions, then its rows in order with a second such link right after the selected row (R14), then its "Add item", then the next part, and after "Add part" the editor pane's controls; with no item selected the order is the same without the two links
 
 #### Scenario: web-content-items/R1-S28 The session ends during an items request
 - **GIVEN** a logged-in teacher
@@ -1399,7 +1399,7 @@ From 64rem, while an item or a draft is selected and the editor pane shows its h
 #### Scenario: web-content-items/R14-S1 The first link is the first stop of the part list and shows only while focused
 - **GIVEN** the lesson page at 80rem and wider with the parts "Vocabulary" (three items, the second selected) and "Dialogues" (one item), the course language `en`
 - **WHEN** the teacher tabs forward from the lesson title into the outline, and in a second run reads the page without focusing the link
-- **THEN** the outline head's "Rename" comes first, and the first stop of the part list is a link named "Go to the item editor" that comes before the first part's head and its revealed actions, and it is the only skip link before the part list
+- **THEN** the outline head's "Rename" comes first, then its "Preview", and the first stop of the part list is a link named "Go to the item editor" that comes before the first part's head and its revealed actions, and it is the only skip link before the part list
 - **AND** while the link is not focused it takes no space and shows nothing (the outline's layout and the position of every other element are the same with and without the link), and while it is focused it is shown with a focus ring over the top of the first part's head (its bounding box lies within the part list's top edge and the first head's box, and no other element's box changes), and no other element moves
 - **AND** this scenario and R14-S3 carry the with-selection case of the tab-order clause of R1-S27
 
@@ -1448,7 +1448,7 @@ From 64rem, while an item or a draft is selected and the editor pane shows its h
 
 #### Scenario: web-content-items/R14-S9 The links serve a draft
 - **GIVEN** the lesson page at 80rem and wider with the parts "Vocabulary" (three items) and "Dialogues" (one item) and a draft open in "Vocabulary" (R15-S1), in a second run at 360 CSS px
-- **WHEN** the teacher tabs forward from the outline head's "Rename"
+- **WHEN** the teacher tabs forward from the outline head's "Rename", then "Preview"
 - **THEN** the first link "Go to the item editor" is the first stop of the part list, and a second link follows the draft's row, which is the last row of "Vocabulary", inside that row's list item after its button, shown only while focused
 - **AND** Enter on either link focuses the editor head's heading "Stub draft" (the type's full name), with the draft, its typed values, the address (`?item=new`) and the history unchanged, no "Discard changes?" dialog and no request
 - **AND** in the second run the page holds no link, as R14-S6 says
@@ -1960,3 +1960,160 @@ Every type's short name SHALL fit on one line in the type column of an outline r
 - **WHEN** the head's heading, which shows the full name (R1-S20), is measured
 - **THEN** the full name is shown whole (no ellipsis, no clipping, its text no wider than its box), wraps only between words, and the head and the page have no horizontal scroll
 - **AND** the type icon beside it keeps its size and does not overlap the text
+
+### Requirement: R21 The Preview link in the outline head and the way back
+
+The outline head of the lesson page SHALL show a link "Preview" (Russian «Посмотреть») right of "Rename", wherever "Rename" is shown (web-content-structure R20-S12 to R20-S14), to `/teacher/courses/{courseId}/lessons/{lessonId}/preview`, a page for teachers only. A plain click with unsaved changes SHALL ask "Discard changes?" first (R8). The preview SHALL have a link "Back: " and the lesson title to the lesson page, and each move SHALL focus the `h1` it opens.
+
+#### Scenario: web-content-items/R21-S1 The link sits right of "Rename" in the quiet button look
+- **GIVEN** the lesson "Greetings" (id `l1`) of the course `c1` loaded, UI language `en`, at 80rem and wider, and in a second run at 1024 CSS px
+- **WHEN** the lesson page is shown
+- **THEN** in both runs the outline head's row under the `h1` holds, in this order and left-aligned, the button "Rename" and a link with the `eye` icon and the word "Preview", named "Preview: Greetings", `--space-button-gap` apart on the same row
+- **AND** the link is an `a` element with the address `/teacher/courses/c1/lessons/l1/preview` and no `button` stands in for it, and the page holds exactly one such link
+- **AND** it has the look of the quiet button: transparent, text colour, weight 600, `--control-height` high, the hover fill `--color-surface-sunken` only where the device can hover, and the global focus ring whole and not clipped by the head
+
+#### Scenario: web-content-items/R21-S2 The link appears and disappears exactly where "Rename" does
+- **GIVEN** the course, lessons and parts requests held, in a second run the parts request failing with a server error, in a third run the lessons request failing, in a fourth run the lesson not found (web-content-structure/R9-S6), and in a fifth and sixth run the loaded page at 360 CSS px, in the outline view and in the editor view (`?item` naming an item)
+- **WHEN** the teacher opens the lesson page
+- **THEN** while the requests are held and in the second and third runs there is no "Preview" link, and the row's space stays kept as web-content-structure/R20-S14 says; once "Try again" has loaded the page, "Rename" and "Preview" fill the kept row with nothing under the `h1` moving
+- **AND** in the fourth run there is no "Preview" link and no kept row
+- **AND** at 360 CSS px the first row under the title bar of the outline view holds "Rename" and "Preview" with both labels shown (never icon-only), and the editor view has no "Preview" link
+
+#### Scenario: web-content-items/R21-S3 The tab order is "Rename", then "Preview", then the skip link
+- **GIVEN** the lesson page at 80rem and wider with an item selected, no unsaved changes, UI language `en`
+- **WHEN** the teacher tabs forward from the lesson tree into the outline head, and in a second run presses Shift+Tab from the skip link "Go to the item editor"
+- **THEN** the order is the tree, "Rename", "Preview", then the skip link of R1-S27 and the part list; Shift+Tab from "Preview" goes to "Rename"
+- **AND** Enter on the focused "Preview" opens the preview page without a page reload, and "Preview" is one tab stop
+
+#### Scenario: web-content-items/R21-S4 A click opens the preview and moves focus to its heading
+- **GIVEN** the lesson page of "Greetings" in the course "English B1" with no unsaved changes, in a second run the preview address opened directly and then reloaded, and in a third run the preview address opened with a router state whose `title` is an empty string and in a fourth run one whose `title` is not a string
+- **WHEN** the teacher presses "Preview", and in the second run the page loads
+- **THEN** in the first run the address is `/teacher/courses/c1/lessons/l1/preview`, no page reload happens, the link passed the router state `{title: "Greetings", courseTitle: "English B1"}` so the `h1` reads "Greetings" at once, and focus is on the `h1`
+- **AND** in the second run the `h1` reads "Lesson" (Russian «Урок») until the lesson list has answered and then reads "Greetings", and the load moves no focus
+- **AND** in the third and fourth runs the router state title is ignored: the `h1` reads "Lesson" until the lesson list has answered and then "Greetings"
+
+#### Scenario: web-content-items/R21-S5 A plain click with unsaved changes asks "Discard changes?" first
+- **GIVEN** an item B open with unsaved changes at 80rem and wider, in a second run an open draft (R15), in a third run a Save of B in flight (R8-S10)
+- **WHEN** the teacher presses "Preview" with a plain click or Enter, then presses "Keep editing", then presses "Preview" again and "Discard changes"
+- **THEN** each press opens the "Discard changes?" dialog of R8-S10 with its existing copy and the address does not change, and "Keep editing" closes it with the draft or typed values kept and focus on "Preview"
+- **AND** after "Discard changes" the preview page opens as R21-S4 says and the unsaved changes are gone, so the lesson page opened again shows the saved item
+- **AND** with no unsaved changes no dialog opens and the preview opens at once
+- **AND** below 64rem "Preview" is only in the outline view, which has no unsaved changes (the title bar's back button asks first and discards, R8-S26, and the browser's Back loses the unsaved change with no question, R8-S28), so the link opens the preview at once there
+
+#### Scenario: web-content-items/R21-S6 A modified click opens the saved version in a new tab with no dialog
+- **GIVEN** an item B open with unsaved changes at 80rem and wider
+- **WHEN** the teacher clicks "Preview" with Cmd, with Ctrl, with Shift or with Alt held, and in a further run with the middle button
+- **THEN** in every run no dialog opens, the link's default action is not prevented, the browser opens the address in its own way (a new tab or window), and the first tab keeps B with its unsaved changes
+- **AND** the preview opened this way shows the saved version of B, not the typed one (R22-S1)
+
+#### Scenario: web-content-items/R21-S7 Only a teacher reaches the preview, and a session end is handled
+- **GIVEN** a logged-in student, a logged-in admin and a signed-out visitor, one at a time, a teacher whose "Try again" on the preview page gets 401, and a teacher whose session has ended before the first load, so the first request of the page answers 401
+- **WHEN** each opens `/teacher/courses/c1/lessons/l1/preview`, and the first teacher presses "Try again"
+- **THEN** the student and the admin go where the guard sends their role, the visitor goes to the login page, and no lesson, parts or items request is sent
+- **AND** in both teacher runs the 401 shows the login page with the translated "your session has ended" message (web-auth R6), and no lesson content or lesson title stays on the page
+
+#### Scenario: web-content-items/R21-S8 A wide screen shows the back link above the heading
+- **GIVEN** the preview page of "Greetings" in the course "English B1" at 1024 CSS px and wider, UI language `en`, and the lesson page open before it with `?item=i2`
+- **WHEN** the preview page has loaded
+- **THEN** a link "Back: Greetings" to `/teacher/courses/c1/lessons/l1` stands above the `h1` at `--text-base`, with no `?item` in its address, and no title-bar back button is shown
+- **AND** pressing it opens the lesson page at the address without `?item`, with focus on the lesson page's `h1`, and the selection of `i2` and any discarded draft are not restored
+- **AND** the browser's Back button from the preview returns to the address that was open before it, `?item=i2` included
+
+#### Scenario: web-content-items/R21-S9 A phone shows the title bar back button
+- **GIVEN** the preview page of "Greetings" in the course "English B1" at 360 CSS px with the tab bar, UI language `en`, and in a second run at 1023 CSS px
+- **WHEN** the preview page has loaded
+- **THEN** the title bar holds a back button named "Back: Greetings" to `/teacher/courses/c1/lessons/l1`, the muted parent line "English B1" and the `h1` "Greetings", and the wide back link is not shown, so never both
+- **AND** pressing the back button opens the lesson page's outline view with focus on the `h1`
+- **AND** while the lesson list and the course are not yet answered and no router state came (the page opened directly), the back button is named "Back: Lesson" («Назад: Урок») and the parent line reads "Course" («Курс»), the lesson page's own rule (the loaded value first, the router state only while the request is unanswered, else the generic name); once the requests answer they read the lesson title and the loaded course title, and when the course request failed with a server error the parent line stays "Course"
+
+#### Scenario: web-content-items/R21-S10 The link and the way back read in Russian and the head row fits a phone
+- **GIVEN** the UI language `ru`, the lesson "Приветствия" with a 200-letter title without spaces in a second run, at 80rem and wider, at 360 CSS px and at 320 CSS px, and in a run at 360 CSS px in `en`
+- **WHEN** the lesson page and the preview page are shown
+- **THEN** the head row reads «Переименовать» and «Посмотреть», the link is named «Посмотреть: Приветствия», and the back link and the phone back button read «Назад: Приветствия»
+- **AND** at 360 and 320 CSS px in both languages both labels are shown and the row wraps rather than clipping or truncating a label, the page has no horizontal scroll, and no control overlaps another
+
+### Requirement: R22 The preview page shows the lesson through the registry views with local state only
+
+The preview page SHALL show the lesson as the student page does (web-student-content R3): the `h1` is the lesson title, parts as `h2` sections, items with their title and registry `View` over `project(payload)` of the saved item, in the course language and without `onAnswer`, so with local state only: no Send, no result, no answer request. A notice under the `h1` SHALL say nothing is saved or sent. The page SHALL show loading, error, not-found, empty and unsupported states, and fit a phone.
+
+#### Scenario: web-content-items/R22-S1 The saved lesson is shown in order through the registry views
+- **GIVEN** the lesson "Present Simple" of the course "English B1" with the part "Warm-up" holding a theory item titled "Hello" (text "Say **hello**.") and the part "Practice" holding an untitled gap-fill item (text "I have a ", gap with the accepted answer "cat", text "."), the editor of the lesson page open on the theory item with an unsaved change, and in a second run the UI language `ru` with the Cyrillic lesson "Простое настоящее" and a gap-fill item whose accepted answer is «кот»
+- **WHEN** the teacher opens the preview page from the "Preview" link
+- **THEN** the `h1` is "Present Simple", the sections "Warm-up" and "Practice" are `h2` headings in the order the parts request returned, and each item stays in its part in the order the items request returned
+- **AND** the theory item shows an `h3` "Hello" and its Markdown rendered by its `View`, the unsaved change is not shown (the saved text is), the gap-fill item shows no heading and its text with one input "Gap 1" («Пропуск 1» in the second run), and no accepted answer appears in the page's text, in an input value or in an attribute of its DOM
+- **AND** the requests sent are the course, the lesson list, the parts list and one items request per part, each once, no request to `/api/student/` and no answers request
+
+#### Scenario: web-content-items/R22-S2 The page is the reading column with the back link, the notice and no side panel
+- **GIVEN** the preview page loaded at 1280 and at 1920 CSS px, UI language `en`, with a gap-fill item and a theory item
+- **WHEN** it is shown
+- **THEN** the page area beside the rail is white (`--color-surface`), the text column is `--reading-width` (40rem) wide and centred in it at `--text-reading` on `--line-height-reading`, and no lesson tree, side panel or progress bar is shown
+- **AND** the order in the column is the back link, the `h1`, the notice, the parts; the part headings are `--text-large` at weight 600 and the item titles `--text-reading` at weight 600, as web-student-content/R3-S11 says
+- **AND** the page has one `main`, one `h1`, `h2` for parts and `h3` for titled items, and the rail item "Courses" has `aria-current="page"`
+
+#### Scenario: web-content-items/R22-S3 One neutral notice says what the preview is
+- **GIVEN** the preview page, UI language `en`, and in a second run `ru`
+- **WHEN** it is shown loading, loaded, with no part, and with the load error of R22-S8
+- **THEN** one notice with the `info` icon and `role="status"` stands under the `h1` and reads "Preview: this is how students see the lesson. What you enter here is not saved or sent." («Предпросмотр: так урок видят ученики. Всё, что вы вводите здесь, не сохраняется и не отправляется.» in Russian), in the neutral banner look with no shadow
+- **AND** the notice holds exactly that text and no other sentence, and the not-found state of R22-S9 shows no notice
+
+#### Scenario: web-content-items/R22-S4 A typed answer stays local and nothing is sent
+- **GIVEN** the preview page with a gap-fill item of two gaps, a log of every request the page makes (`fetch`, XHR and `sendBeacon`, from the first paint to the end of the run, the `/api/student/` and answers paths included), and the lesson also holding a theory item
+- **WHEN** the teacher types "cat" into "Gap 1", presses Enter in the field, and types a second value into "Gap 2"
+- **THEN** both inputs hold what was typed, and `main` holds no `form`, no button "Send" or "Sending…", no result line or mark, no right-answer text and no live region other than the notice, whose text is unchanged
+- **AND** the request log holds no entry after the page has loaded
+- **AND** after a reload the inputs are empty again
+
+#### Scenario: web-content-items/R22-S5 Empty lesson, empty part and an untitled item
+- **GIVEN** a lesson with no part, in a second run a lesson with a part holding no item, and in a third run a part holding an item whose title is empty
+- **WHEN** the preview page is shown
+- **THEN** the lesson with no part shows under the notice the muted `--text-base` line "This lesson has no content yet." (Russian «В этом уроке пока нет материалов.») and no list or button
+- **AND** the empty part shows its `h2` and under it the muted line "Nothing in this part yet." (Russian «В этой части пока ничего нет.»), and the untitled item shows no heading element
+
+#### Scenario: web-content-items/R22-S6 An item of an unregistered type is a muted line
+- **GIVEN** a lesson holding an item of a type with no registry entry, titled "Odd", followed by a theory item, and in a second run the registered type `theory`
+- **WHEN** the preview page is shown
+- **THEN** the unregistered item shows its `h3` "Odd" and under it the muted `--text-base` line "This item cannot be shown yet." (Russian «Этот элемент пока нельзя показать.») in the UI language, with no control
+- **AND** the theory item after it is shown as usual
+
+#### Scenario: web-content-items/R22-S7 A `project` or a `View` that throws does not take the page down
+- **GIVEN** a registry with an entry whose `project` throws, one whose `View` throws, and the working theory entry, a lesson holding one item of each, and a gap-fill item whose payload is `null`
+- **WHEN** the preview page is shown
+- **THEN** each item that throws shows its title and the line "This item cannot be shown yet." and the other items are shown as usual, with the `h1`, the notice and the back link still there
+- **AND** `project` runs inside the item's boundary, so the throw of one item does not reach another, and nothing of the item's content is written to the console or a log (constitution section 5)
+
+#### Scenario: web-content-items/R22-S8 Loading and a failed load with "Try again"
+- **GIVEN** the course, lesson list and parts requests held, in a second run the parts request failing with a server error, in a third run the lesson list answering 200 with a body that is not a list, and in a fourth run only the course request failing with a server error while the lesson list and the parts answer
+- **WHEN** the teacher opens the preview page
+- **THEN** while held the `h1` (the router-state title, else "Lesson") and the notice are shown with the plain loading text "Loading…" under them, and no part, no item, no empty text and no error text
+- **AND** in the second and third runs an alert "The parts could not be loaded." and a separate secondary "Try again" button are shown under the notice, with no part
+- **AND** while the retry is pending the button keeps its label, is `aria-disabled="true"`, a press sends no second request and focus stays on it; a successful retry shows the lesson and moves focus to the `h1`, a failed retry keeps the alert and focus on "Try again"
+- **AND** in the fourth run the page shows the lesson as in R22-S1 with no alert (a course failure other than 404 is tolerated, as on the lesson page), the phone parent line reads "Course" («Курс»), the `View` of each item receives the UI language and the content carries no `lang` attribute of its own, so it inherits the document's UI language, and the code names no language (constitution section 9)
+
+#### Scenario: web-content-items/R22-S9 A missing lesson shows the teacher's not-found state
+- **GIVEN** a lesson list that does not hold the lesson `l1`, in a second run the parts request answering 404, in a third run the course request answering 404, in a fourth run a retry that answers 404, and in a fifth run, on the real backend with two teachers, teacher B opening the address of teacher A's course and lesson, and in a sixth run B opening A's lesson id under B's own course id
+- **WHEN** the teacher opens the preview page
+- **THEN** in every run the `h1` reads "Lesson" (Russian «Урок»), also when the title came in the router state, and in the fifth and sixth runs no title, part or item of A's lesson appears anywhere in the page, a danger status message "This lesson could not be found. Go back to the course and pick another lesson." with `role="alert"` and a link "Go to the course" to `/teacher/courses/c1` are shown, with no notice, no part and no item
+- **AND** the back link above the `h1` stays at 1024 CSS px and wider, and in the fourth run focus is on the `h1`
+
+#### Scenario: web-content-items/R22-S10 One part's items fail or load slowly while the others show
+- **GIVEN** a lesson with three parts, the items request of the second held, in a second run answering 500, in a third run the items request of the third answering 404 while the parts list read again no longer holds that part, in a fourth run the same 404 while the parts list read again answers 404, in a fifth run the "Try again" of the second part ending with that part gone from the parts list read again, and in a sixth run the "Try again" of the second part answering 404 while the parts list read again still holds it
+- **WHEN** the teacher opens the preview page
+- **THEN** the first part shows its items, the second shows its `h2` and "Loading…" under it until its request answers, and the page shows no whole-page error
+- **AND** in the second run the second part shows an alert "The items could not be loaded." with its own "Try again", the other parts stay as they are, while its retry is pending the button keeps its label, is `aria-disabled="true"`, a press sends no second request and focus stays on it, and a successful "Try again" shows the items of that part and moves focus to that part's `h2` (`tabindex="-1"`), never to `<body>`
+- **AND** in the third run an items request answered 404 makes the page read the parts list again (as the lesson page does, R1-S38): the part is dropped, the other parts stay as they are and the page shows no error
+- **AND** in the fourth run the parts list read again answers 404, so the lesson is gone and the page shows the not-found state of R22-S9
+- **AND** in the fifth run the pressed "Try again" and its part are gone, so focus goes to the page `h1` (a named target, never `<body>`)
+- **AND** in the sixth run the part stays failed with its alert and its "Try again", which keeps focus; no focus move happens
+
+#### Scenario: web-content-items/R22-S11 The content language is the course's target language, else its instruction language
+- **GIVEN** the course request returns `instructionLanguage` `ru` and `targetLanguage` `en`, in a second run `targetLanguage` `null`, and the UI language is `en`
+- **WHEN** the preview page is shown with a gap-fill item and a theory item
+- **THEN** in the first run the `View` of each item receives the `lang` `en` and the item's text and inputs carry `lang="en"`, while the notice, the headings and the controls carry the UI language, and in the second run the `lang` is `ru`
+- **AND** the code names no language: the two codes come from the course response (constitution section 9)
+- **AND** when the course request failed with a server error there is no course language: the `View` receives the UI language and the content carries no `lang` attribute of its own (R22-S8)
+
+#### Scenario: web-content-items/R22-S12 The preview fits a phone screen in both languages
+- **GIVEN** a lesson with a 200-character title without spaces, a part title of 100 characters, a gap-fill item of 25 gaps and a text segment of 500 letters with no space, a theory item with a formula, a wide table and a long word, in `en` and in `ru`
+- **WHEN** the preview page is shown 360 and 320 CSS px wide with the tab bar below
+- **THEN** the titles, the notice and the long word wrap and are not clipped, the inputs wrap with the text, and the page has no horizontal scroll
+- **AND** the title bar shows the back button and the parent line, and a focused gap input is not hidden by the tab bar (WCAG 2.4.11)
