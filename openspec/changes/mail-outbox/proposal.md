@@ -2,7 +2,7 @@
 
 ## Clarifications
 
-Issue #416. The run is unattended. Stacked on `jobs-queue` (#415, PR #733); #417 builds on `MailService.enqueue` and `MailLocale`, so that shape stays as below. Reserved range: `mail` R1-R3 (new) and `jobs` R2 (modified).
+Issue #416. The run is unattended. Stacked on `jobs-queue` (#415, PR #733); #417 builds on `MailService.enqueue` and `MailLocale`, so that shape stays as below. Reserved range: `mail` R1-R3 (new); no `jobs` requirement is touched.
 
 Engineer's decisions (AskUserQuestion, 2026-12-16):
 
@@ -15,12 +15,12 @@ Each decision below was decided by the main agent on the engineer's delegation (
 
 | # | Question | Decision and reason |
 |---|---|---|
-| D1 | How does `MAIL_NOT_CONFIGURED` reach `last_error`, which holds only the exception class name? | `PermanentJobFailure` gets an optional code (`PermanentJobFailure(String code, String message)`); `last_error` = the code when given, else the class name. MODIFIED `jobs` R2 (+ scenario R2-S9). Reason: the issue names the error `MAIL_NOT_CONFIGURED`; a subclass name would deviate. Undo: drop the constructor, use a subclass. |
+| D1 | How does the not-configured outcome reach `last_error`, which holds only the exception class name (`JobWorker` stores `getClass().getSimpleName()`)? **D1 revised** (decided by the main agent on the engineer's delegation (unattended run)); the first D1, an optional code on `PermanentJobFailure` with a MODIFIED `jobs` R2 and a scenario R2-S9, is superseded. | Mail-owned subclasses of `PermanentJobFailure` in `com.teachdash.mail.domain`: `MailNotConfiguredException` (not configured) and `MailRejectedException` (permanent SMTP failure), so `last_error` is the class name `MailNotConfiguredException` or `MailRejectedException`. #416 changes no `jobs` code, test or spec. Reason: `jobs` R2 belongs to #415, which is not merged; `openspec/workflow.md` starts changes of the same requirement only after the earlier one is merged and stacking does not lift that; a MODIFIED delta would overwrite final-review changes of PR #733 and make the restack fragile. Undo: after #415 is merged, #738 lets a permanent failure carry an error code. |
 | D2 | `MailLocale` shape and the section 9 tension? | Public enum `EN`, `RU` with `code()`; `of(String nativeLanguage)`: the value trimmed and compared case-insensitively to exactly `ru` gives `RU`; anything else (`ru-RU`, blank, none) `EN` (see D16). The issue fixes this rule (engineer's decision), so two languages are hard-coded in mail code, which constitution section 9 discourages; accepted, logged here for review. Undo: derive the list from the configured native languages. |
 | D3 | Public signature? | `MailService.enqueue(String to, String template, MailLocale locale, Map<String,String> params)`, returns `void`, `@Transactional(MANDATORY)`. |
 | D4 | When is the template rendered? | At enqueue. An unknown template (no `en` file), a missing placeholder parameter, an invalid recipient or a subject with CR or LF throws `IllegalArgumentException` and writes nothing (see D13, D15). The payload holds `to`, `subject`, `body` and the template name; erased when the job ends. |
-| D5 | What is "not configured"? | `MAIL_HOST` or `MAIL_FROM` blank (`spring.mail.host=${MAIL_HOST:}`, `teachdash.mail.from=${MAIL_FROM:}`). The handler throws `PermanentJobFailure` with code `MAIL_NOT_CONFIGURED`; one WARN at start-up. |
-| D6 | SMTP failure classification? | Temporary (retried): 4xx return code, connection, socket, timeout and any other `MessagingException`. Permanent (`failed`, code `MAIL_REJECTED`): 5xx, rejected recipient (`SendFailedException` with invalid addresses), authentication failure, parse or preparation errors. Logs and `last_error` never carry an exception message. |
+| D5 | What is "not configured"? | `MAIL_HOST` or `MAIL_FROM` blank (`spring.mail.host=${MAIL_HOST:}`, `teachdash.mail.from=${MAIL_FROM:}`). The handler throws `MailNotConfiguredException` (a `PermanentJobFailure`, D1); one WARN at start-up. |
+| D6 | SMTP failure classification? | Temporary (retried): 4xx return code, connection, socket, timeout and any other `MessagingException`. Permanent (`failed` at once, the handler throws `MailRejectedException`, a `PermanentJobFailure`): 5xx, rejected recipient (`SendFailedException` with invalid addresses), authentication failure, parse or preparation errors. Logs and `last_error` never carry an exception message. |
 | D7 | Throttle details? | `MailThrottle` in `mail/domain`: fixed window from the first hit, injected `Clock`, key = address lower-cased with `Locale.ROOT`; `teachdash.mail.throttle.max=5`, `window=PT1H`; expired windows are purged on each call. Over the limit: `ApiException.rateLimited(seconds left, at least 1)`. A slot is counted at enqueue and never returned (issue decision). |
 | D8 | Timeouts and auth? | `connectiontimeout` 5000 ms, `timeout` 10000 ms, `writetimeout` 10000 ms (the job pool has 2 threads). `mail.smtp.auth=true` only when `MAIL_USERNAME` is non-blank; no new variable. STARTTLS for port 587 is left to #520. |
 | D9 | GreenMail artifact? | `com.icegreen:greenmail-junit5:2.1.18`, test only. Fallback if the BOM's JUnit 6 breaks the extension: plain `com.icegreen:greenmail:2.1.18` started by hand; exclude a transitive JUnit 4. |
@@ -31,7 +31,9 @@ Each decision below was decided by the main agent on the engineer's delegation (
 | D14 | Test profile and adapter wiring (F2)? | `application-test.properties` configures mail (host `localhost`, `teachdash.mail.from=noreply@teachdash.test`), so queue scenarios run against the `@Primary` recording `MailSender`. The not-configured scenarios run in their own test classes with blank host or from through `@TestPropertySource`. The GreenMail test (R1-S1) injects the real `SmtpMailSender` bean by its concrete type (the `@Primary` applies to the `MailSender` interface only), points the context's `JavaMailSender` at GreenMail with `@DynamicPropertySource`, and runs a `MailSendHandler` built by hand with that adapter. Reason: the simplest wiring that needs no second context per scenario. |
 | D15 | One order in `enqueue` (F3)? | Transaction required (`MANDATORY`, refused before anything), then validate the recipient and render the template, then the throttle, then write the job. A refusal at any step leaves no job; only the throttle step uses a slot. |
 | D16 | `MailLocale.of` closed rule (F6)? | The value trimmed and compared case-insensitively to exactly `ru` gives `RU`; anything else, including `ru-RU`, blank and none, gives `EN` (`native_language` holds ISO 639-1 codes). The throttle-map cap and the `MailProperties` start-up validation claims are removed (the throttle purges expired windows only); the auth switch (`mail.smtp.auth` true only when `MAIL_USERNAME` is non-blank) has a scenario (R1-S5). |
-| D17 | F4 and F7 wording? | Mail R1 says a successful send hands one SMTP message to the server and delivery is at least once. Mail R2 says a temporary failure on the last attempt ends `failed` with the exception class name as `last_error`, not `MAIL_REJECTED`. |
+| D17 | F4 and F7 wording? | Mail R1 says a successful send hands one SMTP message to the server and delivery is at least once. Mail R2 says a temporary failure on the last attempt ends `failed` with the exception class name as `last_error`, not `MailRejectedException`. |
+
+Engineer must look: the issue names the stored error `MAIL_NOT_CONFIGURED` (and D6 decided `MAIL_REJECTED`); with D1 revised `last_error` is `MailNotConfiguredException` and `MailRejectedException`, a deviation from the issue's literal text. Follow-up issue #738 (https://github.com/teachdash-org/teachdash/issues/738): a permanent job failure can carry an error code, after #415 is merged.
 
 Critique follow-up (F5, no spec change): the per-recipient throttle counts any caller and a slot is never returned, so an anonymous reset request (#417, #522) could exhaust a victim's 5 slots, and a 429 only for existing addresses could reveal that an account exists. Filed as a comment on issue #522 (https://github.com/teachdash-org/teachdash/issues/522#issuecomment-7760681356): the sending issue must answer uniformly. `LoginEmailLimiter` has the same shape.
 
@@ -47,8 +49,8 @@ Account mails (set password, reset, student links) need a durable, throttled way
 ## What Changes
 
 - New package `com.teachdash.mail.domain`: `MailSender` interface, an SMTP adapter on `JavaMailSender`, `MailService.enqueue`, the `mail.send` job handler, `MailLocale`, `MailThrottle`, template rendering, the failure classifier.
-- `PermanentJobFailure` may carry a code, stored in `last_error` (MODIFIED `jobs` R2).
-- "Not configured" is a defined outcome: job `failed` with `MAIL_NOT_CONFIGURED`, one WARN at start-up.
+- Two mail-owned subclasses of `PermanentJobFailure` (`MailNotConfiguredException`, `MailRejectedException`) make the failure observable in `last_error`; no `jobs` change.
+- "Not configured" is a defined outcome: job `failed` with `last_error` `MailNotConfiguredException`, one WARN at start-up.
 - Per-recipient throttle: 5 per hour, 429 `RATE_LIMITED`.
 - Config `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` in `.env.example`, `infra/docker-compose.yml`, docs; Mailpit in the dev compose file.
 - Tests: a recording sender for every backend test; one adapter test against GreenMail.
@@ -59,11 +61,11 @@ Account mails (set password, reset, student links) need a durable, throttled way
 - `mail`: R1 (one SMTP message per successful send with the right sender, at-least-once delivery; not configured is a defined outcome), R2 (queue integration: caller's transaction, retry, permanent failure, payload erasure), R3 (templates by locale with `en` fallback, input validation, throttle, nothing sensitive in logs).
 
 ### Modified Capabilities
-- `jobs`: R2 (`PermanentJobFailure` may carry a code that `last_error` holds; new scenario R2-S9).
+None. `jobs` is not changed (D1).
 
 ## Impact
 
-- Backend: new `com.teachdash.mail.domain`; `PermanentJobFailure` and the worker's `last_error` handling in `com.teachdash.jobs.domain`; `application.properties`; `build.gradle` (two dependencies, see design); `com.teachdash.support` recording sender and `ApiTest` import.
+- Backend: new `com.teachdash.mail.domain`; `application.properties`; `build.gradle` (two dependencies, see design); `com.teachdash.support` recording sender and `ApiTest` import.
 - Config and docs: `.env.example`, `infra/docker-compose.yml`, `infra/docker-compose.dev.yml`, `docs/deployment.md`.
 - No migration, no HTTP endpoint, no frontend.
 
