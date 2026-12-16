@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 
@@ -52,6 +53,13 @@ class MoveItemEffectsTest extends HomeworkApiTest {
 				.query((rs, i) -> rows.put(rs.getString("k"), rs.getString("v")))
 				.list();
 		return rows;
+	}
+
+	private List<UUID> itemIdsIn(UUID partId) {
+		return jdbc.sql("select id from items where part_id = :part order by position")
+				.param("part", partId)
+				.query(UUID.class)
+				.list();
 	}
 
 	private List<String> accessRows() {
@@ -295,6 +303,9 @@ class MoveItemEffectsTest extends HomeworkApiTest {
 		}
 		// and after all requests no answer row of any moved item exists
 		assertEquals(0, countAnswers());
+		// and every moved item is in "Nouns part" and none is left in "Verbs"
+		assertEquals(Set.copyOf(items), Set.copyOf(itemIdsIn(nounsPart)));
+		assertEquals(List.of(), itemIdsIn(open.part()));
 	}
 
 	@Test

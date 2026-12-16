@@ -374,7 +374,7 @@ class MoveItemToPartTest extends ItemApiTest {
 		var before = storedItems(source.part());
 		String path = path(source.course(), source.lesson(), source.part(), a);
 
-		// when teacher A moves "A" with the body {}, with the three ids null, with the three ids "" and "   ", with the three ids "not-a-uuid", with the three ids in upper case, with the three ids 5, true and {}, and with a valid targetCourseId and targetLessonId and the targetPartId []
+		// when teacher A moves "A" with the body {}, with the three ids null, with the three ids "" and "   ", with the three ids "not-a-uuid", with the three ids in upper case, with a valid targetLessonId and targetPartId and the targetCourseId 5, with a valid targetCourseId and targetPartId and the targetLessonId true, with a valid targetCourseId and targetLessonId and the targetPartId {}, and with a valid targetCourseId and targetLessonId and the targetPartId []
 		var empty = teacher.post(path, Map.of());
 		var nulls = teacher.post(path, targetBody(null, null, null));
 		var blanks = teacher.post(path, targetBody("", "", ""));
@@ -382,7 +382,15 @@ class MoveItemToPartTest extends ItemApiTest {
 		var notUuid = teacher.post(path, targetBody("not-a-uuid", "not-a-uuid", "not-a-uuid"));
 		var upper = teacher.post(path, targetBody(target.course().toString().toUpperCase(),
 				target.lesson().toString().toUpperCase(), target.part().toString().toUpperCase()));
-		var types = teacher.post(path, "{\"targetCourseId\":5,\"targetLessonId\":true,\"targetPartId\":{}}");
+		String course = "\"" + target.course() + "\"";
+		String lesson = "\"" + target.lesson() + "\"";
+		String part = "\"" + target.part() + "\"";
+		var courseType = teacher.post(path,
+				"{\"targetCourseId\":5,\"targetLessonId\":" + lesson + ",\"targetPartId\":" + part + "}");
+		var lessonType = teacher.post(path,
+				"{\"targetCourseId\":" + course + ",\"targetLessonId\":true,\"targetPartId\":" + part + "}");
+		var partType = teacher.post(path,
+				"{\"targetCourseId\":" + course + ",\"targetLessonId\":" + lesson + ",\"targetPartId\":{}}");
 		var array = teacher.post(path, "{\"targetCourseId\":\"" + target.course() + "\",\"targetLessonId\":\""
 				+ target.lesson() + "\",\"targetPartId\":[]}");
 
@@ -396,9 +404,10 @@ class MoveItemToPartTest extends ItemApiTest {
 			expectValidation(response, error("targetCourseId", "INVALID_FORMAT"),
 					error("targetLessonId", "INVALID_FORMAT"), error("targetPartId", "INVALID_FORMAT"));
 		}
-		// and INVALID_TYPE for the next
-		expectValidation(types, error("targetCourseId", "INVALID_TYPE"), error("targetLessonId", "INVALID_TYPE"),
-				error("targetPartId", "INVALID_TYPE"));
+		// and exactly one INVALID_TYPE at the wrong field for the next three
+		expectValidation(courseType, error("targetCourseId", "INVALID_TYPE"));
+		expectValidation(lessonType, error("targetLessonId", "INVALID_TYPE"));
+		expectValidation(partType, error("targetPartId", "INVALID_TYPE"));
 		// and targetPartId INVALID_TYPE for the last
 		assertValidation(array, "targetPartId", "INVALID_TYPE");
 		// and "A" is still in "Source" unchanged
@@ -718,5 +727,8 @@ class MoveItemToPartTest extends ItemApiTest {
 		// and each part holds the positions 1..count without gaps and without duplicates
 		assertEquals(IntStream.rangeClosed(1, (int) countItems(p1.part())).boxed().toList(), itemPositions(p1.part()));
 		assertEquals(IntStream.rangeClosed(1, (int) countItems(p2.part())).boxed().toList(), itemPositions(p2.part()));
+		// and "P1" holds exactly the five former "P2" items and "P2" the five former "P1" items
+		assertEquals(Set.copyOf(second), Set.copyOf(storedItems(p1.part()).stream().map(StoredItem::id).toList()));
+		assertEquals(Set.copyOf(first), Set.copyOf(storedItems(p2.part()).stream().map(StoredItem::id).toList()));
 	}
 }
