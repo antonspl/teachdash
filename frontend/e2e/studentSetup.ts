@@ -5,7 +5,13 @@ import {
   type PlaywrightWorkerArgs,
 } from '@playwright/test'
 import { ACCEPT } from '../src/api/headers'
-import { createStudent, createTeacherAndLoginInUi, loginInUi } from './accounts'
+import {
+  createStudent,
+  createTeacherAndLoginInUi,
+  csrfHeaders,
+  loginContext,
+  loginInUi,
+} from './accounts'
 import { post } from './itemSetup'
 
 // A student of the real backend with a course and its lessons: a teacher builds them through
@@ -26,6 +32,11 @@ export type Seeded = {
   // In the order given: the lesson id and the item ids of its parts, in order.
   lessons: { id: string; title: string; itemIds: string[] }[]
   student: { email: string; password: string }
+  // The teacher who built the course (the page is logged in as the student, so a spec that
+  // needs the teacher logs in with these), and the student's id and name.
+  teacher: { email: string; password: string }
+  studentId: string
+  studentName: string
 }
 
 export const COURSE_TITLE = 'English B1'
@@ -83,9 +94,20 @@ export async function seedStudent(
   playwright: PlaywrightWorkerArgs['playwright'],
   baseURL: string | undefined,
   lessons: SeedLesson[],
-  options: { instructionLanguage?: string; courseTitle?: string } = {},
+  options: {
+    instructionLanguage?: string
+    courseTitle?: string
+    // The student's name and the course's target language; today's values by default.
+    studentName?: string
+    targetLanguage?: string | null
+  } = {},
 ): Promise<Seeded> {
-  const { instructionLanguage = 'en', courseTitle = COURSE_TITLE } = options
+  const {
+    instructionLanguage = 'en',
+    courseTitle = COURSE_TITLE,
+    studentName = 'Student Sam',
+    targetLanguage = null,
+  } = options
   const teacher = await createTeacherAndLoginInUi(
     page,
     playwright,
@@ -95,7 +117,7 @@ export async function seedStudent(
   const course = await post(page, 'teacher/courses', {
     title: courseTitle,
     instructionLanguage,
-    targetLanguage: null,
+    targetLanguage,
   })
   const base = `teacher/courses/${course.id}`
   const seeded: Seeded['lessons'] = []
@@ -119,7 +141,7 @@ export async function seedStudent(
   }
 
   const student = await createStudent(playwright, baseURL, teacher, {
-    name: 'Student Sam',
+    name: studentName,
   })
   const list = await page.request.get('/api/teacher/students?page=0&size=100', {
     headers: { Accept: ACCEPT },
@@ -146,7 +168,32 @@ export async function seedStudent(
     courseTitle,
     lessons: seeded,
     student,
+    teacher,
+    studentId: String(studentId),
+    studentName,
   }
+}
+
+// The teacher closes a lesson of the seeded student, as a request of its own (the page stays
+// logged in as the student): for a lesson the student answered while it was open.
+export async function closeLessonForStudent(
+  playwright: PlaywrightWorkerArgs['playwright'],
+  baseURL: string | undefined,
+  seed: Seeded,
+  lessonIndex: number,
+) {
+  const context = await loginContext(
+    playwright,
+    baseURL,
+    seed.teacher.email,
+    seed.teacher.password,
+  )
+  const closed = await context.delete(
+    `/api/teacher/courses/${seed.courseId}/students/${seed.studentId}/lessons/${seed.lessons[lessonIndex].id}/access`,
+    { headers: await csrfHeaders(context) },
+  )
+  expect(closed.status(), 'closing the lesson').toBe(204)
+  await context.dispose()
 }
 
 export function lessonUrl(seed: Seeded, index = 0) {

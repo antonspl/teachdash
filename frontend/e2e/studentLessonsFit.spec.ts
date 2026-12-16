@@ -358,6 +358,27 @@ for (const lang of ['en', 'ru'] as const) {
       titleBox.y + titleBox.height - 1,
     )
     expect(openBox.x + openBox.width).toBeLessThanOrEqual(360)
+    // the link "Results" shares that line, before the button, whole and named after the
+    // long title
+    const results = row.getByRole('link', {
+      name: copyOf(lang).lessonResults.actionFor.replace(
+        '{{title}}',
+        LONG_TITLE,
+      ),
+    })
+    await expect(results).toHaveText(copyOf(lang).lessonResults.action)
+    await expectWhole(page, results, 'results link')
+    const resultsBox = (await results.boundingBox())!
+    expect(resultsBox.y, 'link under the title').toBeGreaterThanOrEqual(
+      titleBox.y + titleBox.height - 1,
+    )
+    expect(resultsBox.x + resultsBox.width).toBeLessThanOrEqual(360)
+    // before the button: on the same line to its left, or above it when the line is too narrow
+    expect(
+      resultsBox.y + resultsBox.height <= openBox.y + 1 ||
+        resultsBox.x + resultsBox.width <= openBox.x + 1,
+      'link before the button',
+    ).toBe(true)
 
     // open it: the pending status, then the answer, both whole
     const release = gate(state)
@@ -449,6 +470,14 @@ test('[web-course-students/R4-S3] Keyboard order and focus', async ({
   const buttonNames = names.map((title) =>
     c.open.actionFor.replace('{{title}}', title),
   )
+  const linkNames = names.map((title) =>
+    en.lessonResults.actionFor.replace('{{title}}', title),
+  )
+  // for each row from the first to the last, the link and then the button
+  const rowOrder = names.flatMap((_, index) => [
+    linkNames[index],
+    buttonNames[index],
+  ])
   for (const wide of [true, false]) {
     await page.setViewportSize({ width: wide ? 1280 : 800, height: 900 })
     await followLink(page, 'en', 'Anna')
@@ -476,26 +505,30 @@ test('[web-course-students/R4-S3] Keyboard order and focus', async ({
     await page.keyboard.press('Tab')
     order.push(await focusedName(page))
     const trail = order.join(' | ')
-    const first = order.indexOf(buttonNames[0])
-    expect(order.slice(first, first + 3), trail).toEqual(buttonNames)
+    const first = order.indexOf(linkNames[0])
+    expect(order.slice(first, first + 6), trail).toEqual(rowOrder)
     expect(
-      order.filter((entry) => buttonNames.includes(entry)).length,
-      'each row button once',
-    ).toBe(3)
+      order.filter((entry) => rowOrder.includes(entry)).length,
+      'each row link and button once',
+    ).toBe(6)
     if (!wide) {
       expect(
         order.findIndex(
           (entry, index) =>
-            index > first + 2 && entry.includes(en.rail.courses),
+            index > first + 5 && entry.includes(en.rail.courses),
         ),
         trail,
-      ).toBe(first + 3)
+      ).toBe(first + 6)
     }
 
-    // the ring of the focused row button
+    // the ring of the focused row button, and of the focused row link
     const one = table.getByRole('button', { name: buttonNames[0] })
+    const oneLink = table.getByRole('link', { name: linkNames[0] })
     await one.focus()
     await page.keyboard.press('Shift+Tab')
+    await expect(oneLink).toBeFocused()
+    await expect(oneLink).toHaveCSS('outline-style', 'solid')
+    await expect(oneLink).toHaveCSS('outline-width', '2px')
     await page.keyboard.press('Tab')
     await expect(one).toBeFocused()
     await expect(one).toHaveCSS('outline-style', 'solid')
@@ -515,9 +548,16 @@ test('[web-course-students/R4-S3] Keyboard order and focus', async ({
     await expect(
       page.getByText(c.opening.replace('{{title}}', 'One')),
     ).toBeVisible()
-    // aria-disabled, not natively disabled: Tab still reaches the other row buttons once
+    // aria-disabled, not natively disabled: Tab still reaches the other row buttons once, and
+    // the links (never aria-disabled) before them
+    await page.keyboard.press('Tab')
+    expect(await focusedName(page)).toBe(linkNames[1])
+    await expect(
+      table.getByRole('link', { name: linkNames[1] }),
+    ).not.toHaveAttribute('aria-disabled')
     await page.keyboard.press('Tab')
     expect(await focusedName(page)).toBe(buttonNames[1])
+    await page.keyboard.press('Shift+Tab')
     await page.keyboard.press('Shift+Tab')
     await page.keyboard.press('Enter')
     release()

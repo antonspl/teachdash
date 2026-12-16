@@ -760,6 +760,10 @@
       "notAssigned": "This student is no longer assigned. The list has been updated."
     }
   },
+  "lessonResults": {
+    "action": "Results",
+    "actionFor": "Results: {{title}}"
+  },
   "lessonAccess": {
     "title": "Lessons for {{name}}",
     "titleFallback": "Lessons",

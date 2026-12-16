@@ -772,6 +772,10 @@
       "notAssigned": "Этот ученик уже не прикреплён. Список обновлён."
     }
   },
+  "lessonResults": {
+    "action": "Результаты",
+    "actionFor": "Результаты: {{title}}"
+  },
   "lessonAccess": {
     "title": "Уроки ученика: {{name}}",
     "titleFallback": "Уроки",
