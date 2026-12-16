@@ -24,7 +24,7 @@
 
 - [x] 4.1 Spec fix (code-gate F1 to F3): R16 sentence, scenario R16-S16, design D3, decisions C4 to C6
 - [x] 4.2 Production pre-check of the address in the `smtp` mailed path (422 `EMAIL_NOT_DELIVERABLE`, nothing stored) and the `TEACHDASH_MAIL_DELIVERY` entry in `.env.example`
-- [ ] 4.3 Tests: R16-S16 and a non-scenario test that the `MailDeliveryGuard` bean is in the application context
+- [x] 4.3 Tests: R16-S16 and a non-scenario test that the `MailDeliveryGuard` bean is in the application context
 - [ ] 4.4 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify green
 
 ## Workflow follow-up
