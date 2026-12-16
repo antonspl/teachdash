@@ -35,6 +35,18 @@ Spec-critic round 1 decisions, taken by the orchestrator on the engineer's unatt
 | C20 | What a handler can see, and duplicates (F5)? | `JobContext` has `attempt()` and `maxAttempts()`; a duplicate handler `type()` fails at startup; `max_attempts` stays 5 (issue decision). |
 | C21 | Claims without a scenario (F6)? | Clearing `locked_until` on retry is in the THEN of the retry scenario; the once-a-minute housekeeping call, graceful executor shutdown and a zombie handler over the limit are design notes (the polling thread is off in tests), not scenarios. |
 
+Tests-phase decisions, taken by the orchestrator on the engineer's unattended delegation (copied from the PR block "Decisions to check"; report `.agents/reports/jobs-queue/reviewer-1.md`):
+
+| # | Question | Decision |
+|---|---|---|
+| C22 | `jobs` in the `ApiTest` truncate list (task 1.2)? | Not added: `ApiTest.cleanDatabase` already truncates every table except `flyway_schema_history` and `languages`. |
+| C23 | How R1-S3 shows the lease extension? | The test handler advances the clock 1 s before `extendLease()`. |
+| C24 | R1-S7 phases? | The capped type and the single type are claimed in separate phases, because one `runDue` pass runs its jobs one after another. |
+| C25 | R2-S2 clock moves? | The second job (`max_attempts` 20) is inserted only after the first one ended. |
+| C26 | R3-S6 crash? | Simulated by leaving worker 1 blocked in its handler and moving the clock past the lease (a `running` row with an expired lease). |
+| C27 | R3-S7 shape? | Two test methods (late result returns; late result throws) under one scenario ID. |
+| C28 | Pass-2 points? | `JobQueue` gets `@Transactional(MANDATORY)` (R1-S2); polling stays off in the test profile; R1-S5 catches a missing lock only by chance and R1-S9 depends on the `scheduling-` thread-name prefix: both go to the code-gate review as points to check. |
+
 ## Research angles
 
 One angle, from the code: conventions and options for the open points. Conclusions: code goes in `com.teachdash.jobs.{domain,persistence}` with no `api` package; persistence uses `JdbcClient`, jsonb bound as a string with `cast(:p as jsonb)`; Spring Boot 4.1 with Jackson 3 (`tools.jackson.databind.JsonNode`); the `Clock` bean is in `common/ClockConfig` and tests use `MutableClock`, so SQL takes times as parameters, never Postgres `now()`; media cleanup is the model for configuration (`@ConfigurationProperties` record with `@DefaultValue`); `hashtextextended` has a precedent in `ShareLinkRepository`, `Propagation.MANDATORY` in `CourseService`; Micrometer comes with the existing actuator starter; the `ApiTest` truncate list must include `jobs`; the test Hikari pool is 8, so test thread counts stay low.
