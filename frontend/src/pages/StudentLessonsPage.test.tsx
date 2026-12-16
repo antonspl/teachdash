@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
 import { App } from '../App'
@@ -439,12 +439,21 @@ test('[web-course-students/R3-S12] The phone back button leads to the course', a
   await waitFor(() => expect(document.activeElement).toBe(title))
   cleanup()
 
-  // and at 64rem and wider there is no back button and no link to the course
+  // and at 64rem and wider there is no back button and no link to the course: the only links
+  // in the page body are the Results links of the rows
   setWide(true)
   open(linkState)
   await screen.findByRole('table', { name: a.tableLabel })
   expect(screen.queryByRole('button', { name: /^Back/ })).toBeNull()
-  expect(within(screen.getByRole('main')).queryByRole('link')).toBeNull()
+  expect(
+    within(screen.getByRole('main'))
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('aria-label')),
+  ).toEqual([
+    'Results: Greetings',
+    'Results: At the market',
+    'Results: Past simple',
+  ])
   const nav = screen.getByRole('navigation', { name: en.rail.label })
   expect(
     within(nav)
@@ -525,9 +534,9 @@ test('[web-course-students/R3-S1] The lessons of one student are listed with the
   const rows = within(table).getAllByRole('row').slice(1)
   expect(rows).toHaveLength(3)
   expect(rows.map((row) => row.textContent)).toEqual([
-    expect.stringMatching(/^1Greetings.*Closed.*Open$/),
-    expect.stringMatching(/^2At the market.*Close$/),
-    expect.stringMatching(/^3Past simple.*Closed.*Open$/),
+    expect.stringMatching(/^1Greetings.*Closed.*ResultsOpen$/),
+    expect.stringMatching(/^2At the market.*ResultsClose$/),
+    expect.stringMatching(/^3Past simple.*Closed.*ResultsOpen$/),
   ])
 
   // and the closed rows show the badge after the title and the open one the hidden word
@@ -556,14 +565,23 @@ test('[web-course-students/R3-S1] The lessons of one student are listed with the
       .textContent,
   ).toBe(a.close.action)
 
-  // and the page has no switch, checkbox, bulk button, count or aria-pressed, and no link back
+  // and the page has no switch, checkbox, bulk button, count or aria-pressed, and no link
+  // back: the only links in the page body are the three Results links
+  expect(
+    within(screen.getByRole('main'))
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('aria-label')),
+  ).toEqual([
+    'Results: Greetings',
+    'Results: At the market',
+    'Results: Past simple',
+  ])
   expect(within(screen.getByRole('main')).queryByRole('switch')).toBeNull()
   expect(within(screen.getByRole('main')).queryByRole('checkbox')).toBeNull()
   expect(within(screen.getByRole('main')).getAllByRole('button')).toHaveLength(
     3,
   )
   expect(document.querySelector('[aria-pressed]')).toBeNull()
-  expect(within(screen.getByRole('main')).queryByRole('link')).toBeNull()
 })
 
 test('[web-course-students/R3-S6] A closed lesson is opened after the backend answers', async () => {
@@ -915,4 +933,80 @@ test('[web-course-students/R3-S11] A failed press changes nothing', async () => 
   expect(within(rowOf('At the market')).queryByText(a.state.closed)).toBeNull()
   expect(screen.queryByRole('status')).toBeNull()
   expect(document.activeElement).toBe(close)
+})
+
+function LocationProbe() {
+  const location = useLocation()
+  return (
+    <output data-testid="location">
+      {JSON.stringify({ path: location.pathname, state: location.state })}
+    </output>
+  )
+}
+
+test('[web-course-students/R5-S1] Every row has the link Results before its button', async () => {
+  // given the three lessons of s1 and a held PUT of the first row
+  document.cookie = 'XSRF-TOKEN=token'
+  const put = held()
+  backend({ [PUT_L1]: () => put.response as unknown as Response })
+  render(
+    <MemoryRouter initialEntries={[{ pathname: PATH, state: linkState }]}>
+      <App />
+      <LocationProbe />
+    </MemoryRouter>,
+  )
+
+  // when the teacher opens the page
+  await screen.findByRole('table', { name: a.tableLabel })
+
+  // then each row holds, in one row of controls, the link and then its button
+  const wanted = [
+    ['Greetings', 'l1', 'Open lesson: Greetings'],
+    ['At the market', 'l2', 'Close lesson: At the market'],
+    ['Past simple', 'l3', 'Open lesson: Past simple'],
+  ]
+  for (const [title, id, buttonName] of wanted) {
+    const row = rowOf(title)
+    const link = within(row).getByRole('link', { name: `Results: ${title}` })
+    const button = within(row).getByRole('button', { name: buttonName })
+    expect(within(row).getAllByRole('link')).toHaveLength(1)
+    expect(link.textContent).toBe('Results')
+    expect(link.parentElement).toBe(button.parentElement)
+    expect(
+      link.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    // an a element with the address of the lesson, no icon, never aria-disabled
+    expect(link.tagName).toBe('A')
+    expect(link.getAttribute('href')).toBe(
+      `/teacher/courses/c1/students/s1/lessons/${id}`,
+    )
+    expect(link.querySelector('svg')).toBeNull()
+    expect(link.hasAttribute('aria-disabled')).toBe(false)
+    expect(button.className).toContain('muted')
+  }
+
+  // and while the PUT of a row is held the link is live and a press on it navigates
+  const first = rowOf('Greetings')
+  fireEvent.click(
+    within(first).getByRole('button', { name: 'Open lesson: Greetings' }),
+  )
+  await waitFor(() =>
+    expect(
+      within(first)
+        .getByRole('button', { name: 'Open lesson: Greetings' })
+        .getAttribute('aria-disabled'),
+    ).toBe('true'),
+  )
+  const link = within(first).getByRole('link', { name: 'Results: Greetings' })
+  expect(link.hasAttribute('aria-disabled')).toBe(false)
+  fireEvent.click(link)
+
+  // then the router state is the lesson's title and the student's name, those keys only
+  await waitFor(() =>
+    expect(JSON.parse(screen.getByTestId('location').textContent!)).toEqual({
+      path: '/teacher/courses/c1/students/s1/lessons/l1',
+      state: { lessonTitle: 'Greetings', studentName: 'Anna Smith' },
+    }),
+  )
+  put.release(noContent())
 })

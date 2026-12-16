@@ -56,7 +56,7 @@ export function adminCredentials() {
   }
 }
 
-async function csrfHeaders(request: APIRequestContext) {
+export async function csrfHeaders(request: APIRequestContext) {
   await request.get('/api/me')
   const token = (await request.storageState()).cookies.find(
     (cookie) => cookie.name === 'XSRF-TOKEN',
@@ -250,7 +250,7 @@ async function setPasswordWithLink(
 }
 
 /** A request context logged in as the given teacher or student; the caller disposes it. */
-async function loginContext(
+export async function loginContext(
   playwright: Playwright,
   baseURL: string | undefined,
   email: string,

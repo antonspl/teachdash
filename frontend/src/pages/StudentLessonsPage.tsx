@@ -22,6 +22,7 @@ import {
 } from '../api/lessonAccess'
 import { FrameBanner } from '../ui/AppFrame'
 import { Button } from '../ui/Button'
+import { ButtonLink } from '../ui/ButtonLink'
 import { ButtonRow } from '../ui/ButtonRow'
 import {
   CellHiddenText,
@@ -328,6 +329,7 @@ function LessonsView({
     ? t('lessonAccess.title', { name })
     : t('lessonAccess.titleFallback')
   const courseLink = `/teacher/courses/${encodeURIComponent(courseId)}`
+  const studentLink = `${courseLink}/students/${encodeURIComponent(studentId)}`
 
   return (
     <Page layout="full">
@@ -410,6 +412,15 @@ function LessonsView({
               }
               cells={[
                 <ButtonRow key="actions" flush>
+                  <ButtonLink
+                    to={`${studentLink}/lessons/${encodeURIComponent(lesson.id)}`}
+                    state={{ lessonTitle: lesson.title, studentName: name }}
+                    ariaLabel={t('lessonResults.actionFor', {
+                      title: lesson.title,
+                    })}
+                  >
+                    {t('lessonResults.action')}
+                  </ButtonLink>
                   <Button
                     ref={(element: HTMLButtonElement | null) => {
                       if (element) {
