@@ -48,6 +48,7 @@ Pass 2, decided by the main agent on the engineer's delegation (unattended run):
 | # | Question | Decision, reason, how to undo |
 |---|---|---|
 | C1 | Spec-critic F8: how does teacher create queue its mail in `smtp` mode? | As design D3 says: `TeacherAdminService.create` calls `AccountService.createPasswordlessUser` unchanged (account row and link), then queues the mail with that link in the same transaction through one `PasswordLinkService` helper that `issueMailedLink` also uses (template by purpose, `MailLocale.of(nativeLanguage)`, parameter `link`). Reason: no change to the student path, one place chooses template and locale, a 429 rolls back the account. Undo: inline the enqueue call. |
+| C2 | Where is a blank `teachdash.mail.delivery` refused? | In `MailDeliveryGuard`, from the raw `Environment` value: the binder turns a blank value into the `smtp` default before the record's constructor runs (design D1). Reason: R17-S5 requires the refusal; no test changed. Undo: drop the check, a blank then means `smtp`. |
 
 Size: 2 ADDED requirements (R16, R17) plus 3 MODIFIED (R5, R6, R8). The issue's Size section accepts this ("over the BE limit; accepted"): the modified requirements change one sentence each and every `smtp` scenario is in R16. R5 and R8 are also shortened below 500 characters by moving detail into their scenarios, with no behaviour change and every scenario ID kept.
 
