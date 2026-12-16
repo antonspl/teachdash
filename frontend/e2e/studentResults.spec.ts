@@ -1845,12 +1845,9 @@ test.describe('R6 the data cases and the content language', () => {
     ])
     await expectCats(itemOf(page, 'Cats'))
     await expect(main(page).getByRole('alert')).toHaveCount(0)
-    const langs = await main(page)
-      .locator('[lang]')
-      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('lang')))
-    expect(langs.length).toBeGreaterThan(0)
-    // D22: the content carries the UI language, never the course's
-    expect(new Set(langs)).toEqual(new Set(['en']))
+    // D25: the items carry no `lang` of their own; the page is in the UI language
+    await expect(main(page).locator('[lang]')).toHaveCount(0)
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     await page.unroute(`**${coursePath(seed)}`)
 
     // the fourth run: the course read answers 404 while the answers answer 200

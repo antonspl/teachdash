@@ -540,12 +540,9 @@ test('[web-course-students/R6-S8] A failing course read leaves the items shown i
   await screen.findByRole('heading', { level: 2, name: 'Cats' })
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.getByRole('list', { name: 'Result per gap' })).toBeTruthy()
-  // the content takes the UI language: every `lang` on the page is the UI language's
-  const langs = [...document.querySelectorAll('main [lang]')].map((node) =>
-    node.getAttribute('lang'),
-  )
-  expect(langs.length).toBeGreaterThan(0)
-  expect(new Set(langs)).toEqual(new Set(['en']))
+  // D25: the items carry no `lang` of their own; the page is in the UI language
+  expect(document.querySelectorAll('main [lang]')).toHaveLength(0)
+  expect(document.documentElement.lang).toBe('en')
 })
 
 test('[web-course-students/R5-S11] A student never reaches the page and no answers request is made', async () => {
