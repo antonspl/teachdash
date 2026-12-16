@@ -44,6 +44,9 @@ Pass 2 decisions by the orchestrator on the engineer's unattended delegation:
 - Engineer must look (changed approved test): five approved tests (R1-S2, R1-S3, R2-S3, R2-S4, R3-S6) found the finished job through `MailTest.jobsFor(to)`, which matched on `payload.to`; R2-S6 requires the payload of a `done` or `failed` job to be erased, so no implementation could pass both. `MailTest` now records the ids of the jobs an enqueue writes and `jobsFor(to)` matches by id or by `payload.to`; no assertion, THEN or tag changed. A fresh `reviewer` checked the test diff and the tests gate is requested again. Undo: revert the test commit (then the five tests cannot pass).
 - Routine: `MailFailureClassifier` reads the SMTP return code of `SMTPSendFailedException` and `SMTPAddressFailedException` by reflection, because `org.eclipse.angus.mail` is a runtime-only jar and a compile dependency on `angus-mail` would be a new dependency (stop list). Reflection failures fall back to the typed checks. Undo: add `implementation("org.eclipse.angus:angus-mail")` (BOM-managed) and use the classes directly, with the engineer's approval.
 - Routine: every `MailSendHandler` log line carries the job id and the template name (R3-S6), read from the payload before the worker erases it; nothing else from the payload is logged.
+- Routine (slice review F8): the recipient check at enqueue is a regex that stands in for the D13 strict parse (design D4a); an address it lets through and SMTP refuses ends as a permanent failure, not an injection. Undo: switch to `InternetAddress` strict parse.
+- Routine (slice review F7): compose passes `MAIL_PORT` as `${MAIL_PORT:-587}`, because an empty variable would bypass the `application.properties` default.
+- Routine (process): the test-lookup commit came before later code fixes, so the tests gate is requested as two links: the test change and this bookkeeping commit; the code in between is production only.
 
 ## Research angles
 
