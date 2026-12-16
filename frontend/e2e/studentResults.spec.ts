@@ -3,12 +3,14 @@ import {
   test,
   type Locator,
   type Page,
+  type Route,
   type PlaywrightWorkerArgs,
 } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import {
   chooseLanguage,
+  createTeacherAndLoginInUi,
   csrfHeaders,
   loginAsAdminInUi,
   loginContext,
@@ -998,4 +1000,882 @@ test.describe('R6 the result of each item', () => {
       expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(bar.y + 1)
     })
   }
+})
+
+// ---- the page.route group and the mixed scenarios (slice 3.4) ----
+
+const problemBody = (status: number, code: string) => ({
+  status,
+  contentType: 'application/problem+json',
+  body: JSON.stringify({ status, code }),
+})
+
+// An answered entry of the answers endpoint, as the backend sends it (gap-fill "Cats" by
+// default); `extra` replaces fields of the entry.
+const catsPayload = cats.payload
+function entryOf(
+  itemId: string,
+  type: string,
+  title: string | null,
+  extra: Record<string, unknown> = {},
+) {
+  return {
+    itemId,
+    result: 'wrong',
+    answer: ['kitty', 'dog'],
+    marks: ['correct', 'wrong'],
+    acceptedAnswers: [
+      ['cat', 'kitty'],
+      ['mat', 'rug'],
+    ],
+    item: { type, title, payload: catsPayload },
+    ...extra,
+  }
+}
+const catsEntry = (extra: Record<string, unknown> = {}) =>
+  entryOf('i1', 'gap-fill', 'Cats', extra)
+const dogsEntry = () =>
+  entryOf('i2', 'gap-fill', 'Dogs', {
+    result: 'correct',
+    answer: ['dog'],
+    marks: ['correct'],
+    acceptedAnswers: [['dog']],
+    item: { type: 'gap-fill', title: 'Dogs', payload: dogs.payload },
+  })
+const unchecked = (
+  itemId: string,
+  type: string,
+  title: string | null,
+  extra: Record<string, unknown> = {},
+) =>
+  entryOf(itemId, type, title, {
+    result: 'unchecked',
+    answer: 'A text',
+    marks: null,
+    acceptedAnswers: null,
+    item: { type, title, payload: {} },
+    ...extra,
+  })
+
+function answersRoute(
+  page: Page,
+  seed: Seeded,
+  respond: (route: Route, call: number) => Promise<void> | void,
+  index = 0,
+) {
+  let call = 0
+  return page.route(`**${answersPath(seed, index)}`, (route) =>
+    respond(route, call++),
+  )
+}
+
+const entries = (...list: unknown[]) => ({ json: list })
+
+// Where the focus is: its tag and text, to compare before and after something moves it.
+const focusOf = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.activeElement
+    return `${el?.tagName}:${el?.textContent?.slice(0, 40)}`
+  })
+
+const main = (page: Page) => page.locator('main')
+
+test.describe('R5 the page.route and mixed scenarios', () => {
+  for (const how of ['link', 'pasted'] as const) {
+    test(`[web-course-students/R5-S5] The answers are loading: the title and back link show, and the items arrive without moving focus (${how})`, async ({
+      page,
+      playwright,
+      baseURL,
+    }: Fixtures) => {
+      const seed = await seedStudent(
+        page,
+        playwright,
+        baseURL,
+        [GREETINGS],
+        ANNA,
+      )
+      await answerGreetings(page, seed)
+      await asTeacher(page, seed)
+      await page.setViewportSize({ width: 1280, height: 800 })
+      let release!: () => void
+      const held = new Promise<void>((resolve) => (release = resolve))
+      await answersRoute(page, seed, async (route) => {
+        await held
+        await route.continue()
+      })
+      if (how === 'link') {
+        await page.goto(studentUrl(seed))
+        await page.getByRole('link', { name: 'Results: Greetings' }).click()
+      } else {
+        await page.goto(resultsUrl(seed))
+      }
+      await expect(page).toHaveURL(resultsUrl(seed))
+      await expect(h1(page)).toHaveText(
+        how === 'link' ? 'Results: Greetings' : 'Results',
+        { useInnerText: true },
+      )
+      await expect(
+        page.getByRole('link', {
+          name: how === 'link' ? 'Back: Anna Smith' : 'Back: Lessons',
+        }),
+      ).toBeVisible()
+      await expect(main(page).getByText(en.ui.loading)).toBeVisible()
+      await expect(page.getByRole('heading', { level: 2 })).toHaveCount(0)
+      await expect(main(page).getByText(en.lessonResults.empty)).toHaveCount(0)
+      await expect(main(page).getByRole('alert')).toHaveCount(0)
+
+      const focusBefore = await focusOf(page)
+      const title = await h1(page).innerText()
+      release()
+      await expect(page.getByRole('heading', { level: 2 })).toHaveText([
+        'Cats',
+        'Dogs',
+      ])
+      await expect(h1(page)).toHaveText(title, { useInnerText: true })
+      await expect(main(page).getByText(en.ui.loading)).toHaveCount(0)
+      expect(await focusOf(page), 'no focus moves').toBe(focusBefore)
+    })
+  }
+
+  test('[web-course-students/R5-S6] The load error and "Try again": a retry that works, one that fails again and one answered 404', async ({
+    page,
+    playwright,
+    baseURL,
+  }: Fixtures) => {
+    const seed = await seedStudent(page, playwright, baseURL, [GREETINGS], ANNA)
+    await asTeacher(page, seed)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    const retry = page.getByRole('button', { name: en.ui.tryAgain })
+
+    for (const run of ['works', 'fails', 'notFound'] as const) {
+      let release!: () => void
+      const held = new Promise<void>((resolve) => (release = resolve))
+      const calls: number[] = []
+      await page.unroute(`**${answersPath(seed)}`)
+      await answersRoute(page, seed, async (route, call) => {
+        calls.push(call)
+        if (call === 0) {
+          await route.fulfill(problemBody(500, 'INTERNAL_ERROR'))
+          return
+        }
+        await held
+        if (run === 'works') await route.fulfill(entries(catsEntry()))
+        else if (run === 'fails')
+          await route.fulfill(problemBody(500, 'INTERNAL_ERROR'))
+        else await route.fulfill(problemBody(404, 'NOT_FOUND'))
+      })
+      await openResults(page, seed)
+      await expect(h1(page)).toHaveText('Results: Greetings')
+      await expect(
+        page.getByRole('link', { name: 'Back: Anna Smith' }),
+      ).toBeVisible()
+      await expect(main(page).getByRole('alert')).toHaveText(
+        en.lessonResults.loadFailed,
+      )
+      await expect(retry).toBeVisible()
+      await expect(page.getByRole('heading', { level: 2 })).toHaveCount(0)
+      // a secondary button of its own, not inside the alert
+      await expect(
+        main(page).getByRole('alert').getByRole('button'),
+      ).toHaveCount(0)
+
+      await retry.focus()
+      await page.keyboard.press('Enter')
+      await expect(retry).toHaveAttribute('aria-disabled', 'true')
+      expect(
+        await retry.evaluate((node) => (node as HTMLButtonElement).disabled),
+      ).toBe(false)
+      await expect(retry).toBeFocused()
+      // a second press while the retry is pending sends nothing
+      await page.keyboard.press('Enter')
+      expect(calls).toEqual([0, 1])
+      release()
+
+      if (run === 'works') {
+        await expect(page.getByRole('heading', { level: 2 })).toHaveText([
+          'Cats',
+        ])
+        await expect(h1(page)).toBeFocused()
+        await expect(main(page).getByRole('alert')).toHaveCount(0)
+      } else if (run === 'fails') {
+        await expect(retry).not.toHaveAttribute('aria-disabled', 'true')
+        await expect(main(page).getByRole('alert')).toHaveText(
+          en.lessonResults.loadFailed,
+        )
+        await expect(retry).toBeFocused()
+        await expect(page.getByRole('heading', { level: 2 })).toHaveCount(0)
+      } else {
+        await expect(main(page).getByRole('alert')).toHaveText(
+          en.lessonResults.notFound,
+        )
+        await expect(
+          page.getByRole('link', { name: en.lessonAccess.toCourse }),
+        ).toHaveAttribute('href', `/teacher/courses/${seed.courseId}`)
+        await expect(h1(page)).toHaveText('Results')
+        await expect(h1(page)).toBeFocused()
+        await expect(page.getByRole('heading', { level: 2 })).toHaveCount(0)
+      }
+    }
+  })
+
+  test('[web-course-students/R5-S7] Unassigned after the page was opened: the not-found state, the h1 "Results", focus on the h1', async ({
+    page,
+    playwright,
+    baseURL,
+  }: Fixtures) => {
+    const seed = await seedStudent(page, playwright, baseURL, [GREETINGS], ANNA)
+    await answerGreetings(page, seed)
+    await asTeacher(page, seed)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto(studentUrl(seed))
+    const link = page.getByRole('link', { name: 'Results: Greetings' })
+    await expect(link).toBeVisible()
+    const removed = await page.request.delete(
+      `/api/teacher/courses/${seed.courseId}/students/${seed.studentId}`,
+      { headers: await csrfHeaders(page.request) },
+    )
+    expect(removed.status(), 'unassigning the student').toBe(204)
+    await link.click()
+    await expectNotFound(page, seed, true)
+  })
+
+  test('[web-course-students/R5-S7] A deleted lesson: the not-found state, the h1 "Results", focus on the h1', async ({
+    page,
+    playwright,
+    baseURL,
+  }: Fixtures) => {
+    const seed = await seedStudent(page, playwright, baseURL, [GREETINGS], ANNA)
+    await answerGreetings(page, seed)
+    await asTeacher(page, seed)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto(studentUrl(seed))
+    const link = page.getByRole('link', { name: 'Results: Greetings' })
+    await expect(link).toBeVisible()
+    const removed = await page.request.delete(
+      `/api/teacher/courses/${seed.courseId}/lessons/${seed.lessons[0].id}`,
+      { headers: await csrfHeaders(page.request) },
+    )
+    expect(removed.status(), 'deleting the lesson').toBe(204)
+    await link.click()
+    await expectNotFound(page, seed, true)
+  })
+
+  test("[web-course-students/R5-S7] Another teacher's address, a malformed lesson id and a failing course read: the same not-found state", async ({
+    page,
+    playwright,
+    baseURL,
+  }: Fixtures) => {
+    const seed = await seedStudent(page, playwright, baseURL, [GREETINGS], ANNA)
+    await answerGreetings(page, seed)
+    await page.setViewportSize({ width: 1280, height: 800 })
+
+    // teacher B owns neither the course nor the student
+    await page.context().clearCookies()
+    await createTeacherAndLoginInUi(page, playwright, baseURL, 'Bob')
+    await page.goto(resultsUrl(seed))
+    await expectNotFound(page, seed, false)
+    for (const secret of ['Greetings', 'Anna Smith', 'English B1', 'Cats']) {
+      await expect(page.locator('body')).not.toContainText(secret)
+    }
+
+    // the malformed lesson id, as teacher A
+    await asTeacher(page, seed)
+    await page.goto(`${studentUrl(seed)}/lessons/not-a-uuid`)
+    await expectNotFound(page, seed, false)
+
+    // the fifth run: the answers answer 200 with an item, the course read answers 404
+    await page.route(`**${coursePath(seed)}`, (route) =>
+      route.fulfill(problemBody(404, 'NOT_FOUND')),
+    )
+    await answersRoute(page, seed, (route) =>
+      route.fulfill(entries(catsEntry())),
+    )
+    await page.goto(resultsUrl(seed))
+    await expectNotFound(page, seed, false)
+  })
+
+  for (const second of [false, true]) {
+    test(`[web-course-students/R5-S10] A 401 ${second ? 'on "Try again"' : 'on the first load'} ends the session: the login page`, async ({
+      page,
+      playwright,
+      baseURL,
+    }: Fixtures) => {
+      const seed = await seedStudent(
+        page,
+        playwright,
+        baseURL,
+        [GREETINGS],
+        ANNA,
+      )
+      await asTeacher(page, seed)
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await answersRoute(page, seed, (route, call) =>
+        route.fulfill(
+          second && call === 0
+            ? problemBody(500, 'INTERNAL_ERROR')
+            : problemBody(401, 'UNAUTHORIZED'),
+        ),
+      )
+      await openResults(page, seed)
+      if (second) {
+        await page.getByRole('button', { name: en.ui.tryAgain }).click()
+      }
+      await expect(page).toHaveURL(/\/login/)
+      await expect(h1(page)).toHaveText(en.login.title)
+      await expect(page.getByText(en.login.sessionEnded)).toBeVisible()
+      await expect(page.getByText('Results: Greetings')).toHaveCount(0)
+    })
+  }
+})
+
+// The not-found state of R5-S7: the alert, the link to the course, nothing else of the page.
+async function expectNotFound(page: Page, seed: Seeded, fromLink: boolean) {
+  await expect(main(page).getByRole('alert')).toHaveText(
+    en.lessonResults.notFound,
+  )
+  await expect(
+    page.getByRole('link', { name: en.lessonAccess.toCourse }),
+  ).toHaveAttribute('href', `/teacher/courses/${seed.courseId}`)
+  await expect(h1(page)).toHaveText(/^Results$/)
+  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(0)
+  await expect(main(page).getByText(en.lessonResults.empty)).toHaveCount(0)
+  if (fromLink) await expect(h1(page)).toBeFocused()
+  else await expect(h1(page)).not.toBeFocused()
+}
+
+test.describe('R5 Russian and the phone', () => {
+  // A pasted address: no history state of an earlier visit to the same address.
+  const pasteResults = async (page: Page, seed: Seeded, index = 0) => {
+    await page.goto(studentUrl(seed))
+    await page.goto(resultsUrl(seed, index))
+  }
+  const ruGap = (title: string) => gapFill(title, ['кот', 'котёнок'])
+
+  test('[web-course-students/R5-S12] The link and the page read in Russian: the link, the titles, the states, no English', async ({
+    page,
+    playwright,
+    baseURL,
+  }: Fixtures) => {
+    const lessons = [
+      lessonOf('Приветствия', [ruGap('Коты')]),
+      lessonOf('Прощания', [ruGap('Псы')]),
+    ]
+    const seed = await seedStudent(page, playwright, baseURL, lessons, {
+      studentName: 'Анна Иванова',
+      courseTitle: 'Английский B1',
+      instructionLanguage: 'ru',
+    })
+    await putAnswer(page, seed, 0, seed.lessons[0].itemIds[0], ['мышь'])
+    await asTeacher(page, seed)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto(studentUrl(seed))
+    await chooseLanguage(page, 'ru')
+
+    const link = page.getByRole('link', { name: 'Результаты: Приветствия' })
+    await expect(link).toHaveText('Результаты')
+    await link.click()
+    await expect(h1(page)).toHaveText('Результаты: Приветствия')
+    await expect(
+      page.getByRole('link', { name: 'Назад: Анна Иванова' }),
+    ).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Коты'])
+    await expect(itemOf(page, 'Коты').locator('p').first()).toHaveText(
+      'Неверно',
+    )
+    expect(await main(page).innerText()).not.toMatch(/[A-Za-z]/)
+
+    // the same page by a pasted address
+    await pasteResults(page, seed)
+    await expect(h1(page)).toHaveText('Результаты', { useInnerText: true })
+    await expect(page.getByRole('link', { name: 'Назад: Уроки' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Коты'])
+    expect(await main(page).innerText()).not.toMatch(/[A-Za-z]/)
+
+    // loading
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await answersRoute(page, seed, async (route) => {
+      await held
+      await route.continue()
+    })
+    await pasteResults(page, seed)
+    await expect(main(page).getByText('Загрузка…')).toBeVisible()
+    expect(await page.locator('body').innerText()).not.toMatch(/Loading/)
+    release()
+    await expect(page.getByRole('heading', { level: 2 })).toHaveCount(1)
+    await page.unroute(`**${answersPath(seed)}`)
+
+    // the load error
+    await answersRoute(page, seed, (route) =>
+      route.fulfill(problemBody(500, 'INTERNAL_ERROR')),
+    )
+    await pasteResults(page, seed)
+    await expect(main(page).getByRole('alert')).toHaveText(
+      'Не удалось загрузить результаты.',
+    )
+    await expect(
+      page.getByRole('button', { name: 'Повторить попытку' }),
+    ).toBeVisible()
+    expect(await main(page).innerText()).not.toMatch(/[A-Za-z]/)
+    await page.unroute(`**${answersPath(seed)}`)
+
+    // not found
+    await answersRoute(page, seed, (route) =>
+      route.fulfill(problemBody(404, 'NOT_FOUND')),
+    )
+    await pasteResults(page, seed)
+    await expect(main(page).getByRole('alert')).toHaveText(
+      'Эти результаты недоступны. Возможно, ученик откреплён или урок удалён.',
+    )
+    await expect(page.getByRole('link', { name: 'К курсу' })).toHaveAttribute(
+      'href',
+      `/teacher/courses/${seed.courseId}`,
+    )
+    await expect(h1(page)).toHaveText('Результаты', { useInnerText: true })
+    expect(await main(page).innerText()).not.toMatch(/[A-Za-z]/)
+    await page.unroute(`**${answersPath(seed)}`)
+
+    // a lesson without answers
+    await pasteResults(page, seed, 1)
+    await expect(main(page).getByText('Ответов пока нет.')).toBeVisible()
+    expect(await main(page).innerText()).not.toMatch(/[A-Za-z]/)
+
+    // the student's page too (the page with the link)
+    await page.goto(studentUrl(seed))
+    await expect(
+      page.getByRole('link', { name: 'Результаты: Прощания' }),
+    ).toBeVisible()
+    expect(await main(page).innerText(), 'the student page').not.toMatch(
+      /[A-Za-z]/,
+    )
+  })
+
+  const LONG_NAME = 'Щ'.repeat(60)
+  const LONG_TITLES = ['Ю'.repeat(60), 'Э'.repeat(60)]
+
+  // Nothing of the page's text is clipped or outside the window, and nothing scrolls sideways.
+  async function expectFits(page: Page, where: string) {
+    await expectNoSideScroll(page, where)
+    const bad = await page.evaluate(() => {
+      const found: string[] = []
+      for (const el of document.querySelectorAll<HTMLElement>(
+        'h1, h2, p, span, a, button, li',
+      )) {
+        const style = getComputedStyle(el)
+        if (style.display === 'inline' || style.display === 'contents') continue
+        const box = el.getBoundingClientRect()
+        if (box.width <= 1 || box.height <= 1 || !el.textContent?.trim())
+          continue
+        if (box.left < 0 || box.right > window.innerWidth + 0.5) {
+          found.push(`outside: ${el.tagName} ${el.textContent?.slice(0, 20)}`)
+        }
+        if (el.scrollWidth > el.clientWidth + 1) {
+          found.push(`clipped: ${el.tagName} ${el.textContent?.slice(0, 20)}`)
+        }
+      }
+      return found
+    })
+    expect(bad, where).toEqual([])
+  }
+
+  for (const lang of ['en', 'ru'] as const) {
+    test(`[web-course-students/R5-S13] The results page fits a phone in ${lang}: the data, loading, empty, load-error and not-found states`, async ({
+      page,
+      playwright,
+      baseURL,
+    }: Fixtures) => {
+      const copy = lang === 'ru' ? ru : en
+      const lessons = [
+        lessonOf(LONG_TITLES[0], [gapFill('Cats', ['кошка'])]),
+        lessonOf(LONG_TITLES[1], [gapFill('Dogs', ['пёс'])]),
+      ]
+      const seed = await seedStudent(page, playwright, baseURL, lessons, {
+        studentName: LONG_NAME,
+      })
+      await putAnswer(page, seed, 0, seed.lessons[0].itemIds[0], [
+        'Ш'.repeat(40),
+      ])
+      await asTeacher(page, seed)
+      await page.setViewportSize({ width: 360, height: 640 })
+      await page.goto(studentUrl(seed))
+      if (lang === 'ru') await chooseLanguage(page, 'ru')
+      await expectNoSideScroll(page, 'the lessons page')
+
+      const open = async (index: number) => {
+        await page.goto(studentUrl(seed))
+        await page
+          .getByRole('link', {
+            name: copy.lessonResults.actionFor.replace(
+              '{{title}}',
+              LONG_TITLES[index],
+            ),
+          })
+          .click()
+        await expect(page).toHaveURL(resultsUrl(seed, index))
+      }
+      // the title bar and the title, whole, in their accessible names
+      const expectTitles = async (index: number) => {
+        const title = copy.lessonResults.title.replace(
+          '{{lesson}}',
+          LONG_TITLES[index],
+        )
+        await expect(h1(page)).toHaveText(title, { useInnerText: true })
+        await expect(
+          page.getByRole('heading', { level: 1, name: title, exact: true }),
+        ).toBeVisible()
+        await expect(
+          page.getByRole('button', {
+            name: copy.lessonResults.back.replace('{{name}}', LONG_NAME),
+            exact: true,
+          }),
+        ).toBeVisible()
+        await expect(page.getByText(LONG_NAME, { exact: true })).toBeVisible()
+        await expect(
+          page.getByRole('link', { name: /^(Back|Назад)/ }),
+        ).toHaveCount(0)
+      }
+
+      // the data state, with the last block clear of the tab bar
+      await open(0)
+      await expectTitles(0)
+      const rows = page
+        .getByRole('list', { name: copy.items.gapFill.result.perGap })
+        .getByRole('listitem')
+      await expect(rows).toHaveCount(1)
+      await expect(rows.first().locator('[lang]').first()).toHaveText(
+        'Ш'.repeat(40),
+      )
+      await expectFits(page, 'the data state')
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+      await main(page).evaluate((node) => node.scrollTo(0, node.scrollHeight))
+      await settle(page)
+      const last = rows.last()
+      await expect.poll(() => notHidden(last)).toBe(true)
+      const bar = (await page
+        .getByRole('navigation', { name: copy.rail.label })
+        .boundingBox())!
+      const lastBox = (await last.boundingBox())!
+      expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(bar.y + 1)
+
+      // loading, then the empty state (the second lesson has no answers)
+      let release!: () => void
+      const held = new Promise<void>((resolve) => (release = resolve))
+      await answersRoute(
+        page,
+        seed,
+        async (route) => {
+          await held
+          await route.continue()
+        },
+        1,
+      )
+      await open(1)
+      await expect(main(page).getByText(copy.ui.loading)).toBeVisible()
+      await expectTitles(1)
+      await expectFits(page, 'loading')
+      release()
+      await expect(main(page).getByText(copy.lessonResults.empty)).toBeVisible()
+      await expectFits(page, 'empty')
+      await page.unroute(`**${answersPath(seed, 1)}`)
+
+      // the load error
+      await answersRoute(
+        page,
+        seed,
+        (route) => route.fulfill(problemBody(500, 'INTERNAL_ERROR')),
+        1,
+      )
+      await open(1)
+      await expect(main(page).getByRole('alert')).toHaveText(
+        copy.lessonResults.loadFailed,
+      )
+      await expectTitles(1)
+      await expectFits(page, 'load error')
+      await page.unroute(`**${answersPath(seed, 1)}`)
+
+      // not found: the h1 reads "Results" whatever the state holds
+      await answersRoute(
+        page,
+        seed,
+        (route) => route.fulfill(problemBody(404, 'NOT_FOUND')),
+        1,
+      )
+      await open(1)
+      await expect(main(page).getByRole('alert')).toHaveText(
+        copy.lessonResults.notFound,
+      )
+      await expect(h1(page)).toHaveText(copy.lessonResults.titleFallback, {
+        useInnerText: true,
+      })
+      await expectFits(page, 'not found')
+    })
+  }
+})
+
+test.describe('R6 the data cases and the content language', () => {
+  for (const lang of ['en', 'ru'] as const) {
+    test(`[web-course-students/R6-S4] An item with no title takes the type's catalogue name in ${lang}`, async ({
+      page,
+      playwright,
+      baseURL,
+    }: Fixtures) => {
+      const copy = lang === 'ru' ? ru : en
+      const seed = await seedStudent(
+        page,
+        playwright,
+        baseURL,
+        [GREETINGS],
+        ANNA,
+      )
+      await asTeacher(page, seed)
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await answersRoute(page, seed, (route) =>
+        route.fulfill(
+          entries(
+            unchecked('a', 'voice-recording', null),
+            unchecked('b', 'free-text', ''),
+            unchecked('c', 'x-unknown', null),
+            unchecked('d', 'free-text', 'Describe your room'),
+          ),
+        ),
+      )
+      if (lang === 'ru') {
+        await page.goto(studentUrl(seed))
+        await chooseLanguage(page, 'ru')
+      }
+      await openResults(page, seed, 0, copy)
+      const names =
+        lang === 'ru'
+          ? ['Запись голоса', 'Письменный ответ', 'Другой элемент']
+          : ['Voice recording', 'Written answer', 'Other item']
+      const headings = page.getByRole('heading', { level: 2 })
+      await expect(headings).toHaveText([...names, 'Describe your room'])
+      for (const text of await headings.allInnerTexts()) {
+        expect(text.trim(), 'no heading is empty').not.toBe('')
+      }
+      for (const name of [...names, 'Describe your room']) {
+        const section = itemOf(page, name)
+        // the result line only: no rows, no list
+        await expect(section.locator('p')).toHaveText([
+          copy.studentLesson.result.unchecked,
+        ])
+        await expect(section.getByRole('list')).toHaveCount(0)
+      }
+    })
+  }
+
+  test('[web-course-students/R6-S6] The comment and the other fields of the entry are not shown', async ({
+    page,
+    playwright,
+    baseURL,
+  }: Fixtures) => {
+    const seed = await seedStudent(page, playwright, baseURL, [GREETINGS], ANNA)
+    await asTeacher(page, seed)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await answersRoute(page, seed, (route) =>
+      route.fulfill(
+        entries(
+          catsEntry({
+            comment: 'Check the spelling',
+            commentedAt: '2026-12-01T10:00:00Z',
+            checkedAt: '2026-12-02T11:30:00Z',
+            itemChanged: true,
+            previous: { answer: ['oldanswerzz', 'prevgapzz'] },
+          }),
+        ),
+      ),
+    )
+    await openResults(page, seed)
+    await expectCats(itemOf(page, 'Cats'))
+    const text = await main(page).innerText()
+    for (const hidden of [
+      'Check the spelling',
+      'oldanswerzz',
+      'prevgapzz',
+      '2026',
+      'Dec',
+    ]) {
+      expect(text, hidden).not.toContain(hidden)
+    }
+    expect(text.toLowerCase()).not.toContain('changed')
+    // no control to comment or to set a verdict in the list of items
+    const items = page.locator('main section')
+    await expect(items.getByRole('button')).toHaveCount(0)
+    await expect(items.getByRole('textbox')).toHaveCount(0)
+    await expect(items.getByRole('radio')).toHaveCount(0)
+    await expect(items.locator('input, textarea, select')).toHaveCount(0)
+  })
+
+  test('[web-course-students/R6-S7] Malformed data keeps the heading and result line of an item and changes nothing else', async ({
+    page,
+    playwright,
+    baseURL,
+  }: Fixtures) => {
+    const seed = await seedStudent(page, playwright, baseURL, [GREETINGS], ANNA)
+    await asTeacher(page, seed)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await answersRoute(page, seed, (route) =>
+      route.fulfill(
+        entries(
+          catsEntry(),
+          entryOf('m1', 'gap-fill', 'Marks null', { marks: null }),
+          entryOf('m2', 'gap-fill', 'Marks short', { marks: ['correct'] }),
+          entryOf('m3', 'gap-fill', 'Answer odd', { answer: 'kitty' }),
+          entryOf('m4', 'gap-fill', 'Answer numbers', { answer: [1, 2] }),
+          dogsEntry(),
+        ),
+      ),
+    )
+    await openResults(page, seed)
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText([
+      'Cats',
+      'Marks null',
+      'Marks short',
+      'Answer odd',
+      'Answer numbers',
+      'Dogs',
+    ])
+    for (const title of [
+      'Marks null',
+      'Marks short',
+      'Answer odd',
+      'Answer numbers',
+    ]) {
+      const section = itemOf(page, title)
+      await expect(section.locator('p')).toHaveText([
+        en.studentLesson.result.wrong,
+      ])
+      await expect(section.getByRole('list')).toHaveCount(0)
+      await expect(section).toHaveText(
+        new RegExp(`^${title}\\s*${en.studentLesson.result.wrong}$`),
+      )
+    }
+    await expect(main(page).getByRole('alert')).toHaveCount(0)
+    // the two normal items are shown as in R6-S1
+    await expectCats(itemOf(page, 'Cats'))
+    const dogsSection = itemOf(page, 'Dogs')
+    await expect(dogsSection.locator('p').first()).toHaveText(
+      en.studentLesson.result.correct,
+    )
+    await expect(
+      dogsSection
+        .getByRole('list', { name: en.items.gapFill.result.perGap })
+        .getByRole('listitem'),
+    ).toHaveCount(1)
+    await expect(h1(page)).toHaveText('Results: Greetings')
+    await expect(
+      page.getByRole('link', { name: 'Back: Anna Smith' }),
+    ).toBeVisible()
+    expect(errors).toEqual([])
+  })
+
+  test('[web-course-students/R6-S8] The course language of the content: ru course in an en UI', async ({
+    page,
+    playwright,
+    baseURL,
+  }: Fixtures) => {
+    const lesson = lessonOf('Лес и поле', [gapFill('Лес', ['ёлка'], ['ёж'])])
+    const seed = await seedStudent(page, playwright, baseURL, [lesson], {
+      ...ANNA,
+      courseTitle: 'Литература 9 класс',
+      instructionLanguage: 'ru',
+      targetLanguage: null,
+    })
+    await putAnswer(page, seed, 0, seed.lessons[0].itemIds[0], ['ёлка', 'уж'])
+    await asTeacher(page, seed)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await openResults(page, seed)
+    await expect(h1(page)).toHaveText('Results: Лес и поле')
+    const rows = page
+      .getByRole('list', { name: en.items.gapFill.result.perGap })
+      .getByRole('listitem')
+    await expect(rows).toHaveCount(2)
+    // the sent answers and the right answers carry the course language
+    await expect(rows.nth(0).locator('[lang]')).toHaveAttribute('lang', 'ru')
+    await expect(rows.nth(1).locator('[lang]')).toHaveText(['уж', 'ёж'])
+    for (const node of await rows.nth(1).locator('[lang]').all()) {
+      await expect(node).toHaveAttribute('lang', 'ru')
+    }
+    await expect(main(page).locator('[lang="en"]')).toHaveCount(0)
+    // the page's own text stays in the UI language
+    await expect(rows.nth(1)).toContainText('Gap 2')
+    await expect(rows.nth(1)).toContainText('Right answer:')
+  })
+
+  test('[web-course-students/R6-S8] The course language of the content: the target language of an en course in a ru UI', async ({
+    page,
+    playwright,
+    baseURL,
+  }: Fixtures) => {
+    const lesson = lessonOf('Greetings', [cats])
+    const seed = await seedStudent(page, playwright, baseURL, [lesson], {
+      ...ANNA,
+      instructionLanguage: 'ru',
+      targetLanguage: 'en',
+    })
+    await putAnswer(page, seed, 0, seed.lessons[0].itemIds[0], ['kitty', 'dog'])
+    await asTeacher(page, seed)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto(studentUrl(seed))
+    await chooseLanguage(page, 'ru')
+    await openResults(page, seed, 0, ru)
+    await expect(h1(page)).toHaveText('Результаты: Greetings')
+    const rows = page
+      .getByRole('list', { name: ru.items.gapFill.result.perGap })
+      .getByRole('listitem')
+    await expect(rows).toHaveCount(2)
+    await expect(rows.nth(1).locator('[lang]')).toHaveText([
+      'dog',
+      'mat or rug',
+    ])
+    for (const node of await rows.nth(1).locator('[lang]').all()) {
+      await expect(node).toHaveAttribute('lang', 'en')
+    }
+    await expect(main(page).locator('[lang="ru"]')).toHaveCount(0)
+    await expect(rows.nth(1)).toContainText('Пропуск 2')
+    await expect(rows.nth(1)).toContainText('Правильный ответ:')
+  })
+
+  test('[web-course-students/R6-S8] A failing course read (500) shows the items in the UI language; a 404 shows the not-found state', async ({
+    page,
+    playwright,
+    baseURL,
+  }: Fixtures) => {
+    const seed = await seedStudent(page, playwright, baseURL, [GREETINGS], {
+      ...ANNA,
+      instructionLanguage: 'ru',
+    })
+    await answerGreetings(page, seed)
+    await asTeacher(page, seed)
+    await page.setViewportSize({ width: 1280, height: 800 })
+
+    // the third run: the course read answers 500
+    await page.goto(studentUrl(seed))
+    await page.route(`**${coursePath(seed)}`, (route) =>
+      route.fulfill(problemBody(500, 'INTERNAL_ERROR')),
+    )
+    await page.getByRole('link', { name: 'Results: Greetings' }).click()
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText([
+      'Cats',
+      'Dogs',
+    ])
+    await expectCats(itemOf(page, 'Cats'))
+    await expect(main(page).getByRole('alert')).toHaveCount(0)
+    const langs = await main(page)
+      .locator('[lang]')
+      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('lang')))
+    expect(langs.length).toBeGreaterThan(0)
+    // D22: the content carries the UI language, never the course's
+    expect(new Set(langs)).toEqual(new Set(['en']))
+    await page.unroute(`**${coursePath(seed)}`)
+
+    // the fourth run: the course read answers 404 while the answers answer 200
+    await page.route(`**${coursePath(seed)}`, (route) =>
+      route.fulfill(problemBody(404, 'NOT_FOUND')),
+    )
+    await page.goto(resultsUrl(seed))
+    await expectNotFound(page, seed, false)
+  })
 })
