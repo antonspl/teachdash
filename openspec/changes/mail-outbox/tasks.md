@@ -22,7 +22,7 @@
 - [x] 3.5 Implement `MailFailureClassifier` and `SmtpMailSender` (D8); verify mail R2-S5 and R1-S1 pass
 - [ ] 3.6 Implement `MailService.enqueue` and `MailSendHandler` with erasure, the not-configured outcome and the start-up WARN (D4, order of D15, recipient validation); verify mail R1-S2, R1-S3, R2-S1 to R2-S4, R2-S6 and R3-S7 pass
 - [ ] 3.7 Check that no address, subject, body, link, parameter or exception message is logged, tagged or stored in `last_error` (constitution section 5); verify mail R3-S6 passes
-- [ ] 3.8 Update `.env.example`, `infra/docker-compose.yml`, `infra/docker-compose.dev.yml` (Mailpit) and `docs/deployment.md` (Mail section, D10, D11); verify `docker compose -f infra/docker-compose.yml config` and the dev compose config still parse with the variables unset
+- [x] 3.8 Update `.env.example`, `infra/docker-compose.yml`, `infra/docker-compose.dev.yml` (Mailpit) and `docs/deployment.md` (Mail section, D10, D11); verify `docker compose -f infra/docker-compose.yml config` and the dev compose config still parse with the variables unset
 - [ ] 3.9 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## Workflow follow-up
