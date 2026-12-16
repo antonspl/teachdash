@@ -560,3 +560,39 @@ test('[web-item-matching/R3-S4] A paired item of the other list is not taken ove
   expect(pressed('яблоко')).toBe('false')
   expect(pressed('apple')).toBe('false')
 })
+
+test.each([
+  { run: 'null', content: null, shown: [] },
+  { run: 'a string for the left list', content: { left: 'x' }, shown: [] },
+  {
+    run: 'a number among the strings and no right list',
+    content: { left: ['apple', 5, 'dog'] },
+    shown: ['apple', 'dog'],
+  },
+  {
+    run: 'a string for the right list',
+    content: { left: ['apple'], right: 'яблоко' },
+    shown: ['apple'],
+  },
+])(
+  '[web-item-matching/R3-S1] The view over a corrupt content ($run) shows the string items and does not throw',
+  ({ content, shown }) => {
+    // given a content that is not a pair of lists of strings
+    // when the View is shown
+    const { container } = render(
+      <View content={content as unknown as MatchingContent} lang="en" />,
+    )
+
+    // then only the string items are buttons, and with none the muted empty line shows
+    expect(
+      Array.from(container.querySelectorAll('button')).map(
+        (button) => button.textContent,
+      ),
+    ).toEqual(shown)
+    if (shown.length === 0) {
+      expect(container.textContent).toBe(
+        i18next.t('items.editor.preview.empty'),
+      )
+    }
+  },
+)
