@@ -6,9 +6,9 @@ import { FieldErrors } from '../../ui/FieldErrors'
 import { IconButton } from '../../ui/IconButton'
 import { TextInput } from '../../ui/TextInput'
 import type { EditorProps } from '../registry'
+import { isBlank } from '../isBlank'
 import { MAX_PAIRS, MAX_TEXT_LENGTH, MIN_PAIRS } from './limits'
 import {
-  isBlank,
   matchingErrors,
   matchingMessages,
   type Message,

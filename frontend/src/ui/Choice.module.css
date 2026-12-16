@@ -1,0 +1,45 @@
+/* The labelled form: one hit target of `--row-action-size` holding the native box. The box is
+   centred in the first `--row-action-size` of the label, so a text that wraps leaves it beside
+   the first line; the global focus ring (2px, offset 2px) stays inside the label. */
+.label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-inline);
+  min-inline-size: var(--row-action-size);
+  min-block-size: var(--row-action-size);
+  padding-inline: calc((var(--row-action-size) - var(--icon-size)) / 2);
+  box-sizing: border-box;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+/* No visible text: the box is the whole label, centred in it. */
+.bare-label {
+  justify-content: center;
+}
+
+.text {
+  min-inline-size: 0;
+  padding-block: calc(
+    (var(--row-action-size) - var(--text-base) * var(--line-height)) / 2
+  );
+}
+
+@media (hover: hover) {
+  .label:hover {
+    background: var(--color-surface-sunken);
+  }
+}
+
+/* The native input of both forms: the box size, the accent, no browser margin. */
+.input {
+  flex: none;
+  inline-size: var(--icon-size);
+  block-size: var(--icon-size);
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.label > .input {
+  margin-block-start: calc((var(--row-action-size) - var(--icon-size)) / 2);
+}
