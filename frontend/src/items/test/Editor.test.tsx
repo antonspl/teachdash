@@ -27,8 +27,8 @@ import { TestEditor, type TestPayload } from './Editor'
 import styles from './Editor.module.css'
 
 // The test Editor over a test registry (web-item-test R1 and R2): the lesson page with the
-// backend answered by `fetch` stubs. The entry is registered by a later slice, so the tests give
-// the page a test entry whose Editor is the one under test, through `ItemTypesContext`.
+// backend answered by `fetch` stubs. The tests give the page the test entry with its Editor wrapped in a spy (so the
+// payload and the registered check can be read), through `ItemTypesContext`.
 
 const fetchMock = vi.fn()
 
@@ -330,7 +330,7 @@ const optionsMessages = (question: number) =>
     (li) => li.textContent,
   )
 const listMessages = () =>
-  Array.from(groupEl().querySelectorAll(':scope > div > ul > li')).map(
+  Array.from(groupEl().querySelectorAll(':scope > div > div > ul > li')).map(
     (li) => li.textContent,
   )
 const status = () => within(groupEl()).getByRole('status')
@@ -644,6 +644,9 @@ test.each([
     }
     expect(writes()).toEqual([])
   },
+  // 25 questions are added one click at a time, each a render of the whole lesson page: about
+  // 1.3 s here and six times slower on the CI runner
+  30_000,
 )
 
 test('[web-item-test/R1-S5] Typing emits the questions as typed, mounting emits nothing', async () => {
@@ -1277,7 +1280,7 @@ test('[web-item-test/R1-S13] A payload that lacks `multiple` counts as false and
   expect(onChange).not.toHaveBeenCalled()
 })
 
-test('[web-item-test/R1-S11] A resync of the payload while "Remove question" is open closes the dialog, and the last question cannot be removed', () => {
+test('[web-item-test/R1-S11] A resync of the payload while "Remove question" is open closes the dialog and puts focus on the first question, never on the page', () => {
   const two = (n: number) =>
     Array.from({ length: n }, (_, i) => ({
       text: `Q${i + 1}`,
@@ -1308,6 +1311,29 @@ test('[web-item-test/R1-S11] A resync of the payload while "Remove question" is 
   expect(
     screen.getAllByRole('textbox', { name: /^Question \d+, text$/ }),
   ).toHaveLength(1)
+  // the opener survives but is now disabled: the first question's text has the focus
+  expect(
+    (
+      screen.getByRole('button', {
+        name: 'Remove question 1',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true)
+  expect(document.activeElement).toBe(
+    screen.getByRole('textbox', { name: 'Question 1, text' }),
+  )
+  // the opener's own question went in the resync: it is detached, the focus lands there too
+  view.rerender(props(two(3)))
+  const detached = screen.getByRole('button', { name: 'Remove question 3' })
+  detached.focus()
+  fireEvent.click(detached)
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  view.rerender(props(two(1)))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(detached.isConnected).toBe(false)
+  expect(document.activeElement).toBe(
+    screen.getByRole('textbox', { name: 'Question 1, text' }),
+  )
 })
 
 test('[web-item-test/R1-S13] "Discard changes" shows the saved questions and the messages, the line and the marks of an earlier Save are gone', async () => {
@@ -1679,7 +1705,7 @@ test.each([
     expect(messages).toEqual([message])
     const item = (
       questions.length === 0
-        ? groupEl().querySelector(':scope > div > ul > li')
+        ? groupEl().querySelector(':scope > div > div > ul > li')
         : inner(1).querySelector(':scope > ul > li')
     )!
     expect(item.querySelector('svg')).not.toBeNull()

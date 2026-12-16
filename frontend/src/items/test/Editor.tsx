@@ -171,6 +171,17 @@ export function TestEditor({
     focusNext.current = null
     controls.current.get(target)?.focus()
   })
+  // Where the focus goes when the "Remove question" dialog closes over an opener that is gone or
+  // disabled (a resync shrank the list): the first question's text.
+  const listRef = useRef<HTMLOListElement>(null)
+  const fallbackFocus = useMemo(
+    () => ({
+      get current() {
+        return listRef.current?.querySelector('textarea') ?? null
+      },
+    }),
+    [],
+  )
   const register = (name: string) => (element: HTMLElement | null) => {
     if (element === null) controls.current.delete(name)
     else controls.current.set(name, element)
@@ -269,7 +280,7 @@ export function TestEditor({
   function confirmRemove(id: number) {
     const at = rows.findIndex((question) => question.id === id)
     setRemoving(null)
-    if (at < 0 || rows.length <= MIN_QUESTIONS) return
+    if (at < 0) return
     const next = rows.filter((question) => question.id !== id)
     clearNotice(id)
     // the question that took its place, else (the last one went) the one before it
@@ -381,7 +392,7 @@ export function TestEditor({
             optionLength: format.format(MAX_OPTION_LENGTH),
           })}
         </p>
-        <ol className={styles.questions}>
+        <ol ref={listRef} className={styles.questions}>
           {rows.map((question, index) => {
             const number = format.format(index + 1)
             const heading = t('items.test.questionHeading', { number })
@@ -575,29 +586,32 @@ export function TestEditor({
             )
           })}
         </ol>
-        <div className={styles.addRow}>
-          <Button
-            variant="quiet"
-            icon="plus"
-            disabled={rows.length >= MAX_QUESTIONS}
-            onClick={addQuestion}
-          >
-            {t('items.test.addQuestion')}
-          </Button>
-          <span className={styles.counter}>
-            {t('items.test.questionCounter', {
-              count: format.format(rows.length),
-              max: format.format(MAX_QUESTIONS),
-            })}
-          </span>
+        <div className={styles.listEnd}>
+          <div className={styles.addRow}>
+            <Button
+              variant="quiet"
+              icon="plus"
+              disabled={rows.length >= MAX_QUESTIONS}
+              onClick={addQuestion}
+            >
+              {t('items.test.addQuestion')}
+            </Button>
+            <span className={styles.counter}>
+              {t('items.test.questionCounter', {
+                count: format.format(rows.length),
+                max: format.format(MAX_QUESTIONS),
+              })}
+            </span>
+          </div>
+          <FieldErrors id={listId} messages={shown.list} />
+          <LiveStatus message={status} />
         </div>
-        <FieldErrors id={listId} messages={shown.list} />
-        <LiveStatus message={status} />
       </div>
       {removing !== null && removingAt >= 0 ? (
         <RemoveQuestionDialog
           number={format.format(removingAt + 1)}
           opener={removing.opener}
+          fallbackFocus={fallbackFocus}
           onCancel={() => setRemoving(null)}
           onConfirm={() => confirmRemove(removing.id)}
         />
