@@ -54,6 +54,15 @@ public class TeacherAdminService {
 		return accounts.createPasswordlessUser(Role.TEACHER, name, email, timeZone, nativeLanguage, adminId);
 	}
 
+	/** Creates a teacher without a password and mails the set-password link; returns the id. */
+	@Transactional
+	public MailedAccount createTeacherMailed(String name, String email, String timeZone, String nativeLanguage,
+			UUID adminId) {
+		CreatedAccount created = createTeacher(name, email, timeZone, nativeLanguage, adminId);
+		links.queueLinkMail(email, nativeLanguage, TokenPurpose.SET_PASSWORD, created.setPasswordLink());
+		return new MailedAccount(created.id(), email);
+	}
+
 	/**
 	 * Deactivates the teacher and revokes their sessions (session version), then invalidates
 	 * their unused links. The user row is always locked before its links.
@@ -82,6 +91,21 @@ public class TeacherAdminService {
 		return link;
 	}
 
+	/** Mails a new set-password link if an inactive teacher never set a password; returns the address. */
+	@Transactional
+	public Optional<String> reactivateTeacherMailed(UUID id, UUID adminId) {
+		User teacher = requireTeacher(id);
+		if (teacher.isActive()) {
+			return Optional.empty();
+		}
+		boolean mailed = teacher.getPasswordHash() == null;
+		if (mailed) {
+			links.issueMailedLink(id, adminId, TokenPurpose.SET_PASSWORD);
+		}
+		users.reactivate(id);
+		return mailed ? Optional.of(teacher.getEmail()) : Optional.empty();
+	}
+
 	private User requireTeacher(UUID id) {
 		return users.findById(id)
 				.filter(user -> user.getRole() == Role.TEACHER)
@@ -94,6 +118,16 @@ public class TeacherAdminService {
 			throw ownAccount();
 		}
 		return links.issueResetLink(userId, currentUserId);
+	}
+
+	/** Mails a reset link to the user; returns the address. The admin's own account is rejected. */
+	@Transactional
+	public String issueResetLinkMailed(UUID userId, UUID currentUserId) {
+		if (userId.equals(currentUserId)) {
+			throw ownAccount();
+		}
+		links.issueMailedLink(userId, currentUserId, TokenPurpose.RESET_PASSWORD);
+		return users.findById(userId).orElseThrow(TeacherAdminService::notFound).getEmail();
 	}
 
 	private static ApiException ownAccount() {

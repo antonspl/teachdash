@@ -15,10 +15,15 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.teachdash.accounts.api.dto.CreateTeacherRequest;
+import com.teachdash.accounts.api.dto.CreatedTeacherMailed;
 import com.teachdash.accounts.api.dto.LinkResponse;
+import com.teachdash.accounts.api.dto.MailedTo;
 import com.teachdash.accounts.api.dto.SetPasswordLinkResponse;
 import com.teachdash.accounts.api.dto.TeacherResponse;
 import com.teachdash.accounts.domain.CreatedAccount;
+import com.teachdash.accounts.domain.MailDelivery;
+import com.teachdash.accounts.domain.MailDeliveryProperties;
+import com.teachdash.accounts.domain.MailedAccount;
 import com.teachdash.accounts.domain.TeacherAdminService;
 import com.teachdash.accounts.domain.User;
 import com.teachdash.common.search.PagedResponse;
@@ -34,9 +39,11 @@ import jakarta.validation.constraints.Size;
 class AdminController {
 
 	private final TeacherAdminService teachers;
+	private final MailDeliveryProperties delivery;
 
-	AdminController(TeacherAdminService teachers) {
+	AdminController(TeacherAdminService teachers, MailDeliveryProperties delivery) {
 		this.teachers = teachers;
+		this.delivery = delivery;
 	}
 
 	@GetMapping("/teachers")
@@ -49,14 +56,25 @@ class AdminController {
 	}
 
 	@PostMapping("/teachers")
-	@ResponseStatus(HttpStatus.CREATED)
-	CreatedAccount createTeacher(@Valid @RequestBody CreateTeacherRequest request, Principal principal) {
-		return teachers.createTeacher(
+	ResponseEntity<Object> createTeacher(@Valid @RequestBody CreateTeacherRequest request, Principal principal) {
+		UUID adminId = UUID.fromString(principal.getName());
+		if (delivery.delivery() == MailDelivery.SMTP) {
+			MailedAccount created = teachers.createTeacherMailed(
+					request.name(),
+					request.email(),
+					request.timeZone(),
+					request.nativeLanguage(),
+					adminId);
+			return ResponseEntity.status(HttpStatus.CREATED)
+					.body(new CreatedTeacherMailed(created.id(), created.mailedTo()));
+		}
+		CreatedAccount created = teachers.createTeacher(
 				request.name(),
 				request.email(),
 				request.timeZone(),
 				request.nativeLanguage(),
-				UUID.fromString(principal.getName()));
+				adminId);
+		return ResponseEntity.status(HttpStatus.CREATED).body(created);
 	}
 
 	@PostMapping("/teachers/{id}/deactivate")
@@ -65,17 +83,27 @@ class AdminController {
 		teachers.deactivateTeacher(id);
 	}
 
-	/** 200 with a new set-password link if the teacher never set a password, otherwise 204. */
+	/** 200 with a new set-password link (or the address it was mailed to) if the teacher never set a password, otherwise 204. */
 	@PostMapping("/teachers/{id}/reactivate")
-	ResponseEntity<SetPasswordLinkResponse> reactivate(@PathVariable UUID id, Principal principal) {
-		return teachers.reactivateTeacher(id, UUID.fromString(principal.getName()))
-				.map(link -> ResponseEntity.ok(new SetPasswordLinkResponse(link)))
+	ResponseEntity<Object> reactivate(@PathVariable UUID id, Principal principal) {
+		UUID adminId = UUID.fromString(principal.getName());
+		if (delivery.delivery() == MailDelivery.SMTP) {
+			return teachers.reactivateTeacherMailed(id, adminId)
+					.<ResponseEntity<Object>>map(address -> ResponseEntity.ok(new MailedTo(address)))
+					.orElseGet(() -> ResponseEntity.noContent().build());
+		}
+		return teachers.reactivateTeacher(id, adminId)
+				.<ResponseEntity<Object>>map(link -> ResponseEntity.ok(new SetPasswordLinkResponse(link)))
 				.orElseGet(() -> ResponseEntity.noContent().build());
 	}
 
 	@PostMapping("/users/{id}/reset-link")
-	@ResponseStatus(HttpStatus.CREATED)
-	LinkResponse resetLink(@PathVariable UUID id, Principal principal) {
-		return new LinkResponse(teachers.issueResetLink(id, UUID.fromString(principal.getName())));
+	ResponseEntity<Object> resetLink(@PathVariable UUID id, Principal principal) {
+		UUID adminId = UUID.fromString(principal.getName());
+		if (delivery.delivery() == MailDelivery.SMTP) {
+			String address = teachers.issueResetLinkMailed(id, adminId);
+			return ResponseEntity.status(HttpStatus.ACCEPTED).body(new MailedTo(address));
+		}
+		return ResponseEntity.status(HttpStatus.CREATED).body(new LinkResponse(teachers.issueResetLink(id, adminId)));
 	}
 }
