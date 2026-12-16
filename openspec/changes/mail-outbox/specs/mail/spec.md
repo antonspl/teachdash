@@ -76,8 +76,8 @@ A `mail.send` job that succeeds SHALL hand one SMTP message from `MAIL_FROM` to 
 
 #### Scenario: mail/R3-S3 An unknown template or a missing parameter is refused and nothing is written
 - **GIVEN** the test profile, a template that needs `{name}` and another name with no file
-- **WHEN** a mail is enqueued for the unknown template, and for the known one without the `name` parameter
-- **THEN** each call throws `IllegalArgumentException`, no job exists and the throttle did not count it
+- **WHEN** a mail to `anna@example.com` is enqueued for the unknown template, and for the known one without the `name` parameter, then five valid mails to `anna@example.com`
+- **THEN** each refused call throws `IllegalArgumentException` and wrote no job; the five valid mails are accepted, so the refused calls used no throttle slot
 
 #### Scenario: mail/R3-S4 The sixth mail to one address within an hour is refused with 429 and writes no job
 - **GIVEN** the test profile and five mails enqueued to `anna@example.com`, then a mail to `ANNA@Example.com`, and a mail to `ben@example.com`
@@ -96,8 +96,8 @@ A `mail.send` job that succeeds SHALL hand one SMTP message from `MAIL_FROM` to 
 
 #### Scenario: mail/R3-S7 An invalid recipient or a subject with a line break is refused and writes nothing
 - **GIVEN** the test profile, a template whose subject is `{title}`, and recipients `anna@example.com\nBcc: x@example.com`, `a@example.com, b@example.com`, an empty string, `not-an-address` and none
-- **WHEN** a mail is enqueued to each, and then to `anna@example.com` with `title` set to `Hi\r\nBcc: x@example.com`
-- **THEN** each of the six calls throws `IllegalArgumentException`, no job exists and the throttle did not count any of them
+- **WHEN** a mail is enqueued to each, then to `anna@example.com` with `title` set to `Hi\r\nBcc: x@example.com`, then five valid mails to `anna@example.com`
+- **THEN** each of the six refused calls throws `IllegalArgumentException` and wrote no job; the five valid mails are accepted, so the refused calls used no throttle slot
 
 #### Scenario: mail/R3-S8 Placeholders are replaced in one pass and a body may hold newlines
 - **GIVEN** a template `Hello {name}, {link}` and parameters `name` = `{link}` and `link` = `https://teachdash.test/x`, and a parameter whose value holds `{unknown}` and a newline
