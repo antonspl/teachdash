@@ -248,7 +248,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 			HttpHeaders headers,
 			HttpStatusCode status,
 			WebRequest request) {
-		if (status.value() == 500) {
+		if (status.value() == 500 && !isCommitted(request)) {
 			log.error("Unhandled exception", ex);
 			return ResponseEntity.status(status)
 					.headers(headers)
@@ -260,6 +260,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 			problem.setProperty("code", resolved == null ? "ERROR" : resolved.name());
 		}
 		return response;
+	}
+
+	private static boolean isCommitted(WebRequest request) {
+		return request instanceof ServletWebRequest servletRequest
+				&& servletRequest.getResponse() != null
+				&& servletRequest.getResponse().isCommitted();
 	}
 
 	private static boolean hasCode(ProblemDetail problem) {

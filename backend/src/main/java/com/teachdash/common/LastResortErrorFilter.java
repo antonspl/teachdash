@@ -33,7 +33,7 @@ class LastResortErrorFilter extends OncePerRequestFilter {
 			if (response.isCommitted()) {
 				throw e;
 			}
-			log.error("Request failed outside MVC", e);
+			log.error("Request failed before an error body was written", e);
 			response.reset();
 			ProblemJson.write(response, 500, "Internal Server Error", "INTERNAL_ERROR");
 			// Unflushed, Tomcat can replace the body with its own error page.
