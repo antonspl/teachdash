@@ -1,0 +1,25 @@
+# Tasks
+
+## 1. Failing tests
+
+- [ ] 1.1 Write one backend test per scenario in `specs/items/spec.md` for R10 (12 scenarios) and R11 (8 scenarios) and `specs/homework/spec.md` R2-S11 and R2-S12, with the scenario ID in `@DisplayName` (style of `MoveItemTest`, items R6) and `// given`, `// when`, `// then`; cover `en` and `ru` content; stubs only for the new endpoint, no migration (design 8); verify `scripts/check-scenario-coverage.sh` passes
+- [ ] 1.2 Write the race tests R10-S12 and R11-S7 with `support.Parallel.run`; R11-S7 repeats the pair for 10 fresh items
+- [ ] 1.3 Run `./gradlew test`; verify every new test fails at its THEN step (not in setup) and all other tests pass; R10-S7 and the 403 and 401 parts of R10-S8 may pass already if the stub is secured as a teacher route: report them to the reviewer
+
+## 2. Test review
+
+- [ ] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
+
+## 3. Backend implementation
+
+- [ ] 3.1 Add the request DTO and the endpoint `POST .../items/{itemId}/move` with the input rules (design 1), the lookups, the same-part, language pair and limit refusals in the order of design 2, and the position handling of design 3; verify R10-S1 to R10-S11 pass
+- [ ] 3.2 Add the lock order and the cross-lesson cleanup (design 4): answer media links, answer rows and `homework_items` deleted by item id, files deleted after commit; verify R11-S1 to R11-S4, R11-S8 and `homework/R2-S11` and `homework/R2-S12` pass
+- [ ] 3.3 Clear the live focus, send `state-changed` after commit and publish `LessonContentDeleted` for a move to another lesson (design 5); verify R11-S5 and R11-S6 pass
+- [ ] 3.4 Log the move without ids of students or content (design 10); keep code comments minimal, record fields on separate lines, one validation rule per field; verify the race tests R10-S12 and R11-S7 pass
+- [ ] 3.5 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and approved tests are unchanged
+
+## Workflow follow-up
+
+- Code review gate: a reviewer approves the code in the PR.
+- Archive in the same PR, after confirming every scenario ID has a matching test; the PR closes #432.
+- Mark the PR ready for the final code owner review.
