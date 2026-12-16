@@ -14,9 +14,9 @@
 - **THEN** an exception is thrown and the table is empty
 
 #### Scenario: jobs/R1-S3 A due job runs once with its id and payload and ends done
-- **GIVEN** a queued `echo` job with a payload whose `run_at` is now, and a lease of 5 minutes for the type
-- **WHEN** the worker runs due jobs
-- **THEN** the handler ran once and received the job id and the payload, the job is `done` with `attempts` 1, `finished_at` set to now and no `last_error`, and while it ran its `locked_until` was now plus 5 minutes
+- **GIVEN** a queued `echo` job with a payload whose `run_at` is now, a lease of 5 minutes for the type, and a clock whose instant has sub-microsecond digits (for example nanoseconds)
+- **WHEN** the worker runs due jobs, and the handler calls `setProgress` and `extendLease()` while it runs
+- **THEN** the handler ran once and received the job id, the payload, `attempt()` 1 and `maxAttempts()` 5; its progress and lease updates were applied, not discarded; the job is `done` with `attempts` 1, `finished_at` set to now (to the microsecond) and no `last_error`, and before the extension its `locked_until` was now plus 5 minutes
 
 #### Scenario: jobs/R1-S4 A job with a future run time is not claimed until it is due
 - **GIVEN** a queued job whose `run_at` is 10 minutes ahead
@@ -24,23 +24,23 @@
 - **THEN** the handler did not run after the first call, and ran once after the second
 
 #### Scenario: jobs/R1-S5 Two workers polling together run a job once
-- **GIVEN** 20 due jobs of one type with the limit raised above 20, and two workers on the same database
+- **GIVEN** 20 due jobs of one type with the limit raised above 20, and two workers on the same database, each called from its own test thread and released together by a latch
 - **WHEN** both run due jobs at the same moment
 - **THEN** every job was handled exactly once, each has `attempts` 1, and the handler never saw the same job id twice
 
 #### Scenario: jobs/R1-S6 A job of an unknown type fails at once without running
-- **GIVEN** a due job of type `nobody` that no handler serves, and a job of type `echo`
-- **WHEN** the worker runs due jobs
-- **THEN** the `nobody` job is `failed` with `last_error` `UNKNOWN_TYPE`, `attempts` 1 and `finished_at` set, no handler ran for it, and the `echo` job is `done`
+- **GIVEN** a due job of type `nobody` that no handler serves, with a payload, and a job of type `echo`
+- **WHEN** the worker runs due jobs, whatever the order of the two jobs
+- **THEN** the `nobody` job is `failed` with `last_error` `UNKNOWN_TYPE`, `attempts` 1 and `finished_at` set, its payload kept, no handler ran for it, and the `echo` job is `done`
 
 #### Scenario: jobs/R1-S7 The limit per type is never exceeded, also when two workers claim together
-- **GIVEN** six due jobs of a type with no limit property set (default 4), then a type with `concurrency.<type>=1`, whose handler blocks until released, and two workers
-- **WHEN** both workers claim at the same moment, and later one job has finished and they claim again
+- **GIVEN** six due jobs of a type with no limit property set (default 4), then a type with `concurrency.<type>=1`, whose handler blocks until released, and two workers, each called from its own test thread
+- **WHEN** both workers claim at the same moment (released together by a latch), and later one job has finished and they claim again
 - **THEN** four jobs of the first type are `running` and two `queued`; of the limited type exactly one is `running` at any time and the others `queued`; after the finish the next one is claimed
 
 #### Scenario: jobs/R1-S8 The limit per key holds for one key and leaves other keys and unkeyed jobs free
-- **GIVEN** `concurrency-per-key.<type>=1`, two due jobs with key A, one with key B and one with no key, handlers that block until released
-- **WHEN** the worker claims
+- **GIVEN** `concurrency-per-key.<type>=1`, two due jobs with key A, one with key B and one with no key, handlers that block until released, and several workers, each called from its own test thread (a handler blocks its calling thread)
+- **WHEN** the workers claim
 - **THEN** one job of key A, the job of key B and the unkeyed job are `running`, the second job of key A is `queued`; after the first job of key A finishes the second is claimed
 
 #### Scenario: jobs/R1-S9 The polling worker claims at most its free threads and runs jobs off the polling thread
@@ -48,13 +48,18 @@
 - **WHEN** the worker polls several times
 - **THEN** exactly 2 jobs are `running` and 3 `queued`, no handler ran on the polling thread, and after the handlers are released all 5 end `done`
 
+#### Scenario: jobs/R1-S10 Two handlers of one type stop the application at startup
+- **GIVEN** two `JobHandler` beans that both return the type `echo`
+- **WHEN** the application context starts
+- **THEN** startup fails with an error that names the type `echo`
+
 ### Requirement: R2 A failing job is retried with a growing delay, ends failed after the last attempt, and finished jobs can be erased and expire
 On an exception the job SHALL return to `queued` with `run_at` = now + 30 s * 2^(attempts-1), at most 1 hour, and go to `failed` once `attempts` reaches `max_attempts`; a `PermanentJobFailure` SHALL fail it at once. `last_error` holds only an exception class name or a code. A handler MAY ask that the payload is replaced by `{}` when the job ends. `done` and `failed` rows SHALL be deleted 14 days after `finished_at`. Counter `jobs.finished` has tags `type` and `outcome`.
 
 #### Scenario: jobs/R2-S1 The first failure queues the job again after 30 seconds
 - **GIVEN** a due job whose handler throws an exception whose message holds the payload text
 - **WHEN** the worker runs due jobs, then again after 29 s, then after the clock reaches exactly 30 s
-- **THEN** after the first run the job is `queued` with `attempts` 1, `run_at` now plus 30 s, `last_error` the exception's simple class name and no `finished_at`; the handler did not run again after 29 s, and ran again at 30 s
+- **THEN** after the first run the job is `queued` with `attempts` 1, `run_at` now plus 30 s, `last_error` the exception's simple class name, no `finished_at` and no `locked_until`; the handler did not run again after 29 s, and ran again at 30 s
 
 #### Scenario: jobs/R2-S2 The delay doubles with each attempt and stops growing at one hour
 - **GIVEN** jobs failing on every run, one with the default `max_attempts` 5 and one inserted directly with `max_attempts` 20
@@ -97,7 +102,7 @@ A `running` job whose `locked_until` is past SHALL be claimed again and count as
 #### Scenario: jobs/R3-S1 An expired running job is claimed again and counts as an attempt
 - **GIVEN** a job `running` with `attempts` 1 whose `locked_until` is in the past
 - **WHEN** the worker runs due jobs
-- **THEN** the handler ran once for it, and the job is `done` with `attempts` 2
+- **THEN** the handler ran once for it with `attempt()` 2, and the job is `done` with `attempts` 2
 
 #### Scenario: jobs/R3-S2 A running job inside its lease is never claimed
 - **GIVEN** a job `running` whose `locked_until` is 1 second ahead, then the clock at exactly `locked_until`
@@ -105,12 +110,12 @@ A `running` job whose `locked_until` is past SHALL be claimed again and count as
 - **THEN** the handler did not run in the first call and the job is untouched; at exactly `locked_until` the job is still not claimed; after it the job is claimed
 
 #### Scenario: jobs/R3-S3 An expired job with no attempts left fails with LEASE_EXPIRED without running
-- **GIVEN** a job `running` with `attempts` equal to `max_attempts` whose `locked_until` is in the past
+- **GIVEN** two jobs `running` with `attempts` equal to `max_attempts` whose `locked_until` is in the past, each with a payload, one of an erasing type and one of a type that does not erase
 - **WHEN** the worker runs due jobs
-- **THEN** the job is `failed` with `last_error` `LEASE_EXPIRED` and `finished_at` set, the handler did not run, and the counter `jobs.finished` counted it as `failed`
+- **THEN** both are `failed` with `last_error` `LEASE_EXPIRED` and `finished_at` set, no handler ran, and the counter `jobs.finished` counted both as `failed`; the erasing job's payload is `{}` and the other keeps its payload
 
 #### Scenario: jobs/R3-S4 Extending the lease keeps a long job from being claimed again
-- **GIVEN** a handler that blocks mid-run, a 5-minute lease and a second worker
+- **GIVEN** a handler that blocks mid-run, a 5-minute lease and a second worker, each called from its own test thread
 - **WHEN** the handler calls `extendLease()` at 4 minutes, the clock goes to 6 minutes and the second worker runs due jobs, and later the handler calls the overload with a 30-minute duration
 - **THEN** after the first extension `locked_until` is 9 minutes and the second worker does not claim the job; after the overload `locked_until` is the new time plus 30 minutes
 
@@ -125,6 +130,6 @@ A `running` job whose `locked_until` is past SHALL be claimed again and count as
 - **THEN** the second run received `{"done": 2}` as its progress, the job is `done` with `attempts` 2, and its progress is still stored
 
 #### Scenario: jobs/R3-S7 A result from a worker that lost its lease is discarded
-- **GIVEN** a handler blocked mid-run in worker 1, whose lease then expires, worker 2 claims the job and finishes it as `done`
+- **GIVEN** a handler blocked mid-run in worker 1 (called from its own test thread), whose lease then expires, worker 2 (called from another) claims the job and finishes it as `done`
 - **WHEN** the handler of worker 1 is released and returns (or throws)
 - **THEN** the job row is unchanged by it (`done`, `attempts` 2, no `last_error`), `jobs.finished` was counted once, and a log line says a result was discarded with the job id and no payload; a late `extendLease()` or `setProgress()` from worker 1 changes nothing either
