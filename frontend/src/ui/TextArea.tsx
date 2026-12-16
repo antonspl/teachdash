@@ -19,6 +19,8 @@ export function TextArea({
   invalid,
   describedBy,
   textareaRef,
+  flush,
+  hideLabel,
   children,
 }: {
   label: string
@@ -35,6 +37,10 @@ export function TextArea({
   invalid?: boolean
   describedBy?: string
   textareaRef?: Ref<HTMLTextAreaElement>
+  // Drops the bottom margin, for a field whose parent spaces it with a gap.
+  flush?: boolean
+  // Keeps the label for assistive technology but hides it visually.
+  hideLabel?: boolean
   children?: ReactNode
 }) {
   const id = useId()
@@ -51,8 +57,11 @@ export function TextArea({
     .filter(Boolean)
     .join(' ')
   return (
-    <div className={styles.field}>
-      <label htmlFor={id} className={styles.label}>
+    <div className={flush ? `${styles.field} ${styles.flush}` : styles.field}>
+      <label
+        htmlFor={id}
+        className={`${styles.label} ${hideLabel ? styles.visuallyHidden : ''}`}
+      >
         {label}
       </label>
       <textarea

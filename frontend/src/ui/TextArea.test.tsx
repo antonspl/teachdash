@@ -128,3 +128,21 @@ test('limits without a hint still describes the control, and no limits adds noth
   rerender(<TextArea label="Text" value="" onChange={() => {}} />)
   expect(field.hasAttribute('aria-describedby')).toBe(false)
 })
+
+test('flush drops the bottom margin and hideLabel hides the label visually but keeps the name', () => {
+  const { container, rerender } = render(
+    <TextArea label="Text" value="" onChange={() => {}} />,
+  )
+  const wrapper = container.firstElementChild as HTMLElement
+  expect(wrapper.className).not.toContain(styles.flush)
+  expect(screen.getByText('Text').className).not.toContain(
+    styles.visuallyHidden,
+  )
+  rerender(
+    <TextArea label="Text" value="" onChange={() => {}} flush hideLabel />,
+  )
+  const flushed = container.firstElementChild as HTMLElement
+  expect(flushed.className).toContain(styles.flush)
+  expect(screen.getByText('Text').className).toContain(styles.visuallyHidden)
+  expect(screen.getByRole('textbox', { name: 'Text' })).toBeTruthy()
+})
