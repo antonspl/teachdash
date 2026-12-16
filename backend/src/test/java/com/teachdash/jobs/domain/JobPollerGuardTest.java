@@ -1,7 +1,9 @@
 package com.teachdash.jobs.domain;
 
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -12,7 +14,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -103,6 +108,42 @@ class JobPollerGuardTest {
 
 		// then
 		verify(worker).giveBack(job);
+	}
+
+	@Test
+	@DisplayName("Shutdown does not interrupt a running handler")
+	void shutdownDoesNotInterruptRunningHandler() throws InterruptedException {
+		// given
+		ClaimedJob job = job();
+		CountDownLatch entered = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		AtomicReference<String> outcome = new AtomicReference<>();
+		when(worker.claim(anyInt())).thenReturn(List.of(job)).thenReturn(List.of());
+		doAnswer(invocation -> {
+			entered.countDown();
+			try {
+				release.await(30, TimeUnit.SECONDS);
+				outcome.set("finished");
+			}
+			catch (InterruptedException e) {
+				outcome.set("interrupted");
+			}
+			return null;
+		}).when(worker).execute(job);
+		poller.poll();
+		assertTrue(entered.await(LIMIT.toSeconds(), TimeUnit.SECONDS));
+
+		// when
+		try {
+			poller.shutdown();
+			Thread.sleep(300);
+
+			// then
+			assertNull(outcome.get());
+		}
+		finally {
+			release.countDown();
+		}
 	}
 
 	private void pollUntil(java.util.function.BooleanSupplier done) {
