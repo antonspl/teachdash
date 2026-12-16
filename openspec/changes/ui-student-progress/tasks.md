@@ -9,7 +9,7 @@ This is a frontend-only change: no "Failing tests" section and no test review ta
 
 ## 2. The answered-item component and R6
 
-- [ ] 2.1 A new `AnswerResultItem` in `frontend/src/ui/` (design.md decision 3): the `h2` (title, else the catalogue full name, else "Other item"), `ResultLine`, `AnswerResult` inside `ItemBoundary` with `fallback={null}` over `entry.project(payload)`; no "cannot be shown" line. Vitest tests with a stub registry in `ItemTypesContext`: a throwing `project`, a throwing `AnswerResult`, an entry without `AnswerResult`, an unknown type, gap-fill with `marks` null, misaligned or an `answer` that is not a list of strings, the three result lines, an empty title and a `null` title. Cover web-course-students/R6-S2 (stub entry part), R6-S4 (heading rule at component level), R6-S7 and the component part of R6-S1.
+- [x] 2.1 A new `AnswerResultItem` in `frontend/src/ui/` (design.md decision 3): the `h2` (title, else the catalogue full name, else "Other item"), `ResultLine`, `AnswerResult` inside `ItemBoundary` with `fallback={null}` over `entry.project(payload)`; no "cannot be shown" line. Vitest tests with a stub registry in `ItemTypesContext`: a throwing `project`, a throwing `AnswerResult`, an entry without `AnswerResult`, an unknown type, gap-fill with `marks` null, misaligned or an `answer` that is not a list of strings, the three result lines, an empty title and a `null` title. Cover web-course-students/R6-S2 (stub entry part), R6-S4 (heading rule at component level), R6-S7 and the component part of R6-S1.
 
 ## 3. The results page, its loader and its states
 
