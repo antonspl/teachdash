@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -23,6 +24,8 @@ import com.teachdash.accounts.persistence.OneTimeTokenRepository;
 import com.teachdash.accounts.persistence.UserRepository;
 import com.teachdash.common.ApiException;
 import com.teachdash.common.TokenGenerator;
+import com.teachdash.mail.domain.MailLocale;
+import com.teachdash.mail.domain.MailService;
 
 /** One-time set/reset password links (design D5); reusable for other roles. */
 @Service
@@ -35,6 +38,7 @@ public class PasswordLinkService {
 	private final PasswordEncoder passwordEncoder;
 	private final Clock clock;
 	private final TransactionTemplate transaction;
+	private final MailService mail;
 	private final String baseUrl;
 
 	PasswordLinkService(
@@ -43,12 +47,14 @@ public class PasswordLinkService {
 			PasswordEncoder passwordEncoder,
 			Clock clock,
 			PlatformTransactionManager transactionManager,
+			MailService mail,
 			@Value("${APP_BASE_URL}") String baseUrl) {
 		this.tokens = tokens;
 		this.users = users;
 		this.passwordEncoder = passwordEncoder;
 		this.clock = clock;
 		this.transaction = new TransactionTemplate(transactionManager);
+		this.mail = mail;
 		this.baseUrl = baseUrl.endsWith("/")
 				? baseUrl.substring(0, baseUrl.length() - 1)
 				: baseUrl;
@@ -78,6 +84,26 @@ public class PasswordLinkService {
 			throw new ApiException(HttpStatus.CONFLICT, "TARGET_ACCOUNT_DEACTIVATED");
 		}
 		return store(userId, TokenPurpose.RESET_PASSWORD, issuerId);
+	}
+
+	/**
+	 * Issues a link of the purpose and queues it by mail in the caller's transaction; the link is not
+	 * returned. A throttled address (429) rolls back the caller's whole transaction.
+	 */
+	@Transactional
+	public void issueMailedLink(UUID userId, UUID issuerId, TokenPurpose purpose) {
+		String link = purpose == TokenPurpose.RESET_PASSWORD
+				? issueResetLink(userId, issuerId)
+				: issueSetPasswordLink(userId, issuerId);
+		User user = users.findById(userId).orElseThrow(() -> ApiException.notFound());
+		queueLinkMail(user.getEmail(), user.getNativeLanguage(), purpose, link);
+	}
+
+	/** Queues the mail that carries the link, in the template and language of the purpose. */
+	@Transactional
+	public void queueLinkMail(String email, String nativeLanguage, TokenPurpose purpose, String link) {
+		String template = purpose == TokenPurpose.RESET_PASSWORD ? "reset-password" : "set-password";
+		mail.enqueue(email, template, MailLocale.of(nativeLanguage), Map.of("link", link));
 	}
 
 	private String store(UUID userId, TokenPurpose purpose, UUID issuerId) {
