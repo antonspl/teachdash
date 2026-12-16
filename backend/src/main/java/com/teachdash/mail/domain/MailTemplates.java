@@ -44,15 +44,15 @@ public class MailTemplates {
 	}
 
 	private String load(String template, MailLocale locale) {
-		String localized = read(template, locale.code());
-		if (localized != null) {
-			return localized;
-		}
-		String fallback = read(template, MailLocale.EN.code());
-		if (fallback == null) {
+		String english = read(template, MailLocale.EN.code());
+		if (english == null) {
 			throw new IllegalArgumentException("Unknown mail template");
 		}
-		return fallback;
+		if (locale == MailLocale.EN) {
+			return english;
+		}
+		String localized = read(template, locale.code());
+		return localized != null ? localized : english;
 	}
 
 	private String read(String template, String language) {

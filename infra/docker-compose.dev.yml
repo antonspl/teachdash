@@ -18,7 +18,7 @@ services:
 
   # Catches outgoing mail: SMTP on 1025, web UI on http://localhost:8025. See docs/deployment.md, Mail.
   mailpit:
-    image: axllent/mailpit:v1.21
+    image: axllent/mailpit:v1.35
     ports:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"

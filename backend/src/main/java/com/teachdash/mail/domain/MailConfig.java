@@ -31,7 +31,7 @@ public class MailConfig {
 		}
 	}
 
-	public void applyAuth(JavaMailSenderImpl sender) {
+	public static void applyAuth(JavaMailSenderImpl sender) {
 		String username = sender.getUsername();
 		if (username != null && !username.isBlank()) {
 			Properties mailProperties = sender.getJavaMailProperties();
@@ -46,7 +46,7 @@ public class MailConfig {
 			@Override
 			public Object postProcessAfterInitialization(Object bean, String beanName) {
 				if (bean instanceof JavaMailSenderImpl sender) {
-					new MailConfig(new MailProperties("", "", null)).applyAuth(sender);
+					applyAuth(sender);
 				}
 				return bean;
 			}
