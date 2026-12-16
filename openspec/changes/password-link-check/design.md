@@ -33,7 +33,7 @@ An unknown token costs one query, a known one two. Accepted: tokens are random a
 Using a deactivated-account link still answers 401 `ACCOUNT_DEACTIVATED`. The check answers 410 for it so a stranger holding a token cannot learn that an account is deactivated. Covered by R29-S4.
 
 ### D6. Properties
-`teachdash.rate-limit.password-link-check.max` (120), `.window` (10m) and `.max-keys` in `application.properties`, as the preview. `application-test.properties` lifts `.max` to 1000000; scenarios that test the limit set their own values with `@TestPropertySource`. `RateLimitFilter` keeps `Map.of`: it has 7 entries now, 9 with this change, 10 after #731 still fits (the limit of `Map.of` is 10).
+`teachdash.rate-limit.password-link-check.max` (120), `.window` (10m) and `.max-keys` in `application.properties`, as the preview. `application-test.properties` lifts `.max` to 1000000; scenarios that test the limit set their own values with `@TestPropertySource`. `RateLimitFilter` keeps `Map.of`: it has 7 entries now, 8 with this change and 10 after #731 as well, which still fits (the limit of `Map.of` is 10).
 
 ### D7. Implementation sketch
 - A request record `PasswordLinkCheckRequest(@NotBlank @Size(max = 64) String token)` with `toString` that hides the token (constitution section 5).
