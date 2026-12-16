@@ -3,8 +3,8 @@
 ## 1. Failing tests
 
 - [ ] 1.1 Add the delivery switch for tests: `teachdash.mail.delivery=response` in `application-test.properties`, and a test base class for `smtp` scenarios (property override, based on `MailTest`, `RecordingMailSender`, `JobRows`, `JobWorker.runDue()`, unique addresses); add a stub only if a test needs a class to compile (it returns 501 and is marked `STUB`); verify compilation and that existing tests still pass
-- [ ] 1.2 Write one test per scenario R16-S1 to R16-S14 with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; R16-S12 in its own class with a blank `MAIL_HOST`; verify `scripts/check-scenario-coverage.sh` passes and each test fails at its THEN step
-- [ ] 1.3 Write one test per scenario R17-S1 to R17-S6; the guard and mode scenarios (R17-S2 to R17-S5) are context-start or binder tests, R17-S6 runs in `smtp` mode; verify each fails at its THEN step (R17-S6 guards existing behaviour and may pass: report it to the reviewer)
+- [ ] 1.2 Write one test per scenario R16-S1 to R16-S15 with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; R16-S12 and R16-S15 in their own class with a blank `MAIL_HOST`; throttle setup by committed `enqueue` calls; verify `scripts/check-scenario-coverage.sh` passes and each test fails at its THEN step
+- [ ] 1.3 Write one test per scenario R17-S1 to R17-S6; the guard and mode scenarios (R17-S2 to R17-S5, including the blank value) are context-start or binder tests, R17-S6 runs in `smtp` mode; verify each fails at its THEN step (R17-S6 guards existing behaviour and may pass: report it to the reviewer)
 - [ ] 1.4 Write the tests for R8-S7 and R8-S8 in `PasswordLinkTest`; verify the coverage script passes. R8-S7 and R8-S8 guard behaviour that already exists and pass at pass 1: report them to the reviewer (precedent `openspec/changes/archive/2026-11-04-enrolment-views/tasks.md` 1.4)
 - [ ] 1.5 Run `./gradlew test`; verify every new test except those named in 1.3 and 1.4 fails at its THEN step and all other tests pass
 
@@ -14,11 +14,11 @@
 
 ## 3. Implementation
 
-- [ ] 3.1 Add `MailDelivery`, `MailDeliveryProperties` and `MailDeliveryGuard` (design D1, D2); `teachdash.mail.delivery=smtp` in `application.properties`; verify R17-S2 to R17-S5 pass
-- [ ] 3.2 Add the four templates `set-password.{en,ru}.txt`, `reset-password.{en,ru}.txt` (design D5) and the mailed path in `PasswordLinkService` and `TeacherAdminService` (design D3); verify R16-S1 to R16-S8 pass
+- [ ] 3.1 Add `MailDelivery`, `MailDeliveryProperties` and `MailDeliveryGuard` (design D1, D2; a blank value is refused); `teachdash.mail.delivery=smtp` in `application.properties`; verify R17-S2 to R17-S5 pass
+- [ ] 3.2 Add the four templates `set-password.{en,ru}.txt`, `reset-password.{en,ru}.txt` (design D5) and the mailed path: `issueMailedLink` in `PasswordLinkService`, and `TeacherAdminService` choosing by mode (`createPasswordlessUser` and the student path stay unchanged; design D3); verify R16-S1 to R16-S8 and R16-S15 pass
 - [ ] 3.3 Add the `smtp` response records and switch the three endpoints by mode (design D4); verify R16-S9 to R16-S14 and R17-S1 and R17-S6 pass
 - [ ] 3.4 Add `TEACHDASH_MAIL_DELIVERY: ${TEACHDASH_MAIL_DELIVERY:-response}` to the backend `environment` of `infra/docker-compose.dev.yml` (design D1); check that `docs/deployment.md` still matches
-- [ ] 3.5 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green, approved tests are unchanged, no `STUB` comment is left and no log line holds a link, token or address
+- [ ] 3.5 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green, approved tests are unchanged, no `STUB` comment is left and this change adds no log line
 
 ## Workflow follow-up
 

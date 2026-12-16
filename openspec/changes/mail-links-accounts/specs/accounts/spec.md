@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
-### Requirement: R16 Teacher account links are mailed in smtp mode
-In `smtp` delivery mode (R17), creating a teacher, reactivating a teacher with no password and an admin's reset link SHALL mail the link to the account's address in `en` or `ru` by `MailLocale` (mail R3), queued in the transaction that stores the link. The response SHALL carry `mailedTo` and no link; no log may hold a link, token or address. A throttled mail (mail R3) answers 429 `RATE_LIMITED` and stores nothing. Only an admin may call these endpoints.
+### Requirement: R16 Admin-issued links are mailed in smtp mode
+In `smtp` delivery mode (R17), creating a teacher, reactivating a teacher with no password and an admin's reset link for any account SHALL mail the link to the account's address in `en` or `ru` by `MailLocale` (mail R3), queued in the transaction that stores the link. The response SHALL carry `mailedTo` and no link. A throttled mail (mail R3) answers 429 `RATE_LIMITED` and stores nothing. Only an admin may call these endpoints. A failed mail job is recovered by a new reset link.
 
 #### Scenario: accounts/R16-S1 Creating a teacher mails a set-password link and returns no link
 - **GIVEN** `smtp` mode, a logged-in admin and a new address "anna.r16s1@example.com"
@@ -63,6 +63,11 @@ In `smtp` delivery mode (R17), creating a teacher, reactivating a teacher with n
 - **WHEN** the admin creates a teacher and the worker runs due jobs
 - **THEN** the response is 201 with `id` and `mailedTo` and no link, the teacher exists, the job is `failed` with `last_error` `MailNotConfiguredException` and its payload erased, and no mail is sent
 
+#### Scenario: accounts/R16-S15 A new reset link recovers a failed mail
+- **GIVEN** `smtp` mode with `MAIL_HOST` blank (`@TestPropertySource`), a logged-in admin and a teacher created by the admin, whose set-password job ended `failed`
+- **WHEN** the admin requests a reset link for the teacher and the worker runs due jobs
+- **THEN** the response is 202 with `mailedTo` and no link, a second `mail.send` job exists for the teacher's address, and the older set-password link is void
+
 #### Scenario: accounts/R16-S13 Teachers and students cannot call the three endpoints
 - **GIVEN** `smtp` mode, a logged-in teacher and a logged-in student
 - **WHEN** each calls `POST /api/admin/teachers`, `POST /api/admin/teachers/{id}/reactivate` and `POST /api/admin/users/{id}/reset-link`
@@ -74,7 +79,7 @@ In `smtp` delivery mode (R17), creating a teacher, reactivating a teacher with n
 - **THEN** all three responses are 401 and no mail is sent
 
 ### Requirement: R17 Delivery mode and the start-up guard
-`teachdash.mail.delivery` SHALL be `smtp` (the default) or `response`. In `response` mode nothing is mailed and the three endpoints return the link as before; student link endpoints return it in every mode. The application MUST refuse to start with `response` when `APP_BASE_URL` starts with `https://` (case-insensitive) and with any other value. Scenarios of other requirements without a mode run in `response` mode.
+`teachdash.mail.delivery` SHALL be `smtp` (the default) or `response`. In `response` mode nothing is mailed and the three endpoints return the link as before; the teacher's own student endpoints (`/api/teachers/...`) return the link in every mode. The application MUST refuse to start with `response` when `APP_BASE_URL` starts with `https://` (case-insensitive) and with any other or a blank value. Scenarios of other requirements without a mode run in `response` mode.
 
 #### Scenario: accounts/R17-S1 Response mode returns the links and mails nothing
 - **GIVEN** `response` mode and a logged-in admin
@@ -96,15 +101,15 @@ In `smtp` delivery mode (R17), creating a teacher, reactivating a teacher with n
 - **WHEN** the application starts with `response` and "http://localhost:5173", and with `smtp` and "https://teachdash.example"
 - **THEN** both starts succeed
 
-#### Scenario: accounts/R17-S5 An unknown mode stops start-up
-- **GIVEN** `teachdash.mail.delivery=mail`
-- **WHEN** the application starts
+#### Scenario: accounts/R17-S5 An unknown or blank mode stops start-up
+- **GIVEN** `teachdash.mail.delivery` set in turn to "mail" and to a blank value
+- **WHEN** the application starts with each
 - **THEN** the start fails
 
-#### Scenario: accounts/R17-S6 Student link endpoints return the link in every mode
+#### Scenario: accounts/R17-S6 The teacher's student endpoints return the link in every mode
 - **GIVEN** `smtp` mode and a logged-in teacher
-- **WHEN** the teacher registers a student with a new email
-- **THEN** the response is 201 with `setPasswordLink`, and no mail is sent
+- **WHEN** the teacher registers a student with a new email and requests a reset link for that student
+- **THEN** the responses are 201 with `setPasswordLink` and 201 with `link`, and no mail is sent
 
 ## MODIFIED Requirements
 
