@@ -1,13 +1,13 @@
 /* The wrapper and its two side margins stay inside the line: at most the line wide with the
-   margins, so the focus ring does not touch the words. It is a shrink-to-fit flex box, so its
+   margins, so the focus ring does not touch the words or the punctuation after the gap. It is a shrink-to-fit flex box, so its
    width is that of the select's intrinsic width (the widest option), and the select, which may
    shrink (min-inline-size 0 on the flex item), is clipped with an ellipsis past the maximum. */
 .wrap {
   position: relative;
   display: inline-flex;
   min-inline-size: var(--answer-width);
-  max-inline-size: calc(100% - 2 * var(--space-adjacent));
-  margin-inline: var(--space-adjacent);
+  max-inline-size: calc(100% - 2 * var(--space-inline));
+  margin-inline: var(--space-inline);
   vertical-align: middle;
 }
 
