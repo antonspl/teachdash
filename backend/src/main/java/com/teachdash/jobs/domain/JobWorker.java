@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,6 +37,7 @@ public class JobWorker {
 	private final Clock clock;
 	private final JsonMapper mapper;
 	private final MeterRegistry meters;
+	private final AtomicInteger rotation = new AtomicInteger();
 
 	public JobWorker(
 			JobRepository jobs,
@@ -74,7 +76,10 @@ public class JobWorker {
 		int unknown = jobs.failUnknownTypes(handlers.types(), now);
 		count("unknown", "failed", unknown);
 		List<ClaimedJob> claimed = new ArrayList<>();
-		for (String type : handlers.types()) {
+		List<String> types = handlers.types().stream().sorted().toList();
+		int start = types.isEmpty() ? 0 : Math.floorMod(rotation.getAndIncrement(), types.size());
+		for (int i = 0; i < types.size(); i++) {
+			String type = types.get((start + i) % types.size());
 			int free = limit - claimed.size();
 			if (free <= 0) {
 				break;
@@ -98,11 +103,25 @@ public class JobWorker {
 			handleFailure(job, run, handler, e);
 			return;
 		}
+		catch (Error e) {
+			log.error("Job {} of type {} failed with {}", job.id(), job.type(), e.getClass().getSimpleName());
+			handleFailure(job, run, handler, e);
+			if (e instanceof VirtualMachineError) {
+				throw e;
+			}
+			return;
+		}
 		boolean stored = jobs.markDone(job.id(), run.token(), clock.instant(), handler.erasePayload());
 		finish(job, "done", stored);
 	}
 
-	private void handleFailure(ClaimedJob job, JobRun run, JobHandler handler, Exception failure) {
+	/** Gives a claimed job back unrun, for example when no thread could take it. */
+	void giveBack(ClaimedJob job) {
+		boolean stored = jobs.release(job.id(), job.lockedUntil());
+		log.warn("Job {} of type {} was given back unrun, stored: {}", job.id(), job.type(), stored);
+	}
+
+	private void handleFailure(ClaimedJob job, JobRun run, JobHandler handler, Throwable failure) {
 		String error = failure.getClass().getSimpleName();
 		Instant now = clock.instant();
 		boolean permanent = failure instanceof PermanentJobFailure || job.attempts() >= job.maxAttempts();

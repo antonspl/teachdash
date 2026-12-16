@@ -121,6 +121,8 @@ public class JobRepository {
 					),
 					picked as (
 					    select j.id from jobs j join eligible e on e.id = j.id
+					    where (j.status = 'queued' and j.run_at <= :now)
+					       or (j.status = 'running' and j.locked_until < :now)
 					    order by e.run_at, j.id
 					    for update of j skip locked
 					)
@@ -199,6 +201,18 @@ public class JobRepository {
 				""")
 				.param("runAt", time(runAt))
 				.param("error", error)
+				.param("id", id)
+				.param("token", time(token))
+				.update() == 1;
+	}
+
+	/** Gives a claimed job back unrun: queued again, the attempt of the claim not counted. */
+	public boolean release(UUID id, Instant token) {
+		return jdbc.sql("""
+				update jobs
+				set status = 'queued', attempts = greatest(attempts - 1, 0), locked_until = null
+				where id = :id and status = 'running' and locked_until = :token
+				""")
 				.param("id", id)
 				.param("token", time(token))
 				.update() == 1;
