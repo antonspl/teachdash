@@ -1,6 +1,6 @@
 ## Context
 
-See proposal.md (Clarifications D1-D14). Items R6 reorders inside one part; this change moves an item to another own part, in the same lesson, another lesson or another course. The `items` row is updated (`part_id`, `position`, `updated_at`), not copied, so the id, `version`, media links and `createdAt` stay. Student data hangs on the item and on the lesson access, so a move to another lesson has to clean it.
+See proposal.md (Clarifications D1-D15). Items R6 reorders inside one part; this change moves an item to another own part, in the same lesson, another lesson or another course. The `items` row is updated (`part_id`, `position`, `updated_at`), not copied, so the id, `version`, media links and `createdAt` stay. Student data hangs on the item and on the lesson access, so a move to another lesson has to clean it.
 
 ## Goals / Non-Goals
 
