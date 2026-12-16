@@ -23,6 +23,9 @@ public record JobProperties(
 		if (threads < 1) {
 			throw new IllegalArgumentException("teachdash.jobs.threads must be at least 1, got " + threads);
 		}
+		if (pollInterval == null || pollInterval.isZero() || pollInterval.isNegative()) {
+			throw new IllegalArgumentException("teachdash.jobs.poll-interval must be positive, got " + pollInterval);
+		}
 		concurrency = concurrency == null ? Map.of() : Map.copyOf(concurrency);
 		concurrencyPerKey = concurrencyPerKey == null ? Map.of() : Map.copyOf(concurrencyPerKey);
 		lease = lease == null ? Map.of() : Map.copyOf(lease);

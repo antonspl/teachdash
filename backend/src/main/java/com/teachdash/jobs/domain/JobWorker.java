@@ -59,7 +59,12 @@ public class JobWorker {
 		List<ClaimedJob> batch = claim(properties.threads());
 		while (!batch.isEmpty()) {
 			for (ClaimedJob job : batch) {
-				execute(job);
+				try {
+					execute(job);
+				}
+				catch (RuntimeException e) {
+					log.error("Job of type {} could not be finished: {}", job.type(), e.getClass().getSimpleName());
+				}
 			}
 			batch = claim(properties.threads());
 		}
@@ -84,8 +89,15 @@ public class JobWorker {
 			if (free <= 0) {
 				break;
 			}
-			ClaimResult result = jobs.claim(type, free, properties.typeLimit(type), properties.keyLimit(type),
-					properties.leaseOf(type), handlers.find(type).erasePayload(), now);
+			ClaimResult result;
+			try {
+				result = jobs.claim(type, free, properties.typeLimit(type), properties.keyLimit(type),
+						properties.leaseOf(type), handlers.find(type).erasePayload(), now);
+			}
+			catch (RuntimeException e) {
+				log.error("Claiming jobs of type {} failed: {}", type, e.getClass().getSimpleName());
+				continue;
+			}
 			count(type, "failed", result.leaseExpired());
 			claimed.addAll(result.claimed());
 		}

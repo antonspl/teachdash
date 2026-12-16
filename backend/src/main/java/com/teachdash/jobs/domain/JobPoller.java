@@ -49,7 +49,8 @@ class JobPoller {
 				runnable -> new Thread(runnable, "job-worker-" + threadNumber.incrementAndGet()));
 	}
 
-	@Scheduled(fixedDelayString = "${teachdash.jobs.poll-interval:1s}")
+	// The bean name is the one @EnableConfigurationProperties gives, so the validated value is used.
+	@Scheduled(fixedDelayString = "#{@'teachdash.jobs-com.teachdash.jobs.domain.JobProperties'.pollInterval().toMillis()}")
 	void poll() {
 		runHousekeepingWhenDue();
 		try {
@@ -59,11 +60,20 @@ class JobPoller {
 			}
 			List<ClaimedJob> claimed = worker.claim(free);
 			for (ClaimedJob job : claimed) {
-				submit(job);
+				submitSafely(job);
 			}
 		}
 		catch (RuntimeException e) {
 			log.error("Job polling failed: {}", e.getClass().getSimpleName());
+		}
+	}
+
+	private void submitSafely(ClaimedJob job) {
+		try {
+			submit(job);
+		}
+		catch (RuntimeException e) {
+			log.error("Job of type {} could not be submitted: {}", job.type(), e.getClass().getSimpleName());
 		}
 	}
 
