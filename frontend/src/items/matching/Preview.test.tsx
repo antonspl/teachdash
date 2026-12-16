@@ -18,11 +18,10 @@ import { ITEM_TYPES, ItemTypesContext } from '../registry'
 import { matchingEntry } from './entry'
 
 // The preview of a matching item in the editor (web-item-matching R4-S1 and R4-S2) and the
-// keyboard order of R3-S8, over a test registry that holds the entry (it joins `ITEM_TYPES` in a
-// later slice), with the backend answered by `fetch` stubs.
+// keyboard order of R3-S8, over the application's registry, with the backend answered by `fetch` stubs.
 
 const fetchMock = vi.fn()
-const registry = [...ITEM_TYPES, matchingEntry]
+const registry = ITEM_TYPES
 
 beforeEach(async () => {
   await i18next.changeLanguage('en')

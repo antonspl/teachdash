@@ -7,7 +7,7 @@ import { matchingEntry, type MatchingContent } from './entry'
 import { shuffledRights } from './shuffle'
 
 // The matching entry and its View (web-item-matching R1-S1, R3-S1 to R3-S5, R3-S8 and R4-S3)
-// over a test registry: the entry joins `ITEM_TYPES` in a later slice. The look and the
+// over the application's registry. The look and the
 // layout of R3-S6 and R3-S7 are computed styles, which are in `e2e/itemMatching.spec.ts`.
 
 beforeEach(async () => {
@@ -21,7 +21,7 @@ afterEach(async () => {
 })
 
 const View = matchingEntry.View
-const registry = [...ITEM_TYPES, matchingEntry]
+const registry = ITEM_TYPES
 
 test.each([
   {
