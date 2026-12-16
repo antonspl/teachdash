@@ -42,8 +42,8 @@ This is a frontend-only change: no "Failing tests" section and no test review ta
 
 ## 7. Shots, live check, review
 
-- [ ] 7.1 Capture the shot list of design.md "UI design" in `frontend/screenshots/ui-item-matching/` by `.agents/zshots.md`, including the before crop of the picker from `main` (C12); C3 and C13 are 360x800 shots (`phone-chrome` viewport), the rest 1280x800.
-- [ ] 7.2 Write the live-check content for L1 to L13 of design.md for the PR block (not carried out in an unattended run: `.agents/reports/ui-item-matching/live-check.md`); run the bug hunt (`.agents/reports/bug-hunt/ui-item-matching-1.md`).
+- [x] 7.1 Capture the shot list of design.md "UI design" in `frontend/screenshots/ui-item-matching/` by `.agents/zshots.md`, including the before crop of the picker from `main` (C12); C3 and C13 are 360x800 shots (`phone-chrome` viewport), the rest 1280x800.
+- [x] 7.2 Write the live-check content for L1 to L13 of design.md for the PR block (not carried out in an unattended run: `.agents/reports/ui-item-matching/live-check.md`); run the bug hunt (`.agents/reports/bug-hunt/ui-item-matching-1.md`).
 - [ ] 7.3 Run the code review gate with `code-gate-reviewer` and `visual-reviewer` together (the review range, the screenshot folder and the live-check plan); a fresh `reviewer` checks the diff of the existing tests named in design.md against their scenarios (no assertion dropped, no THEN weakened).
 
 ## Workflow follow-up
