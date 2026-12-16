@@ -1,0 +1,30 @@
+## Context
+
+See proposal.md (Clarifications D1-D10). Items R6 reorders inside one part; this change moves an item to another own part, in the same lesson, another lesson or another course. The `items` row is updated (`part_id`, `position`, `updated_at`), not copied, so the id, `version`, media links and `createdAt` stay. Student data hangs on the item and on the lesson access, so a move to another lesson has to clean it.
+
+## Goals / Non-Goals
+
+- Goals: one transaction for the move; no answer left with a wrong course or access; no deadlock with answer submits, deletes and other moves; the existing error vocabulary.
+- Non-goals: the frontend, a new delete-impact endpoint, whole-part or whole-lesson moves.
+
+## Decisions
+
+1. **Route and DTO (D4, D7).** `POST .../items/{itemId}/move` in the items controller. The existing `MoveItemRequest` is the R6 DTO, so the move has a new DTO (a name that does not clash, for example `MoveItemToPartRequest`). The three body ids are `@NotBlank @CanonicalUuid String`, as `CopyLessonRequest`; `position` has the R6 type handling (`BigInteger` through `StrictIntegerJsonConfig`) but is optional: absent or null is the end. One validation rule per field.
+2. **Order of checks (D5, D6).** 403, 401, malformed path id 404, input 400, then the lookups: the source chain and the target chain, each scoped to the caller (a target lesson not in the target course, or a target part not in the target lesson, is the same 404 body as unknown or foreign). Then same part 400 `VALIDATION_FAILED` at `targetPartId`, then `LANGUAGE_PAIR_MISMATCH` (`LessonRepository`'s language pair check, as content-copy R2), then `ITEM_LIMIT_REACHED` from `teachdash.items.max-per-part`. The field error code for the same-part refusal is not fixed by the issue: the scenario asserts the field only.
+3. **Position (D7, D8).** Clamped in the service to 1..(target count + 1) after the target part is locked. The source closes the gap and the target shifts through the R6 repository queries (`shiftRange`); a move inside one lesson to another part works the same. The item row gets `part_id`, `position` and a new `updated_at`; shifted items are not touched. The deferred unique `(part_id, position)` makes the in-place update safe (researcher-2).
+4. **Lock order (D9).** In one transaction: the teacher row, the source and target courses in id order, the source and target lessons in id order, the source and target parts in id order (`ItemRepository.lockPart`, which also checks the lesson). Equal ids are locked once. On a move to another lesson, the answer cleanup then takes the locks of the answer-submit order (assignment, access, item; see the comment in `LessonService.delete`) before the item row is updated: a submit holds the assignment and access and then reads the item, so the move waits for a running submit and a later submit finds the item in another lesson (404). Within the cleanup: delete the answer media links of the item before the answer rows (`media_id` is restrict), delete the answer rows by item id (all students, any lesson access state), delete `homework_items` by item id (the trigger `homework_items_empty` deletes a homework left empty), and register the media files for deletion after commit through `AnswerMediaService`. A race test (items R11-S7) proves a submit racing a cross-lesson move.
+5. **Live focus (D1).** In the same transaction `live_sessions.focus_item_id` is set to null where it equals the moved item, keeping the followed part and the state's `updatedAt` (live-lesson R7-S10). After commit, `state-changed` is sent as for a deleted focus item. On a move to another lesson, `LessonContentDeleted(sourceLessonId)` is published as the item delete does, so the live drafts of the item are dropped. live-lesson R7 is not modified: the behaviour is specified in items R11.
+6. **Homework (D2).** The removal is by item id over all homework, regardless of status, as an item delete. `homework` R2 is modified in its text and gets S11 and S12; S1-S10 are copied from main unchanged, so the later change #427 merges without a conflict in the scenarios.
+7. **Delete-impact (D3).** `GET .../items/{itemId}/delete-impact` stays as is; the UI shows it before a move. Closed-lesson answers are deleted and not counted, as the issue accepts.
+8. **Flyway migrations added: none (D10).** The schema already allows the update; the cascades and the trigger do the homework work.
+9. **No new dependency (constitution section 7).** No new error code either: the refusals use `NOT_FOUND`, `VALIDATION_FAILED`, `LANGUAGE_PAIR_MISMATCH` and `ITEM_LIMIT_REACHED`.
+10. **Observability (constitution section 5).** The move is logged at INFO with ids only (teacher, item, source and target part, and the number of answers and homework rows removed), never answer content or media names.
+11. **Multiple teachers (section 8).** Every lookup is scoped to the caller at the course, lesson, part and item level, source and target; answer, homework and media rows are removed only for the moved item; scenarios R10-S6, R10-S7 and R11-S8 test another teacher's access.
+12. **Languages (section 9) and Russia and the EU (section 10).** The move does not interpret the item text; en and ru content is moved byte for byte (R10-S1, R10-S2). The same-language-pair rule is the only per-course rule. No external service is involved.
+13. **Tests.** Pass-1 tests follow the style of `MoveItemTest` (R6) with `[items/R10-S1]` style display names. Engineer preferences: minimal code comments, record fields on separate lines, no tests that only prove a migration.
+
+## Risks / Trade-offs
+
+- [A move to another lesson silently loses students' answers] -> The UI shows the delete-impact first; the rule is in the issue. Closed-lesson answers are not in that count (accepted).
+- [Lock order mistakes deadlock with submits] -> One documented order and the race test R11-S7.
+- [Clearing the live focus on a same-lesson move may surprise a teacher mid-lesson] -> Easiest to undo (D1); the followed part is kept.
