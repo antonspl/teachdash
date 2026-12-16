@@ -11,6 +11,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -30,11 +32,17 @@ import com.teachdash.parts.persistence.PartRepository;
 @Service
 public class ItemService {
 
+	private static final Logger log = LoggerFactory.getLogger(ItemService.class);
+
 	private final UserRepository users;
 
 	private final PartRepository parts;
 
 	private final LessonRepository lessons;
+
+	private final ItemAnswerCleanup answerCleanup;
+
+	private final ItemLiveFocus liveFocus;
 
 	private final ItemRepository items;
 
@@ -54,6 +62,8 @@ public class ItemService {
 			UserRepository users,
 			PartRepository parts,
 			LessonRepository lessons,
+			ItemAnswerCleanup answerCleanup,
+			ItemLiveFocus liveFocus,
 			ItemRepository items,
 			ItemTypeRegistry registry,
 			ItemPayloadValidator validator,
@@ -64,6 +74,8 @@ public class ItemService {
 		this.users = users;
 		this.parts = parts;
 		this.lessons = lessons;
+		this.answerCleanup = answerCleanup;
+		this.liveFocus = liveFocus;
 		this.items = items;
 		this.registry = registry;
 		this.validator = validator;
@@ -146,10 +158,18 @@ public class ItemService {
 		}
 		BigInteger end = BigInteger.valueOf(targetCount + 1L);
 		int position = requested == null ? targetCount + 1 : requested.max(BigInteger.ONE).min(end).intValueExact();
+		ItemAnswerCleanup.Removed removed = source.lessonId().equals(target.lessonId())
+				? new ItemAnswerCleanup.Removed(0, 0)
+				: answerCleanup.removeAllOfItem(source.courseId(), source.lessonId(), itemId);
+		liveFocus.clear(itemId);
 		items.closeGap(source.partId(), teacherId, old);
 		items.shiftRange(target.partId(), teacherId, position, targetCount, 1);
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
-		return items.setPart(itemId, target.partId(), teacherId, position, now);
+		Item moved = items.setPart(itemId, target.partId(), teacherId, position, now);
+		events.publishEvent(new LessonContentDeleted(source.lessonId()));
+		log.info("Item moved: teacher={} item={} from part={} to part={} answers removed={} homework rows removed={}",
+				teacherId, itemId, source.partId(), target.partId(), removed.answers(), removed.homeworkItems());
+		return moved;
 	}
 
 	/** Courses, lessons and parts are locked each in id order, equal ids once, so opposite moves cannot deadlock. */

@@ -177,6 +177,47 @@ public class AnswerRepository {
 				.list();
 	}
 
+	public List<UUID> findStudentIdsWithAnswer(UUID itemId) {
+		return jdbc.sql("select student_id from answers where item_id = :itemId order by student_id")
+				.param("itemId", itemId)
+				.query(UUID.class)
+				.list();
+	}
+
+	public void lockAssignments(UUID courseId, List<UUID> studentIds) {
+		jdbc.sql("""
+				select student_id
+				from course_assignments
+				where course_id = :courseId and student_id = any(:studentIds)
+				order by student_id
+				for key share
+				""")
+				.param("courseId", courseId)
+				.param("studentIds", studentIds.toArray(UUID[]::new))
+				.query(UUID.class)
+				.list();
+	}
+
+	public void lockAccess(UUID lessonId, List<UUID> studentIds) {
+		jdbc.sql("""
+				select student_id
+				from lesson_access
+				where lesson_id = :lessonId and student_id = any(:studentIds)
+				order by student_id
+				for share
+				""")
+				.param("lessonId", lessonId)
+				.param("studentIds", studentIds.toArray(UUID[]::new))
+				.query(UUID.class)
+				.list();
+	}
+
+	public int deleteByItem(UUID itemId) {
+		return jdbc.sql("delete from answers where item_id = :itemId")
+				.param("itemId", itemId)
+				.update();
+	}
+
 	public int deleteByStudentAndItem(UUID studentId, UUID itemId) {
 		return jdbc.sql("delete from answers where student_id = :studentId and item_id = :itemId")
 				.param("studentId", studentId)

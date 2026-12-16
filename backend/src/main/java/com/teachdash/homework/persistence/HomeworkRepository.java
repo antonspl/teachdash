@@ -529,4 +529,10 @@ public class HomeworkRepository {
 	private static Instant instant(Timestamp timestamp) {
 		return timestamp == null ? null : timestamp.toInstant();
 	}
+
+	public int deleteItemRows(UUID itemId) {
+		return jdbc.sql("delete from homework_items where item_id = :itemId")
+				.param("itemId", itemId)
+				.update();
+	}
 }
