@@ -33,6 +33,8 @@ class JobQueueGuardTest extends JobTest {
 		assertThrows(IllegalTransactionStateException.class, () -> queue.enqueue("echo", Map.of("a", 1), runAt));
 		assertThrows(IllegalTransactionStateException.class,
 				() -> queue.enqueue("echo", Map.of("a", 1), runAt, "key"));
+		assertThrows(IllegalTransactionStateException.class,
+				() -> queue.enqueue("echo", json("{\"a\":1}"), runAt, "key"));
 		assertEquals(0, rows.count());
 	}
 
