@@ -644,7 +644,7 @@ Each part SHALL offer the quiet button "Add item", opening the type picker: a po
 - **GIVEN** the lesson page at 80rem and wider, "Add item" of a part high enough in the viewport that the panel fits below its top edge
 - **WHEN** the teacher presses "Add item"
 - **THEN** the button has `aria-expanded="true"`, and a panel named "Item type" opens with its left edge one `--space-adjacent` right of the button and its top edge level with the button's top edge, over the editor pane, with the overlay shadow
-- **AND** it holds two groups in this order: the muted group label "Material" (Russian «Материал») over a list with the entry "Theory" (600) and the muted line "Explanation or text to read.", and the group label "Gaps" («Пропуски») over a list with the entry "Gap fill" (600) and the muted line "The student types the missing words." (Russian «Теория», «Объяснение или текст для чтения.» and «Пропуски», «Ученик вписывает пропущенные слова.»), each entry a native button with its type icon, and no label for a group with no registered type (R2-S30)
+- **AND** it holds two groups in this order: the muted group label "Material" (Russian «Материал») over a list with the entry "Theory" (600) and the muted line "Explanation or text to read.", and the group label "Gaps" («Пропуски») over a list with the entries "Gap fill" (600) and "List choice" (600) in that order, each with its muted line, "The student types the missing words." and "The student picks the word for each gap from a list." (Russian «Теория», «Объяснение или текст для чтения.», «Пропуски», «Ученик вписывает пропущенные слова.», «Выбор из списка» and «Ученик выбирает слово для каждого пропуска из списка.»), each entry a native button with its type icon, and no label for a group with no registered type (R2-S30)
 - **AND** focus is on that first entry, shown with the inset focus ring
 
 #### Scenario: web-content-items/R2-S3 The popover flips up when there is no room below
@@ -653,9 +653,9 @@ Each part SHALL offer the quiet button "Add item", opening the type picker: a po
 - **THEN** the panel's bottom edge is level with the button's bottom edge, its left edge is as in R2-S2, and the panel is inside the viewport with the viewport inset `--space-inline` kept
 
 #### Scenario: web-content-items/R2-S4 A panel taller than the viewport scrolls inside
-- **GIVEN** the placement function for the popover, given a panel height greater than the viewport height minus twice the viewport inset (the two-entry panel with its two group labels is about 180 CSS px, so a browser reaches this only with a viewport under about 195px)
+- **GIVEN** the placement function for the popover, given a panel height greater than the viewport height minus twice the viewport inset (the real panel with its three entries and two group labels is taller than one with two, so a browser reaches this only with a viewport shorter than the panel plus twice the inset)
 - **WHEN** it places the panel
-- **THEN** the panel's height is limited to the viewport height minus twice the viewport inset with an inner scroll (`overflow-y: auto`, `overscroll-behavior: contain`), and its top edge is held inside the viewport (proven by a unit test of `placePicker`, as R2-S5: the state is unreachable with two entries)
+- **THEN** the panel's height is limited to the viewport height minus twice the viewport inset with an inner scroll (`overflow-y: auto`, `overscroll-behavior: contain`), and its top edge is held inside the viewport (proven by a unit test of `placePicker`, as R2-S5: the state is unreachable in a usable window with three entries)
 
 #### Scenario: web-content-items/R2-S5 A panel that would pass the right edge is clamped
 - **GIVEN** the placement function for the popover, given an anchor rectangle, the panel size and a viewport width in which the panel placed right of the anchor would end past the viewport's right edge minus the inset
@@ -680,7 +680,7 @@ Each part SHALL offer the quiet button "Add item", opening the type picker: a po
 - **THEN** the panel closes, `aria-expanded` is `false`, and focus is on "Add item", in both runs
 
 #### Scenario: web-content-items/R2-S9 Tab out of the picker closes it
-- **GIVEN** the picker open with focus on its last entry, "Gap fill", in the first run, and on its first entry, "Theory", in the second
+- **GIVEN** the picker open with focus on its last entry, "List choice", in the first run, and on its first entry, "Theory", in the second
 - **WHEN** the teacher presses Tab in the first run, and Shift+Tab in the second
 - **THEN** the panel closes and focus continues from where the key leads (the next control after the panel, and "Add item" for Shift+Tab), never to `<body>`
 
@@ -740,19 +740,19 @@ Each part SHALL offer the quiet button "Add item", opening the type picker: a po
 #### Scenario: web-content-items/R2-S19 The picker in Russian and on a phone fits
 - **GIVEN** the UI language `ru` at 360 CSS px, and in a second run at 80rem and wider
 - **WHEN** the teacher opens the picker
-- **THEN** "Add item" reads «Добавить элемент», the panel is named «Тип элемента», and the group labels read «Материал» and «Пропуски» and the entries show «Теория» with «Объяснение или текст для чтения.» and «Пропуски» with «Ученик вписывает пропущенные слова.» without clipping or horizontal scroll
+- **THEN** "Add item" reads «Добавить элемент», the panel is named «Тип элемента», and the group labels read «Материал» and «Пропуски» and the entries show «Теория» with «Объяснение или текст для чтения.», «Пропуски» with «Ученик вписывает пропущенные слова.» and «Выбор из списка» with «Ученик выбирает слово для каждого пропуска из списка.» without clipping or horizontal scroll
 - **AND** the banner of R2-S16 and R2-S17 wraps inside the panel
 
 #### Scenario: web-content-items/R2-S20 Keyboard order around the picker
 - **GIVEN** the lesson page at 80rem and wider with focus on the last row of a part
 - **WHEN** the teacher presses Tab, then Enter, then Tab, and so on
-- **THEN** focus goes to "Add item", Enter opens the picker with focus on its first entry, "Theory" (the panel follows the button in the DOM), the next Tab moves to "Gap fill" with the panel still open, and the Tab after it, from the last entry, closes the panel and moves on to the next control after the panel: the next part's first row when its head is hidden (web-content-structure/R9-S33), its "Delete" when the head is revealed, and "Add part" after the last part
+- **THEN** focus goes to "Add item", Enter opens the picker with focus on its first entry, "Theory" (the panel follows the button in the DOM), the next Tab moves to "Gap fill" and the one after it to "List choice" with the panel still open, and the Tab after that, from the last entry, closes the panel and moves on to the next control after the panel: the next part's first row when its head is hidden (web-content-structure/R9-S33), its "Delete" when the head is revealed, and "Add part" after the last part
 - **AND** no key handler other than Escape exists on the entries: Enter and Space activate the native button
 
 #### Scenario: web-content-items/R2-S21 A panel that fits neither below nor above is clamped to the top inset
 - **GIVEN** the placement function for the popover, given an anchor in the middle of a 200 CSS px high viewport and a panel 150 CSS px high
 - **WHEN** it places the panel
-- **THEN** the panel is flipped up and its top edge is then held at the viewport inset `--space-inline`, so it is inside the viewport (proven by a unit test of `placePicker` with the sizes given; the real panel with two entries and two group labels is about 180 CSS px)
+- **THEN** the panel is flipped up and its top edge is then held at the viewport inset `--space-inline`, so it is inside the viewport (proven by a unit test of `placePicker` with the sizes given; the real panel with three entries and two group labels reaches this state only on a viewport of a few hundred CSS px or less)
 
 #### Scenario: web-content-items/R2-S22 The popover follows its button while the page scrolls
 - **GIVEN** the popover open at 80rem and wider with "Add item" still in view
@@ -1008,13 +1008,13 @@ The editor head SHALL hold the word buttons "Up", "Down" and "Delete". "Up" and 
 
 ### Requirement: R7 Item type registry, editor contract and the Theory editor
 
-The client SHALL keep a registry of item types, one entry per type with `code`, names, icon, `initialPayload(lang)` (or `null` and then `draftPayload(lang)`, sent only by the first Save), `outlineText`, `Editor`, `project`, `View`, an optional `answerBody` and, for answerable types, `AnswerResult`. An `Editor` may register a check that stops Save with payload errors. A payload error shown by fewer controls than keys also shows the footer banner. Theory and gap fill are the entries.
+The client SHALL keep a registry of item types, one entry per type with `code`, names, icon, `initialPayload(lang)` (or `null` and then `draftPayload(lang)`, sent only by the first Save), `outlineText`, `Editor`, `project`, `View`, an optional `answerBody` and, for answerable types, `AnswerResult`. An `Editor` may register a check that stops Save with payload errors. A payload error shown by fewer controls than keys also shows the footer banner. The entries are Theory, gap fill and List choice.
 
 #### Scenario: web-content-items/R7-S1 The picker lists the registered types
 - **GIVEN** the picker rendered with a test registry of two entries, "Stub A" and "Stub B" in that order, whose codes are in no catalogue group, each with an icon, a full name and a description (a component test), and in a second run the application's registry
 - **WHEN** the teacher opens the picker, and in the first run picks "Stub B"
 - **THEN** the first run shows two entries in the registry's order under no group label (R7-S17), each with its icon, its full name and its description, and the pick sends one `POST` whose `type` is the entry's `code` and whose `payload` is the entry's `initialPayload(lang)` called with the content language (R1-S22)
-- **AND** in the second run the picker holds the group "Material" with the entry "Theory" and the group "Gaps" with the entry "Gap fill", as web-content-items/R2-S2 says
+- **AND** in the second run the picker holds the group "Material" with the entry "Theory" and the group "Gaps" with the entries "Gap fill" and "List choice", as web-content-items/R2-S2 says
 
 #### Scenario: web-content-items/R7-S2 A row takes its icon, short name and outline text from the entry
 - **GIVEN** a part holding an item of the type `stub`, with a test registry entry `stub` whose icon is the Theory type icon, whose short name is "Stub" and whose `outlineText` returns "3 gaps" for the item's payload (a component test), and a theory item whose text is "\n\nFirst line\nSecond line"
@@ -1902,9 +1902,9 @@ The client SHALL keep one catalogue of the 19 item types in the picker's order, 
 
 #### Scenario: web-content-items/R12-S6 The registry entries take their parts from the catalogue
 - **GIVEN** the application's registry (a unit test), the UI language `en` and in a second run `ru`
-- **WHEN** the entries of `theory` and `gap-fill` are read
-- **THEN** each entry's name keys, description key and icon are the catalogue's for its code, so the full name, short name and description are the texts of R12-S3 and R12-S4 ("Theory", "Theory", "Explanation or text to read."; "Gap fill", "Gaps", "The student types the missing words.")
-- **AND** the keys of Theory and Gap fill stay `items.types.theory.*` and `items.types.gapFill.*`
+- **WHEN** the entries of `theory`, `gap-fill` and `dropdown` are read
+- **THEN** each entry's name keys, description key and icon are the catalogue's for its code, so the full name, short name and description are the texts of R12-S3 and R12-S4 ("Theory", "Theory", "Explanation or text to read."; "Gap fill", "Gaps", "The student types the missing words."; "List choice", "List", "The student picks the word for each gap from a list.")
+- **AND** the keys of Theory and Gap fill stay `items.types.theory.*` and `items.types.gapFill.*`, and those of the list choice are `items.types.dropdown.*`
 
 #### Scenario: web-content-items/R12-S7 The picker shows the group names in both languages
 - **GIVEN** the picker with an entry for a type of each of the five groups (a component test), in an English UI and in a second run in Russian
@@ -1923,7 +1923,7 @@ The client SHALL keep one catalogue of the 19 item types in the picker's order, 
 - **WHEN** the teacher opens the picker
 - **THEN** the first run shows "Material" with "Theory" and "Gaps" with "Gap fill"
 - **AND** the second run shows "Video" in "Material" after "Theory", with its catalogue description, its icon and no other change: no group, label, string or order was edited for it
-- **AND** the application's registry holds the entries of `theory` and `gap-fill` only, so no test entry reaches the production picker
+- **AND** the application's registry holds the entries of `theory`, `gap-fill` and `dropdown` only, so no test entry reaches the production picker
 
 ### Requirement: R13 Short names, full names and group labels fit at 360 px and wider in both languages
 
@@ -1952,8 +1952,8 @@ Every type's short name SHALL fit on one line in the type column of an outline r
 #### Scenario: web-content-items/R13-S4 The test-only setup does not reach production
 - **GIVEN** the production registry, the sources under `frontend/src` and the built application (`frontend/dist` after `npm run build`)
 - **WHEN** the registry's codes are listed, the imports of `frontend/src` are read and `dist` is searched for the marker string of the fixture registry
-- **THEN** the codes are `theory` and `gap-fill` only, and no file under `frontend/src` imports from `frontend/e2e/` (a unit test)
-- **AND** the search of `dist` finds no marker (a grep step run after the build), so the fixtures that register the other 17 types, which live under `frontend/e2e/`, are not part of the application bundle
+- **THEN** the codes are `theory`, `gap-fill` and `dropdown` only, and no file under `frontend/src` imports from `frontend/e2e/` (a unit test)
+- **AND** the search of `dist` finds no marker (a grep step run after the build), so the fixtures that register the other 16 types, which live under `frontend/e2e/`, are not part of the application bundle
 
 #### Scenario: web-content-items/R13-S5 Every full name wraps in the editor head
 - **GIVEN** the editor head of a title-less item of each of the 19 types, mounted through the same test-only setup (a stub editor), in `en` and in `ru`, at 360 CSS px and at 1280 CSS px (a browser test)
