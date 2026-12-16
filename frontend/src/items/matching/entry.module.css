@@ -1,0 +1,155 @@
+/* The matching view in the preview box, on the lesson preview page and on the student page
+   (web-item-matching R3). The root is a size container: the lists stack under about 28rem of
+   its own width and stand side by side from it, whatever the screen is (D6). */
+.view {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-group);
+  min-inline-size: 0;
+}
+
+/* The static instruction line: muted, small, never a live region. */
+.hint {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+  color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+
+/* The line shown for a content with no item (as the Theory view's). */
+.empty {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-base);
+  line-height: var(--line-height);
+  text-wrap: pretty;
+}
+
+/* Stacked: one column, the heading of each list tells them apart. */
+.lists {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-block);
+}
+
+@container (min-width: 28rem) {
+  .lists {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-section);
+  }
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-inline);
+  min-inline-size: 0;
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-height-small);
+  color: var(--color-text-muted);
+}
+
+/* The items are `--space-inline` apart: more than the focus ring's offset and width together,
+   so the ring of one never reaches the next. */
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-inline);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.items > li {
+  min-inline-size: 0;
+}
+
+/* An item: a full-width native button, text start-aligned and wrapping anywhere. */
+.item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-inline);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--control-height);
+  padding: var(--space-group);
+  font-family: var(--font-body);
+  font-size: var(--text-reading);
+  font-weight: var(--weight-regular);
+  line-height: var(--line-height);
+  text-align: start;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-control-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color var(--duration-fast),
+    border-color var(--duration-fast);
+}
+
+@media (hover: hover) {
+  .item:not([aria-pressed='true']):hover {
+    border-color: var(--color-text-muted);
+  }
+}
+
+/* The pending pick: the accent fill and a strong accent edge, not the 3px bar (D10); the
+   strong edge takes one border width from the padding, so the text does not move. The
+   pressed state is also the attribute, so the look is never colour alone. */
+.item[aria-pressed='true'] {
+  padding: calc(
+    var(--space-group) - var(--border-width-strong) + var(--border-width)
+  );
+  background: var(--color-accent-subtle);
+  border-width: var(--border-width-strong);
+  border-color: var(--color-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item {
+    transition: none;
+  }
+}
+
+.label {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+/* The pair number: a neutral chip, tabular figures, as wide as an icon at least. */
+.badge {
+  flex: none;
+  box-sizing: border-box;
+  min-inline-size: var(--icon-size);
+  padding-inline: var(--space-adjacent);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-height-small);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--color-neutral-text);
+  background: var(--color-neutral-background);
+  border-radius: var(--radius);
+}
+
+/* ", pair n" in a paired item's name, for assistive technology only. */
+.hidden {
+  position: absolute;
+  width: var(--size-visually-hidden);
+  height: var(--size-visually-hidden);
+  margin: calc(var(--size-visually-hidden) * -1);
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
