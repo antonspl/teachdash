@@ -15,14 +15,13 @@ import en from '../../i18n/en.json'
 import ru from '../../i18n/ru.json'
 import { setWide } from '../../test-viewport'
 import { ITEM_TYPES, ItemTypesContext } from '../registry'
-import { testEntry } from './entry'
 
 // The preview of a test item in the editor (web-item-test R4-S1 and R4-S2), the keyboard order
-// of R3-S7 and the lesson preview page of R3-S3, over a test registry (the entry is registered
-// by a later slice), with the backend answered by `fetch` stubs.
+// of R3-S7 and the lesson preview page of R3-S3, over the application's registry, with the
+// backend answered by `fetch` stubs.
 
 const fetchMock = vi.fn()
-const registry = [...ITEM_TYPES.filter((e) => e.code !== 'test'), testEntry]
+const registry = ITEM_TYPES
 
 // jsdom has no layout: the menu's placement would find its opener off screen.
 vi.mock('../../ui/overlayPosition', async (importActual) => ({

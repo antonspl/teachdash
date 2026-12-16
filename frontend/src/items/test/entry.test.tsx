@@ -6,7 +6,7 @@ import { ITEM_TYPES } from '../registry'
 import { testEntry, type TestContent } from './entry'
 
 // The test entry and its View (web-item-test R1-S1, R3-S1, R3-S2, R3-S4, R3-S8 and R4-S3) over
-// a test registry: the application's registry gets the entry in a later slice. The look and
+// the application's registry (`ITEM_TYPES`). The look and
 // the layout of R3-S5 and R3-S6 are computed styles, which are in `e2e/itemTest.spec.ts`.
 
 beforeEach(async () => {
@@ -20,7 +20,7 @@ afterEach(async () => {
 })
 
 const View = testEntry.View
-const registry = [...ITEM_TYPES.filter((e) => e.code !== 'test'), testEntry]
+const registry = ITEM_TYPES
 
 const content = (
   ...questions: {
@@ -185,7 +185,7 @@ test('[web-item-test/R3-S1] The View shows a fieldset per question with the lege
     ['red', 'dog', 'blue'],
     ['hi', 'bye'],
   ])
-  expect(container.querySelector('[onkeydown],[tabindex]')).toBeNull()
+  expect(container.querySelector('[tabindex]')).toBeNull()
 
   // and the DOM holds no `correct` flag, no data attribute and no live region
   expect(container.innerHTML).not.toMatch(/correct|data-/i)
@@ -577,6 +577,7 @@ test.each([
 
 test('[web-item-test/R4-S3] outlineText is never clamped or ended with an ellipsis', () => {
   const long = 'word '.repeat(200).trim()
-  expect(testEntry.outlineText(stored({ text: long }) as never)).toBe(long)
-  expect(long.endsWith('…')).toBe(false)
+  const outline = testEntry.outlineText(stored({ text: long }) as never)
+  expect(outline).toBe(long)
+  expect(outline.endsWith('…')).toBe(false)
 })
