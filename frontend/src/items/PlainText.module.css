@@ -1,0 +1,4 @@
+/* A text of the teacher's: it wraps anywhere, so a long word never widens its box. */
+.text {
+  overflow-wrap: anywhere;
+}

@@ -24,6 +24,8 @@ export type TextInputProps = {
   inputRef?: Ref<HTMLInputElement>
   // The language of the typed text when it is content, not UI (an item title).
   lang?: string
+  // Drops the bottom margin, for a field whose parent spaces it with a gap.
+  flush?: boolean
 }
 
 export function TextInput({
@@ -42,11 +44,12 @@ export function TextInput({
   adornment,
   inputRef,
   lang,
+  flush,
 }: TextInputProps) {
   const id = useId()
   const errorId = `${id}-error`
   return (
-    <div className={styles.field}>
+    <div className={flush ? `${styles.field} ${styles.flush}` : styles.field}>
       <label htmlFor={id} className={styles.label}>
         {label}
       </label>

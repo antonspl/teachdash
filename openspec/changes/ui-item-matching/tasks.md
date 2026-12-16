@@ -4,11 +4,11 @@ This is a frontend-only change: no "Failing tests" section and no test review ta
 
 ## 1. Shared parts, the shuffle helper, the limits and the coverage script
 
-- [ ] 1.1 Add `web-item-matching` to `FRONTEND_CAPABILITIES` in `scripts/check-scenario-coverage.sh`.
-- [ ] 1.2 `frontend/src/ui/TextInput.tsx` gets the optional prop `flush` that applies the existing `.flush` class of `Field.module.css` (design.md decision 3); the output of every existing caller is unchanged (the existing `TextInput`, login, profile and item-form tests pass unchanged). Vitest component test of the prop.
-- [ ] 1.3 The shared plain-text component under `frontend/src/items/` (design.md decision 8, D9): the string as text and never as markup, the content `lang` on its element, `overflow-wrap: anywhere`; tokens only. Vitest component test (the characters `<b>x</b>`, `**a**`, `$$a$$` and `[l](u)` stay text nodes, the `lang`, a 100-letter word wraps).
-- [ ] 1.4 `frontend/src/items/matching/limits.ts` (the numbers of item-matching R2: 25 pairs, 2 pairs, 100 characters; used for message text, the hint, the counter, the disabled states and the repeat rule only) and `frontend/src/items/matching/shuffle.ts` (design.md decision 7: the seed from the sorted lefts and rights joined by U+0000, a small PRNG, a Fisher-Yates pass over the sorted rights, a function of the two sets alone). Vitest unit test of the helper: the same texts give the same order whatever the order or assignment of the pairs, the result is a permutation of the rights, and the order is stable across calls (the properties of web-item-matching/R3-S5; the rotation is tested in 3.1).
-- [ ] 1.5 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh`.
+- [x] 1.1 Add `web-item-matching` to `FRONTEND_CAPABILITIES` in `scripts/check-scenario-coverage.sh`.
+- [x] 1.2 `frontend/src/ui/TextInput.tsx` gets the optional prop `flush` that applies the existing `.flush` class of `Field.module.css` (design.md decision 3); the output of every existing caller is unchanged (the existing `TextInput`, login, profile and item-form tests pass unchanged). Vitest component test of the prop.
+- [x] 1.3 The shared plain-text component under `frontend/src/items/` (design.md decision 8, D9): the string as text and never as markup, the content `lang` on its element, `overflow-wrap: anywhere`; tokens only. Vitest component test (the characters `<b>x</b>`, `**a**`, `$$a$$` and `[l](u)` stay text nodes, the `lang`, a 100-letter word wraps).
+- [x] 1.4 `frontend/src/items/matching/limits.ts` (the numbers of item-matching R2: 25 pairs, 2 pairs, 100 characters; used for message text, the hint, the counter, the disabled states and the repeat rule only) and `frontend/src/items/matching/shuffle.ts` (design.md decision 7: the seed from the sorted lefts and rights joined by U+0000, a small PRNG, a Fisher-Yates pass over the sorted rights, a function of the two sets alone). Vitest unit test of the helper: the same texts give the same order whatever the order or assignment of the pairs, the result is a permutation of the rights, and the order is stable across calls (the properties of web-item-matching/R3-S5; the rotation is tested in 3.1).
+- [x] 1.5 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh`.
 
 ## 2. The Editor, the check, the messages and the copy
 
