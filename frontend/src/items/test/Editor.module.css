@@ -48,6 +48,10 @@
   list-style: none;
 }
 
+.questions:empty {
+  display: none;
+}
+
 .question {
   min-inline-size: 0;
 }
