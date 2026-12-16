@@ -32,6 +32,11 @@ class MailFailureClassifierTest {
 		temporary.put("450", smtp(450));
 		temporary.put("connect failure", new MessagingException("Could not connect", new ConnectException("refused")));
 		temporary.put("timeout", new MessagingException("Read timed out", new SocketTimeoutException("timed out")));
+		temporary.put("421 in the failed messages", new MailSendException(failed(smtp(421))));
+		temporary.put("connect failure in the failed messages",
+				new MailSendException(
+						failed(new MessagingException("Could not connect", new ConnectException("refused")))));
+		temporary.put("421 in the next exception", chained(new MessagingException("outer"), smtp(421)));
 		Map<String, Exception> permanent = new LinkedHashMap<>();
 		permanent.put("550", smtp(550));
 		permanent.put("553", smtp(553));
@@ -39,6 +44,10 @@ class MailFailureClassifierTest {
 				new Address[0], new Address[] { new InternetAddress("nobody@example.com") }));
 		permanent.put("authentication", new AuthenticationFailedException("535 authentication failed"));
 		permanent.put("malformed message", new MailParseException("malformed message"));
+		permanent.put("550 in the failed messages", new MailSendException(failed(smtp(550))));
+		permanent.put("authentication in the failed messages",
+				new MailSendException(failed(new AuthenticationFailedException("535 authentication failed"))));
+		permanent.put("550 in the next exception", chained(new MessagingException("outer"), smtp(550)));
 		Map<String, Function<Exception, Throwable>> wrappers = new LinkedHashMap<>();
 		wrappers.put("not wrapped", failure -> failure);
 		wrappers.put("MailSendException", failure -> new MailSendException("wrapped", failure));
@@ -56,6 +65,17 @@ class MailFailureClassifierTest {
 						failure.getKey() + " " + wrapper.getKey() + " is permanent");
 			}
 		}
+	}
+
+	private static Map<Object, Exception> failed(Exception failure) {
+		Map<Object, Exception> failedMessages = new LinkedHashMap<>();
+		failedMessages.put("message", failure);
+		return failedMessages;
+	}
+
+	private static MessagingException chained(MessagingException outer, Exception next) {
+		outer.setNextException(next);
+		return outer;
 	}
 
 	private static SMTPSendFailedException smtp(int returnCode) {

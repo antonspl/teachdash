@@ -2,7 +2,7 @@ package com.teachdash.mail.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
@@ -55,13 +55,19 @@ class MailLoggingTest extends MailTest {
 			for (int i = 0; i < 5; i++) {
 				enqueueInTransaction(throttled, "test-link", MailLocale.EN, params);
 			}
-			ApiException refused = assertThrows(ApiException.class,
-					() -> enqueueInTransaction(throttled, "test-link", MailLocale.EN, params));
+			ApiException refused = null;
+			try {
+				enqueueInTransaction(throttled, "test-link", MailLocale.EN, params);
+			}
+			catch (ApiException e) {
+				refused = e;
+			}
 			worker.runDue();
 			testClock().advance(Duration.ofMinutes(5));
 			worker.runDue();
 
 			// then
+			assertNotNull(refused);
 			assertEquals(429, refused.status().value());
 			List<String> forbidden = List.of(sends, retried, rejected, throttled, "Set your password",
 					"to set a password", LINK, TOKEN, "smtp refused");

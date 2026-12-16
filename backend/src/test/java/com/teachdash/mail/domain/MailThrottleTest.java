@@ -1,7 +1,8 @@
 package com.teachdash.mail.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.time.Duration;
 
@@ -27,10 +28,11 @@ class MailThrottleTest extends MailTest {
 		testClock().advance(Duration.ofMinutes(10));
 
 		// when
-		ApiException refused = assertThrows(ApiException.class, () -> enqueueHello(anna.toUpperCase()));
+		ApiException refused = refusalOf(anna.toUpperCase());
 		enqueueHello(ben);
 
 		// then
+		assertNotNull(refused);
 		assertEquals(HttpStatus.TOO_MANY_REQUESTS, refused.status());
 		assertEquals("RATE_LIMITED", refused.code());
 		assertEquals(3000L, refused.retryAfterSeconds());
@@ -48,16 +50,37 @@ class MailThrottleTest extends MailTest {
 		for (int i = 0; i < 5; i++) {
 			enqueueHello(to);
 		}
-		assertThrows(ApiException.class, () -> enqueueHello(to));
+		ApiException sixth = refusalOf(to);
 
 		// when
 		testClock().advance(Duration.ofHours(1).minusSeconds(1));
-		ApiException early = assertThrows(ApiException.class, () -> enqueueHello(to));
+		ApiException early = refusalOf(to);
 		testClock().advance(Duration.ofSeconds(1));
-		enqueueHello(to);
+		ApiException afterWindow = refusalOf(to);
+		ApiException secondInNewWindow = refusalOf(to);
+		for (int i = 0; i < 3; i++) {
+			enqueueHello(to);
+		}
+		ApiException sixthInNewWindow = refusalOf(to);
 
 		// then
+		assertNotNull(sixth);
+		assertNotNull(early);
 		assertEquals(1L, early.retryAfterSeconds());
-		assertEquals(6, jobsFor(to).size());
+		assertNull(afterWindow);
+		assertNull(secondInNewWindow);
+		assertNotNull(sixthInNewWindow);
+		assertEquals(3600L, sixthInNewWindow.retryAfterSeconds());
+		assertEquals(10, jobsFor(to).size());
+	}
+
+	private ApiException refusalOf(String to) {
+		try {
+			enqueueHello(to);
+			return null;
+		}
+		catch (ApiException refused) {
+			return refused;
+		}
 	}
 }
