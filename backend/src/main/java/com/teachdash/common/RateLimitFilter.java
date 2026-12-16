@@ -56,10 +56,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
 			@Value("${teachdash.rate-limit.share-preview.window}") Duration sharePreviewWindow,
 			@Value("${teachdash.rate-limit.login-ip.max}") int loginMax,
 			@Value("${teachdash.rate-limit.login-ip.window}") Duration loginWindow,
-			@Value("${teachdash.rate-limit.password-change-ip.max:30}") int passwordChangeMax,
-			@Value("${teachdash.rate-limit.password-change-ip.window:10m}") Duration passwordChangeWindow,
-			@Value("${teachdash.rate-limit.password-link-ip.max:30}") int passwordLinkMax,
-			@Value("${teachdash.rate-limit.password-link-ip.window:10m}") Duration passwordLinkWindow,
+			@Value("${teachdash.rate-limit.password-change-ip.max}") int passwordChangeMax,
+			@Value("${teachdash.rate-limit.password-change-ip.window}") Duration passwordChangeWindow,
+			@Value("${teachdash.rate-limit.password-link-ip.max}") int passwordLinkMax,
+			@Value("${teachdash.rate-limit.password-link-ip.window}") Duration passwordLinkWindow,
 			@Value("${teachdash.rate-limit.max-keys}") int maxKeys) {
 		this.clock = clock;
 		// Both share preview endpoints, the share copy and the share copy-course spend one per-IP budget.
