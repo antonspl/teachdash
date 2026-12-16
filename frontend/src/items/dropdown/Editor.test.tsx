@@ -29,8 +29,8 @@ import {
 import { DropdownEditor, type DropdownPayload } from './Editor'
 
 // The dropdown Editor over a test registry (web-item-dropdown R1 and R2): the lesson page with
-// the backend answered by `fetch` stubs. The entry is registered in `ITEM_TYPES` only in group
-// 4 of the tasks, so the tests mount it through `ItemTypesContext`.
+// the backend answered by `fetch` stubs. The tests swap the application's entry for a
+// spied one through `ItemTypesContext`.
 
 const fetchMock = vi.fn()
 
@@ -73,7 +73,10 @@ const testEntry: AnyItemTypeEntry = {
   project: (payload: unknown) => payload,
   View: () => null,
 }
-const registry = [...ITEM_TYPES, testEntry]
+const registry = [
+  ...ITEM_TYPES.filter((type) => type.code !== row.code),
+  testEntry,
+]
 
 beforeEach(async () => {
   await i18next.changeLanguage('en')

@@ -14,14 +14,12 @@ import { App } from '../../App'
 import en from '../../i18n/en.json'
 import { setWide } from '../../test-viewport'
 import { ITEM_TYPES, ItemTypesContext } from '../registry'
-import { dropdownEntry } from './entry'
 
-// The preview of a dropdown item in the editor (web-item-dropdown R4-S1 and R4-S2) over a test
-// registry (the entry is registered in `ITEM_TYPES` only in group 4 of the tasks), with the
-// backend answered by `fetch` stubs.
+// The preview of a dropdown item in the editor (web-item-dropdown R4-S1 and R4-S2) over the
+// application registry, with the backend answered by `fetch` stubs.
 
 const fetchMock = vi.fn()
-const registry = [...ITEM_TYPES, dropdownEntry]
+const registry = ITEM_TYPES
 
 beforeEach(async () => {
   await i18next.changeLanguage('en')
