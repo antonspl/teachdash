@@ -37,6 +37,8 @@ Engineer must look: the issue names the stored error `MAIL_NOT_CONFIGURED` (and 
 
 Critique follow-up (F5, no spec change): the per-recipient throttle counts any caller and a slot is never returned, so an anonymous reset request (#417, #522) could exhaust a victim's 5 slots, and a 429 only for existing addresses could reveal that an account exists. Filed as a comment on issue #522 (https://github.com/teachdash-org/teachdash/issues/522#issuecomment-7760681356): the sending issue must answer uniformly. `LoginEmailLimiter` has the same shape.
 
+Pass 1 decision by the orchestrator on the engineer's unattended delegation (routine): `spring-boot-starter-mail` registers Spring's mail health indicator, which probes SMTP and turned the existing `SmokeTest` ("health is UP") red with no mail server. `application.properties` sets `management.health.mail.enabled=false`: mail is sent by retrying jobs, so an unreachable SMTP server must not mark the app DOWN for the deploy health check. Options were the property in production config or only in the test profile (production health then DOWN whenever SMTP is unreachable). Undo: delete the property.
+
 ## Research angles
 
 - Codebase: the `jobs` API on this branch (`JobQueue.enqueue` is `MANDATORY`; a handler is a `JobHandler` bean; `last_error` stores the class name), the 429 path (`ApiException.rateLimited`, `Retry-After`), `LiveDraftRateLimiter` as the model of a fixed-window limiter with a `Clock`, the config-record pattern, test support. No migration is needed (latest V33).
