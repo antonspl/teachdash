@@ -29,6 +29,19 @@ public final class MailLogCapture implements AutoCloseable {
 				.toList();
 	}
 
+	/** The formatted messages of every event, at any level, logged by a class whose name ends with the suffix. */
+	public List<String> allMessages(String loggerNameSuffix) {
+		return List.copyOf(appender.list).stream()
+				.filter(event -> event.getLoggerName().endsWith(loggerNameSuffix))
+				.map(ILoggingEvent::getFormattedMessage)
+				.toList();
+	}
+
+	/** The formatted messages of every event, at any level, from any logger. */
+	public List<String> allMessages() {
+		return allMessages("");
+	}
+
 	@Override
 	public void close() {
 		root.detachAppender(appender);
