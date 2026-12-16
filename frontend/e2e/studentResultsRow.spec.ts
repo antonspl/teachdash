@@ -11,8 +11,7 @@ import {
 } from './studentSetup'
 
 // The link "Results" in each row of the student's lessons page (web-course-students R5), on
-// the real backend. The results page itself is not built in this slice: the link leads to the
-// app's not-found page.
+// the real backend. The results page it leads to has its own specs (`studentResults`).
 
 const lesson = (title: string, open: boolean): SeedLesson => ({
   title,
@@ -225,5 +224,7 @@ test('[web-course-students/R5-S14] The row links come before their buttons by ke
     await expect(page).toHaveURL(
       `/teacher/courses/${seed.courseId}/students/${seed.studentId}/lessons/${seed.lessons[1].id}`,
     )
+    // and the results page it opens has focus on its h1
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
   }
 })

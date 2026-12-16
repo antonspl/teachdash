@@ -762,7 +762,14 @@
   },
   "lessonResults": {
     "action": "Results",
-    "actionFor": "Results: {{title}}"
+    "actionFor": "Results: {{title}}",
+    "title": "Results: {{lesson}}",
+    "titleFallback": "Results",
+    "back": "Back: {{name}}",
+    "backFallback": "Back: Lessons",
+    "empty": "No answers yet.",
+    "loadFailed": "The results could not be loaded.",
+    "notFound": "These results are not available. The student may have been unassigned or the lesson removed."
   },
   "lessonAccess": {
     "title": "Lessons for {{name}}",
