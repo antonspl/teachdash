@@ -23,7 +23,9 @@ import jakarta.servlet.http.HttpSession;
 
 /**
  * Rejects a session whose account is inactive or whose session version is older than the
- * account's (design D4). The request then continues unauthenticated and gets the normal 401.
+ * account's. Runs after the CSRF check: the request then continues unauthenticated and gets the
+ * normal 401, except a state-changing request without a valid CSRF token, which gets 403
+ * CSRF_INVALID first, so such a session is invalidated only on the next request that reaches here.
  */
 public class SessionRevocationFilter extends OncePerRequestFilter {
 
