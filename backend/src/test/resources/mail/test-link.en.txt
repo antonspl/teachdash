@@ -1,0 +1,2 @@
+Set your password
+Open {link} to set a password.
