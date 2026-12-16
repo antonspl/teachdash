@@ -359,6 +359,16 @@ test('[web-item-dropdown/R1-S2] At 360 the hint and the limits line wrap with no
   )
   expect(await limits.getAttribute('role')).toBeNull()
   expect(await limits.getAttribute('aria-live')).toBeNull()
+  // the count is in tabular figures, and the text area keeps the body font and resizes in height
+  await expect(limits).toHaveCSS('font-variant-numeric', 'tabular-nums')
+  await expect(textArea(page)).toHaveCSS('resize', 'vertical')
+  const bodyFont = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--font-body'),
+  )
+  expect(bodyFont.trim()).not.toBe('')
+  expect(
+    await textArea(page).evaluate((el) => getComputedStyle(el).fontFamily),
+  ).toBe(bodyFont.trim())
   await expect(pane(page).getByText('51 segments')).toHaveCount(0)
   for (const line of [hint, limits]) {
     const measured = await line.evaluate((el) => {
@@ -589,10 +599,8 @@ test('[web-item-dropdown/R2-S10] Twenty-five faulty gaps keep the footer and the
     const r = el.getBoundingClientRect()
     return r.bottom > 0 && r.top < window.innerHeight
   })
-  if (inWindow) {
-    for (const overlap of await overlaps())
-      expect(overlap).toBeLessThanOrEqual(1)
-  }
+  expect(inWindow).toBe(true)
+  for (const overlap of await overlaps()) expect(overlap).toBeLessThanOrEqual(1)
   // the banner is reachable: scrolled to, it is above the footer and the tab bar
   const banner = pane(page).getByRole('alert')
   await banner.scrollIntoViewIfNeeded()
@@ -791,8 +799,8 @@ for (const lang of ['en', 'ru'] as const) {
       const control = parseFloat(
         await tokenOf(select, 'width', '--control-height'),
       )
-      const adjacent = parseFloat(
-        await tokenOf(select, 'width', '--space-adjacent'),
+      const inline = parseFloat(
+        await tokenOf(select, 'width', '--space-inline'),
       )
 
       // when the long option is picked and the select is focused
@@ -804,7 +812,7 @@ for (const lang of ['en', 'ru'] as const) {
       // then it is wide enough, fits its line with its margins, is tall enough, cut with an
       // ellipsis, and the page does not scroll sideways
       expect(picked.width).toBeGreaterThanOrEqual(least - 0.5)
-      expect(picked.margins).toBeCloseTo(2 * adjacent, 1)
+      expect(picked.margins).toBeCloseTo(2 * inline, 1)
       expect(picked.width + picked.margins).toBeLessThanOrEqual(
         picked.line + 0.5,
       )
@@ -965,9 +973,9 @@ test('[web-item-dropdown/R3-S5] The select has the look of the other fields', as
     parseFloat(await token('width', '--border-width')) +
     parseFloat(await token('width', '--space-group'))
   expect(geometry.inset).toBeCloseTo(inset, 0)
-  const adjacent = parseFloat(await token('width', '--space-adjacent'))
-  expect(geometry.before).toBeCloseTo(adjacent, 1)
-  expect(geometry.after).toBeCloseTo(adjacent, 1)
+  const inline = parseFloat(await token('width', '--space-inline'))
+  expect(geometry.before).toBeCloseTo(inline, 1)
+  expect(geometry.after).toBeCloseTo(inline, 1)
   expect(geometry.hidden).toBe('none')
 
   // and under a pointer the border is `--color-text-muted`
@@ -1041,22 +1049,29 @@ test('[web-item-dropdown/R3-S6] The Tab order and the native keys of the selects
     await expect(next).toBeFocused()
   }
 
-  // and the native keys change the select, with no key handler of the page
+  // and the native keys change the select, with no key handler of the page: a recorder in the
+  // bubble phase of the window sees each key arrive, and none of them has been prevented
   await gap1.focus()
   await page.keyboard.press('w')
   await expect(gap1).toHaveValue('1')
-  // (arrows, Home and End are the browser's: a closed select takes them as a pick or opens its
-  // own list on some platforms, so only that the page does nothing of its own is asserted)
-  for (const key of ['ArrowDown', 'ArrowUp', 'Home', 'End']) {
-    await page.keyboard.press(key)
-    await page.keyboard.press('Escape')
-    await expect(gap1).toBeFocused()
-    expect(['', '0', '1', '2']).toContain(await gap1.inputValue())
-  }
+  await page.evaluate(() => {
+    const seen: { key: string; prevented: boolean }[] = []
+    ;(window as unknown as { seenKeys: typeof seen }).seenKeys = seen
+    window.addEventListener('keydown', (e) =>
+      seen.push({ key: e.key, prevented: e.defaultPrevented }),
+    )
+  })
+  const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter', 'Escape']
+  for (const key of keys) await page.keyboard.press(key)
+  const seen = await page.evaluate(
+    () =>
+      (window as unknown as { seenKeys: { key: string; prevented: boolean }[] })
+        .seenKeys,
+  )
+  expect(seen.map((entry) => entry.key)).toEqual(keys)
+  expect(seen.filter((entry) => entry.prevented)).toEqual([])
 
   // and Enter and Escape do nothing of the page's: no dialog, no request, no submit
-  await page.keyboard.press('Enter')
-  await page.keyboard.press('Escape')
   await settle(page)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(writes(sent)).toEqual([])

@@ -287,7 +287,6 @@ test.each([
     expect(area.hasAttribute('maxlength')).toBe(false)
     expect(area.value).toBe(markup)
     expect(area.lang).toBe(target ?? 'en')
-    expect(area.onkeydown).toBeNull()
 
     const [hint, line] = describedBy()
     expect(hint.textContent).toBe(bundle().items.dropdown.hint)
@@ -492,6 +491,17 @@ test.each([
     )
   },
 )
+
+test('[web-item-dropdown/R2-S1] Two gaps with the same parser code give that code once and one message each', async () => {
+  await openSaved(cat)
+  type('[a/b] [c/d]')
+  await press()
+  expect(checks.at(-1)).toEqual({ 'payload.segments': ['NO_CORRECT'] })
+  expect(messages()).toEqual([
+    'Gap 1 “[a/b]” has no correct option. Put a star after the correct one, for example was*.',
+    'Gap 2 “[c/d]” has no correct option. Put a star after the correct one, for example was*.',
+  ])
+})
 
 const r2s2 = [
   {
@@ -727,16 +737,42 @@ test.each(
 )
 
 test('[web-item-dropdown/R2-S5] A star message under .correct quotes the typed slice, not the normalized gap', async () => {
+  // a text that passes the client check, whose typed gap differs from its normalized form
   await openSaved(cat, {
     [`PATCH ${itemsPath}/d1`]: () =>
       invalid([{ field: 'payload.segments[1].correct', code: 'REQUIRED' }]),
   })
-  type('I [ a / b ].')
+  type('I [ a* / b ].')
   saveButton().focus()
   fireEvent.click(saveButton())
   await waitFor(() => expect(messages()).toHaveLength(1))
-  // the check stops it first (no star): the typed slice, with its spaces
-  expect(messages()[0]).toContain('“[ a / b ]”')
+  expect(writes()).toEqual([`PATCH ${itemsPath}/d1`])
+  expect(messages()[0]).toContain('“[ a* / b ]”')
+  expect(messages()[0]).not.toContain('[a*/b]')
+})
+
+test('[web-item-dropdown/R2-S5] The message names the gap and the slice of the text that was sent, not of the text typed while the request was in flight', async () => {
+  const held = { release: () => {} }
+  const gate = new Promise<void>((resolve) => (held.release = resolve))
+  await openSaved(cat, {
+    [`PATCH ${itemsPath}/d1`]: async () => {
+      await gate
+      return invalid([
+        { field: 'payload.segments[1].options', code: 'TOO_SHORT' },
+      ])
+    },
+  })
+  type('I [a*/b].')
+  saveButton().focus()
+  fireEvent.click(saveButton())
+  await waitFor(() => expect(writes()).toEqual([`PATCH ${itemsPath}/d1`]))
+  // a gap is added in front while the request is out
+  type('[x*/y] I [a*/b].')
+  held.release()
+  await waitFor(() => expect(messages()).toHaveLength(1))
+  expect(messages()[0]).toBe(
+    'Gap 1 “[a*/b]” has fewer than 2 options. Add another option after a slash.',
+  )
 })
 
 test.each([

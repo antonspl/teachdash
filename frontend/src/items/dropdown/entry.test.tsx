@@ -174,9 +174,6 @@ test.each([
         ...options[at].map((_, index) => String(index)),
       ])
     })
-
-    // and the selects carry no key handler of the page
-    expect(within(container).queryByRole('button')).toBeNull()
   },
 )
 
