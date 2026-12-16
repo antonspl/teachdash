@@ -54,7 +54,7 @@ class FailedResponseWriteTest extends ApiTest {
 		// and an error is logged by the handler, without request text
 		assertTrue(Pattern.compile("[A-Za-z.]+Exception").matcher(logged).find(),
 				"no exception class logged: " + logged);
-		assertFalse(logged.contains("size=100"), logged);
+		assertFalse(logged.contains("@example.com"), logged);
 	}
 
 	private void failFirstSessionUpdate() {
