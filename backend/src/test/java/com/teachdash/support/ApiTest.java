@@ -39,7 +39,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** Real app on a random port, shared Postgres container, tables emptied before each test. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(TestClockConfig.class)
+@Import({ TestClockConfig.class, RecordingMailSender.class })
 @ActiveProfiles("test")
 public abstract class ApiTest {
 

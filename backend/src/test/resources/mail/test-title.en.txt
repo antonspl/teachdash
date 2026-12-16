@@ -1,0 +1,2 @@
+{title}
+The subject of this mail is taken from the title parameter.
