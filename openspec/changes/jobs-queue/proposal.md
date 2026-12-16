@@ -47,6 +47,14 @@ Tests-phase decisions, taken by the orchestrator on the engineer's unattended de
 | C27 | R3-S7 shape? | Two test methods (late result returns; late result throws) under one scenario ID. |
 | C28 | Pass-2 points? | `JobQueue` gets `@Transactional(MANDATORY)` (R1-S2); polling stays off in the test profile; R1-S5 catches a missing lock only by chance and R1-S9 depends on the `scheduling-` thread-name prefix: both go to the code-gate review as points to check. |
 
+Code-phase decisions, taken by the orchestrator on the engineer's unattended delegation:
+
+| # | Question | Decision |
+|---|---|---|
+| C29 | Approved R1-S10 test: its nested `@TestConfiguration DuplicateEchoHandlers` is loaded into `JobQueueTest`'s own context, so the duplicate-type check stops that whole context (R1-S1, R1-S2, R1-S10 red). Options: move the class out / weaken the startup check. | Move the class unchanged to a top-level `com.teachdash.jobs.support.DuplicateEchoHandlers`, used only by the second application. No assertion or given/when/then changed; checked by a fresh `reviewer` on the test diff; tests gate re-requested. Undo: move it back. |
+| C30 | Polling loop placement. | In a separate `JobPoller` bean (on only with `teachdash.jobs.worker.enabled`); `JobWorker` keeps `runDue()` and `housekeeping()`; design D1 and D5 updated. |
+| C31 | Slice review fixes without a scenario (tests frozen). | Property validation, isolated housekeeping, settling a handler `Error`, start-type rotation and giving a claim back on a rejected hand-off (`JobRepository.release`) have no tests; reviewed in the code-gate review. |
+
 ## Research angles
 
 One angle, from the code: conventions and options for the open points. Conclusions: code goes in `com.teachdash.jobs.{domain,persistence}` with no `api` package; persistence uses `JdbcClient`, jsonb bound as a string with `cast(:p as jsonb)`; Spring Boot 4.1 with Jackson 3 (`tools.jackson.databind.JsonNode`); the `Clock` bean is in `common/ClockConfig` and tests use `MutableClock`, so SQL takes times as parameters, never Postgres `now()`; media cleanup is the model for configuration (`@ConfigurationProperties` record with `@DefaultValue`); `hashtextextended` has a precedent in `ShareLinkRepository`, `Propagation.MANDATORY` in `CourseService`; Micrometer comes with the existing actuator starter; the `ApiTest` truncate list must include `jobs`; the test Hikari pool is 8, so test thread counts stay low.
