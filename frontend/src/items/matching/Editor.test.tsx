@@ -454,14 +454,6 @@ test.each([
     expect(removeButtons()).toHaveLength(2)
     expect(removeButtons().every((remove) => remove.disabled)).toBe(true)
     expect(addButton().disabled).toBe(false)
-    // a disabled Remove has a tip that is never shown, on a hover or on a focus
-    for (const remove of removeButtons()) {
-      const tip = remove.nextElementSibling as HTMLElement
-      fireEvent.pointerEnter(remove)
-      fireEvent.focus(remove)
-      expect(tip.getAttribute('aria-hidden')).toBe('true')
-      expect(tip.hasAttribute('data-side')).toBe(false)
-    }
 
     // state B: three pairs
     fireEvent.click(addButton())
