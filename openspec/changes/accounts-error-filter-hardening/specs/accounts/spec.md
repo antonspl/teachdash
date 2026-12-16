@@ -4,8 +4,7 @@
 A failure that reaches the servlet filter as a `ServletException`, and a failed write of a
 response body before the response is committed, SHALL be answered with status 500, code
 `INTERNAL_ERROR` and no `detail` or internal details. Every 500 built by the API exception
-handler or `LastResortErrorFilter` carries that code; other 5xx statuses keep their
-status-name code. Error pages answered through `/error` are not covered.
+handler or `LastResortErrorFilter` carries that code. Error pages answered through `/error` are not covered.
 
 #### Scenario: accounts/R26-S1 A wrapped failure returns the coded error
 - **GIVEN** an endpoint whose exception handler fails itself, so the servlet wraps the failure in a `ServletException`
