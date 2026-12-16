@@ -27,7 +27,7 @@ services:
       APP_BASE_URL: ${APP_BASE_URL:?APP_BASE_URL is required}
       # Optional; empty means mail is not configured and mail jobs fail at once
       MAIL_HOST: ${MAIL_HOST:-}
-      MAIL_PORT: ${MAIL_PORT:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
       MAIL_USERNAME: ${MAIL_USERNAME:-}
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-}
