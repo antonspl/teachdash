@@ -1,0 +1,2 @@
+English only
+Hi {name}, this template has no Russian version.
