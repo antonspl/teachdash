@@ -44,7 +44,7 @@
 - **THEN** neither the link's token nor the unknown token appears in the application log or in the `toString` of the request
 
 ### Requirement: R30 The link check is rate limited per client IP
-The link check SHALL be limited per client IP key (R14 holds the key rule) to a configurable number of requests per window (`teachdash.rate-limit.password-link-check`; default 120 per 10 minutes). A request over the limit MUST get 429 `RATE_LIMITED` with a `Retry-After` header in seconds. Rejected requests count. When the key store is full, a request from a new key MUST get 429, as for the join preview. Other IP keys and other endpoints SHALL NOT be affected.
+The link check SHALL be limited per client IP key as in R14, before CSRF and validation, to a configurable number of requests per window (`teachdash.rate-limit.password-link-check`; default 120 per 10 minutes). A request over the limit MUST get 429 `RATE_LIMITED` with a `Retry-After` header in seconds. Rejected requests count. When the key store is full, a request from a new key MUST get 429, as for the join preview. Other IP keys and other endpoints SHALL NOT be affected.
 
 #### Scenario: accounts/R30-S1 Request over the limit is rejected
 - **GIVEN** a link check limit of 2 requests per 10 minutes, and an unused set-password link
@@ -57,14 +57,14 @@ The link check SHALL be limited per client IP key (R14 holds the key rule) to a 
 - **THEN** the check from IP 2 is 204, and the login from IP 1 is 200
 
 #### Scenario: accounts/R30-S3 A request from a new key is rejected when the key store is full
-- **GIVEN** a link check limit with room for one key, and a client from IP 1 that has made one check
+- **GIVEN** the shared `teachdash.rate-limit.max-keys` set to 1, and a client from IP 1 that has made one check
 - **WHEN** a client from IP 2 checks an unused set-password link, and the client from IP 1 checks it again
 - **THEN** the check from IP 2 is 429 with code `RATE_LIMITED`, and the check from IP 1 is counted and answered 204
 
 ## MODIFIED Requirements
 
 ### Requirement: R4 Role-based access
-An endpoint SHALL require a session unless its own requirement says it is public; `/actuator/health` is public.
+An endpoint SHALL require a session, except login (R2), set-password-by-link (R7), link check (R29), join preview and join (student-enrolment R9), `/actuator/health` and any endpoint its own requirement makes public.
 Admin endpoints SHALL be allowed only for admins; later capabilities do the same for teachers and students.
 A POST, PUT, PATCH or DELETE without a valid CSRF token MUST get 403. Login,
 set-password-by-link and a visitor's join SHALL replace the CSRF token and return the new
