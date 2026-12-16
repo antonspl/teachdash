@@ -28,6 +28,7 @@ public class AccountService {
 	private final PasswordLinkService links;
 	private final Clock clock;
 	private final LoginEmailLimiter emailLimiter;
+	private final PasswordChangeLimiter passwordChangeLimiter;
 	private final TransactionTemplate transaction;
 	private final String dummyHash;
 
@@ -37,12 +38,14 @@ public class AccountService {
 			PasswordLinkService links,
 			Clock clock,
 			LoginEmailLimiter emailLimiter,
+			PasswordChangeLimiter passwordChangeLimiter,
 			PlatformTransactionManager transactionManager) {
 		this.users = users;
 		this.passwordEncoder = passwordEncoder;
 		this.links = links;
 		this.clock = clock;
 		this.emailLimiter = emailLimiter;
+		this.passwordChangeLimiter = passwordChangeLimiter;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
 	}
@@ -97,7 +100,9 @@ public class AccountService {
 
 	/**
 	 * Changes the password if the caller's session version is still current, revokes older
-	 * sessions and unused links; returns the user and the new session version. Bcrypt runs before the
+	 * sessions and unused links; returns the user and the new session version. A slot is reserved per user before the
+	 * check (429 at the limit); a wrong password keeps it, a correct one resets the counter, any other exit gives it
+	 * back. Bcrypt runs before the
 	 * transaction starts, so no database connection is held while hashing.
 	 */
 	public PasswordChanged changePassword(
@@ -105,20 +110,38 @@ public class AccountService {
 			String currentPassword,
 			String newPassword,
 			int expectedSessionVersion) {
-		User user = get(id);
-		boolean currentPasswordMatches = user.getPasswordHash() != null
-				&& matches(currentPassword, user.getPasswordHash());
-		if (!currentPasswordMatches) {
-			throw ApiException.field(HttpStatus.BAD_REQUEST, "WRONG_PASSWORD", "currentPassword");
+		PasswordChangeLimiter.Reservation reservation = passwordChangeLimiter.reserve(id);
+		if (reservation.retryAfterSeconds() > 0) {
+			if (reservation.firstHit()) {
+				log.info("Rate limit hit: password-change-user");
+			}
+			throw ApiException.rateLimited(reservation.retryAfterSeconds());
 		}
-		String newPasswordHash = passwordEncoder.encode(newPassword);
-		int newSessionVersion = transaction.execute(status -> {
-			int version = users.updatePasswordHashIfSessionCurrent(id, newPasswordHash, expectedSessionVersion)
-					.orElseThrow(() -> unauthorized("UNAUTHENTICATED"));
-			links.invalidateLinks(id);
-			return version;
-		});
-		return new PasswordChanged(user, newSessionVersion);
+		boolean keepSlot = false;
+		try {
+			User user = get(id);
+			boolean currentPasswordMatches = user.getPasswordHash() != null
+					&& matches(currentPassword, user.getPasswordHash());
+			if (!currentPasswordMatches) {
+				keepSlot = true;
+				throw ApiException.field(HttpStatus.BAD_REQUEST, "WRONG_PASSWORD", "currentPassword");
+			}
+			String newPasswordHash = passwordEncoder.encode(newPassword);
+			int newSessionVersion = transaction.execute(status -> {
+				int version = users.updatePasswordHashIfSessionCurrent(id, newPasswordHash, expectedSessionVersion)
+						.orElseThrow(() -> unauthorized("UNAUTHENTICATED"));
+				links.invalidateLinks(id);
+				return version;
+			});
+			keepSlot = true;
+			passwordChangeLimiter.reset(id);
+			return new PasswordChanged(user, newSessionVersion);
+		}
+		finally {
+			if (!keepSlot) {
+				passwordChangeLimiter.release(reservation);
+			}
+		}
 	}
 
 	/**
