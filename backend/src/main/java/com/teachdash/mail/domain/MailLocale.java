@@ -9,8 +9,10 @@ public enum MailLocale {
 		return name().toLowerCase(java.util.Locale.ROOT);
 	}
 
-	// STUB: pass 2 maps "ru" (trimmed, any case) to RU and everything else to EN
 	public static MailLocale of(String nativeLanguage) {
+		if (nativeLanguage != null && "ru".equalsIgnoreCase(nativeLanguage.trim())) {
+			return RU;
+		}
 		return EN;
 	}
 }
