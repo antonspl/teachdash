@@ -36,11 +36,12 @@ public class MailSendHandler implements JobHandler {
 
 	@Override
 	public void handle(JobContext ctx) {
+		JsonNode payload = ctx.payload();
+		String template = payload.path("template").asString("");
 		if (!properties.configured()) {
-			log.warn("Mail job {} fails: mail is not configured", ctx.jobId());
+			log.warn("Mail job {} ({}) fails: mail is not configured", ctx.jobId(), template);
 			throw new MailNotConfiguredException();
 		}
-		JsonNode payload = ctx.payload();
 		MailMessage message = new MailMessage(properties.from(), payload.path("to").asString(""),
 				payload.path("subject").asString(""), payload.path("body").asString(""));
 		try {
@@ -48,12 +49,12 @@ public class MailSendHandler implements JobHandler {
 		}
 		catch (RuntimeException e) {
 			if (MailFailureClassifier.isPermanent(e)) {
-				log.warn("Mail job {} rejected: {}", ctx.jobId(), e.getClass().getName());
+				log.warn("Mail job {} ({}) rejected: {}", ctx.jobId(), template, e.getClass().getName());
 				throw new MailRejectedException();
 			}
-			log.warn("Mail job {} failed temporarily: {}", ctx.jobId(), e.getClass().getName());
+			log.warn("Mail job {} ({}) failed temporarily: {}", ctx.jobId(), template, e.getClass().getName());
 			throw e;
 		}
-		log.info("Mail job {} sent", ctx.jobId());
+		log.info("Mail job {} ({}) sent", ctx.jobId(), template);
 	}
 }
