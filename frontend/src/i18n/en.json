@@ -726,6 +726,54 @@
         "allPaired": "All items are paired."
       }
     },
+    "test": {
+      "label": "Questions",
+      "hint": "Add {{minQuestions}} to {{maxQuestions}} questions. Each has {{minOptions}} to {{maxOptions}} options: mark the correct ones. A question is up to {{textLength}} characters, an option up to {{optionLength}}.",
+      "questionHeading": "Question {{number}}",
+      "questionName": "Question {{number}}, text",
+      "multiple": "Several answers are correct",
+      "correctHeading": "Correct",
+      "optionHeading": "Option",
+      "optionName": "Question {{question}}, option {{number}}",
+      "markName": "Question {{question}}, option {{number}} is correct",
+      "addQuestion": "Add question",
+      "addOption": "Add option",
+      "removeQuestion": "Remove question",
+      "removeQuestionFor": "Remove question {{number}}",
+      "removeDialog": {
+        "title": "Remove question {{number}}?",
+        "body": "The question and its options are removed. This cannot be undone.",
+        "cancel": "Keep question",
+        "confirm": "Remove question"
+      },
+      "removeOption": "Remove option",
+      "clearCorrect": "Clear correct option",
+      "questionCounter": "Questions: {{count}} of {{max}}",
+      "optionCounter": "Options: {{count}} of {{max}}",
+      "kept": "Only the first marked option stays marked.",
+      "keptLive": "Question {{number}}: only the first marked option stays marked.",
+      "noCorrect": "No option is marked as correct. Students get this question right only by choosing none of the options.",
+      "errors": {
+        "text": {
+          "REQUIRED": "Enter the question.",
+          "TOO_LONG": "The question is longer than {{max}} characters. Shorten it."
+        },
+        "option": {
+          "REQUIRED": "Enter the option.",
+          "TOO_LONG": "The option is longer than {{max}} characters. Shorten it.",
+          "INVALID_FORMAT": "This option repeats an earlier one in this question. Each option must differ."
+        },
+        "optionsTooFew": "Add at least {{min}} options.",
+        "optionsTooMany": "Use at most {{max}} options.",
+        "questionsTooFew": "Add at least {{min}} question.",
+        "questionsTooMany": "Use at most {{max}} questions.",
+        "severalCorrect": "Mark one correct option, or turn on “Several answers are correct”."
+      },
+      "view": {
+        "hintOne": "Choose one.",
+        "hintMany": "Choose all that apply."
+      }
+    },
     "gapFill": {
       "label": "Text with gaps",
       "hint": "Write each gap in square brackets and separate its accepted answers with a slash, for example: I have a [kitty/cat]. To use [ ] / or \\ as plain text, put a backslash before it.",
