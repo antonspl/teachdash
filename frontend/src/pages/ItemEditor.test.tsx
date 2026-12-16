@@ -327,7 +327,7 @@ test("[web-content-items/R7-S1] The picker lists the registered types in order, 
   })
   expect(writes()).toEqual([`POST ${itemsPath}`])
 
-  // and in a second run the application's registry gives the two entries "Theory" and "Gap fill"
+  // and in a second run the application's registry gives the three entries "Theory", "Gap fill" and "List choice"
   cleanup()
   backend([])
   open('')
@@ -347,9 +347,15 @@ test("[web-content-items/R7-S1] The picker lists the registered types in order, 
       .getByRole('list', { name: en.items.groups.gaps })
       .contains(registered[1]),
   ).toBe(true)
+  expect(
+    within(picker)
+      .getByRole('list', { name: en.items.groups.gaps })
+      .contains(registered[2]),
+  ).toBe(true)
   expect(registered.map((entry) => entry.textContent)).toEqual([
     `${en.items.types.theory.full}${en.items.types.theory.description}`,
     `${en.items.types.gapFill.full}${en.items.types.gapFill.description}`,
+    `${en.items.types.dropdown.full}${en.items.types.dropdown.description}`,
   ])
 })
 

@@ -508,6 +508,10 @@ test('[web-content-items/R2-S19] The Russian picker and its limit banner fit at 
     await expect(entries.nth(1)).toContainText(
       ru.items.types.gapFill.description,
     )
+    await expect(entries.nth(2)).toContainText(ru.items.types.dropdown.full)
+    await expect(entries.nth(2)).toContainText(
+      ru.items.types.dropdown.description,
+    )
     // the group labels are there, each naming its list, and are not clipped
     for (const label of [ru.items.groups.material, ru.items.groups.gaps]) {
       const group = list.getByRole('list', { name: label })
@@ -529,7 +533,7 @@ test('[web-content-items/R2-S19] The Russian picker and its limit banner fit at 
     const inner = (await banner.boundingBox())!
     expect(inner.x).toBeGreaterThanOrEqual(panel.x)
     expect(inner.x + inner.width).toBeLessThanOrEqual(panel.x + panel.width + 1)
-    for (const cell of [entry, entries.nth(1), banner]) {
+    for (const cell of [entry, entries.nth(1), entries.nth(2), banner]) {
       const cut = await cell.evaluate((el) => el.scrollWidth - el.clientWidth)
       expect(cut, `text cut at ${width}`).toBeLessThanOrEqual(0)
     }

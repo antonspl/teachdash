@@ -11,8 +11,8 @@ import '../../i18n'
 import { ITEM_TYPES } from '../registry'
 import { dropdownEntry, type DropdownContent } from './entry'
 
-// The dropdown entry (web-item-dropdown R1-S1, R3-S1 to R3-S3, R4-S3) over a test registry:
-// the entry is registered in `ITEM_TYPES` only in group 4 of the tasks. The computed sizes of
+// The dropdown entry (web-item-dropdown R1-S1, R3-S1 to R3-S3, R4-S3) over the application
+// registry. The computed sizes of
 // R3-S4 and R3-S5 are in `e2e/itemDropdown.spec.ts`.
 
 beforeEach(async () => {
@@ -26,7 +26,7 @@ afterEach(async () => {
 })
 
 const View = dropdownEntry.View
-const registry = [...ITEM_TYPES, dropdownEntry]
+const registry = ITEM_TYPES
 
 const stored = {
   segments: [

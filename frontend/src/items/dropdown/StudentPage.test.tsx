@@ -8,13 +8,12 @@ import en from '../../i18n/en.json'
 import ru from '../../i18n/ru.json'
 import { setWide } from '../../test-viewport'
 import { ITEM_TYPES, ItemTypesContext } from '../registry'
-import { dropdownEntry } from './entry'
 
-// The student's lesson page with the dropdown entry (web-item-dropdown R4-S6, D2), over a test
-// registry: the entry joins `ITEM_TYPES` only in group 4 of the tasks.
+// The student's lesson page with the dropdown entry (web-item-dropdown R4-S6, D2), over the
+// application registry.
 
 const fetchMock = vi.fn()
-const registry = [...ITEM_TYPES, dropdownEntry]
+const registry = ITEM_TYPES
 
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
