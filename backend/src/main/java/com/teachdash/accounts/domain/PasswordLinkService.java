@@ -97,15 +97,14 @@ public class PasswordLinkService {
 	 */
 	@Transactional
 	public void issueMailedLink(UUID userId, UUID issuerId, TokenPurpose purpose) {
-		User user = users.findById(userId).orElseThrow(() -> ApiException.notFound());
-		requireDeliverable(user.getEmail());
 		String link = purpose == TokenPurpose.RESET_PASSWORD
 				? issueResetLink(userId, issuerId)
 				: issueSetPasswordLink(userId, issuerId);
+		User user = users.findById(userId).orElseThrow(() -> ApiException.notFound());
 		queueLinkMail(user.getEmail(), user.getNativeLanguage(), purpose, link);
 	}
 
-	/** Refuses with 422 an address the mail queue cannot take, before anything is stored or queued. */
+	/** Refuses with 422 an address the mail queue cannot take; the caller's transaction rolls back what it stored. */
 	public void requireDeliverable(String email) {
 		boolean deliverable = email != null
 				&& email.length() <= MAX_ADDRESS_LENGTH
@@ -118,6 +117,7 @@ public class PasswordLinkService {
 	/** Queues the mail that carries the link, in the template and language of the purpose. */
 	@Transactional
 	public void queueLinkMail(String email, String nativeLanguage, TokenPurpose purpose, String link) {
+		requireDeliverable(email);
 		String template = purpose == TokenPurpose.RESET_PASSWORD ? "reset-password" : "set-password";
 		mail.enqueue(email, template, MailLocale.of(nativeLanguage), Map.of("link", link));
 	}
