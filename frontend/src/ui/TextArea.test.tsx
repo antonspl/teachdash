@@ -108,6 +108,7 @@ test('limits stands under the hint as a muted paragraph and is always part of th
   const hint = screen.getByText('A hint')
   const limits = screen.getByText('Gaps: 0 of 25')
   expect(limits.className).toContain(styles.hint)
+  expect(limits.className).toContain(styles.limits)
   expect(
     hint.compareDocumentPosition(limits) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy()

@@ -674,6 +674,22 @@
         "TOO_LONG": "The text is too long: at most 20,000 characters."
       }
     },
+    "dropdown": {
+      "label": "Text with gaps",
+      "hint": "Write each gap in square brackets, separate its options with a slash and put a star after the correct one, for example: The cat [is/was*/are] here. To use [ ] / * or \\ as plain text, put a backslash before it.",
+      "limits": "Gaps: {{count}} of {{max}}. Each gap has {{min}} to {{maxOptions}} options of up to {{length}} characters. Text between gaps: up to {{text}} characters.",
+      "choose": "Choose",
+      "errors": {
+        "noGap": "Add at least one gap, for example [is/was*/are].",
+        "tooFewOptions": "Gap {{number}} “{{snippet}}” has fewer than {{min}} options. Add another option after a slash.",
+        "tooManyOptions": "Gap {{number}} “{{snippet}}” has more than {{max}} options. Remove the extra ones.",
+        "noCorrect": "Gap {{number}} “{{snippet}}” has no correct option. Put a star after the correct one, for example was*.",
+        "twoCorrect": "Gap {{number}} “{{snippet}}” has more than one correct option. Keep the star on one option only.",
+        "emptyOption": "Gap {{number}} “{{snippet}}” has an empty option. Write the option or remove the extra slash.",
+        "duplicate": "Gap {{number}} “{{snippet}}” lists an option twice. List each option once.",
+        "optionTooLong": "An option in gap {{number}} “{{snippet}}” is longer than {{max}} characters. Shorten it."
+      }
+    },
     "gapFill": {
       "label": "Text with gaps",
       "hint": "Write each gap in square brackets and separate its accepted answers with a slash, for example: I have a [kitty/cat]. To use [ ] / or \\ as plain text, put a backslash before it.",
