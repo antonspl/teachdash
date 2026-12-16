@@ -295,4 +295,39 @@ class PasswordLinkTest extends ApiTest {
 		// and the student logs in with "admin-password-1"
 		login.then().statusCode(200);
 	}
+
+	@Test
+	@DisplayName("[accounts/R8-S7] Reset link for an unknown id is rejected")
+	void resetLinkForAnUnknownIdIsRejected() {
+		// given a logged-in admin and an id with no account
+		createAdmin("admin@example.com", "admin-password-1");
+		TestClient admin = loggedInAs("admin@example.com");
+		UUID unknown = UUID.randomUUID();
+
+		// when the admin requests a reset link for that id
+		var response = admin.post("/api/admin/users/" + unknown + "/reset-link");
+
+		// then the response is 404 with code NOT_FOUND
+		response.then().statusCode(404).body("code", equalTo("NOT_FOUND"));
+		// and no link is stored
+		assertEquals(0, countTokens(unknown, false));
+		assertEquals(0L, jdbc.sql("select count(*) from one_time_tokens").query(Long.class).single());
+	}
+
+	@Test
+	@DisplayName("[accounts/R8-S8] Reset link for a deactivated teacher with no password is rejected")
+	void resetLinkForADeactivatedTeacherWithNoPasswordIsRejected() {
+		// given a logged-in admin and a deactivated teacher who never set a password
+		createAdmin("admin@example.com", "admin-password-1");
+		TestClient admin = loggedInAs("admin@example.com");
+		UUID teacherId = createUser("TEACHER", "Teacher", "teacher@example.com", null, false);
+
+		// when the admin requests a reset link for the teacher
+		var response = admin.post("/api/admin/users/" + teacherId + "/reset-link");
+
+		// then the response is 409 with code TARGET_ACCOUNT_DEACTIVATED
+		response.then().statusCode(409).body("code", equalTo("TARGET_ACCOUNT_DEACTIVATED"));
+		// and no link is stored
+		assertEquals(0, countTokens(teacherId, false));
+	}
 }
