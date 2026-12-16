@@ -116,6 +116,11 @@ function Item({
         type="button"
         className={styles.item}
         aria-pressed={number === undefined ? pressed : undefined}
+        aria-label={
+          number === undefined
+            ? undefined
+            : `${text}${t('items.matching.view.pairSuffix', { number })}`
+        }
         onClick={onPress}
       >
         {number === undefined ? null : (
@@ -126,11 +131,6 @@ function Item({
         <span className={styles.label}>
           <PlainText text={text} lang={lang || undefined} />
         </span>
-        {number === undefined ? null : (
-          <span className={styles.hidden}>
-            {t('items.matching.view.pairSuffix', { number })}
-          </span>
-        )}
       </button>
     </li>
   )
@@ -151,6 +151,11 @@ function MatchingView({ content, lang }: ViewProps<MatchingContent, unknown>) {
   const [made, setMade] = useState<readonly Made[]>([])
   const [pending, setPending] = useState<Pending | null>(null)
   const [status, setStatus] = useState('')
+  // The same message twice in a row would change nothing in the region and stay silent (a pick,
+  // a deselect, the same pick): the repeat takes a trailing no-break space, which the region
+  // reads as a change and a screen reader says the text again.
+  const announce = (message: string) =>
+    setStatus((before) => (before === message ? `${message}\u00a0` : message))
 
   // State derived from props is settled during the render, as React advises: what the content
   // no longer holds is dropped at once.
@@ -181,11 +186,11 @@ function MatchingView({ content, lang }: ViewProps<MatchingContent, unknown>) {
   const format = new Intl.NumberFormat(i18n.language)
   const select = (pick: Pending, text: string) => {
     setPending(pick)
-    setStatus(t('items.matching.view.selected', { text }))
+    announce(t('items.matching.view.selected', { text }))
   }
   const undo = (pair: Made) => {
     setMade(live.filter((other) => other !== pair))
-    setStatus(
+    announce(
       t('items.matching.view.unpaired', { number: format.format(pair.number) }),
     )
   }
@@ -198,7 +203,7 @@ function MatchingView({ content, lang }: ViewProps<MatchingContent, unknown>) {
       left: left[leftIndex],
       right: rightValue,
     })
-    setStatus(
+    announce(
       live.length + 1 === left.length
         ? `${paired} ${t('items.matching.view.allPaired')}`
         : paired,
