@@ -95,10 +95,11 @@ for (const [label, width] of [
       expect(linkColour, `${title}: link is muted`).not.toBe(bodyColour)
       if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
         await link.hover()
-        expect(
-          await link.evaluate((node) => getComputedStyle(node).color),
-          `${title}: hover colour`,
-        ).toBe(bodyColour)
+        await expect
+          .poll(() => link.evaluate((node) => getComputedStyle(node).color), {
+            message: `${title}: hover colour`,
+          })
+          .toBe(bodyColour)
         await page.mouse.move(0, 0)
       }
     }
