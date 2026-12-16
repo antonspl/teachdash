@@ -2563,10 +2563,14 @@ test('[web-content-items/R2-S2] At 1280 the popover opens right of the button, t
   )
   expect(shadow).not.toBe('none')
   const entries = pickerEntry(page)
-  await expect(pickerEntries(page)).toHaveCount(4)
+  await expect(pickerEntries(page)).toHaveCount(5)
   await expect(pickerEntries(page).nth(1)).toContainText('Gap fill')
   await expect(pickerEntries(page).nth(2)).toContainText('List choice')
-  await expect(pickerEntries(page).nth(3)).toContainText('Matching')
+  await expect(pickerEntries(page).nth(3)).toContainText('Multiple choice')
+  await expect(pickerEntries(page).nth(4)).toContainText('Matching')
+  await expect(
+    pickerList(page).getByRole('list', { name: 'Questions' }),
+  ).toContainText('Multiple choice')
   await expect(entries).toContainText('Theory')
   await expect(entries).toContainText('Explanation or text to read.')
   await expect(entries.locator('svg')).toBeVisible()
@@ -2642,14 +2646,16 @@ test('[web-content-items/R2-S9] Tab out of the popover closes it and focus goes 
   const shiftKey = key === 'Tab' ? 'Shift+Tab' : 'Alt+Shift+Tab'
   await addOf(page).click()
   await expect(pickerEntry(page)).toBeFocused()
-  // the first Tab moves to "Gap fill", the second to "List choice" and the third to "Matching"
-  // with the panel open, the fourth leaves it
+  // the first Tab moves to "Gap fill", the second to "List choice", the third to "Multiple choice"
+  // and the fourth to "Matching" with the panel open, the fifth leaves it
   await page.keyboard.press(key)
   await expect(pickerEntries(page).nth(1)).toBeFocused()
   await page.keyboard.press(key)
   await expect(pickerEntries(page).nth(2)).toBeFocused()
   await page.keyboard.press(key)
   await expect(pickerEntries(page).nth(3)).toBeFocused()
+  await page.keyboard.press(key)
+  await expect(pickerEntries(page).nth(4)).toBeFocused()
   await page.keyboard.press(key)
   await expect(pickerList(page)).toHaveCount(0)
   // the next control after the panel: the empty part's "Delete", never <body>
@@ -2730,8 +2736,8 @@ test('[web-content-items/R2-S20] Keyboard: Tab to "Add item", Enter opens with f
   await expect(addOf(page)).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(pickerEntry(page)).toBeFocused()
-  // the panel follows the button in the DOM: the next Tabs move to "Gap fill", "List choice"
-  // and "Matching", the one after it, from the last entry, leaves the panel
+  // the panel follows the button in the DOM: the next Tabs move to "Gap fill", "List choice",
+  // "Multiple choice" and "Matching", the one after it, from the last entry, leaves the panel
   await page.keyboard.press(key)
   await expect(pickerEntries(page).nth(1)).toBeFocused()
   await expect(pickerList(page)).toHaveCount(1)
@@ -2740,6 +2746,9 @@ test('[web-content-items/R2-S20] Keyboard: Tab to "Add item", Enter opens with f
   await expect(pickerList(page)).toHaveCount(1)
   await page.keyboard.press(key)
   await expect(pickerEntries(page).nth(3)).toBeFocused()
+  await expect(pickerList(page)).toHaveCount(1)
+  await page.keyboard.press(key)
+  await expect(pickerEntries(page).nth(4)).toBeFocused()
   await expect(pickerList(page)).toHaveCount(1)
   await page.keyboard.press(key)
   await expect(pickerList(page)).toHaveCount(0)
@@ -2877,9 +2886,10 @@ test('[web-content-items/R2-S13] Picking Theory sends the placeholder and the pr
   await expect(entry).toContainText(en.items.adding)
   await expect(entry).toHaveAttribute('aria-busy', 'true')
   await expect(entry).toBeDisabled()
-  // every entry is disabled, "Gap fill" and "Matching" too
+  // every entry is disabled, "Gap fill", "Multiple choice" and "Matching" too
   await expect(pickerEntries(page).nth(1)).toBeDisabled()
   await expect(pickerEntries(page).nth(3)).toBeDisabled()
+  await expect(pickerEntries(page).nth(4)).toBeDisabled()
   await expect(pickerList(page)).toBeVisible()
   await expect(addOf(page)).toHaveAttribute('aria-expanded', 'true')
   expect((await box(entry)).width).toBeCloseTo(before.width, 0)
