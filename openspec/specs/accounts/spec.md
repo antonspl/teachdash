@@ -128,9 +128,8 @@ The system SHALL end the current session on logout. Logout without a session get
 - **THEN** the response is 401 with code `UNAUTHENTICATED`
 
 ### Requirement: R4 Role-based access
-Every endpoint except login, set-password-by-link, join-link preview and join
-(student-enrolment R9) and `/actuator/health` SHALL require a session. Admin endpoints
-SHALL be allowed only for admins; later capabilities do the same for teachers and students.
+An endpoint SHALL require a session, except login (R2), set-password-by-link (R7), link check (R29), join preview and join (student-enrolment R9), `/actuator/health` and any endpoint its own requirement makes public.
+Admin endpoints SHALL be allowed only for admins; later capabilities do the same for teachers and students.
 A POST, PUT, PATCH or DELETE without a valid CSRF token MUST get 403. Login,
 set-password-by-link and a visitor's join SHALL replace the CSRF token and return the new
 one.
@@ -748,6 +747,67 @@ joining through a join link. A shorter password MUST be rejected with 400
 - **GIVEN** a valid student join link
 - **WHEN** a visitor joins with a password of 4 emoji (8 UTF-16 units, 4 code points)
 - **THEN** the response is 400 with code `VALIDATION_FAILED` and field code `TOO_SHORT` for the password, and no account is created
+
+### Requirement: R29 A set-password link can be checked without using it
+`POST /api/password-links/check` with `{token}` (a string of at most 64 characters) SHALL be public (CSRF token required) and answer 204 when the token belongs to a usable set-password or reset link (R7). An unknown, used, replaced, expired or deactivated-account link MUST get 410 `LINK_INVALID` with an identical body; a blank or too long token gets 400 `VALIDATION_FAILED`. The check SHALL NOT use the link, return account data, or put the token in a URL or log; it ignores any session.
+
+#### Scenario: accounts/R29-S1 A usable link gets 204 and stays usable
+- **GIVEN** an unused set-password link issued 1 day ago, and a client with a CSRF token and no session
+- **WHEN** the client checks the link twice, and its holder then sets the password "new-password-1"
+- **THEN** both checks are 204 with an empty body, the use is 200, and the account logs in with "new-password-1"
+
+#### Scenario: accounts/R29-S2 An unknown token gets 410
+- **GIVEN** a client with a CSRF token and no session
+- **WHEN** the client checks a token that was never issued
+- **THEN** the response is 410 with code `LINK_INVALID` and a body without any link or account data
+
+#### Scenario: accounts/R29-S3 Used, replaced and expired links get the same 410
+- **GIVEN** a link that was used, an older link replaced by a newer link of the same issuer, and a link issued 8 days ago
+- **WHEN** the client checks each of the three, and the newer link of the replaced one
+- **THEN** the first three responses are 410 with code `LINK_INVALID` and a body identical to the answer for an unknown token, and the newer link gets 204
+
+#### Scenario: accounts/R29-S4 A link of a deactivated account gets the same 410
+- **GIVEN** an admin created a teacher and got a set-password link, and then deactivated the teacher
+- **WHEN** the client checks the link, and then uses it to set a password
+- **THEN** the check is 410 with code `LINK_INVALID` and a body identical to the answer for an unknown token, and the use is 401 with code `ACCOUNT_DEACTIVATED` (R7)
+
+#### Scenario: accounts/R29-S5 A blank or too long token is rejected
+- **GIVEN** a client with a CSRF token
+- **WHEN** the client checks an empty token, a blank token and a token of 65 characters
+- **THEN** every response is 400 with code `VALIDATION_FAILED`
+
+#### Scenario: accounts/R29-S6 A request without a CSRF token is rejected
+- **GIVEN** an unused set-password link
+- **WHEN** a client sends the check without the CSRF token, and then with it
+- **THEN** the first response is 403 and the second is 204
+
+#### Scenario: accounts/R29-S7 A caller with a session gets the same answer
+- **GIVEN** a logged-in teacher, an unused set-password link, and an expired link
+- **WHEN** the teacher checks each link
+- **THEN** the unused link gets 204 and the expired link gets 410 with code `LINK_INVALID`, the same as for a client without a session
+
+#### Scenario: accounts/R29-S8 The token is not logged
+- **GIVEN** an unused set-password link
+- **WHEN** a client checks the link and an unknown token
+- **THEN** neither the link's token nor the unknown token appears in the application log or in the `toString` of the request
+
+### Requirement: R30 The link check is rate limited per client IP
+The link check SHALL be limited per client IP key as in R14, before CSRF and validation, to a configurable number of requests per window (`teachdash.rate-limit.password-link-check`; default 120 per 10 minutes). A request over the limit MUST get 429 `RATE_LIMITED` with a `Retry-After` header in seconds. Rejected requests count. When the key store is full, a request from a new key MUST get 429, as for the join preview. Other IP keys and other endpoints SHALL NOT be affected.
+
+#### Scenario: accounts/R30-S1 Request over the limit is rejected
+- **GIVEN** a link check limit of 2 requests per 10 minutes, and an unused set-password link
+- **WHEN** a client from one IP checks an unknown token twice, and then the link
+- **THEN** the first two responses are 410, the third is 429 with code `RATE_LIMITED` and a `Retry-After` header between 1 and 600, and the link still sets the password
+
+#### Scenario: accounts/R30-S2 Limit is per IP and per endpoint
+- **GIVEN** a link check limit of 2 requests per 10 minutes, an unused set-password link, and a client from IP 1 that has used up the limit
+- **WHEN** a client from IP 2 checks the link, and the client from IP 1 logs in as an existing teacher
+- **THEN** the check from IP 2 is 204, and the login from IP 1 is 200
+
+#### Scenario: accounts/R30-S3 A request from a new key is rejected when the key store is full
+- **GIVEN** the shared `teachdash.rate-limit.max-keys` set to 1, and a client from IP 1 that has made one check
+- **WHEN** a client from IP 2 checks an unused set-password link, and the client from IP 1 checks it again
+- **THEN** the check from IP 2 is 429 with code `RATE_LIMITED`, and the check from IP 1 is counted and answered 204
 
 ### Requirement: R31 Password change is rate limited
 `POST /api/me/password` SHALL be limited per user to failed current-password checks (10 per 15 minutes by default) and per client IP key (R14) to every attempt (30 per 10 minutes by default). An attempt over a limit MUST get 429 `RATE_LIMITED` with `Retry-After` in whole seconds, before any password check, and change nothing. The IP limit runs before CSRF, authentication and validation. Only 400 `WRONG_PASSWORD` counts for the user, success resets it, and other outcomes give the slot back.
