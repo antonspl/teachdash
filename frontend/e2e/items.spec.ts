@@ -2771,7 +2771,7 @@ test('[web-content-items/R2-S22] The popover follows its button while the page s
   await expect(pickerList(page)).toBeVisible()
   const before = await box(pickerPanel(page))
   // the button sits at the end of a long list, so the page scrolls up by 40 (the panel is
-  // taller with four entries and needs the room below it)
+  // taller with five entries and needs the room below it)
   await page.evaluate(() => window.scrollBy(0, -40))
   await expect(pickerList(page)).toBeVisible()
   await expect
