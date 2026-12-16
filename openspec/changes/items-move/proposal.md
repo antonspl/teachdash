@@ -28,6 +28,7 @@ Decided by the main agent on the engineer's delegation:
 - D12 `answers` R1 is MODIFIED: its text is copied from main and only the deletion sentence gets "and when its item moves to another lesson (items R11)"; no new answers scenario (items R11 covers it). The `answers` and `homework` Purpose lines are updated at archive. Reason: the spec must not contradict; no open change touches answers R1. Undo: drop the delta. (decided by the main agent on the engineer's delegation)
 - D13 `LessonContentDeleted(source lesson)` is published on every move; the hub drops only drafts of items the lesson no longer holds, so a same-lesson move keeps the drafts. No `live-lesson` delta: items R11 holds the move behaviour. Undo: add a cross-reference later. (decided by the main agent on the engineer's delegation)
 - D14 The cross-lesson cleanup locks the assignments of the students holding answers to the item in student id order, then their access rows to the source lesson in student id order, then the item row (the submit order: assignment, access, item). (decided by the main agent on the engineer's delegation)
+- D15 R10-S5 sends each non-string id in its own body, because `api-errors` stops reading the body at the first wrong type (as R10-S8 case 11 and `CopyLessonRefusalTest`), so three `INVALID_TYPE` errors in one body cannot occur (reviewer-1 F1). D4 is kept: each non-string id is `INVALID_TYPE` at its field. Undo: revert this edit. (decided by the main agent on the engineer's delegation)
 
 ## Research
 
