@@ -552,13 +552,7 @@ existing teachers `en` and leave students' and admins' values as they are.
 - **THEN** the first four inserts are rejected and the last three succeed
 
 ### Requirement: R14 Login is rate limited per client IP
-`POST /api/auth/login` SHALL be limited per client IP key to a configurable number of attempts
-per configurable window (defaults: 30 per 10 minutes). The key is the full address for IPv4 (and
-IPv4-mapped IPv6) and the /64 prefix for IPv6, the same for every IP limiter of the app. Every attempt counts, whatever its
-response, including attempts rejected by the limit. An attempt over the limit MUST get
-429 with code `RATE_LIMITED` and a `Retry-After` header in whole seconds until the window
-ends, before any password check, and start no session. The IP limit runs before CSRF and request validation, so an attempt over the limit gets 429 even without a CSRF token or with an invalid body. When the key store is full, an attempt from a new key is let through uncounted, and an attempt from a key already in the store is still counted and limited. An IPv6 zone id is dropped before keying, and an address that does not parse as IPv4 or IPv6 is keyed by its raw string, so keying never fails a request. Requests from other IP keys and to
-other endpoints SHALL NOT be affected.
+`POST /api/auth/login` SHALL be limited per client IP key, 30 attempts per 10 minutes by default. The key is the IPv4 address (also IPv4-mapped IPv6) or the IPv6 /64 prefix, for every IP limiter; a zone id is dropped, an unparsable one keyed raw. Every attempt counts, rejected ones too. An attempt over the limit MUST get 429 `RATE_LIMITED` with `Retry-After` in whole seconds, before CSRF, validation and any password check, and start no session. A full key store lets a new key through uncounted.
 
 #### Scenario: accounts/R14-S1 Attempt over the limit is rejected
 - **GIVEN** a login IP limit of 2 attempts per 10 minutes and an active teacher with a password
@@ -600,15 +594,13 @@ other endpoints SHALL NOT be affected.
 - **WHEN** a client from IP 2 logs in with the correct password, and then the client from IP 1 logs in with the correct password
 - **THEN** the login from IP 2 is 200, not 429, and the login from IP 1 is 429 with code `RATE_LIMITED`
 
+#### Scenario: accounts/R14-S9 A limited login with an invalid body still gets 429
+- **GIVEN** a login IP limit of 2 attempts per 10 minutes and a client that has used up the limit
+- **WHEN** the client sends a login request with an invalid body
+- **THEN** the response is 429 with code `RATE_LIMITED` and a `Retry-After` header between 1 and 600
+
 ### Requirement: R15 Failed logins are limited per email and IP
-`POST /api/auth/login` SHALL count failed logins per pair of normalised email (stripped,
-lower-cased with `Locale.ROOT`) and client IP key (R14), and per email from any IP. After the IP limit, CSRF and request
-validation (a request rejected there is not counted), a login MUST get 429 `RATE_LIMITED`
-with `Retry-After` in seconds (the longer one when both apply) when its pair is at the pair limit (defaults: 10 per 15 minutes; blocks only that pair) or its
-email is at the email limit (defaults: 100 per 15 minutes; blocks every IP), even with the correct password and even for a deactivated account, with no
-password check and no count. The check MUST reserve a slot atomically before the password check and give it back on success and on `ACCOUNT_DEACTIVATED`, so parallel attempts cannot exceed a limit. Only `INVALID_CREDENTIALS` counts; success resets the pair and the email counter; `ACCOUNT_DEACTIVATED` does
-neither. The 429 has the same status, code and `Retry-After` header for any email. When
-an in-memory store is full, the entry whose window ends soonest among the entries still below their limit is evicted, and only when every entry is at its limit the soonest-ending one is, so a new failure is still counted and a lock survives a flood of new keys. When both the IP limit and an email limit are hit, the IP 429 and its `Retry-After` are returned.
+`POST /api/auth/login` SHALL count failed logins per pair of normalised email and IP key (R14) and per email from any IP (defaults: 10 and 100 per 15 minutes). A login at either limit MUST get 429 `RATE_LIMITED` with `Retry-After` (the IP limit's, else the longer), with no password check or count. A request rejected by the IP limit, CSRF or validation counts nothing. Only `INVALID_CREDENTIALS` counts; success resets both. A full store evicts the soonest-ending entry, one below its limit first.
 
 #### Scenario: accounts/R15-S1 Failures lock the pair, not other IPs
 - **GIVEN** a login pair limit of 2 failures per 15 minutes, a high email limit and IP limit, and two active teachers with passwords
@@ -694,3 +686,134 @@ an in-memory store is full, the entry whose window ends soonest among the entrie
 - **GIVEN** a login email limit of 2 failures per 5 minutes, a login pair limit of 3 failures per 15 minutes, a high IP limit, and an active teacher with a password
 - **WHEN** a client from IP 1 logs in three times with the teacher's email and a wrong password, and after 5 minutes twice more with a wrong password
 - **THEN** the responses are 401, 401 and 429 with code `RATE_LIMITED`, then 401 and 429 with code `RATE_LIMITED` (the pair has 3 failures, the rejected attempt not among them)
+
+#### Scenario: accounts/R15-S18 A login rejected by CSRF or validation does not count
+- **GIVEN** a login pair limit of 2 and an email limit of 2 failures per 15 minutes, a high IP limit, and an active teacher with a password
+- **WHEN** a client logs in with the teacher's email twice without a CSRF token and twice with an invalid body, then with a wrong password, and then with the correct password
+- **THEN** the first two responses are 403, the next two are 400, and then 401 with code `INVALID_CREDENTIALS` and 200
+
+#### Scenario: accounts/R15-S19 The IP limit wins when an email limit is hit too
+- **GIVEN** a login IP limit of 3 attempts per 10 minutes, a login pair limit and an email limit of 2 failures per 15 minutes, and an active teacher with a password
+- **WHEN** a client logs in twice with the teacher's email and a wrong password, and then twice with the correct password
+- **THEN** the first two responses are 401 with code `INVALID_CREDENTIALS`, the third is 429 with code `RATE_LIMITED` and a `Retry-After` header between 850 and 900, and the fourth is 429 with code `RATE_LIMITED` and a `Retry-After` header between 1 and 600
+
+### Requirement: R31 Password change is rate limited
+`POST /api/me/password` SHALL be limited per user to failed current-password checks (10 per 15 minutes by default) and per client IP key (R14) to every attempt (30 per 10 minutes by default). An attempt over a limit MUST get 429 `RATE_LIMITED` with `Retry-After` in whole seconds, before any password check, and change nothing. The IP limit runs before CSRF, authentication and validation. Only 400 `WRONG_PASSWORD` counts for the user, success resets it, and other outcomes give the slot back.
+
+#### Scenario: accounts/R31-S1 Failed checks over the user limit are rejected
+- **GIVEN** a password change user limit of 2 failed checks per 15 minutes, a high IP limit, and a logged-in teacher
+- **WHEN** the teacher changes the password twice with a wrong current password, and then with the correct current password
+- **THEN** the first two responses are 400 with code `WRONG_PASSWORD`, the third is 429 with code `RATE_LIMITED` and a `Retry-After` header between 1 and 900, the old password still works, and the session id is unchanged
+
+#### Scenario: accounts/R31-S2 A successful change resets the user counter
+- **GIVEN** a password change user limit of 2 failed checks per 15 minutes, a high IP limit, and a logged-in teacher
+- **WHEN** the teacher changes the password with a wrong current password, then with the correct current password (204; the password is now the new one and the client keeps the new session cookie), then twice with a wrong current password (the new password is the current one), and then with the new password as the correct current password
+- **THEN** the responses are 400, 204, 400 and 400, and then 429 with code `RATE_LIMITED`
+
+#### Scenario: accounts/R31-S3 A rejected request does not count against the user
+- **GIVEN** a password change user limit of 2 failed checks per 15 minutes, a high IP limit, and a logged-in teacher
+- **WHEN** the teacher sends a change without a CSRF token, then one with a new password that is too short, then one with a wrong current password, and then one with the correct current password
+- **THEN** the responses are 403, 400 with a field error for `newPassword`, 400 with code `WRONG_PASSWORD`, and 204
+
+#### Scenario: accounts/R31-S4 A change with an outdated session version gives the slot back
+- **GIVEN** a password change user limit of 1 failed check per 15 minutes, a high IP limit, and a teacher whose session version was raised after the session's check (the test calls `AccountService.changePassword` directly, because over HTTP the session filter rejects such a request before the service)
+- **WHEN** `changePassword` runs with the correct current password and the older session version, then with a wrong current password and the current version, and then with the correct current password and the current version
+- **THEN** the first call fails with 401 and leaves the user counter unchanged, the second fails with 400 `WRONG_PASSWORD` (so the slot of the first was released), and the third fails with 429 `RATE_LIMITED`
+
+#### Scenario: accounts/R31-S5 The user limit does not affect another user
+- **GIVEN** a password change user limit of 2 failed checks per 15 minutes, a high IP limit, and two logged-in teachers, the first of whom has used up the limit
+- **WHEN** the second teacher changes the password with a wrong current password, and then with the correct one
+- **THEN** the responses are 400 with code `WRONG_PASSWORD` and 204
+
+#### Scenario: accounts/R31-S6 A limited change runs no password check
+- **GIVEN** a password change user limit of 2 failed checks per 15 minutes, a high IP limit, and a logged-in teacher who has used up the limit
+- **WHEN** the teacher changes the password with the correct current password
+- **THEN** the response is 429 with code `RATE_LIMITED` and no password hash check runs
+
+#### Scenario: accounts/R31-S7 Every attempt counts for the IP limit
+- **GIVEN** a password change IP limit of 3 attempts per 10 minutes, a high user limit, and a logged-in teacher
+- **WHEN** the teacher changes the password with the correct current password, then twice with a wrong current password, and then once more
+- **THEN** the responses are 204, 400 and 400, and then 429 with code `RATE_LIMITED` and a `Retry-After` header between 1 and 600
+
+#### Scenario: accounts/R31-S8 The IP limit is per IP and per endpoint
+- **GIVEN** a password change IP limit of 2 attempts per 10 minutes, a high user limit, a logged-in teacher, and a client from IP 1 that has used up the limit
+- **WHEN** the teacher changes the password with a wrong current password from IP 2, and a client from IP 1 logs in with the correct password
+- **THEN** the change from IP 2 is 400 with code `WRONG_PASSWORD`, and the login from IP 1 is not 429
+
+#### Scenario: accounts/R31-S9 The IP limit resets after the window
+- **GIVEN** a password change IP limit of 2 attempts per 10 minutes, a high user limit, a logged-in teacher, and a client that has used up the limit
+- **WHEN** the client changes the password before the window ends, then 10 minutes pass and the client changes it again, both with the correct current password
+- **THEN** the first response is 429 with code `RATE_LIMITED` and the second is 204
+
+#### Scenario: accounts/R31-S10 An IPv6 client is limited by its /64 prefix
+- **GIVEN** a password change IP limit of 2 attempts per 10 minutes, a high user limit, and a logged-in teacher
+- **WHEN** a client changes the password with a wrong current password twice from one IPv6 address, then from another address in the same /64, and then from an address in a different /64
+- **THEN** the first two responses are 400, the third is 429 with code `RATE_LIMITED`, and the fourth is 400
+
+#### Scenario: accounts/R31-S11 A limited request still gets 429 without a session, a CSRF token or a valid body
+- **GIVEN** a password change IP limit of 2 attempts per 10 minutes, and a client that has used up the limit
+- **WHEN** the client sends a change without a session, one without a CSRF token, and one with an empty body
+- **THEN** all three responses are 429 with code `RATE_LIMITED` and a `Retry-After` header between 1 and 600
+
+#### Scenario: accounts/R31-S12 A full IP store lets a new IP through
+- **GIVEN** a password change IP limit of 2 attempts per 10 minutes, `teachdash.rate-limit.max-keys` of 1, a high user limit, a logged-in teacher, and a client from IP 1 that has used up the limit and filled the store
+- **WHEN** a client from IP 2 changes the password with a wrong current password, and then the client from IP 1 does the same
+- **THEN** the change from IP 2 is 400 with code `WRONG_PASSWORD`, not 429, and the change from IP 1 is 429 with code `RATE_LIMITED`
+
+#### Scenario: accounts/R31-S13 A change over the IP limit changes nothing
+- **GIVEN** a password change IP limit of 2 attempts per 10 minutes, a high user limit, a logged-in teacher with an unused reset link and a second session, and a client that has used up the limit
+- **WHEN** the client changes the password with the correct current password
+- **THEN** the response is 429 with code `RATE_LIMITED`, the old password still works, both sessions stay valid with the same session ids, and the link is still unused
+
+#### Scenario: accounts/R31-S14 A full user store still records a new user
+- **GIVEN** a password change user limit of 2 failed checks per 15 minutes, `teachdash.rate-limit.max-keys` of 1, a high IP limit, a first teacher with one failed check that fills the store, and a second logged-in teacher
+- **WHEN** the second teacher changes the password twice with a wrong current password, and then with the correct one
+- **THEN** the first two responses are 400 with code `WRONG_PASSWORD` and the third is 429 with code `RATE_LIMITED`
+
+#### Scenario: accounts/R31-S15 A locked user stays locked after the store is flooded
+- **GIVEN** a password change user limit of 2 failed checks per 15 minutes, `teachdash.rate-limit.max-keys` of 2, a high IP limit, a first teacher with two failed checks, and two more logged-in teachers
+- **WHEN** 1 minute passes, each of the two other teachers changes the password once with a wrong current password, and the first teacher changes it with the correct current password
+- **THEN** the failures of the two other teachers are 400 with code `WRONG_PASSWORD` and the last response is 429 with code `RATE_LIMITED`
+
+#### Scenario: accounts/R31-S16 Parallel failures cannot exceed the user limit
+- **GIVEN** a password change user limit of 3 failed checks per 15 minutes, a password change IP limit of 1000 attempts per 10 minutes, and a logged-in teacher
+- **WHEN** 20 changes with a wrong current password are sent in parallel
+- **THEN** exactly 3 responses are 400 with code `WRONG_PASSWORD` and exactly 17 are 429 with code `RATE_LIMITED`
+
+#### Scenario: accounts/R31-S17 The user limit resets after the window
+- **GIVEN** a password change user limit of 2 failed checks per 15 minutes, a high IP limit, a logged-in teacher, and two failed checks
+- **WHEN** the teacher changes the password with the correct current password before the window ends, then 15 minutes pass and the teacher changes it again with the correct current password
+- **THEN** the first response is 429 with code `RATE_LIMITED` and the second is 204
+
+### Requirement: R32 Set-password-by-link is rate limited
+`POST /api/password-links` SHALL be limited per client IP key (R14) to a configurable number of attempts per window (default 30 per 10 minutes). Every attempt counts, rejected ones too. An attempt over the limit MUST get 429 `RATE_LIMITED` with `Retry-After` in whole seconds, before CSRF and validation, and change nothing: the link stays unused. A full key store lets a new key through uncounted. Other IP keys and endpoints are unaffected.
+
+#### Scenario: accounts/R32-S1 An attempt over the limit is rejected
+- **GIVEN** a set-password-by-link IP limit of 2 attempts per 10 minutes
+- **WHEN** a client from one IP uses an unknown link token twice, and then a valid link
+- **THEN** the first two responses are 410, and the third is 429 with code `RATE_LIMITED` and a `Retry-After` header between 1 and 600
+
+#### Scenario: accounts/R32-S2 A successful use counts too
+- **GIVEN** a set-password-by-link IP limit of 2 attempts per 10 minutes and three valid links for three accounts
+- **WHEN** a client from one IP uses the first two links, and then the third
+- **THEN** the first two responses are 200 and the third is 429 with code `RATE_LIMITED`
+
+#### Scenario: accounts/R32-S3 A limited attempt leaves the link unused
+- **GIVEN** a set-password-by-link IP limit of 2 attempts per 10 minutes, a valid link, and a client that has used up the limit
+- **WHEN** the client uses the valid link with a valid new password, then 10 minutes pass and the client uses the same link again
+- **THEN** the first response is 429 with code `RATE_LIMITED` and the account has no new password and no session, and the second is 200
+
+#### Scenario: accounts/R32-S4 The limit is per IP and per endpoint
+- **GIVEN** a set-password-by-link IP limit of 2 attempts per 10 minutes, a valid link, and a client from IP 1 that has used up the limit
+- **WHEN** a client from IP 2 uses the valid link, and the client from IP 1 logs in with the correct password of another account
+- **THEN** the use from IP 2 is 200, and the login from IP 1 is not 429
+
+#### Scenario: accounts/R32-S5 A limited attempt without a CSRF token or with an invalid body still gets 429
+- **GIVEN** a set-password-by-link IP limit of 2 attempts per 10 minutes, and a client that has used up the limit
+- **WHEN** the client sends a request without a CSRF token, and then one with an empty body
+- **THEN** both responses are 429 with code `RATE_LIMITED` and a `Retry-After` header between 1 and 600
+
+#### Scenario: accounts/R32-S6 A full IP store lets a new IP through
+- **GIVEN** a set-password-by-link IP limit of 2 attempts per 10 minutes, `teachdash.rate-limit.max-keys` of 1, a valid link, and a client from IP 1 that has used up the limit and filled the store
+- **WHEN** a client from IP 2 uses the valid link, and then the client from IP 1 uses an unknown token
+- **THEN** the use from IP 2 is 200, not 429, and the request from IP 1 is 429 with code `RATE_LIMITED`
