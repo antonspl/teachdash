@@ -332,6 +332,13 @@ test.describe('R5 the page opens', () => {
     await asTeacher(page, seed)
     await page.setViewportSize({ width: 1280, height: 800 })
 
+    // the courses page has loaded (its own list request is done) before the listeners go on
+    await expect(h1(page)).toBeVisible()
+    await expect(
+      page.getByRole('table').or(page.getByText(en.courses.empty)),
+    ).toBeVisible()
+    await settle(page)
+
     // first run: the address, with the answers held to see the title before they arrive
     const events: string[] = []
     page.on('request', (request) => {
