@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md for the motivation and the decisions (D1-D24; D1, D4, D14 and D24 decided by the main agent on the engineer's delegation, the others by the orchestrator in the unattended run). On `main` the student's lessons page (`pages/StudentLessonsPage.tsx`, web-course-students R3 and R4) lists a course's lessons for one student, each row with the title, a "Closed" badge and a muted Open/Close button in one `ButtonRow flush`. The registry (`items/registry.ts`) has the entries `theory` and `gap-fill`; only gap-fill has an `AnswerResult`. `ButtonLink` (`ui/ButtonLink.tsx`) is the quiet link look used by "Preview" on the lesson page. `LessonPreviewPage` and `useLessonPreview` are the model for the page shell and the loader.
+See proposal.md for the motivation and the decisions (D1-D26; D1, D4, D14 and D24 decided by the main agent on the engineer's delegation, the others by the orchestrator in the unattended run). On `main` the student's lessons page (`pages/StudentLessonsPage.tsx`, web-course-students R3 and R4) lists a course's lessons for one student, each row with the title, a "Closed" badge and a muted Open/Close button in one `ButtonRow flush`. The registry (`items/registry.ts`) has the entries `theory` and `gap-fill`; only gap-fill has an `AnswerResult`. `ButtonLink` (`ui/ButtonLink.tsx`) is the quiet link look used by "Preview" on the lesson page. `LessonPreviewPage` and `useLessonPreview` are the model for the page shell and the loader.
 
 Backend contract (done; nothing to change): `GET /api/teacher/courses/{courseId}/students/{studentId}/lessons/{lessonId}/answers` (answers R9) returns, in part then item order and for answered items only, entries `{itemId, result (correct|wrong|unchecked), answer, submittedAt, itemChanged, acceptedAnswers|null, marks|null, checkedAt, comment, commentedAt, previous|null, item {type, title|null, payload}}`; `item` is the snapshot as answered. It has no part ids, no lesson title and no student name. `[]` means the lesson exists and has no answers; 404 is one identical `NOT_FOUND` for a removed student, a deleted lesson, another course or another teacher's data and a malformed id; 403 for a student or admin; 401 for no session. Closed lessons are readable.
 
@@ -195,7 +195,7 @@ Valid for this change only; on a conflict `design-code.md` wins. Quotes are shor
 
 ### Shot list
 
-Desktop 1280x800, `en`, teacher; only these shots (no phone, no `ru`), each with its reason; saved in `frontend/screenshots/ui-student-progress/` by `.agents/zshots.md`.
+Desktop 1280x800, `en`, teacher; only these shots, with the final set's two later crops C8 and C9 (no phone, no `ru`), each with its reason; saved in `frontend/screenshots/ui-student-progress/` by `.agents/zshots.md`.
 
 Full screens (4):
 
@@ -212,6 +212,8 @@ Element crops (states of the changed components):
 - C5 `result-unregistered`: one item block of an unregistered type, heading and result line only. Reason: the fallback look.
 - C6 `results-loading`: the loading state (held request). Reason: a state of the page.
 - C7 `results-load-error`: the alert with "Try again". Reason: a state of the page.
+- C8 `row-pending-put`: a lesson row while its Open/Close PUT is pending, "Open" dimmed, "Results" not. Reason: the pending row state shows the link stays usable.
+- C9 `results-retry-pending`: the results page load error while "Try again" is pending. Reason: the pending look of the retry button.
 
 ## Risks / Trade-offs
 
