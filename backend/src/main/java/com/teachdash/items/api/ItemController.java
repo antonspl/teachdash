@@ -83,6 +83,16 @@ class ItemController {
 		return ItemResponse.from(items.move(teacherId, courseId, lessonId, partId, itemId, request.position()));
 	}
 
+	// STUB: pass 2 replaces this with the move of items R10
+	@PostMapping("/api/teacher/courses/{courseId}/lessons/{lessonId}/parts/{partId}/items/{itemId}/move")
+	@ResponseStatus(HttpStatus.NOT_IMPLEMENTED)
+	void moveToPart(
+			@PathVariable UUID courseId,
+			@PathVariable UUID lessonId,
+			@PathVariable UUID partId,
+			@PathVariable UUID itemId) {
+	}
+
 	@DeleteMapping("/api/teacher/courses/{courseId}/lessons/{lessonId}/parts/{partId}/items/{itemId}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void delete(
