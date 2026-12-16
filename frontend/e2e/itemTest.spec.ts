@@ -1224,3 +1224,934 @@ test('[web-item-test/R2-S12] Twenty-five blank questions keep the footer reachab
   await expect(last).toBeInViewport({ ratio: 1 })
   await expectClear(page, last)
 })
+
+// ---- The View: the radio groups, the look and the layout of the rows, the keys (group 6) ----
+
+// The box of "How students see it" in the editor, and the View in it or on a page.
+const previewOf = (page: Page, lang: Lang = 'en') =>
+  pane(page, lang)
+    .getByRole('heading', { name: copy(lang).items.editor.preview.heading })
+    .locator('xpath=../..')
+// A question of the View: a fieldset with its legend, its hint and its list (not the editor's).
+const fieldsetsOf = (scope: Locator | Page) =>
+  scope.locator('fieldset:has(> legend + p + ul)')
+const viewIn = (scope: Locator | Page) =>
+  fieldsetsOf(scope).first().locator('xpath=..')
+const rowsOf = (scope: Locator | Page) =>
+  fieldsetsOf(scope).locator('ul > li > label')
+
+const option = (text: string, correct = false) => ({ text, correct })
+// The item of R3-S1: two radio questions around a checkbox question.
+const viewItem = {
+  questions: [
+    {
+      text: 'Which word is a verb?',
+      multiple: false,
+      options: [option('run', true), option('table'), option('blue')],
+    },
+    {
+      text: 'Pick the colours',
+      multiple: true,
+      options: [option('red', true), option('dog'), option('blue', true)],
+    },
+    {
+      text: 'Say hello',
+      multiple: false,
+      options: [option('hi', true), option('bye')],
+    },
+  ],
+}
+
+const lessonPreview = (lesson: { url: string }) => `${lesson.url}/preview`
+
+test('[web-item-test/R3-S3] Radio groups never merge, in one View or between Views on the lesson preview page', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given two items of the type test on one lesson, each with two radio questions
+  const lesson = await setup(page, playwright, baseURL)
+  const twoRadios = (first: string[], second: string[]) => ({
+    questions: [first, second].map((texts, at) => ({
+      text: `Question ${at + 1}`,
+      multiple: false,
+      options: texts.map((text) => option(text, text === texts[0])),
+    })),
+  })
+  await post(page, lesson.itemsPath, {
+    type: 'test',
+    payload: twoRadios(['run', 'jump'], ['table', 'chair']),
+  })
+  await post(page, lesson.itemsPath, {
+    type: 'test',
+    payload: twoRadios(['walk', 'swim'], ['cup', 'plate']),
+  })
+  await page.goto(lessonPreview(lesson))
+  await expect(fieldsetsOf(page)).toHaveCount(4)
+  const sets = fieldsetsOf(page)
+  const radio = (set: number, text: string) =>
+    sets.nth(set).getByRole('radio', { name: text, exact: true })
+  const names = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('fieldset input[type="radio"]')].map(
+        (el) => (el as HTMLInputElement).name,
+      ),
+    )
+  const before = await names()
+
+  // when the teacher picks "run" in question 1 of the first item, "walk" in question 1 of the
+  // second, then "table" in question 2 of the first
+  await radio(0, 'run').check()
+  await radio(2, 'walk').check()
+  await radio(1, 'table').check()
+
+  // then each of the four groups has its own name, shared by its two radios
+  expect(before).toHaveLength(8)
+  const groups = [0, 1, 2, 3].map((set) => before.slice(set * 2, set * 2 + 2))
+  for (const group of groups) {
+    expect(group[0]).not.toBe('')
+    expect(group[1]).toBe(group[0])
+  }
+  expect(new Set(groups.map((group) => group[0])).size).toBe(4)
+  // and every pick stays checked in its own group, no pick unchecked another group's radio
+  await expect(radio(0, 'run')).toBeChecked()
+  await expect(radio(0, 'jump')).not.toBeChecked()
+  await expect(radio(1, 'table')).toBeChecked()
+  await expect(radio(1, 'chair')).not.toBeChecked()
+  await expect(radio(2, 'walk')).toBeChecked()
+  await expect(radio(2, 'swim')).not.toBeChecked()
+  await expect(radio(3, 'cup')).not.toBeChecked()
+  await expect(radio(3, 'plate')).not.toBeChecked()
+  // and the names hint at no right answer and do not change after the picks (re-renders)
+  expect(await names()).toEqual(before)
+  for (const each of before) {
+    expect(each).not.toMatch(/correct|right|answer/i)
+    for (const text of ['run', 'jump', 'table', 'chair', 'walk', 'swim'])
+      expect(each).not.toContain(text)
+  }
+})
+
+// A pointer-less look at a row: the box of the native input, of the text and of the row.
+const rowLook = (row: Locator) =>
+  row.evaluate((el) => {
+    const input = el.querySelector('input')!.getBoundingClientRect()
+    const span = el.querySelector('span')!
+    const range = document.createRange()
+    range.selectNodeContents(span)
+    const text = range.getBoundingClientRect()
+    const line = range.getClientRects()[0]
+    const box = el.getBoundingClientRect()
+    return {
+      row: { x: box.x, y: box.y, width: box.width, height: box.height },
+      input: {
+        x: input.x,
+        y: input.y,
+        width: input.width,
+        height: input.height,
+      },
+      textLeft: text.left,
+      firstLineCentre: line.y + line.height / 2,
+    }
+  })
+
+// Whether the ring of `control` is clipped by an ancestor that clips sideways.
+const ringClipped = (control: Locator) =>
+  control.evaluate((el) => {
+    const style = getComputedStyle(el)
+    const grow =
+      parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
+    const r = el.getBoundingClientRect()
+    const problems: string[] = []
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const s = getComputedStyle(p)
+      const b = p.getBoundingClientRect()
+      if (s.overflowX !== 'visible' || s.clipPath !== 'none') {
+        if (
+          r.left - grow < b.left + p.clientLeft - 0.5 ||
+          r.right + grow > b.left + p.clientLeft + p.clientWidth + 0.5
+        )
+          problems.push(`${p.tagName}.${p.className}`)
+      }
+    }
+    return problems
+  })
+
+test('[web-item-test/R3-S5] The look of an option row: idle, hover, checked and focused', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  test.skip(phone, 'a desktop run at 1280')
+  // given the View in the preview at 1280 with one radio checked, one checkbox checked and
+  // the others idle
+  const lesson = await setup(page, playwright, baseURL)
+  const item = await post(page, lesson.itemsPath, {
+    type: 'test',
+    payload: viewItem,
+  })
+  await lesson.open(`?item=${item.id}`)
+  const rows = rowsOf(previewOf(page))
+  await expect(rows).toHaveCount(8)
+  await settle(page)
+  const color = (token: string) => resolved(page, 'color', `var(${token})`)
+  const length = (token: string) => px(page, token)
+  const space = {
+    group: await length('--space-group'),
+    inline: await length('--space-inline'),
+    border: await length('--border-width'),
+    strong: await length('--border-width-strong'),
+    control: await length('--control-height'),
+    reading: await length('--text-reading'),
+    icon: await length('--icon-size'),
+    radius: await length('--radius'),
+  }
+  const idle = rows.nth(1)
+  const idleLookBefore = await rowLook(idle)
+
+  // when one radio and one checkbox are checked
+  await rows.nth(0).click()
+  await rows.nth(3).click()
+  await expect(rows.nth(0).locator('input')).toBeChecked()
+  await expect(rows.nth(3).locator('input')).toBeChecked()
+
+  // then an idle row has the surface fill, the plain border, the radius, the reading text, the
+  // minimum height, the padding and touch-action
+  const border = await color('--color-control-border')
+  await expect(idle).toHaveCSS(
+    'background-color',
+    await resolved(page, 'background-color', 'var(--color-surface)'),
+  )
+  for (const side of ['top', 'right', 'bottom', 'left']) {
+    await expect(idle).toHaveCSS(`border-${side}-width`, `${space.border}px`)
+    await expect(idle).toHaveCSS(`border-${side}-style`, 'solid')
+    await expect(idle).toHaveCSS(`border-${side}-color`, border)
+    await expect(idle).toHaveCSS(`padding-${side}`, `${space.group}px`)
+  }
+  await expect(idle).toHaveCSS('border-top-left-radius', `${space.radius}px`)
+  await expect(idle).toHaveCSS('font-size', `${space.reading}px`)
+  await expect(idle).toHaveCSS('color', await color('--color-text'))
+  await expect(idle).toHaveCSS('min-height', `${space.control}px`)
+  await expect(idle).toHaveCSS('touch-action', 'manipulation')
+  // the native input is inset like text, --space-inline from the text, in the accent
+  const idleLook = await rowLook(idle)
+  near(idleLook.input.x - idleLook.row.x, space.border + space.group, 0.5)
+  near(idleLook.textLeft - right(idleLook.input), space.inline, 0.5)
+  near(idleLook.input.width, space.icon, 0.5)
+  near(centreY(idleLook.input), idleLook.firstLineCentre)
+  expect(
+    await idle
+      .locator('input')
+      .evaluate((el) => getComputedStyle(el).accentColor),
+  ).toBe(await color('--color-accent'))
+
+  // and a checked row has the subtle accent fill, the strong accent border, the padding
+  // reduced by one border width, the text where it was, and no bar of one side only
+  for (const checked of [rows.nth(0), rows.nth(3)]) {
+    await expect(checked).toHaveCSS(
+      'background-color',
+      await resolved(page, 'background-color', 'var(--color-accent-subtle)'),
+    )
+    for (const side of ['top', 'right', 'bottom', 'left']) {
+      await expect(checked).toHaveCSS(
+        `border-${side}-width`,
+        `${space.strong}px`,
+      )
+      await expect(checked).toHaveCSS(
+        `border-${side}-color`,
+        await color('--color-accent'),
+      )
+      await expect(checked).toHaveCSS(
+        `padding-${side}`,
+        `${space.group - space.strong + space.border}px`,
+      )
+    }
+    await expect(checked).toHaveCSS('box-shadow', 'none')
+  }
+  const checkedLook = await rowLook(rows.nth(0))
+  near(
+    checkedLook.textLeft - checkedLook.row.x,
+    idleLook.textLeft - idleLook.row.x,
+    0.5,
+  )
+  near(
+    checkedLook.input.x - checkedLook.row.x,
+    idleLook.input.x - idleLook.row.x,
+    0.5,
+  )
+  // (the idle row did not move when its neighbour was checked)
+  near(idleLook.row.height, idleLookBefore.row.height)
+  near(idleLook.row.width, idleLookBefore.row.width)
+
+  // and under a pointer an idle row's border is the muted text colour, a checked row keeps its
+  // accent edge and its text does not move
+  await idle.hover()
+  await expect(idle).toHaveCSS(
+    'border-top-color',
+    await color('--color-text-muted'),
+  )
+  await rows.nth(0).hover()
+  await expect(rows.nth(0)).toHaveCSS(
+    'border-top-color',
+    await color('--color-accent'),
+  )
+  await expect(rows.nth(0)).toHaveCSS('border-top-width', `${space.strong}px`)
+  const hoveredLook = await rowLook(rows.nth(0))
+  near(hoveredLook.textLeft, checkedLook.textLeft, 0.5)
+  near(hoveredLook.row.y, checkedLook.row.y, 0.5)
+  await page.mouse.move(0, 0)
+
+  // and the keyboard ring of an input (2px, offset 2px) is whole, inside its row, clear of its
+  // edge and of the neighbours, for an idle and for a checked row
+  for (const at of [1, 0, 3]) {
+    const row = rows.nth(at)
+    const input = row.locator('input')
+    const { ring, others } = await ringOf(input, [
+      row,
+      rows.nth(at === 3 ? 4 : at === 0 ? 1 : 0),
+      rows.nth(at === 1 ? 2 : at === 3 ? 5 : 1),
+    ])
+    expect(ring.style).toBe('solid')
+    await expect(input).toHaveCSS('outline-width', '2px')
+    await expect(input).toHaveCSS('outline-offset', '2px')
+    expect(await ringClipped(input)).toEqual([])
+    expectComplete(ring, 1280)
+    const [own, ...neighbours] = others
+    expect(ring.x).toBeGreaterThan(own.x)
+    expect(right(ring)).toBeLessThan(right(own))
+    expect(ring.y).toBeGreaterThan(own.y)
+    expect(bottom(ring)).toBeLessThan(bottom(own))
+    for (const neighbour of neighbours)
+      expect(touches(ring, neighbour)).toBe(false)
+  }
+
+  // and the fill and border colours are not animated under reduced motion
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const row of [idle, rows.nth(0)])
+    await expect(row).toHaveCSS('transition-duration', '0s')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect
+    .poll(() => idle.evaluate((el) => getComputedStyle(el).transitionDuration))
+    .not.toMatch(/^(0s,? ?)+$/)
+})
+
+// ---- The rows are full width and wrap (R3-S6) ----
+
+const long = 'a'.repeat(100)
+const paragraph = Array.from({ length: 5 }, (_, at) =>
+  `Line ${at + 1} ${'word '.repeat(19)}`.slice(0, 99).padEnd(99, 'x'),
+).join('\n')
+const wrapItem = {
+  questions: [
+    {
+      text: `${paragraph}x`,
+      multiple: false,
+      options: [
+        option('run', true),
+        option('table'),
+        option(long),
+        option('blue'),
+        option('green'),
+        option('a short one that needs one line only'),
+      ],
+    },
+  ],
+}
+
+// How far `locator` reaches under the footer of the pane and, at 360, the tab bar, counting
+// only the bars that share some of its width (in the two-column editor the preview stands
+// beside the footer, not under it).
+async function overlapOfBars(page: Page, locator: Locator) {
+  const bars = [(await pane(page).locator('footer').boundingBox())!]
+  if (phone)
+    bars.push(
+      (await page
+        .getByRole('navigation', { name: en.rail.label })
+        .boundingBox())!,
+    )
+  const box = (await locator.boundingBox())!
+  return bars.map((bar) =>
+    bar.x < box.x + box.width && bar.x + bar.width > box.x
+      ? Math.min(box.y + box.height, bar.y + bar.height) -
+        Math.max(box.y, bar.y)
+      : 0,
+  )
+}
+
+const wrapRuns = [
+  { name: 'at 360', width: 360, desktop: false, where: 'editor' },
+  {
+    name: 'at 1280 in the single-column editor',
+    width: 1280,
+    desktop: true,
+    where: 'editor',
+  },
+  {
+    name: 'at 1600 in the two-column editor',
+    width: 1600,
+    desktop: true,
+    where: 'editor',
+  },
+  {
+    name: 'on the lesson preview page at 1280',
+    width: 1280,
+    desktop: true,
+    where: 'page',
+  },
+] as const
+
+for (const run of wrapRuns) {
+  test(`[web-item-test/R3-S6] The rows are full width and wrap long text ${run.name}`, async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    test.skip(
+      run.desktop === phone,
+      run.desktop ? 'a desktop run' : 'a phone run',
+    )
+    // given one question of 500 characters with line breaks and six options, one of 100 letters
+    const lesson = await setup(page, playwright, baseURL, 'en', run.width)
+    const item = await post(page, lesson.itemsPath, {
+      type: 'test',
+      payload: wrapItem,
+    })
+    expect(wrapItem.questions[0].text).toHaveLength(500)
+
+    // when the View is shown
+    let scope: Locator | Page
+    if (run.where === 'editor') {
+      await lesson.open(`?item=${item.id}`)
+      scope = previewOf(page)
+    } else {
+      await page.goto(lessonPreview(lesson))
+      scope = page
+    }
+    const rows = rowsOf(scope)
+    await expect(rows).toHaveCount(6)
+    await settle(page)
+    const inline = await px(page, '--space-inline')
+    const control = await px(page, '--control-height')
+
+    // then the options are one column of full-width rows, each at least a control high,
+    // --space-inline apart
+    const measured = await viewIn(scope).evaluate((root) => {
+      const set = root.querySelector('fieldset')!
+      const list = set.querySelector('ul')!
+      const legend = set.querySelector('legend')!
+      const box = (el: Element) => {
+        const r = el.getBoundingClientRect()
+        return { x: r.x, y: r.y, width: r.width, height: r.height }
+      }
+      const linesOf = (el: Element) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return new Set(
+          [...range.getClientRects()].map((r) => Math.round(r.top)),
+        ).size
+      }
+      return {
+        set: box(set),
+        list: box(list),
+        view: box(root),
+        listOverflow: list.scrollWidth - list.clientWidth,
+        setOverflow: set.scrollWidth - set.clientWidth,
+        legend: {
+          lines: linesOf(legend),
+          clipped: legend.scrollHeight - legend.clientHeight,
+          wrap: getComputedStyle(legend.querySelector('span')!).overflowWrap,
+          clamp: getComputedStyle(legend).webkitLineClamp,
+          lineHeight: parseFloat(getComputedStyle(legend).lineHeight),
+          height: legend.getBoundingClientRect().height,
+        },
+        rows: [...list.querySelectorAll('li > label')].map((row) => {
+          const span = row.querySelector('span')!
+          const style = getComputedStyle(span)
+          const range = document.createRange()
+          range.selectNodeContents(span)
+          const line = range.getClientRects()[0]
+          const input = row.querySelector('input')!.getBoundingClientRect()
+          return {
+            ...box(row),
+            overflow: row.scrollWidth - row.clientWidth,
+            lines: linesOf(span),
+            wrap: style.overflowWrap,
+            clamp: style.webkitLineClamp,
+            lineHeight: parseFloat(getComputedStyle(row).lineHeight),
+            textRight: range.getBoundingClientRect().right,
+            lineCentre: line.y + line.height / 2,
+            inputCentre: input.y + input.height / 2,
+            text: span.textContent,
+          }
+        }),
+      }
+    })
+    near(measured.list.width, measured.set.width, 1)
+    for (const [at, row] of measured.rows.entries()) {
+      near(row.x, measured.list.x, 0.5)
+      near(row.width, measured.list.width, 0.5)
+      expect(row.height).toBeGreaterThanOrEqual(control - 0.5)
+      if (at > 0) {
+        const before = measured.rows[at - 1]
+        near(row.y - bottom(before), inline, 0.5)
+      }
+      // wrapped anywhere, never clamped, the text inside its row, the box on the first line
+      expect(row.wrap).toBe('anywhere')
+      expect(['none', '']).toContain(row.clamp)
+      expect(row.overflow).toBeLessThanOrEqual(0)
+      expect(row.textRight).toBeLessThanOrEqual(right(row) + 0.5)
+      near(row.inputCentre, row.lineCentre)
+    }
+    // the 100-letter word wraps inside its row
+    const word = measured.rows[2]
+    expect(word.text).toBe(long)
+    expect(word.lines).toBeGreaterThanOrEqual(2)
+    expect(word.height).toBeGreaterThan(word.lineHeight * 1.5)
+    // and the legend wraps, keeps its lines and is never clamped
+    expect(measured.legend.wrap).toBe('anywhere')
+    expect(['none', '']).toContain(measured.legend.clamp)
+    expect(measured.legend.clipped).toBeLessThanOrEqual(0)
+    expect(measured.legend.lines).toBeGreaterThanOrEqual(5)
+    expect(measured.legend.height).toBeGreaterThan(
+      measured.legend.lineHeight * 5,
+    )
+    // and nothing scrolls sideways, in the lists, the question or the page
+    expect(measured.listOverflow).toBeLessThanOrEqual(0)
+    expect(measured.setOverflow).toBeLessThanOrEqual(0)
+    expect(right(measured.set)).toBeLessThanOrEqual(run.width)
+    await noSideScroll(page)
+    // the premise of the 1600 run: the preview column is about 396 CSS px wide
+    if (run.name.includes('1600')) near(measured.set.width, 396, 20)
+
+    // and a focused row is not hidden by the sticky footer or the tab bar
+    for (const at of [2, 5]) {
+      const input = rows.nth(at).locator('input')
+      await input.focus()
+      await expect(input).toBeFocused()
+      expect(await notHidden(rows.nth(at))).toBe(true)
+      if (run.where === 'editor')
+        for (const overlap of await overlapOfBars(page, rows.nth(at)))
+          expect(overlap).toBeLessThanOrEqual(0)
+    }
+  })
+}
+
+// ---- The keys over the real page (R3-S7) ----
+
+const keyRuns = [
+  { name: '1280 in en', lang: 'en', width: 1280, desktop: true },
+  { name: '1280 in ru', lang: 'ru', width: 1280, desktop: true },
+  { name: '360 in en', lang: 'en', width: 360, desktop: false },
+  { name: '360 in ru', lang: 'ru', width: 360, desktop: false },
+] as const
+
+for (const run of keyRuns) {
+  test(`[web-item-test/R3-S7] The Tab order and the native keys of the View, nothing of the page on Enter and Escape (${run.name})`, async ({
+    page,
+    playwright,
+    baseURL,
+    browserName,
+  }) => {
+    test.skip(
+      run.desktop === phone,
+      run.desktop ? 'a desktop run' : 'a phone run',
+    )
+    const lang: Lang = run.lang
+    const text = copy(lang).items
+    // given the item of R3-S1 open in the editor, the Title edited so that "Save" and
+    // "Discard" are enabled
+    const lesson = await setup(page, playwright, baseURL, lang, run.width)
+    const item = await post(page, lesson.itemsPath, {
+      type: 'test',
+      payload: viewItem,
+    })
+    await lesson.open(`?item=${item.id}`)
+    const title = pane(page, lang).getByRole('textbox', {
+      name: text.editor.titleLabel,
+    })
+    await title.fill('Words')
+    const view = viewIn(previewOf(page, lang))
+    await expect(rowsOf(view)).toHaveCount(8)
+    await settle(page)
+    const sent = recordRequests(page)
+    const tab = tabKey(browserName)
+    const back = tab === 'Tab' ? 'Shift+Tab' : 'Alt+Shift+Tab'
+
+    // when the teacher tabs from the Title field to the View
+    await title.focus()
+    const root = (await view.elementHandle())!
+    const stops: { inView: boolean; name: string }[] = []
+    for (let step = 0; step < 150; step++) {
+      await page.keyboard.press(tab)
+      stops.push(
+        await page.evaluate((box) => {
+          const el = document.activeElement as HTMLElement
+          if (!box.contains(el)) {
+            return {
+              inView: false,
+              name:
+                el.getAttribute('aria-label') ?? el.textContent?.trim() ?? '',
+            }
+          }
+          const set = el.closest('fieldset')!
+          const at = [...set.querySelectorAll('li')].indexOf(el.closest('li')!)
+          return {
+            inView: true,
+            name: `${set.querySelector('legend')!.textContent}:${at}:${(el as HTMLInputElement).type}`,
+          }
+        }, root),
+      )
+      if (stops.filter((stop) => stop.inView).length === 5) break
+    }
+
+    // then after the editor's controls the Tab goes through the fieldsets in order, a radio
+    // group being one stop and each checkbox one stop of its own
+    const first = stops.findIndex((stop) => stop.inView)
+    expect(stops.slice(first - 3, first).map((stop) => stop.name)).toEqual([
+      text.test.addQuestion,
+      text.editor.save,
+      text.editor.discard,
+    ])
+    expect(stops.slice(first).map((stop) => stop.name)).toEqual([
+      'Which word is a verb?:0:radio',
+      'Pick the colours:0:checkbox',
+      'Pick the colours:1:checkbox',
+      'Pick the colours:2:checkbox',
+      'Say hello:0:radio',
+    ])
+
+    // and ArrowDown moves the checked radio to the next option, with one change; the keys are
+    // seen by a recorder at the window, none of them prevented
+    await page.evaluate(() => {
+      const seen: { key: string; prevented: boolean }[] = []
+      const changes: string[] = []
+      const w = window as unknown as {
+        seenKeys: typeof seen
+        changes: typeof changes
+      }
+      w.seenKeys = seen
+      w.changes = changes
+      window.addEventListener('keydown', (e) =>
+        seen.push({ key: e.key, prevented: e.defaultPrevented }),
+      )
+      document.addEventListener(
+        'change',
+        (e) => {
+          const el = e.target as HTMLInputElement
+          const li = el.closest('li')
+          if (li === null || !el.closest('fieldset > legend + p + ul')) return
+          const set = el.closest('fieldset')!
+          changes.push(
+            `${set.querySelector('legend')!.textContent}:${[...set.querySelectorAll('li')].indexOf(li)}`,
+          )
+        },
+        true,
+      )
+    })
+    const rows = rowsOf(view)
+    const input = (at: number) => rows.nth(at).locator('input')
+    await input(0).focus()
+    await page.keyboard.press('ArrowDown')
+    await expect(input(1)).toBeChecked()
+    await expect(input(1)).toBeFocused()
+    await expect(input(0)).not.toBeChecked()
+    await expect(input(2)).not.toBeChecked()
+    // the checked radio is the stop of its group: Tab leaves, Shift+Tab comes back to it
+    await page.keyboard.press(tab)
+    await expect(input(3)).toBeFocused()
+    await page.keyboard.press(back)
+    await expect(input(1)).toBeFocused()
+    await page.keyboard.press(tab)
+
+    // and Space toggles a checkbox, Enter and Escape do nothing of the page's
+    await expect(input(3)).toBeFocused()
+    await page.keyboard.press('Space')
+    await expect(input(3)).toBeChecked()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Escape')
+    await expect(input(3)).toBeChecked()
+    await settle(page)
+    const { seenKeys, changes } = await page.evaluate(() => {
+      const w = window as unknown as {
+        seenKeys: { key: string; prevented: boolean }[]
+        changes: string[]
+      }
+      return { seenKeys: w.seenKeys, changes: w.changes }
+    })
+    expect(seenKeys.map((entry) => entry.key)).toEqual(
+      expect.arrayContaining(['ArrowDown', ' ', 'Enter', 'Escape']),
+    )
+    expect(seenKeys.filter((entry) => entry.prevented)).toEqual([])
+    expect(changes).toEqual(['Which word is a verb?:1', 'Pick the colours:0'])
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(sent.map((request) => request.url())).toEqual([])
+    await expect(page).toHaveURL(new RegExp(`\\?item=${item.id}$`))
+    await expect(title).toHaveValue('Words')
+    await expect(
+      pane(page, lang).getByText(text.editor.note.unsaved, { exact: true }),
+    ).toBeVisible()
+    await expect(input(1)).toBeChecked()
+  })
+}
+
+// ---- The row of the outline and the picker (R4-S4) ----
+
+const rowRuns = [
+  {
+    lang: 'en' as const,
+    short: 'Test',
+    question:
+      'Which of these words is a verb that describes an action done by a person every day in the morning?',
+    theory: 'Hello, my name is Anna.',
+    heading: 'Multiple choice',
+  },
+  {
+    lang: 'ru' as const,
+    short: 'Тест',
+    question:
+      'Какое из этих слов является глаголом, который описывает действие человека каждое утро?',
+    theory: 'Привет, меня зовут Анна.',
+    heading: 'Тест с вариантами',
+  },
+]
+
+for (const run of rowRuns) {
+  test(`[web-item-test/R4-S4] The row shows the icon, the short name and the wrapped question, the picker the group (${run.lang})`, async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    const text = copy(run.lang).items
+    // given a part with a theory item and a test item with a long first question
+    const lesson = await setup(page, playwright, baseURL, run.lang)
+    await post(page, lesson.itemsPath, {
+      type: 'theory',
+      payload: { text: run.theory },
+    })
+    const item = await post(page, lesson.itemsPath, {
+      type: 'test',
+      payload: {
+        questions: [
+          {
+            text: run.question,
+            multiple: false,
+            options: [option('run', true), option('table')],
+          },
+        ],
+      },
+    })
+
+    // when the teacher opens the lesson page, the picker shows the group, and the row is chosen
+    await lesson.open()
+    await page.getByRole('button', { name: text.add }).first().click()
+    const picker = page.getByRole('list', { name: text.picker.label })
+    const groups = await picker.locator(':scope > *').allTextContents()
+    const at = (name: string) =>
+      groups.findIndex((group) => group.startsWith(name))
+    expect(at(text.groups.gaps)).toBeGreaterThanOrEqual(0)
+    expect(at(text.groups.questions)).toBeGreaterThan(at(text.groups.gaps))
+    expect(at(text.groups.orderMatch)).toBeGreaterThan(
+      at(text.groups.questions),
+    )
+    const group = picker
+      .locator(':scope > *')
+      .filter({ hasText: text.groups.questions })
+    await expect(group).toHaveCount(1)
+    await expect(
+      group.getByText(text.groups.questions, { exact: true }),
+    ).toBeVisible()
+    await expect(group.getByRole('button')).toHaveCount(1)
+    await expect(
+      group.getByRole('button', {
+        name: new RegExp(`^${text.types.test.full}`),
+      }),
+    ).toBeVisible()
+    await lesson.open()
+    const row = page
+      .getByRole('list', {
+        name: text.listLabel.replace('{{title}}', 'Vocabulary'),
+      })
+      .getByRole('button', {
+        name: `${run.short}, ${run.question}`,
+        exact: true,
+      })
+    await expect(row).toBeVisible()
+
+    // then the row has the icon, the short name which fits its column without a break, and the
+    // whole question wrapped on as many lines as it needs and never clamped
+    const measured = await row.evaluate((el) => {
+      const [icon, type, textBox] = [...el.children] as HTMLElement[]
+      const line = parseFloat(getComputedStyle(textBox).lineHeight)
+      const range = document.createRange()
+      range.selectNodeContents(type)
+      const probe = document.createElement('span')
+      probe.style.width = 'var(--type-label-width)'
+      el.append(probe)
+      const column = probe.getBoundingClientRect().width
+      probe.remove()
+      return {
+        icon: icon.querySelector('svg') !== null,
+        short: type.textContent,
+        lines: new Set(
+          [...range.getClientRects()].map((r) => Math.round(r.top)),
+        ).size,
+        typeFits: type.scrollWidth <= type.getBoundingClientRect().width + 0.5,
+        typeWidth: type.getBoundingClientRect().width,
+        column,
+        text: textBox.textContent,
+        textLines: textBox.getBoundingClientRect().height / line,
+        clamp: getComputedStyle(textBox).webkitLineClamp,
+        clipped: textBox.scrollHeight - textBox.clientHeight,
+        rowClipped: el.scrollWidth - el.clientWidth,
+      }
+    })
+    expect(measured.icon).toBe(true)
+    expect(measured.short).toBe(run.short)
+    expect(measured.lines).toBe(1)
+    expect(measured.typeFits).toBe(true)
+    expect(measured.typeWidth).toBeCloseTo(measured.column, 0)
+    expect(measured.text).toBe(run.question)
+    expect(measured.textLines).toBeGreaterThan(phone ? 2.5 : 1.5)
+    expect(['none', '']).toContain(measured.clamp)
+    expect(measured.clipped).toBeLessThanOrEqual(0)
+    expect(measured.rowClipped).toBeLessThanOrEqual(0)
+
+    // and the page has no side scroll, the chosen row is marked as the others are, and the
+    // editor heading is the full name
+    await noSideScroll(page)
+    await row.click()
+    await expect(page).toHaveURL(new RegExp(`\\?item=${item.id}$`))
+    if (!phone) {
+      await expect(row).toHaveAttribute('aria-current', 'true')
+      await expect(
+        page
+          .getByRole('list', {
+            name: text.listLabel.replace('{{title}}', 'Vocabulary'),
+          })
+          .getByRole('button')
+          .first(),
+      ).not.toHaveAttribute('aria-current', /.*/)
+    }
+    await expect(
+      pane(page, run.lang).getByRole('heading', {
+        level: 2,
+        name: run.heading,
+      }),
+    ).toBeVisible()
+    await noSideScroll(page)
+  })
+}
+
+// ---- The lesson preview page (R4-S5) ----
+
+test('[web-item-test/R4-S5] The lesson preview page shows the questions and sends nothing', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given a lesson with a test item of a radio and a checkbox question, a theory item, and a
+  // log of every request
+  const lesson = await setup(page, playwright, baseURL)
+  await post(page, lesson.itemsPath, {
+    type: 'theory',
+    payload: { text: 'Say hello.' },
+  })
+  await post(page, lesson.itemsPath, {
+    type: 'test',
+    title: 'Quick check',
+    payload: {
+      questions: [
+        {
+          text: 'Which word is a verb?',
+          multiple: false,
+          options: [option('run', true), option('table'), option('blue')],
+        },
+        {
+          text: 'Pick the colours',
+          multiple: true,
+          options: [option('red', true), option('dog'), option('blue', true)],
+        },
+      ],
+    },
+  })
+
+  // when the page is shown and the teacher picks an option in each question and changes the pick
+  await page.goto(lessonPreview(lesson))
+  const sets = fieldsetsOf(page)
+  await expect(sets).toHaveCount(2)
+  await settle(page)
+  const sent = recordRequests(page)
+
+  // then the item shows its title, each question as a fieldset with its legend, hint and
+  // full-width rows in the reading column, in the stored order
+  await expect(page.getByRole('heading', { name: 'Quick check' })).toBeVisible()
+  await expect(sets.nth(0).locator('legend')).toHaveText(
+    'Which word is a verb?',
+  )
+  await expect(sets.nth(1).locator('legend')).toHaveText('Pick the colours')
+  await expect(sets.nth(0).getByText(en.items.test.view.hintOne)).toBeVisible()
+  await expect(sets.nth(1).getByText(en.items.test.view.hintMany)).toBeVisible()
+  await expect(sets.nth(0).locator('li > label')).toHaveText([
+    'run',
+    'table',
+    'blue',
+  ])
+  await expect(sets.nth(1).locator('li > label')).toHaveText([
+    'red',
+    'dog',
+    'blue',
+  ])
+  const view = viewIn(page)
+  const viewBox = await rectOf(view)
+  expect(viewBox.width).toBeLessThanOrEqual(
+    parseFloat(await resolved(page, 'width', 'var(--reading-width)')) + 0.5,
+  )
+  for (const row of await rowsOf(page).all()) {
+    const box = await rectOf(row)
+    const list = await rectOf(row.locator('xpath=ancestor::ul[1]'))
+    near(box.width, list.width, 0.5)
+  }
+
+  // and the picks show as checked inputs, the changed pick replaces the first
+  await sets.nth(0).getByRole('radio', { name: 'table' }).check()
+  await sets.nth(0).getByRole('radio', { name: 'blue' }).check()
+  await sets.nth(1).getByRole('checkbox', { name: 'red' }).check()
+  await sets.nth(1).getByRole('checkbox', { name: 'blue' }).check()
+  await sets.nth(1).getByRole('checkbox', { name: 'red' }).uncheck()
+  await expect(sets.nth(0).getByRole('radio', { name: 'blue' })).toBeChecked()
+  await expect(
+    sets.nth(0).getByRole('radio', { name: 'table' }),
+  ).not.toBeChecked()
+  await expect(
+    sets.nth(1).getByRole('checkbox', { name: 'blue' }),
+  ).toBeChecked()
+  await expect(
+    sets.nth(1).getByRole('checkbox', { name: 'red' }),
+  ).not.toBeChecked()
+
+  // and no request was sent, nothing is announced by the View, there is no form and no button
+  // of the item besides the inputs, and the DOM holds no `correct` flag and no `data-*`
+  await settle(page)
+  expect(sent.map((request) => request.url())).toEqual([])
+  await expect(
+    view.locator('[role="status"], [role="alert"], [aria-live]'),
+  ).toHaveCount(0)
+  await expect(page.locator('form')).toHaveCount(0)
+  await expect(view.locator('button, form')).toHaveCount(0)
+  const dom = await view.evaluate((root) => {
+    const all = [root, ...root.querySelectorAll('*')]
+    return {
+      data: all.some((el) =>
+        el.getAttributeNames().some((name) => name.startsWith('data-')),
+      ),
+      correct: all.some((el) =>
+        el
+          .getAttributeNames()
+          .some(
+            (name) =>
+              /correct/i.test(name) || /correct/i.test(el.getAttribute(name)!),
+          ),
+      ),
+    }
+  })
+  expect(dom).toEqual({ data: false, correct: false })
+})
