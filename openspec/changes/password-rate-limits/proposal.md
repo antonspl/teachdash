@@ -23,6 +23,12 @@ Spec-critic round 1 decisions (main agent, unattended delegation):
 - D12 (F6) R31-S2 is reworded (which password and which session in each step).
 - D13 (F7) D6 rationale corrected.
 
+Pass-1 decisions (main agent, unattended delegation):
+
+- D14 R31-S3 passes before implementation and is kept as a guard (it fails if rejected requests are counted); the pass-1 reviewer found it not vacuous (`reviewer-1.md`).
+- D15 R14-S9 is a new test method in the existing `LoginIpRateLimitTest`; no existing test changed.
+- D16 Reviewer-1 F1 (low, many Spring contexts) is filed as #732, not fixed in the PR.
+
 ## Research
 
 - **Code (researcher-1).** `common/RateLimitFilter` is a servlet filter before the security chain with a map from path to `Limiter` (fixed window per key, `max-keys` cap, `Retry-After` clamped to 1..window, 429 through `ProblemJson`); a new path is a constant, two `@Value` properties and a map entry; login uses `failOpenWhenFull`. `LoginEmailLimiter` holds per-email and pair counters (reserve, release, reset) and is called from `AccountService.authenticate`. `AccountService.changePassword` throws 400 `WRONG_PASSWORD` (field `currentPassword`) before it hashes the new password; the other exits are 401 for an unknown user and 401 for a stale session version after the check. `/api/me/password` needs a session and CSRF and validates `ChangePasswordRequest`; `/api/password-links` is `permitAll`, needs CSRF and validates `SetPasswordRequest`. The filter runs before the security chain, so an over-limit request gets 429 even without a session or CSRF token.
