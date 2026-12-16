@@ -1,0 +1,63 @@
+# Proposal
+
+## Clarifications
+
+Issue #415. The run is unattended. The engineer's words: "take 6 independant BE tasks from the milestone ... and implement them unattended". The engineer gave no decision beyond the issue text; the issue's Scope and Decisions are binding, including the public shape `JobQueue.enqueue(type, payload, runAt[, concurrencyKey])`, `JobHandler`, `JobContext.extendLease()/setProgress()/progress()`, `JobWorker.runDue()` and the properties with their defaults, because #416 mail-outbox stacks on it (and #417 after it). Reserved range: `jobs` R1-R3.
+
+Each decision below was decided by the main agent on the engineer's delegation (unattended run; orchestrator decision, option easiest to undo):
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Payload and progress type? | Jackson 3 `JsonNode` in the API; `enqueue` also accepts any object, converted by the application's JSON mapper. Column `payload` is `jsonb not null default '{}'` (an object). |
+| 2 | How does a handler say "do not retry"? | It throws `PermanentJobFailure` (a `RuntimeException` in `jobs.domain`); the job is `failed` at once. |
+| 3 | How does a handler ask for payload erasure? | A default method `JobHandler.erasePayload()` (per type, `false` by default); the erased payload is `{}`, set in the same update that sets `done` or `failed`. |
+| 4 | Retention step? | A public `JobWorker.housekeeping()` deletes `done` and `failed` rows with `finished_at` older than 14 days (by the injected clock). The polling loop calls it at most once per minute; `runDue()` does not; tests call it directly. |
+| 5 | Attempt counting? | `attempts` is incremented at each claim. On an exception: `failed` if `attempts >= max_attempts`, else `queued` with `run_at` = now + 30 s * 2^(attempts-1), at most 1 h. An expired `running` job is claimed again as an attempt; if `attempts >= max_attempts` already, it is set `failed` with `last_error` `LEASE_EXPIRED` without running. |
+| 6 | Metric? | Counter `jobs.finished`, tags `type` and `outcome` in {`done`, `retry`, `failed`}. A job of an unknown type counts as `failed` with type tag `unknown` (bounded cardinality). |
+| 7 | Claim mechanics? | Per type, one short transaction holding `pg_advisory_xact_lock(hashtextextended(type, 0))`; the running counts per type and per key are computed in the claim statement; candidates are taken `FOR UPDATE SKIP LOCKED`; at most min(free threads, free slots) are claimed. The handler runs outside the claim transaction. |
+| 8 | `max_attempts`? | Column `not null default 5`; no `enqueue` parameter, no property. |
+| 9 | Lease extension and late results? | `extendLease()` sets `locked_until` to now + the type's lease (an overload takes a `Duration`). A finishing, extending or progress update matches the job id, status `running` and the `locked_until` the claim set; with 0 rows the result is discarded and logged, not counted. |
+| 10 | Outside a transaction? | `JobQueue.enqueue` requires an active transaction (`Propagation.MANDATORY`) and throws otherwise. |
+| 11 | What does `last_error` hold? | The exception's simple class name, or a code (`LEASE_EXPIRED`, `UNKNOWN_TYPE`); never a message. |
+| 12 | Reading progress by id? | A public `JobRepository` method; no HTTP endpoint. |
+| 13 | Migration number? | `V33__jobs.sql` (main is at V32; the issue's "V26" is stale); renumber at merge. |
+| 14 | `@EnableScheduling`? | Moves from `media/domain/MediaCleanupConfig` to a new `common/SchedulingConfig` (as the issue decides). |
+
+## Research angles
+
+One angle, from the code: conventions and options for the open points. Conclusions: code goes in `com.teachdash.jobs.{domain,persistence}` with no `api` package; persistence uses `JdbcClient`, jsonb bound as a string with `cast(:p as jsonb)`; Spring Boot 4.1 with Jackson 3 (`tools.jackson.databind.JsonNode`); the `Clock` bean is in `common/ClockConfig` and tests use `MutableClock`, so SQL takes times as parameters, never Postgres `now()`; media cleanup is the model for configuration (`@ConfigurationProperties` record with `@DefaultValue`); `hashtextextended` has a precedent in `ShareLinkRepository`, `Propagation.MANDATORY` in `CourseService`; Micrometer comes with the existing actuator starter; the `ApiTest` truncate list must include `jobs`; the test Hikari pool is 8, so test thread counts stay low.
+
+## Why
+
+The backend has no way to run work later or outside a request: mail sending (#416), PDF page rendering (#548) and page import drafts (#443) all need durable background jobs that survive a restart and a crash. This change adds a small queue in Postgres, with no new infrastructure.
+
+## What Changes
+
+- New table `jobs` (migration V33) and a worker inside the backend: a polling thread claims due jobs with `FOR UPDATE SKIP LOCKED` and a bounded executor runs them.
+- `JobQueue.enqueue` joins the caller's transaction; a handler is a Spring bean per type; unknown types go straight to `failed`.
+- Limits per type and per key, counted inside the claim under an advisory lock; leases per type.
+- Retry with growing delay, `failed` after the last attempt, optional payload erasure, 14 days retention.
+- Crash recovery by lease expiry, `extendLease()`, stored progress and resume.
+- Counter `jobs.finished`; logs carry job id, type and outcome only.
+- `@EnableScheduling` moves to `common/SchedulingConfig`; the media cleanup keeps its `@Scheduled` cron.
+
+## Capabilities
+
+### New Capabilities
+- `jobs`: R1 (enqueue in the caller's transaction, claim by exactly one worker, concurrency limits per type and key), R2 (retry, `failed`, payload erasure, retention), R3 (recovery of a crashed job, lease extension, progress and resume).
+
+### Modified Capabilities
+None.
+
+## Impact
+
+- Backend: new package `com.teachdash.jobs` (`JobQueue`, `JobHandler`, `JobContext`, `JobWorker`, `JobRepository`, `PermanentJobFailure`, properties), migration `V33__jobs.sql`, new `common/SchedulingConfig`, `MediaCleanupConfig` loses `@EnableScheduling`; `application.properties` documents the properties.
+- Tests: `application-test.properties` gets `teachdash.jobs.worker.enabled=false`; the `ApiTest` truncate list gets `jobs`; new tests under `jobs/domain`.
+- No new dependency (see design). No HTTP endpoint, no frontend.
+
+## Out of scope
+
+- Any HTTP endpoint or admin screen for jobs; a manual retry or cancel.
+- The users of the queue (#416, #548, #443, #463): they register handlers and set their own properties.
+- Moving the media cleanup onto the queue; ShedLock or any other infrastructure; a per-job `max_attempts` or a property for it.
+- Exactly-once delivery: delivery is at least once, a handler must be safe to run twice.
