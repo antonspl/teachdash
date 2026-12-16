@@ -40,7 +40,8 @@ export function Dialog({
   busy?: boolean
   returnFocusTo?: HTMLElement | null
   // Gets focus instead when `returnFocusTo` is no longer in the document (its screen was
-  // rebuilt while the dialog was open, as on a layout switch). Must keep its identity.
+  // rebuilt while the dialog was open, as on a layout switch) or took no focus (it was disabled
+  // meanwhile). Must keep its identity.
   fallbackFocus?: RefObject<HTMLElement | null>
   initialFocus: RefObject<HTMLElement | null>
 }) {
@@ -56,9 +57,12 @@ export function Dialog({
       if (dialog?.open) {
         dialog.close()
       }
-      if (returnFocusTo?.isConnected) {
-        returnFocusTo.focus()
-      } else {
+      if (returnFocusTo?.isConnected) returnFocusTo.focus()
+      // the opener is gone, or it is disabled now and took no focus
+      if (
+        !returnFocusTo?.isConnected ||
+        document.activeElement !== returnFocusTo
+      ) {
         // eslint-disable-next-line react-hooks/exhaustive-deps -- read when the dialog closes: the screen may have been rebuilt since it opened
         fallbackFocus?.current?.focus()
       }

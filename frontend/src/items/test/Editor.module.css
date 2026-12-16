@@ -1,5 +1,7 @@
 /* The questions group of the test Editor (web-item-test R1): a legend, a hint, the question
-   blocks, the Add row and the list-level message, `--space-group` apart. Like a field it is
+   blocks, the Add row and the list-level message. The hint, the list and the Add row are
+   `--space-block` apart, more than the `--space-group` inside a question; the list-level message
+   stays `--space-group` under its Add row. Like a field it is
    `--space-block` from what follows. The group and the options list may shrink below the width
    of a 100-letter word. */
 .group {
@@ -15,6 +17,13 @@
 }
 
 .body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-block);
+}
+
+/* The Add row with the list-level message and the status under it. */
+.listEnd {
   display: flex;
   flex-direction: column;
   gap: var(--space-group);
@@ -137,8 +146,17 @@
 }
 
 .option {
-  align-items: center;
+  align-items: start;
   min-inline-size: 0;
+}
+
+/* The mark and Remove stand on the input's line, not centred on the input with its message: the
+   input is `--control-height` tall, the mark's label and Remove `--row-action-size`. */
+.option > label,
+.option > button {
+  margin-block-start: calc(
+    (var(--control-height) - var(--row-action-size)) / 2
+  );
 }
 
 /* The mark stands at the start of its column, so its native box is where the heading says. */
