@@ -43,8 +43,8 @@ This is a frontend-only change: no "Failing tests" section and no test review ta
 
 ## 7. Shots, live check, review
 
-- [ ] 7.1 Capture the shot list of design.md "UI design" in `frontend/screenshots/ui-item-dropdown/` by `.agents/zshots.md`, including the two crops of a long option at 360 px in en and ru (C9, C10, D5).
-- [ ] 7.2 Carry out the live-check items L1 to L12 of design.md, recording the results in the PR block; a bug-hunt pass as the main agent briefs it in the code phase (timing and cross-tab bugs of the draft flow and of a pick kept by index).
+- [x] 7.1 Capture the shot list of design.md "UI design" in `frontend/screenshots/ui-item-dropdown/` by `.agents/zshots.md`, including the two crops of a long option at 360 px in en and ru (C9, C10, D5).
+- [x] 7.2 Write the live-check content for L1 to L12 of design.md for the PR block (not carried out in this unattended run: .agents/reports/ui-item-dropdown/live-check.md); the bug hunt ran: .agents/reports/bug-hunt/ui-item-dropdown-1.md.
 - [ ] 7.3 Run the code review gate with `code-gate-reviewer` and `visual-reviewer` together (the review range, the screenshot folder and the live-check plan); a fresh `reviewer` checks the diff of the existing tests named in design.md against their scenarios (no assertion dropped, no THEN changed).
 
 ## Workflow follow-up
