@@ -83,7 +83,7 @@
   font-family: var(--font-body);
   font-size: var(--text-reading);
   font-weight: var(--weight-regular);
-  line-height: var(--line-height);
+  line-height: var(--line-height-reading);
   text-align: start;
   color: var(--color-text);
   background: var(--color-surface);
