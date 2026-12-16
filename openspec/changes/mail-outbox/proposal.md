@@ -39,6 +39,12 @@ Critique follow-up (F5, no spec change): the per-recipient throttle counts any c
 
 Pass 1 decision by the orchestrator on the engineer's unattended delegation (routine): `spring-boot-starter-mail` registers Spring's mail health indicator, which probes SMTP and turned the existing `SmokeTest` ("health is UP") red with no mail server. `application.properties` sets `management.health.mail.enabled=false`: mail is sent by retrying jobs, so an unreachable SMTP server must not mark the app DOWN for the deploy health check. Options were the property in production config or only in the test profile (production health then DOWN whenever SMTP is unreachable). Undo: delete the property.
 
+Pass 2 decisions by the orchestrator on the engineer's unattended delegation:
+
+- Engineer must look (changed approved test): five approved tests (R1-S2, R1-S3, R2-S3, R2-S4, R3-S6) found the finished job through `MailTest.jobsFor(to)`, which matched on `payload.to`; R2-S6 requires the payload of a `done` or `failed` job to be erased, so no implementation could pass both. `MailTest` now records the ids of the jobs an enqueue writes and `jobsFor(to)` matches by id or by `payload.to`; no assertion, THEN or tag changed. A fresh `reviewer` checked the test diff and the tests gate is requested again. Undo: revert the test commit (then the five tests cannot pass).
+- Routine: `MailFailureClassifier` reads the SMTP return code of `SMTPSendFailedException` and `SMTPAddressFailedException` by reflection, because `org.eclipse.angus.mail` is a runtime-only jar and a compile dependency on `angus-mail` would be a new dependency (stop list). Reflection failures fall back to the typed checks. Undo: add `implementation("org.eclipse.angus:angus-mail")` (BOM-managed) and use the classes directly, with the engineer's approval.
+- Routine: every `MailSendHandler` log line carries the job id and the template name (R3-S6), read from the payload before the worker erases it; nothing else from the payload is logged.
+
 ## Research angles
 
 - Codebase: the `jobs` API on this branch (`JobQueue.enqueue` is `MANDATORY`; a handler is a `JobHandler` bean; `last_error` stores the class name), the 429 path (`ApiException.rateLimited`, `Retry-After`), `LiveDraftRateLimiter` as the model of a fixed-window limiter with a `Clock`, the config-record pattern, test support. No migration is needed (latest V33).
