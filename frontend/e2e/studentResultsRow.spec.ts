@@ -84,14 +84,23 @@ for (const [label, width] of [
         `${title}: one line`,
       ).toBeLessThanOrEqual(1)
       expect(linkBox.height, `${title}: control height`).toBe(buttonBox.height)
-      // the quiet look: the text colour; the button beside it stays muted
+      // the muted look: the same muted text colour as the button beside it, the text colour
+      // on hover, never the text colour at rest
       const [linkColour, buttonColour, bodyColour] = await Promise.all([
         link.evaluate((node) => getComputedStyle(node).color),
         button.evaluate((node) => getComputedStyle(node).color),
         row.evaluate((node) => getComputedStyle(node).color),
       ])
-      expect(linkColour, `${title}: link colour`).toBe(bodyColour)
-      expect(buttonColour, `${title}: button stays muted`).not.toBe(linkColour)
+      expect(linkColour, `${title}: link colour`).toBe(buttonColour)
+      expect(linkColour, `${title}: link is muted`).not.toBe(bodyColour)
+      if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
+        await link.hover()
+        expect(
+          await link.evaluate((node) => getComputedStyle(node).color),
+          `${title}: hover colour`,
+        ).toBe(bodyColour)
+        await page.mouse.move(0, 0)
+      }
     }
 
     // the link carries the router state of its row: the lesson's title and the student's name
