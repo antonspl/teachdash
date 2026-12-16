@@ -121,12 +121,13 @@ class JobPoller {
 		}
 	}
 
-	/** Stops taking jobs and gives the running ones a short time; a job cut off is recovered by its lease. */
+	/** Stops taking jobs and gives the running ones a short time; a handler still running is not interrupted and is recovered by its lease. */
 	@PreDestroy
 	void shutdown() throws InterruptedException {
 		executor.shutdown();
 		if (!executor.awaitTermination(SHUTDOWN_WAIT.toSeconds(), TimeUnit.SECONDS)) {
-			executor.shutdownNow();
+			log.warn("{} job handlers are still running at shutdown, their leases will expire",
+					executor.getActiveCount());
 		}
 	}
 }

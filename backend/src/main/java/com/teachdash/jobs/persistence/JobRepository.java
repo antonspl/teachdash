@@ -14,6 +14,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.teachdash.jobs.domain.ClaimResult;
@@ -37,6 +38,7 @@ public class JobRepository {
 	public JobRepository(JdbcClient jdbc, PlatformTransactionManager transactionManager, JsonMapper mapper) {
 		this.jdbc = jdbc;
 		this.transaction = new TransactionTemplate(transactionManager);
+		this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 		this.mapper = mapper;
 	}
 
@@ -220,24 +222,26 @@ public class JobRepository {
 	}
 
 	/** Moves the lease end; returns the stored new end, or null when the token no longer matches. */
-	public Instant extendLease(UUID id, Instant token, Instant lockedUntil) {
+	public Instant extendLease(UUID id, Instant token, Instant lockedUntil, Instant now) {
 		Instant next = micros(lockedUntil);
 		int updated = jdbc.sql("""
 				update jobs set locked_until = :next
-				where id = :id and status = 'running' and locked_until = :token
+				where id = :id and status = 'running' and locked_until = :token and locked_until >= :now
 				""")
 				.param("next", time(next))
+				.param("now", time(micros(now)))
 				.param("id", id)
 				.param("token", time(token))
 				.update();
 		return updated == 1 ? next : null;
 	}
 
-	public boolean setProgress(UUID id, Instant token, JsonNode progress) {
+	public boolean setProgress(UUID id, Instant token, JsonNode progress, Instant now) {
 		return jdbc.sql("""
 				update jobs set progress = cast(:progress as jsonb)
-				where id = :id and status = 'running' and locked_until = :token
+				where id = :id and status = 'running' and locked_until = :token and locked_until >= :now
 				""")
+				.param("now", time(micros(now)))
 				.param("progress", mapper.writeValueAsString(progress))
 				.param("id", id)
 				.param("token", time(token))

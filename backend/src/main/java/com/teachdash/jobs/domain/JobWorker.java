@@ -60,6 +60,10 @@ public class JobWorker {
 		while (!batch.isEmpty()) {
 			for (ClaimedJob job : batch) {
 				try {
+					if (job.lockedUntil().isBefore(clock.instant())) {
+						giveBack(job);
+						continue;
+					}
 					execute(job);
 				}
 				catch (RuntimeException e) {
