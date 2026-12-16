@@ -133,6 +133,21 @@ public class ItemRepository {
 				.single();
 	}
 
+	public Item setPart(UUID itemId, UUID partId, UUID teacherId, int position, Instant now) {
+		return jdbc.sql("""
+				update items set part_id = :partId, position = :position, updated_at = :now
+				where id = :itemId and teacher_id = :teacherId
+				returning id, type, title, payload::text as payload, position, version, created_at, updated_at
+				""")
+				.param("partId", partId)
+				.param("position", position)
+				.param("now", Timestamp.from(now))
+				.param("itemId", itemId)
+				.param("teacherId", teacherId)
+				.query((rs, rowNum) -> toItem(rs))
+				.single();
+	}
+
 	// One query, so a part deleted mid-request gives 404, not an empty list.
 	public Optional<List<Item>> findByPart(UUID partId, UUID lessonId, UUID courseId, UUID teacherId) {
 		List<Optional<Item>> rows = jdbc.sql("""

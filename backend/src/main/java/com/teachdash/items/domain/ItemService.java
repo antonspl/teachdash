@@ -4,10 +4,12 @@ import java.math.BigInteger;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
@@ -21,6 +23,7 @@ import com.teachdash.common.FieldErrorCodes;
 import com.teachdash.common.FieldErrorDetail;
 import com.teachdash.common.LessonContentDeleted;
 import com.teachdash.items.persistence.ItemRepository;
+import com.teachdash.lessons.persistence.LessonRepository;
 import com.teachdash.media.domain.MediaLookup;
 import com.teachdash.parts.persistence.PartRepository;
 
@@ -30,6 +33,8 @@ public class ItemService {
 	private final UserRepository users;
 
 	private final PartRepository parts;
+
+	private final LessonRepository lessons;
 
 	private final ItemRepository items;
 
@@ -48,6 +53,7 @@ public class ItemService {
 	ItemService(
 			UserRepository users,
 			PartRepository parts,
+			LessonRepository lessons,
 			ItemRepository items,
 			ItemTypeRegistry registry,
 			ItemPayloadValidator validator,
@@ -57,6 +63,7 @@ public class ItemService {
 			@Value("${teachdash.items.max-per-part}") int maxPerPart) {
 		this.users = users;
 		this.parts = parts;
+		this.lessons = lessons;
 		this.items = items;
 		this.registry = registry;
 		this.validator = validator;
@@ -110,6 +117,68 @@ public class ItemService {
 		}
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
 		return items.setPosition(itemId, partId, teacherId, target, now);
+	}
+
+	/** A place in the course tree: the three ids of a part with its lesson and course. */
+	public record Place(
+			UUID courseId,
+			UUID lessonId,
+			UUID partId) {
+	}
+
+	@Transactional
+	public Item moveToPart(UUID teacherId, Place source, UUID itemId, Place target, BigInteger requested) {
+		lockForMove(teacherId, source, target);
+		int old = items.findInPart(itemId, source.partId(), teacherId)
+				.orElseThrow(ApiException::notFound)
+				.position();
+		if (source.partId().equals(target.partId())) {
+			throw ApiException.fields(List.of(new FieldErrorDetail("targetPartId", FieldErrorCodes.INVALID_FORMAT)));
+		}
+		boolean samePair = lessons.sameLanguagePair(target.courseId(), teacherId, source.courseId(), teacherId)
+				.orElseThrow(ApiException::notFound);
+		if (!samePair) {
+			throw new ApiException(HttpStatus.CONFLICT, "LANGUAGE_PAIR_MISMATCH");
+		}
+		int targetCount = items.countInPart(target.partId(), teacherId);
+		if (targetCount >= maxPerPart) {
+			throw new ApiException(HttpStatus.CONFLICT, "ITEM_LIMIT_REACHED");
+		}
+		BigInteger end = BigInteger.valueOf(targetCount + 1L);
+		int position = requested == null ? targetCount + 1 : requested.max(BigInteger.ONE).min(end).intValueExact();
+		items.closeGap(source.partId(), teacherId, old);
+		items.shiftRange(target.partId(), teacherId, position, targetCount, 1);
+		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+		return items.setPart(itemId, target.partId(), teacherId, position, now);
+	}
+
+	/** Courses, lessons and parts are locked each in id order, equal ids once, so opposite moves cannot deadlock. */
+	private void lockForMove(UUID teacherId, Place source, Place target) {
+		users.findActiveByIdForUpdate(teacherId)
+				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
+		Stream.of(source.courseId(), target.courseId()).distinct().sorted().forEach(courseId -> {
+			if (!parts.lockCourse(courseId, teacherId)) {
+				throw ApiException.notFound();
+			}
+		});
+		Stream.of(source, target)
+				.map(place -> new Place(place.courseId(), place.lessonId(), null))
+				.distinct()
+				.sorted(Comparator.comparing(Place::lessonId))
+				.forEach(place -> {
+					if (!parts.lockLesson(place.lessonId(), place.courseId(), teacherId)) {
+						throw ApiException.notFound();
+					}
+				});
+		Stream.of(source, target)
+				.map(place -> new Place(null, place.lessonId(), place.partId()))
+				.distinct()
+				.sorted(Comparator.comparing(Place::partId))
+				.forEach(place -> {
+					if (!items.lockPart(place.partId(), place.lessonId(), teacherId)) {
+						throw ApiException.notFound();
+					}
+				});
 	}
 
 	@Transactional

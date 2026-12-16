@@ -25,6 +25,7 @@ import com.teachdash.items.api.dto.CreateItemRequest;
 import com.teachdash.items.api.dto.EditItemRequest;
 import com.teachdash.items.api.dto.ItemResponse;
 import com.teachdash.items.api.dto.MoveItemRequest;
+import com.teachdash.items.api.dto.MoveItemToPartRequest;
 import com.teachdash.items.domain.ItemPayloadValidator;
 import com.teachdash.items.domain.ItemService;
 import com.teachdash.items.domain.ItemType;
@@ -83,14 +84,21 @@ class ItemController {
 		return ItemResponse.from(items.move(teacherId, courseId, lessonId, partId, itemId, request.position()));
 	}
 
-	// STUB: pass 2 replaces this with the move of items R10
 	@PostMapping("/api/teacher/courses/{courseId}/lessons/{lessonId}/parts/{partId}/items/{itemId}/move")
-	@ResponseStatus(HttpStatus.NOT_IMPLEMENTED)
-	void moveToPart(
+	ItemResponse moveToPart(
 			@PathVariable UUID courseId,
 			@PathVariable UUID lessonId,
 			@PathVariable UUID partId,
-			@PathVariable UUID itemId) {
+			@PathVariable UUID itemId,
+			@Valid @RequestBody MoveItemToPartRequest request,
+			Principal principal) {
+		UUID teacherId = UUID.fromString(principal.getName());
+		ItemService.Place source = new ItemService.Place(courseId, lessonId, partId);
+		ItemService.Place target = new ItemService.Place(
+				UUID.fromString(request.targetCourseId()),
+				UUID.fromString(request.targetLessonId()),
+				UUID.fromString(request.targetPartId()));
+		return ItemResponse.from(items.moveToPart(teacherId, source, itemId, target, request.position()));
 	}
 
 	@DeleteMapping("/api/teacher/courses/{courseId}/lessons/{lessonId}/parts/{partId}/items/{itemId}")
