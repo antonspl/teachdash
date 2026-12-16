@@ -7,7 +7,7 @@ import {
 } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { chooseLanguage, createTeacherAndLoginInUi } from './accounts'
+import { chooseLanguage, createTeacherAndLoginInUi, tabKey } from './accounts'
 import { post } from './itemSetup'
 import { settle } from './layout'
 
@@ -676,4 +676,586 @@ test('[web-item-dropdown/R2-S11] An item stored with an edge space or a no-break
     await settle(page)
     expect(writes(sent)).toHaveLength(1)
   }
+})
+
+// ---- the view and the layout (web-item-dropdown R3 and R4) ----
+
+// A value of a token for `property`, as the browser computes it (px for a length, rgb for a
+// colour), through a probe element appended to `parent`.
+function tokenOf(locator: Locator, property: string, token: string) {
+  return locator.evaluate(
+    (el, [prop, name]) => {
+      const probe = document.createElement('span')
+      probe.style.cssText = 'position: absolute; display: block;'
+      probe.style.setProperty(prop, `var(${name})`)
+      el.parentElement!.parentElement!.append(probe)
+      const value = getComputedStyle(probe).getPropertyValue(prop)
+      probe.remove()
+      return value
+    },
+    [property, token],
+  )
+}
+
+const gapSelects = (page: Page, lang: Lang = 'en') =>
+  pane(page, lang).getByRole('combobox', {
+    name: new RegExp(
+      `^${copy(lang).items.gapFill.gapLabel.replace('{{number}}', '\\d+')}$`,
+    ),
+  })
+
+const gapSegmentOf = (...options: string[]) => ({
+  type: 'gap',
+  options,
+  correct: 0,
+})
+
+// The vertical overlap of an element with the sticky footer and, on a phone, the tab bar.
+async function coverOverlaps(page: Page, target: Locator, lang: Lang = 'en') {
+  const box = (await target.boundingBox())!
+  const covers = [(await pane(page, lang).locator('footer').boundingBox())!]
+  if (phone) {
+    covers.push(
+      (await page
+        .getByRole('navigation', { name: copy(lang).rail.label })
+        .boundingBox())!,
+    )
+  }
+  return covers.map(
+    (cover) =>
+      Math.min(box.y + box.height, cover.y + cover.height) -
+      Math.max(box.y, cover.y),
+  )
+}
+
+// What the select of a gap measures: its wrapper with the margins against the line (the
+// paragraph that holds it), the least width, the clipping of its text.
+function measureSelect(select: Locator) {
+  return select.evaluate((el) => {
+    const wrap = el.parentElement!
+    const line = wrap.parentElement!.getBoundingClientRect()
+    const box = wrap.getBoundingClientRect()
+    const style = getComputedStyle(wrap)
+    return {
+      width: box.width,
+      margins:
+        parseFloat(style.marginInlineStart) + parseFloat(style.marginInlineEnd),
+      line: line.width,
+      height: el.getBoundingClientRect().height,
+      overflow: getComputedStyle(el).textOverflow,
+      // how far the text of the picked option reaches past the room the select leaves it
+      clipped: (() => {
+        const own = getComputedStyle(el)
+        const probe = document.createElement('span')
+        probe.style.cssText = `position: absolute; white-space: nowrap; font: ${own.font};`
+        probe.textContent = (el as HTMLSelectElement).selectedOptions[0].text
+        document.body.append(probe)
+        const text = probe.getBoundingClientRect().width
+        probe.remove()
+        const room =
+          el.clientWidth -
+          parseFloat(own.paddingLeft) -
+          parseFloat(own.paddingRight)
+        return text - room
+      })(),
+    }
+  })
+}
+
+for (const lang of ['en', 'ru'] as const) {
+  for (const width of [360, 1100]) {
+    test(`[web-item-dropdown/R3-S4] A long option does not widen the page (${lang}, ${width})`, async ({
+      page,
+      playwright,
+      baseURL,
+    }) => {
+      test.skip(phone && width !== 360, 'the phone projects run at 360')
+      // given a gap with the options "no" and one of 100 letters
+      const lesson = await setup(page, playwright, baseURL, lang, width)
+      const [short, letter] = lang === 'ru' ? ['нет', 'я'] : ['no', 'a']
+      const long = letter.repeat(100)
+      const item = await post(page, lesson.itemsPath, {
+        type: 'dropdown',
+        payload: {
+          segments: [
+            { type: 'text', text: 'Say ' },
+            gapSegmentOf(short, long),
+            { type: 'text', text: ' now.' },
+          ],
+        },
+      })
+      await lesson.open(`?item=${item.id}`)
+      const select = gapSelects(page, lang).first()
+      await expect(select).toBeVisible()
+      const least = parseFloat(await tokenOf(select, 'width', '--answer-width'))
+      const control = parseFloat(
+        await tokenOf(select, 'width', '--control-height'),
+      )
+      const adjacent = parseFloat(
+        await tokenOf(select, 'width', '--space-adjacent'),
+      )
+
+      // when the long option is picked and the select is focused
+      await select.selectOption({ label: long })
+      await select.focus()
+      await settle(page)
+      const picked = await measureSelect(select)
+
+      // then it is wide enough, fits its line with its margins, is tall enough, cut with an
+      // ellipsis, and the page does not scroll sideways
+      expect(picked.width).toBeGreaterThanOrEqual(least - 0.5)
+      expect(picked.margins).toBeCloseTo(2 * adjacent, 1)
+      expect(picked.width + picked.margins).toBeLessThanOrEqual(
+        picked.line + 0.5,
+      )
+      expect(picked.height).toBeGreaterThanOrEqual(control - 0.5)
+      expect(picked.overflow).toBe('ellipsis')
+      expect(picked.clipped).toBeGreaterThan(0)
+      await noSideScroll(page)
+
+      // and the width is kept when another option, or none, is picked
+      for (const label of [short, copy(lang).items.dropdown.choose, long]) {
+        await select.selectOption({ label })
+        await settle(page)
+        expect((await measureSelect(select)).width).toBeCloseTo(picked.width, 0)
+      }
+      await noSideScroll(page)
+
+      // and the focused select is not hidden by the sticky footer or the tab bar
+      // (blurred first: focusing the focused select would not scroll it into view)
+      await select.blur()
+      await page.evaluate(() => window.scrollTo(0, 0))
+      await select.focus()
+      await settle(page)
+      expect(await notHidden(select)).toBe(true)
+      for (const overlap of await coverOverlaps(page, select, lang))
+        expect(overlap).toBeLessThanOrEqual(1)
+    })
+  }
+}
+
+test('[web-item-dropdown/R3-S4] 25 gaps and a word of 500 letters wrap, short options are shown whole', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given 25 gaps with short options after a text segment of 500 letters with no space
+  const lesson = await setup(page, playwright, baseURL, 'en', 360)
+  const segments: unknown[] = [{ type: 'text', text: 'a'.repeat(500) }]
+  for (let index = 0; index < 25; index++) {
+    segments.push(gapSegmentOf('no', 'yes'), { type: 'text', text: ' ' })
+  }
+  const item = await post(page, lesson.itemsPath, {
+    type: 'dropdown',
+    payload: { segments },
+  })
+
+  // when the preview is shown and the last select is focused
+  await lesson.open(`?item=${item.id}`)
+  const selects = gapSelects(page)
+  await expect(selects).toHaveCount(25)
+  const last = selects.last()
+  await last.focus()
+  await settle(page)
+
+  // then the page has no horizontal scroll and the word wraps anywhere onto many lines
+  await noSideScroll(page)
+  const text = await last.evaluate((el) => {
+    const p = el.parentElement!.parentElement!
+    const style = getComputedStyle(p)
+    return {
+      wrap: style.overflowWrap,
+      lines: p.getBoundingClientRect().height / parseFloat(style.lineHeight),
+      right: p.getBoundingClientRect().right,
+    }
+  })
+  expect(text.wrap).toBe('anywhere')
+  expect(text.lines).toBeGreaterThan(8)
+  expect(text.right).toBeLessThanOrEqual(360)
+
+  // and every select shows its short options whole, is at least `--answer-width` wide and
+  // inside its line, and wraps with the text (not all on one row)
+  const least = parseFloat(await tokenOf(last, 'width', '--answer-width'))
+  const tops = new Set<number>()
+  for (const select of await selects.all()) {
+    const measured = await measureSelect(select)
+    expect(measured.clipped).toBeLessThanOrEqual(0)
+    expect(measured.width).toBeGreaterThanOrEqual(least - 0.5)
+    expect(measured.width + measured.margins).toBeLessThanOrEqual(
+      measured.line + 0.5,
+    )
+    tops.add(Math.round((await select.boundingBox())!.y))
+  }
+  expect(tops.size).toBeGreaterThan(1)
+
+  // and the focused select is not hidden by the footer or the tab bar
+  expect(await notHidden(last)).toBe(true)
+  for (const overlap of await coverOverlaps(page, last))
+    expect(overlap).toBeLessThanOrEqual(1)
+})
+
+test('[web-item-dropdown/R3-S5] The select has the look of the other fields', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  test.skip(phone, 'a desktop run at 1280')
+  // given the preview of two gaps at 1280
+  const lesson = await setup(page, playwright, baseURL)
+  const item = await post(page, lesson.itemsPath, {
+    type: 'dropdown',
+    payload: {
+      segments: [
+        { type: 'text', text: 'The cat ' },
+        gapSegmentOf('is', 'was', 'are'),
+        { type: 'text', text: ' here and the ' },
+        gapSegmentOf('dog', 'cat'),
+        { type: 'text', text: ' there.' },
+      ],
+    },
+  })
+  await lesson.open(`?item=${item.id}`)
+  const select = gapSelects(page).first()
+  await expect(select).toBeVisible()
+  const token = (property: string, name: string) =>
+    tokenOf(select, property, name)
+
+  // when it is measured, then the field look is there
+  await expect(select).toHaveCSS(
+    'min-height',
+    await token('width', '--control-height'),
+  )
+  await expect(select).toHaveCSS(
+    'border-top-width',
+    await token('width', '--border-width'),
+  )
+  await expect(select).toHaveCSS('border-top-style', 'solid')
+  await expect(select).toHaveCSS(
+    'border-top-color',
+    await token('color', '--color-control-border'),
+  )
+  await expect(select).toHaveCSS(
+    'border-top-left-radius',
+    await token('width', '--radius'),
+  )
+  await expect(select).toHaveCSS(
+    'background-color',
+    await token('color', '--color-surface'),
+  )
+  await expect(select).toHaveCSS('color', await token('color', '--color-text'))
+  await expect(select).toHaveCSS(
+    'font-size',
+    await token('width', '--text-reading'),
+  )
+  expect(await select.evaluate((el) => getComputedStyle(el).appearance)).toBe(
+    'none',
+  )
+  const geometry = await select.evaluate((el) => {
+    const wrap = el.parentElement!
+    const icon = el.nextElementSibling!.getBoundingClientRect()
+    const style = getComputedStyle(wrap)
+    return {
+      inset: wrap.getBoundingClientRect().right - icon.right,
+      before: parseFloat(style.marginInlineStart),
+      after: parseFloat(style.marginInlineEnd),
+      hidden: getComputedStyle(el.nextElementSibling!).pointerEvents,
+    }
+  })
+  const inset =
+    parseFloat(await token('width', '--border-width')) +
+    parseFloat(await token('width', '--space-group'))
+  expect(geometry.inset).toBeCloseTo(inset, 0)
+  const adjacent = parseFloat(await token('width', '--space-adjacent'))
+  expect(geometry.before).toBeCloseTo(adjacent, 1)
+  expect(geometry.after).toBeCloseTo(adjacent, 1)
+  expect(geometry.hidden).toBe('none')
+
+  // and under a pointer the border is `--color-text-muted`
+  await select.hover()
+  await expect(select).toHaveCSS(
+    'border-top-color',
+    await token('color', '--color-text-muted'),
+  )
+  await page.mouse.move(0, 0)
+  await expect(select).toHaveCSS(
+    'border-top-color',
+    await token('color', '--color-control-border'),
+  )
+
+  // and the keyboard focus shows the global focus ring
+  await select.focus()
+  await expect(select).toBeFocused()
+  await expect(select).toHaveCSS('outline-style', 'solid')
+  await expect(select).toHaveCSS(
+    'outline-width',
+    await token('width', '--border-width-strong'),
+  )
+  await expect(select).toHaveCSS(
+    'outline-offset',
+    await token('width', '--focus-offset'),
+  )
+  await expect(select).toHaveCSS(
+    'outline-color',
+    await token('color', '--color-focus-ring'),
+  )
+})
+
+test('[web-item-dropdown/R3-S6] The Tab order and the native keys of the selects, with nothing of the page on Enter', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+}) => {
+  // given a saved item of two gaps, open in the editor, with the Title edited so that "Save"
+  // and "Discard" are enabled
+  const lesson = await setup(page, playwright, baseURL)
+  const item = await post(page, lesson.itemsPath, {
+    type: 'dropdown',
+    payload: {
+      segments: [
+        { type: 'text', text: 'The cat ' },
+        gapSegmentOf('is', 'was', 'are'),
+        { type: 'text', text: ' here and the ' },
+        gapSegmentOf('dog', 'cat'),
+        { type: 'text', text: ' there.' },
+      ],
+    },
+  })
+  await lesson.open(`?item=${item.id}`)
+  await titleField(page).fill('Cats')
+  const sent = recordRequests(page)
+
+  // when the teacher tabs from the Title field
+  await titleField(page).focus()
+  const tab = tabKey(browserName)
+  const discard = pane(page).getByRole('button', {
+    name: en.items.editor.discard,
+    exact: true,
+  })
+  const gap1 = pane(page).getByRole('combobox', { name: 'Gap 1', exact: true })
+  const gap2 = pane(page).getByRole('combobox', { name: 'Gap 2', exact: true })
+
+  // then the order is the text area, Save, Discard, Gap 1, Gap 2
+  for (const next of [textArea(page), saveButton(page), discard, gap1, gap2]) {
+    await page.keyboard.press(tab)
+    await expect(next).toBeFocused()
+  }
+
+  // and the native keys change the select, with no key handler of the page
+  await gap1.focus()
+  await page.keyboard.press('w')
+  await expect(gap1).toHaveValue('1')
+  // (arrows, Home and End are the browser's: a closed select takes them as a pick or opens its
+  // own list on some platforms, so only that the page does nothing of its own is asserted)
+  for (const key of ['ArrowDown', 'ArrowUp', 'Home', 'End']) {
+    await page.keyboard.press(key)
+    await page.keyboard.press('Escape')
+    await expect(gap1).toBeFocused()
+    expect(['', '0', '1', '2']).toContain(await gap1.inputValue())
+  }
+
+  // and Enter and Escape do nothing of the page's: no dialog, no request, no submit
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Escape')
+  await settle(page)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(writes(sent)).toEqual([])
+  await expect(page).toHaveURL(new RegExp(`\\?item=${item.id}$`))
+  await expect(titleField(page)).toHaveValue('Cats')
+  await expect(
+    pane(page).getByText(en.items.editor.note.unsaved, { exact: true }),
+  ).toBeVisible()
+  await expect(gap1).toBeFocused()
+})
+
+const rowRuns = [
+  {
+    lang: 'en' as const,
+    short: 'List',
+    shown:
+      'The cat ___ here and the ___ there, and then they all went home together, even on holidays.',
+    theory: 'Hello, my name is Anna.',
+    parts: [
+      'The cat ',
+      ['is', 'was'],
+      ' here and the ',
+      ['dog', 'cat'],
+      ' there, and then they all went home together, even on holidays.',
+    ],
+    heading: 'List choice',
+  },
+  {
+    lang: 'ru' as const,
+    short: 'Выбор',
+    shown:
+      'Кошка ___ дома, а собака ___ во дворе каждый день недели, даже в праздники.',
+    theory: 'Привет, меня зовут Анна.',
+    parts: [
+      'Кошка ',
+      ['спит', 'спят'],
+      ' дома, а собака ',
+      ['лает', 'лают'],
+      ' во дворе каждый день недели, даже в праздники.',
+    ],
+    heading: 'Выбор из списка',
+  },
+]
+
+for (const run of rowRuns) {
+  test(`[web-item-dropdown/R4-S4] The row shows the icon, the short name and the wrapped text (${run.lang})`, async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    // given a part with a theory item and a dropdown item
+    const lesson = await setup(page, playwright, baseURL, run.lang)
+    await post(page, lesson.itemsPath, {
+      type: 'theory',
+      payload: { text: run.theory },
+    })
+    const item = await post(page, lesson.itemsPath, {
+      type: 'dropdown',
+      payload: {
+        segments: run.parts.map((part) =>
+          typeof part === 'string'
+            ? { type: 'text', text: part }
+            : gapSegmentOf(...part),
+        ),
+      },
+    })
+
+    // when the teacher opens the lesson page and chooses the dropdown row
+    await lesson.open()
+    const row = outline(page, run.lang).getByRole('button', {
+      name: `${run.short}, ${run.shown}`,
+      exact: true,
+    })
+    await expect(row).toBeVisible()
+
+    // then the row has the icon, the short name which fits its column without a break, and
+    // the text wrapped on several lines and never clamped
+    const measured = await row.evaluate((el) => {
+      const [icon, type, text] = [...el.children] as HTMLElement[]
+      const line = parseFloat(getComputedStyle(text).lineHeight)
+      const range = document.createRange()
+      range.selectNodeContents(type)
+      const probe = document.createElement('span')
+      probe.style.width = 'var(--type-label-width)'
+      el.append(probe)
+      const column = probe.getBoundingClientRect().width
+      probe.remove()
+      return {
+        icon: icon.querySelector('svg') !== null,
+        short: type.textContent,
+        lines: new Set(
+          [...range.getClientRects()].map((r) => Math.round(r.top)),
+        ).size,
+        typeFits: type.scrollWidth <= type.getBoundingClientRect().width + 0.5,
+        typeWidth: type.getBoundingClientRect().width,
+        column,
+        text: text.textContent,
+        textLines: text.getBoundingClientRect().height / line,
+        clamp: getComputedStyle(text).webkitLineClamp,
+        clipped: text.scrollHeight - text.clientHeight,
+        rowClipped: el.scrollWidth - el.clientWidth,
+      }
+    })
+    expect(measured.icon).toBe(true)
+    expect(measured.short).toBe(run.short)
+    expect(measured.lines).toBe(1)
+    expect(measured.typeFits).toBe(true)
+    expect(measured.typeWidth).toBeCloseTo(measured.column, 0)
+    expect(measured.text).toBe(run.shown)
+    expect(measured.textLines).toBeGreaterThan(phone ? 3.5 : 1.5)
+    expect(['none', '']).toContain(measured.clamp)
+    expect(measured.clipped).toBeLessThanOrEqual(0)
+    expect(measured.rowClipped).toBeLessThanOrEqual(0)
+
+    // and the page has no horizontal scroll, also with the dropdown row chosen, which is
+    // marked as the other rows are, and the editor heading is the full name
+    await noSideScroll(page)
+    await row.click()
+    await expect(page).toHaveURL(new RegExp(`\\?item=${item.id}$`))
+    if (!phone) {
+      await expect(row).toHaveAttribute('aria-current', 'true')
+      await expect(
+        outline(page, run.lang).getByRole('button').first(),
+      ).not.toHaveAttribute('aria-current', /.*/)
+    }
+    await expect(
+      pane(page, run.lang).getByRole('heading', {
+        level: 2,
+        name: run.heading,
+      }),
+    ).toBeVisible()
+    await noSideScroll(page)
+  })
+}
+
+test('[web-item-dropdown/R4-S5] The lesson preview page shows the selects and sends nothing', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given a lesson with a dropdown item of two gaps and a theory item
+  const lesson = await setup(page, playwright, baseURL)
+  await post(page, lesson.itemsPath, {
+    type: 'theory',
+    payload: { text: 'Say hello.' },
+  })
+  await post(page, lesson.itemsPath, {
+    type: 'dropdown',
+    payload: {
+      segments: [
+        { type: 'text', text: 'The cat ' },
+        gapSegmentOf('is', 'was', 'are'),
+        { type: 'text', text: ' here and the ' },
+        gapSegmentOf('dog', 'cat'),
+        { type: 'text', text: ' there.' },
+      ],
+    },
+  })
+
+  // when the preview page is shown and the teacher picks an option in each select
+  await page.goto(`${lesson.url}/preview`)
+  const selects = page.getByRole('combobox', { name: /^Gap \d+$/ })
+  await expect(selects).toHaveCount(2)
+  await settle(page)
+  const sent = recordRequests(page)
+  await expect(selects.nth(0)).toHaveValue('')
+  await expect(selects.nth(0).locator('option').first()).toHaveText(
+    en.items.dropdown.choose,
+  )
+  await selects.nth(0).selectOption({ label: 'was' })
+  await selects.nth(1).selectOption({ label: 'cat' })
+
+  // then each select shows its pick, the text is in the reading column, and no heading
+  // stands over the untitled item
+  await expect(selects.nth(0)).toHaveValue('1')
+  await expect(selects.nth(1)).toHaveValue('1')
+  const item = await selects.first().evaluate((el) => {
+    const line = el.parentElement!.parentElement!
+    return {
+      text: line.textContent,
+      width: line.getBoundingClientRect().width,
+      hasHeading: line.parentElement!.querySelector('h1, h2, h3, h4') !== null,
+      extras: line.parentElement!.querySelectorAll(
+        'button, form, [aria-live], [role="status"], [role="alert"]',
+      ).length,
+      html: line.parentElement!.outerHTML,
+    }
+  })
+  expect(item.text).toContain('The cat ')
+  expect(item.hasHeading).toBe(false)
+  expect(item.width).toBeLessThanOrEqual(phone ? 360 : 1280)
+
+  // and no request was sent for the picks, nothing is announced, there is no form or button
+  // of the item, and the DOM holds no `correct`
+  await settle(page)
+  expect(sent.map((request) => request.url())).toEqual([])
+  expect(item.extras).toBe(0)
+  await expect(page.locator('form')).toHaveCount(0)
+  expect(item.html).not.toContain('correct')
+  expect(await page.locator('[aria-live]:not(:empty)').count()).toBe(0)
+  await noSideScroll(page)
 })
