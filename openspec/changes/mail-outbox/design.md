@@ -1,0 +1,54 @@
+# Design
+
+## Context
+
+See proposal.md (Clarifications D1-D12). The `jobs` queue (#415) provides durable jobs with retry, permanent failure and payload erasure; this change is a job type on it. One backend instance runs today (constitution section 6). #417 builds on `MailService.enqueue` and `MailLocale`; keep their public shape.
+
+## Goals / Non-Goals
+
+**Goals:** mail as a `mail.send` job written in the caller's transaction; the provider changes by configuration only; "not configured" never breaks the calling feature; a per-recipient throttle; nothing sensitive logged.
+
+**Non-Goals:** real template texts, delivery modes, provider setup, bounce handling, HTML mail, a second outbox table.
+
+## Decisions
+
+**D1. Package and public shape.** `com.teachdash.mail.domain`: `MailSender` (`void send(MailMessage message)`, `MailMessage` is a record of `from`, `to`, `subject`, `body`; throws a temporary or permanent send exception), `SmtpMailSender` (adapter on `JavaMailSender`), `MailService.enqueue(String to, String template, MailLocale locale, Map<String,String> params)` (`void`, `@Transactional(MANDATORY)`), `MailSendHandler` (the `JobHandler` of type `mail.send`, `erasePayload()` true), `MailLocale` (enum `EN`, `RU`, `code()`, `of(String)`), `MailThrottle`, `MailTemplates` (loads and renders), `MailFailureClassifier`, `MailProperties` (`@ConfigurationProperties("teachdash.mail")`: `from`, `throttle.max`, `throttle.window`). Recording sender: `com.teachdash.support.RecordingMailSender`, `@Primary`, imported by `ApiTest`. No `api` package, no endpoint.
+
+**D2. Dependencies (constitution section 7).** `spring-boot-starter-mail`: its `JavaMailSender` and the `spring.mail.*` properties let the provider change by configuration, with no provider SDK; the version comes from the Spring Boot BOM. `com.icegreen:greenmail-junit5:2.1.18`, test only: a real in-process SMTP server for the one adapter test (subject, sender, recipient, body, Cyrillic, connection failure); it is not in the BOM, so the version is pinned. It was built for JUnit 5.13 and the BOM forces JUnit 6.0.3; if the extension fails, fall back to plain `com.icegreen:greenmail:2.1.18` started and stopped by hand in the test, and exclude a transitive JUnit 4 either way. No other new dependency.
+
+**D3. Configuration.** `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` map to `spring.mail.host`, `port`, `username`, `password` (`${MAIL_HOST:}` and so on); `MAIL_FROM` maps to `teachdash.mail.from`. `spring.mail.properties.mail.smtp.connectiontimeout=5000`, `timeout=10000`, `writetimeout=10000`; `mail.smtp.auth=true` set by the mail config only when `MAIL_USERNAME` is non-blank; connection test off. "Configured" means host and from both non-blank, read from the properties, not from the presence of the `JavaMailSender` bean (Boot may create it with an empty host). `application.properties` holds the defaults and a comment; `MailProperties` is validated (throttle max at least 1, window positive), failing at start-up.
+
+**D4. Enqueue and handler.** `enqueue` is itself `MANDATORY`, so a call outside a transaction is refused before the throttle counts it; it renders the template, checks the throttle, renders the template, then calls `JobQueue.enqueue("mail.send", payload, now)`; a refusal (`IllegalArgumentException` for template or parameter, 429 for throttle) happens before any write, and the throttle is checked after rendering so a refused template does not use a slot. The payload is `{to, subject, body, template}`. The handler reads the payload; when not configured it throws `PermanentJobFailure` with code `MAIL_NOT_CONFIGURED` (jobs R2, D1 of the proposal) before opening any connection; otherwise it calls `MailSender.send` and maps a permanent send failure to `PermanentJobFailure` code `MAIL_REJECTED`; a temporary one propagates as an ordinary exception, so the queue retries it (30 s doubling, 5 attempts). The sender runs when the job runs, after the caller's commit, because the job row is visible only then. Delivery is at least once: a crash after the SMTP accept and before the job is marked `done` sends the mail twice.
+
+**D5. Templates.** `mail/<template>.<lang>.txt` on the class path: first line the subject, the rest the body, `{name}` placeholders replaced from `params`. The `en` file must exist; the language file is used when present, else `en`. A placeholder with no parameter, or an unknown template, is an `IllegalArgumentException`; unused parameters are ignored. Production ships none (proposal D10); tests ship `test-hello` in `en` and `ru` and `test-en-only`. Templates are read once and cached.
+
+**D6. Locale and section 9.** `MailLocale.of("ru")` is `RU`; every other value, empty or none is `EN`. This hard-codes two languages in code, against constitution section 9 ("code must not hard-code specific languages"); the issue fixes the rule, so it is kept and recorded as decision D2 of the proposal. A third language means a new enum value and a template set.
+
+**D7. Throttle.** `MailThrottle` keeps a map from lower-cased address (`Locale.ROOT`) to window start and count; the window starts at the first hit and the count resets when the window has passed (`now >= start + window`); the 6th hit within it throws `ApiException.rateLimited(ceil seconds until start + window, min 1)`. Memory is bounded by dropping expired entries on each call and capping the map size (as `LiveDraftRateLimiter` does). State is per process: with several instances the limit would be per instance; one instance runs today. A slot is not returned on rollback (issue decision).
+
+**D8. Failure classification.** `MailFailureClassifier` walks the cause chain and `MessagingException.getNextException()`. The first `SMTPSendFailedException` or `SMTPAddressFailedException` decides by return code (4xx temporary, 5xx permanent); a `SendFailedException` with invalid addresses is permanent; `AuthenticationFailedException`, `MailParseException`, `MailPreparationException` and `MailAuthenticationException` are permanent; any other `MessagingException` or `MailSendException` (connect, socket, timeout) is temporary; the unknown is temporary (retry is bounded). The classifier is unit-tested on constructed exceptions because GreenMail cannot easily reject a recipient; GreenMail covers success, and a closed port covers a connection failure.
+
+**D9. Logging and metrics.** Logs carry job id and template name only, plus the outcome; never address, subject, body, link or parameters, and no exception message (the exception class name may be logged). `last_error` is a code or a class name (jobs R2). No new metric: `jobs.finished` counts outcomes per type `mail.send`.
+
+**D10. Files touched.** `backend/build.gradle` (two dependencies); `application.properties` and `src/test/resources/application-test.properties` (mail defaults; the test profile uses the recording sender); `.env.example` (`MAIL_*`, optional, empty); `infra/docker-compose.yml` (backend `environment`: `MAIL_HOST: ${MAIL_HOST:-}`, and so on for the five variables, empty meaning not configured); `infra/docker-compose.dev.yml` (Mailpit service); `docs/deployment.md` (new "Mail" section: the variables, that production sends through Resend over SMTP set up by #520, the local flow below, that `TEACHDASH_MAIL_DELIVERY` is #417's); no change to `scripts/flow/`.
+
+**D11. Local flow, as written in the docs.** Dev runs in `response` mode (#417), so no mail is queued by default. To see mail in Mailpit (SMTP 1025, web 8025), export in the shell that runs `docker compose up`: `TEACHDASH_MAIL_DELIVERY=smtp`, `MAIL_HOST=mailpit`, `MAIL_PORT=1025`, `MAIL_FROM=dev@localhost`. A root `.env` does not work: `compose.yaml` interpolates the included files from `infra/dev.env` and the shell only, and #417 writes the dev value as `${TEACHDASH_MAIL_DELIVERY:-response}`, so a shell value wins.
+
+**D12. Tests.** The recording sender is the default `MailSender` in every backend test (`@Primary`); it stores messages and can be told to fail temporarily or permanently. The adapter test (`SmtpMailSenderTest`) uses GreenMail. Scenarios that need the real SMTP path (mail/R1-S1) use GreenMail through the adapter; the rest use the recording sender and the worker's `runDue()` with `MutableClock`. Test templates live in `src/test/resources/mail/`. Per constitution section 2 a throttle or classifier test needs no database beyond what `ApiTest` gives.
+
+## Risks / Trade-offs
+
+- At-least-once delivery can send a mail twice after a crash between SMTP accept and `done`; accepted.
+- The throttle is per process and lost on restart; accepted (one instance, 5 per hour).
+- A rollback after `enqueue` still used a throttle slot; accepted by the issue.
+- Rendering at enqueue puts the body, with any link, in `jobs.payload` until the job ends; the handler erases it on `done` and `failed`; a still-queued job keeps it, and retention deletes finished rows after 14 days.
+- The unknown SMTP error is retried, up to 5 attempts, then `failed` with a class name, not `MAIL_REJECTED`.
+- Hard-coded `ru` and `en` (D6) is a known tension.
+
+## Migrations
+
+None. The latest migration is V33 (`jobs`).
+
+## Open Questions
+
+None.
