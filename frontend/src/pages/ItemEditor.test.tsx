@@ -327,7 +327,7 @@ test("[web-content-items/R7-S1] The picker lists the registered types in order, 
   })
   expect(writes()).toEqual([`POST ${itemsPath}`])
 
-  // and in a second run the application's registry gives the four entries "Theory", "Gap fill", "List choice" and "Matching"
+  // and in a second run the application's registry gives the five entries "Theory", "Gap fill", "List choice", "Multiple choice" and "Matching"
   cleanup()
   backend([])
   open('')
@@ -335,7 +335,7 @@ test("[web-content-items/R7-S1] The picker lists the registered types in order, 
   const registered = within(
     screen.getByRole('list', { name: en.items.picker.label }),
   ).getAllByRole('button')
-  // under the groups "Material", "Gaps" and "Order and match"
+  // under the groups "Material", "Gaps", "Questions" and "Order and match"
   const picker = screen.getByRole('list', { name: en.items.picker.label })
   expect(
     within(picker)
@@ -354,13 +354,19 @@ test("[web-content-items/R7-S1] The picker lists the registered types in order, 
   ).toBe(true)
   expect(
     within(picker)
-      .getByRole('list', { name: en.items.groups.orderMatch })
+      .getByRole('list', { name: en.items.groups.questions })
       .contains(registered[3]),
+  ).toBe(true)
+  expect(
+    within(picker)
+      .getByRole('list', { name: en.items.groups.orderMatch })
+      .contains(registered[4]),
   ).toBe(true)
   expect(registered.map((entry) => entry.textContent)).toEqual([
     `${en.items.types.theory.full}${en.items.types.theory.description}`,
     `${en.items.types.gapFill.full}${en.items.types.gapFill.description}`,
     `${en.items.types.dropdown.full}${en.items.types.dropdown.description}`,
+    `${en.items.types.test.full}${en.items.types.test.description}`,
     `${en.items.types.matching.full}${en.items.types.matching.description}`,
   ])
 })
