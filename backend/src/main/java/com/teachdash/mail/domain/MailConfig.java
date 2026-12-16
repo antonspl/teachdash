@@ -1,10 +1,16 @@
 package com.teachdash.mail.domain;
 
+import java.util.Properties;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
+
+import jakarta.annotation.PostConstruct;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(MailProperties.class)
@@ -18,11 +24,32 @@ public class MailConfig {
 		this.properties = properties;
 	}
 
-	// STUB: pass 2 logs one WARN when the mail is not configured
+	@PostConstruct
 	public void checkConfigured() {
+		if (!properties.configured()) {
+			log.warn("Mail is not configured (MAIL_HOST or MAIL_FROM is blank); mail jobs will fail at once");
+		}
 	}
 
-	// STUB: pass 2 sets mail.smtp.auth=true only when the sender has a non-blank username
 	public void applyAuth(JavaMailSenderImpl sender) {
+		String username = sender.getUsername();
+		if (username != null && !username.isBlank()) {
+			Properties mailProperties = sender.getJavaMailProperties();
+			mailProperties.setProperty("mail.smtp.auth", "true");
+		}
+	}
+
+	@Bean
+	static BeanPostProcessor smtpAuthSwitch() {
+		return new BeanPostProcessor() {
+
+			@Override
+			public Object postProcessAfterInitialization(Object bean, String beanName) {
+				if (bean instanceof JavaMailSenderImpl sender) {
+					new MailConfig(new MailProperties("", "", null)).applyAuth(sender);
+				}
+				return bean;
+			}
+		};
 	}
 }

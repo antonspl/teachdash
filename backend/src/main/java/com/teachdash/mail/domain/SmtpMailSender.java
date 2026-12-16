@@ -1,6 +1,9 @@
 package com.teachdash.mail.domain;
 
+import java.nio.charset.StandardCharsets;
+
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -12,8 +15,14 @@ public class SmtpMailSender implements MailSender {
 		this.mailSender = mailSender;
 	}
 
-	// STUB: pass 2 sends the message through the JavaMailSender
 	@Override
 	public void send(MailMessage message) {
+		mailSender.send(mime -> {
+			MimeMessageHelper helper = new MimeMessageHelper(mime, StandardCharsets.UTF_8.name());
+			helper.setFrom(message.from());
+			helper.setTo(message.to());
+			helper.setSubject(message.subject());
+			helper.setText(message.body(), false);
+		});
 	}
 }
