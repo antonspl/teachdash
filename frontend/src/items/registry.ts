@@ -3,6 +3,7 @@ import type { IconName } from '../ui/icons'
 import { dropdownEntry } from './dropdown/entry'
 import { gapFillEntry } from './gapFill/entry'
 import { matchingEntry } from './matching/entry'
+import { testEntry } from './test/entry'
 import { theoryEntry } from './theory/entry'
 
 // The item type registry and the contract every item editor plugs into (web-content-items
@@ -97,12 +98,13 @@ export type ItemTypeEntry<P = unknown, C = unknown, A = unknown> = EntryCommon<
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyItemTypeEntry = ItemTypeEntry<any, any, any>
 
-// The application's registry, in the picker's order: Theory (#119), then Gap fill (#120), then List choice (#464), then Matching (#465).
+// The application's registry, in the picker's order: Theory (#119), then Gap fill (#120), then List choice (#464), then Matching (#465), then Test (#466).
 export const ITEM_TYPES: readonly AnyItemTypeEntry[] = [
   theoryEntry,
   gapFillEntry,
   dropdownEntry,
   matchingEntry,
+  testEntry,
 ]
 
 // The registry the picker, the rows and the editor pane read; a component test gives a stub.
