@@ -1083,6 +1083,8 @@ test('[web-item-dropdown/R3-S6] The Tab order and the native keys of the selects
   // before the window sees it. Escape on the closed select reaches the window on every platform.
   const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape', 'Enter']
   for (const key of keys) await page.keyboard.press(key)
+  // no key moved focus away from the select
+  await expect(gap1).toBeFocused()
   // close the list the browser may have opened, without a recorded key, and focus the select again
   await gap1.blur()
   await gap1.focus()
