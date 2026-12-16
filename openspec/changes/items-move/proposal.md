@@ -14,16 +14,20 @@ Main agent notes:
 
 Decided by the main agent on the engineer's delegation:
 
-- D1 Live focus: when a live session's focus item is the moved item (any move, since the item always leaves its part), the focus item is cleared (the followed part is kept, the state's `updatedAt` is unchanged as live-lesson R7-S10) and `state-changed` is sent after commit; on a move to another lesson the source lesson's live drafts of the item are dropped as for a delete. Reason: it matches the delete case; refusing while live needs a new error code. Undo: drop the clear.
+- D1 Live focus: when a live session's focus item is the moved item (any move, since the item always leaves its part), the focus item is cleared (the followed part is kept, the state's `updatedAt` is unchanged as live-lesson R7-S10) and `state-changed` is sent after commit; on a move to another lesson the source lesson's live drafts of the item are dropped as for a delete (`LessonContentDeleted` on every move, D13). Reason: it matches the delete case; refusing while live needs a new error code. Undo: drop the clear.
 - D2 Homework: a move to another lesson removes the item from homework of every status (new, on review, returned, completed), as an item delete does; a homework left empty is deleted. Reason: the issue says every homework; it matches delete. Undo: restrict by status.
 - D3 Delete-impact (content-delete-impact R2) is used as is, as the issue accepts; no new endpoint.
 - D4 The three target ids follow the lesson-copy rule: missing, null or blank is `REQUIRED`, non-canonical is `INVALID_FORMAT`, non-string is `INVALID_TYPE`, each at its field.
 - D5 A target lesson not in the target course, or a target part not in the target lesson, is 404 with the same body as an unknown or foreign id.
-- D6 Order of refusals: 403, 401, malformed path id 404, input 400, 404 (source or target), same part 400 `VALIDATION_FAILED` at `targetPartId`, `LANGUAGE_PAIR_MISMATCH` 409, `ITEM_LIMIT_REACHED` 409.
+- D6 Order of refusals: 403, 401, malformed path id 404, input 400, 404 (source or target), same part 400 `VALIDATION_FAILED` with the error `INVALID_FORMAT` at `targetPartId`, `LANGUAGE_PAIR_MISMATCH` 409, `ITEM_LIMIT_REACHED` 409.
 - D7 `position` is optional; absent or null means the end; otherwise the R6 integer rules (`INVALID_TYPE` for float, string, boolean or object); clamped to 1..(target count + 1).
 - D8 The moved item keeps `id`, `version`, media links and `createdAt`; `updatedAt` is now; shifted items in both parts are unchanged; the `updatedAt` of parts, lessons and courses is unchanged.
 - D9 Locks: teacher row, courses in id order, lessons in id order, parts in id order; on a move to another lesson the answer deletion follows the answer-submit order (assignment, access, item) so a racing submit cannot deadlock or leave an answer with the old course; a race test proves it (design 4).
 - D10 No migration.
+- D11 The same-part refusal is 400 `VALIDATION_FAILED` with `errors` exactly `[{field: "targetPartId", code: "INVALID_FORMAT"}]`. Precedent: live-lesson R7-S3 (an item of another part is 400 with an entry on `itemId`, answered with `INVALID_FORMAT`). No new code. Undo: switch to a new code.
+- D12 `answers` R1 is MODIFIED: its text is copied from main and only the deletion sentence gets "and when its item moves to another lesson (items R11)"; no new answers scenario (items R11 covers it). The `answers` and `homework` Purpose lines are updated at archive. Reason: the spec must not contradict; no open change touches answers R1. Undo: drop the delta. (decided by the main agent on the engineer's delegation)
+- D13 `LessonContentDeleted(source lesson)` is published on every move; the hub drops only drafts of items the lesson no longer holds, so a same-lesson move keeps the drafts. No `live-lesson` delta: items R11 holds the move behaviour. Undo: add a cross-reference later. (decided by the main agent on the engineer's delegation)
+- D14 The cross-lesson cleanup locks the assignments of the students holding answers to the item in student id order, then their access rows to the source lesson in student id order, then the item row (the submit order: assignment, access, item). (decided by the main agent on the engineer's delegation)
 
 ## Research
 
@@ -38,7 +42,7 @@ A teacher who put an item in the wrong part, lesson or course can only delete an
 
 - `POST /api/teacher/courses/{courseId}/lessons/{lessonId}/parts/{partId}/items/{itemId}/move` (items R10): moves the item to an own target part (same or another lesson or course of the same language pair) and returns it as items R1.
 - Effects (items R11): a move to another lesson deletes the answers to the item and removes it from every homework; a move inside one lesson keeps both; a focused live item is cleared.
-- `homework` R2 is modified so that its "answers are never deleted" and "homework left empty is deleted" rules fit the move.
+- `homework` R2 is modified so that its "answers are never deleted" and "homework left empty is deleted" rules fit the move; `answers` R1 gets the move as one more reason an answer is deleted.
 - No migration, no new dependency, no new error code.
 
 ## Capabilities
@@ -51,15 +55,16 @@ None.
 
 - `items`: R10 and R11 added.
 - `homework`: R2 modified (text, plus scenario S11 and S12).
+- `answers`: R1 modified (one sentence added to its text; its scenarios are copied from main).
 
 ## Impact
 
-- Backend: `items` (controller, `ItemService`, a request DTO, repository queries), `lessons` and `answers` (deletion by item id), `homework` (delete by item id), `live` (focus clear and `LessonContentDeleted`).
-- Specs: `items` R10, R11 added; `homework` R2 modified.
+- Backend: `items` (controller, `ItemService`, a request DTO, repository queries), `lessons` and `answers` (deletion by item id), `homework` (delete by item id), `live` (focus clear and `LessonContentDeleted` on every move).
+- Specs: `items` R10, R11 added; `homework` R2 and `answers` R1 modified; at archive the Purpose lines of `answers` and `homework` are updated.
 
 ## Size
 
-2 ADDED requirements (R10, R11), within the backend limit of 3; the MODIFIED `homework` R2 does not count. About 20 scenarios.
+2 ADDED requirements (R10, R11), within the backend limit of 3; the MODIFIED `homework` R2 and `answers` R1 do not count. About 20 scenarios.
 
 ## Out of scope
 

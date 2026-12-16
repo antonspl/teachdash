@@ -54,12 +54,12 @@
 - **THEN** after each run the homework and item rows of that student (of "Вера" and of teacher B) are gone, Anna's homework in the second course exists after the first run and is gone after its course is deleted, the other teacher's and student's homework are unchanged, and each answer exists or is gone as the answers and enrolment rules say (answers are deleted by their own cascade, not by the homework)
 
 #### Scenario: homework/R2-S11 Moving an item to another lesson removes it from the homework, and the remaining homework is read as usual
-- **GIVEN** teacher A with the students "Anna" and "Борис" assigned to a course, the lesson "Verbs" open for both holding the gap-fill items "One" and "Два", the lesson "Nouns" with a part, a homework of Anna holding "One" and "Два", a homework of Борис holding only "One", and an answered "One" for both
+- **GIVEN** teacher A with the students "Anna" and "Борис" assigned to a course, the lesson "Verbs" open for both holding the gap-fill items "One" and "Два", the lesson "Nouns" with a part, a homework of Anna holding "One" and "Два", a homework of Борис holding only "One", an answered "One" for both, and "Nouns" open for Anna
 - **WHEN** teacher A moves "One" to the part of "Nouns", then reads Anna's homework and Борис's homework, and sends `PUT .../homework/{homeworkId}/items/{id of "One"}` for Anna's homework while "Nouns" is open for her
 - **THEN** the move is 200; the read of Anna's homework is 200 with "Два" only, the read of Борис's homework is 404 `NOT_FOUND`, the `PUT` is 200 with "Два" and then "One" and no answer of "One" exists (the answers rules of the move delete them, the homework endpoints do not)
 
 #### Scenario: homework/R2-S12 Moving an item inside one lesson leaves the homework as it is
-- **GIVEN** teacher A with a student assigned to a course, a lesson open for them with the parts "Warm-up" and "Reading", the gap-fill item "One" in "Warm-up", and a homework holding only "One" with `updated_at` at 10:00
+- **GIVEN** teacher A with a student assigned to a course, a lesson open for them with the parts "Warm-up" and "Reading", the gap-fill item "One" in "Warm-up", a homework holding only "One" with `updated_at` at 10:00, and the injected clock at 10:00
 - **WHEN** teacher A moves "One" to "Reading" at 11:00
 - **THEN** the homework exists holding "One" with `updated_at` 10:00
 
