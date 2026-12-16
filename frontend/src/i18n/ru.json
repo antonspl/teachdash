@@ -774,7 +774,14 @@
   },
   "lessonResults": {
     "action": "Результаты",
-    "actionFor": "Результаты: {{title}}"
+    "actionFor": "Результаты: {{title}}",
+    "title": "Результаты: {{lesson}}",
+    "titleFallback": "Результаты",
+    "back": "Назад: {{name}}",
+    "backFallback": "Назад: Уроки",
+    "empty": "Ответов пока нет.",
+    "loadFailed": "Не удалось загрузить результаты.",
+    "notFound": "Эти результаты недоступны. Возможно, ученик откреплён или урок удалён."
   },
   "lessonAccess": {
     "title": "Уроки ученика: {{name}}",
