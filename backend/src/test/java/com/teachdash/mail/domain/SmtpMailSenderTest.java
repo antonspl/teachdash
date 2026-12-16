@@ -84,6 +84,28 @@ class SmtpMailSenderTest extends MailTest {
 	}
 
 	@Test
+	@DisplayName("[mail/R1-S1] A Russian message reaches the server with the subject and body intact")
+	void russianMessageReachesTheServerIntact() throws Exception {
+		// given
+		String to = "anna@example.com";
+		MailSendHandler handler = new MailSendHandler(smtpSender, properties);
+		enqueueInTransaction(to, "test-hello", MailLocale.RU, Map.of("name", "Анна"));
+		List<JobRows.Row> jobs = jobsFor(to);
+		JsonNode payload = jobs.isEmpty() ? JsonMapper.builder().build().createObjectNode() : jobs.get(0).payload();
+
+		// when
+		handler.handle(new FakeJobContext(payload));
+
+		// then
+		assertEquals(1, jobs.size());
+		MimeMessage[] received = GREEN_MAIL.getReceivedMessages();
+		assertEquals(1, received.length);
+		assertEquals("Привет от teachdash", received[0].getSubject());
+		String body = ((String) received[0].getContent()).replace("\r\n", "\n");
+		assertTrue(body.contains("Здравствуйте, Анна, добро пожаловать."), body);
+	}
+
+	@Test
 	@DisplayName("[mail/R2-S5] A send to a closed port fails with a temporary error")
 	void closedPortIsTemporary() throws IOException {
 		// given

@@ -100,7 +100,7 @@ class MailQueueTest extends MailTest {
 		assertEquals(1, queued.attempts());
 		assertEquals(JobRows.micros(start.plusSeconds(30)), queued.runAt());
 		assertNotNull(queued.lastError());
-		assertTrue(queued.lastError().endsWith("Exception"), queued.lastError());
+		assertEquals("MailSendException", queued.lastError());
 		assertFalse(queued.lastError().contains("secret"), queued.lastError());
 		assertEquals(0, sender.sentTo(recovers).size());
 
@@ -126,7 +126,7 @@ class MailQueueTest extends MailTest {
 		assertEquals(5, failed.attempts());
 		assertEquals(5, sender.callsTo(neverWorks));
 		assertNotEquals("MailRejectedException", failed.lastError());
-		assertTrue(failed.lastError().endsWith("Exception"), failed.lastError());
+		assertEquals("MailSendException", failed.lastError());
 		assertEquals(0, sender.sentTo(neverWorks).size());
 	}
 
