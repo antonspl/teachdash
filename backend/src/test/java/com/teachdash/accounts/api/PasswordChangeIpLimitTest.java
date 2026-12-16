@@ -2,7 +2,7 @@ package com.teachdash.accounts.api;
 
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.util.Map;
@@ -135,7 +135,7 @@ class PasswordChangeIpLimitTest extends PasswordLimitTestSupport {
 		assertEquals(firstSessionId, teacher.cookie("SESSION"));
 		assertEquals(secondSessionId, secondSession.cookie("SESSION"));
 		// and the link is still unused
-		assertNull(jdbc.sql("select used_at from one_time_tokens where user_id = :id")
-				.param("id", teacherId).query((rs, i) -> rs.getTimestamp("used_at")).single());
+		assertTrue(jdbc.sql("select used_at is null from one_time_tokens where user_id = :id")
+				.param("id", teacherId).query(Boolean.class).single());
 	}
 }
