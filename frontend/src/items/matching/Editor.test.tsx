@@ -1,0 +1,1374 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
+import i18next from 'i18next'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import '../../i18n'
+import { App } from '../../App'
+import en from '../../i18n/en.json'
+import ru from '../../i18n/ru.json'
+import { setWide } from '../../test-viewport'
+import { catalogueRowOf } from '../catalogue'
+import {
+  ITEM_TYPES,
+  ItemTypesContext,
+  type AnyItemTypeEntry,
+  type EditorProps,
+  type PayloadErrors,
+} from '../registry'
+import { MatchingEditor, type MatchingPayload } from './Editor'
+import styles from './Editor.module.css'
+
+// The matching Editor over a test registry (web-item-matching R1 and R2): the lesson page with
+// the backend answered by `fetch` stubs. The entry is registered by a later slice, so the tests
+// give the page a test entry whose Editor is the one under test, through `ItemTypesContext`.
+
+const fetchMock = vi.fn()
+
+const emitted: MatchingPayload[] = []
+const checks: (PayloadErrors | null | undefined)[] = []
+
+// The Editor with a spy on `onChange` and on the result of the registered check.
+function SpiedEditor(props: EditorProps<MatchingPayload>) {
+  return (
+    <MatchingEditor
+      {...props}
+      onChange={(payload) => {
+        emitted.push(payload)
+        props.onChange(payload)
+      }}
+      registerCheck={(check) =>
+        props.registerCheck(
+          check
+            ? () => {
+                const found = check()
+                checks.push(found)
+                return found
+              }
+            : null,
+        )
+      }
+    />
+  )
+}
+
+const row = catalogueRowOf('matching')
+const testEntry: AnyItemTypeEntry = {
+  code: row.code,
+  names: row.names,
+  icon: row.icon,
+  initialPayload: () => null,
+  draftPayload: () => ({
+    pairs: [
+      { left: '', right: '' },
+      { left: '', right: '' },
+    ],
+  }),
+  outlineText: () => '',
+  Editor: SpiedEditor,
+  project: (payload: unknown) => payload,
+  View: () => null,
+}
+const registry = [
+  ...ITEM_TYPES.filter((type) => type.code !== row.code),
+  testEntry,
+]
+
+beforeEach(async () => {
+  await i18next.changeLanguage('en')
+  vi.stubGlobal('fetch', fetchMock)
+  Element.prototype.scrollIntoView = vi.fn()
+  window.scrollTo = vi.fn()
+  setWide(true)
+  emitted.length = 0
+  checks.length = 0
+})
+
+afterEach(async () => {
+  cleanup()
+  await i18next.changeLanguage('en')
+  fetchMock.mockReset()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+const problem = (status: number, code: string) =>
+  new Response(JSON.stringify({ status, code }), {
+    status,
+    headers: { 'Content-Type': 'application/problem+json' },
+  })
+const invalid = (errors: { field: string; code: string }[]) =>
+  new Response(
+    JSON.stringify({ status: 400, code: 'VALIDATION_FAILED', errors }),
+    { status: 400, headers: { 'Content-Type': 'application/problem+json' } },
+  )
+
+const itemsPath = 'teacher/courses/c1/lessons/l1/parts/p1/items'
+type Pair = { left: string; right: string }
+const pair = (left: string, right: string): Pair => ({ left, right })
+const NBSP = '\u00a0'
+
+function itemOf(payload: unknown, version = 1) {
+  return {
+    id: 'm1',
+    type: 'matching',
+    title: null,
+    payload,
+    position: 1,
+    version,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+  }
+}
+
+type Route = (init?: RequestInit) => Response | Promise<Response>
+const bodies: unknown[] = []
+
+function backend(
+  items: unknown[],
+  routes: Record<string, Route> = {},
+  targetLanguage: string | null = null,
+) {
+  const all: Record<string, Route> = {
+    'GET me': () =>
+      json({
+        id: '1',
+        name: 'Anna Smith',
+        email: 'anna@example.com',
+        role: 'TEACHER',
+        timeZone: 'UTC',
+      }),
+    'GET teacher/courses/c1': () =>
+      json({
+        id: 'c1',
+        title: 'English B1',
+        instructionLanguage: 'en',
+        targetLanguage,
+      }),
+    'GET teacher/courses/c1/lessons': () =>
+      json([{ id: 'l1', title: 'Greetings', position: 1 }]),
+    'GET teacher/courses/c1/lessons/l1/parts': () =>
+      json([{ id: 'p1', title: 'Vocabulary', position: 1 }]),
+    [`GET ${itemsPath}`]: () => json(items),
+    ...routes,
+  }
+  fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+    const key = `${init?.method ?? 'GET'} ${String(url).replace('/api/', '')}`
+    if (init?.method && init.method !== 'GET' && init.body) {
+      bodies.push(JSON.parse(String(init.body)))
+    }
+    const handler = all[key]
+    return Promise.resolve(handler ? handler(init) : problem(404, 'NOT_FOUND'))
+  })
+  bodies.length = 0
+}
+
+// A Save that succeeds with the payload it was sent.
+const savesAs: Route = (init) =>
+  json(itemOf(JSON.parse(String(init?.body)).payload, 2))
+const patch = `PATCH ${itemsPath}/m1`
+
+const writes = () =>
+  (fetchMock.mock.calls as [string, RequestInit | undefined][])
+    .map(
+      ([url, init]) =>
+        `${init?.method ?? 'GET'} ${String(url).replace('/api/', '')}`,
+    )
+    .filter((call) => !call.startsWith('GET '))
+
+function open(query: string) {
+  return render(
+    <ItemTypesContext value={registry}>
+      <MemoryRouter initialEntries={[`/teacher/courses/c1/lessons/l1${query}`]}>
+        <App />
+      </MemoryRouter>
+    </ItemTypesContext>,
+  )
+}
+
+const pane = () => screen.getByRole('region', { name: /^(Item|Элемент)$/ })
+const bundle = () => (i18next.language === 'ru' ? ru : en)
+const group = () =>
+  screen.getByRole('group', { name: bundle().items.matching.label })
+const nameOf = (side: 'left' | 'right', number: number) =>
+  i18next.t(`items.matching.${side}Name`, { number })
+const input = (side: 'left' | 'right', number: number) =>
+  screen.getByRole('textbox', {
+    name: nameOf(side, number),
+  }) as HTMLInputElement
+const button = (name: string | RegExp) =>
+  within(pane()).getByRole('button', { name }) as HTMLButtonElement
+const saveButton = () => button(bundle().items.editor.save)
+const discardButton = () => button(bundle().items.editor.discard)
+const addButton = () => button(bundle().items.matching.add)
+const removeButtons = () =>
+  within(pane()).getAllByRole('button', {
+    name: new RegExp(`^${bundle().items.matching.remove}`),
+  }) as HTMLButtonElement[]
+const note = () =>
+  saveButton().closest('footer')!.lastElementChild as HTMLElement
+const rowItems = () =>
+  Array.from(group().querySelectorAll('ol > li')) as HTMLLIElement[]
+const texts = () =>
+  rowItems().map((item) => {
+    const [left, right] = Array.from(item.querySelectorAll('input'))
+    return [left.value, right.value]
+  })
+const counter = () => {
+  const element = within(group()).getByText(
+    new RegExp(`^${bundle() === ru ? 'Пар' : 'Pairs'}: \\d+ `),
+  )
+  return element as HTMLElement
+}
+const type = (side: 'left' | 'right', number: number, value: string) =>
+  fireEvent.change(input(side, number), { target: { value } })
+const title = () =>
+  within(pane()).getByRole('textbox', {
+    name: bundle().items.editor.titleLabel,
+  }) as HTMLInputElement
+const touch = () => fireEvent.change(title(), { target: { value: 'Words' } })
+
+// The message of an input: the text of the element its `aria-describedby` names.
+const messageOf = (side: 'left' | 'right', number: number) => {
+  const id = input(side, number).getAttribute('aria-describedby')
+  return id ? document.getElementById(id)!.textContent : null
+}
+// The inputs marked invalid, as "left 1" and "right 3", in document order.
+const marked = () =>
+  Array.from(group().querySelectorAll('ol > li')).flatMap((item, index) =>
+    (['left', 'right'] as const).flatMap((side, at) =>
+      item.querySelectorAll('input')[at].getAttribute('aria-invalid') === 'true'
+        ? [`${side} ${index + 1}`]
+        : [],
+    ),
+  )
+const listMessages = () =>
+  Array.from(group().querySelectorAll(':scope > div > ul > li')).map(
+    (li) => li.textContent,
+  )
+const banner = () => within(pane()).queryByRole('alert')
+
+async function openSaved(
+  pairs: unknown,
+  routes: Record<string, Route> = {},
+  targetLanguage: string | null = null,
+) {
+  backend([itemOf({ pairs })], routes, targetLanguage)
+  open('?item=m1')
+  await within(
+    await screen.findByRole('region', { name: /^(Item|Элемент)$/ }),
+  ).findByRole('group', { name: bundle().items.matching.label })
+}
+
+async function openDraft() {
+  backend([])
+  open('')
+  fireEvent.click(
+    await screen.findByRole('button', { name: bundle().items.add }),
+  )
+  fireEvent.click(
+    within(
+      screen.getByRole('list', { name: bundle().items.picker.label }),
+    ).getByRole('button', {
+      name: new RegExp(bundle().items.types.matching.full),
+    }),
+  )
+  await within(
+    await screen.findByRole('region', { name: /^(Item|Элемент)$/ }),
+  ).findByRole('group', { name: bundle().items.matching.label })
+}
+
+// Presses "Save" with the focus on it, as a click does.
+async function press() {
+  saveButton().focus()
+  fireEvent.click(saveButton())
+}
+
+const three = [
+  pair('apple', 'яблоко'),
+  pair('dog', 'собака'),
+  pair('house', 'дом'),
+]
+const threeRu = [pair('Москва', 'Russia'), pair('Париж', 'France')]
+
+test.each([
+  {
+    ui: 'en',
+    target: null,
+    pairs: three,
+    hint: 'Each row is one pair. Students see the left items in this order and the right items shuffled. Use 2 to 25 pairs, each side up to 100 characters.',
+    names: [
+      ['Pair 1, left item', 'Pair 1, right item'],
+      ['Pair 2, left item', 'Pair 2, right item'],
+      ['Pair 3, left item', 'Pair 3, right item'],
+    ],
+    up: 'Up: Pair 1',
+    down: 'Down: Pair 1',
+    remove: 'Remove pair: apple',
+    removeBlank: 'Remove pair: Pair 2',
+    tooltip: 'Remove pair',
+    add: 'Add pair',
+    count: 'Pairs: 3 of 25',
+    label: 'Pairs',
+  },
+  {
+    ui: 'ru',
+    target: 'ru',
+    pairs: threeRu,
+    hint: `Каждая строка задаёт одну пару. Ученики видят левые элементы в этом порядке, а правые перемешанными. Нужно от 2 до 25${NBSP}пар, в каждой части не больше 100${NBSP}символов.`,
+    names: [
+      ['Пара 1, левый элемент', 'Пара 1, правый элемент'],
+      ['Пара 2, левый элемент', 'Пара 2, правый элемент'],
+    ],
+    up: 'Вверх: Пара 1',
+    down: 'Вниз: Пара 1',
+    remove: 'Удалить пару: Москва',
+    removeBlank: 'Удалить пару: Пара 2',
+    tooltip: 'Удалить пару',
+    add: 'Добавить пару',
+    count: `Пар: 2 из${NBSP}25`,
+    label: 'Пары',
+  },
+])(
+  '[web-item-matching/R1-S2] The editor is a labelled group of pairs with a hint, named inputs and named buttons, UI language $ui',
+  async ({
+    ui,
+    target,
+    pairs,
+    hint,
+    names,
+    up,
+    down,
+    remove,
+    removeBlank,
+    tooltip,
+    add,
+    count,
+    label,
+  }) => {
+    await i18next.changeLanguage(ui)
+    await openSaved(pairs, {}, target)
+
+    // the group is named by its legend and described by the hint above the rows
+    const named = within(pane()).getByRole('group', { name: label })
+    expect(named.tagName).toBe('FIELDSET')
+    const hintElement = document.getElementById(
+      named.getAttribute('aria-describedby')!,
+    )!
+    expect(hintElement.textContent).toBe(hint)
+    const list = named.querySelector('ol')!
+    expect(
+      hintElement.compareDocumentPosition(list) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(hintElement.className).toContain(styles.hint)
+
+    // the rows are the items of one ordered list, in the stored order, with named inputs
+    const items = Array.from(list.querySelectorAll(':scope > li'))
+    expect(items).toHaveLength(pairs.length)
+    items.forEach((item, at) => {
+      const inputs = Array.from(item.querySelectorAll('input'))
+      expect(inputs.map((field) => field.value)).toEqual([
+        pairs[at].left,
+        pairs[at].right,
+      ])
+      const accessible = inputs.map((field) =>
+        within(item as HTMLElement).getByRole('textbox', {
+          name: names[at][inputs.indexOf(field)],
+        }),
+      )
+      expect(accessible).toEqual(inputs)
+      for (const field of inputs) {
+        expect(field.type).toBe('text')
+        expect(field.hasAttribute('maxlength')).toBe(false)
+        expect(field.lang).toBe(target ?? 'en')
+      }
+    })
+
+    // the buttons of a row
+    expect(button(up)).toBeTruthy()
+    expect(button(down)).toBeTruthy()
+    const removeButton = button(remove)
+    const tip = removeButton.nextElementSibling!
+    expect(tip.textContent).toBe(tooltip)
+    expect(tip.getAttribute('aria-hidden')).toBe('true')
+    expect(removeButton.hasAttribute('title')).toBe(false)
+    expect(removeButton.querySelector('svg')).not.toBeNull()
+
+    // a blank left text names the row by its number
+    type('left', 2, '   ')
+    expect(button(removeBlank)).toBeTruthy()
+
+    // the Add button with its icon, and the counter after it
+    type('left', 2, pairs[1].left)
+    const addControl = button(add)
+    expect(addControl.querySelector('svg')).not.toBeNull()
+    expect(counter().textContent).toBe(count)
+    expect(
+      addControl.compareDocumentPosition(counter()) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    // the Title field, the footer and the preview area are those of the Theory editor
+    expect(title()).toBeTruthy()
+    expect(saveButton()).toBeTruthy()
+  },
+)
+
+test.each([
+  {
+    ui: 'en',
+    counts: [
+      'Pairs: 2 of 25',
+      'Pairs: 3 of 25',
+      'Pairs: 24 of 25',
+      'Pairs: 25 of 25',
+    ],
+  },
+  {
+    ui: 'ru',
+    counts: [
+      `Пар: 2 из${NBSP}25`,
+      `Пар: 3 из${NBSP}25`,
+      `Пар: 24 из${NBSP}25`,
+      `Пар: 25 из${NBSP}25`,
+    ],
+  },
+])(
+  '[web-item-matching/R1-S4] The counter follows the rows, Remove stops at 2 pairs and Add at 25, UI language $ui',
+  async ({ ui, counts }) => {
+    await i18next.changeLanguage(ui)
+    await openSaved([pair('a', 'b'), pair('c', 'd')])
+    // state A: two pairs
+    expect(counter().textContent).toBe(counts[0])
+    expect(removeButtons()).toHaveLength(2)
+    expect(removeButtons().every((remove) => remove.disabled)).toBe(true)
+    expect(addButton().disabled).toBe(false)
+
+    // state B: three pairs
+    fireEvent.click(addButton())
+    expect(counter().textContent).toBe(counts[1])
+    expect(removeButtons().every((remove) => !remove.disabled)).toBe(true)
+
+    // state C: 24 pairs
+    while (rowItems().length < 24) fireEvent.click(addButton())
+    expect(counter().textContent).toBe(counts[2])
+    expect(addButton().disabled).toBe(false)
+    const lookAtC = counter().className
+
+    // state D: 25 pairs, in the same look, Add natively disabled, every Remove enabled
+    fireEvent.click(addButton())
+    expect(counter().textContent).toBe(counts[3])
+    expect(counter().className).toBe(lookAtC)
+    expect(addButton().disabled).toBe(true)
+    expect(removeButtons().every((remove) => !remove.disabled)).toBe(true)
+    const emittedAtMax = emitted.length
+    fireEvent.click(addButton())
+    fireEvent.keyDown(addButton(), { key: 'Enter' })
+    expect(rowItems()).toHaveLength(25)
+    expect(emitted).toHaveLength(emittedAtMax)
+
+    // state E: one removed, Add enabled again
+    fireEvent.click(removeButtons()[0])
+    expect(counter().textContent).toBe(counts[2])
+    expect(addButton().disabled).toBe(false)
+
+    // tabular figures, no live region, no role, nothing announced
+    expect(counter().className).toContain(styles.counter)
+    expect(counter().hasAttribute('role')).toBe(false)
+    expect(counter().closest('[aria-live], [role="status"]')).toBeNull()
+    expect(writes()).toEqual([])
+  },
+)
+
+test('[web-item-matching/R1-S5] Typing emits the pairs as typed, mounting emits nothing', async () => {
+  await openSaved(three)
+  // the mount emits nothing and the note reads "Saved" with "Discard" disabled
+  expect(emitted).toEqual([])
+  expect(note().textContent).toBe(en.items.editor.note.saved)
+  expect(discardButton().disabled).toBe(true)
+
+  type('left', 1, 'apples')
+  expect(emitted).toHaveLength(1)
+  expect(emitted[0]).toEqual({
+    pairs: [
+      pair('apples', 'яблоко'),
+      pair('dog', 'собака'),
+      pair('house', 'дом'),
+    ],
+  })
+  expect(note().textContent).toBe(en.items.editor.note.unsaved)
+  type('left', 1, 'apple')
+  expect(emitted).toHaveLength(2)
+  expect(emitted[1]).toEqual({ pairs: three })
+  expect(note().textContent).toBe(en.items.editor.note.saved)
+  expect(discardButton().disabled).toBe(true)
+
+  // each change calls `onChange` once, whatever it does to the text
+  type('left', 1, '')
+  expect(emitted).toHaveLength(3)
+  type('left', 1, 'go ')
+  type('left', 2, '')
+  type('left', 2, 'Go')
+  type('left', 3, '')
+  type('left', 3, 'go')
+  type('right', 1, 'go')
+  expect(emitted).toHaveLength(9)
+  // as typed: a trailing space, three different lefts, a left equal to a right, no row
+  // dropped or reordered
+  expect(emitted.at(-1)).toEqual({
+    pairs: [pair('go ', 'go'), pair('Go', 'собака'), pair('go', 'дом')],
+  })
+  expect(texts()).toEqual([
+    ['go ', 'go'],
+    ['Go', 'собака'],
+    ['go', 'дом'],
+  ])
+  expect(writes()).toEqual([])
+})
+
+test('[web-item-matching/R1-S6] "Add pair" appends an empty row and focuses its left input', async () => {
+  await openSaved([pair('a', 'b'), pair('c', 'd')])
+  fireEvent.click(addButton())
+  expect(rowItems()).toHaveLength(3)
+  expect(input('left', 3).value).toBe('')
+  expect(input('right', 3).value).toBe('')
+  expect(emitted).toHaveLength(1)
+  expect(emitted[0]).toEqual({
+    pairs: [pair('a', 'b'), pair('c', 'd'), pair('', '')],
+  })
+  expect(counter().textContent).toBe('Pairs: 3 of 25')
+  expect(document.activeElement).toBe(input('left', 3))
+  expect(document.activeElement).not.toBe(document.body)
+  expect(writes()).toEqual([])
+})
+
+test.each([{ ui: 'en' }, { ui: 'ru' }])(
+  '[web-item-matching/R1-S7] "Remove pair" removes its row and puts focus on a named control, UI language $ui',
+  async ({ ui }) => {
+    await i18next.changeLanguage(ui)
+    await openSaved([
+      pair('apple', 'яблоко'),
+      pair('dog', 'собака'),
+      pair('house', 'дом'),
+      pair('tree', 'дерево'),
+    ])
+    const remove = (text: string) =>
+      button(`${bundle().items.matching.remove}: ${text}`)
+
+    fireEvent.click(remove('dog'))
+    expect(texts().map(([left]) => left)).toEqual(['apple', 'house', 'tree'])
+    expect(emitted).toHaveLength(1)
+    expect(emitted[0]).toEqual({
+      pairs: [
+        pair('apple', 'яблоко'),
+        pair('house', 'дом'),
+        pair('tree', 'дерево'),
+      ],
+    })
+    expect(counter().textContent).toBe(
+      ui === 'ru' ? `Пар: 3 из${NBSP}25` : 'Pairs: 3 of 25',
+    )
+    // the left input of the row that took the place, holding "house"
+    expect(document.activeElement).toBe(input('left', 2))
+    expect((document.activeElement as HTMLInputElement).value).toBe('house')
+
+    // the last row: focus on the row before it
+    fireEvent.click(remove('tree'))
+    expect(texts().map(([left]) => left)).toEqual(['apple', 'house'])
+    expect(document.activeElement).toBe(input('left', 2))
+    expect((document.activeElement as HTMLInputElement).value).toBe('house')
+
+    // at two pairs every Remove is disabled and a press does nothing
+    expect(removeButtons().every((button) => button.disabled)).toBe(true)
+    fireEvent.click(removeButtons()[0])
+    expect(texts()).toHaveLength(2)
+    expect(emitted).toHaveLength(2)
+
+    // no confirmation, no request, focus never on <body>
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(writes()).toEqual([])
+    expect(document.activeElement).not.toBe(document.body)
+    expect(input('left', 2)).toBeTruthy()
+  },
+)
+
+const lefts = () => texts().map(([left]) => left)
+const moveWords = {
+  en: { up: 'Up', down: 'Down' },
+  ru: { up: 'Вверх', down: 'Вниз' },
+}
+
+test.each([{ ui: 'en' as const }, { ui: 'ru' as const }])(
+  '[web-item-matching/R1-S8] "Up" and "Down" move a row and focus follows it, UI language $ui',
+  async ({ ui }) => {
+    await i18next.changeLanguage(ui)
+    const move = (way: 'up' | 'down', number: number) =>
+      button(
+        `${moveWords[ui][way]}: ${i18next.t('items.matching.pairName', { number })}`,
+      )
+    await openSaved(three)
+
+    fireEvent.click(move('down', 1))
+    expect(lefts()).toEqual(['dog', 'apple', 'house'])
+    expect(emitted).toHaveLength(1)
+    // the moved row's own Down, now named for its new position
+    expect(document.activeElement).toBe(move('down', 2))
+    expect(move('up', 1).disabled).toBe(true)
+    expect(move('down', 3).disabled).toBe(true)
+
+    // to the last position: its Up
+    fireEvent.click(move('down', 2))
+    expect(lefts()).toEqual(['dog', 'house', 'apple'])
+    expect(document.activeElement).toBe(move('up', 3))
+    expect(move('down', 3).disabled).toBe(true)
+
+    // any other move keeps the same button of the moved row
+    fireEvent.click(move('up', 3))
+    expect(lefts()).toEqual(['dog', 'apple', 'house'])
+    expect(document.activeElement).toBe(move('up', 2))
+    expect(emitted).toHaveLength(3)
+
+    // the values typed in a row stay with it
+    expect(texts()).toEqual([
+      ['dog', 'собака'],
+      ['apple', 'яблоко'],
+      ['house', 'дом'],
+    ])
+    cleanup()
+
+    // a fresh list: Up twice, the second brings the row to the first position
+    emitted.length = 0
+    await openSaved(three)
+    fireEvent.click(move('up', 3))
+    expect(lefts()).toEqual(['apple', 'house', 'dog'])
+    expect(document.activeElement).toBe(move('up', 2))
+    fireEvent.click(move('up', 2))
+    expect(lefts()).toEqual(['house', 'apple', 'dog'])
+    expect(document.activeElement).toBe(move('down', 1))
+    expect(move('up', 1).disabled).toBe(true)
+    expect(document.activeElement).not.toBe(document.body)
+    expect(writes()).toEqual([])
+  },
+)
+
+test('[web-item-matching/R1-S9] The rows keep the typed text, the caret and the focus while typing and after a Save', async () => {
+  await openSaved([pair('apple', 'яблоко'), pair('dog', 'собака')], {
+    [patch]: savesAs,
+  })
+  type('left', 2, 'dogs')
+  const field = input('left', 2)
+  field.focus()
+  type('left', 2, 'dogxs')
+  // the caret in the middle of the text, as a person leaves it
+  field.setSelectionRange(2, 2)
+  expect(input('left', 2)).toBe(field)
+  expect(document.activeElement).toBe(field)
+  // a render of the Editor over the new payload does not rewrite the input
+  type('left', 1, 'apples')
+  expect(input('left', 2)).toBe(field)
+  expect(document.activeElement).toBe(field)
+  expect(field.selectionStart).toBe(2)
+
+  await press()
+  await waitFor(() =>
+    expect(note().textContent).toBe(en.items.editor.note.saved),
+  )
+  expect(writes()).toEqual([patch])
+  expect(input('left', 2)).toBe(field)
+  expect(field.value).toBe('dogxs')
+  expect(field.selectionStart).toBe(2)
+})
+
+test('[web-item-matching/R1-S9] "Discard changes" shows the saved pairs and the messages of an earlier Save are gone', async () => {
+  await openSaved([pair('apple', 'яблоко'), pair('dog', 'собака')])
+  type('left', 1, '')
+  await press()
+  await waitFor(() => expect(marked()).toEqual(['left 1']))
+  fireEvent.click(discardButton())
+  fireEvent.click(
+    await screen.findByRole('button', { name: en.items.discard.confirm }),
+  )
+  await waitFor(() => expect(texts()[0]).toEqual(['apple', 'яблоко']))
+  expect(texts()).toEqual([
+    ['apple', 'яблоко'],
+    ['dog', 'собака'],
+  ])
+  expect(marked()).toEqual([])
+  expect(messageOf('left', 1)).toBeNull()
+})
+
+test('[web-item-matching/R1-S9] "Load saved version" shows the saved pairs', async () => {
+  await openSaved([pair('apple', 'яблоко'), pair('dog', 'собака')], {
+    [patch]: () => problem(409, 'VERSION_CONFLICT'),
+    [`GET ${itemsPath}`]: () =>
+      json([itemOf({ pairs: [pair('cat', 'кошка'), pair('fox', 'лиса')] }, 4)]),
+  })
+  type('left', 1, 'apples')
+  await press()
+  fireEvent.click(
+    await screen.findByRole('button', { name: en.items.editor.conflict.load }),
+  )
+  fireEvent.click(
+    await screen.findByRole('button', { name: en.items.discard.confirm }),
+  )
+  await waitFor(() => expect(lefts()).toEqual(['cat', 'fox']))
+  expect(texts()[0][1]).toBe('кошка')
+})
+
+const U1F = String.fromCharCode(0x1f)
+const m = {
+  en: {
+    left: 'Enter the left item.',
+    right: 'Enter the right item.',
+    leftDup:
+      'This left item repeats an earlier one. Each left item must differ.',
+    rightDup:
+      'This right item repeats an earlier one. Each right item must differ.',
+    tooFew: 'Add at least 2 pairs.',
+    tooMany: 'Use at most 25 pairs.',
+    leftLong: 'The left item is longer than 100 characters. Shorten it.',
+    rightLong: 'The right item is longer than 100 characters. Shorten it.',
+  },
+  ru: {
+    left: 'Введите левый элемент.',
+    right: 'Введите правый элемент.',
+    leftDup:
+      'Этот левый элемент уже есть выше. Левые элементы не должны повторяться.',
+    rightDup:
+      'Этот правый элемент уже есть выше. Правые элементы не должны повторяться.',
+    tooFew: `Добавьте не меньше 2${NBSP}пар.`,
+    tooMany: `Допускается не больше 25${NBSP}пар.`,
+    leftLong: `Левый элемент длиннее 100${NBSP}символов. Сократите его.`,
+    rightLong: `Правый элемент длиннее 100${NBSP}символов. Сократите его.`,
+  },
+}
+
+// Every typed text of a draft, one row after the other.
+function fill(pairs: Pair[]) {
+  while (rowItems().length < pairs.length) fireEvent.click(addButton())
+  pairs.forEach(({ left, right }, at) => {
+    type('left', at + 1, left)
+    type('right', at + 1, right)
+  })
+}
+
+test.each([
+  {
+    run: 'the untouched draft',
+    ui: 'en' as const,
+    draft: true,
+    pairs: [pair('', ''), pair('', '')],
+    keys: {
+      'payload.pairs[0].left': ['REQUIRED'],
+      'payload.pairs[0].right': ['REQUIRED'],
+      'payload.pairs[1].left': ['REQUIRED'],
+      'payload.pairs[1].right': ['REQUIRED'],
+    },
+    shown: [
+      ['left 1', 'left'],
+      ['right 1', 'right'],
+      ['left 2', 'left'],
+      ['right 2', 'right'],
+    ],
+  },
+  {
+    run: 'a draft with a blank and an empty left',
+    ui: 'en' as const,
+    draft: true,
+    pairs: [pair('', 'x'), pair('   ', 'y')],
+    keys: {
+      'payload.pairs[0].left': ['REQUIRED'],
+      'payload.pairs[1].left': ['REQUIRED'],
+    },
+    shown: [
+      ['left 1', 'left'],
+      ['left 2', 'left'],
+    ],
+  },
+  {
+    run: 'a saved item with a tab as a right',
+    ui: 'en' as const,
+    draft: false,
+    pairs: [pair('a', 'b'), pair('c', '\t')],
+    keys: { 'payload.pairs[1].right': ['REQUIRED'] },
+    shown: [['right 2', 'right']],
+  },
+  {
+    run: 'the untouched draft in Russian',
+    ui: 'ru' as const,
+    draft: true,
+    pairs: [pair('', ''), pair('', '')],
+    keys: {
+      'payload.pairs[0].left': ['REQUIRED'],
+      'payload.pairs[0].right': ['REQUIRED'],
+      'payload.pairs[1].left': ['REQUIRED'],
+      'payload.pairs[1].right': ['REQUIRED'],
+    },
+    shown: [
+      ['left 1', 'left'],
+      ['right 1', 'right'],
+      ['left 2', 'left'],
+      ['right 2', 'right'],
+    ],
+  },
+  {
+    run: 'a draft with the unit separator alone as a left',
+    ui: 'en' as const,
+    draft: true,
+    pairs: [pair(U1F, 'x'), pair('y', 'z')],
+    keys: { 'payload.pairs[0].left': ['REQUIRED'] },
+    shown: [['left 1', 'left']],
+  },
+])(
+  '[web-item-matching/R2-S1] Blank sides stop the Save, with a message under each blank input ($run)',
+  async ({ ui, draft, pairs, keys, shown }) => {
+    await i18next.changeLanguage(ui)
+    if (draft) await openDraft()
+    else await openSaved([pair('a', 'b'), pair('c', 'd')])
+    if (draft) fill(pairs)
+    else {
+      type('right', 2, pairs[1].right)
+    }
+    await press()
+    await waitFor(() => expect(marked().length).toBeGreaterThan(0))
+    expect(writes()).toEqual([])
+    expect(checks.at(-1)).toEqual(keys)
+    expect(marked()).toEqual(shown.map(([at]) => at))
+    for (const [at, side] of shown) {
+      const number = Number(at.split(' ')[1])
+      const field = input(side as 'left' | 'right', number)
+      expect(field.getAttribute('aria-invalid')).toBe('true')
+      expect(messageOf(side as 'left' | 'right', number)).toBe(
+        m[ui][side as 'left' | 'right'],
+      )
+      const description = document.getElementById(
+        field.getAttribute('aria-describedby')!,
+      )!
+      expect(description.querySelector('svg')).not.toBeNull()
+      expect(description.hasAttribute('role')).toBe(false)
+    }
+    // focus on the first marked input, no banner (as many marked as keys), the texts stay
+    const [first, side] = shown[0]
+    expect(document.activeElement).toBe(
+      input(side as 'left' | 'right', Number(first.split(' ')[1])),
+    )
+    expect(banner()).toBeNull()
+    if (draft)
+      expect(texts()).toEqual(pairs.map(({ left, right }) => [left, right]))
+    expect(saveButton().disabled).toBe(false)
+    expect(saveButton().textContent).toBe(bundle().items.editor.save)
+    expect(note().textContent).toBe(
+      draft
+        ? bundle().items.draft.notSaved
+        : bundle().items.editor.note.unsaved,
+    )
+
+    // Enter in a row input submits the form as in the Title field: the same form, whose
+    // submission runs the same check
+    expect(input('left', 1).form).toBe(title().form)
+    expect(saveButton().type).toBe('submit')
+    const before = checks.length
+    fireEvent.submit(input('left', 1).form!)
+    await waitFor(() => expect(checks).toHaveLength(before + 1))
+    expect(checks.at(-1)).toEqual(keys)
+    expect(writes()).toEqual([])
+  },
+)
+
+const r2s2 = [
+  {
+    list: 'a',
+    pairs: [pair('go', 'идти'), pair('walk', 'ходить'), pair('go', 'ехать')],
+    keys: { 'payload.pairs[2].left': ['INVALID_FORMAT'] },
+  },
+  {
+    list: 'b',
+    pairs: [pair('go', 'идти'), pair('walk', 'идти')],
+    keys: { 'payload.pairs[1].right': ['INVALID_FORMAT'] },
+  },
+  {
+    list: 'c',
+    pairs: [pair('go', 'идти'), pair('go', 'идти')],
+    keys: {
+      'payload.pairs[1].left': ['INVALID_FORMAT'],
+      'payload.pairs[1].right': ['INVALID_FORMAT'],
+    },
+  },
+  {
+    list: 'd',
+    pairs: [pair('a', 'x'), pair('a', 'y'), pair('a', 'z')],
+    keys: {
+      'payload.pairs[1].left': ['INVALID_FORMAT'],
+      'payload.pairs[2].left': ['INVALID_FORMAT'],
+    },
+  },
+  {
+    list: 'e',
+    pairs: [pair('a', 'x'), pair('', 'y'), pair('', 'z')],
+    keys: {
+      'payload.pairs[1].left': ['REQUIRED'],
+      'payload.pairs[2].left': ['REQUIRED'],
+    },
+  },
+  {
+    list: 'f',
+    pairs: [pair('go', 'a'), pair('go', '')],
+    keys: {
+      'payload.pairs[1].left': ['INVALID_FORMAT'],
+      'payload.pairs[1].right': ['REQUIRED'],
+    },
+  },
+]
+
+test.each(
+  (['en', 'ru'] as const).flatMap((ui) =>
+    r2s2.map((entry) => ({ ui, ...entry })),
+  ),
+)(
+  '[web-item-matching/R2-S2] A repeat on the same side is marked at the later row, and a value with its own error is not compared (list $list, $ui)',
+  async ({ ui, pairs, keys }) => {
+    await i18next.changeLanguage(ui)
+    await openSaved(pairs)
+    touch()
+    await press()
+    await waitFor(() => expect(marked().length).toBeGreaterThan(0))
+    expect(writes()).toEqual([])
+    expect(checks.at(-1)).toEqual(keys)
+    const expected = Object.entries(keys).map(([path, codes]) => {
+      const [, index, side] = /\[(\d+)\]\.(left|right)$/.exec(path)!
+      const code = codes[0]
+      const text =
+        code === 'REQUIRED'
+          ? m[ui][side as 'left' | 'right']
+          : m[ui][`${side}Dup` as 'leftDup' | 'rightDup']
+      return { at: `${side} ${Number(index) + 1}`, text, side, index }
+    })
+    expect(marked()).toEqual(expected.map(({ at }) => at))
+    for (const { text, side, index } of expected) {
+      expect(messageOf(side as 'left' | 'right', Number(index) + 1)).toBe(text)
+    }
+    // never under the earlier of the two inputs
+    const unmarked = pairs.flatMap((_, at) =>
+      (['left', 'right'] as const)
+        .filter((side) => !marked().includes(`${side} ${at + 1}`))
+        .map((side) => messageOf(side, at + 1)),
+    )
+    expect(unmarked.every((message) => message === null)).toBe(true)
+  },
+)
+
+const r2s3 = [
+  {
+    list: 'a',
+    pairs: [
+      pair('Go', 'ёлка'),
+      pair('go', 'елка'),
+      pair(' go', 'Ёлка'),
+      pair('go ', 'Ёлка '),
+    ],
+  },
+  { list: 'b', pairs: [pair('go', 'went'), pair('went', 'go')] },
+  { list: 'c', pairs: [pair('no', 'no'), pair('ok', 'ok')] },
+  { list: 'd', pairs: [pair('\u00a0', 'a'), pair('b', 'c')] },
+  {
+    // "e" and U+0301 against the composed "é": two lefts
+    list: 'e',
+    pairs: [pair('e\u0301', 'e1'), pair('\u00e9', 'e2')],
+  },
+  {
+    // a figure space, a byte-order mark and a narrow no-break space, each alone
+    list: 'f',
+    pairs: [pair('\u2007', 'a'), pair('\ufeff', 'b'), pair('\u202f', 'c')],
+  },
+]
+
+test.each(r2s3)(
+  '[web-item-matching/R2-S3] Only an exact repeat is a repeat, a left may equal a right, and a no-break space, a figure space and a byte-order mark are not blank (list $list)',
+  async ({ pairs }) => {
+    await openSaved([pair('x', 'y'), pair('z', 'w')], { [patch]: savesAs })
+    fill(pairs)
+    await press()
+    await waitFor(() => expect(writes()).toEqual([patch]))
+    expect(checks.at(-1)).toBeNull()
+    await waitFor(() =>
+      expect(note().textContent).toBe(en.items.editor.note.saved),
+    )
+    expect((bodies[0] as { payload: unknown }).payload).toEqual({ pairs })
+    expect(marked()).toEqual([])
+    expect(banner()).toBeNull()
+  },
+)
+
+test.each([
+  {
+    run: 'one pair',
+    ui: 'en' as const,
+    pairs: [pair('a', 'b')] as unknown,
+    code: 'TOO_SHORT',
+  },
+  { run: 'no pair', ui: 'en' as const, pairs: [] as unknown, code: 'REQUIRED' },
+  {
+    run: 'one pair, ru',
+    ui: 'ru' as const,
+    pairs: [pair('a', 'b')] as unknown,
+    code: 'TOO_SHORT',
+  },
+])(
+  '[web-item-matching/R2-S4] Fewer than two pairs stop the Save with a message under the Add row and the banner ($run)',
+  async ({ ui, pairs, code }) => {
+    await i18next.changeLanguage(ui)
+    await openSaved(pairs, { [patch]: savesAs })
+    touch()
+    await press()
+    await waitFor(() => expect(listMessages()).toHaveLength(1))
+    expect(writes()).toEqual([])
+    expect(checks.at(-1)).toEqual({ 'payload.pairs': [code] })
+    expect(listMessages()).toEqual([m[ui].tooFew])
+    const item = group().querySelector(':scope > div > ul > li')!
+    expect(item.querySelector('svg')).not.toBeNull()
+    expect(item.closest('[role="alert"]')).toBeNull()
+    expect(marked()).toEqual([])
+    // the list stands after the Add row
+    expect(
+      addButton().compareDocumentPosition(item) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    // no input is marked, so the banner is shown, with the focus on "Save"
+    expect(banner()!.textContent).toBe(bundle().errors.VALIDATION_FAILED)
+    expect(document.activeElement).toBe(saveButton())
+
+    // "Add pair" stays usable: a pair is added and Save pressed again, the list and the
+    // banner are gone
+    fireEvent.click(addButton())
+    if (Array.isArray(pairs) && pairs.length === 0) fireEvent.click(addButton())
+    type('left', 1, 'a')
+    type('right', 1, 'b')
+    if (rowItems().length > 1) {
+      type('left', 2, 'c')
+      type('right', 2, 'd')
+    }
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(writes()).toEqual([patch]))
+    expect(listMessages()).toEqual([])
+    expect(banner()).toBeNull()
+  },
+)
+
+const where = (side: 'left' | 'right', n: number) => ({ side, n })
+const key = (name: string) => (ui: 'en' | 'ru') =>
+  (ui === 'ru' ? ru : en).fieldErrors[name as 'REQUIRED']
+const r2s5: {
+  field: string
+  code: string
+  at: ReturnType<typeof where> | 'list'
+  text: (ui: 'en' | 'ru') => string
+}[] = [
+  {
+    field: 'payload.pairs[1].left',
+    code: 'REQUIRED',
+    at: where('left', 2),
+    text: (ui) => m[ui].left,
+  },
+  {
+    field: 'payload.pairs[2].right',
+    code: 'REQUIRED',
+    at: where('right', 3),
+    text: (ui) => m[ui].right,
+  },
+  {
+    field: 'payload.pairs[0].left',
+    code: 'TOO_LONG',
+    at: where('left', 1),
+    text: (ui) => m[ui].leftLong,
+  },
+  {
+    field: 'payload.pairs[0].right',
+    code: 'TOO_LONG',
+    at: where('right', 1),
+    text: (ui) => m[ui].rightLong,
+  },
+  {
+    field: 'payload.pairs[1].left',
+    code: 'INVALID_FORMAT',
+    at: where('left', 2),
+    text: (ui) => m[ui].leftDup,
+  },
+  {
+    field: 'payload.pairs[1].right',
+    code: 'INVALID_FORMAT',
+    at: where('right', 2),
+    text: (ui) => m[ui].rightDup,
+  },
+  {
+    field: 'payload.pairs',
+    code: 'TOO_LONG',
+    at: 'list',
+    text: (ui) => m[ui].tooMany,
+  },
+  {
+    field: 'payload.pairs',
+    code: 'REQUIRED',
+    at: 'list',
+    text: (ui) => m[ui].tooFew,
+  },
+  {
+    field: 'payload.pairs',
+    code: 'TOO_SHORT',
+    at: 'list',
+    text: (ui) => m[ui].tooFew,
+  },
+  {
+    field: 'payload.pairs[1]',
+    code: 'REQUIRED',
+    at: where('left', 2),
+    text: key('REQUIRED'),
+  },
+  {
+    field: 'payload.pairs[1]',
+    code: 'INVALID_TYPE',
+    at: where('left', 2),
+    text: key('INVALID_TYPE'),
+  },
+  {
+    field: 'payload.pairs[1].right',
+    code: 'INVALID_TYPE',
+    at: where('right', 2),
+    text: key('INVALID_TYPE'),
+  },
+  {
+    field: 'payload.pairs',
+    code: 'INVALID_TYPE',
+    at: 'list',
+    text: key('INVALID_TYPE'),
+  },
+  {
+    field: 'payload.pairs[2].left',
+    code: 'TOO_SHORT',
+    at: where('left', 3),
+    text: key('TOO_SHORT'),
+  },
+]
+
+test.each(
+  (['en', 'ru'] as const).flatMap((ui) =>
+    r2s5.map((entry) => ({ ui, ...entry })),
+  ),
+)(
+  "[web-item-matching/R2-S5] A backend 400 is mapped to the row's input and a message ($ui, $field $code)",
+  async ({ ui, field, code, at, text }) => {
+    await i18next.changeLanguage(ui)
+    const typed = [pair('a', 'b'), pair('c', 'd'), pair('e', 'f')]
+    await openSaved(typed, {
+      [patch]: () => invalid([{ field, code }]),
+    })
+    touch()
+    await press()
+    if (at === 'list') {
+      await waitFor(() => expect(listMessages()).toHaveLength(1))
+      expect(listMessages()).toEqual([text(ui)])
+      expect(marked()).toEqual([])
+      // no input is marked: the banner is added, the focus is on "Save"
+      await waitFor(() => expect(banner()).not.toBeNull())
+      expect(banner()!.textContent).toBe(bundle().errors.VALIDATION_FAILED)
+      await waitFor(() => expect(document.activeElement).toBe(saveButton()))
+    } else {
+      await waitFor(() => expect(marked()).toEqual([`${at.side} ${at.n}`]))
+      expect(messageOf(at.side, at.n)).toBe(text(ui))
+      expect(banner()).toBeNull()
+      await waitFor(() =>
+        expect(document.activeElement).toBe(input(at.side, at.n)),
+      )
+      expect(listMessages()).toEqual([])
+    }
+    expect(texts()).toEqual(typed.map(({ left, right }) => [left, right]))
+    expect(writes()).toEqual([patch])
+  },
+)
+
+test('[web-item-matching/R2-S7] The check and a 400 read the same', async () => {
+  const pairs = [pair('a', 'b'), pair('a', 'c')]
+  await openSaved(pairs)
+  touch()
+  await press()
+  await waitFor(() => expect(marked()).toEqual(['left 2']))
+  expect(checks.at(-1)).toEqual({ 'payload.pairs[1].left': ['INVALID_FORMAT'] })
+  expect(messageOf('left', 2)).toBe(m.en.leftDup)
+  cleanup()
+
+  // the Editor given the same `errors` through its prop, as a 400 delivers them
+  const props = (errors: PayloadErrors) => (
+    <MatchingEditor
+      payload={{ pairs }}
+      onChange={() => {}}
+      errors={errors}
+      lang="en"
+      onBusy={() => {}}
+      registerCheck={() => {}}
+    />
+  )
+  const view = render(props({ 'payload.pairs[1].left': ['INVALID_FORMAT'] }))
+  expect(messageOf('left', 2)).toBe(m.en.leftDup)
+  expect(marked()).toEqual(['left 2'])
+
+  // a code with no message of its own at a path falls back to `fieldErrors.<code>`
+  view.rerender(props({ 'payload.pairs[1].left': ['INVALID_TYPE'] }))
+  expect(messageOf('left', 2)).toBe(en.fieldErrors.INVALID_TYPE)
+  expect(marked()).toEqual(['left 2'])
+  expect(messageOf('left', 1)).toBeNull()
+})
+
+test('[web-item-matching/R2-S8] A message goes with its row, stays while the teacher types and is gone at the next Save', async () => {
+  await openSaved([pair('a', 'b'), pair('c', ''), pair('', 'f')])
+  touch()
+  await press()
+  await waitFor(() => expect(marked()).toEqual(['right 2', 'left 3']))
+  expect(checks.at(-1)).toEqual({
+    'payload.pairs[1].right': ['REQUIRED'],
+    'payload.pairs[2].left': ['REQUIRED'],
+  })
+
+  // "Up: Pair 3": each message and mark moved with its row, the numbers follow the position
+  fireEvent.click(button('Up: Pair 3'))
+  expect(texts()).toEqual([
+    ['a', 'b'],
+    ['', 'f'],
+    ['c', ''],
+  ])
+  expect(marked()).toEqual(['left 2', 'right 3'])
+  expect(messageOf('left', 2)).toBe(m.en.left)
+  expect(messageOf('right', 3)).toBe(m.en.right)
+
+  // typing keeps the message and the mark: the list is not a live check
+  type('left', 2, 'x')
+  expect(marked()).toEqual(['left 2', 'right 3'])
+  expect(messageOf('left', 2)).toBe(m.en.left)
+
+  // the removal takes the removed row's message with it, the other stays under its input
+  fireEvent.click(button('Remove pair: c'))
+  expect(texts()).toEqual([
+    ['a', 'b'],
+    ['x', 'f'],
+  ])
+  expect(marked()).toEqual(['left 2'])
+  // an added row has none
+  fireEvent.click(addButton())
+  expect(marked()).toEqual(['left 2'])
+  expect(messageOf('left', 3)).toBeNull()
+  expect(input('left', 3).hasAttribute('aria-invalid')).toBe(false)
+
+  // the next Save starts with no errors: every message and mark is gone and comes back
+  // only where the check finds an error again
+  await press()
+  await waitFor(() => expect(marked()).toEqual(['left 3', 'right 3']))
+  expect(checks.at(-1)).toEqual({
+    'payload.pairs[2].left': ['REQUIRED'],
+    'payload.pairs[2].right': ['REQUIRED'],
+  })
+  expect(messageOf('left', 2)).toBeNull()
+  expect(input('left', 2).hasAttribute('aria-invalid')).toBe(false)
+  expect(group().querySelector('[role="alert"], [aria-live]')).toBeNull()
+  expect(writes()).toEqual([])
+})
+
+test.each([
+  {
+    run: 'a pair index the payload does not have',
+    errors: [{ field: 'payload.pairs[9].left', code: 'REQUIRED' }],
+  },
+  {
+    run: 'an unknown field',
+    errors: [{ field: 'payload.pairs[0].extra', code: 'UNKNOWN_FIELD' }],
+  },
+  {
+    run: 'the bare payload',
+    errors: [{ field: 'payload', code: 'INVALID_FORMAT' }],
+  },
+])(
+  '[web-item-matching/R2-S9] An error the Editor cannot place falls back to the banner ($run)',
+  async ({ errors }) => {
+    await openSaved([pair('a', 'b'), pair('c', 'd')], {
+      [patch]: () => invalid(errors),
+    })
+    touch()
+    await press()
+    await waitFor(() => expect(banner()).not.toBeNull())
+    expect(banner()!.textContent).toBe(en.errors.VALIDATION_FAILED)
+    expect(marked()).toEqual([])
+    expect(listMessages()).toEqual([])
+    await waitFor(() => expect(document.activeElement).toBe(saveButton()))
+  },
+)
+
+test('[web-item-matching/R2-S9] Two keys for one input mark it once and the banner is added beside its message', async () => {
+  await openSaved([pair('a', 'b'), pair('c', 'd')], {
+    [patch]: () =>
+      invalid([
+        { field: 'payload.pairs[0].left', code: 'REQUIRED' },
+        { field: 'payload.pairs[0]', code: 'REQUIRED' },
+      ]),
+  })
+  touch()
+  await press()
+  await waitFor(() => expect(marked()).toEqual(['left 1']))
+  expect(messageOf('left', 1)).toBe(m.en.left)
+  await waitFor(() => expect(banner()).not.toBeNull())
+  expect(banner()!.textContent).toBe(en.errors.VALIDATION_FAILED)
+  await waitFor(() => expect(document.activeElement).toBe(input('left', 1)))
+})
+
+test('[web-item-matching/R2-S11] A 400 that arrives after a row was moved or removed during the Save is mapped by the row ids of the Save press', async () => {
+  const held = { release: () => {} }
+  const gate = new Promise<void>((resolve) => (held.release = resolve))
+  await openSaved([pair('a', 'b'), pair('c', 'd'), pair('e', 'f')], {
+    [patch]: async () => {
+      await gate
+      return invalid([
+        { field: 'payload.pairs[1].left', code: 'REQUIRED' },
+        { field: 'payload.pairs[0].right', code: 'REQUIRED' },
+      ])
+    },
+  })
+  touch()
+  const save = saveButton()
+  await press()
+  await waitFor(() => expect(writes()).toEqual([patch]))
+  expect(save.getAttribute('aria-busy')).toBe('true')
+
+  // while the request is out the structure buttons stay enabled
+  expect(addButton().disabled).toBe(false)
+  expect(removeButtons().every((remove) => !remove.disabled)).toBe(true)
+  expect(button('Up: Pair 2').disabled).toBe(false)
+  fireEvent.click(button('Remove pair: c'))
+  fireEvent.click(button('Down: Pair 1'))
+  expect(texts()).toEqual([
+    ['e', 'f'],
+    ['a', 'b'],
+  ])
+  expect(addButton().disabled).toBe(false)
+
+  held.release()
+  await waitFor(() => expect(marked()).toEqual(['right 2']))
+  // the key of the row "a" found it by its id; the key of the removed row "c" shows nothing
+  expect(messageOf('right', 2)).toBe(m.en.right)
+  expect(messageOf('left', 1)).toBeNull()
+  await waitFor(() => expect(document.activeElement).toBe(input('right', 2)))
+  // one input marked for two keys: the banner is added
+  expect(banner()!.textContent).toBe(en.errors.VALIDATION_FAILED)
+  expect(texts()).toEqual([
+    ['e', 'f'],
+    ['a', 'b'],
+  ])
+  expect(addButton().disabled).toBe(false)
+  expect(writes()).toEqual([patch])
+})
