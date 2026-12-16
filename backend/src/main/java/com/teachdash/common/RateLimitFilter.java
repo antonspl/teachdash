@@ -39,6 +39,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 	private static final String LOGIN_PATH = "/api/auth/login";
 	private static final String PASSWORD_CHANGE_PATH = "/api/me/password";
 	private static final String PASSWORD_LINK_PATH = "/api/password-links";
+	private static final String PASSWORD_LINK_CHECK_PATH = "/api/password-links/check";
 	private static final Duration FULL_MAP_WARN_INTERVAL = Duration.ofMinutes(1);
 
 	private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
@@ -60,6 +61,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
 			@Value("${teachdash.rate-limit.password-change-ip.window}") Duration passwordChangeWindow,
 			@Value("${teachdash.rate-limit.password-link-ip.max}") int passwordLinkMax,
 			@Value("${teachdash.rate-limit.password-link-ip.window}") Duration passwordLinkWindow,
+			@Value("${teachdash.rate-limit.password-link-check.max}") int passwordLinkCheckMax,
+			@Value("${teachdash.rate-limit.password-link-check.window}") Duration passwordLinkCheckWindow,
 			@Value("${teachdash.rate-limit.max-keys}") int maxKeys) {
 		this.clock = clock;
 		// Both share preview endpoints, the share copy and the share copy-course spend one per-IP budget.
@@ -71,6 +74,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
 				SHARE_COPY_COURSE_PATH, sharePreview,
 				PREVIEW_PATH, new Limiter(previewMax, previewWindow, maxKeys, false),
 				JOIN_PATH, new Limiter(joinMax, joinWindow, maxKeys, false),
+				PASSWORD_LINK_CHECK_PATH,
+				new Limiter(passwordLinkCheckMax, passwordLinkCheckWindow, maxKeys, false),
 				LOGIN_PATH, new Limiter(loginMax, loginWindow, maxKeys, true),
 				PASSWORD_CHANGE_PATH, new Limiter(passwordChangeMax, passwordChangeWindow, maxKeys, true),
 				PASSWORD_LINK_PATH, new Limiter(passwordLinkMax, passwordLinkWindow, maxKeys, true));
