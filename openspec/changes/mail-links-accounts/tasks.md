@@ -14,10 +14,10 @@
 
 ## 3. Implementation
 
-- [ ] 3.1 Add `MailDelivery`, `MailDeliveryProperties` and `MailDeliveryGuard` (design D1, D2; a blank value is refused); `teachdash.mail.delivery=smtp` in `application.properties`; verify R17-S2 to R17-S5 pass
+- [x] 3.1 Add `MailDelivery`, `MailDeliveryProperties` and `MailDeliveryGuard` (design D1, D2; a blank value is refused); `teachdash.mail.delivery=smtp` in `application.properties`; verify R17-S2 to R17-S5 pass
 - [ ] 3.2 Add the four templates `set-password.{en,ru}.txt`, `reset-password.{en,ru}.txt` (design D5) and the mailed path: `issueMailedLink` in `PasswordLinkService`, and `TeacherAdminService` choosing by mode (`createPasswordlessUser` and the student path stay unchanged; design D3); verify R16-S1 to R16-S8 and R16-S15 pass
 - [ ] 3.3 Add the `smtp` response records and switch the three endpoints by mode (design D4); verify R16-S9 to R16-S14 and R17-S1 and R17-S6 pass
-- [ ] 3.4 Add `TEACHDASH_MAIL_DELIVERY: ${TEACHDASH_MAIL_DELIVERY:-response}` to the backend `environment` of `infra/docker-compose.dev.yml` (design D1); check that `docs/deployment.md` still matches
+- [x] 3.4 Add `TEACHDASH_MAIL_DELIVERY: ${TEACHDASH_MAIL_DELIVERY:-response}` to the backend `environment` of `infra/docker-compose.dev.yml` (design D1); check that `docs/deployment.md` still matches
 - [ ] 3.5 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green, approved tests are unchanged, no `STUB` comment is left and this change adds no log line
 
 ## Workflow follow-up
