@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md for the motivation and the decisions (D1-D17; D1, D4 and D14 decided by the main agent on the engineer's delegation, the others by the orchestrator in the unattended run). On `main` the student's lessons page (`pages/StudentLessonsPage.tsx`, web-course-students R3 and R4) lists a course's lessons for one student, each row with the title, a "Closed" badge and a muted Open/Close button in one `ButtonRow flush`. The registry (`items/registry.ts`) has the entries `theory` and `gap-fill`; only gap-fill has an `AnswerResult`. `ButtonLink` (`ui/ButtonLink.tsx`) is the quiet link look used by "Preview" on the lesson page. `LessonPreviewPage` and `useLessonPreview` are the model for the page shell and the loader.
+See proposal.md for the motivation and the decisions (D1-D24; D1, D4, D14 and D24 decided by the main agent on the engineer's delegation, the others by the orchestrator in the unattended run). On `main` the student's lessons page (`pages/StudentLessonsPage.tsx`, web-course-students R3 and R4) lists a course's lessons for one student, each row with the title, a "Closed" badge and a muted Open/Close button in one `ButtonRow flush`. The registry (`items/registry.ts`) has the entries `theory` and `gap-fill`; only gap-fill has an `AnswerResult`. `ButtonLink` (`ui/ButtonLink.tsx`) is the quiet link look used by "Preview" on the lesson page. `LessonPreviewPage` and `useLessonPreview` are the model for the page shell and the loader.
 
 Backend contract (done; nothing to change): `GET /api/teacher/courses/{courseId}/students/{studentId}/lessons/{lessonId}/answers` (answers R9) returns, in part then item order and for answered items only, entries `{itemId, result (correct|wrong|unchecked), answer, submittedAt, itemChanged, acceptedAnswers|null, marks|null, checkedAt, comment, commentedAt, previous|null, item {type, title|null, payload}}`; `item` is the snapshot as answered. It has no part ids, no lesson title and no student name. `[]` means the lesson exists and has no answers; 404 is one identical `NOT_FOUND` for a removed student, a deleted lesson, another course or another teacher's data and a malformed id; 403 for a student or admin; 401 for no session. Closed lessons are readable.
 
@@ -17,7 +17,7 @@ Backend contract (done; nothing to change): `GET /api/teacher/courses/{courseId}
 2. **Loader hook `useStudentResults(courseId, studentId, lessonId)` in `pages/`.** Reads the answers and the course (`getCourse`, for the content language) together with `Promise.allSettled`. The answers: a 404 is not found, a 401 reaches the session-ended flow of `api/client`, any other failure is a load error with retry (retry re-reads both). The course: a 404 is not found, a 401 as above, any other failure is tolerated (the UI language is the content language and the content carries no `lang` of its own), as D16 of the lesson preview.
 3. **The answered-item component (D6, D7).** A new small `src/ui` component (working name `AnswerResultItem`), props `type`, `title`, `payload`, `result`, `answer`, `marks`, `acceptedAnswers`, `lang`. It renders a `Section` (`h2`: the title when non-empty, else the catalogue full name `items.types.<key>.full`, else `items.types.other.full`), then `ResultLine`, then, only when `registry.entryFor(type)` has an `AnswerResult`, `ItemBoundary` with `fallback={null}` around `AnswerResult` given `content = entry.project(payload)` (the projection runs inside the boundary, so a throwing `project` or `AnswerResult` leaves the heading and the result line), `answer`, `marks`, `acceptedAnswers` and `lang`. An unknown type or an entry without `AnswerResult` shows the heading and the result line only, with no "cannot be shown" line. `LessonItemView` is not reused. The result words are `studentLesson.result.*`.
 4. **Flat list (D8).** The page maps the entries in the order returned to the component; no part headings, no unanswered items. Gap spacing: `--space-section` between items, `--space-group` inside an item.
-5. **The link (D2, D3).** In `StudentLessonsPage` the actions cell's `ButtonRow flush` gets `ButtonLink` "Results" before the button. `ariaLabel` is `lessonResults.actionFor` with the lesson title; the link never has `aria-disabled`. The only change to the page is this link; R3-S6 to R3-S11 are untouched.
+5. **The link (D2 superseded by D24, D3).** In `StudentLessonsPage` the actions cell's `ButtonRow flush` gets `ButtonLink` (`muted` variant, D24) "Results" before the button. `ariaLabel` is `lessonResults.actionFor` with the lesson title; the link never has `aria-disabled`. The only change to the page is this link; R3-S6 to R3-S11 are untouched.
 6. **Route and guard.** `App.tsx` gets `/teacher/courses/:courseId/students/:studentId/lessons/:lessonId` inside `<AppFrame>` and `<RequireRole role="TEACHER">`, next to the student lessons route; the rail item "Courses" stays current. AppFrame focuses the h1 after a link move; a first load moves no focus.
 7. **Back and focus (D5).** The wide `BackLink` and the phone `TitleBar` back button lead to `/teacher/courses/{courseId}/students/{studentId}`; the student page focuses its h1 on arrival (R3-S12 precedent). Focus after a successful retry goes to the h1; after a failed one stays on "Try again"; a retry that turns into not found moves focus to the h1.
 8. **Content language (D10).** `lang` is the course's `targetLanguage`, else its `instructionLanguage`; the code names no language (constitution section 9). Part-free page text carries the UI language.
@@ -48,13 +48,13 @@ D1 (MODIFIED R3 and R4): an existing test is extended where the link makes it un
 
 ### Screens touched
 
-- The student's lessons page `/teacher/courses/<c>/students/<s>`: each row's actions cell gains the quiet link "Results" before the Open/Close button. No other change.
+- The student's lessons page `/teacher/courses/<c>/students/<s>`: each row's actions cell gains the muted link "Results" before the Open/Close button. No other change.
 - The new results page `/teacher/courses/<c>/students/<s>/lessons/<l>`: back link or title bar, `h1`, the flat list of answered items, and the page states.
 - No new dialog; no change to the rail or the tab bar.
 
 ### Layout (desktop and 360 px)
 
-Student's lessons page, wide: the Actions cell (fit track) holds one `ButtonRow flush`: "Results" (quiet link), `--space-button-gap`, then "Open"/"Close" (muted). The toggle keeps its x position in every row, the row height is unchanged. At 360 each row stays a block (title with number and badge, then the actions on their own line); the link and the button share that line and wrap under each other only when the language needs it (Russian «Результаты» + «Открыть» about 14.5rem of 21rem, an estimate, live-check item 1).
+Student's lessons page, wide: the Actions cell (fit track) holds one `ButtonRow flush`: "Results" (muted link), `--space-button-gap`, then "Open"/"Close" (muted). The toggle keeps its x position in every row, the row height is unchanged. At 360 each row stays a block (title with number and badge, then the actions on their own line); the link and the button share that line and wrap under each other only when the language needs it (Russian «Результаты» + «Открыть» about 14.5rem of 21rem, an estimate, live-check item 1).
 
 Results page: `Page layout="lesson"` as the lesson pages: a white reading area with a centred `--reading-width` column, `--text-reading` on `--line-height-reading`. From 64rem a `BackLink` stands above the `h1`; below 64rem the title bar holds the back button, the muted parent line (the student's name, or "Lessons" without a router state) and the `h1` (`--text-large`, wraps, no ellipsis). Order in the column: back link, `h1`, items (`--space-section` apart; inside an item `--space-group` between the result line and the per-gap rows). No card, shadow or divider between items; no part headings.
 
@@ -120,14 +120,14 @@ The accessible name of the link starts with the visible word (WCAG 2.5.3) and en
 
 ### Components and tokens (reused or new)
 
-- Reused: `ButtonLink`, `ButtonRow`, `DataTableRow` (the row), `Page layout="lesson"`, `BackLink`, `TitleBar`, `PageIntro`, `Section`, `ResultLine`, `ItemBoundary`, `ErrorWithRetry`, `StatusMessage`, `Text`, `TextLink`, `registry.entryFor`, `ItemTypesContext`, `catalogue`.
+- Reused: `ButtonLink` (with a new additive `muted` variant, D24: it reuses the existing `Button.module.css` `muted` classes; the quiet look and its other users, the lesson page's Preview link among them, do not change), `ButtonRow`, `DataTableRow` (the row), `Page layout="lesson"`, `BackLink`, `TitleBar`, `PageIntro`, `Section`, `ResultLine`, `ItemBoundary`, `ErrorWithRetry`, `StatusMessage`, `Text`, `TextLink`, `registry.entryFor`, `ItemTypesContext`, `catalogue`.
 - New: the answered-item component in `src/ui` (D6), the page `StudentResultsPage` and its loader hook `useStudentResults`; the keys `lessonResults.*`.
 - New tokens, radii, shadows and dependencies: none. Tokens in play: `--control-height`, `--space-button-gap`, `--space-group`, `--space-section`, `--space-block`, `--reading-width`, `--text-reading`, `--line-height-reading`, `--text-title`, `--text-large`, `--text-base`, `--text-small`, `--color-surface-sunken`, `--color-text`, `--color-success-text`, `--color-danger-text`, `--color-neutral-text`, `--color-rail`, `--topbar-height`, `--icon-size`.
 
 ### Visual plan per screen and state
 
 Student's lessons page (changed: one link per row)
-- Hierarchy: primary = the lesson title (row title, `--text-base`, text colour); secondary = the row actions "Results" (quiet link, text colour) and "Open"/"Close" (muted word button); tertiary = the position number and the "Closed" badge. One element per kind; no primary button on the page.
+- Hierarchy: primary = the lesson title (row title, `--text-base`, text colour); secondary = the row actions "Results" (muted link, muted text colour) and "Open"/"Close" (muted word button); tertiary = the position number and the "Closed" badge. One element per kind; no primary button on the page.
 - Layout wide: the link is the first control of the existing `ButtonRow flush` in the Actions cell (fit track), `--space-button-gap` before Open/Close, controls `--control-height`, hover `--color-surface-sunken` under `@media (hover: hover)`, the focus ring as `design-code.md#States`; the toggle keeps its x position in every row.
 - Layout 360: each row stays a block; link and button share the actions line and wrap only if the language needs it; no horizontal scroll; the last row clear of the tab bar. Density: row height unchanged on desktop.
 - States: during a PUT/DELETE the link stays active; the link has no busy, empty or error state.
@@ -208,7 +208,7 @@ Element crops (states of the changed components):
 
 - C1 `row-before` (from `main`) and C2 `row-after`: the actions cell of one row, before and after. Reason: the look changes.
 - C3 `link-focus`: the "Results" link with the focus ring. Reason: a new interactive element.
-- C4 `link-hover`: the quiet hover fill next to the muted button. Reason: the hover state seen, not only read.
+- C4 `link-hover`: the link's hover, muted text to text colour (no fill), next to the muted button. Reason: the hover state seen, not only read.
 - C5 `result-unregistered`: one item block of an unregistered type, heading and result line only. Reason: the fallback look.
 - C6 `results-loading`: the loading state (held request). Reason: a state of the page.
 - C7 `results-load-error`: the alert with "Try again". Reason: a state of the page.
@@ -229,6 +229,6 @@ None: no data, no backend, no Flyway migration.
 ## Workflow follow-up
 
 - Run the code review gate with the `code-gate-reviewer` and the `visual-reviewer` together, with the review range, the screenshot folder and the live-check plan.
-- List in the PR block "Decisions to check" the "Engineer must look" items (D1, D4, D8, D15), the routine ones of the proposal's decision log, and the stale design-source lines of "Stale design-source lines" with what each would need; nothing under `.agents/design/` is edited.
+- List in the PR block "Decisions to check" the "Engineer must look" items (D1, D4, D8, D15, D24), the routine ones of the proposal's decision log, and the stale design-source lines of "Stale design-source lines" with what each would need; nothing under `.agents/design/` is edited.
 - Post the PR block "Live check" from the live-check items.
 - Archive the change in the same PR after code approval; sync the deltas (ADDED `web-course-students` R5 and R6; MODIFIED R3 and R4) and verify scenario coverage.
