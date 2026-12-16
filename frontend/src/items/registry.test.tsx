@@ -15,6 +15,7 @@ import { catalogueRowOf } from './catalogue'
 import { dropdownEntry } from './dropdown/entry'
 import { gapFillEntry } from './gapFill/entry'
 import { matchingEntry } from './matching/entry'
+import { testEntry } from './test/entry'
 import { theoryEntry, type TheoryPayload } from './theory/entry'
 
 afterEach(async () => {
@@ -143,12 +144,13 @@ test.each([
     // when the Theory entry is read
     const theory = entryFor('theory')
 
-    // then it is the first of the four entries, with its code, name keys and the Theory type icon
+    // then it is the first of the five entries, with its code, name keys and the Theory type icon
     expect(ITEM_TYPES.map((entry) => entry.code)).toEqual([
       'theory',
       'gap-fill',
       'dropdown',
       'matching',
+      'test',
     ])
     expect(theory).toBe(theoryEntry)
     expect(theory?.code).toBe('theory')
@@ -202,6 +204,11 @@ test.each([
         'Match',
         'The student matches left and right items.',
       ],
+      test: [
+        'Multiple choice',
+        'Test',
+        'Questions with one or more right options.',
+      ],
     },
   },
   {
@@ -223,6 +230,11 @@ test.each([
         'Пары',
         'Ученик соотносит элементы левой и правой колонок.',
       ],
+      test: [
+        'Тест с вариантами',
+        'Тест',
+        'Вопросы с одним или несколькими верными вариантами.',
+      ],
     },
   },
 ])(
@@ -231,12 +243,13 @@ test.each([
     // given the application's registry and the UI language
     await i18next.changeLanguage(ui)
 
-    // when the entries of theory, gap-fill, dropdown and matching are read
+    // when the entries of theory, gap-fill, dropdown, matching and test are read
     for (const entry of [
       theoryEntry,
       gapFillEntry,
       dropdownEntry,
       matchingEntry,
+      testEntry,
     ]) {
       const row = catalogueRowOf(entry.code)
 
@@ -251,7 +264,7 @@ test.each([
       ]).toEqual(texts[entry.code as keyof typeof texts])
     }
 
-    // and the keys stay items.types.theory.*, items.types.gapFill.* items.types.dropdown.* and items.types.matching.*
+    // and the keys stay items.types.theory.*, items.types.gapFill.* items.types.dropdown.*, items.types.matching.* and items.types.test.*
     expect(theoryEntry.names).toEqual({
       short: 'items.types.theory.short',
       full: 'items.types.theory.full',
@@ -271,6 +284,11 @@ test.each([
       short: 'items.types.matching.short',
       full: 'items.types.matching.full',
       description: 'items.types.matching.description',
+    })
+    expect(testEntry.names).toEqual({
+      short: 'items.types.test.short',
+      full: 'items.types.test.full',
+      description: 'items.types.test.description',
     })
   },
 )
