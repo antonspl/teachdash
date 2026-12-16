@@ -327,7 +327,7 @@ test("[web-content-items/R7-S1] The picker lists the registered types in order, 
   })
   expect(writes()).toEqual([`POST ${itemsPath}`])
 
-  // and in a second run the application's registry gives the three entries "Theory", "Gap fill" and "List choice"
+  // and in a second run the application's registry gives the four entries "Theory", "Gap fill", "List choice" and "Matching"
   cleanup()
   backend([])
   open('')
@@ -335,7 +335,7 @@ test("[web-content-items/R7-S1] The picker lists the registered types in order, 
   const registered = within(
     screen.getByRole('list', { name: en.items.picker.label }),
   ).getAllByRole('button')
-  // under the groups "Material" and "Gaps"
+  // under the groups "Material", "Gaps" and "Order and match"
   const picker = screen.getByRole('list', { name: en.items.picker.label })
   expect(
     within(picker)
@@ -352,22 +352,28 @@ test("[web-content-items/R7-S1] The picker lists the registered types in order, 
       .getByRole('list', { name: en.items.groups.gaps })
       .contains(registered[2]),
   ).toBe(true)
+  expect(
+    within(picker)
+      .getByRole('list', { name: en.items.groups.orderMatch })
+      .contains(registered[3]),
+  ).toBe(true)
   expect(registered.map((entry) => entry.textContent)).toEqual([
     `${en.items.types.theory.full}${en.items.types.theory.description}`,
     `${en.items.types.gapFill.full}${en.items.types.gapFill.description}`,
     `${en.items.types.dropdown.full}${en.items.types.dropdown.description}`,
+    `${en.items.types.matching.full}${en.items.types.matching.description}`,
   ])
 })
 
 test('[web-content-items/R12-S8] An item of a catalogue type with no registry entry still reads "Other"', async () => {
-  for (const [language, texts, matching] of [
-    ['en', en, 'Matching'],
-    ['ru', ru, 'Соответствие'],
+  for (const [language, texts, photoAnswer] of [
+    ['en', en, 'Photo answer'],
+    ['ru', ru, 'Ответ фотографией'],
   ] as const) {
-    // given an item of the type `matching`, which the catalogue names but the registry has no
+    // given an item of the type `photo-answer`, which the catalogue names but the registry has no
     // entry for, with the payload {"text": "Pairs"}
     await i18next.changeLanguage(language)
-    backend([item('g1', 'matching', { text: 'Pairs' })])
+    backend([item('g1', 'photo-answer', { text: 'Pairs' })])
     open('?item=g1')
 
     // when its row is shown and chosen
@@ -387,7 +393,7 @@ test('[web-content-items/R12-S8] An item of a catalogue type with no registry en
     )
     expect(within(pane()).getAllByRole('heading')).toHaveLength(1)
     // and the catalogue's name of the type is shown nowhere for it
-    expect(document.body.textContent).not.toContain(matching)
+    expect(document.body.textContent).not.toContain(photoAnswer)
     cleanup()
   }
 })
