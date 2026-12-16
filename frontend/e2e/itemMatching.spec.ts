@@ -961,8 +961,7 @@ const viewIn = (scope: Locator | Page, lang: Lang = 'en') =>
     })
     .locator('xpath=../../..')
 const itemsOf = (view: Locator) => view.getByRole('button')
-// A paired item by its text and its number: the browser's name puts a space before the hidden
-// ", pair n" (the label and the suffix are two flex items), so the match ignores it.
+// A paired item by its text and its number: the computed name reads "text, pair n" exactly.
 const pairedItem = (
   view: Locator,
   text: string,
@@ -971,7 +970,7 @@ const pairedItem = (
 ) =>
   view.getByRole('button', {
     name: new RegExp(
-      `^${text}\\s*${copy(lang).items.matching.view.pairSuffix.replace(
+      `^${text}${copy(lang).items.matching.view.pairSuffix.replace(
         '{{number}}',
         String(number),
       )}$`,

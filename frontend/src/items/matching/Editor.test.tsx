@@ -708,6 +708,33 @@ test('[web-item-matching/R1-S9] "Discard changes" shows the saved pairs and the 
   expect(messageOf('left', 1)).toBeNull()
 })
 
+test('[web-item-matching/R1-S9] A payload with the same number of pairs and other texts rewrites the texts and leaves the focused input mounted', () => {
+  const props = (pairs: Pair[]) => (
+    <MatchingEditor
+      payload={{ pairs }}
+      onChange={() => {}}
+      errors={{}}
+      lang="en"
+      onBusy={() => {}}
+      registerCheck={() => {}}
+    />
+  )
+  const view = render(props([pair('apple', 'яблоко'), pair('dog', 'собака')]))
+  const field = input('left', 2)
+  field.focus()
+  expect(document.activeElement).toBe(field)
+
+  // another tab saved other texts: the list reload brings a payload of the same size
+  view.rerender(props([pair('cat', 'кошка'), pair('fox', 'лиса')]))
+
+  expect(texts()).toEqual([
+    ['cat', 'кошка'],
+    ['fox', 'лиса'],
+  ])
+  expect(input('left', 2)).toBe(field)
+  expect(document.activeElement).toBe(field)
+})
+
 test('[web-item-matching/R1-S9] "Load saved version" shows the saved pairs', async () => {
   await openSaved([pair('apple', 'яблоко'), pair('dog', 'собака')], {
     [patch]: () => problem(409, 'VERSION_CONFLICT'),

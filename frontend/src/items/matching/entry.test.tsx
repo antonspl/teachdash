@@ -379,6 +379,36 @@ test('[web-item-matching/R3-S8] Enter and Space act as a press only through the 
   ).toHaveLength(1)
 })
 
+test('[web-item-matching/R3-S8] Picking the same item again after a deselect announces it again, and the deselect leaves the status as it is', () => {
+  render(<View content={content} lang="en" />)
+  const words = () => (status() ?? '').replace(/\u00a0/g, '')
+  const raw = () => document.querySelector('[role="status"]')?.textContent
+
+  fireEvent.click(item('apple'))
+  const first = raw()
+  expect(words()).toBe('Selected: apple. Select its match.')
+
+  // the deselect announces nothing new
+  fireEvent.click(item('apple'))
+  expect(raw()).toBe(first)
+
+  // the same pick again changes the region's text, so it is read again, with the same words
+  fireEvent.click(item('apple'))
+  expect(words()).toBe('Selected: apple. Select its match.')
+  expect(raw()).not.toBe(first)
+  expect(pressed('apple')).toBe('true')
+})
+
+test('[web-item-matching/R3-S2] A paired item is named "text, pair n" with no space before the comma, and its badge stays visible', () => {
+  const { container } = render(<View content={content} lang="en" />)
+  press('apple')
+  press('яблоко')
+  const paired = item('apple, pair 1')
+  expect(paired.getAttribute('aria-label')).toBe('apple, pair 1')
+  expect(paired.querySelector('[aria-hidden="true"]')?.textContent).toBe('1')
+  expect(container.querySelectorAll('[aria-label$=", pair 1"]')).toHaveLength(2)
+})
+
 const stored = [
   { left: 'apple', right: 'яблоко' },
   { left: 'dog', right: 'собака' },

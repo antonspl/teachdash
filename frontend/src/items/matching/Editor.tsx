@@ -43,8 +43,10 @@ function pairsFrom(payload: MatchingPayload | null | undefined): Pair[] {
   })
 }
 
-const withIds = (pairs: Pair[]): Row[] =>
-  pairs.map((pair) => ({ id: newId(), ...pair }))
+// The rows of some pairs; a position that `before` already has keeps its id, so a payload that
+// only changes texts leaves the inputs mounted and the focus where it is (R1-S9).
+const withIds = (pairs: Pair[], before: readonly Row[] = []): Row[] =>
+  pairs.map((pair, at) => ({ id: before[at]?.id ?? newId(), ...pair }))
 
 const pairsOf = (rows: readonly Row[]): Pair[] =>
   rows.map(({ left, right }) => ({ left, right }))
@@ -71,7 +73,7 @@ export function MatchingEditor({
   // compared with the payload as they would read it, so a stored payload of another shape
   // (a null pair) settles on its own rows and does not loop.
   const derived = pairsFrom(payload)
-  if (!jsonEqual(derived, pairsOf(rows))) setRows(withIds(derived))
+  if (!jsonEqual(derived, pairsOf(rows))) setRows(withIds(derived, rows))
 
   const latest = useRef(rows)
   const snapshot = useRef<readonly Row[] | undefined>(undefined)
