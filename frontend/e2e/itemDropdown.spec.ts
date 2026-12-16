@@ -1079,8 +1079,13 @@ test('[web-item-dropdown/R3-S6] The Tab order and the native keys of the selects
       seen.push({ key: e.key, prevented: e.defaultPrevented }),
     )
   })
-  const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter', 'Escape']
+  // Enter goes last: on Linux Chromium it opens the native list, which would take a later key
+  // before the window sees it. Escape on the closed select reaches the window on every platform.
+  const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape', 'Enter']
   for (const key of keys) await page.keyboard.press(key)
+  // close the list the browser may have opened, without a recorded key, and focus the select again
+  await gap1.blur()
+  await gap1.focus()
   const seen = await page.evaluate(
     () =>
       (window as unknown as { seenKeys: { key: string; prevented: boolean }[] })
