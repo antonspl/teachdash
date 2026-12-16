@@ -14,7 +14,7 @@ Each decision below was decided by the main agent on the engineer's delegation (
 
 | # | Question | Decision, reason, how to undo |
 |---|---|---|
-| D1 | What happens with an unknown `teachdash.mail.delivery` value? | Start-up fails: the value is bound as an enum `smtp`, `response`. Reason: a typo must not silently turn into a mode that returns or mails links. Undo: bind it as a string with a fallback to `smtp`. |
+| D1 | What happens with an unknown or blank `teachdash.mail.delivery` value? | Start-up fails: the value is bound as an enum `smtp`, `response`, and a blank or null value is refused the same way (the dev compose maps a blank variable to `response` by `:-`). Reason: a typo must not silently turn into a mode that returns or mails links. Undo: bind it as a string with a fallback to `smtp`. |
 | D2 | What do the three endpoints return in `response` mode? | Exactly what they return today: create 201 `{id, setPasswordLink}`, reactivate 200 `{setPasswordLink}` or 204, reset-link 201 `{link}`; no `mailedTo`, no mail. Reason: CI e2e, the UI and 18 backend test classes read them. Undo: none needed; the mode disappears when #489 and the last link readers move to `smtp`. |
 | D3 | When does the guard refuse start-up? | `delivery=response` and `APP_BASE_URL`, trimmed, starts with `https://`, compared case-insensitively. The message names both settings. Reason: the issue's rule; a production URL must never run in a mode that returns links. Undo: remove the guard class. |
 | D4 | Which templates and parameters? | `set-password` and `reset-password`, each in `en` and `ru`, one parameter `link`; the text says the link is single use and valid 7 days. Reason: fewest parameters; the link text and validity are unchanged. Undo: edit the files. |
@@ -22,6 +22,18 @@ Each decision below was decided by the main agent on the engineer's delegation (
 | D6 | Which address and language? | `mailedTo` is the email as stored on the account; the language is `MailLocale.of(nativeLanguage)`; an admin target (no native language) gets `en`. Reason: the issue says "the address on the account"; #416 maps null to `en`. Undo: change the call. |
 | D7 | Do the student callers change? | No: `StudentRegistrationService` and `StudentResetLinkService` keep returning the link in every mode until #521 mail-links-students. Reason: the issue. Undo: #521. |
 | D8 | Where does the delivery property live? | In a new class of the accounts package, not in #416's `MailProperties`. Reason: #416 production code stays untouched while it is unmerged. Undo: move the field after #416 is merged. |
+
+Spec-critic round 1 (F1-F7), each decided by the main agent on the engineer's delegation (unattended run):
+
+| # | Finding | Decision, reason, how to undo |
+|---|---|---|
+| F1 | Failed or unconfigured mail leaves no way out | R16 states the recovery: a failed job leaves 201/200/202 with `mailedTo`; the admin recovers with a new reset link (R8, throttle 5 per hour) once mail works; a wrong address waits for #523 (design Risks); new scenario R16-S15. Reason: the admin cannot see the job. Undo: delete S15 and the sentence. |
+| F2 | `createPasswordlessUser` listed as changed but design says it stays | It and the student path stay unchanged and keep returning the link; `TeacherAdminService` (teacher create and reactivate) and the admin reset path decide by mode: `smtp` enqueues the mail with the issued link and returns `mailedTo`, `response` as today. Impact and tasks 3.2 match. Reason: student registration (R17-S6) must not mail. Undo: none needed. |
+| F3 | Blank mode and `http://` base URL uncovered | A blank value refuses start-up like an unknown one (R17-S5 gets a blank input); `response` with an `http://` production host is accepted, the guard is `https://`-only by the issue; logged under "Engineer must look". Reason: a blank must not silently become a mode. Undo: bind blank to `smtp`. |
+| F4 | R16 title and R17 wording hide that reset serves any account | R16 is "Admin-issued links are mailed in smtp mode" (create, reactivate, admin reset of any account); R17 names the student-side endpoints (teacher registers a student, teacher's reset link for a student). Undo: reword. |
+| F5 | Production `smtp` before #489 shows the admin no link | Accepted per the issue (the UI is #489); design Risks says so. Undo: none needed. |
+| F6 | R16 log clause has no scenario | The clause is dropped from R16; design D6 says mail R3 and jobs R2-S5 keep logs free and this change adds no log line. Undo: add a log-capture scenario. |
+| F7 | Throttle setup transaction ambiguous | Design D8 and tasks: the five setup mails are real committed calls before the sixth. Undo: none needed. |
 
 Size: 2 ADDED requirements (R16, R17) plus 3 MODIFIED (R5, R6, R8). The issue's Size section accepts this ("over the BE limit; accepted"): the modified requirements change one sentence each and every `smtp` scenario is in R16. R5 and R8 are also shortened below 500 characters by moving detail into their scenarios, with no behaviour change and every scenario ID kept.
 
@@ -34,11 +46,12 @@ Today the admin gets every teacher's set-password and reset link in the HTTP res
 ## What Changes
 
 - New setting `teachdash.mail.delivery` = `smtp` or `response`: default `smtp` in `application.properties`; `response` in `application-test.properties` and in the backend `environment` of `infra/docker-compose.dev.yml` as `TEACHDASH_MAIL_DELIVERY: ${TEACHDASH_MAIL_DELIVERY:-response}`. The application refuses to start with `response` when `APP_BASE_URL` starts with `https://`, and with an unknown value.
-- In `smtp` mode the three admin endpoints mail the link to the account's address and answer with `mailedTo` only: `POST /api/admin/teachers` 201 `{id, mailedTo}`; `POST /api/admin/teachers/{id}/reactivate` 200 `{mailedTo}` when the teacher has no password, otherwise 204; `POST /api/admin/users/{id}/reset-link` 202 `{mailedTo}`.
+- In `smtp` mode the three admin-issued link endpoints (reset-link serves any account) mail the link to the account's address and answer with `mailedTo` only: `POST /api/admin/teachers` 201 `{id, mailedTo}`; `POST /api/admin/teachers/{id}/reactivate` 200 `{mailedTo}` when the teacher has no password, otherwise 204; `POST /api/admin/users/{id}/reset-link` 202 `{mailedTo}`.
 - The mail is queued in the same transaction as the link (`MailService.enqueue`). Texts: `set-password` and `reset-password` in `en` and `ru` by `MailLocale`. Over the per-recipient throttle the call answers 429 `RATE_LIMITED` and stores nothing. Mail not configured: the call succeeds and the job ends `failed`.
 - In `response` mode nothing changes: no mail, the link is in the response.
+- A failed mail job is recovered by a new reset link (R16-S15); a wrong address waits for #523.
 - Two guard scenarios on R8 (unknown id, deactivated teacher who never set a password); they pass at pass 1.
-- No link, token or address is logged; student callers are unchanged (D7).
+- This change adds no log line (mail R3 and jobs R2-S5 keep logs free of links and addresses); student callers are unchanged (D7).
 
 ## Capabilities
 
@@ -48,7 +61,7 @@ None.
 
 ### Modified Capabilities
 
-- `accounts`: ADDED R16 (mailed links for teacher accounts), R17 (delivery mode and the start-up guard); MODIFIED R5, R6, R8 (the sentence about the link in the response; R5 and R8 also shortened below 500 characters); R8 gains R8-S7, R8-S8.
+- `accounts`: ADDED R16 (admin-issued links mailed in `smtp` mode), R17 (delivery mode and the start-up guard); MODIFIED R5, R6, R8 (the sentence about the link in the response; R5 and R8 also shortened below 500 characters); R8 gains R8-S7, R8-S8.
 
 ## Out of scope
 
@@ -57,5 +70,5 @@ None.
 
 ## Impact
 
-- Backend: `accounts/api/AdminController`, `accounts/domain/TeacherAdminService`, `AccountService.createPasswordlessUser`, `PasswordLinkService`, `accounts/api/dto/*`, a new delivery properties class and start-up guard, templates `mail/set-password.{en,ru}.txt` and `mail/reset-password.{en,ru}.txt`, `application.properties`, `application-test.properties`, `infra/docker-compose.dev.yml`.
+- Backend: `accounts/api/AdminController`, `accounts/domain/TeacherAdminService`, `PasswordLinkService` (new `issueMailedLink`; `AccountService.createPasswordlessUser` and the student path unchanged), `accounts/api/dto/*`, a new delivery properties class and start-up guard, templates `mail/set-password.{en,ru}.txt` and `mail/reset-password.{en,ru}.txt`, `application.properties`, `application-test.properties`, `infra/docker-compose.dev.yml`.
 - No new dependency and no migration. `docs/deployment.md` already documents `TEACHDASH_MAIL_DELIVERY`.
