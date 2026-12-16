@@ -4,7 +4,7 @@
 
 - [ ] 1.1 Add a stub returning 501, marked `STUB`, for `POST /api/password-links/check` on `PasswordLinkController`, with the request record `PasswordLinkCheckRequest` (design D7) and the path in the permitAll POST matcher, so the tests fail at their THEN step and not on a 401 or 404
 - [ ] 1.2 Write tests for accounts R29-S1 to R29-S8, with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; create links with the `ApiTest` helper directly in GIVEN. R29-S8 reads the application log (as the other no-token-in-log tests do)
-- [ ] 1.3 Write tests for accounts R30-S1 to R30-S3 with `@TestPropertySource` limits (2 per 10 minutes; one key for S3) and a different client IP per request as the R14 tests do
+- [ ] 1.3 Write tests for accounts R30-S1 to R30-S3 with `@TestPropertySource` limits (2 per 10 minutes; the shared `teachdash.rate-limit.max-keys` set to 1 for S3) and a different client IP per request as the R14 tests do
 - [ ] 1.4 Keep the R4-S1 to R4-S11 tests unchanged; verify they still pass
 - [ ] 1.5 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test fails at its THEN step (not in setup), every other test passes, and the coverage script passes. Report any new test that passes anyway
 
@@ -16,7 +16,7 @@
 
 - [ ] 3.1 Add the read-only method to `PasswordLinkService` and implement the endpoint; keep the stub marker out of the final code (design D7); verify R29-S1 to S7 pass
 - [ ] 3.2 Hide the token in `PasswordLinkCheckRequest.toString` and check that nothing logs it (constitution section 5); verify R29-S8 passes
-- [ ] 3.3 Add the limiter entry to `RateLimitFilter` keyed by the exact servlet path, fail closed, with the properties `teachdash.rate-limit.password-link-check.max/window/max-keys` in `application.properties` and the lifted `.max` in `application-test.properties` (design D2, D6); verify R30-S1 to S3 pass
+- [ ] 3.3 Add the limiter entry to `RateLimitFilter` keyed by the exact servlet path, fail closed, with the properties `teachdash.rate-limit.password-link-check.max` and `.window` (the shared `teachdash.rate-limit.max-keys` applies) in `application.properties` and the lifted `.max` in `application-test.properties` (design D2, D6); verify R30-S1 to S3 pass
 - [ ] 3.4 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## Workflow follow-up
