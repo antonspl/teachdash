@@ -91,3 +91,39 @@ test('invalid marks the textarea with the danger border and describedBy names th
   ).toBeTruthy()
   expect(field.closest('div')).toBe(list.closest('div'))
 })
+
+test('limits stands under the hint as a muted paragraph and is always part of the description, before the messages', () => {
+  render(
+    <TextArea
+      label="Text"
+      value=""
+      hint="A hint"
+      limits="Gaps: 0 of 25"
+      invalid
+      describedBy="messages"
+      onChange={() => {}}
+    />,
+  )
+  const field = screen.getByRole('textbox', { name: 'Text' })
+  const hint = screen.getByText('A hint')
+  const limits = screen.getByText('Gaps: 0 of 25')
+  expect(limits.className).toContain(styles.hint)
+  expect(
+    hint.compareDocumentPosition(limits) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(field.getAttribute('aria-describedby')).toBe(
+    `${hint.id} ${limits.id} messages`,
+  )
+})
+
+test('limits without a hint still describes the control, and no limits adds nothing', () => {
+  const { rerender } = render(
+    <TextArea label="Text" value="" limits="Up to 500" onChange={() => {}} />,
+  )
+  const field = screen.getByRole('textbox', { name: 'Text' })
+  expect(field.getAttribute('aria-describedby')).toBe(
+    screen.getByText('Up to 500').id,
+  )
+  rerender(<TextArea label="Text" value="" onChange={() => {}} />)
+  expect(field.hasAttribute('aria-describedby')).toBe(false)
+})
