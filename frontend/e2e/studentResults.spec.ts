@@ -171,6 +171,30 @@ async function expectCats(section: Locator, copy: typeof en = en) {
   await expect(rows.nth(1)).toContainText(/Right answer: mat or rug/)
 }
 
+// Nothing of the page's text is clipped or outside the window, and nothing scrolls sideways.
+async function expectFits(page: Page, where: string) {
+  await expectNoSideScroll(page, where)
+  const bad = await page.evaluate(() => {
+    const found: string[] = []
+    for (const el of document.querySelectorAll<HTMLElement>(
+      'h1, h2, p, span, a, button, li',
+    )) {
+      const style = getComputedStyle(el)
+      if (style.display === 'inline' || style.display === 'contents') continue
+      const box = el.getBoundingClientRect()
+      if (box.width <= 1 || box.height <= 1 || !el.textContent?.trim()) continue
+      if (box.left < 0 || box.right > window.innerWidth + 0.5) {
+        found.push(`outside: ${el.tagName} ${el.textContent?.slice(0, 20)}`)
+      }
+      if (el.scrollWidth > el.clientWidth + 1) {
+        found.push(`clipped: ${el.tagName} ${el.textContent?.slice(0, 20)}`)
+      }
+    }
+    return found
+  })
+  expect(bad, where).toEqual([])
+}
+
 test.describe('R5 the page opens', () => {
   for (const how of ['click', 'Enter'] as const) {
     test(`[web-course-students/R5-S2] Activating the link by ${how} opens the results page with the names from the state`, async ({
@@ -599,29 +623,12 @@ test.describe('R5 the page opens', () => {
       const zoomed = wide ? 640 : 400
       await page.setViewportSize({ width: zoomed, height: 450 })
       await settle(page)
-      await expectNoSideScroll(page, 'results page at 200%')
-      for (const locator of [
-        h1(page),
-        page.getByRole('heading', { level: 2 }).first(),
-        page.getByRole('button', { name: /^Back/ }),
-      ]) {
-        const box = (await locator.boundingBox())!
-        expect(box.x).toBeGreaterThanOrEqual(0)
-        expect(box.x + box.width).toBeLessThanOrEqual(zoomed)
-        expect(
-          await locator.evaluate(
-            (node) => node.scrollWidth <= node.clientWidth,
-          ),
-        ).toBe(true)
-      }
+      await expectFits(page, 'results page at 200%')
       await page.goto(studentUrl(seed))
       await expect(
         page.getByRole('table', { name: en.lessonAccess.tableLabel }),
       ).toBeVisible()
-      await expectNoSideScroll(page, 'lessons page at 200%')
-      const link = page.getByRole('link', { name: 'Results: Greetings' })
-      const linkBox = (await link.boundingBox())!
-      expect(linkBox.x + linkBox.width).toBeLessThanOrEqual(zoomed)
+      await expectFits(page, 'lessons page at 200%')
     })
   }
 
@@ -1452,31 +1459,6 @@ test.describe('R5 Russian and the phone', () => {
 
   const LONG_NAME = 'Щ'.repeat(60)
   const LONG_TITLES = ['Ю'.repeat(60), 'Э'.repeat(60)]
-
-  // Nothing of the page's text is clipped or outside the window, and nothing scrolls sideways.
-  async function expectFits(page: Page, where: string) {
-    await expectNoSideScroll(page, where)
-    const bad = await page.evaluate(() => {
-      const found: string[] = []
-      for (const el of document.querySelectorAll<HTMLElement>(
-        'h1, h2, p, span, a, button, li',
-      )) {
-        const style = getComputedStyle(el)
-        if (style.display === 'inline' || style.display === 'contents') continue
-        const box = el.getBoundingClientRect()
-        if (box.width <= 1 || box.height <= 1 || !el.textContent?.trim())
-          continue
-        if (box.left < 0 || box.right > window.innerWidth + 0.5) {
-          found.push(`outside: ${el.tagName} ${el.textContent?.slice(0, 20)}`)
-        }
-        if (el.scrollWidth > el.clientWidth + 1) {
-          found.push(`clipped: ${el.tagName} ${el.textContent?.slice(0, 20)}`)
-        }
-      }
-      return found
-    })
-    expect(bad, where).toEqual([])
-  }
 
   for (const lang of ['en', 'ru'] as const) {
     test(`[web-course-students/R5-S13] The results page fits a phone in ${lang}: the data, loading, empty, load-error and not-found states`, async ({
