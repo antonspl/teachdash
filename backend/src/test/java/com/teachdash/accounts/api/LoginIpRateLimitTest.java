@@ -178,4 +178,20 @@ class LoginIpRateLimitTest extends ApiTest {
 		third.then().statusCode(429).body("code", equalTo("RATE_LIMITED"));
 		fourth.then().statusCode(200);
 	}
+
+	@Test
+	@DisplayName("[accounts/R14-S9] A limited login with an invalid body still gets 429")
+	void aLimitedLoginWithAnInvalidBodyStillGets429() {
+		// given a login IP limit of 2 attempts per 10 minutes and a client that has used up the limit
+		TestClient client = clientFrom("203.0.113.109");
+		client.login("r14s9@example.com", "wrong-password-1");
+		client.login("r14s9@example.com", "wrong-password-1");
+
+		// when the client sends a login request with an invalid body
+		var response = client.post("/api/auth/login", Map.of());
+
+		// then the response is 429 with code RATE_LIMITED and a Retry-After header between 1 and 600
+		response.then().statusCode(429).body("code", equalTo("RATE_LIMITED"));
+		assertRetryAfterBetween(response.header("Retry-After"), 1, 600);
+	}
 }
