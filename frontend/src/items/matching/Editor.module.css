@@ -93,7 +93,7 @@
    width, the actions take what they need and stand at the top of the row. The heading row
    names the columns and the inputs' own labels are visually hidden (their text stays their
    accessible name). */
-@container (min-width: 34rem) {
+@container (min-width: 30rem) {
   .grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
@@ -107,6 +107,9 @@
     display: grid;
     grid-template-columns: subgrid;
     grid-column: 1 / -1;
+    /* a subgrid keeps its own gap: without this the 12px of the narrow layout would shift the
+       inputs off the columns of the grid above */
+    column-gap: var(--space-inline);
   }
 
   .rows {
