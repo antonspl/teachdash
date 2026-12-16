@@ -13,10 +13,10 @@
 ## 3. Backend implementation
 
 - [x] 3.1 Add the request DTO and the endpoint `POST .../items/{itemId}/move` with the input rules (design 1), the lookups, the same-part (`INVALID_FORMAT` at `targetPartId`), language pair and limit refusals in the order of design 2, and the position handling of design 3; verify R10-S1 to R10-S11 pass; the same-part error is asserted exactly
-- [ ] 3.2 Add the lock order and the cross-lesson cleanup (design 4, with the student id order of D14): answer media links, answer rows and `homework_items` deleted by item id, files deleted after commit; verify R11-S1 to R11-S4, R11-S8 and `homework/R2-S11` and `homework/R2-S12` pass
-- [ ] 3.3 Clear the live focus, publish `LessonContentDeleted(source lesson)` after commit on every move so `state-changed` is sent (design 5, D13); verify R11-S5 and R11-S6 pass
-- [ ] 3.4 Log the move without ids of students or content (design 10); keep code comments minimal, record fields on separate lines, one validation rule per field; verify the race tests R10-S12 and R11-S7 pass
-- [ ] 3.5 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and approved tests are unchanged
+- [x] 3.2 Add the lock order and the cross-lesson cleanup (design 4, with the student id order of D14): answer media links, answer rows and `homework_items` deleted by item id, files deleted after commit; verify R11-S1 to R11-S4, R11-S8 and `homework/R2-S11` and `homework/R2-S12` pass
+- [x] 3.3 Clear the live focus, publish `LessonContentDeleted(source lesson)` after commit on every move so `state-changed` is sent (design 5, D13); verify R11-S5 and R11-S6 pass
+- [x] 3.4 Log the move without ids of students or content (design 10); keep code comments minimal, record fields on separate lines, one validation rule per field; verify the race tests R10-S12 and R11-S7 pass
+- [x] 3.5 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and approved tests are unchanged
 
 ## Workflow follow-up
 
