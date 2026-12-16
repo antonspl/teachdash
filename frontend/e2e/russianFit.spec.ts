@@ -512,14 +512,17 @@ test('[web-content-items/R2-S19] The Russian picker and its limit banner fit at 
     await expect(entries.nth(2)).toContainText(
       ru.items.types.dropdown.description,
     )
-    await expect(entries.nth(3)).toContainText(ru.items.types.matching.full)
-    await expect(entries.nth(3)).toContainText(
+    await expect(entries.nth(3)).toContainText(ru.items.types.test.full)
+    await expect(entries.nth(3)).toContainText(ru.items.types.test.description)
+    await expect(entries.nth(4)).toContainText(ru.items.types.matching.full)
+    await expect(entries.nth(4)).toContainText(
       ru.items.types.matching.description,
     )
     // the group labels are there, each naming its list, and are not clipped
     for (const label of [
       ru.items.groups.material,
       ru.items.groups.gaps,
+      ru.items.groups.questions,
       ru.items.groups.orderMatch,
     ]) {
       const group = list.getByRole('list', { name: label })
@@ -546,6 +549,7 @@ test('[web-content-items/R2-S19] The Russian picker and its limit banner fit at 
       entries.nth(1),
       entries.nth(2),
       entries.nth(3),
+      entries.nth(4),
       banner,
     ]) {
       const cut = await cell.evaluate((el) => el.scrollWidth - el.clientWidth)
