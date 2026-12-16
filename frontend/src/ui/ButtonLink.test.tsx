@@ -52,6 +52,19 @@ test('[web-content-items/R21-S1] the link carries the quiet Button classes and a
   expect(link.textContent).toBe('Preview')
 })
 
+test('[web-course-students/R5-S1] the muted link carries the muted Button classes and not the quiet ones', () => {
+  renderLink({ muted: true, icon: undefined })
+  const muted = render(<Button variant="muted">x</Button>)
+  const buttonClasses = muted.container.querySelector('button')!.className
+  const link = screen.getByRole('link')
+  for (const name of buttonClasses.split(' ')) {
+    expect(link.classList.contains(name), name).toBe(true)
+  }
+  expect(link.className).toContain('muted')
+  expect(link.className).not.toContain('quiet')
+  expect(link.querySelector('svg')).toBeNull()
+})
+
 test('[web-content-items/R21-S1] the link takes its focus ring from the global rule: no class of its own removes it', () => {
   renderLink()
   const link = screen.getByRole('link')

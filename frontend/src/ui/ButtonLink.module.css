@@ -1,4 +1,4 @@
-/* The look of the quiet Button comes from Button.module.css; a link only drops its underline. */
+/* The look of the quiet or muted Button comes from Button.module.css; a link only drops its underline. */
 .link {
   text-decoration: none;
 }

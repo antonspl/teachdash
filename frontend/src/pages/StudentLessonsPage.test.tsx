@@ -982,6 +982,9 @@ test('[web-course-students/R5-S1] Every row has the link Results before its butt
     )
     expect(link.querySelector('svg')).toBeNull()
     expect(link.hasAttribute('aria-disabled')).toBe(false)
+    // the muted look, as the button beside it
+    expect(link.className).toContain('muted')
+    expect(link.className).not.toContain('quiet')
     expect(button.className).toContain('muted')
   }
 

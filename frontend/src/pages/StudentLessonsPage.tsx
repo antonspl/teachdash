@@ -418,6 +418,7 @@ function LessonsView({
                     ariaLabel={t('lessonResults.actionFor', {
                       title: lesson.title,
                     })}
+                    muted
                   >
                     {t('lessonResults.action')}
                   </ButtonLink>
