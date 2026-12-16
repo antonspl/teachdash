@@ -29,7 +29,7 @@ The backend sends mail as `mail.send` jobs through SMTP. The variables are optio
 | Variable | Meaning |
 | --- | --- |
 | `MAIL_HOST` | SMTP host. Empty means mail is not configured. |
-| `MAIL_PORT` | SMTP port. |
+| `MAIL_PORT` | SMTP port. Default 587 when unset or empty. |
 | `MAIL_USERNAME` | SMTP user. When set, SMTP authentication is on. |
 | `MAIL_PASSWORD` | SMTP password. |
 | `MAIL_FROM` | Sender address. Empty means mail is not configured. |
