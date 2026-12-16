@@ -46,6 +46,7 @@ Pass 2 decisions by the orchestrator on the engineer's unattended delegation:
 - Routine: every `MailSendHandler` log line carries the job id and the template name (R3-S6), read from the payload before the worker erases it; nothing else from the payload is logged.
 - Routine (slice review F8): the recipient check at enqueue is a regex that stands in for the D13 strict parse (design D4a); an address it lets through and SMTP refuses ends as a permanent failure, not an injection. Undo: switch to `InternetAddress` strict parse.
 - Routine (slice review F7): compose passes `MAIL_PORT` as `${MAIL_PORT:-587}`, because an empty variable would bypass the `application.properties` default.
+- Routine (code-gate review F1-F3): a template with no `en` file is refused also for locale `ru` (D5), with a new test; `MailConfig.applyAuth` is static and a context test proves the real sender gets `mail.smtp.auth=true` (R1-S5); the Mailpit image is `v1.35` as D11 says. The new tests are added in new test classes after the code fix, so they are not red-proven; they are reviewed in the last tests link.
 - Routine (process): the test-lookup commit came before later code fixes, so the tests gate is requested as two links: the test change and this bookkeeping commit; the code in between is production only.
 
 ## Research angles
