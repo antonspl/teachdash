@@ -7,15 +7,17 @@ import {
 } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { chooseLanguage, createTeacherAndLoginInUi } from './accounts'
+import { chooseLanguage, createTeacherAndLoginInUi, tabKey } from './accounts'
 import { post } from './itemSetup'
 import { settle } from './layout'
+import { lessonUrl, seedStudent } from './studentSetup'
 
 // The Matching item type (web-item-matching R1 and R2) against the real backend: the draft
 // flow, the layout of the rows, the limits the client does not check, the sticky footer. A run
 // is 1280 CSS px wide on desktop-chromium and 360 on the two phone projects; a test that is
 // for one kind says so in its first line. No key is pressed except Enter in a text input
-// (R2-S1), whose default action is the same on every platform.
+// (R2-S1), whose default action is the same on every platform; the keyboard runs of the View
+// (R3-S7, R3-S8) are the exception and say what they press.
 
 let phone = false
 // eslint-disable-next-line no-empty-pattern
@@ -939,4 +941,1022 @@ test('[web-item-matching/R2-S10] Twenty-five blank pairs keep the footer reachab
   await expect(last).toBeInViewport({ ratio: 1 })
   for (const overlap of (await coverage(page, last)).overlaps)
     expect(overlap).toBeLessThanOrEqual(0)
+})
+
+// ---- The View: its layout, its look, its keys and its pages (groups R3 and R4) ----
+
+const stored = {
+  lefts: ['apple', 'dog', 'house'],
+  rights: ['яблоко', 'собака', 'дом'],
+}
+const longLeft = 'abcdefghij'.repeat(10)
+const longRight = 'klmnopqrst'.repeat(10)
+
+// The View of the matching item inside `scope`: the root that holds both lists.
+const viewIn = (scope: Locator | Page, lang: Lang = 'en') =>
+  scope
+    .getByRole('list', {
+      name: copy(lang).items.matching.view.itemsHeading,
+      exact: true,
+    })
+    .locator('xpath=../../..')
+const itemsOf = (view: Locator) => view.getByRole('button')
+// A paired item by its text and its number: the browser's name puts a space before the hidden
+// ", pair n" (the label and the suffix are two flex items), so the match ignores it.
+const pairedItem = (
+  view: Locator,
+  text: string,
+  number: number,
+  lang: Lang = 'en',
+) =>
+  view.getByRole('button', {
+    name: new RegExp(
+      `^${text}\\s*${copy(lang).items.matching.view.pairSuffix.replace(
+        '{{number}}',
+        String(number),
+      )}$`,
+    ),
+  })
+const statusOf = (view: Locator) => view.getByRole('status')
+
+// What the layout of one View is: the boxes of its two lists and of every item, and whether
+// anything of it is wider than what holds it.
+async function layoutOf(view: Locator) {
+  return view.evaluate((root) => {
+    const box = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return {
+        left: r.left,
+        right: r.right,
+        top: r.top,
+        bottom: r.bottom,
+        width: r.width,
+        height: r.height,
+      }
+    }
+    const lists = [...root.querySelectorAll('ul')]
+    const items = lists.map((list) => [...list.querySelectorAll('button')])
+    const lineOf = (button: HTMLElement) => {
+      const label = button.querySelector('span:not([aria-hidden])')!
+      return parseFloat(getComputedStyle(label).lineHeight)
+    }
+    return {
+      view: box(root),
+      viewOverflow: root.scrollWidth - root.clientWidth,
+      lists: lists.map((list) => ({
+        ...box(list),
+        overflow: list.scrollWidth - list.clientWidth,
+      })),
+      items: items.map((buttons) =>
+        buttons.map((button) => {
+          const label = button.querySelector('span:not([aria-hidden])')!
+          const range = document.createRange()
+          range.selectNodeContents(label)
+          const outer = box(button)
+          const rects = [...range.getClientRects()]
+          return {
+            ...outer,
+            text: button.textContent,
+            overflow: button.scrollWidth - button.clientWidth,
+            lines: new Set(rects.map((r) => Math.round(r.top))).size,
+            lineHeight: lineOf(button),
+            textOutside: rects.some((r) => r.right > outer.right + 0.5),
+            wrap: getComputedStyle(label.querySelector('span') ?? label)
+              .overflowWrap,
+            clamp: getComputedStyle(label).webkitLineClamp,
+          }
+        }),
+      ),
+    }
+  })
+}
+
+// Whether the focus ring of the focused `item` is whole: inside the window, inside every
+// ancestor that clips sideways, clear of the other items and inside the nearest ancestor that
+// paints a fill (the box, or the page).
+async function ringProblems(item: Locator) {
+  return item.evaluate((el) => {
+    const style = getComputedStyle(el)
+    const grow =
+      parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
+    const r = el.getBoundingClientRect()
+    const ring = {
+      left: r.left - grow,
+      right: r.right + grow,
+      top: r.top - grow,
+      bottom: r.bottom + grow,
+    }
+    const problems: string[] = []
+    if (style.outlineStyle !== 'solid') problems.push('no ring')
+    if (ring.left < 0 || ring.right > window.innerWidth) problems.push('window')
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const s = getComputedStyle(p)
+      const b = p.getBoundingClientRect()
+      if (s.overflowX !== 'visible' || s.clipPath !== 'none') {
+        if (
+          ring.left < b.left + p.clientLeft - 0.5 ||
+          ring.right > b.left + p.clientLeft + p.clientWidth + 0.5
+        )
+          problems.push(`clipped by ${p.tagName}.${p.className}`)
+      }
+      if (/paint|strict|content/.test(s.contain))
+        problems.push(`paint containment on ${p.tagName}`)
+    }
+    const view = el.closest('ul')!.parentElement!.parentElement!.parentElement!
+    for (const other of view.querySelectorAll('button')) {
+      if (other === el) continue
+      const o = other.getBoundingClientRect()
+      if (
+        o.left < ring.right &&
+        o.right > ring.left &&
+        o.top < ring.bottom &&
+        o.bottom > ring.top
+      )
+        problems.push(`touches ${other.textContent}`)
+    }
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const s = getComputedStyle(p)
+      if (s.backgroundColor === 'rgba(0, 0, 0, 0)') continue
+      const b = p.getBoundingClientRect()
+      if (ring.left < b.left || ring.right > b.right)
+        problems.push(`outside the fill of ${p.tagName}`)
+      break
+    }
+    return problems
+  })
+}
+
+// How far `locator` reaches under the footer of the pane and, at 360, the tab bar, counting
+// only the bars that share some of its width (in the two-column editor the preview stands
+// beside the footer, not under it).
+async function overlapOfBars(page: Page, locator: Locator) {
+  const bars = [(await pane(page).locator('footer').boundingBox())!]
+  if (phone)
+    bars.push(
+      (await page
+        .getByRole('navigation', { name: en.rail.label })
+        .boundingBox())!,
+    )
+  const box = (await locator.boundingBox())!
+  return bars.map((bar) =>
+    bar.x < box.x + box.width && bar.x + bar.width > box.x
+      ? Math.min(box.y + box.height, bar.y + bar.height) -
+        Math.max(box.y, bar.y)
+      : 0,
+  )
+}
+
+const layoutPairs = [
+  ...stored.lefts.map((left, index) => ({ left, right: stored.rights[index] })),
+  { left: longLeft, right: longRight },
+]
+
+// What the View must be at each width: stacked or side by side, the size of its own box.
+const viewRuns = [
+  { name: 'stacked at 360', width: 360, wide: false, desktop: false },
+  {
+    name: 'side by side at 1280 in the single-column editor',
+    width: 1280,
+    wide: true,
+    desktop: true,
+  },
+  // The premise "the preview column is about 24rem at 1920" does not hold: the two columns
+  // are equal and grow with the window, so the nearest width at which the preview column is
+  // narrower than the threshold is 1600.
+  {
+    name: 'stacked at 1600 in the preview column of the two-column editor',
+    width: 1600,
+    wide: false,
+    desktop: true,
+  },
+] as const
+
+// The threshold of the View, tuned here: the View is about 296 CSS px at 360, about 395 in the
+// preview column at 1600 and about 527 in the single column at 1280 (a 15 px scrollbar takes
+// 15 of that), so 28rem lies between them with room on both sides.
+const threshold = 28 * 16
+
+async function expectViewLayout(
+  page: Page,
+  view: Locator,
+  wide: boolean,
+  answers: { limit: number },
+) {
+  const layout = await layoutOf(view)
+  const spaceSection = parseFloat(
+    await resolved(page, 'width', 'var(--space-section)'),
+  )
+  const spaceInline = parseFloat(
+    await resolved(page, 'width', 'var(--space-inline)'),
+  )
+  const controlHeight = parseFloat(
+    await resolved(page, 'height', 'var(--control-height)'),
+  )
+  const [first, second] = layout.lists
+  // the threshold is tuned: the View is clear of 28rem by a margin that a scrollbar does not eat
+  if (wide) expect(layout.view.width).toBeGreaterThan(threshold + answers.limit)
+  else expect(layout.view.width).toBeLessThan(threshold - answers.limit)
+  if (wide) {
+    // two equal columns side by side with a `--space-section` gap
+    expect(Math.abs(first.top - second.top)).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(first.width - second.width)).toBeLessThanOrEqual(1)
+    expect(second.left - first.right).toBeCloseTo(spaceSection, 0)
+  } else {
+    // one above the other, as wide as the box, "Items" above "Matches"
+    expect(second.top).toBeGreaterThanOrEqual(first.bottom - 0.5)
+    expect(Math.abs(first.left - second.left)).toBeLessThanOrEqual(0.5)
+    expect(first.width).toBeCloseTo(layout.view.width, 0)
+    expect(second.width).toBeCloseTo(layout.view.width, 0)
+    for (const item of layout.items.flat())
+      expect(item.width).toBeCloseTo(layout.view.width, 0)
+  }
+  for (const list of layout.items) {
+    expect(list).toHaveLength(4)
+    for (const [index, item] of list.entries()) {
+      // at least a control high, the text wraps in the item and is never clamped
+      expect(item.height).toBeGreaterThanOrEqual(controlHeight - 0.5)
+      expect(item.overflow).toBeLessThanOrEqual(0)
+      expect(item.textOutside).toBe(false)
+      expect(item.wrap).toBe('anywhere')
+      expect(['none', '']).toContain(item.clamp)
+      // the items are `--space-inline` apart
+      if (index > 0)
+        expect(item.top - list[index - 1].bottom).toBeCloseTo(spaceInline, 0)
+    }
+  }
+  // the 100-letter word wraps on every line it needs, in both lists
+  const long = layout.items.flat().filter((item) => item.text!.length >= 100)
+  expect(long).toHaveLength(2)
+  for (const item of long) {
+    expect(item.lines).toBeGreaterThanOrEqual(2)
+    expect(item.height).toBeGreaterThan(item.lineHeight * 1.5)
+  }
+  for (const list of layout.lists) expect(list.overflow).toBeLessThanOrEqual(0)
+  expect(layout.viewOverflow).toBeLessThanOrEqual(0)
+}
+
+for (const run of viewRuns) {
+  test(`[web-item-matching/R3-S6] The lists are ${run.name}`, async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    test.skip(
+      run.desktop === phone,
+      run.desktop ? 'a desktop run' : 'a phone run',
+    )
+    // given a matching item of four pairs, one with a left and a right of 100 letters, open
+    // in the editor at this width
+    const lesson = await setup(page, playwright, baseURL, 'en', run.width)
+    const item = await post(page, lesson.itemsPath, {
+      type: 'matching',
+      payload: { pairs: layoutPairs },
+    })
+
+    // when the View is shown
+    await lesson.open(`?item=${item.id}`)
+    const view = viewIn(pane(page))
+    await expect(itemsOf(view)).toHaveCount(8)
+    await settle(page)
+
+    // then the lists are stacked or side by side by the View's own width, every item wraps
+    await expectViewLayout(page, view, run.wide, { limit: 40 })
+
+    // and the page has no side scroll, and a focused item is clear of the sticky footer and
+    // the tab bar, its ring whole
+    await noSideScroll(page)
+    for (const index of [3, 7]) {
+      const last = itemsOf(view).nth(index)
+      await last.focus()
+      await expect(last).toBeFocused()
+      await expect(last).toBeInViewport({ ratio: 1 })
+      expect(await notHidden(last)).toBe(true)
+      for (const overlap of await overlapOfBars(page, last))
+        expect(overlap).toBeLessThanOrEqual(0)
+    }
+  })
+}
+
+test('[web-item-matching/R3-S6] The lists stand side by side in the reading column of the lesson preview page', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  test.skip(phone, 'a desktop run')
+  // given a lesson with the item of four pairs, one of 100 letters
+  const lesson = await setup(page, playwright, baseURL)
+  await post(page, lesson.itemsPath, {
+    type: 'matching',
+    payload: { pairs: layoutPairs },
+  })
+
+  // when the lesson preview page is shown at 1280
+  await page.goto(`${lesson.url}/preview`)
+  const view = viewIn(page)
+  await expect(itemsOf(view)).toHaveCount(8)
+  await settle(page)
+
+  // then the lists stand side by side in equal columns, wrapped, with no side scroll
+  await expectViewLayout(page, view, true, { limit: 40 })
+  const list = await layoutOf(view)
+  expect(list.view.width).toBeLessThanOrEqual(
+    parseFloat(await resolved(page, 'width', 'var(--reading-width)')) + 0.5,
+  )
+  await noSideScroll(page)
+  const last = itemsOf(view).nth(7)
+  await last.focus()
+  expect(await notHidden(last)).toBe(true)
+})
+
+test('[web-item-matching/R3-S7] The look of an item: idle, hover, selected, paired and focused', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+}) => {
+  test.skip(phone, 'a desktop run at 1280')
+  // given the View in the preview at 1280, one pair made, one item pending, one unpaired
+  const lesson = await setup(page, playwright, baseURL)
+  const item = await post(page, lesson.itemsPath, {
+    type: 'matching',
+    payload: { pairs: threePairs },
+  })
+  await lesson.open(`?item=${item.id}`)
+  const view = viewIn(pane(page))
+  await itemsOf(view).getByText('apple', { exact: true }).click()
+  await itemsOf(view).getByText('яблоко', { exact: true }).click()
+  await itemsOf(view).getByText('dog', { exact: true }).click()
+  const paired = pairedItem(view, 'apple', 1)
+  const pairedRight = pairedItem(view, 'яблоко', 1)
+  const pending = view.getByRole('button', { name: 'dog', exact: true })
+  const idle = view.getByRole('button', { name: 'house', exact: true })
+  await expect(pending).toHaveAttribute('aria-pressed', 'true')
+  await expect(idle).toHaveAttribute('aria-pressed', 'false')
+  await expect(paired).not.toHaveAttribute('aria-pressed', /.*/)
+  const token = (property: string, value: string) =>
+    resolved(page, property, `var(${value})`)
+
+  // when the items are measured
+  // then an idle item has the surface fill, the control border, the radius, the reading size,
+  // the text colour, start alignment and manipulation touch action
+  for (const same of [idle, paired, pairedRight]) {
+    await expect(same).toHaveCSS(
+      'background-color',
+      await token('color', '--color-surface'),
+    )
+    await expect(same).toHaveCSS(
+      'border-top-width',
+      await token('width', '--border-width'),
+    )
+    await expect(same).toHaveCSS('border-top-style', 'solid')
+    await expect(same).toHaveCSS(
+      'border-top-color',
+      await token('color', '--color-control-border'),
+    )
+    await expect(same).toHaveCSS(
+      'border-top-left-radius',
+      await token('width', '--radius'),
+    )
+    await expect(same).toHaveCSS(
+      'font-size',
+      await token('width', '--text-reading'),
+    )
+    await expect(same).toHaveCSS('color', await token('color', '--color-text'))
+    await expect(same).toHaveCSS('text-align', 'start')
+    await expect(same).toHaveCSS('touch-action', 'manipulation')
+    await expect(same).toHaveCSS(
+      'padding-top',
+      await token('width', '--space-group'),
+    )
+  }
+
+  // and the pending item has the accent fill and a strong accent border with the padding
+  // reduced by one border width, the text where it is in an idle item, and no bar
+  await expect(pending).toHaveCSS(
+    'background-color',
+    await token('color', '--color-accent-subtle'),
+  )
+  for (const edge of ['top', 'right', 'bottom', 'left']) {
+    await expect(pending).toHaveCSS(
+      `border-${edge}-width`,
+      await token('width', '--border-width-strong'),
+    )
+    await expect(pending).toHaveCSS(
+      `border-${edge}-color`,
+      await token('color', '--color-accent'),
+    )
+  }
+  await expect(pending).toHaveCSS(
+    'padding-top',
+    await resolved(
+      page,
+      'padding-top',
+      'calc(var(--space-group) - var(--border-width-strong) + var(--border-width))',
+    ),
+  )
+  const inset = (button: Locator) =>
+    button.evaluate((el) => {
+      const label = el.querySelector('span')!.getBoundingClientRect()
+      const box = el.getBoundingClientRect()
+      return {
+        left: label.left - box.left,
+        top: label.top - box.top,
+        bar: getComputedStyle(el, '::before').content,
+        after: getComputedStyle(el, '::after').content,
+        shadow: getComputedStyle(el).boxShadow,
+      }
+    })
+  const insetPending = await inset(pending)
+  const insetIdle = await inset(idle)
+  expect(insetPending.left).toBeCloseTo(insetIdle.left, 0)
+  expect(insetPending.top).toBeCloseTo(insetIdle.top, 0)
+  expect(['none', 'normal']).toContain(insetPending.bar)
+  expect(['none', 'normal']).toContain(insetPending.after)
+  expect(insetPending.shadow).toBe('none')
+
+  // and the badge of a paired item is the neutral chip
+  for (const member of [paired, pairedRight]) {
+    const badge = member.locator('[aria-hidden="true"]')
+    await expect(badge).toHaveText('1')
+    await expect(badge).toHaveCSS(
+      'font-size',
+      await token('width', '--text-small'),
+    )
+    await expect(badge).toHaveCSS('font-weight', '600')
+    await expect(badge).toHaveCSS('font-variant-numeric', 'tabular-nums')
+    await expect(badge).toHaveCSS(
+      'border-top-left-radius',
+      await token('width', '--radius'),
+    )
+    await expect(badge).toHaveCSS(
+      'background-color',
+      await token('color', '--color-neutral-background'),
+    )
+    await expect(badge).toHaveCSS(
+      'color',
+      await token('color', '--color-neutral-text'),
+    )
+    const wide = await badge.evaluate((el) => el.getBoundingClientRect().width)
+    expect(wide).toBeGreaterThanOrEqual(
+      parseFloat(await token('width', '--icon-size')) - 0.5,
+    )
+  }
+  await expect(view.locator('[aria-hidden="true"]')).toHaveCount(2)
+
+  // and under a pointer the border of an idle item is the muted text colour and goes back,
+  // while the pending item keeps its accent border
+  await idle.hover()
+  await expect(idle).toHaveCSS(
+    'border-top-color',
+    await token('color', '--color-text-muted'),
+  )
+  await pending.hover()
+  await expect(pending).toHaveCSS(
+    'border-top-color',
+    await token('color', '--color-accent'),
+  )
+  await expect(idle).toHaveCSS(
+    'border-top-color',
+    await token('color', '--color-control-border'),
+  )
+  await page.mouse.move(0, 0)
+
+  // and the keyboard focus shows the global focus ring on top of each look, whole, clear of
+  // the neighbouring items and of the edge of the box
+  const tab = tabKey(browserName)
+  const shift = `Shift+${tab}`
+  const expectRing = async (target: Locator) => {
+    await expect(target).toBeFocused()
+    await expect(target).toHaveCSS('outline-style', 'solid')
+    await expect(target).toHaveCSS(
+      'outline-width',
+      await token('width', '--border-width-strong'),
+    )
+    await expect(target).toHaveCSS(
+      'outline-offset',
+      await token('width', '--focus-offset'),
+    )
+    await expect(target).toHaveCSS(
+      'outline-color',
+      await token('color', '--color-focus-ring'),
+    )
+    expect(await ringProblems(target)).toEqual([])
+  }
+  await paired.focus()
+  await page.keyboard.press(tab)
+  await expectRing(pending)
+  // the pending look is still under the ring
+  await expect(pending).toHaveCSS(
+    'background-color',
+    await token('color', '--color-accent-subtle'),
+  )
+  await expect(pending).toHaveCSS(
+    'border-top-color',
+    await token('color', '--color-accent'),
+  )
+  await page.keyboard.press(tab)
+  await expectRing(idle)
+  await page.keyboard.press(shift)
+  await page.keyboard.press(shift)
+  await expectRing(paired)
+
+  // and the changes of fill and border colour are animated, and not under reduced motion
+  await expect(idle).toHaveCSS(
+    'transition-property',
+    'background-color, border-color',
+  )
+  const duration = await token('width', '--duration-fast')
+  expect(parseFloat(duration)).toBeGreaterThan(0)
+  const durationOf = () =>
+    idle.evaluate((el) => getComputedStyle(el).transitionDuration)
+  expect(await durationOf()).not.toMatch(/^(0s,? ?)+$/)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(idle).toHaveCSS('transition-duration', '0s')
+  await expect(pending).toHaveCSS('transition-duration', '0s')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect.poll(durationOf).not.toMatch(/^(0s,? ?)+$/)
+})
+
+test('[web-item-matching/R3-S7] The focus ring of an item is whole on the lesson preview page', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+}) => {
+  test.skip(phone, 'a desktop run at 1280')
+  // given the item on the teacher's lesson preview page
+  const lesson = await setup(page, playwright, baseURL)
+  await post(page, lesson.itemsPath, {
+    type: 'matching',
+    payload: { pairs: layoutPairs },
+  })
+  const tab = tabKey(browserName)
+
+  // when the keyboard focus reaches the first and the last item of each list
+  // then the ring is not clipped, touches no neighbour and stays in the window
+  await page.goto(`${lesson.url}/preview`)
+  const preview = itemsOf(viewIn(page))
+  await expect(preview).toHaveCount(8)
+  for (const index of [0, 3, 4, 7]) {
+    await preview.nth(index === 0 ? 0 : index - 1).focus()
+    if (index > 0) await page.keyboard.press(tab)
+    await expect(preview.nth(index)).toBeFocused()
+    expect(await ringProblems(preview.nth(index))).toEqual([])
+  }
+})
+
+test('[web-item-matching/R3-S7] The focus ring of an item is whole on the student page', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+}) => {
+  test.skip(phone, 'a desktop run at 1280')
+  // given the item on the student's lesson page
+  const tab = tabKey(browserName)
+  const seed = await seedStudent(page, playwright, baseURL, [
+    {
+      title: 'Greetings',
+      open: true,
+      parts: [
+        {
+          title: 'Vocabulary',
+          items: [{ type: 'matching', payload: { pairs: layoutPairs } }],
+        },
+      ],
+    },
+  ])
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto(lessonUrl(seed))
+  const student = itemsOf(viewIn(page))
+  await expect(student).toHaveCount(8)
+  for (const index of [0, 3, 4, 7]) {
+    await student.nth(index === 0 ? 0 : index - 1).focus()
+    if (index > 0) await page.keyboard.press(tab)
+    await expect(student.nth(index)).toBeFocused()
+    expect(await ringProblems(student.nth(index))).toEqual([])
+  }
+})
+
+const keyRuns = [
+  { name: '1280 in en', lang: 'en', width: 1280, desktop: true },
+  { name: '1280 in ru', lang: 'ru', width: 1280, desktop: true },
+  { name: '360 in en', lang: 'en', width: 360, desktop: false },
+  { name: '360 in ru', lang: 'ru', width: 360, desktop: false },
+] as const
+
+for (const run of keyRuns) {
+  test(`[web-item-matching/R3-S8] The Tab order and the native keys of the items, nothing of the page on Enter and Escape (${run.name})`, async ({
+    page,
+    playwright,
+    baseURL,
+    browserName,
+  }) => {
+    test.skip(
+      run.desktop === phone,
+      run.desktop ? 'a desktop run' : 'a phone run',
+    )
+    const lang: Lang = run.lang
+    const text = copy(lang)
+    // given the item of three pairs saved and open in the editor, the Title edited so that
+    // "Save" and "Discard" are enabled
+    const lesson = await setup(page, playwright, baseURL, lang, run.width)
+    const item = await post(page, lesson.itemsPath, {
+      type: 'matching',
+      payload: { pairs: threePairs },
+    })
+    await lesson.open(`?item=${item.id}`)
+    const title = pane(page, lang).getByRole('textbox', {
+      name: text.items.editor.titleLabel,
+    })
+    await title.fill('Words')
+    const view = viewIn(pane(page, lang), lang)
+    const items = itemsOf(view)
+    await expect(items).toHaveCount(6)
+    const sent = recordRequests(page)
+    const button = (name: string) =>
+      pane(page, lang).getByRole('button', { name, exact: true })
+    const move = (kind: 'up' | 'down', number: number) =>
+      button(
+        text.items.move[`${kind}For`].replace(
+          '{{title}}',
+          text.items.matching.pairName.replace('{{number}}', String(number)),
+        ),
+      )
+
+    // when the teacher tabs from the Title field
+    await title.focus()
+    const tab = tabKey(browserName)
+    const order: Locator[] = [title]
+    for (const number of [1, 2, 3]) {
+      order.push(
+        side(page, number, 'left', lang),
+        side(page, number, 'right', lang),
+      )
+      if (number > 1) order.push(move('up', number))
+      if (number < 3) order.push(move('down', number))
+      order.push(removeButtons(page, lang).nth(number - 1))
+    }
+    order.push(
+      addButton(page, lang),
+      saveButton(page, lang),
+      button(text.items.editor.discard),
+    )
+    for (const index of [0, 1, 2, 3, 4, 5]) order.push(items.nth(index))
+
+    // then the order is the rows, "Add pair", "Save", "Discard", then the items of the first
+    // list and the items of the second, one tab stop each
+    for (const next of order.slice(1)) {
+      await page.keyboard.press(tab)
+      await expect(next).toBeFocused()
+    }
+
+    // and that is the visual order, stacked or side by side
+    const boxes = await Promise.all(
+      [0, 1, 2, 3, 4, 5].map((index) => items.nth(index).boundingBox()),
+    )
+    for (const index of [1, 2, 4, 5])
+      expect(boxes[index]!.y).toBeGreaterThan(boxes[index - 1]!.y)
+    if (run.desktop) {
+      expect(boxes[3]!.y).toBeCloseTo(boxes[0]!.y, 0)
+      expect(boxes[3]!.x).toBeGreaterThan(boxes[0]!.x + boxes[0]!.width)
+    } else {
+      expect(boxes[3]!.y).toBeGreaterThan(boxes[2]!.y)
+      expect(boxes[3]!.x).toBeCloseTo(boxes[0]!.x, 0)
+    }
+
+    // and Enter on one item and Space on another act as presses, with no key handler of the
+    // page: a recorder at the window sees each key arrive and none of them prevented
+    const first = items.nth(0)
+    const second = items.nth(3)
+    const rightText = (await second.textContent())!.trim()
+    const leftText = 'apple'
+    await expect(first).toHaveText(leftText)
+    const selected = text.items.matching.view.selected.replace(
+      '{{text}}',
+      leftText,
+    )
+    const paired = text.items.matching.view.paired
+      .replace('{{number}}', '1')
+      .replace('{{left}}', leftText)
+      .replace('{{right}}', rightText)
+    await page.evaluate(() => {
+      const seen: { key: string; prevented: boolean }[] = []
+      ;(window as unknown as { seenKeys: typeof seen }).seenKeys = seen
+      window.addEventListener('keydown', (e) =>
+        seen.push({ key: e.key, prevented: e.defaultPrevented }),
+      )
+      const status = document.querySelector('[role="status"]')!
+      const texts: string[] = []
+      ;(window as unknown as { announced: typeof texts }).announced = texts
+      new MutationObserver(() => texts.push(status.textContent ?? '')).observe(
+        status,
+        { childList: true, characterData: true, subtree: true },
+      )
+    })
+    await first.focus()
+    await page.keyboard.press('Enter')
+    await expect(first).toHaveAttribute('aria-pressed', 'true')
+    await expect(statusOf(view)).toHaveText(selected)
+    // Escape does nothing of the page's: the pick, the editor and the focus stay, no request
+    await page.keyboard.press('Escape')
+    await expect(first).toHaveAttribute('aria-pressed', 'true')
+    await expect(first).toBeFocused()
+    await second.focus()
+    await page.keyboard.press('Space')
+    await expect(pairedItem(view, leftText, 1, lang)).toBeVisible()
+    await expect(pairedItem(view, rightText, 1, lang)).toBeVisible()
+    await expect(statusOf(view)).toHaveText(paired)
+    await page.keyboard.press('Escape')
+    const seen = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            seenKeys: { key: string; prevented: boolean }[]
+          }
+        ).seenKeys,
+    )
+    expect(seen.map((entry) => entry.key)).toEqual([
+      'Enter',
+      'Escape',
+      ' ',
+      'Escape',
+    ])
+    expect(seen.filter((entry) => entry.prevented)).toEqual([])
+    await settle(page)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(sent.map((request) => request.url())).toEqual([])
+    await expect(page).toHaveURL(new RegExp(`\\?item=${item.id}$`))
+    await expect(title).toHaveValue('Words')
+    await expect(
+      pane(page, lang).getByText(text.items.editor.note.unsaved, {
+        exact: true,
+      }),
+    ).toBeVisible()
+    await expect(rowsOf(page, lang)).toHaveCount(3)
+    await expect(second).toBeFocused()
+
+    // and the View has exactly one visually hidden polite live region, inside it and outside
+    // the lists, and each message was announced once
+    const regions = view.locator('[role="status"], [role="alert"], [aria-live]')
+    await expect(regions).toHaveCount(1)
+    await expect(regions).toHaveAttribute('role', 'status')
+    expect(
+      await regions.evaluate((el) => ({
+        inLists: el.closest('ul') !== null,
+        width: el.getBoundingClientRect().width,
+        height: el.getBoundingClientRect().height,
+      })),
+    ).toMatchObject({ inLists: false, width: 1, height: 1 })
+    const announced = await page.evaluate(
+      () => (window as unknown as { announced: string[] }).announced,
+    )
+    expect(announced.filter((entry) => entry !== '')).toEqual([
+      selected,
+      paired,
+    ])
+  })
+}
+
+const rowRuns = [
+  {
+    lang: 'en' as const,
+    short: 'Match',
+    pair: {
+      left: 'apple',
+      right:
+        'a fruit that grows on trees in orchards and gardens all over the temperate world',
+    },
+    theory: 'Hello, my name is Anna.',
+    heading: 'Matching',
+  },
+  {
+    lang: 'ru' as const,
+    short: 'Пары',
+    pair: {
+      left: 'яблоко',
+      right: 'плод яблони, который растёт в садах и огородах по всей стране',
+    },
+    theory: 'Привет, меня зовут Анна.',
+    heading: 'Соответствие',
+  },
+]
+
+for (const run of rowRuns) {
+  test(`[web-item-matching/R4-S4] The row shows the icon, the short name and the wrapped pair, the picker the group (${run.lang})`, async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    const text = copy(run.lang).items
+    const shown = `${run.pair.left} - ${run.pair.right}`
+    // given a part with a theory item and a matching item
+    const lesson = await setup(page, playwright, baseURL, run.lang)
+    await post(page, lesson.itemsPath, {
+      type: 'theory',
+      payload: { text: run.theory },
+    })
+    const item = await post(page, lesson.itemsPath, {
+      type: 'matching',
+      payload: { pairs: [run.pair, { left: 'dog', right: 'собака' }] },
+    })
+
+    // when the teacher opens the lesson page, the picker shows the group, and the row is chosen
+    await lesson.open()
+    await page.getByRole('button', { name: text.add }).first().click()
+    const picker = page.getByRole('list', { name: text.picker.label })
+    const group = picker
+      .locator(':scope > *')
+      .filter({ hasText: text.groups.orderMatch })
+    await expect(group).toHaveCount(1)
+    await expect(
+      group.getByText(text.groups.orderMatch, { exact: true }),
+    ).toBeVisible()
+    await expect(group.getByRole('button')).toHaveCount(1)
+    await expect(
+      group.getByRole('button', {
+        name: new RegExp(`^${text.types.matching.full}`),
+      }),
+    ).toBeVisible()
+    await lesson.open()
+    const row = outline(page, run.lang).getByRole('button', {
+      name: `${run.short}, ${shown}`,
+      exact: true,
+    })
+    await expect(row).toBeVisible()
+
+    // then the row has the icon, the short name which fits its column without a break, and the
+    // text wrapped on as many lines as it needs and never clamped
+    const measured = await row.evaluate((el) => {
+      const [icon, type, textBox] = [...el.children] as HTMLElement[]
+      const line = parseFloat(getComputedStyle(textBox).lineHeight)
+      const range = document.createRange()
+      range.selectNodeContents(type)
+      const probe = document.createElement('span')
+      probe.style.width = 'var(--type-label-width)'
+      el.append(probe)
+      const column = probe.getBoundingClientRect().width
+      probe.remove()
+      return {
+        icon: icon.querySelector('svg') !== null,
+        short: type.textContent,
+        lines: new Set(
+          [...range.getClientRects()].map((r) => Math.round(r.top)),
+        ).size,
+        typeFits: type.scrollWidth <= type.getBoundingClientRect().width + 0.5,
+        typeWidth: type.getBoundingClientRect().width,
+        column,
+        text: textBox.textContent,
+        textLines: textBox.getBoundingClientRect().height / line,
+        clamp: getComputedStyle(textBox).webkitLineClamp,
+        clipped: textBox.scrollHeight - textBox.clientHeight,
+        rowClipped: el.scrollWidth - el.clientWidth,
+      }
+    })
+    expect(measured.icon).toBe(true)
+    expect(measured.short).toBe(run.short)
+    expect(measured.lines).toBe(1)
+    expect(measured.typeFits).toBe(true)
+    expect(measured.typeWidth).toBeCloseTo(measured.column, 0)
+    expect(measured.text).toBe(shown)
+    expect(measured.textLines).toBeGreaterThan(phone ? 2.5 : 1.5)
+    expect(['none', '']).toContain(measured.clamp)
+    expect(measured.clipped).toBeLessThanOrEqual(0)
+    expect(measured.rowClipped).toBeLessThanOrEqual(0)
+
+    // and the page has no side scroll, the chosen row is marked as the others are, and the
+    // editor heading is the full name
+    await noSideScroll(page)
+    await row.click()
+    await expect(page).toHaveURL(new RegExp(`\\?item=${item.id}$`))
+    if (!phone) {
+      await expect(row).toHaveAttribute('aria-current', 'true')
+      await expect(
+        outline(page, run.lang).getByRole('button').first(),
+      ).not.toHaveAttribute('aria-current', /.*/)
+    }
+    await expect(
+      pane(page, run.lang).getByRole('heading', {
+        level: 2,
+        name: run.heading,
+      }),
+    ).toBeVisible()
+    await noSideScroll(page)
+  })
+}
+
+test('[web-item-matching/R4-S5] The lesson preview page shows the lists and sends nothing', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given a lesson with a matching item of three pairs and a title, a theory item, a log of
+  // every request
+  const lesson = await setup(page, playwright, baseURL)
+  await post(page, lesson.itemsPath, {
+    type: 'theory',
+    payload: { text: 'Say hello.' },
+  })
+  await post(page, lesson.itemsPath, {
+    type: 'matching',
+    title: 'Match the words',
+    payload: { pairs: threePairs },
+  })
+
+  // when the page is shown and the teacher makes two pairs and undoes one
+  await page.goto(`${lesson.url}/preview`)
+  const view = viewIn(page)
+  const items = itemsOf(view)
+  await expect(items).toHaveCount(6)
+  await settle(page)
+  const sent = recordRequests(page)
+
+  // then the item shows its title and the instruction line, the lists in the reading column,
+  // the left items in the stored order
+  await expect(
+    page.getByRole('heading', { name: 'Match the words' }),
+  ).toBeVisible()
+  await expect(view.getByText(en.items.matching.view.hint)).toBeVisible()
+  await expect(
+    view.getByRole('heading', { level: 4, name: 'Items', exact: true }),
+  ).toBeVisible()
+  await expect(
+    view.getByRole('heading', { level: 4, name: 'Matches', exact: true }),
+  ).toBeVisible()
+  expect(
+    await Promise.all([0, 1, 2].map((i) => items.nth(i).textContent())),
+  ).toEqual(stored.lefts)
+  const rightTexts = await Promise.all(
+    [3, 4, 5].map((i) => items.nth(i).textContent()),
+  )
+  expect([...rightTexts].sort()).toEqual([...stored.rights].sort())
+  expect(rightTexts).not.toEqual(stored.rights)
+  const layout = await layoutOf(view)
+  if (phone) {
+    expect(layout.lists[1].top).toBeGreaterThanOrEqual(layout.lists[0].bottom)
+  } else {
+    expect(layout.lists[1].left).toBeGreaterThan(layout.lists[0].right)
+    expect(layout.view.width).toBeLessThanOrEqual(
+      parseFloat(await resolved(page, 'width', 'var(--reading-width)')) + 0.5,
+    )
+  }
+
+  // and nothing tells which right belongs to which left before a press
+  const hints = await view.evaluate((root) => {
+    const all = [root, ...root.querySelectorAll('*')]
+    const names = new Set<string>()
+    for (const el of all)
+      for (const attr of el.getAttributeNames())
+        if (!el.matches('h4, ul, [role="status"]')) names.add(attr)
+    return {
+      names: [...names].sort(),
+      data: all.some((el) =>
+        el.getAttributeNames().some((name) => name.startsWith('data-')),
+      ),
+    }
+  })
+  expect(hints.data).toBe(false)
+  expect(hints.names).toEqual(['aria-pressed', 'class', 'lang', 'type'])
+
+  // and the presses make two pairs and undo one, announced by the hidden status only, with
+  // the badges of the pairs
+  const rightOf = (right: string) => items.filter({ hasText: right })
+  await items.nth(0).click()
+  await rightOf('яблоко').click()
+  await expect(statusOf(view)).toHaveText('Pair 1: apple and яблоко.')
+  await items.filter({ hasText: /^dog$/ }).click()
+  await rightOf('собака').click()
+  await expect(statusOf(view)).toHaveText('Pair 2: dog and собака.')
+  await pairedItem(view, 'dog', 2).click()
+  await expect(statusOf(view)).toHaveText('Pair 2 removed.')
+  await expect(view.locator('[aria-hidden="true"]')).toHaveText(['1', '1'])
+  await expect(pairedItem(view, 'apple', 1)).toBeVisible()
+  await expect(pairedItem(view, 'яблоко', 1)).toBeVisible()
+  await expect(
+    view.getByRole('button', { name: 'dog', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'false')
+
+  // and no request was sent, nothing else is announced, there is no form and no other button
+  // of the item, and the DOM still holds no `data-*` attribute
+  await settle(page)
+  expect(sent.map((request) => request.url())).toEqual([])
+  expect(await page.locator('[aria-live]:not(:empty)').count()).toBe(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  // the one status of the page besides the View's is the page's own static preview banner
+  await expect(page.locator('[role="status"]:not(:empty)')).toHaveCount(2)
+  await expect(
+    page
+      .locator('[role="status"]')
+      .filter({ hasText: en.lessonPreview.notice }),
+  ).toHaveCount(1)
+  await expect(view.locator('[role="status"]')).toHaveCount(1)
+  await expect(page.locator('form')).toHaveCount(0)
+  const around = await view.evaluate((root) => ({
+    buttons: root.parentElement!.querySelectorAll('button').length,
+    anyData: [...root.parentElement!.querySelectorAll('*')].some((el) =>
+      el.getAttributeNames().some((name) => name.startsWith('data-')),
+    ),
+  }))
+  expect(around).toEqual({ buttons: 6, anyData: false })
+  await noSideScroll(page)
 })
