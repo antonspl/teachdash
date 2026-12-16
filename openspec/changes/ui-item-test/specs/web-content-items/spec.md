@@ -197,7 +197,8 @@ The client SHALL keep a registry of item types, one entry per type with `code`, 
 - **GIVEN** the picker rendered with a test registry of two entries, "Stub A" and "Stub B" in that order, whose codes are in no catalogue group, each with an icon, a full name and a description (a component test), and in a second run the application's registry
 - **WHEN** the teacher opens the picker, and in the first run picks "Stub B"
 - **THEN** the first run shows two entries in the registry's order under no group label (R7-S17), each with its icon, its full name and its description, and the pick sends one `POST` whose `type` is the entry's `code` and whose `payload` is the entry's `initialPayload(lang)` called with the content language (R1-S22)
-- **AND** in the second run the picker holds the group "Material" with the entry "Theory", the group "Gaps" with the entries "Gap fill" and "List choice", the group "Questions" with the entry "Multiple choice" and the group "Order and match" with the entry "Matching", as web-content-items/R2-S2 says
+- **AND** in the second run the picker holds the group "Material" with the entry "Theory", the group "Gaps" with the entries "Gap fill" and "List choice", the group "Questions" with the entry "Multiple choice" and the group "Order and match" with the entry "Matching", as web-content-items/R2-S2 says, the picker taking its order from the catalogue
+- **AND** in the second run the registry holds exactly the entries Theory, gap fill, List choice, Matching and Multiple choice (codes `theory`, `gap-fill`, `dropdown`, `matching`, `test`, in that order), and no other
 
 #### Scenario: web-content-items/R7-S2 A row takes its icon, short name and outline text from the entry
 - **GIVEN** a part holding an item of the type `stub`, with a test registry entry `stub` whose icon is the Theory type icon, whose short name is "Stub" and whose `outlineText` returns "3 gaps" for the item's payload (a component test), and a theory item whose text is "\n\nFirst line\nSecond line"
@@ -352,9 +353,9 @@ The client SHALL keep one catalogue of the 19 item types in the picker's order, 
 
 #### Scenario: web-content-items/R12-S6 The registry entries take their parts from the catalogue
 - **GIVEN** the application's registry (a unit test), the UI language `en` and in a second run `ru`
-- **WHEN** the entries of `theory`, `gap-fill`, `dropdown`, `test` and `matching` are read
-- **THEN** each entry's name keys, description key and icon are the catalogue's for its code, so the full name, short name and description are the texts of R12-S3 and R12-S4 ("Theory", "Theory", "Explanation or text to read."; "Gap fill", "Gaps", "The student types the missing words."; "List choice", "List", "The student picks the word for each gap from a list."; "Multiple choice", "Test", "Questions with one or more right options."; "Matching", "Match", "The student matches left and right items.")
-- **AND** the keys of Theory and Gap fill stay `items.types.theory.*` and `items.types.gapFill.*`, those of the list choice are `items.types.dropdown.*`, those of the multiple choice are `items.types.test.*` and those of the matching are `items.types.matching.*`
+- **WHEN** the entries of `theory`, `gap-fill`, `dropdown`, `matching` and `test` are read
+- **THEN** each entry's name keys, description key and icon are the catalogue's for its code, so the full name, short name and description are the texts of R12-S3 and R12-S4 ("Theory", "Theory", "Explanation or text to read."; "Gap fill", "Gaps", "The student types the missing words."; "List choice", "List", "The student picks the word for each gap from a list."; "Matching", "Match", "The student matches left and right items."; "Multiple choice", "Test", "Questions with one or more right options.")
+- **AND** the keys of Theory and Gap fill stay `items.types.theory.*` and `items.types.gapFill.*`, those of the list choice are `items.types.dropdown.*`, those of the matching are `items.types.matching.*` and those of the multiple choice are `items.types.test.*`
 
 #### Scenario: web-content-items/R12-S7 The picker shows the group names in both languages
 - **GIVEN** the picker with an entry for a type of each of the five groups (a component test), in an English UI and in a second run in Russian
@@ -373,7 +374,7 @@ The client SHALL keep one catalogue of the 19 item types in the picker's order, 
 - **WHEN** the teacher opens the picker
 - **THEN** the first run shows "Material" with "Theory" and "Gaps" with "Gap fill"
 - **AND** the second run shows "Video" in "Material" after "Theory", with its catalogue description, its icon and no other change: no group, label, string or order was edited for it
-- **AND** the application's registry holds the entries of `theory`, `gap-fill`, `dropdown`, `test` and `matching` only, so no test entry reaches the production picker
+- **AND** the application's registry holds the entries of `theory`, `gap-fill`, `dropdown`, `matching` and `test` only, in that order, so no test entry reaches the production picker
 
 ### Requirement: R13 Short names, full names and group labels fit at 360 px and wider in both languages
 
@@ -402,7 +403,7 @@ Every type's short name SHALL fit on one line in the type column of an outline r
 #### Scenario: web-content-items/R13-S4 The test-only setup does not reach production
 - **GIVEN** the production registry, the sources under `frontend/src` and the built application (`frontend/dist` after `npm run build`)
 - **WHEN** the registry's codes are listed, the imports of `frontend/src` are read and `dist` is searched for the marker string of the fixture registry
-- **THEN** the codes are `theory`, `gap-fill`, `dropdown`, `test` and `matching` only, and no file under `frontend/src` imports from `frontend/e2e/` (a unit test)
+- **THEN** the codes are `theory`, `gap-fill`, `dropdown`, `matching` and `test` only, and no file under `frontend/src` imports from `frontend/e2e/` (a unit test)
 - **AND** the search of `dist` finds no marker (a grep step run after the build), so the fixtures that register the other 14 types, which live under `frontend/e2e/`, are not part of the application bundle
 
 #### Scenario: web-content-items/R13-S5 Every full name wraps in the editor head
