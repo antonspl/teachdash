@@ -10,7 +10,7 @@
 
 #### Scenario: accounts/R31-S2 A successful change resets the user counter
 - **GIVEN** a password change user limit of 2 failed checks per 15 minutes, a high IP limit, and a logged-in teacher
-- **WHEN** the teacher changes the password with a wrong current password, then with the correct one, then twice with a wrong current password, and then with the correct one
+- **WHEN** the teacher changes the password with a wrong current password, then with the correct current password (204; the password is now the new one and the client keeps the new session cookie), then twice with a wrong current password (the new password is the current one), and then with the new password as the correct current password
 - **THEN** the responses are 400, 204, 400 and 400, and then 429 with code `RATE_LIMITED`
 
 #### Scenario: accounts/R31-S3 A rejected request does not count against the user
@@ -18,10 +18,10 @@
 - **WHEN** the teacher sends a change without a CSRF token, then one with a new password that is too short, then one with a wrong current password, and then one with the correct current password
 - **THEN** the responses are 403, 400 with a field error for `newPassword`, 400 with code `WRONG_PASSWORD`, and 204
 
-#### Scenario: accounts/R31-S4 A change from an outdated session does not count
-- **GIVEN** a password change user limit of 1 failed check per 15 minutes, a high IP limit, and a teacher whose session version was raised after the session's check, so the change holds an older version
-- **WHEN** the change runs with the correct current password and that older version, and then a change with a wrong current password and a current session runs, and then one with the correct current password
-- **THEN** the responses are 401, 400 with code `WRONG_PASSWORD`, and 429 with code `RATE_LIMITED`
+#### Scenario: accounts/R31-S4 A change with an outdated session version gives the slot back
+- **GIVEN** a password change user limit of 1 failed check per 15 minutes, a high IP limit, and a teacher whose session version was raised after the session's check (the test calls `AccountService.changePassword` directly, because over HTTP the session filter rejects such a request before the service)
+- **WHEN** `changePassword` runs with the correct current password and the older session version, then with a wrong current password and the current version, and then with the correct current password and the current version
+- **THEN** the first call fails with 401 and leaves the user counter unchanged, the second fails with 400 `WRONG_PASSWORD` (so the slot of the first was released), and the third fails with 429 `RATE_LIMITED`
 
 #### Scenario: accounts/R31-S5 The user limit does not affect another user
 - **GIVEN** a password change user limit of 2 failed checks per 15 minutes, a high IP limit, and two logged-in teachers, the first of whom has used up the limit
@@ -83,6 +83,11 @@
 - **WHEN** 20 changes with a wrong current password are sent in parallel
 - **THEN** exactly 3 responses are 400 with code `WRONG_PASSWORD` and exactly 17 are 429 with code `RATE_LIMITED`
 
+#### Scenario: accounts/R31-S17 The user limit resets after the window
+- **GIVEN** a password change user limit of 2 failed checks per 15 minutes, a high IP limit, a logged-in teacher, and two failed checks
+- **WHEN** the teacher changes the password with the correct current password before the window ends, then 15 minutes pass and the teacher changes it again with the correct current password
+- **THEN** the first response is 429 with code `RATE_LIMITED` and the second is 204
+
 ### Requirement: R32 Set-password-by-link is rate limited
 `POST /api/password-links` SHALL be limited per client IP key (R14) to a configurable number of attempts per window (default 30 per 10 minutes). Every attempt counts, rejected ones too. An attempt over the limit MUST get 429 `RATE_LIMITED` with `Retry-After` in whole seconds, before CSRF and validation, and change nothing: the link stays unused. A full key store lets a new key through uncounted. Other IP keys and endpoints are unaffected.
 
@@ -119,7 +124,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: R14 Login is rate limited per client IP
-`POST /api/auth/login` SHALL be limited per client IP key, 30 attempts per 10 minutes by default. The key is the IPv4 address or the IPv6 /64 prefix, for every IP limiter; a zone id is dropped, an unparsable address keyed raw. Every attempt counts, rejected ones too. An attempt over the limit MUST get 429 `RATE_LIMITED` with `Retry-After` in whole seconds, before CSRF, validation and any password check, and start no session. A full key store lets a new key through uncounted.
+`POST /api/auth/login` SHALL be limited per client IP key, 30 attempts per 10 minutes by default. The key is the IPv4 address (also IPv4-mapped IPv6) or the IPv6 /64 prefix, for every IP limiter; a zone id is dropped, an unparsable one keyed raw. Every attempt counts, rejected ones too. An attempt over the limit MUST get 429 `RATE_LIMITED` with `Retry-After` in whole seconds, before CSRF, validation and any password check, and start no session. A full key store lets a new key through uncounted.
 
 #### Scenario: accounts/R14-S1 Attempt over the limit is rejected
 - **GIVEN** a login IP limit of 2 attempts per 10 minutes and an active teacher with a password

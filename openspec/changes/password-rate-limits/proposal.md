@@ -11,7 +11,17 @@ Decided by the main agent on the engineer's delegation (unattended run):
 - D3 The per-user limit lives in `AccountService.changePassword`, keyed by user id, before the bcrypt check. A slot is reserved atomically before the check, kept on 400 `WRONG_PASSWORD`, all counters reset on success, and the slot is released on any other outcome (including 401 for a stale session version after a correct password). The store is bounded by `teachdash.rate-limit.max-keys` with the eviction rule of R15 (the soonest-ending entry below its limit first). Over the limit: 429 `RATE_LIMITED` with `Retry-After`, nothing changes.
 - D4 Size: only ADDED requirements count (workflow); R31 and R32 are 2, within the backend limit of 3. The issue's size note (one over, accepted) is answered by this rule; R14 and R15 are MODIFIED and do not count.
 - D5 Shortening R14 and R15 below 500 characters changes no behaviour. Detail moves into the existing scenarios or into design.md (the normalisation of the email key, the atomic reserve and the release rules); the rules no scenario states stay as short sentences in the requirement (R14: the zone id and raw-string keying; R15: the eviction order). Every scenario ID and number is kept.
-- D6 Test passwords in the new tests have 8 or more code points, because PR #727 (accounts R28) raises the minimum.
+- D6 Test passwords in the new tests have 8 or more code points; main already has `@Size(min = 8)` on `@BcryptPassword`, and 8 code points stays the minimum.
+
+Spec-critic round 1 decisions (main agent, unattended delegation):
+
+- D7 (F1) The release rule of D3 stays; R31-S4 becomes a service-level scenario (`AccountService.changePassword` with the correct password and an older session version: 401, slot released, user counter unchanged), because the session filter makes it unreachable over HTTP.
+- D8 (F2) R14 text keeps "also IPv4-mapped IPv6" as a key rule.
+- D9 (F3) R31-S17 added: the user counter resets after the window.
+- D10 (F4) `Locale.ROOT` normalisation and the `ACCOUNT_DEACTIVATED` give-back do not fit R15 under 500 characters; they stay in R15-S6 and R15-S7 and in design 5; behaviour is unchanged.
+- D11 (F5) The filter's full-store warning names the path, not "Login" (task 3.1, design 9).
+- D12 (F6) R31-S2 is reworded (which password and which session in each step).
+- D13 (F7) D6 rationale corrected.
 
 ## Research
 
