@@ -15,7 +15,8 @@ import { settle } from './layout'
 // flow, the layout of the option rows, the limits the client does not check, the sticky
 // footer. A run is 1280 CSS px wide on desktop-chromium and 360 on the two phone projects; a
 // test that is for one kind says so in its first line. Keys are used only where a scenario
-// asks for them (R1-S6) and only Tab, ArrowDown and Enter, which behave alike on Linux.
+// asks for them (R1-S6, R3-S7): Tab, Shift+Tab, ArrowDown, Space, Enter and Escape, on native
+// radios, checkboxes and buttons, which behave alike on Linux.
 
 let phone = false
 // eslint-disable-next-line no-empty-pattern
@@ -742,6 +743,9 @@ for (const run of layoutRuns) {
       })
       if (number === 1) {
         const clearBox = await rectOf(clear)
+        // a word button is at least a control high on touch, like the others
+        if (coarse)
+          expect(clearBox.height).toBeGreaterThanOrEqual(space.control - 0.5)
         // side by side, or wrapped under "Add option" a line gap away
         if (Math.abs(centreY(clearBox) - centreY(add)) < 2)
           near(clearBox.x - right(add), space.button)
@@ -822,6 +826,42 @@ for (const run of layoutRuns) {
     })
     await expect(several).not.toBeChecked()
 
+    // with messages shown (a blank input, and a repeat of "run") the mark and Remove stay on
+    // the line of their input, not of the input with its message under it
+    await optionInput(page, 1, 3, lang).fill('')
+    await optionInput(page, 1, 2, lang).fill('run')
+    await saveButton(page, lang).click()
+    await expectMessage(
+      optionInput(page, 1, 3, lang),
+      text.errors.option.REQUIRED,
+    )
+    await expect(optionInput(page, 1, 2, lang)).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    )
+    await settle(page)
+    for (const at of [1, 2, 3]) {
+      const row = blockOf(page, 1, lang)
+        .locator('ul > li')
+        .nth(at - 1)
+      const [labelBox, inputBox, removeBox, rowBox] = await Promise.all(
+        [
+          markOf(page, 1, at, lang).locator('xpath=..'),
+          optionInput(page, 1, at, lang),
+          row.getByRole('button'),
+          row,
+        ].map((each) => rectOf(each)),
+      )
+      near(centreY(labelBox), centreY(inputBox))
+      near(centreY(removeBox), centreY(inputBox))
+      expect(rowBox.height).toBeGreaterThanOrEqual(inputBox.height - 1)
+    }
+    const messageRow = blockOf(page, 1, lang).locator('ul > li').nth(2)
+    expect(
+      (await rectOf(messageRow)).height,
+      'the row with a message is taller than its input',
+    ).toBeGreaterThan(space.control + 4)
+
     await noSideScroll(page)
   })
 }
@@ -852,6 +892,11 @@ test('[web-item-test/R1-S6] A radio group is one Tab stop and ArrowDown moves th
           text: 'Two',
           multiple: false,
           options: [option('red'), option('table'), option('blue', true)],
+        },
+        {
+          text: 'Three',
+          multiple: true,
+          options: [option('red', true), option('table'), option('blue', true)],
         },
       ],
     },
@@ -896,6 +941,18 @@ test('[web-item-test/R1-S6] A radio group is one Tab stop and ArrowDown moves th
   await expect(markOf(page, 2, 3)).toBeFocused()
   await page.keyboard.press(tab)
   await expect(optionInput(page, 2, 3)).toBeFocused()
+
+  // and a checkbox mark is one Tab stop of its own: after Remove of option 1 the next stop is
+  // the mark of option 2, then its input
+  await blockOf(page, 3).locator('ul > li').first().getByRole('button').focus()
+  await page.keyboard.press(tab)
+  await expect(markOf(page, 3, 2)).toBeFocused()
+  await expect(markOf(page, 3, 2)).toHaveAttribute('type', 'checkbox')
+  await page.keyboard.press(tab)
+  await expect(optionInput(page, 3, 2)).toBeFocused()
+  await page.keyboard.press(tab)
+  await page.keyboard.press(tab)
+  await expect(markOf(page, 3, 3)).toBeFocused()
 
   // and ArrowDown on the first radio of question 1 moves the mark to option 2, with one change
   await markOf(page, 1, 1).focus()
