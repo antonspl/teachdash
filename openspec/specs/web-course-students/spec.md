@@ -178,7 +178,7 @@ With the UI language `ru` the section, both dialogs and their messages SHALL sho
 
 ### Requirement: R3 Open and close lessons for one student
 
-Each student's name in the course page's Students section (R1) SHALL link to `/teacher/courses/{courseId}/students/{studentId}`, a page that lists the course's lessons for that student, each with a "Closed" badge or the visually hidden word "Open", and one word button "Open" or "Close". The page SHALL list the lessons only when the student's name is known, and a press SHALL send `PUT` or `DELETE`, one request at a time, and change the row after the 204. The scenarios give the details.
+Each student's name in the course page's Students section (R1) SHALL link to `/teacher/courses/{courseId}/students/{studentId}`, a page that lists the course's lessons for that student, each with a "Closed" badge or the visually hidden word "Open", the link "Results" (R5) and one word button "Open" or "Close". The page SHALL list the lessons only when the student's name is known, and a press SHALL send `PUT` or `DELETE`, one request at a time, and change the row after the 204. The scenarios give the details.
 
 #### Scenario: web-course-students/R3-S1 The lessons of one student are listed with their access
 - **GIVEN** the course "English B1" (id `c1`) with the assigned students "Anna Smith" (id `s1`) and "Boris Ivanov", and the backend returns for `s1`, in this order, the lessons "Greetings" (position 1, closed), "At the market" (position 2, open since 2026-12-02T10:00:00Z) and "Past simple" (position 3, closed)
@@ -186,7 +186,8 @@ Each student's name in the course page's Students section (R1) SHALL link to `/t
 - **THEN** the address is `/teacher/courses/c1/students/s1`, the request is `GET /api/teacher/courses/c1/students/s1/lessons`, the one `h1` reads "Lessons for Anna Smith" and has focus, and the rail item "Courses" has `aria-current="page"`
 - **AND** a table named "Lessons of the course" has the column headers Lesson and Actions (no Access column) and the rows in the order returned; each row shows its position number in muted text before the title
 - **AND** the rows "Greetings" and "Past simple" show the badge "Closed" with the `lock` icon on the title line after the title and the button "Open" with the accessible name "Open lesson: " followed by the title; the row "At the market" shows no badge, has the visually hidden word "Open" after its title (read by a screen reader, not seen) and the button "Close" with the accessible name "Close lesson: At the market"
-- **AND** the page has no primary button, no switch or checkbox, no "Open all" or "Close all" button, no count of open lessons, and no `aria-pressed` on the row buttons, and on this width no link back to the course is shown in the page body
+- **AND** every row also shows the link "Results" with the accessible name "Results: " followed by the title, before the button in the same actions cell (R5-S1)
+- **AND** the page has no primary button, no switch or checkbox, no "Open all" or "Close all" button, no count of open lessons, and no `aria-pressed` on the row buttons, and on this width no link back to the course is shown in the page body: the only links in the page body are the three "Results" links
 
 #### Scenario: web-course-students/R3-S2 The student's name in the Students table is a link and nothing else about the row changes
 - **GIVEN** the course page at 64rem and wider with the students "Anna Smith" (assigned 2026-12-01T10:00:00Z, browser zone UTC) and "Boris Ivanov"
@@ -196,7 +197,7 @@ Each student's name in the course page's Students section (R1) SHALL link to `/t
 - **AND** the link carries the router state `{title: "Anna Smith", courseTitle: "English B1"}`, so the target page shows the name and the course title without a lookup
 
 #### Scenario: web-course-students/R3-S3 A page opened without the link finds the name itself
-- **GIVEN** the teacher opens `/teacher/courses/c1/students/s1` directly (a pasted address or a reload, so there is no router state), the backend returns "Anna Smith" with id `s1` and "Boris Ivanov" from `GET /api/teacher/courses/c1/students`, and the lessons request answers 200
+- **GIVEN** the teacher opens `/teacher/courses/c1/students/s1` directly (a pasted address, so there is no router state), the backend returns "Anna Smith" with id `s1` and "Boris Ivanov" from `GET /api/teacher/courses/c1/students`, and the lessons request answers 200
 - **WHEN** the page loads, with the lessons request answered before the students request in one run
 - **THEN** the page requests the lessons and the course's students once each, together; until both have answered it shows the loading state of R3-S4 (the `h1` reads "Lessons", never another student's name, and no table or row button is shown); then the `h1` reads "Lessons for Anna Smith", taken from the entry whose id is `s1`, and the table is shown
 - **AND** in a second run where the students request fails with status 500 the page shows the load error of R3-S4 with "Try again" and no table, and "Try again" requests both again
@@ -261,7 +262,7 @@ Each student's name in the course page's Students section (R1) SHALL link to `/t
 - **GIVEN** the student's lessons page is open below 64rem, reached from the course page's link
 - **WHEN** the teacher presses the back button of the title bar
 - **THEN** the title bar shows the back button with the course title as its parent line, the address becomes `/teacher/courses/c1` and focus is on that page's `h1`
-- **AND** at 64rem and wider the page has no back button and no link to the course besides the not-assigned, no-lessons states, and the rail item "Courses" is current
+- **AND** at 64rem and wider the page has no back button and no link to the course besides the not-assigned, no-lessons states (the only links in the page body are the "Results" links of the rows), and the rail item "Courses" is current
 
 #### Scenario: web-course-students/R3-S13 The session ends during a request
 - **GIVEN** a logged-in teacher on the student's lessons page, in one run with the lessons request answered with 401 and in a second run with the `PUT` of a row answered with 401
@@ -287,14 +288,14 @@ With the UI language `ru` the page and its messages SHALL show Russian text that
 #### Scenario: web-course-students/R4-S2 The page fits a phone in both languages
 - **GIVEN** the UI language is `en` in one run and `ru` in another, at 360 CSS px, with a student whose name is 60 Cyrillic letters without spaces and a lesson whose title is 60 Cyrillic letters without spaces, and the course page's Students table holding that student
 - **WHEN** the teacher opens the course page, follows the student's name link, opens a lesson and closes it, and sees the load error, the empty state and the not-assigned state
-- **THEN** in every case the page has no horizontal scroll, the long name wraps and is never truncated in the Students table, in the `h1`, in the title bar and in the status line, and the long lesson title wraps in its row and in the pending status and the status and in the button's accessible name
-- **AND** each row is a block: the title with its position number and, when closed, the badge after the title (wrapping under it when narrow), and the word button on its own line, and a long pending status wraps instead of widening the page
+- **THEN** in every case the page has no horizontal scroll, the long name wraps and is never truncated in the Students table, in the `h1`, in the title bar and in the status line, and the long lesson title wraps in its row and in the pending status and the status and in the accessible names of the link and of the button
+- **AND** each row is a block: the title with its position number and, when closed, the badge after the title (wrapping under it when narrow), and, on their own line, the link "Results" and the word button (wrapping under each other only when the line is too narrow), and a long pending status wraps instead of widening the page
 - **AND** the last row is not hidden by the fixed tab bar
 
 #### Scenario: web-course-students/R4-S3 Keyboard order and focus
 - **GIVEN** the student's lessons page with three lessons, at 64rem and wider, and in a second run below 64rem
 - **WHEN** the teacher tabs from the top of the page and presses Enter or Space on a row button
-- **THEN** the order is the page controls of the app frame, then the row buttons from the first row to the last, then the tab bar below 64rem; each button shows the `:focus-visible` outline and is reached by Tab only once, also while another request runs (the buttons are `aria-disabled`, not natively disabled)
+- **THEN** the order is the page controls of the app frame, then, for each row from the first to the last, the link "Results" and the row button, then the tab bar below 64rem; each link and button shows the `:focus-visible` outline and is reached by Tab only once, also while another request runs (the buttons are `aria-disabled`, not natively disabled; the links never are)
 - **AND** pressing Enter or Space on "Open" or "Close" starts one request, and after the answer focus is on the same row's button, so the teacher can press again with the keyboard
 - **AND** after the link on the course page is activated by Enter, focus is on the `h1` of the new page
 
@@ -302,3 +303,169 @@ With the UI language `ru` the page and its messages SHALL show Russian text that
 - **GIVEN** the student's lessons page with lessons, a status line and an error banner, at 200% browser zoom
 - **WHEN** the teacher uses the page and the Students table's links
 - **THEN** the page has no horizontal scroll and no control or text is clipped
+
+### Requirement: R5 The Results link and the results page of one student's lesson
+
+Each row of the student's lessons page (R3) SHALL hold a link "Results" to `/teacher/courses/{courseId}/students/{studentId}/lessons/{lessonId}`, a page for teachers only that reads `GET /api/teacher/courses/{courseId}/students/{studentId}/lessons/{lessonId}/answers` and shows the answered items (R6). The heading and the back link take the lesson title and the student's name from the router state only. The scenarios give the states, access, languages, phones, keyboard and the whole flow.
+
+#### Scenario: web-course-students/R5-S1 Every row has the link "Results" before its button
+- **GIVEN** (Playwright against the real backend; a Vitest test of `StudentLessonsPage` with a memory router and a held `PUT` for the router state and the last point) the course "English B1" (id `c1`), the UI language `en`, 64rem and wider and in a second run 360 CSS px, and the student "Anna Smith" (id `s1`) with the lessons "Greetings" (closed, never opened), "At the market" (open) and "Past simple" (closed)
+- **WHEN** the teacher opens `/teacher/courses/c1/students/s1`
+- **THEN** the actions cell of each of the three rows holds, in the one row of controls and in this order, a link with the word "Results" and the accessible name "Results: Greetings", "Results: At the market" or "Results: Past simple", and then the button "Open" or "Close" of R3-S1; closed and never-opened lessons have the link too
+- **AND** the link is an `a` element with the address `/teacher/courses/c1/students/s1/lessons/` followed by the lesson's id, has no icon, the muted look (muted text colour, `--control-height` high, the text colour on hover only where the device can hover) and the global focus ring, and the button beside it keeps its muted look
+- **AND** the link carries the router state `{lessonTitle: "Greetings", studentName: "Anna Smith"}` (the lesson's own title and the student's name), the keys `lessonTitle` and `studentName` only
+- **AND** while the `PUT` or `DELETE` of a row is held, the link is not `aria-disabled` and a press on it still navigates, and the pending row's button keeps R3-S6 and R3-S8
+
+#### Scenario: web-course-students/R5-S2 Activating the link opens the results page with the names from the state
+- **GIVEN** (Playwright against the real backend) the student "Anna Smith" has answered the gap-fill item of the open lesson "Greetings" (course `c1`, student `s1`), UI language `en`, 64rem and wider
+- **WHEN** the teacher opens the student's lessons page and activates the link "Results: Greetings" by a click, and in a second run by Enter
+- **THEN** in both runs the address is `/teacher/courses/c1/students/s1/lessons/{lessonId}`, the page requests `GET /api/teacher/courses/c1/students/s1/lessons/{lessonId}/answers` once and the course once, the one `h1` reads "Results: Greetings" and has focus, and the rail item "Courses" has `aria-current="page"`
+- **AND** above the `h1` a back link reads "Back: Anna Smith" and leads to `/teacher/courses/c1/students/s1`, the page is the reading layout of the lesson pages (a white reading area with a `--reading-width` column), and no table is shown
+- **AND** the page makes no request for the student's lessons and none for the course's students
+
+#### Scenario: web-course-students/R5-S3 A modified click opens the page in a new tab
+- **GIVEN** (Playwright against the real backend, on the Chromium projects: WebKit opens no tab on a modified click) the student's lessons page of R5-S2
+- **WHEN** the teacher clicks "Results: Greetings" with Ctrl or Cmd held, and in a second run with the middle button
+- **THEN** in both runs a new tab opens with the address of R5-S2 and the page of R5-S4 (no names), and the first tab stays on the student's lessons page with its rows unchanged
+
+#### Scenario: web-course-students/R5-S4 A pasted address and a reload
+- **GIVEN** (Playwright against the real backend) the answered lesson "Greetings" of "Anna Smith" as in R5-S2, UI language `en`
+- **WHEN** the teacher opens the results address directly (a pasted address has no router state), and in a second run opens it from the link and then reloads the page
+- **THEN** in the first run the page requests the answers and the course once each, together, and no other request to `/api/teacher` is made; the `h1` reads "Results" before and after the answers arrive, never a student's name or another lesson's title, the back link reads "Back: Lessons" and leads to `/teacher/courses/c1/students/s1`, the items of R6 are shown, and below 64rem the title bar has the back button named "Back: Lessons" and the parent line "Lessons" (`lessonAccess.titleFallback`, as R3-S3 shows "Course")
+- **AND** in the second run, after the reload, the `h1` still reads "Results: Greetings" and the back link "Back: Anna Smith" (the browser keeps the history state across a reload)
+- **AND** in a Vitest test each key of the router state is read on its own: a `lessonTitle` or a `studentName` that is missing, empty or not a string is ignored and its fallback of the first run is shown, so a state with a valid `studentName` and no `lessonTitle` gives the `h1` "Results" and the back link "Back: Anna Smith", and the reverse gives "Results: Greetings" and "Back: Lessons"
+- **AND** a first load moves no focus (web-client R36-S17)
+
+#### Scenario: web-course-students/R5-S5 The answers are loading
+- **GIVEN** (Playwright with `page.route` holding the answers request) the results page opened from the link in one run and by a pasted address in a second, UI language `en`
+- **WHEN** the page loads
+- **THEN** the `h1` reads "Results: Greetings" (first run) or "Results" (second run), the back link is shown, and the body text "Loading…" is shown with no items, no "No answers yet." and no alert
+- **AND** after the held request answers the items are shown, the `h1` is unchanged, and no focus moves
+
+#### Scenario: web-course-students/R5-S6 The results cannot be loaded and the load can be retried
+- **GIVEN** (Playwright with `page.route`) the answers request fails with status 500, and in the first run the next request answers 200 with one answered item, in a second run it fails again, and in a third run it answers 404 `NOT_FOUND`
+- **WHEN** the teacher opens the results page from the link and presses "Try again"
+- **THEN** the page shows the `h1`, the back link and an alert "The results could not be loaded." with a separate secondary "Try again" button and no items
+- **AND** while the retry is pending the button is busy (`aria-disabled="true"`, not natively disabled) and keeps focus; in the first run the item is shown and focus is on the `h1`; in the second run the alert stays and focus stays on "Try again"
+- **AND** in the third run the page shows the not-found state of R5-S7 and focus is on the `h1`
+
+#### Scenario: web-course-students/R5-S7 Not found is one state for every cause
+- **GIVEN** (Playwright against the real backend) teacher A's course `c1` with the student "Anna Smith" and the lesson "Greetings", UI language `en`, and the answers request answered 404 `NOT_FOUND` in each of the first four runs: the student was unassigned after the teacher opened the student's page; the lesson was deleted; teacher B (who owns neither) opens the address of teacher A; the address has the malformed lesson id `not-a-uuid`; and in a fifth run the answers request answers 200 with one answered item and the course read answers 404 (as R6-S8 run 4)
+- **WHEN** the teacher presses "Results: Greetings" (the first two runs) or opens the address (the others)
+- **THEN** in every run the page shows the alert "These results are not available. The student may have been unassigned or the lesson removed." and the link "Go to the course" to `/teacher/courses/c1`, no items (the answered item of the fifth run is not shown) and no "No answers yet.", and the `h1` reads "Results" even when the router state holds a title, and no title or name of teacher A's data is shown to teacher B
+- **AND** when the page was reached from the link, focus is on the `h1`; on a first load (a pasted address) the app moves no focus
+
+#### Scenario: web-course-students/R5-S8 A lesson without answers
+- **GIVEN** (Playwright against the real backend) "Anna Smith" has answered nothing in the open lesson "Greetings", and in a second run in the closed lesson "Past simple" (the endpoint answers 200 `[]`), and in a third run she answered "Past simple" while it was open and the teacher then closed it (a student cannot answer a closed lesson; the answers endpoint still returns the entries, answers R9-S3)
+- **WHEN** the teacher opens the results page from the link
+- **THEN** in the first two runs the page shows the `h1`, the back link and the plain text "No answers yet." in the reading column, and the text element itself has no `role`, no icon, no control, no table and no image, and the text is not announced
+- **AND** in the third run the closed lesson's items are shown as in an open one
+
+#### Scenario: web-course-students/R5-S9 The way back
+- **GIVEN** (Playwright against the real backend) the results page opened from the link, UI language `en`, at 64rem and wider and in a second run below 64rem
+- **WHEN** the teacher presses the back link, and in the second run the back button of the title bar
+- **THEN** the address becomes `/teacher/courses/c1/students/s1`, the page shows the lessons of R3 and focus is on its `h1` "Lessons for Anna Smith"
+- **AND** below 64rem the title bar shows the back button named "Back: Anna Smith", the parent line "Anna Smith" and the `h1`, and no back link is shown in the page body
+- **AND** the back link and the back button carry no router state, so the student's page runs the lookup of R3-S3: it shows "Lessons" until the students request answers, then "Lessons for Anna Smith", and below 64rem its parent line and back button read the word "Course", not the course title
+
+#### Scenario: web-course-students/R5-S10 The session ends
+- **GIVEN** (Playwright with `page.route`) a logged-in teacher, with the answers request answered 401 in one run and the retry of R5-S6 answered 401 in a second run
+- **WHEN** the page loads or the teacher presses "Try again"
+- **THEN** in both runs the session-ended flow of web-auth R6 runs and the login page is shown
+
+#### Scenario: web-course-students/R5-S11 Only a teacher gets the page
+- **GIVEN** (Playwright against the real backend) a signed-in admin in one run, a signed-in student in a second and a signed-out visitor in a third
+- **WHEN** the person opens `/teacher/courses/c1/students/s1/lessons/l1`
+- **THEN** as for every route under `/teacher` (web-auth R2-S1 and R2-S4), the admin is sent to `/admin`, the student to `/student` and the visitor to the login page, and no answers or course request is made in any run
+
+#### Scenario: web-course-students/R5-S12 The link and the page read in Russian
+- **GIVEN** (Playwright against the real backend, and `page.route` for the load error) the UI language is `ru`, the course "Английский B1" (instruction language `ru`, no target language), the student «Анна Иванова» and the lesson «Приветствия» with an answered gap-fill item, reached from the link
+- **WHEN** the teacher opens the student's lessons page and the results page, the same page by a pasted address, the load error, the not-found state and a lesson without answers
+- **THEN** the row link reads «Результаты» with the accessible name «Результаты: Приветствия», the `h1` reads «Результаты: Приветствия» and the back link «Назад: Анна Иванова»; by a pasted address the `h1` reads «Результаты» and the back link «Назад: Уроки»
+- **AND** the loading text reads «Загрузка…», the load error «Не удалось загрузить результаты.» with «Повторить попытку», the not-found alert «Эти результаты недоступны. Возможно, ученик откреплён или урок удалён.» with the link «К курсу», and the empty text «Ответов пока нет.»
+- **AND** no text on either page is English
+
+#### Scenario: web-course-students/R5-S13 The link and the page fit a phone in both languages
+- **GIVEN** (Playwright against the real backend, and `page.route` for the error state) the UI language is `en` in one run and `ru` in another, at 360 CSS px, a student whose name is 60 Cyrillic letters without spaces and a lesson whose title is 60 Cyrillic letters without spaces, answered with long Cyrillic answers
+- **WHEN** the teacher opens the student's lessons page, follows "Results", and sees the loading, load-error, not-found and empty states
+- **THEN** in every case the page has no horizontal scroll, the long title and name wrap and are never truncated (in the row, in the `h1`, in the title bar, in the parent line and in the accessible names), and on the student's lessons page the link and the button share the row's own line and wrap under each other only when the line is too narrow
+- **AND** the last block of the results page is not hidden by the fixed tab bar
+
+#### Scenario: web-course-students/R5-S14 Keyboard order and 200% zoom
+- **GIVEN** (Playwright against the real backend) the student's lessons page with three lessons and the results page of an answered lesson, at 64rem and wider and in a second run below 64rem, and each at 200% browser zoom
+- **WHEN** the teacher tabs through the rows, presses Enter on a link "Results", and tabs through the results page
+- **THEN** on the student's lessons page the order is R4-S3's (for each row the link "Results", then the button), and Enter on a link opens the results page with focus on its `h1`
+- **AND** on the results page the order is the page controls of the app frame, then (at 64rem and wider) the back link or (below it) the back button, then the controls of the page's content in order, then the tab bar below 64rem; "Try again" of R5-S6 is reachable by keyboard
+- **AND** at 200% zoom neither page has horizontal scroll and no control or text is clipped
+
+#### Scenario: web-course-students/R5-S15 The whole flow: build, assign, open, answer, result
+- **GIVEN** (one Playwright test against the real backend, UI language `en`) a teacher who builds a course "English B1" with a lesson "Greetings" holding a gap-fill item "Cats" with the gaps ("cat", "kitty") and ("mat", "rug"), assigns the student "Anna Smith" and opens the lesson for her, and "Anna Smith" who answers ["kitty", "dog"] in the student UI
+- **WHEN** the teacher logs in, opens the course, follows the link "Anna Smith" of the Students table, and activates "Results: Greetings"
+- **THEN** the results page shows the `h1` "Results: Greetings", the `h2` "Cats", the result "Not correct", the first gap marked right with "kitty" and the second marked wrong with "dog" and "Right answer:" followed by its accepted answers (R6-S1)
+- **AND** the teacher never sees the student's form or a Send button
+
+### Requirement: R6 The result of each answered item
+
+The results page SHALL list the answered items flat, in the order the answers endpoint returns them, each as an `h2` (the snapshot title, else the type's catalogue name), the result line and, when the type's registry entry has an `AnswerResult`, that component over the entry's `project` of the snapshot payload with `answer`, `marks`, `acceptedAnswers` and the content language. An unknown type, an entry without `AnswerResult` or a failing one leaves the heading and the result line.
+
+#### Scenario: web-course-students/R6-S1 A wrong and a correct gap-fill item
+- **GIVEN** (Playwright against the real backend) the course "English B1" (instruction and target language `en`), the lesson "Greetings" with the gap-fill items "Cats" (gaps ("cat", "kitty") and ("mat", "rug")) and "Dogs" (one gap ("dog")), answered by "Anna Smith" with ["kitty", "dog"] and ["dog"], UI language `en`
+- **WHEN** the teacher opens the results page
+- **THEN** the item "Cats" is an `h2` "Cats" followed by the result line "Not correct" with its icon and the list "Result per gap" with the row "Gap 1" with the sent answer "kitty" and the hidden word "Correct", and the row "Gap 2" with "dog", the hidden word "Not correct" and the line "Right answer:" followed by the accepted answers of that gap; the sentence around the gaps is not shown
+- **AND** the item "Dogs" is an `h2` "Dogs" followed by the result line "Correct" and one row "Gap 1" with "dog" and no "Right answer:" line
+- **AND** each result line has an icon and a word (never colour alone) in the text colour of its tone, and the list of items has no form, no input and no button
+
+#### Scenario: web-course-students/R6-S2 A type with no `AnswerResult` shows the heading and the result line only
+- **GIVEN** (Playwright against the real backend) an item of the type `free-text` titled "Describe your room" created through the API and answered by the student through the API (the result is `unchecked`), in the same lesson as a gap-fill item, and a Vitest test with a stub registry holding an entry with no `AnswerResult`
+- **WHEN** the teacher opens the results page, and in the Vitest test the stub entry's item is rendered
+- **THEN** the free-text item is an `h2` "Describe your room" followed by the result line "Waiting for the teacher" and nothing else: no answer text, no "cannot be shown" line, no control
+- **AND** the item of the stub entry shows the same: the heading and the result line, with no extra element
+- **AND** the neighbouring gap-fill item is shown as in R6-S1
+
+#### Scenario: web-course-students/R6-S3 The list is flat, in the backend's order, with answered items only
+- **GIVEN** (Playwright against the real backend) the lesson "Greetings" with the part "Warm-up" holding the items "A" (answered), "B" (not answered) and the part "Practice" holding the items "C" and "D" (both answered)
+- **WHEN** the teacher opens the results page
+- **THEN** the page shows the `h2` headings "A", "C" and "D" in this order, no heading for "B", and no part title "Warm-up" or "Practice" anywhere on the page
+- **AND** the headings of the page are the `h1` and these `h2` only, with no level skipped
+
+#### Scenario: web-course-students/R6-S4 An item with no title takes the type's catalogue name
+- **GIVEN** (Playwright with `page.route` answering the answers request) entries whose `item.title` is `null` or an empty string and whose `item.type` is `voice-recording` (a registered catalogue code with no registry entry), another with an empty title and the code `free-text`, and another with the title `null` and the code `x-unknown` that is in no catalogue, UI language `en`, and a second run with `ru`
+- **WHEN** the teacher opens the results page
+- **THEN** the headings read "Voice recording", "Written answer" and "Other item", each followed by its result line only, and in `ru` «Запись голоса», «Письменный ответ» and «Другой элемент»
+- **AND** a title that is not empty is shown as it is, and no heading is empty
+
+#### Scenario: web-course-students/R6-S5 The item is shown as it was answered
+- **GIVEN** (Playwright against the real backend) "Anna Smith" has answered the gap-fill item "Cats" (gaps ("cat", "kitty")) and the teacher then edits the item to the title "Dogs" and the gap ("dog")
+- **WHEN** the teacher opens the results page
+- **THEN** the heading reads "Cats", the rows and the right answers are those of the answered item ("cat", "kitty"), and nothing says that the item has changed
+- **AND** the result line is the result of the answer as it was marked
+
+#### Scenario: web-course-students/R6-S6 The comment and the other fields of the entry are not shown
+- **GIVEN** (Playwright with `page.route` answering the answers request) an entry with `comment` "Check the spelling", `commentedAt`, `checkedAt`, `itemChanged` true and a `previous` answer set, UI language `en`
+- **WHEN** the teacher opens the results page
+- **THEN** none of those values is shown, and the list of items has no control to comment or to set a verdict
+- **AND** the heading, the result line and the `AnswerResult` rows are those of R6-S1
+
+#### Scenario: web-course-students/R6-S7 A failing item leaves its heading and result line
+- **GIVEN** (Vitest tests with a stub registry in `ItemTypesContext`, and Playwright with `page.route` for the data cases) a stub entry whose `project` throws, one whose `AnswerResult` throws, and gap-fill entries with `marks` null, with `marks` of another length than the gaps, and with an `answer` that is not a list of strings
+- **WHEN** the results page is rendered with these entries between two normal items
+- **THEN** in every case the item keeps its `h2` and its result line, shows no error text and no alert, and in the throwing and the malformed-data cases no list "Result per gap" is shown for it, and the two normal items are shown as in R6-S1
+- **AND** nothing is thrown out of the page and the page's `h1`, back link and other items are unchanged
+
+#### Scenario: web-course-students/R6-S8 The content language comes from the course
+- **GIVEN** (Playwright against the real backend, and `page.route` for the failing course read) the course "Литература 9 класс" (instruction language `ru`, no target language) with a gap-fill item answered with Cyrillic words, the UI language `en`, in one run; the course "English B1" (target language `en`) with the UI language `ru` in a second run; and in a third run the course read answers 500 and in a fourth 404
+- **WHEN** the teacher opens the results page
+- **THEN** in the first run the sent answers and the right answers carry `lang="ru"` and in the second `lang="en"` (the target language, else the instruction language), while the page's own text stays in the UI language
+- **AND** in the third run the items are shown with the UI language as the content language and no `lang` attribute of their own, with no error or alert shown for the course
+- **AND** in the fourth run (the answers request answers 200 with items) the page shows the not-found state of R5-S7 and none of the items, as in its fifth run
+
+#### Scenario: web-course-students/R6-S9 The results read in Russian
+- **GIVEN** (Playwright against the real backend) the UI language `ru`, the course «Литература 9 класс» (instruction language `ru`) and the student «Анна Иванова» with the gap-fill item «Лес» (gaps («ёлка») and («ёж»)) answered with ["ёлка", "уж"], and the free-text item «Опишите комнату» answered
+- **WHEN** the teacher opens the results page
+- **THEN** the `h2` «Лес» is followed by the result «Неверно», the list named «Результат по пропускам» with the rows «Пропуск 1» and «Пропуск 2» and, for the wrong gap, «Правильный ответ:» with «ёж», and the free-text item shows «Опишите комнату» and the result «Ждёт проверки учителем»
+- **AND** no text on the page is English
+
+#### Scenario: web-course-students/R6-S10 Many gaps and long answers fit a phone
+- **GIVEN** (Playwright against the real backend) at 360 CSS px, in `en` and in `ru`, a gap-fill item whose title is 60 letters without spaces with 25 gaps all answered wrongly with answers of 40 letters without spaces
+- **WHEN** the teacher opens the results page
+- **THEN** the heading, the sent answers and the right answers wrap and are never truncated, the page has no horizontal scroll, and the last row is not hidden by the fixed tab bar
