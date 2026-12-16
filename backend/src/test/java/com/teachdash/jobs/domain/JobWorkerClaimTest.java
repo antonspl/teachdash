@@ -217,4 +217,24 @@ class JobWorkerClaimTest extends JobTest {
 		assertEquals("running", statusOf(secondA));
 		assertEquals("done", statusOf(firstA));
 	}
+
+	@Test
+	@DisplayName("A claim made inside a caller's transaction is committed on its own and survives the rollback")
+	void claimInsideOuterTransactionSurvivesRollback() {
+		// given
+		UUID id = rows.insert(JobRows.job("echo"));
+
+		// when
+		List<ClaimedJob> claimed = transaction.execute(status -> {
+			List<ClaimedJob> result = worker.claim(1);
+			status.setRollbackOnly();
+			return result;
+		});
+
+		// then
+		assertEquals(1, claimed.size());
+		JobRows.Row row = rows.read(id);
+		assertEquals("running", row.status());
+		assertEquals(1, row.attempts());
+	}
 }
