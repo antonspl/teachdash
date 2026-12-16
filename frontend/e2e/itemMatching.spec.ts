@@ -653,6 +653,53 @@ for (const run of layoutRuns) {
   })
 }
 
+test('[web-item-matching/R1-S4] The counter is in tabular figures and a disabled Remove shows no tooltip', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given a saved item with two pairs open: both Removes are disabled
+  const lesson = await setup(page, playwright, baseURL)
+  const item = await post(page, lesson.itemsPath, {
+    type: 'matching',
+    payload: { pairs: threePairs.slice(0, 2) },
+  })
+  await lesson.open(`?item=${item.id}`)
+  await expect(rowsOf(page)).toHaveCount(2)
+  await settle(page)
+
+  // then the counter is in tabular figures
+  await expect(pane(page).getByText('Pairs: 2 of 25')).toHaveCSS(
+    'font-variant-numeric',
+    'tabular-nums',
+  )
+
+  const tipOf = (remove: Locator) =>
+    remove.locator('xpath=following-sibling::span[1]')
+
+  // when the pointer rests on a disabled Remove (a mouse only: a phone has no hover)
+  const coarse = await page.evaluate(
+    () => !window.matchMedia('(hover: hover)').matches,
+  )
+  if (!coarse) {
+    const disabled = removeButtons(page).first()
+    await expect(disabled).toBeDisabled()
+    await disabled.hover({ force: true })
+    await page.waitForTimeout(900)
+    // then no tooltip shows
+    await expect(tipOf(disabled)).toBeHidden()
+    await expect(tipOf(disabled)).not.toHaveAttribute('data-side', /.+/)
+
+    // and an enabled Remove shows its tooltip in the same run
+    await addButton(page).click()
+    await expect(rowsOf(page)).toHaveCount(3)
+    const enabled = removeButtons(page).first()
+    await expect(enabled).toBeEnabled()
+    await enabled.hover()
+    await expect(tipOf(enabled)).toBeVisible()
+  }
+})
+
 test('[web-item-matching/R1-S6] "Add pair" scrolls the new row into view clear of the sticky footer', async ({
   page,
   playwright,

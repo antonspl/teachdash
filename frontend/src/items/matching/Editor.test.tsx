@@ -454,6 +454,14 @@ test.each([
     expect(removeButtons()).toHaveLength(2)
     expect(removeButtons().every((remove) => remove.disabled)).toBe(true)
     expect(addButton().disabled).toBe(false)
+    // a disabled Remove has a tip that is never shown, on a hover or on a focus
+    for (const remove of removeButtons()) {
+      const tip = remove.nextElementSibling as HTMLElement
+      fireEvent.pointerEnter(remove)
+      fireEvent.focus(remove)
+      expect(tip.getAttribute('aria-hidden')).toBe('true')
+      expect(tip.hasAttribute('data-side')).toBe(false)
+    }
 
     // state B: three pairs
     fireEvent.click(addButton())
@@ -1089,6 +1097,56 @@ test.each([
     await waitFor(() => expect(writes()).toEqual([patch]))
     expect(listMessages()).toEqual([])
     expect(banner()).toBeNull()
+  },
+)
+
+test.each([
+  {
+    run: 'a null pair and a number',
+    pairs: [null, { left: 5, right: 'b' }] as unknown,
+    rows: [
+      ['', ''],
+      ['', 'b'],
+    ],
+    check: {
+      'payload.pairs[0].left': ['REQUIRED'],
+      'payload.pairs[0].right': ['REQUIRED'],
+      'payload.pairs[1].left': ['REQUIRED'],
+    },
+    marks: ['left 1', 'right 1', 'left 2'],
+  },
+  {
+    run: 'a string instead of the list',
+    pairs: 'x' as unknown,
+    rows: [],
+    check: { 'payload.pairs': ['REQUIRED'] },
+    marks: [],
+  },
+])(
+  '[web-item-matching/R2-S4] A stored payload of another shape opens as empty texts, emits nothing, loops never and stops the Save with the messages ($run)',
+  async ({ pairs, rows, check, marks }) => {
+    await openSaved(pairs, { [patch]: savesAs })
+    // the rows read the payload as empty texts, nothing is emitted by the mount, the item is
+    // saved and clean
+    expect(texts()).toEqual(rows)
+    expect(emitted).toEqual([])
+    expect(note().textContent).toBe(en.items.editor.note.saved)
+    expect(discardButton().disabled).toBe(true)
+
+    touch()
+    await press()
+    await waitFor(() => expect(checks).toHaveLength(1))
+    expect(writes()).toEqual([])
+    expect(checks.at(-1)).toEqual(check)
+    expect(marked()).toEqual(marks)
+    if (marks.length > 0) {
+      expect(messageOf('left', 1)).toBe(m.en.left)
+      expect(messageOf('right', 1)).toBe(m.en.right)
+      expect(messageOf('left', 2)).toBe(m.en.left)
+    } else {
+      expect(listMessages()).toEqual([m.en.tooFew])
+    }
+    expect(emitted).toEqual([])
   },
 )
 
