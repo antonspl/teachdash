@@ -226,6 +226,12 @@ public class LiveSessionRepository {
 				.update();
 	}
 
+	public void clearFocus(UUID itemId) {
+		jdbc.sql("update live_sessions set focus_item_id = null where focus_item_id = :itemId")
+				.param("itemId", itemId)
+				.update();
+	}
+
 	public boolean isParticipant(UUID sessionId, UUID studentId) {
 		return jdbc.sql(
 				"select 1 from live_session_participants where session_id = :sessionId and student_id = :studentId")
