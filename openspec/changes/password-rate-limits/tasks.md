@@ -13,7 +13,7 @@
 
 ## 3. Backend implementation
 
-- [ ] 3.1 Add `/api/me/password` and `/api/password-links` with their IP properties to `common/RateLimitFilter` (design 1), and make its "key store is full" warning name the path, not "Login" (design 9); verify the IP scenarios R31-S7 to R31-S13 and R32-S1 to R32-S6 pass
+- [x] 3.1 Add `/api/me/password` and `/api/password-links` with their IP properties to `common/RateLimitFilter` (design 1), and make its "key store is full" warning name the path, not "Login" (design 9); verify the IP scenarios R31-S7 to R31-S13 and R32-S1 to R32-S6 pass
 - [ ] 3.2 Add the per-user limiter in `accounts.domain` and use it in `AccountService.changePassword` (design 2 to 4); verify R31-S1 to R31-S6 and R31-S14 to R31-S17 pass
 - [ ] 3.3 Add the six properties to `application.properties` and the three `TEACHDASH_RATE_LIMIT_PASSWORD_*_MAX` variables to `infra/docker-compose.dev.yml` (design 6); confirm no user id, IP or password is logged (design 9)
 - [ ] 3.4 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and approved tests are unchanged
