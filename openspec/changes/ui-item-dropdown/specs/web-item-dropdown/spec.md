@@ -162,14 +162,14 @@ The `View` of `dropdown` SHALL show the projected text with a native `<select>` 
 #### Scenario: web-item-dropdown/R3-S4 A long option does not widen the page, in English and Russian, at 360 px
 - **GIVEN** a dropdown item in the preview whose gap holds the options "no" and one of 100 letters "a" picked, in a second run a Russian option of 100 letters «я» picked, at 360 CSS px and at 1100 CSS px, and in a third run 25 gaps and a text segment of 500 letters with no space at 360 CSS px (a browser test)
 - **WHEN** the preview is shown, the long option is picked, and the teacher focuses the last select
-- **THEN** the select is at least `--answer-width` wide, with its two `--space-adjacent` side margins at most as wide as its line (the box's width at 360 CSS px), at least `--control-height` high, and shows the long option on one line cut with an ellipsis (`text-overflow: ellipsis`), and the page has no horizontal scroll
+- **THEN** the select is at least `--answer-width` wide, with its two `--space-inline` side margins at most as wide as its line (the box's width at 360 CSS px), at least `--control-height` high, and shows the long option on one line cut with an ellipsis (`text-overflow: ellipsis`), and the page has no horizontal scroll
 - **AND** the select keeps its width when another option is picked (its width is that of its widest option), the long word of the third run wraps (`overflow-wrap: anywhere`), the selects wrap with the text, and the focused select is not hidden by the sticky footer or the tab bar (WCAG 2.4.11)
 - **AND** "Choose" and the other short options are shown whole in a select with short options (a select with only short options is as wide as its widest option, and no wider than the line)
 
 #### Scenario: web-item-dropdown/R3-S5 The select has the look of the other fields
 - **GIVEN** the preview of R3-S1 at 1280 CSS px (a browser test with computed styles)
 - **WHEN** a select is measured, and then hovered with a pointer and focused with the keyboard
-- **THEN** it has `--control-height` as its minimum height, a `--border-width` border in `--color-control-border`, the corner radius `--radius`, an explicit `--color-surface` background and `--color-text` text colour in the `--text-reading` size, the native arrow hidden (`appearance: none`) and the app's own chevron icon inset from the right edge by `--border-width` plus `--space-group`, and a margin of `--space-adjacent` beside the words
+- **THEN** it has `--control-height` as its minimum height, a `--border-width` border in `--color-control-border`, the corner radius `--radius`, an explicit `--color-surface` background and `--color-text` text colour in the `--text-reading` size, the native arrow hidden (`appearance: none`) and the app's own chevron icon inset from the right edge by `--border-width` plus `--space-group`, and a margin of `--space-inline` beside the words
 - **AND** under a pointer the border is `--color-text-muted` (only under `@media (hover: hover)`), and the keyboard focus shows the global focus ring
 
 #### Scenario: web-item-dropdown/R3-S6 Keyboard order and the accessible name
