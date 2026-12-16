@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
@@ -32,6 +33,10 @@ import com.teachdash.mail.domain.MailService;
 public class PasswordLinkService {
 
 	private static final Duration VALIDITY = Duration.ofDays(7);
+	// Copy of the mail queue's address rule (MailService); a test keeps the two in step.
+	private static final Pattern DELIVERABLE_ADDRESS = Pattern
+			.compile("[^\\s,;:<>()\\[\\]\"\\\\@]+@[^\\s,;:<>()\\[\\]\"\\\\@]+");
+	private static final int MAX_ADDRESS_LENGTH = 320;
 
 	private final OneTimeTokenRepository tokens;
 	private final UserRepository users;
@@ -92,11 +97,22 @@ public class PasswordLinkService {
 	 */
 	@Transactional
 	public void issueMailedLink(UUID userId, UUID issuerId, TokenPurpose purpose) {
+		User user = users.findById(userId).orElseThrow(() -> ApiException.notFound());
+		requireDeliverable(user.getEmail());
 		String link = purpose == TokenPurpose.RESET_PASSWORD
 				? issueResetLink(userId, issuerId)
 				: issueSetPasswordLink(userId, issuerId);
-		User user = users.findById(userId).orElseThrow(() -> ApiException.notFound());
 		queueLinkMail(user.getEmail(), user.getNativeLanguage(), purpose, link);
+	}
+
+	/** Refuses with 422 an address the mail queue cannot take, before anything is stored or queued. */
+	public void requireDeliverable(String email) {
+		boolean deliverable = email != null
+				&& email.length() <= MAX_ADDRESS_LENGTH
+				&& DELIVERABLE_ADDRESS.matcher(email).matches();
+		if (!deliverable) {
+			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "EMAIL_NOT_DELIVERABLE");
+		}
 	}
 
 	/** Queues the mail that carries the link, in the template and language of the purpose. */

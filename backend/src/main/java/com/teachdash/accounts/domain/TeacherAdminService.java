@@ -58,6 +58,7 @@ public class TeacherAdminService {
 	@Transactional
 	public MailedAccount createTeacherMailed(String name, String email, String timeZone, String nativeLanguage,
 			UUID adminId) {
+		links.requireDeliverable(email);
 		CreatedAccount created = createTeacher(name, email, timeZone, nativeLanguage, adminId);
 		links.queueLinkMail(email, nativeLanguage, TokenPurpose.SET_PASSWORD, created.setPasswordLink());
 		return new MailedAccount(created.id(), email);
