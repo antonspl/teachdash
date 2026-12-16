@@ -72,7 +72,7 @@ export function TextArea({
         </p>
       ) : null}
       {limits ? (
-        <p id={limitsId} className={styles.hint}>
+        <p id={limitsId} className={`${styles.hint} ${styles.limits}`}>
           {limits}
         </p>
       ) : null}

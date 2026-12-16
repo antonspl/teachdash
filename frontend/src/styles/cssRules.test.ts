@@ -467,9 +467,11 @@ test('[web-client/R30-S4] The error rules keep the field still', () => {
   expect(error).toContain('font-size: var(--text-small);')
   expect(error).toContain('line-height: var(--line-height-small);')
   expect(error).toContain('color: var(--color-danger-text);')
-  for (const banned of ['text-overflow', 'white-space: nowrap', 'overflow']) {
+  for (const banned of ['text-overflow', 'white-space: nowrap']) {
     expect(error).not.toContain(banned)
   }
+  // overflow, overflow-x and overflow-y are banned; overflow-wrap does not clip (design D22)
+  expect(error).not.toMatch(/overflow(-x|-y)?\s*:/)
 
   // and the icon is centred on the first line with tokens only
   expect(rule(css, '.error > svg')).toBe(

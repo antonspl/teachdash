@@ -137,6 +137,7 @@
   line-height: var(--line-height-small);
   color: var(--color-danger-text);
   text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
 
 .error > svg {
@@ -151,6 +152,11 @@
   line-height: var(--line-height-small);
   color: var(--color-text-muted);
   text-wrap: pretty;
+}
+
+/* The limits line under a hint: the same muted look, with the counter in tabular figures. */
+.limits {
+  font-variant-numeric: tabular-nums;
 }
 
 .visuallyHidden {
