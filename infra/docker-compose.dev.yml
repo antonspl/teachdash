@@ -16,6 +16,13 @@ services:
       TEACHDASH_RATE_LIMIT_PASSWORD_CHANGE_USER_MAX: "1000000"
       TEACHDASH_RATE_LIMIT_PASSWORD_LINK_IP_MAX: "1000000"
 
+  # Catches outgoing mail: SMTP on 1025, web UI on http://localhost:8025. See docs/deployment.md, Mail.
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
   frontend:
     ports:
       - "127.0.0.1:8081:8081"
