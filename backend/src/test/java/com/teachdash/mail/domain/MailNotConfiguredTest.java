@@ -27,10 +27,10 @@ class MailNotConfiguredTest extends MailTest {
 		String callersEmail = address("caller");
 
 		// when
-		transaction.executeWithoutResult(status -> {
+		tracked(to, () -> transaction.executeWithoutResult(status -> {
 			mailService.enqueue(to, "test-hello", MailLocale.EN, Map.of("name", "Anna"));
 			createUser("TEACHER", "Caller", callersEmail, null, true);
-		});
+		}));
 		worker.runDue();
 		testClock().advance(Duration.ofDays(1));
 		worker.runDue();

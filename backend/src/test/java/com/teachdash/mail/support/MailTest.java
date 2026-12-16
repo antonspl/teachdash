@@ -1,7 +1,10 @@
 package com.teachdash.mail.support;
 
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +39,8 @@ public abstract class MailTest extends ApiTest {
 	@Autowired
 	private PlatformTransactionManager transactionManager;
 
+	private final Map<String, Set<UUID>> enqueuedIds = new HashMap<>();
+
 	protected JobRows rows;
 	protected TransactionTemplate transaction;
 
@@ -44,6 +49,7 @@ public abstract class MailTest extends ApiTest {
 		rows = new JobRows(jdbc, clock);
 		transaction = new TransactionTemplate(transactionManager);
 		sender.reset();
+		enqueuedIds.clear();
 	}
 
 	/** An address no other test uses, so the throttle of one test does not touch another. */
@@ -57,14 +63,26 @@ public abstract class MailTest extends ApiTest {
 	}
 
 	protected void enqueueInTransaction(String to, String template, MailLocale locale, Map<String, String> params) {
-		transaction.executeWithoutResult(status -> mailService.enqueue(to, template, locale, params));
+		tracked(to, () -> transaction
+				.executeWithoutResult(status -> mailService.enqueue(to, template, locale, params)));
 	}
 
-	/** The stored mail jobs for the recipient, found by the address in the payload. */
+	/** Runs an enqueue and remembers the ids of the new mail jobs for the recipient, as the payload is erased later. */
+	protected void tracked(String to, Runnable enqueue) {
+		Set<UUID> before = mailJobs().stream().map(JobRows.Row::id).collect(java.util.stream.Collectors.toSet());
+		enqueue.run();
+		mailJobs().stream()
+				.map(JobRows.Row::id)
+				.filter(id -> !before.contains(id))
+				.forEach(id -> enqueuedIds.computeIfAbsent(to, key -> new HashSet<>()).add(id));
+	}
+
+	/** The stored mail jobs for the recipient, found by the id taken at enqueue or by the address in the payload. */
 	protected List<JobRows.Row> jobsFor(String to) {
 		return rows.readAll().stream()
 				.filter(row -> MAIL_JOB.equals(row.type()))
-				.filter(row -> to.equals(row.payload().path("to").asString()))
+				.filter(row -> enqueuedIds.getOrDefault(to, Set.of()).contains(row.id())
+						|| to.equals(row.payload().path("to").asString()))
 				.toList();
 	}
 
