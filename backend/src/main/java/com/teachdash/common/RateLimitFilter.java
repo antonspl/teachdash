@@ -37,6 +37,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
 	private static final String SHARE_COPY_PATH = "/api/teacher/share/copy";
 	private static final String SHARE_COPY_COURSE_PATH = "/api/teacher/share/copy-course";
 	private static final String LOGIN_PATH = "/api/auth/login";
+	private static final String PASSWORD_CHANGE_PATH = "/api/me/password";
+	private static final String PASSWORD_LINK_PATH = "/api/password-links";
 	private static final Duration FULL_MAP_WARN_INTERVAL = Duration.ofMinutes(1);
 
 	private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
@@ -54,6 +56,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
 			@Value("${teachdash.rate-limit.share-preview.window}") Duration sharePreviewWindow,
 			@Value("${teachdash.rate-limit.login-ip.max}") int loginMax,
 			@Value("${teachdash.rate-limit.login-ip.window}") Duration loginWindow,
+			@Value("${teachdash.rate-limit.password-change-ip.max:30}") int passwordChangeMax,
+			@Value("${teachdash.rate-limit.password-change-ip.window:10m}") Duration passwordChangeWindow,
+			@Value("${teachdash.rate-limit.password-link-ip.max:30}") int passwordLinkMax,
+			@Value("${teachdash.rate-limit.password-link-ip.window:10m}") Duration passwordLinkWindow,
 			@Value("${teachdash.rate-limit.max-keys}") int maxKeys) {
 		this.clock = clock;
 		// Both share preview endpoints, the share copy and the share copy-course spend one per-IP budget.
@@ -65,7 +71,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
 				SHARE_COPY_COURSE_PATH, sharePreview,
 				PREVIEW_PATH, new Limiter(previewMax, previewWindow, maxKeys, false),
 				JOIN_PATH, new Limiter(joinMax, joinWindow, maxKeys, false),
-				LOGIN_PATH, new Limiter(loginMax, loginWindow, maxKeys, true));
+				LOGIN_PATH, new Limiter(loginMax, loginWindow, maxKeys, true),
+				PASSWORD_CHANGE_PATH, new Limiter(passwordChangeMax, passwordChangeWindow, maxKeys, true),
+				PASSWORD_LINK_PATH, new Limiter(passwordLinkMax, passwordLinkWindow, maxKeys, true));
 	}
 
 	/** IPv4 and IPv4-mapped IPv6 by the address, IPv6 by its /64 prefix, anything else by the raw string. */
@@ -128,7 +136,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 		Limit limit = limiter.acquire(ipKey(request.getRemoteAddr()), clock.instant());
 		if (limit.retryAfter() == 0) {
 			if (limit.uncounted() && limit.firstHit()) {
-				log.warn("Login IP rate limit map is full: logins from new clients are not counted");
+				log.warn("IP rate limit map is full, new clients are not counted: {}", request.getServletPath());
 			}
 			chain.doFilter(request, response);
 			return;
