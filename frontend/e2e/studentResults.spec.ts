@@ -1879,3 +1879,77 @@ test.describe('R6 the data cases and the content language', () => {
     await expectNotFound(page, seed, false)
   })
 })
+
+test.describe('R5 the whole flow', () => {
+  test('[web-course-students/R5-S15] The whole flow: build, assign, open, answer, result', async ({
+    page,
+    playwright,
+    baseURL,
+  }: Fixtures) => {
+    // the teacher builds "English B1" with "Greetings" holding "Cats", assigns Anna Smith and
+    // opens the lesson, all through the API
+    const lesson = lessonOf('Greetings', [cats])
+    const seed = await seedStudent(page, playwright, baseURL, [lesson], ANNA)
+
+    // Anna Smith answers ["kitty", "dog"] in the student UI
+    await page.goto(
+      `/student/courses/${seed.courseId}/lessons/${seed.lessons[0].id}`,
+    )
+    await expect(h1(page)).toHaveText('Greetings')
+    const first = page.getByRole('textbox', { name: 'Gap 1', exact: true })
+    const second = page.getByRole('textbox', { name: 'Gap 2', exact: true })
+    await first.fill('kitty')
+    await expect(first).toHaveValue('kitty')
+    await second.fill('dog')
+    await expect(second).toHaveValue('dog')
+    const send = page.getByRole('button', {
+      name: en.studentLesson.send,
+      exact: true,
+    })
+    // by the keyboard: a mouse press does not focus a button in Safari
+    await send.focus()
+    await page.keyboard.press('Enter')
+    await expect(
+      page.locator('form p > span').filter({ hasText: /^Not correct$/ }),
+    ).toBeVisible()
+
+    // the teacher logs in, opens the course, follows the student link, then the results link
+    await page.context().clearCookies()
+    await loginInUi(page, seed.teacher, /\/teacher$/)
+    await page.getByRole('link', { name: seed.courseTitle }).click()
+    await expect(page).toHaveURL(
+      new RegExp(`/teacher/courses/${seed.courseId}`),
+    )
+    await page
+      .getByRole('table', { name: en.courseStudents.tableLabel })
+      .getByRole('link', { name: 'Anna Smith', exact: true })
+      .click()
+    await expect(page).toHaveURL(studentUrl(seed))
+    await page
+      .getByRole('link', { name: 'Results: Greetings', exact: true })
+      .click()
+    await expect(page).toHaveURL(resultsUrl(seed))
+
+    await expect(h1(page)).toHaveText('Results: Greetings')
+    const section = itemOf(page, 'Cats')
+    await expect(section.getByRole('heading', { level: 2 })).toHaveText('Cats')
+    await expect(page.getByRole('heading', { level: 2 })).toHaveCount(1)
+    await expectCats(section)
+    // the first gap marked right with "kitty", the second wrong with "dog" and its answers
+    const rows = section
+      .getByRole('list', { name: 'Result per gap' })
+      .getByRole('listitem')
+    await expect(rows.nth(0)).toContainText('kitty')
+    await expect(rows.nth(0)).toContainText('Correct')
+    await expect(rows.nth(0)).not.toContainText('Not correct')
+    await expect(rows.nth(1)).toContainText('dog')
+    await expect(rows.nth(1)).toContainText('Not correct')
+    await expect(
+      rows.nth(1).getByText('Right answer: mat or rug'),
+    ).toBeVisible()
+    // the teacher never sees the student's form or a Send button
+    await expect(page.locator('form')).toHaveCount(0)
+    await expect(send).toHaveCount(0)
+    await expect(page.getByRole('textbox')).toHaveCount(0)
+  })
+})
