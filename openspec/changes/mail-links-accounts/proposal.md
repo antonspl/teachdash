@@ -43,6 +43,12 @@ Pass-1 test review (reviewer-1 F1, F2, both low), each decided by the main agent
 | T2 | R17-S4 was red only through the stub's `String` type | The test asserts only the scenario's THEN (both starts succeed) and passes at pass 1; THEN unchanged. Reason: an extra assertion outside the THEN. Undo: add the mode assertion back. |
 | T3 | `MailDeliveryGuard` stub is not a bean | The R17 tests register it themselves; task 3.1 makes it a `@Component` with the same constructor or updates the test configuration. Reason: a scanned guard without the properties bean broke every context. Undo: none needed. |
 
+Pass 2, decided by the main agent on the engineer's delegation (unattended run):
+
+| # | Question | Decision, reason, how to undo |
+|---|---|---|
+| C1 | Spec-critic F8: how does teacher create queue its mail in `smtp` mode? | As design D3 says: `TeacherAdminService.create` calls `AccountService.createPasswordlessUser` unchanged (account row and link), then queues the mail with that link in the same transaction through one `PasswordLinkService` helper that `issueMailedLink` also uses (template by purpose, `MailLocale.of(nativeLanguage)`, parameter `link`). Reason: no change to the student path, one place chooses template and locale, a 429 rolls back the account. Undo: inline the enqueue call. |
+
 Size: 2 ADDED requirements (R16, R17) plus 3 MODIFIED (R5, R6, R8). The issue's Size section accepts this ("over the BE limit; accepted"): the modified requirements change one sentence each and every `smtp` scenario is in R16. R5 and R8 are also shortened below 500 characters by moving detail into their scenarios, with no behaviour change and every scenario ID kept.
 
 Research angles: the mail, configuration and infra side (`MailService`, templates, throttle, compose files) and the accounts side (the three endpoints, `PasswordLinkService`, scenario inventory). Conclusions: no code of #415 or #416 needs to change; templates are plain files; the throttle's 429 is a `RuntimeException` that rolls the call back; the last used scenario numbers are R5-S6, R6-S8, R8-S6.
