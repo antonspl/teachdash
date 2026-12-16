@@ -151,6 +151,23 @@ public class PasswordLinkService {
 		});
 	}
 
+	/** Read-only check: 410 unless the link is unused, unexpired and its account active. */
+	public void requireUsable(String token) {
+		OneTimeToken stored = tokens.findById(hash(token))
+				.orElseThrow(PasswordLinkService::invalid);
+		boolean usedOrExpired = stored.getUsedAt() != null
+				|| !stored.getExpiresAt().isAfter(clock.instant());
+		if (usedOrExpired) {
+			throw invalid();
+		}
+		boolean active = users.findById(stored.getUserId())
+				.map(User::isActive)
+				.orElse(false);
+		if (!active) {
+			throw invalid();
+		}
+	}
+
 	private static ApiException invalid() {
 		return new ApiException(HttpStatus.GONE, "LINK_INVALID");
 	}

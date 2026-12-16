@@ -10,12 +10,12 @@
 
 ## 2. Test review
 
-- [ ] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
+- [x] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
 
 ## 3. Implementation
 
-- [ ] 3.1 Add the read-only method to `PasswordLinkService` and implement the endpoint; keep the stub marker out of the final code (design D7); verify R29-S1 to S7 pass
-- [ ] 3.2 Hide the token in `PasswordLinkCheckRequest.toString` and check that nothing logs it (constitution section 5); verify R29-S8 passes
+- [x] 3.1 Add the read-only method to `PasswordLinkService` and implement the endpoint; keep the stub marker out of the final code (design D7); verify R29-S1 to S7 pass
+- [x] 3.2 Hide the token in `PasswordLinkCheckRequest.toString` and check that nothing logs it (constitution section 5); verify R29-S8 passes
 - [ ] 3.3 Add the limiter entry to `RateLimitFilter` keyed by the exact servlet path, fail closed, with the properties `teachdash.rate-limit.password-link-check.max` and `.window` (the shared `teachdash.rate-limit.max-keys` applies) in `application.properties` and the lifted `.max` in `application-test.properties` (design D2, D6); verify R30-S1 to S3 pass
 - [ ] 3.4 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 

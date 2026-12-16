@@ -38,9 +38,9 @@ class PasswordLinkController {
 		return UserResponse.of(user);
 	}
 
-	// STUB: pass 2 replaces this with the read-only link check (accounts R29).
 	@PostMapping("/check")
-	ResponseEntity<Void> check(@RequestBody PasswordLinkCheckRequest request) {
-		return ResponseEntity.status(501).build();
+	ResponseEntity<Void> check(@Valid @RequestBody PasswordLinkCheckRequest request) {
+		links.requireUsable(request.token());
+		return ResponseEntity.noContent().build();
 	}
 }
