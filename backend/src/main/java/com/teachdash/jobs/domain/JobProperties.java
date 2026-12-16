@@ -26,6 +26,19 @@ public record JobProperties(
 		concurrency = concurrency == null ? Map.of() : Map.copyOf(concurrency);
 		concurrencyPerKey = concurrencyPerKey == null ? Map.of() : Map.copyOf(concurrencyPerKey);
 		lease = lease == null ? Map.of() : Map.copyOf(lease);
+		concurrency.forEach((type, limit) -> requirePositive("concurrency." + type, limit));
+		concurrencyPerKey.forEach((type, limit) -> requirePositive("concurrency-per-key." + type, limit));
+		lease.forEach((type, duration) -> {
+			if (duration.isZero() || duration.isNegative()) {
+				throw new IllegalArgumentException("teachdash.jobs.lease." + type + " must be positive");
+			}
+		});
+	}
+
+	private static void requirePositive(String name, int limit) {
+		if (limit < 1) {
+			throw new IllegalArgumentException("teachdash.jobs." + name + " must be at least 1, got " + limit);
+		}
 	}
 
 	public int typeLimit(String type) {

@@ -4,7 +4,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -33,43 +35,31 @@ class JobPoller {
 
 	private final JobWorker worker;
 	private final Clock clock;
-	private final int threads;
 	private final ThreadPoolExecutor executor;
-	private final AtomicInteger inFlight = new AtomicInteger();
+	private final Semaphore freeThreads;
 	private final AtomicInteger threadNumber = new AtomicInteger();
 	private Instant lastHousekeeping = Instant.MIN;
 
 	JobPoller(JobWorker worker, JobProperties properties, Clock clock) {
 		this.worker = worker;
 		this.clock = clock;
-		this.threads = properties.threads();
-		this.executor = new ThreadPoolExecutor(threads, threads, 0, TimeUnit.SECONDS, new SynchronousQueue<>(),
+		int threads = properties.threads();
+		this.freeThreads = new Semaphore(threads);
+		this.executor = new ThreadPoolExecutor(threads, threads, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>(),
 				runnable -> new Thread(runnable, "job-worker-" + threadNumber.incrementAndGet()));
 	}
 
 	@Scheduled(fixedDelayString = "${teachdash.jobs.poll-interval:1s}")
 	void poll() {
+		runHousekeepingWhenDue();
 		try {
-			runHousekeepingWhenDue();
-			int free = threads - inFlight.get();
+			int free = freeThreads.availablePermits();
 			if (free <= 0) {
 				return;
 			}
 			List<ClaimedJob> claimed = worker.claim(free);
 			for (ClaimedJob job : claimed) {
-				inFlight.incrementAndGet();
-				executor.execute(() -> {
-					try {
-						worker.execute(job);
-					}
-					catch (RuntimeException e) {
-						log.error("Job {} of type {} could not be finished: {}", job.id(), job.type(),
-								e.getClass().getSimpleName());
-					}
-					finally {
-						inFlight.decrementAndGet();
-					}
-				});
+				submit(job);
 			}
 		}
 		catch (RuntimeException e) {
@@ -77,11 +67,47 @@ class JobPoller {
 		}
 	}
 
+	/** Only the polling thread takes permits, so the permits counted before the claim are still there. */
+	private void submit(ClaimedJob job) {
+		if (!freeThreads.tryAcquire()) {
+			worker.giveBack(job);
+			return;
+		}
+		try {
+			executor.execute(() -> run(job));
+		}
+		catch (RejectedExecutionException e) {
+			freeThreads.release();
+			worker.giveBack(job);
+		}
+	}
+
+	private void run(ClaimedJob job) {
+		try {
+			worker.execute(job);
+		}
+		catch (Throwable e) {
+			log.error("Job {} of type {} could not be finished: {}", job.id(), job.type(),
+					e.getClass().getSimpleName());
+			if (e instanceof VirtualMachineError) {
+				throw e;
+			}
+		}
+		finally {
+			freeThreads.release();
+		}
+	}
+
 	private void runHousekeepingWhenDue() {
 		Instant now = clock.instant();
 		if (Duration.between(lastHousekeeping, now).compareTo(HOUSEKEEPING_EVERY) >= 0) {
 			lastHousekeeping = now;
-			worker.housekeeping();
+			try {
+				worker.housekeeping();
+			}
+			catch (RuntimeException e) {
+				log.error("Job housekeeping failed: {}", e.getClass().getSimpleName());
+			}
 		}
 	}
 
