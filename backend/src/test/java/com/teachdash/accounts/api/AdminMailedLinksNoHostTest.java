@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
+import io.restassured.response.Response;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
@@ -28,12 +30,13 @@ class AdminMailedLinksNoHostTest extends SmtpModeTest {
 		String email = address("anna.r16s12");
 
 		// when the admin creates a teacher and the worker runs due jobs
-		var created = admin.post("/api/admin/teachers", teacherBody(email, "en"));
+		var created = new AtomicReference<Response>();
+		tracked(email, () -> created.set(admin.post("/api/admin/teachers", teacherBody(email, "en"))));
 		worker.runDue();
 
 		// then the response is 201 with id and mailedTo and no link
-		created.then().statusCode(201);
-		assertProperties(created, "id", "mailedTo");
+		created.get().then().statusCode(201);
+		assertProperties(created.get(), "id", "mailedTo");
 		// and the teacher exists
 		assertEquals(1, jdbc.sql("select count(*) from users where lower(email) = :email")
 				.param("email", email).query(Long.class).single());
@@ -53,14 +56,16 @@ class AdminMailedLinksNoHostTest extends SmtpModeTest {
 		// given smtp mode with MAIL_HOST blank, a logged-in admin and a teacher whose set-password job failed
 		TestClient admin = loggedInAdmin();
 		String email = address("anna.r16s15");
-		admin.post("/api/admin/teachers", teacherBody(email, "en"));
+		tracked(email, () -> admin.post("/api/admin/teachers", teacherBody(email, "en")));
 		List<JobRows.Row> firstJobs = jobsFor(email);
 		String older = firstJobs.isEmpty() ? "no-link" : linkIn(firstJobs.get(0).payload().path("body").asString());
 		worker.runDue();
 		UUID teacherId = idOf(email);
 
 		// when the admin requests a reset link for the teacher and the worker runs due jobs
-		var reset = admin.post("/api/admin/users/" + teacherId + "/reset-link");
+		var resetResponse = new AtomicReference<Response>();
+		tracked(email, () -> resetResponse.set(admin.post("/api/admin/users/" + teacherId + "/reset-link")));
+		var reset = resetResponse.get();
 		worker.runDue();
 
 		// then the response is 202 with mailedTo and no link
