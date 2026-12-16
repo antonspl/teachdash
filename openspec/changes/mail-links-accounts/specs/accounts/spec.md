@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R16 Admin-issued links are mailed in smtp mode
-In `smtp` delivery mode (R17), creating a teacher, reactivating a teacher with no password and an admin's reset link for any account SHALL mail the link to the account's address in `en` or `ru` by `MailLocale` (mail R3), queued in the transaction that stores the link. The response SHALL carry `mailedTo` and no link. A throttled mail (mail R3) answers 429 `RATE_LIMITED` and stores nothing. Only an admin may call these endpoints. A failed mail job is recovered by a new reset link.
+In `smtp` mode (R17), creating a teacher, reactivating one with no password and an admin's reset link for any account SHALL mail the link to the account's address in `en` or `ru` (mail R3), queued in the transaction that stores it. The response SHALL carry `mailedTo` and no link. A throttled mail answers 429 `RATE_LIMITED`, an address the mail queue cannot take 422 `EMAIL_NOT_DELIVERABLE`; both store nothing. Only an admin may call these. A failed mail job is recovered by a new reset link.
 
 #### Scenario: accounts/R16-S1 Creating a teacher mails a set-password link and returns no link
 - **GIVEN** `smtp` mode, a logged-in admin and a new address "anna.r16s1@example.com"
@@ -67,6 +67,11 @@ In `smtp` delivery mode (R17), creating a teacher, reactivating a teacher with n
 - **GIVEN** `smtp` mode with `MAIL_HOST` blank (`@TestPropertySource`), a logged-in admin and a teacher created by the admin, whose set-password job ended `failed`
 - **WHEN** the admin requests a reset link for the teacher and the worker runs due jobs
 - **THEN** the response is 202 with `mailedTo` and no link, a second `mail.send` job exists for the teacher's address, and the older set-password link is void
+
+#### Scenario: accounts/R16-S16 An address the mail queue cannot take stores nothing
+- **GIVEN** `smtp` mode, a logged-in admin, a create request with the email `"a,b"@example.com`, and two existing accounts with that address: a deactivated teacher who never set a password and a teacher with a password
+- **WHEN** the admin creates a teacher with that email, reactivates the first account and requests a reset link for the second
+- **THEN** all three responses are 422 with code `EMAIL_NOT_DELIVERABLE`, no account is created, the first teacher is still deactivated with no link stored, the second keeps its older link and no link is stored, and no `mail.send` job exists
 
 #### Scenario: accounts/R16-S13 Teachers and students cannot call the three endpoints
 - **GIVEN** `smtp` mode, a logged-in teacher and a logged-in student
