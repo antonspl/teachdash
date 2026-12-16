@@ -87,18 +87,20 @@ class PasswordLinkIpLimitTest extends PasswordLimitTestSupport {
 
 		// when the client uses the valid link with a valid new password
 		var limited = useLink(client, token);
-		// and then 10 minutes pass and the client uses the same link again
+		// and the account is checked right after, and then 10 minutes pass and the client uses the same link again
 		boolean passwordSet = jdbc
 				.sql("select password_hash is not null from users where lower(email) = 'r32s3@example.com'")
 				.query(Boolean.class).single();
+		var loginAfterLimited = fromIp("203.0.113.223").login("r32s3@example.com", NEW_PASSWORD);
+		var meAfterLimited = client.get("/api/me");
 		testClock().advance(Duration.ofMinutes(10));
 		var afterWindow = useLink(client, token);
 
 		// then the first response is 429 with code RATE_LIMITED and the account has no new password and no session
 		assertRateLimited(limited);
 		assertEquals(false, passwordSet);
-		fromIp("203.0.113.223").login("r32s3@example.com", NEW_PASSWORD).then().statusCode(401);
-		client.get("/api/me").then().statusCode(401);
+		loginAfterLimited.then().statusCode(401);
+		meAfterLimited.then().statusCode(401);
 		// and the second is 200
 		afterWindow.then().statusCode(200);
 	}
