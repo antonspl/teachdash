@@ -690,6 +690,42 @@
         "optionTooLong": "An option in gap {{number}} “{{snippet}}” is longer than {{max}} characters. Shorten it."
       }
     },
+    "matching": {
+      "label": "Pairs",
+      "hint": "Each row is one pair. Students see the left items in this order and the right items shuffled. Use {{min}} to {{max}} pairs, each side up to {{length}} characters.",
+      "counter": "Pairs: {{count}} of {{max}}",
+      "leftHeading": "Left item",
+      "rightHeading": "Right item",
+      "leftName": "Pair {{number}}, left item",
+      "rightName": "Pair {{number}}, right item",
+      "pairName": "Pair {{number}}",
+      "add": "Add pair",
+      "remove": "Remove pair",
+      "errors": {
+        "left": {
+          "REQUIRED": "Enter the left item.",
+          "TOO_LONG": "The left item is longer than {{max}} characters. Shorten it.",
+          "INVALID_FORMAT": "This left item repeats an earlier one. Each left item must differ."
+        },
+        "right": {
+          "REQUIRED": "Enter the right item.",
+          "TOO_LONG": "The right item is longer than {{max}} characters. Shorten it.",
+          "INVALID_FORMAT": "This right item repeats an earlier one. Each right item must differ."
+        },
+        "tooFew": "Add at least {{min}} pairs.",
+        "tooMany": "Use at most {{max}} pairs."
+      },
+      "view": {
+        "hint": "Select an item, then select its match. Select a paired item to undo the pair.",
+        "itemsHeading": "Items",
+        "matchesHeading": "Matches",
+        "pairSuffix": ", pair {{number}}",
+        "selected": "Selected: {{text}}. Select its match.",
+        "paired": "Pair {{number}}: {{left}} and {{right}}.",
+        "unpaired": "Pair {{number}} removed.",
+        "allPaired": "All items are paired."
+      }
+    },
     "gapFill": {
       "label": "Text with gaps",
       "hint": "Write each gap in square brackets and separate its accepted answers with a slash, for example: I have a [kitty/cat]. To use [ ] / or \\ as plain text, put a backslash before it.",
