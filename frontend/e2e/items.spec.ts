@@ -2754,24 +2754,26 @@ test('[web-content-items/R2-S20] Keyboard: Tab to "Add item", Enter opens with f
 test('[web-content-items/R2-S22] The popover follows its button while the page scrolls by 40px and when the window is resized', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 500 })
-  await openLesson(page, manyItems(12))
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openLesson(page, manyItems(40))
   const add = addOf(page)
   await add.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await add.click()
   await expect(pickerList(page)).toBeVisible()
   const before = await box(pickerPanel(page))
-  await page.evaluate(() => window.scrollBy(0, 40))
+  // the button sits at the end of a long list, so the page scrolls up by 40 (the panel is
+  // taller with four entries and needs the room below it)
+  await page.evaluate(() => window.scrollBy(0, -40))
   await expect(pickerList(page)).toBeVisible()
   await expect
     .poll(async () => (await box(pickerPanel(page))).y)
-    .toBeCloseTo(before.y - 40, 0)
+    .toBeCloseTo(before.y + 40, 0)
   const button = await box(add)
   expect((await box(pickerPanel(page))).x).toBeCloseTo(
     button.x + button.width + 4,
     0,
   )
-  await page.setViewportSize({ width: 1100, height: 500 })
+  await page.setViewportSize({ width: 1100, height: 800 })
   await expect(pickerList(page)).toBeVisible()
   await expect
     .poll(async () => {
