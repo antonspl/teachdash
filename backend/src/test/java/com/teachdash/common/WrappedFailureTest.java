@@ -2,6 +2,7 @@ package com.teachdash.common;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,5 +31,8 @@ class WrappedFailureTest extends ApiTest {
 		assertFalse(body.contains("db-host-7"), body);
 		assertFalse(body.contains("Exception"), body);
 		assertFalse(body.contains("detail"), body);
+		assertNotNull(response.header("X-Content-Type-Options"), body);
+		assertNotNull(response.header("X-Frame-Options"), body);
+		assertNotNull(response.header("Cache-Control"), body);
 	}
 }
