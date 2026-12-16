@@ -12,11 +12,10 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.transaction.IllegalTransactionStateException;
 
+import com.teachdash.jobs.support.DuplicateEchoHandlers;
 import com.teachdash.jobs.support.JobRows;
 import com.teachdash.jobs.support.JobTest;
 import com.teachdash.jobs.support.TestJobHandler;
@@ -28,21 +27,6 @@ class JobQueueTest extends JobTest {
 
 	@Autowired
 	private JobQueue queue;
-
-	/** Two handlers of the type echo, for the second application. */
-	@TestConfiguration(proxyBeanMethods = false)
-	static class DuplicateEchoHandlers {
-
-		@Bean
-		TestJobHandler firstEcho() {
-			return new TestJobHandler("echo");
-		}
-
-		@Bean
-		TestJobHandler secondEcho() {
-			return new TestJobHandler("echo");
-		}
-	}
 
 	@Test
 	@DisplayName("[jobs/R1-S1] A commit leaves exactly one job and a rollback leaves none")
