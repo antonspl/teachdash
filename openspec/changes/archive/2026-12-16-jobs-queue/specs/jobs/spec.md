@@ -97,7 +97,7 @@ On an exception the job SHALL return to `queued` with `run_at` = now + 30 s * 2^
 - **THEN** the two finished 14 days and 1 second ago are deleted, the two finished exactly 14 days ago and the queued and running jobs stay
 
 ### Requirement: R3 A job left running by a crashed worker is claimed again, a handler can extend its lease and keep progress, and a late result is discarded
-A `running` job whose `locked_until` is past SHALL be claimed again as an attempt, or `failed` with `LEASE_EXPIRED` unrun when its attempts are used up; a job inside its lease is never claimed. `extendLease()` SHALL move `locked_until` to now plus the lease. A handler SHALL store small progress with `setProgress`, read it back with `progress()`, and get it again on a re-claim. A result, `extendLease` or `setProgress` from a worker that lost its lease SHALL change nothing.
+A `running` job whose `locked_until` is past SHALL be claimed again as an attempt, or `failed` with `LEASE_EXPIRED` unrun when its attempts are used up; a job inside its lease is never claimed. `extendLease()` SHALL move `locked_until` to now plus the lease. A handler SHALL store small progress with `setProgress`, read it back with `progress()`, and get it again on a re-claim. A result after a re-claim, and `extendLease` or `setProgress` after the lease expired, SHALL change nothing.
 
 #### Scenario: jobs/R3-S1 An expired running job is claimed again and counts as an attempt
 - **GIVEN** a job `running` with `attempts` 1 whose `locked_until` is in the past
