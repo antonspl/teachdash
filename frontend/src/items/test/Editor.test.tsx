@@ -1277,6 +1277,39 @@ test('[web-item-test/R1-S13] A payload that lacks `multiple` counts as false and
   expect(onChange).not.toHaveBeenCalled()
 })
 
+test('[web-item-test/R1-S11] A resync of the payload while "Remove question" is open closes the dialog, and the last question cannot be removed', () => {
+  const two = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      text: `Q${i + 1}`,
+      multiple: false,
+      options: [
+        { text: 'a', correct: true },
+        { text: 'b', correct: false },
+      ],
+    }))
+  const onChange = vi.fn()
+  const props = (questions: unknown[]) => (
+    <TestEditor
+      payload={{ questions }}
+      onChange={onChange}
+      errors={{}}
+      lang="en"
+      onBusy={() => {}}
+      registerCheck={() => {}}
+    />
+  )
+  const view = render(props(two(2)))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove question 1' }))
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  // another tab saved one question: the first row's id is reused by position
+  view.rerender(props(two(1)))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(onChange).not.toHaveBeenCalled()
+  expect(
+    screen.getAllByRole('textbox', { name: /^Question \d+, text$/ }),
+  ).toHaveLength(1)
+})
+
 test('[web-item-test/R1-S13] "Discard changes" shows the saved questions and the messages, the line and the marks of an earlier Save are gone', async () => {
   await openSaved([second, q('Three', [['a'], ['b']])])
   // a "kept" line and a message of an earlier Save

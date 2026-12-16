@@ -141,6 +141,8 @@ export function TestEditor({
     setRows(withIds(derived, rows))
     if (kept.size > 0) setKept(new Set())
     if (status !== '') setStatus('')
+    // ids are reused by position, so a dialog opened over the old rows must not outlive them
+    if (removing !== null) setRemoving(null)
   }
 
   const latest = useRef(rows)
@@ -267,7 +269,7 @@ export function TestEditor({
   function confirmRemove(id: number) {
     const at = rows.findIndex((question) => question.id === id)
     setRemoving(null)
-    if (at < 0) return
+    if (at < 0 || rows.length <= MIN_QUESTIONS) return
     const next = rows.filter((question) => question.id !== id)
     clearNotice(id)
     // the question that took its place, else (the last one went) the one before it
