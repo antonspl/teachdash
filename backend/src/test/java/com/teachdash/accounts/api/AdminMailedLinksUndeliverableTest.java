@@ -17,7 +17,7 @@ import com.teachdash.support.TestClient;
 class AdminMailedLinksUndeliverableTest extends SmtpModeTest {
 
 	private static String quotedAddress(String name) {
-		return "\"a,b." + name + "." + UUID.randomUUID().toString().substring(0, 8) + "\"@example.com";
+		return "\"" + name + "." + UUID.randomUUID().toString().substring(0, 8) + "\"@example.com";
 	}
 
 	@Test
@@ -28,9 +28,9 @@ class AdminMailedLinksUndeliverableTest extends SmtpModeTest {
 		// own, as the email is unique)
 		TestClient admin = loggedInAdmin();
 		UUID adminId = idOf("admin@example.com");
-		String newEmail = quotedAddress("new");
-		String inactiveEmail = quotedAddress("inactive");
-		String activeEmail = quotedAddress("active");
+		String newEmail = quotedAddress("a,b");
+		String inactiveEmail = quotedAddress("c,d");
+		String activeEmail = quotedAddress("e,f");
 		UUID inactiveId = createUser("TEACHER", "Teacher", inactiveEmail, null, false);
 		UUID activeId = createTeacher(activeEmail, "teacher-password-1");
 		String older = createToken(activeId, "RESET_PASSWORD", false, adminId);
@@ -61,5 +61,27 @@ class AdminMailedLinksUndeliverableTest extends SmtpModeTest {
 		// and no mail.send job exists
 		assertEquals(jobsBefore, mailJobs().size());
 		assertEquals(0, sender.calls());
+	}
+
+	@Test
+	@DisplayName("An undeliverable address does not change the older answers")
+	void anUndeliverableAddressDoesNotChangeTheOlderAnswers() {
+		// given smtp mode, a logged-in admin, a deactivated teacher with a password and a teacher, both with
+		// undeliverable addresses
+		TestClient admin = loggedInAdmin();
+		String deactivatedEmail = quotedAddress("g,h");
+		String takenEmail = quotedAddress("i,j");
+		UUID deactivatedId = createUser("TEACHER", "Teacher", deactivatedEmail, "teacher-password-1", false);
+		createTeacher(takenEmail, "teacher-password-2");
+		long usersBefore = countRows("users");
+
+		// when the admin requests a reset link for the deactivated teacher and creates a teacher with the taken address
+		var reset = admin.post("/api/admin/users/" + deactivatedId + "/reset-link");
+		var duplicate = admin.post("/api/admin/teachers", teacherBody(takenEmail, "en"));
+
+		// then the answers are 409 TARGET_ACCOUNT_DEACTIVATED and 409 EMAIL_TAKEN, not 422
+		reset.then().statusCode(409).body("code", equalTo("TARGET_ACCOUNT_DEACTIVATED"));
+		duplicate.then().statusCode(409).body("code", equalTo("EMAIL_TAKEN"));
+		assertEquals(usersBefore, countRows("users"));
 	}
 }
