@@ -51,6 +51,9 @@ export type AnswerResultProps<C, A> = {
   marks: unknown
   // The right answer per wrong unit; typed by #135.
   acceptedAnswers: unknown
+  // The content language. '' means "no content language" (the course could not be read, D25):
+  // render no `lang` attribute then (`lang=""` would mean "unknown language", not "inherit"),
+  // and use the UI language for any language-dependent formatting.
   lang: Lang
 }
 
