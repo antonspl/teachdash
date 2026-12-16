@@ -54,13 +54,14 @@ public class JobRepository {
 				.update();
 	}
 
-	/** Fails the due queued jobs whose type is not in the set; returns how many. */
+	/** Fails the due queued jobs and the running jobs with an expired lease whose type is not in the set; returns how many. */
 	public int failUnknownTypes(Set<String> handledTypes, Instant now) {
 		String unhandled = handledTypes.isEmpty() ? "" : "and type not in (:types)";
 		JdbcClient.StatementSpec statement = jdbc.sql("""
 				update jobs
-				set status = 'failed', last_error = :error, attempts = attempts + 1, finished_at = :now
-				where status = 'queued' and run_at <= :now %s
+				set status = 'failed', last_error = :error, attempts = attempts + 1, finished_at = :now,
+				    locked_until = null
+				where ((status = 'queued' and run_at <= :now) or (status = 'running' and locked_until < :now)) %s
 				""".formatted(unhandled))
 				.param("error", UNKNOWN_TYPE)
 				.param("now", time(now));
