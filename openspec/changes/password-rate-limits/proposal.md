@@ -29,6 +29,12 @@ Pass-1 decisions (main agent, unattended delegation):
 - D15 R14-S9 is a new test method in the existing `LoginIpRateLimitTest`; no existing test changed.
 - D16 Reviewer-1 F1 (low, many Spring contexts) is filed as #732, not fixed in the PR.
 
+Pass-2 decisions (main agent, unattended delegation):
+
+- D17 Approved test R31-S13 fixed in pass 2: its `used_at` query threw on a null value before `assertNull` ran; it now asserts `used_at is null` on the single token row. Same check, no assertion removed.
+- D18 Approved test R32-S3 fixed in pass 2: the 401 login and 401 `/api/me` checks ran after the second link use had set the password; they now run right after the limited attempt, as the THEN says. No assertion removed or changed.
+- D19 The per-user limiter logs "Rate limit hit: password-change-user" once per window, without user id, IP or password (design 9).
+
 ## Research
 
 - **Code (researcher-1).** `common/RateLimitFilter` is a servlet filter before the security chain with a map from path to `Limiter` (fixed window per key, `max-keys` cap, `Retry-After` clamped to 1..window, 429 through `ProblemJson`); a new path is a constant, two `@Value` properties and a map entry; login uses `failOpenWhenFull`. `LoginEmailLimiter` holds per-email and pair counters (reserve, release, reset) and is called from `AccountService.authenticate`. `AccountService.changePassword` throws 400 `WRONG_PASSWORD` (field `currentPassword`) before it hashes the new password; the other exits are 401 for an unknown user and 401 for a stale session version after the check. `/api/me/password` needs a session and CSRF and validates `ChangePasswordRequest`; `/api/password-links` is `permitAll`, needs CSRF and validates `SetPasswordRequest`. The filter runs before the security chain, so an over-limit request gets 429 even without a session or CSRF token.
