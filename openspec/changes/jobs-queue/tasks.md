@@ -8,7 +8,7 @@
 - [x] 1.4 Write the test for R1-S9 in `jobs/domain/JobWorkerPollingTest` (its own application context with the worker enabled, 2 threads and a short poll interval); verify it fails at its THEN step
 - [x] 1.5 Write the tests for jobs R2-S1 to R2-S8 in `jobs/domain/JobWorkerRetryTest` (log capture for R2-S5, the meter registry for R2-S7, `housekeeping()` for R2-S8); verify each fails at its THEN step
 - [x] 1.6 Write the tests for jobs R3-S1 to R3-S7 in `jobs/domain/JobWorkerRecoveryTest` (blocking handlers and two workers, each called from its own test thread, for R3-S4 and R3-S7); verify each fails at its THEN step
-- [ ] 1.7 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test fails at its THEN step, not in setup, and every scenario ID has a test
+- [x] 1.7 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test fails at its THEN step, not in setup, and every scenario ID has a test
 
 ## 2. Test review
 
