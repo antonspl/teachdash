@@ -2,9 +2,9 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Raise the three `.max` values of `password-change-ip`, `password-change-user` and `password-link-ip` to 1000000 in `backend/src/test/resources/application-test.properties` (design 6); verify the existing suite still passes
-- [ ] 1.2 Write one test per scenario in `specs/accounts/spec.md` for R31 (17 scenarios; R31-S4 calls `AccountService.changePassword` directly) and R32 (6 scenarios), with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; use passwords of 8 or more code points (design 11); verify `scripts/check-scenario-coverage.sh` passes
-- [ ] 1.3 Write the tests for R14-S9, R15-S18 and R15-S19 in the same style; verify `scripts/check-scenario-coverage.sh` passes
+- [x] 1.1 Raise the three `.max` values of `password-change-ip`, `password-change-user` and `password-link-ip` to 1000000 in `backend/src/test/resources/application-test.properties` (design 6); verify the existing suite still passes
+- [x] 1.2 Write one test per scenario in `specs/accounts/spec.md` for R31 (17 scenarios; R31-S4 calls `AccountService.changePassword` directly) and R32 (6 scenarios), with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; use passwords of 8 or more code points (design 11); verify `scripts/check-scenario-coverage.sh` passes
+- [x] 1.3 Write the tests for R14-S9, R15-S18 and R15-S19 in the same style; verify `scripts/check-scenario-coverage.sh` passes
 - [ ] 1.4 Run `./gradlew test`; verify every R31 and R32 test fails at its THEN step and all other tests pass. R14-S9, R15-S18 and R15-S19 guard rules that already exist and may pass already: report them to the reviewer. If one fails, fix the code to match the requirement text in pass 2
 
 ## 2. Test review
