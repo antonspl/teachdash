@@ -1,0 +1,118 @@
+/* The test view in the preview box, on the lesson preview page and on the student page
+   (web-item-test R3): one column at every width, no container query. */
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-section);
+  min-inline-size: 0;
+}
+
+/* The line shown for a content with no question (as the Theory view's). */
+.empty {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-base);
+  line-height: var(--line-height);
+  text-wrap: pretty;
+}
+
+.question {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* The question: the text as written, lines kept and long words wrapped. */
+.legend {
+  padding: 0;
+  font-size: var(--text-reading);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-height-reading);
+  color: var(--color-text);
+  white-space: pre-wrap;
+}
+
+/* The static instruction line: muted, small, never a live region. */
+.hint {
+  margin: var(--space-inline) 0 0;
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+  color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+
+/* The rows are `--space-inline` apart: more than the focus ring's offset and width together,
+   so the ring of one never reaches the next. */
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-inline);
+  margin: var(--space-group) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.options > li {
+  min-inline-size: 0;
+}
+
+/* An option: a full-width label that is one hit target, the native input inset like text and
+   standing on the first text line, the text start-aligned and wrapping anywhere. */
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-inline);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--control-height);
+  padding: var(--space-group);
+  font-size: var(--text-reading);
+  font-weight: var(--weight-regular);
+  line-height: var(--line-height-reading);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-control-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color var(--duration-fast),
+    border-color var(--duration-fast);
+}
+
+/* The box beside the first line: half of the line less the box. */
+.row > input {
+  margin-block-start: calc(
+    (var(--text-reading) * var(--line-height-reading) - var(--icon-size)) / 2
+  );
+}
+
+.row > span {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+@media (hover: hover) {
+  .row:not(:has(input:checked)):hover {
+    border-color: var(--color-text-muted);
+  }
+}
+
+/* The checked row: the accent fill and a strong accent edge, not the 3px bar; the strong edge
+   takes one border width from the padding, so the text does not move. The native mark tells
+   the state too, so the look is never colour alone. */
+.row:has(input:checked) {
+  padding: calc(
+    var(--space-group) - var(--border-width-strong) + var(--border-width)
+  );
+  background: var(--color-accent-subtle);
+  border-width: var(--border-width-strong);
+  border-color: var(--color-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    transition: none;
+  }
+}
