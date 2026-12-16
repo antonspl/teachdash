@@ -17,12 +17,12 @@
 ## 3. Implementation (backend)
 
 - [x] 3.1 Add `JobProperties` (design D4, D5) with the defaults and document the properties in `application.properties`; add `common/SchedulingConfig` with `@EnableScheduling` and remove it from `MediaCleanupConfig` (D10); verify the media cleanup schedule tests still pass
-- [ ] 3.2 Implement `JobRepository` (insert, the unknown-type failure statement, claim with the advisory lock, limits, `SKIP LOCKED` and `RETURNING locked_until` per D4, times truncated to microseconds per D3, guarded finish, extend, progress, progress read by id, housekeeping delete); verify R1-S1 to R1-S8 pass
-- [ ] 3.3 Implement `JobQueue` (D1, `MANDATORY`), `JobContext` and the duplicate-type check at startup; verify R1-S1, R1-S2, R1-S10, R3-S4 and R3-S5 pass
-- [ ] 3.4 Implement `JobWorker.runDue()`, retry and failure handling (D7), erasure, unknown type, the stale-result guard (D6) and the counter and logs (D8); verify R1-S3, R1-S6, R2-S1 to R2-S7 and R3-S1 to R3-S7 pass
-- [ ] 3.5 Implement the polling loop with the bounded executor and the once-a-minute `housekeeping()` call and the graceful shutdown (D5, D9); verify R1-S9 and R2-S8 pass; the once-a-minute call and the shutdown have no scenario (design D5), check them in review
-- [ ] 3.6 Check that no payload, progress or exception message is logged or tagged (constitution section 5) and that no time comes from Postgres `now()` (review task)
-- [ ] 3.7 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
+- [x] 3.2 Implement `JobRepository` (insert, the unknown-type failure statement, claim with the advisory lock, limits, `SKIP LOCKED` and `RETURNING locked_until` per D4, times truncated to microseconds per D3, guarded finish, extend, progress, progress read by id, housekeeping delete); verify R1-S1 to R1-S8 pass
+- [x] 3.3 Implement `JobQueue` (D1, `MANDATORY`), `JobContext` and the duplicate-type check at startup; verify R1-S1, R1-S2, R1-S10, R3-S4 and R3-S5 pass
+- [x] 3.4 Implement `JobWorker.runDue()`, retry and failure handling (D7), erasure, unknown type, the stale-result guard (D6) and the counter and logs (D8); verify R1-S3, R1-S6, R2-S1 to R2-S7 and R3-S1 to R3-S7 pass
+- [x] 3.5 Implement the polling loop with the bounded executor and the once-a-minute `housekeeping()` call and the graceful shutdown (D5, D9); verify R1-S9 and R2-S8 pass; the once-a-minute call and the shutdown have no scenario (design D5), check them in review
+- [x] 3.6 Check that no payload, progress or exception message is logged or tagged (constitution section 5) and that no time comes from Postgres `now()` (review task)
+- [x] 3.7 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## Workflow follow-up
 
