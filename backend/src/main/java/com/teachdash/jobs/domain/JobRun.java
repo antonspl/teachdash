@@ -72,7 +72,10 @@ class JobRun implements JobContext {
 
 	@Override
 	public void setProgress(JsonNode progress) {
-		if (jobs.setProgress(job.id(), token, progress)) {
+		if (progress == null) {
+			throw new IllegalArgumentException("progress must not be null");
+		}
+		if (jobs.setProgress(job.id(), token, progress, clock.instant())) {
 			this.progress = progress;
 		}
 		else {
@@ -87,8 +90,11 @@ class JobRun implements JobContext {
 
 	@Override
 	public void extendLease(Duration lease) {
+		if (lease == null || lease.isZero() || lease.isNegative()) {
+			throw new IllegalArgumentException("lease must be positive, got " + lease);
+		}
 		Instant next = clock.instant().plus(lease);
-		Instant stored = jobs.extendLease(job.id(), token, next);
+		Instant stored = jobs.extendLease(job.id(), token, next, clock.instant());
 		if (stored != null) {
 			token = stored;
 		}

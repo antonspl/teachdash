@@ -19,10 +19,12 @@ public interface JobContext {
 	/** The stored progress, an empty object when none was stored. */
 	JsonNode progress();
 
+	/** Stores the progress; not null. */
 	void setProgress(JsonNode progress);
 
 	/** Moves the lease end to now plus the lease of the type. */
 	void extendLease();
 
+	/** Moves the lease end to now plus the given lease, which must be positive. */
 	void extendLease(Duration lease);
 }
