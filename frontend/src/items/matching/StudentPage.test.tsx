@@ -8,13 +8,12 @@ import en from '../../i18n/en.json'
 import ru from '../../i18n/ru.json'
 import { setWide } from '../../test-viewport'
 import { ITEM_TYPES, ItemTypesContext } from '../registry'
-import { matchingEntry } from './entry'
 
-// The student's lesson page with the matching entry (web-item-matching R4-S6, D2), over a test
-// registry that holds the entry: it joins `ITEM_TYPES` in a later slice.
+// The student's lesson page with the matching entry (web-item-matching R4-S6, D2), over the
+// application's registry.
 
 const fetchMock = vi.fn()
-const registry = [...ITEM_TYPES, matchingEntry]
+const registry = ITEM_TYPES
 
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
