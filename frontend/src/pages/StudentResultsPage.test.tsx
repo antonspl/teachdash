@@ -190,7 +190,7 @@ test('[web-course-students/R5-S4] A pasted address has no names: the h1 reads "R
   )
 })
 
-test('[web-course-students/R5-S4] The link state names the lesson and the student; the rail item "Courses" is current', async () => {
+test('[web-course-students/R5-S4] The link state names the lesson and the student', async () => {
   backend()
   open()
   await h1('Results: Greetings')
