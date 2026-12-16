@@ -59,7 +59,7 @@
 - **THEN** the move is 200; the read of Anna's homework is 200 with "Два" only, the read of Борис's homework is 404 `NOT_FOUND`, the `PUT` is 200 with "Два" and then "One" and no answer of "One" exists (the answers rules of the move delete them, the homework endpoints do not)
 
 #### Scenario: homework/R2-S12 Moving an item inside one lesson leaves the homework as it is
-- **GIVEN** teacher A with a student assigned to a course, a lesson open for them with the parts "Warm-up" and "Reading", the gap-fill item "One" in "Warm-up", a homework holding only "One" with `updated_at` at 10:00, and the injected clock at 10:00
-- **WHEN** teacher A moves "One" to "Reading" at 11:00
+- **GIVEN** teacher A with a student assigned to a course, a lesson open for them with the parts "Warm-up" and "Reading", the gap-fill item "One" in "Warm-up", a homework holding only "One" with `updated_at` at 10:00, and the injected clock moved to 11:00
+- **WHEN** teacher A moves "One" to "Reading"
 - **THEN** the homework exists holding "One" with `updated_at` 10:00
 
