@@ -43,7 +43,7 @@ This is a frontend-only change: no "Failing tests" section and no test review ta
 
 ## 7. Shots, live check, review
 
-- [ ] 7.1 Capture the shot list of design.md "UI design" (4 full screens and 14 crops, C1 to C14) in `frontend/screenshots/ui-item-test/` by `.agents/zshots.md`, including the before crop of the picker from `main` (C12), the View's empty state (C13), the focused checkbox crops (C3, C9), the hover crops of C2 and the "Remove question n?" dialog (C14); all shots are 1280x800 except the 360x800 crop of C14.
+- [x] 7.1 Capture the shot list of design.md "UI design" (4 full screens and 14 crops, C1 to C14) in `frontend/screenshots/ui-item-test/` by `.agents/zshots.md`, including the before crop of the picker from `main` (C12), the View's empty state (C13), the focused checkbox crops (C3, C9), the hover crops of C2 and the "Remove question n?" dialog (C14); all shots are 1280x800 except the 360x800 crop of C14.
 - [ ] 7.2 Write the live-check content for L1 to L15 of design.md for the PR block (L11 covers the student page View at 320 and 360 CSS px and in ru) (not carried out in an unattended run: `.agents/reports/ui-item-test/live-check.md`); run the bug hunt (`.agents/reports/bug-hunt/ui-item-test-1.md`), which looks for timing and cross-tab bugs.
 - [ ] 7.3 Run the code review gate with `code-gate-reviewer` and `visual-reviewer` together (the review range, the screenshot folder and the live-check plan); a fresh `reviewer` checks the diff of the existing tests named in design.md against their scenarios (no assertion dropped, no THEN weakened).
 
