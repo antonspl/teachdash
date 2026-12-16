@@ -4,6 +4,7 @@ import { FieldErrors } from '../../ui/FieldErrors'
 import { TextArea } from '../../ui/TextArea'
 import type { EditorProps } from '../registry'
 import { jsonEqual } from '../../pages/useItemDraft'
+import { segmentsOf } from '../segments'
 import { parseGapMarkup, toMarkup } from './markup'
 import {
   SYNTAX_CODES,
@@ -15,14 +16,6 @@ import {
 export type GapFillPayload = { segments: unknown[] }
 
 const FORM = 'gap-fill'
-
-function segmentsOf(payload: unknown): unknown[] {
-  const segments =
-    typeof payload === 'object' && payload !== null
-      ? (payload as { segments?: unknown }).segments
-      : undefined
-  return Array.isArray(segments) ? segments : []
-}
 
 // The gap-fill Editor: one text area of gap markup (web-content-items R9-S4). It holds the
 // text itself and emits the parsed segments on each change, never on mount; the text is

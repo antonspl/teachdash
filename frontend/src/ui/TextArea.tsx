@@ -15,6 +15,7 @@ export function TextArea({
   lang,
   error,
   hint,
+  limits,
   invalid,
   describedBy,
   textareaRef,
@@ -28,6 +29,8 @@ export function TextArea({
   lang?: string
   error?: string
   hint?: string
+  // The limits of the text, a muted line under the hint; always part of the description.
+  limits?: string
   // Marks the field invalid with messages shown elsewhere, and the id of those messages.
   invalid?: boolean
   describedBy?: string
@@ -37,10 +40,12 @@ export function TextArea({
   const id = useId()
   const errorId = `${id}-error`
   const hintId = `${id}-hint`
+  const limitsId = `${id}-limits`
   const marked = Boolean(error) || invalid === true
   const described = [
     error ? errorId : undefined,
     hint ? hintId : undefined,
+    limits ? limitsId : undefined,
     describedBy,
   ]
     .filter(Boolean)
@@ -64,6 +69,11 @@ export function TextArea({
       {hint ? (
         <p id={hintId} className={styles.hint}>
           {hint}
+        </p>
+      ) : null}
+      {limits ? (
+        <p id={limitsId} className={styles.hint}>
+          {limits}
         </p>
       ) : null}
       {error ? <FieldError id={errorId}>{error}</FieldError> : null}
