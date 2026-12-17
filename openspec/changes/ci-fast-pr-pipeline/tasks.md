@@ -29,7 +29,7 @@ This is a tooling change with `skip_specs: true`. The spec gate covers the propo
 
 ## 5. Clean-up of the proof scaffolding
 
-- [ ] 5.1 Remove the `force_fail` input, the forced failing step, the widening of the `main-red` `if` to `workflow_dispatch`, and any temporary input-free condition from `.github/workflows/ci.yml`. Proof: `grep -n 'force_fail\|workflow_dispatch' .github/workflows/ci.yml` shows only the original `workflow_dispatch:` trigger; the `main-red` `if` is the push-only condition; a PR run on the final file is green.
+- [x] 5.1 Remove the `force_fail` input, the forced failing step, the widening of the `main-red` `if` to `workflow_dispatch`, and any temporary input-free condition from `.github/workflows/ci.yml`. Proof: `grep -n 'force_fail\|workflow_dispatch' .github/workflows/ci.yml` shows only the original `workflow_dispatch:` trigger; the `main-red` `if` is the push-only condition; a PR run on the final file is green.
 
 ## 6. Measure, fall back, texts
 
