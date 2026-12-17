@@ -1,7 +1,7 @@
 # homework Specification
 
 ## Purpose
-Lets a teacher give one own student, in an assigned course, a homework of 1 to 50 items from lessons open for that student, with a title, an optional instruction and an optional due date, and list, read, edit, change the items of and delete it while its status is `new`. A homework is deleted with its last item and by the cascades of its assignment, course, student or teacher; answers are never deleted by it.
+Lets a teacher give one own student, in an assigned course, a homework of 1 to 50 items from lessons open for that student, with a title, an optional instruction and an optional due date, and list, read, edit, change the items of and delete it while its status is `new`. A homework is deleted with its last item and by the cascades of its assignment, course, student or teacher; an item moved to another lesson is removed from every homework (items R11); answers are never deleted by it.
 
 ## Requirements
 
@@ -34,7 +34,7 @@ Under `/api/teacher/courses/{courseId}/students/{studentId}/homework`, `POST` SH
 - **THEN** the response is 200 with `no-store` and exactly `{id, title, instruction, dueDate, status, createdAt, sentAt, completedAt, reviewComment, reviewCommentAt, items}`, the three items in the order of their positions, each exactly `{itemId, lessonId, lessonTitle, type, title, state}`, with `lessonTitle` "Диктант" for the first, `title` null for the voice item, the stored `state` of each and `reviewComment` and `reviewCommentAt` as set
 
 ### Requirement: R2 The teacher edits a homework, changes its items and deletes it
-`PATCH /{homeworkId}` SHALL replace `title`, `instruction` and `dueDate` (all present, `null` clears); the item `PUT` SHALL add an item at the end and `DELETE` remove it, 200 with the homework; `DELETE /{homeworkId}` SHALL delete it, 204. A homework left with no items, or ended with its assignment, course, student or teacher, is deleted. Answers are never deleted by these.
+`PATCH /{homeworkId}` SHALL replace `title`, `instruction` and `dueDate` (all present, `null` clears); the item `PUT` SHALL add an item at the end and `DELETE` remove it, 200 with the homework; `DELETE /{homeworkId}` SHALL delete it, 204. A homework left with no items, or ended with its assignment, course, student or teacher, is deleted. An item moved to another lesson (items R11) is removed from every homework. These endpoints never delete answers.
 
 #### Scenario: homework/R2-S1 PATCH replaces the three fields, null clears them, and the time of the change is renewed
 - **GIVEN** teacher A with a student assigned to a course, a homework of theirs with the title "Неделя 1", the instruction "Do it" and the due date "2026-03-20", created directly at 10:00, and the injected clock at 11:00
@@ -85,6 +85,16 @@ Under `/api/teacher/courses/{courseId}/students/{studentId}/homework`, `POST` SH
 - **GIVEN** teacher A with the students "Anna" and "Борис" and teacher B with the student "Вера", each assigned to a course with a lesson open for them holding an answered gap-fill item and a homework holding it, and Anna also assigned to a second course of teacher A with a homework there
 - **WHEN** in four separate runs teacher A removes Anna's assignment to the first course, teacher A deletes Anna's second course, teacher A removes "Борис" from their students, and the admin deactivates teacher B
 - **THEN** after each run the homework and item rows of that student (of "Вера" and of teacher B) are gone, Anna's homework in the second course exists after the first run and is gone after its course is deleted, the other teacher's and student's homework are unchanged, and each answer exists or is gone as the answers and enrolment rules say (answers are deleted by their own cascade, not by the homework)
+
+#### Scenario: homework/R2-S11 Moving an item to another lesson removes it from the homework, and the remaining homework is read as usual
+- **GIVEN** teacher A with the students "Anna" and "Борис" assigned to a course, the lesson "Verbs" open for both holding the gap-fill items "One" and "Два", the lesson "Nouns" with a part, a homework of Anna holding "One" and "Два", a homework of Борис holding only "One", an answered "One" for both, and "Nouns" open for Anna
+- **WHEN** teacher A moves "One" to the part of "Nouns", then reads Anna's homework and Борис's homework, and sends `PUT .../homework/{homeworkId}/items/{id of "One"}` for Anna's homework while "Nouns" is open for her
+- **THEN** the move is 200; the read of Anna's homework is 200 with "Два" only, the read of Борис's homework is 404 `NOT_FOUND`, the `PUT` is 200 with "Два" and then "One" and no answer of "One" exists (the answers rules of the move delete them, the homework endpoints do not)
+
+#### Scenario: homework/R2-S12 Moving an item inside one lesson leaves the homework as it is
+- **GIVEN** teacher A with a student assigned to a course, a lesson open for them with the parts "Warm-up" and "Reading", the gap-fill item "One" in "Warm-up", a homework holding only "One" with `updated_at` at 10:00, and the injected clock moved to 11:00
+- **WHEN** teacher A moves "One" to "Reading"
+- **THEN** the homework exists holding "One" with `updated_at` 10:00
 
 ### Requirement: R3 The teacher is refused for access, item type, limits and a locked status
 The system SHALL refuse in this order: 403, 401, 404 (path, homework and, for the item `PUT` and `DELETE`, item), 400 of the whole body, `HOMEWORK_LOCKED` (a write to a homework whose status is not `new`), then per item in the order sent its 404, `LESSON_NOT_OPEN`, `ITEM_NOT_ANSWERABLE`, `ITEM_IN_HOMEWORK`, then `HOMEWORK_ITEM_LIMIT_REACHED` (50 items) and `HOMEWORK_LIMIT_REACHED` (100 homework not yet completed). A create has no homework, so no `HOMEWORK_LOCKED`.
