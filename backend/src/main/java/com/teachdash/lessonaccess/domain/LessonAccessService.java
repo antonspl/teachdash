@@ -50,24 +50,34 @@ public class LessonAccessService {
 		access.delete(courseId, studentId, lessonId);
 	}
 
-	// STUB: temporary, empty until pass 2 (bulk-lesson-access)
 	@Transactional
 	public void openAllLessons(UUID teacherId, UUID courseId, UUID studentId) {
+		lockTeacherAndCourse(teacherId, courseId);
+		requireAssigned(courseId, studentId);
+		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+		access.insertAllLessonsIfAbsent(teacherId, courseId, studentId, now);
 	}
 
-	// STUB: temporary, empty until pass 2 (bulk-lesson-access)
 	@Transactional
 	public void closeAllLessons(UUID teacherId, UUID courseId, UUID studentId) {
+		lockTeacherAndCourse(teacherId, courseId);
+		requireAssigned(courseId, studentId);
+		access.deleteAllLessons(teacherId, courseId, studentId);
 	}
 
-	// STUB: temporary, empty until pass 2 (bulk-lesson-access)
 	@Transactional
 	public void openLessonForAll(UUID teacherId, UUID courseId, UUID lessonId) {
+		lockTeacherAndCourse(teacherId, courseId);
+		requireLessonInCourse(courseId, lessonId);
+		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+		access.insertForAllStudentsIfAbsent(teacherId, courseId, lessonId, now);
 	}
 
-	// STUB: temporary, empty until pass 2 (bulk-lesson-access)
 	@Transactional
 	public void closeLessonForAll(UUID teacherId, UUID courseId, UUID lessonId) {
+		lockTeacherAndCourse(teacherId, courseId);
+		requireLessonInCourse(courseId, lessonId);
+		access.deleteForAllStudents(teacherId, courseId, lessonId);
 	}
 
 	@Transactional(readOnly = true)
@@ -89,13 +99,28 @@ public class LessonAccessService {
 	}
 
 	private void lockAndCheck(UUID teacherId, UUID courseId, UUID studentId, UUID lessonId) {
+		lockTeacherAndCourse(teacherId, courseId);
+		requireAssigned(courseId, studentId);
+		requireLessonInCourse(courseId, lessonId);
+	}
+
+	private void lockTeacherAndCourse(UUID teacherId, UUID courseId) {
 		// Teacher row before course row, so lock orders cannot cycle.
 		users.findActiveByIdForUpdate(teacherId)
 				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
 		if (!courses.lockCourse(courseId, teacherId)) {
 			throw ApiException.notFound();
 		}
-		if (!access.assignedToCourse(courseId, studentId) || !access.lessonInCourse(courseId, lessonId)) {
+	}
+
+	private void requireAssigned(UUID courseId, UUID studentId) {
+		if (!access.assignedToCourse(courseId, studentId)) {
+			throw ApiException.notFound();
+		}
+	}
+
+	private void requireLessonInCourse(UUID courseId, UUID lessonId) {
+		if (!access.lessonInCourse(courseId, lessonId)) {
 			throw ApiException.notFound();
 		}
 	}

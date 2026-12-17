@@ -13,9 +13,9 @@
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 Split the teacher-then-course locking out of `LessonAccessService.lockAndCheck` into a shared helper (D4); verify the existing R1 tests stay green
-- [ ] 3.2 `LessonAccessRepository` bulk insert and delete (D1, D3, D5) and the four `LessonAccessService` methods; verify it compiles and no new scenario turns green yet (the controller is still the 501 stub)
-- [ ] 3.3 `LessonAccessController` routes (D6); verify all scenarios R5-S1 to R5-S8 and R6-S1 to R6-S8 turn green; run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
+- [x] 3.1 Split the teacher-then-course locking out of `LessonAccessService.lockAndCheck` into a shared helper (D4); verify the existing R1 tests stay green
+- [x] 3.2 `LessonAccessRepository` bulk insert and delete (D1, D3, D5) and the four `LessonAccessService` methods; verify it compiles and no new scenario turns green yet (the controller is still the 501 stub)
+- [x] 3.3 `LessonAccessController` routes (D6); verify all scenarios R5-S1 to R5-S8 and R6-S1 to R6-S8 turn green; run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## Workflow follow-up
 

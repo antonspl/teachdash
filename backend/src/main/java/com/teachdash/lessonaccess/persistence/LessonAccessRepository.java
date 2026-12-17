@@ -62,20 +62,64 @@ public class LessonAccessRepository {
 				.update();
 	}
 
-	// STUB: temporary, empty until pass 2 (bulk-lesson-access)
-	public void insertAllLessonsIfAbsent(UUID courseId, UUID studentId, Instant openedAt) {
+	public void insertAllLessonsIfAbsent(UUID teacherId, UUID courseId, UUID studentId, Instant openedAt) {
+		jdbc.sql("""
+				insert into lesson_access (course_id, student_id, lesson_id, opened_at)
+				select l.course_id, ca.student_id, l.id, :openedAt
+				from courses c
+				join lessons l on l.course_id = c.id
+				join course_assignments ca on ca.course_id = c.id and ca.student_id = :studentId
+				where c.id = :courseId and c.teacher_id = :teacherId
+				on conflict do nothing
+				""")
+				.param("teacherId", teacherId)
+				.param("courseId", courseId)
+				.param("studentId", studentId)
+				.param("openedAt", Timestamp.from(openedAt))
+				.update();
 	}
 
-	// STUB: temporary, empty until pass 2 (bulk-lesson-access)
-	public void deleteAllLessons(UUID courseId, UUID studentId) {
+	public void deleteAllLessons(UUID teacherId, UUID courseId, UUID studentId) {
+		jdbc.sql("""
+				delete from lesson_access a
+				using courses c
+				where a.course_id = c.id and c.teacher_id = :teacherId
+				  and a.course_id = :courseId and a.student_id = :studentId
+				""")
+				.param("teacherId", teacherId)
+				.param("courseId", courseId)
+				.param("studentId", studentId)
+				.update();
 	}
 
-	// STUB: temporary, empty until pass 2 (bulk-lesson-access)
-	public void insertForAllStudentsIfAbsent(UUID courseId, UUID lessonId, Instant openedAt) {
+	public void insertForAllStudentsIfAbsent(UUID teacherId, UUID courseId, UUID lessonId, Instant openedAt) {
+		jdbc.sql("""
+				insert into lesson_access (course_id, student_id, lesson_id, opened_at)
+				select l.course_id, ca.student_id, l.id, :openedAt
+				from courses c
+				join lessons l on l.course_id = c.id and l.id = :lessonId
+				join course_assignments ca on ca.course_id = c.id
+				where c.id = :courseId and c.teacher_id = :teacherId
+				on conflict do nothing
+				""")
+				.param("teacherId", teacherId)
+				.param("courseId", courseId)
+				.param("lessonId", lessonId)
+				.param("openedAt", Timestamp.from(openedAt))
+				.update();
 	}
 
-	// STUB: temporary, empty until pass 2 (bulk-lesson-access)
-	public void deleteForAllStudents(UUID courseId, UUID lessonId) {
+	public void deleteForAllStudents(UUID teacherId, UUID courseId, UUID lessonId) {
+		jdbc.sql("""
+				delete from lesson_access a
+				using courses c
+				where a.course_id = c.id and c.teacher_id = :teacherId
+				  and a.course_id = :courseId and a.lesson_id = :lessonId
+				""")
+				.param("teacherId", teacherId)
+				.param("courseId", courseId)
+				.param("lessonId", lessonId)
+				.update();
 	}
 
 	public List<LessonAccessItem> findLessonsWithAccess(UUID courseId, UUID studentId) {
