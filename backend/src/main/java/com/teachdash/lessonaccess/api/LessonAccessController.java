@@ -41,6 +41,30 @@ class LessonAccessController {
 		access.close(UUID.fromString(principal.getName()), courseId, studentId, lessonId);
 	}
 
+	// STUB: temporary, returns 501 until pass 2 (bulk-lesson-access)
+	@PutMapping("/api/teacher/courses/{courseId}/students/{studentId}/lessons/access")
+	@ResponseStatus(HttpStatus.NOT_IMPLEMENTED)
+	void openAllLessons(@PathVariable UUID courseId, @PathVariable UUID studentId) {
+	}
+
+	// STUB: temporary, returns 501 until pass 2 (bulk-lesson-access)
+	@DeleteMapping("/api/teacher/courses/{courseId}/students/{studentId}/lessons/access")
+	@ResponseStatus(HttpStatus.NOT_IMPLEMENTED)
+	void closeAllLessons(@PathVariable UUID courseId, @PathVariable UUID studentId) {
+	}
+
+	// STUB: temporary, returns 501 until pass 2 (bulk-lesson-access)
+	@PutMapping("/api/teacher/courses/{courseId}/lessons/{lessonId}/access")
+	@ResponseStatus(HttpStatus.NOT_IMPLEMENTED)
+	void openLessonForAll(@PathVariable UUID courseId, @PathVariable UUID lessonId) {
+	}
+
+	// STUB: temporary, returns 501 until pass 2 (bulk-lesson-access)
+	@DeleteMapping("/api/teacher/courses/{courseId}/lessons/{lessonId}/access")
+	@ResponseStatus(HttpStatus.NOT_IMPLEMENTED)
+	void closeLessonForAll(@PathVariable UUID courseId, @PathVariable UUID lessonId) {
+	}
+
 	@GetMapping("/api/teacher/courses/{courseId}/students/{studentId}/lessons")
 	List<LessonAccessResponse> list(@PathVariable UUID courseId, @PathVariable UUID studentId, Principal principal) {
 		UUID teacherId = UUID.fromString(principal.getName());
