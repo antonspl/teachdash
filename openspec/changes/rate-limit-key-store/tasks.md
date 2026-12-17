@@ -2,9 +2,9 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Change `PasswordLinkCheckFullStoreTest` to the new R30-S3 (two checks from IP 1 before IP 2; IP 2 and IP 1 both 429 with `Retry-After`); verify it fails at its THEN step on `main` (the check from IP 1 is 204)
-- [ ] 1.2 Write one test per scenario R30-S4, R30-S5, R11-S6 to R11-S9 and R6-S6 to R6-S8, with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`, each with its own small `max-keys` and limit as the scenario says; verify `scripts/check-scenario-coverage.sh` passes
-- [ ] 1.3 Run `./gradlew test`; verify every new test fails at its THEN step and all other tests pass. A guard that already passes on `main` (R11-S9 and R6-S8 may: a full store of at-limit keys is 429 today; R11-S8 may too: `sweepIfFull` already drops the expired window before the admission) is reported to the reviewer
+- [x] 1.1 Change `PasswordLinkCheckFullStoreTest` to the new R30-S3 (two checks from IP 1 before IP 2; IP 2 and IP 1 both 429 with `Retry-After`); verify it fails at its THEN step on `main` (the check from IP 1 is 204)
+- [x] 1.2 Write one test per scenario R30-S4, R30-S5, R11-S6 to R11-S9 and R6-S6 to R6-S8, with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`, each with its own small `max-keys` and limit as the scenario says; verify `scripts/check-scenario-coverage.sh` passes
+- [x] 1.3 Run `./gradlew test`; verify every new test fails at its THEN step and all other tests pass. A guard that already passes on `main` (R11-S9 and R6-S8 may: a full store of at-limit keys is 429 today; R11-S8 may too: `sweepIfFull` already drops the expired window before the admission) is reported to the reviewer
 
 ## 2. Test review
 

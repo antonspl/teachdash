@@ -1,5 +1,10 @@
 package com.teachdash.support;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.lessThanOrEqualTo;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -36,6 +41,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import io.restassured.response.Response;
 
 /** Real app on a random port, shared Postgres container, tables emptied before each test. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -99,6 +106,15 @@ public abstract class ApiTest {
 
 	@Autowired
 	private JdbcIndexedSessionRepository sessions;
+
+	/** 429 with code RATE_LIMITED and a Retry-After header between 1 and 600; returns the header value. */
+	protected static long assertRateLimitedWithRetryAfter(Response response) {
+		response.then().statusCode(429).body("code", equalTo("RATE_LIMITED"));
+		long retryAfter = Long.parseLong(response.header("Retry-After"));
+		assertThat(retryAfter, greaterThanOrEqualTo(1L));
+		assertThat(retryAfter, lessThanOrEqualTo(600L));
+		return retryAfter;
+	}
 
 	protected MutableClock testClock() {
 		return (MutableClock) clock;
