@@ -1,0 +1,16 @@
+# CI only: the jar is built on the runner (`./gradlew bootJar -x test`, Gradle cache), so the image
+# build needs no Maven Central download. Used through infra/docker-compose.ci.yml.
+FROM eclipse-temurin:25-jre
+RUN printf 'Acquire::Retries "5";\n' > /etc/apt/apt.conf.d/80-retries \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends curl \
+ && rm -rf /var/lib/apt/lists/*
+RUN groupadd --system --gid 10001 teachdash \
+ && useradd --system --no-create-home --uid 10001 --gid 10001 teachdash \
+ && mkdir -p /data/media \
+ && chown teachdash:teachdash /data/media
+WORKDIR /app
+COPY build/libs/*.jar app.jar
+USER teachdash
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "app.jar"]
