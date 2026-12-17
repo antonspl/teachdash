@@ -12,13 +12,12 @@ import {
   ItemTypesContext,
   type AnyItemTypeEntry,
 } from '../registry'
-import { freeTextEntry } from './entry'
 
-// The student's lesson page with the free-text entry (web-item-free-text R4-S6, D4), over a
-// test registry with the entry through `ItemTypesContext`.
+// The student's lesson page with the free-text entry (web-item-free-text R4-S6, D4), over the
+// application's registry through `ItemTypesContext`.
 
 const fetchMock = vi.fn()
-const registry: readonly AnyItemTypeEntry[] = [...ITEM_TYPES, freeTextEntry]
+const registry: readonly AnyItemTypeEntry[] = ITEM_TYPES
 
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)

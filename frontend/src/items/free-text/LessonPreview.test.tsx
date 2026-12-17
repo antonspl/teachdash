@@ -10,14 +10,13 @@ import {
   ItemTypesContext,
   type AnyItemTypeEntry,
 } from '../registry'
-import { freeTextEntry } from './entry'
 
 // The lesson preview page over the free-text entry (web-item-free-text R4-S5): the typed text
 // is local, nothing is sent and the counter follows. The widths against the reading column
 // are computed layout, which is in `e2e/itemFreeText.spec.ts`.
 
 const fetchMock = vi.fn()
-const registry: readonly AnyItemTypeEntry[] = [...ITEM_TYPES, freeTextEntry]
+const registry: readonly AnyItemTypeEntry[] = ITEM_TYPES
 
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)

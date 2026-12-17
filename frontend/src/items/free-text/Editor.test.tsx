@@ -899,6 +899,66 @@ test('[web-item-free-text/R2-S6] The check and a 400 read the same, the order me
   expect(messageOf(maximum())).toBe(m.en.range)
 })
 
+test('[web-item-free-text/R2-S6] A 400 answered after the teacher typed reads the snapshot of its own Save press', async () => {
+  // given a held PATCH sent with minimum 10 and maximum 20
+  let answer: (response: Response) => void = () => {}
+  await openSaved(
+    { prompt: room, minLength: 10, maxLength: 20 },
+    {
+      [patch]: () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve
+        }),
+    },
+  )
+  touch()
+  await press()
+  await waitFor(() => expect(writes()).toEqual([patch]))
+
+  // when the minimum becomes 50 while the request is in flight, and then the 400 for the
+  // maximum arrives
+  type(minimum(), '50')
+  answer(invalid([{ field: 'payload.maxLength', code: 'INVALID_FORMAT' }]))
+  await waitFor(() => expect(marked()).toEqual(['maxLength']))
+
+  // then the message is the range one of the pressed values, not the order one of the live values
+  expect(messageOf(maximum())).toBe(m.en.range)
+  expect(messageOf(maximum())).not.toBe(m.en.order)
+})
+
+test('[web-item-free-text/R2-S5] A code with no key at a limit path marks no field and the banner shows it', async () => {
+  // given a 400 whose code has no text under fieldErrors
+  await openSaved(
+    { prompt: room, minLength: 10, maxLength: 20 },
+    {
+      [patch]: () => invalid([{ field: 'payload.minLength', code: 'NO_SUCH' }]),
+    },
+  )
+  touch()
+  await press()
+
+  // then no field is marked, none shows a message, and the footer banner shows the failure
+  await waitFor(() => expect(banner()).not.toBeNull())
+  expect(banner()!.textContent).toBe(en.errors.VALIDATION_FAILED)
+  expect(marked()).toEqual([])
+  for (const target of [prompt(), minimum(), maximum()]) {
+    expect(messageOf(target)).toBeNull()
+  }
+})
+
+test('[web-item-free-text/R2-S2] A limit of U+001F alone is refused at Save with the range message and nothing is sent', async () => {
+  // given a minimum that JS trim keeps and the backend reads as blank
+  await openSaved({ prompt: room }, { [patch]: savesAs })
+  touch()
+  type(minimum(), '\u001F')
+  await press()
+
+  // then the client check finds it, the range message shows and no request is made
+  await waitFor(() => expect(marked()).toEqual(['minLength']))
+  expect(messageOf(minimum())).toBe(m.en.range)
+  expect(writes()).toEqual([])
+})
+
 test('[web-item-free-text/R2-S8] A message stays while the teacher types and is gone at the next Save', async () => {
   await openSaved({ prompt: room, minLength: 'abc' }, { [patch]: savesAs })
   type(prompt(), '')
