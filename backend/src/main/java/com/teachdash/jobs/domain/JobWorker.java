@@ -138,7 +138,9 @@ public class JobWorker {
 	}
 
 	private void handleFailure(ClaimedJob job, JobRun run, JobHandler handler, Throwable failure) {
-		String error = failure.getClass().getSimpleName();
+		String error = failure instanceof PermanentJobFailure permanentFailure && permanentFailure.errorCode() != null
+				? permanentFailure.errorCode()
+				: failure.getClass().getSimpleName();
 		Instant now = clock.instant();
 		boolean permanent = failure instanceof PermanentJobFailure || job.attempts() >= job.maxAttempts();
 		boolean stored;
