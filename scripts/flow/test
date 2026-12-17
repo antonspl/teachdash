@@ -3514,7 +3514,6 @@ case "$1 $2" in
     jq '. + [{"number": 900, "title": "'"$(cat "$FK/create-title")"'"}]' "$FK/issues.json" >"$FK/issues.new" && mv "$FK/issues.new" "$FK/issues.json"
     echo "https://github.com/o/r/issues/900" ;;
   "issue comment")
-    [ ! -f "$MR/comment-fail" ] || exit 1
     num=$3
     while [ $# -gt 0 ]; do [ "$1" = --body-file ] && jq -Rs --arg a alice '{author: {login: $a}, body: .}' "$2" >>"$FK/comments-$num"; shift; done ;;
   "api repos/{owner}/{repo}/issues/"*) echo false ;;
