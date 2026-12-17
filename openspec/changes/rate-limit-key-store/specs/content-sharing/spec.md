@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: R6 One error for every invalid link, teachers only, and a shared rate limit
-Both previews SHALL answer every invalid link, and a lesson not in the link, with one identical 404 `NOT_FOUND`, invalid input with 400, and other callers with 401 or 403. They share one per-IP budget with both copies (R14 key); over it: 429 `RATE_LIMITED` with `Retry-After`. A new key that finds the key store full drops expired windows first, then below-limit ones (lowest count, then oldest start), never one at or over its limit; if none can be dropped, it gets 429 with `Retry-After`.
+Both previews SHALL answer every invalid link, and a lesson not in the link, with one identical 404 `NOT_FOUND`, invalid input with 400, and other callers with 401 or 403 (R6-S3). They share one per-IP budget with both copies (R14 key); over it: 429 `RATE_LIMITED` with `Retry-After`. A new key that finds the key store full drops expired windows first, then below-limit ones (lowest count, then oldest start), never one at or over its limit; if none can be dropped, it gets 429 with `Retry-After`.
 
 #### Scenario: content-sharing/R6-S1 Every invalid link gives the identical 404 on both endpoints
 - **GIVEN** teacher A with a course link C0 (then regenerated to C1, so C0 is old), a lesson link L1 (then disabled), a course link C2 of teacher D who is then deactivated, a valid course link C3 whose lesson "Greetings" is used for the lesson endpoint, and a logged-in teacher B
