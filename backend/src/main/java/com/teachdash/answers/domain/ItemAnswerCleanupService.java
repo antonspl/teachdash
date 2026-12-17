@@ -28,9 +28,12 @@ class ItemAnswerCleanupService implements ItemAnswerCleanup {
 	/** Assignments, then access rows, each in student id order, as the answer submit takes them. */
 	@Override
 	public Removed removeAllOfItem(UUID courseId, UUID lessonId, UUID itemId) {
+		List<UUID> lockedStudents = answers.findStudentIdsWithAnswer(itemId);
+		answers.lockAssignments(courseId, lockedStudents);
+		answers.lockAccess(lessonId, lockedStudents);
+		// After the student locks: an earlier item lock would deadlock with an assignment delete queued behind a submit.
+		answers.lockItem(itemId);
 		List<UUID> students = answers.findStudentIdsWithAnswer(itemId);
-		answers.lockAssignments(courseId, students);
-		answers.lockAccess(lessonId, students);
 		students.forEach(studentId -> answerMedia.replaceLinks(studentId, itemId, List.of()));
 		int removedAnswers = answers.deleteByItem(itemId);
 		int removedHomework = homework.deleteItemRows(itemId);
