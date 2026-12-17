@@ -17,6 +17,7 @@
 - [x] 3.3 Clear the live focus, publish `LessonContentDeleted(source lesson)` after commit on every move so `state-changed` is sent (design 5, D13); verify R11-S5 and R11-S6 pass
 - [x] 3.4 Log the move without ids of students or content (design 10); keep code comments minimal, record fields on separate lines, one validation rule per field; verify the race tests R10-S12 and R11-S7 pass
 - [x] 3.5 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and approved tests are unchanged
+- [ ] 3.6 Fix round: R11-S9 deterministic lock test (D16), R11-S5 event order in the test (D17), drop the Javadoc on Place (code-gate-reviewer-1 F1); verify the R11-S9 test fails without the item lock; re-request the spec and tests gates
 
 ## Workflow follow-up
 
