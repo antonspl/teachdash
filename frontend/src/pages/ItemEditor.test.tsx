@@ -512,6 +512,7 @@ test("[web-content-items/R7-S4] The pane renders the entry's Editor with the con
   )
 
   // then the Editor first receives the payload, no errors, the content language and onBusy
+  await waitFor(() => expect(editorCalls.length).toBeGreaterThan(0))
   const first = editorCalls[0]
   expect(first.payload).toEqual({ value: 1 })
   expect(first.errors).toEqual({})
@@ -587,6 +588,7 @@ test('[web-content-items/R7-S7] The preview gives the View the projected content
   await new Promise((resolve) => setTimeout(resolve, 50))
   expect(fetchMock.mock.calls.length).toBe(requestsBefore)
   expect(writes()).toEqual([])
+  await waitFor(() => expect(editorCalls.length).toBeGreaterThan(0))
   expect(lastEditorCall().payload).toEqual({ value: 1 })
   expect(note().textContent).toBe(en.items.editor.note.saved)
   expect(discardButton().disabled).toBe(true)
@@ -678,6 +680,7 @@ test('[web-content-items/R7-S5] onBusy holds Save until the Editor is ready, and
   )
   fireEvent.click(within(pane()).getByRole('button', { name: 'Start upload' }))
   await waitFor(() => expect(saveButton().disabled).toBe(true))
+  await waitFor(() => expect(editorCalls.length).toBeGreaterThan(0))
   const kept = lastEditorCall()
   // the teacher chooses the theory item and confirms "Discard changes" (R8-S22)
   fireEvent.click((await rows())[1])
