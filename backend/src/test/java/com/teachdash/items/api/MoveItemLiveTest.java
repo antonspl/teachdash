@@ -56,8 +56,22 @@ class MoveItemLiveTest extends LiveDraftApiTest {
 		return stream;
 	}
 
+	/** The next state-changed, after any draft-changed of the given student and item that the hub sent first. */
+	private static Event awaitStateChanged(SseStream stream, UUID student, UUID droppedItem) {
+		Event event = stream.awaitEvent();
+		while ("draft-changed".equals(event.name())) {
+			assertEquals(change(student, droppedItem), changeOf(event));
+			event = stream.awaitEvent();
+		}
+		assertEquals("state-changed", event.name(), event.data());
+		return event;
+	}
+
 	private static void assertChanged(SseStream stream, UUID part) {
-		Event event = stream.awaitEvent("state-changed");
+		assertChanged(stream.awaitEvent("state-changed"), part);
+	}
+
+	private static void assertChanged(Event event, UUID part) {
 		JsonNode data = event.json();
 		assertEquals(Set.of("partId", "itemId"), keys(data));
 		assertEquals(part.toString(), data.get("partId").asString());
@@ -122,7 +136,8 @@ class MoveItemLiveTest extends LiveDraftApiTest {
 		// and after the first the stored state is unchanged and no state-changed was sent
 		assertEquals(new Stored(reading, exercise2, storedAt), afterFirst);
 		// and after the second the streams of teacher A and "Anna" each receive state-changed with the partId of "Reading" and itemId null
-		assertChanged(owner, reading);
+		// (the owner's stream may get the dropped draft's draft-changed first: the hub sends the two events from two tasks)
+		assertChanged(awaitStateChanged(owner, anna, exercise2), reading);
 		assertChanged(annaStream, reading);
 		// and teacher B's stream holds no state-changed
 		assertNoStateChanged(other);
