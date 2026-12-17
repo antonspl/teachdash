@@ -44,7 +44,7 @@ This is a frontend-only change: no "Failing tests" section and no test review ta
 ## 7. Shots, live check, review
 
 - [x] 7.1 Capture the shot list of design.md "UI design" (5 full screens and 5 crops: C1 to C5) in `frontend/screenshots/ui-item-true-false/` by `.agents/zshots.md`; all shots are 1280x800.
-- [ ] 7.2 Write the live-check content for L1 to L10 of design.md for the PR block (L2 reads the Russian copy; L5 the screen readers on D5 and D6); run the bug hunt (`.agents/reports/bug-hunt/ui-item-true-false-1.md`), which looks for timing and cross-tab bugs (the switch-off during a Save in flight, a remove during a Save, the status after a resync).
+- [x] 7.2 Write the live-check content for L1 to L10 of design.md for the PR block (L2 reads the Russian copy; L5 the screen readers on D5 and D6); run the bug hunt (`.agents/reports/bug-hunt/ui-item-true-false-1.md`), which looks for timing and cross-tab bugs (the switch-off during a Save in flight, a remove during a Save, the status after a resync).
 - [ ] 7.3 Run the code review gate with `code-gate-reviewer` and `visual-reviewer` together (the review range, the screenshot folder and the live-check plan); a fresh `reviewer` checks the diff of the existing tests named in design.md against their scenarios (no assertion dropped, no THEN weakened) and that the "Must not change" tests of `ChoiceInput`'s users are untouched.
 
 ## Workflow follow-up
