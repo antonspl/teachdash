@@ -253,9 +253,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
 				if (windows.size() < maxKeys || now.isBefore(evictionSuppressedUntil)) {
 					return;
 				}
-				int sizeBefore = windows.size();
 				int target = maxKeys - Math.max(1, maxKeys / 100);
-				windows.values().removeIf(w -> expired(w, now));
+				int expiredDropped = dropExpired(now);
 				int belowLimitDropped = 0;
 				if (windows.size() > target) {
 					belowLimitDropped = dropBelowLimit(now, target);
@@ -263,13 +262,23 @@ public class RateLimitFilter extends OncePerRequestFilter {
 				if (belowLimitDropped > 0) {
 					log.warn("IP rate limit map was full, dropped {} below-limit windows: {}", belowLimitDropped, name);
 				}
-				if (windows.size() >= sizeBefore) {
+				if (expiredDropped + belowLimitDropped == 0) {
 					evictionSuppressedUntil = now.plus(SWEEP_INTERVAL);
 				}
 			}
 			finally {
 				evictionLock.unlock();
 			}
+		}
+
+		private int dropExpired(Instant now) {
+			int dropped = 0;
+			for (Map.Entry<String, Window> entry : windows.entrySet()) {
+				if (expired(entry.getValue(), now) && windows.remove(entry.getKey(), entry.getValue())) {
+					dropped++;
+				}
+			}
+			return dropped;
 		}
 
 		private int dropBelowLimit(Instant now, int target) {
