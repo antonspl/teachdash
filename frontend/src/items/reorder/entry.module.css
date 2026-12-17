@@ -1,0 +1,164 @@
+/* The reorder View in the preview box, on the lesson preview page and on the student page
+   (web-item-reorder R3). One rule at every width: wrapping rows of content-sized buttons, no
+   container query and no width threshold. */
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-group);
+  min-inline-size: 0;
+}
+
+/* The static instruction line: muted, small, never a live region. */
+.hint {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+  color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+
+/* The line shown for a content with no usable entry (as the Theory view's). */
+.empty {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-base);
+  line-height: var(--line-height);
+  text-wrap: pretty;
+}
+
+.exercises {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-section);
+  min-inline-size: 0;
+}
+
+.exercise {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-group);
+  min-inline-size: 0;
+}
+
+.caption {
+  margin: 0;
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-height-small);
+  color: var(--color-text-muted);
+}
+
+/* The answer line and the hint under it stand close: they are one thing. */
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-adjacent);
+  min-inline-size: 0;
+}
+
+/* The answer line box: it bounds the empty state and keeps its minimum height (one control and
+   the padding and the edge around it), so the controls under it never jump on the first pick. */
+.box {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  min-block-size: calc(
+    var(--control-height) + 2 * var(--space-group) + 2 * var(--border-width)
+  );
+  padding: var(--space-group);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-divider);
+  border-radius: var(--radius);
+  min-inline-size: 0;
+}
+
+.placeholder {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: var(--line-height);
+  color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+
+.note {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: var(--line-height);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+/* The two lists are wrapping rows. The buttons are `--space-inline` apart on a line and between
+   lines (`--space-adjacent` in the line of a word made of letters): more than the focus ring's
+   offset and width together, so the ring of one never reaches the next. */
+.line,
+.bank {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-inline);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-inline-size: 0;
+}
+
+.line.joined {
+  gap: var(--space-adjacent);
+}
+
+.line > li,
+.bank > li {
+  display: flex;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+
+/* A unit: a native button, content-sized, never wider than its list, the text wrapping anywhere
+   inside it. */
+.unit {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  min-block-size: var(--control-height);
+  padding: var(--space-group);
+  font-family: var(--font-body);
+  font-size: var(--text-reading);
+  font-weight: var(--weight-regular);
+  line-height: var(--line-height-reading);
+  text-align: start;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-control-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color var(--duration-fast),
+    border-color var(--duration-fast);
+}
+
+@media (hover: hover) {
+  .unit:hover {
+    border-color: var(--color-text-muted);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .unit {
+    transition: none;
+  }
+}
+
+/* A letter: a large tile, at least a control wide and high, centred. */
+.tile {
+  min-inline-size: var(--control-height);
+  font-size: var(--text-large);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-height-large);
+  text-align: center;
+}
+
+.start {
+  align-self: flex-start;
+}
