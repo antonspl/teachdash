@@ -1,0 +1,134 @@
+/* The statements group of the true-false Editor (web-item-true-false R2): a legend, a hint, the
+   setting, the statement rows and the Add row. The hint, the setting, the list and the Add row
+   are `--space-block` apart, more than the `--space-group` inside a statement. Like a field the
+   group is `--space-block` from what follows. The group and the rows may shrink below the
+   width of a 100-letter word. */
+.group {
+  min-inline-size: 0;
+  margin: 0 0 var(--space-block);
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  padding: 0 0 var(--space-adjacent);
+  font-weight: var(--weight-strong);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-block);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+  color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+
+/* The checkbox with its hint under it. */
+.setting {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-adjacent);
+  min-inline-size: 0;
+}
+
+/* Statements are told apart by a divider on top and `--space-section` of padding below it: no
+   card, no indent. */
+.statements {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-section);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.statements:empty {
+  display: none;
+}
+
+.statement {
+  min-inline-size: 0;
+}
+
+.statement + .statement {
+  padding-block-start: var(--space-section);
+  border-block-start: var(--border-width) solid var(--color-divider);
+}
+
+/* A statement is stacked at every width: the head, the text area, the answer group. */
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-group);
+  min-inline-size: 0;
+}
+
+/* The heading, then "Up", "Down" and "Remove statement"; wraps under the heading when it does
+   not fit. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-inline) var(--space-group);
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--weight-strong);
+}
+
+/* The three word buttons `--space-button-gap` apart, so no focus ring reaches the next one;
+   `--space-inline` between wrapped lines. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-inline) var(--space-button-gap);
+}
+
+/* The "Correct answer" group: the legend, then the radios in one wrapping row. */
+.answer {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.answerLegend {
+  padding: 0 0 var(--space-adjacent);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-height-small);
+  color: var(--color-text-muted);
+}
+
+/* `--space-inline` between radios on a line and between wrapped lines. */
+.radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-inline);
+  min-inline-size: 0;
+}
+
+.addRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-inline) var(--space-group);
+}
+
+.counter {
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
