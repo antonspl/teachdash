@@ -24,14 +24,8 @@ class ShareFullStoreOldestDroppedTest extends ShareCopyCourseApiTest {
 
 	private static final String PREVIEW = "/api/teacher/share/preview";
 
-	private static final String PREVIEW_LESSON = "/api/teacher/share/preview/lesson";
-
 	private static Response preview(TestClient client, String token) {
 		return client.post(PREVIEW, Map.of("token", token));
-	}
-
-	private static Response previewLesson(TestClient client, String token, Object lessonId) {
-		return client.post(PREVIEW_LESSON, Map.of("token", token, "lessonId", lessonId.toString()));
 	}
 
 	private TestClient teacherFrom(String email, String ip) {
