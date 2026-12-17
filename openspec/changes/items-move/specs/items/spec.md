@@ -101,6 +101,11 @@ A move inside one lesson SHALL keep the answers and homework of the item. A move
 - **WHEN** Anna submits an answer to "One" and teacher A moves "One" to "Nouns" at the same time (`support.Parallel.run`), repeated for 10 fresh items
 - **THEN** no response is a server error, each move is 200, each submit is a success or a 404 `NOT_FOUND` (the item left the lesson), and after all requests no answer row of any moved item exists
 
+#### Scenario: items/R11-S9 A first answer in flight when a move to another lesson starts is removed by the move
+- **GIVEN** a logged-in teacher A with the student "Anna" assigned to a course, the lesson "Verbs" open for her holding the gap-fill item "One" with no answer, and the lesson "Nouns" with a part
+- **WHEN** a transaction of Anna's first answer to "One" has locked the item as the answer submit does and inserted the answer but not committed, and teacher A moves "One" to "Nouns"
+- **THEN** the move does not finish while that transaction is open, and after it commits the move is 200 and no answer row of "One" exists
+
 #### Scenario: items/R11-S8 Other teachers' content and answers are not touched by a move
 - **GIVEN** teacher A with the student "Anna" and the answered item "One" in the lesson "Verbs", the lesson "Nouns" with a part, and teacher B with a student "Вера" with an answered item "Вопрос" and a homework holding it
 - **WHEN** teacher B moves "One" (teacher A's item) under teacher B's own session, and then teacher A moves "One" to "Nouns"
