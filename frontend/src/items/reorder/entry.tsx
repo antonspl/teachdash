@@ -1,11 +1,4 @@
-import {
-  Fragment,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type Ref,
-} from 'react'
+import { useId, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../ui/Button'
 import { LiveStatus } from '../../ui/LiveStatus'
@@ -105,17 +98,22 @@ function Unit({
   text,
   lang,
   tile,
+  space = false,
   onPress,
   buttonRef,
 }: {
   text: string
   lang: Lang
   tile: boolean
+  // A space before the unit, so the line reads "c a" as text (R3-S10); a flex item, it draws
+  // nothing.
+  space?: boolean
   onPress: () => void
   buttonRef: Ref<HTMLButtonElement>
 }) {
   return (
     <li>
+      {space ? ' ' : null}
       <button
         ref={buttonRef}
         type="button"
@@ -249,16 +247,15 @@ function Exercise({
             aria-describedby={placed.length === 0 ? emptyId : undefined}
           >
             {placed.map((slot, at) => (
-              <Fragment key={slot}>
-                {at > 0 && !letters ? ' ' : null}
-                <Unit
-                  text={units[slot]}
-                  lang={lang}
-                  tile={letters}
-                  onPress={() => take(slot)}
-                  buttonRef={register('line', slot)}
-                />
-              </Fragment>
+              <Unit
+                key={slot}
+                text={units[slot]}
+                lang={lang}
+                tile={letters}
+                space={at > 0 && !letters}
+                onPress={() => take(slot)}
+                buttonRef={register('line', slot)}
+              />
             ))}
           </ol>
           {placed.length === 0 ? (
