@@ -35,6 +35,16 @@ See `proposal.md` for the reasons and the decisions (D-a to D-k).
 
 **Proof runs of this branch.** The Ryuk proof reads the `Test` step log: no `testcontainers/ryuk` image pull. The cache proof reads the `actions/cache` output `cache-hit: true` (log "Cache restored from key"). PR runs prove the `backend` job (mirror, Ryuk, the `Test` step time) and that `ci-ok` is green with e2e skipped. `gh workflow run ci.yml --ref ci-fast-pr-pipeline` runs prove the e2e matrix (limits, Playwright cache on a second run, the mirror in the e2e jobs) and `main-red`: a `workflow_dispatch` input `force_fail` adds a forced failing step, and the `main-red` `if` is widened to `workflow_dispatch` for the proof only. Run twice: the first creates the test issue, the second comments on it; the test issue is closed afterwards. A task removes the input, the forced step and the widened `if` before the code gate, and a final PR run shows the clean file.
 
+## Phone e2e fixes and fork balance (after the archive)
+
+Plan from research on runs 50125269188 and 50121413691 (details in `.agents/reports/ci-fast-pr-pipeline/clarify-2.md`); each cause marked inferred is confirmed in the code phase, by reproducing it locally first.
+- A, "pick lost" (phone-chrome 20, phone-safari 12 tests): a tap on a lower picker entry does nothing. Inferred cause: `ItemPicker.tsx` `onPanelFocus` runs `anchor.scrollIntoView` when "Add item" is out of view, the page jumps between pointerdown and pointerup. Plan: skip that scroll while a pointer press is inside the panel, keep it for script focus; Vitest test. Product fix under E1.
+- B, itemNumeric R1-S3 (ru, 360 px): the test assumes the counter shares a row with "Add question"; `.addRow` wraps by design. Test-only: branch on the wrap, both spacings stay checked.
+- C, phone-safari: itemNumeric R2-S11, itemTest R2-S12, itemTrueFalse R3-S16 (`toBeInViewport({ratio:1})` 0.83 to 0.84 after Save, #694; candidates `preventScroll` or a re-scroll in `EditorPane.tsx`) and itemFreeText R3-S6 (31 px overlap, field under the footer on Tab; cause not found). Product fix under E2, no skip.
+- D, parts R9-S10: `toBeFocused` after setting 1280 px on a mobile-emulated device; a desktop-only step. Test-only.
+- E, parts R9-S41 on phone-safari on Linux: `toBeFocused` on `firstRow('Dialogues')`; the `focusByKeyboard` workaround does not hold (#622). Test-only; a skip only with the true reason and an issue number, and the scenario stays covered on another project.
+- Fork balance (E3): one of the two forks ends about 48 s before the other because Gradle assigns classes in discovery order and `LiveEventClosingApiTest` (32 s) is heavy. Use a mechanism in `backend/build.gradle.kts` that does not list classes by hand (class ordering or `forkEvery`; a hand-made split goes stale). Parallel execution inside one JVM is unsafe (shared database). Measured with three CI runs before and after; no other backend speed work (E4).
+
 ## Risks / Trade-offs
 
 - A shorter "nothing came" window is a weaker check in practice, though no assertion changes → engineer must look (D-g); the flake check (D-i) and the `reviewer` pass (D-k) cover it.
