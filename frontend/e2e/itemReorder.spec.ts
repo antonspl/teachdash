@@ -4,12 +4,14 @@ import {
   type Locator,
   type Page,
   type Request,
+  type TestInfo,
 } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { chooseLanguage, createTeacherAndLoginInUi, tabKey } from './accounts'
 import { post } from './itemSetup'
 import { settle } from './layout'
+import { lessonUrl, seedStudent } from './studentSetup'
 
 // The Ordering item type (web-item-reorder R1, R2, R4) against the real backend: the picker, the
 // draft flow, the layout of an entry and of the mode radios, the keys of the mode group and of
@@ -1442,4 +1444,1306 @@ function posts200(request: Request) {
     (sum, entry) => sum + entry.units.length,
     0,
   )
+}
+
+// ---- The View: the preview box, the lesson preview page and the student page (R3, R4-S4, R4-S5) ----
+
+type Mode = 'words' | 'sentences' | 'letters'
+const modes: Mode[] = ['words', 'sentences', 'letters']
+
+// The View of a mode: the element that holds its instruction line.
+const viewOf = (scope: Locator | Page, lang: Lang, mode: Mode = 'words') =>
+  scope
+    .getByText(copy(lang).items.reorder.view.hint[mode], { exact: true })
+    .locator('xpath=..')
+const bankOf = (view: Locator, lang: Lang, mode: Mode, number = 1) =>
+  view
+    .getByRole('list', {
+      name: copy(lang).items.reorder.view.bankName[mode],
+      exact: true,
+    })
+    .nth(number - 1)
+const lineOf = (view: Locator, lang: Lang, number = 1) =>
+  view
+    .getByRole('list', {
+      name: copy(lang).items.reorder.view.answerName,
+      exact: true,
+    })
+    .nth(number - 1)
+const startOf = (view: Locator, lang: Lang, number = 1) =>
+  view
+    .getByRole('button', {
+      name: copy(lang).items.reorder.view.startAgain,
+      exact: true,
+    })
+    .nth(number - 1)
+const unitsIn = (list: Locator) => list.getByRole('button')
+
+const shortWords = (lang: Lang) =>
+  lang === 'ru'
+    ? [
+        'это',
+        'быстрая',
+        'бурая',
+        'лиса',
+        'прыгает',
+        'через',
+        'а',
+        'ленивую',
+        'собаку',
+        'и',
+        'бежит',
+        'прочь',
+      ]
+    : [
+        'the',
+        'quick',
+        'brown',
+        'fox',
+        'jumps',
+        'over',
+        'a',
+        'lazy',
+        'dog',
+        'and',
+        'runs',
+        'away',
+      ]
+// A sentence of exactly 500 characters, with spaces.
+const long500 = (lang: Lang) =>
+  (lang === 'ru'
+    ? 'Это длинное предложение проверяет, как кнопка переносит свой текст на строки. '
+    : 'This long sentence checks how a button wraps its text across several lines. '
+  )
+    .repeat(10)
+    .slice(0, 499) + '.'
+
+const viewContent = (
+  lang: Lang,
+  mode: Mode,
+): { mode: Mode; entries: { units: string[]; hint?: string }[] } => {
+  const ru = lang === 'ru'
+  if (mode === 'words') {
+    return {
+      mode,
+      entries: [
+        {
+          units: [...shortWords(lang), hundred(lang)],
+          hint: hundred(lang),
+        },
+        { units: ru ? ['Привет', 'мой', 'друг'] : ['Hi', 'my', 'friend'] },
+      ],
+    }
+  }
+  if (mode === 'sentences') {
+    return {
+      mode,
+      entries: [
+        {
+          units: [
+            long500(lang),
+            ru ? 'Короткое предложение.' : 'A short one.',
+            ru ? 'Ещё одно предложение.' : 'Another sentence.',
+          ],
+          hint: ru ? 'Расставьте шаги по порядку.' : 'Put the steps in order.',
+        },
+        {
+          units: ru
+            ? ['Сначала.', 'Потом.', 'В конце.']
+            : ['First.', 'Then.', 'Last.'],
+        },
+      ],
+    }
+  }
+  return {
+    mode,
+    entries: [
+      {
+        units: ru
+          ? ['к', 'н', 'и', 'г', 'а', 'с', 'л', 'о', 'в', 'е', 'ш']
+          : ['s', 't', 'r', 'a', 'w', 'b', 'e', 'y', 'x', 'z', 'j'],
+      },
+      { units: ru ? ['щ', 'и', 'т'] : ['ch', 'a', 't'] },
+    ],
+  }
+}
+
+const titleOf = (mode: Mode) => `Order ${mode}`
+
+// One item of each mode in the part, by the API; the ids by mode.
+async function seedModes(page: Page, itemsPath: string, lang: Lang) {
+  const ids = {} as Record<Mode, string>
+  for (const mode of modes) {
+    const made = await post(page, itemsPath, {
+      type: 'reorder',
+      title: titleOf(mode),
+      payload: viewContent(lang, mode),
+    })
+    ids[mode] = String(made.id)
+  }
+  return ids
+}
+
+type Tokens = Awaited<ReturnType<typeof tokensOf>>
+async function tokensOf(page: Page) {
+  return {
+    adjacent: await px(page, '--space-adjacent'),
+    inline: await px(page, '--space-inline'),
+    group: await px(page, '--space-group'),
+    section: await px(page, '--space-section'),
+    control: await px(page, '--control-height'),
+    border: await px(page, '--border-width'),
+  }
+}
+
+// What the layout of one View is: the boxes of its exercises, their two lists and every unit
+// button, with what a wrap rule needs (text outside a button, overflow, the wrap property).
+function readView(view: Locator, startName: string) {
+  return view.evaluate((root, startName) => {
+    const rect = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return { x: r.x, y: r.y, width: r.width, height: r.height }
+    }
+    const number = (value: string) => parseFloat(value) || 0
+    const list = (el: Element) => {
+      const style = getComputedStyle(el)
+      const own = rect(el)
+      return {
+        ...own,
+        columnGap: number(style.columnGap),
+        rowGap: number(style.rowGap),
+        contentLeft:
+          own.x + number(style.paddingLeft) + number(style.borderLeftWidth),
+        contentRight:
+          own.x +
+          own.width -
+          number(style.paddingRight) -
+          number(style.borderRightWidth),
+        overflow: el.scrollWidth - el.clientWidth,
+        buttons: [...el.querySelectorAll('button')].map((button) => {
+          const range = document.createRange()
+          range.selectNodeContents(button)
+          const outer = rect(button)
+          const rects = [...range.getClientRects()]
+          const label = button.firstElementChild ?? button
+          return {
+            ...outer,
+            text: button.textContent ?? '',
+            overflow: button.scrollWidth - button.clientWidth,
+            lines: new Set(rects.map((each) => Math.round(each.top))).size,
+            lineHeight: number(getComputedStyle(label).lineHeight),
+            textOutside: rects.some(
+              (each) => each.right > outer.x + outer.width + 0.5,
+            ),
+            wrap: getComputedStyle(label).overflowWrap,
+          }
+        }),
+      }
+    }
+    const starts = [...root.querySelectorAll('button')].filter(
+      (button) => button.textContent?.trim() === startName,
+    )
+    return {
+      view: rect(root),
+      viewOverflow: root.scrollWidth - root.clientWidth,
+      exercises: [...root.querySelectorAll('ol')].map((ol, at) => {
+        const start = starts[at]
+        let exercise = ol.parentElement!
+        while (!exercise.contains(start)) exercise = exercise.parentElement!
+        const box = ol.parentElement!
+        const note = box.nextElementSibling
+        const boxStyle = getComputedStyle(box)
+        return {
+          exercise: rect(exercise),
+          box: { ...rect(box), minHeight: number(boxStyle.minBlockSize) },
+          note: note === null ? null : rect(note),
+          line: list(ol),
+          bank: list(exercise.querySelector('ul')!),
+          start: rect(start.parentElement!),
+          startButton: rect(start),
+        }
+      }),
+    }
+  }, startName)
+}
+type ViewRead = Awaited<ReturnType<typeof readView>>
+
+const near2 = (a: number, b: number, message: string) =>
+  expect(Math.abs(a - b), `${message}: ${a} against ${b}`).toBeLessThanOrEqual(
+    1,
+  )
+
+// The wrap rule, read from the boxes: no count of lines or of buttons per line is asserted.
+function expectRule(read: ViewRead, t: Tokens, at: string, mode: Mode) {
+  expect(read.viewOverflow, `${at}: view overflow`).toBeLessThanOrEqual(0)
+  expect(read.exercises.length, at).toBeGreaterThan(0)
+  read.exercises.forEach((ex, index) => {
+    const where = `${at} exercise ${index + 1}`
+    // the line box keeps its minimum height: a control, the padding and the edge around it
+    near2(
+      ex.box.minHeight,
+      t.control + 2 * t.group + 2 * t.border,
+      `${where}: box minimum`,
+    )
+    expect(ex.box.height, `${where}: box`).toBeGreaterThanOrEqual(
+      ex.box.minHeight - 0.5,
+    )
+    const lists = [
+      ['line', ex.line, mode === 'letters' ? t.adjacent : t.inline],
+      ['bank', ex.bank, t.inline],
+    ] as const
+    for (const [name, each, gap] of lists) {
+      const here = `${where} ${name}`
+      near2(each.columnGap, gap, `${here}: column gap`)
+      near2(each.rowGap, gap, `${here}: row gap`)
+      expect(each.overflow, `${here}: overflow`).toBeLessThanOrEqual(0)
+      for (const button of each.buttons) {
+        const label = `${here} "${button.text.slice(0, 12)}"`
+        expect(button.x, label).toBeGreaterThanOrEqual(each.contentLeft - 0.5)
+        expect(right(button), label).toBeLessThanOrEqual(
+          each.contentRight + 0.5,
+        )
+        expect(button.height, label).toBeGreaterThanOrEqual(t.control - 0.5)
+        expect(button.overflow, label).toBeLessThanOrEqual(0)
+        expect(button.textOutside, label).toBe(false)
+        expect(button.wrap, label).toBe('anywhere')
+        // a text of a hundred letters or more wraps inside its own button, never clamped
+        if (button.text.length >= 100) {
+          expect(button.lines, label).toBeGreaterThanOrEqual(2)
+          expect(button.height, label).toBeGreaterThan(button.lineHeight * 1.5)
+        }
+      }
+      // every two buttons: apart by the gap on a line, at least the gap apart between lines
+      for (const [a, other] of each.buttons.entries()) {
+        for (const b of each.buttons.slice(a + 1)) {
+          const across = Math.max(other.x - right(b), b.x - right(other))
+          const down = Math.max(other.y - bottom(b), b.y - bottom(other))
+          const label = `${here} "${other.text.slice(0, 8)}" and "${b.text.slice(0, 8)}"`
+          if (down < 0) expect(across, label).toBeGreaterThanOrEqual(gap - 0.5)
+          else expect(down, label).toBeGreaterThanOrEqual(gap - 0.5)
+        }
+      }
+      // consecutive buttons of a line stand one gap apart, a line one gap under the last
+      const rows: (typeof each.buttons)[] = []
+      for (const button of [...each.buttons].sort(
+        (p, q) => p.y - q.y || p.x - q.x,
+      )) {
+        const last = rows.at(-1)
+        if (last !== undefined && Math.abs(last[0].y - button.y) < 1)
+          last.push(button)
+        else rows.push([button])
+      }
+      rows.forEach((row, at2) => {
+        for (const [i, button] of row.entries()) {
+          if (i > 0) near2(button.x - right(row[i - 1]), gap, `${here}: gap`)
+        }
+        if (at2 > 0) {
+          const above = Math.max(...rows[at2 - 1].map(bottom))
+          near2(row[0].y - above, gap, `${here}: line gap`)
+        }
+      })
+    }
+    // the hint under the line, the bank a group under that, "Start again" a group under the
+    // bank; the start button is a control high
+    if (ex.note !== null) near2(ex.note.y - bottom(ex.box), t.adjacent, where)
+    near2(ex.bank.y - bottom(ex.note ?? ex.box), t.group, `${where}: bank`)
+    near2(ex.start.y - bottom(ex.bank), t.group, `${where}: start again`)
+    expect(ex.startButton.height, where).toBeGreaterThanOrEqual(t.control - 0.5)
+    if (index > 0) {
+      near2(
+        ex.exercise.y - bottom(read.exercises[index - 1].exercise),
+        t.section,
+        `${where}: exercises`,
+      )
+    }
+  })
+}
+
+// Part of the units placed: `count` presses on the first unit of the bank of each exercise.
+async function placeSome(view: Locator, lang: Lang, mode: Mode, count = 2) {
+  for (const number of [1, 2]) {
+    for (let each = 1; each <= count; each++) {
+      await unitsIn(bankOf(view, lang, mode, number))
+        .first()
+        .click()
+      await expect(unitsIn(lineOf(view, lang, number))).toHaveCount(each)
+    }
+  }
+}
+
+// The View in the three modes of one page: the rule holds whole and with part placed.
+async function expectViews(
+  page: Page,
+  scope: Locator | Page,
+  lang: Lang,
+  at: string,
+  info: TestInfo,
+  cited?: number,
+) {
+  const t = await tokensOf(page)
+  for (const mode of modes) {
+    const view = viewOf(scope, lang, mode)
+    await expect(bankOf(view, lang, mode, 2)).toBeVisible()
+    await expect(unitsIn(bankOf(view, lang, mode, 2))).not.toHaveCount(0)
+    await settle(page)
+    const startName = copy(lang).items.reorder.view.startAgain
+    expect(await widthRulesOn(view), `${at} ${mode}`).toEqual([])
+    const whole = await readView(view, startName)
+    if (mode === 'words') {
+      info.annotations.push({
+        type: 'measured',
+        description: `${at}: view ${whole.view.width}${cited === undefined ? '' : ` (cited ${cited})`}`,
+      })
+    }
+    expectRule(whole, t, `${at} ${mode} whole`, mode)
+    await placeSome(view, lang, mode)
+    await settle(page)
+    expectRule(
+      await readView(view, startName),
+      t,
+      `${at} ${mode} part placed`,
+      mode,
+    )
+  }
+  await noSideScroll(page)
+}
+
+// The bars (the footer of the pane, the tab bar) that share some of the window's width with the
+// box, and how far the box reaches under them.
+async function underBars(page: Page, locator: Locator, lang: Lang) {
+  const bars = [(await pane(page, lang).locator('footer').boundingBox())!]
+  if (phone) {
+    bars.push(
+      (await page
+        .getByRole('navigation', { name: copy(lang).rail.label })
+        .boundingBox())!,
+    )
+  }
+  const box = (await locator.boundingBox())!
+  return bars.map((bar) =>
+    bar.x < box.x + box.width && bar.x + bar.width > box.x
+      ? Math.min(box.y + box.height, bar.y + bar.height) -
+        Math.max(box.y, bar.y)
+      : 0,
+  )
+}
+
+// ---- Letters mode: large tiles, the line joined without spaces (R3-S10) ----
+
+const tileRuns = (lang: Lang) =>
+  lang === 'ru'
+    ? [{ units: ['к', 'о', 'т'], press: ['к', 'о', 'т'], line: 'кот' }]
+    : [
+        { units: ['c', 'a', 't'], press: ['c', 'a', 't'], line: 'cat' },
+        { units: ['a', 'ch', 't'], press: ['ch', 'a', 't'], line: 'chat' },
+      ]
+
+for (const lang of ['en', 'ru'] as const) {
+  test(`[web-item-reorder/R3-S10] Letters mode shows large tiles and the line joined without spaces (${lang})`, async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    // given letters contents and a words content for comparison, in the preview box
+    const lesson = await setup(page, playwright, baseURL, lang)
+    const item = async (mode: Mode, units: string[]) =>
+      String(
+        (
+          await post(page, lesson.itemsPath, {
+            type: 'reorder',
+            payload: { mode, entries: [{ units }] },
+          })
+        ).id,
+      )
+    const words =
+      lang === 'ru' ? ['Я', 'люблю', 'зелёные'] : ['I', 'like', 'green']
+    const t = await tokensOf(page)
+    const large = await resolved(page, 'font-size', 'var(--text-large)')
+    const strong = await resolved(page, 'font-weight', 'var(--weight-strong)')
+
+    for (const run of tileRuns(lang)) {
+      const id = await item('letters', run.units)
+      await lesson.open(`?item=${id}`)
+      const view = viewOf(pane(page, lang), lang, 'letters')
+      const bank = bankOf(view, lang, 'letters')
+      const line = lineOf(view, lang)
+      await expect(unitsIn(bank)).toHaveCount(run.units.length)
+
+      // when the teacher presses the letters in turn
+      for (const letter of run.press) {
+        await bank.getByRole('button', { name: letter, exact: true }).click()
+      }
+
+      // then the line reads the letters with no space between them
+      await expect(unitsIn(line)).toHaveCount(run.units.length)
+      expect((await line.textContent())!.trim()).toBe(run.line)
+      expect(await line.textContent()).not.toMatch(/\s/)
+      // and the instruction, the bank name and the status follow the mode
+      await expect(
+        view.getByText(copy(lang).items.reorder.view.hint.letters),
+      ).toBeVisible()
+      await expect(view.getByRole('status')).toContainText(
+        copy(lang).items.reorder.view.live.allPlaced.letters,
+      )
+      // each placed letter is a tile with a width and height of at least a control
+      for (const letter of run.press) {
+        const tile = line.getByRole('button', { name: letter, exact: true })
+        await expect(tile).toHaveCSS('font-size', large)
+        await expect(tile).toHaveCSS('font-weight', strong)
+        await expect(tile).toHaveCSS('text-align', 'center')
+        const box = await rectOf(tile)
+        expect(box.width, letter).toBeGreaterThanOrEqual(t.control - 0.5)
+        expect(box.height, letter).toBeGreaterThanOrEqual(t.control - 0.5)
+      }
+      // the tiles of the line stand a `--space-adjacent` apart
+      const placed = await Promise.all(
+        run.press.map((letter) =>
+          rectOf(line.getByRole('button', { name: letter, exact: true })),
+        ),
+      )
+      for (let at = 1; at < placed.length; at++) {
+        near2(placed[at].x - right(placed[at - 1]), t.adjacent, run.line)
+        near2(placed[at].y, placed[at - 1].y, run.line)
+      }
+      // press the letters back: the bank's tiles stand a `--space-inline` apart
+      for (const letter of run.press) {
+        await line
+          .getByRole('button', { name: letter, exact: true })
+          .first()
+          .click()
+      }
+      await expect(unitsIn(bank)).toHaveCount(run.units.length)
+      const bankTiles = await bank.getByRole('button').evaluateAll((all) =>
+        all.map((each) => {
+          const r = each.getBoundingClientRect()
+          const style = getComputedStyle(each)
+          return {
+            x: r.x,
+            y: r.y,
+            width: r.width,
+            height: r.height,
+            size: style.fontSize,
+            weight: style.fontWeight,
+          }
+        }),
+      )
+      for (const tile of bankTiles) {
+        expect(tile.size).toBe(large)
+        expect(tile.weight).toBe(strong)
+        expect(tile.width).toBeGreaterThanOrEqual(t.control - 0.5)
+        expect(tile.height).toBeGreaterThanOrEqual(t.control - 0.5)
+      }
+      const sorted = [...bankTiles].sort((p, q) => p.y - q.y || p.x - q.x)
+      for (let at = 1; at < sorted.length; at++) {
+        if (Math.abs(sorted[at].y - sorted[at - 1].y) < 1)
+          near2(sorted[at].x - right(sorted[at - 1]), t.inline, 'bank tiles')
+      }
+    }
+
+    // and in words mode the units of the line stand a `--space-inline` apart and the line
+    // reads with a space between them
+    const wordsId = await item('words', words)
+    await lesson.open(`?item=${wordsId}`)
+    const view = viewOf(pane(page, lang), lang, 'words')
+    const bank = bankOf(view, lang, 'words')
+    await expect(unitsIn(bank)).toHaveCount(words.length)
+    for (const word of words) {
+      await bank.getByRole('button', { name: word, exact: true }).click()
+    }
+    const line = lineOf(view, lang)
+    await expect(unitsIn(line)).toHaveCount(words.length)
+    expect((await line.textContent())!.trim()).toBe(words.join(' '))
+    const placed = await Promise.all(
+      words.map((word) =>
+        rectOf(line.getByRole('button', { name: word, exact: true })),
+      ),
+    )
+    for (let at = 1; at < placed.length; at++) {
+      if (Math.abs(placed[at].y - placed[at - 1].y) < 1)
+        near2(placed[at].x - right(placed[at - 1]), t.inline, 'words line')
+    }
+  })
+}
+
+// ---- The wrap rule at every width (R3-S11) ----
+
+const previewRuns = () =>
+  phone
+    ? [{ name: 'at 360', width: 360, cited: 312, hide: false }]
+    : [
+        { name: 'at 360', width: 360, cited: 312, hide: false },
+        { name: 'at 1280', width: 1280, cited: 527, hide: false },
+        { name: 'at 1440', width: 1440, cited: 616, hide: false },
+        { name: 'at 1600', width: 1600, cited: 395.5, hide: false },
+        { name: 'at 1920', width: 1920, cited: 555.5, hide: false },
+        {
+          name: 'at 1440, the tree hidden',
+          width: 1440,
+          cited: 427.5,
+          hide: true,
+        },
+      ]
+
+for (const lang of ['en', 'ru'] as const) {
+  test(`[web-item-reorder/R3-S11] The units wrap by a rule read from the DOM in the preview box at every width (${lang})`, async ({
+    page,
+    playwright,
+    baseURL,
+  }, info) => {
+    test.setTimeout(300_000)
+    // given the three modes in a part, each with a word of 100 letters, a sentence of 500
+    // characters or eleven letters, the editor open at each width
+    const lesson = await setup(page, playwright, baseURL, lang, 360)
+    const ids = await seedModes(page, lesson.itemsPath, lang)
+
+    for (const run of previewRuns()) {
+      await page.setViewportSize({ width: run.width, height: 800 })
+      for (const mode of modes) {
+        await lesson.open(`?item=${ids[mode]}`)
+        if (run.hide) {
+          const hide = page.getByRole('button', {
+            name: copy(lang).tree.hide,
+            exact: true,
+          })
+          if (await hide.isVisible()) await hide.click()
+        }
+        const view = viewOf(pane(page, lang), lang, mode)
+        await expect(bankOf(view, lang, mode, 2)).toBeVisible()
+        const at = `${lang} ${run.name} ${mode}`
+        const startName = copy(lang).items.reorder.view.startAgain
+        await settle(page)
+
+        // when the View is shown whole, then with a part of the units placed
+        const t = await tokensOf(page)
+        expect(await widthRulesOn(view), at).toEqual([])
+        const whole = await readView(view, startName)
+        if (mode === 'words') {
+          info.annotations.push({
+            type: 'measured',
+            description: `${at}: view ${whole.view.width} (cited ${run.cited})`,
+          })
+        }
+        // then the rule holds, and the line box does not jump on the first pick
+        expectRule(whole, t, `${at} whole`, mode)
+        await placeSome(view, lang, mode)
+        await settle(page)
+        expectRule(await readView(view, startName), t, `${at} part`, mode)
+        await noSideScroll(page)
+
+        // and the last unit of the bank is not hidden by the footer or the tab bar when focused
+        const last = unitsIn(bankOf(view, lang, mode, 2)).last()
+        await last.focus()
+        await scrollSettled(page)
+        expect(await notHidden(last), at).toBe(true)
+        for (const overlap of await underBars(page, last, lang))
+          expect(overlap, at).toBeLessThanOrEqual(1)
+      }
+    }
+  })
+}
+
+// The line box holds its height and the bank does not move at the first pick (R3-S11).
+test('[web-item-reorder/R3-S11] The first pick moves nothing under the line box', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // QUESTION for the engineer: the box is 66 CSS px (`--control-height` plus twice `--space-group`
+  // plus its edge) and a one-line unit is 53.19 high (`--text-reading` at `--line-height-reading`
+  // plus its padding and edge), so the box grows to 79.19 on the first pick and the controls under
+  // it move 13.19 CSS px, against "the controls under it do not jump on the first pick".
+  test.fixme(
+    true,
+    'R3-S1 and R3-S11 disagree: the box minimum is shorter than one unit',
+  )
+  // given a words item in the preview box with a short word in the bank
+  const lesson = await setup(page, playwright, baseURL)
+  const made = await post(page, lesson.itemsPath, {
+    type: 'reorder',
+    payload: viewContent('en', 'words'),
+  })
+  await lesson.open(`?item=${made.id}`)
+  const view = viewOf(pane(page), 'en', 'words')
+  const bank = bankOf(view, 'en', 'words')
+  await expect(unitsIn(bank)).not.toHaveCount(0)
+  await settle(page)
+  const before = await readView(view, en.items.reorder.view.startAgain)
+
+  // when the first short unit is placed
+  await unitsIn(bank).getByText('a', { exact: true }).click()
+  await expect(unitsIn(lineOf(view, 'en'))).toHaveCount(1)
+  await settle(page)
+
+  // then the box keeps its height and the controls under it stay where they were
+  const after = await readView(view, en.items.reorder.view.startAgain)
+  near2(after.exercises[0].box.height, before.exercises[0].box.height, 'box')
+  near2(after.exercises[0].box.height, after.exercises[0].box.minHeight, 'min')
+  near2(after.exercises[0].bank.y, before.exercises[0].bank.y, 'bank')
+  near2(after.exercises[1].exercise.y, before.exercises[1].exercise.y, 'next')
+})
+
+for (const lang of ['en', 'ru'] as const) {
+  test(`[web-item-reorder/R3-S11] The units wrap by the same rule on the lesson preview page (${lang})`, async ({
+    page,
+    playwright,
+    baseURL,
+  }, info) => {
+    test.skip(phone, 'a desktop run at 1280')
+    test.setTimeout(180_000)
+    // given the three modes as items of a lesson, the lesson preview page at 1280
+    const lesson = await setup(page, playwright, baseURL, lang)
+    await seedModes(page, lesson.itemsPath, lang)
+    await page.goto(`${lesson.url}/preview`)
+    await expect(
+      page.getByRole('heading', { name: titleOf('letters') }),
+    ).toBeVisible()
+
+    // then the rule holds in each, whole and with a part placed, with no side scroll, and the
+    // View stays in the reading column
+    await expectViews(
+      page,
+      page.locator('main'),
+      lang,
+      `${lang} preview page`,
+      info,
+    )
+    const view = await readView(
+      viewOf(page.locator('main'), lang, 'words'),
+      copy(lang).items.reorder.view.startAgain,
+    )
+    expect(view.view.width).toBeLessThanOrEqual(
+      (await px(page, '--reading-width')) + 0.5,
+    )
+  })
+}
+
+// The student's lesson, as a teacher builds it: a theory item and the three modes.
+const studentLesson = (lang: Lang) => ({
+  title: 'Greetings',
+  open: true,
+  parts: [
+    {
+      title: 'Warm-up',
+      items: [
+        {
+          type: 'theory',
+          title: 'Hello',
+          payload: { text: 'Say **hello**.' },
+        },
+        ...modes.map((mode) => ({
+          type: 'reorder',
+          title: titleOf(mode),
+          payload: viewContent(lang, mode),
+        })),
+      ],
+    },
+  ],
+})
+
+test.describe('on the student page', () => {
+  for (const lang of ['en', 'ru'] as const) {
+    test(`[web-item-reorder/R3-S11] The units wrap by the same rule on the student page (${lang})`, async ({
+      page,
+      playwright,
+      baseURL,
+    }, info) => {
+      test.setTimeout(180_000)
+      // given the three modes as items of an open lesson
+      const seed = await seedStudent(
+        page,
+        playwright,
+        baseURL,
+        [studentLesson(lang)],
+        { instructionLanguage: lang },
+      )
+      if (lang === 'ru') await chooseLanguage(page, 'ru')
+
+      for (const width of phone ? [360] : [1280, 360]) {
+        // when the page is shown at 360 and at 1280
+        await page.setViewportSize({ width, height: 800 })
+        await page.goto(lessonUrl(seed))
+        await expect(
+          page.getByRole('heading', { name: titleOf('letters') }),
+        ).toBeVisible()
+
+        // then the rule holds in each mode, whole and with a part placed
+        await expectViews(
+          page,
+          page.locator('main'),
+          lang,
+          `${lang} student at ${width}`,
+          info,
+          width === 360 ? 336 : 640,
+        )
+      }
+    })
+  }
+})
+
+// ---- The look of a unit button (R3-S12) ----
+
+// Whether the ring of `control` (its outline and offset) stays inside every ancestor that clips
+// and inside the window.
+function ringClipped(control: Locator) {
+  return control.evaluate((el) => {
+    const style = getComputedStyle(el)
+    const reach =
+      parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
+    const r = el.getBoundingClientRect()
+    const problems: string[] = []
+    if (
+      r.left - reach < 0 ||
+      r.top - reach < 0 ||
+      r.right + reach > window.innerWidth
+    ) {
+      problems.push('window')
+    }
+    for (let up = el.parentElement; up !== null; up = up.parentElement) {
+      const clip = getComputedStyle(up)
+      if (
+        [clip.overflowX, clip.overflowY].every((value) => value === 'visible')
+      )
+        continue
+      const box = up.getBoundingClientRect()
+      if (
+        r.left - reach < box.left ||
+        r.right + reach > box.right ||
+        r.top - reach < box.top ||
+        r.bottom + reach > box.bottom
+      ) {
+        problems.push(up.tagName)
+      }
+    }
+    return problems
+  })
+}
+
+test('[web-item-reorder/R3-S12] The look of a unit button: idle, hover, focused, pressed and the disabled "Start again"', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  test.skip(phone, 'a desktop run: a pointer with a hover')
+  // given the View in the preview at 1280, no unit placed yet
+  const lesson = await setup(page, playwright, baseURL)
+  const made = await post(page, lesson.itemsPath, {
+    type: 'reorder',
+    payload: {
+      mode: 'words',
+      entries: [{ units: ['I', 'like', 'green', 'apples'] }],
+    },
+  })
+  await lesson.open(`?item=${made.id}`)
+  const view = viewOf(pane(page), 'en', 'words')
+  const bank = bankOf(view, 'en', 'words')
+  const line = lineOf(view, 'en')
+  await expect(unitsIn(bank)).toHaveCount(4)
+  const token = (property: string, value: string) =>
+    resolved(page, property, `var(${value})`)
+  const start = startOf(view, 'en')
+
+  // then "Start again" is natively disabled while the line is empty, with the disabled opacity
+  // and `cursor: not-allowed`
+  await expect(start).toBeDisabled()
+  await expect(start).toHaveCSS(
+    'opacity',
+    await token('opacity', '--opacity-disabled'),
+  )
+  await expect(start).toHaveCSS('cursor', 'not-allowed')
+
+  // when one unit is placed
+  await unitsIn(bank).first().click()
+  await expect(unitsIn(line)).toHaveCount(1)
+  await settle(page)
+
+  // then an idle unit of the bank and the unit in the line have the same look (the pointer is
+  // away, so the unit that moved under it is not hovered)
+  await page.mouse.move(0, 0)
+  const idle = unitsIn(bank).first()
+  const placed = unitsIn(line).first()
+  for (const each of [idle, placed]) {
+    await expect(each).toHaveCSS(
+      'background-color',
+      await token('color', '--color-surface'),
+    )
+    for (const side of ['top', 'right', 'bottom', 'left']) {
+      await expect(each).toHaveCSS(
+        `border-${side}-width`,
+        await token('width', '--border-width'),
+      )
+      await expect(each).toHaveCSS(`border-${side}-style`, 'solid')
+      await expect(each).toHaveCSS(
+        `border-${side}-color`,
+        await token('color', '--color-control-border'),
+      )
+      await expect(each).toHaveCSS(
+        `padding-${side}`,
+        await token('width', '--space-group'),
+      )
+    }
+    await expect(each).toHaveCSS(
+      'border-top-left-radius',
+      await token('width', '--radius'),
+    )
+    await expect(each).toHaveCSS(
+      'font-size',
+      await token('font-size', '--text-reading'),
+    )
+    await expect(each).toHaveCSS('color', await token('color', '--color-text'))
+    await expect(each).toHaveCSS(
+      'min-height',
+      await token('height', '--control-height'),
+    )
+    await expect(each).toHaveCSS('touch-action', 'manipulation')
+  }
+
+  // and "Start again" is enabled, has the quiet look with the word only
+  await expect(start).toBeEnabled()
+  await expect(start).toHaveCSS('opacity', '1')
+  await expect(start).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(start).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
+  await expect(start).toHaveCSS('color', await token('color', '--color-text'))
+  await expect(start.locator('svg')).toHaveCount(0)
+  await expect(start).not.toHaveCSS(
+    'background-color',
+    await token('color', '--color-surface'),
+  )
+
+  // and under a pointer the border of a unit is the muted text colour, and back when it leaves
+  await idle.hover()
+  await expect(idle).toHaveCSS(
+    'border-top-color',
+    await token('color', '--color-text-muted'),
+  )
+  await expect(placed).toHaveCSS(
+    'border-top-color',
+    await token('color', '--color-control-border'),
+  )
+  await page.mouse.move(0, 0)
+  await expect(idle).toHaveCSS(
+    'border-top-color',
+    await token('color', '--color-control-border'),
+  )
+
+  // and a pressed button shifts no layout (the pointer goes down and leaves before it is up, so
+  // nothing is placed)
+  const all = view.getByRole('button')
+  const boxes = () =>
+    all.evaluateAll((els) =>
+      els.map((el) => JSON.stringify(el.getBoundingClientRect())),
+    )
+  const resting = await boxes()
+  const target = (await idle.boundingBox())!
+  await page.mouse.move(
+    target.x + target.width / 2,
+    target.y + target.height / 2,
+  )
+  await page.mouse.down()
+  expect(await boxes()).toEqual(resting)
+  await expect(idle).toHaveCSS('transform', 'none')
+  await page.mouse.move(0, 0)
+  await page.mouse.up()
+  await expect(unitsIn(line)).toHaveCount(1)
+
+  // and the keyboard focus ring is complete, lies in the gap and touches no neighbour
+  const space = {
+    width: await px(page, '--border-width-strong'),
+    offset: await px(page, '--focus-offset'),
+  }
+  for (const control of [idle, unitsIn(bank).nth(1), placed]) {
+    const ring = await ringOf(control)
+    expect(ring.style).toBe('solid')
+    expect(ring.outline).toBeCloseTo(space.width, 1)
+    expect(ring.offset).toBeCloseTo(space.offset, 1)
+    await expect(control).toHaveCSS(
+      'outline-color',
+      await token('color', '--color-focus-ring'),
+    )
+    expect(await ringClipped(control)).toEqual([])
+    for (const other of await all.all()) {
+      if (
+        (await other.evaluate(
+          (el, own) => el === own,
+          await control.elementHandle(),
+        )) === true
+      )
+        continue
+      expect(touches(ring, await rectOf(other))).toBe(false)
+    }
+  }
+
+  // and the colour changes are animated only with no reduced-motion preference
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect(idle).not.toHaveCSS('transition-duration', '0s')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(idle).toHaveCSS('transition-duration', '0s')
+})
+
+// ---- The keys (R3-S13) ----
+
+test("[web-item-reorder/R3-S13] The keys are the browser's: Enter and Space on a button, and one more Enter never clears the line", async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+}) => {
+  test.skip(phone, 'a desktop run: the keys')
+  test.skip(browserName === 'webkit', 'the key run is Linux Chromium')
+  // given the View in the preview at 1280 (the first entry), the page's requests logged
+  const lesson = await setup(page, playwright, baseURL)
+  const made = await post(page, lesson.itemsPath, {
+    type: 'reorder',
+    payload: {
+      mode: 'words',
+      entries: [{ units: ['I', 'like', 'green', 'apples'] }],
+    },
+  })
+  await lesson.open(`?item=${made.id}`)
+  const view = viewOf(pane(page), 'en', 'words')
+  const bank = bankOf(view, 'en', 'words')
+  const line = lineOf(view, 'en')
+  await expect(unitsIn(bank)).toHaveCount(4)
+  await settle(page)
+  const received = await unitsIn(bank).allTextContents()
+  const sent = recordRequests(page)
+  const address = page.url()
+  const named = (list: Locator, text: string) =>
+    list.getByRole('button', { name: text, exact: true })
+  const tab = tabKey(browserName)
+
+  // when focus is on the last enabled control before the preview and Tab is pressed
+  const footer = pane(page).locator('footer button:enabled')
+  const before = (await footer.count()) > 0 ? footer.last() : addEntry(page)
+  await before.focus()
+  await page.keyboard.press(tab)
+
+  // then the first Tab reaches the first unit of the bank
+  await expect(unitsIn(bank).first()).toBeFocused()
+  await expect(unitsIn(bank).first()).toHaveText(received[0])
+  expect(received.slice().sort()).toEqual(['I', 'apples', 'green', 'like'])
+
+  // when Enter is pressed four times, each time on the focused unit
+  for (const [at, text] of received.entries()) {
+    await expect(named(bank, text)).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(unitsIn(line)).toHaveCount(at + 1)
+    if (at < 3) await expect(named(bank, received[at + 1])).toBeFocused()
+  }
+
+  // then the four units stand in the line in the received order and focus is on the last
+  expect(await unitsIn(line).allTextContents()).toEqual(received)
+  await expect(unitsIn(bank)).toHaveCount(0)
+  await expect(named(line, received[3])).toBeFocused()
+
+  // when a fifth Enter is pressed
+  await page.keyboard.press('Enter')
+
+  // then the last unit goes back to the bank and focus is on the unit before it, in the line
+  await expect(unitsIn(line)).toHaveCount(3)
+  await expect(unitsIn(bank)).toHaveText([received[3]])
+  await expect(named(line, received[2])).toBeFocused()
+
+  // when Space is pressed on that unit of the line
+  await page.keyboard.press('Space')
+
+  // then it is taken back as a click does, and focus is on the next unit of the line (the
+  // previous one when it was the last, as it was)
+  await expect(unitsIn(line)).toHaveCount(2)
+  await expect(unitsIn(bank)).toHaveText([received[2], received[3]])
+  await expect(named(line, received[1])).toBeFocused()
+
+  // and the Tab order is the order of the DOM: the line, the bank, "Start again"
+  const order: string[] = []
+  await unitsIn(line).first().focus()
+  for (let press = 0; press < 5; press++) {
+    order.push(
+      await page.evaluate(() => document.activeElement?.textContent ?? ''),
+    )
+    await page.keyboard.press(tab)
+  }
+  expect(order).toEqual([
+    received[0],
+    received[1],
+    received[2],
+    received[3],
+    en.items.reorder.view.startAgain,
+  ])
+
+  // and Escape does nothing of the page's: no dialog, no request, no navigation, no change
+  await unitsIn(line).first().focus()
+  await page.keyboard.press('Escape')
+  await settle(page)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(page.url()).toBe(address)
+  expect(await unitsIn(line).allTextContents()).toEqual(received.slice(0, 2))
+  await expect(unitsIn(line).first()).toBeFocused()
+  expect(sent.map((request) => request.url())).toEqual([])
+})
+
+// ---- The lesson preview page (R4-S4) ----
+
+const requestsOf = (page: Page) => {
+  const log: string[] = []
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/'))
+      log.push(`${request.method()} ${request.url()}`)
+  })
+  return log
+}
+
+// Every attribute name in a View that is a data attribute.
+const dataAttributes = (view: Locator) =>
+  view.evaluate((root) =>
+    [root, ...root.querySelectorAll('*')].flatMap((el) =>
+      el.getAttributeNames().filter((name) => name.startsWith('data-')),
+    ),
+  )
+
+test('[web-item-reorder/R4-S4] The lesson preview page shows the exercises and sends nothing', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given a lesson with a theory item and a titled reorder item of two entries (sentences)
+  const lesson = await setup(page, playwright, baseURL)
+  await post(page, lesson.itemsPath, {
+    type: 'theory',
+    payload: { text: 'Say hello.' },
+  })
+  const stored = viewContent('en', 'sentences')
+  await post(page, lesson.itemsPath, {
+    type: 'reorder',
+    title: 'Order the steps',
+    payload: stored,
+  })
+
+  for (const width of phone ? [360] : [1280, 360]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto(`${lesson.url}/preview`)
+    const view = viewOf(page.locator('main'), 'en', 'sentences')
+    await expect(bankOf(view, 'en', 'sentences', 2)).toBeVisible()
+    await settle(page)
+    const sent = requestsOf(page)
+    const at = `at ${width}`
+
+    // then the item shows its title, the instruction line and each exercise with its line,
+    // hint, units and "Start again", and no "cannot be shown" line
+    await expect(
+      page.getByRole('heading', { name: 'Order the steps' }),
+    ).toBeVisible()
+    await expect(page.getByText(en.studentLesson.unsupported)).toHaveCount(0)
+    for (const number of [1, 2]) {
+      await expect(
+        view.getByRole('group', { name: `Exercise ${number}`, exact: true }),
+      ).toBeVisible()
+      await expect(lineOf(view, 'en', number)).toBeAttached()
+      await expect(startOf(view, 'en', number)).toBeVisible()
+    }
+    await expect(view.getByText('Put the steps in order.')).toBeVisible()
+    // and the units stand in an order the page gives, not the stored one
+    for (const [at2, entry] of stored.entries.entries()) {
+      const shown = await unitsIn(
+        bankOf(view, 'en', 'sentences', at2 + 1),
+      ).allTextContents()
+      expect(shown.slice().sort(), at).toEqual(entry.units.slice().sort())
+      expect(shown, at).not.toEqual(entry.units)
+    }
+    // and the View stays in the reading column
+    const read = await rectOf(view)
+    if (width === 1280)
+      expect(read.width).toBeLessThanOrEqual(
+        (await px(page, '--reading-width')) + 0.5,
+      )
+    await noSideScroll(page)
+
+    // when the teacher places a unit in each exercise, takes one back and presses "Start again"
+    const status = view.getByRole('status')
+    await unitsIn(bankOf(view, 'en', 'sentences', 1))
+      .first()
+      .click()
+    await expect(status).toContainText('Exercise 1: Placed at position 1 of 3.')
+    await unitsIn(bankOf(view, 'en', 'sentences', 2))
+      .first()
+      .click()
+    await expect(status).toContainText('Exercise 2: Placed at position 1 of 3.')
+    await unitsIn(lineOf(view, 'en', 1))
+      .first()
+      .click()
+    await expect(status).toContainText('Exercise 1: Taken back. 0 of 3 placed.')
+    await expect(unitsIn(lineOf(view, 'en', 1))).toHaveCount(0)
+    await startOf(view, 'en', 2).click()
+    await expect(status).toContainText(
+      'Exercise 2: Started again. 0 of 3 placed.',
+    )
+    await expect(unitsIn(lineOf(view, 'en', 2))).toHaveCount(0)
+
+    // then no request was sent, the status is the only live region, there is no form and no
+    // button besides the units and "Start again", and no `data-*` attribute stands in the View
+    await settle(page)
+    expect(sent, at).toEqual([])
+    await expect(
+      view.locator('[aria-live], [role="status"], [role="alert"]'),
+    ).toHaveCount(1)
+    await expect(page.locator('main form')).toHaveCount(0)
+    expect(
+      await view
+        .getByRole('button')
+        .evaluateAll(
+          (all, own) =>
+            all.filter(
+              (each) =>
+                each.closest('ol, ul') === null && each.textContent !== own,
+            ).length,
+          en.items.reorder.view.startAgain,
+        ),
+      at,
+    ).toBe(0)
+    expect(await dataAttributes(view), at).toEqual([])
+  }
+})
+
+// ---- The student's lesson page (R4-S5) ----
+
+// Every `units` list under an `entries` list of a JSON document, in document order.
+function unitLists(json: unknown): string[][] {
+  if (Array.isArray(json)) return json.flatMap(unitLists)
+  if (typeof json !== 'object' || json === null) return []
+  const found: string[][] = []
+  for (const [key, value] of Object.entries(json)) {
+    if (key === 'entries' && Array.isArray(value)) {
+      for (const entry of value as { units?: string[] }[])
+        if (Array.isArray(entry.units)) found.push(entry.units)
+    } else {
+      found.push(...unitLists(value))
+    }
+  }
+  return found
+}
+
+for (const lang of ['en', 'ru'] as const) {
+  test(`[web-item-reorder/R4-S5] Until #537 a student sees the live exercises and no Send button (${lang})`, async ({
+    page,
+    playwright,
+    baseURL,
+  }, info) => {
+    test.setTimeout(120_000)
+    // given an open lesson with a theory item and a reorder item in each of the three modes
+    const seed = await seedStudent(
+      page,
+      playwright,
+      baseURL,
+      [studentLesson(lang)],
+      { instructionLanguage: lang },
+    )
+    if (lang === 'ru') await chooseLanguage(page, 'ru')
+    const names = modes.map(
+      (mode) => copy(lang).items.reorder.view.bankName[mode],
+    )
+
+    for (const width of phone ? [360] : [1280, 360]) {
+      await page.setViewportSize({ width, height: 800 })
+      const at = `${lang} at ${width}`
+      const lessonResponse = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'GET' &&
+          /\/api\/student\/courses\/[^/]+\/lessons\/[^/]+$/.test(
+            new URL(response.url()).pathname,
+          ),
+      )
+      await page.goto(lessonUrl(seed))
+      const received = unitLists(await (await lessonResponse).json())
+      const main = page.locator('main')
+      await expect(
+        page.getByRole('heading', { name: titleOf('letters') }),
+      ).toBeVisible()
+      await settle(page)
+      const sent = requestsOf(page)
+
+      // then each item shows its units in exactly the order the backend gave them, the line,
+      // the hint and "Start again", and the theory item is shown as usual
+      await expect(
+        main.getByText('hello', { exact: false }).first(),
+      ).toBeVisible()
+      await expect(
+        page.getByText(copy(lang).studentLesson.unsupported),
+      ).toHaveCount(0)
+      const banks = main.getByRole('list', {
+        name: new RegExp(`^(${names.join('|')})$`),
+      })
+      await expect(banks).toHaveCount(6)
+      expect(
+        await banks.evaluateAll((all) =>
+          all.map((list) =>
+            [...list.querySelectorAll('button')].map(
+              (button) => button.textContent,
+            ),
+          ),
+        ),
+        at,
+      ).toEqual(received)
+      expect(
+        received.map((each) => each.length),
+        at,
+      ).toEqual([13, 3, 3, 3, 11, 3])
+      for (const mode of modes) {
+        const view = viewOf(main, lang, mode)
+        await expect(lineOf(view, lang, 1)).toBeAttached()
+        await expect(startOf(view, lang, 2)).toBeDisabled()
+      }
+      await expect(
+        viewOf(main, lang, 'words').getByText(hundred(lang), { exact: true }),
+      ).toHaveCount(2)
+      await expect(
+        viewOf(main, lang, 'sentences').getByText(
+          viewContent(lang, 'sentences').entries[0].hint!,
+        ),
+      ).toBeVisible()
+
+      // and no "Send" button stands in the page
+      await expect(
+        page.getByRole('button', {
+          name: copy(lang).studentLesson.send,
+          exact: true,
+        }),
+      ).toHaveCount(0)
+
+      // and the wrap follows the rule read from the DOM, the column measured
+      const t = await tokensOf(page)
+      for (const mode of modes) {
+        const read = await readView(
+          viewOf(main, lang, mode),
+          copy(lang).items.reorder.view.startAgain,
+        )
+        if (mode === 'words') {
+          info.annotations.push({
+            type: 'measured',
+            description: `${at}: item column ${read.view.width} (cited ${width === 360 ? 336 : 640})`,
+          })
+        }
+        expectRule(read, t, `${at} ${mode}`, mode)
+      }
+      await noSideScroll(page)
+
+      // when the student places and takes back units
+      const words = viewOf(main, lang, 'words')
+      const first = bankOf(words, lang, 'words', 1)
+      const text = await unitsIn(first).first().textContent()
+      await unitsIn(first).first().click()
+      await expect(unitsIn(lineOf(words, lang, 1))).toHaveText([text!])
+      await expect(startOf(words, lang, 1)).toBeEnabled()
+      await unitsIn(lineOf(words, lang, 1))
+        .first()
+        .click()
+      await expect(unitsIn(lineOf(words, lang, 1))).toHaveCount(0)
+      await unitsIn(first).first().click()
+      await unitsIn(first).first().click()
+      await expect(unitsIn(lineOf(words, lang, 1))).toHaveCount(2)
+
+      // then the picks are shown in the line, no request was sent and no data attribute
+      // tells the order
+      await settle(page)
+      expect(sent, at).toEqual([])
+      expect(await dataAttributes(words), at).toEqual([])
+    }
+  })
 }
