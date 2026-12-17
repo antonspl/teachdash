@@ -96,6 +96,16 @@ function FreeTextView({ content, lang }: ViewProps<FreeTextContent, unknown>) {
   const [text, setText] = useState('')
   const [status, setStatus] = useState('')
   const prompt = promptOf(objectOf(content).prompt)
+  const limits = limitsOf(content)
+
+  // A change of limits clears the status without announcing it (D17), so the next state
+  // change typing causes is written even when its text equals the one cleared.
+  const limitsKey = `${limits.min ?? ''}/${limits.max}`
+  const [seenLimits, setSeenLimits] = useState(limitsKey)
+  if (limitsKey !== seenLimits) {
+    setSeenLimits(limitsKey)
+    setStatus('')
+  }
 
   if (isBlank(prompt)) {
     return (
@@ -105,7 +115,6 @@ function FreeTextView({ content, lang }: ViewProps<FreeTextContent, unknown>) {
     )
   }
 
-  const limits = limitsOf(content)
   const count = text.length
   const state = stateOf(count, limits)
   const counter = (() => {
