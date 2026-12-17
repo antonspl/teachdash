@@ -855,3 +855,29 @@ test('[web-content-items/R12-S9] A later type issue only adds its registry entry
     'true-false',
   ])
 })
+
+test('[web-content-items/R2-S23] Focus that returns to the panel scrolls "Add item" into view, but a tap on an entry and focus moving inside the panel leave the page where it is', () => {
+  render(<Harness />)
+  open()
+  const scroll = vi.mocked(Element.prototype.scrollIntoView)
+  scroll.mockClear()
+  // the button has scrolled out of the visible area
+  box = { left: 100, top: -500, right: 220, bottom: -460 }
+  const second = entries()[1]
+
+  // a press inside the panel focuses the entry on pointerdown: no scroll before the click
+  fireEvent.pointerDown(second)
+  act(() => second.focus())
+  expect(scroll).not.toHaveBeenCalled()
+  fireEvent.pointerUp(second)
+
+  // focus moving from one entry to another stays inside the panel
+  act(() => entries()[2].focus())
+  expect(scroll).not.toHaveBeenCalled()
+
+  // a script focus from outside the panel still brings the button back
+  fireEvent.focusIn(second, {
+    relatedTarget: screen.getByRole('button', { name: 'Next' }),
+  })
+  expect(scroll).toHaveBeenCalledTimes(1)
+})
