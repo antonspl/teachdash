@@ -1818,10 +1818,15 @@ for (const run of rowRuns) {
     await expect(
       group.getByText(text.groups.orderMatch, { exact: true }),
     ).toBeVisible()
-    await expect(group.getByRole('button')).toHaveCount(1)
+    await expect(group.getByRole('button')).toHaveCount(2)
     await expect(
       group.getByRole('button', {
         name: new RegExp(`^${text.types.matching.full}`),
+      }),
+    ).toBeVisible()
+    await expect(
+      group.getByRole('button', {
+        name: new RegExp(`^${text.types.reorder.full}`),
       }),
     ).toBeVisible()
     await lesson.open()
