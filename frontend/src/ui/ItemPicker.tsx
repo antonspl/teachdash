@@ -330,9 +330,12 @@ export function ItemPicker({
   }
 
   // A panel whose button had scrolled out, locked, is brought back when focus returns to it.
+  // Only the floating panel: the inline panel below 64rem scrolls with the page, and scrolling
+  // the page on the focus a press takes moves the entry from under the finger, so the tap
+  // lands on the entry above it.
   function onPanelFocus() {
     const anchor = trigger.current
-    if (!anchor) return
+    if (!anchor || !wide) return
     const width = document.documentElement.clientWidth
     const height = document.documentElement.clientHeight
     if (

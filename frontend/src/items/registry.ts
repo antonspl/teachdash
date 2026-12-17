@@ -5,6 +5,7 @@ import { freeTextEntry } from './free-text/entry'
 import { gapFillEntry } from './gapFill/entry'
 import { matchingEntry } from './matching/entry'
 import { numericEntry } from './numeric/entry'
+import { reorderEntry } from './reorder/entry'
 import { testEntry } from './test/entry'
 import { theoryEntry } from './theory/entry'
 import { trueFalseEntry } from './true-false/entry'
@@ -101,7 +102,7 @@ export type ItemTypeEntry<P = unknown, C = unknown, A = unknown> = EntryCommon<
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyItemTypeEntry = ItemTypeEntry<any, any, any>
 
-// The application's registry, in the picker's order: Theory (#119), then Gap fill (#120), then List choice (#464), then Matching (#465), then Test (#466), then Number answer (#467), then Written answer (#468).
+// The application's registry, in the picker's order: Theory (#119), then Gap fill (#120), then List choice (#464), then Matching (#465), then Test (#466), then Number answer (#467), then Written answer (#468), then True or false (#469), then Ordering (#470).
 export const ITEM_TYPES: readonly AnyItemTypeEntry[] = [
   theoryEntry,
   gapFillEntry,
@@ -111,6 +112,7 @@ export const ITEM_TYPES: readonly AnyItemTypeEntry[] = [
   numericEntry,
   freeTextEntry,
   trueFalseEntry,
+  reorderEntry,
 ]
 
 // The registry the picker, the rows and the editor pane read; a component test gives a stub.

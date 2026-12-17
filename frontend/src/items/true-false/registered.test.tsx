@@ -48,8 +48,9 @@ test.each(['en', 'ru'])(
       'numeric',
       'free-text',
       'true-false',
+      'reorder',
     ])
-    expect(ITEM_TYPES).toHaveLength(8)
+    expect(ITEM_TYPES).toHaveLength(9)
     expect(ITEM_TYPES[7]).toBe(trueFalseEntry)
     expect(ITEM_TYPES[6].code).toBe('free-text')
     expect(entryFor('true-false')).toBe(trueFalseEntry)
@@ -100,13 +101,13 @@ test.each([
       ui === 'en' ? 'True or false' : 'Верно или неверно',
     )
     expect(buttons[1].querySelector('svg')).not.toBeNull()
-    // and the group "Order and match" follows it, holding Matching
+    // and the group "Order and match" follows it, holding Matching and Ordering
     const all = within(list).getAllByRole('button')
-    expect(all).toHaveLength(8)
-    expect(
-      within(list)
-        .getByRole('list', { name: texts.items.groups.orderMatch })
-        .contains(all[7]),
-    ).toBe(true)
+    expect(all).toHaveLength(9)
+    const orderMatch = within(list).getByRole('list', {
+      name: texts.items.groups.orderMatch,
+    })
+    expect(orderMatch.contains(all[7])).toBe(true)
+    expect(orderMatch.contains(all[8])).toBe(true)
   },
 )

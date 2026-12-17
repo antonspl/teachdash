@@ -1,0 +1,233 @@
+/* The entries group of the reorder Editor (web-item-reorder R2): a legend, a hint, the mode
+   group, the entry rows and the Add row. The hint, the mode group, the list and the Add row are
+   `--space-block` apart, more than the `--space-group` inside an entry. Like a field the group
+   is `--space-block` from what follows. The group and the rows may shrink below the width of a
+   100-letter word. */
+.group {
+  min-inline-size: 0;
+  margin: 0 0 var(--space-block);
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  padding: 0 0 var(--space-adjacent);
+  font-weight: var(--weight-strong);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-block);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+  color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+
+/* The mode radios in one column at every width, with the instruction of the checked mode under
+   them (D2). */
+.modeGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-adjacent);
+  min-inline-size: 0;
+}
+
+.mode {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.modeLegend {
+  padding: 0 0 var(--space-adjacent);
+  font-weight: var(--weight-strong);
+}
+
+/* `--space-inline` between the radios: a `Choice` label is `--row-action-size` high, so the
+   gap keeps them apart. */
+.radios {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-inline);
+  min-inline-size: 0;
+}
+
+/* Entries are told apart by a divider on top and `--space-section` of padding below it: no
+   card, no indent. */
+.entries {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-section);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entries:empty {
+  display: none;
+}
+
+.entry {
+  min-inline-size: 0;
+}
+
+.entry + .entry {
+  padding-block-start: var(--space-section);
+  border-block-start: var(--border-width) solid var(--color-divider);
+}
+
+/* An entry is stacked at every width: the head, the text area, the chips and the count, the
+   hint input. */
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-group);
+  min-inline-size: 0;
+}
+
+/* The heading, then "Up", "Down" and "Remove entry"; wraps under the heading when it does not
+   fit. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-inline) var(--space-group);
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--weight-strong);
+  text-wrap: balance;
+}
+
+/* The three word buttons `--space-button-gap` apart, so no focus ring reaches the next one;
+   `--space-inline` between wrapped lines. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-inline) var(--space-button-gap);
+}
+
+/* The chips and the count under the text area, `--space-adjacent` apart. */
+.units {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-adjacent);
+  min-inline-size: 0;
+}
+
+/* Read-only chips in one wrapping row, `--space-inline` apart on a line and between lines. A
+   chip is not operated, so it has no control border (design-code.md#Colour). */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-inline);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-adjacent);
+  max-inline-size: 100%;
+  padding: var(--space-adjacent) var(--space-inline);
+  font-size: var(--text-base);
+  color: var(--color-text);
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius);
+}
+
+.chipOver {
+  color: var(--color-danger-text);
+  background: var(--color-danger-background);
+}
+
+.count {
+  display: flex;
+  align-items: center;
+  gap: var(--space-adjacent);
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A count over its limit: the danger text with the alert icon. */
+.over {
+  color: var(--color-danger-text);
+}
+
+.hidden {
+  position: absolute;
+  width: var(--size-visually-hidden);
+  height: var(--size-visually-hidden);
+  margin: calc(var(--size-visually-hidden) * -1);
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* "Add entry" and the two counters; the counters wrap under the button. */
+.addRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-inline) var(--space-group);
+}
+
+.counter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-adjacent);
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+
+.counter.over {
+  color: var(--color-danger-text);
+}
+
+/* The mode group's message under the radios. */
+.messages {
+  margin-block-start: var(--space-adjacent);
+}
+
+/* The Add row with the list-level message and the status under it. */
+.listEnd {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-group);
+}
+
+.messages:empty {
+  display: none;
+}
+
+/* The first message under a text area is what a failed Save scrolls to (`showBanner`-like, in
+   `EditorPane`, `scrollIntoView` nearest): WebKit puts it near the top of the window, which
+   would cut the text area above it. Its scroll margin is the text area's own height (three
+   rows, its padding and borders) and the gap, so the text area stays whole above the message. */
+.entry ul > li:first-child {
+  scroll-margin-block-start: calc(
+    3 * var(--text-base) * var(--line-height) + 2 * var(--space-inline) + 2 *
+      var(--border-width) + var(--space-adjacent)
+  );
+}

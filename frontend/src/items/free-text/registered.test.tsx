@@ -31,6 +31,7 @@ test.each([
       'numeric',
       'free-text',
       'true-false',
+      'reorder',
     ])
     expect(ITEM_TYPES[6]).toBe(freeTextEntry)
     expect(entryFor('free-text')).toBe(freeTextEntry)
