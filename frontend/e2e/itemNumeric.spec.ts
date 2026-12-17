@@ -1960,6 +1960,7 @@ for (const run of rowRuns) {
     await expect(entries).toHaveCount(3)
     await expect(entries.nth(0)).toContainText(text.types.test.full)
     await expect(entries.nth(1)).toContainText(text.types.numeric.full)
+    await expect(entries.nth(2)).toContainText(text.types.freeText.full)
     await expect(entries.nth(1)).toContainText(text.types.numeric.description)
     await expect(
       entries.nth(1).getByText(text.types.numeric.full, { exact: true }),

@@ -2548,8 +2548,8 @@ test('[web-content-items/R2-S1] "Add item" shows once a part\'s items have loade
 test('[web-content-items/R2-S2] At 1280 the popover opens right of the button, top aligned, with the overlay shadow and focus on its entry with the inset ring', async ({
   page,
 }) => {
-  // high enough for the six-entry panel to fit below the button (about 470 px on macOS,
-  // about 525 px on Linux fonts)
+  // high enough for the seven-entry panel to fit below the button (about 535 px on macOS,
+  // about 590 px on Linux fonts)
   await page.setViewportSize({ width: 1280, height: 1000 })
   await openLesson(page, [item('i1', 'Hello', 1), item('i2', 'Goodbye', 2)])
   const add = addOf(page)
@@ -3135,7 +3135,7 @@ test('[web-content-items/R2-S23] While a create runs Escape, a press on blank sp
 test('[web-content-items/R2-S23] A locked panel whose button scrolled out stays open, and a failure brings it back into view with focus on the pressed entry', async ({
   page,
 }) => {
-  // the panel with its banner must fit the viewport (about 525 px plus the banner on Linux)
+  // the panel with its banner must fit the viewport (about 590 px plus the banner on Linux)
   await page.setViewportSize({ width: 1280, height: 800 })
   await openLesson(page, manyItems(30))
   const held = gate()
