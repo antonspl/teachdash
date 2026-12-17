@@ -34,7 +34,7 @@ The backend sends mail as `mail.send` jobs through SMTP. The variables are optio
 | `MAIL_PASSWORD` | SMTP password. |
 | `MAIL_FROM` | Sender address. Empty means mail is not configured. |
 
-When `MAIL_HOST` or `MAIL_FROM` is blank, the backend starts and logs a warning, and every mail job fails at once with `MailNotConfiguredException` and no retry. Production sends through Resend over SMTP; #520 sets that up. Which features send mail, and when, is decided by `TEACHDASH_MAIL_DELIVERY` (#417).
+When `MAIL_HOST` or `MAIL_FROM` is blank, the backend starts and logs a warning, and every mail job fails at once with the code `MAIL_NOT_CONFIGURED` in `jobs.last_error` and no retry. Production sends through Resend over SMTP; #520 sets that up. Which features send mail, and when, is decided by `TEACHDASH_MAIL_DELIVERY` (#417).
 
 ### Local flow
 
