@@ -4,12 +4,14 @@ import {
   type Locator,
   type Page,
   type Request,
+  type TestInfo,
 } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { chooseLanguage, createTeacherAndLoginInUi, tabKey } from './accounts'
 import { post } from './itemSetup'
 import { settle } from './layout'
+import { expectNoSideScroll, lessonUrl, seedStudent } from './studentSetup'
 
 // The True or false item type (web-item-true-false R1 to R3) against the real backend: the
 // draft flow, the layout of a statement row, the keys of the radio groups, the limits the
@@ -1012,3 +1014,1047 @@ test('[web-item-true-false/R3-S16] Twenty-five blank statements keep the footer 
   await expect(last).toBeInViewport({ ratio: 1 })
   await expectClear(page, last)
 })
+
+// ---- The View in the preview box, on the lesson preview page and on the student page (R4) ----
+
+// The View's fieldsets of a scope: the editor's answer groups carry `aria-labelledby`, the
+// View's fieldsets do not.
+const viewsOf = (scope: Locator) =>
+  scope.locator(
+    'fieldset:not([aria-labelledby]):has(> legend + div > label > input[type="radio"])',
+  )
+// The box (a label) of a View statement: 0 "True", 1 "False", 2 "Not stated".
+const boxOf = (view: Locator, at: number) => view.locator('label').nth(at)
+const wordOf = (view: Locator, at: number) =>
+  boxOf(view, at).locator('span').first()
+
+type ViewRead = {
+  fieldset: Rect
+  fieldsetOver: number
+  legend: Rect
+  legendOver: number
+  legendText: string
+  row: Rect
+  rowGap: { column: number; row: number }
+  boxes: {
+    box: Rect
+    input: Rect
+    firstLine: Rect
+    over: number
+    text: string
+  }[]
+}
+
+// What the browser drew for one statement of the View.
+const readView = (view: Locator): Promise<ViewRead> =>
+  view.evaluate((root) => {
+    const rect = (r: DOMRect) => ({
+      x: r.x,
+      y: r.y,
+      width: r.width,
+      height: r.height,
+    })
+    const legend = root.querySelector('legend')!
+    const row = legend.nextElementSibling as HTMLElement
+    const style = getComputedStyle(row)
+    return {
+      fieldset: rect(root.getBoundingClientRect()),
+      fieldsetOver: root.scrollWidth - root.clientWidth,
+      legend: rect(legend.getBoundingClientRect()),
+      legendOver: legend.scrollWidth - legend.clientWidth,
+      legendText: legend.textContent ?? '',
+      row: rect(row.getBoundingClientRect()),
+      rowGap: {
+        column: parseFloat(style.columnGap),
+        row: parseFloat(style.rowGap),
+      },
+      boxes: [...row.children].map((label) => {
+        const word = label.querySelector('span')!
+        const range = document.createRange()
+        range.selectNodeContents(word)
+        return {
+          box: rect(label.getBoundingClientRect()),
+          input: rect(label.querySelector('input')!.getBoundingClientRect()),
+          firstLine: rect(range.getClientRects()[0]),
+          over: label.scrollWidth - label.clientWidth,
+          text: word.textContent ?? '',
+        }
+      }),
+    }
+  })
+
+type Space = Awaited<ReturnType<typeof viewSpace>>
+const viewSpace = async (page: Page) => ({
+  inline: await px(page, '--space-inline'),
+  group: await px(page, '--space-group'),
+  section: await px(page, '--space-section'),
+  border: await px(page, '--border-width'),
+  strong: await px(page, '--border-width-strong'),
+  control: await px(page, '--control-height'),
+  focusOffset: await px(page, '--focus-offset'),
+})
+
+// The rules of R4-S5, read from the DOM: the boxes under their legend, content-sized, a gap
+// apart, a row one line exactly when the widths and the gaps fit (a thin margin is not
+// asserted, D24), a wrapped row with the last box below the first, nothing touching, the radio
+// on its word's first line, nothing cut. `fixedTwo` is the one fixed number: two rows.
+function expectBoxes(
+  reads: ViewRead[],
+  space: Space,
+  at: string,
+  info: TestInfo,
+  fixedTwo = false,
+) {
+  for (const [index, read] of reads.entries()) {
+    const where = `${at}, statement ${index + 1}`
+    const count = read.boxes.length
+    expect(count, where).toBeGreaterThanOrEqual(2)
+    expect(read.rowGap.column, where).toBeCloseTo(space.inline, 1)
+    expect(read.rowGap.row, where).toBeCloseTo(space.inline, 1)
+    // the row stands `--space-group` under the legend, closer than the next statement
+    near(read.row.y - bottom(read.legend), space.group, 1.5)
+    if (index + 1 < reads.length) {
+      const next = reads[index + 1].legend.y - bottom(read.row)
+      near(next, space.section, 1.5)
+      expect(next, `${where}: the next legend is farther`).toBeGreaterThan(
+        read.row.y - bottom(read.legend),
+      )
+    }
+    // content-sized: no box is wider than the row
+    for (const each of read.boxes)
+      expect(each.box.width, where).toBeLessThanOrEqual(read.row.width + 0.5)
+    const needed =
+      read.boxes.reduce((sum, each) => sum + each.box.width, 0) +
+      (count - 1) * space.inline
+    const lines = new Set(read.boxes.map((each) => Math.round(each.box.y))).size
+    info.annotations.push({
+      type: 'measured',
+      description: `${where}: boxes ${needed.toFixed(1)} of row ${read.row.width.toFixed(1)}, lines ${lines}`,
+    })
+    if (Math.abs(needed - read.row.width) > 1) {
+      expect(lines > 1, `${where}: the row wraps by the rule`).toBe(
+        needed > read.row.width,
+      )
+    }
+    if (lines === 1) {
+      for (const [each, one] of read.boxes.entries()) {
+        expect(one.box.width, `${where}: not full width`).toBeLessThan(
+          read.row.width - 1,
+        )
+        if (each === 0) continue
+        near(centreY(one.box), centreY(read.boxes[0].box))
+        near(one.box.x - right(read.boxes[each - 1].box), space.inline)
+      }
+    } else {
+      expect(
+        read.boxes[count - 1].box.y,
+        `${where}: the last box is below the first`,
+      ).toBeGreaterThanOrEqual(bottom(read.boxes[0].box) + space.inline - 1)
+    }
+    if (fixedTwo) expect(lines, `${where}: two rows`).toBe(2)
+    // no box touches another: a gap apart across or down
+    for (let a = 0; a < count; a++) {
+      for (let b = a + 1; b < count; b++) {
+        expect(touches(read.boxes[a].box, read.boxes[b].box), where).toBe(false)
+        expect(
+          Math.max(
+            read.boxes[b].box.x - right(read.boxes[a].box),
+            read.boxes[b].box.y - bottom(read.boxes[a].box),
+          ),
+          `${where}: boxes ${a} and ${b} are a gap apart`,
+        ).toBeGreaterThanOrEqual(space.inline - 1)
+      }
+    }
+    // the native radio is centred on its word's first line, and nothing is cut
+    for (const one of read.boxes) {
+      near(centreY(one.input), centreY(one.firstLine), 1)
+      expect(one.over, where).toBeLessThanOrEqual(0)
+      expect(right(one.box), where).toBeLessThanOrEqual(right(read.row) + 0.5)
+    }
+    expect(read.fieldsetOver, where).toBeLessThanOrEqual(0)
+    expect(read.legendOver, where).toBeLessThanOrEqual(0)
+    expect(right(read.legend), where).toBeLessThanOrEqual(
+      right(read.fieldset) + 0.5,
+    )
+  }
+}
+
+const viewWords = (lang: Lang) =>
+  [
+    copy(lang).items.trueFalse.answer.true,
+    copy(lang).items.trueFalse.answer.false,
+    copy(lang).items.trueFalse.answer.notStated,
+  ] as const
+
+// A statement of exactly 500 characters with line breaks.
+const longStatement = (lang: Lang) =>
+  `${lang === 'ru' ? 'Первая строка.\nВторая строка.\n' : 'First line.\nSecond line.\n'}${(lang === 'ru' ? 'слово ' : 'word ').repeat(120)}`
+    .slice(0, 500)
+    .trimEnd()
+
+const viewPayload = (lang: Lang) => ({
+  allowNotStated: true,
+  statements: [
+    { text: longStatement(lang), answer: 'true' },
+    {
+      text:
+        lang === 'ru'
+          ? `До ${'ы'.repeat(100)} после`
+          : `Before ${hundred} after`,
+      answer: 'false',
+    },
+    {
+      text:
+        lang === 'ru'
+          ? 'Гид говорит по-итальянски.'
+          : 'The guide speaks Italian.',
+      answer: 'not-stated',
+    },
+  ],
+})
+
+// The saved item open in the editor, its preview box shown with `count` statements.
+async function openPreview(
+  page: Page,
+  playwright: Parameters<typeof createTeacherAndLoginInUi>[1],
+  baseURL: string | undefined,
+  lang: Lang,
+  width: number,
+  payload: unknown,
+  count: number,
+) {
+  const lesson = await setup(page, playwright, baseURL, lang, width)
+  const item = await post(page, lesson.itemsPath, {
+    type: 'true-false',
+    payload,
+  })
+  await lesson.open(`?item=${item.id}`)
+  await expect(viewsOf(pane(page, lang))).toHaveCount(count)
+  await settle(page)
+  return { lesson, item }
+}
+
+// ---- The keys of the View (R4-S2) ----
+
+for (const lang of ['en', 'ru'] as const) {
+  test(`[web-item-true-false/R4-S2] One answer per statement, and the keys are the browser's (${lang})`, async ({
+    page,
+    playwright,
+    baseURL,
+    browserName,
+  }) => {
+    test.skip(phone, 'a desktop run: the keys')
+    test.skip(
+      browserName === 'webkit',
+      'Tab and Shift+Tab into a radio group differ in WebKit',
+    )
+    // given a saved item with "Allow “not stated”" and three statements, its preview shown
+    const words = viewWords(lang)
+    await openPreview(
+      page,
+      playwright,
+      baseURL,
+      lang,
+      1280,
+      {
+        allowNotStated: true,
+        statements: ['One', 'Two', 'Three'].map((text) => ({
+          text,
+          answer: 'true',
+        })),
+      },
+      3,
+    )
+    const views = viewsOf(pane(page, lang))
+    const tab = tabKey(browserName)
+    const sent = recordRequests(page)
+    await page.evaluate(() => {
+      const w = window as unknown as { changes: string[] }
+      w.changes = []
+      document.addEventListener(
+        'change',
+        (event) => {
+          const input = event.target as HTMLInputElement
+          if (
+            input.type === 'radio' &&
+            input.closest('fieldset:not([aria-labelledby])') !== null
+          )
+            w.changes.push(input.labels?.[0]?.textContent ?? '')
+        },
+        true,
+      )
+    })
+    const changes = () =>
+      page.evaluate(() => (window as unknown as { changes: string[] }).changes)
+    const checked = async () =>
+      Promise.all(
+        [0, 1, 2].map((each) =>
+          views
+            .nth(each)
+            .getByRole('radio')
+            .evaluateAll((all) =>
+              all.map((el) => (el as HTMLInputElement).checked),
+            ),
+        ),
+      )
+    const space = await viewSpace(page)
+
+    // when the teacher presses the text of "False" of statement 1, then "True" of statement 1,
+    // then "Not stated" of statement 3
+    await wordOf(views.nth(0), 1).click()
+
+    // then "False" is checked and its box shows the checked look, once
+    expect(await checked()).toEqual([
+      [false, true, false],
+      [false, false, false],
+      [false, false, false],
+    ])
+    await expect(boxOf(views.nth(0), 1)).toHaveCSS(
+      'border-top-width',
+      `${space.strong}px`,
+    )
+    expect(await changes()).toEqual([words[1]])
+    await wordOf(views.nth(0), 0).click()
+    expect(await checked()).toEqual([
+      [true, false, false],
+      [false, false, false],
+      [false, false, false],
+    ])
+    await expect(boxOf(views.nth(0), 1)).toHaveCSS(
+      'border-top-width',
+      `${space.border}px`,
+    )
+    await wordOf(views.nth(2), 2).click()
+    expect(await checked()).toEqual([
+      [true, false, false],
+      [false, false, false],
+      [false, false, true],
+    ])
+    expect(await changes()).toEqual([words[1], words[0], words[2]])
+
+    // and no request was sent, no result, mark or check button is shown
+    await settle(page)
+    expect(sent.map((request) => request.url())).toEqual([])
+    await expect(views.locator('button')).toHaveCount(0)
+    await expect(views.locator('[role="status"], [role="alert"]')).toHaveCount(
+      0,
+    )
+
+    // when the focus goes on from the editor's controls, Tab goes through the groups in order,
+    // each one stop: the checked radio, or the first when none is checked
+    await addStatement(page, lang).focus()
+    const stop = () =>
+      page.evaluate(() => {
+        const el = document.activeElement as HTMLInputElement
+        const group = el.closest('fieldset:not([aria-labelledby])')
+        if (group === null || el.type !== 'radio') return null
+        const all = [
+          ...document.querySelectorAll(
+            'fieldset:not([aria-labelledby]):has(> legend + div > label > input[type="radio"])',
+          ),
+        ]
+        return {
+          group: all.indexOf(group),
+          at: [...group.querySelectorAll('input')].indexOf(el),
+        }
+      })
+    const found: { group: number; at: number }[] = []
+    let presses = 0
+    while (found.length < 3 && presses < 8) {
+      await page.keyboard.press(tab)
+      presses++
+      const where = await stop()
+      if (where !== null) found.push(where)
+    }
+    expect(found).toEqual([
+      { group: 0, at: 0 },
+      { group: 1, at: 0 },
+      { group: 2, at: 2 },
+    ])
+    await page.keyboard.press(tab)
+    expect(await stop()).toBeNull()
+
+    // and ArrowDown inside a group moves the checked radio to the next one, one change
+    await boxOf(views.nth(0), 0).locator('input').focus()
+    await page.keyboard.press('ArrowDown')
+    await expect(boxOf(views.nth(0), 1).locator('input')).toBeChecked()
+    await expect(boxOf(views.nth(0), 1).locator('input')).toBeFocused()
+    await expect(boxOf(views.nth(0), 0).locator('input')).not.toBeChecked()
+    expect((await changes()).slice(3)).toEqual([words[1]])
+
+    // and Space checks a focused unchecked radio, once
+    await boxOf(views.nth(1), 0).locator('input').focus()
+    await expect(boxOf(views.nth(1), 0).locator('input')).not.toBeChecked()
+    await page.keyboard.press('Space')
+    await expect(boxOf(views.nth(1), 0).locator('input')).toBeChecked()
+    expect((await changes()).slice(4)).toEqual([words[0]])
+
+    // and Enter and Escape do nothing of the page's: no dialog, no request, no navigation
+    const address = page.url()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Escape')
+    await settle(page)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(page.url()).toBe(address)
+    expect(await changes()).toHaveLength(5)
+    expect(sent.map((request) => request.url())).toEqual([])
+  })
+}
+
+// ---- The look of an option box (R4-S4) ----
+
+test('[web-item-true-false/R4-S4] The look of an option box: idle, hover, checked and focused', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  test.skip(phone, 'a desktop run: a pointer with a hover')
+  // given the View in the preview at 1280 with one radio checked and the others idle
+  await openPreview(
+    page,
+    playwright,
+    baseURL,
+    'en',
+    1280,
+    {
+      allowNotStated: true,
+      statements: [
+        { text: 'One', answer: 'true' },
+        { text: 'Two', answer: 'true' },
+      ],
+    },
+    2,
+  )
+  const views = viewsOf(pane(page))
+  await wordOf(views.nth(0), 0).click()
+  await page.mouse.move(0, 0)
+  await expect(boxOf(views.nth(0), 0).locator('input')).toBeChecked()
+  await settle(page)
+  const space = await viewSpace(page)
+  const color = (token: string) => resolved(page, 'color', `var(${token})`)
+  const [surface, edge, text, accent, subtle, muted] = await Promise.all([
+    color('--color-surface'),
+    color('--color-control-border'),
+    color('--color-text'),
+    color('--color-accent'),
+    color('--color-accent-subtle'),
+    color('--color-text-muted'),
+  ])
+  const reading = await px(page, '--text-reading')
+  const radius = await px(page, '--radius')
+  const look = (box: Locator) =>
+    box.evaluate((el) => {
+      const style = getComputedStyle(el)
+      const input = el.querySelector('input')!
+      const word = el.querySelector('span')!
+      const r = (n: Element) => n.getBoundingClientRect()
+      return {
+        background: style.backgroundColor,
+        borderWidth: style.borderTopWidth,
+        borderLeft: style.borderLeftWidth,
+        borderColor: style.borderTopColor,
+        radius: style.borderTopLeftRadius,
+        fontSize: style.fontSize,
+        color: style.color,
+        minHeight: style.minHeight,
+        paddingTop: style.paddingTop,
+        paddingLeft: style.paddingLeft,
+        touchAction: style.touchAction,
+        shadow: style.boxShadow,
+        before: getComputedStyle(el, '::before').content,
+        accent: getComputedStyle(input).accentColor,
+        inputToBox: r(input).x - r(el).x,
+        wordToInput: r(word).x - (r(input).x + r(input).width),
+        wordToBox: r(word).x - r(el).x,
+      }
+    })
+
+  // when the boxes are measured (once the changes of fill and border have run)
+  await expect(boxOf(views.nth(0), 0)).toHaveCSS('background-color', subtle)
+  await expect(boxOf(views.nth(0), 0)).toHaveCSS('border-top-color', accent)
+  const idle = await look(boxOf(views.nth(0), 1))
+  const checked = await look(boxOf(views.nth(0), 0))
+
+  // then an idle box has the surface fill, the control border, the radius, the reading size,
+  // the text colour, `--control-height`, `--space-group` padding, `manipulation`, and the
+  // native input inset like text, `--space-inline` from the word, in the accent
+  expect(idle.background).toBe(surface)
+  expect(idle.borderWidth).toBe(`${space.border}px`)
+  expect(idle.borderColor).toBe(edge)
+  expect(idle.radius).toBe(`${radius}px`)
+  expect(idle.fontSize).toBe(`${reading}px`)
+  expect(idle.color).toBe(text)
+  expect(idle.minHeight).toBe(`${space.control}px`)
+  expect(idle.paddingTop).toBe(`${space.group}px`)
+  expect(idle.paddingLeft).toBe(`${space.group}px`)
+  expect(idle.touchAction).toBe('manipulation')
+  near(idle.inputToBox, space.border + space.group, 0.5)
+  near(idle.wordToInput, space.inline, 0.5)
+  expect(idle.accent).toBe(accent)
+
+  // and a checked box has the accent-subtle fill, a strong accent edge, the padding reduced by
+  // one border width so the text does not move, and no bar
+  expect(checked.background).toBe(subtle)
+  expect(checked.borderWidth).toBe(`${space.strong}px`)
+  expect(checked.borderLeft).toBe(`${space.strong}px`)
+  expect(checked.borderColor).toBe(accent)
+  expect(checked.paddingTop).toBe(
+    `${space.group - space.strong + space.border}px`,
+  )
+  near(checked.wordToBox, idle.wordToBox, 0.5)
+  near(checked.inputToBox, idle.inputToBox, 0.5)
+  expect(checked.shadow).toBe('none')
+  expect(checked.before).toBe('none')
+  expect(idle.shadow).toBe('none')
+
+  // and under a pointer an idle box's border is the muted text colour, a hovered checked box
+  // keeps its accent edge
+  await boxOf(views.nth(0), 1).hover()
+  await expect(boxOf(views.nth(0), 1)).toHaveCSS('border-top-color', muted)
+  await boxOf(views.nth(0), 0).hover()
+  await expect(boxOf(views.nth(0), 0)).toHaveCSS('border-top-color', accent)
+  await expect(boxOf(views.nth(0), 1)).toHaveCSS('border-top-color', edge)
+  await page.mouse.move(0, 0)
+  await expect(boxOf(views.nth(0), 0)).toHaveCSS('border-top-color', accent)
+
+  // and the keyboard focus ring on each input is complete, lies inside its box (not on its
+  // edge) and touches no neighbouring box
+  for (const [number, at] of [
+    [0, 0],
+    [0, 1],
+    [1, 2],
+  ] as const) {
+    const ring = await ringOf(boxOf(views.nth(number), at).locator('input'))
+    expect(ring.style).not.toBe('none')
+    expect(ring.outline).toBeCloseTo(space.strong, 1)
+    expect(ring.offset).toBeCloseTo(space.focusOffset, 1)
+    const own = await rectOf(boxOf(views.nth(number), at))
+    expect(ring.x).toBeGreaterThanOrEqual(own.x + space.border - 0.5)
+    expect(right(ring)).toBeLessThanOrEqual(right(own) - space.border + 0.5)
+    expect(ring.y).toBeGreaterThanOrEqual(own.y + space.border - 0.5)
+    expect(bottom(ring)).toBeLessThanOrEqual(bottom(own) - space.border + 0.5)
+    for (let other = 0; other < 3; other++) {
+      if (other === at) continue
+      expect(touches(ring, await rectOf(boxOf(views.nth(number), other)))).toBe(
+        false,
+      )
+    }
+  }
+
+  // and the fill and border colour are animated only with no reduced-motion preference
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect(boxOf(views.nth(0), 1)).not.toHaveCSS(
+    'transition-duration',
+    '0s',
+  )
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(boxOf(views.nth(0), 1)).toHaveCSS('transition-duration', '0s')
+  await expect(boxOf(views.nth(0), 0)).toHaveCSS('transition-duration', '0s')
+})
+
+// ---- The boxes in the preview box, by the rule (R4-S5) ----
+
+const previewRuns = () =>
+  phone
+    ? [{ name: 'at 360', width: 360, cited: 312, hide: false }]
+    : [
+        { name: 'at 360', width: 360, cited: 312, hide: false },
+        { name: 'at 1280', width: 1280, cited: 527, hide: false },
+        { name: 'at 1440', width: 1440, cited: 616, hide: false },
+        { name: 'at 1600', width: 1600, cited: 395.5, hide: false },
+        { name: 'at 1920', width: 1920, cited: 555.5, hide: false },
+        {
+          name: 'at 1440, the tree hidden',
+          width: 1440,
+          cited: 427.5,
+          hide: true,
+        },
+      ]
+
+for (const lang of ['en', 'ru'] as const) {
+  test(`[web-item-true-false/R4-S5] The boxes are content-sized, wrap by a rule read from the DOM and never touch (${lang})`, async ({
+    page,
+    playwright,
+    baseURL,
+  }, info) => {
+    test.setTimeout(120_000)
+    // given an item with "Allow “not stated”" and three statements, one of 500 characters with
+    // line breaks and one holding a word of 100 letters
+    const lesson = await setup(page, playwright, baseURL, lang, 360)
+    const item = await post(page, lesson.itemsPath, {
+      type: 'true-false',
+      payload: viewPayload(lang),
+    })
+
+    for (const run of previewRuns()) {
+      const at = `${lang} ${run.name}`
+      await page.setViewportSize({ width: run.width, height: 800 })
+      await lesson.open(`?item=${item.id}`)
+      const views = viewsOf(pane(page, lang))
+      await expect(views).toHaveCount(3)
+      if (run.hide) {
+        await page
+          .getByRole('button', { name: copy(lang).tree.hide, exact: true })
+          .click()
+      }
+      await settle(page)
+      const space = await viewSpace(page)
+
+      // no container query and no width media query reaches the View
+      expect(await widthRulesOn(views.first()), at).toEqual([])
+      const reads = await Promise.all(
+        [0, 1, 2].map((each) => readView(views.nth(each))),
+      )
+      info.annotations.push({
+        type: 'measured',
+        description: `${at}: box ${reads[0].fieldset.width} (cited ${run.cited})`,
+      })
+
+      // then the rules hold, and in `ru` at 360 the row is two lines
+      expectBoxes(reads, space, at, info, lang === 'ru' && run.width === 360)
+      for (const read of reads) {
+        expect(
+          read.boxes.map((each) => each.text),
+          at,
+        ).toEqual(viewWords(lang))
+      }
+      // the 100-letter word and the long statement wrap in the legend and are not clamped
+      expect(reads[0].legendText).toBe(viewPayload(lang).statements[0].text)
+      expect(reads[1].legendText).toContain(
+        lang === 'ru' ? 'ы'.repeat(100) : hundred,
+      )
+      expect(reads[0].legend.height).toBeGreaterThan(reads[2].legend.height * 2)
+      await noSideScroll(page)
+
+      // and a focused box is not hidden by the sticky footer or the tab bar
+      const last = boxOf(views.nth(2), 2).locator('input')
+      await last.focus()
+      await scrollSettled(page)
+      expect(await notHidden(last), at).toBe(true)
+      const covers = [await rectOf(pane(page, lang).locator('footer'))]
+      if (phone)
+        covers.push(
+          await rectOf(
+            page.getByRole('navigation', { name: copy(lang).rail.label }),
+          ),
+        )
+      const focused = await rectOf(last)
+      for (const cover of covers) {
+        // the footer of the form column stands beside the second column, so a cover counts
+        // only where it shares columns and rows with the box
+        const across =
+          Math.min(right(focused), right(cover)) - Math.max(focused.x, cover.x)
+        const down =
+          Math.min(bottom(focused), bottom(cover)) -
+          Math.max(focused.y, cover.y)
+        expect(Math.min(across, down), at).toBeLessThanOrEqual(1)
+      }
+    }
+
+    // and the same rules hold on the lesson preview page at 1280
+    if (!phone) {
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await page.goto(`${lesson.url}/preview`)
+      const views = viewsOf(page.locator('main'))
+      await expect(views).toHaveCount(3)
+      await settle(page)
+      const reads = await Promise.all(
+        [0, 1, 2].map((each) => readView(views.nth(each))),
+      )
+      info.annotations.push({
+        type: 'measured',
+        description: `${lang} lesson preview at 1280: box ${reads[0].fieldset.width}`,
+      })
+      expectBoxes(reads, await viewSpace(page), `${lang} lesson preview`, info)
+      await noSideScroll(page)
+    }
+  })
+}
+
+// ---- The lesson preview page (R4-S9) ----
+
+const pickTexts = (lang: Lang) =>
+  lang === 'ru'
+    ? ['Москва — столица России.', 'Гид говорит по-итальянски.']
+    : ['Water boils at 100 degrees Celsius at sea level.', sentenceTwo]
+const sentenceTwo = 'The guide speaks Italian.'
+
+test('[web-item-true-false/R4-S9] The lesson preview page shows the statements and sends nothing', async ({
+  page,
+  playwright,
+  baseURL,
+}, info) => {
+  // given a lesson with a theory item and a titled true-false item of two statements
+  const lesson = await setup(page, playwright, baseURL)
+  await post(page, lesson.itemsPath, {
+    type: 'theory',
+    payload: { text: 'Say hello.' },
+  })
+  const texts = pickTexts('en')
+  await post(page, lesson.itemsPath, {
+    type: 'true-false',
+    title: 'Quick check',
+    payload: {
+      allowNotStated: true,
+      statements: [
+        { text: texts[0], answer: 'true' },
+        { text: texts[1], answer: 'not-stated' },
+      ],
+    },
+  })
+
+  for (const width of phone ? [360] : [1280, 360]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto(`${lesson.url}/preview`)
+    const views = viewsOf(page.locator('main'))
+    await expect(views).toHaveCount(2)
+    await settle(page)
+    const sent = recordRequests(page)
+    const at = `at ${width}`
+
+    // then the item shows its title, each statement as a fieldset with its legend and the
+    // boxes in the stored order, and no "cannot be shown" line
+    await expect(
+      page.getByRole('heading', { name: 'Quick check' }),
+    ).toBeVisible()
+    expect(
+      await views.evaluateAll((all) =>
+        all.map((el) => el.querySelector('legend')?.textContent),
+      ),
+    ).toEqual(texts)
+    await expect(page.getByText(en.studentLesson.unsupported)).toHaveCount(0)
+    const reads = await Promise.all(
+      [0, 1].map((each) => readView(views.nth(each))),
+    )
+    expectBoxes(reads, await viewSpace(page), at, info)
+    await noSideScroll(page)
+
+    // when the teacher picks an answer in each statement and changes the pick
+    const input = (view: number, box: number) =>
+      boxOf(views.nth(view), box).locator('input')
+    await wordOf(views.nth(0), 1).click()
+    await expect(input(0, 1)).toBeChecked()
+    await wordOf(views.nth(1), 0).click()
+    await wordOf(views.nth(0), 2).click()
+    await expect(input(0, 2)).toBeChecked()
+    await expect(input(0, 1)).not.toBeChecked()
+    await expect(input(1, 0)).toBeChecked()
+
+    // then no request was sent for the picks, no form and no button of the item stands, the
+    // View announces nothing and holds no `data-*` attribute
+    await settle(page)
+    expect(
+      sent.map((request) => request.url()),
+      at,
+    ).toEqual([])
+    await expect(page.locator('main form')).toHaveCount(0)
+    const root = views.first().locator('xpath=..')
+    await expect(root.locator('button, form')).toHaveCount(0)
+    await expect(
+      root.locator('[aria-live], [role="status"], [role="alert"]'),
+    ).toHaveCount(0)
+    expect(
+      await root.evaluate((el) =>
+        [el, ...el.querySelectorAll('*')].some((each) =>
+          each.getAttributeNames().some((attr) => attr.startsWith('data-')),
+        ),
+      ),
+    ).toBe(false)
+    expect(await root.evaluate((el) => el.outerHTML)).not.toContain(
+      'not-stated',
+    )
+  }
+})
+
+// ---- The student's lesson page (R4-S10) ----
+
+for (const lang of ['en', 'ru'] as const) {
+  test(`[web-item-true-false/R4-S10] Until #536 a student sees the live statements and no Send button (${lang})`, async ({
+    page,
+    playwright,
+    baseURL,
+  }, info) => {
+    // given a lesson with a theory item and two true-false items, one with "Not stated" and one
+    // with the setting off
+    const texts = pickTexts(lang)
+    const seed = await seedStudent(
+      page,
+      playwright,
+      baseURL,
+      [
+        {
+          title: 'Greetings',
+          open: true,
+          parts: [
+            {
+              title: 'Warm-up',
+              items: [
+                {
+                  type: 'theory',
+                  title: 'Hello',
+                  payload: { text: 'Say **hello**.' },
+                },
+                {
+                  type: 'true-false',
+                  payload: {
+                    allowNotStated: true,
+                    statements: [
+                      { text: texts[0], answer: 'true' },
+                      { text: texts[1], answer: 'not-stated' },
+                    ],
+                  },
+                },
+                {
+                  type: 'true-false',
+                  payload: {
+                    allowNotStated: false,
+                    statements: [
+                      { text: texts[1], answer: 'false' },
+                      { text: texts[0], answer: 'true' },
+                    ],
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      { instructionLanguage: lang },
+    )
+    if (lang === 'ru') await chooseLanguage(page, 'ru')
+
+    for (const width of phone ? [360] : [1280, 360]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto(lessonUrl(seed))
+      const views = viewsOf(page.locator('main'))
+      await expect(views).toHaveCount(4)
+      await settle(page)
+      const sent = recordRequests(page)
+      const at = `${lang} at ${width}`
+
+      // then the statements stand in the order received, "Not stated" only where the setting
+      // is on, and there is no "Send" button and no "cannot be shown" line
+      expect(
+        await views.evaluateAll((all) =>
+          all.map((el) => el.querySelector('legend')?.textContent),
+        ),
+      ).toEqual([texts[0], texts[1], texts[1], texts[0]])
+      expect(
+        await views.evaluateAll((all) =>
+          all.map((el) => el.querySelectorAll('label').length),
+        ),
+      ).toEqual([3, 3, 2, 2])
+      await expect(
+        page.getByRole('button', { name: copy(lang).studentLesson.send }),
+      ).toHaveCount(0)
+      await expect(
+        page.getByText(copy(lang).studentLesson.unsupported),
+      ).toHaveCount(0)
+
+      // and the wrap follows the rule of R4-S5 read from the DOM, `ru` at 360 two rows, and
+      // nothing scrolls sideways
+      const reads = await Promise.all(
+        [0, 1, 2, 3].map((each) => readView(views.nth(each))),
+      )
+      info.annotations.push({
+        type: 'measured',
+        description: `${at}: item column ${reads[0].fieldset.width} (cited ${width === 360 ? 336 : 640})`,
+      })
+      const space = await viewSpace(page)
+      expectBoxes(
+        reads.slice(0, 2),
+        space,
+        at,
+        info,
+        lang === 'ru' && width === 360,
+      )
+      expectBoxes(reads.slice(2), space, `${at}, no "Not stated"`, info)
+      await expectNoSideScroll(page, at)
+
+      // when the student picks an answer, the pick is a checked input and no request is sent
+      await wordOf(views.nth(0), 1).click()
+      await expect(boxOf(views.nth(0), 1).locator('input')).toBeChecked()
+      await wordOf(views.nth(2), 0).click()
+      await expect(boxOf(views.nth(2), 0).locator('input')).toBeChecked()
+      await settle(page)
+      expect(
+        sent.map((request) => request.url()),
+        at,
+      ).toEqual([])
+    }
+  })
+}
+
+// ---- The row and the picker (R1-S4) ----
+
+const rowTexts = {
+  en: {
+    theory: 'Hello, my name is Anna.',
+    statement:
+      'Water boils at 100 degrees Celsius at sea level, which is why mountaineers need more time to cook rice high in the mountains.',
+  },
+  ru: {
+    theory: 'Здравствуйте, меня зовут Анна.',
+    statement:
+      'Вода кипит при ста градусах Цельсия на уровне моря, поэтому в горах рис варится дольше, чем в долине.',
+  },
+} as const
+
+for (const lang of ['en', 'ru'] as const) {
+  test(`[web-item-true-false/R1-S4] The row shows the icon, the short name and the statement, wrapped, and the picker the new entry (${lang})`, async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    // given a part with a theory item and a true-false item with a long first statement
+    const texts = rowTexts[lang]
+    const lesson = await setup(page, playwright, baseURL, lang, 1280)
+    await post(page, lesson.itemsPath, {
+      type: 'theory',
+      payload: { text: texts.theory },
+    })
+    const item = await post(page, lesson.itemsPath, {
+      type: 'true-false',
+      payload: {
+        allowNotStated: false,
+        statements: [
+          { text: texts.statement, answer: 'true' },
+          {
+            text: lang === 'ru' ? 'Второе утверждение.' : 'Second.',
+            answer: 'false',
+          },
+        ],
+      },
+    })
+    const list = (view: Page) =>
+      view.getByRole('list', {
+        name: copy(lang).items.listLabel.replace('{{title}}', 'Vocabulary'),
+      })
+    const short = copy(lang).items.types.trueFalse.short
+
+    for (const width of phone ? [360] : [1280, 360]) {
+      await page.setViewportSize({ width, height: 800 })
+      await lesson.open()
+      const at = `${lang} at ${width}`
+      const row = list(page).getByRole('button', {
+        name: `${short}, ${texts.statement}`,
+        exact: true,
+      })
+      await expect(row).toBeVisible()
+      await settle(page)
+
+      // when the teacher opens the lesson page, then the row has the muted icon, the short name
+      // in the type column without breaking the word, and the whole first line wrapped
+      const read = await row.evaluate((el) => {
+        const [icon, type, text] = [...el.querySelectorAll(':scope > span')]
+        const lines = (node: Element) => {
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          return new Set(
+            [...range.getClientRects()].map((r) => Math.round(r.y)),
+          ).size
+        }
+        const textStyle = getComputedStyle(text)
+        return {
+          svgs: icon.querySelectorAll('svg').length,
+          iconColor: getComputedStyle(icon).color,
+          type: type.textContent,
+          typeLines: lines(type),
+          typeOver: type.scrollWidth - type.clientWidth,
+          typeWidth: type.getBoundingClientRect().width,
+          text: text.textContent,
+          textLines: lines(text),
+          textOver: text.scrollHeight - text.clientHeight,
+          textHeight: text.getBoundingClientRect().height,
+          line: parseFloat(textStyle.lineHeight),
+          ellipsis: textStyle.textOverflow,
+          clamp: textStyle.getPropertyValue('-webkit-line-clamp'),
+        }
+      })
+      expect(read.svgs, at).toBe(1)
+      expect(read.iconColor, at).toBe(
+        await resolved(page, 'color', 'var(--color-text-muted)'),
+      )
+      expect(read.type, at).toBe(short)
+      expect(read.typeLines, at).toBe(1)
+      expect(read.typeOver, at).toBeLessThanOrEqual(0)
+      expect(read.typeWidth, at).toBeLessThanOrEqual(
+        (await px(page, '--type-label-width')) + 0.5,
+      )
+      expect(read.text, at).toBe(texts.statement)
+      expect(read.ellipsis, at).not.toBe('ellipsis')
+      expect(['none', '', 'normal'], at).toContain(read.clamp)
+      expect(read.textOver, at).toBeLessThanOrEqual(0)
+      expect(read.textHeight, at).toBeGreaterThanOrEqual(
+        read.textLines * read.line - 1,
+      )
+      if (width === 360) expect(read.textLines, at).toBeGreaterThan(1)
+      // the theory row beside it has no mark, and nothing scrolls sideways
+      await expect(
+        list(page).getByRole('button', { name: new RegExp(texts.theory) }),
+      ).not.toHaveAttribute('aria-current', /.*/)
+      await noSideScroll(page)
+
+      // when the teacher opens the picker, the group "Questions" holds the four entries before
+      // "Order and match", "True or false" in 600 with its muted description and its icon
+      await page
+        .getByRole('button', { name: copy(lang).items.add })
+        .first()
+        .click()
+      const picker = page.getByRole('list', {
+        name: copy(lang).items.picker.label,
+      })
+      await expect(picker).toBeVisible()
+      const questions = picker.getByRole('list', {
+        name: copy(lang).items.groups.questions,
+      })
+      const full = (code: 'test' | 'trueFalse' | 'numeric' | 'freeText') =>
+        copy(lang).items.types[code].full
+      await expect(questions.getByRole('button')).toHaveCount(4)
+      for (const [each, code] of (
+        ['test', 'trueFalse', 'numeric', 'freeText'] as const
+      ).entries())
+        await expect(questions.getByRole('button').nth(each)).toContainText(
+          full(code),
+        )
+      const after = await rectOf(
+        picker.getByRole('list', { name: copy(lang).items.groups.orderMatch }),
+      )
+      const before = await rectOf(questions)
+      expect(bottom(before), at).toBeLessThanOrEqual(after.y + 1)
+      const entry = questions.getByRole('button').nth(1)
+      await expect(entry).toContainText(
+        copy(lang).items.types.trueFalse.description,
+      )
+      await expect(entry.locator('svg')).toHaveCount(1)
+      await expect(
+        entry.getByText(full('trueFalse'), { exact: true }),
+      ).toHaveCSS('font-weight', '600')
+      await expect(
+        entry.getByText(copy(lang).items.types.trueFalse.description, {
+          exact: true,
+        }),
+      ).toHaveCSS(
+        'color',
+        await resolved(page, 'color', 'var(--color-text-muted)'),
+      )
+      await noSideScroll(page)
+      await page.keyboard.press('Escape')
+      await expect(picker).toHaveCount(0)
+
+      // when the teacher chooses the row, the editor heading is the full name, and where the
+      // outline stays beside it the row is marked as selected
+      await row.click()
+      await expect(
+        pane(page, lang).getByRole('heading', {
+          level: 2,
+          name: copy(lang).items.types.trueFalse.full,
+        }),
+      ).toBeVisible()
+      await expect(pane(page, lang)).toContainText(texts.statement)
+      if (width > 360) await expect(row).toHaveAttribute('aria-current', 'true')
+      await noSideScroll(page)
+      expect(String(item.id)).not.toBe('')
+    }
+  })
+}
