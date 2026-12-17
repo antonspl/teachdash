@@ -275,7 +275,7 @@ The "How students see it" box and the lesson preview page SHALL show the `View` 
 - **WHEN** the teacher opens the lesson page, and chooses the numeric row, and in a further step opens the picker
 - **THEN** the row has the muted icon `tNumeric` and the short name "Value" (Russian «Число») in the type column, which fits `--type-label-width` without breaking the word (web-content-items R13-S1), and the whole question text wrapped on as many lines as it needs, never clamped
 - **AND** the accessible name of the row is "Value, " followed by the whole text of the row, the selected row is marked as the other rows are, the editor heading of the item is "Number answer" («Числовой ответ»), and the page has no horizontal scroll at 360 CSS px
-- **AND** the picker shows the group "Questions" («Вопросы») with the entries "Multiple choice", "Number answer" (600, with the muted line "A question with a number as the answer.", Russian «Вопрос, ответ на который число.») and then "Written answer", before the group "Order and match" (web-content-items R2-S2)
+- **AND** the picker shows the group "Questions" («Вопросы») with the entries "Multiple choice", "True or false", "Number answer" (600, with the muted line "A question with a number as the answer.", Russian «Вопрос, ответ на который число.») and then "Written answer", before the group "Order and match" (web-content-items R2-S2)
 
 #### Scenario: web-item-numeric/R4-S5 The lesson preview page shows the questions and sends nothing
 - **GIVEN** a lesson with a numeric item of two questions (one with a unit), a theory item and a log of every request the page makes, the lesson preview page (web-content-items R21, R22) at 1280 CSS px and at 360 CSS px, UI language `en`
