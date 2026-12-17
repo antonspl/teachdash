@@ -111,7 +111,9 @@
 /* From 30rem of the container: three equal columns `--space-group` apart, on three shared rows
    (the label, the input, the hint and the message). Each field spans the three rows as a
    subgrid, so the inputs start at the same height though a label wraps to two lines. A subgrid
-   keeps its own gap, so each field sets `row-gap` itself. */
+   keeps its own gap, so each field sets `row-gap` itself. The field's own single column is
+   `minmax(0, 1fr)` too: an `auto` column would grow to the input's intrinsic width and run past
+   its grid column. */
 @container (min-width: 30rem) {
   .grid {
     display: grid;
@@ -124,6 +126,7 @@
   .grid > * {
     display: grid;
     grid-row: span 3;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: subgrid;
     row-gap: var(--space-adjacent);
     min-inline-size: 0;
