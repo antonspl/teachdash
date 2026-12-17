@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type FocusEvent,
   type ReactNode,
   type Ref,
 } from 'react'
@@ -567,6 +568,22 @@ function DraftPreview({
   )
 }
 
+// WebKit reveals a focused field with its own scroll a moment after the focus, ignoring the
+// `scroll-padding` that reserves the tab bar and the footer: a field behind them stays hidden
+// (R10-S9) or lands clipped. Scrolling it once, at the focus and before that reveal, finds it
+// in view and leaves it there; `nearest` honours the reserve and moves nothing when the field
+// is already clear.
+function keepFieldClear(event: FocusEvent<HTMLElement>) {
+  const field = event.target
+  if (
+    field instanceof HTMLInputElement ||
+    field instanceof HTMLTextAreaElement ||
+    field instanceof HTMLSelectElement
+  ) {
+    field.scrollIntoView({ block: 'nearest' })
+  }
+}
+
 // The third pane of the lesson page, from 64rem, and the phone editor view. One column at most
 // `--reading-width` wide, start-aligned: the head, then for a registered type the form (the
 // Title field, the type's Editor and the footer) and, after the form, "How students see it".
@@ -599,6 +616,7 @@ export function EditorPane({
     <section
       aria-label={t('items.editor.label')}
       className={phone ? styles.view : styles.pane}
+      onFocus={phone ? keepFieldClear : undefined}
     >
       {view.kind === 'prompt' ? (
         <p className={styles.muted}>{t('items.editor.empty')}</p>

@@ -462,3 +462,39 @@ test('[web-content-items/R8-S19] In the gone state the note reads "Unsaved chang
   expect(within(pane()).getByText(en.items.editor.note.unsaved)).toBeTruthy()
   expect(within(pane()).queryByText(en.items.editor.note.saved)).toBeNull()
 })
+
+test('[web-content-items/R10-S9] On the phone editor view a field that takes the focus is scrolled once, to the nearest edge; the pane from 64rem and a button leave the page alone', () => {
+  const scroll = vi.fn()
+  const original = Element.prototype.scrollIntoView
+  Element.prototype.scrollIntoView = scroll
+  try {
+    // given the phone editor view
+    render(<EditorPane view={shown()} phone />)
+    const text = within(pane()).getByRole('textbox', { name: /text/i })
+
+    // when a text field takes the focus
+    act(() => text.focus())
+
+    // then it is scrolled once to the nearest edge, which honours the tab bar and footer reserve
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect(scroll.mock.contexts[0]).toBe(text)
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+
+    // and a button taking the focus scrolls nothing
+    scroll.mockClear()
+    act(() =>
+      within(pane())
+        .getByRole('button', { name: en.items.editor.save })
+        .focus(),
+    )
+    expect(scroll).not.toHaveBeenCalled()
+
+    // and the pane from 64rem scrolls nothing for a field either
+    cleanup()
+    render(<EditorPane view={shown()} />)
+    act(() => within(pane()).getByRole('textbox', { name: /text/i }).focus())
+    expect(scroll).not.toHaveBeenCalled()
+  } finally {
+    Element.prototype.scrollIntoView = original
+  }
+})
