@@ -131,7 +131,6 @@ public class ItemService {
 		return items.setPosition(itemId, partId, teacherId, target, now);
 	}
 
-	/** A place in the course tree: the three ids of a part with its lesson and course. */
 	public record Place(
 			UUID courseId,
 			UUID lessonId,
