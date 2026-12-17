@@ -3331,6 +3331,24 @@ SH
   check "ci-watch: a second image-pull failure on attempt 2 is CI FAIL" "CI FAIL backend 1" "$cw_out $cw_rc"
   check "ci-watch: no second rerun" 1 "$(wc -l <"$cw/reruns.log" | tr -d ' ')"
 
+  # The mirror composite step and the split Playwright install steps count as infrastructure.
+  for cw_step in "Run ./.github/actions/docker-mirror" "Install browser system deps" "Install browsers"; do
+    cw_reset
+    cw_run_json "$cw/runs-1.json" 5 completed '"failure"'
+    cw_jobs "$cw/view-1.json" 1 "e2e:failure:$cw_step" ci-ok:failure
+    cw_run_json "$cw/runs-2.json" 5 in_progress null
+    cw_run_json "$cw/runs-3.json" 5 completed '"success"'
+    cw_jobs "$cw/view-2.json" 2 e2e:success ci-ok:success
+    cw_run code
+    check "ci-watch: a failed '$cw_step' step is rerun as infrastructure" "CI green 0 run rerun 5 --failed" "$cw_out $cw_rc $(cat "$cw/reruns.log" 2>/dev/null)"
+  done
+  # A similar name that is not in the list is not infrastructure.
+  cw_reset
+  cw_run_json "$cw/runs-1.json" 5 completed '"failure"'
+  cw_jobs "$cw/view-1.json" 1 "e2e:failure:Run Playwright" ci-ok:failure
+  cw_run code
+  check "ci-watch: a failed Run Playwright step is not rerun" "CI FAIL e2e 1 no" "$cw_out $cw_rc $([ -f "$cw/reruns.log" ] && echo yes || echo no)"
+
   # A step named Run npm ci or Run actions/... counts as infrastructure; a test step does not.
   cw_reset
   cw_run_json "$cw/runs-1.json" 5 completed '"failure"'
@@ -4519,6 +4537,147 @@ SH
   out=$(rs_gc tests "$rs/.agents/reports/child/reviewer-2.md")
   check "tests: A2's chain of old requests passes after restack" 1 "$(gc_has 'gate-check tests: PASSED' "$out")"
   check "tests: A2's chain is read as a union" 1 "$(gc_has 'ok   tests union' "$out")"
+fi
+
+# main-red: fake gh over a fixture directory ($MR); every call is logged to $MR/calls.
+mr=$work/mr
+mkdir -p "$mr/bin"
+cat >"$mr/bin/gh" <<'SH'
+#!/bin/bash
+echo "$*" >>"$MR/calls"
+case "$1 $2" in
+  "api repos/o/r/actions/runs/123/jobs?per_page=100") cat "$MR/jobs.json" ;;
+  "run view") cat "$MR/log.txt" ;;
+  "api repos/o/r/commits/"*"/pulls") [ ! -f "$MR/pulls-fail" ] || exit 1; cat "$MR/pulls.json" ;;
+  "label list") cat "$MR/labels.json" ;;
+  "issue list") cat "$MR/issues.json" ;;
+  "issue create")
+    n=$(($(cat "$MR/n" 2>/dev/null || echo 900) + 1))
+    echo "$n" >"$MR/n"
+    shift 2
+    while [ $# -gt 0 ]; do
+      [ "$1" = --body-file ] && cp "$2" "$MR/body-$n"
+      [ "$1" = --title ] && printf '%s' "$2" >"$MR/title-$n"
+      shift
+    done
+    echo "https://github.com/o/r/issues/$n" ;;
+  "issue comment")
+    num=$3
+    shift 3
+    while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" "$MR/comment-$num"; shift; done ;;
+  *) exit 1 ;;
+esac
+SH
+chmod +x "$mr/bin/gh"
+mr_sha=0123456789abcdef0123456789abcdef01234567
+mr_reset() {
+  rm -rf "$mr"/calls "$mr"/n "$mr"/body-* "$mr"/title-* "$mr"/comment-* "$mr"/pulls-fail "$mr"/PWNED
+  printf '[]\n' >"$mr/pulls.json"
+  printf '[]\n' >"$mr/labels.json"
+  printf '[]\n' >"$mr/issues.json"
+  printf 'backend\tTest\t2026-01-01T00:00:00Z com.x.LessonServiceTest > startsLesson() FAILED\n' >"$mr/log.txt"
+  printf '{"jobs":[{"name":"backend","conclusion":"failure","steps":[{"name":"Set up job","conclusion":"success"},{"name":"Test","conclusion":"failure"}]},{"name":"frontend","conclusion":"success","steps":[]},{"name":"ci-ok","conclusion":"failure","steps":[{"name":"Require every job to succeed","conclusion":"failure"}]}]}\n' >"$mr/jobs.json"
+  : >"$mr/calls"
+}
+mr_run() {
+  mr_rc=0
+  mr_out=$(cd "$mr" && MR=$mr GITHUB_RUN_ID=123 GITHUB_SHA=$mr_sha GITHUB_REPOSITORY=o/r PATH="$mr/bin:$PATH" FLOW_RETRY_SLEEP=0 "$here/main-red" 2>&1) || mr_rc=$?
+}
+mr_creates() { grep -c '^issue create' "$mr/calls" || true; }
+mr_comments() { grep -c '^issue comment' "$mr/calls" || true; }
+
+if [ "$have_jq" = 1 ]; then
+  # A failed backend test, no issue yet: one issue, no milestone, no label (absent), no PR.
+  mr_reset
+  mr_run
+  check "main-red: a failed backend test creates one issue" "0 1 0" "$mr_rc $(mr_creates) $(mr_comments)"
+  check "main-red: the title is main red: <Class>.<test>" "main red: LessonServiceTest.startsLesson" "$(cat "$mr/title-901")"
+  check "main-red: the issue has no milestone and no label when the label is absent" "0 0" "$(grep -c -- '--milestone' "$mr/calls" || true) $(grep -c -- '--label' "$mr/calls" || true)"
+  check "main-red: the issue is created from a body file" 1 "$(grep -c -- '^issue create --title main red: LessonServiceTest.startsLesson --body-file ' "$mr/calls")"
+  check "main-red: the body has the run link and the SHA" "1 1" "$(grep -c 'Run: https://github.com/o/r/actions/runs/123' "$mr/body-901") $(grep -c "SHA: $mr_sha" "$mr/body-901")"
+  check "main-red: a merged-PR lookup that returns nothing says no PR found" 1 "$(grep -c 'Merged PR: no PR found' "$mr/body-901")"
+  check "main-red: the output is one line with the issue" "main red: LessonServiceTest.startsLesson: created https://github.com/o/r/issues/901" "$mr_out"
+  check "main-red: only the failed Test step reads the log, ci-ok is ignored" "1" "$(grep -c '^run view 123 --log-failed' "$mr/calls")"
+
+  # The same lookup failing (not just empty) also says no PR found.
+  mr_reset
+  : >"$mr/pulls-fail"
+  mr_run
+  check "main-red: a failing PR lookup says no PR found and still creates the issue" "0 1 1" "$mr_rc $(mr_creates) $(grep -c 'Merged PR: no PR found' "$mr/body-901")"
+
+  # A merged PR is named by its URL; an unmerged one is not used.
+  mr_reset
+  printf '[{"number":5,"merged_at":null,"html_url":"https://github.com/o/r/pull/5"},{"number":6,"merged_at":"2026-01-01T00:00:00Z","html_url":"https://github.com/o/r/pull/6"}]\n' >"$mr/pulls.json"
+  mr_run
+  check "main-red: the body names the merged PR" "1 0" "$(grep -c 'Merged PR: https://github.com/o/r/pull/6' "$mr/body-901") $(grep -c 'pull/5' "$mr/body-901" || true)"
+
+  # The label exists: it is added. A label with another name is not enough.
+  mr_reset
+  printf '[{"name":"area:devops"}]\n' >"$mr/labels.json"
+  mr_run
+  check "main-red: the label area:devops is added when it exists" 1 "$(grep -c -- '--label area:devops' "$mr/calls")"
+  mr_reset
+  printf '[{"name":"area:devops-extra"}]\n' >"$mr/labels.json"
+  mr_run
+  check "main-red: no label when only a similar one exists" "0 1" "$(grep -c -- '--label' "$mr/calls" || true) $(mr_creates)"
+
+  # An open issue with the exact title: a comment, no create. A longer title is not a match.
+  mr_reset
+  printf '[{"number":70,"title":"main red: LessonServiceTest.startsLesson2"},{"number":77,"title":"main red: LessonServiceTest.startsLesson"}]\n' >"$mr/issues.json"
+  mr_run
+  check "main-red: an exact-title open issue gets a comment and no new issue" "0 0 1 1" "$mr_rc $(mr_creates) $(mr_comments) $(grep -c '^issue comment 77 --body-file' "$mr/calls")"
+  check "main-red: the comment carries the run link" 1 "$(grep -c 'actions/runs/123' "$mr/comment-77")"
+  check "main-red: the output says commented" "main red: LessonServiceTest.startsLesson: commented on #77" "$mr_out"
+  mr_reset
+  printf '[{"number":70,"title":"main red: LessonServiceTest.startsLesson2"}]\n' >"$mr/issues.json"
+  mr_run
+  check "main-red: a longer title is not a match: a new issue is created" "1 0" "$(mr_creates) $(mr_comments)"
+
+  # Two failed tests and a failed Playwright step: three issues, one per name.
+  mr_reset
+  printf 'backend\tTest\t2026-01-01T00:00:00Z com.x.LessonServiceTest > startsLesson() FAILED\nbackend\tTest\t2026-01-01T00:00:01Z com.y.OtherTest > works() FAILED\n' >"$mr/log.txt"
+  printf '{"jobs":[{"name":"backend","conclusion":"failure","steps":[{"name":"Test","conclusion":"failure"}]},{"name":"e2e (phone-chrome)","conclusion":"failure","steps":[{"name":"Set up job","conclusion":"success"},{"name":"Run Playwright","conclusion":"failure"}]},{"name":"e2e (desktop-chromium)","conclusion":"success","steps":[]}]}\n' >"$mr/jobs.json"
+  mr_run
+  check "main-red: two failed tests and one failed step give three issues" "0 3" "$mr_rc $(mr_creates)"
+  check "main-red: the titles are the two tests and the job with its step" $'main red: e2e phone-chrome Run Playwright\nmain red: LessonServiceTest.startsLesson\nmain red: OtherTest.works' "$(cat "$mr"/title-901 <(echo) "$mr"/title-902 <(echo) "$mr"/title-903)"
+
+  # A failed step other than Test uses the job and step name; the log is not read.
+  mr_reset
+  printf '{"jobs":[{"name":"frontend","conclusion":"failure","steps":[{"name":"Lint","conclusion":"failure"}]}]}\n' >"$mr/jobs.json"
+  mr_run
+  check "main-red: a failed non-test step is named by job and step and reads no log" "main red: frontend Lint 0" "$(cat "$mr/title-901") $(grep -c '^run view' "$mr/calls" || true)"
+
+  # Two issues for two failed tests when one of them already has an issue: one comment, one create.
+  mr_reset
+  printf 'backend\tTest\t2026-01-01T00:00:00Z com.x.LessonServiceTest > startsLesson() FAILED\nbackend\tTest\t2026-01-01T00:00:01Z com.y.OtherTest > works() FAILED\n' >"$mr/log.txt"
+  printf '[{"number":77,"title":"main red: OtherTest.works"}]\n' >"$mr/issues.json"
+  mr_run
+  check "main-red: one test has an open issue and one has none: one comment and one create" "1 1" "$(mr_comments) $(mr_creates)"
+
+  # A step name with shell metacharacters: nothing runs, the title is the reduced name.
+  mr_reset
+  jq -n '{jobs: [{name: "front $(touch PWNED)", conclusion: "failure", steps: [{name: "Run `touch PWNED`; touch PWNED \"x\" '"'"'y'"'"' $(touch PWNED)", conclusion: "failure"}]}]}' >"$mr/jobs.json"
+  mr_run
+  check "main-red: shell metacharacters in a step name run nothing" "0 1 no" "$mr_rc $(mr_creates) $([ -e "$mr/PWNED" ] && echo yes || echo no)"
+  check "main-red: the title holds the reduced name only" 1 "$(grep -cE '^main red: [A-Za-z0-9_.$ -]+$' "$mr/title-901")"
+  check "main-red: the reduced title has no backtick, quote or parenthesis" 0 "$(grep -c '[`"'"'"'();]' "$mr/title-901" || true)"
+
+  # No failed job besides ci-ok: refused, nothing written. Missing env: usage error.
+  mr_reset
+  printf '{"jobs":[{"name":"ci-ok","conclusion":"failure","steps":[]}]}\n' >"$mr/jobs.json"
+  mr_run
+  check "main-red: only ci-ok failed: exit 1 and no write" "1 0 0" "$mr_rc $(mr_creates) $(mr_comments)"
+  mr_reset
+  mr_rc=0
+  mr_out=$(cd "$mr" && MR=$mr GITHUB_SHA=$mr_sha GITHUB_REPOSITORY=o/r PATH="$mr/bin:$PATH" env -u GITHUB_RUN_ID "$here/main-red" 2>&1) || mr_rc=$?
+  check "main-red: a missing run id is a usage error and no gh call" "2 0" "$mr_rc $(grep -c . "$mr/calls" || true)"
+
+  # One comment and one create: one output line each.
+  mr_reset
+  printf 'backend\tTest\t2026-01-01T00:00:00Z com.x.LessonServiceTest > startsLesson() FAILED\nbackend\tTest\t2026-01-01T00:00:01Z com.y.OtherTest > works() FAILED\n' >"$mr/log.txt"
+  printf '[{"number":77,"title":"main red: LessonServiceTest.startsLesson"}]\n' >"$mr/issues.json"
+  mr_run
+  check "main-red: the output has one line per name" 2 "$(printf '%s\n' "$mr_out" | wc -l | tr -d ' ')"
 fi
 
 echo "flow tests: $passed passed, $failed failed"

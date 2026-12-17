@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Files or updates the issues for a red CI run of `main`: for each failed backend test (from the
+# log) and for each other failed step (job and step name) it looks for an OPEN issue titled
+# exactly `main red: <name>`, comments on it if found, else creates it (no milestone; label
+# `area:devops` only if it exists). Prints one line per name.
+# Env (set by the ci.yml job): GITHUB_RUN_ID, GITHUB_SHA, GITHUB_REPOSITORY, GH_TOKEN
+# (GITHUB_SERVER_URL is optional). No arguments.
+# Exit 0 when every name was written; 1 with a reason (a write failed, no failed job found);
+# 3 with `RETRY could not read <x>` when a gh read keeps failing; 2 for a usage error.
+# CI text is untrusted: names are reduced to [A-Za-z0-9_.$ -], go to gh only as arguments, and
+# the body goes in a file; nothing is evaluated.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=lib.sh
+. "$here/lib.sh"
+
+[ $# -eq 0 ] || { echo "usage: GITHUB_RUN_ID=<id> GITHUB_SHA=<sha> GITHUB_REPOSITORY=<owner/repo> scripts/flow/main-red" >&2; exit 2; }
+run=${GITHUB_RUN_ID:-}
+sha=${GITHUB_SHA:-}
+repo=${GITHUB_REPOSITORY:-}
+[[ $run =~ ^[0-9]+$ ]] || { echo "main-red: GITHUB_RUN_ID must be a number" >&2; exit 2; }
+[[ $sha =~ ^[0-9a-f]{7,40}$ ]] || { echo "main-red: GITHUB_SHA must be a commit hash" >&2; exit 2; }
+[[ $repo =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "main-red: GITHUB_REPOSITORY must be <owner>/<repo>" >&2; exit 2; }
+command -v jq >/dev/null || die "jq is required"
+export GH_REPO=$repo
+run_url="${GITHUB_SERVER_URL:-https://github.com}/$repo/actions/runs/$run"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+out=""
+read_gh() {
+  local what=$1
+  shift
+  out=$(retry gh "$@") || retry_exit "$what"
+}
+
+# Failed jobs other than ci-ok and main-red itself: `<job>\t<failed steps joined by |>` per line.
+read_gh "the jobs of the run" api "repos/$repo/actions/runs/$run/jobs?per_page=100"
+failed=$(jq -r '.jobs[] | select(.conclusion == "failure" and .name != "ci-ok" and .name != "main-red")
+  | [.name, ([.steps[]? | select(.conclusion == "failure") | .name] | join("|"))] | @tsv' <<<"$out")
+[ -n "$failed" ] || die "no failed job in run $run"
+
+names=$work/names
+: >"$names"
+log_read=0
+log=""
+while IFS=$'\t' read -r job steps; do
+  IFS='|' read -r -a step_list <<<"$steps"
+  [ "${#step_list[@]}" -gt 0 ] || step_list=("")
+  for step in "${step_list[@]}"; do
+    if [ "$step" = Test ]; then
+      if [ "$log_read" = 0 ]; then
+        read_gh "the CI log" run view "$run" --log-failed
+        log=$out
+        log_read=1
+      fi
+      tests=$(failed_tests <<<"$log")
+      if [ -n "$tests" ]; then
+        printf '%s\n' "$tests" >>"$names"
+        continue
+      fi
+    fi
+    printf '%s %s\n' "$job" "$step" | reduce_name >>"$names"
+  done
+done <<<"$failed"
+sort -u "$names" -o "$names"
+
+# The merged PR of the commit: its URL, or "no PR found".
+pr_text="no PR found"
+if pr_out=$(retry gh api "repos/$repo/commits/$sha/pulls" 2>/dev/null); then
+  pr_url=$(jq -r '[.[]? | select(.merged_at != null)] | .[0].html_url // empty' <<<"$pr_out" 2>/dev/null || true)
+  [ -z "$pr_url" ] || pr_text=$pr_url
+fi
+
+label_args=()
+if lab_out=$(retry gh label list --search area:devops --json name --limit 100 2>/dev/null) &&
+  jq -e 'any(.[]; .name == "area:devops")' >/dev/null 2>&1 <<<"$lab_out"; then
+  label_args=(--label area:devops)
+fi
+
+rc=0
+while IFS= read -r name; do
+  [ -n "$name" ] || continue
+  title="main red: $name"
+  body=$work/body.md
+  {
+    printf 'CI of main is red.\n\n'
+    printf -- '- Run: %s\n- SHA: %s\n- Merged PR: %s\n- Failed: %s\n' "$run_url" "$sha" "$pr_text" "$name"
+  } >"$body"
+  read_gh "the issues" issue list --state open --search "$name in:title" --json number,title --limit 200
+  issue=$(jq -r --arg t "$title" '[.[] | select(.title == $t) | .number] | .[0] // empty' <<<"$out")
+  if [ -n "$issue" ]; then
+    if gh issue comment "$issue" --body-file "$body" >/dev/null; then
+      printf '%s: commented on #%s\n' "$title" "$issue"
+    else
+      printf '%s: could not comment on #%s\n' "$title" "$issue" >&2
+      rc=1
+    fi
+  elif url=$(gh issue create --title "$title" ${label_args[@]+"${label_args[@]}"} --body-file "$body"); then
+    printf '%s: created %s\n' "$title" "$url"
+  else
+    printf '%s: could not create the issue\n' "$title" >&2
+    rc=1
+  fi
+done <"$names"
+exit "$rc"
