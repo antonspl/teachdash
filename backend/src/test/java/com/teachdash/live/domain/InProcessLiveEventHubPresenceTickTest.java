@@ -112,12 +112,14 @@ class InProcessLiveEventHubPresenceTickTest {
 
 	/**
 	 * The scheduler runs its first tick at once on its own thread, and the next one an hour later. The test waits for
-	 * the first one so that no tick runs while it stubs the mocks and calls {@code presenceTick} itself.
+	 * the first one, and for the presence check that tick queues, so that nothing runs in the background while the test
+	 * stubs the mocks and counts completed checks.
 	 */
 	private void awaitFirstScheduledTick() {
 		ThreadPoolTaskScheduler scheduler = hub.scheduler;
 		long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-		while (scheduler.getScheduledThreadPoolExecutor().getCompletedTaskCount() < 1) {
+		while (scheduler.getScheduledThreadPoolExecutor().getCompletedTaskCount() < 1
+				|| hub.presenceChecksCompleted() < 1) {
 			if (System.nanoTime() > deadline) {
 				throw new IllegalStateException("the first scheduled tick did not finish");
 			}
@@ -499,12 +501,14 @@ class InProcessLiveEventHubPresenceTickTest {
 	void anErrorFromThePresenceCheckLeavesTheGuardFree() throws Exception {
 		connectAndDisconnect(UUID.randomUUID(), true);
 		AtomicInteger lookups = new AtomicInteger();
-		when(liveSessions.findById(sessionId)).thenAnswer(call -> {
+		// doAnswer, not when(...): when(mock.call()) pairs the stub with the last invocation of the mock from any
+		// thread, and the writer of the stream just opened may call the mock at that moment.
+		doAnswer(call -> {
 			if (lookups.getAndIncrement() == 0) {
 				throw new AssertionError("an Error, not an Exception");
 			}
 			return row.get();
-		});
+		}).when(liveSessions).findById(sessionId);
 		long before = hub.presenceChecksCompleted();
 
 		hub.tickNow();
