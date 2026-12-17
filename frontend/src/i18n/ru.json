@@ -612,7 +612,8 @@
       }
     },
     "placeholder": {
-      "theory": "Здесь будет текст теории."
+      "theory": "Здесь будет текст теории.",
+      "free-text": "Напишите здесь задание для учеников."
     },
     "editor": {
       "label": "Элемент",
@@ -824,6 +825,46 @@
         },
         "questionsTooFew": "Добавьте не меньше {{min}} вопроса.",
         "questionsTooMany": "Допускается не больше {{max}} вопросов."
+      }
+    },
+    "freeText": {
+      "promptLabel": "Задание",
+      "minLabel": "Минимальная длина (необязательно)",
+      "maxLabel": "Максимальная длина (необязательно)",
+      "minHint": "От {{min, number}} до {{max, number}}\u00a0символов. Если поле пустое, минимума нет.",
+      "maxHint": "От {{min, number}} до {{max, number}}\u00a0символов. Если поле пустое, допустимо до {{max, number}}.",
+      "errors": {
+        "prompt": {
+          "REQUIRED": "Введите задание.",
+          "TOO_LONG": "Задание длиннее {{max, number}}\u00a0символов. Сократите его."
+        },
+        "limit": {
+          "INVALID_FORMAT": "Введите целое число от {{min, number}} до {{max, number}}."
+        },
+        "maxLength": {
+          "BELOW_MIN": "Введите максимум не меньше {{min, number}}."
+        }
+      },
+      "view": {
+        "answerLabel": "Ваш ответ"
+      },
+      "counter": {
+        "none_one": "{{count, number}}\u00a0символ",
+        "none_few": "{{count, number}}\u00a0символа",
+        "none_many": "{{count, number}}\u00a0символов",
+        "none_other": "{{count, number}}\u00a0символа",
+        "min_one": "{{count, number}}\u00a0символ, не меньше {{min, number}}",
+        "min_few": "{{count, number}}\u00a0символа, не меньше {{min, number}}",
+        "min_many": "{{count, number}}\u00a0символов, не меньше {{min, number}}",
+        "min_other": "{{count, number}}\u00a0символа, не меньше {{min, number}}",
+        "max": "{{n, number}} из {{max, number}}",
+        "both": "{{n, number}} из {{max, number}}, не меньше {{min, number}}",
+        "over": "{{n, number}} из {{max, number}}, лишних: {{over, number}}"
+      },
+      "status": {
+        "short": "Меньше минимальной длины.",
+        "ok": "Длина в пределах допустимого.",
+        "over": "Превышена максимальная длина."
       }
     },
     "gapFill": {

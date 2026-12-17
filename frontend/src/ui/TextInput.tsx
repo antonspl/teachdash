@@ -27,7 +27,7 @@ export type TextInputProps = {
   // Drops the bottom margin, for a field whose parent spaces it with a gap.
   flush?: boolean
   // The keyboard a phone opens (`inputmode`).
-  inputMode?: 'text' | 'decimal'
+  inputMode?: 'text' | 'decimal' | 'numeric'
   // A muted line under the input, which describes it. With the message it stands in one
   // element after the input, the hint first, so a parent grid can give the field three rows
   // (label, input, hint and message).
