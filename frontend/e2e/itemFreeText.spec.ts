@@ -1403,7 +1403,7 @@ const rowRuns = [
 
 // The corrupt item of the scenario (`{"prompt": 5}`) cannot be stored: the backend refuses a
 // payload whose prompt is no string. Its row (the short name alone) is the unit test of
-// `outlineText` and the registry (R3-S9 and R4-S4 there).
+// `outlineText` (R4-S3) and, as a row of the page, the Vitest test `Preview.test.tsx` (R4-S4).
 for (const run of rowRuns) {
   test(`[web-item-free-text/R4-S4] The row shows the icon, the short name and the wrapped prompt, the picker the new entry (${run.lang}${phone ? ' at 360' : ' at 1280'})`, async ({
     page,

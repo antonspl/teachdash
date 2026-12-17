@@ -18,14 +18,13 @@ import {
   ItemTypesContext,
   type AnyItemTypeEntry,
 } from '../registry'
-import { freeTextEntry } from './entry'
 
-// The preview of a free-text item in the editor (web-item-free-text R4-S1 and R4-S2), over a
-// test registry with the entry through `ItemTypesContext` (the entry is registered by task
-// 4.1), with the backend answered by `fetch` stubs.
+// The preview of a free-text item in the editor (web-item-free-text R4-S1 and R4-S2), over the
+// application's registry through `ItemTypesContext` (it holds the entry), with the backend
+// answered by `fetch` stubs.
 
 const fetchMock = vi.fn()
-const registry: readonly AnyItemTypeEntry[] = [...ITEM_TYPES, freeTextEntry]
+const registry: readonly AnyItemTypeEntry[] = ITEM_TYPES
 const NBSP = ' '
 
 // jsdom has no layout: the menu's placement would find its opener off screen.
@@ -193,6 +192,15 @@ test('[web-item-free-text/R4-S1] A minimum above the maximum is ignored by the p
   expect(answer().value).toBe('Hello')
   expect(said()).toEqual(before)
   expect(said().join('')).not.toContain(en.items.freeText.status.short)
+})
+
+test('[web-item-free-text/R4-S4] The row of an item whose prompt is not a string shows the short name alone', async () => {
+  // given a stored item {"prompt": 5}, as no backend writes but a stale or edited one might
+  await open([itemOf('f1', { prompt: 5 })], 'f1')
+
+  // then the page renders and the row's name is "Text" with no ", " and no text after it
+  const rows = screen.getAllByRole('button', { name: /^Text/ })
+  expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual(['Text'])
 })
 
 test('[web-item-free-text/R4-S2] An item whose prompt is cleared shows the muted line and no text area', async () => {
