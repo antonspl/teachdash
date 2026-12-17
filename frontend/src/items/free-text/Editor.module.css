@@ -1,0 +1,56 @@
+/* The Written answer editor: the Task text area and the two limit fields, `--space-block`
+   apart as the fields of a form are, and `--space-block` from what follows. */
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-block);
+  min-inline-size: 0;
+  margin: 0 0 var(--space-block);
+}
+
+/* The container of the two limit fields. A container query matches an ancestor container and
+   never the element itself, so the grid is the inner element, as in
+   `items/numeric/Editor.module.css`. */
+.fields {
+  container-type: inline-size;
+  min-inline-size: 0;
+}
+
+/* Narrow: the minimum above the maximum, `--space-block` apart, each as wide as the form
+   column. */
+.grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-block);
+}
+
+/* From 30rem of the container: two equal columns `--space-group` apart, on three shared rows
+   (the label, the input, the hint and the message). Each field spans the three rows as a
+   subgrid, so the inputs start at the same height though a label wraps to two lines. A subgrid
+   keeps its own gap, so each field sets `row-gap` itself. The field's own single column is
+   `minmax(0, 1fr)` too: an `auto` column would grow to the input's intrinsic width and run past
+   its grid column. */
+@container (min-width: 30rem) {
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto auto;
+    column-gap: var(--space-group);
+    row-gap: 0;
+  }
+
+  .grid > * {
+    display: grid;
+    grid-row: span 3;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+    row-gap: var(--space-adjacent);
+    min-inline-size: 0;
+  }
+
+  /* The label sits at the end of its row, so each label stands --space-adjacent over its
+     input whatever the other label's height. */
+  .grid > * > label {
+    align-self: end;
+  }
+}
