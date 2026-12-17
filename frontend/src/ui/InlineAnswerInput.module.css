@@ -14,6 +14,10 @@
   transition: border-color var(--duration-fast);
 }
 
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .input {
     transition: none;

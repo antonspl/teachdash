@@ -154,6 +154,14 @@
   text-wrap: pretty;
 }
 
+/* The hint and the message of one input in one element, so a parent grid can give the field a
+   third row for both; the gap is the field's own. */
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-adjacent);
+}
+
 /* The limits line under a hint: the same muted look, with the counter in tabular figures. */
 .limits {
   font-variant-numeric: tabular-nums;
