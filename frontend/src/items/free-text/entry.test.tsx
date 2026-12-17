@@ -457,11 +457,10 @@ test('[web-item-free-text/R3-S5] A change of limits under typed text writes noth
     <View content={{ prompt: 'P', minLength: 5, maxLength: 10 }} lang="en" />,
   )
 
-  // then the counter and the look follow, the status is emptied (nothing is announced) and
-  // never reads over
+  // then the counter and the look follow, the status keeps what it said, and never reads over
   expect(counter()).toBe('12 of 10, 2 too many')
   expect(area().getAttribute('aria-invalid')).toBe('true')
-  expect(status().textContent).toBe('')
+  expect(status().textContent).toBe(en.items.freeText.status.ok)
 
   // and the deletion to 3 reads "Below the minimum length." once
   type(3)
@@ -479,11 +478,27 @@ test('[web-item-free-text/R3-S5] After a change of limits the same state is anno
   // when the maximum is raised to 10
   view.rerender(<View content={{ prompt: 'P', maxLength: 10 }} lang="en" />)
 
-  // then nothing is announced: the region is emptied
-  expect(status().textContent).toBe('')
+  // then nothing is written: the region still holds the earlier text
+  expect(status().textContent).toBe(en.items.freeText.status.over)
 
-  // and typing up to 11 announces "Over" again, though the text equals the earlier one
+  // and typing up to 11 empties the region and then writes "Over" again, so it is announced
+  const seen: string[] = []
+  const observer = new MutationObserver(() => {})
+  observer.observe(status(), {
+    childList: true,
+    characterData: true,
+    subtree: true,
+  })
   type(11)
+  for (const record of observer.takeRecords()) {
+    for (const node of record.removedNodes) seen.push(`-${node.textContent}`)
+    for (const node of record.addedNodes) seen.push(`+${node.textContent}`)
+  }
+  observer.disconnect()
+  expect(seen).toEqual([
+    `-${en.items.freeText.status.over}`,
+    `+${en.items.freeText.status.over}`,
+  ])
   expect(status().textContent).toBe(en.items.freeText.status.over)
 })
 
