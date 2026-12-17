@@ -10,6 +10,9 @@ type InputProps = {
   inputRef?: Ref<HTMLInputElement>
   // The id of a message that describes the control.
   describedBy?: string
+  // Marks the input `aria-invalid="true"`; false or absent leaves the attribute off. It has no
+  // style of its own: the message of the row carries the look.
+  invalid?: boolean
 }
 
 // The bare form: the native radio or checkbox in its look (the box size, the accent), with no
@@ -21,6 +24,7 @@ export function ChoiceInput({
   name,
   inputRef,
   describedBy,
+  invalid,
   ariaLabel,
 }: InputProps & { ariaLabel?: string }) {
   return (
@@ -32,6 +36,7 @@ export function ChoiceInput({
       checked={checked}
       aria-label={ariaLabel}
       aria-describedby={describedBy}
+      aria-invalid={invalid ? true : undefined}
       onChange={(event) => onChange(event.target.checked)}
     />
   )
