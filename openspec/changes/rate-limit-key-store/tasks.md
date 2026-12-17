@@ -8,12 +8,12 @@
 
 ## 2. Test review
 
-- [ ] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
+- [x] 2.1 Engineer approves tests in the PR. HARD STOP: no production code before approval
 
 ## 3. Backend implementation
 
-- [ ] 3.1 In `common/RateLimitFilter`, add the eviction pass to the admission path of the fail-closed Limiter (design 1 and 2: expired first, then below-limit by lowest count and oldest start, headroom of `max(1, maxKeys / 100)`, one pass at a time with later requests waiting for it and re-checking the size, conditional removal `windows.remove(key, snapshotWindow)` outside `compute`, one warn log line per pass that dropped below-limit windows, suppression of one sweep interval after a pass that freed nothing); fail-open Limiters keep their behaviour; verify R30-S3 to R30-S5, R11-S6 to R11-S9 and R6-S6 to R6-S8 pass, and that a key whose count reached `max` after the snapshot is not removed
-- [ ] 3.2 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
+- [x] 3.1 In `common/RateLimitFilter`, add the eviction pass to the admission path of the fail-closed Limiter (design 1 and 2: expired first, then below-limit by lowest count and oldest start, headroom of `max(1, maxKeys / 100)`, one pass at a time with later requests waiting for it and re-checking the size, conditional removal `windows.remove(key, snapshotWindow)` outside `compute`, one warn log line per pass that dropped below-limit windows, suppression of one sweep interval after a pass that freed nothing); fail-open Limiters keep their behaviour; verify R30-S3 to R30-S5, R11-S6 to R11-S9 and R6-S6 to R6-S8 pass, and that a key whose count reached `max` after the snapshot is not removed
+- [x] 3.2 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
 ## Workflow follow-up
 
