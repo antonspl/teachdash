@@ -1,0 +1,56 @@
+/* The numeric view in the preview box, on the lesson preview page and on the student page
+   (web-item-numeric R3): one column at every width, no container query. */
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-section);
+  min-inline-size: 0;
+}
+
+/* The line shown for a content with no question (as the Theory view's). */
+.empty {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-base);
+  line-height: var(--line-height);
+  text-wrap: pretty;
+}
+
+/* A question: the text as the label, the row of the input and the unit under it. The gap is
+   `--space-inline`: more than the focus ring's offset and width together (4px), so the ring
+   never reaches the text. */
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-inline);
+  min-inline-size: 0;
+}
+
+/* The question text: as written, lines kept and long words wrapped. */
+.text {
+  display: block;
+  min-inline-size: 0;
+  font-size: var(--text-reading);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-height-reading);
+  color: var(--color-text);
+  white-space: pre-wrap;
+}
+
+/* The input and its unit; the same gap sits between them and, when the unit wraps, between the
+   unit and the input above it. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-inline);
+  min-inline-size: 0;
+}
+
+.unit {
+  min-inline-size: 0;
+  font-size: var(--text-reading);
+  line-height: var(--line-height-reading);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
