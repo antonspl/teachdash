@@ -289,21 +289,26 @@ export function NumericEditor({
     return null
   }
 
-  // Blur takes the outer whitespace off a number field. The payload already holds the trimmed
+  // Blur takes the outer whitespace off a number field and ends any composition, converting a
+  // comma that a missing compositionend left in place. The payload already holds the trimmed
   // value, so nothing is emitted; and a Save pressed while a field has focus checks the sent
   // form either way (the snapshot above).
   function trimOnBlur(event: FocusEvent) {
     const hit = numberFieldOf(event.target)
     if (hit === null) return
+    composing.current = false
     const row = latest.current.find((question) => question.id === hit.id)
-    if (row === undefined || row[hit.field] === cleanNumber(row[hit.field])) {
+    if (row === undefined) return
+    const shown = cleanNumber(toDot(row[hit.field]))
+    if (row[hit.field] === shown) return
+    const next = latest.current.map((question) =>
+      question.id === hit.id ? { ...question, [hit.field]: shown } : question,
+    )
+    // a comma still in the field is a change of the payload; a trim alone is not
+    if (toDot(row[hit.field]) !== row[hit.field]) {
+      change(next)
       return
     }
-    const next = latest.current.map((question) =>
-      question.id === hit.id
-        ? { ...question, [hit.field]: cleanNumber(question[hit.field]) }
-        : question,
-    )
     latest.current = next
     setRows(next)
   }
