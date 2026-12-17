@@ -851,6 +851,45 @@
         "over": "Over the maximum length."
       }
     },
+    "trueFalse": {
+      "label": "Statements",
+      "hint": "Add {{min, number}} to {{max, number}} statements and choose the correct answer for each. A statement is up to {{textLength, number}}\u00a0characters.",
+      "allowNotStated": "Allow “not stated”",
+      "allowNotStatedHint": "Adds the answer “Not stated” to every statement.",
+      "statementHeading": "Statement {{number}}",
+      "statementName": "Statement {{number}}, text",
+      "answerLegend": "Correct answer",
+      "answer": {
+        "true": "True",
+        "false": "False",
+        "notStated": "Not stated"
+      },
+      "addStatement": "Add statement",
+      "removeStatement": "Remove statement",
+      "removeStatementFor": "Remove statement {{number}}",
+      "removeDialog": {
+        "title": "Remove statement {{number}}?",
+        "body": "Statement {{number}} and its answer are removed from the editor. The item changes when you save.",
+        "cancel": "Keep statement",
+        "confirm": "Remove statement"
+      },
+      "statementCounter": "Statements: {{count, number}} of {{max, number}}",
+      "resetLive_one": "{{count, number}}\u00a0statement needs an answer.",
+      "resetLive_other": "{{count, number}}\u00a0statements need an answer.",
+      "errors": {
+        "text": {
+          "REQUIRED": "Enter the statement.",
+          "TOO_LONG": "The statement is longer than {{max, number}}\u00a0characters. Shorten it.",
+          "INVALID_FORMAT": "This statement repeats an earlier one. Each statement must differ."
+        },
+        "answer": {
+          "REQUIRED": "Choose an answer.",
+          "INVALID_FORMAT": "Choose one of the available answers."
+        },
+        "statementsTooFew": "Add at least {{min, number}}\u00a0statement.",
+        "statementsTooMany": "Use at most {{max, number}}\u00a0statements."
+      }
+    },
     "gapFill": {
       "label": "Text with gaps",
       "hint": "Write each gap in square brackets and separate its accepted answers with a slash, for example: I have a [kitty/cat]. To use [ ] / or \\ as plain text, put a backslash before it.",
