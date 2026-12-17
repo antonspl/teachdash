@@ -41,3 +41,12 @@ This is a tooling change with `skip_specs: true`. The spec gate covers the propo
 - Post the Proofs block with `scripts/flow/pr-block proofs <file>`: the live flake counts, the `Test` step times, the mirror and Ryuk checks, the e2e limits, both `main-red` runs, the removal check.
 - Code review gate: run the `code-gate-reviewer`, fix findings, post the range with `gate-request`.
 - Archive the change in the same PR; mark the PR ready for the final code owner review.
+
+## 8. Phone e2e and fork balance (after the archive)
+
+- [ ] 8.1 Group A: reproduce "pick lost" on phone-chrome locally, fix the real cause in `frontend/src/ui/ItemPicker.tsx` (owner's exception E1), add a Vitest test. Proof: the Playwright tests of group A pass on phone-chrome and phone-safari (targeted run); Vitest passes.
+- [ ] 8.2 Group C: fix the 4 phone-safari tests in the product (E2; WebKit scroll after Save, #694; free-text field under the footer on Tab). If a cause needs a stop-list item or a design decision, ask the engineer. Proof: the 4 tests pass on phone-safari locally.
+- [ ] 8.3 Groups B, D, E: test-only fixes; no scenario check gets weaker; any skip names the true reason and an issue number and the scenario stays covered on another project. Proof: those tests pass on their projects; a fresh `reviewer` checks the test diff, no open finding.
+- [ ] 8.4 Run the full e2e suite on all 3 projects locally with the `test-runner`. Proof: all green, or only failures not in #771 and #772 with their issues.
+- [ ] 8.5 Balance the two backend forks in `backend/build.gradle.kts` (E3), by a mechanism that does not list classes by hand. Proof: three CI `Test` step times before and after in the Proofs block.
+- [ ] 8.6 Proof on CI: a `workflow_dispatch` run of `ci` on this branch with all three e2e jobs and `ci-ok` green, and the PR's own run green; then comment on #771, #772 and #694 (if its cause is fixed) with `scripts/flow/issue-comment`. The issues are not closed by this PR.
