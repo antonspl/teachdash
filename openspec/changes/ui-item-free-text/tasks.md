@@ -41,7 +41,7 @@ This is a frontend-only change: no "Failing tests" section and no test review ta
 
 ## 7. Shots, live check, review
 
-- [ ] 7.1 Capture the shot list of design.md "UI design" (4 full screens and 11 crops: C1, C1r, C2, C3, C4, C5, C6, C7, C8, C9, C10) in `frontend/screenshots/ui-item-free-text/` by `.agents/zshots.md`, including the before crop of the picker from `main` (C9); all shots are 1280x800.
+- [x] 7.1 Capture the shot list of design.md "UI design" (4 full screens and 11 crops: C1, C1r, C2, C3, C4, C5, C6, C7, C8, C9, C10) in `frontend/screenshots/ui-item-free-text/` by `.agents/zshots.md`, including the before crop of the picker from `main` (C9); all shots are 1280x800.
 - [ ] 7.2 Write the live-check content for L1 to L12 of design.md for the PR block (L2 and L3 decide the counter under the phone keyboard, D10; L6 the status policy, D8; L5 the emoji counts); run the bug hunt (`.agents/reports/bug-hunt/ui-item-free-text-1.md`), which looks for timing and cross-tab bugs.
 - [ ] 7.3 Run the code review gate with `code-gate-reviewer` and `visual-reviewer` together (the review range, the screenshot folder and the live-check plan); a fresh `reviewer` checks the diff of the existing tests named in design.md against their scenarios (no assertion dropped, no THEN weakened).
 
