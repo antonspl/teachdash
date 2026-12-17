@@ -805,14 +805,22 @@ for (const run of layoutRuns) {
             near(after.x - right(before), space.button)
           else near(after.y - bottom(before), space.inline)
         }
-        // the head wraps under the heading when it does not fit, at 360
+        // the head wraps under the heading when it does not fit: the heading, the gap and the
+        // actions' own width (the buttons and their gaps, not the wrapped box) against the head
         const headingBox = await rectOf(heading)
         const actionsBox = await rectOf(actions)
-        if (run.width === 360)
-          expect(actionsBox.y).toBeGreaterThanOrEqual(bottom(headingBox) - 1)
-        else expect(actionsBox.y).toBeLessThan(bottom(headingBox))
-        // the head, the text area and the three fields are `--space-group` apart
         const headBox = await rectOf(head)
+        const actionsWidth =
+          boxes.reduce((sum, box) => sum + box.width, 0) + 2 * space.button
+        const needed = headingBox.width + space.group + actionsWidth
+        if (run.width === 360) expect(needed).toBeGreaterThan(headBox.width)
+        if (needed > headBox.width + 1) {
+          expect(actionsBox.y).toBeGreaterThanOrEqual(bottom(headingBox) - 1)
+          near(actionsBox.y - bottom(headingBox), space.inline)
+        } else if (needed < headBox.width - 1) {
+          expect(actionsBox.y).toBeLessThan(bottom(headingBox))
+        }
+        // the head, the text area and the three fields are `--space-group` apart
         const areaBox = await rectOf(questionText(page, number, lang))
         near(areaBox.y - bottom(headBox), space.group)
         const fieldsBox = await rectOf(
