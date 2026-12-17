@@ -753,7 +753,7 @@ In `smtp` mode (R17), creating a teacher, reactivating one with no password and 
 #### Scenario: accounts/R16-S12 Mail not configured leaves a failed job and no visible link
 - **GIVEN** `smtp` mode with `MAIL_HOST` blank (`@TestPropertySource`) and a logged-in admin
 - **WHEN** the admin creates a teacher and the worker runs due jobs
-- **THEN** the response is 201 with `id` and `mailedTo` and no link, the teacher exists, the job is `failed` with `last_error` `MailNotConfiguredException` and its payload erased, and no mail is sent
+- **THEN** the response is 201 with `id` and `mailedTo` and no link, the teacher exists, the job is `failed` with `last_error` `MAIL_NOT_CONFIGURED` and its payload erased, and no mail is sent
 
 #### Scenario: accounts/R16-S15 A new reset link recovers a failed mail
 - **GIVEN** `smtp` mode with `MAIL_HOST` blank (`@TestPropertySource`), a logged-in admin and a teacher created by the admin, whose set-password job ended `failed`
