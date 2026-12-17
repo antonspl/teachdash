@@ -1943,8 +1943,8 @@ for (const run of rowRuns) {
     const at = (heading: string) =>
       groups.findIndex((group) => group.startsWith(heading))
 
-    // then the picker shows the group "Questions" with "Multiple choice" and then "Number
-    // answer" (strong, with its muted line), before "Order and match"
+    // then the picker shows the group "Questions" with "Multiple choice", then "Number
+    // answer" (strong, with its muted line) and then "Written answer", before "Order and match"
     expect(at(text.groups.questions)).toBeGreaterThanOrEqual(0)
     expect(at(text.groups.orderMatch)).toBeGreaterThan(
       at(text.groups.questions),
@@ -1957,7 +1957,7 @@ for (const run of rowRuns) {
       group.getByText(text.groups.questions, { exact: true }),
     ).toBeVisible()
     const entries = group.getByRole('button')
-    await expect(entries).toHaveCount(2)
+    await expect(entries).toHaveCount(3)
     await expect(entries.nth(0)).toContainText(text.types.test.full)
     await expect(entries.nth(1)).toContainText(text.types.numeric.full)
     await expect(entries.nth(1)).toContainText(text.types.numeric.description)

@@ -2016,12 +2016,15 @@ for (const run of rowRuns) {
     await expect(
       group.getByText(text.groups.questions, { exact: true }),
     ).toBeVisible()
-    await expect(group.getByRole('button')).toHaveCount(2)
+    await expect(group.getByRole('button')).toHaveCount(3)
     await expect(group.getByRole('button').first()).toHaveAccessibleName(
       new RegExp(`^${text.types.test.full}`),
     )
     await expect(group.getByRole('button').nth(1)).toHaveAccessibleName(
       new RegExp(`^${text.types.numeric.full}`),
+    )
+    await expect(group.getByRole('button').nth(2)).toHaveAccessibleName(
+      new RegExp(`^${text.types.freeText.full}`),
     )
     await expect(
       group.getByRole('button', {
