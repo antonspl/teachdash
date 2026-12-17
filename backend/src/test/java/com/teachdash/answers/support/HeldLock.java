@@ -100,6 +100,24 @@ public final class HeldLock implements AutoCloseable {
 		throw new AssertionError(description + " was not seen waiting for the held lock within " + WAIT_LIMIT);
 	}
 
+	/** Runs a write in the held transaction; it stays uncommitted until {@link #commit()}. */
+	public void execute(String sql, Object... params) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(sql)) {
+			for (int i = 0; i < params.length; i++) {
+				statement.setObject(i + 1, params[i]);
+			}
+			statement.executeUpdate();
+		}
+	}
+
+	/** Commits the held transaction, so the waiters go on and see what it wrote. */
+	public void commit() throws SQLException {
+		if (open) {
+			open = false;
+			connection.commit();
+		}
+	}
+
 	/** Ends the transaction without changing anything, so the waiters go on. */
 	public void release() throws SQLException {
 		if (open) {

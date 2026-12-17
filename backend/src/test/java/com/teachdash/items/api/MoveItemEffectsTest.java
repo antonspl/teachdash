@@ -6,24 +6,35 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+import javax.sql.DataSource;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import io.restassured.response.Response;
 import tools.jackson.databind.JsonNode;
 
+import com.teachdash.answers.support.HeldLock;
 import com.teachdash.homework.support.HomeworkApiTest;
 import com.teachdash.media.support.AnswerFiles.Link;
 import com.teachdash.media.support.AnswerFiles.Row;
@@ -34,6 +45,9 @@ import com.teachdash.support.TestClient;
 
 /** items R11: what a move does to the answers and the homework of the item. */
 class MoveItemEffectsTest extends HomeworkApiTest {
+
+	@Autowired
+	private DataSource dataSource;
 
 	private record Where(
 			UUID course,
@@ -306,6 +320,51 @@ class MoveItemEffectsTest extends HomeworkApiTest {
 		// and every moved item is in "Nouns part" and none is left in "Verbs"
 		assertEquals(Set.copyOf(items), Set.copyOf(itemIdsIn(nounsPart)));
 		assertEquals(List.of(), itemIdsIn(open.part()));
+	}
+
+	@Test
+	@DisplayName("[items/R11-S9] A first answer in flight when a move to another lesson starts is removed by the move")
+	void aFirstAnswerInFlightWhenAMoveToAnotherLessonStartsIsRemovedByTheMove() throws Exception {
+		// given a logged-in teacher A with the student "Anna" assigned to a course, the lesson "Verbs" open for her holding the gap-fill item "One" with no answer, and the lesson "Nouns" with a part
+		UUID teacher = createTeacher("a@example.com", TEACHER_PASSWORD);
+		VoiceOpen open = openVoiceLesson(teacher, "English B1", "en", "en", "Anna", "anna@example.com");
+		UUID nouns = createLesson(teacher, open.course(), "Nouns", 2);
+		UUID nounsPart = createPart(teacher, nouns, "Nouns part", 1);
+		UUID one = createGapFillItem(teacher, open.part(), "One", 1, 1, gap("went"));
+		TestClient client = loggedInAs("a@example.com");
+		ExecutorService pool = Executors.newSingleThreadExecutor();
+
+		try (HeldLock answerInFlight = new HeldLock(dataSource, "select 1 from items where id = ? for key share",
+				one)) {
+			// when a transaction of Anna's first answer to "One" has locked the item as the answer submit does and inserted the answer but not committed
+			answerInFlight.execute("""
+					insert into answers (student_id, item_id, course_id, item_type, result, answer, item_version,
+					                     item_snapshot, submitted_at)
+					select ?, i.id, ?, i.type, 'correct', cast('["went"]' as jsonb), i.version,
+					       jsonb_build_object('type', i.type, 'title', i.title, 'payload', i.payload), now()
+					from items i
+					where i.id = ?
+					""", open.student(), open.course(), one);
+			// and teacher A moves "One" to "Nouns"
+			Future<Response> move = pool.submit(
+					() -> move(client, new Where(open.course(), open.lesson(), open.part()), one,
+							new Where(open.course(), nouns, nounsPart)));
+			Set<Integer> waiting = new HashSet<>();
+			answerInFlight.awaitNewWaiter(jdbc, waiting, "the move", move);
+
+			// then the move does not finish while that transaction is open
+			assertThrows(TimeoutException.class, () -> move.get(500, TimeUnit.MILLISECONDS));
+			assertEquals(List.of(one), itemIdsIn(open.part()));
+			// and after it commits the move is 200
+			answerInFlight.commit();
+			move.get(30, TimeUnit.SECONDS).then().statusCode(200);
+			// and no answer row of "One" exists
+			assertEquals(0, countAnswers());
+			assertEquals(List.of(one), itemIdsIn(nounsPart));
+		}
+		finally {
+			pool.shutdownNow();
+		}
 	}
 
 	@Test
