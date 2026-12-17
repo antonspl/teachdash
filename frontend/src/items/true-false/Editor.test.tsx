@@ -1835,3 +1835,181 @@ test.each(UIS)(
     expect(writes()).toEqual([])
   },
 )
+
+// ---- R3-S8 and R3-S12 in the rendered Editor: list messages, generic texts, the banner ----
+
+// The list-level messages: the `ul` under the "Add statement" row, outside every statement.
+const listMessages = () =>
+  Array.from(groupEl().querySelectorAll('ul'))
+    .filter((list) => !list.closest('ol'))
+    .flatMap((list) =>
+      Array.from(list.querySelectorAll('li')).map((li) => li.textContent),
+    )
+
+const THREE = [s('a', 'true'), s('b', 'false'), s('c', 'true')]
+
+async function save400(
+  ui: 'en' | 'ru',
+  errors: { field: string; code: string }[],
+) {
+  await openIn(
+    ui,
+    { allowNotStated: false, statements: THREE },
+    { [patch]: () => invalid(errors) },
+  )
+  touch()
+  await press()
+  await waitFor(() => expect(writes()).toEqual([patch]))
+  await waitFor(() =>
+    expect(
+      banner() !== null || marked().length > 0 || listMessages().length > 0,
+    ).toBe(true),
+  )
+}
+
+const LIST = {
+  en: {
+    few: `Add at least 1${NBSP}statement.`,
+    many: `Use at most 25${NBSP}statements.`,
+  },
+  ru: {
+    few: `Добавьте не меньше 1${NBSP}утверждения.`,
+    many: `Допускается не больше 25${NBSP}утверждений.`,
+  },
+}
+
+test.each(
+  UIS.flatMap(({ ui }) => [
+    { ui, code: 'REQUIRED', text: LIST[ui].few },
+    { ui, code: 'TOO_SHORT', text: LIST[ui].few },
+    { ui, code: 'TOO_LONG', text: LIST[ui].many },
+  ]),
+)(
+  '[web-item-true-false/R3-S12] `payload.statements` $code shows the list message under the Add row and adds the banner, UI language $ui',
+  async ({ ui, code, text }) => {
+    await save400(ui, [{ field: 'payload.statements', code }])
+    expect(listMessages()).toEqual([text])
+    // a list-level message marks no control, so the banner is added
+    expect(marked()).toEqual([])
+    expect(noMarks()).toBe(true)
+    await waitFor(() => expect(banner()).not.toBeNull())
+    expect(banner()!.textContent).toBe(bundle().errors.VALIDATION_FAILED)
+    expect(banner()!.getAttribute('role')).toBe('alert')
+    expect(texts()).toEqual(['a', 'b', 'c'])
+    expect(answers(2)).toEqual([false, true])
+    await waitFor(() => expect(document.activeElement).toBe(saveButton()))
+  },
+)
+
+test.each(UIS)(
+  '[web-item-true-false/R3-S12] A code with no message of its own falls back to `fieldErrors.<code>` at its control, UI language $ui',
+  async ({ ui }) => {
+    const generic = (code: string) =>
+      (bundle().fieldErrors as Record<string, string>)[code]
+    // statement-level and text-level generic codes: under the text area of statement 2
+    for (const [field, code] of [
+      ['payload.statements[1]', 'REQUIRED'],
+      ['payload.statements[1]', 'INVALID_TYPE'],
+      ['payload.statements[1].text', 'INVALID_TYPE'],
+    ] as const) {
+      await save400(ui, [{ field, code }])
+      expect(textMessage(2)).toBe(generic(code))
+      expect(marked()).toEqual(['text 2'])
+      expect(textMessage(1)).toBeNull()
+      expect(banner()).toBeNull()
+      await waitFor(() => expect(document.activeElement).toBe(area(2)))
+      cleanup()
+      fetchMock.mockReset()
+    }
+    // an answer code with no message of its own: under the radios of statement 2
+    await save400(ui, [
+      { field: 'payload.statements[1].answer', code: 'INVALID_TYPE' },
+    ])
+    expectNote(2, generic('INVALID_TYPE'))
+    expect(marked()).toEqual(['radio 2.1'])
+    cleanup()
+    fetchMock.mockReset()
+    // a list code with no message of its own: under the Add row
+    await save400(ui, [{ field: 'payload.statements', code: 'INVALID_TYPE' }])
+    expect(listMessages()).toEqual([generic('INVALID_TYPE')])
+    expect(marked()).toEqual([])
+  },
+)
+
+test.each([
+  {
+    ui: 'en' as const,
+    long: `The statement is longer than 500${NBSP}characters. Shorten it.`,
+    format: 'Choose one of the available answers.',
+  },
+  {
+    ui: 'ru' as const,
+    long: `Утверждение длиннее 500${NBSP}символов. Сократите его.`,
+    format: 'Выберите один из доступных ответов.',
+  },
+])(
+  '[web-item-true-false/R3-S12] TOO_LONG of a text and INVALID_FORMAT of an answer show their own message, UI language $ui',
+  async ({ ui, long, format }) => {
+    await save400(ui, [
+      { field: 'payload.statements[1].text', code: 'TOO_LONG' },
+    ])
+    expect(textMessage(2)).toBe(long)
+    expect(marked()).toEqual(['text 2'])
+    cleanup()
+    fetchMock.mockReset()
+    await save400(ui, [
+      { field: 'payload.statements[1].answer', code: 'INVALID_FORMAT' },
+    ])
+    expectNote(2, format)
+    expect(marked()).toEqual(['radio 2.1'])
+    expect(texts()).toEqual(['a', 'b', 'c'])
+  },
+)
+
+// ---- R3-S8: the first Save of the draft, Enter in a text area and in the Title ----
+
+async function openDraft() {
+  backend([])
+  open('')
+  fireEvent.click(
+    await screen.findByRole('button', { name: bundle().items.add }),
+  )
+  fireEvent.click(
+    within(
+      screen.getByRole('list', { name: bundle().items.picker.label }),
+    ).getByRole('button', {
+      name: new RegExp(bundle().items.types.trueFalse.full),
+    }),
+  )
+  await within(
+    await screen.findByRole('region', { name: /^(Item|Элемент)$/ }),
+  ).findByRole('group', { name: label() })
+}
+
+test.each(UIS)(
+  '[web-item-true-false/R3-S8] Enter in a text area is a line break, Enter in the Title runs the check, and "Not saved yet" stays, UI language $ui',
+  async ({ ui }) => {
+    await i18next.changeLanguage(ui)
+    await openDraft()
+    expect(area(1).tagName).toBe('TEXTAREA')
+    expect(area(1).form).toBe(saveButton().form)
+    // Enter in the statement is not prevented: the native control inserts the line break
+    expect(fireEvent.keyDown(area(1), { key: 'Enter' })).toBe(true)
+    typeText(1, 'a\nb')
+    expect(area(1).value).toBe('a\nb')
+    expect(checks).toHaveLength(0)
+    expect(writes()).toEqual([])
+    // the Title is a field of the editor form: its submission runs the check
+    typeText(1, '')
+    expect(title().form).toBe(saveButton().form)
+    fireEvent.submit(title().form!)
+    await waitFor(() => expect(checks).toHaveLength(1))
+    expect(checks[0]).toEqual({ 'payload.statements[0].text': ['REQUIRED'] })
+    expect(writes()).toEqual([])
+    expect(textMessage(1)).toBe(W[ui].text)
+    expect(banner()).toBeNull()
+    expect(saveButton().disabled).toBe(false)
+    expect(saveButton().textContent).toBe(bundle().items.editor.save)
+    expect(note().textContent).toBe(bundle().items.draft.notSaved)
+  },
+)

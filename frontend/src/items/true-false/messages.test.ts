@@ -239,10 +239,5 @@ test('[web-item-true-false/R3-S13] two keys for one control give one message, an
   ])
   // two keys, one message: the Editor counts one mark against two keys and shows the banner
   expect(group.text.size + group.list.length).toBe(0)
-  expect(
-    Object.keys({
-      'payload.statements[0].answer': 1,
-      'payload.allowNotStated': 1,
-    }).length,
-  ).toBeGreaterThan(group.answer.size)
+  expect(group.answer.size).toBe(1)
 })
