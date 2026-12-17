@@ -1,5 +1,7 @@
 package com.teachdash.enrolment.api;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
@@ -22,14 +24,8 @@ import io.restassured.response.Response;
 		"teachdash.rate-limit.max-keys=2" })
 class JoinLinkFullStoreAtLimitTest extends ApiTest {
 
-	private static final String PREVIEW = "/api/join-links/preview";
-
 	private TestClient clientFrom(String ip) {
 		return newClient().withHeader("X-Forwarded-For", ip);
-	}
-
-	private Response preview(TestClient client, String token) {
-		return client.post(PREVIEW, Map.of("token", token));
 	}
 
 	private static final String JOIN = "/api/join-links/join";
@@ -67,7 +63,7 @@ class JoinLinkFullStoreAtLimitTest extends ApiTest {
 		// then the join from IP 3 is 429 with code RATE_LIMITED and a Retry-After header between 1 and 600
 		assertRateLimitedWithRetryAfter(fromIpThree);
 		// and no account is created
-		org.junit.jupiter.api.Assertions.assertEquals(usersBefore,
+		assertEquals(usersBefore,
 				jdbc.sql("select count(*) from users").query(Long.class).single());
 		// and the joins from IP 1 and IP 2 are 429
 		againFromIpOne.then().statusCode(429);
