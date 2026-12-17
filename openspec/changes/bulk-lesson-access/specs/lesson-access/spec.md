@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R5 A teacher opens and closes all lessons of a course for a student
-`PUT /api/teacher/courses/{courseId}/students/{studentId}/lessons/access` SHALL open every lesson of the course for the assigned student and return 204; `DELETE` SHALL close every one. Lessons already in the wanted state keep their `openedAt`, closing keeps answers, and a course without lessons gives 204 and changes nothing. A foreign, unknown or malformed id or an unassigned student gives 404 `NOT_FOUND`. Checks as R1. One transaction.
+`PUT /api/teacher/courses/{courseId}/students/{studentId}/lessons/access` SHALL open every lesson of the course for the assigned student and return 204; `DELETE` SHALL close every one. Lessons already in the wanted state keep their `openedAt`, closing keeps answers, and a course without lessons gives 204 and changes nothing. A foreign, unknown or malformed id or an unassigned student gives 404 `NOT_FOUND`. Checks: CSRF and role (403), deactivated or no session (401), then 404.
 
 #### Scenario: lesson-access/R5-S1 Open all lessons, existing ones keep their time, a large course is one call
 - **GIVEN** a logged-in teacher A with the course "English B1" with the lessons "Greetings", "Food" and "Travel", the students "Anna" and "Борис" assigned to it, "Greetings" open for "Anna" since a time T, "Food" open for "Борис", the clock fixed at a later time, and a course "Литература 9 класс" with the lesson "Басни Крылова" with "Anna" assigned to it
@@ -45,11 +45,11 @@ Second part, in the same scenario:
 
 #### Scenario: lesson-access/R5-S8 Bulk calls in parallel with single calls, the unassign or a lesson delete give 204 or 404 and leave no orphan access
 - **GIVEN** a logged-in teacher A with a course with 5 lessons, the students "Анна" and "Boris" assigned to it, and the clock fixed
-- **WHEN** teacher A unassigns "Анна" and opens all lessons for "Анна" at the same time, then deletes a lesson of the course while opening all lessons for "Boris" and opening and closing single lessons for him at the same time, and finally removes "Boris" while opening all lessons for him at the same time
+- **WHEN** teacher A unassigns "Анна" and opens all lessons for "Анна" at the same time, then deletes a lesson of the course while opening all lessons for "Boris", closing all lessons for him and opening and closing single lessons for him at the same time, and finally removes "Boris" while opening all lessons for him and closing all lessons for him at the same time
 - **THEN** the unassign, the delete and the removal are 204, each bulk and single response is 204 or 404 `NOT_FOUND` and none is a 500, "Анна" is not assigned and has no access in the course, the deleted lesson has no access, and no access of "Boris" is stored after his removal
 
 ### Requirement: R6 A teacher opens and closes one lesson for all students of a course
-`PUT /api/teacher/courses/{courseId}/lessons/{lessonId}/access` SHALL open the lesson for every student assigned to the course and return 204; `DELETE` SHALL close it for every one. Students already in the wanted state keep their `openedAt`, closing keeps answers, and a course without assigned students gives 204 and changes nothing. A foreign, unknown or malformed id or a lesson of another course gives 404 `NOT_FOUND`. Checks as R1. One transaction.
+`PUT /api/teacher/courses/{courseId}/lessons/{lessonId}/access` SHALL open the lesson for every student assigned to the course and return 204; `DELETE` SHALL close it for every one. Students already in the wanted state keep their `openedAt`, closing keeps answers, and a course without assigned students gives 204 and changes nothing. A foreign, unknown or malformed id or a lesson of another course gives 404 `NOT_FOUND`. Checks: CSRF and role (403), deactivated or no session (401), then 404.
 
 #### Scenario: lesson-access/R6-S1 Open one lesson for all students, existing ones keep their time, a large course is one call
 - **GIVEN** a logged-in teacher A with the course "English B1" with the lessons "Greetings" and "Food", the students "Anna", "Борис" and "Вера" assigned to it, "Greetings" open for "Anna" since a time T, "Food" open for "Борис", the clock fixed at a later time, teacher A's own student "Дина" assigned to no course, and a course "Maths" with the lesson "Algebra" with "Anna" assigned to it
@@ -93,5 +93,5 @@ Second part, in the same scenario:
 
 #### Scenario: lesson-access/R6-S8 Bulk calls in parallel with single calls, the unassign or the lesson delete give 204 or 404 and leave no orphan access
 - **GIVEN** a logged-in teacher A with a course with 2 lessons and 5 assigned students, and the clock fixed
-- **WHEN** teacher A deletes one lesson while opening it for all students and opening and closing it for single students at the same time, and then unassigns one student while opening the other lesson for all students at the same time
+- **WHEN** teacher A deletes one lesson while opening it for all students, closing it for all students and opening and closing it for single students at the same time, and then unassigns one student while opening the other lesson for all students and closing it for all students at the same time
 - **THEN** the delete and the unassign are 204, each bulk and single response is 204 or 404 `NOT_FOUND` and none is a 500, the deleted lesson has no access, and the unassigned student has no access in the course

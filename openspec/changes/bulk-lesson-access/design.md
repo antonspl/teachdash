@@ -14,7 +14,7 @@ See proposal.md. Single open and close are in `LessonAccessService.open` and `cl
 
 **D4. Locks and checks.** `lockAndCheck` is split: a shared helper takes the teacher row (`findActiveByIdForUpdate`, 401 if gone) and then the course row (`lockCourse`, 404 if foreign or unknown). The single methods call it and then their own checks. R5 then checks `assignedToCourse`; R6 checks `lessonInCourse`, because a lesson of another course would otherwise hit the foreign key and give 500. Concurrent unassign or lesson delete take the same locks, so the result is 204 or 404 and no orphan row remains (as R1-S9).
 
-**D5. One statement per kind.** `insert into lesson_access (...) select ... from lessons where course_id = ? on conflict do nothing`, and the same from `course_assignments`. The largest call is 100 lessons (`teachdash.lessons.max-per-course`); students per course have no limit and none is added.
+**D5. One transaction, one statement per kind.** Each call is one transaction, all or nothing; no scenario can prove this, it is an implementation constraint. `insert into lesson_access (...) select ... from lessons where course_id = ? on conflict do nothing`, and the same from `course_assignments`. The largest call is 100 lessons (`teachdash.lessons.max-per-course`); students per course have no limit and none is added.
 
 **D6. API.** Four methods in `LessonAccessController`, 204 with an empty body, CSRF on `PUT` and `DELETE`. Route clash: none (see proposal). The role check of `/api/teacher/**` and the malformed-id handling are the existing ones, as in R1.
 

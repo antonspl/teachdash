@@ -12,7 +12,10 @@ Issue #557. As given:
 | 4 | D2 "All"? | "All lessons" and "all students" mean the course's lessons and assigned students at call time. Decided by the main agent on the engineer's delegation. |
 | 5 | D3 Bulk close? | One `DELETE`; live participants cascade as for a single close; the live session goes on (`live-lesson` R6-S5); nothing extra. Decided by the main agent on the engineer's delegation. |
 | 6 | D4 Locks? | The same lock order through a shared teacher-then-course helper split out of `lockAndCheck`; R5 then checks the assignment and R6 checks the lesson is in the course (skipping it would let a foreign lesson hit the foreign key and give 500). Decided by the main agent on the engineer's delegation. |
-| 7 | D5 Tests and limits? | New test classes reusing `LessonAccessApiTest`; no new limit on students per course (out of scope). Decided by the main agent on the engineer's delegation. |
+| 7 | D5 Tests and limits? | New test classes reusing `LessonAccessApiTest`; no new limit on students per course (out of scope; follow-up issue #762). Decided by the main agent on the engineer's delegation. |
+| 8 | F1 Race scenarios? | R5-S8 and R6-S8 also run a bulk close and a single close in parallel with the bulk open, single open, unassign, lesson delete and student removal; the result is 204 or 404, never 500, no orphan access. Decided by the main agent on the engineer's delegation (spec-critic F1). |
+| 9 | F2 Unprovable claims? | "One transaction, all or nothing" and "one statement per kind" are not in the requirement text; they stay in design.md as implementation constraints with the 100-lesson largest call. Decided by the main agent on the engineer's delegation (spec-critic F2). |
+| 10 | F3 Check order? | R5 and R6 spell out the check order as R1 and R4 do: CSRF and role 403, deactivated or no session 401, then 404. Decided by the main agent on the engineer's delegation (spec-critic F3). |
 
 ## Research angles
 
@@ -45,4 +48,4 @@ None.
 
 ## Out of scope
 
-- Any UI, a limit on students per course, pagination, notifications.
+- Any UI, a limit on students per course (follow-up issue #762), pagination, notifications.
