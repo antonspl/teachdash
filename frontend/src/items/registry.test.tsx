@@ -13,6 +13,7 @@ import {
 } from './registry'
 import { catalogueRowOf } from './catalogue'
 import { dropdownEntry } from './dropdown/entry'
+import { freeTextEntry } from './free-text/entry'
 import { gapFillEntry } from './gapFill/entry'
 import { matchingEntry } from './matching/entry'
 import { numericEntry } from './numeric/entry'
@@ -145,7 +146,7 @@ test.each([
     // when the Theory entry is read
     const theory = entryFor('theory')
 
-    // then it is the first of the six entries, with its code, name keys and the Theory type icon
+    // then it is the first of the seven entries, with its code, name keys and the Theory type icon
     expect(ITEM_TYPES.map((entry) => entry.code)).toEqual([
       'theory',
       'gap-fill',
@@ -153,6 +154,7 @@ test.each([
       'matching',
       'test',
       'numeric',
+      'free-text',
     ])
     expect(theory).toBe(theoryEntry)
     expect(theory?.code).toBe('theory')
@@ -216,6 +218,11 @@ test.each([
         'Value',
         'A question with a number as the answer.',
       ],
+      'free-text': [
+        'Written answer',
+        'Text',
+        'The student writes an answer, the teacher reads it.',
+      ],
     },
   },
   {
@@ -243,6 +250,11 @@ test.each([
         'Вопросы с одним или несколькими верными вариантами.',
       ],
       numeric: ['Числовой ответ', 'Число', 'Вопрос, ответ на который число.'],
+      'free-text': [
+        'Письменный ответ',
+        'Текст',
+        'Ученик пишет ответ, учитель читает его.',
+      ],
     },
   },
 ])(
@@ -251,7 +263,7 @@ test.each([
     // given the application's registry and the UI language
     await i18next.changeLanguage(ui)
 
-    // when the entries of theory, gap-fill, dropdown, matching, test and numeric are read
+    // when the entries of theory, gap-fill, dropdown, matching, test, numeric and free-text are read
     for (const entry of [
       theoryEntry,
       gapFillEntry,
@@ -259,6 +271,7 @@ test.each([
       matchingEntry,
       testEntry,
       numericEntry,
+      freeTextEntry,
     ]) {
       const row = catalogueRowOf(entry.code)
 
@@ -273,7 +286,7 @@ test.each([
       ]).toEqual(texts[entry.code as keyof typeof texts])
     }
 
-    // and the keys stay items.types.theory.*, items.types.gapFill.* items.types.dropdown.*, items.types.matching.*, items.types.test.* and items.types.numeric.*
+    // and the keys stay items.types.theory.*, items.types.gapFill.* items.types.dropdown.*, items.types.matching.*, items.types.test.*, items.types.numeric.* and items.types.freeText.*
     expect(theoryEntry.names).toEqual({
       short: 'items.types.theory.short',
       full: 'items.types.theory.full',
@@ -303,6 +316,11 @@ test.each([
       short: 'items.types.numeric.short',
       full: 'items.types.numeric.full',
       description: 'items.types.numeric.description',
+    })
+    expect(freeTextEntry.names).toEqual({
+      short: 'items.types.freeText.short',
+      full: 'items.types.freeText.full',
+      description: 'items.types.freeText.description',
     })
   },
 )
