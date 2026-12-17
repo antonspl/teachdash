@@ -869,11 +869,22 @@ for (const run of layoutRuns) {
         return range.getBoundingClientRect().width
       })
       const rowNeeded = add.width + space.group + counterWidth
+      test.info().annotations.push({
+        type: 'add row',
+        description: `${run.name}: needs ${rowNeeded.toFixed(1)} of ${rowWidth.toFixed(1)} CSS px`,
+      })
+      // no dead zone: one of the two branches runs in every run; at 1280 (en and ru) the
+      // counter fits the row, and the wrap is the other branch, taken where it does not fit
+      expect(
+        Math.abs(rowNeeded - rowWidth),
+        'the add row is clearly wrapped or clearly one row',
+      ).toBeGreaterThan(1)
+      if (run.width === 1280) expect(rowNeeded).toBeLessThan(rowWidth)
       if (rowNeeded > rowWidth + 1) {
         expect(counter.y).toBeGreaterThanOrEqual(bottom(add) - 1)
         near(counter.y - bottom(add), space.inline)
         near(counter.x, add.x)
-      } else if (rowNeeded < rowWidth - 1) {
+      } else {
         near(counter.x - right(add), space.group)
       }
     }
