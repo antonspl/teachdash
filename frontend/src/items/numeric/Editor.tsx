@@ -290,9 +290,10 @@ export function NumericEditor({
   }
 
   // Blur takes the outer whitespace off a number field and ends any composition, converting a
-  // comma that a missing compositionend left in place. The payload already holds the trimmed
-  // value, so nothing is emitted; and a Save pressed while a field has focus checks the sent
-  // form either way (the snapshot above).
+  // comma that a missing compositionend left in place. A trim alone emits nothing, because the
+  // emitted form trims anyway; a blur that converts a comma, or otherwise changes the sent value,
+  // emits through `change`. A Save pressed while a field has focus checks the sent form either
+  // way (the snapshot above).
   function trimOnBlur(event: FocusEvent) {
     const hit = numberFieldOf(event.target)
     if (hit === null) return
