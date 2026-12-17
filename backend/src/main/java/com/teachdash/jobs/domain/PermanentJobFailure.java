@@ -23,7 +23,7 @@ public class PermanentJobFailure extends RuntimeException {
 		this.errorCode = errorCode;
 	}
 
-	public String errorCode() {
+	public final String errorCode() {
 		return errorCode;
 	}
 }
