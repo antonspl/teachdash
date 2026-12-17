@@ -518,8 +518,12 @@ test('[web-content-items/R2-S19] The Russian picker and its limit banner fit at 
     await expect(entries.nth(4)).toContainText(
       ru.items.types.numeric.description,
     )
-    await expect(entries.nth(5)).toContainText(ru.items.types.matching.full)
+    await expect(entries.nth(5)).toContainText(ru.items.types.freeText.full)
     await expect(entries.nth(5)).toContainText(
+      ru.items.types.freeText.description,
+    )
+    await expect(entries.nth(6)).toContainText(ru.items.types.matching.full)
+    await expect(entries.nth(6)).toContainText(
       ru.items.types.matching.description,
     )
     // the group labels are there, each naming its list, and are not clipped
@@ -555,6 +559,7 @@ test('[web-content-items/R2-S19] The Russian picker and its limit banner fit at 
       entries.nth(3),
       entries.nth(4),
       entries.nth(5),
+      entries.nth(6),
       banner,
     ]) {
       const cut = await cell.evaluate((el) => el.scrollWidth - el.clientWidth)
