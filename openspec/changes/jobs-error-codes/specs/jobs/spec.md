@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: R2 A failing job is retried with a growing delay, ends failed after the last attempt, and finished jobs can be erased and expire
-On an exception the job SHALL return to `queued` with `run_at` = now + 30 s * 2^(attempts-1), at most 1 hour, and go to `failed` at `max_attempts`; a `PermanentJobFailure` SHALL fail it at once and MAY carry a code. `last_error` holds that code, else the exception class name, never the message. A handler MAY ask that the payload becomes `{}` at the end. `done` and `failed` rows SHALL be deleted 14 days after `finished_at`. Counter `jobs.finished` has tags `type` and `outcome`.
+On an exception the job SHALL return to `queued` with `run_at` = now + 30 s * 2^(attempts-1), at most 1 hour, and go to `failed` once `attempts` reaches `max_attempts`; a `PermanentJobFailure` SHALL fail it at once, with a code if any. `last_error` holds that code or the class name, not a message. A handler MAY ask that the payload is replaced by `{}` when the job ends. `done` and `failed` rows SHALL be deleted 14 days after `finished_at`. Counter `jobs.finished` has tags `type` and `outcome`.
 
 #### Scenario: jobs/R2-S1 The first failure queues the job again after 30 seconds
 - **GIVEN** a due job whose handler throws an exception whose message holds the payload text
@@ -48,9 +48,9 @@ On an exception the job SHALL return to `queued` with `run_at` = now + 30 s * 2^
 #### Scenario: jobs/R2-S9 A permanent failure with a code stores the code and never its message
 - **GIVEN** log output captured, and a due job with payload text `secret-link-123` whose handler throws a `PermanentJobFailure` with the code `SAMPLE_CODE` and a message holding that text
 - **WHEN** the worker runs due jobs
-- **THEN** the job is `failed` with `attempts` 1, `finished_at` set and `last_error` `SAMPLE_CODE`, it is not run again, and neither the row nor any log line contains `secret-link-123`
+- **THEN** the job is `failed` with `attempts` 1, `finished_at` set and `last_error` `SAMPLE_CODE`, it is not run again, the worker's finish log line holds `SAMPLE_CODE`, and neither the row nor any log line contains `secret-link-123`
 
 #### Scenario: jobs/R2-S10 A code that is not upper-case letters, digits and underscores is refused
-- **GIVEN** a `PermanentJobFailure` built with a message and each of the codes `lower_case`, `HAS SPACE`, `1_LEADING_DIGIT`, an empty string and a sentence holding `secret-link-123`
+- **GIVEN** a `PermanentJobFailure` built with a message and each of the codes `lower_case`, `HAS SPACE`, `1_LEADING_DIGIT`, null, an empty string and a sentence holding `secret-link-123`
 - **WHEN** each is built
-- **THEN** each construction throws `IllegalArgumentException` whose message does not hold the refused code, and a `PermanentJobFailure` built with `MAIL_REJECTED` is accepted
+- **THEN** each construction throws `IllegalArgumentException`, the message of each non-empty refused code does not hold that code, and a `PermanentJobFailure` built with `MAIL_REJECTED` is accepted
