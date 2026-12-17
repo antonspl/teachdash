@@ -111,6 +111,14 @@
   color: var(--color-text-muted);
 }
 
+/* The comma that ends the legend's name in "Correct answer, Statement 1" (aria-labelledby: legend,
+   then heading). It stays inline with no size: an absolutely positioned hidden span is its own box
+   and the browser adds a space before it ("Correct answer , Statement 1"). */
+.answerComma {
+  font-size: 0;
+  line-height: 0;
+}
+
 /* The radios, then the answer message under them. */
 .answerBody {
   display: flex;
