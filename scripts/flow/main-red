@@ -36,24 +36,28 @@ read_gh() {
   out=$(retry gh "$@") || retry_exit "$what"
 }
 
-# Failed jobs other than ci-ok and main-red itself: `<job>\t<failed steps joined by |>` per line.
+# Failed jobs other than ci-ok and main-red itself: `<id>\t<job>\t<failed steps joined by |>` per line.
 read_gh "the jobs of the run" api "repos/$repo/actions/runs/$run/jobs?per_page=100"
 failed=$(jq -r '.jobs[] | select(.conclusion == "failure" and .name != "ci-ok" and .name != "main-red")
-  | [.name, ([.steps[]? | select(.conclusion == "failure") | .name] | join("|"))] | @tsv' <<<"$out")
+  | [(.id // 0), .name, ([.steps[]? | select(.conclusion == "failure") | .name] | join("|"))] | @tsv' <<<"$out")
 [ -n "$failed" ] || die "no failed job in run $run"
 
 names=$work/names
 : >"$names"
-log_read=0
-log=""
-while IFS=$'\t' read -r job steps; do
+while IFS=$'\t' read -r job_id job steps; do
+  log_read=0
+  log=""
+
   IFS='|' read -r -a step_list <<<"$steps"
   [ "${#step_list[@]}" -gt 0 ] || step_list=("")
   for step in "${step_list[@]}"; do
     if [ "$step" = Test ]; then
       if [ "$log_read" = 0 ]; then
-        read_gh "the CI log" run view "$run" --log-failed
-        log=$out
+        # The log of the failed job itself: a completed job's log is readable while the run
+        # (this one, with main-red inside it) is still in progress. Lines get the two dummy
+        # columns that failed_tests strips.
+        read_gh "the CI log" api "repos/$repo/actions/jobs/$job_id/logs"
+        log=$(awk '{ print "j\tj\t" $0 }' <<<"$out")
         log_read=1
       fi
       tests=$(failed_tests <<<"$log")
