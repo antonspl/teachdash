@@ -329,6 +329,27 @@ public final class SseStream implements AutoCloseable {
 		}
 	}
 
+	/** Reads until the given number of comments came or the stream closed (the last item is then Closed); a timeout ends the read as well. */
+	public List<Item> readThroughComments(int count, Duration timeout) {
+		List<Item> seen = new ArrayList<>();
+		long deadline = System.nanoTime() + timeout.toNanos();
+		long comments = 0;
+		while (comments < count) {
+			Item item = poll(Duration.ofNanos(Math.max(deadline - System.nanoTime(), 0)));
+			if (item == null) {
+				return seen;
+			}
+			seen.add(item);
+			if (item instanceof Closed) {
+				return seen;
+			}
+			if (item instanceof Comment) {
+				comments++;
+			}
+		}
+		return seen;
+	}
+
 	/** Reads until the given number of comments came, within the timeout; returns every item read. */
 	public List<Item> awaitComments(int count, Duration timeout) {
 		List<Item> seen = new ArrayList<>();

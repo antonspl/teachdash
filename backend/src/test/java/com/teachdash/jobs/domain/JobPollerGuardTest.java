@@ -1,5 +1,6 @@
 package com.teachdash.jobs.domain;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -134,8 +135,16 @@ class JobPollerGuardTest {
 		assertTrue(entered.await(LIMIT.toSeconds(), TimeUnit.SECONDS));
 
 		// when
+		Thread shutdown = new Thread(() -> {
+			try {
+				poller.shutdown();
+			}
+			catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+		});
 		try {
-			poller.shutdown();
+			shutdown.start();
 			Thread.sleep(300);
 
 			// then
@@ -143,7 +152,9 @@ class JobPollerGuardTest {
 		}
 		finally {
 			release.countDown();
+			shutdown.join(LIMIT.toMillis());
 		}
+		assertEquals("finished", outcome.get());
 	}
 
 	private void pollUntil(java.util.function.BooleanSupplier done) {

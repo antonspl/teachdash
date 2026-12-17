@@ -109,9 +109,14 @@ public abstract class LiveEventApiTest extends LiveSessionApiTest {
 		assertTrue(before.stream().noneMatch(Event.class::isInstance), before.toString());
 	}
 
+	/** The items of a quiet window: the stream is read until three keepalive comments came, so the window counts ticks. */
+	protected List<Item> readQuiet(SseStream stream) {
+		return stream.readThroughComments(3, heartbeats(3));
+	}
+
 	/** Reads for a few heartbeats; no event came and the stream stayed open. */
 	protected void assertOpenAndQuiet(SseStream stream) {
-		List<Item> items = stream.readFor(heartbeat.multipliedBy(2));
+		List<Item> items = readQuiet(stream);
 		assertTrue(items.stream().noneMatch(Event.class::isInstance), items.toString());
 		assertTrue(items.stream().noneMatch(SseStream.Closed.class::isInstance), "the stream was closed");
 	}
